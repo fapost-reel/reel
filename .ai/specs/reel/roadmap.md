@@ -1,8 +1,8 @@
 # Roadmap — Reel
 
 Destination: Reel runs its own development instead of Jig in its own repository, on three agent CLIs and
-several providers, shows each stage's cost and rounds in its interface as they happen, and compares
-variants on reference tasks.
+several providers, shows each stage's cost and rounds in its interface as they happen, follows a task
+through the team's board and its external review rounds, and compares variants on reference tasks.
 
 ## Phase 0 — Discovery
 
@@ -54,7 +54,23 @@ Reel (M1, M7).
 - [ ] Stable and next channels — work runs on a stable build, development on next, an explicit switch with no run in progress
 - [ ] The cutover — Reel's own repository moves from Jig to Reel (after: reel attach and detach — the cutover is the attach; after: Codex CLI executor; after: OpenCode executor — the MVP needs all three; after: Stable and next channels — Reel must not replace itself mid-run)
 
-## Phase 4 — Runtimes and providers
+## Phase 4 — External contour
+
+Goal: a task's life outside Reel is followed too — the team's board, review by colleagues, review requests
+addressed to the person. Done when: a pull request sent for review shows its external rounds per reviewer
+from the forge; the board's card follows the task by the project's policy and is never moved back unasked;
+requests addressed to the person are listed by state and notified; the contour is the profile of a first
+team's flow and not its model (M8).
+
+- [ ] External stage nodes — a route may hold a stage that ends on a signal, not on an executor; waiting is a state with its time counted apart, shown in the route graph (after: Review rounds — external review is the stage's first use; after: Notifications — a waiting person is told)
+- [ ] Forge reviews and rounds — GitHub adapter: requested reviewers, reviews and the commits after them; external rounds counted per reviewer and per pull request; the three waits measured (after: External stage nodes — it feeds their signals; after: reel run, route T1 — it opens the pull request)
+- [ ] Board adapter and move policy — YouTrack first; the project's columns, the mapping from Reel's events to board actions and the policy (forward only, forward alone and back after asking, free) in the process file; a difference between the card and Reel's record goes to the person (after: External stage nodes — the card follows them)
+- [ ] Review channel adapter — Slack first; a review request put in the channel, replies and signals as hints, each outbound message shown and sent only after the person's yes (after: Forge reviews and rounds — signals are reconciled against the forge)
+- [ ] Incoming review requests — requests addressed to the person found in the channel and on the forge, each pull request in a state (new, follow-up, waiting for the author, done), notified through macOS (after: Review channel adapter; after: Forge reviews and rounds)
+- [ ] Review and board screen — the page: my cards by board column, my pull requests with rounds and waits, requests addressed to me; the external stages in the task's route graph (after: Board adapter and move policy; after: Incoming review requests)
+- [ ] fog: more adapters — Jira, Linear, GitHub Projects, GitLab, Teams, Telegram; need a second team's board to know what the port lacks
+
+## Phase 5 — Runtimes and providers
 
 Goal: any stage can run on any of the three CLIs and several providers. Done when: a node runs on Codex CLI
 and on OpenCode with a local model; a preflight refuses a combination that cannot work.
@@ -66,7 +82,7 @@ and on OpenCode with a local model; a preflight refuses a combination that canno
 - [ ] Instruction variants per executor — a stage instruction chosen by executor or model, with what it changes against the default shown in the UI (after: OpenCode executor — local models need them first)
 - [ ] CLI drift guard — contract tests on recorded streams in CI, a version check at daemon start, a regular live smoke run (after: Codex CLI executor; after: OpenCode executor — it guards all three)
 
-## Phase 5 — Forks and multi-review
+## Phase 6 — Forks and multi-review
 
 Goal: variants run side by side and the person picks. Done when: two implementations from one plan on
 different executors and two independent reviewers of one diff run and are compared in the UI (M2, M3).
@@ -74,15 +90,15 @@ different executors and two independent reviewers of one diff run and are compar
 - [ ] Forks — fork from any node at any time; shared reading trees, APFS clones, linked dependencies, port offsets; pick a result; cleanup and a fork limit (after: Phase 3 — forks are built through Reel)
 - [ ] Multi-review — independent reviewers on one snapshot; findings deduplicated by code snippet, an adversarial verifier for P0/P1, disagreement kept
 
-## Phase 6 — Basic evaluation engine
+## Phase 7 — Basic evaluation engine
 
 Goal: every run is evaluated and the numbers can be trusted. Done when: a slow or costly task is found on
 the dashboard and followed down to its attempts and evidence; unavailable data shows as unavailable (M5).
 
 - [ ] Evaluators and gates — deterministic evaluators, checkers outside the tree, a verdict as the input of a policy, the evidence store (after: Phase 3 — built through Reel)
-- [ ] Dashboards — runs, rounds, findings, cost of an accepted change, drill-down to an attempt
+- [ ] Dashboards — runs, rounds (internal and external, apart), findings, waiting time, cost of an accepted change, drill-down to an attempt
 
-## Phase 7 — Evaluation engine, extended
+## Phase 8 — Evaluation engine, extended
 
 Goal: decisions about executors and processes rest on measured experiments. Done when: one experiment
 from `research.md` (local vs cloud implementer) ran on reference tasks with several runs per variant.
@@ -100,10 +116,10 @@ from `research.md` (local vs cloud implementer) ran on reference tasks with seve
 3. Claude Code executor; Observation screen; Stage instructions, T1
 4. reel run, route T1
 5. Knowledge in Reel; Queue in Reel; Stage instructions, all classes; Review rounds; Verify and consolidation; Control and recovery; Notifications; Codex CLI executor; OpenCode executor; Providers
-6. All routes and gates; Limits and live executor switch; CLI drift guard; Instruction variants per executor
-7. reel attach and detach; Specs in Reel; Stable and next channels
-8. The cutover
-9. Forks; Multi-review; Evaluators and gates; Dashboards
+6. All routes and gates; Limits and live executor switch; CLI drift guard; Instruction variants per executor; External stage nodes
+7. reel attach and detach; Specs in Reel; Stable and next channels; Forge reviews and rounds; Board adapter and move policy
+8. The cutover; Review channel adapter
+9. Forks; Multi-review; Evaluators and gates; Dashboards; Incoming review requests; Review and board screen
 10. Reference tasks and experiments; Review quality and instruction regression
 
 <!--

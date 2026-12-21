@@ -36,6 +36,11 @@
   node needed; all in the history.
 - M7 — compatibility: Jig's documents before and after; allowed fields changed, unknown fields and content
   kept; supported formats and versions documented.
+- M8 — external contour (added 2026-12-21): a pull request is sent for review, a reviewer's request is put in
+  the channel after the person's yes, the board's card follows the task by the project's policy and never
+  moves back unasked; a reviewer's feedback and the author's fixes make rounds counted per reviewer from the
+  forge; a request addressed to the person appears as new, follow-up or waiting for the author; a card moved
+  by hand shows up as a difference, not a silent overwrite.
 
 ## What to keep from day one (master document §31.1)
 

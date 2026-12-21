@@ -14,6 +14,7 @@ Domain logic is plain Go packages that import no framework:
 | workspace | trees: shared reading trees, writing trees as APFS clones, linked dependencies, port offsets, cleanup |
 | jigformat | reading and writing Jig's files round-trip, unknown fields kept, the format version check, attach and detach |
 | evaluation | evaluators, verdicts, evidence, checkers, experiments |
+| external | external stages (nodes that end on a signal), review rounds per reviewer and pull request, incoming review requests, the board's move policy and event mapping |
 
 Ports, each with adapters behind it:
 
@@ -21,7 +22,9 @@ Ports, each with adapters behind it:
 |---|---|
 | Runtime | Claude Code, Codex CLI, OpenCode, script |
 | Provider | Anthropic and OpenAI subscriptions, OpenRouter, Ollama |
-| Forge | GitHub (`gh`) first |
+| Forge | GitHub (`gh`) first: pull requests, requested reviewers, reviews, commits |
+| Board | YouTrack first; Jira, Linear, GitHub Projects later |
+| Channel | Slack first; Teams, Telegram, none later |
 | Sandbox | Seatbelt (`sandbox-exec`) |
 | Secrets | macOS Keychain |
 | Store | SQLite |
