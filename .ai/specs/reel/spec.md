@@ -238,6 +238,10 @@ Development
   UI as a phase after the core.
 - No epic: a new product that only the owner sees, so every task's pull request goes to `main`;
   revisited at the MVP.
+- The repository (`fapost-reel/reel`) starts private, so that it holds working code and not only an idea
+  when it opens; it goes public when the free plan's limits bite — Actions minutes (macOS runners count ten
+  times) or branch protection, which the free plan gives public repositories only. The licence is chosen
+  when it opens. Until then CI keeps macOS minutes for darwin-only code, and `main` is unprotected.
 
 Borrowed from others (details in `research.md`)
 
@@ -264,7 +268,7 @@ Borrowed from others (details in `research.md`)
 - Importing Jig's metric history — only if the metrics-db epic is ever finished.
 - Adaptive model routing and automated adaptation — after enough experiments.
 - An OpenTelemetry export — optional, later.
-- unexplored: distribution and licence (open source, Homebrew).
+- unexplored: distribution (Homebrew) and the licence, chosen when the repository goes public.
 - unexplored: the migration guide for Jig users, and what to tell those who stay on Jig.
 - unexplored: publications from the experiments' results.
 
