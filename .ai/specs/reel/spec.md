@@ -96,6 +96,9 @@ models, model routing, the A/B/C/D experiment), `evaluation-engine-idea.md` (202
   - worktrees multiply (dependencies, ports, orphans) → disk fills, parallel forks collide → "address in
     use", dozens of `git worktree list` entries;
   - checker scripts are rare → "success" falls back to the agent's word → a pass rate near 100%;
+  - the external world disagrees with Reel (a card moved by hand, a reaction removed, an expired token, a
+    board whose columns differ from the profile) → rounds miscounted, a card in the wrong column → a
+    reconcile difference at daemon start;
   - a localhost daemon that starts agents with shell access is reachable from a browser tab → runs
     started by a foreign page → WebSocket connections from foreign origins.
 - Other shapes considered, and why this one:
@@ -114,8 +117,10 @@ models, model routing, the A/B/C/D experiment), `evaluation-engine-idea.md` (202
 - In scope: task routes run as code (classes T0–T4, gates, review rounds, verify, consolidation);
   knowledge resolution and proposals; the queue; specs read and tasks filed from roadmaps; three runtime
   adapters and several providers; forks, competitive implementation and multi-review; a live web UI; an
-  evaluation engine (observing Reel's own tasks, and controlled experiments on reference tasks); attaching
-  to and detaching from a Jig project.
+  evaluation engine (observing Reel's own tasks, and controlled experiments on reference tasks); the
+  external contour — a task's steps that happen outside Reel (a team board, review by colleagues, QA),
+  tracked through adapters, with external review rounds counted and incoming review requests seen;
+  attaching to and detaching from a Jig project.
 - Not doing:
   - observing ordinary Jig tasks by reading Jig's database (`jig.db`): its schema would become a contract
     between the products;
@@ -124,7 +129,9 @@ models, model routing, the A/B/C/D experiment), `evaluation-engine-idea.md` (202
   - a workflow marketplace, a visual workflow editor, a distributed runtime, an agent loop of its own,
     RAG, a replacement for Git or an IDE, autonomous rewriting of its own instructions;
   - Jig's epics, releases, review of a colleague's pull request and related repositories, in the first
-    version — a project that needs them stays on Jig until Reel has them.
+    version — a project that needs them stays on Jig until Reel has them. Seeing and tracking the review
+    requests addressed to the person is in scope (the external contour); doing such a review in Reel is not;
+  - a tracker, a chat or a code host of Reel's own: the contour reads and writes the team's existing ones.
 
 ## Decisions
 
@@ -211,6 +218,39 @@ The model
   estimated, unavailable, not applicable) and method version; medians and p95, numerator and denominator.
   Evals run only on an API key or with an explicit limit budget.
 
+The external contour (`architecture.md`, ADR `adr-20261221-the-external-contour-is-ports-for-board-channel-and-forge`)
+
+- A route may hold **external stages**: steps done by people or services outside Reel — review of the pull
+  request by colleagues, the team board's columns, QA on a staging environment. An external stage is a node
+  with no executor: it ends on a signal from the world, not on an agent's output; waiting is a state, not a
+  failure, and the time spent waiting is counted apart from work (the numbers rule below).
+- The contour is universal. The domain knows three ports — **Board** (the task tracker's card), **Channel**
+  (where a request for review is put and answered) and **Forge** (pull requests, reviews, commits) — and
+  nothing of one team's tracker, chat or reactions. The first adapters (YouTrack, Slack, GitHub) are the
+  owner's team's flow shipped as a profile; Jira, Linear, GitLab, Teams and Telegram come as adapters later.
+  Rejected: the owner's team's flow written into the model — it is one case of a general mechanism.
+- What a project's board looks like is the project's process file: the columns, the mapping from Reel's
+  events to board actions (task started → a column; pull request opened → a column and a review request;
+  fixes pushed after a review → a mark and a reply; landed on staging → a column and an announcement), and
+  the **move policy** — forward only; forward alone and back after asking; or free. A move the policy
+  forbids is asked about, never made. Rejected: reading a team's convention document as configuration.
+- Outbound writes follow the person's rights: a card move the policy allows may go on its own; a message
+  under the person's name (a review request, a reply, an announcement) goes only after their yes, shown
+  word for word. A token lives in the Keychain; a failed write is a journalled event, never a silent loss.
+- An **external review round** is a request for review, then feedback, then fixes pushed. Rounds are counted
+  per reviewer and per pull request, from the forge (reviews and commits after them); the channel's signals
+  (reactions, replies) are hints and never the only source, because a reaction can be missing or removed.
+  Internal review rounds (a fresh agent reviewer, rework within an attempt limit) and external ones are
+  counted apart. Waiting is measured at its three points: request → first review, review → fixes pushed,
+  fixes → next review.
+- **Incoming requests**: Reel finds the review requests addressed to the person — a mention in the channel,
+  a requested reviewer on the forge — and shows each pull request in a state: new, follow-up (the author
+  fixed after the person's review), waiting for the author, done. It notifies through macOS notifications
+  as it does for gates. Doing the review stays outside Reel for now (Set aside).
+- The world is read, not trusted: the state of a card and of a pull request is reconciled with the
+  adapters at daemon start and on a schedule, and a difference between what Reel recorded and what the
+  board shows (a card moved by hand, a token expired) goes to the person.
+
 Platform and stack (`stack.md`, `architecture.md`)
 
 - macOS only — rejected for now: Linux and Windows.
@@ -260,11 +300,17 @@ Borrowed from others (details in `research.md`)
   experiment phase depends on it.
 - Where reference tasks come from and who writes their checkers — the evaluation engine's experiments
   depend on it.
+- Whether the process file's mapping (columns, events, policy) is enough for boards that differ from the
+  first profile, or the board adapter needs scripting — settled by the second team's board.
+- How incoming requests are found when a team has no channel: only through the forge's requested
+  reviewers — decided when the first such project attaches.
 
 ## Set aside
 
 - Teams and a shared server — after the first version; the first version is one person on one machine.
-- Jig's epics, releases, pull-request review and related repositories in Reel — after the MVP.
+- Jig's epics, releases, pull-request review and related repositories in Reel — after the MVP. Doing a
+  colleague's pull-request review in Reel waits with them; the contour only shows the request.
+- More adapters: Jira, Linear, GitHub Projects, GitLab, Teams, Telegram — after the first three work.
 - Importing Jig's metric history — only if the metrics-db epic is ever finished.
 - Adaptive model routing and automated adaptation — after enough experiments.
 - An OpenTelemetry export — optional, later.
@@ -282,3 +328,8 @@ Borrowed from others (details in `research.md`)
 - Agents manage the framework when its docs are in knowledge — tested by the share of review findings in
   adapter code.
 - Teams come after the first version — the owner did not answer; tested by the owner.
+- A round of external review can be counted from the forge alone (reviews and commits after them) — taken
+  at the owner's description of the flow; tested by the first adapter on real pull requests.
+- The first profile's flow (board columns, move rule, review request in a channel) is one case of the model
+  rather than its shape — taken from the owner's "we build a universal system"; tested by the second
+  team's board.
