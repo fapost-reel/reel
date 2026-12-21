@@ -1,0 +1,105 @@
+# Findings — record them, so completion can refuse
+
+A finding said only in the conversation is lost. Record every finding in the task's ledger: the
+scripts refuse to mark the task `ready`, to record its knowledge decision and to ship it while a
+P0 or P1 is unresolved, and they keep every P2 and P3 for a later sweep. A task without a
+workspace has no ledger; report its findings in the conversation as before.
+
+```
+.ai/scripts/jig task finding add <id> --severity P0|P1|P2|P3 --where <path:line> --summary "<one line>"
+.ai/scripts/jig task finding set <id> <F-id> fixed|closed|open
+.ai/scripts/jig task finding set <id> <F-id> deferred [--reason "<why>"]   # a P2/P3 left for the sweep
+.ai/scripts/jig task finding set <id> <F-id> dismissed --reason "<why>"
+.ai/scripts/jig task finding set <id> <F-id> open --reason "<why>"     # a resolved P0/P1 only
+.ai/scripts/jig task receipt <id> --fixes <F-id>[,<F-id>...] --evidence "<what ran green>"   # fixed P2/P3
+.ai/scripts/jig task findings <id> [--blocking]
+.ai/scripts/jig task findings --deferred   # every task's deferred findings, for the sweep
+```
+
+## Severity
+
+| | Means | Blocks completion |
+|---|---|---|
+| P0 | Breaks data or security, or violates an invariant or an accepted ADR | yes |
+| P1 | A wrong result or a broken path that will be hit | yes |
+| P2 | Worth fixing; the code is correct without it | no |
+| P3 | A nit | no |
+
+A reviewer records **at most 5 P2s and P3s together per pass**, the most important first, and
+leaves the rest unsaid. P0s and P1s have no cap.
+
+## Only a defect blocks
+
+Only a P0 or P1 stops a task (adr-20261217-only-p0-and-p1-block-a-ship). A P2 or P3 is written
+down so it is not lost, and fixed later, together with the others, in one sweep.
+
+| | What happens |
+|---|---|
+| P0, P1 | fixed in the task, closed by a re-review; dismissed only with the human |
+| P2, P3 | fixed by the author only when it is cheap and in the same pass: set `fixed`, run the task's tests, close it with `jig task receipt <id> --fixes <F-id>[,...] --evidence "<what ran green>"`, which signs the receipt again over the fix — no review round, no repair. Otherwise `deferred` |
+
+`deferred` is not resolved: the finding is still a defect, left for the sweep. Deferring a P2 or P3
+while the receipt is current keeps the receipt current, and a P0 or P1 is never deferred.
+`jig task ship` does not refuse an open P2 or P3: it defers each one still `open` itself and
+appends a `Deferred findings:` block — one line per deferred finding — to the commit message and
+the pull request body. `jig task findings --deferred` lists the deferred findings of every task on
+this machine, with task, place and summary, for the task that sweeps them.
+
+A P2 or P3 is dismissed only when it is wrong, or out of the task's scope (`out of scope: <why>`),
+with the reason; the pull request lists every dismissal. Dismissing one while the receipt is current
+keeps the receipt current. A ship files no task for any finding. A triage task an older ship filed
+(`<id>-findings`) still closes as done with `jig task set <id>-findings status consolidated`.
+
+A gap in durable knowledge is not a finding at all — the review lists it for consolidation, which
+writes it before the commit. A fix the human asks for after the review is an ordinary edit followed
+by a re-review.
+
+A [code smell](code-smells.md) is an assessment, not a violation: P3, or P2 when the reviewer
+names the change in the task's own code it makes harder; never P0 or P1. A broken ADR, invariant or
+boundary MUST NOT keeps its severity on either axis of the review.
+
+State the concrete input that breaks it, or it is not a P0 or P1. When unsure between two
+levels, pick the higher one: a blocking finding costs a re-review, a missed one ships.
+
+## Who moves a finding
+
+- **Review records** every P0 and P1, and up to 5 P2s and P3s, as `open`.
+- **Implementation fixes** each P0 and P1 and sets it `fixed`. A P2 or P3 it fixes only when cheap,
+  in the same pass, and closes it itself with `jig task receipt <id> --fixes … --evidence …`;
+  the rest it sets `deferred`, or leaves for the ship to defer.
+- **Re-review closes**: it starts from `jig task receipt <id> --since-review`, which says whether
+  it may read only what changed. It reads the fix only: each `fixed` finding against the new code,
+  set `closed`, or `open` when it is not fixed, and whether the fix broke anything. A P0 or P1 in
+  `fixed` still blocks until then. In code the fix did not touch it records only a P0 or P1, and
+  nothing that undoes a `closed`, `dismissed` or `deferred` finding unless it is a P0 or P1 with
+  the reason.
+- **Dismissing** — the finding is wrong, or the human decided not to fix it — needs a reason.
+  A P2 or P3 you may dismiss on your own. A P0 or P1 only with the human's yes in the
+  conversation: show the finding, say why, and put their decision in the reason.
+
+`closed` and `dismissed` are final for a P2 or P3: a regression of one is a new finding. A P0 or
+P1 that regresses is reopened with `open --reason "<why>"`.
+
+## Sign the review: the receipt
+
+A review ends with a receipt, written after its findings are recorded — a re-review writes it
+again:
+
+```
+.ai/scripts/jig task receipt <id> --stage review|architecture-review
+```
+
+It pins what the review read: the task's own change against its base (everything but
+`.ai/knowledge/` and `.ai/specs/`, which consolidation writes afterwards), the knowledge `jig
+context` resolves for that change, the approved `design.md`, and the ledger as it stands. A change
+to any of them afterwards — code edited, a convention the review applied rewritten, a finding closed
+by its author — makes the receipt stale (merging the base into the branch does not, unless it moves
+the task's diff or that knowledge), and `ready`, the knowledge decision and `task ship` refuse until a re-review writes a new
+one. A commit that changes no content leaves it current. A T4 task cannot be finished without one.
+`jig task receipt <id> --check` says whether it still holds.
+
+Never write a receipt for a review that did not happen, and never rewrite one to get past a
+refusal: the refusal means the change is not the one that was reviewed. The one exception is
+`--fixes`: it signs the receipt again over the author's fix of the P2s and P3s it names, and nothing
+else may ride in that change.
+

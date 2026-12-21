@@ -1,0 +1,118 @@
+# Roadmap — Reel
+
+Destination: Reel runs its own development instead of Jig in its own repository, on three agent CLIs and
+several providers, shows each stage's cost and rounds in its interface as they happen, and compares
+variants on reference tasks.
+
+## Phase 0 — Discovery
+
+Goal: what the rest rests on is checked, not assumed. Done when: a capability matrix with recorded
+fixtures exists for the three CLIs; a corpus of real Jig files passes a round-trip test; two CLIs ran in
+parallel in the sandbox; the accepted decisions are ADRs.
+
+- [ ] S1 CLI capabilities — Claude Code, Codex CLI, OpenCode: headless run, event stream, usage, cancel, permissions, an alternative provider, starting without the project's instructions; recorded event streams kept as fixtures for the adapters' contract tests
+- [ ] S2 Jig corpus — real Jig files (knowledge, specs, tasks, queue) as fixtures, and a round-trip test that loses nothing
+- [ ] S4 Parallel sandbox — two CLIs at once in Seatbelt, each in its own tree, without conflicts or duplicates
+- [ ] Decisions as ADRs — the decisions of `spec.md` written as ADRs in `.ai/knowledge/adr/`
+
+## Phase 1 — Reel runs one task and shows it
+
+Goal: one real task goes through Reel and the person watches it happen. Done when: `reel run` takes a T1
+task from analysis to a pull request on Claude Code, the task folder is valid Jig, and the web page shows
+its route, nodes, journal and numbers live.
+
+- [ ] Core model — projects (one daemon, many projects), task, route, node, attempt, artifact with envelope, journal, separate statuses, and the data §31.1 of the master document keeps from day one (after: S2 Jig corpus — the model writes Jig's files; after: S1 CLI capabilities — the attempt follows the executor contract)
+- [ ] Claude Code executor — the adapter, in Seatbelt, in its own tree (after: Core model — it runs nodes)
+- [ ] Stage instructions, T1 — versioned instructions for the T1 route's stages, rewritten from Jig's skills for one-stage agents (after: Core model — the node records their version)
+- [ ] reel run, route T1 — analysis → implement → verify → consolidate → pull request, on the CLI (after: Claude Code executor — it needs an executor; after: Stage instructions, T1 — the stages need them)
+- [ ] Observation screen — the daemon serves an Inertia/Vue page with a project switcher: the task's route graph, a node's inputs and outputs, the journal, tokens, time and cost, live through Reverb (after: Core model — it shows the journal)
+
+## Phase 2 — Everything attaching needs
+
+Goal: a project can work in Reel without Jig. Done when: every class's route runs with its gates, review
+rounds and verify; knowledge reaches agents and proposals are accepted; the queue is used; recovery and
+human control pass M4 and M6.
+
+- [ ] Knowledge in Reel — the project's knowledge resolved by files into the stage brief; proposals and their acceptance, in the UI too
+- [ ] Queue in Reel — list, next, priority, in Jig's format
+- [ ] Stage instructions, all classes — the instructions for every class's stages, gates and the interactive node
+- [ ] All routes and gates — classes T0–T4, human gates approved in the UI, the interactive node in a terminal session (after: Stage instructions, all classes — the stages need them)
+- [ ] Notifications — a macOS notification when a gate waits, a stage asks, or an outcome is unknown
+- [ ] Review rounds — a fresh reviewer, findings by severity, P0/P1 block, rework within an attempt limit
+- [ ] Verify and consolidation — the project's checks as evidence; the knowledge decision recorded
+- [ ] Control and recovery — pause, cancel, retry a node; reconciliation after a crash, an unknown outcome to a person; the intervention journal (M4, M6)
+
+## Phase 3 — Reel attaches to itself (MVP)
+
+Goal: Reel is its own development tool. Done when: `reel attach` replaced Jig in this repository without
+losing knowledge, specs or tasks; a detached copy passes `jig status`; tasks are filed from this spec in
+Reel (M1, M7).
+
+- [ ] reel attach and detach — remove Jig's machinery by its manifest, ask about edited files; the round-trip test in CI (after: Phase 2 — without it attaching loses features)
+- [ ] Specs in Reel — read specs, file tasks from a roadmap (after: Queue in Reel — filed tasks go to the queue)
+- [ ] Stable and next channels — work runs on a stable build, development on next, an explicit switch with no run in progress
+- [ ] The cutover — Reel's own repository moves from Jig to Reel (after: reel attach and detach — the cutover is the attach; after: Codex CLI executor; after: OpenCode executor — the MVP needs all three; after: Stable and next channels — Reel must not replace itself mid-run)
+
+## Phase 4 — Runtimes and providers
+
+Goal: any stage can run on any of the three CLIs and several providers. Done when: a node runs on Codex CLI
+and on OpenCode with a local model; a preflight refuses a combination that cannot work.
+
+- [ ] Codex CLI executor — the adapter, in Seatbelt (after: Claude Code executor — it follows the same contract)
+- [ ] OpenCode executor — the adapter, with Ollama for local models (after: Claude Code executor — the same contract)
+- [ ] Providers — OpenRouter and Ollama profiles, keys in the Keychain, budgets, the context-window and memory check before a local stage
+- [ ] Limits and live executor switch — a provider's limit pauses its work and resumes after the reset; a running task moves to another executor, carrying the interrupted attempt's tree and inputs (after: Providers — it needs a second provider)
+- [ ] CLI drift guard — contract tests on recorded streams in CI, a version check at daemon start, a regular live smoke run (after: Codex CLI executor; after: OpenCode executor — it guards all three)
+
+## Phase 5 — Forks and multi-review
+
+Goal: variants run side by side and the person picks. Done when: two implementations from one plan on
+different executors and two independent reviewers of one diff run and are compared in the UI (M2, M3).
+
+- [ ] Forks — fork from any node at any time; shared reading trees, APFS clones, linked dependencies, port offsets; pick a result; cleanup and a fork limit (after: Phase 3 — forks are built through Reel)
+- [ ] Multi-review — independent reviewers on one snapshot; findings deduplicated by code snippet, an adversarial verifier for P0/P1, disagreement kept
+
+## Phase 6 — Basic evaluation engine
+
+Goal: every run is evaluated and the numbers can be trusted. Done when: a slow or costly task is found on
+the dashboard and followed down to its attempts and evidence; unavailable data shows as unavailable (M5).
+
+- [ ] Evaluators and gates — deterministic evaluators, checkers outside the tree, a verdict as the input of a policy, the evidence store (after: Phase 3 — built through Reel)
+- [ ] Dashboards — runs, rounds, findings, cost of an accepted change, drill-down to an attempt
+
+## Phase 7 — Evaluation engine, extended
+
+Goal: decisions about executors and processes rest on measured experiments. Done when: one experiment
+from `research.md` (local vs cloud implementer) ran on reference tasks with several runs per variant.
+
+- [ ] Reference tasks and experiments — frozen tasks with checkers, the experiment registry, several runs per variant, one judge (after: Forks — experiments are forks; after: Evaluators and gates — they need checkers)
+- [ ] Review quality and instruction regression — precision and recall on labelled fixtures, stage-instruction regression tests
+- [ ] fog: strategy profiles and routing recommendations — need the experiments' data before the question can be stated
+- [ ] fog: teams and a shared server — after the first version
+- [ ] fog: Jig's epics, releases and pull-request review in Reel — after the MVP
+
+## Waves
+
+1. S1 CLI capabilities; S2 Jig corpus; S4 Parallel sandbox; Decisions as ADRs
+2. Core model
+3. Claude Code executor; Observation screen; Stage instructions, T1
+4. reel run, route T1
+5. Knowledge in Reel; Queue in Reel; Stage instructions, all classes; Review rounds; Verify and consolidation; Control and recovery; Notifications; Codex CLI executor; OpenCode executor; Providers
+6. All routes and gates; Limits and live executor switch; CLI drift guard
+7. reel attach and detach; Specs in Reel; Stable and next channels
+8. The cutover
+9. Forks; Multi-review; Evaluators and gates; Dashboards
+10. Reference tasks and experiments; Review quality and instruction regression
+
+<!--
+Rules (jig-idea §8):
+- An item is a finished slice that makes the product noticeably better, never a layer.
+- A dependency without a one-line reason is not a dependency.
+- A `task-id` appears when the item's task is filed; `[x]` is set when that task is closed.
+- `fog:` items are not split or sized; they become real items once the fog lifts.
+- No dates, no point estimates: order is the priority.
+- `jig spec list` counts checkbox lines only: `[x]` done, a leading backticked task id
+  followed by a dash (`—` or `-`) filed, a leading `fog:` fog. Keep waves as a numbered list.
+- A wave entry names an item by its title (the text before its first ` — `) or its task id,
+  entries separated by `;` — `jig spec plan` reports an entry that names no item or several.
+-->

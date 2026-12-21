@@ -1,0 +1,274 @@
+# Reel — engineering with AI agents, run as code
+
+Summary: Reel is a macOS application for engineers who have outgrown Jig: a Go daemon with a local web
+interface that runs each task's route as code — stages that exchange only artifacts, every stage run an
+immutable node that can be forked onto another executor, what happens visible live, and a built-in
+evaluation engine that checks results and compares executors and processes. Knowledge, specs and tasks
+stay in Jig's file format, so a project moves from Jig to Reel without losing its documentation.
+
+Depth: deep — a new product: its boundary with Jig, its architecture and its stack are expensive to get
+wrong, and nothing is built yet.
+
+## Idea
+
+The owner, 2026-12-19 to 2026-12-21, in the order the idea took shape (quoted, then translated):
+
+> Если рассмотреть такой подход. Весь обмен между агентами только через артефакты.
+
+(Consider this approach: all exchange between agents goes only through artifacts.)
+
+> Но в данном случае мы уже можем рисовать юай, четко видеть что происходит на каждом шаге, понимать
+> круг, видеть сразу затраты и это все в реальном времени
+
+(Then we can draw a UI, see clearly what happens at each step, understand the review round, see costs
+at once — all in real time.)
+
+> Можно даже так, запуск задачи, анализ и план, и дальше развилка, два разных реализации и один
+> ревьювер, или один реализатор и два разных ревьювера. Или вообще полностью разные процессы. И чтобы
+> это можно было запустить в любое время
+
+(Start a task, analysis and plan, then a fork: two implementations and one reviewer, or one implementer
+and two reviewers, or entirely different processes — and add a branch at any time.)
+
+> Джиг и риил хоть и разные харнесы, но должны в итоге создавать знания в одном формате. Риил должен
+> быть как замена джигу, т.е. его наследник. […] я не хочу жестко привязываться к самому джигу. То есть
+> если нам для рила нужна своя база данных, мы можем хранить ID таски или документа в базе данных и все
+> мета хранить в базе данных.
+
+(Jig and Reel are different harnesses but must produce knowledge in one format. Reel is Jig's
+successor. […] I do not want to be tied to Jig itself: if Reel needs its own database, it keeps the id of
+a task or a document there, and all the metadata.)
+
+> подключая reel к проекту, мы делаем deinstall джига. И получается, что документация knowledge весь
+> остается, и задачи остаются, спеки остаются, а все скрипты, скиллы джига удаляются.
+
+(Attaching Reel to a project uninstalls Jig: knowledge, tasks and specs stay; Jig's scripts and skills
+go.)
+
+Inputs written before this conversation, outside the repository: `jig-harness-engineering.md` (local
+models, model routing, the A/B/C/D experiment), `evaluation-engine-idea.md` (2026-12-17) and
+`AI-Engineering-Harness-Master.md` (v0.2, 2026-12-21). What this spec took from them is in
+`research.md`.
+
+## Goal and problem
+
+- Who is worse off without this, and how: an engineer running development with AI agents through Jig.
+  Jig lives inside the agent runtime, so its process is prose the agent may skip; what an agent did and
+  why, what a stage cost and how many review rounds it took are reconstructed after the fact from
+  transcripts; executors and process variants cannot be compared on the same task; and local or cheaper
+  models cannot be routed to stages while strong ones keep the judgement.
+- What is true when the work is done: Reel runs its own development instead of Jig, in its own
+  repository, on Claude Code, Codex CLI and OpenCode across several providers; every stage's cost and
+  rounds are visible in the interface as they happen; executors and process variants are compared on
+  frozen reference tasks; and a Jig project can attach Reel without losing its knowledge, specs or
+  tasks.
+
+## Stress test
+
+- Hidden assumptions — "this holds only if …":
+  - agent CLIs can run headless with a machine-readable event stream, usage and cancellation, and can be
+    started without the project's own instructions (phase 0, S1);
+  - Jig's files can be read and written round-trip without loss by a second, independent codebase (S2);
+  - a framework three weeks old (Laravel for Go) can carry the edges while agents barely know it — held
+    only because domain logic stays in plain Go and the framework's docs are in the project's knowledge;
+  - a task's success can be decided by a checker outside the agent's tree for enough tasks to make the
+    success metric mean something.
+- The main trade-off: a successor that shares Jig's data format keeps the way from Jig open, and lets
+  Jig's format reach into Reel; held by a versioned format document with samples, and by keeping
+  everything Jig does not know in Reel's own database.
+- The weakest point: scope. One person builds a daemon, a database, a live UI, a fork tree, three
+  runtime adapters, several providers, an evaluation engine and Jig compatibility from scratch.
+  Answered by a thin first slice that is already visible in the UI, and by Reel running its own
+  development as early as phase 3.
+- Failure modes — cause, what breaks, the signal that shows it (an independent failure hunt,
+  2026-12-21; the full list of 25 is in `research.md`):
+  - scope never converges → no release, Jig decays → phase 3 slips again and again;
+  - a CLI's `-p` stream format changes → stages hang or end with no artifact, costs read zero → unknown
+    event counts after a CLI update;
+  - subscription limits under forks and evals → the owner's own work is blocked → rate-limit events
+    cluster during eval runs;
+  - cost metrics mislead (subscription has no price, local models look free) → comparisons reward the
+    underpriced → rankings flip with accounting changes;
+  - "artifacts only" leaks (an agent reads the whole tree) and the cache fingerprint is incomplete →
+    reruns of an "identical" node diverge;
+  - attaching damages a project (an edited AGENTS.md, merged hooks, teammates still on Jig) → user text
+    lost, a colleague's Jig broken → reports after a merge;
+  - worktrees multiply (dependencies, ports, orphans) → disk fills, parallel forks collide → "address in
+    use", dozens of `git worktree list` entries;
+  - checker scripts are rare → "success" falls back to the agent's word → a pass rate near 100%;
+  - a localhost daemon that starts agents with shell access is reachable from a browser tab → runs
+    started by a foreign page → WebSocket connections from foreign origins.
+- Other shapes considered, and why this one:
+  - Jig extended in place (harness on Jig's core) — rejected: Jig's constraints (one task, one branch;
+    route in prose; checks reconstructed from transcripts) would leak into the harness as workarounds.
+  - A layer over Jig's TypeScript core — rejected for the same reason, and the core would be pulled
+    towards the harness's needs.
+  - Two fully independent products with no shared format — rejected: the owner wants a way to grow from
+    Jig to Reel without losing documentation.
+  - ECC 2.0 (affaan-m/ECC) — a session manager over many agents (TUI, worktrees, budgets, inter-session
+    messages), not a process engine: no stages, no artifact exchange, no fork tree, evals fed by hand.
+    Studied, partly borrowed (`research.md`).
+
+## Scope and non-goals
+
+- In scope: task routes run as code (classes T0–T4, gates, review rounds, verify, consolidation);
+  knowledge resolution and proposals; the queue; specs read and tasks filed from roadmaps; three runtime
+  adapters and several providers; forks, competitive implementation and multi-review; a live web UI; an
+  evaluation engine (observing Reel's own tasks, and controlled experiments on reference tasks); attaching
+  to and detaching from a Jig project.
+- Not doing:
+  - observing ordinary Jig tasks by reading Jig's database (`jig.db`): its schema would become a contract
+    between the products;
+  - Linux and Windows, for now;
+  - teams and a shared server, in the first version;
+  - a workflow marketplace, a visual workflow editor, a distributed runtime, an agent loop of its own,
+    RAG, a replacement for Git or an IDE, autonomous rewriting of its own instructions;
+  - Jig's epics, releases, review of a colleague's pull request and related repositories, in the first
+    version — a project that needs them stays on Jig until Reel has them.
+
+## Decisions
+
+Product and the boundary with Jig
+
+- Reel is the way to grow for engineers Jig no longer serves; Jig stays a standalone tool for everyone it
+  does serve, in maintenance (fixes and user pain only). No forced migration.
+- Reel is written from scratch and shares no code with Jig or Jig UI; Jig UI stays Jig's alone, Reel has
+  its own interface. Jig's process ideas (classes, routes, a fresh reviewer, findings that block only at
+  P0/P1, consolidation into knowledge) are reused as methodology, not as code.
+- Knowledge, specs, tasks and the queue live in files in Jig's format. Everything Jig does not know —
+  nodes, forks, attempts, the journal, metrics, experiments — lives in Reel's database, keyed by the id
+  of a task or a document. Reel never removes a field it does not understand from a Jig file.
+- The format is described in a versioned document with sample files, owned by Jig; both products test
+  against the samples. Reel refuses a project whose format major version it does not know.
+- Attaching Reel uninstalls Jig's machinery from the project by its manifest (`.ai/manifest`): scripts,
+  skills, hooks, the AGENTS.md section. What a person edited is shown and asked about, never removed
+  silently. Data stays. Attaching is a commit, so it is the team's decision. There is no parallel use of
+  Jig and Reel on one project — rejected: `jig detach` in Jig itself, because Jig is frozen for new
+  features.
+- The way back: finished tasks are always in Jig's format; a task in progress is handed over only at a
+  stage boundary, best effort. "Attach → work → detach → `jig status` clean" is a required test in Reel's
+  CI.
+- Reel does not rely on Jig's metric history (the metrics-db epic is paused with no date); its baseline
+  comes from controlled runs inside Reel — rejected: importing Jig history as a precondition.
+
+The model
+
+- The process is a declarative file in the project repository: routes, stages, artifact schemas,
+  default executors. A process variant is a different route, so "with or without the process" is an
+  experiment over routes.
+- Stages exchange only artifacts; code checks each artifact's form. A stage that needs clarification
+  writes a questions artifact and stops.
+- A node is one logical stage run and is immutable: inputs (artifact fingerprints, base commit),
+  parameters, what actually ran (exact model, runtime version, instruction version, tree hash), output
+  and events. An attempt is one physical execution inside a node. Retry, rework, replay and resume are
+  different operations.
+- Forks are possible at any time from any node. The cache is explicit only in the first version: a fork
+  reuses its parents' outputs; there are no automatic cache hits — rejected: automatic hits, because the
+  fingerprint cannot see everything an agent reads.
+- Execution, evaluation and acceptance have separate statuses; a task's result is picked explicitly.
+- Artifacts are immutable with a movable pointer to the accepted version, published atomically, with an
+  envelope (producer, inputs, digest).
+- Recovery: a lock per node and reconciliation after a crash; an unknown outcome goes to a person, never
+  to an automatic retry. Control commands are idempotent; every intervention is journalled with actor,
+  reason and time. Errors follow one taxonomy (configuration, authentication, provider limit, network,
+  timeout, crash, permission, malformed output, missing artifact, validation, cancelled, unknown).
+- Interactive nodes — a conversation with the person whose output is an artifact (a spec, an answer, a
+  discussed design) — run in an ordinary agent session in a terminal at first.
+- An executor is runtime × provider × model, with a budget and an attempt limit. Runtimes: Claude Code,
+  Codex CLI and OpenCode, all three required; providers: subscriptions, OpenRouter, Ollama — the more,
+  the better. Stage agents run without Jig's instructions; Reel gives them the project's knowledge in
+  the stage brief.
+- Stage instructions — what Reel tells the agent of each stage (analysis, plan, implement, review,
+  verify, consolidate) — are versioned files of the process, next to the routes; the version is recorded
+  in the node. They start from Jig's skills, rewritten for an agent that runs one stage rather than a
+  coordinator in conversation, so a route in Reel behaves as the same route does in Jig. Reel is
+  developed on Jig, so its documentation and its process converge on Jig's as it is written.
+- One daemon per machine serves many projects; the interface switches between them, as Jig UI does. The
+  scheduler is shared, so a subscription's limit and a local model's single slot are counted across
+  projects.
+- A provider's limit (a 429, a subscription window) pauses that provider's work instead of failing nodes
+  or spending attempts, and resumes after the reset. A running task can be switched to another executor
+  live: the interrupted attempt's tree and inputs carry over to a new attempt on another provider, so a
+  critical task can be finished on another provider without starting over.
+- The daemon notifies the person through macOS notifications when a gate waits, a stage asks a question,
+  or an outcome is unknown — unattended runs do not stand still unseen.
+- Adapters are guarded against CLI drift: contract tests on event streams recorded in phase 0 run in CI;
+  the daemon checks each CLI's version at start and warns on a version not yet verified; a live smoke run
+  on the real CLIs runs regularly, and what changed between versions is tracked and adapted to.
+- A stable and a next channel, as Jig UI has: the daemon that runs work always runs a stable build;
+  development happens on next; switching is explicit and only with no run in progress — Reel never
+  replaces itself mid-run while it develops itself.
+- A task succeeds when its checker passes — acceptance tests kept outside the agent's tree. A task with no
+  checker is "not verified", never "succeeded".
+- Numbers stay apart: tokens; time, including time waiting for a person; money only for API providers;
+  a subscription as limit consumed. Every observation carries unit, source, availability (measured,
+  estimated, unavailable, not applicable) and method version; medians and p95, numerator and denominator.
+  Evals run only on an API key or with an explicit limit budget.
+
+Platform and stack (`stack.md`, `architecture.md`)
+
+- macOS only — rejected for now: Linux and Windows.
+- Go for the core — rejected: TypeScript, because the owner prefers Go; Rust, because Go fits process
+  orchestration and I/O and agents write it more reliably. Laravel for Go for the edges, so the code reads
+  like the owner's Laravel projects; domain logic in plain Go packages, the framework only in adapters.
+  The framework's docs go into the project's knowledge; its version is pinned; development starts on the
+  beta.
+- Inertia with Vue for the interface, live updates through Reverb — rejected: a separate SPA with a
+  generated API contract. A schema remains only for journal events.
+- One repository — rejected: separate repositories for the core and the UI, because the API changes on
+  both sides at once, they ship together, and Jig has no shared knowledge across repositories.
+- The daemon is a launchd service; provider keys are in the Keychain; executors run in a Seatbelt
+  sandbox (writes only in their own tree, no push); the daemon checks a token and the request origin.
+- Trees: reading nodes share one tree per commit, writing nodes get their own; dependencies are linked,
+  trees are APFS clones, ports are offset per node; a fork limit, cleanup after a pick, an orphan check
+  at daemon start.
+
+Development
+
+- Reel is developed with Jig until it can develop itself: Jig in this repository → Reel runs one of its
+  own tasks → Reel attaches to its own repository instead of Jig (the first real migration) → Reel runs
+  its own development.
+- The interface shows something from the first slice: observation first, control later — rejected: the
+  UI as a phase after the core.
+- No epic: a new product that only the owner sees, so every task's pull request goes to `main`;
+  revisited at the MVP.
+
+Borrowed from others (details in `research.md`)
+
+- From ECC: multi-dimension review with deduplication by code snippet and an adversarial verifier,
+  executor budgets, tool-call risk scoring, merge readiness between worktrees, the shape of an eval
+  registry — rejected: free-text messages between agents and costs taken from transcripts.
+
+## Open questions
+
+- How each of Claude Code, Codex CLI and OpenCode exposes its event stream, usage and cancellation, and
+  whether each can start without the project's hooks, skills and instruction files — the executor
+  contract and the sandbox depend on it (phase 0, S1).
+- The threshold at which a stage asks instead of guessing — whether unattended runs stall or ship wrong
+  assumptions depends on it.
+- How variants are compared under noise: how many runs per variant, and what counts as "better" — the
+  experiment phase depends on it.
+- Where reference tasks come from and who writes their checkers — the evaluation engine's experiments
+  depend on it.
+
+## Set aside
+
+- Teams and a shared server — after the first version; the first version is one person on one machine.
+- Jig's epics, releases, pull-request review and related repositories in Reel — after the MVP.
+- Importing Jig's metric history — only if the metrics-db epic is ever finished.
+- Adaptive model routing and automated adaptation — after enough experiments.
+- An OpenTelemetry export — optional, later.
+- unexplored: distribution and licence (open source, Homebrew).
+- unexplored: the migration guide for Jig users, and what to tell those who stay on Jig.
+- unexplored: publications from the experiments' results.
+
+## Assumptions left untested
+
+- The engine observes Reel's own tasks, not Jig's — taken at deep from the owner's "the evaluation engine
+  goes into Reel"; tested by the owner reading this spec.
+- Laravel for Go reaches a stable 1.0 before the MVP — taken at deep; tested by its release; otherwise
+  the framework edges are rewritten at the upgrade.
+- Laravel for Go works with SQLite on macOS without cgo trouble — tested by phase 1.
+- Agents manage the framework when its docs are in knowledge — tested by the share of review findings in
+  adapter code.
+- Teams come after the first version — the owner did not answer; tested by the owner.
