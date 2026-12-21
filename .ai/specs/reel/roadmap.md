@@ -8,12 +8,13 @@ variants on reference tasks.
 
 Goal: what the rest rests on is checked, not assumed. Done when: a capability matrix with recorded
 fixtures exists for the three CLIs; a corpus of real Jig files passes a round-trip test; two CLIs ran in
-parallel in the sandbox; the accepted decisions are ADRs.
+parallel in the sandbox; the accepted decisions are ADRs; CI checks every pull request.
 
 - [ ] S1 CLI capabilities — Claude Code, Codex CLI, OpenCode: headless run, event stream, usage, cancel, permissions, an alternative provider, starting without the project's instructions; recorded event streams kept as fixtures for the adapters' contract tests
 - [ ] S2 Jig corpus — real Jig files (knowledge, specs, tasks, queue) as fixtures, and a round-trip test that loses nothing
 - [ ] S4 Parallel sandbox — two CLIs at once in Seatbelt, each in its own tree, without conflicts or duplicates
 - [ ] Decisions as ADRs — the decisions of `spec.md` written as ADRs in `.ai/knowledge/adr/`
+- [ ] CI — GitHub Actions on macOS runs the project's checks on every pull request, so `agent.git: merge` has a green or red to wait for; `main` protected
 
 ## Phase 1 — Reel runs one task and shows it
 
@@ -23,7 +24,7 @@ its route, nodes, journal and numbers live.
 
 - [ ] Core model — projects (one daemon, many projects), task, route, node, attempt, artifact with envelope, journal, separate statuses, and the data §31.1 of the master document keeps from day one (after: S2 Jig corpus — the model writes Jig's files; after: S1 CLI capabilities — the attempt follows the executor contract)
 - [ ] Claude Code executor — the adapter, in Seatbelt, in its own tree (after: Core model — it runs nodes)
-- [ ] Stage instructions, T1 — versioned instructions for the T1 route's stages, rewritten from Jig's skills for one-stage agents (after: Core model — the node records their version)
+- [ ] Stage instructions, T1 — versioned default instructions for the T1 route's stages, rewritten from Jig's skills for one-stage agents, and a project's override by file or section (after: Core model — the node records their version)
 - [ ] reel run, route T1 — analysis → implement → verify → consolidate → pull request, on the CLI (after: Claude Code executor — it needs an executor; after: Stage instructions, T1 — the stages need them)
 - [ ] Observation screen — the daemon serves an Inertia/Vue page with a project switcher: the task's route graph, a node's inputs and outputs, the journal, tokens, time and cost, live through Reverb (after: Core model — it shows the journal)
 
@@ -62,6 +63,7 @@ and on OpenCode with a local model; a preflight refuses a combination that canno
 - [ ] OpenCode executor — the adapter, with Ollama for local models (after: Claude Code executor — the same contract)
 - [ ] Providers — OpenRouter and Ollama profiles, keys in the Keychain, budgets, the context-window and memory check before a local stage
 - [ ] Limits and live executor switch — a provider's limit pauses its work and resumes after the reset; a running task moves to another executor, carrying the interrupted attempt's tree and inputs (after: Providers — it needs a second provider)
+- [ ] Instruction variants per executor — a stage instruction chosen by executor or model, with what it changes against the default shown in the UI (after: OpenCode executor — local models need them first)
 - [ ] CLI drift guard — contract tests on recorded streams in CI, a version check at daemon start, a regular live smoke run (after: Codex CLI executor; after: OpenCode executor — it guards all three)
 
 ## Phase 5 — Forks and multi-review
@@ -93,12 +95,12 @@ from `research.md` (local vs cloud implementer) ran on reference tasks with seve
 
 ## Waves
 
-1. S1 CLI capabilities; S2 Jig corpus; S4 Parallel sandbox; Decisions as ADRs
+1. S1 CLI capabilities; S2 Jig corpus; S4 Parallel sandbox; Decisions as ADRs; CI
 2. Core model
 3. Claude Code executor; Observation screen; Stage instructions, T1
 4. reel run, route T1
 5. Knowledge in Reel; Queue in Reel; Stage instructions, all classes; Review rounds; Verify and consolidation; Control and recovery; Notifications; Codex CLI executor; OpenCode executor; Providers
-6. All routes and gates; Limits and live executor switch; CLI drift guard
+6. All routes and gates; Limits and live executor switch; CLI drift guard; Instruction variants per executor
 7. reel attach and detach; Specs in Reel; Stable and next channels
 8. The cutover
 9. Forks; Multi-review; Evaluators and gates; Dashboards

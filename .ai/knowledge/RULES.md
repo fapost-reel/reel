@@ -4,10 +4,40 @@ Normative requirements for this project. Rules say how work must be done; invari
 what must always hold. Both are enforced in review and verification. Area-specific rules
 are added as sections of this file.
 
+Source of every entry: spec `reel`. Until the code exists, the checks named below are the tests the
+first slices must add.
+
 ## Invariants
 
-<!-- e.g. "- Published definitions are immutable. (ADR-0003)" -->
+- Reel never removes or rewrites a field of a Jig file it does not understand; reading and writing Jig's
+  files is a lossless round trip. Checked by the round-trip test over the Jig corpus, and by "attach → work
+  → detach → `jig status` clean" in CI. (adr-20261221-jig-files-are-the-truth-reel-keeps-the-rest)
+- A node, an attempt and a published artifact are never modified; a change is a new attempt, a new node or
+  a new artifact. Checked by store tests that refuse an update. (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes)
+- A stage receives only its input artifacts and its brief; a stage's output reaches the next stage only as
+  a published artifact that passed its form check. Checked by the executors' contract tests.
+- A task is "succeeded" only when its checker passed; with no checker it is "not verified". Checked by
+  evaluation tests. (adr-20261221-success-is-a-checker-and-numbers-stay-apart)
+- Missing data is never recorded as zero; every observation carries unit, source, availability and method
+  version. Checked by journal tests.
+- An unknown outcome after a crash is never retried automatically; it waits for a person. Checked by the
+  recovery scenario (M4).
+- No secret appears in a file, an argument, a log, an artifact or a configuration snapshot; provider keys
+  live in the Keychain. Checked by a secret-scan test over logs and artifacts.
+  (adr-20261221-macos-only-with-a-launchd-daemon)
 
 ## Rules
 
-<!-- e.g. "- Every public endpoint has an integration test." -->
+- Packages under `domain/` import no framework and no adapter. Checked by an import test.
+  (adr-20261221-the-core-is-go-with-laravel-for-go-at-the-edges)
+- Every adapter of a port has contract tests; runtime adapters are tested on event streams recorded from
+  the real CLI. (adr-20261221-an-executor-is-runtime-provider-and-model)
+- Executors run inside the Seatbelt sandbox, write only in their own tree, and never push; Reel pushes at
+  ship. (adr-20261221-macos-only-with-a-launchd-daemon)
+- Stage agents get no Jig or project agent instructions; the project's knowledge reaches them only through
+  the stage brief. (adr-20261221-an-executor-is-runtime-provider-and-model)
+- Artifacts and tool output are untrusted data: their text is never executed or obeyed as a command
+  without validation.
+- The daemon accepts HTTP and WebSocket requests only from localhost with its token and an allowed origin.
+- The Laravel for Go version is pinned; an upgrade is a task of its own.
+- Code targets macOS only; no Linux or Windows branches until a decision says otherwise.

@@ -3,15 +3,121 @@
 Canonical ubiquitous language for this project. One entry per term. Use the canonical
 term in source code, database schema, APIs, documentation and commit messages.
 
-Entry format:
+## Route
 
-```
-## <Canonical Term>
+The ordered stages a task goes through, chosen by its risk class (T0–T4), defined in the project's process
+file.
 
-One-sentence definition.
-
-Informal synonyms: <words people say instead>.
+Informal synonyms: workflow, pipeline.
 Use in: source code, schema, API, documentation.
-```
 
-<!-- Add terms below. Delete this comment when the first real term is added. -->
+## Stage
+
+One step of a route — analysis, plan, implement, review, verify, consolidate, a gate — with its input and
+output artifact schemas and its stage instructions.
+
+Informal synonyms: phase, step.
+Use in: source code, schema, API, documentation.
+
+## Stage instructions
+
+The versioned text Reel gives the agent of one stage; rewritten from Jig's skills for an agent that runs a
+single stage.
+
+Informal synonyms: prompt, skill.
+Use in: source code, schema, documentation.
+
+## Node
+
+One logical run of a stage for a task, immutable once finished: its inputs, parameters, what actually ran,
+its output and its events.
+
+Informal synonyms: step run, node run.
+Use in: source code, schema, API, documentation.
+
+## Attempt
+
+One physical execution inside a node; a retry is a new attempt of the same node.
+
+Informal synonyms: try, execution.
+Use in: source code, schema, API, documentation.
+
+## Fork
+
+A new node made from an existing node's inputs with different parameters (executor, route, instructions),
+running beside the original.
+
+Informal synonyms: branch (avoid: clashes with git), variant.
+Use in: source code, schema, API, documentation.
+
+## Pick
+
+The explicit choice of which node's result becomes the task's result.
+
+Informal synonyms: select, accept candidate.
+Use in: source code, API, documentation.
+
+## Artifact
+
+An immutable, schema-checked result of a node, published atomically with an envelope (producer, inputs,
+digest); the only way stages exchange information.
+
+Informal synonyms: output, document, result.
+Use in: source code, schema, API, documentation.
+
+## Executor
+
+The combination runtime × provider × model, with a budget and an attempt limit, that runs a node.
+
+Informal synonyms: profile, agent.
+Use in: source code, schema, API, documentation.
+
+## Runtime
+
+The agent CLI that runs an attempt: Claude Code, Codex CLI, OpenCode, or a script.
+
+Informal synonyms: harness, agent, CLI.
+Use in: source code, schema, documentation.
+
+## Provider
+
+Where a runtime's model is served from: a subscription, OpenRouter, Ollama.
+
+Informal synonyms: backend, vendor.
+Use in: source code, schema, documentation.
+
+## Checker
+
+Acceptance tests kept outside the agent's tree that decide whether a task succeeded.
+
+Informal synonyms: hidden tests, verifier.
+Use in: source code, schema, documentation.
+
+## Journal
+
+The append-only record of events and observations that feeds the interface and the metrics.
+
+Informal synonyms: event log, telemetry.
+Use in: source code, schema, API, documentation.
+
+## Interactive node
+
+A node whose stage is a conversation with the person in an agent session, ending when its artifact is
+written.
+
+Informal synonyms: chat step.
+Use in: source code, documentation.
+
+## Attach
+
+Moving a Jig project to Reel: Jig's machinery removed, its data kept. Its reverse is detach.
+
+Informal synonyms: migrate, install Reel.
+Use in: source code, CLI, documentation.
+
+## Reference task
+
+A frozen past task with a checker, used to compare executors or processes in an experiment.
+
+Informal synonyms: benchmark task, eval task.
+Use in: source code, schema, documentation.

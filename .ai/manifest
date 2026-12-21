@@ -7,6 +7,8 @@ adapters: [claude, codex]
 instructions.section: 16dddbd3bf0b114ae1af9db9e416f46fc399963c AGENTS.md
 ---
 e4bc86fa075a7e17b2f8c05813c4bf1b9c258072 .ai/profiles/generic/profile.yaml
+eeb3221bb2d55fe24a0ce82cb0ebe9f47f7702ff .ai/profiles/go/profile.yaml
+9ddd23236ef06127c7aaabc00ce585371cb9f4c2 .ai/profiles/node/profile.yaml
 f0bb29e76388856b273698ae6064b0380ce5e5d2 .ai/scripts/VERSION
 3f5156a1be195af5e461cda2cc1866cebc790382 .ai/scripts/jig
 a8933f3ca270844991d8157fb249be86a1e87f35 .ai/scripts/jig-check-hook

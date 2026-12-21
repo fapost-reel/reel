@@ -1,22 +1,85 @@
 # Architecture
 
-High-level map of the system. Describe engineering intent, not implementation:
-what the domains are, where the boundaries lie, which direction dependencies may point,
-and which constraints and invariants hold system-wide. Anything the code already says
-does not belong here.
+Reel runs software development with AI coding agents as code, for engineers on macOS who have outgrown
+Jig. A task goes through a route of stages; each stage is run by an executor (an agent CLI on a provider
+and model); stages exchange only artifacts; every stage run is an immutable node that can be forked onto
+another executor; a local web interface shows what happens as it happens; an evaluation engine checks
+results and compares executors and processes. A project's knowledge, specs, tasks and queue stay in Jig's
+file format (adr-20261221-reel-is-a-separate-successor-of-jig,
+adr-20261221-jig-files-are-the-truth-reel-keeps-the-rest).
 
-## Domains
+Nothing below is built yet. The plan that builds it is the spec `reel` (`.ai/specs/reel/`).
 
-<!-- One paragraph per domain: responsibility, owning directory, what it must not know about. -->
+## Intended — not built yet
 
-## Boundaries and dependency direction
+### Domains
 
-<!-- e.g. "Domain layer depends on nothing; Application depends on Domain; Infrastructure depends on both." -->
+Plain Go packages under `domain/<module>/`; none imports the framework
+(adr-20261221-the-core-is-go-with-laravel-for-go-at-the-edges).
 
-## Runtime flows
+- **process** — the declarative process file of a project: routes by risk class, stages, artifact
+  schemas, default executors, versioned stage instructions.
+- **nodes** — projects, tasks, nodes, attempts, forks and picks; execution, evaluation and acceptance
+  statuses kept apart; locks and reconciliation
+  (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes).
+- **artifacts** — the artifact envelope (producer, inputs, digest), immutability, atomic publication, the
+  pointer to the accepted version, form checks.
+- **journal** — append-only events next to state tables; the cursor the interface follows; metric
+  observations with unit, source, availability and method version
+  (adr-20261221-success-is-a-checker-and-numbers-stay-apart).
+- **executors** — the executor contract (capabilities, validate, start, observe, cancel, result), budgets,
+  attempt limits, the error taxonomy, provider limits and the live executor switch
+  (adr-20261221-an-executor-is-runtime-provider-and-model).
+- **workspace** — trees: one shared reading tree per commit, writing trees as APFS clones, linked
+  dependencies, port offsets, cleanup and the fork limit (adr-20261221-macos-only-with-a-launchd-daemon).
+- **jigformat** — lossless reading and writing of Jig's files, the format version check, attach and detach.
+- **evaluation** — checkers, evaluators, verdicts, evidence, reference tasks and experiments.
 
-<!-- The two or three flows a newcomer must understand: request → … → response. -->
+### Ports and adapters
+
+Adapters live under `adapters/<port>/<name>/`.
+
+| Port | Adapters |
+|---|---|
+| runtime | claude-code, codex, opencode, script |
+| provider | subscriptions, openrouter, ollama |
+| forge | github (`gh`) |
+| sandbox | seatbelt |
+| secrets | keychain |
+| store | sqlite |
+| delivery | Laravel for Go: HTTP and Inertia pages, console commands, queue workers, Reverb |
+
+The Laravel for Go application — its bootstrap, routes, console, migrations and the Vue pages — follows
+the framework's own skeleton, created by the first slice; it is the delivery adapter and wires the rest
+together.
+
+### Boundaries and dependency direction
+
+- `domain/*` depends only on the Go standard library and on other domain packages; it defines the ports
+  as Go interfaces.
+- `adapters/*` depend on `domain/*` and on their outside world (a CLI, the Keychain, SQLite, the
+  framework).
+- The framework application depends on both and is the only place that wires them.
+- The interface (Inertia + Vue) receives server props and journal events; it never owns state
+  (adr-20261221-one-repository-with-an-inertia-vue-interface).
+
+### Runtime flows
+
+1. **A task runs.** The CLI or the interface asks the daemon to run a task → the process gives its route
+   → for each stage, nodes builds a node from its parents' artifacts → executors starts an attempt in a
+   workspace tree inside the sandbox, with the stage instructions and the project's knowledge in the brief
+   → the artifact is checked and published → the journal records every step and the interface shows it
+   live → a gate waits for a person, with a macOS notification.
+2. **A fork.** From any node the person forks onto another executor or route → the new node reuses its
+   parents' outputs → both branches run side by side → the person picks a result → the other trees are
+   cleaned up.
+3. **Attach.** `reel attach` reads Jig's manifest, removes Jig's machinery (asking about edited files),
+   keeps knowledge, specs, tasks and the queue, and commits; `reel detach` leaves a valid Jig project.
 
 ## System-wide constraints and invariants
 
-<!-- Cross-cutting rules that individual features cannot override. Link the ADR that introduced each. -->
+See `RULES.md`. The ones that shape everything: Jig's files are never damaged
+(adr-20261221-jig-files-are-the-truth-reel-keeps-the-rest); stages see only artifacts and the brief
+(adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes); success comes only from a
+checker (adr-20261221-success-is-a-checker-and-numbers-stay-apart); the domain imports no framework
+(adr-20261221-the-core-is-go-with-laravel-for-go-at-the-edges).

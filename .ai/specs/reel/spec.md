@@ -183,6 +183,12 @@ The model
   in the node. They start from Jig's skills, rewritten for an agent that runs one stage rather than a
   coordinator in conversation, so a route in Reel behaves as the same route does in Jig. Reel is
   developed on Jig, so its documentation and its process converge on Jig's as it is written.
+- Stage instructions come in three layers: defaults shipped with Reel; a project's override (a whole file
+  or a section) in the project's process folder, committed; and a variant per executor or model — a local
+  9B model needs a shorter, stricter instruction than Opus. The interface shows what a project changed
+  against the default and, when Reel updates its defaults, what changed under an override, never
+  overwriting it. Only a person changes instructions and routes: they are the process's control code, and
+  an agent's output never changes them; the evaluation engine may propose, a person applies.
 - One daemon per machine serves many projects; the interface switches between them, as Jig UI does. The
   scheduler is shared, so a subscription's limit and a local model's single slot are counted across
   projects.
