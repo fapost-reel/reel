@@ -9,6 +9,7 @@ hook.claude.check-on-edit: 59a646b84c2dd44eff127619f4f5f242c436f933 .claude/sett
 hook.codex.check-on-edit: e3b310ebbcfe691f705240d45b5ad0ad77c4913b .codex/hooks.json
 ---
 e4bc86fa075a7e17b2f8c05813c4bf1b9c258072 .ai/profiles/generic/profile.yaml
+eeb3221bb2d55fe24a0ce82cb0ebe9f47f7702ff .ai/profiles/go/profile.yaml
 88c5fb891dcf1d1647d2b84bac0630cf9570d213 .ai/scripts/VERSION
 3f5156a1be195af5e461cda2cc1866cebc790382 .ai/scripts/jig
 c14356bba4e4f37ef720c9bb289444a264758339 .ai/scripts/jig-check-hook

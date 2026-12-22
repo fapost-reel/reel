@@ -14,7 +14,7 @@ parallel in the sandbox; the accepted decisions are ADRs; CI checks every pull r
 - [ ] `jig-corpus` — S2 Jig corpus — real Jig files (knowledge, specs, tasks, queue) as fixtures, and a round-trip test that loses nothing
 - [ ] `parallel-sandbox` — S4 Parallel sandbox — two CLIs at once in Seatbelt, each in its own tree, without conflicts or duplicates
 - [ ] `close-adr-gaps` — Decisions as ADRs — the decisions of `spec.md` written as ADRs in `.ai/knowledge/adr/`
-- [ ] `ci-checks` — CI — GitHub Actions runs the checks on every pull request, so `agent.git: merge` has a green or red to wait for: plain-Go packages on Linux runners; macOS runners (ten times the minutes) only for the darwin-only adapters, by path filter or on demand
+- [x] `ci-checks` — CI — GitHub Actions runs the checks on every pull request, so `agent.git: merge` has a green or red to wait for: plain-Go packages on Linux runners; macOS runners (ten times the minutes) only for the darwin-only adapters, by path filter or on demand
 
 ## Phase 1 — Reel runs one task and shows it
 
