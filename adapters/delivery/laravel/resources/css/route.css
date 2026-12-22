@@ -1,0 +1,37 @@
+/* The route table: a row for every node and attempt, its bar on the common scale. */
+.row {
+    position: relative; display: grid; grid-template-columns: 200px 104px 64px minmax(0, 1fr); gap: 12px;
+    align-items: center; height: 30px; padding: 0 18px; border-bottom: 1px solid var(--line);
+}
+.row > :nth-child(2), .row > :nth-child(3) { text-align: right; white-space: nowrap; }
+.row.head { height: 32px; background: var(--sunk); color: var(--ink3); }
+.row.sub > .name { padding-left: 24px; color: var(--ink2); }
+.row.on { background: var(--sel); }
+.name { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
+.row-button { min-width: 0; padding: 0; overflow: hidden; border: 0; background: none; text-overflow: ellipsis; cursor: pointer; }
+/* The whole row takes the click; what has a reason to show on hover stays above it. */
+.row-button::after { content: ''; position: absolute; inset: 0; }
+.row [title], .row .nod { position: relative; z-index: 1; }
+
+.track { position: relative; height: 100%; }
+.row:not(.head) > .track { background-image: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px var(--step, 100%)); }
+.tick { position: absolute; top: 8px; padding-left: 4px; font-size: 12.5px; white-space: nowrap; }
+.clip { position: absolute; top: 9px; bottom: 9px; border-radius: 3px; background: var(--clip); }
+.clip.failed { background: var(--clipf); }
+.clip.running { background: var(--clipr); border-radius: 3px 0 0 3px; }
+.clip.running::after { content: ''; position: absolute; top: -4px; right: -1px; bottom: -4px; width: 2px; background: var(--clipr); }
+.clip.waiting { background: repeating-linear-gradient(-45deg, var(--clipw) 0 5px, transparent 5px 8px); box-shadow: inset 0 0 0 1px var(--clipw); }
+.clip.unknown { background: none; border: 1px dashed var(--unk); }
+.clip-label { position: absolute; top: 6px; color: var(--ink2); font-size: 12.5px; white-space: nowrap; }
+.clip-label.after { padding-left: 8px; }
+.clip-label.before { padding-right: 8px; }
+.clip-label.failed { color: var(--fail); }
+.clip-label.waiting { color: var(--wait); }
+.clip-label.running { color: var(--run); }
+.clip-label.unknown { color: var(--unk); }
+
+@media (max-width: 719px) {
+    .row { grid-template-columns: minmax(0, 1fr) 104px 64px; gap: 0 12px; height: auto; min-height: 36px; }
+    .row.head { height: auto; }
+    .row > .track { grid-column: 1 / -1; height: 30px; }
+}

@@ -1,0 +1,228 @@
+package runs
+
+import (
+	"time"
+
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/nodes"
+)
+
+// Run is one run with its route.
+type Run struct {
+	frame.Run
+	BaseCommit string `json:"baseCommit"`
+	// ReadAt is when these figures were read: what still runs or waits counts on from it.
+	ReadAt time.Time `json:"readAt"`
+	// Stages are all of the route, those not started included.
+	Stages []Stage `json:"stages"`
+	Sums   []Sum   `json:"sums"`
+	Times  Times   `json:"times"`
+}
+
+type Stage struct {
+	Name   string   `json:"name"`
+	Reads  []string `json:"reads"`
+	Writes string   `json:"writes"`
+	// Executor is what the route names for the stage, shown while no node was made for it.
+	Executor Executor `json:"executor"`
+	// Nodes are every node made for the stage: repeats and those after an answer too.
+	Nodes []NodeBrief `json:"nodes"`
+}
+
+type NodeBrief struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	// From is the node this one grew out of.
+	From string `json:"from"`
+	// Wrote is the kind of the artifact the node ended with: its output, or questions.
+	Wrote string `json:"wrote"`
+	// Attempts are the node's, each with what it used and when it ran; Waits are the times the
+	// run waited for a person at this node.
+	Attempts    []RouteAttempt `json:"attempts"`
+	Waits       []Span         `json:"waits"`
+	Sums        []Sum          `json:"sums"`
+	MaxAttempts int            `json:"maxAttempts"`
+}
+
+type RouteAttempt struct {
+	ID     string `json:"id"`
+	Number int    `json:"number"`
+	Status string `json:"status"`
+	// Kind is why the attempt failed, or "".
+	Kind string `json:"kind"`
+	Sums []Sum  `json:"sums"`
+	// Span is null for an attempt that is not known to have run.
+	Span *Span `json:"span"`
+}
+
+// Span is one bar of the route's time.
+type Span struct {
+	From time.Time `json:"from"`
+	// To is when the snapshot was taken while Open, and for an unknown outcome when Reel learned
+	// of it.
+	To      time.Time `json:"to"`
+	Open    bool      `json:"open"`
+	Outcome string    `json:"outcome"`
+}
+
+// Sum is a metric added up over finished attempts. Value is null when nothing was counted.
+type Sum struct {
+	Metric   string   `json:"metric"`
+	Unit     string   `json:"unit"`
+	Value    *float64 `json:"value"`
+	Attempts int      `json:"attempts"`
+	// Missing are the attempts of which the metric, or a part of it, is not known.
+	Missing int `json:"missing"`
+	// Running is how many attempts have not finished, so have not reported.
+	Running   int  `json:"running"`
+	Estimated bool `json:"estimated"`
+}
+
+type Times struct {
+	WorkMs    int64 `json:"workMs"`
+	WaitingMs int64 `json:"waitingMs"`
+	Running   bool  `json:"running"`
+	Unknown   int   `json:"unknown"`
+}
+
+var metrics = []struct{ name, unit string }{
+	{"tokens.input", "token"}, {"tokens.output", "token"},
+	{"tokens.cache_read", "token"}, {"tokens.cache_write", "token"},
+	{"cost", "usd"},
+}
+
+// loaded is a run with the records its node panel is made from.
+type loaded struct {
+	Run
+	nodes        []nodes.Node
+	attempts     map[string][]nodes.Attempt
+	observations []journal.Observation
+}
+
+func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
+	l.BaseCommit, l.ReadAt = run.BaseCommit, now
+	if l.Run.Run, err = frame.NewRun(tx, run); err != nil {
+		return l, err
+	}
+	if l.nodes, err = tx.Nodes(run.ID); err != nil {
+		return l, err
+	}
+	l.attempts = map[string][]nodes.Attempt{}
+	var all []nodes.Attempt
+	for _, n := range l.nodes {
+		list, err := tx.Attempts(n.ID)
+		if err != nil {
+			return l, err
+		}
+		l.attempts[n.ID] = list
+		all = append(all, list...)
+	}
+	if l.observations, err = tx.Observations(run.ID); err != nil {
+		return l, err
+	}
+	l.Sums = sums(all, l.observations)
+
+	events, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{"run.", "attempt."}})
+	if err != nil {
+		return l, err
+	}
+	t := nodes.TimesOf(events, now)
+	l.Times = Times{WorkMs: t.Work.Milliseconds(), WaitingMs: t.Waiting.Milliseconds(), Running: t.Running, Unknown: t.Unknown}
+	spans, waits := map[string]*Span{}, map[string][]Span{}
+	for _, s := range t.Spans {
+		out := Span{From: s.From, To: s.To, Open: s.Open, Outcome: string(s.Outcome)}
+		if s.Attempt != "" {
+			spans[s.Attempt] = &out
+			continue
+		}
+		at := s.Node
+		if at == "" && len(l.nodes) > 0 {
+			at = l.nodes[len(l.nodes)-1].ID
+		}
+		waits[at] = append(waits[at], out)
+	}
+
+	l.Stages = make([]Stage, len(run.Route.Stages))
+	for i, stage := range run.Route.Stages {
+		s := Stage{
+			Name: stage.Name, Reads: []string{}, Writes: string(stage.Output), Executor: Executor(stage.Executor),
+			Nodes: []NodeBrief{},
+		}
+		for _, kind := range stage.Inputs {
+			s.Reads = append(s.Reads, string(kind))
+		}
+		for _, n := range l.nodes {
+			if n.Stage != stage.Name {
+				continue
+			}
+			brief := NodeBrief{
+				ID: n.ID, Status: string(n.Status), From: n.From,
+				Attempts: []RouteAttempt{}, Waits: append([]Span{}, waits[n.ID]...),
+				Sums: sums(l.attempts[n.ID], l.observations), MaxAttempts: n.MaxAttempts,
+			}
+			if n.Output != "" {
+				out, err := tx.Artifact(n.Output)
+				if err != nil {
+					return l, err
+				}
+				brief.Wrote = string(out.Kind)
+			}
+			for _, a := range l.attempts[n.ID] {
+				brief.Attempts = append(brief.Attempts, RouteAttempt{
+					ID: a.ID, Number: a.Number, Status: string(a.Status), Kind: string(a.Failure.Kind),
+					Sums: sums([]nodes.Attempt{a}, l.observations), Span: spans[a.ID],
+				})
+			}
+			s.Nodes = append(s.Nodes, brief)
+		}
+		l.Stages[i] = s
+	}
+	return l, nil
+}
+
+// sums adds up each metric over the finished attempts: one still at work has not reported yet, and
+// one that ended without a number is missing from the sum, not zero in it.
+func sums(attempts []nodes.Attempt, observations []journal.Observation) []Sum {
+	finished := []string{}
+	for _, a := range attempts {
+		if a.Status.Finished() {
+			finished = append(finished, a.ID)
+		}
+	}
+	out := []Sum{tokens(finished, observations)}
+	for _, m := range metrics {
+		s := journal.Add(m.name, m.unit, finished, observations)
+		out = append(out, Sum{Metric: s.Metric, Unit: s.Unit, Value: s.Value, Attempts: len(finished), Missing: s.Missing, Estimated: s.Estimated})
+	}
+	for i := range out {
+		out[i].Running = len(attempts) - len(finished)
+	}
+	return out
+}
+
+// tokens is what went in and what came out, added attempt by attempt, so that the rows and the
+// header of the page agree. An attempt that lacks one of the two is counted with the other and
+// is missing. The cache is not in it.
+func tokens(attempts []string, obs []journal.Observation) Sum {
+	out, total, counted := Sum{Metric: "tokens", Unit: "token", Attempts: len(attempts)}, 0.0, false
+	for _, id := range attempts {
+		missing := false
+		for _, metric := range []string{"tokens.input", "tokens.output"} {
+			s := journal.Add(metric, "token", []string{id}, obs)
+			if s.Value != nil {
+				total += *s.Value
+				counted = true
+				out.Estimated = out.Estimated || s.Estimated
+			}
+			missing = missing || s.Missing > 0
+		}
+		if missing {
+			out.Missing++
+		}
+	}
+	if counted {
+		out.Value = &total
+	}
+	return out
+}

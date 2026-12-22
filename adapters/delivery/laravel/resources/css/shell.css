@@ -1,0 +1,62 @@
+/* The rail, the list beside the page and the header. */
+.shell { display: flex; height: 100vh; height: 100dvh; }
+.rail { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; width: 48px; padding: 12px 0; }
+.logo { display: grid; place-items: center; width: 32px; height: 32px; }
+.rail-item { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; color: var(--ink2); }
+.rail-item:hover, .rail-item.on { background: var(--sel); color: var(--ink); }
+
+.side { display: flex; flex-direction: column; flex: none; width: 256px; padding: 0 8px 8px 0; background: var(--bg); }
+.side-head { display: flex; align-items: center; flex: none; height: 46px; }
+.switcher { display: flex; flex: 1; }
+.switcher select {
+    width: 100%; height: var(--control-height); padding: 0 8px; border: 1px solid var(--line2);
+    border-radius: var(--radius-control); background: var(--raise); font-weight: 600;
+}
+.runs { flex: 1; min-height: 0; overflow: auto; }
+.runs-none { padding: 8px; }
+.run-item {
+    display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 4px 8px; align-items: center;
+    padding: 8px; border-radius: 6px; color: var(--ink); text-decoration: none;
+}
+.run-item:hover { background: var(--sel); }
+.run-item[aria-current] { background: var(--pane); box-shadow: 0 0 0 1px var(--line2); }
+.run-task { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.strip { grid-column: 2 / -1; display: inline-flex; gap: 2px; }
+.strip i { width: 9px; height: 4px; border-radius: 1px; background: var(--line2); }
+.strip i.running { background: var(--clipr); }
+.strip i.done { background: var(--clip); }
+.strip i.waiting { background: var(--clipw); }
+.strip i.failed { background: var(--clipf); }
+/* Hollow: it began and was called off. */
+.strip i.cancelled { background: none; box-shadow: inset 0 0 0 1px var(--ink3); }
+.decided { display: flex; flex-direction: column; gap: 8px; flex: none; max-height: 40%; overflow: auto; padding: 12px 8px 4px; border-top: 1px solid var(--line); }
+.decided h2 a { color: var(--ink); text-decoration: none; }
+.decided ul { display: flex; flex-direction: column; gap: 8px; }
+.decided li { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+
+.main { display: flex; flex-direction: column; flex: 1; min-width: 0; background: var(--pane); border-left: 1px solid var(--line); }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; flex: none; min-height: 46px; padding: 4px 18px; border-bottom: 1px solid var(--line); }
+.title { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.autopilot { display: flex; align-items: center; gap: 8px; }
+.list-button { display: none; }
+.content { flex: 1; min-height: 0; overflow: auto; }
+.stale .content, .stale .runs, .stale .decided, .stale .dock { opacity: .5; }
+
+@media (max-width: 1099px) {
+    .list-button { display: inline-flex; }
+    .side { display: none; }
+    /* A list opened over the page is a menu, the one thing that may cast a shadow. */
+    .side.open {
+        display: flex; position: fixed; z-index: 3; top: 0; bottom: 0; left: 48px; padding-left: 8px;
+        border-right: 1px solid var(--line2); box-shadow: 8px 0 24px var(--line);
+    }
+}
+
+@media (max-width: 719px) {
+    :root { --control-height: 36px; }
+    .shell { flex-direction: column; }
+    .main { order: 1; min-height: 0; border-left: 0; }
+    .rail { order: 2; flex-direction: row; justify-content: center; gap: 18px; width: auto; padding: 4px 0; border-top: 1px solid var(--line); }
+    .side.open { left: 0; }
+    .autopilot { flex-wrap: wrap; }
+}

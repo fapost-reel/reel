@@ -1,0 +1,54 @@
+---
+id: convention-daemon-and-page
+type: convention
+status: active
+domains: []
+paths:
+  - "adapters/delivery/**"
+  - "cmd/reel/**"
+  - "cmd/reel-demo/**"
+summary: What the door, the live messages and a page may, must and must not do; how to add a screen and how the page is built.
+---
+# What the daemon, the live messages and a page promise
+
+## Practice
+
+**The door** (`adapters/delivery/daemon`)
+
+- MAY refuse more than the rule asks.
+- MUST stand in front of every address, files and WebSockets included, compare the origin with its port, and refuse
+  before the application sees the request.
+- MUST NOT put the token or a code in a log, a program's arguments or a body it answers a browser with, listen on anything but the
+  loopback addresses, or have an exception other than the swap of a one-time code for the cookie.
+
+**The live messages** (`adapters/delivery/laravel/live`)
+
+- MAY join several events into one message, and send one twice.
+- MUST tell of every run that has new events, and go on after a failure without passing over what was not sent.
+- MUST NOT carry contents of artifacts, texts of events or amounts, or change data.
+
+**A page** (`adapters/delivery/laravel/handlers`, `resources/js`)
+
+- MUST read all its data and its cursor in one `Store.Read`: an event is either in the data or after the cursor.
+- MUST ask again from its cursor whenever a subscription takes effect, and never show old data as fresh.
+- MUST send props of its own types, not records of `domain/`.
+- MUST show the text of artifacts and events only by interpolation, never as markup.
+- MUST NOT load anything from the internet, or read a `.env` or the process environment: the application's environment
+  is stated in `bootstrap`.
+
+**Adding a screen**: a route, a handler and a Vue page. The door, `cmd/reel` and `live` stay as they are.
+
+**The build**: the built page is not in git; `make build` embeds it, and Go's checks run without Node. While working on
+the page: `npm run watch` in `adapters/delivery/laravel` and `reel serve --assets adapters/delivery/laravel/dist`.
+`make demo` shows runs of a fake executor and never touches the real data directory.
+
+## Example
+
+`handlers/runs` loads the run, its nodes and the last 200 events in one transaction and reads the texts of artifacts
+after it, because contents never change.
+
+## Rationale
+
+Why there is one door, and why messages are only hints: adr-20261222-one-door-in-front-of-the-daemon. A handler on its
+own may be right and still wrong behind the door: `Referrer-Policy: no-referrer` once made an action lead back to
+another run. So what crosses both is tested on the real daemon (`adapters/delivery/daemon/serve_test.go`).

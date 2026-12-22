@@ -1,0 +1,78 @@
+// Package runs is the page of a project's runs: the list, the route of one run, a node and the
+// journal.
+package runs
+
+import (
+	"context"
+	"log/slog"
+	"net/url"
+	"strconv"
+	"time"
+
+	"go.laravel.com/inertia"
+	"go.laravel.com/web"
+
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/domain/nodes"
+)
+
+// afterHeader carries the cursor of a page that asks what came since.
+const afterHeader = "X-Reel-After"
+
+type Handler struct {
+	Store   nodes.Store
+	Content nodes.Content
+	Log     *slog.Logger
+	Now     func() time.Time
+}
+
+// Home leads to the first project, or says how to add one.
+func (h *Handler) Home(r *web.Request) *web.Response {
+	var projects []frame.Project
+	if err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
+		projects, err = frame.Projects(tx)
+		return err
+	}); err != nil {
+		return frame.Fail(err)
+	}
+	if len(projects) == 0 {
+		return inertia.Render("Empty")
+	}
+	return web.Redirect("/projects/" + projects[0].ID)
+}
+
+// Show is a project's page with the run of the address. A project's address without one leads to
+// its newest run, and shows the page without a run while there is none.
+func (h *Handler) Show(r *web.Request) *web.Response {
+	after, _ := strconv.ParseInt(r.Header.Get(afterHeader), 10, 64)
+	query := r.URL.Query()
+	before, _ := strconv.ParseInt(query.Get("before"), 10, 64)
+	ask := ask{
+		project: r.PathValue("project"), run: r.PathValue("run"), node: query.Get("node"),
+		after: max(after, 0), before: max(before, 0),
+	}
+	// One read, so that the data of the page and its cursor are of one moment: an event is either
+	// in the data or after the cursor.
+	var s snapshot
+	if err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
+		s, err = h.load(tx, ask)
+		return err
+	}); err != nil {
+		return frame.Fail(err)
+	}
+	// A project's address leads to the newest run's own, so that the page goes on asking for the
+	// run it shows when a newer one starts.
+	if s.newest != "" {
+		to := "/projects/" + url.PathEscape(ask.project) + "/runs/" + url.PathEscape(s.newest)
+		if r.URL.RawQuery != "" {
+			to += "?" + r.URL.RawQuery
+		}
+		return web.Redirect(to)
+	}
+	props := s.frame.Props()
+	props["run"], props["journal"] = s.run, s.journal
+	// The files are read only when the answer carries what is made of them.
+	props["node"] = inertia.Lazy(func(ctx context.Context) (*Node, error) { return h.withTexts(ctx, s.node), nil })
+	props["waiting"] = inertia.Lazy(func(ctx context.Context) (*Waiting, error) { return h.withQuestions(ctx, s.waiting), nil })
+	return inertia.Render("Project", props)
+}

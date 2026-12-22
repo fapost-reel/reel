@@ -26,5 +26,8 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      # The interface profile of jig verify needs the packages.
+      - run: npm ci
+        working-directory: adapters/delivery/laravel
       # The same command a developer runs, so CI and local checks cannot drift apart.
       - run: .ai/scripts/jig verify

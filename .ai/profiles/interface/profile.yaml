@@ -1,0 +1,6 @@
+# The interface's own checks: the Go profile does not reach its TypeScript and Vue.
+name: interface
+description: The interface in adapters/delivery/laravel (types, Vue tests, page build).
+detect: [adapters/delivery/laravel/package.json]
+scope: [changed, explain, environment]
+checks: [check]

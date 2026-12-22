@@ -5,3 +5,9 @@
 .claude/worktrees/
 .idea/
 CLAUDE.local.md
+# The built page is not committed; dist/.gitkeep lets Go embed the folder without a build.
+adapters/delivery/laravel/node_modules/
+adapters/delivery/laravel/dist/*
+!adapters/delivery/laravel/dist/.gitkeep
+# What make build writes.
+/bin/

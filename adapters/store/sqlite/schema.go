@@ -98,6 +98,8 @@ var schema = []string{
 	`create unique index one_unfinished_run on runs (project_id, task_id) where status in ('running', 'waiting', 'ready')`,
 	`create unique index one_run_per_tree on runs (tree) where status in ('running', 'waiting', 'ready')`,
 	`create unique index one_active_attempt on attempts (node_id) where status in ('scheduled', 'running')`,
+	// A page of a run's journal is read by every open screen.
+	`create index events_of_run on events (run_id, seq)`,
 }
 
 func migrations() []db.Migration {

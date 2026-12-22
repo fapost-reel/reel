@@ -1,0 +1,134 @@
+// Package daemon runs what "reel serve" is: one process per data directory that serves the page
+// behind the door on localhost and takes the commands of the reel program on a unix socket.
+package daemon
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"strconv"
+	"time"
+)
+
+// Host is the name the page is served under. A cookie does not tell ports apart, so under a bare
+// address every local server would be sent the token.
+const Host = "reel.localhost"
+
+// Options say what a daemon serves.
+type Options struct {
+	Dir  string // data directory
+	Port int    // 0 lets the system choose, for tests
+	// Build makes what is behind the door for an origin such as http://reel.localhost:4747. What
+	// it returns is closed when the daemon stops, and its context ends then. It takes over the
+	// connection of a WebSocket, so closing those is its part.
+	Build   func(ctx context.Context, origin string) (http.Handler, func() error, error)
+	Control http.Handler // the commands on the socket, beside POST /open; may be nil
+	Log     *slog.Logger
+	Ready   func(origin string) // called once it serves; may be nil
+
+	now    func() time.Time // for tests
+	listen listener         // for tests
+}
+
+type listener = func(network, address string) (net.Listener, error)
+
+const (
+	// grace is what a request is given to end when the daemon stops.
+	grace      = 5 * time.Second
+	readHeader = 10 * time.Second
+)
+
+// Serve serves until ctx ends.
+func Serve(ctx context.Context, o Options) (err error) {
+	if o.Log == nil {
+		o.Log = slog.New(slog.DiscardHandler)
+	}
+	if o.now == nil {
+		o.now = time.Now
+	}
+	if o.listen == nil {
+		o.listen = net.Listen
+	}
+	sock, err := socketPath(o.Dir)
+	if err != nil {
+		return err
+	}
+	if err := ownerOnly(o.Dir); err != nil {
+		return err
+	}
+	// The lock comes first: whoever holds it may take a socket that was left behind for its own,
+	// and nobody else opens the database.
+	unlock, err := lockDir(o.Dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	web, err := loopback(o.listen, o.Port, o.Log)
+	if err != nil {
+		return err
+	}
+	// A server that has taken a listener closes it itself; closing it twice does no harm.
+	defer func() {
+		for _, l := range web {
+			_ = l.Close()
+		}
+	}()
+	host := net.JoinHostPort(Host, strconv.Itoa(web[0].Addr().(*net.TCPAddr).Port))
+	origin := "http://" + host
+
+	built, cancel := context.WithCancel(ctx)
+	handler, closer, err := o.Build(built, origin)
+	if err != nil {
+		cancel()
+		return err
+	}
+	defer func() {
+		cancel()
+		if closer != nil {
+			err = errors.Join(err, closer())
+		}
+	}()
+	d := newDoor(origin, host, handler, o.now)
+
+	commands, err := listenSocket(sock)
+	if err != nil {
+		return err
+	}
+	// Closing it removes the socket, while the lock is still held.
+	defer commands.Close()
+
+	errorLog := slog.NewLogLogger(o.Log.Handler(), slog.LevelError)
+	// The server would answer "OPTIONS *" itself, past the door.
+	page := &http.Server{Handler: d, ReadHeaderTimeout: readHeader, ErrorLog: errorLog, DisableGeneralOptionsHandler: true}
+	control := &http.Server{Handler: commandsOf(d, o.Control), ReadHeaderTimeout: readHeader, ErrorLog: errorLog}
+	served := len(web) + 1
+	failed := make(chan error, served)
+	for _, l := range web {
+		go func() { failed <- page.Serve(l) }()
+	}
+	go func() { failed <- control.Serve(commands) }()
+	o.Log.Info("reel serves", "origin", origin)
+	if o.Ready != nil {
+		o.Ready(origin)
+	}
+
+	select {
+	case <-ctx.Done():
+	case err = <-failed:
+		served--
+	}
+	last, done := context.WithTimeout(context.Background(), grace)
+	defer done()
+	for _, s := range []*http.Server{control, page} {
+		if s.Shutdown(last) != nil {
+			_ = s.Close()
+		}
+	}
+	for range served {
+		<-failed
+	}
+	return err
+}
