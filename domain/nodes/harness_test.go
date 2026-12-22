@@ -1,0 +1,175 @@
+package nodes_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
+)
+
+type contents map[string][]byte
+
+func (c contents) Put(_ context.Context, b []byte) (string, error) {
+	d := artifacts.Digest(b)
+	c[d] = b
+	return d, nil
+}
+
+func (c contents) Get(_ context.Context, d string) ([]byte, error) {
+	if b, ok := c[d]; ok {
+		return b, nil
+	}
+	return nil, nodes.ErrNotFound
+}
+
+type tasks map[string]nodes.TaskFiles
+
+func (t tasks) Create(_ string, n nodes.NewTask) error {
+	t[n.ID] = nodes.TaskFiles{Brief: []byte("# " + n.Title + "\n"), Class: n.Class, Status: "active"}
+	return nil
+}
+
+func (t tasks) Read(_, id string) (nodes.TaskFiles, error) {
+	if f, ok := t[id]; ok {
+		return f, nil
+	}
+	return nodes.TaskFiles{}, nodes.ErrNotFound
+}
+
+func (t tasks) SetState(_, id, key, value, _ string) error {
+	f := t[id]
+	if key == "class" {
+		f.Class = process.Class(value)
+	}
+	t[id] = f
+	return nil
+}
+
+type harness struct {
+	*testing.T
+	ctx     context.Context
+	engine  *nodes.Engine
+	store   *memory
+	files   tasks
+	project string
+}
+
+const limit = 2
+
+func newHarness(t *testing.T, position nodes.Switch) *harness {
+	store, files := &memory{}, tasks{}
+	h := &harness{T: t, ctx: context.Background(), store: store, files: files, engine: &nodes.Engine{
+		Store: store, Content: contents{}, Tasks: files,
+		Version: "reel-test",
+		Routes:  process.Routes{process.T1: process.T1Route()},
+		Now:     func() time.Time { return time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC) },
+	}}
+	p, err := h.engine.AddProject(h.ctx, "/work/app")
+	h.must(err)
+	h.project = p.ID
+	if position != nodes.Off {
+		h.must(h.engine.SetAutopilot(h.ctx, p.ID, position))
+	}
+	return h
+}
+
+func (h *harness) must(err error) {
+	h.Helper()
+	if err != nil {
+		h.Fatal(err)
+	}
+}
+
+func (h *harness) task(id string) {
+	h.Helper()
+	h.must(h.engine.CreateTask(h.ctx, h.project, nodes.NewTask{ID: id, Title: id, Class: process.T1}))
+}
+
+// auto starts an autopilot run of a new task, manual a manual one.
+func (h *harness) auto(id string) nodes.Run {
+	h.Helper()
+	h.task(id)
+	r, err := h.engine.StartAutopilot(h.ctx, h.project, id, "abc", "/work/trees/"+id, limit)
+	h.must(err)
+	return r
+}
+
+func (h *harness) manual(id string) nodes.Run {
+	h.Helper()
+	h.task(id)
+	r, err := h.engine.StartManual(h.ctx, h.project, id, "abc")
+	h.must(err)
+	return r
+}
+
+func (h *harness) run(id string) (r nodes.Run) {
+	h.Helper()
+	h.must(h.store.Read(h.ctx, func(tx nodes.Tx) (err error) { r, err = tx.Run(id); return err }))
+	return r
+}
+
+func (h *harness) nodesOf(run string) (list []nodes.Node) {
+	h.Helper()
+	h.must(h.store.Read(h.ctx, func(tx nodes.Tx) (err error) { list, err = tx.Nodes(run); return err }))
+	return list
+}
+
+func (h *harness) node(run string) nodes.Node {
+	h.Helper()
+	list := h.nodesOf(run)
+	return list[len(list)-1]
+}
+
+func (h *harness) projectNow() (p nodes.Project) {
+	h.Helper()
+	h.must(h.store.Read(h.ctx, func(tx nodes.Tx) (err error) { p, err = tx.Project(h.project); return err }))
+	return p
+}
+
+// claim takes the next attempt of the run's node and starts it.
+func (h *harness) claim(run string) nodes.Attempt {
+	h.Helper()
+	a, err := h.engine.Claim(h.ctx, h.node(run).ID)
+	h.must(err)
+	h.must(h.engine.Started(h.ctx, a.ID))
+	return a
+}
+
+// end claims an attempt and ends it with a result.
+func (h *harness) end(run string, res executors.Result) {
+	h.Helper()
+	h.must(h.engine.Finish(h.ctx, h.claim(run).ID, res))
+}
+
+func output(kind artifacts.Kind) executors.Result {
+	return executors.Result{Status: executors.Completed, Kind: kind, Artifact: []byte(fmt.Sprintf("# %s\n", kind))}
+}
+
+func failure(kind executors.ErrorKind) executors.Result {
+	return executors.Result{Status: executors.Failed, Failure: executors.Failure{Kind: kind}}
+}
+
+var ask = executors.Result{Status: executors.Completed, Kind: artifacts.Questions, Artifact: []byte(
+	`{"questions":[{"id":"q1","text":"Which store?","options":["sqlite","postgres"],"recommended":"sqlite","reason":"one machine"}]}`)}
+
+// follow ends one attempt of each stage with its output until the run stops running.
+func (h *harness) follow(run string) {
+	h.Helper()
+	for range 10 {
+		r := h.run(run)
+		if r.Status != nodes.RunRunning {
+			return
+		}
+		stage, _ := r.Route.Stage(h.node(run).Stage)
+		h.end(run, output(stage.Output))
+	}
+	h.Fatal("the run does not end")
+}
+
+func refused(err error) bool { return errors.Is(err, nodes.ErrRefused) }

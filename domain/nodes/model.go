@@ -1,0 +1,210 @@
+// Package nodes holds projects, tasks, runs, nodes and attempts, and every rule about how they
+// move. A store keeps them and refuses only what is structurally impossible.
+package nodes
+
+import (
+	"slices"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/process"
+)
+
+// Switch is the position of a project's autopilot.
+type Switch string
+
+const (
+	Off   Switch = "off"
+	Stops Switch = "stops"
+	Free  Switch = "free"
+)
+
+// Project is a repository on this machine.
+type Project struct {
+	ID, Path  string
+	Autopilot Switch
+	// Suspended is why the autopilot takes no new task, or "".
+	Suspended string
+	// Failures counts the autopilot runs that failed in a row.
+	Failures int
+}
+
+// Task is a task folder of Jig and Reel's record of it. Its text and class are the file's.
+type Task struct {
+	Project, ID string
+	CreatedAt   time.Time
+}
+
+// Mode is how a run is led. A manual run works in the main checkout and a person decides; an
+// autopilot run works in a tree of its own.
+type Mode string
+
+const (
+	Manual        Mode = "manual"
+	AutopilotStop Mode = "stops"
+	AutopilotFree Mode = "free"
+)
+
+// Autopilot reports whether the run takes one of the autopilot's slots when it runs.
+func (m Mode) Autopilot() bool { return m == AutopilotStop || m == AutopilotFree }
+
+// RunStatus, NodeStatus and AttemptStatus say how far execution got. They say nothing about
+// whether the result is good: that is evaluation, and whether a person took it is acceptance.
+type RunStatus string
+
+const (
+	RunRunning    RunStatus = "running"
+	RunWaiting    RunStatus = "waiting"
+	RunReady      RunStatus = "ready"
+	RunCompleted  RunStatus = "completed"
+	RunFailed     RunStatus = "failed"
+	RunCancelled  RunStatus = "cancelled"
+	RunSuperseded RunStatus = "superseded"
+)
+
+type NodeStatus string
+
+const (
+	NodePending   NodeStatus = "pending"
+	NodeRunning   NodeStatus = "running"
+	NodeWaiting   NodeStatus = "waiting"
+	NodeCompleted NodeStatus = "completed"
+	NodeFailed    NodeStatus = "failed"
+	NodeCancelled NodeStatus = "cancelled"
+)
+
+type AttemptStatus string
+
+const (
+	AttemptScheduled AttemptStatus = "scheduled"
+	AttemptRunning   AttemptStatus = "running"
+	AttemptCompleted AttemptStatus = "completed"
+	AttemptFailed    AttemptStatus = "failed"
+	AttemptCancelled AttemptStatus = "cancelled"
+	AttemptUnknown   AttemptStatus = "unknown"
+)
+
+// The moves a status may make. A status with no entry is final.
+var (
+	runMoves = map[RunStatus][]RunStatus{
+		RunRunning: {RunWaiting, RunCompleted, RunFailed, RunCancelled, RunSuperseded},
+		RunWaiting: {RunRunning, RunReady, RunCompleted, RunFailed, RunCancelled, RunSuperseded},
+		RunReady:   {RunRunning, RunCancelled},
+	}
+	nodeMoves = map[NodeStatus][]NodeStatus{
+		NodePending: {NodeRunning, NodeFailed, NodeCancelled},
+		NodeRunning: {NodeWaiting, NodeCompleted, NodeFailed, NodeCancelled},
+		NodeWaiting: {NodeRunning, NodeFailed, NodeCancelled},
+	}
+	attemptMoves = map[AttemptStatus][]AttemptStatus{
+		AttemptScheduled: {AttemptRunning, AttemptCompleted, AttemptFailed, AttemptCancelled, AttemptUnknown},
+		AttemptRunning:   {AttemptCompleted, AttemptFailed, AttemptCancelled, AttemptUnknown},
+	}
+)
+
+// Finished reports whether the status is the last one.
+func (s RunStatus) Finished() bool     { return len(runMoves[s]) == 0 }
+func (s NodeStatus) Finished() bool    { return len(nodeMoves[s]) == 0 }
+func (s AttemptStatus) Finished() bool { return len(attemptMoves[s]) == 0 }
+
+func (s RunStatus) may(next RunStatus) bool         { return slices.Contains(runMoves[s], next) }
+func (s NodeStatus) may(next NodeStatus) bool       { return slices.Contains(nodeMoves[s], next) }
+func (s AttemptStatus) may(next AttemptStatus) bool { return slices.Contains(attemptMoves[s], next) }
+
+// Evaluation is what a checker said. There is no checker yet, so every run reads NotVerified.
+type Evaluation string
+
+const NotVerified Evaluation = "not_verified"
+
+// Evaluation of a run is NotVerified until there are checkers to say otherwise.
+func (r Run) Evaluation() Evaluation { return NotVerified }
+
+// Acceptance is what a person said about a completed run.
+type Acceptance string
+
+const (
+	Pending  Acceptance = "pending"
+	Accepted Acceptance = "accepted"
+	Rejected Acceptance = "rejected"
+)
+
+// Need is why a run stopped at a point where somebody has to decide.
+type Need string
+
+const (
+	NeedNothing  Need = ""
+	NeedAnswer   Need = "question"
+	NeedCircling Need = "circling" // a stage asks questions for the third time
+	NeedClass    Need = "class"    // the analysis raised the class
+	NeedAttempts Need = "attempts" // no attempt is left
+	NeedUnknown  Need = "unknown"  // nobody knows how an attempt ended
+	NeedAccess   Need = "access"   // the executor cannot be reached as it is set up
+)
+
+// Run is one passage of a task through a route.
+type Run struct {
+	ID, Project, Task string
+	Mode              Mode
+	Status            RunStatus
+	// Need says what a waiting run waits for.
+	Need   Need
+	Reason string
+	Class  process.Class
+	// Route, Brief and BaseCommit are pinned when the run starts.
+	Route            process.Route
+	Brief            string
+	BaseCommit, Tree string
+	// Previous is the superseded run this one replaced.
+	Previous  string
+	CreatedAt time.Time
+}
+
+// Node is one logical run of a stage. Its inputs and parameters are written once.
+type Node struct {
+	ID, Run, Stage     string
+	Inputs             []string
+	Executor           executors.Executor
+	InstructionVersion string
+	MaxAttempts        int
+	// From is the node this one grew out of, by an answer or a repeat.
+	From   string
+	Status NodeStatus
+	// Output is the artifact the node ended with.
+	Output    string
+	CreatedAt time.Time
+}
+
+// Attempt is one physical execution inside a node: what was asked for, what actually ran and how
+// it ended.
+type Attempt struct {
+	ID, Node                        string
+	Number                          int
+	Status                          AttemptStatus
+	Requested                       executors.Executor
+	Model, RuntimeVersion, TreeHash string
+	Failure                         executors.Failure
+	CreatedAt                       time.Time
+}
+
+// Decision is something that was chosen: by whom, from what, and why.
+type Decision struct {
+	Seq int64
+	journal.Scope
+	Kind, Question string
+	Options        []string
+	Choice, Reason string
+	By             journal.Actor
+	At             time.Time
+}
+
+// outputOf is the last artifact of a kind among the given ones.
+func outputOf(list []artifacts.Envelope, kind artifacts.Kind) (artifacts.Envelope, bool) {
+	for i := len(list) - 1; i >= 0; i-- {
+		if list[i].Kind == kind {
+			return list[i], true
+		}
+	}
+	return artifacts.Envelope{}, false
+}

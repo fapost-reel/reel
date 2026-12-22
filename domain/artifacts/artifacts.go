@@ -1,0 +1,59 @@
+// Package artifacts holds what stages exchange: a result, its envelope and the check of its form.
+package artifacts
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"strings"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/journal"
+)
+
+// Kind is what an artifact is.
+type Kind string
+
+const (
+	Brief         Kind = "brief"
+	Specification Kind = "specification"
+	Change        Kind = "change"
+	Verification  Kind = "verification"
+	Knowledge     Kind = "knowledge"
+	// Questions is what a stage writes instead of its output when it needs a decision, and Answers
+	// is the decision.
+	Questions Kind = "questions"
+	Answers   Kind = "answers"
+)
+
+// SchemaVersion is the version of the forms Check knows.
+const SchemaVersion = 1
+
+// Producer says who made an artifact. Node and Attempt are empty when no stage did.
+type Producer struct {
+	Actor         journal.Actor
+	Node, Attempt string
+}
+
+// IsDigest reports whether s has the form of a digest.
+func IsDigest(s string) bool {
+	b, err := hex.DecodeString(s)
+	return err == nil && len(b) == sha256.Size && s == strings.ToLower(s)
+}
+
+// Envelope describes a published artifact. The content lives elsewhere, under Digest.
+type Envelope struct {
+	ID, Project, Task string
+	Kind              Kind
+	SchemaVersion     int
+	Producer          Producer
+	Inputs            []string
+	Digest            string
+	Size              int64
+	CreatedAt         time.Time
+}
+
+// Digest is the name of a content: its SHA-256 in hex.
+func Digest(content []byte) string {
+	sum := sha256.Sum256(content)
+	return hex.EncodeToString(sum[:])
+}

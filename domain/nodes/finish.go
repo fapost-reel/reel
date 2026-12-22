@@ -1,0 +1,38 @@
+package nodes
+
+import (
+	"fmt"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/process"
+)
+
+// Judge says how an attempt of a stage ended, from what its runtime returned. A runtime that
+// reports success without an artifact of the right form did not succeed.
+func Judge(stage process.Stage, r executors.Result) (AttemptStatus, executors.Failure) {
+	f := r.Failure
+	switch r.Status {
+	case executors.Completed:
+		switch {
+		case len(r.Artifact) == 0:
+			return AttemptFailed, executors.Failure{Kind: executors.MissingArtifact, Message: "the runtime reported success and wrote no artifact"}
+		case r.Kind != stage.Output && r.Kind != artifacts.Questions:
+			return AttemptFailed, executors.Failure{Kind: executors.Validation, Message: fmt.Sprintf("the stage %s writes a %s, not a %q", stage.Name, stage.Output, r.Kind)}
+		}
+		if err := artifacts.Check(r.Kind, r.Artifact); err != nil {
+			return AttemptFailed, executors.Failure{Kind: executors.Validation, Message: err.Error()}
+		}
+		return AttemptCompleted, executors.Failure{}
+	case executors.Failed:
+		if f.Kind == "" {
+			f.Kind = executors.Unknown
+		}
+		return AttemptFailed, f
+	case executors.Stopped:
+		f.Kind = executors.Cancelled
+		return AttemptCancelled, f
+	}
+	f.Kind = executors.Unknown
+	return AttemptUnknown, f
+}

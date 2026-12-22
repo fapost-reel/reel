@@ -43,6 +43,36 @@ The artifact of analysis and plan that implementation works from.
 Informal synonyms: TZ, plan, spec (avoid: clashes with a roadmap spec).
 Use in: source code, schema, documentation.
 
+## Run
+
+One passage of a task through a route, with the brief, the route and the base commit it started from. A task has
+at most one unfinished run.
+
+Informal synonyms: execution, session.
+Use in: source code, schema, API, documentation.
+
+## Manual run
+
+A run a person starts, in the project's main checkout, outside the autopilot's limit.
+
+Informal synonyms: run by hand.
+Use in: source code, schema, API, documentation.
+
+## Autopilot
+
+The project's switch — off, with stops, without stops — under which Reel takes tasks from the queue itself. With
+stops a person decides where a run needs a decision; without stops the recommendation is taken.
+
+Informal synonyms: unattended mode.
+Use in: source code, schema, API, documentation.
+
+## Slot
+
+A place for one running autopilot run of a project. A run that waits holds none.
+
+Informal synonyms: worker, parallel.
+Use in: source code, API, documentation.
+
 ## Node
 
 One logical run of a stage for a task, immutable once finished: its inputs, parameters, what actually ran,

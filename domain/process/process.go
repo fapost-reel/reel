@@ -1,0 +1,86 @@
+// Package process holds the routes a task can take: which stages, what each reads and writes.
+// The route of T1 is written here until the project's process file exists.
+package process
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+)
+
+// Class is the risk class of a task, T0 to T4. A higher class compares greater.
+type Class string
+
+const (
+	T0 Class = "T0"
+	T1 Class = "T1"
+	T2 Class = "T2"
+	T3 Class = "T3"
+	T4 Class = "T4"
+)
+
+// Valid reports whether c is one of the five classes.
+func (c Class) Valid() bool { return slices.Contains([]Class{T0, T1, T2, T3, T4}, c) }
+
+// Stage is one step of a route.
+type Stage struct {
+	Name string
+	// Inputs are the kinds of artifacts the stage is given, and nothing else reaches it.
+	Inputs             []artifacts.Kind
+	Output             artifacts.Kind
+	MaxAttempts        int
+	Executor           executors.Executor
+	InstructionVersion string
+	// ActsOutside marks a stage that changes something beyond its tree, such as a push. Such a
+	// stage is never retried by itself.
+	ActsOutside bool
+}
+
+// Route is the ordered stages of a class. A run keeps a copy of it, so a later change of the
+// process does not reach a run that has started.
+type Route struct {
+	Class   Class
+	Version string
+	Stages  []Stage
+}
+
+// Routes are the routes of a project by class.
+type Routes map[Class]Route
+
+// Stage returns the stage of that name and its place in the route, or -1.
+func (r Route) Stage(name string) (Stage, int) {
+	for i, s := range r.Stages {
+		if s.Name == name {
+			return s, i
+		}
+	}
+	return Stage{}, -1
+}
+
+// Validate refuses a route a run could not follow to its end.
+func (r Route) Validate() error {
+	if !r.Class.Valid() || r.Version == "" || len(r.Stages) == 0 {
+		return fmt.Errorf("process: a route needs a class, a version and stages, got class %q", r.Class)
+	}
+	made := []artifacts.Kind{artifacts.Brief}
+	for i, s := range r.Stages {
+		if _, first := r.Stage(s.Name); s.Name == "" || first != i {
+			return fmt.Errorf("process: the stage name %q is empty or repeated", s.Name)
+		}
+		if s.MaxAttempts < 1 {
+			return fmt.Errorf("process: the stage %s allows no attempt", s.Name)
+		}
+		if s.Output == "" || s.Output == artifacts.Questions || s.Output == artifacts.Answers {
+			return fmt.Errorf("process: the stage %s cannot have the output %q", s.Name, s.Output)
+		}
+		for _, in := range s.Inputs {
+			if !slices.Contains(made, in) {
+				return fmt.Errorf("process: the stage %s reads a %s that no earlier stage writes", s.Name, in)
+			}
+		}
+		made = append(made, s.Output)
+	}
+	return nil
+}

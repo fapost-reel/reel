@@ -1,0 +1,187 @@
+package nodes_test
+
+import (
+	"context"
+	"slices"
+	"sync"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/nodes"
+)
+
+// memory is a store for the tests of the rules: a Write works on a copy that replaces the records
+// only when it succeeds. It has none of the guards of a real store, so what passes here passes by
+// the rules alone.
+type memory struct {
+	mu sync.Mutex
+	records
+}
+
+type records struct {
+	projects     []nodes.Project
+	tasks        []nodes.Task
+	runs         []nodes.Run
+	nodes        []nodes.Node
+	attempts     []nodes.Attempt
+	artifacts    []artifacts.Envelope
+	events       []journal.Event
+	observations []journal.Observation
+	decisions    []nodes.Decision
+	accepted     map[string]nodes.Acceptance
+}
+
+func (m *memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	next := m.records
+	next.projects, next.tasks, next.runs = slices.Clone(m.projects), slices.Clone(m.tasks), slices.Clone(m.runs)
+	next.nodes, next.attempts, next.artifacts = slices.Clone(m.nodes), slices.Clone(m.attempts), slices.Clone(m.artifacts)
+	next.events, next.observations, next.decisions = slices.Clone(m.events), slices.Clone(m.observations), slices.Clone(m.decisions)
+	next.accepted = map[string]nodes.Acceptance{}
+	for k, v := range m.accepted {
+		next.accepted[k] = v
+	}
+	if err := fn(&next); err != nil {
+		return err
+	}
+	m.records = next
+	return nil
+}
+
+func (m *memory) Read(_ context.Context, fn func(nodes.Tx) error) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return fn(&m.records)
+}
+
+func find[T any](list []T, match func(T) bool) (T, error) {
+	if i := slices.IndexFunc(list, match); i >= 0 {
+		return list[i], nil
+	}
+	var none T
+	return none, nodes.ErrNotFound
+}
+
+func replace[T any](list []T, v T, match func(T) bool) error {
+	i := slices.IndexFunc(list, match)
+	if i < 0 {
+		return nodes.ErrNotFound
+	}
+	list[i] = v
+	return nil
+}
+
+func keep[T any](list []T, match func(T) bool) []T {
+	var out []T
+	for _, v := range list {
+		if match(v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func (r *records) Project(id string) (nodes.Project, error) {
+	return find(r.projects, func(p nodes.Project) bool { return p.ID == id })
+}
+func (r *records) InsertProject(p nodes.Project) error {
+	r.projects = append(r.projects, p)
+	return nil
+}
+func (r *records) UpdateProject(p nodes.Project) error {
+	return replace(r.projects, p, func(x nodes.Project) bool { return x.ID == p.ID })
+}
+func (r *records) Task(project, id string) (nodes.Task, error) {
+	return find(r.tasks, func(t nodes.Task) bool { return t.Project == project && t.ID == id })
+}
+func (r *records) InsertTask(t nodes.Task) error { r.tasks = append(r.tasks, t); return nil }
+func (r *records) Run(id string) (nodes.Run, error) {
+	return find(r.runs, func(x nodes.Run) bool { return x.ID == id })
+}
+func (r *records) Runs(f nodes.RunFilter) ([]nodes.Run, error) {
+	return keep(r.runs, func(x nodes.Run) bool {
+		return (f.Project == "" || x.Project == f.Project) && (f.Task == "" || x.Task == f.Task) && (f.Status == "" || x.Status == f.Status)
+	}), nil
+}
+func (r *records) InsertRun(x nodes.Run) error { r.runs = append(r.runs, x); return nil }
+func (r *records) UpdateRun(x nodes.Run) error {
+	return replace(r.runs, x, func(y nodes.Run) bool { return y.ID == x.ID })
+}
+func (r *records) Node(id string) (nodes.Node, error) {
+	return find(r.nodes, func(n nodes.Node) bool { return n.ID == id })
+}
+func (r *records) Nodes(run string) ([]nodes.Node, error) {
+	return keep(r.nodes, func(n nodes.Node) bool { return n.Run == run }), nil
+}
+func (r *records) InsertNode(n nodes.Node) error { r.nodes = append(r.nodes, n); return nil }
+func (r *records) UpdateNode(n nodes.Node) error {
+	return replace(r.nodes, n, func(x nodes.Node) bool { return x.ID == n.ID })
+}
+func (r *records) Attempt(id string) (nodes.Attempt, error) {
+	return find(r.attempts, func(a nodes.Attempt) bool { return a.ID == id })
+}
+func (r *records) Attempts(node string) ([]nodes.Attempt, error) {
+	return keep(r.attempts, func(a nodes.Attempt) bool { return a.Node == node }), nil
+}
+func (r *records) ActiveAttempts() ([]nodes.Attempt, error) {
+	return keep(r.attempts, func(a nodes.Attempt) bool { return !a.Status.Finished() }), nil
+}
+func (r *records) InsertAttempt(a nodes.Attempt) error {
+	r.attempts = append(r.attempts, a)
+	return nil
+}
+func (r *records) UpdateAttempt(a nodes.Attempt) error {
+	return replace(r.attempts, a, func(x nodes.Attempt) bool { return x.ID == a.ID })
+}
+func (r *records) Artifact(id string) (artifacts.Envelope, error) {
+	return find(r.artifacts, func(a artifacts.Envelope) bool { return a.ID == id })
+}
+func (r *records) Artifacts(project, task string) ([]artifacts.Envelope, error) {
+	return keep(r.artifacts, func(a artifacts.Envelope) bool { return a.Project == project && a.Task == task }), nil
+}
+func (r *records) InsertArtifact(a artifacts.Envelope) error {
+	r.artifacts = append(r.artifacts, a)
+	return nil
+}
+func (r *records) AppendEvent(e journal.Event) error {
+	e.Seq = int64(len(r.events) + 1)
+	r.events = append(r.events, e)
+	return nil
+}
+func (r *records) Events(after int64, limit int) ([]journal.Event, error) {
+	out := keep(r.events, func(e journal.Event) bool { return e.Seq > after })
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+func (r *records) AppendObservation(o journal.Observation) error {
+	o.Seq = int64(len(r.observations) + 1)
+	r.observations = append(r.observations, o)
+	return nil
+}
+func (r *records) Observations(run string) ([]journal.Observation, error) {
+	return keep(r.observations, func(o journal.Observation) bool { return o.Run == run }), nil
+}
+func (r *records) AppendDecision(d nodes.Decision) error {
+	d.Seq = int64(len(r.decisions) + 1)
+	r.decisions = append(r.decisions, d)
+	return nil
+}
+func (r *records) Decisions(run string) ([]nodes.Decision, error) {
+	return keep(r.decisions, func(d nodes.Decision) bool { return d.Run == run }), nil
+}
+func (r *records) Accept(run string, a nodes.Acceptance) error {
+	if _, done := r.accepted[run]; done {
+		return nodes.ErrRefused
+	}
+	r.accepted[run] = a
+	return nil
+}
+func (r *records) Acceptance(run string) (nodes.Acceptance, error) {
+	if a, ok := r.accepted[run]; ok {
+		return a, nil
+	}
+	return nodes.Pending, nil
+}

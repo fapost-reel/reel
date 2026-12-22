@@ -1,0 +1,112 @@
+package sqlite
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"go.laravel.com/db"
+)
+
+// guards are the triggers that keep history: what is only appended, what is written once and what
+// is finished stays as it is. Which move a status may make is the rules' business, not theirs.
+func guards() []string {
+	var out []string
+	forbid := func(table, name, event, when, why string) {
+		out = append(out, fmt.Sprintf("create trigger %s_%s before %s on %s %s begin select raise(abort, '%s'); end",
+			table, name, event, table, when, why))
+	}
+	for _, table := range []string{"projects", "tasks", "artifacts", "runs", "nodes", "attempts", "events", "observations", "decisions", "acceptances"} {
+		forbid(table, "kept", "delete", "", "nothing is deleted")
+	}
+	for _, table := range []string{"tasks", "artifacts", "events", "observations", "decisions", "acceptances"} {
+		forbid(table, "frozen", "update", "", "the record is only appended")
+	}
+	written := func(table, columns string) {
+		var changed []string
+		for _, c := range strings.Fields(columns) {
+			changed = append(changed, fmt.Sprintf("new.%s is not old.%s", c, c))
+		}
+		forbid(table, "identity", "update", "when "+strings.Join(changed, " or "), "written once")
+	}
+	written("projects", "id path")
+	written("runs", "id project_id task_id class route brief base_commit tree previous created_at")
+	written("nodes", "id run_id stage inputs runtime provider model instruction_version max_attempts from_node created_at")
+	written("attempts", "id node_id number runtime provider model created_at")
+	forbid("runs", "finished", "update", "when old.status in ('completed', 'failed', 'cancelled', 'superseded')", "the run is finished")
+	forbid("nodes", "finished", "update", "when old.status in ('completed', 'failed', 'cancelled')", "the node is finished")
+	forbid("attempts", "finished", "update", "when old.status in ('completed', 'failed', 'cancelled', 'unknown')", "the attempt is finished")
+	forbid("nodes", "forward", "update", "when new.status = 'pending' and old.status <> 'pending'", "a status does not go back")
+	forbid("attempts", "forward", "update", "when new.status = 'scheduled' and old.status <> 'scheduled'", "a status does not go back")
+	return out
+}
+
+// schema is the first version. A change after a release is a new migration.
+var schema = []string{
+	`create table projects (
+		id text primary key, path text not null unique,
+		autopilot text not null check (autopilot in ('off', 'stops', 'free')), suspended text not null, failures integer not null) strict`,
+	`create table tasks (
+		project_id text not null references projects (id), id text not null, created_at text not null,
+		primary key (project_id, id)) strict`,
+	`create table artifacts (
+		id text primary key, project_id text not null, task_id text not null, kind text not null,
+		schema_version integer not null, producer text not null, producer_node text not null,
+		producer_attempt text not null, inputs text not null, digest text not null check (length(digest) = 64 and digest not glob '*[^0-9a-f]*'), size integer not null,
+		created_at text not null,
+		foreign key (project_id, task_id) references tasks (project_id, id)) strict`,
+	`create table runs (
+		id text primary key, project_id text not null, task_id text not null,
+		mode text not null check (mode in ('manual', 'stops', 'free')),
+		status text not null check (status in ('running', 'waiting', 'ready', 'completed', 'failed', 'cancelled', 'superseded')), need text not null, reason text not null,
+		class text not null, route text not null, brief text not null references artifacts (id),
+		base_commit text not null, tree text not null, previous text not null, created_at text not null,
+		foreign key (project_id, task_id) references tasks (project_id, id)) strict`,
+	`create table nodes (
+		id text primary key, run_id text not null references runs (id), stage text not null, inputs text not null,
+		runtime text not null, provider text not null, model text not null, instruction_version text not null,
+		max_attempts integer not null, from_node text not null,
+		status text not null check (status in ('pending', 'running', 'waiting', 'completed', 'failed', 'cancelled')), output text not null,
+		created_at text not null) strict`,
+	`create table attempts (
+		id text primary key, node_id text not null references nodes (id), number integer not null,
+		status text not null check (status in ('scheduled', 'running', 'completed', 'failed', 'cancelled', 'unknown')),
+		runtime text not null, provider text not null, model text not null,
+		actual_model text not null, runtime_version text not null, tree_hash text not null,
+		failure text not null, message text not null, created_at text not null,
+		unique (node_id, number)) strict`,
+	`create table events (
+		seq integer primary key autoincrement, project_id text not null, task_id text not null,
+		run_id text not null, node_id text not null, attempt_id text not null, type text not null,
+		actor text not null, reason text not null, version text not null check (version <> ''),
+		occurred_at text not null, recorded_at text not null) strict`,
+	`create table observations (
+		seq integer primary key autoincrement, project_id text not null, task_id text not null,
+		run_id text not null, node_id text not null, attempt_id text not null, metric text not null,
+		value real, unit text not null, source text not null, availability text not null,
+		method_version text not null, occurred_at text not null, recorded_at text not null,
+		check (availability in ('unavailable', 'not_applicable') and value is null
+			or availability in ('measured', 'estimated') and value is not null)) strict`,
+	`create table decisions (
+		seq integer primary key autoincrement, project_id text not null, task_id text not null,
+		run_id text not null, node_id text not null, attempt_id text not null, kind text not null,
+		question text not null, options text not null, choice text not null, reason text not null,
+		made_by text not null, occurred_at text not null) strict`,
+	`create table acceptances (run_id text primary key references runs (id), status text not null check (status in ('accepted', 'rejected'))) strict`,
+
+	`create unique index one_unfinished_run on runs (project_id, task_id) where status in ('running', 'waiting', 'ready')`,
+	`create unique index one_run_per_tree on runs (tree) where status in ('running', 'waiting', 'ready')`,
+	`create unique index one_active_attempt on attempts (node_id) where status in ('scheduled', 'running')`,
+}
+
+func migrations() []db.Migration {
+	return []db.Migration{{Name: "0001_core", Run: func(ctx context.Context) error {
+		for _, statement := range slices.Concat(schema, guards()) {
+			if _, err := db.From(ctx).ExecContext(ctx, statement); err != nil {
+				return err
+			}
+		}
+		return nil
+	}}}
+}
