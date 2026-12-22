@@ -57,6 +57,7 @@ Reel (M1, M7).
 - [ ] Specs in Reel — read specs, file tasks from a roadmap (after: Queue order and dependencies — filed tasks carry their dependencies)
 - [ ] All projects page — every project on the machine with its running tasks, its queue and what waits for the person; the entry page of the interface (after: Observation screen — it links into each project)
 - [ ] Stable and next channels — work runs on a stable build, development on next, an explicit switch with no run in progress
+- [ ] Connect a project — "Connect project" in the interface: pick a folder, Reel does the rest; with Jig, the attach path; without Jig, Reel's own init (`.ai/` skeleton in Jig's format, process file, knowledge populated by an interactive node), one commit (after: reel attach and detach — a folder with Jig goes there; after: All projects page — the button lives there)
 - [ ] The cutover — Reel's own repository moves from Jig to Reel (after: reel attach and detach — the cutover is the attach; after: Codex CLI executor; after: OpenCode executor — the MVP needs all three; after: Stable and next channels — Reel must not replace itself mid-run)
 
 ## Phase 4 — External contour
@@ -123,7 +124,7 @@ from `research.md` (local vs cloud implementer) ran on reference tasks with seve
 5. Dialog with the agent; Knowledge in Reel; Queue order and dependencies; Stage instructions, all classes; Review rounds; Verify and consolidation; Control and recovery; Notifications; Codex CLI executor; OpenCode executor; Providers
 6. All routes and gates; Limits and live executor switch; CLI drift guard; Instruction variants per executor; External stage nodes
 7. reel attach and detach; Specs in Reel; Stable and next channels; All projects page; Forge reviews and rounds; Board adapter and move policy
-8. The cutover; Review channel adapter
+8. The cutover; Connect a project; Review channel adapter
 9. Forks; Multi-review; Evaluators and gates; Dashboards; Incoming review requests; Review and board screen
 10. Reference tasks and experiments; Review quality and instruction regression
 
