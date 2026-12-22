@@ -1,0 +1,214 @@
+package process
+
+import (
+	"encoding/json"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+)
+
+var stageName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// layered is the merge of the files, with the file each stage and route was last named by.
+type layered struct {
+	parallel    int
+	maxAttempts *int
+	executor    *ExecutorFile
+	stages      map[string]StageFile
+	routes      map[string][]string
+	stageFrom   map[string]string
+	routeFrom   map[string]string
+}
+
+func invalid(file, format string, args ...any) error {
+	return fmt.Errorf("%w: %s: %s", ErrInvalid, file, fmt.Sprintf(format, args...))
+}
+
+// lay puts a file over what is there: a field it names replaces that field, a list and an
+// executor whole.
+func (l *layered) lay(name string, f File) error {
+	if f.Schema == nil || *f.Schema != 1 {
+		return invalid(name, "schema has to be 1")
+	}
+	if f.Autopilot != nil && f.Autopilot.Parallel != nil {
+		if l.parallel = *f.Autopilot.Parallel; l.parallel < 1 {
+			return invalid(name, "autopilot.parallel is below 1")
+		}
+	}
+	if err := check(name, "", f.Executor, f.MaxAttempts); err != nil {
+		return err
+	}
+	if f.Executor != nil {
+		l.executor = f.Executor
+	}
+	if f.MaxAttempts != nil {
+		l.maxAttempts = f.MaxAttempts
+	}
+	for _, stage := range slices.Sorted(maps.Keys(f.Stages)) {
+		s := f.Stages[stage]
+		at := "stages." + stage + "."
+		// The contract has the name of a file among the instructions.
+		if !stageName.MatchString(stage) || stage == contractName {
+			return invalid(name, "stages: %q cannot be the name of a stage", stage)
+		}
+		if err := check(name, at, s.Executor, s.MaxAttempts); err != nil {
+			return err
+		}
+		for _, in := range s.Inputs {
+			if !artifacts.Kind(in).Known() {
+				return invalid(name, "%sinputs: there is no artifact %q", at, in)
+			}
+		}
+		if s.Output != nil && !artifacts.Kind(*s.Output).Known() {
+			return invalid(name, "%soutput: there is no artifact %q", at, *s.Output)
+		}
+		merged := l.stages[stage]
+		if s.Inputs != nil {
+			merged.Inputs = s.Inputs
+		}
+		if s.Output != nil {
+			merged.Output = s.Output
+		}
+		if s.Executor != nil {
+			merged.Executor = s.Executor
+		}
+		if s.MaxAttempts != nil {
+			merged.MaxAttempts = s.MaxAttempts
+		}
+		if s.ActsOutside != nil {
+			merged.ActsOutside = s.ActsOutside
+		}
+		l.stages[stage], l.stageFrom[stage] = merged, name
+	}
+	for _, class := range slices.Sorted(maps.Keys(f.Routes)) {
+		if !Class(class).Valid() {
+			return invalid(name, "routes.%s: a class is T0 to T4", class)
+		}
+		l.routes[class], l.routeFrom[class] = f.Routes[class], name
+	}
+	return nil
+}
+
+func check(name, at string, e *ExecutorFile, maxAttempts *int) error {
+	if e != nil && (e.Runtime == "" || e.Provider == "" || e.Model == "") {
+		return invalid(name, "%sexecutor needs a runtime, a provider and a model", at)
+	}
+	if maxAttempts != nil && *maxAttempts < 1 {
+		return invalid(name, "%smax_attempts is below 1", at)
+	}
+	return nil
+}
+
+// Build lays the project's file and instructions over Reel's defaults and checks the result.
+// base is the decoded DefaultFile; project is nil when the project has no file. instructions are
+// the files of InstructionsDir by their names.
+func Build(base File, project *File, instructions map[string][]byte) (Process, error) {
+	l := &layered{stages: map[string]StageFile{}, routes: map[string][]string{}, stageFrom: map[string]string{}, routeFrom: map[string]string{}}
+	if err := l.lay(DefaultPath, base); err != nil {
+		return Process{}, err
+	}
+	if project != nil {
+		if err := l.lay(ProjectPath, *project); err != nil {
+			return Process{}, err
+		}
+	}
+	if l.parallel < 1 {
+		return Process{}, invalid(DefaultPath, "autopilot.parallel is missing")
+	}
+	// Every name a route or a description gives needs a text, used or not.
+	outputs := map[string]artifacts.Kind{}
+	for name, s := range l.stages {
+		outputs[name] = ""
+		if s.Output != nil {
+			outputs[name] = artifacts.Kind(*s.Output)
+		}
+	}
+	texts, err := assemble(outputs, instructions)
+	if err != nil {
+		return Process{}, err
+	}
+	p := Process{Routes: Routes{}, Parallel: l.parallel, Instructions: map[string][]byte{}}
+	versions := map[string]string{}
+	for name, text := range texts {
+		versions[name] = artifacts.Digest(text)
+		p.Instructions[versions[name]] = text
+	}
+	for _, class := range slices.Sorted(maps.Keys(l.routes)) {
+		from := l.routeFrom[class]
+		route := Route{Class: Class(class)}
+		for _, name := range l.routes[class] {
+			s, ok := l.stages[name]
+			if !ok {
+				return Process{}, invalid(from, "routes.%s: the stage %q is not described", class, name)
+			}
+			stage, err := l.stage(name, s)
+			if err != nil {
+				return Process{}, err
+			}
+			stage.InstructionVersion = versions[name]
+			// Reel's own routes hold, so what a project's stage breaks is the project's.
+			if l.stageFrom[name] == ProjectPath {
+				from = ProjectPath
+			}
+			route.Stages = append(route.Stages, stage)
+		}
+		route.Version = version(route)
+		if err := route.Validate(); err != nil {
+			return Process{}, invalid(from, "routes.%s: %v", class, err)
+		}
+		p.Routes[route.Class] = route
+	}
+	return p, nil
+}
+
+// stage is a merged description with what it leaves to the general fields.
+func (l *layered) stage(name string, s StageFile) (Stage, error) {
+	executor, attempts := s.Executor, s.MaxAttempts
+	if executor == nil {
+		executor = l.executor
+	}
+	if attempts == nil {
+		attempts = l.maxAttempts
+	}
+	if executor == nil || attempts == nil {
+		return Stage{}, invalid(l.stageFrom[name], "stages.%s has no executor or no max_attempts", name)
+	}
+	out := Stage{Name: name, MaxAttempts: *attempts, Executor: executor.executor()}
+	for _, in := range s.Inputs {
+		out.Inputs = append(out.Inputs, artifacts.Kind(in))
+	}
+	if s.Output != nil {
+		out.Output = artifacts.Kind(*s.Output)
+	}
+	if s.ActsOutside != nil {
+		out.ActsOutside = *s.ActsOutside
+	}
+	return out, nil
+}
+
+// version names a finished route: its class and a digest of everything a run would follow, so
+// that a comment or another order in a file changes nothing.
+func version(r Route) string {
+	type stage struct {
+		Name                     string
+		Inputs                   []artifacts.Kind
+		Output                   artifacts.Kind
+		MaxAttempts              int
+		Runtime, Provider, Model string
+		Instruction              string
+		ActsOutside              bool
+	}
+	var stages []stage
+	for _, s := range r.Stages {
+		stages = append(stages, stage{s.Name, s.Inputs, s.Output, s.MaxAttempts,
+			s.Executor.Runtime, s.Executor.Provider, s.Executor.Model, s.InstructionVersion, s.ActsOutside})
+	}
+	encoded, err := json.Marshal(stages)
+	if err != nil {
+		panic(err) // strings, numbers and booleans always encode
+	}
+	return string(r.Class) + "/" + artifacts.Digest(encoded)[:12]
+}

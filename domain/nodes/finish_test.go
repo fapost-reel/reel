@@ -7,10 +7,11 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/process/processtest"
 )
 
 func TestJudge(t *testing.T) {
-	stage := process.T1Route().Stages[0]
+	stage := processtest.Route(process.T1).Stages[0]
 	for name, c := range map[string]struct {
 		result executors.Result
 		status nodes.AttemptStatus

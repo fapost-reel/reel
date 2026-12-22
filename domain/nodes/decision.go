@@ -15,6 +15,7 @@ type pending struct {
 	questions []artifacts.Question
 	answers   answers
 	raised    process.Class
+	higher    higher
 }
 
 // onward is the status of a run that goes on: a waiting autopilot run queues for a slot again,
@@ -39,10 +40,18 @@ func (e *Engine) settle(c *change, r *Run, n *Node, s Situation, p pending) (Act
 			return action, err
 		}
 	}
-	if action == StartNewRun {
-		if _, ok := e.Routes[p.raised]; !ok {
-			action = Wait
+	if p.higher.err != nil {
+		if err := c.event(runScope(r), "run.route_unreadable", p.higher.err.Error()); err != nil {
+			return action, err
 		}
+	}
+	if s.Need == NeedClass && p.higher.err == nil && !p.higher.found {
+		if err := c.event(runScope(r), "run.route_missing", "the process has no route for the class "+string(p.raised)); err != nil {
+			return action, err
+		}
+	}
+	if action == StartNewRun && !p.higher.found {
+		action = Wait
 	}
 	return action, e.apply(c, r, n, s, p, action)
 }
@@ -56,7 +65,7 @@ func (e *Engine) apply(c *change, r *Run, n *Node, s Situation, p pending, actio
 		return e.answer(c, r, n, p.questions, p.answers)
 	case StartNewRun:
 		c.by = journal.Autopilot
-		return e.supersede(c, r, n, p.raised)
+		return e.supersede(c, r, n, p.raised, p.higher.route)
 	case Fail:
 		c.by = journal.Autopilot
 		reason, other := "no attempt is left", "retry"
@@ -165,11 +174,7 @@ func (e *Engine) advance(c *change, r *Run, n *Node) error {
 
 // supersede replaces a run by one along the route of the higher class. The new run gets the
 // analysis that raised the class beside the brief.
-func (e *Engine) supersede(c *change, r *Run, n *Node, class process.Class) error {
-	route := e.Routes[class]
-	if err := route.Validate(); err != nil {
-		return err
-	}
+func (e *Engine) supersede(c *change, r *Run, n *Node, class process.Class, route process.Route) error {
 	status := r.onward()
 	if err := c.decide(Decision{Scope: nodeScope(r, n), Kind: "class", Question: "The analysis raised the class. Start again along its route?", Options: []string{string(class), string(r.Class)}, Choice: string(class), Reason: "a higher class has another route"}); err != nil {
 		return err
@@ -330,6 +335,13 @@ func (e *Engine) ConfirmClass(ctx context.Context, run string, raise bool) error
 	if err != nil {
 		return err
 	}
+	// Declining needs no route, so a process that cannot be read does not stand in its way.
+	var next higher
+	if raise {
+		if next, err = e.higherFor(ctx, before, raised); err != nil {
+			return err
+		}
+	}
 	err = e.write(ctx, journal.Person, func(c *change) error {
 		r, n, err := c.waiting(run, NeedClass)
 		if err != nil {
@@ -344,15 +356,31 @@ func (e *Engine) ConfirmClass(ctx context.Context, run string, raise bool) error
 			}
 			return e.advance(c, &r, &n)
 		}
-		if _, ok := e.Routes[raised]; !ok {
+		if next.err != nil {
+			return fmt.Errorf("%w: the route of the class %s cannot be read: %w", ErrRefused, raised, next.err)
+		}
+		if !next.found {
 			return fmt.Errorf("%w: there is no route for the class %s", ErrRefused, raised)
 		}
-		return e.supersede(c, &r, &n, raised)
+		return e.supersede(c, &r, &n, raised, next.route)
 	})
 	if err != nil || !raise {
 		return err
 	}
 	return e.writeClass(ctx, before.run.Project, before.run.Task, before.run.Class, raised)
+}
+
+// higherFor loads the route of a raised class for a run that was seen waiting on it. Any other
+// run is refused by the transaction that follows.
+func (e *Engine) higherFor(ctx context.Context, s seen, class process.Class) (higher, error) {
+	if class == "" || s.run.Status != RunWaiting || s.run.Need != NeedClass {
+		return higher{}, nil
+	}
+	p, err := e.project(ctx, s.run.Project)
+	if err != nil {
+		return higher{}, err
+	}
+	return e.loadHigher(ctx, p.Path, s.run.BaseCommit, class)
 }
 
 // Repeat tries the stage of a waiting run again, after its attempts ran out, an outcome is
@@ -406,6 +434,12 @@ func (e *Engine) SetRunMode(ctx context.Context, run string, mode Mode) error {
 	if err != nil {
 		return err
 	}
+	var next higher
+	if mode == AutopilotFree {
+		if next, err = e.higherFor(ctx, before, raised); err != nil {
+			return err
+		}
+	}
 	var classToWrite process.Class
 	err = e.write(ctx, journal.Person, func(c *change) error {
 		r, err := c.Run(run)
@@ -438,7 +472,7 @@ func (e *Engine) SetRunMode(ctx context.Context, run string, mode Mode) error {
 		if r.Need == NeedUnknown {
 			return nil // nobody has checked the process here, so it stays for a person
 		}
-		action, err := e.settle(c, &r, &n, Situation{Need: r.Need}, pending{questions: questions, answers: a, raised: raised})
+		action, err := e.settle(c, &r, &n, Situation{Need: r.Need}, pending{questions: questions, answers: a, raised: raised, higher: next})
 		if action == StartNewRun {
 			classToWrite = raised
 		}

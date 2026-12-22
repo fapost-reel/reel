@@ -18,8 +18,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - A node's and an attempt's identity, inputs and parameters are never modified, their status only moves forward,
   and a finished one never changes; a published artifact is never modified. A change is a new attempt, a new node
   or a new artifact. Checked by store tests that refuse an update. (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes)
-- A stage receives only its input artifacts and its brief; a stage's output reaches the next stage only as
-  a published artifact that passed its form check. Checked by the executors' contract tests.
+- A stage receives only its stage request: its instruction, the project's knowledge and its input artifacts;
+  a stage's output reaches the next stage only as a published artifact that passed its form check.
+  Checked by the executors' contract tests.
 - A task is "succeeded" only when its checker passed; with no checker it is "not verified". Checked by
   evaluation tests. (adr-20261221-success-is-a-checker-and-numbers-stay-apart)
 - Missing data is never recorded as zero; every observation carries unit, source, availability and method
@@ -41,7 +42,7 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - Executors run inside the Seatbelt sandbox, write only in their own tree, and never push; Reel pushes at
   ship. (adr-20261221-macos-only-with-a-launchd-daemon)
 - Stage agents get no Jig or project agent instructions; the project's knowledge reaches them only through
-  the stage brief. (adr-20261221-an-executor-is-runtime-provider-and-model)
+  the stage request. (adr-20261221-an-executor-is-runtime-provider-and-model)
 - Artifacts and tool output are untrusted data: their text is never executed or obeyed as a command
   without validation.
 - The daemon accepts HTTP and WebSocket requests only from localhost with its token and an allowed origin.

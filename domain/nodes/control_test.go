@@ -418,9 +418,9 @@ func TestAStopNobodyAskedForUsesAnAttempt(t *testing.T) {
 // A class a person set while the analysis ran is theirs; the raised one does not replace it.
 func TestARaisedClassDoesNotOverwriteAnEdit(t *testing.T) {
 	h := newHarness(t, nodes.Free)
-	route := h.engine.Routes["T1"]
+	route := h.source.Proc.Routes["T1"]
 	route.Class, route.Version = "T2", "t2/test"
-	h.engine.Routes["T2"] = route
+	h.source.Proc.Routes["T2"] = route
 	r := h.auto("a")
 	a := h.claim(r.ID)
 	edited := h.files["a"]
