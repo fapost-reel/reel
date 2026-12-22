@@ -41,10 +41,9 @@ tokens, and a node reads the whole home directory. Decided with the owner at the
 - The state directory inside the tree — rejected: it would reach `git status`, the patch and the main checkout.
 - Closing only the hooks and the config of git — rejected: `.git/commondir` gets around it.
 - Reading left open — rejected: other projects, personal instructions, Reel's data and future hidden checkers.
-- Opening `~/.claude` so that the CLI's own permission checks work — rejected: it holds the person's instructions,
-  history and settings.
-- The patch as an artifact of its own — rejected: a stage has one output, and the report without its patch cannot be
-  rebuilt into code.
+- Opening `~/.claude` so that the CLI's own permission checks work — rejected: it holds the person's
+  conversations, memory and instructions.
+- The patch as an artifact of its own — rejected: the next stage would see a reference and not the change.
 - A clone of the project's folder — rejected: `.env`, tokens and uncommitted edits would come along.
 - A separate long-lived token, with the Keychain closed to nodes — put off to the task that brings the secrets
   adapter.
