@@ -1,7 +1,7 @@
 ---
 id: adr-20261222-every-task-starts-with-an-immutable-brief
 type: adr
-status: proposed
+status: accepted
 date: 2026-12-22
 domains: []
 paths:

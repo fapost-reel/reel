@@ -1,13 +1,11 @@
 ---
 id: adr-20261222-what-reel-borrows-from-ecc
 type: adr
-status: proposed
+status: accepted
 date: 2026-12-22
 domains: []
 paths:
   - "domain/evaluation/**"
-  - "domain/executors/**"
-  - "domain/workspace/**"
 summary: From ECC, Reel borrows review by dimension, budgets, risk scoring, merge readiness and the eval registry shape, not free-text messages or transcript costs.
 ---
 # Reel borrows review, budget, risk, merge-readiness and eval-registry ideas from ECC, not its messages or costs
