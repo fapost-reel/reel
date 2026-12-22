@@ -546,6 +546,13 @@ func TestAHostilePatchIsRefused(t *testing.T) {
 		"knowledge under a name in another case": noted(func(w *world) {
 			blob := git(w.t, w.node, "rev-parse", "HEAD:old.txt")
 			git(w.t, w.node, "update-index", "--add", "--cacheinfo", "100644,"+blob+",.ai/knowledge/rules.md")
+			// On a disk that tells the two names apart the file has to be there, or it counts as removed.
+			path := filepath.Join(w.node, ".ai", "knowledge", "rules.md")
+			if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+				if err := os.WriteFile(path, []byte("another\n"), 0o644); err != nil {
+					w.t.Fatal(err)
+				}
+			}
 		}),
 	} {
 		t.Run(name, func(t *testing.T) {
