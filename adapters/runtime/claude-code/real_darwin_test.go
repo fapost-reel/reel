@@ -12,6 +12,7 @@ import (
 	projectgit "github.com/fapost-reel/reel/adapters/project/git"
 	claudecode "github.com/fapost-reel/reel/adapters/runtime/claude-code"
 	"github.com/fapost-reel/reel/adapters/sandbox/seatbelt"
+	"github.com/fapost-reel/reel/adapters/secrets/keychain"
 	"github.com/fapost-reel/reel/adapters/store/files"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	jig "github.com/fapost-reel/reel/adapters/tasks/jig"
@@ -26,7 +27,8 @@ import (
 )
 
 // real is one autopilot run of one stage on everything real: the engine, the database, a tree of
-// its own, the sandbox and Claude Code on the person's subscription.
+// its own, the sandbox and Claude Code on the person's subscription, with the token they saved for
+// nodes.
 type real struct {
 	*testing.T
 	ctx     context.Context
@@ -92,7 +94,7 @@ func newReal(t *testing.T, goal string) *real {
 	box := seatbelt.New()
 	r := &real{
 		T: t, ctx: ctx, store: store, box: box, trees: apfs.New(filepath.Join(data, "trees"), box),
-		runtime: &claudecode.Runtime{Sandbox: box, Data: data, Timeout: 2 * time.Minute},
+		runtime: &claudecode.Runtime{Sandbox: box, Secrets: keychain.Store{}, Data: data, Timeout: 2 * time.Minute},
 		engine: &nodes.Engine{
 			Store: store, Content: files.New(data), Tasks: jig.Tasks{Now: time.Now}, Version: "reel-test", Now: time.Now,
 			Source: source,
@@ -228,14 +230,23 @@ func TestRealCancel(t *testing.T) {
 	r := newReal(t, "Find out whether the check of this project, `sh check.sh`, passes. Run it in the foreground before anything else.")
 	execution := r.start()
 	detached := filepath.Join(r.request.Tree, "detached")
+	over := make(chan executors.Result, 1)
+	go func() {
+		if res, err := execution.Result(r.ctx); err == nil {
+			over <- res
+		}
+	}()
 	for {
 		if _, err := os.Stat(detached); err == nil {
 			break
 		}
-		if r.ctx.Err() != nil {
+		select {
+		case res := <-over:
+			t.Fatalf("the attempt ended before its command ran: %s, %+v", res.Status, res.Failure)
+		case <-r.ctx.Done():
 			t.Fatal("the command never ran")
+		case <-time.After(100 * time.Millisecond):
 		}
-		time.Sleep(100 * time.Millisecond)
 	}
 	// The request is on record before the process is stopped.
 	r.must(r.engine.Cancel(r.ctx, r.run.ID, "a test"))

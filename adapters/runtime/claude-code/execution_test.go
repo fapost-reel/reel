@@ -98,7 +98,7 @@ func TestAStartThatFails(t *testing.T) {
 			f.sandbox.git = func(ctx context.Context, _ []string) error { cancel(); return ctx.Err() }
 		}, executors.Cancelled, []error{context.Canceled}, false},
 		"the ctx, in the check": {func(f *fixtureRun, cancel context.CancelFunc) {
-			f.runtime.login = func(context.Context, string, string) (login, error) { cancel(); return login{}, context.Canceled }
+			f.store.onSavedAt, f.store.savedErr = cancel, context.Canceled
 		}, executors.Cancelled, []error{context.Canceled}, false},
 	} {
 		f := newRun(t, recording(t, "success"), artifacts.Specification)
@@ -304,6 +304,8 @@ func TestSlowObserverDoesNotBlock(t *testing.T) {
 // Keys are put together here, so that no file of the repository holds one.
 func TestSecretsNeverReachDisk(t *testing.T) {
 	t.Parallel()
+	// First and on its own: nothing below keeps it from being reached.
+	t.Run("the token", theTokenIsNotKept)
 	key := "sk-" + "ant-" + "api03-" + strings.Repeat("Ab1_", 12)
 	holds := func(data []byte) bool { return strings.Contains(string(data), key[:30]) }
 	stream := lines(
@@ -363,5 +365,77 @@ func TestSecretsNeverReachDisk(t *testing.T) {
 		if res.Status != executors.Failed || res.Failure.Kind != executors.Validation || res.Artifact != nil || holds([]byte(res.Failure.Message)) {
 			t.Errorf("%s: %s %q %q", name, res.Status, res.Failure.Kind, res.Failure.Message)
 		}
+	}
+}
+
+// theTokenIsNotKept: the token the CLI was handed, said back by whatever way, reaches nothing that
+// is kept or told.
+func theTokenIsNotKept(t *testing.T) {
+	// said is checked for every part of the token that is its own.
+	said := func(f *fixtureRun, text string) bool { return strings.Contains(text, string(f.store.value[13:40])) }
+	kept := func(f *fixtureRun, name string) {
+		t.Helper()
+		_ = filepath.WalkDir(f.runtime.Data, func(path string, d fs.DirEntry, err error) error {
+			if err == nil && d.Type().IsRegular() {
+				if data, _ := os.ReadFile(path); said(f, string(data)) {
+					t.Errorf("%s: %s holds the token", name, filepath.Base(path))
+				}
+			}
+			return nil
+		})
+	}
+
+	f := newRun(t, nil, artifacts.Specification)
+	f.sandbox.echo = func(token string) []byte {
+		return lines(
+			`{"type":"system","subtype":"init","model":"m","claude_code_version":"1"}`,
+			`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"echo `+token+`"}}]}}`,
+			`not JSON `+token,
+			`{"type":"result","is_error":true,"api_error_status":500,"terminal_reason":"api_error","result":"bad `+token+`"}`,
+		)
+	}
+	execution := f.start(t)
+	res := result(t, execution)
+	if f.sandbox.handed != string(f.store.value) {
+		t.Fatal("the CLI was not handed the token")
+	}
+	if res.Status != executors.Failed || res.Failure.Message == "" || said(f, res.Failure.Message) {
+		t.Errorf("in the stream: %s %q", res.Status, res.Failure.Kind)
+	}
+	for _, e := range observed(execution) {
+		if said(f, e.Message) {
+			t.Errorf("the %s event holds the token", e.Type)
+		}
+	}
+	kept(f, "in the stream")
+
+	f = newRun(t, nil, artifacts.Specification)
+	f.sandbox.startErr = errors.New("cannot start with " + string(f.store.value))
+	_, err := f.runtime.Start(context.Background(), f.request)
+	var refusal *Error
+	if !errors.As(err, &refusal) || said(f, refusal.Failure.Message) || said(f, err.Error()) {
+		t.Error("the refusal of a start holds the token")
+	}
+	kept(f, "in an error")
+
+	for name, output := range map[string]artifacts.Kind{"in the result": artifacts.Specification, "in the code": artifacts.Change} {
+		f := newRun(t, nil, output)
+		f.sandbox.echo = func(token string) []byte {
+			if output == artifacts.Change {
+				write(t, filepath.Join(f.request.Tree, "config.txt"), "token="+token+"\n")
+				write(t, filepath.Join(f.sandbox.limits[len(f.sandbox.limits)-1].State, "out", "change.md"), "Added.\n")
+			} else {
+				write(t, filepath.Join(f.sandbox.limits[len(f.sandbox.limits)-1].State, "out", "specification.md"), token)
+			}
+			return recording(t, "success")
+		}
+		res := result(t, f.start(t))
+		if f.sandbox.handed == "" {
+			t.Fatalf("%s: the CLI was not handed the token", name)
+		}
+		if res.Status != executors.Failed || res.Failure.Kind != executors.Validation || res.Artifact != nil || said(f, res.Failure.Message) {
+			t.Errorf("%s: %s %q", name, res.Status, res.Failure.Kind)
+		}
+		kept(f, name)
 	}
 }

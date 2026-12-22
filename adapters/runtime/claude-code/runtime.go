@@ -14,13 +14,17 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/secrets"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
-// Runtime runs attempts with Claude Code under the person's subscription. The CLI's own
-// permission checks are off, so the sandbox is the only boundary and nothing runs without it.
+// Runtime runs attempts with Claude Code on the person's subscription, with a token saved for
+// nodes and never the person's own login. The CLI's own permission checks are off, so the sandbox
+// is the only boundary and nothing runs without it.
 type Runtime struct {
 	Sandbox workspace.Sandbox
+	// Secrets hold the token the CLI runs on.
+	Secrets secrets.Store
 	// Data is Reel's directory: an attempt's state and stream are kept under it.
 	Data string
 	// Program is the CLI's name or path; "claude" when empty.
@@ -31,20 +35,14 @@ type Runtime struct {
 	Timeout time.Duration
 	// Hosts are what a node reaches, api.anthropic.com when empty.
 	Hosts []string
-	// Now is the clock of events and of the login check.
+	// Now is the clock of events and of the token's age.
 	Now func() time.Time
 
 	// Set only by tests.
-	login     func(ctx context.Context, program, home string) (login, error)
 	grace     time.Duration
 	streamCap int
 	// atLeast is the least time git has to take a result, a minute when zero.
 	atLeast time.Duration
-}
-
-type login struct {
-	loggedIn bool
-	expires  time.Time
 }
 
 var _ executors.Runtime = (*Runtime)(nil)
@@ -110,6 +108,8 @@ func (r *Runtime) check(ctx context.Context, req executors.Request) (program, ho
 		return "", "", misconfigured("a readable place is not an absolute path")
 	case r.Sandbox == nil || !filepath.IsAbs(r.Data):
 		return "", "", misconfigured("the runtime has no sandbox or no data directory")
+	case r.Secrets == nil:
+		return "", "", misconfigured("the runtime has no store of secrets")
 	case !plainID.MatchString(req.Attempt):
 		return "", "", misconfigured("the attempt has no plain id")
 	case req.Executor.Runtime != "claude-code" || req.Executor.Provider != "subscription":
@@ -149,7 +149,7 @@ func (r *Runtime) check(ctx context.Context, req executors.Request) (program, ho
 	if err := r.Sandbox.Check(ctx); err != nil {
 		return "", "", misconfigured("the sandbox does not work here: %w", err)
 	}
-	return program, home, r.checkLogin(ctx, program, home)
+	return program, home, r.checkToken(ctx)
 }
 
 func (r *Runtime) now() time.Time {

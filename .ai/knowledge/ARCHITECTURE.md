@@ -39,7 +39,11 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox).
 - **Claude Code** (`adapters/runtime/claude-code`) — the first runtime: one attempt in the sandbox, from the inputs to
   an artifact, events, usage and an outcome. It knows the sandbox as a port only, so its tests on recorded streams run
-  on Linux too. Its raw stream, cleared of known secrets, is kept in Reel's data directory and is no artifact.
+  on Linux too. Its raw stream, cleared of known secrets, is kept in Reel's data directory and is no artifact. It runs
+  on a token of its own, read through the secrets port when an attempt starts, never on the person's login
+  (adr-20261222-a-node-runs-on-a-token-of-its-own).
+- **Secrets** (`domain/secrets`) — the port that gives a secret the person saved, and its adapter
+  `adapters/secrets/keychain`, macOS only, through `/usr/bin/security`. Reel reads; only the person saves.
 - **Recorded runtime streams** (`adapters/runtime/<name>/testdata`, recorder in `adapters/runtime/testdata/tools`)
   — what Claude Code, Codex CLI and OpenCode really send, for the adapters' contract tests, and the matrix of
   what each can do (feature-cli-capabilities). The adapters of Codex CLI and OpenCode are not built.

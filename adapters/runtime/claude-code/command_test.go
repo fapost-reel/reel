@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
@@ -75,10 +74,8 @@ func TestWhatANodeGets(t *testing.T) {
 	if node.Attempt != "attempt-1" || node.Tree != f.request.Tree || node.State != state {
 		t.Errorf("limits %+v", node)
 	}
-	for _, path := range []string{filepath.Dir(f.runtime.Program), "/opt/tools", filepath.Join(os.Getenv("HOME"), "Library", "Keychains")} {
-		if !slices.Contains(node.Read, path) {
-			t.Errorf("%s is not readable: %v", path, node.Read)
-		}
+	if want := []string{filepath.Dir(f.runtime.Program), "/opt/tools"}; !slices.Equal(node.Read, want) {
+		t.Errorf("readable %v, want %v", node.Read, want)
 	}
 	if !slices.Equal(node.Hidden, []string{".ai/config.local.yaml"}) || !slices.Equal(node.Frozen, []string{".ai/workspace", ".reel"}) {
 		t.Errorf("hidden %v, frozen %v", node.Hidden, node.Frozen)
@@ -104,7 +101,7 @@ func TestWhatANodeGets(t *testing.T) {
 			t.Errorf("%s = %q", name, env[name])
 		}
 	}
-	if len(env) != 16 || env["GIT_CONFIG_GLOBAL"] != os.DevNull || env["TERM"] != "dumb" {
+	if len(env) != 17 || env["CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"] != "3" || env["GIT_CONFIG_GLOBAL"] != os.DevNull || env["TERM"] != "dumb" {
 		t.Errorf("the environment %v", env)
 	}
 	if len(f.sandbox.inputs) != 1 {
@@ -147,40 +144,12 @@ func TestPrompt(t *testing.T) {
 	}
 }
 
-// auth status reads settings from where it stands, so it stands in a directory nobody wrote.
-func TestLoginRunsInAnEmptyDirectory(t *testing.T) {
-	t.Parallel()
-	data := filepath.Join(realDir(t), "Reel")
-	program := filepath.Join(realDir(t), "claude")
-	script := "#!/bin/sh\nin=false\ncase \"$(pwd -P)\" in '" + data + "'/*) [ -z \"$(ls -A)\" ] && in=true ;; esac\n" +
-		"echo \"{\\\"loggedIn\\\":$in,\\\"loginExpiresAt\\\":1893553445}\"\n"
-	stub(t, program, script)
-	r := &Runtime{Data: data, Now: func() time.Time { return time.Date(2029, 1, 1, 0, 0, 0, 0, time.UTC) }}
-	if err := r.checkLogin(context.Background(), program, realDir(t)); err != nil {
-		t.Error(err)
-	}
-	if left, err := os.ReadDir(data); err != nil || len(left) != 0 {
-		t.Errorf("left in the data directory: %v %v", left, err)
-	}
-}
-
 func TestNothingStartsUnchecked(t *testing.T) {
 	t.Parallel()
-	const hour = time.Hour
-	loggedIn := func(expires time.Duration) func(context.Context, string, string) (login, error) {
-		return func(context.Context, string, string) (login, error) { return login{true, time.Now().Add(expires)}, nil }
-	}
 	for name, c := range map[string]struct {
 		change func(*fixtureRun)
 		kind   executors.ErrorKind
 	}{
-		"not logged in": {func(f *fixtureRun) {
-			f.runtime.login = func(context.Context, string, string) (login, error) { return login{}, nil }
-		}, executors.Authentication},
-		"expires too soon": {func(f *fixtureRun) { f.runtime.login = loggedIn(hour / 2) }, executors.Authentication},
-		"no expiry": {func(f *fixtureRun) {
-			f.runtime.login = func(context.Context, string, string) (login, error) { return login{loggedIn: true}, nil }
-		}, executors.Authentication},
 		"no program":          {func(f *fixtureRun) { f.runtime.Program = filepath.Join(f.runtime.Data, "none") }, executors.Configuration},
 		"a blind sandbox":     {func(f *fixtureRun) { f.sandbox.checkErr = errors.New("blind") }, executors.Configuration},
 		"no instruction":      {func(f *fixtureRun) { f.request.Instruction, f.request.InstructionVersion = nil, artifacts.Digest(nil) }, executors.Configuration},
@@ -226,40 +195,8 @@ func TestWhatTheCLIOpens(t *testing.T) {
 		"/claude":                "/claude",
 	} {
 		read := r.limits("a", program, "/home/a", "/t", "/s").Read
-		if want := []string{own, "/home/a/Library/Keychains"}; !slices.Equal(read, want) {
+		if want := []string{own}; !slices.Equal(read, want) {
 			t.Errorf("%s: %v, want %v", program, read, want)
 		}
-	}
-}
-
-// The answer of the real command is not recorded: it names the person.
-func TestLoginStatus(t *testing.T) {
-	t.Parallel()
-	later := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
-	for name, c := range map[string]struct {
-		script  string
-		in      bool
-		expires time.Time
-		fails   bool
-	}{
-		"milliseconds":   {`echo '{"loggedIn":true,"email":"a@example.invalid","loginExpiresAt":1893553445000}'`, true, later, false},
-		"seconds":        {`echo '{"loggedIn":true,"loginExpiresAt":1893553445}'`, true, later, false},
-		"a date":         {`echo '{"loggedIn":true,"loginExpiresAt":"2030-01-02T03:04:05Z"}'`, true, later, false},
-		"logged out":     {`echo '{"loggedIn":false}'; exit 1`, false, time.Time{}, false},
-		"something else": {`echo 'a@example.invalid'; echo 'a@example.invalid' >&2; exit 1`, false, time.Time{}, true},
-	} {
-		program := filepath.Join(realDir(t), "claude")
-		stub(t, program, "#!/bin/sh\n[ \"$*\" = 'auth status --json' ] || exit 2\n"+c.script+"\n")
-		got, err := authStatus(context.Background(), program, realDir(t), realDir(t))
-		if (err != nil) != c.fails || got.loggedIn != c.in || !got.expires.Equal(c.expires) {
-			t.Errorf("%s: %+v %v", name, got, err)
-		}
-		if err != nil && strings.Contains(err.Error(), "@") {
-			t.Errorf("%s: the answer leaked: %v", name, err)
-		}
-	}
-	// Not started is not the same as no answer.
-	if _, err := authStatus(context.Background(), filepath.Join(realDir(t), "none"), realDir(t), realDir(t)); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("a program that is not there: %v", err)
 	}
 }

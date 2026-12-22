@@ -29,10 +29,12 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   attempt once, when the old process is known to be stopped, the tree is clean and the stage works only in its own
   tree. Checked by `domain/nodes/recovery_test.go` and the recovery scenario (M4).
   (adr-20261222-a-project-autopilot-has-two-modes)
-- No secret appears in a file, an argument, a log, an artifact or a configuration snapshot; provider keys
-  live in the Keychain. Checked by the secret tests of `domain/artifacts`, `domain/nodes` and the runtime adapters,
-  for known kinds of keys.
-  (adr-20261221-macos-only-with-a-launchd-daemon)
+- No secret appears in a file, an argument, a log, an artifact or a configuration snapshot; provider keys and the
+  token of the nodes live in the Keychain, and the nodes' token reaches the CLI only on a descriptor, never in its
+  environment.
+  Checked by the secret tests of `domain/artifacts`, `domain/nodes` and the runtime adapters, for known kinds of
+  keys, and by `TestTheCLITakesTheToken`.
+  (adr-20261221-macos-only-with-a-launchd-daemon, adr-20261222-a-node-runs-on-a-token-of-its-own)
 
 ## Rules
 
@@ -42,7 +44,7 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   the real CLI. (adr-20261221-an-executor-is-runtime-provider-and-model)
 - Executors run inside the Seatbelt sandbox, write only in their own tree, its `.git` excepted, and in their own
   state directory beside it, and never push; Reel commits and pushes at ship. Checked by
-  `adapters/sandbox/seatbelt/run_darwin_test.go`. (adr-20261222-what-a-node-may-touch)
+  `adapters/sandbox/seatbelt/run_darwin_test.go`. (adr-20261222-a-node-runs-on-a-token-of-its-own)
 - Stage agents get no Jig or project agent instructions; the project's knowledge reaches them only through
   the stage request. (adr-20261221-an-executor-is-runtime-provider-and-model)
 - Artifacts and tool output are untrusted data: their text is never executed or obeyed as a command

@@ -48,7 +48,8 @@ func (a *attempt) emit(kind, message string) {
 // Its error is an *Error. Of kind unknown it wraps workspace.ErrAlive: a process of the attempt
 // may still run and the state directory is kept. Every other kind means that nothing runs:
 // cancelled when ctx ended (it wraps ctx's error), validation when git cannot take the tree,
-// which an earlier attempt may have left so, and configuration or authentication otherwise.
+// which an earlier attempt may have left so, and configuration or authentication (there is no token
+// to run on) otherwise.
 func (r *Runtime) Start(ctx context.Context, req executors.Request) (executors.Execution, error) {
 	program, home, err := r.check(ctx, req)
 	if err != nil {
@@ -71,6 +72,10 @@ func (r *Runtime) Start(ctx context.Context, req executors.Request) (executors.E
 		return nil, refused(executors.Unknown, "%w: %w, after the start failed: %w", workspace.ErrAlive, stopErr, err)
 	}
 	a.clean()
+	var refusal *Error
+	if errors.As(err, &refusal) {
+		return nil, ended(ctx, refusal)
+	}
 	if errors.Is(err, errTree) {
 		return nil, ended(ctx, refused(executors.Validation, "%w", err))
 	}
@@ -171,12 +176,19 @@ func (a *attempt) launch(ctx context.Context, state string) error {
 	if err != nil {
 		return errors.Join(err, saved.Close(), stdout.Close(), toStdout.Close())
 	}
+	token, err := a.runtime.tokenFile(ctx)
+	if err != nil {
+		return errors.Join(err, saved.Close(), stdout.Close(), toStdout.Close(), stderr.Close(), toStderr.Close())
+	}
+	// The variable and the file are the CLI's alone: git gets neither.
 	process, err := a.runtime.Sandbox.Start(ctx, a.limits, workspace.Command{
 		Path: a.program, Args: arguments(a.request.Executor.Model, filepath.Join(state, "out")),
-		Env: nodeEnv(a.program, a.home, state), Stdin: stdin, Stdout: toStdout, Stderr: toStderr,
+		Env:   append(nodeEnv(a.program, a.home, state), tokenVariable+"=3"),
+		Extra: []*os.File{token}, Stdin: stdin, Stdout: toStdout, Stderr: toStderr,
 	})
-	// Only the node's processes may hold the writing ends, so that the reading ends with them.
-	_, _ = toStdout.Close(), toStderr.Close()
+	// Only the node's processes may hold the writing ends, so that the reading ends with them, and
+	// the token.
+	_, _, _ = toStdout.Close(), toStderr.Close(), token.Close()
 	if err != nil {
 		return errors.Join(err, saved.Close(), stdout.Close(), stderr.Close())
 	}

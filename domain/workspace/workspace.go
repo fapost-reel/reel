@@ -39,6 +39,9 @@ type Command struct {
 	// Env is the whole environment, to which the sandbox adds only the address of its proxy.
 	Env                   []string
 	Stdin, Stdout, Stderr *os.File
+	// Extra are further files the command gets, as descriptors from 3 on. No other command gets
+	// them.
+	Extra []*os.File
 }
 
 // Process is a started command.
@@ -54,8 +57,10 @@ type Process interface {
 //
 // It may refuse more than it was asked to. It lets a process write only in the tree and the state
 // directory and never in the tree's .git, reach only the named hosts, and finds every process of an
-// attempt by its id, one that left its session or outlived Reel included. It never runs a command
-// without the limits in force and never stops a process of anybody else.
+// attempt by its id, one that left its session or outlived Reel included. It hands a command only the
+// files the command names. It never runs a command without the limits in force, never gives a process
+// the keychain, the task port of a process of anybody else (no debugger) or a file it was not given,
+// and never stops a process of anybody else.
 type Sandbox interface {
 	// Check proves on this machine that a write outside is refused and that a detached process is
 	// found. A sandbox that cannot show it runs nothing.
