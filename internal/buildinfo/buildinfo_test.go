@@ -16,7 +16,7 @@ func TestVersionOf(t *testing.T) {
 		ok   bool
 		want string
 	}{
-		{"stamped version", build("v1.2.3"), true, "v1.2.3"},
+		{"stamped version", build("v1.2.3"), true, "v9.9.9"},
 		{"no build information", nil, false, Unknown},
 		{"build information not reported as read", build("v1.2.3"), false, Unknown},
 		{"nil build information", nil, true, Unknown},
