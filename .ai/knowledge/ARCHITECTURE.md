@@ -17,6 +17,9 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **Recorded runtime streams** (`adapters/runtime/<name>/testdata`, recorder in `adapters/runtime/testdata/tools`)
   — what Claude Code, Codex CLI and OpenCode really send, for the adapters' contract tests, and the matrix of
   what each can do (feature-cli-capabilities). The runtime adapters themselves are not built.
+- **Sandbox experiment** (`spikes/parallel-sandbox`) — a Seatbelt profile, a proxy with a host list and a run of
+  two real CLIs at once, as evidence for the sandbox adapter (feature-seatbelt-sandbox). It is not the adapter,
+  and its tests run by hand on macOS, not in CI. `spikes/` holds such experiments; no product code uses them.
 
 ## Intended — not built yet
 

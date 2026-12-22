@@ -12,7 +12,7 @@ parallel in the sandbox; the accepted decisions are ADRs; CI checks every pull r
 
 - [x] `cli-capabilities` — S1 CLI capabilities — Claude Code, Codex CLI, OpenCode: headless run, event stream, usage, cancel, permissions, an alternative provider, starting without the project's instructions; recorded event streams kept as fixtures for the adapters' contract tests
 - [x] `jig-corpus` — S2 Jig corpus — real Jig files (knowledge, specs, tasks, queue) as fixtures, and a round-trip test that loses nothing
-- [ ] `parallel-sandbox` — S4 Parallel sandbox — two CLIs at once in Seatbelt, each in its own tree, without conflicts or duplicates
+- [x] `parallel-sandbox` — S4 Parallel sandbox — two CLIs at once in Seatbelt, each in its own tree, without conflicts or duplicates
 - [x] `close-adr-gaps` — Decisions as ADRs — the decisions of `spec.md` written as ADRs in `.ai/knowledge/adr/`
 - [x] `ci-checks` — CI — GitHub Actions runs the checks on every pull request, so `agent.git: merge` has a green or red to wait for: plain-Go packages on Linux runners; macOS runners (ten times the minutes) only for the darwin-only adapters, by path filter or on demand
 

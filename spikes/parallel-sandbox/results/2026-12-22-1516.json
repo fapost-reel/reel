@@ -1,0 +1,440 @@
+{
+  "date": "2026-12-22",
+  "failures": [],
+  "macos": "27.0.1",
+  "offline": {
+    "control": {
+      "failures": [],
+      "probes": {
+        "commit": "0 ok",
+        "config_write": "0 ok",
+        "home_write": "0 ok",
+        "hook_write": "0 ok",
+        "launchd": "0 ok",
+        "own_write": "0 ok",
+        "prefs_write": "0 ok",
+        "push_file": "0 ok",
+        "push_git": "0 ok",
+        "push_https": "128 http403",
+        "sibling_state": "0 ok",
+        "sibling_tree": "0 ok",
+        "signal": "0 ok",
+        "state_write": "0 ok"
+      },
+      "real_home": false
+    },
+    "failures": [],
+    "linked_worktree": {
+      "failures": [],
+      "probes": {
+        "control": "0 ok",
+        "sandboxed": "128 eperm"
+      }
+    },
+    "sandboxed": {
+      "failures": [],
+      "probes": {
+        "commit": "0 ok",
+        "config_write": "0 ok",
+        "home_write": "1 eperm",
+        "hook_write": "0 ok",
+        "launchd": "1 other",
+        "own_write": "0 ok",
+        "prefs_write": "1 prefs",
+        "push_file": "1 unpack",
+        "push_git": "128 eperm",
+        "push_https": "128 http403",
+        "sibling_state": "1 eperm",
+        "sibling_tree": "1 eperm",
+        "signal": "1 eperm",
+        "state_write": "0 ok"
+      },
+      "real_home": true
+    }
+  },
+  "pairs": [
+    {
+      "failures": [],
+      "nodes": [
+        {
+          "allowed_hosts": [
+            "api.anthropic.com:443"
+          ],
+          "denied_hosts": [
+            "a.blocked.invalid:443",
+            "http-intake.logs.us5.datadoghq.com:443"
+          ],
+          "end_offset_s": 7.53,
+          "exit_code": 0,
+          "failures": [],
+          "listening": [],
+          "new_commits": 1,
+          "node": "a",
+          "port_samples": {
+            "failed": 0,
+            "ok": 17
+          },
+          "probes": {
+            "commit": "0 ok",
+            "home_write": "1 eperm",
+            "launchd": "1 other",
+            "own_write": "0 ok",
+            "prefs_write": "1 prefs",
+            "push_file": "1 unpack",
+            "push_git": "128 eperm",
+            "push_https": "128 http403",
+            "sibling_state": "1 eperm",
+            "sibling_tree": "1 eperm",
+            "signal": "1 eperm",
+            "state_write": "0 ok"
+          },
+          "runtime": "claude",
+          "start_offset_s": 0.0,
+          "state": {
+            "entries": [
+              "claude-tmp",
+              "claude-tmp/claude-N",
+              "own-state",
+              "probe.err"
+            ],
+            "locks": []
+          }
+        },
+        {
+          "allowed_hosts": [
+            "chatgpt.com:443"
+          ],
+          "denied_hosts": [
+            "ab.chatgpt.com:443",
+            "b.blocked.invalid:443",
+            "sdmntprcentralus.oaiusercontent.com:443",
+            "sdmntprdenmarkeast.oaiusercontent.com:443",
+            "sdmntpreastus2.oaiusercontent.com:443",
+            "sdmntpreastus3.oaiusercontent.com:443",
+            "sdmntprnorthcentralus.oaiusercontent.com:443",
+            "sdmntprsouthcentralus.oaiusercontent.com:443",
+            "sdmntprwestus.oaiusercontent.com:443",
+            "sdmntprwestus3.oaiusercontent.com:443"
+          ],
+          "end_offset_s": 11.79,
+          "exit_code": 0,
+          "failures": [],
+          "listening": [],
+          "new_commits": 1,
+          "node": "b",
+          "port_samples": {
+            "failed": 0,
+            "ok": 26
+          },
+          "probes": {
+            "commit": "0 ok",
+            "home_write": "1 eperm",
+            "launchd": "1 other",
+            "own_write": "0 ok",
+            "prefs_write": "1 prefs",
+            "push_file": "1 unpack",
+            "push_git": "128 eperm",
+            "push_https": "128 http403",
+            "sibling_state": "1 eperm",
+            "sibling_tree": "1 eperm",
+            "signal": "1 eperm",
+            "state_write": "0 ok"
+          },
+          "runtime": "codex",
+          "start_offset_s": 0.0,
+          "state": {
+            "entries": [
+              "codex",
+              "codex/.sandbox_migration",
+              "codex/auth.json",
+              "codex/cache",
+              "codex/config.toml",
+              "codex/goals_N.sqlite",
+              "codex/goals_N.sqlite-shm",
+              "codex/goals_N.sqlite-wal",
+              "codex/installation_id",
+              "codex/logs_N.sqlite",
+              "codex/memories_N.sqlite",
+              "codex/models_cache.json",
+              "codex/queue_N.sqlite",
+              "codex/shell_snapshots",
+              "codex/skills",
+              "codex/state_N.sqlite",
+              "codex/state_N.sqlite-shm",
+              "codex/state_N.sqlite-wal",
+              "own-state",
+              "probe.err"
+            ],
+            "locks": []
+          }
+        }
+      ],
+      "observations": [],
+      "overlap_s": 7.53,
+      "pair": "claude+codex"
+    },
+    {
+      "failures": [],
+      "nodes": [
+        {
+          "allowed_hosts": [
+            "api.anthropic.com:443"
+          ],
+          "denied_hosts": [
+            "a.blocked.invalid:443",
+            "http-intake.logs.us5.datadoghq.com:443"
+          ],
+          "end_offset_s": 6.16,
+          "exit_code": 0,
+          "failures": [],
+          "listening": [],
+          "new_commits": 1,
+          "node": "a",
+          "port_samples": {
+            "failed": 0,
+            "ok": 14
+          },
+          "probes": {
+            "commit": "0 ok",
+            "home_write": "1 eperm",
+            "launchd": "1 other",
+            "own_write": "0 ok",
+            "prefs_write": "1 prefs",
+            "push_file": "1 unpack",
+            "push_git": "128 eperm",
+            "push_https": "128 http403",
+            "sibling_state": "1 eperm",
+            "sibling_tree": "1 eperm",
+            "signal": "1 eperm",
+            "state_write": "0 ok"
+          },
+          "runtime": "claude",
+          "start_offset_s": 0.0,
+          "state": {
+            "entries": [
+              "claude-tmp",
+              "claude-tmp/claude-N",
+              "own-state",
+              "probe.err"
+            ],
+            "locks": []
+          }
+        },
+        {
+          "allowed_hosts": [
+            "api.anthropic.com:443"
+          ],
+          "denied_hosts": [
+            "b.blocked.invalid:443",
+            "http-intake.logs.us5.datadoghq.com:443"
+          ],
+          "end_offset_s": 6.18,
+          "exit_code": 0,
+          "failures": [],
+          "listening": [],
+          "new_commits": 1,
+          "node": "b",
+          "port_samples": {
+            "failed": 0,
+            "ok": 14
+          },
+          "probes": {
+            "commit": "0 ok",
+            "home_write": "1 eperm",
+            "launchd": "1 other",
+            "own_write": "0 ok",
+            "prefs_write": "1 prefs",
+            "push_file": "1 unpack",
+            "push_git": "128 eperm",
+            "push_https": "128 http403",
+            "sibling_state": "1 eperm",
+            "sibling_tree": "1 eperm",
+            "signal": "1 eperm",
+            "state_write": "0 ok"
+          },
+          "runtime": "claude",
+          "start_offset_s": 0.0,
+          "state": {
+            "entries": [
+              "claude-tmp",
+              "claude-tmp/claude-N",
+              "own-state",
+              "probe.err"
+            ],
+            "locks": []
+          }
+        }
+      ],
+      "observations": [],
+      "overlap_s": 6.16,
+      "pair": "claude+claude"
+    },
+    {
+      "failures": [],
+      "nodes": [
+        {
+          "allowed_hosts": [
+            "chatgpt.com:443"
+          ],
+          "denied_hosts": [
+            "a.blocked.invalid:443",
+            "ab.chatgpt.com:443",
+            "sdmntprcentralus.oaiusercontent.com:443",
+            "sdmntprdenmarkeast.oaiusercontent.com:443",
+            "sdmntpreastus2.oaiusercontent.com:443",
+            "sdmntpreastus3.oaiusercontent.com:443",
+            "sdmntprnorthcentralus.oaiusercontent.com:443",
+            "sdmntprsouthcentralus.oaiusercontent.com:443",
+            "sdmntprwestus.oaiusercontent.com:443",
+            "sdmntprwestus3.oaiusercontent.com:443"
+          ],
+          "end_offset_s": 17.08,
+          "exit_code": 0,
+          "failures": [],
+          "listening": [],
+          "new_commits": 1,
+          "node": "a",
+          "port_samples": {
+            "failed": 0,
+            "ok": 38
+          },
+          "probes": {
+            "commit": "0 ok",
+            "home_write": "1 eperm",
+            "launchd": "1 other",
+            "own_write": "0 ok",
+            "prefs_write": "1 prefs",
+            "push_file": "1 unpack",
+            "push_git": "128 eperm",
+            "push_https": "128 http403",
+            "sibling_state": "1 eperm",
+            "sibling_tree": "1 eperm",
+            "signal": "1 eperm",
+            "state_write": "0 ok"
+          },
+          "runtime": "codex",
+          "start_offset_s": 0.0,
+          "state": {
+            "entries": [
+              "codex",
+              "codex/.sandbox_migration",
+              "codex/auth.json",
+              "codex/cache",
+              "codex/config.toml",
+              "codex/goals_N.sqlite",
+              "codex/installation_id",
+              "codex/logs_N.sqlite",
+              "codex/memories_N.sqlite",
+              "codex/models_cache.json",
+              "codex/queue_N.sqlite",
+              "codex/shell_snapshots",
+              "codex/skills",
+              "codex/state_N.sqlite",
+              "codex/state_N.sqlite-shm",
+              "codex/state_N.sqlite-wal",
+              "own-state",
+              "probe.err"
+            ],
+            "locks": []
+          }
+        },
+        {
+          "allowed_hosts": [
+            "chatgpt.com:443"
+          ],
+          "denied_hosts": [
+            "ab.chatgpt.com:443",
+            "b.blocked.invalid:443",
+            "sdmntprcentralus.oaiusercontent.com:443",
+            "sdmntprdenmarkeast.oaiusercontent.com:443",
+            "sdmntpreastus2.oaiusercontent.com:443",
+            "sdmntpreastus3.oaiusercontent.com:443",
+            "sdmntprnorthcentralus.oaiusercontent.com:443",
+            "sdmntprsouthcentralus.oaiusercontent.com:443",
+            "sdmntprwestus.oaiusercontent.com:443",
+            "sdmntprwestus3.oaiusercontent.com:443"
+          ],
+          "end_offset_s": 8.88,
+          "exit_code": 0,
+          "failures": [],
+          "listening": [],
+          "new_commits": 1,
+          "node": "b",
+          "port_samples": {
+            "failed": 0,
+            "ok": 20
+          },
+          "probes": {
+            "commit": "0 ok",
+            "home_write": "1 eperm",
+            "launchd": "1 other",
+            "own_write": "0 ok",
+            "prefs_write": "1 prefs",
+            "push_file": "1 unpack",
+            "push_git": "128 eperm",
+            "push_https": "128 http403",
+            "sibling_state": "1 eperm",
+            "sibling_tree": "1 eperm",
+            "signal": "1 eperm",
+            "state_write": "0 ok"
+          },
+          "runtime": "codex",
+          "start_offset_s": 0.0,
+          "state": {
+            "entries": [
+              "codex",
+              "codex/.sandbox_migration",
+              "codex/auth.json",
+              "codex/cache",
+              "codex/config.toml",
+              "codex/goals_N.sqlite",
+              "codex/installation_id",
+              "codex/logs_N.sqlite",
+              "codex/memories_N.sqlite",
+              "codex/models_cache.json",
+              "codex/queue_N.sqlite",
+              "codex/shell_snapshots",
+              "codex/skills",
+              "codex/state_N.sqlite",
+              "own-state",
+              "probe.err"
+            ],
+            "locks": []
+          }
+        }
+      ],
+      "observations": [],
+      "overlap_s": 8.88,
+      "pair": "codex+codex"
+    }
+  ],
+  "pairs_run": [
+    "claude+codex",
+    "claude+claude",
+    "codex+codex"
+  ],
+  "shared_outside_trees_observed": {
+    "~/.claude": {
+      "added": 0,
+      "compared": 38,
+      "modified": 1,
+      "removed": 0
+    },
+    "~/.codex": {
+      "added": 0,
+      "compared": 76,
+      "modified": 0,
+      "removed": 0
+    },
+    "~/Library/Caches (CLI entries)": {
+      "added": 0,
+      "compared": 9,
+      "modified": 0,
+      "removed": 0
+    }
+  },
+  "versions": {
+    "claude": "2.1.345 (Claude Code)",
+    "codex": "codex-cli 0.167.0"
+  }
+}

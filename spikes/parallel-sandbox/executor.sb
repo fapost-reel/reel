@@ -1,0 +1,28 @@
+(version 1)
+; The CLIs need the Keychain, system services and reads all over the disk, so the profile starts open
+; and takes away what an executor must not do. Reads are therefore not restricted by this spike.
+(allow default)
+
+; Write only in the node's own tree and its own state directory. Both must be real paths.
+(deny file-write*)
+(allow file-write*
+  (subpath (param "TREE"))
+  (subpath (param "STATE"))
+  (literal "/dev/null")
+  (literal "/dev/tty")
+  (literal "/dev/dtracehelper"))
+
+; The preferences daemon writes plists for its callers, outside what file-write* sees: without this line
+; `defaults write` changes the real ~/Library/Preferences. It holds only together with the rule above:
+; under a profile that allows file writes, preference writes pass despite it.
+(deny user-preference-write)
+
+; The only way out is the node's own egress proxy. Seatbelt cannot filter by host name, and with the
+; network open a push to a local git daemon succeeds.
+(deny network*)
+(allow network-outbound (remote ip (param "PROXY")))
+
+; A process must not get work done outside the sandbox, or stop the processes of a sibling node.
+(deny job-creation)
+(deny signal)
+(allow signal (target same-sandbox))
