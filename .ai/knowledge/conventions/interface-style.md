@@ -61,18 +61,17 @@ these names, and never writes a colour value into a component.
 | `--ok` | `#13774A` | `#5FD39B` | checker passed, accepted |
 | `--unk` | `#7E3A9C` | `#D197EA` | unknown |
 | `--unkbg` | `#F5EAF9` | `#33203F` | background of the unknown |
-| `--clip` | `#7C879B` | `#6B768C` | bar: work done |
-| `--clipr` | `#0897AE` | `#17A2B8` | bar: running |
-| `--clipf` | `#D14B5B` | `#C95363` | bar: failed |
-| `--clipw` | `#C98410` | `#BD8420` | bar: waiting |
+| `--clip` | `#788396` | `#778195` | bar: work done |
+| `--clipr` | `#088FA5` | `#17A2B8` | bar: running |
+| `--clipf` | `#C6334F` | `#D25A74` | bar: failed |
+| `--clipw` | `#B3750E` | `#BD8420` | bar: waiting |
 | `--term` | `#131A2A` | `#0A0F1A` | terminal |
 | `--termink` | `#DCE3F2` | `#DCE3F2` | text in the terminal |
 
 - Text has a contrast of at least 4.5:1 on every background it stands on, time bars at least 3:1. A new or changed
   colour is measured in both themes.
-- Measured 2026-12-22: text passes on every background above. Bars pass on `--pane`, but not all on `--sel`, the
-  selected row: light `--clip` 2.98, `--clipr` 2.85, `--clipw` 2.54; dark `--clip` 2.68, `--clipf` 2.86. Light `--clipw`
-  is also 2.71 on `--bg` and 2.73 on `--sunk`.
+- Measured 2026-12-22: text passes on every background above; bars pass on `--pane`, `--bg`, `--sunk` and `--sel`, the
+  selected row. The lowest bar is 3.13.
 
 ### Type
 
