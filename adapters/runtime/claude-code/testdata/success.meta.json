@@ -1,0 +1,61 @@
+{
+  "case": "success",
+  "child_survived": null,
+  "command": [
+    "DISABLE_AUTOUPDATER=1",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
+    "HOME=/home/user",
+    "claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--no-session-persistence",
+    "--model",
+    "haiku",
+    "--setting-sources",
+    "",
+    "--strict-mcp-config",
+    "--disable-slash-commands",
+    "--allowedTools",
+    "Read",
+    "--",
+    "Read note.txt and reply with only the word in it."
+  ],
+  "cost": {
+    "source": "result",
+    "values": {
+      "costBasis": "list",
+      "total_cost_usd": 0.00129392
+    }
+  },
+  "date": "2026-12-22",
+  "ending": "final",
+  "exit_code": 0,
+  "file_written": false,
+  "hook_fired": "unavailable",
+  "init_counts": {
+    "agents": 5,
+    "mcp_servers": 0,
+    "plugins": 4,
+    "skills": 0,
+    "slash_commands": 0,
+    "tools": 22
+  },
+  "model": "haiku",
+  "provider": "real",
+  "request": "unavailable",
+  "runtime": "claude-code",
+  "signal": "",
+  "stderr": "",
+  "usage": {
+    "source": "result",
+    "values": {
+      "cache_creation_input_tokens": 4196,
+      "cache_read_input_tokens": 39932,
+      "input_tokens": 4,
+      "output_tokens": 110
+    }
+  },
+  "version": "2.1.345"
+}

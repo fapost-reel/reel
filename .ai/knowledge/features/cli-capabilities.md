@@ -1,0 +1,201 @@
+---
+id: feature-cli-capabilities
+type: feature
+status: active
+domains: []
+paths:
+  - "adapters/runtime/**"
+  - "domain/executors/**"
+summary: What Claude Code, Codex CLI and OpenCode do headless (events, usage, cancel, permissions, provider, isolation), per recorded stream, with versions.
+reviewed_at: 2026-12-22
+---
+# CLI capabilities: Claude Code, Codex CLI, OpenCode
+
+## What
+
+What the three agent CLIs do when run headless, checked on **Claude Code 2.1.345**, **Codex CLI
+0.167.0** and **OpenCode 1.4.3** on macOS, **2026-12-22**. Each recording is an event stream
+(`<case>.jsonl`) and a `<case>.meta.json` under `adapters/runtime/<runtime>/testdata/`; they are the
+fixtures of the adapters' contract tests.
+
+`mock` in a cell means the CLI was real and the model's answers were scripted by a local provider
+(`adapters/runtime/testdata/tools/mock.go`). Such a cell shows what the CLI does, not what a vendor's
+service does. Cells without it come from a real subscription.
+
+## Why
+
+adr-20261221-an-executor-is-runtime-provider-and-model asks for these facts before the executor
+contract and the sandbox are designed. A model's own account of what it was given proves nothing, so
+isolation is read from the request the CLI sent: canary instructions and skills planted in the project
+and in the config home, and hooks that leave a marker file.
+
+## Matrix
+
+| Topic | Claude Code | Codex CLI | OpenCode |
+|---|---|---|---|
+| Headless run with a JSON event stream | yes: [success stream](../../../adapters/runtime/claude-code/testdata/success.jsonl) | yes: [success stream](../../../adapters/runtime/codex/testdata/success.jsonl) | yes `mock`: [success stream](../../../adapters/runtime/opencode/testdata/success.jsonl) |
+| Usage (tokens) in the stream | yes: [success](../../../adapters/runtime/claude-code/testdata/success.meta.json) | yes: [success](../../../adapters/runtime/codex/testdata/success.meta.json) | yes `mock`, per step (summed in meta): [success](../../../adapters/runtime/opencode/testdata/success.meta.json), [alt-provider stream](../../../adapters/runtime/opencode/testdata/alt-provider.jsonl) |
+| Cost in the stream | yes, list-price estimate (`costBasis: list`): [success](../../../adapters/runtime/claude-code/testdata/success.meta.json) | unavailable: [success stream](../../../adapters/runtime/codex/testdata/success.jsonl) | yes `mock` only with a price in the provider config, else `0`: [success](../../../adapters/runtime/opencode/testdata/success.meta.json), [alt-provider stream](../../../adapters/runtime/opencode/testdata/alt-provider.jsonl) |
+| Cancel with SIGINT stops the run and its tool process | yes `mock`: [cancel-sigint](../../../adapters/runtime/claude-code/testdata/cancel-sigint.meta.json) | yes `mock`: [cancel-sigint](../../../adapters/runtime/codex/testdata/cancel-sigint.meta.json) | no `mock`, the run stops, the process survives: [cancel-sigint](../../../adapters/runtime/opencode/testdata/cancel-sigint.meta.json) |
+| Cancel with SIGTERM stops the run and its tool process | yes `mock`: [cancel-sigterm](../../../adapters/runtime/claude-code/testdata/cancel-sigterm.meta.json) | no `mock`, the run stops, the process survives: [cancel-sigterm](../../../adapters/runtime/codex/testdata/cancel-sigterm.meta.json) | no `mock`, the run stops, the process survives: [cancel-sigterm](../../../adapters/runtime/opencode/testdata/cancel-sigterm.meta.json) |
+| Permission to write can be refused headless | yes `mock`: [permission-denied](../../../adapters/runtime/claude-code/testdata/permission-denied.meta.json) | yes `mock`, by the sandbox: [permission-denied](../../../adapters/runtime/codex/testdata/permission-denied.meta.json) | yes `mock`: [permission-denied](../../../adapters/runtime/opencode/testdata/permission-denied.meta.json), [permission-ask](../../../adapters/runtime/opencode/testdata/permission-ask.meta.json) |
+| Permission refusal is visible in the stream | yes `mock`, `permission_denied` event and `result.permission_denials`: [permission-denied stream](../../../adapters/runtime/claude-code/testdata/permission-denied.jsonl) | no `mock`, no event for the refused command: [permission-denied stream](../../../adapters/runtime/codex/testdata/permission-denied.jsonl), [permission-denied](../../../adapters/runtime/codex/testdata/permission-denied.meta.json) | yes `mock`, as a `tool_use` event whose shape differs between `ask` and `deny` (below): [permission-ask stream](../../../adapters/runtime/opencode/testdata/permission-ask.jsonl), [permission-denied stream](../../../adapters/runtime/opencode/testdata/permission-denied.jsonl) |
+| Alternative provider (local endpoint, dummy key) | yes `mock`: [alt-provider](../../../adapters/runtime/claude-code/testdata/alt-provider.meta.json) | yes `mock`: [alt-provider](../../../adapters/runtime/codex/testdata/alt-provider.meta.json) | yes `mock`: [alt-provider](../../../adapters/runtime/opencode/testdata/alt-provider.meta.json) |
+| Start without project instructions | yes `mock`: [isolated](../../../adapters/runtime/claude-code/testdata/isolated.meta.json) | yes `mock`: [isolated](../../../adapters/runtime/codex/testdata/isolated.meta.json) | yes `mock`: [isolated](../../../adapters/runtime/opencode/testdata/isolated.meta.json) |
+| Start without user instructions | yes `mock`: [isolated](../../../adapters/runtime/claude-code/testdata/isolated.meta.json) | no `mock`, not with any flag tried: [isolated](../../../adapters/runtime/codex/testdata/isolated.meta.json), [isolated-ignore-user-config](../../../adapters/runtime/codex/testdata/isolated-ignore-user-config.meta.json) | no `mock`, not with any switch tried: [isolated](../../../adapters/runtime/opencode/testdata/isolated.meta.json) |
+| Skills of project and user can be left out | yes `mock`, both: [isolated](../../../adapters/runtime/claude-code/testdata/isolated.meta.json) | yes `mock`, both: [isolated](../../../adapters/runtime/codex/testdata/isolated.meta.json) | no `mock`, project and Claude-compatible ones yes, user skills of its own config no: [isolated](../../../adapters/runtime/opencode/testdata/isolated.meta.json) |
+| Hooks (OpenCode: plugins) of project and user can be switched off | yes `mock`, both: [isolated](../../../adapters/runtime/claude-code/testdata/isolated.meta.json) | yes `mock`, both: [isolated](../../../adapters/runtime/codex/testdata/isolated.meta.json) | yes `mock`, both: [isolated](../../../adapters/runtime/opencode/testdata/isolated.meta.json) |
+
+## Flags used
+
+Each meta file holds its recording's command and the variables set for the case. Not in meta is the base
+every CLI starts from: `env -i` with only `PATH` (the CLIs' directories, Homebrew and the system's),
+`TMPDIR`, `LANG=en_US.UTF-8`, `TERM=dumb` and `USER`, with stdin from `/dev/null` and SIGINT at its default.
+
+**Claude Code**
+- Headless: `claude -p --output-format stream-json --verbose --no-session-persistence --model <m>`.
+- Without instructions, skills and hooks: `--setting-sources "" --strict-mcp-config
+  --disable-slash-commands`. Recorded as one set; which flag does what was not separated.
+  `--safe-mode` also drops the canaries and hooks but keeps built-in skills
+  ([isolated-safe-mode](../../../adapters/runtime/claude-code/testdata/isolated-safe-mode.meta.json)). Built-in plugins stay
+  listed in both.
+- `--bare` also drops them ([bare-api-key](../../../adapters/runtime/claude-code/testdata/bare-api-key.meta.json), `mock`), with
+  only `Bash`, `Edit` and `Read` offered; it does not use a subscription login
+  ([bare-no-key](../../../adapters/runtime/claude-code/testdata/bare-no-key.meta.json)).
+- Permissions: the default mode refuses a writing command headless; `--allowedTools Bash` allows it
+  ([write-allowed](../../../adapters/runtime/claude-code/testdata/write-allowed.meta.json), `mock`).
+- Other provider: `ANTHROPIC_BASE_URL` with `ANTHROPIC_AUTH_TOKEN`.
+- Retries: `CLAUDE_CODE_MAX_RETRIES`.
+
+**Codex CLI**
+- Headless: `codex exec --json --ephemeral`.
+- Without project instructions: `-c project_doc_max_bytes=0`; without the skill list:
+  `-c skills.include_instructions=false`; without hooks: `--disable hooks`.
+- Hooks, the project's and the user's, ran with `--dangerously-bypass-hook-trust` and did not run without
+  it, although the project was trusted
+  ([hooks-untrusted](../../../adapters/runtime/codex/testdata/hooks-untrusted.meta.json), `mock`).
+- Permissions: `-s read-only` refuses the write, `-s workspace-write` and `-s danger-full-access` allow it
+  ([write-allowed](../../../adapters/runtime/codex/testdata/write-allowed.meta.json),
+  [danger-full-access](../../../adapters/runtime/codex/testdata/danger-full-access.meta.json), `mock`). Writes outside the
+  workspace and network access per mode were not probed.
+- Other provider: `-c model_provider=…` and `-c model_providers.<id>={…,wire_api="responses"}`.
+
+**OpenCode**
+- Headless: `opencode run --format json`.
+- Switches, each recorded alone (`mock`):
+  - `OPENCODE_DISABLE_PROJECT_CONFIG=1` drops the project's `AGENTS.md`, `.opencode` skills and plugin,
+    not its `.claude` skills
+    ([isolated-project-config](../../../adapters/runtime/opencode/testdata/isolated-project-config.meta.json)).
+  - `OPENCODE_DISABLE_CLAUDE_CODE=1` and `OPENCODE_DISABLE_EXTERNAL_SKILLS=1` each drop `.claude` skills of
+    project and user
+    ([isolated-claude-code](../../../adapters/runtime/opencode/testdata/isolated-claude-code.meta.json),
+    [isolated-external-skills](../../../adapters/runtime/opencode/testdata/isolated-external-skills.meta.json)); the first also
+    drops `CLAUDE.md`
+    ([claude-md-only-disabled](../../../adapters/runtime/opencode/testdata/claude-md-only-disabled.meta.json)).
+  - `--pure` stops project and user plugins, nothing else
+    ([isolated-pure](../../../adapters/runtime/opencode/testdata/isolated-pure.meta.json)).
+- The first three switches and `--pure` together leave the user's `AGENTS.md` and own skills
+  ([isolated](../../../adapters/runtime/opencode/testdata/isolated.meta.json)).
+- `CLAUDE.md` is read only where there is no `AGENTS.md`, for the project and the user alike
+  ([claude-md-only](../../../adapters/runtime/opencode/testdata/claude-md-only.meta.json),
+  [not-isolated](../../../adapters/runtime/opencode/testdata/not-isolated.meta.json), `mock`).
+- Permissions: `permission` in the config. `ask` is rejected by itself headless: the `tool_use` event
+  names the tool and has `state.status: error` (`permission-ask`). `deny` takes the tool out of the
+  request; the mock called it all the same, and the event is then tool `invalid` with
+  `state.status: completed`, the refusal only in its input and output (`permission-denied`). Do not look
+  for `status: error` alone.
+- Other provider: a `provider` entry with `npm: @ai-sdk/openai-compatible` and `baseURL`, here given in
+  `OPENCODE_CONFIG_CONTENT`.
+
+## What an adapter must know
+
+All `mock` unless said otherwise; the fixture names are under the CLI's `testdata`.
+
+**Errors and exit codes**
+- Claude ends a failed run with `result` whose `subtype` is `success`, with `is_error: true`, and
+  exits 1 (`error-401`, `error-429`, `bare-no-key`). Read `is_error`, not `subtype`. `api_error_status`
+  carries the HTTP status; with no credential it is `null` and `api_error: no_credential` says why
+  (`bare-no-key`).
+- Claude by default retries a 429 up to 10 times with growing delays, emitting `system/api_retry`; after
+  40 s it was still retrying (`error-429-default`).
+- Codex retries 401 and 429 five times, emitting `error` events, then `turn.failed`; exit 1
+  (`error-401`, `error-429`). An `error` item is also used for warnings in successful runs.
+- OpenCode exits 0 on a 401 after one `error` event (`error-401`). On a 429 it sent more than 40 requests in 40 s
+  and printed nothing at all (`error-429`): only a timeout of the adapter's own ends it.
+- OpenCode exits 0 after an auto-rejected permission, the stream stopping at a `step_finish` with reason
+  `tool-calls`, with the notice on stderr only (`permission-ask`).
+
+**Cancel**
+- Claude on SIGINT emits `result` with `subtype: error_during_execution` and usage, and exits **0**
+  (`cancel-sigint`). On SIGTERM it exits 143 with no `result`, so no usage (`cancel-sigterm`).
+- Codex exits 1 on SIGINT and 143 on SIGTERM; neither stream reports usage.
+- OpenCode exits 130 on SIGINT and 143 on SIGTERM; neither stream reports usage.
+- A surviving tool process (`child_survived`) has to be cleaned up by the adapter: kill the process tree,
+  not only the CLI.
+
+**Usage** (per call the mock sends 89 output tokens, 53 of them reasoning on the OpenAI protocols, and
+4211 cached input tokens; its input is 1237 beside the cache on the Anthropic protocol and 5448 including
+it on the OpenAI ones, as each protocol counts. It sends a cache-write count only on the Anthropic one)
+- A CLI prints `0` for a figure the provider never sent: Codex fills `cache_write_input_tokens` with `0`
+  itself, and OpenCode `tokens.cache.write` (`alt-provider`). An adapter treats such a `0` as
+  unavailable, never as zero. It cannot tell it from a real zero, so meta records every `0` in usage and
+  cost as `unavailable`; the stream stays as the CLI printed it.
+- Claude and Codex show the other figures as the provider counted them, summed over the model calls of
+  the run (Claude's `result`) or turn (Codex's `turn.completed`): neither moves cached or reasoning
+  tokens in or out (`alt-provider`). So whether `input_tokens` contains the cached ones follows the
+  provider's protocol.
+- Claude, real subscription: `usage` in `assistant` events is not final; its `output_tokens` do not add up
+  to the `result` total (`success`). Take the totals from `result`.
+- OpenCode: `input` excludes cache reads and `output` excludes reasoning; figures are per step, so a run's
+  total is the sum of its `step_finish` events, which is what meta holds (`aggregate: sum`, `alt-provider`).
+- OpenCode reports `cost: 0` when the model has no configured price. That is unavailable, never zero.
+- A failed run's zeros (Claude) are unavailable too (`error-401`, `error-429`, `bare-no-key`).
+
+**Other**
+- Codex emits no item for a command its sandbox refused: the model is told "operation not permitted", the
+  stream shows only the next message and exit 0 (`permission-denied`).
+- Claude's init event still lists built-in plugins when isolated.
+- Claude's init reported `permissionMode: auto` in the `--bare` run on the real config home
+  (`bare-no-key`) and `default` in the one on a fresh home (`bare-api-key`), with no permission flag in
+  either. Pass `--permission-mode` explicitly.
+
+## Constraints
+
+- Fixtures are never edited by hand: `adapters/runtime/testdata/tools/record.sh` rebuilds them, and
+  `go test ./adapters/runtime/fixtures_test.go` checks them and this matrix.
+- The sanitizer keeps keys and types; identifiers, paths, times (the provider's HTTP `date` header
+  included), subscription state and init lists are replaced or cut. A time placeholder keeps its unit:
+  Claude Code's `resetsAt` is in epoch **seconds** (`1000000000`), OpenCode's `timestamp` and
+  `time.start`/`time.end` in **milliseconds** (`1000000000000`). One canned instruction Claude Code puts
+  into a rejected tool result is removed.
+- A new CLI version means recording again and revisiting this page.
+
+## Re-recording
+
+`adapters/runtime/testdata/tools/record.sh` records the cases on the mock; `REEL_REAL=1` adds the three
+that use the person's own login (Claude `success` and `bare-no-key`, Codex `success`). Needs the three
+CLIs and Go. Raw captures stay in a temporary directory; `record.sh sanitize <dir>` rebuilds the fixtures
+from them.
+
+## Not verified
+
+- OpenRouter and Ollama, for any CLI: no key was entered and Ollama is not installed.
+- OpenCode on a real provider: its login has expired and its free models refused; `success` is `mock`.
+- What a real vendor service sends for 401 or 429, and how each CLI handles it.
+- Isolation on a real subscription: requests are captured only on the mock, and `hook_fired` is
+  unavailable for real runs. Claude's real `success` counts no skills or MCP servers in init, which is not
+  what reached the model.
+- Removing user instructions by a separate config home (`CODEX_HOME`, `XDG_CONFIG_HOME`) while keeping a
+  subscription login.
+- MCP servers, plugins installed from a marketplace, organization-managed settings, auto-memory.
+- Cancel while the model is streaming rather than during a tool call; process trees deeper than one level.
+- Codex hooks run from recorded hook trust (only the bypass flag was tried).
+- Resume, budgets and turn limits.
+
+Seen while building the recorder, with no recording kept, so not to be relied on:
+- Claude Code refused a bare `sleep N` tool call.
+- OpenCode, finding a `.opencode` or config directory with plugins and no installed plugin package,
+  appeared to install it from the network and printed nothing and sent no request for 40 s.
+- OpenCode started with SIGINT ignored (as a background job of a non-interactive shell is) kept ignoring
+  it, while Claude Code and Codex still stopped: start a CLI with the default disposition.
+- OpenCode reported `input: -2974` when a provider's cached tokens exceeded its prompt tokens.

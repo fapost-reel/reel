@@ -14,6 +14,9 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 
 - **jigformat** (`domain/jigformat`) — lossless reading and one-field edits of Jig's knowledge, specs, task files
   and queue (feature-jigformat). The format version check covers the queue only; attach and detach are not built.
+- **Recorded runtime streams** (`adapters/runtime/<name>/testdata`, recorder in `adapters/runtime/testdata/tools`)
+  — what Claude Code, Codex CLI and OpenCode really send, for the adapters' contract tests, and the matrix of
+  what each can do (feature-cli-capabilities). The runtime adapters themselves are not built.
 
 ## Intended — not built yet
 

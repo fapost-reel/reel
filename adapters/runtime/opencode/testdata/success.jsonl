@@ -1,0 +1,3 @@
+{"part":{"id":"prt_1","messageID":"msg_1","sessionID":"ses_1","snapshot":"0000000000000000000000000000000000000000","type":"step-start"},"sessionID":"ses_1","timestamp":1000000000000,"type":"step_start"}
+{"part":{"id":"prt_2","messageID":"msg_1","sessionID":"ses_1","text":"mock answer","time":{"end":1000000000000,"start":1000000000000},"type":"text"},"sessionID":"ses_1","timestamp":1000000000000,"type":"text"}
+{"part":{"cost":0.005046,"id":"prt_3","messageID":"msg_1","reason":"stop","sessionID":"ses_1","snapshot":"0000000000000000000000000000000000000000","tokens":{"cache":{"read":4211,"write":0},"input":1237,"output":36,"reasoning":53,"total":5537},"type":"step-finish"},"sessionID":"ses_1","timestamp":1000000000000,"type":"step_finish"}

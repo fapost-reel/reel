@@ -5,8 +5,9 @@ what must always hold. Both are enforced in review and verification. Area-specif
 are added as sections of this file.
 
 Source of every entry: spec `reel`. A check named below that does not exist
-yet is a test the first slices must add; the Jig corpus round trip (`domain/jigformat`) and the import test
-(`domain/imports_test.go`) exist.
+yet is a test the first slices must add; the Jig corpus round trip (`domain/jigformat`), the import test
+(`domain/imports_test.go`) and the check of the recorded runtime streams (`adapters/runtime/fixtures_test.go`)
+exist.
 
 ## Invariants
 
