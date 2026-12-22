@@ -27,6 +27,22 @@ single stage.
 Informal synonyms: prompt, skill.
 Use in: source code, schema, documentation.
 
+## Brief
+
+What a task is for — title, what and why, acceptance criteria, class, priority — written in the "New task"
+window, by the person or at the end of a dialog with the agent; saved as the task's `task.md`, immutable
+once saved. The first artifact of every task.
+
+Informal synonyms: task description, ticket.
+Use in: source code, schema, API, documentation.
+
+## Technical specification
+
+The artifact of analysis and plan that implementation works from.
+
+Informal synonyms: TZ, plan, spec (avoid: clashes with a roadmap spec).
+Use in: source code, schema, documentation.
+
 ## Node
 
 One logical run of a stage for a task, immutable once finished: its inputs, parameters, what actually ran,

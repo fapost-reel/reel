@@ -18,15 +18,19 @@ parallel in the sandbox; the accepted decisions are ADRs; CI checks every pull r
 
 ## Phase 1 — Reel runs one task and shows it
 
-Goal: one real task goes through Reel and the person watches it happen. Done when: `reel run` takes a T1
-task from analysis to a pull request on Claude Code, the task folder is valid Jig, and the web page shows
-its route, nodes, journal and numbers live.
+Goal: one real task is created and goes through Reel, and the person watches it happen. Done when: a
+task created in the "New task" window (with or without the dialog) runs on Claude Code from its brief
+through the technical specification to a pull request, the task folder and the queue are valid Jig, and
+the web page shows its route, nodes, journal and numbers live.
 
 - [ ] Core model — projects (one daemon, many projects), task, route, node, attempt, artifact with envelope, journal, separate statuses, and the data §31.1 of the master document keeps from day one (after: S2 Jig corpus — the model writes Jig's files; after: S1 CLI capabilities — the attempt follows the executor contract)
 - [ ] Claude Code executor — the adapter, in Seatbelt, in its own tree (after: Core model — it runs nodes)
 - [ ] Stage instructions, T1 — versioned default instructions for the T1 route's stages, rewritten from Jig's skills for one-stage agents, and a project's override by file or section (after: Core model — the node records their version)
-- [ ] reel run, route T1 — analysis → implement → verify → consolidate → pull request, on the CLI (after: Claude Code executor — it needs an executor; after: Stage instructions, T1 — the stages need them)
+- [ ] reel run, route T1 — brief → analysis and plan (technical specification) → implement → verify → consolidate → pull request, on the CLI (after: Claude Code executor — it needs an executor; after: Stage instructions, T1 — the stages need them)
 - [ ] Observation screen — the daemon serves an Inertia/Vue page with a project switcher: the task's route graph, a node's inputs and outputs, the journal, tokens, time and cost, live through Reverb (after: Core model — it shows the journal)
+- [ ] Queue in Reel — tasks with a priority (0–5) in Jig's queue file; a free slot (`parallel`) starts the next task by priority (after: Core model — it starts runs)
+- [ ] New task window — the brief form (title, what and why, acceptance, class, priority), "create and start" and "create into the queue"; a busy set of slots sends the task to the queue (after: Observation screen — it is a page of it; after: Queue in Reel — it saves into the queue)
+- [ ] Dialog with the agent — a terminal in the page (pty in the daemon, xterm.js, its own WebSocket behind the token and origin check); the agent runs with Reel's instructions only and ends the dialog by writing the brief into the form (after: New task window — it fills that form; after: Claude Code executor — the agent runs in it)
 
 ## Phase 2 — Everything attaching needs
 
@@ -35,7 +39,7 @@ rounds and verify; knowledge reaches agents and proposals are accepted; the queu
 human control pass M4 and M6.
 
 - [ ] Knowledge in Reel — the project's knowledge resolved by files into the stage brief; proposals and their acceptance, in the UI too
-- [ ] Queue in Reel — list, next, priority, in Jig's format
+- [ ] Queue order and dependencies — reorder by hand, dependencies between tasks, `next` advice, in Jig's format
 - [ ] Stage instructions, all classes — the instructions for every class's stages, gates and the interactive node
 - [ ] All routes and gates — classes T0–T4, human gates approved in the UI, the interactive node in a terminal session (after: Stage instructions, all classes — the stages need them)
 - [ ] Notifications — a macOS notification when a gate waits, a stage asks, or an outcome is unknown
@@ -50,7 +54,7 @@ losing knowledge, specs or tasks; a detached copy passes `jig status`; tasks are
 Reel (M1, M7).
 
 - [ ] reel attach and detach — remove Jig's machinery by its manifest, ask about edited files; the round-trip test in CI (after: Phase 2 — without it attaching loses features)
-- [ ] Specs in Reel — read specs, file tasks from a roadmap (after: Queue in Reel — filed tasks go to the queue)
+- [ ] Specs in Reel — read specs, file tasks from a roadmap (after: Queue order and dependencies — filed tasks carry their dependencies)
 - [ ] Stable and next channels — work runs on a stable build, development on next, an explicit switch with no run in progress
 - [ ] The cutover — Reel's own repository moves from Jig to Reel (after: reel attach and detach — the cutover is the attach; after: Codex CLI executor; after: OpenCode executor — the MVP needs all three; after: Stable and next channels — Reel must not replace itself mid-run)
 
@@ -113,9 +117,9 @@ from `research.md` (local vs cloud implementer) ran on reference tasks with seve
 
 1. S1 CLI capabilities; S2 Jig corpus; S4 Parallel sandbox; Decisions as ADRs; CI
 2. Core model
-3. Claude Code executor; Observation screen; Stage instructions, T1
-4. reel run, route T1
-5. Knowledge in Reel; Queue in Reel; Stage instructions, all classes; Review rounds; Verify and consolidation; Control and recovery; Notifications; Codex CLI executor; OpenCode executor; Providers
+3. Claude Code executor; Observation screen; Stage instructions, T1; Queue in Reel
+4. reel run, route T1; New task window
+5. Dialog with the agent; Knowledge in Reel; Queue order and dependencies; Stage instructions, all classes; Review rounds; Verify and consolidation; Control and recovery; Notifications; Codex CLI executor; OpenCode executor; Providers
 6. All routes and gates; Limits and live executor switch; CLI drift guard; Instruction variants per executor; External stage nodes
 7. reel attach and detach; Specs in Reel; Stable and next channels; Forge reviews and rounds; Board adapter and move policy
 8. The cutover; Review channel adapter
