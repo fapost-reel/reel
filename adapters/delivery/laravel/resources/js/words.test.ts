@@ -14,8 +14,8 @@ const executor = { runtime: 'claude-code', provider: 'anthropic', model: 'sonnet
 
 describe('what a run waits for', () => {
     const said = (need: string, reason = need) => {
-        const waiting: Waiting = { need, reason, stage: 'implement', questions: [], error: '' }
-        return mount(Dock, { props: { waiting } }).text()
+        const waiting: Waiting = { need, reason, stage: 'implement', questions: [], error: '', node: 'n', stop: 1, raised: '', higher: false }
+        return mount(Dock, { props: { waiting, runClass: 'T1', busy: false } }).text()
     }
 
     it('is one plain sentence for each need, with no word said twice', () => {
@@ -23,6 +23,7 @@ describe('what a run waits for', () => {
         expect(said('circling')).toContain('implement has asked questions for the third time.')
         expect(said('class')).toContain('The analysis raised the class of the task.')
         expect(said('attempts')).toContain('No attempt is left at implement.')
+        expect(said('verification')).toContain('The verification did not pass.')
         expect(said('unknown')).toContain('Nobody knows how the last attempt of implement ended.')
         expect(said('access')).toContain('The executor of implement cannot be reached as it is set up.')
         expect(said('attempts')).not.toMatch(/attempts: attempts|attempts\.\s*attempts/)
@@ -92,7 +93,7 @@ describe('small things said right', () => {
     it('says that a lost file is gone, and a changed one that it changed', () => {
         const show = (lost: boolean) =>
             mount(Artifact, {
-                props: { artifact: { id: 'a', kind: 'report', digest: '01234567', size: 1, text: '', error: 'Why.', gone: lost, truncated: false, binary: false } },
+                props: { artifact: { id: 'a', kind: 'report', digest: '01234567', size: 1, text: '', error: 'Why.', gone: lost, truncated: false, binary: false, pull: null } },
             }).find('h4').text()
         expect(show(true)).toBe('This file is gone')
         expect(show(false)).toBe('This file no longer matches its digest')

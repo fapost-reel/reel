@@ -27,6 +27,22 @@ own text; rewritten from Jig's skills for an agent that runs a single stage.
 Informal synonyms: prompt, skill.
 Use in: source code, schema, documentation.
 
+## Ship
+
+The last stage of a route: Reel itself takes what was verified as far as the project's level says. Its executor
+is `reel`, which has no provider, no model and no stage instructions.
+
+Informal synonyms: publish, deliver.
+Use in: source code, schema, API, documentation.
+
+## Level
+
+How far Reel takes the work of a project's runs by itself: show me first, commit, branch, pull request or merge. The
+person chooses it for each project (`reach` in source code and schema).
+
+Informal synonyms: reach, git rights.
+Use in: API, documentation.
+
 ## Stage request
 
 Everything the agent of a stage is given: its instruction, the project's knowledge and the input artifacts.
@@ -143,7 +159,7 @@ Use in: source code, schema, API, documentation.
 
 ## Runtime
 
-The agent CLI that runs an attempt: Claude Code, Codex CLI, OpenCode, or a script.
+What runs an attempt: an agent CLI — Claude Code, Codex CLI, OpenCode — or a script; for ship, Reel itself.
 
 Informal synonyms: harness, agent, CLI.
 Use in: source code, schema, documentation.

@@ -1,0 +1,545 @@
+package lead_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/lead"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/nodes/nodestest"
+	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/process/processtest"
+	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/workspace"
+)
+
+const (
+	root = "/work/app"
+	head = "1111111111111111111111111111111111111111"
+)
+
+// content is text in the form its kind asks for.
+func content(kind artifacts.Kind) []byte {
+	text := "# " + string(kind) + "\n"
+	hash := strings.Repeat("0", 40)
+	var out []byte
+	var err error
+	switch kind {
+	case artifacts.Verification:
+		return []byte("---\nresult: passed\n---\n" + text)
+	case artifacts.Change, artifacts.Knowledge:
+		out, err = artifacts.EncodeChange(artifacts.ChangeContent{Summary: text, Base: hash, Tree: hash, Patch: "patch of " + string(kind)})
+	case artifacts.PullRequest:
+		out, err = artifacts.EncodePullRequest(artifacts.PullRequestContent{URL: "https://example.invalid/pull/1", Number: 1, Branch: "b", Commit: hash})
+	default:
+		return []byte(text)
+	}
+	if err != nil {
+		panic(err)
+	}
+	return out
+}
+
+var usage = []journal.Measurement{{Metric: "tokens.output", Unit: "token", Source: "result", Availability: journal.Unavailable, MethodVersion: "1"}}
+
+// turn is what one attempt of the fake agent does.
+type turn struct {
+	startErr error
+	// result is what the attempt ends with; the stage's output when nil.
+	result *executors.Result
+	// hold keeps it running until it is cancelled; deaf keeps it running even then.
+	hold, deaf bool
+}
+
+// agent stands for every runtime, Reel's own included.
+type agent struct {
+	mu     sync.Mutex
+	starts []executors.Request
+	// do says what an attempt does; nil completes it with its stage's output.
+	do func(executors.Request) turn
+	// started, ended and cancelled are called at those points.
+	started, ended, cancelled func(executors.Request)
+	// tree is what every tree hashes to.
+	tree      string
+	hashed    int
+	discarded []string
+}
+
+func (a *agent) Capabilities(context.Context) (executors.Capabilities, error) {
+	return executors.Capabilities{Usage: true, Cancel: true}, nil
+}
+
+func (a *agent) Validate(context.Context, executors.Request) error { return nil }
+
+func (a *agent) Start(_ context.Context, req executors.Request) (executors.Execution, error) {
+	a.mu.Lock()
+	a.starts = append(a.starts, req)
+	do, started, tree := a.do, a.started, a.tree
+	a.mu.Unlock()
+	var t turn
+	if do != nil {
+		t = do(req)
+	}
+	if t.startErr != nil {
+		return nil, t.startErr
+	}
+	e := &execution{agent: a, req: req, turn: t, events: make(chan executors.Event, 2), cancel: make(chan struct{})}
+	e.events <- executors.Event{Type: "tree", Message: tree}
+	e.events <- executors.Event{Type: "note", Message: req.Stage}
+	close(e.events)
+	if started != nil {
+		started(req)
+	}
+	return e, nil
+}
+
+func (a *agent) TreeHash(context.Context, executors.Request) (string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.hashed++
+	return a.tree, nil
+}
+
+func (a *agent) Discard(_ context.Context, attempt string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.discarded = append(a.discarded, attempt)
+	return nil
+}
+
+func (a *agent) requests() []executors.Request {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.starts)
+}
+
+// stages are the names of the stages that were started, in order.
+func (a *agent) stages() (out []string) {
+	for _, r := range a.requests() {
+		out = append(out, r.Stage)
+	}
+	return out
+}
+
+type execution struct {
+	agent  *agent
+	req    executors.Request
+	turn   turn
+	events chan executors.Event
+	cancel chan struct{}
+	once   sync.Once
+}
+
+func (e *execution) Observe() <-chan executors.Event { return e.events }
+
+func (e *execution) Cancel(context.Context) error {
+	if f := e.agent.cancelled; f != nil {
+		f(e.req)
+	}
+	e.once.Do(func() { close(e.cancel) })
+	return nil
+}
+
+func (e *execution) Result(ctx context.Context) (executors.Result, error) {
+	var res executors.Result
+	switch {
+	case e.turn.deaf:
+		<-ctx.Done()
+		return res, ctx.Err()
+	case e.turn.hold:
+		select {
+		case <-e.cancel:
+			res = executors.Result{Status: executors.Stopped, Usage: usage}
+		case <-ctx.Done():
+			return res, ctx.Err()
+		}
+	case e.turn.result != nil:
+		res = *e.turn.result
+	default:
+		res = executors.Result{Status: executors.Completed, Kind: e.req.Output, Artifact: content(e.req.Output), Usage: usage}
+	}
+	if f := e.agent.ended; f != nil {
+		f(e.req)
+	}
+	return res, nil
+}
+
+// box is a sandbox of which only the check and the stop are asked.
+type box struct {
+	workspace.Sandbox
+	mu          sync.Mutex
+	check, stop error
+	stopped     []string
+}
+
+func (b *box) Check(context.Context) error { return b.check }
+
+func (b *box) Stop(_ context.Context, attempt string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.stopped = append(b.stopped, attempt)
+	return b.stop
+}
+
+// trees are a main checkout with changes and the trees of autopilot runs.
+type trees struct {
+	mu               sync.Mutex
+	main, restoreErr error
+	changes          []string
+	list             []workspace.Tree
+	restored, kept   []string
+	removed          []string
+}
+
+func (t *trees) Create(context.Context, string, string, string, []string) (workspace.Tree, error) {
+	return workspace.Tree{}, errors.New("not used")
+}
+
+func (t *trees) Main(_ context.Context, run, repo, _ string) (workspace.Tree, error) {
+	return workspace.Tree{Run: run, Path: repo}, t.main
+}
+
+func (t *trees) List(context.Context) ([]workspace.Tree, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.list), nil
+}
+
+func (t *trees) Restore(_ context.Context, _ string, patch []byte, keep []string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.restoreErr == nil {
+		t.restored, t.kept, t.changes = append(t.restored, string(patch)), keep, keep
+	}
+	return t.restoreErr
+}
+
+func (t *trees) Changes(context.Context, string) ([]string, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.changes), nil
+}
+
+func (t *trees) Remove(_ context.Context, tree workspace.Tree) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.removed = append(t.removed, tree.Path)
+	t.list = slices.DeleteFunc(t.list, func(x workspace.Tree) bool { return x.Path == tree.Path })
+	return nil
+}
+
+func (t *trees) gone() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.removed)
+}
+
+// outbox stands for the way out beside the ship stage: the checks before a start, the preview and
+// the pull request on the forge.
+type outbox struct {
+	mu     sync.Mutex
+	refuse error
+	asked  []string
+	// levels are those Ready was asked for.
+	levels []reach.Level
+	// digest is what a preview is named by; noPreview makes one fail. previews are the requests.
+	digest    string
+	noPreview error
+	previews  []executors.Request
+	// state is how every pull request stands, after the errors of stateErrs, one for each look.
+	state     forge.State
+	stateErrs []error
+	stateErr  error
+	// mergeErrs are what the merges fail with, one each; merged are the commits asked for.
+	mergeErrs []error
+	merged    []string
+	looks     int
+}
+
+func (o *outbox) Ready(_ context.Context, root, account, commit string, to reach.Level) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.asked, o.levels = append(o.asked, root+" "+account+" "+commit), append(o.levels, to)
+	return o.refuse
+}
+
+func (o *outbox) Preview(_ context.Context, req executors.Request) (forge.Preview, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.previews = append(o.previews, req)
+	return forge.Preview{Branch: "b", Commit: strings.Repeat("0", 40), Digest: o.digest}, o.noPreview
+}
+
+func (o *outbox) State(ctx context.Context, _, _ string, _ artifacts.PullRequestContent) (forge.State, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.looks++
+	if len(o.stateErrs) > 0 {
+		err := o.stateErrs[0]
+		o.stateErrs = o.stateErrs[1:]
+		return forge.State{}, err
+	}
+	if o.stateErr != nil {
+		return forge.State{}, o.stateErr
+	}
+	return o.state, ctx.Err()
+}
+
+func (o *outbox) Merge(_ context.Context, _, _ string, pull artifacts.PullRequestContent) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.merged = append(o.merged, pull.Commit)
+	if len(o.mergeErrs) > 0 {
+		err := o.mergeErrs[0]
+		o.mergeErrs = o.mergeErrs[1:]
+		if err != nil {
+			return err
+		}
+	}
+	o.state.Merged = true
+	return nil
+}
+
+func (o *outbox) set(change func(*outbox)) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	change(o)
+}
+
+// contents can be made to fail, as a full disk or a damaged file would.
+type contents struct {
+	nodestest.Contents
+	mu           sync.Mutex
+	noPut, noGet func([]byte) bool
+}
+
+func (c *contents) Put(ctx context.Context, b []byte) (string, error) {
+	c.mu.Lock()
+	fail := c.noPut
+	c.mu.Unlock()
+	if fail != nil && fail(b) {
+		return "", errors.New("the disk is full")
+	}
+	return c.Contents.Put(ctx, b)
+}
+
+func (c *contents) Get(ctx context.Context, d string) ([]byte, error) {
+	b, err := c.Contents.Get(ctx, d)
+	c.mu.Lock()
+	fail := c.noGet
+	c.mu.Unlock()
+	if err == nil && fail != nil && fail(b) {
+		return nil, errors.New("the content is damaged")
+	}
+	return b, err
+}
+
+// world is one machine: what survives a daemon, and what stands for the outside.
+type world struct {
+	t       *testing.T
+	ctx     context.Context
+	store   *nodestest.Memory
+	content *contents
+	tasks   *nodestest.Tasks
+	source  *processtest.Source
+	agent   *agent
+	box     *box
+	trees   *trees
+	outbox  *outbox
+	project string
+}
+
+// newWorld has a project whose route of T1 ends in ship.
+func newWorld(t *testing.T) *world {
+	source := processtest.New()
+	source.Proc.Routes[process.T1] = processtest.Shipping(process.T1)
+	w := &world{
+		t: t, ctx: context.Background(), store: &nodestest.Memory{}, content: &contents{}, tasks: &nodestest.Tasks{},
+		source: source, agent: &agent{tree: "as-it-was"}, box: &box{}, trees: &trees{},
+		outbox: &outbox{digest: strings.Repeat("a", 64), state: forge.State{Head: strings.Repeat("0", 40)}},
+	}
+	p, err := w.engine(w.store).AddProject(w.ctx, root)
+	w.must(err)
+	w.project = p.ID
+	w.must(w.engine(w.store).SetAccount(w.ctx, p.ID, "octocat"))
+	return w
+}
+
+func (w *world) must(err error) {
+	w.t.Helper()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func (w *world) engine(store nodes.Store) *nodes.Engine {
+	return &nodes.Engine{Version: "reel-test", Store: store, Content: w.content, Tasks: w.tasks, Source: w.source, Now: time.Now}
+}
+
+func (w *world) leader(store nodes.Store) *lead.Leader {
+	return &lead.Leader{
+		Engine:   w.engine(store),
+		Runtimes: map[string]executors.Runtime{"claude-code": w.agent, executors.Reel: w.agent},
+		Sandbox:  w.box, Trees: w.trees, Outbox: w.outbox,
+		Head: func(context.Context, string) (string, error) { return head, nil },
+		Log:  slog.New(slog.NewTextHandler(w.t.Output(), nil)),
+	}
+}
+
+// daemon runs a leader over the store until the returned function stops it.
+func (w *world) daemon(store nodes.Store) (stop func()) { return run(w, w.leader(store)) }
+
+// settle lets the daemon do all it can: the clock of the bubble is fake, so this takes no time.
+func settle() {
+	time.Sleep(10 * time.Minute)
+	synctest.Wait()
+}
+
+func (w *world) task(id string) {
+	w.t.Helper()
+	w.must(w.engine(w.store).CreateTask(w.ctx, w.project, nodes.NewTask{ID: id, Title: id, Class: process.T1}))
+}
+
+func (w *world) manual(id string) nodes.Run {
+	w.t.Helper()
+	w.task(id)
+	r, err := w.engine(w.store).StartManual(w.ctx, w.project, id, head)
+	w.must(err)
+	return r
+}
+
+func (w *world) auto(id string, mode nodes.Switch) nodes.Run {
+	w.t.Helper()
+	w.task(id)
+	w.must(w.engine(w.store).SetAutopilot(w.ctx, w.project, mode))
+	w.trees.mu.Lock()
+	w.trees.list = append(w.trees.list, workspace.Tree{Run: "tree-" + id, Path: "/work/trees/" + id})
+	w.trees.mu.Unlock()
+	r, err := w.engine(w.store).StartAutopilot(w.ctx, w.project, id, head, "/work/trees/"+id, 1)
+	w.must(err)
+	return r
+}
+
+func (w *world) read(fn func(nodes.Tx) error) {
+	w.t.Helper()
+	w.must(w.store.Read(w.ctx, fn))
+}
+
+func (w *world) run(id string) (r nodes.Run) {
+	w.t.Helper()
+	w.read(func(tx nodes.Tx) (err error) { r, err = tx.Run(id); return err })
+	return r
+}
+
+func (w *world) nodesOf(run string) (list []nodes.Node) {
+	w.t.Helper()
+	w.read(func(tx nodes.Tx) (err error) { list, err = tx.Nodes(run); return err })
+	return list
+}
+
+func (w *world) attempts(run string) (all []nodes.Attempt) {
+	w.t.Helper()
+	for _, n := range w.nodesOf(run) {
+		w.read(func(tx nodes.Tx) error {
+			list, err := tx.Attempts(n.ID)
+			all = append(all, list...)
+			return err
+		})
+	}
+	return all
+}
+
+// statuses are those of the attempts of a run, in order.
+func (w *world) statuses(run string) (out []nodes.AttemptStatus) {
+	w.t.Helper()
+	for _, a := range w.attempts(run) {
+		out = append(out, a.Status)
+	}
+	return out
+}
+
+func (w *world) events(run, kind string) (out []journal.Event) {
+	w.t.Helper()
+	w.read(func(tx nodes.Tx) (err error) {
+		out, err = tx.RunEvents(nodes.EventFilter{Run: run, Types: []string{kind}})
+		return err
+	})
+	return out
+}
+
+// lost leaves an attempt as a daemon that died in it would: claimed, started, with the tree it saw.
+func (w *world) lost(run, tree string) nodes.Attempt {
+	w.t.Helper()
+	e := w.engine(w.store)
+	list := w.nodesOf(run)
+	a, err := e.Claim(w.ctx, list[len(list)-1].ID)
+	w.must(err)
+	w.must(e.Started(w.ctx, a.ID))
+	if tree != "" {
+		w.must(e.Record(w.ctx, a.ID, executors.Event{Type: "tree", Message: tree}))
+	}
+	return a
+}
+
+// state is where a run stands, for a message of a test.
+func (w *world) state(run string) string {
+	r := w.run(run)
+	return fmt.Sprintf("%s %s %q, attempts %v, started %v", r.Status, r.Need, r.Reason, w.statuses(run), w.agent.stages())
+}
+
+// fault is a refusal to start that knows why.
+type fault struct{ kind executors.ErrorKind }
+
+func (f fault) Error() string            { return string(f.kind) }
+func (f fault) Fault() executors.Failure { return executors.Failure{Kind: f.kind, Message: f.Error()} }
+
+// full is a store that stops taking writes, or fails the read or write that comes as the given one.
+type full struct {
+	nodes.Store
+	full          atomic.Bool
+	reads, writes atomic.Int32
+}
+
+func (f *full) Read(ctx context.Context, fn func(nodes.Tx) error) error {
+	if f.reads.Load() > 0 && f.reads.Add(-1) == 0 {
+		return errors.New("the database is locked")
+	}
+	return f.Store.Read(ctx, fn)
+}
+
+func (f *full) Write(ctx context.Context, fn func(nodes.Tx) error) error {
+	if f.full.Load() {
+		return errors.New("the database is full")
+	}
+	if f.writes.Load() > 0 && f.writes.Add(-1) == 0 {
+		return errors.New("the database is locked")
+	}
+	return f.Store.Write(ctx, fn)
+}
+
+// run is daemon for a leader that a test has changed.
+func run(w *world, l *lead.Leader) (stop func()) {
+	ctx, cancel := context.WithCancel(w.ctx)
+	ended := make(chan error, 1)
+	go func() { ended <- l.Run(ctx) }()
+	return func() {
+		cancel()
+		// One that died in its recovery says so, as it would.
+		if err := <-ended; err != nil && !errors.Is(err, dead) {
+			w.t.Error(err)
+		}
+	}
+}

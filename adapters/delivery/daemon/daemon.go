@@ -1,5 +1,5 @@
 // Package daemon runs what "reel serve" is: one process per data directory that serves the page
-// behind the door on localhost and takes the commands of the reel program on a unix socket.
+// behind the door on localhost and gives a way in on a unix socket.
 package daemon
 
 import (
@@ -23,10 +23,9 @@ type Options struct {
 	// Build makes what is behind the door for an origin such as http://reel.localhost:4747. What
 	// it returns is closed when the daemon stops, and its context ends then. It takes over the
 	// connection of a WebSocket, so closing those is its part.
-	Build   func(ctx context.Context, origin string) (http.Handler, func() error, error)
-	Control http.Handler // the commands on the socket, beside POST /open; may be nil
-	Log     *slog.Logger
-	Ready   func(origin string) // called once it serves; may be nil
+	Build func(ctx context.Context, origin string) (http.Handler, func() error, error)
+	Log   *slog.Logger
+	Ready func(origin string) // called once it serves; may be nil
 
 	now    func() time.Time // for tests
 	listen listener         // for tests
@@ -103,7 +102,7 @@ func Serve(ctx context.Context, o Options) (err error) {
 	errorLog := slog.NewLogLogger(o.Log.Handler(), slog.LevelError)
 	// The server would answer "OPTIONS *" itself, past the door.
 	page := &http.Server{Handler: d, ReadHeaderTimeout: readHeader, ErrorLog: errorLog, DisableGeneralOptionsHandler: true}
-	control := &http.Server{Handler: commandsOf(d, o.Control), ReadHeaderTimeout: readHeader, ErrorLog: errorLog}
+	control := &http.Server{Handler: commandsOf(d), ReadHeaderTimeout: readHeader, ErrorLog: errorLog}
 	served := len(web) + 1
 	failed := make(chan error, served)
 	for _, l := range web {

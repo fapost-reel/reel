@@ -68,7 +68,9 @@ export const named = (e: { runtime: string; provider: string; model: string }) =
     [e.runtime, e.provider, e.model].filter(Boolean).join(' / ')
 
 /** What ran an attempt, as far as it has said. One still at work has not reported it yet. */
-export function ran(a: { status: string; model: string; runtimeVersion: string }): string {
+export function ran(a: { status: string; model: string; runtimeVersion: string; requested?: { runtime: string } }): string {
+    if (a.requested?.runtime === 'reel') return 'by Reel itself, with no model'
+
     const later = a.status === 'running' || a.status === 'scheduled'
     if (later && !a.model && !a.runtimeVersion) return 'not reported yet'
     const or = (value: string) => value || (later ? 'not reported yet' : 'unknown')

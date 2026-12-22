@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -10,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -18,170 +16,51 @@ import (
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
 )
 
-type output struct {
-	mu sync.Mutex
-	b  bytes.Buffer
-}
-
-func (o *output) Write(p []byte) (int, error) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.b.Write(p)
-}
-
-func (o *output) String() string {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.b.String()
-}
-
-// reel runs one command to its end.
-func reel(args ...string) (code int, stdout, stderr string) {
-	var out, errs output
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	code = run(ctx, args, &out, &errs)
-	return code, out.String(), errs.String()
-}
-
-// sandbox keeps the test away from the real data directory: with another home, a forgotten
-// --data cannot reach it. It gives a data directory short enough for a unix socket.
-func sandbox(t *testing.T) string {
-	t.Helper()
-	t.Setenv("HOME", t.TempDir())
-	d, err := os.MkdirTemp("/tmp", "reel")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(d) })
-	return filepath.Join(d, "data")
-}
-
-// page stands for a built page, so that no Node is needed.
-func page(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	manifest := `{"resources/js/app.ts":{"file":"assets/app.js","isEntry":true}}`
-	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return dir
-}
-
-// serving starts "reel serve" and stops it when the test ends.
-func serving(t *testing.T, data string) {
-	t.Helper()
-	var out, errs output
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan int, 1)
-	go func() {
-		done <- run(ctx, []string{"serve", "--data", data, "--port", "0", "--assets", page(t)}, &out, &errs)
-	}()
-	t.Cleanup(func() {
-		cancel()
-		select {
-		case code := <-done:
-			if code != 0 {
-				t.Errorf("serve ended with %d: %s", code, errs.String())
-			}
-		case <-time.After(10 * time.Second):
-			t.Error("serve does not stop")
-		}
-	})
-	for deadline := time.Now().Add(10 * time.Second); !strings.Contains(out.String(), "http://reel.localhost:"); {
-		select {
-		case code := <-done:
-			done <- code
-			t.Fatalf("serve ended with %d: %s", code, errs.String())
-		case <-time.After(5 * time.Millisecond):
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("serve said nothing: %s", errs.String())
-		}
-	}
-}
-
 func TestUsage(t *testing.T) {
 	sandbox(t)
 	for name, c := range map[string]struct {
 		args []string
 		code int
 	}{
-		"nothing":                   {nil, 2},
-		"an unknown command":        {[]string{"start"}, 2},
-		"an unknown flag":           {[]string{"serve", "--prot", "1"}, 2},
-		"a port that is none":       {[]string{"serve", "--port", "70000"}, 2},
-		"a word too many":           {[]string{"open", "now"}, 2},
-		"a project without a path":  {[]string{"project", "add"}, 2},
-		"an unknown project action": {[]string{"project", "remove", "x"}, 2},
-		"help":                      {[]string{"help"}, 0},
-		"help of a command":         {[]string{"serve", "-h"}, 0},
-		"version":                   {[]string{"version"}, 0},
+		"nothing":             {nil, 2},
+		"an unknown command":  {[]string{"start"}, 2},
+		"the old open":        {[]string{"open"}, 2},
+		"the old project add": {[]string{"project", "add", "."}, 2},
+		"an unknown flag":     {[]string{"serve", "--prot", "1"}, 2},
+		"a port that is none": {[]string{"serve", "--port", "70000"}, 2},
+		"a word too many":     {[]string{"serve", "now"}, 2},
+		"help":                {[]string{"help"}, 0},
+		"help of a command":   {[]string{"serve", "-h"}, 0},
+		"version":             {[]string{"version"}, 0},
 	} {
 		if code, _, stderr := reel(c.args...); code != c.code {
 			t.Errorf("%s: exit %d, want %d: %s", name, code, c.code, stderr)
 		}
 	}
-	if _, stdout, _ := reel("help"); !strings.Contains(stdout, "project add") {
+	_, stdout, _ := reel("help")
+	if !strings.Contains(stdout, "reel serve") || !strings.Contains(stdout, "--no-open") || strings.Contains(stdout, "reel open") || strings.Contains(stdout, "project add") {
 		t.Errorf("help says %q", stdout)
 	}
-}
-
-func TestProjectsAreAdded(t *testing.T) {
-	data := sandbox(t)
-	if code, _, stderr := reel("project", "add", t.TempDir(), "--data", data); code != 1 || !strings.Contains(stderr, "reel serve") {
-		t.Errorf("without a daemon: %d %q", code, stderr)
-	}
-	serving(t, data)
-
-	work := t.TempDir()
-	repo := func(name string) string {
-		if err := os.MkdirAll(filepath.Join(work, name, ".git"), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		return filepath.Join(work, name)
-	}
-	first, second := repo("first"), repo("second")
-	if err := os.Symlink(first, filepath.Join(work, "link")); err != nil {
-		t.Fatal(err)
-	}
-	file := filepath.Join(work, "file")
-	if err := os.WriteFile(file, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Chdir(work)
-
-	// The flag is read on either side of the path, so that it cannot silently be lost.
-	if code, stdout, stderr := reel("project", "add", "first/../first/", "--data", data); code != 0 || !strings.Contains(stdout, first) {
-		t.Errorf("a relative path: %d %q %q", code, stdout, stderr)
-	}
-	if code, _, stderr := reel("project", "add", "--data", data, second); code != 0 {
-		t.Errorf("the flag first: %d %q", code, stderr)
-	}
-	for path, why := range map[string]string{
-		first:                     "already",
-		filepath.Join("link"):     "already",
-		work:                      "git repository",
-		file:                      "not a directory",
-		filepath.Join(work, "no"): "not a directory",
-	} {
-		code, _, stderr := reel("project", "add", path, "--data", data)
-		if code != 1 || !strings.Contains(stderr, why) || strings.Contains(stderr, "constraint") {
-			t.Errorf("%s: %d %q, want %q", path, code, stderr, why)
+	for _, old := range [][]string{{"open"}, {"project", "add", "."}} {
+		if _, _, stderr := reel(old...); !strings.Contains(stderr, "unknown command") {
+			t.Errorf("%v: %q", old, stderr)
 		}
 	}
 }
 
-// The database is opened only under the lock: a serve that does not get it makes none.
+// The database is opened only under the lock: a serve that does not get it makes none, and says
+// that the daemon that holds it does not answer.
 func TestTheDatabaseWaitsForTheLock(t *testing.T) {
 	data := sandbox(t)
 	ctx, cancel := context.WithCancel(context.Background())
-	ready, done := make(chan string, 1), make(chan error, 1)
-	// A daemon that holds the lock and has no database.
+	held, done := make(chan struct{}), make(chan error, 1)
+	// A daemon that holds the lock and has no database, and never comes to serve.
 	go func() {
-		done <- daemon.Serve(ctx, daemon.Options{Dir: data, Ready: func(origin string) { ready <- origin },
-			Build: func(context.Context, string) (http.Handler, func() error, error) {
-				return http.NotFoundHandler(), nil, nil
+		done <- daemon.Serve(ctx, daemon.Options{Dir: data,
+			Build: func(ctx context.Context, _ string) (http.Handler, func() error, error) {
+				close(held)
+				<-ctx.Done()
+				return nil, nil, ctx.Err()
 			}})
 	}()
 	t.Cleanup(func() {
@@ -189,12 +68,15 @@ func TestTheDatabaseWaitsForTheLock(t *testing.T) {
 		<-done
 	})
 	select {
-	case <-ready:
+	case <-held:
 	case err := <-done:
 		done <- err
 		t.Fatal(err)
 	}
-	if code, _, stderr := reel("serve", "--data", data, "--port", "0", "--assets", page(t)); code != 1 || !strings.Contains(stderr, "already runs") {
+	before := startsWithin
+	startsWithin = 200 * time.Millisecond
+	t.Cleanup(func() { startsWithin = before })
+	if code, _, stderr := reel("serve", "--data", data, "--port", "0", "--assets", page(t)); code != 1 || !strings.Contains(stderr, "does not answer") {
 		t.Errorf("serve beside it: %d %q", code, stderr)
 	}
 	if _, err := os.Stat(filepath.Join(data, sqlite.File)); !errors.Is(err, fs.ErrNotExist) {
@@ -202,50 +84,88 @@ func TestTheDatabaseWaitsForTheLock(t *testing.T) {
 	}
 }
 
-func TestOneServeAndOpen(t *testing.T) {
+// AC-10: one command starts Reel and opens its page, and given again it opens the page of the
+// daemon that runs and starts no other.
+func TestServeAgainOpensThePage(t *testing.T) {
 	data := sandbox(t)
-	before := browser
-	t.Cleanup(func() { browser = before })
-	var opened []string
-	var fail error
-	browser = func(link string) error { opened = append(opened, link); return fail }
+	o := browsers(t)
+	s := start(t, data)
+	first := o.wait(t, 1)[0]
+	enter(t, first)
 
-	if code, _, stderr := reel("open", "--data", data); code != 1 || !strings.Contains(stderr, "reel serve") || len(opened) != 0 {
-		t.Errorf("open without a daemon: %d %q %q", code, stderr, opened)
+	code, stdout, stderr := reel("serve", "--data", data)
+	links := o.all()
+	if code != 0 || len(links) != 2 || !strings.Contains(stdout, "already runs") || strings.Contains(stdout+stderr, "code=") {
+		t.Fatalf("serve again: %d %q %q %d", code, stdout, stderr, len(links))
 	}
-	serving(t, data)
-	if code, _, stderr := reel("serve", "--data", data, "--port", "0"); code != 1 || !strings.Contains(stderr, "already runs") {
-		t.Errorf("a second serve: %d %q", code, stderr)
+	// The link is the running daemon's own: it lets in there.
+	client, origin := enter(t, links[1])
+	if origin != first[:strings.Index(first, "/enter")] {
+		t.Errorf("the second link leads to %s", origin)
 	}
-
-	code, stdout, stderr := reel("open", "--data", data)
-	if code != 0 || len(opened) != 1 || strings.Contains(stdout+stderr, "code=") {
-		t.Fatalf("open: %d %q %q %q", code, stdout, stderr, opened)
-	}
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	link := strings.Replace(opened[0], "reel.localhost", "127.0.0.1", 1)
-	req, err := http.NewRequest(http.MethodGet, link, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Host = strings.TrimPrefix(opened[0][:strings.Index(opened[0], "/enter")], "http://")
-	res, err := client.Do(req)
+	res, err := client.Get(origin + "/")
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = res.Body.Close()
-	if res.StatusCode != http.StatusSeeOther {
-		t.Errorf("the link answers %d", res.StatusCode)
+	if res.StatusCode != http.StatusOK {
+		t.Errorf("the page answers %d", res.StatusCode)
 	}
 
-	fail = errors.New("no browser here")
-	code, stdout, stderr = reel("open", "--data", data)
-	if code != 1 || !strings.Contains(stderr, "no browser here") || strings.Count(stdout+stderr, "code=") != 1 || !strings.Contains(stdout, opened[1]) {
-		t.Errorf("open without a browser: %d %q %q", code, stdout, stderr)
+	code, stdout, stderr = reel("serve", "--data", data, "--no-open")
+	if code != 0 || len(o.all()) != 2 || !strings.Contains(stdout, "already runs") {
+		t.Errorf("serve --no-open again: %d %q %q %d", code, stdout, stderr, len(o.all()))
+	}
+
+	// Without a browser the person gets the link in their own terminal.
+	o.mu.Lock()
+	o.fail = errors.New("no browser here")
+	o.mu.Unlock()
+	code, stdout, stderr = reel("serve", "--data", data)
+	if code != 1 || !strings.Contains(stderr, "no browser here") || strings.Count(stdout+stderr, "code=") != 1 || !strings.Contains(stdout, o.all()[2]) {
+		t.Errorf("serve again without a browser: %d %q %q", code, stdout, stderr)
+	}
+	s.stop()
+
+	// The first one serves on when the browser cannot be started.
+	s = start(t, data)
+	link := o.wait(t, 4)[3]
+	for deadline := time.Now().Add(5 * time.Second); !strings.Contains(s.out.String(), link); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("serve said %q", s.out.String())
+		}
+	}
+	enter(t, link)
+}
+
+// A daemon that is only just starting holds the lock and has no socket yet: it is waited for.
+func TestServeWaitsForADaemonThatStarts(t *testing.T) {
+	data := sandbox(t)
+	o := browsers(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	held, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- daemon.Serve(ctx, daemon.Options{Dir: data,
+			Build: func(context.Context, string) (http.Handler, func() error, error) {
+				close(held)
+				<-release
+				return http.NotFoundHandler(), nil, nil
+			}})
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+	<-held
+	time.AfterFunc(300*time.Millisecond, func() { close(release) })
+	code, stdout, stderr := reel("serve", "--data", data)
+	if code != 0 || len(o.all()) != 1 || !strings.Contains(stdout, "already runs") {
+		t.Errorf("%d %q %q %d", code, stdout, stderr, len(o.all()))
 	}
 }
 
-// The link lets in whoever has it, and the arguments of a program are open to the whole machine.
+// The link lets in whoever has it: it goes to the browser on standard input and into no argument,
+// output or log.
 func TestTheLinkIsNoArgument(t *testing.T) {
 	const link = "http://reel.localhost:4747/enter?code=ONCE"
 	c := browserCommand(link)
@@ -255,5 +175,16 @@ func TestTheLinkIsNoArgument(t *testing.T) {
 	script, err := io.ReadAll(c.Stdin)
 	if err != nil || string(script) != `open location "`+link+`"` {
 		t.Errorf("the script is %q, %v", script, err)
+	}
+
+	data := sandbox(t)
+	o := browsers(t)
+	s := start(t, data)
+	o.wait(t, 1)
+	_, stdout, stderr := reel("serve", "--data", data)
+	o.wait(t, 2)
+	s.stop()
+	if said := s.out.String() + s.errs.String() + stdout + stderr; strings.Contains(said, "code=") || strings.Contains(said, "/enter") {
+		t.Errorf("the link is in %q", said)
 	}
 }

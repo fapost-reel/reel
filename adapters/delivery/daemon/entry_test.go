@@ -18,7 +18,7 @@ func TestEntryCodeWorksOnce(t *testing.T) {
 		if got.status != http.StatusUnauthorized || tokenOf(got.header) != "" {
 			t.Errorf("%s: %d with the token %q", name, got.status, tokenOf(got.header))
 		}
-		if !strings.Contains(got.body, "<!doctype html>") || !strings.Contains(got.body, "reel open") {
+		if !strings.Contains(got.body, "<!doctype html>") || !strings.Contains(got.body, "reel serve") {
 			t.Errorf("%s: the page says %q", name, got.body)
 		}
 	}

@@ -1,0 +1,80 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { ask } from '../actions'
+import type { Preview } from '../types'
+
+/** What would go out, word for word, and the person's yes to exactly that. */
+const props = defineProps<{ address: string; busy: boolean }>()
+const emit = defineEmits<{ send: [digest: string]; close: [] }>()
+
+const shown = ref<Preview>()
+const failed = ref('')
+const loading = ref(false)
+
+// Reel asks git and GitHub for it, which takes seconds, so it is a request of its own.
+async function load() {
+    if (loading.value) return
+    loading.value = true
+    failed.value = ''
+    shown.value = undefined
+    try {
+        const got = await ask<Preview>(props.address + '/preview')
+        if (got.error) failed.value = got.error
+        else shown.value = got
+    } catch {
+        failed.value = 'What would be sent could not be read. Check that Reel runs, then try again.'
+    }
+    loading.value = false
+}
+onMounted(load)
+</script>
+
+<!-- The title and the body hold the agent's words: interpolated only, never markup. -->
+<template>
+    <p v-if="loading" class="c2" role="status">Reading what would be sent. This takes a few seconds.</p>
+    <p v-if="failed" class="tone-fail" role="alert">{{ failed }}</p>
+    <div v-if="shown" class="send-preview">
+        <dl class="pairs">
+            <template v-if="shown.to !== 'commit'">
+                <dt>Repository</dt>
+                <dd><code>{{ shown.repository }}</code></dd>
+                <dt>Account</dt>
+                <dd>{{ shown.account }}</dd>
+            </template>
+            <dt>Branch</dt>
+            <dd><code>{{ shown.branch }}</code></dd>
+            <template v-if="shown.title">
+                <dt>Into</dt>
+                <dd><code>{{ shown.base }}</code></dd>
+                <dt>Title</dt>
+                <dd class="send-title">{{ shown.title }}</dd>
+                <dt>Body</dt>
+                <dd><pre class="artifact-text">{{ shown.body }}</pre></dd>
+            </template>
+            <template v-else>
+                <dt>Pull request</dt>
+                <dd v-if="shown.to === 'commit'">Nothing is sent. The branch is added to this repository.</dd>
+                <dd v-else>None will be opened. The branch is sent to GitHub.</dd>
+            </template>
+            <dt>Files</dt>
+            <dd>
+                <ul>
+                    <li v-for="file in shown.files" :key="file"><code>{{ file }}</code></li>
+                </ul>
+            </dd>
+            <template v-if="shown.leftOut.length">
+                <dt>Not sent</dt>
+                <dd>
+                    <ul>
+                        <li v-for="file in shown.leftOut" :key="file"><code>{{ file }}</code></li>
+                    </ul>
+                </dd>
+            </template>
+        </dl>
+    </div>
+    <div class="actions stay">
+        <button type="button" class="btn primary" :disabled="busy || !shown" @click="emit('send', shown!.digest)">Send</button>
+        <button v-if="failed" type="button" class="btn" :disabled="busy" @click="load">Try again</button>
+        <button type="button" class="btn" :disabled="busy" @click="emit('close')">Close</button>
+    </div>
+</template>

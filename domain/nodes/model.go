@@ -10,6 +10,7 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // Switch is the position of a project's autopilot.
@@ -25,6 +26,10 @@ const (
 type Project struct {
 	ID, Path  string
 	Autopilot Switch
+	// Account is the login on the forge the project's work is sent as, "" while none is chosen.
+	Account string
+	// Reach is how far Reel takes the work of the project's runs by itself.
+	Reach reach.Level
 	// Suspended is why the autopilot takes no new task, or "".
 	Suspended string
 	// Failures counts the autopilot runs that failed in a row.
@@ -141,6 +146,10 @@ const (
 	NeedAttempts Need = "attempts" // no attempt is left
 	NeedUnknown  Need = "unknown"  // nobody knows how an attempt ended
 	NeedAccess   Need = "access"   // the executor cannot be reached as it is set up
+	// NeedVerification: the verification did not pass, so the run goes no further by itself.
+	NeedVerification Need = "verification"
+	// NeedSend: what would be sent has to be seen, and the person has not said yes to it.
+	NeedSend Need = "send"
 )
 
 // Run is one passage of a task through a route.
@@ -152,6 +161,8 @@ type Run struct {
 	Need   Need
 	Reason string
 	Class  process.Class
+	// Reach is the project's level when the run started. A level lowered since holds for it too.
+	Reach reach.Level
 	// Route, Brief and BaseCommit are pinned when the run starts.
 	Route            process.Route
 	Brief            string

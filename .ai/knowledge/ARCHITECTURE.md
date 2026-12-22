@@ -23,17 +23,21 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - **journal** (`domain/journal`) — events and observations with unit, source, availability and method version;
   - **executors** (`domain/executors`) — the executor contract and the error taxonomy;
   - **nodes** (`domain/nodes`) — projects, tasks, runs, nodes, attempts, decisions, every move between statuses,
-    recovery, and the rules of the autopilot (adr-20261222-a-project-autopilot-has-two-modes).
+    recovery, and the rules of the autopilot (adr-20261222-a-project-autopilot-has-two-modes);
+  - **lead** (`domain/lead`) — carries running runs from node to node, in the daemon's process (feature-reel-run);
+  - **reach** (`domain/reach`) — the levels of how far Reel takes a run's work, and which one holds;
+  - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks and its merge.
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL),
   `adapters/store/files` (contents of artifacts and texts of instructions), `adapters/tasks/jig` (task folders,
   through `jigformat`), `adapters/project/git` (a project's process and knowledge at a commit). What
   the ports promise: convention-core-ports.
 - **The daemon and the interface** (adr-20261222-one-door-in-front-of-the-daemon, convention-daemon-and-page):
-  - `cmd/reel` — the program, and where the product's adapters are wired: `serve`, `open`, `project add`;
-  - `adapters/delivery/daemon` — the door, the way in, the socket for the commands, start and stop; no framework;
+  - `cmd/reel` — the program, and where the product's adapters are wired: the one command `serve`
+    (adr-20261222-everything-is-done-on-the-page); running a task needs macOS, elsewhere the page only shows;
+  - `adapters/delivery/daemon` — the door, the way in, the socket on which `reel serve` asks for a link, start and stop; no framework;
   - `adapters/delivery/laravel` — the framework application: pages, actions, Reverb and the Vue interface; `live`
-    tells the pages of new events. It shows runs and moves the autopilot's switch; it starts, answers and cancels
-    nothing yet, and no runtime is wired;
+    tells the pages of new events. It shows runs, adds projects, starts, answers, repeats and cancels runs, and moves
+    the autopilot's switch, which takes no task from the queue yet;
   - `cmd/reel-demo` — for development: runs of a fake executor in a data directory of its own.
 - **Where a node works** (`domain/workspace`) — the ports of the sandbox and of the trees, with their adapters
   `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox).
@@ -42,6 +46,9 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   on Linux too. Its raw stream, cleared of known secrets, is kept in Reel's data directory and is no artifact. It runs
   on a token of its own, read through the secrets port when an attempt starts, never on the person's login
   (adr-20261222-a-node-runs-on-a-token-of-its-own).
+- **Ship** (`adapters/runtime/ship`, `adapters/forge/github`) — the last stage: Reel builds the commit from the
+  artifacts and takes it as far as the project's level says (adr-20261222-reel-ships-the-work-itself). `domain/lead`
+  merges after the run.
 - **Secrets** (`domain/secrets`) — the port that gives a secret the person saved, and its adapter
   `adapters/secrets/keychain`, macOS only, through `/usr/bin/security`. Reel reads; only the person saves.
 - **Recorded runtime streams** (`adapters/runtime/<name>/testdata`, recorder in `adapters/runtime/testdata/tools`)
@@ -81,9 +88,9 @@ Adapters live under `adapters/<port>/<name>/`.
 
 | Port | Adapters |
 |---|---|
-| runtime | claude-code, codex, opencode, script |
+| runtime | claude-code, ship (Reel itself), codex, opencode, script |
 | provider | subscriptions, openrouter, ollama |
-| forge | github (`gh`): pull requests, requested reviewers, reviews, commits |
+| forge | github (its API, the token from `gh`): pull requests, checks, merge; later requested reviewers, reviews, commits |
 | board | youtrack |
 | channel | slack |
 | sandbox | seatbelt |
@@ -110,12 +117,12 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
 
 ### Runtime flows
 
-1. **A task runs.** The CLI or the interface asks the daemon to run a task → the process gives its route
+1. **A task runs.** The person starts a task on the page → the process gives its route
    → for each stage, nodes builds a node from its parents' artifacts → executors starts an attempt in a
    workspace tree inside the sandbox, with the stage instructions and the project's knowledge in the stage
    request
    → the artifact is checked and published → the journal records every step and the interface shows it
-   live → a gate waits for a person, with a macOS notification.
+   live → ship takes the work as far as the level says, and a merge follows the run. Still to come: a gate that waits for a person, with a macOS notification.
 2. **A fork.** From any node the person forks onto another executor or route → the new node reuses its
    parents' outputs → both branches run side by side → the person picks a result → the other trees are
    cleaned up.

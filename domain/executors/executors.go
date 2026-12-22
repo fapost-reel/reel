@@ -9,14 +9,19 @@ package executors
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // Executor is what runs a node.
 type Executor struct{ Runtime, Provider, Model string }
+
+// Reel is the runtime of the stages Reel carries out itself, without a model or an instruction.
+const Reel = "reel"
 
 // ErrorKind is why an attempt failed. The list is the ADR's.
 type ErrorKind string
@@ -61,6 +66,20 @@ type Request struct {
 	Output artifacts.Kind
 	// Tree is where the attempt works, BaseCommit is what its change is counted from.
 	Tree, BaseCommit string
+	// Run is whose attempt it is. Only a stage of Reel's own looks at it; no agent is told.
+	Run RunInfo
+}
+
+// RunInfo is what a stage of Reel's own knows of the run.
+type RunInfo struct {
+	ID, Task string
+	// Repository is the project's main checkout, Account the login it is sent as.
+	Repository, Account string
+	StartedAt           time.Time
+	// Reach is where the run ends, never reach.Ask. Shown is the digest of the preview the person said
+	// yes to, "" when nothing had to be shown: a stage that sends refuses to send anything else.
+	Reach reach.Level
+	Shown string
 }
 
 // Event is something a runtime saw while it worked. It is not the CLI's raw stream.
@@ -110,4 +129,23 @@ type Execution interface {
 	Observe() <-chan Event
 	Cancel(context.Context) error
 	Result(context.Context) (Result, error)
+}
+
+// Salvager is what a runtime with trees offers a recovery. Nothing of the attempt runs any more.
+type Salvager interface {
+	// TreeHash names the tree of a request as it stands, the way an attempt names it before it
+	// starts (the event "tree"). Git runs in the node's sandbox.
+	TreeHash(context.Context, Request) (string, error)
+	// Discard removes what a lost attempt left outside its tree. One that left nothing is no error.
+	Discard(ctx context.Context, attempt string) error
+}
+
+// FailureOf says why an attempt was not started: an error that knows (it has a method Fault) is
+// believed, any other says nothing about what may still run.
+func FailureOf(err error) Failure {
+	var known interface{ Fault() Failure }
+	if errors.As(err, &known) {
+		return known.Fault()
+	}
+	return Failure{Kind: Unknown, Message: err.Error()}
 }

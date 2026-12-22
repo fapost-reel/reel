@@ -25,12 +25,12 @@ func (a *attempt) collect(until time.Time) executors.Result {
 		content, err = a.readResult(name)
 	}
 	switch {
-	case errors.Is(err, fs.ErrNotExist) || err == nil && (len(content) == 0 || kind == artifacts.Change && strings.TrimSpace(string(content)) == ""):
+	case errors.Is(err, fs.ErrNotExist) || err == nil && (len(content) == 0 || patched(kind) && strings.TrimSpace(string(content)) == ""):
 		return failed(a.nothing(), "nothing was written to "+name)
 	case err != nil:
 		return failed(executors.Validation, name+": "+err.Error())
 	}
-	if kind == artifacts.Change {
+	if patched(kind) {
 		ctx, done := a.forGit(until)
 		taken, refusal := a.change(ctx, string(content))
 		heard := ctx.Err()
@@ -76,6 +76,12 @@ func (a *attempt) forGit(until time.Time) (context.Context, context.CancelFunc) 
 		}
 	}()
 	return ctx, done
+}
+
+// patched says that Reel adds the patch of the tree to the report: consolidation changes files as
+// an implementation does, and what it changed is sent with the rest.
+func patched(kind artifacts.Kind) bool {
+	return kind == artifacts.Change || kind == artifacts.Knowledge
 }
 
 // nothing is why a turn that ended well left no work: a refused tool explains it.

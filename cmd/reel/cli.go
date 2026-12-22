@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/fapost-reel/reel/adapters/delivery/daemon"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
@@ -17,9 +18,9 @@ import (
 )
 
 const usage = `Usage:
-  reel serve [--port 4747] [--data DIR] [--assets DIR]   run the daemon until interrupted
-  reel open [--data DIR]                                 open the interface in the browser
-  reel project add PATH [--data DIR]                     add a git repository as a project
+  reel serve [--port 4747] [--data DIR] [--assets DIR] [--no-open]
+      run the daemon until interrupted and open its page in the browser; when a daemon runs
+      already, only open its page. --no-open leaves the browser alone.
   reel version
   reel help
 `
@@ -66,8 +67,6 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	name, args := args[0], args[1:]
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	var data, assets string
-	var port int
 	switch name {
 	case "help", "-h", "--help":
 		return flag.ErrHelp
@@ -75,52 +74,86 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		fmt.Fprintln(stdout, buildinfo.Version())
 		return nil
 	case "serve":
-		flags.IntVar(&port, "port", defaultPort, "")
-		flags.StringVar(&assets, "assets", "", "")
-	case "open", "project":
 	default:
 		return wrongUsage{fmt.Sprintf("unknown command %q", name)}
 	}
-	flags.StringVar(&data, "data", "", "")
-	words, err := parse(flags, args)
-	if errors.Is(err, flag.ErrHelp) {
-		return err
-	}
-	if err != nil {
-		return wrongUsage{err.Error()}
-	}
+	o := options{}
+	flags.IntVar(&o.port, "port", defaultPort, "")
+	flags.StringVar(&o.assets, "assets", "", "")
+	flags.StringVar(&o.data, "data", "", "")
+	flags.BoolVar(&o.noOpen, "no-open", false, "")
+	err := flags.Parse(args)
 	switch {
-	case name == "project" && (len(words) != 2 || words[0] != "add"):
-		return wrongUsage{"expected: project add PATH"}
-	case name != "project" && len(words) != 0:
-		return wrongUsage{fmt.Sprintf("%s takes no %q", name, words[0])}
-	case port < 0 || port > 65535:
-		return wrongUsage{fmt.Sprintf("%d is not a port", port)}
+	case errors.Is(err, flag.ErrHelp):
+		return err
+	case err != nil:
+		return wrongUsage{err.Error()}
+	case flags.NArg() != 0:
+		return wrongUsage{fmt.Sprintf("serve takes no %q", flags.Arg(0))}
+	case o.port < 0 || o.port > 65535:
+		return wrongUsage{fmt.Sprintf("%d is not a port", o.port)}
 	}
-	if data, err = dataDir(data); err != nil {
+	if o.data, err = dataDir(o.data); err != nil {
 		return err
 	}
-	switch name {
-	case "serve":
-		return serve(ctx, data, port, assets, stdout, stderr)
-	case "open":
-		return open(ctx, data, stdout)
-	}
-	return addProject(ctx, data, words[1], stdout)
+	return serveOnce(ctx, o, stdout, stderr)
 }
 
-// parse reads the flags wherever they stand: the flag package stops at the first other word, and a
-// --data after a path would be lost without a sound.
-func parse(flags *flag.FlagSet, args []string) (words []string, err error) {
-	for {
-		if err := flags.Parse(args); err != nil {
-			return nil, err
-		}
-		if args = flags.Args(); len(args) == 0 {
-			return words, nil
-		}
-		words, args = append(words, args[0]), args[1:]
+// options are those of "reel serve".
+type options struct {
+	data, assets string
+	port         int
+	noOpen       bool
+}
+
+// serveOnce runs the daemon, unless one runs on the data directory already: then it only opens that
+// one's page. A daemon that holds the directory and does not answer yet is starting, or one that is
+// stopping, and is waited for a little.
+func serveOnce(ctx context.Context, o options, stdout, stderr io.Writer) error {
+	err := openRunning(ctx, o, stdout)
+	if !errors.Is(err, daemon.ErrNotRunning) {
+		return err
 	}
+	if err = serve(ctx, o, stdout, stderr); !errors.Is(err, daemon.ErrRunning) {
+		return err
+	}
+	for deadline := time.Now().Add(startsWithin); ; {
+		if err = openRunning(ctx, o, stdout); !errors.Is(err, daemon.ErrNotRunning) {
+			return err
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("a Reel holds %s and does not answer: it is still starting or stopping; run `reel serve` again", o.data)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// openRunning opens the page of the daemon that runs on the data directory, or returns
+// daemon.ErrNotRunning.
+func openRunning(ctx context.Context, o options, stdout io.Writer) error {
+	link, err := daemon.Connect(o.data).Open(ctx)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Reel already runs on %s\n", o.data)
+	if o.noOpen {
+		return nil
+	}
+	return openPage(link, stdout)
+}
+
+// openPage hands a one-time link to the browser.
+func openPage(link string, stdout io.Writer) error {
+	if err := browser(link); err != nil {
+		// To the person's own terminal and nowhere else: the link lets whoever has it in once.
+		fmt.Fprintf(stdout, "Open this link yourself. It works once, for 30 seconds:\n%s\n", link)
+		return fmt.Errorf("cannot start a browser: %w", err)
+	}
+	return nil
 }
 
 func dataDir(given string) (string, error) {
@@ -130,29 +163,5 @@ func dataDir(given string) (string, error) {
 	return filepath.Abs(given)
 }
 
-func open(ctx context.Context, data string, stdout io.Writer) error {
-	link, err := daemon.Connect(data).Open(ctx)
-	if err != nil {
-		return err
-	}
-	if err := browser(link); err != nil {
-		// To the person's own terminal and nowhere else: the link lets whoever has it in once.
-		fmt.Fprintf(stdout, "Open this link yourself. It works once, for 30 seconds:\n%s\n", link)
-		return fmt.Errorf("cannot start a browser: %w", err)
-	}
-	return nil
-}
-
-func addProject(ctx context.Context, data, path string, stdout io.Writer) error {
-	// The daemon has a working directory of its own, so it is told the whole path.
-	path, err := filepath.Abs(path)
-	if err != nil {
-		return err
-	}
-	var out project
-	if err := daemon.Connect(data).Post(ctx, projectsPath, project{Path: path}, &out); err != nil {
-		return err
-	}
-	fmt.Fprintf(stdout, "Added %s\n", out.Path)
-	return nil
-}
+// startsWithin is how long a serve waits for a daemon that holds the directory and does not answer yet.
+var startsWithin = 10 * time.Second

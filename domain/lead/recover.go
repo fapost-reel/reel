@@ -1,0 +1,77 @@
+package lead
+
+import (
+	"context"
+
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/nodes"
+)
+
+// recover deals with what an earlier daemon left, before anything is claimed: every attempt still
+// active was lost, and so may the cleaning after a run have been.
+func (l *Leader) recover(ctx context.Context) error {
+	// A sandbox that cannot show what it finds proves nothing about what is gone.
+	sandboxed := true
+	if err := l.Sandbox.Check(ctx); err != nil {
+		l.log().Error("the sandbox does not work, so no lost process is proved stopped", "error", err)
+		sandboxed = false
+	}
+	var gone []nodes.Attempt
+	err := l.Engine.Recover(ctx, func(run nodes.Run, a nodes.Attempt) nodes.Proof {
+		// Reel's own stage is no process of the sandbox: nothing there proves anything of it.
+		if !sandboxed || a.Requested.Runtime == executors.Reel {
+			return nodes.Proof{}
+		}
+		if err := l.Sandbox.Stop(ctx, a.ID); err != nil {
+			l.log().Error("a process of a lost attempt may still run", "attempt", a.ID, "error", err)
+			return nodes.Proof{}
+		}
+		gone = append(gone, a)
+		return nodes.Proof{ProcessStopped: true, CleanTree: l.clean(ctx, run, a)}
+	})
+	if err != nil {
+		return err
+	}
+	for _, a := range gone {
+		if salvager, ok := l.Runtimes[a.Requested.Runtime].(executors.Salvager); ok {
+			if err := salvager.Discard(ctx, a.ID); err != nil {
+				l.log().Error("what a lost attempt left could not be removed", "attempt", a.ID, "error", err)
+			}
+		}
+	}
+	l.sweep(ctx)
+	return ctx.Err()
+}
+
+// clean reports whether the tree of a lost attempt is as the attempt found it. It is asked only
+// when a repeat could depend on it. Whatever cannot be known is not clean.
+func (l *Leader) clean(ctx context.Context, run nodes.Run, a nodes.Attempt) bool {
+	salvager, ok := l.Runtimes[a.Requested.Runtime].(executors.Salvager)
+	if !ok || run.Mode != nodes.AutopilotFree {
+		return false
+	}
+	var node nodes.Node
+	var saw string
+	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		if node, err = tx.Node(a.Node); err != nil {
+			return err
+		}
+		events, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{"executor.tree"}})
+		for _, e := range events {
+			if e.Attempt == a.ID {
+				saw = e.Reason
+			}
+		}
+		return err
+	})
+	if stage, _ := run.Route.Stage(node.Stage); err != nil || saw == "" || stage.ActsOutside {
+		return false
+	}
+	now, err := salvager.TreeHash(ctx, executors.Request{
+		Attempt: a.ID, Executor: node.Executor, Stage: node.Stage, Tree: run.Tree, BaseCommit: run.BaseCommit,
+	})
+	if err != nil {
+		l.log().Error("the tree of a lost attempt cannot be named", "attempt", a.ID, "error", err)
+	}
+	return err == nil && now == saw
+}

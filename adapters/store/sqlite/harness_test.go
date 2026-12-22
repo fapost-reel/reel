@@ -19,6 +19,7 @@ import (
 type stubTasks struct{}
 
 func (stubTasks) Create(string, nodes.NewTask) error                    { return nil }
+func (stubTasks) List(string) ([]nodes.TaskInfo, error)                 { return nil, nil }
 func (stubTasks) SetState(string, string, string, string, string) error { return nil }
 func (stubTasks) Read(_, id string) (nodes.TaskFiles, error) {
 	return nodes.TaskFiles{Brief: []byte("# " + id + "\n"), Class: process.T1}, nil
@@ -114,9 +115,16 @@ func artifact(kind artifacts.Kind, title string) []byte {
 	if kind == artifacts.Verification {
 		text = "---\nresult: passed\n---\n" + text
 	}
-	if kind == artifacts.Change {
+	if kind == artifacts.Change || kind == artifacts.Knowledge {
 		hash := strings.Repeat("0", 40)
 		out, err := artifacts.EncodeChange(artifacts.ChangeContent{Summary: text, Base: hash, Tree: hash, Patch: text})
+		if err != nil {
+			panic(err)
+		}
+		return out
+	}
+	if kind == artifacts.PullRequest {
+		out, err := artifacts.EncodePullRequest(artifacts.PullRequestContent{URL: "https://example.invalid/pull/1", Number: 1, Branch: "b", Commit: strings.Repeat("0", 40)})
 		if err != nil {
 			panic(err)
 		}

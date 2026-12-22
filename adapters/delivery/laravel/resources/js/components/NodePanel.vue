@@ -1,15 +1,26 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { named } from '../format'
+import { duration, named } from '../format'
 import { execution } from '../status'
-import type { Node, Stage } from '../types'
+import type { Node, Run, Stage } from '../types'
 import Artifact from './Artifact.vue'
 import NodeAttempts from './NodeAttempts.vue'
 import NodeInputs from './NodeInputs.vue'
 import Status from './Status.vue'
 
 /** A node, or a stage that was not started. */
-const props = defineProps<{ node: Node | null; stage?: Stage; baseCommit: string }>()
+const props = defineProps<{ node: Node | null; stage?: Stage; baseCommit: string; run?: Run; clock?: number }>()
+
+// Where the wait for a merge stands, on the node that opened the pull request. Merged is not
+// accepted, so nothing here has the colour of that.
+const merge = computed(() => {
+    const run = props.run
+    if (run?.reach !== 'merge' || props.node?.stage !== 'ship' || !props.node.output?.pull?.number) return ''
+    if (run.merge) return run.merge.merged ? 'Merged' : 'Not merged: ' + run.merge.reason
+    if (run.status !== 'completed' || !run.shipped) return ''
+    const waited = Math.max(0, (props.clock ?? Date.parse(run.readAt)) - Date.parse(run.shipped))
+    return 'Waiting for the checks to merge, ' + duration(waited)
+})
 
 const tabs = ['Inputs', 'Output', 'Attempts'] as const
 type Tab = (typeof tabs)[number]
@@ -43,6 +54,7 @@ const tab = computed<Tab>(() => chosen.value ?? (props.node?.output ? 'Output' :
                     <button v-for="t in tabs" :key="t" type="button" :aria-pressed="tab === t" @click="chosen = t">{{ t }}</button>
                 </div>
             </div>
+            <p v-if="merge" class="merge" role="status">{{ merge }}</p>
             <NodeInputs v-if="tab === 'Inputs'" :key="node.id" :node="node" :base-commit="baseCommit" />
             <template v-else-if="tab === 'Output'">
                 <Artifact v-if="node.output" :artifact="node.output" />

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fapost-reel/reel/adapters/delivery/daemon"
 	"github.com/fapost-reel/reel/adapters/project/git"
 	"github.com/fapost-reel/reel/adapters/store/files"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
@@ -58,11 +59,14 @@ func play(ctx context.Context, dir string, delay time.Duration, out io.Writer) e
 	if len(projects) > 0 {
 		return fmt.Errorf("%s has projects already; give the demo an empty directory", dir)
 	}
+	if err := mark(ctx, dir); err != nil {
+		return err
+	}
 	d := &demo{ctx: ctx, store: store, dir: dir, delay: delay, out: out, engine: &nodes.Engine{
 		Version: buildinfo.Version(), Store: store, Content: files.New(dir),
 		Tasks: jig.Tasks{Now: time.Now}, Source: git.Source{}, Now: time.Now,
 	}}
-	fmt.Fprintf(out, "Watch with `reel serve --data %s` and `reel open --data %s`.\n", dir, dir)
+	fmt.Fprintf(out, "Watch with `reel serve --data %s`.\n", dir)
 	shop, err := d.repository("shop")
 	if err != nil {
 		return err
@@ -78,6 +82,7 @@ func play(ctx context.Context, dir string, delay time.Duration, out io.Writer) e
 		func() error { return d.failedTwice(shop) },
 		func() error { return d.decidedByItself(shop) },
 		func() error { return d.lost(shop) },
+		func() error { return d.waitingToSend(shop) },
 		func() error { return d.suspended(notes) },
 	} {
 		if err := scene(); err != nil {
@@ -86,6 +91,19 @@ func play(ctx context.Context, dir string, delay time.Duration, out io.Writer) e
 	}
 	fmt.Fprintln(out, "Done.")
 	return nil
+}
+
+// mark says that the directory holds a demo, so that no daemon carries its runs out. One that runs
+// there already and started without the mark would lead them with real agents.
+func mark(ctx context.Context, dir string) error {
+	path := filepath.Join(dir, daemon.DemoMark)
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	}
+	if _, err := daemon.Connect(dir).Open(ctx); err == nil {
+		return fmt.Errorf("a Reel runs on %s and would carry the demo's runs out: stop it, run the demo, then `reel serve` again", dir)
+	}
+	return os.WriteFile(path, nil, 0o600)
 }
 
 // pause lets a person see one step before the next.

@@ -10,6 +10,13 @@ import (
 	"syscall"
 )
 
+// ErrRunning says that another daemon holds the data directory.
+var ErrRunning = errors.New("daemon: another reel serve already runs")
+
+// DemoMark is the file in a data directory that holds a demo's runs. No daemon carries runs out
+// there: the demo leads its own, with an executor that is none.
+const DemoMark = "demo"
+
 // What the daemon keeps in the data directory besides the database. Being able to enter the
 // directory is what lets a program give the daemon commands.
 const (
@@ -53,7 +60,7 @@ func lockDir(dir string) (unlock func(), err error) {
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = f.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, fmt.Errorf("daemon: another reel serve already runs on %s", dir)
+			return nil, fmt.Errorf("%w on %s", ErrRunning, dir)
 		}
 		return nil, fmt.Errorf("daemon: cannot lock %s: %w", f.Name(), err)
 	}

@@ -4,8 +4,10 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 )
 
 // Run is one run with its route.
@@ -18,6 +20,23 @@ type Run struct {
 	Stages []Stage `json:"stages"`
 	Sums   []Sum   `json:"sums"`
 	Times  Times   `json:"times"`
+	// Cancelling says that a cancel is recorded and the run has not ended yet.
+	Cancelling bool `json:"cancelling"`
+	// Left says what a manual run left in the main checkout, and why; "" when nothing.
+	Left string `json:"left"`
+	// Reach is the level the run was started under.
+	Reach string `json:"reach"`
+	// Shipped is when its ship stage ended, from which the wait for a merge counts; null before.
+	Shipped *time.Time `json:"shipped"`
+	// Merge says how the wait for a merge ended; null while it has not.
+	Merge *Merge `json:"merge"`
+}
+
+// Merge is how a run that was to be merged ended. Merged is not accepted: that stays the person's.
+type Merge struct {
+	Merged bool `json:"merged"`
+	// Reason says why it was not.
+	Reason string `json:"reason"`
 }
 
 type Stage struct {
@@ -101,7 +120,7 @@ type loaded struct {
 }
 
 func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
-	l.BaseCommit, l.ReadAt = run.BaseCommit, now
+	l.BaseCommit, l.ReadAt, l.Reach = run.BaseCommit, now, string(run.Reach)
 	if l.Run.Run, err = frame.NewRun(tx, run); err != nil {
 		return l, err
 	}
@@ -122,6 +141,33 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		return l, err
 	}
 	l.Sums = sums(all, l.observations)
+
+	left, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{nodes.CheckoutLeft}, Limit: 1})
+	if err != nil {
+		return l, err
+	}
+	if len(left) > 0 {
+		l.Left = left[0].Reason
+	}
+
+	merge, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{nodes.PullMerged, nodes.PullLeft}, Limit: 1})
+	if err != nil {
+		return l, err
+	}
+	if len(merge) > 0 {
+		l.Merge = &Merge{Merged: merge[0].Type == nodes.PullMerged, Reason: merge[0].Reason}
+	}
+	done, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{"node." + string(nodes.NodeCompleted)}})
+	if err != nil {
+		return l, err
+	}
+	for _, e := range done {
+		for _, n := range l.nodes {
+			if n.ID == e.Node && n.Stage == process.Ship {
+				l.Shipped = &e.RecordedAt
+			}
+		}
+	}
 
 	events, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{"run.", "attempt."}})
 	if err != nil {
@@ -182,10 +228,17 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 }
 
 // sums adds up each metric over the finished attempts: one still at work has not reported yet, and
-// one that ended without a number is missing from the sum, not zero in it.
+// one that ended without a number is missing from the sum, not zero in it. An attempt of Reel's own
+// stage runs no model, so it has no tokens and no cost to report or to miss: where there is nothing
+// else, the metric does not apply.
 func sums(attempts []nodes.Attempt, observations []journal.Observation) []Sum {
-	finished := []string{}
+	finished, modeled, own := []string{}, 0, 0
 	for _, a := range attempts {
+		if a.Requested.Runtime == executors.Reel {
+			own++
+			continue
+		}
+		modeled++
 		if a.Status.Finished() {
 			finished = append(finished, a.ID)
 		}
@@ -196,7 +249,10 @@ func sums(attempts []nodes.Attempt, observations []journal.Observation) []Sum {
 		out = append(out, Sum{Metric: s.Metric, Unit: s.Unit, Value: s.Value, Attempts: len(finished), Missing: s.Missing, Estimated: s.Estimated})
 	}
 	for i := range out {
-		out[i].Running = len(attempts) - len(finished)
+		out[i].Running = modeled - len(finished)
+		if modeled == 0 {
+			out[i].Attempts = own
+		}
 	}
 	return out
 }

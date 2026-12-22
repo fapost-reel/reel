@@ -79,3 +79,24 @@ END
 		t.Error("the planted program wrote outside the sandbox")
 	}
 }
+
+// The CLI runs commands in a login shell, where macOS puts the directories of /etc/paths before
+// what the shell was given. A tool installed there, such as an old Go, must not win over the one
+// the node was given.
+func TestALoginShellKeepsThePath(t *testing.T) {
+	f := scripted(t, `#!/bin/sh
+cat > /dev/null
+{ echo "given $PATH"; /bin/zsh -lc 'echo "login $PATH"'; } > path.txt
+`)
+	result(t, f.start(t))
+	b, err := os.ReadFile(filepath.Join(f.request.Tree, "path.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	given, login, _ := strings.Cut(strings.TrimSpace(string(b)), "\n")
+	given, login = strings.TrimPrefix(given, "given "), strings.TrimPrefix(login, "login ")
+	// What macOS adds, such as Node or Docker from an installer, is still found after it.
+	if given == "" || !strings.HasPrefix(login, given+":") || !strings.Contains(login, ":/usr/local/bin:") {
+		t.Errorf("given %s\nlogin %s", given, login)
+	}
+}

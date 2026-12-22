@@ -24,6 +24,14 @@ stages:
   consolidate:
     inputs: [brief, specification, change, verification]
     output: knowledge
+  # Reel sends the verified work itself: a commit, a push and a pull request. A project may leave
+  # it out of a route; of the stage itself it may only change the inputs, and what is sent stays among them.
+  ship:
+    inputs: [brief, specification, change, verification, knowledge]
+    output: pull_request
+    executor: {runtime: reel}
+    max_attempts: 1
+    acts_outside: true
 
 routes:
-  T1: [analyze, implement, verify, consolidate]
+  T1: [analyze, implement, verify, consolidate, ship]

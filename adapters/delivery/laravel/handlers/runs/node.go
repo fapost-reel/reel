@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"unicode/utf8"
 
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -41,6 +42,20 @@ type Artifact struct {
 	Binary bool `json:"binary"`
 	// Gone says that the file is not there, rather than not what it was.
 	Gone bool `json:"gone"`
+	// Pull is what a pull request artifact says, when it is in its form: its address becomes a link.
+	Pull *Pull `json:"pull"`
+}
+
+// Pull is where the ship stage sent the work.
+type Pull struct {
+	URL    string `json:"url"`
+	Number int    `json:"number"`
+	Branch string `json:"branch"`
+	Commit string `json:"commit"`
+	// Local says that the branch is in the project's own repository and nothing was sent.
+	Local bool `json:"local"`
+	// LeftOut are new files that were not sent.
+	LeftOut []string `json:"leftOut"`
 }
 
 type Executor struct {
@@ -153,5 +168,10 @@ func (h *Handler) readText(ctx context.Context, a *Artifact) {
 			content, a.Truncated = content[:end], true
 		}
 		a.Text = string(content)
+		if a.Kind == string(artifacts.PullRequest) && !a.Truncated {
+			if p, err := artifacts.ParsePullRequest(content); err == nil {
+				a.Pull = &Pull{URL: p.URL, Number: p.Number, Branch: p.Branch, Commit: p.Commit, Local: p.Local, LeftOut: p.LeftOut}
+			}
+		}
 	}
 }

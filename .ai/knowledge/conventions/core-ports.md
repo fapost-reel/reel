@@ -15,8 +15,10 @@ paths:
   - "adapters/project/**"
   - "domain/secrets/**"
   - "adapters/secrets/**"
-summary: What implementations of Store, Content, Source, Runtime, Tasks, Sandbox, Trees and Secrets may, must and must not do.
-reviewed_at: 2026-12-22
+  - "domain/forge/**"
+  - "adapters/forge/**"
+summary: What implementations of Store, Content, Source, Runtime, Tasks, Sandbox, Trees, Forge and Secrets may, must and must not do.
+reviewed_at: 2026-12-23
 ---
 # What the core's ports promise
 
@@ -42,6 +44,10 @@ An implementation of a port keeps these promises, and its tests show it.
 **Runtime** (`domain/executors`)
 
 - MAY send any number of events and not know a cost.
+- MUST return from `Start` at once and do the work in the execution. A stage that acts outside is not broken off by its
+  start's context: `Cancel` alone stops it, and lets a push that has begun finish.
+- MUST, as a `Salvager`, name a lost attempt's tree by the hash the attempt gave it, and remove only what that attempt
+  left outside its tree.
 - MUST end with exactly one result, name what actually ran, stop the whole process tree on cancel, and report as
   unavailable what it does not know.
 - MUST stop every process of the attempt before reading what it wrote, and take that for untrusted data.
@@ -73,11 +79,25 @@ An implementation of a port keeps these promises, and its tests show it.
 - MAY refuse a repository or a disk it cannot clone from.
 - MUST give the named commit with its history and the carried paths, with no other branch or stash, no personal file
   and no remote, refuse a manual run in a checkout with changes, and remove only a directory it made.
-- MUST NOT change or remove the main checkout, or share a git file with the person's repository.
+- MUST, in `Restore`, take back a whole patch but for the files it is told to keep, or change nothing when a file of it is not as the
+  patch left it.
+- MUST NOT change the main checkout in any other way, write its `.git`, remove it, or share a git file with the person's
+  repository.
+
+**Forge** (`domain/forge`)
+
+- MAY know only the code hosts it was made for, and say so of any other remote.
+- MUST act as the login it is given, whichever is active on the machine, and tell an account that may not (`ErrAccount`)
+  from an outcome nobody knows (`ErrUnknown`).
+- MUST find a pull request by its own branch before another is opened.
+- MUST merge only the commit it is given, and refuse (`ErrRefused`) when a rule of the branch still asks for something, also
+  for an account that could pass it by; report checks it cannot read in full as an error, never as passed.
+- MUST NOT put a token into an argument, an error or a file, force a push, approve, or delete a branch.
 
 **Tasks** (`domain/nodes`)
 
 - MAY create a task folder and change the fields it knows.
+- MUST list a damaged folder without failing the others.
 - MUST keep everything it does not know, refuse to write a file that changed after it was read, and match a task id
   exactly, on a case-insensitive disk too.
 - MUST NOT put Reel's own data into Jig's files.

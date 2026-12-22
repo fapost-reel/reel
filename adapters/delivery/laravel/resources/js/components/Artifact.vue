@@ -13,6 +13,20 @@ defineProps<{ artifact: Artifact }>()
             <p class="c2">{{ artifact.error }}</p>
         </div>
         <p v-else-if="artifact.binary" class="c2">The content is not UTF-8 text ({{ artifact.size }} bytes).</p>
+        <dl v-else-if="artifact.pull" class="pairs">
+            <dt>Pull request</dt>
+            <dd v-if="artifact.pull.number"><a :href="artifact.pull.url" target="_blank" rel="noopener">#{{ artifact.pull.number }} on GitHub</a></dd>
+            <dd v-else-if="artifact.pull.local">Nothing was sent. The branch is in the project's repository.</dd>
+            <dd v-else>No pull request was opened. The branch is on GitHub.</dd>
+            <dt>Branch</dt>
+            <dd><code>{{ artifact.pull.branch }}</code></dd>
+            <dt>Commit</dt>
+            <dd><code>{{ artifact.pull.commit }}</code></dd>
+            <template v-if="artifact.pull.leftOut.length">
+                <dt>Not sent</dt>
+                <dd>{{ artifact.pull.leftOut.join(', ') }}</dd>
+            </template>
+        </dl>
         <template v-else>
             <pre class="artifact-text">{{ artifact.text }}</pre>
             <p v-if="artifact.truncated" class="c3">Only the first 200 KB are shown.</p>

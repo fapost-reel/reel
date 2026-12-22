@@ -8,6 +8,7 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/autopilot"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/decisions"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 )
 
@@ -16,6 +17,7 @@ type Handlers struct {
 	Runs      *runs.Handler
 	Decisions *decisions.Handler
 	Autopilot *autopilot.Handler
+	Projects  *projects.Handler
 }
 
 // Web are the pages and their actions.
@@ -26,6 +28,19 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}/decisions", h.Decisions.Index)
 	r.Post("/projects/{project}/autopilot", h.Autopilot.Set)
 	r.Post("/projects/{project}/autopilot/resume", h.Autopilot.Resume)
+	r.Post("/projects", h.Projects.Add)
+	r.Get("/projects/{project}/tasks", h.Runs.Tasks)
+	r.Get("/projects/{project}/accounts", h.Runs.Accounts)
+	r.Post("/projects/{project}/account", h.Runs.SetAccount)
+	r.Post("/projects/{project}/runs", h.Runs.Start)
+	r.Post("/projects/{project}/reach", h.Runs.SetReach)
+	r.Get("/projects/{project}/runs/{run}/preview", h.Runs.Preview)
+	r.Post("/projects/{project}/runs/{run}/send", h.Runs.Send)
+	r.Post("/projects/{project}/runs/{run}/answer", h.Runs.Answer)
+	r.Post("/projects/{project}/runs/{run}/class", h.Runs.Class)
+	r.Post("/projects/{project}/runs/{run}/repeat", h.Runs.Repeat)
+	r.Post("/projects/{project}/runs/{run}/rework", h.Runs.Rework)
+	r.Post("/projects/{project}/runs/{run}/cancel", h.Runs.Cancel)
 }
 
 // Channel is the private channel of a project.

@@ -29,7 +29,7 @@ func TestEveryPathNeedsTheToken(t *testing.T) {
 			if got.status != http.StatusUnauthorized {
 				t.Errorf("%s with the token %q: %d", name, wrong, got.status)
 			}
-			if !strings.Contains(got.body, "reel open") {
+			if !strings.Contains(got.body, "reel serve") {
 				t.Errorf("%s: the refusal does not say what to do: %q", name, got.body)
 			}
 		}

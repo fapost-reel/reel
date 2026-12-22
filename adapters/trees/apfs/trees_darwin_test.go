@@ -3,6 +3,7 @@ package apfs
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -478,4 +479,168 @@ func read(t *testing.T, path string) string {
 		t.Error(err)
 	}
 	return string(b)
+}
+
+// manualRun makes what a finished manual run leaves: the node's edits in the main checkout, none
+// of them staged, and the patch of them as the change artifact holds it.
+func manualRun(t *testing.T) (repo string, patch []byte) {
+	t.Helper()
+	repo, _ = repository(t)
+	write(t, filepath.Join(repo, "long"), "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n")
+	write(t, filepath.Join(repo, "gone"), "going\n")
+	write(t, filepath.Join(repo, "blob"), "\x00\x01\x02")
+	write(t, filepath.Join(repo, "kept"), "kept\n")
+	git(t, repo, "add", "long", "gone", "blob", "kept")
+	git(t, repo, "commit", "-qm", "more")
+
+	write(t, filepath.Join(repo, "long"), "one\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n")
+	write(t, filepath.Join(repo, "blob"), "\x00\x03\x04")
+	write(t, filepath.Join(repo, "made", "deep", "new"), "new\r\n")
+	if err := os.Remove(filepath.Join(repo, "gone")); err != nil {
+		t.Fatal(err)
+	}
+	return repo, patchOf(t, repo)
+}
+
+// patchOf is what differs in the files of a repository from its commit.
+func patchOf(t *testing.T, repo string) (patch []byte) {
+	t.Helper()
+	git(t, repo, "add", "-A")
+	c := exec.Command("/usr/bin/git", "-C", repo, "diff", "--cached", "--binary", "--full-index", "--no-renames")
+	c.Env = []string{"HOME=" + repo, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}
+	patch, err := c.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "reset", "-q")
+	return patch
+}
+
+// files is every file under a directory with its content, to tell that nothing changed.
+func files(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	all := map[string]string{}
+	filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !d.IsDir() {
+			name, _ := filepath.Rel(dir, path)
+			all[name] = read(t, path)
+		}
+		return nil
+	})
+	return all
+}
+
+func TestRestoreKeepsThePersonsEdit(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	t.Run("an untouched checkout is clean again", func(t *testing.T) {
+		t.Parallel()
+		repo, patch := manualRun(t)
+		write(t, filepath.Join(repo, "kept"), "the person's\n")
+		write(t, filepath.Join(repo, "mine"), "the person's\n")
+		before := files(t, filepath.Join(repo, ".git"))
+		trees, _ := newTrees(t)
+		if err := trees.Restore(ctx, repo, patch, nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := files(t, filepath.Join(repo, ".git")); !maps.Equal(got, before) {
+			t.Error(".git changed")
+		}
+		status := git(t, repo, "status", "--porcelain", "--untracked-files=all")
+		if status != "M kept\n?? mine" {
+			t.Errorf("status %q", status)
+		}
+		if _, err := os.Lstat(filepath.Join(repo, "made")); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("the directory the run made stayed: %v", err)
+		}
+	})
+
+	for name, spoil := range map[string]func(t *testing.T, repo string){
+		// Plain git apply -R would take the patch back around this edit.
+		"an edit beside the run's in one file": func(t *testing.T, repo string) {
+			write(t, filepath.Join(repo, "long"), "one\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\nmine\n")
+		},
+		"an edit of the same lines": func(t *testing.T, repo string) {
+			write(t, filepath.Join(repo, "long"), "mine\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n")
+		},
+		"an edit of a new file": func(t *testing.T, repo string) {
+			write(t, filepath.Join(repo, "made", "deep", "new"), "mine\n")
+		},
+		"a deleted file written again": func(t *testing.T, repo string) {
+			write(t, filepath.Join(repo, "gone"), "mine\n")
+		},
+		"a binary file changed": func(t *testing.T, repo string) {
+			write(t, filepath.Join(repo, "blob"), "\x00mine")
+		},
+		"a file of the run removed": func(t *testing.T, repo string) {
+			if err := os.Remove(filepath.Join(repo, "made", "deep", "new")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a new file made executable or not": func(t *testing.T, repo string) {
+			if err := os.Chmod(filepath.Join(repo, "long"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repo, patch := manualRun(t)
+			spoil(t, repo)
+			before := files(t, repo)
+			trees, _ := newTrees(t)
+			if err := trees.Restore(ctx, repo, patch, nil); !errors.Is(err, workspace.ErrBusy) {
+				t.Errorf("want ErrBusy, got %v", err)
+			}
+			if !maps.Equal(files(t, repo), before) {
+				t.Error("something changed")
+			}
+		})
+	}
+}
+
+// A person's new file that a stage found in the tree is in its patch and was not sent: it stays.
+func TestRestoreKeepsWhatWasNotSent(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	repo, _ := manualRun(t)
+	odd := "made/deep/no[t]e*.txt"
+	write(t, filepath.Join(repo, odd), "the person's\n")
+	write(t, filepath.Join(repo, "made/deep/note.txt"), "the run's\n")
+	patch := patchOf(t, repo)
+	before := files(t, repo)
+	trees, _ := newTrees(t)
+	for _, unknown := range []string{"elsewhere", "long"} {
+		if err := trees.Restore(ctx, repo, patch, []string{unknown}); !errors.Is(err, workspace.ErrBusy) || !maps.Equal(files(t, repo), before) {
+			t.Errorf("%s is no new file of the patch: %v", unknown, err)
+		}
+	}
+	if err := trees.Restore(ctx, repo, patch, []string{odd}); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, repo, "-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=all"); got != "?? "+odd && got != "?? \""+odd+"\"" {
+		t.Errorf("status %q", got)
+	}
+}
+
+func TestChangesNamesEveryPath(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	repo, _ := repository(t)
+	trees, _ := newTrees(t)
+	if got, err := trees.Changes(ctx, repo); err != nil || len(got) != 0 {
+		t.Fatalf("a clean checkout: %q %v", got, err)
+	}
+	git(t, repo, "mv", "file", "moved")
+	write(t, filepath.Join(repo, "new dir", "ünïcode file"), "x\n")
+	write(t, filepath.Join(repo, ".env"), "ignored\n")
+	got, err := trees.Changes(ctx, repo)
+	slices.Sort(got)
+	if want := []string{"file", "moved", "new dir/ünïcode file"}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("%q %v, want %q", got, err, want)
+	}
 }

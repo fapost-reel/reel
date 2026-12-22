@@ -5,12 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
+	"unicode"
 	"uuid"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // Engine carries out every change of a run. Its fields are all required.
@@ -158,7 +161,7 @@ func (e *Engine) AddProject(ctx context.Context, path string) (Project, error) {
 	if !filepath.IsAbs(path) {
 		return Project{}, fmt.Errorf("%w: the project path %q is not absolute", ErrRefused, path)
 	}
-	p := Project{ID: newID(), Path: filepath.Clean(path), Autopilot: Off}
+	p := Project{ID: newID(), Path: filepath.Clean(path), Autopilot: Off, Reach: reach.Default}
 	return p, e.write(ctx, journal.Person, func(c *change) error {
 		if err := c.InsertProject(p); err != nil {
 			return err
@@ -200,6 +203,45 @@ func (e *Engine) ResumeAutopilot(ctx context.Context, project string) error {
 			return err
 		}
 		return c.event(journal.Scope{Project: p.ID}, "autopilot.resumed", "")
+	})
+}
+
+// SetAccount chooses the forge login a project's work is sent as. Only a person does; "" takes the
+// choice back.
+func (e *Engine) SetAccount(ctx context.Context, project, login string) error {
+	if strings.ContainsFunc(login, unicode.IsSpace) || strings.ContainsFunc(login, unicode.IsControl) {
+		return fmt.Errorf("%w: %q is not a login", ErrRefused, login)
+	}
+	return e.write(ctx, journal.Person, func(c *change) error {
+		p, err := c.Project(project)
+		if err != nil || p.Account == login {
+			return err
+		}
+		p.Account = login
+		if err := c.UpdateProject(p); err != nil {
+			return err
+		}
+		return c.event(journal.Scope{Project: p.ID}, "project.account", login)
+	})
+}
+
+// SetReach moves how far Reel takes the work of a project's runs. Only a person does: the level is
+// their yes to acting in their name. A run that has started goes no further than it was, and no
+// further than the new level.
+func (e *Engine) SetReach(ctx context.Context, project string, level reach.Level) error {
+	if !level.Valid() {
+		return fmt.Errorf("%w: %q is no level Reel knows", ErrRefused, level)
+	}
+	return e.write(ctx, journal.Person, func(c *change) error {
+		p, err := c.Project(project)
+		if err != nil || p.Reach == level {
+			return err
+		}
+		p.Reach = level
+		if err := c.UpdateProject(p); err != nil {
+			return err
+		}
+		return c.event(journal.Scope{Project: p.ID}, "project.reach", string(level))
 	})
 }
 
@@ -385,8 +427,13 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 		if mode.Autopilot() {
 			c.by = journal.Autopilot
 		}
+		level := p.Reach
+		if !level.Valid() {
+			level = reach.Default
+		}
 		run = Run{
-			ID: newID(), Project: project, Task: task, Mode: mode, Status: RunRunning, Class: files.Class,
+			Reach: level,
+			ID:    newID(), Project: project, Task: task, Mode: mode, Status: RunRunning, Class: files.Class,
 			Route: route, Brief: brief, BaseCommit: baseCommit, Tree: filepath.Clean(tree), CreatedAt: c.now,
 		}
 		if err := c.InsertRun(run); err != nil {
@@ -415,4 +462,49 @@ func (e *Engine) Activate(ctx context.Context, project string, limit int) (run R
 		return c.moveRun(&run, RunRunning, "")
 	})
 	return run, ok, err
+}
+
+// CancelRequested reports whether a person asked to cancel a run. Whoever runs its attempt stops
+// it then.
+func (e *Engine) CancelRequested(ctx context.Context, run string) (requested bool, err error) {
+	err = e.Store.Read(ctx, func(tx Tx) error {
+		_, requested, err = (&change{Tx: tx}).cancelRequest(run)
+		return err
+	})
+	return requested, err
+}
+
+// The two ways a manual run leaves the main checkout.
+const (
+	CheckoutRestored = "checkout.restored"
+	CheckoutLeft     = "checkout.left"
+)
+
+// Checkout records how the main checkout was left after a manual run: restored, when nothing of
+// the run is in it, or left, with the reason and what differs. The first word stands.
+func (e *Engine) Checkout(ctx context.Context, run string, restored bool, reason string) error {
+	kind := CheckoutLeft
+	if restored {
+		kind = CheckoutRestored
+	}
+	return e.once(ctx, run, kind, reason, CheckoutRestored, CheckoutLeft)
+}
+
+// once writes an event of a run unless the run has one of the types already.
+func (e *Engine) once(ctx context.Context, run, kind, reason string, types ...string) error {
+	return e.write(ctx, journal.Reel, func(c *change) error {
+		r, err := c.Run(run)
+		if err != nil {
+			return err
+		}
+		return c.once(&r, kind, reason, types...)
+	})
+}
+
+func (c *change) once(r *Run, kind, reason string, types ...string) error {
+	said, err := c.RunEvents(EventFilter{Run: r.ID, Types: types, Limit: 1})
+	if err != nil || len(said) > 0 {
+		return err
+	}
+	return c.event(runScope(r), kind, reason)
 }

@@ -145,6 +145,37 @@ func (a Tasks) Read(root, id string) (nodes.TaskFiles, error) {
 	return out, nil
 }
 
+// List is every task folder that can be read, with what its files say.
+func (a Tasks) List(root string) ([]nodes.TaskInfo, error) {
+	entries, err := os.ReadDir(tasksDir(root))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []nodes.TaskInfo
+	// ReadDir gives them sorted by name, which is the id.
+	for _, e := range entries {
+		files, err := a.Read(root, e.Name())
+		if err != nil {
+			continue
+		}
+		out = append(out, nodes.TaskInfo{ID: e.Name(), Title: title(files.Brief, e.Name()), Class: files.Class, Status: files.Status})
+	}
+	return out, nil
+}
+
+// title is the first "# " heading of a brief, or the id when there is none.
+func title(brief []byte, id string) string {
+	for line := range strings.Lines(string(brief)) {
+		if heading, ok := strings.CutPrefix(line, "# "); ok && strings.TrimSpace(heading) != "" {
+			return strings.TrimSpace(heading)
+		}
+	}
+	return id
+}
+
 // SetState changes one field Jig knows in a task's state, and its date. It refuses when the file
 // is not the one that was read, and keeps every other line.
 func (a Tasks) SetState(root, id, key, value, expected string) error {

@@ -1,4 +1,4 @@
-// Command reel runs Reel: the daemon that serves the interface, and the commands that talk to it.
+// Command reel runs Reel: the daemon that serves the interface.
 // This file is the one place that wires the adapters together.
 package main
 
@@ -12,7 +12,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"sync/atomic"
+	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
@@ -33,38 +34,77 @@ func main() {
 	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))
 }
 
-// serve runs the daemon until ctx ends. assetsDir replaces the page built into the program.
-func serve(ctx context.Context, dir string, port int, assetsDir string, stdout, stderr io.Writer) error {
+// serve runs the daemon until ctx ends. o.assets replaces the page built into the program.
+func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 	log := slog.New(slog.NewTextHandler(stderr, nil))
 	var assets fs.FS
-	if assetsDir != "" {
-		assets = os.DirFS(assetsDir)
+	if o.assets != "" {
+		assets = os.DirFS(o.assets)
 	}
-	// The engine is made under the daemon's lock, after the commands are.
-	var engine atomic.Pointer[nodes.Engine]
+	var opening sync.WaitGroup
+	defer opening.Wait()
 	return daemon.Serve(ctx, daemon.Options{
-		Dir: dir, Port: port, Log: log,
-		Control: commands(&engine),
+		Dir: o.data, Port: o.port, Log: log,
 		// The database is opened here, where the daemon holds its lock.
 		Build: func(ctx context.Context, origin string) (http.Handler, func() error, error) {
-			store, err := sqlite.Open(ctx, dir)
+			store, err := sqlite.Open(ctx, o.data)
 			if err != nil {
 				return nil, nil, err
 			}
-			content := files.New(dir)
+			content := files.New(o.data)
 			made := &nodes.Engine{
 				Version: buildinfo.Version(), Store: store, Content: content,
 				Tasks: jig.Tasks{Now: time.Now}, Source: git.Source{}, Now: time.Now,
 			}
-			handler, closer, err := laravel.Build(ctx, laravel.Deps{Store: store, Engine: made, Content: content, Assets: assets, Log: log}, origin)
+			// A path that begins with "~/" is the person's own.
+			home, _ := os.UserHomeDir()
+			deps := laravel.Deps{Store: store, Engine: made, Content: content, Assets: assets, Log: log, Home: home}
+			var carry *machine
+			if _, err := os.Stat(filepath.Join(o.data, daemon.DemoMark)); err == nil {
+				deps.NoRuns = "This data directory shows a demo, so no run is started here."
+			} else {
+				carry, deps.NoRuns = newMachine(o.data)
+			}
+			var leading *starter
+			if carry != nil {
+				leading = newStarter(made, o.data, carry, log)
+				deps.Machine = leading
+			}
+			handler, closer, err := laravel.Build(ctx, deps, origin)
 			if err != nil {
 				return nil, nil, errors.Join(err, store.Close())
 			}
-			engine.Store(made)
-			return handler, func() error { return errors.Join(closer(), store.Close()) }, nil
+			led := make(chan struct{})
+			go func() {
+				defer close(led)
+				if leading != nil {
+					leading.run(ctx)
+				}
+			}()
+			// The context ends before this is called. The stages that run are stopped and their
+			// results written, which takes as long as they need within the leader's own limits, and
+			// only then are the interface and the database closed.
+			return handler, func() error {
+				<-led
+				return errors.Join(closer(), store.Close())
+			}, nil
 		},
 		Ready: func(origin string) {
-			fmt.Fprintf(stdout, "Reel serves %s\nRun `reel open` to open it.\n", origin)
+			fmt.Fprintf(stdout, "Reel serves %s\n", origin)
+			if o.noOpen {
+				fmt.Fprintln(stdout, "Run `reel serve` again to open it.")
+				return
+			}
+			// Asked over the socket, as a second serve asks. Beside the daemon, which goes on.
+			opening.Go(func() {
+				link, err := daemon.Connect(o.data).Open(ctx)
+				if err == nil {
+					err = openPage(link, stdout)
+				}
+				if err != nil {
+					fmt.Fprintf(stderr, "reel: %v\n", err)
+				}
+			})
 		},
 	})
 }

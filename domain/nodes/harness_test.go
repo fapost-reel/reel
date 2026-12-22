@@ -11,6 +11,7 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/nodes/nodestest"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
 )
@@ -31,6 +32,8 @@ func (c contents) Get(_ context.Context, d string) ([]byte, error) {
 }
 
 type tasks map[string]nodes.TaskFiles
+
+func (t tasks) List(string) ([]nodes.TaskInfo, error) { return nil, nil }
 
 func (t tasks) Create(_ string, n nodes.NewTask) error {
 	t[n.ID] = nodes.TaskFiles{Brief: []byte("# " + n.Title + "\n"), Class: n.Class, Status: "active"}
@@ -57,7 +60,7 @@ type harness struct {
 	*testing.T
 	ctx     context.Context
 	engine  *nodes.Engine
-	store   *memory
+	store   *nodestest.Memory
 	files   tasks
 	source  *processtest.Source
 	project string
@@ -66,7 +69,7 @@ type harness struct {
 const limit = 2
 
 func newHarness(t *testing.T, position nodes.Switch) *harness {
-	store, files, source := &memory{}, tasks{}, processtest.New()
+	store, files, source := &nodestest.Memory{}, tasks{}, processtest.New()
 	h := &harness{T: t, ctx: context.Background(), store: store, files: files, source: source, engine: &nodes.Engine{
 		Store: store, Content: contents{}, Tasks: files,
 		Version: "reel-test",
@@ -160,9 +163,16 @@ func content(kind artifacts.Kind) []byte {
 	if kind == artifacts.Verification {
 		text = "---\nresult: passed\n---\n" + text
 	}
-	if kind == artifacts.Change {
+	if kind == artifacts.Change || kind == artifacts.Knowledge {
 		hash := strings.Repeat("0", 40)
 		out, err := artifacts.EncodeChange(artifacts.ChangeContent{Summary: text, Base: hash, Tree: hash, Patch: text})
+		if err != nil {
+			panic(err)
+		}
+		return out
+	}
+	if kind == artifacts.PullRequest {
+		out, err := artifacts.EncodePullRequest(artifacts.PullRequestContent{URL: "https://example.invalid/pull/1", Number: 1, Branch: "b", Commit: strings.Repeat("0", 40)})
 		if err != nil {
 			panic(err)
 		}

@@ -125,38 +125,6 @@ func TestAClientSaysWhatIsWrong(t *testing.T) {
 	if _, err := Connect(dataDir(t)).Open(ctx); err == nil || !strings.Contains(err.Error(), "reel serve") {
 		t.Errorf("without a daemon: %v", err)
 	}
-	d := start(t, Options{Control: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/project" {
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
-		body := new(bytes.Buffer)
-		_, _ = body.ReadFrom(r.Body)
-		if body.String() != `{"path":"/work/app"}` {
-			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"error":"the project is there already"}`))
-			return
-		}
-		_, _ = w.Write([]byte(`{"id":"p1"}`))
-	})})
-	c := Connect(d.dir)
-	var out struct{ ID string }
-	if err := c.Post(ctx, "/project", map[string]string{"path": "/work/app"}, &out); err != nil || out.ID != "p1" {
-		t.Errorf("a command: %q, %v", out.ID, err)
-	}
-	if err := c.Post(ctx, "/project", map[string]string{"path": "/work/other"}, &out); err == nil || err.Error() != "the project is there already" {
-		t.Errorf("a refused command: %v", err)
-	}
-	if err := c.Post(ctx, "/nothing", nil, nil); err == nil || !strings.Contains(err.Error(), "404") {
-		t.Errorf("an unknown command: %v", err)
-	}
-	if err := start(t, Options{}).post("/nothing"); err == nil {
-		t.Error("a daemon without commands took one")
-	}
-}
-
-func (d *daemon) post(path string) error {
-	return Connect(d.dir).Post(context.Background(), path, nil, nil)
 }
 
 type buffer struct {

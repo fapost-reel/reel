@@ -19,8 +19,8 @@ reviewed_at: 2026-12-22
 
 `domain/nodes` leads a task through a route: a run pins the brief, the route and the base commit; nodes and
 attempts carry it out; every move writes its journal event in the same transaction. Records are in one SQLite
-database for the machine, contents of artifacts in files beside it. Nothing here starts a process or loops: the
-daemon, the queue and the runtime adapters call it.
+database for the machine, contents of artifacts in files beside it. `domain/nodes` starts no
+process and does not loop: `domain/lead` and the page call it (feature-reel-run).
 
 ## Why
 
@@ -43,7 +43,8 @@ together. A run is an entity of its own because one task may pass a route more t
   attempt's result with its usage, and that closes the run. It is never counted as a failure. When nobody knows that
   the process has stopped, the run waits and keeps its tree; a further cancel closes it.
 - A raised class is written into `state` after the run was replaced, and only over the class that run was pinned to.
-  When a person changed it meanwhile, or the file cannot be written, the file stays and the journal gets a warning.
+  When a person changed it meanwhile, or the file cannot be written, the file stays and the journal gets a warning. An event says that this was done, so recovery finishes it after a crash.
+- A change sent back after a failed verification is a new node of its stage, given the change and that verification.
 - What is stored as JSON has explicit field names and a schema version, because pinned routes are read for as long as
   the history is.
 - A run's process is read before the write transaction, never inside it: reading runs git, and the transaction locks
@@ -53,13 +54,10 @@ together. A run is an entity of its own because one task may pass a route more t
 
 ## Known limits
 
-- A crash between replacing a run and writing its raised class leaves the lower class in `state` without a warning;
-  the daemon's recovery has to compare the two.
 - Trees and projects are compared by cleaned path: a symlink or another letter case gets past the guard. Task ids are
   matched exactly.
 - Reel's default process has a route for T1 only, so unless a project adds one a raised class can only wait, be
   declined or be cancelled.
-- A verification that names `result: failed` does not stop the run yet.
 
 ## Decisions and rejected alternatives
 

@@ -103,12 +103,28 @@ var schema = []string{
 }
 
 func migrations() []db.Migration {
-	return []db.Migration{{Name: "0001_core", Run: func(ctx context.Context) error {
-		for _, statement := range slices.Concat(schema, guards()) {
+	return []db.Migration{
+		statements("0001_core", slices.Concat(schema, guards())...),
+		statements("0002_sending", sending...),
+	}
+}
+
+// sending is who the work of a project is sent as and how far it is taken. A run is pinned to the
+// level it began under, so its column is written once, as the other pinned ones are.
+var sending = []string{
+	"alter table projects add column account text not null default ''",
+	"alter table projects add column reach text not null default 'pull_request' check (reach in ('ask', 'commit', 'branch', 'pull_request', 'merge'))",
+	"alter table runs add column reach text not null default 'pull_request' check (reach in ('ask', 'commit', 'branch', 'pull_request', 'merge'))",
+	"create trigger runs_reach_identity before update on runs when new.reach is not old.reach begin select raise(abort, 'written once'); end",
+}
+
+func statements(name string, all ...string) db.Migration {
+	return db.Migration{Name: name, Run: func(ctx context.Context) error {
+		for _, statement := range all {
 			if _, err := db.From(ctx).ExecContext(ctx, statement); err != nil {
 				return err
 			}
 		}
 		return nil
-	}}}
+	}}
 }

@@ -14,7 +14,7 @@ reviewed_at: 2026-12-22
 
 ## What
 
-Reel ships a default process file and a default instruction for each stage of T1. A project overrides them in
+Reel ships a default process file and a default instruction for each stage of T1 but ship, which Reel carries out itself. A project overrides them in
 `.reel/`: `process.yaml` holds only the fields that differ, `instructions/<stage>.md` replaces a stage's text whole
 and `instructions/<stage>.sections.md` replaces single `## ` sections. An instruction is the stage contract, the
 form of the stage's output where Reel checks one, and the stage's text. Its version is the SHA-256 of the whole.

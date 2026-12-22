@@ -13,6 +13,9 @@ import (
 	"syscall"
 )
 
+// ErrNotRunning says that no daemon answers on the data directory.
+var ErrNotRunning = errors.New("daemon: no Reel daemon runs")
+
 // Client gives commands to the daemon of a data directory.
 type Client struct {
 	dir  string
@@ -34,13 +37,13 @@ func Connect(dir string) *Client {
 // Open asks for a link that lets a browser in once.
 func (c *Client) Open(ctx context.Context) (link string, err error) {
 	var out opened
-	err = c.Post(ctx, openPath, nil, &out)
+	err = c.post(ctx, openPath, nil, &out)
 	return out.Link, err
 }
 
-// Post sends one command. in is sent as JSON unless it is nil; the answer is read into out unless
+// post sends one command. in is sent as JSON unless it is nil; the answer is read into out unless
 // that is nil. A command the daemon refused comes back as its words.
-func (c *Client) Post(ctx context.Context, path string, in, out any) error {
+func (c *Client) post(ctx context.Context, path string, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -60,7 +63,7 @@ func (c *Client) Post(ctx context.Context, path string, in, out any) error {
 	res, err := c.http.Do(req)
 	// No socket, or one a daemon that crashed left behind.
 	if errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED) {
-		return fmt.Errorf("daemon: no Reel daemon runs on %s; start it with `reel serve`", c.dir)
+		return fmt.Errorf("%w on %s; start it with `reel serve`", ErrNotRunning, c.dir)
 	}
 	if err != nil {
 		return err

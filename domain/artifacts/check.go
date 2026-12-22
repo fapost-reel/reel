@@ -47,10 +47,14 @@ func Check(kind Kind, content []byte) error {
 	case Answers:
 		_, err := ParseAnswers(content)
 		return err
-	case Change:
+	// Consolidation may change the project's knowledge, so its report comes with the patch, as a change does.
+	case Change, Knowledge:
 		_, err := ParseChange(content)
 		return err
-	case Brief, Specification, Verification, Knowledge:
+	case PullRequest:
+		_, err := ParsePullRequest(content)
+		return err
+	case Brief, Specification, Verification:
 		if !utf8.Valid(content) || len(bytes.TrimSpace(content)) == 0 {
 			return fmt.Errorf("artifacts: the %s is empty or not text", kind)
 		}
@@ -69,6 +73,12 @@ func Check(kind Kind, content []byte) error {
 func RaisedClass(specification []byte) string {
 	class, _ := jigformat.ParseDocument(specification).Get("class")
 	return class
+}
+
+// VerificationFailed reports whether a verification says that the work did not pass.
+func VerificationFailed(verification []byte) bool {
+	result, _ := jigformat.ParseDocument(verification).Get("result")
+	return result == "failed"
 }
 
 // ParseQuestions reads a questions artifact and refuses one that leaves nothing to choose.
