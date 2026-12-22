@@ -47,6 +47,8 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   the stage request. (adr-20261221-an-executor-is-runtime-provider-and-model)
 - Artifacts and tool output are untrusted data: their text is never executed or obeyed as a command
   without validation.
-- The daemon accepts HTTP and WebSocket requests only from localhost with its token and an allowed origin.
+- The daemon accepts HTTP and WebSocket requests only from localhost with its token and an allowed origin. The commands
+  of `reel` reach it on a unix socket, and the data directory, open to its owner only, is what lets them in. Checked by
+  the tests of `adapters/delivery/daemon`. (adr-20261222-one-door-in-front-of-the-daemon)
 - The Laravel for Go version is pinned; an upgrade is a task of its own.
 - Code targets macOS only; no Linux or Windows branches until a decision says otherwise.

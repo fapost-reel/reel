@@ -1,0 +1,127 @@
+// Package laravel is the framework application of the interface: the pages, their actions and the
+// live messages. The daemon puts its door in front of the handler Build returns.
+package laravel
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"sync"
+	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/broadcast"
+
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/bootstrap"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/autopilot"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/decisions"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/live"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/routes"
+	"github.com/fapost-reel/reel/domain/nodes"
+)
+
+// Deps is what the application works with. It opens nothing of its own.
+type Deps struct {
+	Store   nodes.Store
+	Engine  *nodes.Engine
+	Content nodes.Content
+	// Assets replaces the page embedded in the program.
+	Assets fs.FS
+	Log    *slog.Logger
+}
+
+// sendWithin bounds one message to Reverb, so that a Reverb that hangs does not stop the follower.
+const sendWithin = 2 * time.Second
+
+// application is what Build made, with what the tests of this package look at.
+type application struct {
+	handler http.Handler
+	inner   inner
+	close   func() error
+}
+
+// Build makes the handler of the interface for an origin and starts Reverb and the follower of
+// the journal. The function it returns stops them; they also end with the context.
+func Build(ctx context.Context, d Deps, origin string) (http.Handler, func() error, error) {
+	a, err := build(ctx, d, origin)
+	if err != nil {
+		return nil, nil, err
+	}
+	return a.handler, a.close, nil
+}
+
+func build(ctx context.Context, d Deps, origin string) (*application, error) {
+	if d.Store == nil || d.Engine == nil || d.Content == nil {
+		return nil, errors.New("the interface needs a store, an engine and the contents")
+	}
+	if d.Log == nil {
+		d.Log = slog.Default()
+	}
+	page, err := newAssets(d.Assets)
+	if err != nil {
+		return nil, err
+	}
+	in, port, err := newInner()
+	if err != nil {
+		return nil, err
+	}
+	handlers := routes.Handlers{
+		Runs:      &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now},
+		Decisions: &decisions.Handler{Store: d.Store, Now: time.Now},
+		Autopilot: &autopilot.Handler{Engine: d.Engine},
+	}
+	app, err := laravel.New(bootstrap.Options(bootstrap.Settings{
+		Origin: origin, ReverbPort: port, Log: d.Log,
+		Vite: page.tags, Version: page.version,
+		Reverb: in.guard(), Web: handlers.Web, Channels: routes.Channels,
+	}))
+	if err != nil {
+		return nil, err
+	}
+
+	ctx, cancel := context.WithCancel(ctx)
+	var running sync.WaitGroup
+	start := func(fn func()) {
+		running.Add(1)
+		go func() {
+			defer running.Done()
+			fn()
+		}()
+	}
+	stop := sync.OnceValue(func() error {
+		cancel()
+		running.Wait()
+		return app.Close()
+	})
+
+	start(func() { supervise(ctx, d.Log, reverbPause, reverbStart(app)) })
+	if err := in.ready(ctx); err != nil {
+		return nil, errors.Join(err, stop())
+	}
+
+	follower := &live.Follower{
+		Store: d.Store, Log: d.Log,
+		Send: func(ctx context.Context, m live.Message) error {
+			ctx, cancel := context.WithTimeout(app.Context(ctx), sendWithin)
+			defer cancel()
+			return broadcast.SendNow(ctx, broadcast.Private(routes.Channel(m.Project)), live.Name, m)
+		},
+	}
+	// The place in the journal is taken before the first page can be, so that no event falls
+	// between them. Taking it later would leave a gap nobody is told of, and a database that was
+	// just opened and cannot be read is no passing fault: no page is served then.
+	if err := follower.Poll(ctx); err != nil {
+		return nil, errors.Join(fmt.Errorf("the journal cannot be followed: %w", err), stop())
+	}
+	start(func() { follower.Run(ctx) })
+
+	mux := http.NewServeMux()
+	mux.Handle("GET /app/{key}", in.proxy(d.Log))
+	mux.Handle("GET /build/", page.handler())
+	mux.Handle("/", app)
+	return &application{handler: mux, inner: in, close: stop}, nil
+}

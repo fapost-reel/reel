@@ -1,0 +1,74 @@
+<script setup lang="ts">
+/** The icons of the design. Each takes the colour of the text around it. */
+export type IconName =
+    | 'logo' | 'runs' | 'chevron' | 'pause'
+    | 'pending' | 'ready' | 'running' | 'waiting' | 'completed' | 'failed' | 'unknown' | 'cancelled' | 'superseded'
+    | 'not_verified' | 'passed' | 'check_failed'
+    | 'not_accepted' | 'accepted' | 'rejected'
+
+defineProps<{ name: IconName }>()
+
+const shield = 'M7 1.2l4.8 1.7v3.6c0 3-2 5.1-4.8 6.3-2.8-1.2-4.8-3.3-4.8-6.3V2.9z'
+const flag = 'M3 13V1.6h8.2L9.4 4.7l1.8 3.1H3'
+</script>
+
+<template>
+    <svg v-if="name === 'logo'" class="icon icon-logo" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <path d="M10 18a8 8 0 118-8v8z" />
+        <circle cx="10" cy="10" r="2.4" fill="currentColor" stroke="none" />
+    </svg>
+    <svg v-else class="icon" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path v-if="name === 'runs'" d="M4 2.6l7 4.4-7 4.4z" />
+        <path v-else-if="name === 'chevron'" d="M4 5.5L7 8.5l3-3" />
+        <path v-else-if="name === 'pause'" d="M5 3v8M9 3v8" />
+        <circle v-else-if="name === 'pending'" cx="7" cy="7" r="5.2" stroke-dasharray="2 2.1" />
+        <template v-else-if="name === 'ready'">
+            <circle cx="7" cy="7" r="5.2" />
+            <path d="M5.8 4.8L9 7 5.8 9.2z" fill="currentColor" stroke="none" />
+        </template>
+        <template v-else-if="name === 'running'">
+            <circle cx="7" cy="7" r="5.2" opacity=".3" />
+            <path d="M7 1.8a5.2 5.2 0 015.2 5.2" />
+            <circle cx="7" cy="7" r="2" fill="currentColor" stroke="none" />
+        </template>
+        <template v-else-if="name === 'waiting'">
+            <circle cx="7" cy="7" r="6" fill="currentColor" stroke="none" />
+            <path class="icon-cut" d="M5.5 4.8v4.4M8.5 4.8v4.4" />
+        </template>
+        <template v-else-if="name === 'completed'">
+            <circle cx="7" cy="7" r="5.2" />
+            <path d="M4.7 7.2l1.6 1.6 3-3.4" />
+        </template>
+        <template v-else-if="name === 'failed'">
+            <circle cx="7" cy="7" r="6" fill="currentColor" stroke="none" />
+            <path class="icon-cut" d="M5 5l4 4M9 5L5 9" />
+        </template>
+        <template v-else-if="name === 'unknown'">
+            <path d="M7 1.4l6 10.8H1z" />
+            <path d="M7 5.4v3M7 10.3v.1" />
+        </template>
+        <template v-else-if="name === 'cancelled'">
+            <circle cx="7" cy="7" r="5.2" />
+            <path d="M3.6 10.4l6.8-6.8" />
+        </template>
+        <template v-else-if="name === 'superseded'">
+            <circle cx="7" cy="7" r="5.2" opacity=".5" />
+            <path d="M4.6 7h4.6M7.4 5.1L9.3 7 7.4 8.9" />
+        </template>
+        <path v-else-if="name === 'not_verified'" :d="shield" stroke-dasharray="2 2" />
+        <template v-else-if="name === 'passed'">
+            <path :d="shield" fill="currentColor" />
+            <path class="icon-cut" d="M4.8 6.8l1.6 1.6 2.9-3.2" />
+        </template>
+        <template v-else-if="name === 'check_failed'">
+            <path :d="shield" fill="currentColor" />
+            <path class="icon-cut" d="M5.3 5l3.4 3.4M8.7 5L5.3 8.4" />
+        </template>
+        <path v-else-if="name === 'not_accepted'" :d="flag" />
+        <path v-else-if="name === 'accepted'" :d="flag" fill="currentColor" />
+        <template v-else>
+            <path :d="flag" />
+            <path d="M5.4 3.6l3 2.4M8.4 3.6l-3 2.4" />
+        </template>
+    </svg>
+</template>

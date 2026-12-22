@@ -3,6 +3,8 @@ package sqlite
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -28,6 +30,10 @@ func scanProject(s scanner) (p nodes.Project, err error) {
 
 func (t *tx) Project(id string) (nodes.Project, error) {
 	return one(t, scanProject, "select "+projectColumns+" from projects where id = ?", id)
+}
+
+func (t *tx) Projects() ([]nodes.Project, error) {
+	return list(t, scanProject, "select "+projectColumns+" from projects order by rowid")
 }
 
 func (t *tx) InsertProject(p nodes.Project) error {
@@ -206,6 +212,41 @@ func (t *tx) Events(after int64, limit int) ([]journal.Event, error) {
 	return list(t, scanEvent, "select seq, "+eventColumns+" from events where seq > ? order by seq limit ?", after, limit)
 }
 
+// RunEvents takes the newest events first, so that a limit keeps the end of the journal, and turns
+// them back into its order. The index on (run_id, seq) makes the page cost what it returns.
+func (t *tx) RunEvents(f nodes.EventFilter) ([]journal.Event, error) {
+	where, args := "run_id = ? and seq > ?", []any{f.Run, f.After}
+	if f.Before != 0 {
+		where, args = where+" and seq < ?", append(args, f.Before)
+	}
+	var types []string
+	for _, kind := range f.Types {
+		// Not "like": "_", which types have, would match any letter.
+		if strings.HasSuffix(kind, ".") {
+			types = append(types, "substr(type, 1, length(?)) = ?")
+			args = append(args, kind, kind)
+		} else {
+			types = append(types, "type = ?")
+			args = append(args, kind)
+		}
+	}
+	if len(types) > 0 {
+		where += " and (" + strings.Join(types, " or ") + ")"
+	}
+	limit := f.Limit
+	if limit <= 0 {
+		limit = -1
+	}
+	events, err := list(t, scanEvent, "select seq, "+eventColumns+" from events where "+where+" order by seq desc limit ?", append(args, limit)...)
+	slices.Reverse(events)
+	return events, err
+}
+
+func (t *tx) LastEvent() (seq int64, err error) {
+	err = t.on.QueryRowContext(t.ctx, "select coalesce(max(seq), 0) from events").Scan(&seq)
+	return seq, err
+}
+
 const observationColumns = scopeColumns + ", metric, value, unit, source, availability, method_version, occurred_at, recorded_at"
 
 func scanObservation(s scanner) (o journal.Observation, err error) {
@@ -244,6 +285,14 @@ func (t *tx) AppendDecision(d nodes.Decision) error {
 
 func (t *tx) Decisions(run string) ([]nodes.Decision, error) {
 	return list(t, scanDecision, "select seq, "+decisionColumns+" from decisions where run_id = ? order by seq", run)
+}
+
+func (t *tx) AutopilotDecisions(project string, limit int) ([]nodes.Decision, error) {
+	if limit <= 0 {
+		limit = -1
+	}
+	return list(t, scanDecision, "select seq, "+decisionColumns+` from decisions
+		where project_id = ? and made_by = ? order by seq desc limit ?`, project, journal.Autopilot, limit)
 }
 
 func (t *tx) Accept(run string, a nodes.Acceptance) error {

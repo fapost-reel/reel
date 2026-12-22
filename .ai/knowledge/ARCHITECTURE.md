@@ -27,7 +27,14 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL),
   `adapters/store/files` (contents of artifacts and texts of instructions), `adapters/tasks/jig` (task folders,
   through `jigformat`), `adapters/project/git` (a project's process and knowledge at a commit). What
-  the ports promise: convention-core-ports. Nothing wires them into an application yet.
+  the ports promise: convention-core-ports.
+- **The daemon and the interface** (adr-20261222-one-door-in-front-of-the-daemon, convention-daemon-and-page):
+  - `cmd/reel` — the program, and where the product's adapters are wired: `serve`, `open`, `project add`;
+  - `adapters/delivery/daemon` — the door, the way in, the socket for the commands, start and stop; no framework;
+  - `adapters/delivery/laravel` — the framework application: pages, actions, Reverb and the Vue interface; `live`
+    tells the pages of new events. It shows runs and moves the autopilot's switch; it starts, answers and cancels
+    nothing yet, and no runtime is wired;
+  - `cmd/reel-demo` — for development: runs of a fake executor in a data directory of its own.
 - **Where a node works** (`domain/workspace`) — the ports of the sandbox and of the trees, with their adapters
   `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox).
 - **Claude Code** (`adapters/runtime/claude-code`) — the first runtime: one attempt in the sandbox, from the inputs to
@@ -81,11 +88,10 @@ Adapters live under `adapters/<port>/<name>/`.
 | store | sqlite, files |
 | tasks | jig |
 | project | git |
-| delivery | Laravel for Go: HTTP and Inertia pages, console commands, queue workers, Reverb |
+| delivery | daemon: the door and the socket; laravel: Inertia pages, Reverb, later queue workers |
 
-The Laravel for Go application — its bootstrap, routes, console, migrations and the Vue pages — follows
-the framework's own skeleton, created by the first slice; it is the delivery adapter and wires the rest
-together.
+The Laravel for Go application — its bootstrap, routes, handlers and the Vue pages — follows the framework's own
+skeleton. It is a delivery adapter and gets everything it works with from `cmd/reel`.
 
 ### Boundaries and dependency direction
 
@@ -93,7 +99,8 @@ together.
   as Go interfaces.
 - `adapters/*` depend on `domain/*` and on their outside world (a CLI, the Keychain, SQLite, the
   framework).
-- The framework application depends on both and is the only place that wires them.
+- `cmd/reel` depends on both and is the only place that wires them for the product; `cmd/reel-demo` wires what its fake
+  runs need.
 - The interface (Inertia + Vue) receives server props and journal events; it never owns state
   (adr-20261221-one-repository-with-an-inertia-vue-interface).
 

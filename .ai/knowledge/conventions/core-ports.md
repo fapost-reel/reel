@@ -28,6 +28,8 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST write a transaction as a whole or not at all, give a read one consistent view, return events in order
   without gaps, and refuse a second active attempt of a node, a second unfinished run of a task and two
   unfinished runs in one tree.
+- MUST, under a limit, give the oldest events after the cursor from `Events`, which a follower reads on from, and the
+  newest ones from `RunEvents`, which a page shows. Both come oldest first.
 - MUST NOT decide which move is allowed, change what is finished, or put 0 for missing data.
 
 **Content** (`domain/nodes`)

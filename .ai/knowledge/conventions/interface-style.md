@@ -11,8 +11,8 @@ summary: "Rules and values for interface code: status shapes, meaning and values
 
 ## Practice
 
-The look is decided in adr-20261222-reel-looks-like-a-trace. Interface code takes colours and sizes from here, under
-these names, and never writes a colour value into a component.
+The look is decided in adr-20261222-reel-looks-like-a-trace. Interface code uses these
+names and never writes a colour value into a component.
 
 ### Statuses
 
@@ -39,34 +39,36 @@ these names, and never writes a colour value into a component.
 
 ### Colours
 
-| Name | Light | Dark | Use |
-|---|---|---|---|
-| `--bg` | `#EDF0F5` | `#0F1522` | frame around the work area |
-| `--pane` | `#FFFFFF` | `#171F2F` | work area |
-| `--sunk` | `#EEF1F6` | `#111827` | table headers, second plane |
-| `--raise` | `#FFFFFF` | `#243048` | buttons, fields, menus |
-| `--sel` | `#E2E9F8` | `#24345A` | selected, hovered |
-| `--line` | `#DBE0E9` | `#263148` | dividing lines |
-| `--line2` | `#B9C2D2` | `#414F6E` | borders of buttons and fields |
-| `--ink` | `#131A2A` | `#E9EDF6` | main text |
-| `--ink2` | `#465067` | `#AEB8CE` | secondary text |
-| `--ink3` | `#5D677C` | `#97A2BB` | captions |
-| `--acc` | `#2450C8` | `#7DA0FF` | action: main button, link, focus |
-| `--onacc` | `#FFFFFF` | `#0B1430` | text on `acc` |
-| `--run` | `#0B7285` | `#4CC3D9` | running |
-| `--wait` | `#8F4E00` | `#FFBE55` | waits for the person |
-| `--waitbg` | `#FFEFD2` | `#3A2C12` | background of waiting |
-| `--fail` | `#BE2A3B` | `#FF7F8C` | error |
-| `--failbg` | `#FDE9EA` | `#3B1C26` | background of an error |
-| `--ok` | `#13774A` | `#5FD39B` | checker passed, accepted |
-| `--unk` | `#7E3A9C` | `#D197EA` | unknown |
-| `--unkbg` | `#F5EAF9` | `#33203F` | background of the unknown |
-| `--clip` | `#788396` | `#778195` | bar: work done |
-| `--clipr` | `#088FA5` | `#17A2B8` | bar: running |
-| `--clipf` | `#C6334F` | `#D25A74` | bar: failed |
-| `--clipw` | `#B3750E` | `#BD8420` | bar: waiting |
-| `--term` | `#131A2A` | `#0A0F1A` | terminal |
-| `--termink` | `#DCE3F2` | `#DCE3F2` | text in the terminal |
+The values, for both themes, are in `adapters/delivery/laravel/resources/css/tokens.css`, their one source.
+
+| Name | Use |
+|---|---|
+| `--bg` | frame around the work area |
+| `--pane` | work area |
+| `--sunk` | table headers, second plane |
+| `--raise` | buttons, fields, menus |
+| `--sel` | selected, hovered |
+| `--line` | dividing lines |
+| `--line2` | borders of buttons and fields |
+| `--ink` | main text |
+| `--ink2` | secondary text |
+| `--ink3` | captions |
+| `--acc` | action: main button, link, focus |
+| `--onacc` | text on `acc` |
+| `--run` | running |
+| `--wait` | waits for the person |
+| `--waitbg` | background of waiting |
+| `--fail` | error |
+| `--failbg` | background of an error |
+| `--ok` | checker passed, accepted |
+| `--unk` | unknown |
+| `--unkbg` | background of the unknown |
+| `--clip` | bar: work done |
+| `--clipr` | bar: running |
+| `--clipf` | bar: failed |
+| `--clipw` | bar: waiting |
+| `--term` | terminal |
+| `--termink` | text in the terminal |
 
 - Text has a contrast of at least 4.5:1 on every background it stands on, time bars at least 3:1. A new or changed
   colour is measured in both themes.
@@ -130,5 +132,5 @@ grey flag "Not accepted yet". Nothing in it is green. If its CLI reported no usa
   end" off as "it is good" (adr-20261221-success-is-a-checker-and-numbers-stay-apart). Green has to be earned for the
   same reason.
 - Amber works only while it is rare: whatever is amber has an answer to give or a time to wait for.
-- The values live here because the canvas is private and there is no interface code yet. Once a stylesheet holds them,
-  it is their one source, and the change that adds it replaces the values here with a link to it.
+- Values stand in the stylesheet only: written twice, they would come apart. Names and meanings stay here, because a
+  stylesheet does not say what a colour must never be used for.

@@ -1,0 +1,65 @@
+/* Reel, visual design. Names, values and use: convention-interface-style in .ai/knowledge. */
+:root{
+  --font-ui:'Roboto Condensed','Arial Narrow',sans-serif;
+  --font-mono:'Roboto Mono',ui-monospace,monospace;
+  --control-height:28px;
+  --radius-control:5px;
+  --radius-option:6px;
+  --radius-overlay:8px;
+  --bg:#EDF0F5;
+  --pane:#FFFFFF;
+  --sunk:#EEF1F6;
+  --raise:#FFFFFF;
+  --sel:#E2E9F8;
+  --line:#DBE0E9;
+  --line2:#B9C2D2;
+  --ink:#131A2A;
+  --ink2:#465067;
+  --ink3:#5D677C;
+  --acc:#2450C8;
+  --onacc:#FFFFFF;
+  --run:#0B7285;
+  --wait:#8F4E00;
+  --waitbg:#FFEFD2;
+  --fail:#BE2A3B;
+  --failbg:#FDE9EA;
+  --ok:#13774A;
+  --unk:#7E3A9C;
+  --unkbg:#F5EAF9;
+  --clip:#788396;
+  --clipr:#088FA5;
+  --clipf:#C6334F;
+  --clipw:#B3750E;
+  --term:#131A2A;
+  --termink:#DCE3F2;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0F1522;
+    --pane:#171F2F;
+    --sunk:#111827;
+    --raise:#243048;
+    --sel:#24345A;
+    --line:#263148;
+    --line2:#414F6E;
+    --ink:#E9EDF6;
+    --ink2:#AEB8CE;
+    --ink3:#97A2BB;
+    --acc:#7DA0FF;
+    --onacc:#0B1430;
+    --run:#4CC3D9;
+    --wait:#FFBE55;
+    --waitbg:#3A2C12;
+    --fail:#FF7F8C;
+    --failbg:#3B1C26;
+    --ok:#5FD39B;
+    --unk:#D197EA;
+    --unkbg:#33203F;
+    --clip:#778195;
+    --clipr:#17A2B8;
+    --clipf:#D25A74;
+    --clipw:#BD8420;
+    --term:#0A0F1A;
+    --termink:#DCE3F2;
+  }
+}

@@ -1,0 +1,180 @@
+package main
+
+import (
+	"strings"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/nodes"
+)
+
+// What the runs of the demo show: every state the page has to tell apart.
+
+const (
+	model = "claude-sonnet (demo)"
+
+	// Markup in an artifact is text on the page and never runs.
+	specification = `# Prices in more than one currency
+
+1. Keep an amount with its currency.
+2. Round each currency by its own rule.
+
+<script>alert("an artifact must not run")</script>
+<img src="x" onerror="alert(1)"> **bold** stays as written.
+`
+	verification = "---\nresult: passed\n---\n# Verification\n\n12 tests passed.\n"
+	knowledge    = "# Knowledge\n\nNO_DURABLE_KNOWLEDGE\n"
+	questions    = `{"questions":[{"id":"rounding","text":"How is a half cent rounded?","options":["to even","away from zero"],` +
+		`"recommended":"to even","reason":"the sums of many lines stay right"}]}`
+)
+
+// change is a made-up patch in the form the engine asks of every change.
+func change() *executors.Result {
+	content, err := artifacts.EncodeChange(artifacts.ChangeContent{
+		Summary: "Amounts carry their currency now.",
+		Base:    strings.Repeat("a", 40), Tree: strings.Repeat("b", 40),
+		Patch: "--- a/README.md\n+++ b/README.md\n@@ -1,3 +1,4 @@\n # shop\n \n A project of reel-demo.\n+Prices have a currency.\n",
+	})
+	if err != nil {
+		panic(err) // the constants above are wrong
+	}
+	return done(artifacts.Change, string(content))
+}
+
+// used is what a subscription tells: tokens measured, the cost only estimated and the cache not
+// at all.
+func used(input, output float64) []journal.Measurement {
+	of := func(metric, unit string, availability journal.Availability, value *float64) journal.Measurement {
+		return journal.Measurement{Metric: metric, Unit: unit, Source: "demo", Availability: availability, Value: value, MethodVersion: "1"}
+	}
+	cost := (input + 5*output) / 1e6
+	return []journal.Measurement{
+		of("tokens.input", "token", journal.Measured, &input),
+		of("tokens.output", "token", journal.Measured, &output),
+		of("tokens.cache_read", "token", journal.Unavailable, nil),
+		of("cost", "usd", journal.Estimated, &cost),
+	}
+}
+
+func done(kind artifacts.Kind, content string) *executors.Result {
+	return &executors.Result{
+		Status: executors.Completed, Model: model, RuntimeVersion: "demo", TreeHash: "demo",
+		Kind: kind, Artifact: []byte(content), Usage: used(12400, 1800),
+	}
+}
+
+func failed(kind executors.ErrorKind, why string) *executors.Result {
+	return &executors.Result{
+		Status: executors.Failed, Model: model, RuntimeVersion: "demo",
+		Failure: executors.Failure{Kind: kind, Message: why},
+		// An attempt that broke off reports nothing.
+		Usage: []journal.Measurement{{Metric: "tokens.output", Unit: "token", Source: "demo", Availability: journal.Unavailable, MethodVersion: "1"}},
+	}
+}
+
+// stages leads a run from the node it is at through the given results.
+func (d *demo) stages(run string, results ...*executors.Result) error {
+	for _, result := range results {
+		if err := d.attempt(run, result, "Reading the project.", "Writing the result."); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func rest() []*executors.Result {
+	return []*executors.Result{
+		done(artifacts.Specification, specification), change(),
+		done(artifacts.Verification, verification), done(artifacts.Knowledge, knowledge),
+	}
+}
+
+// askedAndAnswered is a person's own run: a question, the answer, and on to the end.
+func (d *demo) askedAndAnswered(r repository) error {
+	if err := d.task(r, "add-currency", "Show prices in more than one currency"); err != nil {
+		return err
+	}
+	run, err := d.engine.StartManual(d.ctx, r.ID, "add-currency", r.commit)
+	if err != nil {
+		return err
+	}
+	if err := d.attempt(run.ID, done(artifacts.Questions, questions), "One thing is not clear."); err != nil {
+		return err
+	}
+	if err := d.pause(); err != nil {
+		return err
+	}
+	answer := artifacts.Answer{ID: "rounding", Choice: "away from zero", Reason: "the accountant wants it so"}
+	if err := d.engine.Answer(d.ctx, run.ID, []artifacts.Answer{answer}); err != nil {
+		return err
+	}
+	return d.stages(run.ID, rest()...)
+}
+
+func (d *demo) leftRunning(r repository) error {
+	run, err := d.auto(r, nodes.Stops, "rename-cart", "Rename the cart to basket")
+	if err != nil {
+		return err
+	}
+	if err := d.stages(run.ID, done(artifacts.Specification, specification)); err != nil {
+		return err
+	}
+	return d.attempt(run.ID, nil, "Renaming 14 files.")
+}
+
+func (d *demo) leftAsking(r repository) error {
+	run, err := d.auto(r, nodes.Stops, "tax-rounding", "Fix the rounding of tax")
+	if err != nil {
+		return err
+	}
+	return d.attempt(run.ID, done(artifacts.Questions, questions), "One thing is not clear.")
+}
+
+// failedTwice runs out of attempts without stops, so the autopilot closes it.
+func (d *demo) failedTwice(r repository) error {
+	run, err := d.auto(r, nodes.Free, "flaky-export", "Export orders as CSV")
+	if err != nil {
+		return err
+	}
+	if err := d.stages(run.ID, done(artifacts.Specification, specification)); err != nil {
+		return err
+	}
+	if err := d.attempt(run.ID, failed(executors.Crash, "the runtime stopped in the middle"), "Starting."); err != nil {
+		return err
+	}
+	return d.attempt(run.ID, failed(executors.Validation, "the change is empty"), "Trying again.")
+}
+
+// decidedByItself asks without stops, so the recommendation is taken.
+func (d *demo) decidedByItself(r repository) error {
+	run, err := d.auto(r, nodes.Free, "tidy-logs", "Make the logs quieter")
+	if err != nil {
+		return err
+	}
+	if err := d.attempt(run.ID, done(artifacts.Questions, questions), "One thing is not clear."); err != nil {
+		return err
+	}
+	return d.stages(run.ID, rest()...)
+}
+
+// lost ends with nobody knowing how.
+func (d *demo) lost(r repository) error {
+	run, err := d.auto(r, nodes.Stops, "sync-stock", "Sync the stock every hour")
+	if err != nil {
+		return err
+	}
+	if err := d.stages(run.ID, done(artifacts.Specification, specification)); err != nil {
+		return err
+	}
+	return d.attempt(run.ID, &executors.Result{Status: executors.Undetermined, Model: model}, "Writing the job.")
+}
+
+// suspended meets a failure that every next task would meet too.
+func (d *demo) suspended(r repository) error {
+	run, err := d.auto(r, nodes.Stops, "import-notes", "Import old notes")
+	if err != nil {
+		return err
+	}
+	return d.attempt(run.ID, failed(executors.Authentication, "the login has expired"))
+}

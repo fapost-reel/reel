@@ -1,0 +1,100 @@
+import { mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
+import Artifact from './components/Artifact.vue'
+import Decisions from './components/Decisions.vue'
+import Dock from './components/Dock.vue'
+import Journal from './components/Journal.vue'
+import NodeAttempts from './components/NodeAttempts.vue'
+import { duration } from './format'
+import type { Attempt, Node, Stage, Waiting } from './types'
+
+vi.mock('@inertiajs/vue3', () => ({ Link: { props: ['href'], template: '<a :href="href"><slot /></a>' } }))
+
+const executor = { runtime: 'claude-code', provider: 'anthropic', model: 'sonnet' }
+
+describe('what a run waits for', () => {
+    const said = (need: string, reason = need) => {
+        const waiting: Waiting = { need, reason, stage: 'implement', questions: [], error: '' }
+        return mount(Dock, { props: { waiting } }).text()
+    }
+
+    it('is one plain sentence for each need, with no word said twice', () => {
+        expect(said('question')).toContain('A question was asked at implement.')
+        expect(said('circling')).toContain('implement has asked questions for the third time.')
+        expect(said('class')).toContain('The analysis raised the class of the task.')
+        expect(said('attempts')).toContain('No attempt is left at implement.')
+        expect(said('unknown')).toContain('Nobody knows how the last attempt of implement ended.')
+        expect(said('access')).toContain('The executor of implement cannot be reached as it is set up.')
+        expect(said('attempts')).not.toMatch(/attempts: attempts|attempts\.\s*attempts/)
+        expect(said('access', 'the login expired')).toContain('the login expired')
+    })
+})
+
+describe('an attempt', () => {
+    const show = (attempt: Partial<Attempt>) => {
+        const one: Attempt = { id: 'a', number: 1, status: 'running', requested: executor, model: '', runtimeVersion: '', failure: null, ...attempt }
+        const node = { attempts: [one], sums: [], maxAttempts: 2 } as unknown as Node
+        return mount(NodeAttempts, { props: { node } })
+    }
+
+    it('that runs has not reported what runs it', () => {
+        const text = show({}).text()
+        expect(text).toContain('Ran not reported yet')
+        expect(text).not.toContain('unknown')
+    })
+
+    it('that ended unknown says that Reel does not know how, in the colour of the unknown', () => {
+        const page = show({ status: 'unknown', failure: { kind: 'unknown', message: '' } })
+        const line = page.find('p.tone-unknown')
+        expect(line.text()).toBe('Reel does not know how the attempt ended.')
+        expect(page.find('p.tone-fail').exists()).toBe(false)
+    })
+
+    it('that failed without a message leaves no colon behind', () => {
+        expect(show({ status: 'failed', failure: { kind: 'no_result', message: '' } }).find('p.tone-fail').text()).toBe('no result')
+    })
+})
+
+describe('the journal', () => {
+    const stages = [{ name: 'implement', nodes: [{ id: 'n1', attempts: [{ id: 'a1', number: 1 }] }] }] as unknown as Stage[]
+    const row = (event: object) => {
+        const full = { seq: 1, type: 'x', actor: 'reel', reason: '', at: '2026-01-01T12:00:00Z', node: '', attempt: '', ...event }
+        return mount(Journal, { props: { events: [full], stages, older: false, live: true } }).find('.event-detail').text()
+    }
+
+    it('says what an event is about, then why, and who only when nothing else is known', () => {
+        expect(row({ node: 'n1', attempt: 'a1' })).toBe('implement, attempt 1')
+        expect(row({ node: 'n1' })).toBe('implement')
+        expect(row({ node: 'n1', reason: 'attempts' })).toBe('implement, attempts')
+        expect(row({ reason: 'question' })).toBe('question')
+        expect(row({})).toBe('reel')
+    })
+})
+
+describe('small things said right', () => {
+    it('calls under a second what it is', () => {
+        expect(duration(0)).toBe('<1s')
+        expect(duration(999)).toBe('<1s')
+        expect(duration(1000)).toBe('1s')
+    })
+
+    it('dates a decision as the page does, apart from its task', () => {
+        const at = new Date(2026, 11, 22, 20, 37).toISOString()
+        const page = mount(Decisions, {
+            props: {
+                project: { id: 'p', name: 'app', path: '/app' },
+                decisions: [{ seq: 1, run: 'r', task: 'tidy-logs', kind: 'answer', question: 'Q?', options: [], choice: 'a', reason: '', at }],
+            },
+        })
+        expect(page.text()).toContain('tidy-logs · 22 Dec, 20:37')
+    })
+
+    it('says that a lost file is gone, and a changed one that it changed', () => {
+        const show = (lost: boolean) =>
+            mount(Artifact, {
+                props: { artifact: { id: 'a', kind: 'report', digest: '01234567', size: 1, text: '', error: 'Why.', gone: lost, truncated: false, binary: false } },
+            }).find('h4').text()
+        expect(show(true)).toBe('This file is gone')
+        expect(show(false)).toBe('This file no longer matches its digest')
+    })
+})

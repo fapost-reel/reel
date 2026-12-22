@@ -37,6 +37,7 @@ type Store interface {
 // Tx is one transaction. Lists come in the order of insertion.
 type Tx interface {
 	Project(id string) (Project, error)
+	Projects() ([]Project, error)
 	InsertProject(Project) error
 	UpdateProject(Project) error
 
@@ -67,10 +68,16 @@ type Tx interface {
 	AppendEvent(journal.Event) error
 	// Events returns those after the cursor, at most limit of them; 0 means all.
 	Events(after int64, limit int) ([]journal.Event, error)
+	RunEvents(EventFilter) ([]journal.Event, error)
+	// LastEvent is the number of the newest event, 0 when there is none.
+	LastEvent() (int64, error)
 	AppendObservation(journal.Observation) error
 	Observations(run string) ([]journal.Observation, error)
 	AppendDecision(Decision) error
 	Decisions(run string) ([]Decision, error)
+	// AutopilotDecisions are those the autopilot made in a project, newest first, at most limit of
+	// them; 0 means all.
+	AutopilotDecisions(project string, limit int) ([]Decision, error)
 
 	Accept(run string, a Acceptance) error
 	// Acceptance is Pending while nobody has decided.
@@ -81,6 +88,16 @@ type Tx interface {
 type RunFilter struct {
 	Project, Task string
 	Status        RunStatus
+}
+
+// EventFilter selects the newest Limit events of a run with After < seq < Before; they come oldest
+// first. An empty Types selects all, an entry that ends in "." selects every type it starts. Before
+// 0 and Limit 0 mean no bound.
+type EventFilter struct {
+	Run           string
+	Types         []string
+	After, Before int64
+	Limit         int
 }
 
 // Content keeps the bytes of artifacts under their digest. Put returns once they would survive a

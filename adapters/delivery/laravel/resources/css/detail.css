@@ -1,0 +1,48 @@
+/* The line under the header, the node, the journal, the decisions and the dock. */
+.run-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.metrics { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.metrics div, .sum { display: flex; gap: 8px; }
+.metrics dt, .sum dt { color: var(--ink3); }
+.metrics dd { font-weight: 600; }
+.run-reason { flex-basis: 100%; }
+.sums { display: flex; flex-direction: column; gap: 4px; }
+
+.detail { container-type: inline-size; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); }
+.node, .journal { display: flex; flex-direction: column; align-items: stretch; gap: 12px; min-width: 0; padding: 12px 18px; }
+.node { border-right: 1px solid var(--line); }
+/* In one column the line divides what is above from what is below. */
+@container (max-width: 759px) {
+    .node { border-right: 0; border-bottom: 1px solid var(--line); }
+}
+.node h2 { display: flex; align-items: center; gap: 8px; }
+.node-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.node-head .seg { margin-left: auto; }
+.artifact { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.artifact-text {
+    max-width: 68ch; max-height: 30rem; margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+    font: 400 15px/1.6 var(--font-ui);
+}
+.attempts { display: flex; flex-direction: column; gap: 12px; }
+.attempts p { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.journal li { display: grid; grid-template-columns: 58px 146px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 4px 0; }
+.event-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.event-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.journal .btn { align-self: flex-start; }
+
+.decisions ol { display: flex; flex-direction: column; }
+.decisions li { display: flex; flex-direction: column; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.decisions > p { padding: 24px; }
+
+.dock {
+    display: flex; flex-direction: column; gap: 12px; flex: none; max-height: 50%; overflow: auto;
+    padding: 12px 18px; background: var(--waitbg); border-top: 1px solid var(--clipw);
+    animation: rise 160ms ease-out;
+}
+@keyframes rise { from { transform: translateY(100%); } }
+.dock-kicker { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.question { display: flex; flex-direction: column; gap: 8px; }
+.question h2 { font-size: 15px; }
+.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 8px; }
+.options li { display: flex; gap: 8px; padding: 8px 12px; border: 1px solid var(--line2); border-radius: var(--radius-option); background: var(--pane); overflow-wrap: anywhere; }
+.why { display: block; }

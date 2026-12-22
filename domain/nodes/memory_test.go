@@ -3,6 +3,7 @@ package nodes_test
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -85,6 +86,7 @@ func keep[T any](list []T, match func(T) bool) []T {
 func (r *records) Project(id string) (nodes.Project, error) {
 	return find(r.projects, func(p nodes.Project) bool { return p.ID == id })
 }
+func (r *records) Projects() ([]nodes.Project, error) { return slices.Clone(r.projects), nil }
 func (r *records) InsertProject(p nodes.Project) error {
 	r.projects = append(r.projects, p)
 	return nil
@@ -156,6 +158,19 @@ func (r *records) Events(after int64, limit int) ([]journal.Event, error) {
 	}
 	return out, nil
 }
+func (r *records) RunEvents(f nodes.EventFilter) ([]journal.Event, error) {
+	out := keep(r.events, func(e journal.Event) bool {
+		typed := len(f.Types) == 0 || slices.ContainsFunc(f.Types, func(t string) bool {
+			return e.Type == t || strings.HasSuffix(t, ".") && strings.HasPrefix(e.Type, t)
+		})
+		return e.Run == f.Run && typed && e.Seq > f.After && (f.Before == 0 || e.Seq < f.Before)
+	})
+	if f.Limit > 0 && len(out) > f.Limit {
+		out = out[len(out)-f.Limit:]
+	}
+	return out, nil
+}
+func (r *records) LastEvent() (int64, error) { return int64(len(r.events)), nil }
 func (r *records) AppendObservation(o journal.Observation) error {
 	o.Seq = int64(len(r.observations) + 1)
 	r.observations = append(r.observations, o)
@@ -171,6 +186,14 @@ func (r *records) AppendDecision(d nodes.Decision) error {
 }
 func (r *records) Decisions(run string) ([]nodes.Decision, error) {
 	return keep(r.decisions, func(d nodes.Decision) bool { return d.Run == run }), nil
+}
+func (r *records) AutopilotDecisions(project string, limit int) ([]nodes.Decision, error) {
+	out := keep(r.decisions, func(d nodes.Decision) bool { return d.Project == project && d.By == journal.Autopilot })
+	slices.Reverse(out)
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
 }
 func (r *records) Accept(run string, a nodes.Acceptance) error {
 	if _, done := r.accepted[run]; done {
