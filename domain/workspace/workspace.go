@@ -75,9 +75,10 @@ type Tree struct{ Run, Path string }
 
 // Trees gives each autopilot run a tree of its own and checks the main checkout for a manual one.
 //
-// It may refuse a repository or a disk it cannot clone from. A tree holds exactly the named commit
-// and the carried paths: no personal file, no remote, no git file shared with the person's
-// repository. It removes only a directory it made, and never touches the main checkout.
+// It may refuse a repository or a disk it cannot clone from. A tree holds the named commit with its
+// history and the carried paths: no other branch, stash or loose object, no personal file, no
+// remote, no git file shared with the person's repository. It removes only a directory it made, and
+// never touches the main checkout.
 type Trees interface {
 	// Create makes the tree of a run. carry are ignored paths of the repository, relative to it, to
 	// be cloned along, such as node_modules; one that is missing is left out.

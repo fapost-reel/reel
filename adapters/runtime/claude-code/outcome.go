@@ -1,8 +1,8 @@
 package claudecode
 
 import (
-	"context"
 	"strings"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
@@ -13,7 +13,7 @@ func failed(kind executors.ErrorKind, message string) executors.Result {
 }
 
 // outcome says how the attempt ended. No exit code is asked for it.
-func (a *attempt) outcome(cancelled, late bool, complaint string) executors.Result {
+func (a *attempt) outcome(cancelled, late bool, until time.Time, complaint string) executors.Result {
 	end := a.stream.end
 	// A turn that ended well stays ended, whatever was asked of the process afterwards.
 	finished := end != nil && !end.IsError
@@ -32,7 +32,7 @@ func (a *attempt) outcome(cancelled, late bool, complaint string) executors.Resu
 	case end.IsError:
 		res = failed(end.kind(), end.Result)
 	default:
-		res = a.collect(context.Background())
+		res = a.collect(until)
 	}
 	res.Model, res.RuntimeVersion, res.TreeHash = a.stream.model, a.stream.version, a.result.TreeHash
 	res.Usage = usage(end)

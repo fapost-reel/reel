@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -16,6 +17,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/fapost-reel/reel/domain/workspace"
 )
@@ -214,6 +216,23 @@ func TestHomeIsNotReadable(t *testing.T) {
 			t.Error("Read gave a write")
 		}
 	})
+	t.Run("the other temporary directory", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		dir, err := os.MkdirTemp("/private/var/tmp", "reel-test-*")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.RemoveAll(dir) })
+		secret := filepath.Join(dir, "secret")
+		write(t, secret, "lantern\n")
+		if out, err := f.plain(`cat "$1"`, secret); err != nil {
+			t.Fatalf("control: %v %s", err, out)
+		}
+		if out, err := f.inside(f.limits(), `cat "$1"`, secret); err == nil {
+			t.Errorf("read: %q", out)
+		}
+	})
 	t.Run("the real home", func(t *testing.T) {
 		t.Parallel()
 		f := newFixture(t)
@@ -230,6 +249,122 @@ func TestHomeIsNotReadable(t *testing.T) {
 			t.Error("the home directory was listed")
 		}
 	})
+}
+
+// pseudoterminal stands for another terminal of the person's, with a line typed into it.
+func pseudoterminal(t *testing.T) (name string, typeLine func(string)) {
+	t.Helper()
+	master, err := os.OpenFile("/dev/ptmx", os.O_RDWR|syscall.O_NOCTTY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { master.Close() })
+	var buffer [128]byte
+	for _, request := range []uintptr{syscall.TIOCPTYGRANT, syscall.TIOCPTYUNLK, syscall.TIOCPTYGNAME} {
+		if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, master.Fd(), request, uintptr(unsafe.Pointer(&buffer[0]))); errno != 0 {
+			t.Fatal(errno)
+		}
+	}
+	name = string(buffer[:bytes.IndexByte(buffer[:], 0)])
+	// Held open, so that what is typed waits to be read.
+	slave, err := os.OpenFile(name, os.O_RDWR|syscall.O_NOCTTY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { slave.Close() })
+	// The echo is read away: a session that leaves a terminal waits until its output is gone.
+	go io.Copy(io.Discard, master)
+	return name, func(line string) {
+		if _, err := master.WriteString(line + "\n"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestOtherTerminalsAreClosed(t *testing.T) {
+	t.Parallel()
+	for name, script := range map[string]string{
+		"read":           `head -n 1 "$1"`,
+		"through a link": `ln -s "$1" tty && head -n 1 tty`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			terminal, typeLine := pseudoterminal(t)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			// The control is the same profile with the rule taken out.
+			f := newFixture(t)
+			l := f.limits()
+			text, params, err := profile(l)
+			if err != nil {
+				t.Fatal(err)
+			}
+			typeLine("lantern")
+			control := exec.CommandContext(ctx, "/usr/bin/sandbox-exec",
+				append(params, "-p", strings.Replace(text, devices, "", 1), "/bin/sh", "-c", script, "sh", terminal)...)
+			control.Dir, control.Env = f.tree, env(f.state)
+			if out, err := control.CombinedOutput(); err != nil || !strings.Contains(string(out), "lantern") {
+				t.Fatalf("control: %v %q", err, out)
+			}
+			os.Remove(filepath.Join(f.tree, "tty"))
+			typeLine("lantern")
+			out, err := f.box.Run(ctx, l, workspace.Command{Path: "/bin/sh", Args: []string{"-c", script, "sh", terminal}, Env: env(f.state)})
+			if err == nil || strings.Contains(string(out), "lantern") {
+				t.Errorf("the other terminal was read: %v %q", err, out)
+			}
+		})
+	}
+	t.Run("the usual devices stay", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		out, err := f.inside(f.limits(), `echo a > /dev/stdout && echo b > /dev/stderr && echo c > /dev/fd/1 &&
+			echo d > /dev/null && head -c 1 /dev/urandom > /dev/null && head -c 1 /dev/zero > /dev/null &&
+			echo e | cat /dev/stdin && ls /dev > /dev/null`)
+		if err != nil || out != "a\nc\ne\n" {
+			t.Errorf("%v %q", err, out)
+		}
+	})
+}
+
+func TestStopDoesNotWaitForEver(t *testing.T) {
+	t.Parallel()
+	for name, cancelled := range map[string]bool{"the bound": false, "the context": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			box := New()
+			box.bound = 300 * time.Millisecond
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if cancelled {
+				box.bound = time.Hour
+				time.AfterFunc(300*time.Millisecond, cancel)
+			}
+			c := exec.Command("/bin/sleep", "30")
+			if err := c.Start(); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { c.Process.Kill(); c.Wait() })
+			// Its end is never told: what a process stuck in the kernel looks like.
+			attempt, done := "test-"+random(), make(chan struct{})
+			box.commands[attempt] = []*process{{cmd: c, done: done}}
+			for range 2 {
+				answered := make(chan error, 1)
+				go func() { answered <- box.Stop(ctx, attempt) }()
+				select {
+				case err := <-answered:
+					if !errors.Is(err, workspace.ErrAlive) {
+						t.Fatalf("Stop: %v", err)
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("Stop waits without end")
+				}
+			}
+			close(done)
+			if err := box.Stop(context.Background(), attempt); err != nil {
+				t.Errorf("after it was reaped: %v", err)
+			}
+		})
+	}
 }
 
 func TestWritesStayInside(t *testing.T) {

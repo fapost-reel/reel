@@ -38,6 +38,8 @@ type Runtime struct {
 	login     func(ctx context.Context, program, home string) (login, error)
 	grace     time.Duration
 	streamCap int
+	// atLeast is the least time git has to take a result, a minute when zero.
+	atLeast time.Duration
 }
 
 type login struct {
@@ -52,17 +54,37 @@ func (*Runtime) Capabilities(context.Context) (executors.Capabilities, error) {
 	return executors.Capabilities{Usage: true, Cost: true, Cancel: true}, nil
 }
 
-// Error is why an attempt was not started: a matter of configuration or of authentication.
-type Error struct{ Failure executors.Failure }
+// Error is why an attempt was not started. It unwraps to what caused it.
+type Error struct {
+	Failure executors.Failure
+	cause   error
+}
 
 func (e *Error) Error() string { return "claudecode: " + e.Failure.Message }
 
+// Unwrap keeps errors.Is at work on the cause.
+func (e *Error) Unwrap() error { return e.cause }
+
+func refused(kind executors.ErrorKind, format string, args ...any) error {
+	cause := fmt.Errorf(format, args...)
+	return &Error{executors.Failure{Kind: kind, Message: short(cause.Error())}, cause}
+}
+
 func misconfigured(format string, args ...any) error {
-	return &Error{executors.Failure{Kind: executors.Configuration, Message: fmt.Sprintf(format, args...)}}
+	return refused(executors.Configuration, format, args...)
 }
 
 func unauthenticated(format string, args ...any) error {
-	return &Error{executors.Failure{Kind: executors.Authentication, Message: fmt.Sprintf(format, args...)}}
+	return refused(executors.Authentication, format, args...)
+}
+
+// ended tells a refusal that only came of the caller giving up: that says nothing about how
+// Reel is set up.
+func ended(ctx context.Context, err error) error {
+	if err != nil && ctx.Err() != nil {
+		return refused(executors.Cancelled, "the start was cancelled: %w", ctx.Err())
+	}
+	return err
 }
 
 var (
@@ -78,7 +100,7 @@ var (
 // Validate refuses an attempt that could not run to its end. Its error is an *Error.
 func (r *Runtime) Validate(ctx context.Context, req executors.Request) error {
 	_, _, err := r.check(ctx, req)
-	return err
+	return ended(ctx, err)
 }
 
 // check is Validate, returning the program that would run and the person's home.
@@ -100,6 +122,8 @@ func (r *Runtime) check(ctx context.Context, req executors.Request) (program, ho
 		return "", "", misconfigured("an input is of no known kind")
 	case !filepath.IsAbs(req.Tree):
 		return "", "", misconfigured("the tree is not an absolute path")
+	case len(req.Instruction) == 0 || artifacts.Digest(req.Instruction) != req.InstructionVersion:
+		return "", "", misconfigured("the instruction is not the text of the request's instruction version")
 	case !commitHash.MatchString(req.BaseCommit):
 		return "", "", misconfigured("the base commit is not a full hash")
 	}
@@ -123,7 +147,7 @@ func (r *Runtime) check(ctx context.Context, req executors.Request) (program, ho
 		return "", "", misconfigured("the program %s is not found", name)
 	}
 	if err := r.Sandbox.Check(ctx); err != nil {
-		return "", "", misconfigured("the sandbox does not work here: %v", err)
+		return "", "", misconfigured("the sandbox does not work here: %w", err)
 	}
 	return program, home, r.checkLogin(ctx, program, home)
 }

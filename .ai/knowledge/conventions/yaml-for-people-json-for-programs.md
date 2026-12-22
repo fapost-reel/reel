@@ -18,6 +18,8 @@ reviewed_at: 2026-12-22
 - What one program writes for another is JSON: the questions and answers of a stage, values stored in the
   database, recorded event streams.
 - A YAML file is read strictly: an unknown or repeated field, an empty file and a second document are errors.
+- The `change` artifact is text with a length before each part, not JSON: the next stage's agent reads it, and JSON
+  would escape every line of the patch.
 - Files in Jig's formats keep those formats.
 
 ## Example

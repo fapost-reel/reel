@@ -80,7 +80,7 @@ func TestWhatANodeGets(t *testing.T) {
 			t.Errorf("%s is not readable: %v", path, node.Read)
 		}
 	}
-	if !slices.Equal(node.Hidden, []string{".ai/config.local.yaml"}) || !slices.Equal(node.Frozen, []string{".ai/workspace"}) {
+	if !slices.Equal(node.Hidden, []string{".ai/config.local.yaml"}) || !slices.Equal(node.Frozen, []string{".ai/workspace", ".reel"}) {
 		t.Errorf("hidden %v, frozen %v", node.Hidden, node.Frozen)
 	}
 	names := map[string]bool{}
@@ -107,25 +107,62 @@ func TestWhatANodeGets(t *testing.T) {
 	if len(env) != 16 || env["GIT_CONFIG_GLOBAL"] != os.DevNull || env["TERM"] != "dumb" {
 		t.Errorf("the environment %v", env)
 	}
-	prompt := string(f.sandbox.prompt)
-	for _, want := range []string{filepath.Join(state, "in", "1-brief.md"), filepath.Join(state, "out", "specification.md"), filepath.Join(state, "out", "questions.json")} {
-		if !strings.Contains(prompt, want) {
-			t.Errorf("the prompt does not name %s:\n%s", want, prompt)
-		}
-	}
-	// The example in the prompt is in the form the questions are read in.
-	for line := range strings.Lines(prompt) {
-		if strings.HasPrefix(line, "{") {
-			if _, err := artifacts.ParseQuestions([]byte(line)); err != nil {
-				t.Errorf("the example: %v", err)
-			}
-		}
-	}
 	if len(f.sandbox.inputs) != 1 {
 		t.Errorf("inputs %v", f.sandbox.inputs)
 	}
 	if _, err := os.Stat(state); !os.IsNotExist(err) {
 		t.Errorf("the state directory stayed: %v", err)
+	}
+}
+
+// The stage's instruction and the project's knowledge reach the agent as they are; between them
+// Reel says only what they cannot know.
+func TestPrompt(t *testing.T) {
+	t.Parallel()
+	knowledge := []byte("## Rules\n\n  100% as %s written {x}\n")
+	for name, output := range map[string]artifacts.Kind{"a specification": artifacts.Specification, "a change": artifacts.Change} {
+		f := newRun(t, recording(t, "success"), output)
+		f.request.Stage, f.request.Knowledge = "implement", knowledge
+		f.request.Inputs = append(f.request.Inputs, executors.Input{Kind: artifacts.Specification, Content: []byte("# Spec\n")})
+		result(t, f.start(t))
+		state := filepath.Join(f.runtime.Data, "state", "attempt-1")
+		request := "\n## This request\n\nStage: implement\n\nInput artifacts:\n" +
+			"- brief: " + filepath.Join(state, "in", "1-brief.md") + "\n" +
+			"- specification: " + filepath.Join(state, "in", "2-specification.md") + "\n\n" +
+			"Result file: " + filepath.Join(state, "out", string(output)+".md") + "\n" +
+			"Questions file: " + filepath.Join(state, "out", "questions.json") + "\n"
+		if output == artifacts.Change {
+			request += "Reel adds the patch to the result file: describe the change there and include no diff.\n"
+		}
+		want := string(instruction) + request + "\n<project-knowledge>\n" + string(knowledge) + "</project-knowledge>\n"
+		if got := string(f.sandbox.prompt); got != want {
+			t.Errorf("%s: the prompt is\n%q\nwant\n%q", name, got, want)
+		}
+	}
+	// With nothing known there is no empty block.
+	f := newRun(t, recording(t, "success"), artifacts.Specification)
+	result(t, f.start(t))
+	if strings.Contains(string(f.sandbox.prompt), "project-knowledge") {
+		t.Errorf("an empty block:\n%s", f.sandbox.prompt)
+	}
+}
+
+// auth status reads settings from where it stands, so it stands in a directory nobody wrote.
+func TestLoginRunsInAnEmptyDirectory(t *testing.T) {
+	t.Parallel()
+	data := filepath.Join(realDir(t), "Reel")
+	program := filepath.Join(realDir(t), "claude")
+	script := "#!/bin/sh\nin=false\ncase \"$(pwd -P)\" in '" + data + "'/*) [ -z \"$(ls -A)\" ] && in=true ;; esac\n" +
+		"echo \"{\\\"loggedIn\\\":$in,\\\"loginExpiresAt\\\":1893553445}\"\n"
+	if err := os.WriteFile(program, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r := &Runtime{Data: data, Now: func() time.Time { return time.Date(2029, 1, 1, 0, 0, 0, 0, time.UTC) }}
+	if err := r.checkLogin(context.Background(), program, realDir(t)); err != nil {
+		t.Error(err)
+	}
+	if left, err := os.ReadDir(data); err != nil || len(left) != 0 {
+		t.Errorf("left in the data directory: %v %v", left, err)
 	}
 }
 
@@ -146,20 +183,22 @@ func TestNothingStartsUnchecked(t *testing.T) {
 		"no expiry": {func(f *fixtureRun) {
 			f.runtime.login = func(context.Context, string, string) (login, error) { return login{loggedIn: true}, nil }
 		}, executors.Authentication},
-		"no program":        {func(f *fixtureRun) { f.runtime.Program = filepath.Join(f.runtime.Data, "none") }, executors.Configuration},
-		"a blind sandbox":   {func(f *fixtureRun) { f.sandbox.checkErr = errors.New("blind") }, executors.Configuration},
-		"a relative place":  {func(f *fixtureRun) { f.runtime.Read = []string{"tools"} }, executors.Configuration},
-		"no sandbox":        {func(f *fixtureRun) { f.runtime.Sandbox = nil }, executors.Configuration},
-		"a path as an id":   {func(f *fixtureRun) { f.request.Attempt = "../x" }, executors.Configuration},
-		"another runtime":   {func(f *fixtureRun) { f.request.Executor.Runtime = "codex" }, executors.Configuration},
-		"another provider":  {func(f *fixtureRun) { f.request.Executor.Provider = "openrouter" }, executors.Configuration},
-		"a flag as model":   {func(f *fixtureRun) { f.request.Executor.Model = "--bare" }, executors.Configuration},
-		"questions asked":   {func(f *fixtureRun) { f.request.Output = artifacts.Questions }, executors.Configuration},
-		"a path as a kind":  {func(f *fixtureRun) { f.request.Inputs[0].Kind = "../x" }, executors.Configuration},
-		"a relative tree":   {func(f *fixtureRun) { f.request.Tree = "tree" }, executors.Configuration},
-		"a short commit":    {func(f *fixtureRun) { f.request.BaseCommit = "abc" }, executors.Configuration},
-		"an unknown commit": {func(f *fixtureRun) { f.request.BaseCommit = strings.Repeat("1", 40) }, executors.Configuration},
-		"no git":            {func(f *fixtureRun) { f.sandbox.runErr = errors.New("refused") }, executors.Configuration},
+		"no program":          {func(f *fixtureRun) { f.runtime.Program = filepath.Join(f.runtime.Data, "none") }, executors.Configuration},
+		"a blind sandbox":     {func(f *fixtureRun) { f.sandbox.checkErr = errors.New("blind") }, executors.Configuration},
+		"no instruction":      {func(f *fixtureRun) { f.request.Instruction, f.request.InstructionVersion = nil, artifacts.Digest(nil) }, executors.Configuration},
+		"another instruction": {func(f *fixtureRun) { f.request.Instruction = []byte("# Other\n") }, executors.Configuration},
+		"a relative place":    {func(f *fixtureRun) { f.runtime.Read = []string{"tools"} }, executors.Configuration},
+		"no sandbox":          {func(f *fixtureRun) { f.runtime.Sandbox = nil }, executors.Configuration},
+		"a path as an id":     {func(f *fixtureRun) { f.request.Attempt = "../x" }, executors.Configuration},
+		"another runtime":     {func(f *fixtureRun) { f.request.Executor.Runtime = "codex" }, executors.Configuration},
+		"another provider":    {func(f *fixtureRun) { f.request.Executor.Provider = "openrouter" }, executors.Configuration},
+		"a flag as model":     {func(f *fixtureRun) { f.request.Executor.Model = "--bare" }, executors.Configuration},
+		"questions asked":     {func(f *fixtureRun) { f.request.Output = artifacts.Questions }, executors.Configuration},
+		"a path as a kind":    {func(f *fixtureRun) { f.request.Inputs[0].Kind = "../x" }, executors.Configuration},
+		"a relative tree":     {func(f *fixtureRun) { f.request.Tree = "tree" }, executors.Configuration},
+		"a short commit":      {func(f *fixtureRun) { f.request.BaseCommit = "abc" }, executors.Configuration},
+		"an unknown commit":   {func(f *fixtureRun) { f.request.BaseCommit = strings.Repeat("1", 40) }, executors.Configuration},
+		"no git":              {func(f *fixtureRun) { f.sandbox.runErr = errors.New("refused") }, executors.Configuration},
 		"a used id": {func(f *fixtureRun) {
 			write(t, filepath.Join(f.runtime.Data, "state", "attempt-1", "out", "specification.md"), "old")
 		}, executors.Configuration},
@@ -215,7 +254,7 @@ func TestLoginStatus(t *testing.T) {
 		if err := os.WriteFile(program, []byte("#!/bin/sh\n[ \"$*\" = 'auth status --json' ] || exit 2\n"+c.script+"\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		got, err := authStatus(context.Background(), program, realDir(t))
+		got, err := authStatus(context.Background(), program, realDir(t), realDir(t))
 		if (err != nil) != c.fails || got.loggedIn != c.in || !got.expires.Equal(c.expires) {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}

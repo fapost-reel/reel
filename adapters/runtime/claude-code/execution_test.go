@@ -6,12 +6,15 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/workspace"
 )
 
 // A cancel is true only when every process is proved gone.
@@ -69,6 +72,170 @@ func TestUnprovenStopIsUnknown(t *testing.T) {
 		if stopErr == nil && (res.Status != executors.Failed || res.Failure.Kind != executors.Timeout) || stopErr != nil && res.Status != executors.Undetermined {
 			t.Errorf("out of time, stop %v: %s %q", stopErr, res.Status, res.Failure.Kind)
 		}
+	}
+}
+
+// What a caller can tell from a start that failed.
+func TestAStartThatFails(t *testing.T) {
+	t.Parallel()
+	left, broken := errors.New("a process is left"), errors.New("cannot start")
+	treeFails := func(_ context.Context, args []string) error {
+		if args[0] == "add" {
+			return errors.New("error: 'x' does not have a commit checked out")
+		}
+		return nil
+	}
+	for name, c := range map[string]struct {
+		change func(f *fixtureRun, cancel context.CancelFunc)
+		kind   executors.ErrorKind
+		is     []error
+		kept   bool
+	}{
+		"the launch": {func(f *fixtureRun, _ context.CancelFunc) { f.sandbox.startErr = broken }, executors.Configuration, []error{broken}, false},
+		"the tree":   {func(f *fixtureRun, _ context.CancelFunc) { f.sandbox.git = treeFails }, executors.Validation, nil, false},
+		"a stop":     {func(f *fixtureRun, _ context.CancelFunc) { f.sandbox.startErr, f.sandbox.stopErr = broken, left }, executors.Unknown, []error{workspace.ErrAlive, left}, true},
+		"the ctx, in git": {func(f *fixtureRun, cancel context.CancelFunc) {
+			f.sandbox.git = func(ctx context.Context, _ []string) error { cancel(); return ctx.Err() }
+		}, executors.Cancelled, []error{context.Canceled}, false},
+		"the ctx, in the check": {func(f *fixtureRun, cancel context.CancelFunc) {
+			f.runtime.login = func(context.Context, string, string) (login, error) { cancel(); return login{}, context.Canceled }
+		}, executors.Cancelled, []error{context.Canceled}, false},
+	} {
+		f := newRun(t, recording(t, "success"), artifacts.Specification)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		c.change(f, cancel)
+		execution, err := f.runtime.Start(ctx, f.request)
+		var refusal *Error
+		if execution != nil || !errors.As(err, &refusal) || refusal.Failure.Kind != c.kind {
+			t.Errorf("%s: %v, want %s", name, err, c.kind)
+		}
+		for _, is := range c.is {
+			if !errors.Is(err, is) {
+				t.Errorf("%s: %v is not %v", name, err, is)
+			}
+		}
+		if errors.Is(err, workspace.ErrAlive) != c.kept {
+			t.Errorf("%s: alive %v", name, errors.Is(err, workspace.ErrAlive))
+		}
+		_, err = os.Stat(filepath.Join(f.runtime.Data, "state", "attempt-1"))
+		if c.kept != (err == nil) {
+			t.Errorf("%s: the state directory: %v", name, err)
+		}
+	}
+}
+
+// git runs what the tree tells it to, so a person and the limit must reach it.
+func TestCancelAndLimitReachGit(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		cancel  bool
+		stopErr error
+		status  executors.Status
+		kind    executors.ErrorKind
+	}{
+		"cancelled":       {cancel: true, status: executors.Stopped},
+		"out of time":     {status: executors.Failed, kind: executors.Timeout},
+		"and left behind": {cancel: true, stopErr: errors.New("left"), status: executors.Undetermined, kind: executors.Unknown},
+	} {
+		f := newRun(t, recording(t, "success"), artifacts.Change)
+		f.sandbox.act = func(tree, state string) {
+			write(t, filepath.Join(tree, "note.txt"), "torch\n")
+			outputs(t, map[string]string{"change.md": "Changed.\n"})(tree, state)
+		}
+		stalled := make(chan struct{})
+		var once sync.Once
+		f.sandbox.git = func(ctx context.Context, args []string) error {
+			if !slices.Contains(args, "diff") {
+				return nil
+			}
+			once.Do(func() { close(stalled) })
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(5 * time.Second):
+				return errors.New("nothing ended git")
+			}
+		}
+		if !c.cancel {
+			f.runtime.Timeout, f.runtime.atLeast = time.Second, time.Millisecond
+		}
+		execution := f.start(t)
+		if c.cancel {
+			<-stalled
+			f.sandbox.mu.Lock()
+			f.sandbox.stopErr = c.stopErr
+			f.sandbox.mu.Unlock()
+			ctx, done := context.WithTimeout(context.Background(), 3*time.Second)
+			if err := execution.Cancel(ctx); (err != nil) != (c.stopErr != nil) {
+				t.Errorf("%s: Cancel = %v", name, err)
+			}
+			done()
+		}
+		res := result(t, execution)
+		if res.Status != c.status || res.Failure.Kind != c.kind || res.Artifact != nil {
+			t.Errorf("%s: %s %q %q, want %s %q", name, res.Status, res.Failure.Kind, res.Failure.Message, c.status, c.kind)
+		}
+	}
+
+	// git has its minute even when the CLI used the whole time.
+	f := newRun(t, recording(t, "success"), artifacts.Change)
+	f.sandbox.hold, f.runtime.Timeout = true, 200*time.Millisecond
+	f.sandbox.act = func(tree, state string) {
+		write(t, filepath.Join(tree, "note.txt"), "torch\n")
+		outputs(t, map[string]string{"change.md": "Changed.\n"})(tree, state)
+	}
+	if res := result(t, f.start(t)); res.Status != executors.Completed {
+		t.Errorf("after the limit: %s %q %q", res.Status, res.Failure.Kind, res.Failure.Message)
+	}
+}
+
+// A tool may leave directories nobody can empty, as Go's module cache does.
+func TestStateIsRemoved(t *testing.T) {
+	t.Parallel()
+	outside := realDir(t)
+	if err := os.Chmod(outside, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(outside, 0o700) })
+	f := newRun(t, recording(t, "success"), artifacts.Specification)
+	f.sandbox.act = func(_, state string) {
+		locked := filepath.Join(state, "gocache", "mod")
+		write(t, filepath.Join(locked, "deep", "a.go"), "package a\n")
+		if err := errors.Join(os.Symlink(outside, filepath.Join(state, "link")),
+			os.Chmod(filepath.Join(locked, "deep"), 0o555), os.Chmod(locked, 0o555)); err != nil {
+			t.Error(err)
+		}
+	}
+	execution := f.start(t)
+	result(t, execution)
+	if _, err := os.Lstat(filepath.Join(f.runtime.Data, "state", "attempt-1")); !os.IsNotExist(err) {
+		t.Errorf("the state directory stayed: %v", err)
+	}
+	if info, err := os.Stat(outside); err != nil || info.Mode().Perm() != 0o500 {
+		t.Errorf("a link was followed: %v %v", info.Mode(), err)
+	}
+	if slices.Contains(types(observed(execution)), "state") {
+		t.Error("an event for a directory that is gone")
+	}
+
+	// What cannot be removed is said, and the result stands. Root removes it all the same.
+	if os.Geteuid() == 0 {
+		return
+	}
+	f = newRun(t, recording(t, "success"), artifacts.Specification)
+	states := filepath.Join(f.runtime.Data, "state")
+	t.Cleanup(func() { _ = os.Chmod(states, 0o700) })
+	f.sandbox.act = func(tree, state string) {
+		outputs(t, map[string]string{"specification.md": "# Spec\n"})(tree, state)
+		if err := os.Chmod(states, 0o500); err != nil {
+			t.Error(err)
+		}
+	}
+	execution = f.start(t)
+	res := result(t, execution)
+	if res.Status != executors.Completed || !slices.Contains(types(observed(execution)), "state") {
+		t.Errorf("%s, no event about what stayed", res.Status)
 	}
 }
 

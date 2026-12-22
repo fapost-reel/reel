@@ -32,6 +32,9 @@ type fakeSandbox struct {
 	hold, deaf       bool
 	stopErr          error
 	checkErr, runErr error
+	startErr         error
+	// git, when set, comes before each short command; an error from it is the command's.
+	git func(ctx context.Context, args []string) error
 
 	mu          sync.Mutex
 	limits      []workspace.Limits
@@ -73,6 +76,9 @@ func (p *fakeProcess) Wait() error {
 func (s *fakeSandbox) Check(context.Context) error { return s.checkErr }
 
 func (s *fakeSandbox) Start(_ context.Context, limits workspace.Limits, command workspace.Command) (workspace.Process, error) {
+	if s.startErr != nil {
+		return nil, s.startErr
+	}
 	fd, err := syscall.Dup(int(command.Stdout.Fd()))
 	if err != nil {
 		return nil, err
@@ -105,6 +111,11 @@ func (s *fakeSandbox) Run(ctx context.Context, limits workspace.Limits, command 
 	s.mu.Unlock()
 	if s.runErr != nil {
 		return nil, s.runErr
+	}
+	if s.git != nil {
+		if err := s.git(ctx, command.Args); err != nil {
+			return nil, err
+		}
 	}
 	cmd := exec.CommandContext(ctx, command.Path, command.Args...)
 	cmd.Dir, cmd.Env = limits.Tree, command.Env
@@ -193,6 +204,9 @@ type fixtureRun struct {
 	request executors.Request
 }
 
+// instruction is a stage's text, with what a prompt must not reshape.
+var instruction = []byte("# Stage contract\n\nDo the %s {stage}.\n\n## Project notes\n")
+
 func newRun(t testing.TB, stream []byte, output artifacts.Kind) *fixtureRun {
 	t.Helper()
 	tree, base := repository(t, nil)
@@ -211,7 +225,7 @@ func newRun(t testing.TB, stream []byte, output artifacts.Kind) *fixtureRun {
 		sandbox: sandbox,
 		request: executors.Request{
 			Attempt: "attempt-1", Executor: executors.Executor{Runtime: "claude-code", Provider: "subscription", Model: "haiku"},
-			Stage: "analyze", Inputs: []executors.Input{{Kind: artifacts.Brief, Content: []byte("# Brief\n")}},
+			Stage: "analyze", Instruction: instruction, InstructionVersion: artifacts.Digest(instruction), Inputs: []executors.Input{{Kind: artifacts.Brief, Content: []byte("# Brief\n")}},
 			Output: output, Tree: tree, BaseCommit: base,
 		},
 	}

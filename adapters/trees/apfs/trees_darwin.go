@@ -1,10 +1,12 @@
-// Package apfs gives each run a tree of its own, its files cloned on APFS.
+// Package apfs gives each run a tree of its own: a new repository with the history of the run's
+// commit, and the carried paths cloned on APFS.
 //
 // A tree is <root>/<run>/tree, and <root>/<run>/reel.json beside it, out of the node's reach, is what
 // says that Create made it.
 package apfs
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -58,7 +60,8 @@ func New(root string, box workspace.Sandbox) *Trees {
 // gitEnv is the whole environment of git: nothing of the person's configuration reaches it.
 func gitEnv(home string) []string {
 	return []string{"PATH=/usr/bin:/bin", "HOME=" + home, "TMPDIR=" + home, "LC_ALL=C",
-		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1", "GIT_OPTIONAL_LOCKS=0"}
+		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1",
+		"GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1"}
 }
 
 var quiet = []string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"}
@@ -81,20 +84,21 @@ func checked(run, repo, commit string) (string, error) {
 	return real, nil
 }
 
-// Create makes a new repository holding the commit, with a clone of the objects and nothing else of
-// the person's one. Git runs here outside the sandbox: no node ever wrote what it reads.
+// Create makes a new repository holding the commit and its history, and nothing else of the
+// person's one: no other branch, stash or loose object. Git runs here outside the sandbox: no node
+// ever wrote what it reads.
 func (t *Trees) Create(ctx context.Context, run, repo, commit string, carry []string) (tree workspace.Tree, err error) {
 	repo, err = checked(run, repo, commit)
 	if err != nil {
 		return tree, err
 	}
-	objects := filepath.Join(repo, ".git", "objects")
-	if err := ownObjects(objects); err != nil {
-		return tree, err
-	}
 	git, err := t.git()
 	if err != nil {
 		return tree, err
+	}
+	find := command(ctx, git, repo, "rev-parse", "--verify", "-q", commit+"^{commit}")
+	if found, err := find.Output(); err != nil || strings.TrimSpace(string(found)) != commit {
+		return tree, errors.Join(ctx.Err(), fmt.Errorf("apfs: %s has no commit %s: %v", repo, commit, err))
 	}
 	if err := os.MkdirAll(t.root, 0o700); err != nil {
 		return tree, err
@@ -126,27 +130,22 @@ func (t *Trees) Create(ctx context.Context, run, repo, commit string, carry []st
 	if len(commit) == 64 {
 		format = "sha256"
 	}
-	outside := func(name string, args ...string) error {
-		cmd := exec.CommandContext(ctx, name, args...)
-		cmd.Env = gitEnv("/var/empty")
+	outside := func(cmd *exec.Cmd) error {
 		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("apfs: %s %s: %w: %s", filepath.Base(name), strings.Join(args, " "), err, out)
+			return errors.Join(ctx.Err(), fmt.Errorf("apfs: %s: %w: %s", strings.Join(cmd.Args, " "), err, out))
 		}
 		return nil
 	}
-	clone := func(from, to string) error { return outside("/bin/cp", "-cR", from, to) }
-	inTree := func(args ...string) error {
-		return outside(git, append(append([]string{"-C", path}, quiet...), args...)...)
+	clone := func(from, to string) error {
+		cp := exec.CommandContext(ctx, "/bin/cp", "-cR", from, to)
+		cp.Env = []string{}
+		return outside(cp)
 	}
 	// An empty template: no sample hooks and no exclude file.
-	if err := outside(git, "init", "-q", "--template=", "--object-format="+format, "-b", branch, path); err != nil {
+	if err := outside(command(ctx, git, root, "init", "-q", "--template=", "--object-format="+format, "-b", branch, path)); err != nil {
 		return tree, err
 	}
-	own := filepath.Join(path, ".git", "objects")
-	if err := os.RemoveAll(own); err != nil {
-		return tree, err
-	}
-	if err := clone(objects, own); err != nil {
+	if err := transfer(ctx, git, repo, path, commit); err != nil {
 		return tree, err
 	}
 	// A shallow repository ends where this file says; without it git misses the parents.
@@ -156,10 +155,10 @@ func (t *Trees) Create(ctx context.Context, run, repo, commit string, carry []st
 			return tree, err
 		}
 	}
-	if err := inTree("update-ref", "refs/heads/"+branch, commit); err != nil {
+	if err := outside(command(ctx, git, path, "update-ref", "refs/heads/"+branch, commit)); err != nil {
 		return tree, err
 	}
-	if err := inTree("reset", "-q", "--hard"); err != nil {
+	if err := outside(command(ctx, git, path, "reset", "-q", "--hard")); err != nil {
 		return tree, err
 	}
 	for _, name := range carry {
@@ -180,19 +179,45 @@ func (t *Trees) Create(ctx context.Context, run, repo, commit string, carry []st
 	return workspace.Tree{Run: run, Path: path}, nil
 }
 
-// ownObjects refuses objects that are not all files of this repository: a clone would share them.
-func ownObjects(objects string) error {
-	for _, name := range []string{"alternates", "http-alternates"} {
-		if _, err := os.Lstat(filepath.Join(objects, "info", name)); !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("apfs: %s borrows objects of another repository", objects)
-		}
-	}
-	return filepath.WalkDir(objects, func(path string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && !d.Type().IsRegular() {
-			err = fmt.Errorf("apfs: %s is not a file of the repository's own", path)
-		}
+// command is git in a directory of a repository no node wrote.
+func command(ctx context.Context, git, dir string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, git, append(append([]string{"-C", dir}, quiet...), args...)...)
+	cmd.Env = gitEnv("/var/empty")
+	return cmd
+}
+
+// transfer packs the commit and its history in one repository straight into the other.
+func transfer(ctx context.Context, git, from, to, commit string) error {
+	read, write, err := os.Pipe()
+	if err != nil {
 		return err
-	})
+	}
+	// The parent's ends are closed once both run: a half that dies then ends the other.
+	defer read.Close()
+	defer write.Close()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	pack := command(ctx, git, from, "pack-objects", "--revs", "--stdout", "-q")
+	index := command(ctx, git, to, "index-pack", "--stdin")
+	var packed, indexed bytes.Buffer
+	pack.Stdin, pack.Stdout, pack.Stderr = strings.NewReader(commit+"\n"), write, &packed
+	index.Stdin, index.Stderr = read, &indexed
+	if err := pack.Start(); err != nil {
+		return fmt.Errorf("apfs: %w", err)
+	}
+	if err := index.Start(); err != nil {
+		cancel()
+		pack.Wait()
+		return fmt.Errorf("apfs: %w", err)
+	}
+	read.Close()
+	write.Close()
+	indexErr, packErr := index.Wait(), pack.Wait()
+	if indexErr == nil && packErr == nil {
+		return nil
+	}
+	return errors.Join(ctx.Err(), fmt.Errorf("apfs: copying commit %s: pack-objects: %v: %s; index-pack: %v: %s",
+		commit, packErr, packed.String(), indexErr, indexed.String()))
 }
 
 // carried says what to clone to where for a carried path; from is empty when there is nothing.

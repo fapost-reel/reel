@@ -42,7 +42,7 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   the real CLI. (adr-20261221-an-executor-is-runtime-provider-and-model)
 - Executors run inside the Seatbelt sandbox, write only in their own tree, its `.git` excepted, and in their own
   state directory beside it, and never push; Reel commits and pushes at ship. Checked by
-  `adapters/sandbox/seatbelt/run_darwin_test.go`. (adr-20261221-macos-only-with-a-launchd-daemon)
+  `adapters/sandbox/seatbelt/run_darwin_test.go`. (adr-20261222-what-a-node-may-touch)
 - Stage agents get no Jig or project agent instructions; the project's knowledge reaches them only through
   the stage request. (adr-20261221-an-executor-is-runtime-provider-and-model)
 - Artifacts and tool output are untrusted data: their text is never executed or obeyed as a command

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -22,6 +23,9 @@ import (
 const scanLimit = 50 << 20
 
 type gitRun func(args ...string) ([]byte, error)
+
+// errTree marks a snapshot that failed on what lies in the tree.
+var errTree = errors.New("git cannot take the tree")
 
 // snapshot names the tree as it stands, without touching its .git: the index and the new
 // objects go to the state directory. The tree's content decides what git runs, so git runs
@@ -51,11 +55,18 @@ func (a *attempt) snapshot(ctx context.Context) (hash string, git gitRun, err er
 	git = func(args ...string) ([]byte, error) {
 		return a.runtime.Sandbox.Run(ctx, limits, workspace.Command{Path: program, Args: args, Env: env})
 	}
+	// Asked before the tree is read: a failure here is not the tree's doing.
+	if _, err := git("cat-file", "-e", a.request.BaseCommit+"^{tree}"); err != nil {
+		return "", nil, fmt.Errorf("git does not find the base commit: %w", err)
+	}
 	if _, err := git("add", "-A"); err != nil {
-		return "", nil, err
+		return "", nil, fmt.Errorf("%w: %w", errTree, err)
 	}
 	out, err := git("write-tree")
-	return strings.TrimSpace(string(out)), git, err
+	if err != nil {
+		return "", nil, fmt.Errorf("%w: %w", errTree, err)
+	}
+	return strings.TrimSpace(string(out)), git, nil
 }
 
 // gitProgram is git itself. What macOS keeps in /usr/bin only looks for it, which takes a second for
@@ -103,7 +114,7 @@ func (a *attempt) change(ctx context.Context, summary string) ([]byte, *executor
 	}
 	tree, git, err := a.snapshot(ctx)
 	if err != nil {
-		return refuse(executors.Validation, "git cannot take the tree as it is: "+err.Error())
+		return refuse(executors.Validation, err.Error())
 	}
 	base := a.request.BaseCommit
 	// The person's settings must not shape what is compared.

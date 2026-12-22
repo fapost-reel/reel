@@ -7,9 +7,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/fapost-reel/reel/adapters/sandbox/seatbelt"
 	"github.com/fapost-reel/reel/domain/workspace"
@@ -30,6 +32,24 @@ func TestTreeHoldsOnlyTheCommit(t *testing.T) {
 	write(t, filepath.Join(repo, ".git", "hooks", "post-checkout"), "#!/bin/sh\nexit 1\n")
 	git(t, repo, "remote", "add", "origin", "https://example.invalid/x.git")
 	git(t, repo, "config", "reel.personal", "lantern")
+
+	// What the repository holds beside the commit's history.
+	others := map[string]string{}
+	git(t, repo, "stash", "push", "-q")
+	others["a stash"] = git(t, repo, "rev-parse", "stash")
+	git(t, repo, "checkout", "-q", "-b", "other")
+	write(t, filepath.Join(repo, "secret"), "another branch\n")
+	git(t, repo, "add", "secret")
+	git(t, repo, "commit", "-qm", "other")
+	others["another branch"] = git(t, repo, "rev-parse", "HEAD")
+	others["its file"] = git(t, repo, "rev-parse", "HEAD:secret")
+	git(t, repo, "checkout", "-q", "main")
+	write(t, filepath.Join(repo, "dangling"), "lantern\n")
+	others["a dangling blob"] = git(t, repo, "hash-object", "-w", "dangling")
+	if err := os.Remove(filepath.Join(repo, "dangling")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(repo, "file"), "edited\n")
 
 	trees, root := newTrees(t)
 	tree, err := trees.Create(ctx, "run-1", repo, commit, []string{"node_modules", "vendor"})
@@ -71,6 +91,14 @@ func TestTreeHoldsOnlyTheCommit(t *testing.T) {
 	if hooks, _ := os.ReadDir(filepath.Join(tree.Path, ".git", "hooks")); len(hooks) != 0 {
 		t.Errorf("hooks %v", hooks)
 	}
+	for name, object := range others {
+		if !holds(repo, object) {
+			t.Fatalf("control: the repository has not %s", name)
+		}
+		if holds(tree.Path, object) {
+			t.Errorf("the tree has %s", name)
+		}
+	}
 	// No file of git's is the person's file under a second name.
 	mine := map[uint64]bool{}
 	inodes := func(dir string, see func(uint64, string)) {
@@ -101,8 +129,6 @@ func TestCreateRefuses(t *testing.T) {
 
 	worktree := filepath.Join(real(t), "linked")
 	git(t, repo, "worktree", "add", "-q", "--detach", worktree)
-	borrowing := filepath.Join(real(t), "borrowing")
-	git(t, repo, "clone", "-q", "--shared", repo, borrowing)
 	outside := real(t)
 	for name, link := range map[string]string{"away": outside, "gitward": ".git", "itself": "."} {
 		if err := os.Symlink(link, filepath.Join(repo, name)); err != nil {
@@ -115,7 +141,6 @@ func TestCreateRefuses(t *testing.T) {
 		carry             []string
 	}{
 		"a linked worktree":    {"a", worktree, commit, nil},
-		"borrowed objects":     {"b", borrowing, commit, nil},
 		"a short hash":         {"c", repo, commit[:12], nil},
 		"a branch":             {"d", repo, "main", nil},
 		"a missing commit":     {"e", repo, strings.Repeat("0", 39) + "1", nil},
@@ -140,6 +165,97 @@ func TestCreateRefuses(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "good", "tree", "file")); err != nil {
 		t.Errorf("the tree that existed: %v", err)
+	}
+}
+
+// A repository that borrows its objects, or lacks old history, gives a tree that stands alone.
+func TestCreateFromPartialRepositories(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	source, first := repository(t)
+	write(t, filepath.Join(source, "file"), "y\n")
+	git(t, source, "commit", "-qam", "second")
+	commit := git(t, source, "rev-parse", "HEAD")
+	git(t, source, "branch", "older", first)
+	for name, c := range map[string]struct {
+		clone   []string
+		history string
+	}{
+		"borrowing": {[]string{"--shared"}, "2"},
+		"shallow":   {[]string{"--depth=1", "--no-single-branch"}, "1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repo := filepath.Join(real(t), name)
+			git(t, source, append(append([]string{"clone", "-q"}, c.clone...), "file://"+source, repo)...)
+			if name == "borrowing" {
+				// --shared works on a path only, not on a URL.
+				repo = filepath.Join(real(t), "shared")
+				git(t, source, "clone", "-q", "--shared", source, repo)
+			}
+			trees, _ := newTrees(t)
+			tree, err := trees.Create(ctx, "run-1", repo, commit, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Lstat(filepath.Join(tree.Path, ".git", "objects", "info", "alternates")); err == nil {
+				t.Error("the tree borrows objects")
+			}
+			if n := git(t, tree.Path, "rev-list", "--count", "HEAD"); n != c.history {
+				t.Errorf("history of %s commits, want %s", n, c.history)
+			}
+			git(t, tree.Path, "fsck", "--full")
+			if status := git(t, tree.Path, "status", "--porcelain"); status != "" {
+				t.Errorf("status %q", status)
+			}
+		})
+	}
+	t.Run("a missing commit", func(t *testing.T) {
+		t.Parallel()
+		trees, root := newTrees(t)
+		_, err := trees.Create(ctx, "run-1", source, strings.Repeat("0", 39)+"1", nil)
+		if err == nil || !strings.Contains(err.Error(), "no commit") {
+			t.Errorf("%v", err)
+		}
+		if left, _ := os.ReadDir(root); len(left) != 0 {
+			t.Errorf("left %v", left)
+		}
+	})
+}
+
+// Both halves of the copy end when the context does.
+func TestCancelEndsBothGits(t *testing.T) {
+	t.Parallel()
+	dir := real(t)
+	pids := filepath.Join(dir, "pids")
+	fake := filepath.Join(dir, "git")
+	write(t, fake, "#!/bin/sh\necho $$ >> '"+pids+"'\nexec sleep 30\n")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- transfer(ctx, fake, dir, dir, strings.Repeat("0", 40)) }()
+	var started []string
+	for end := time.Now().Add(5 * time.Second); len(started) < 2 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		content, _ := os.ReadFile(pids)
+		started = strings.Fields(string(content))
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("%v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the copy did not end")
+	}
+	if len(started) != 2 {
+		t.Fatalf("started %v", started)
+	}
+	for _, pid := range started {
+		n, err := strconv.Atoi(pid)
+		if err != nil || !errors.Is(syscall.Kill(n, 0), syscall.ESRCH) {
+			t.Errorf("process %s runs", pid)
+		}
 	}
 }
 
@@ -331,7 +447,7 @@ func repository(t *testing.T) (repo, commit string) {
 func git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	c := exec.Command("/usr/bin/git", append([]string{"-c", "user.name=a", "-c", "user.email=a@example.invalid",
-		"-c", "protocol.file.allow=always"}, args...)...)
+		"-c", "protocol.file.allow=always", "-c", "core.hooksPath=/dev/null"}, args...)...)
 	c.Dir = dir
 	c.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + dir, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}
 	out, err := c.Output()
@@ -339,6 +455,10 @@ func git(t *testing.T, dir string, args ...string) string {
 		t.Fatalf("git %v: %v", args, err)
 	}
 	return strings.TrimSpace(string(out))
+}
+
+func holds(repo, object string) bool {
+	return exec.Command("/usr/bin/git", "--git-dir="+filepath.Join(repo, ".git"), "cat-file", "-e", object).Run() == nil
 }
 
 func write(t *testing.T, path, content string) {

@@ -173,9 +173,8 @@ func (s *Sandbox) Run(ctx context.Context, l workspace.Limits, c workspace.Comma
 	case <-p.done:
 	case <-ctx.Done():
 		p.cmd.Process.Kill()
-		err := s.Stop(context.WithoutCancel(ctx), l.Attempt)
-		<-p.done
-		return nil, errors.Join(ctx.Err(), err)
+		// Stop waits for the command, as long as it waits for anything.
+		return nil, errors.Join(ctx.Err(), s.Stop(context.WithoutCancel(ctx), l.Attempt))
 	}
 	if p.err != nil {
 		info, err := stderr.Stat()

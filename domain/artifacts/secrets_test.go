@@ -40,12 +40,32 @@ func TestFindAndRedact(t *testing.T) {
 			t.Errorf("%s: left in the line: %s", kind, clean)
 		}
 	}
+	// Keys whose body is one run of small letters and digits.
+	hex := strings.Repeat("0a1b2c3d", 8)
+	for name, key := range map[string]string{
+		"OpenRouter":       "sk-" + "or-v1-" + hex,
+		"a bare one":       "sk-" + hex[:32],
+		"a project's":      "sk-" + "proj-" + hex[:40],
+		"a long small run": "sk-" + "svc-ab_" + strings.Repeat("abcd1234", 4) + "-tail",
+	} {
+		line := []byte(`{"text":"a\n` + key + `"}`)
+		if got := FindSecrets(line); !slices.Equal(got, []string{"API key"}) {
+			t.Errorf("%s: found %v", name, got)
+		}
+		if got := string(Redact(line)); got != `{"text":"a\n[redacted]"}` {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
 	for name, text := range map[string]string{
-		"a header in code":   "if strings.Contains(s, \"-----BEGIN RSA " + "PRIVATE KEY-----\") {",
-		"a long class name":  "sk-circle-fade-dot-before-animation-delay-long",
-		"a word ending so":   "task-Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1",
-		"a short example":    "sk-" + "ant-...",
-		"an ordinary dotted": "eyJhbGciOiJIUzI1NiJ9 alone",
+		"a kebab name with digits": "sk-step-2-of-10-loading-spinner-size-48-variant",
+		"a long word":              "sk-" + strings.Repeat("loading", 6),
+		"a uuid":                   "sk-123e4567-e89b-12d3-a456-426614174000",
+		"a run of 31":              "sk-item-" + hex[:31],
+		"a header in code":         "if strings.Contains(s, \"-----BEGIN RSA " + "PRIVATE KEY-----\") {",
+		"a long class name":        "sk-circle-fade-dot-before-animation-delay-long",
+		"a word ending so":         "task-Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1Ab1",
+		"a short example":          "sk-" + "ant-...",
+		"an ordinary dotted":       "eyJhbGciOiJIUzI1NiJ9 alone",
 	} {
 		if got := FindSecrets([]byte(text)); got != nil {
 			t.Errorf("%s: found %v", name, got)

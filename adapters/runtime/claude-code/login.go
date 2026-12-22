@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -15,12 +16,24 @@ import (
 func (r *Runtime) checkLogin(ctx context.Context, program, home string) error {
 	ask := r.login
 	if ask == nil {
-		ask = authStatus
+		// The CLI reads settings from where it stands, and Reel may stand in a checkout that a
+		// node wrote. So it is asked in a directory made for the question.
+		if err := os.MkdirAll(r.Data, 0o700); err != nil {
+			return misconfigured("%w", err)
+		}
+		empty, err := os.MkdirTemp(r.Data, "login-")
+		if err != nil {
+			return misconfigured("%w", err)
+		}
+		defer os.RemoveAll(empty)
+		ask = func(ctx context.Context, program, home string) (login, error) {
+			return authStatus(ctx, program, home, empty)
+		}
 	}
 	got, err := ask(ctx, program, home)
 	switch {
 	case err != nil:
-		return misconfigured("%v", err)
+		return misconfigured("%w", err)
 	case !got.loggedIn:
 		return unauthenticated("Claude Code is not logged in")
 	case got.expires.IsZero():
@@ -33,11 +46,11 @@ func (r *Runtime) checkLogin(ctx context.Context, program, home string) error {
 
 // authStatus runs outside the sandbox. The answer holds the person's e-mail, so two of its
 // fields are read and nothing else of it goes anywhere.
-func authStatus(ctx context.Context, program, home string) (login, error) {
+func authStatus(ctx context.Context, program, home, dir string) (login, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, program, "auth", "status", "--json")
-	cmd.Env = personalEnv(program, home)
+	cmd.Env, cmd.Dir = personalEnv(program, home), dir
 	// It may exit non-zero to say "not logged in": the answer counts, not the code.
 	out, _ := cmd.Output()
 	var status struct {

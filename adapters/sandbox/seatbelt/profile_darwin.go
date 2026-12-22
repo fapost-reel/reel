@@ -22,17 +22,30 @@ const (
 	nobody = "reel.nobody"
 )
 
+// devices closes /dev but for what tools need: another terminal of the person's, opened by its
+// name, gives away what is typed there. A command has no terminal of its own, so no /dev/tty.
+// The writes to /dev/fd are descriptors it holds already, opened again as scripts do with
+// /dev/stderr.
+const devices = `(deny file-read-data file-write-data (subpath "/dev"))
+(allow file-read-data (literal "/dev") (literal "/dev/null") (literal "/dev/zero")
+  (literal "/dev/random") (literal "/dev/urandom") (literal "/dev/dtracehelper")
+  (subpath "/dev/fd") (literal "/dev/stdin") (literal "/dev/stdout") (literal "/dev/stderr"))
+(allow file-write-data (literal "/dev/null") (literal "/dev/dtracehelper")
+  (subpath "/dev/fd") (literal "/dev/stdout") (literal "/dev/stderr"))
+`
+
 // head is the part of every profile. It starts open, because an agent CLI needs much of the system,
 // and takes away. Of rules that match, the last one wins.
 const head = `(version 1)
 (allow default)
 (deny file-write*)
 (allow file-write* (subpath (param "TREE")) (subpath (param "STATE"))
-  (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
+  (literal "/dev/null") (literal "/dev/dtracehelper"))
 (deny file-write-unlink (literal (param "TREE")) (literal (param "STATE")))
 ; All of .git: a node that writes any of it makes git outside run its programs.
 (deny file-write* (subpath (param "GIT")))
-(deny file-read-data (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp") (subpath "/private/var/folders"))
+(deny file-read-data (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp")
+  (subpath "/private/var/tmp") (subpath "/private/var/folders"))
 (allow file-read-data (literal "/Users") (subpath (param "TREE")) (subpath (param "STATE")))
 ; Services work outside the sandbox for whoever asks, so each way to them is closed.
 (deny user-preference-write)
@@ -76,6 +89,7 @@ func profile(l workspace.Limits) (string, []string, error) {
 	var text strings.Builder
 	var params []string
 	text.WriteString(head)
+	text.WriteString(devices)
 	define := func(name, value string) string {
 		params = append(params, "-D", name+"="+value)
 		return `(param "` + name + `")`

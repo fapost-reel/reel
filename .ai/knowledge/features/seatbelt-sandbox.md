@@ -33,6 +33,8 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   made git outside run the node's program. So an agent does not commit, and Reel does at ship.
 - **Git still runs in a node's tree only inside that node's sandbox.** A repository nested in the tree is the
   node's to write, and git runs the programs its config names.
+- **`.ai/config.local.yaml` is closed to reading and writing, `.ai/workspace` and `.reel` to writing**, in both kinds of
+  run. The first holds tokens; the others hold what only Jig and a person write.
 - **Processes are found by a mark, not by parent or group.** The profile allows one service name with the attempt's
   id, and `sandbox_check` asks the kernel who is allowed it. A process cannot drop the mark, and it is found after a
   restart of Reel. One that left its session is lost to the process tree.
@@ -44,16 +46,17 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
     lists again until no process ended unasked.
   - A command just started has no mark yet, so `Stop` also kills what it started itself.
   - Two attempts with one id stop each other.
-- **Reading is closed in home directories, temporary files and volumes**, but for the tree, the state directory and
-  the listed places. A listed place must exist and be a real path, or the attempt is refused. Tools installed in the
-  home directory need an entry.
+- **Reading is closed in home directories, temporary files, volumes and `/dev`**, but for the tree, the state
+  directory and the listed places. A listed place must exist and be a real path, or the attempt is refused. Tools installed in the
+  home directory need an entry. Of `/dev` only the plain devices are open: a node that opened the person's terminal
+  would take what is typed there.
 - **Seatbelt filters the network by port, not by name**, so a node reaches only its own proxy, which lets through
   exact host names on port 443.
 - **An agent CLI's own sandbox or permission checks are switched off, and only under this profile.** Codex cannot
   start its sandbox inside another; Claude Code, unable to read `~/.claude`, refuses every write and exits 0.
-- **A tree is a new repository with a clone of the objects, at the base commit.** A linked worktree keeps its index
-  in the shared `.git`; a copy of the whole folder would bring `.env`, `.ai/config.local.yaml` and the remotes.
-  Ignored directories a project needs are carried by name.
+- **A tree is a new repository with the history of the base commit.** A linked worktree keeps its index in the shared
+  `.git`; a copy of the folder would bring `.env`, `.ai/config.local.yaml` and the remotes; a clone of all objects
+  would bring stashes and other branches. Ignored directories a project needs are carried by name.
 
 ## Known limits
 
@@ -67,12 +70,12 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
 - A node cannot listen on a port, so a project's tests that start a server fail in it. Port offsets
   (adr-20261221-macos-only-with-a-launchd-daemon) come with a task of their own.
 - Only known ways out are tested. Which one of the overlapping service rules refuses is not shown.
+- A partial clone (`--filter`) is refused: a tree is never completed from the network.
+- `/dev/ptmx` is closed, so a tool that opens a pseudo-terminal should fail in a node. Not tried.
+- Each tree holds its own pack of the whole history. The price on a large repository is not measured.
 - Submodules and Git LFS files are pointers in a tree.
 - A manual run refuses a checkout with any change, a file ignored only by the person's global gitignore included.
 
 ## Decisions and rejected alternatives
 
-- A state directory beside the tree, not in it — inside it would reach `git status` and the patch.
-- Opening `~/.claude` to keep Claude Code's own checks — rejected: conversations, memory and personal instructions.
-- A separate long-lived token instead of the person's login, with the Keychain closed to nodes — next, together with
-  the secrets adapter.
+What a node may touch and why: adr-20261222-what-a-node-may-touch.

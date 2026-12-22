@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -43,10 +44,15 @@ func (a *attempt) emit(kind, message string) {
 }
 
 // Start validates the attempt itself, so that nothing starts unchecked.
+//
+// Its error is an *Error. Of kind unknown it wraps workspace.ErrAlive: a process of the attempt
+// may still run and the state directory is kept. Every other kind means that nothing runs:
+// cancelled when ctx ended (it wraps ctx's error), validation when git cannot take the tree,
+// which an earlier attempt may have left so, and configuration or authentication otherwise.
 func (r *Runtime) Start(ctx context.Context, req executors.Request) (executors.Execution, error) {
 	program, home, err := r.check(ctx, req)
 	if err != nil {
-		return nil, err
+		return nil, ended(ctx, err)
 	}
 	a := &attempt{
 		runtime: r, request: req, program: program, home: home,
@@ -54,15 +60,21 @@ func (r *Runtime) Start(ctx context.Context, req executors.Request) (executors.E
 	}
 	state, err := a.prepare()
 	if err != nil {
-		return nil, misconfigured("%v", err)
+		return nil, ended(ctx, misconfigured("%w", err))
 	}
-	if err := a.launch(ctx, state); err != nil {
-		if stopErr := r.Sandbox.Stop(context.WithoutCancel(ctx), req.Attempt); stopErr == nil {
-			a.clean()
-		}
-		return nil, misconfigured("%v", err)
+	err = a.launch(ctx, state)
+	if err == nil {
+		return a, nil
 	}
-	return a, nil
+	if stopErr := a.stop(); stopErr != nil {
+		_ = a.root.Close()
+		return nil, refused(executors.Unknown, "%w: %w, after the start failed: %w", workspace.ErrAlive, stopErr, err)
+	}
+	a.clean()
+	if errors.Is(err, errTree) {
+		return nil, ended(ctx, refused(executors.Validation, "%w", err))
+	}
+	return nil, ended(ctx, misconfigured("%w", err))
 }
 
 // prepare makes the state directory of the attempt. One that exists belongs to an attempt that
@@ -93,9 +105,24 @@ func (a *attempt) prepare() (state string, err error) {
 	return state, nil
 }
 
+// clean removes the state directory; no process of the node is left. A node, or a tool such as Go's
+// module cache, may leave directories nobody can empty and files flagged as unchangeable. Links are
+// passed over: both calls would follow them.
 func (a *attempt) clean() {
+	_ = filepath.WalkDir(a.limits.State, func(path string, d fs.DirEntry, _ error) error {
+		if d != nil && d.Type()&fs.ModeSymlink == 0 {
+			clearFlags(path)
+			// A directory is met before it is read, so one that could not be read is read after this.
+			if d.IsDir() {
+				_ = os.Chmod(path, 0o700)
+			}
+		}
+		return nil
+	})
 	_ = a.root.Close()
-	_ = os.RemoveAll(a.limits.State)
+	if err := os.RemoveAll(a.limits.State); err != nil {
+		a.emit("state", short("the state directory stayed: "+err.Error()))
+	}
 }
 
 func (a *attempt) launch(ctx context.Context, state string) error {
@@ -112,16 +139,13 @@ func (a *attempt) launch(ctx context.Context, state string) error {
 		}
 		inputs = append(inputs, filepath.Join(state, name))
 	}
-	if err := a.root.WriteFile("prompt.md", []byte(prompt(a.request, state, inputs)), 0o600); err != nil {
+	if err := a.root.WriteFile("prompt.md", prompt(a.request, state, inputs), 0o600); err != nil {
 		return err
 	}
 	// The hash of the tree as it was is what a recovery compares it with.
-	before, git, err := a.snapshot(ctx)
+	before, _, err := a.snapshot(ctx)
 	if err != nil {
 		return err
-	}
-	if _, err := git("cat-file", "-e", a.request.BaseCommit+"^{tree}"); err != nil {
-		return errors.New("the tree does not have the base commit")
 	}
 	a.result.TreeHash = before
 	a.emit("tree", before)
@@ -185,7 +209,8 @@ func (a *attempt) supervise(process workspace.Process, stdout, stderr *os.File) 
 	}()
 
 	var cancelled, late bool
-	limit := time.NewTimer(a.runtime.timeout())
+	until := time.Now().Add(a.runtime.timeout())
+	limit := time.NewTimer(time.Until(until))
 	defer limit.Stop()
 	select {
 	case <-ended:
@@ -217,7 +242,7 @@ func (a *attempt) supervise(process workspace.Process, stdout, stderr *os.File) 
 	<-read
 	_ = a.stream.file.Close()
 
-	a.result = a.outcome(cancelled, late, string(complaint))
+	a.result = a.outcome(cancelled, late, until, string(complaint))
 	// What may still be running may still be writing there.
 	if a.stopErr == nil {
 		a.clean()

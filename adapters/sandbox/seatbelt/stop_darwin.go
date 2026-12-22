@@ -25,11 +25,27 @@ func (s *Sandbox) Stop(ctx context.Context, attempt string) error {
 	commands := s.commands[attempt]
 	delete(s.commands, attempt)
 	s.mu.Unlock()
+	wait, cancel := context.WithTimeout(ctx, s.bound)
+	defer cancel()
+	var stuck []*process
 	for _, p := range commands {
 		p.cmd.Process.Kill()
-		<-p.done
+		select {
+		case <-p.done:
+		case <-wait.Done():
+			if !p.over() {
+				stuck = append(stuck, p)
+			}
+		}
 	}
 	_, err := s.sweep(ctx, attempt, true)
+	if len(stuck) > 0 {
+		// Killed and not gone: kept, so that the next Stop does not answer that none is left.
+		s.mu.Lock()
+		s.commands[attempt] = append(s.commands[attempt], stuck...)
+		s.mu.Unlock()
+		err = errors.Join(err, ctx.Err(), fmt.Errorf("seatbelt: attempt %s: a killed command has not ended: %w", attempt, workspace.ErrAlive))
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, p := range s.proxies[attempt] {

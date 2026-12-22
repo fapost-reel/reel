@@ -57,8 +57,8 @@ An implementation of a port keeps these promises, and its tests show it.
 **Trees** (`domain/workspace`)
 
 - MAY refuse a repository or a disk it cannot clone from.
-- MUST give exactly the named commit and the carried paths, with no personal file and no remote, refuse a manual run
-  in a checkout with changes, and remove only a directory it made.
+- MUST give the named commit with its history and the carried paths, with no other branch or stash, no personal file
+  and no remote, refuse a manual run in a checkout with changes, and remove only a directory it made.
 - MUST NOT change or remove the main checkout, or share a git file with the person's repository.
 
 **Tasks** (`domain/nodes`)

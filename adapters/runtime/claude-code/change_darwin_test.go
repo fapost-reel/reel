@@ -27,7 +27,7 @@ func scripted(t *testing.T, script string) *fixtureRun {
 func TestScriptedNodeInTheRealSandbox(t *testing.T) {
 	t.Parallel()
 	f := scripted(t, `
-		grep -q 'Write your result to' || exit 1
+		grep -q 'Result file: ' || exit 1
 		echo hello > hello.txt
 		git add hello.txt 2>/dev/null && echo x > staged
 		echo "Adds a greeting." > "$out/change.md"`)

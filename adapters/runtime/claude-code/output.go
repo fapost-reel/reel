@@ -15,8 +15,9 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 )
 
-// collect takes what the node wrote. Every process of the attempt is gone by now.
-func (a *attempt) collect(ctx context.Context) executors.Result {
+// collect takes what the node wrote. Every process of the attempt is gone by now. until is when
+// the attempt's time runs out.
+func (a *attempt) collect(until time.Time) executors.Result {
 	kind, name := artifacts.Questions, "out/"+questionsFile
 	content, err := a.readResult(name)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -30,25 +31,51 @@ func (a *attempt) collect(ctx context.Context) executors.Result {
 		return failed(executors.Validation, name+": "+err.Error())
 	}
 	if kind == artifacts.Change {
-		var refused *executors.Result
-		// git runs what the tree tells it to, which may never end.
-		bounded, cancel := context.WithTimeout(ctx, 10*time.Minute)
-		defer cancel()
-		content, refused = a.change(bounded, string(content))
+		ctx, done := a.forGit(until)
+		taken, refusal := a.change(ctx, string(content))
+		heard := ctx.Err()
+		done()
 		// git ran what the tree told it to, under the mark of the attempt.
 		if err := a.stop(); err != nil {
 			a.stopErr = err
 			return unproven(err)
 		}
-		if refused != nil {
-			return *refused
+		switch {
+		case refusal != nil && errors.Is(heard, context.Canceled):
+			return executors.Result{Status: executors.Stopped}
+		case refusal != nil && heard != nil:
+			return failed(executors.Timeout, "the attempt ran out of its time while git took the change")
+		case refusal != nil:
+			return *refusal
 		}
+		content = taken
 	}
 	// Judge refuses it too; here it does not even leave the adapter.
 	if kinds := artifacts.FindSecrets(content); len(kinds) > 0 {
 		return failed(executors.Validation, "the artifact holds a secret: "+strings.Join(kinds, ", "))
 	}
 	return executors.Result{Status: executors.Completed, Kind: kind, Artifact: content}
+}
+
+// forGit bounds the taking of a change: git runs what the tree tells it to, which may never end.
+// It hears Cancel and the attempt's limit, but has at least a minute when the CLI used the time.
+func (a *attempt) forGit(until time.Time) (context.Context, context.CancelFunc) {
+	atLeast := a.runtime.atLeast
+	if atLeast == 0 {
+		atLeast = time.Minute
+	}
+	if least := time.Now().Add(atLeast); until.Before(least) {
+		until = least
+	}
+	ctx, done := context.WithDeadline(context.Background(), until)
+	go func() {
+		select {
+		case <-a.cancelled:
+			done()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, done
 }
 
 // nothing is why a turn that ended well left no work: a refused tool explains it.

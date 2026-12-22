@@ -24,7 +24,7 @@ var secretShapes = []struct {
 	{kind: "Anthropic key", hint: "sk-ant-", shape: regexp.MustCompile(`(sk-ant-[A-Za-z0-9_-]{16,})`)},
 	// "sk-" is short, so it must stand at the start of a word, which after \n in JSON a plain \b
 	// would not see.
-	{kind: "API key", hint: "sk-", shape: regexp.MustCompile(`(?:^|[^A-Za-z0-9_-]|\\[nrt])(sk-[A-Za-z0-9_-]{32,})`), real: mixed},
+	{kind: "API key", hint: "sk-", shape: regexp.MustCompile(`(?:^|[^A-Za-z0-9_-]|\\[nrt])(sk-[A-Za-z0-9_-]{32,})`), real: random},
 	{kind: "GitHub token", hint: "gh", shape: regexp.MustCompile(`(gh[pousr]_[A-Za-z0-9]{36,})`)},
 	{kind: "GitHub token", hint: "github_pat_", shape: regexp.MustCompile(`(github_pat_[A-Za-z0-9_]{40,})`)},
 	{kind: "Slack token", hint: "xox", shape: regexp.MustCompile(`(xox[abposr]-[0-9]+-[A-Za-z0-9-]{10,})`)},
@@ -32,9 +32,16 @@ var secretShapes = []struct {
 	{kind: "JSON web token", hint: "eyJ", shape: regexp.MustCompile(`(eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})`)},
 }
 
-func mixed(key []byte) bool {
-	return bytes.ContainsAny(key, "0123456789") && bytes.ContainsFunc(key, func(r rune) bool { return r >= 'A' && r <= 'Z' }) &&
-		bytes.ContainsFunc(key, func(r rune) bool { return r >= 'a' && r <= 'z' })
+// random tells a key from a long name of words: it mixes both cases with digits, or holds a long
+// unbroken run with a digit in it, as hex keys do.
+func random(key []byte) bool {
+	digit := func(b []byte) bool { return bytes.ContainsAny(b, "0123456789") }
+	if digit(key) && bytes.ContainsFunc(key, func(r rune) bool { return r >= 'A' && r <= 'Z' }) &&
+		bytes.ContainsFunc(key, func(r rune) bool { return r >= 'a' && r <= 'z' }) {
+		return true
+	}
+	return slices.ContainsFunc(bytes.FieldsFunc(key, func(r rune) bool { return r == '-' || r == '_' }),
+		func(run []byte) bool { return len(run) >= 32 && digit(run) })
 }
 
 const redacted = "[redacted]"
