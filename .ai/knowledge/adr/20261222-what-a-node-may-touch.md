@@ -1,7 +1,7 @@
 ---
 id: adr-20261222-what-a-node-may-touch
 type: adr
-status: accepted
+status: superseded
 date: 2026-12-22
 domains: []
 paths:

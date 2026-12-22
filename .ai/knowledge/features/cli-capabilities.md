@@ -71,6 +71,13 @@ every CLI starts from: `env -i` with only `PATH` (the CLIs' directories, Homebre
   ([write-allowed](../../../adapters/runtime/claude-code/testdata/write-allowed.meta.json), `mock`).
 - Other provider: `ANTHROPIC_BASE_URL` with `ANTHROPIC_AUTH_TOKEN`.
 - Retries: `CLAUDE_CODE_MAX_RETRIES`.
+- A token of `claude setup-token` (a year, about 108 characters, `sk-ant-oat01-…`) is read from a descriptor named by
+  `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`. Anthropic's documentation does not name it; it works in 2.1.345 and is
+  pinned by `TestTheCLITakesTheToken` with the real CLI. `CLAUDE_CODE_OAUTH_TOKEN` is the documented way, but it
+  stands in the environment. The token is revoked at `claude.ai/settings/claude-code`, as the CLI itself says.
+- `claude auth status --json` proves nothing about such a token: `loggedIn: true` and `loginExpiresAt: null` for a
+  made-up one. Only the API's 401 says it is bad.
+- `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` forces the permission mode back to `default`, so a headless write is refused.
 
 **Codex CLI**
 - Headless: `codex exec --json --ephemeral`.

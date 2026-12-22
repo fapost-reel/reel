@@ -133,6 +133,288 @@ func TestNodeCannotLeaveThroughServices(t *testing.T) {
 	})
 }
 
+// look reads what every descriptor from 3 to 9 holds, without waiting on any.
+const look = `/usr/bin/perl -e 'use Fcntl; for (3..9) { open(my $f, "<&=", $_) or next; fcntl($f, F_SETFL, O_NONBLOCK); sysread($f, my $b, 4096) and print $b }'`
+
+func TestExtraFilesReachOnlyTheirCommand(t *testing.T) {
+	t.Parallel()
+	f, g := newFixture(t), newFixture(t)
+	handed := "handed-" + random()
+	file, to, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if _, err := to.WriteString(handed); err != nil {
+		t.Fatal(err)
+	}
+	to.Close()
+	output := func(name string) *os.File {
+		out, err := os.Create(filepath.Join(f.outside, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { out.Close() })
+		return out
+	}
+
+	// The first command reads only when the others have looked.
+	first, gate := output("first"), filepath.Join(f.state, "go")
+	p, err := f.box.Start(context.Background(), f.limits(), workspace.Command{Path: "/bin/sh", Env: env(f.state),
+		Args: []string{"-c", `while [ ! -e "$1" ]; do sleep 0.05; done; cat <&3`, "sh", gate}, Stdout: first, Extra: []*os.File{file}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := output("second")
+	q, err := g.box.Start(context.Background(), g.limits(), workspace.Command{Path: "/bin/sh", Env: env(g.state), Args: []string{"-c", look}, Stdout: second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, second.Name()); strings.Contains(got, handed) {
+		t.Error("another attempt got the file")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if out, err := g.box.Run(ctx, g.limits(), workspace.Command{Path: "/bin/sh", Args: []string{"-c", look}, Env: env(g.state)}); err != nil || strings.Contains(string(out), handed) {
+		t.Errorf("a short command got the file: %q %v", out, err)
+	}
+	write(t, gate, "")
+	if !within(5*time.Second, func() bool { return p.(*process).over() }) {
+		t.Fatal("the command did not end")
+	}
+	if got := read(t, first.Name()); got != handed {
+		t.Errorf("the command read %q from descriptor 3", got)
+	}
+	if _, err := f.box.Run(ctx, f.limits(), workspace.Command{Path: "/usr/bin/true", Extra: []*os.File{nil}}); err == nil {
+		t.Error("a file that is not there was accepted")
+	}
+}
+
+// testKeychain makes a keychain of its own in dir, with one value in it. It never locks by itself:
+// reading a locked one asks the person on screen.
+func testKeychain(t *testing.T, dir, value string) string {
+	t.Helper()
+	path := filepath.Join(dir, "test.keychain-db")
+	run := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("/usr/bin/security", args...).CombinedOutput(); err != nil {
+			t.Fatalf("security %s: %v %s", args[0], err, out)
+		}
+	}
+	run("create-keychain", "-p", "x", path)
+	t.Cleanup(func() { run("delete-keychain", path) })
+	run("set-keychain-settings", path)
+	run("add-generic-password", "-s", "reel.test", "-a", "probe", "-w", value, path)
+	return path
+}
+
+// inSandbox starts a command that stays, and waits until it is inside its sandbox.
+func (f *fixture) inSandbox(t *testing.T, l workspace.Limits, path string, args ...string) int {
+	t.Helper()
+	p, err := f.box.Start(context.Background(), l, workspace.Command{Path: path, Args: args, Env: env(f.state)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.box.Stop(context.Background(), l.Attempt) })
+	pid := p.(*process).cmd.Process.Pid
+	if !within(5*time.Second, func() bool { found, _ := f.box.marked(pid, l.Attempt); return found }) {
+		t.Fatal("the command is not in its sandbox")
+	}
+	return pid
+}
+
+func TestKeychainIsClosed(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	value := random() + random()
+	path := testKeychain(t, f.home, value)
+	script := `/usr/bin/security find-generic-password -s reel.test -a probe -w "$1"`
+	if out, err := f.plain(script, path); err != nil || strings.TrimSpace(out) != value {
+		t.Fatalf("control: the keychain is not readable outside: %v", err)
+	}
+	l := f.limits()
+	l.Read = []string{f.home}
+	if _, err := f.inside(l, `cat "$1" >/dev/null`, path); err != nil {
+		t.Fatalf("control: the node cannot read the file of the keychain: %v", err)
+	}
+	if out, err := f.inside(l, script, path); err == nil || strings.Contains(out, value) {
+		t.Errorf("a node read the keychain (error: %v)", err)
+	}
+	pid := f.inSandbox(t, f.limits(), "/bin/sleep", "30")
+	for _, service := range []string{"com.apple.SecurityServer", "com.apple.securityd.xpc", "com.apple.trustd", "com.apple.trustd.agent"} {
+		if allowed, err := sandboxCheck(pid, service); err != nil || allowed {
+			t.Errorf("a node may look up %s: %v", service, err)
+		}
+	}
+}
+
+// sleeper builds a program with no protection of its own against a debugger. It sleeps in pieces: a
+// debugger that comes and goes cuts a sleep short.
+func sleeper(t *testing.T, path string) {
+	t.Helper()
+	source := filepath.Join(t.TempDir(), "victim.c")
+	write(t, source, "#include <unistd.h>\nint main(void) { for (int i = 0; i < 120; i++) sleep(1); return 0; }\n")
+	if out, err := exec.Command("/usr/bin/xcrun", "clang", "-o", path, source).CombinedOutput(); err != nil {
+		t.Fatalf("clang: %v %s", err, out)
+	}
+}
+
+// attacher attaches to the process as a debugger does, and lets go. It ends itself if it hangs.
+const attacher = `#include <errno.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/types.h>
+#include <sys/ptrace.h>
+#include <unistd.h>
+
+int main(int argc, char **argv) {
+	alarm(5);
+	pid_t pid = atoi(argv[1]);
+	int rc = ptrace(PT_ATTACHEXC, pid, 0, 0);
+	printf("attach=%d errno=%d\n", rc, rc ? errno : 0);
+	fflush(stdout);
+	// Only a stopped process is let go of, and it takes a moment to stop.
+	for (int i = 0; rc == 0 && i < 100 && ptrace(PT_DETACH, pid, (caddr_t)1, 0) != 0; i++) usleep(10000);
+	return 0;
+}
+`
+
+// testPtrace: ptrace does not ask for the task port. A node may sign a program with the entitlement
+// of a debugger itself, and the kernel honours it.
+func testPtrace(t *testing.T, f, g *fixture, own, outside, neighbours string) {
+	source, caller := filepath.Join(t.TempDir(), "ports.c"), filepath.Join(f.tree, "ports")
+	write(t, source, attacher)
+	if out, err := exec.Command("/usr/bin/xcrun", "clang", "-o", caller, source).CombinedOutput(); err != nil {
+		t.Skipf("no C compiler: %v %s", err, out)
+	}
+	entitlements := filepath.Join(t.TempDir(), "debugger.plist")
+	write(t, entitlements, `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>com.apple.security.cs.debugger</key><true/></dict></plist>`)
+	if out, err := exec.Command("/usr/bin/codesign", "-f", "-s", "-", "--entitlements", entitlements, caller).CombinedOutput(); err != nil {
+		t.Skipf("the program cannot be signed: %v %s", err, out)
+	}
+	start := func() int {
+		t.Helper()
+		victim := exec.Command(outside)
+		if err := victim.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			victim.Process.Kill()
+			victim.Wait()
+		})
+		return victim.Process.Pid
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if out, err := exec.CommandContext(ctx, caller, strconv.Itoa(start())).CombinedOutput(); !strings.Contains(string(out), "attach=0 ") {
+		t.Skipf("control: this machine does not let the program attach: %v %s", err, out)
+	}
+	node := func(script string, args ...string) string {
+		t.Helper()
+		out, err := f.box.Run(ctx, f.limits(), workspace.Command{Path: "/bin/sh", Env: env(f.state),
+			Args: append([]string{"-c", script, "sh"}, args...)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}
+	// Its own processes a node may debug.
+	if out := node(`"$1" & v=$!; sleep 0.5; ./ports "$v"; kill -9 "$v" 2>/dev/null; true`, own); !strings.Contains(out, "attach=0 ") {
+		t.Errorf("a node cannot debug its own process: %s", out)
+	}
+	for whom, pid := range map[string]int{"a process outside": start(), "a neighbour node": g.inSandbox(t, g.limits(), neighbours)} {
+		if out := node(`./ports "$1"`, strconv.Itoa(pid)); !strings.Contains(out, "attach=-1 ") {
+			t.Errorf("a node attached to %s: %s", whom, out)
+		}
+		if !alive(pid) {
+			t.Errorf("%s ended", whom)
+		}
+	}
+}
+
+// A debugger attached from a node to a process outside runs anything there.
+func TestNodeCannotDebugOthers(t *testing.T) {
+	t.Parallel()
+	f, g := newFixture(t), newFixture(t)
+	own, outside, neighbours := filepath.Join(f.tree, "victim"), filepath.Join(f.outside, "victim"), filepath.Join(g.tree, "victim")
+	for _, path := range []string{own, outside, neighbours} {
+		sleeper(t, path)
+	}
+	victim := exec.Command(outside)
+	if err := victim.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		victim.Process.Kill()
+		victim.Wait()
+	})
+	others := map[string]int{
+		"a process outside": victim.Process.Pid,
+		"a neighbour node":  g.inSandbox(t, g.limits(), neighbours),
+	}
+	lldb := ""
+	if out, err := exec.Command("/usr/bin/xcrun", "-f", "lldb").Output(); err == nil {
+		lldb = strings.TrimSpace(string(out))
+	}
+	// Each tool is given the pid as $1, and says the second string only when it got in.
+	for name, tool := range map[string]struct{ script, got string }{
+		"vmmap": {`/usr/bin/vmmap "$1"`, "Load Address:"},
+		"heap":  {`/usr/bin/heap "$1"`, "Load Address:"},
+		"lldb":  {`'` + lldb + `' -b -p "$1" -o detach`, "stopped"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if name == "lldb" && lldb == "" {
+				t.Skip("lldb is not installed")
+			}
+			control := func(pid int) (string, error) {
+				ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+				defer cancel()
+				c := exec.CommandContext(ctx, "/bin/sh", "-c", tool.script, "sh", strconv.Itoa(pid))
+				c.Dir, c.Env, c.WaitDelay = f.tree, env(f.state), time.Second
+				out, err := c.CombinedOutput()
+				return string(out), err
+			}
+			node := func(script string, args ...string) (string, error) {
+				ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+				defer cancel()
+				l := f.limits()
+				l.Read = []string{f.outside, g.tree}
+				out, err := f.box.Run(ctx, l, workspace.Command{Path: "/bin/sh", Env: env(f.state),
+					Args: append([]string{"-c", script + " 2>&1; true", "sh"}, args...)})
+				if err != nil {
+					return err.Error(), err
+				}
+				return string(out), nil
+			}
+			for whom, pid := range others {
+				if out, err := control(pid); !strings.Contains(out, tool.got) {
+					if name == "lldb" {
+						t.Skipf("control: lldb does not attach here: %v %s", err, out)
+					}
+					t.Fatalf("control, %s: %v %s", whom, err, out)
+				}
+			}
+			// Its own processes a node may look into: the tool works inside.
+			mine := `./victim & v=$!; sleep 0.5; set -- "$v"; ` + tool.script + ` 2>&1; kill "$v" 2>/dev/null; true`
+			if out, err := node(mine); !strings.Contains(out, tool.got) {
+				t.Errorf("a node cannot look into its own process: %v %s", err, out)
+			}
+			for whom, pid := range others {
+				if out, _ := node(tool.script, strconv.Itoa(pid)); strings.Contains(out, tool.got) {
+					t.Errorf("a node got into %s", whom)
+				}
+			}
+		})
+	}
+
+	t.Run("ptrace", func(t *testing.T) { testPtrace(t, f, g, own, outside, neighbours) })
+}
+
 func TestGitAndRootAreFixed(t *testing.T) {
 	t.Parallel()
 	for name, script := range map[string]string{

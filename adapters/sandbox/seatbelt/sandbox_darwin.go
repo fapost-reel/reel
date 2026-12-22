@@ -104,6 +104,10 @@ func (s *Sandbox) start(ctx context.Context, l workspace.Limits, c workspace.Com
 	if !filepath.IsAbs(c.Path) {
 		return nil, nil, fmt.Errorf("seatbelt: the command %q is not an absolute path", c.Path)
 	}
+	// A missing file would shift the descriptors of those after it.
+	if slices.Contains(c.Extra, nil) {
+		return nil, nil, errors.New("seatbelt: a file to hand over is missing")
+	}
 	text, params, err := profile(l)
 	if err != nil {
 		return nil, nil, err
@@ -121,7 +125,7 @@ func (s *Sandbox) start(ctx context.Context, l workspace.Limits, c workspace.Com
 	}
 	args := append(params, "-p", text, c.Path)
 	cmd := exec.Command("/usr/bin/sandbox-exec", append(args, c.Args...)...)
-	cmd.Dir, cmd.Env = l.Tree, env
+	cmd.Dir, cmd.Env, cmd.ExtraFiles = l.Tree, env, c.Extra
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	// Only a file that is there: a nil *os.File in the interface is not a nil interface.
 	if c.Stdin != nil {

@@ -89,7 +89,7 @@ func (r *Runtime) limits(attempt, program, home, tree, state string) workspace.L
 	}
 	return workspace.Limits{
 		Attempt: attempt, Tree: tree, State: state, Hosts: hosts,
-		Read:   append([]string{own, filepath.Join(home, "Library", "Keychains")}, r.Read...),
+		Read:   append([]string{own}, r.Read...),
 		Hidden: []string{".ai/config.local.yaml"}, Frozen: []string{".ai/workspace", ".reel"},
 	}
 }

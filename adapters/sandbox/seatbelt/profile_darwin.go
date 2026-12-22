@@ -60,13 +60,16 @@ const head = `(version 1)
   (global-name "com.apple.system.logger")
   (global-name "com.apple.system.notification_center")
   (global-name "com.apple.logd")
-  (global-name "com.apple.SecurityServer")
-  (global-name "com.apple.securityd.xpc")
-  (global-name "com.apple.trustd")
-  (global-name "com.apple.trustd.agent")
   (global-name (param "MARK")))
 (deny signal)
 (allow signal (target same-sandbox))
+; A debugger attached to a process outside runs anything there and reads its memory. The rule holds
+; between two sandboxes of separate sandbox-exec runs too.
+(deny mach-priv-task-port)
+(allow mach-priv-task-port (target same-sandbox))
+; ptrace(PT_ATTACHEXC) attaches to and kills others' processes; mach-priv-task-port does not cover it.
+(deny system-debug)
+(allow system-debug (target same-sandbox))
 (deny network*)
 `
 

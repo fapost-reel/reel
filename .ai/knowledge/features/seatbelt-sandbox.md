@@ -8,7 +8,8 @@ paths:
   - "domain/workspace/**"
   - "spikes/parallel-sandbox/**"
   - "adapters/trees/**"
-summary: "What confines a node on macOS: the closed list of services, read-only .git, the mark that finds processes, clean trees, and what a node can still read."
+  - "adapters/secrets/**"
+summary: "What confines a node on macOS: the closed list of services (no Keychain), no debugger on others, read-only .git, the mark that finds processes, clean trees, and what a node can still read."
 reviewed_at: 2026-12-22
 ---
 # Seatbelt sandbox
@@ -28,7 +29,15 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
 - **System services are a way out, so the list of them is closed.** Under the experiment's profile `open` started
   a program with no sandbox at all. The profile now refuses every Mach service but a short list, and `open`, Apple
   events, preferences and launchd jobs by name. A tool that needs another service is answered by adding that one
-  service, after asking what it does for its callers.
+  service, after asking what it does for its callers. The Keychain (`SecurityServer`, `securityd.xpc`) and `trustd`
+  are not on the list: the CLI, Go and git work without them, TLS included.
+- **No debugger reaches a process of anybody else, and closing the task port is not enough.**
+  `(deny mach-priv-task-port)` stops `task_for_pid`, but a node that signs a program of its own with the debugger
+  entitlement (`codesign` works inside, macOS honours an ad-hoc signature) still attached by `ptrace(PT_ATTACHEXC)` to
+  any process without the hardened runtime, and killed it. `(deny system-debug)` closes that; a rule on the `ptrace`
+  system call does not. Both are allowed again for the node's own sandbox, so a node debugs its own processes.
+- **A command gets only the files it names.** The token reaches the CLI on a descriptor of its own; git and Reel's
+  other commands never get it, and the agent's commands, which the CLI starts, do not get the token.
 - **The whole of `.git` is read-only.** Closing the hooks and the config is not enough: a planted `.git/commondir`
   made git outside run the node's program. So an agent does not commit, and Reel does at ship.
 - **Git still runs in a node's tree only inside that node's sandbox.** A repository nested in the tree is the
@@ -61,12 +70,13 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
 ## Known limits
 
 - **A node can read the environment of the person's other processes** (`kern.procargs2`). No profile rule tried
-  closes it. A token exported in a shell, or given to Reel in its environment, is readable by a node.
-- **A node may be able to ask the Keychain**, because the CLI's login is there. Not tested, on purpose. For both, the
-  host list and the search for secrets are what stands between a read secret and the outside; the search knows only
-  known kinds of keys.
-- A write to the Keychain is refused, so a login renewed inside a node could not be saved. An attempt is not started
-  on a login that ends before the attempt's time limit.
+  closes it. A token exported in a shell, or given to Reel in its environment, is readable by a node. Reel's own token
+  is never there; the host list and the search for secrets are what stands between another read secret and the
+  outside, and the search knows only known kinds of keys.
+- The token sits in the CLI's memory, out of a debugger's reach only because the CLI is signed with the hardened
+  runtime. Reel does not check that signature.
+- `trustd` is closed: a tool that checks certificates through the system's services rather than its own may fail in a
+  node. The CLI, Go and git do not.
 - A node cannot listen on a port, so a project's tests that start a server fail in it. Port offsets
   (adr-20261221-macos-only-with-a-launchd-daemon) come with a task of their own.
 - Only known ways out are tested. Which one of the overlapping service rules refuses is not shown.
@@ -78,4 +88,4 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
 
 ## Decisions and rejected alternatives
 
-What a node may touch and why: adr-20261222-what-a-node-may-touch.
+What a node may touch and why: adr-20261222-a-node-runs-on-a-token-of-its-own, which superseded adr-20261222-what-a-node-may-touch.

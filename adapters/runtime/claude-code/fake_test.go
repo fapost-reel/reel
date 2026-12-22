@@ -3,8 +3,10 @@ package claudecode
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +19,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/secrets"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -35,6 +38,13 @@ type fakeSandbox struct {
 	startErr         error
 	// git, when set, comes before each short command; an error from it is the command's.
 	git func(ctx context.Context, args []string) error
+	// echo, when set, makes the stream from what the CLI was handed.
+	echo func(handed string) []byte
+
+	// handed is what the CLI read from its first extra file; handedToGit counts the short
+	// commands that were given a file.
+	handed      string
+	handedToGit int
 
 	mu          sync.Mutex
 	limits      []workspace.Limits
@@ -77,7 +87,22 @@ func (s *fakeSandbox) Check(context.Context) error { return s.checkErr }
 
 func (s *fakeSandbox) Start(_ context.Context, limits workspace.Limits, command workspace.Command) (workspace.Process, error) {
 	if s.startErr != nil {
+		s.mu.Lock()
+		s.command = command
+		s.mu.Unlock()
 		return nil, s.startErr
+	}
+	var handed []byte
+	if len(command.Extra) > 0 {
+		// It ends only when nobody can write to it any more.
+		file := command.Extra[0]
+		if err := file.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+			return nil, err
+		}
+		var err error
+		if handed, err = io.ReadAll(file); err != nil {
+			return nil, err
+		}
 	}
 	fd, err := syscall.Dup(int(command.Stdout.Fd()))
 	if err != nil {
@@ -90,6 +115,11 @@ func (s *fakeSandbox) Start(_ context.Context, limits workspace.Limits, command 
 	p := &fakeProcess{sandbox: s, ended: make(chan struct{}), written: make(chan struct{}), out: os.NewFile(uintptr(fd), "stdout")}
 	s.mu.Lock()
 	s.limits, s.command, s.prompt, s.proc = append(s.limits, limits), command, prompt.Bytes(), p
+	s.handed = string(handed)
+	stream := s.stream
+	if s.echo != nil {
+		stream = s.echo(s.handed)
+	}
 	s.inputs, _ = filepath.Glob(filepath.Join(limits.State, "in", "*"))
 	s.mu.Unlock()
 	if s.act != nil {
@@ -97,7 +127,7 @@ func (s *fakeSandbox) Start(_ context.Context, limits workspace.Limits, command 
 	}
 	go func() {
 		defer close(p.written)
-		_, _ = p.out.Write(s.stream)
+		_, _ = p.out.Write(stream)
 		if !s.hold {
 			p.end()
 		}
@@ -108,6 +138,7 @@ func (s *fakeSandbox) Start(_ context.Context, limits workspace.Limits, command 
 func (s *fakeSandbox) Run(ctx context.Context, limits workspace.Limits, command workspace.Command) ([]byte, error) {
 	s.mu.Lock()
 	s.limits, s.runEnv = append(s.limits, limits), command.Env
+	s.handedToGit += len(command.Extra)
 	s.mu.Unlock()
 	if s.runErr != nil {
 		return nil, s.runErr
@@ -146,6 +177,50 @@ func (s *fakeSandbox) Stop(context.Context, string) error {
 	<-p.written
 	_ = p.out.Close()
 	return nil
+}
+
+// fakeStore holds one secret, the token.
+type fakeStore struct {
+	mu                sync.Mutex
+	saved             time.Time
+	value             []byte
+	savedErr, readErr error
+	// onSavedAt and onRead come before the answer.
+	onSavedAt, onRead func()
+	calls             []string
+	// given are the slices handed out, to see that they are cleared.
+	given [][]byte
+}
+
+func (s *fakeStore) SavedAt(_ context.Context, name secrets.Name) (time.Time, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls = append(s.calls, "SavedAt "+string(name))
+	if s.onSavedAt != nil {
+		s.onSavedAt()
+	}
+	return s.saved, s.savedErr
+}
+
+func (s *fakeStore) Read(_ context.Context, name secrets.Name) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls = append(s.calls, "Read "+string(name))
+	if s.onRead != nil {
+		s.onRead()
+	}
+	if s.readErr != nil {
+		return nil, s.readErr
+	}
+	value := bytes.Clone(s.value)
+	s.given = append(s.given, value)
+	return value, nil
+}
+
+// fakeToken has the shape of a token and is none. It is put together here, so that no file of the
+// repository holds one.
+func fakeToken() string {
+	return "sk-" + "ant-" + "oat01-" + (rand.Text() + rand.Text() + rand.Text() + rand.Text())[:95]
 }
 
 // --- a repository, a request and a runtime ---------------------------------------------
@@ -212,6 +287,7 @@ func repository(t testing.TB, files map[string]string) (tree, base string) {
 type fixtureRun struct {
 	runtime *Runtime
 	sandbox *fakeSandbox
+	store   *fakeStore
 	request executors.Request
 }
 
@@ -224,12 +300,11 @@ func newRun(t testing.TB, stream []byte, output artifacts.Kind) *fixtureRun {
 	program := filepath.Join(realDir(t), "claude")
 	stub(t, program, "#!/bin/sh\nexit 1\n")
 	sandbox := &fakeSandbox{stream: stream}
+	store := &fakeStore{saved: time.Now().Add(-time.Hour), value: []byte(fakeToken())}
 	return &fixtureRun{
+		store: store,
 		runtime: &Runtime{
-			Sandbox: sandbox, Data: realDir(t), Program: program, grace: 100 * time.Millisecond,
-			login: func(context.Context, string, string) (login, error) {
-				return login{true, time.Now().Add(24 * time.Hour)}, nil
-			},
+			Sandbox: sandbox, Secrets: store, Data: realDir(t), Program: program, grace: 100 * time.Millisecond,
 		},
 		sandbox: sandbox,
 		request: executors.Request{

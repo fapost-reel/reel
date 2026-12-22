@@ -13,7 +13,9 @@ paths:
   - "adapters/sandbox/**"
   - "adapters/trees/**"
   - "adapters/project/**"
-summary: What implementations of Store, Content, Source, Runtime, Tasks, Sandbox and Trees may, must and must not do.
+  - "domain/secrets/**"
+  - "adapters/secrets/**"
+summary: What implementations of Store, Content, Source, Runtime, Tasks, Sandbox, Trees and Secrets may, must and must not do.
 reviewed_at: 2026-12-22
 ---
 # What the core's ports promise
@@ -54,7 +56,17 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST let a node write only in its tree and state directory and never in the tree's `.git`, reach only the named
   hosts, find every process of an attempt by its id, after a restart of Reel too, and report a stop only when none is
   left.
-- MUST NOT run anything without the limits in force, or stop a process of anybody else.
+- MUST hand a command only the files the command names (`Extra`), and no other command any of them.
+- MUST NOT run anything without the limits in force, stop a process of anybody else, or give a process the Keychain,
+  the task port of anybody else's process or a debugger on it.
+
+**Secrets** (`domain/secrets`)
+
+- MAY refuse when what holds the secrets is locked or does not answer in 10 seconds.
+- MUST read a value only in `Read`, tell a secret never saved (`ErrMissing`) from one it could not read, and put no value
+  into an error.
+- MUST NOT write, change or search secrets, pass a value in an argument or an environment, or give a secret under
+  another name.
 
 **Trees** (`domain/workspace`)
 
