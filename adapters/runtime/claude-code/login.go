@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
@@ -52,7 +53,10 @@ func authStatus(ctx context.Context, program, home, dir string) (login, error) {
 	cmd := exec.CommandContext(ctx, program, "auth", "status", "--json")
 	cmd.Env, cmd.Dir = personalEnv(program, home), dir
 	// It may exit non-zero to say "not logged in": the answer counts, not the code.
-	out, _ := cmd.Output()
+	out, err := cmd.Output()
+	if exit := (*exec.ExitError)(nil); err != nil && !errors.As(err, &exit) {
+		return login{}, fmt.Errorf("asking Claude Code about the login: %w", err)
+	}
 	var status struct {
 		LoggedIn       *bool           `json:"loggedIn"`
 		LoginExpiresAt json.RawMessage `json:"loginExpiresAt"`

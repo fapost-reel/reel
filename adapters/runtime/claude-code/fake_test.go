@@ -175,6 +175,17 @@ func git(t testing.TB, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
+// stub writes a program to be run at once. No other test may fork meanwhile: its child would hold
+// the file open for writing, and Linux refuses to run such a file.
+func stub(t testing.TB, path, text string) {
+	t.Helper()
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	if err := os.WriteFile(path, []byte(text), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func write(t testing.TB, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -211,9 +222,7 @@ func newRun(t testing.TB, stream []byte, output artifacts.Kind) *fixtureRun {
 	t.Helper()
 	tree, base := repository(t, nil)
 	program := filepath.Join(realDir(t), "claude")
-	if err := os.WriteFile(program, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	stub(t, program, "#!/bin/sh\nexit 1\n")
 	sandbox := &fakeSandbox{stream: stream}
 	return &fixtureRun{
 		runtime: &Runtime{

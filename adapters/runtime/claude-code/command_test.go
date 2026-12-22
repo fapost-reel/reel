@@ -154,9 +154,7 @@ func TestLoginRunsInAnEmptyDirectory(t *testing.T) {
 	program := filepath.Join(realDir(t), "claude")
 	script := "#!/bin/sh\nin=false\ncase \"$(pwd -P)\" in '" + data + "'/*) [ -z \"$(ls -A)\" ] && in=true ;; esac\n" +
 		"echo \"{\\\"loggedIn\\\":$in,\\\"loginExpiresAt\\\":1893553445}\"\n"
-	if err := os.WriteFile(program, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	stub(t, program, script)
 	r := &Runtime{Data: data, Now: func() time.Time { return time.Date(2029, 1, 1, 0, 0, 0, 0, time.UTC) }}
 	if err := r.checkLogin(context.Background(), program, realDir(t)); err != nil {
 		t.Error(err)
@@ -251,9 +249,7 @@ func TestLoginStatus(t *testing.T) {
 		"something else": {`echo 'a@example.invalid'; echo 'a@example.invalid' >&2; exit 1`, false, time.Time{}, true},
 	} {
 		program := filepath.Join(realDir(t), "claude")
-		if err := os.WriteFile(program, []byte("#!/bin/sh\n[ \"$*\" = 'auth status --json' ] || exit 2\n"+c.script+"\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		stub(t, program, "#!/bin/sh\n[ \"$*\" = 'auth status --json' ] || exit 2\n"+c.script+"\n")
 		got, err := authStatus(context.Background(), program, realDir(t), realDir(t))
 		if (err != nil) != c.fails || got.loggedIn != c.in || !got.expires.Equal(c.expires) {
 			t.Errorf("%s: %+v %v", name, got, err)
@@ -261,5 +257,9 @@ func TestLoginStatus(t *testing.T) {
 		if err != nil && strings.Contains(err.Error(), "@") {
 			t.Errorf("%s: the answer leaked: %v", name, err)
 		}
+	}
+	// Not started is not the same as no answer.
+	if _, err := authStatus(context.Background(), filepath.Join(realDir(t), "none"), realDir(t), realDir(t)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a program that is not there: %v", err)
 	}
 }
