@@ -23,7 +23,7 @@ task created in the "New task" window (with or without the dialog) runs on Claud
 through the technical specification to a pull request, the task folder and the queue are valid Jig, and
 the web page shows its route, nodes, journal and numbers live.
 
-- [ ] Core model — projects (one daemon, many projects), task, route, node, attempt, artifact with envelope, journal, separate statuses, and the data §31.1 of the master document keeps from day one (after: S2 Jig corpus — the model writes Jig's files; after: S1 CLI capabilities — the attempt follows the executor contract)
+- [ ] `core-model` — Core model — projects (one daemon, many projects), task, route, node, attempt, artifact with envelope, journal, separate statuses, and the data §31.1 of the master document keeps from day one (after: S2 Jig corpus — the model writes Jig's files; after: S1 CLI capabilities — the attempt follows the executor contract)
 - [ ] Claude Code executor — the adapter, in Seatbelt, in its own tree (after: Core model — it runs nodes)
 - [ ] Stage instructions, T1 — versioned default instructions for the T1 route's stages, rewritten from Jig's skills for one-stage agents, and a project's override by file or section (after: Core model — the node records their version)
 - [ ] reel run, route T1 — brief → analysis and plan (technical specification) → implement → verify → consolidate → pull request, on the CLI (after: Claude Code executor — it needs an executor; after: Stage instructions, T1 — the stages need them)
