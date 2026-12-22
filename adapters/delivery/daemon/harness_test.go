@@ -177,7 +177,7 @@ func (d *daemon) do(q request) answer {
 	return got
 }
 
-// link asks for a one-time link over the socket, as "reel open" does.
+// link asks for a one-time link over the socket, as "reel serve" does.
 func (d *daemon) link() *url.URL {
 	d.t.Helper()
 	link, err := Connect(d.dir).Open(context.Background())

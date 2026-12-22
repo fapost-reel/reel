@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { router, usePage } from '@inertiajs/vue3'
 import { computed, ref, shallowRef, watch } from 'vue'
+import { useAction } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
+import CancelRun from '../components/CancelRun.vue'
 import Dock from '../components/Dock.vue'
+import Icon from '../components/Icon.vue'
 import Journal from '../components/Journal.vue'
 import NodePanel from '../components/NodePanel.vue'
 import RouteTable from '../components/RouteTable.vue'
@@ -19,6 +22,16 @@ watch(
     () => props.journal,
     (part) => (held.value = merge(held.value, part)),
 )
+
+const { busy, refusal, post } = useAction()
+watch(
+    () => props.run?.id,
+    () => (refusal.value = ''),
+)
+function act(path: string, data: Record<string, unknown> = {}) {
+    post('/projects/' + props.project.id + '/runs/' + props.run!.id + '/' + path, data)
+}
+const unshipped = computed(() => props.run?.status === 'completed' && !props.run.stages.some((s) => s.name === 'ship'))
 
 /** A stage not started that the person looks at instead of a node. */
 const chosen = ref<string>()
@@ -73,6 +86,7 @@ function loadOlder() {
                 <h1>{{ run.task }}</h1>
                 <span class="tag">{{ run.class }}</span>
                 <span class="tag">{{ run.mode }}</span>
+                <CancelRun :run="run" :busy="busy" @cancel="act('cancel')" />
             </template>
             <h1 v-else>{{ project.name }}</h1>
         </template>
@@ -82,15 +96,18 @@ function loadOlder() {
         </div>
         <template v-else>
             <RunStatus :run="run" :clock="clock" />
+            <p v-if="unshipped" class="banner quiet"><Icon name="pending" /><span class="banner-text">This route has no ship stage; nothing was sent.</span></p>
+            <p v-if="run.left" class="banner quiet"><Icon name="pending" /><span class="banner-text">In the checkout: {{ run.left }}</span></p>
             <RouteTable :stages="run.stages" :clock="clock" :node="node?.id" :stage="stage?.name" @node="showNode" @stage="chosen = $event" />
             <div class="detail">
-                <NodePanel :node="node" :stage="stage" :base-commit="run.baseCommit" />
+                <NodePanel :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" />
                 <Journal :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" @older="loadOlder" />
             </div>
         </template>
 
         <template #dock>
-            <Dock v-if="run && waiting" :waiting="waiting" />
+            <p v-if="refusal" class="banner fails" role="alert"><Icon name="failed" class="tone-fail" /><span class="banner-text">{{ refusal }}</span></p>
+            <Dock v-if="run && waiting" :waiting="waiting" :run-class="run.class" :busy="busy" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
         </template>
     </AppLayout>
 </template>

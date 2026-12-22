@@ -16,9 +16,13 @@ const (
 type Situation struct {
 	Need Need
 	// ProcessStopped, CleanTree and OwnTreeOnly are the conditions of repeating an attempt of
-	// unknown outcome. RetriedBefore says the node had such a repeat already.
+	// unknown outcome. OwnTreeOnly is false for a stage that acts outside: what it did cannot be
+	// taken back, so it is never repeated or given up without a person. RetriedBefore says the node
+	// had such a repeat already.
 	ProcessStopped, CleanTree, OwnTreeOnly bool
 	RetriedBefore, AttemptsLeft            bool
+	// Interrupted says that the last attempt was stopped with the daemon, not by a fault of its own.
+	Interrupted bool
 }
 
 // Decide is the one place that says whether a run waits for a person or goes on.
@@ -27,12 +31,18 @@ func Decide(mode Mode, s Situation) Action {
 		return Wait
 	}
 	switch s.Need {
+	case NeedSend:
+		return Wait // a yes to acting in the person's name is the person's alone
 	case NeedAnswer:
 		return TakeRecommended
 	case NeedClass:
 		return StartNewRun
-	case NeedCircling, NeedAttempts:
+	case NeedCircling, NeedVerification:
 		return Fail
+	case NeedAttempts:
+		if s.OwnTreeOnly && !s.Interrupted {
+			return Fail
+		}
 	case NeedUnknown:
 		if s.ProcessStopped && s.CleanTree && s.OwnTreeOnly && !s.RetriedBefore && s.AttemptsLeft {
 			return Retry

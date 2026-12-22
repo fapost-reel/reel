@@ -8,6 +8,7 @@ paths:
   - "cmd/reel/**"
   - "cmd/reel-demo/**"
 summary: What the door, the live messages and a page may, must and must not do; how to add a screen and how the page is built.
+reviewed_at: 2026-12-22
 ---
 # What the daemon, the live messages and a page promise
 
@@ -36,11 +37,18 @@ summary: What the door, the live messages and a page may, must and must not do; 
 - MUST NOT load anything from the internet, or read a `.env` or the process environment: the application's environment
   is stated in `bootstrap`.
 
+**An action** (`handlers/runs/act.go`, `start.go`)
+
+- MUST name the stop it answers, be refused when the run has moved on, and show the refusal in place.
+- MUST be sent once, however often it is pressed.
+- MUST get what it needs of the machine through an interface that `cmd/reel` fills.
+
 **Adding a screen**: a route, a handler and a Vue page. The door, `cmd/reel` and `live` stay as they are.
 
 **The build**: the built page is not in git; `make build` embeds it, and Go's checks run without Node. While working on
 the page: `npm run watch` in `adapters/delivery/laravel` and `reel serve --assets adapters/delivery/laravel/dist`.
-`make demo` shows runs of a fake executor and never touches the real data directory.
+`make demo` shows runs of a fake executor and never touches the real data directory; the file `demo` in its own keeps the
+daemon from carrying those runs out.
 
 ## Example
 

@@ -1,0 +1,181 @@
+package ship
+
+import (
+	"regexp"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+)
+
+const (
+	bodyLimit  = 60_000
+	titleLimit = 200
+	// zeroWidth breaks what GitHub would act on and is not seen. An escape or an entity would not
+	// do: GitHub looks for mentions and references in the text as it is rendered.
+	zeroWidth = "\u200b"
+	cutNote   = "_The text was cut at 60000 characters._"
+)
+
+// neutral makes a text of an agent call nobody: no person or team is notified, no issue is linked
+// or closed, and no markup hides or rewrites what stands there. It breaks code as little as text:
+// what is read stays as it was written.
+func neutral(s string) string {
+	var out strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		out.WriteByte(c)
+		next := func(is func(byte) bool) bool { return i+1 < len(s) && is(s[i+1]) }
+		var split bool
+		switch c {
+		case '@': // one after a letter or a digit is part of an address
+			split = next(alnum) && (i == 0 || !alnum(s[i-1]))
+		case '#':
+			split = next(digit)
+		case '<': // the beginning of a tag, a comment or a declaration
+			split = next(func(n byte) bool { return letter(n) || n == '!' || n == '/' || n == '?' })
+		case '&':
+			split = next(func(n byte) bool { return n == '#' }) || entity.MatchString(s[i:min(i+40, len(s))])
+		case '-': // GH-1 names an issue
+			split = next(digit) && i >= 2 && strings.EqualFold(s[i-2:i], "gh")
+		case '/': // so does an address that ends in issues/1
+			split = next(digit) && linked.MatchString(s[max(0, i-12):i+1])
+		}
+		if split {
+			out.WriteString(zeroWidth)
+		}
+	}
+	return out.String()
+}
+
+var (
+	entity = regexp.MustCompile(`^&[A-Za-z][A-Za-z0-9]*;`)
+	linked = regexp.MustCompile(`(?i)/(issues|pull|pulls|discussions)/$`)
+	fence  = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})(.*)$")
+)
+
+func digit(c byte) bool  { return c >= '0' && c <= '9' }
+func letter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
+func alnum(c byte) bool  { return letter(c) || digit(c) }
+
+// lines gives each line of a text and whether it stands in a fenced block, and returns the fence
+// that is still open at the end.
+func lines(text string, see func(line string, fenced bool)) (open string) {
+	for line := range strings.SplitSeq(text, "\n") {
+		m := fence.FindStringSubmatch(line)
+		fenced := open != ""
+		switch {
+		case m == nil:
+		case open == "" && !(m[1][0] == '`' && strings.Contains(m[2], "`")):
+			open, fenced = m[1], true
+		case open != "" && strings.HasPrefix(m[1], open) && strings.TrimSpace(m[2]) == "":
+			open = ""
+		}
+		see(line, fenced)
+	}
+	return open
+}
+
+// closed ends a fenced block left open, which would take what follows for code.
+func closed(text string) string {
+	if open := lines(text, func(string, bool) {}); open != "" {
+		return text + "\n" + open
+	}
+	return text
+}
+
+// document is a text without carriage returns and front matter.
+func document(content []byte) string {
+	text := strings.ReplaceAll(string(content), "\r\n", "\n")
+	if rest, ok := strings.CutPrefix(text, "---\n"); ok {
+		if _, after, ok := strings.Cut("\n"+rest, "\n---\n"); ok {
+			return after
+		}
+	}
+	return text
+}
+
+// goal is the brief's section "## Goal".
+func goal(brief []byte) string {
+	var out []string
+	var in bool
+	lines(document(brief), func(line string, fenced bool) {
+		if !fenced && strings.HasPrefix(line, "## ") {
+			in = strings.TrimSpace(line[3:]) == "Goal"
+			return
+		}
+		if in {
+			out = append(out, line)
+		}
+	})
+	return strings.Join(out, "\n")
+}
+
+// pullTitle is the brief's first heading on one line, or the task's id.
+func pullTitle(brief []byte, task string) string {
+	var title string
+	lines(document(brief), func(line string, fenced bool) {
+		if rest, ok := strings.CutPrefix(line, "# "); ok && !fenced && title == "" {
+			title = strings.Join(strings.Fields(rest), " ")
+		}
+	})
+	if title == "" {
+		title = task
+	}
+	title = neutral(string(artifacts.Redact([]byte(title))))
+	return cut(strings.ToValidUTF8(title, ""), titleLimit)
+}
+
+func cut(s string, characters int) string {
+	for i := range s {
+		if characters == 0 {
+			return s[:i]
+		}
+		characters--
+	}
+	return s
+}
+
+type bodyParts struct {
+	brief, verification     []byte
+	changes, knowledge, run string
+	leftOut                 []string
+}
+
+// pullBody is the description of the pull request.
+func pullBody(p bodyParts) string {
+	var left []string
+	for _, path := range p.leftOut {
+		left = append(left, "- "+strings.Join(strings.Fields(path), " "))
+	}
+	var sections []string
+	for _, s := range []struct{ title, text string }{
+		{"What", goal(p.brief)},
+		{"Changes", p.changes},
+		{"Verification", document(p.verification)},
+		{"Knowledge", p.knowledge},
+		{"Left out", strings.Join(left, "\n")},
+	} {
+		text := strings.TrimSpace(strings.ReplaceAll(s.text, "\r\n", "\n"))
+		if text == "" {
+			continue
+		}
+		text = neutral(string(artifacts.Redact([]byte(text))))
+		sections = append(sections, "## "+s.title+"\n\n"+closed(text))
+	}
+	text := strings.ToValidUTF8(strings.Join(sections, "\n\n"), "")
+	foot := "\n\nReel run " + p.run + "\n"
+	room := bodyLimit - utf8.RuneCountInString(foot)
+	if utf8.RuneCountInString(text) <= room {
+		return text + foot
+	}
+	room -= utf8.RuneCountInString(cutNote) + 2
+	for keep := room; ; {
+		short := closed(cut(text, keep))
+		over := utf8.RuneCountInString(short) - room
+		if over <= 0 {
+			return short + "\n\n" + cutNote + foot
+		}
+		keep -= over
+	}
+}

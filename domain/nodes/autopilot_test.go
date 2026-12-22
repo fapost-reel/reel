@@ -22,8 +22,10 @@ func TestDecide(t *testing.T) {
 		{nodes.NeedAttempts, nodes.Fail},
 		{nodes.NeedUnknown, nodes.Wait},
 		{nodes.NeedAccess, nodes.Wait},
+		{nodes.NeedVerification, nodes.Fail},
+		{nodes.NeedSend, nodes.Wait},
 	} {
-		s := nodes.Situation{Need: c.need}
+		s := nodes.Situation{Need: c.need, OwnTreeOnly: true}
 		for _, mode := range []nodes.Mode{nodes.Manual, nodes.AutopilotStop} {
 			if got := nodes.Decide(mode, s); got != nodes.Wait {
 				t.Errorf("%s, %s: %s, want a person", mode, c.need, got)
@@ -31,6 +33,15 @@ func TestDecide(t *testing.T) {
 		}
 		if got := nodes.Decide(nodes.AutopilotFree, s); got != c.free {
 			t.Errorf("free, %s: %s, want %s", c.need, got, c.free)
+		}
+	}
+	// A stage that acts outside, and one stopped with the daemon, are not given up without a person.
+	for name, s := range map[string]nodes.Situation{
+		"acts outside": {Need: nodes.NeedAttempts},
+		"interrupted":  {Need: nodes.NeedAttempts, OwnTreeOnly: true, Interrupted: true},
+	} {
+		if got := nodes.Decide(nodes.AutopilotFree, s); got != nodes.Wait {
+			t.Errorf("free, %s: %s, want a person", name, got)
 		}
 	}
 }

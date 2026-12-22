@@ -4,6 +4,7 @@ import { words } from '../format'
 import type { Frame } from '../types'
 import ProjectSwitcher from './ProjectSwitcher.vue'
 import RunList from './RunList.vue'
+import RunTask from './RunTask.vue'
 
 /** The list beside the page: the runs of a project and what was decided without the person. */
 defineProps<{ frame: Frame; current?: string }>()
@@ -12,6 +13,7 @@ defineProps<{ frame: Frame; current?: string }>()
 <template>
     <div class="side">
         <div class="side-head"><ProjectSwitcher :projects="frame.projects" :current="frame.project" /></div>
+        <RunTask :key="frame.project.id" :project="frame.project" />
         <RunList :project="frame.project" :runs="frame.runs" :current="current" :now="frame.now" />
         <section class="decided" aria-label="Decided without you">
             <h2>

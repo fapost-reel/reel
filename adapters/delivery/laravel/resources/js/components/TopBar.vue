@@ -74,8 +74,8 @@ function post(path: string, data: Record<string, string> = {}) {
         <p v-else-if="connection === 'connecting'" class="banner quiet">Connecting</p>
         <div v-else-if="connection === 'restarted'" class="banner fails">
             <Icon name="failed" class="tone-fail" />
-            <span class="banner-text">Reel was restarted, so this page is signed out. Open it again from the terminal.</span>
-            <Command text="reel open" />
+            <span class="banner-text">Reel was restarted, so this page is signed out. Run <code>reel serve</code> to sign in again.</span>
+            <Command text="reel serve" />
         </div>
     </div>
     <div v-if="frame.autopilot.suspended" class="banner fails">

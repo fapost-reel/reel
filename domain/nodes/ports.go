@@ -137,13 +137,22 @@ type TaskFiles struct {
 	StateDigest string
 }
 
+// TaskInfo is a task folder as a list shows it.
+type TaskInfo struct {
+	ID, Title string
+	Class     process.Class
+	Status    string
+}
+
 // Tasks are the task folders of a project at root.
 //
-// It may create a folder and change the fields it knows. It keeps everything it does not know,
+// It may create a folder and change the fields it knows. It lists the folders sorted by id, leaves
+// out one it cannot read and gives an empty list where there is no folder at all. It keeps everything it does not know,
 // refuses to write a file that changed after it was read, and puts nothing of Reel's own into
 // Jig's files.
 type Tasks interface {
 	Create(root string, task NewTask) error
 	Read(root, id string) (TaskFiles, error)
+	List(root string) ([]TaskInfo, error)
 	SetState(root, id, key, value, expectedDigest string) error
 }

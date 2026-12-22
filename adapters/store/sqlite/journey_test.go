@@ -53,7 +53,7 @@ func newJourney(t *testing.T, position nodes.Switch) *journey {
 			res.Kind, res.Artifact = artifacts.Questions, []byte(`{"questions":[{"id":"q1","text":"Which way?","options":["short","long"],"recommended":"short","reason":"less to break"}]}`)
 			return res
 		}
-		kinds := map[string]artifacts.Kind{"analyze": artifacts.Specification, "implement": artifacts.Change, "verify": artifacts.Verification, "consolidate": artifacts.Knowledge}
+		kinds := map[string]artifacts.Kind{"analyze": artifacts.Specification, "implement": artifacts.Change, "verify": artifacts.Verification, "consolidate": artifacts.Knowledge, "ship": artifacts.PullRequest}
 		res.Kind, res.Artifact = kinds[req.Stage], artifact(kinds[req.Stage], req.Stage)
 		return res
 	}
@@ -170,8 +170,8 @@ func (j *journey) completed(run string) records {
 	if got.Run.Evaluation() != nodes.NotVerified || got.Run.Status != nodes.RunCompleted || got.Acceptance != nodes.Pending {
 		j.Fatalf("run %s %s, acceptance %s", got.Run.Status, got.Run.Reason, got.Acceptance)
 	}
-	// The question's node, then analyze again, implement, verify and consolidate.
-	if len(got.Nodes) != 5 || len(got.Attempts) != 5 || len(got.Observations) != 10 {
+	// The question's node, then one for each stage of the route.
+	if n := len(got.Run.Route.Stages) + 1; len(got.Nodes) != n || len(got.Attempts) != n || len(got.Observations) != 2*n {
 		j.Fatalf("%d nodes, %d attempts, %d observations", len(got.Nodes), len(got.Attempts), len(got.Observations))
 	}
 	for i, e := range got.Events {
@@ -319,6 +319,9 @@ func TestARunFollowsTheProjectsProcess(t *testing.T) {
 	j.work(run.ID)
 	got := j.completed(run.ID)
 	for _, n := range got.Nodes {
+		if n.Stage == process.Ship {
+			continue
+		}
 		text, err := j.engine.Instruction(j.ctx, n.ID)
 		j.must(err)
 		if artifacts.Digest(text) != n.InstructionVersion || !strings.HasPrefix(string(text), "# Stage contract\n") {

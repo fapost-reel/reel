@@ -18,6 +18,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/bootstrap"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/autopilot"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/decisions"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/live"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/routes"
@@ -29,6 +30,12 @@ type Deps struct {
 	Store   nodes.Store
 	Engine  *nodes.Engine
 	Content nodes.Content
+	// Machine is what starts runs; nil leaves that out.
+	Machine runs.Machine
+	// NoRuns says why there is no Machine.
+	NoRuns string
+	// Home is the person's home directory, for a path that begins with "~/".
+	Home string
 	// Assets replaces the page embedded in the program.
 	Assets fs.FS
 	Log    *slog.Logger
@@ -70,7 +77,8 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		return nil, err
 	}
 	handlers := routes.Handlers{
-		Runs:      &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now},
+		Runs:      &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns},
+		Projects:  &projects.Handler{Store: d.Store, Engine: d.Engine, Home: d.Home},
 		Decisions: &decisions.Handler{Store: d.Store, Now: time.Now},
 		Autopilot: &autopilot.Handler{Engine: d.Engine},
 	}

@@ -30,11 +30,14 @@ func (r *Run) onward() RunStatus {
 // settle is the one point a run passes when it needs a decision: it asks Decide and does what it
 // says. It returns what was done.
 func (e *Engine) settle(c *change, r *Run, n *Node, s Situation, p pending) (Action, error) {
+	stage, _ := r.Route.Stage(n.Stage)
+	s.OwnTreeOnly = !stage.ActsOutside
 	action := Decide(r.Mode, s)
-	// A run that stops with no attempt left, or with an outcome nobody knows, is a failure even while
-	// it waits, or the autopilot would go through the whole queue. It is counted as it stops, so a
-	// later change of mode does not count it again. A run going in circles counts when it is closed.
-	stops := r.Status == RunRunning && action != Retry && (s.Need == NeedAttempts || s.Need == NeedUnknown)
+	// A run that stops with no attempt left, with an outcome nobody knows or with a verification
+	// that did not pass is a failure even while it waits, or the autopilot would go through the whole
+	// queue. It is counted as it stops, so a later change of mode does not count it again. A run going
+	// in circles counts when it is closed.
+	stops := r.Status == RunRunning && action != Retry && (s.Need == NeedAttempts || s.Need == NeedUnknown || s.Need == NeedVerification)
 	if stops || s.Need == NeedCircling && action == Fail {
 		if err := c.count(r, true); err != nil {
 			return action, err
@@ -69,8 +72,11 @@ func (e *Engine) apply(c *change, r *Run, n *Node, s Situation, p pending, actio
 	case Fail:
 		c.by = journal.Autopilot
 		reason, other := "no attempt is left", "retry"
-		if s.Need == NeedCircling {
+		switch s.Need {
+		case NeedCircling:
 			reason, other = "the stage goes round in circles with its questions", "answer"
+		case NeedVerification:
+			reason, other = "the verification did not pass", "rework"
 		}
 		if err := c.decide(Decision{Scope: nodeScope(r, n), Kind: "close", Question: "The run cannot go on by itself. Close it?", Options: []string{other, "close"}, Choice: "close", Reason: reason}); err != nil {
 			return err
@@ -198,32 +204,54 @@ func (e *Engine) supersede(c *change, r *Run, n *Node, class process.Class, rout
 	return c.newNode(&next, route.Stages[0], inputs, n.ID)
 }
 
-// writeClass puts a raised class into the task's state, if the file still holds the class the
-// replaced run was pinned to: any other is somebody's edit and stays. The run is already replaced,
-// so a class that is not written is a warning in the journal and not an error.
-func (e *Engine) writeClass(ctx context.Context, project, task string, pinned, class process.Class) error {
-	if class == "" {
-		return nil
-	}
-	p, err := e.project(ctx, project)
-	if err != nil {
+// writeClass puts the class of the run that replaced previous into the task's state, if the file
+// still holds the class previous was pinned to: any other is somebody's edit and stays. The run is
+// already replaced, so a class that is not written is a warning in the journal and not an error.
+// Either way an event of the new run says that this is done, so that a recovery after a crash knows
+// what is not.
+func (e *Engine) writeClass(ctx context.Context, previous string) error {
+	const written, notWritten = "task.class_written", "task.class_not_written"
+	var old, next Run
+	var p Project
+	var done bool
+	err := e.Store.Read(ctx, func(tx Tx) (err error) {
+		if old, err = tx.Run(previous); err != nil {
+			return err
+		}
+		runs, err := tx.Runs(RunFilter{Project: old.Project, Task: old.Task})
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(runs, func(r Run) bool { return r.Previous == previous })
+		if i < 0 {
+			return fmt.Errorf("%w: no run replaced %s", ErrNotFound, previous)
+		}
+		next = runs[i]
+		events, err := tx.RunEvents(EventFilter{Run: next.ID, Types: []string{written, notWritten}, Limit: 1})
+		if done = len(events) > 0; err != nil || done {
+			return err
+		}
+		p, err = tx.Project(old.Project)
+		return err
+	})
+	if err != nil || done {
 		return err
 	}
-	files, err := e.Tasks.Read(p.Path, task)
+	files, err := e.Tasks.Read(p.Path, next.Task)
 	switch {
 	case err != nil:
-	case files.Class == class:
-		return nil
-	case files.Class != pinned:
-		err = fmt.Errorf("%w: state holds the class %q, not the run's %q, so %q is not written", ErrFileChanged, files.Class, pinned, class)
+	case files.Class == next.Class:
+	case files.Class != old.Class:
+		err = fmt.Errorf("%w: state holds the class %q, not the run's %q, so %q is not written", ErrFileChanged, files.Class, old.Class, next.Class)
 	default:
-		err = e.Tasks.SetState(p.Path, task, "class", string(class), files.StateDigest)
+		err = e.Tasks.SetState(p.Path, next.Task, "class", string(next.Class), files.StateDigest)
 	}
-	if err == nil {
-		return nil
+	kind, reason := written, string(next.Class)
+	if err != nil {
+		kind, reason = notWritten, err.Error()
 	}
 	return e.write(ctx, journal.Reel, func(c *change) error {
-		return c.event(journal.Scope{Project: project, Task: task}, "task.class_not_written", err.Error())
+		return c.event(runScope(&next), kind, reason)
 	})
 }
 
@@ -367,7 +395,7 @@ func (e *Engine) ConfirmClass(ctx context.Context, run string, raise bool) error
 	if err != nil || !raise {
 		return err
 	}
-	return e.writeClass(ctx, before.run.Project, before.run.Task, before.run.Class, raised)
+	return e.writeClass(ctx, run)
 }
 
 // higherFor loads the route of a raised class for a run that was seen waiting on it. Any other
@@ -384,10 +412,11 @@ func (e *Engine) higherFor(ctx context.Context, s seen, class process.Class) (hi
 }
 
 // Repeat tries the stage of a waiting run again, after its attempts ran out, an outcome is
-// unknown or the access was mended. A node with attempts left takes another; otherwise a new node grows from it.
+// unknown, the access was mended or its verification did not pass. A node with attempts left takes
+// another; otherwise a new node grows from it.
 func (e *Engine) Repeat(ctx context.Context, run string) error {
 	return e.write(ctx, journal.Person, func(c *change) error {
-		r, n, err := c.waiting(run, NeedAttempts, NeedUnknown, NeedAccess)
+		r, n, err := c.waiting(run, NeedAttempts, NeedUnknown, NeedAccess, NeedVerification)
 		if err != nil {
 			return err
 		}
@@ -398,15 +427,67 @@ func (e *Engine) Repeat(ctx context.Context, run string) error {
 		if err != nil {
 			return err
 		}
-		if len(list) < n.MaxAttempts {
+		stage, _ := r.Route.Stage(n.Stage)
+		switch {
+		// The node did its work and is finished: the stage is judged again by a new one.
+		case r.Need == NeedVerification:
+			err = c.newNode(&r, stage, n.Inputs, n.ID)
+		case len(list) < n.MaxAttempts:
 			err = c.moveNode(&r, &n, NodeRunning, "repeat")
-		} else {
-			stage, _ := r.Route.Stage(n.Stage)
+		default:
 			if err = c.moveNode(&r, &n, NodeFailed, "repeated as a new node"); err == nil {
 				err = c.newNode(&r, stage, n.Inputs, n.ID)
 			}
 		}
 		if err != nil {
+			return err
+		}
+		return c.goOn(&r)
+	})
+}
+
+// Rework sends a run whose verification did not pass back to the stage that wrote the change: a
+// new node of it, given what that stage was given, the change and the verification of it. The run
+// then goes on as before, so the new change is verified again.
+func (e *Engine) Rework(ctx context.Context, run string) error {
+	return e.write(ctx, journal.Person, func(c *change) error {
+		r, n, err := c.waiting(run, NeedVerification)
+		if err != nil {
+			return err
+		}
+		var changed artifacts.Envelope
+		for _, id := range n.Inputs {
+			a, err := c.Artifact(id)
+			if err != nil {
+				return err
+			}
+			if a.Kind == artifacts.Change {
+				changed = a
+			}
+		}
+		if changed.ID == "" {
+			return fmt.Errorf("%w: the verification read no change, so there is nothing to rework", ErrRefused)
+		}
+		wrote, err := c.Node(changed.Producer.Node)
+		if err != nil {
+			return err
+		}
+		var inputs []string
+		for _, id := range wrote.Inputs {
+			a, err := c.Artifact(id)
+			if err != nil {
+				return err
+			}
+			// Those of an earlier rework are out of date.
+			if a.Kind != artifacts.Change && a.Kind != artifacts.Verification {
+				inputs = append(inputs, id)
+			}
+		}
+		if err := c.decide(Decision{Scope: nodeScope(&r, &n), Kind: "rework", Question: "The verification did not pass. Send the change back?", Options: []string{"rework", "close"}, Choice: "rework"}); err != nil {
+			return err
+		}
+		stage, _ := r.Route.Stage(wrote.Stage)
+		if err := c.newNode(&r, stage, append(inputs, changed.ID, n.Output), n.ID); err != nil {
 			return err
 		}
 		return c.goOn(&r)
@@ -440,7 +521,7 @@ func (e *Engine) SetRunMode(ctx context.Context, run string, mode Mode) error {
 			return err
 		}
 	}
-	var classToWrite process.Class
+	replaced := false
 	err = e.write(ctx, journal.Person, func(c *change) error {
 		r, err := c.Run(run)
 		if err != nil || r.Mode == mode && mode.Autopilot() {
@@ -469,19 +550,19 @@ func (e *Engine) SetRunMode(ctx context.Context, run string, mode Mode) error {
 		if r.Status != RunWaiting || mode != AutopilotFree {
 			return nil
 		}
-		if r.Need == NeedUnknown {
-			return nil // nobody has checked the process here, so it stays for a person
+		// Nobody has checked the process here, and nobody but the person may say yes to sending:
+		// both stay for a person.
+		if r.Need == NeedUnknown || r.Need == NeedSend {
+			return nil
 		}
 		action, err := e.settle(c, &r, &n, Situation{Need: r.Need}, pending{questions: questions, answers: a, raised: raised, higher: next})
-		if action == StartNewRun {
-			classToWrite = raised
-		}
+		replaced = action == StartNewRun
 		return err
 	})
-	if err != nil {
+	if err != nil || !replaced {
 		return err
 	}
-	return e.writeClass(ctx, before.run.Project, before.run.Task, before.run.Class, classToWrite)
+	return e.writeClass(ctx, run)
 }
 
 // ReturnToAutopilot is a person giving a task back: the autopilot may take it once more. The

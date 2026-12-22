@@ -1,0 +1,185 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// TestMain keeps every test away from the person's own browser.
+func TestMain(m *testing.M) {
+	browser = func(string) error { return errors.New("a test opens no browser") }
+	os.Exit(m.Run())
+}
+
+type output struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (o *output) Write(p []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.b.Write(p)
+}
+
+func (o *output) String() string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.b.String()
+}
+
+// reel runs one command to its end.
+func reel(args ...string) (code int, stdout, stderr string) {
+	var out, errs output
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	code = run(ctx, args, &out, &errs)
+	return code, out.String(), errs.String()
+}
+
+// sandbox keeps the test away from the real data directory: with another home, a forgotten
+// --data cannot reach it. It gives a data directory short enough for a unix socket.
+func sandbox(t *testing.T) string {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	d, err := os.MkdirTemp("/tmp", "reel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(d) })
+	return filepath.Join(d, "data")
+}
+
+// page stands for a built page, so that no Node is needed.
+func page(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	manifest := `{"resources/js/app.ts":{"file":"assets/app.js","isEntry":true}}`
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// server is a "reel serve" of a test.
+type server struct {
+	out, errs output
+	stop      func()
+}
+
+// start runs "reel serve" with what follows and waits until it serves. It is stopped when the test
+// ends, if the test did not stop it.
+func start(t *testing.T, data string, args ...string) *server {
+	t.Helper()
+	s := &server{}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan int, 1)
+	args = append([]string{"serve", "--data", data, "--port", "0", "--assets", page(t)}, args...)
+	go func() { done <- run(ctx, args, &s.out, &s.errs) }()
+	s.stop = sync.OnceFunc(func() {
+		cancel()
+		select {
+		case code := <-done:
+			if code != 0 {
+				t.Errorf("serve ended with %d: %s", code, s.errs.String())
+			}
+		case <-time.After(60 * time.Second):
+			t.Error("serve does not stop")
+		}
+	})
+	t.Cleanup(s.stop)
+	for deadline := time.Now().Add(10 * time.Second); !strings.Contains(s.out.String(), "http://reel.localhost:"); {
+		select {
+		case code := <-done:
+			done <- code
+			t.Fatalf("serve ended with %d: %s", code, s.errs.String())
+		case <-time.After(5 * time.Millisecond):
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("serve said nothing: %s", s.errs.String())
+		}
+	}
+	return s
+}
+
+// opened are the links a browser was asked to open.
+type opened struct {
+	mu    sync.Mutex
+	links []string
+	fail  error
+}
+
+func (o *opened) all() []string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return slices.Clone(o.links)
+}
+
+// wait returns the links once there are n of them.
+func (o *opened) wait(t *testing.T, n int) []string {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if got := o.all(); len(got) >= n {
+			return got
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d links were opened, want %d", len(o.all()), n)
+		}
+	}
+}
+
+// browsers stands in for the person's browser for the length of a test.
+func browsers(t *testing.T) *opened {
+	t.Helper()
+	before := browser
+	t.Cleanup(func() { browser = before })
+	o := &opened{}
+	browser = func(link string) error {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		o.links = append(o.links, link)
+		return o.fail
+	}
+	return o
+}
+
+// enter follows a one-time link as a browser does and gives the client that holds the cookie.
+func enter(t *testing.T, link string) (client *http.Client, origin string) {
+	t.Helper()
+	i := strings.Index(link, "/enter?code=")
+	if i < 0 {
+		t.Fatalf("the link is %q", link)
+	}
+	origin = link[:i]
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The name is not looked up: the daemon listens on the loopback address.
+	transport := &http.Transport{DisableKeepAlives: true}
+	transport.DialContext = dialLoopback
+	client = &http.Client{Jar: jar, Transport: transport, Timeout: 30 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Get(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.Copy(io.Discard, res.Body)
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("the link answers %d", res.StatusCode)
+	}
+	client.CheckRedirect = nil
+	return client, origin
+}

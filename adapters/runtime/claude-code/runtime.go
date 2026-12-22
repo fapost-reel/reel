@@ -45,7 +45,10 @@ type Runtime struct {
 	atLeast time.Duration
 }
 
-var _ executors.Runtime = (*Runtime)(nil)
+var (
+	_ executors.Runtime  = (*Runtime)(nil)
+	_ executors.Salvager = (*Runtime)(nil)
+)
 
 // Capabilities says what an attempt reports and that it can be stopped.
 func (*Runtime) Capabilities(context.Context) (executors.Capabilities, error) {
@@ -59,6 +62,9 @@ type Error struct {
 }
 
 func (e *Error) Error() string { return "claudecode: " + e.Failure.Message }
+
+// Fault is why, for executors.FailureOf.
+func (e *Error) Fault() executors.Failure { return e.Failure }
 
 // Unwrap keeps errors.Is at work on the cause.
 func (e *Error) Unwrap() error { return e.cause }
@@ -130,6 +136,17 @@ func (r *Runtime) check(ctx context.Context, req executors.Request) (program, ho
 	if info, err := os.Stat(filepath.Join(req.Tree, ".git")); err != nil || !info.IsDir() {
 		return "", "", misconfigured("the tree is no repository with its own .git directory")
 	}
+	if program, home, err = r.locate(); err != nil {
+		return "", "", err
+	}
+	if err := r.Sandbox.Check(ctx); err != nil {
+		return "", "", misconfigured("the sandbox does not work here: %w", err)
+	}
+	return program, home, r.checkToken(ctx)
+}
+
+// locate finds the person's home and the program that would run.
+func (r *Runtime) locate() (program, home string, err error) {
 	if home, err = homeDir(); err != nil || !filepath.IsAbs(home) {
 		return "", "", misconfigured("the home directory is not known")
 	}
@@ -146,10 +163,7 @@ func (r *Runtime) check(ctx context.Context, req executors.Request) (program, ho
 	if err != nil {
 		return "", "", misconfigured("the program %s is not found", name)
 	}
-	if err := r.Sandbox.Check(ctx); err != nil {
-		return "", "", misconfigured("the sandbox does not work here: %w", err)
-	}
-	return program, home, r.checkToken(ctx)
+	return program, home, nil
 }
 
 func (r *Runtime) now() time.Time {

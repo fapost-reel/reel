@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/process"
 )
@@ -59,6 +60,10 @@ func (e *Engine) Process(ctx context.Context, project, commit string) (process.P
 // transaction that names it.
 func (e *Engine) keepInstructions(ctx context.Context, p process.Process, route process.Route) error {
 	for _, s := range route.Stages {
+		// Reel's own stage tells nobody anything.
+		if s.Executor.Runtime == executors.Reel {
+			continue
+		}
 		text, ok := p.Instructions[s.InstructionVersion]
 		if !ok || artifacts.Digest(text) != s.InstructionVersion {
 			return fmt.Errorf("%w: the stage %s has no instruction of the version %q", process.ErrInvalid, s.Name, s.InstructionVersion)

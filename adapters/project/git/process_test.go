@@ -19,14 +19,15 @@ func TestDefaultsGiveTheT1Route(t *testing.T) {
 	var got []string
 	for _, s := range route.Stages {
 		got = append(got, fmt.Sprintf("%s %v->%s x%d %v %v", s.Name, s.Inputs, s.Output, s.MaxAttempts, s.Executor, s.ActsOutside))
-		if len(p.Instructions[s.InstructionVersion]) == 0 {
+		if len(p.Instructions[s.InstructionVersion]) == 0 && s.Name != process.Ship {
 			t.Errorf("%s has no instruction", s.Name)
 		}
 	}
 	want := `analyze [brief]->specification x2 {claude-code subscription sonnet} false
 implement [brief specification]->change x2 {claude-code subscription sonnet} false
 verify [brief specification change]->verification x2 {claude-code subscription sonnet} false
-consolidate [brief specification change verification]->knowledge x2 {claude-code subscription sonnet} false`
+consolidate [brief specification change verification]->knowledge x2 {claude-code subscription sonnet} false
+ship [brief specification change verification knowledge]->pull_request x1 {reel  } true`
 	if strings.Join(got, "\n") != want || len(p.Routes) != 1 || p.Parallel != 1 {
 		t.Errorf("%d routes, parallel %d:\n%s", len(p.Routes), p.Parallel, strings.Join(got, "\n"))
 	}
@@ -50,7 +51,7 @@ stages:
 	p := load(t, r.root, r.commit())
 	route := p.Routes[process.T1]
 	opus := executors.Executor{Runtime: "claude-code", Provider: "subscription", Model: "opus"}
-	if p.Parallel != 3 || len(route.Stages) != 4 || route.Version == plain.Version {
+	if p.Parallel != 3 || len(route.Stages) != 5 || route.Version == plain.Version {
 		t.Fatalf("%d, %+v", p.Parallel, route)
 	}
 	for i, s := range route.Stages {
@@ -146,7 +147,7 @@ func TestACommentDoesNotChangeTheRouteVersion(t *testing.T) {
 	for _, content := range []string{
 		"# why\nschema: 1\n",
 		"schema: 1\nmax_attempts: 2 # the same\nstages: {}\n",
-		"routes:\n  T1: [analyze, implement, verify, consolidate]\nstages:\n  verify:\n    output: verification\nschema: 1\n",
+		"routes:\n  T1: [analyze, implement, verify, consolidate, ship]\nstages:\n  verify:\n    output: verification\nschema: 1\n",
 	} {
 		r.write(".reel/process.yaml", content)
 		if got := load(t, r.root, r.commit()).Routes[process.T1].Version; got != plain {

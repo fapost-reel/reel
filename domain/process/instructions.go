@@ -35,6 +35,8 @@ func assemble(outputs map[string]artifacts.Kind, files map[string][]byte) (map[s
 		switch {
 		case stage == contractName:
 			return nil, invalid(path, "the stage contract is Reel's and is not replaced")
+		case stage == Ship:
+			return nil, invalid(path, "the stage %s is Reel's own and takes no instruction", Ship)
 		case !slices.Contains(stages, stage):
 			return nil, invalid(path, "there is no stage %q", stage)
 		case !utf8.Valid(files[name]):
@@ -49,6 +51,10 @@ func assemble(outputs map[string]artifacts.Kind, files map[string][]byte) (map[s
 	contract := normalise(defaultText("instructions/" + contractName + ".md"))
 	out := map[string][]byte{}
 	for _, stage := range stages {
+		// No agent is told anything: Reel does it.
+		if stage == Ship {
+			continue
+		}
 		text := normalise(defaultText("instructions/" + stage + ".md"))
 		replacement, replaced := whole[stage]
 		sections, bySection := parts[stage]

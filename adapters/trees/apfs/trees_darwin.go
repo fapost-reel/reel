@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -74,6 +75,11 @@ func checked(run, repo, commit string) (string, error) {
 	if !fullCommit.MatchString(commit) {
 		return "", fmt.Errorf("apfs: %q is not a full commit hash", commit)
 	}
+	return mainRepository(repo)
+}
+
+// mainRepository returns the real path of a repository with a .git directory of its own.
+func mainRepository(repo string) (string, error) {
 	real, err := filepath.EvalSymlinks(repo)
 	if err != nil || !filepath.IsAbs(real) {
 		return "", fmt.Errorf("apfs: no repository at %q: %v", repo, err)
@@ -271,46 +277,169 @@ func (t *Trees) Main(ctx context.Context, run, repo, commit string) (tree worksp
 	if err != nil {
 		return tree, err
 	}
+	err = t.inMain(ctx, repo, func(main mainGit) error {
+		head, err := main.ask(nil, "rev-parse", "--verify", "HEAD")
+		if err != nil {
+			return err
+		}
+		if head := strings.TrimSpace(head); head != commit {
+			return fmt.Errorf("apfs: %s is at %s and not at %s: %w", repo, head, commit, workspace.ErrBusy)
+		}
+		changes, err := main.changes()
+		if err != nil {
+			return err
+		}
+		if len(changes) > 0 {
+			return fmt.Errorf("apfs: %s: %w", repo, workspace.ErrBusy)
+		}
+		return nil
+	})
+	if err != nil {
+		return workspace.Tree{}, err
+	}
+	return workspace.Tree{Run: run, Path: repo}, nil
+}
+
+// mainGit is git in the sandbox of the main checkout, with a state directory of its own.
+type mainGit struct {
+	state string
+	// ask runs one command; env adds to git's environment.
+	ask func(env []string, args ...string) (string, error)
+}
+
+// changes are the paths that differ from the commit, new ones included.
+func (m mainGit) changes() ([]string, error) {
+	out, err := m.ask(nil, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=none")
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for entry := range strings.SplitSeq(out, "\x00") {
+		// Two letters of status and a space stand before the path.
+		if len(entry) > 3 {
+			paths = append(paths, entry[3:])
+		}
+	}
+	return paths, nil
+}
+
+// inMain runs do with git in the sandbox, the main checkout as its tree, so that .git stays as it
+// is. What git left running is stopped before it returns.
+func (t *Trees) inMain(ctx context.Context, repo string, do func(mainGit) error) (err error) {
 	git, err := t.git()
 	if err != nil {
-		return tree, err
+		return err
 	}
 	made, err := os.MkdirTemp("", "reel-main-*")
 	if err != nil {
-		return tree, err
+		return err
 	}
 	defer os.RemoveAll(made)
 	state, err := filepath.EvalSymlinks(made)
 	if err != nil {
-		return tree, err
+		return err
 	}
 	// A mark of its own: stopping what git left must not touch an attempt of the run.
 	limits := workspace.Limits{Attempt: "main-" + rand.Text(), Tree: repo, State: state}
 	defer func() {
 		if stopped := t.box.Stop(context.WithoutCancel(ctx), limits.Attempt); stopped != nil {
-			tree, err = workspace.Tree{}, errors.Join(err, stopped)
+			err = errors.Join(err, stopped)
 		}
 	}()
-	ask := func(args ...string) (string, error) {
+	return do(mainGit{state: state, ask: func(env []string, args ...string) (string, error) {
 		all := append([]string{"--git-dir=" + filepath.Join(repo, ".git"), "--work-tree=" + repo}, quiet...)
-		out, err := t.box.Run(ctx, limits, workspace.Command{Path: git, Args: append(all, args...), Env: gitEnv(state)})
-		return strings.TrimSpace(string(out)), err
-	}
-	head, err := ask("rev-parse", "--verify", "HEAD")
+		out, err := t.box.Run(ctx, limits, workspace.Command{Path: git, Args: append(all, args...), Env: append(gitEnv(state), env...)})
+		return string(out), err
+	}})
+}
+
+// Restore takes a patch back out of the main checkout's files; no index and nothing else of .git
+// is written. Unless every file of the patch is exactly as the patch left it, nothing is changed.
+func (t *Trees) Restore(ctx context.Context, repo string, patch []byte, keep []string) error {
+	repo, err := mainRepository(repo)
 	if err != nil {
-		return tree, err
+		return err
 	}
-	if head != commit {
-		return tree, fmt.Errorf("apfs: %s is at %s and not at %s: %w", repo, head, commit, workspace.ErrBusy)
-	}
-	changes, err := ask("status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none")
+	return t.inMain(ctx, repo, func(main mainGit) error {
+		file := filepath.Join(main.state, "patch")
+		if err := os.WriteFile(file, patch, 0o600); err != nil {
+			return err
+		}
+		// git apply takes a patch back around other edits of a file. What the patch left is
+		// therefore built in an index of its own, and the files are compared with that.
+		objects := filepath.Join(main.state, "objects")
+		if err := os.Mkdir(objects, 0o700); err != nil {
+			return err
+		}
+		left := []string{"GIT_INDEX_FILE=" + filepath.Join(main.state, "index"), "GIT_OBJECT_DIRECTORY=" + objects,
+			"GIT_ALTERNATE_OBJECT_DIRECTORIES=" + filepath.Join(repo, ".git", "objects")}
+		busy := func(err error) error {
+			return errors.Join(ctx.Err(), fmt.Errorf("apfs: the files of %s are not as the run left them: %w: %w", repo, workspace.ErrBusy, err))
+		}
+		if _, err := main.ask(left, "read-tree", "HEAD"); err != nil {
+			return err
+		}
+		if _, err := main.ask(left, "apply", "--cached", "--whitespace=nowarn", file); err != nil {
+			return busy(err)
+		}
+		names := func(args ...string) ([]string, error) {
+			out, err := main.ask(left, append([]string{"diff", "--no-ext-diff", "--no-textconv", "--no-renames",
+				"--ignore-submodules=all", "--name-only", "-z"}, args...)...)
+			return strings.Split(strings.TrimSuffix(out, "\x00"), "\x00"), err
+		}
+		patched, err := names("--cached", "HEAD")
+		if err != nil {
+			return err
+		}
+		differ, err := names()
+		if err != nil {
+			return err
+		}
+		added, err := names("--cached", "--diff-filter=A", "HEAD")
+		if err != nil {
+			return err
+		}
+		of := map[string]bool{}
+		for _, path := range patched {
+			of[path] = true
+		}
+		back := []string{"apply", "-R", "--whitespace=nowarn"}
+		for _, path := range keep {
+			if !slices.Contains(added, path) {
+				return busy(fmt.Errorf("%s is no new file of the patch", path))
+			}
+			delete(of, path)
+			// Git reads a pattern here.
+			back = append(back, "--exclude="+patternOf.Replace(path))
+		}
+		for _, path := range differ {
+			if of[path] {
+				return busy(fmt.Errorf("%s was changed", path))
+			}
+		}
+		// A file the patch removed and somebody wrote again is in no index: the check finds it.
+		if _, err := main.ask(nil, append(slices.Clone(back), "--check", file)...); err != nil {
+			return busy(err)
+		}
+		_, err = main.ask(nil, append(back, file)...)
+		return err
+	})
+}
+
+// patternOf makes a pattern of git that means one path.
+var patternOf = strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`)
+
+// Changes are the paths of the main checkout that differ from its commit, new ones included.
+func (t *Trees) Changes(ctx context.Context, repo string) (paths []string, err error) {
+	repo, err = mainRepository(repo)
 	if err != nil {
-		return tree, err
+		return nil, err
 	}
-	if changes != "" {
-		return tree, fmt.Errorf("apfs: %s: %w", repo, workspace.ErrBusy)
-	}
-	return workspace.Tree{Run: run, Path: repo}, nil
+	err = t.inMain(ctx, repo, func(main mainGit) error {
+		paths, err = main.changes()
+		return err
+	})
+	return paths, err
 }
 
 // List returns the trees Create made.

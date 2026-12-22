@@ -83,7 +83,7 @@ type Tree struct{ Run, Path string }
 // It may refuse a repository or a disk it cannot clone from. A tree holds the named commit with its
 // history and the carried paths: no other branch, stash or loose object, no personal file, no
 // remote, no git file shared with the person's repository. It removes only a directory it made, and
-// never touches the main checkout.
+// changes the main checkout only in Restore.
 type Trees interface {
 	// Create makes the tree of a run. carry are ignored paths of the repository, relative to it, to
 	// be cloned along, such as node_modules; one that is missing is left out.
@@ -91,6 +91,13 @@ type Trees interface {
 	// Main checks that the main checkout stands clean at the commit, or returns ErrBusy.
 	Main(ctx context.Context, run, repo, commit string) (Tree, error)
 	List(context.Context) ([]Tree, error)
+	// Restore takes a patch back out of the main checkout's files, with git in the sandbox and .git
+	// left alone. keep are new files of the patch that stay as they lie. When another file of the
+	// patch is not as the patch left it, or the patch has no such new file, nothing is changed:
+	// ErrBusy.
+	Restore(ctx context.Context, repo string, patch []byte, keep []string) error
+	// Changes are the paths of the main checkout that differ from its commit, new ones included.
+	Changes(ctx context.Context, repo string) ([]string, error)
 	// Remove deletes a tree of Create. Nothing of the run may still work in it.
 	Remove(context.Context, Tree) error
 }

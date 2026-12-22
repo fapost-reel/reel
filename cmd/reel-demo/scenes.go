@@ -7,6 +7,7 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // What the runs of the demo show: every state the page has to tell apart.
@@ -31,15 +32,31 @@ const (
 
 // change is a made-up patch in the form the engine asks of every change.
 func change() *executors.Result {
+	return patched(artifacts.Change, "Amounts carry their currency now.")
+}
+
+// sent is where a made-up run sent its work.
+func sent() *executors.Result {
+	content, err := artifacts.EncodePullRequest(artifacts.PullRequestContent{
+		URL: "https://example.invalid/shop/pull/1", Number: 1, Branch: "reel/demo", Commit: strings.Repeat("c", 40),
+	})
+	if err != nil {
+		panic(err) // the constants above are wrong
+	}
+	return done(artifacts.PullRequest, string(content))
+}
+
+// patched is a result in the form of a change, which consolidation's knowledge has too.
+func patched(kind artifacts.Kind, summary string) *executors.Result {
 	content, err := artifacts.EncodeChange(artifacts.ChangeContent{
-		Summary: "Amounts carry their currency now.",
+		Summary: summary,
 		Base:    strings.Repeat("a", 40), Tree: strings.Repeat("b", 40),
 		Patch: "--- a/README.md\n+++ b/README.md\n@@ -1,3 +1,4 @@\n # shop\n \n A project of reel-demo.\n+Prices have a currency.\n",
 	})
 	if err != nil {
 		panic(err) // the constants above are wrong
 	}
-	return done(artifacts.Change, string(content))
+	return done(kind, string(content))
 }
 
 // used is what a subscription tells: tokens measured, the cost only estimated and the cache not
@@ -86,7 +103,7 @@ func (d *demo) stages(run string, results ...*executors.Result) error {
 func rest() []*executors.Result {
 	return []*executors.Result{
 		done(artifacts.Specification, specification), change(),
-		done(artifacts.Verification, verification), done(artifacts.Knowledge, knowledge),
+		done(artifacts.Verification, verification), patched(artifacts.Knowledge, knowledge), sent(),
 	}
 }
 
@@ -168,6 +185,29 @@ func (d *demo) lost(r repository) error {
 		return err
 	}
 	return d.attempt(run.ID, &executors.Result{Status: executors.Undetermined, Model: model}, "Writing the job.")
+}
+
+// waitingToSend stops before ship: the person asked to be shown what goes out. The demo has no way
+// to the forge, so the page says why it cannot show it.
+func (d *demo) waitingToSend(r repository) error {
+	if err := d.engine.SetReach(d.ctx, r.ID, reach.Ask); err != nil {
+		return err
+	}
+	run, err := d.auto(r, nodes.Stops, "email-bill", "Send the bill by e-mail")
+	if err != nil {
+		return err
+	}
+	if err := d.stages(run.ID, rest()[:4]...); err != nil {
+		return err
+	}
+	n, err := d.node(run.ID)
+	if err != nil {
+		return err
+	}
+	if _, _, _, err := d.engine.ClaimShip(d.ctx, n.ID, nodes.Previewed{}); err != nil {
+		return err
+	}
+	return d.engine.SetReach(d.ctx, r.ID, reach.Default)
 }
 
 // suspended meets a failure that every next task would meet too.

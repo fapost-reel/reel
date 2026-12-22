@@ -35,17 +35,31 @@ func personalEnv(program, home string) []string {
 	return []string{
 		"HOME=" + home, "USER=" + name, "LOGNAME=" + name, "SHELL=/bin/zsh",
 		"LANG=en_US.UTF-8", "TERM=dumb",
-		"PATH=" + filepath.Dir(program) + ":/opt/homebrew/bin:/opt/homebrew/sbin:/usr/bin:/bin:/usr/sbin:/sbin",
+		"PATH=" + searchPath(program),
 		"DISABLE_AUTOUPDATER=1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0",
 	}
+}
+
+// searchPath is where a node's tools are found.
+func searchPath(program string) string {
+	return filepath.Dir(program) + ":/opt/homebrew/bin:/opt/homebrew/sbin:/usr/bin:/bin:/usr/sbin:/sbin"
+}
+
+// loginFile is read by a login shell after the system's own start file, which on macOS puts the
+// directories of /etc/paths first: an old tool there would win over the one a node was given. They
+// are still searched, after the node's own.
+const loginFile = "shell/.zprofile"
+
+func loginText(program string) []byte {
+	return []byte("export PATH='" + strings.ReplaceAll(searchPath(program), "'", `'\''`) + "':\"$PATH\"\n")
 }
 
 // nodeEnv keeps what a node's tools write for themselves in its state directory.
 func nodeEnv(program, home, state string) []string {
 	tmp := filepath.Join(state, "tmp")
 	return append(personalEnv(program, home),
-		"TMPDIR="+tmp, "CLAUDE_CODE_TMPDIR="+tmp,
+		"TMPDIR="+tmp, "CLAUDE_CODE_TMPDIR="+tmp, "ZDOTDIR="+filepath.Join(state, filepath.Dir(loginFile)),
 		"XDG_CONFIG_HOME="+filepath.Join(state, "config"), "GOCACHE="+filepath.Join(state, "gocache"))
 }
 
@@ -114,7 +128,7 @@ func prompt(req executors.Request, state string, inputs []string) []byte {
 	}
 	out := filepath.Join(state, "out")
 	fmt.Fprintf(&p, "\nResult file: %s\nQuestions file: %s\n", filepath.Join(out, resultFile(req.Output)), filepath.Join(out, questionsFile))
-	if req.Output == artifacts.Change {
+	if patched(req.Output) {
 		p.WriteString("Reel adds the patch to the result file: describe the change there and include no diff.\n")
 	}
 	if len(req.Knowledge) > 0 {

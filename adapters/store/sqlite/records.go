@@ -21,10 +21,10 @@ func moment(s string) time.Time {
 	return t
 }
 
-const projectColumns = "id, path, autopilot, suspended, failures"
+const projectColumns = "id, path, autopilot, suspended, failures, account, reach"
 
 func scanProject(s scanner) (p nodes.Project, err error) {
-	err = s.Scan(&p.ID, &p.Path, &p.Autopilot, &p.Suspended, &p.Failures)
+	err = s.Scan(&p.ID, &p.Path, &p.Autopilot, &p.Suspended, &p.Failures, &p.Account, &p.Reach)
 	return p, err
 }
 
@@ -37,11 +37,11 @@ func (t *tx) Projects() ([]nodes.Project, error) {
 }
 
 func (t *tx) InsertProject(p nodes.Project) error {
-	return t.exec("insert into projects ("+projectColumns+") values (?,?,?,?,?)", p.ID, p.Path, p.Autopilot, p.Suspended, p.Failures)
+	return t.exec("insert into projects ("+projectColumns+") values (?,?,?,?,?,?,?)", p.ID, p.Path, p.Autopilot, p.Suspended, p.Failures, p.Account, p.Reach)
 }
 
 func (t *tx) UpdateProject(p nodes.Project) error {
-	return t.update("update projects set autopilot = ?, suspended = ?, failures = ? where id = ?", p.Autopilot, p.Suspended, p.Failures, p.ID)
+	return t.update("update projects set autopilot = ?, suspended = ?, failures = ?, account = ?, reach = ? where id = ?", p.Autopilot, p.Suspended, p.Failures, p.Account, p.Reach, p.ID)
 }
 
 func scanTask(s scanner) (v nodes.Task, err error) {
@@ -59,11 +59,11 @@ func (t *tx) InsertTask(v nodes.Task) error {
 	return t.exec("insert into tasks (project_id, id, created_at) values (?,?,?)", v.Project, v.ID, stamp(v.CreatedAt))
 }
 
-const runColumns = "id, project_id, task_id, mode, status, need, reason, class, route, brief, base_commit, tree, previous, created_at"
+const runColumns = "id, project_id, task_id, mode, status, need, reason, class, route, brief, base_commit, tree, previous, created_at, reach"
 
 func scanRun(s scanner) (r nodes.Run, err error) {
 	var route, at string
-	err = s.Scan(&r.ID, &r.Project, &r.Task, &r.Mode, &r.Status, &r.Need, &r.Reason, &r.Class, &route, &r.Brief, &r.BaseCommit, &r.Tree, &r.Previous, &at)
+	err = s.Scan(&r.ID, &r.Project, &r.Task, &r.Mode, &r.Status, &r.Need, &r.Reason, &r.Class, &route, &r.Brief, &r.BaseCommit, &r.Tree, &r.Previous, &at, &r.Reach)
 	if err != nil {
 		return r, err
 	}
@@ -83,8 +83,8 @@ func (t *tx) Runs(f nodes.RunFilter) ([]nodes.Run, error) {
 }
 
 func (t *tx) InsertRun(r nodes.Run) error {
-	return t.exec("insert into runs ("+runColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-		r.ID, r.Project, r.Task, r.Mode, r.Status, r.Need, r.Reason, r.Class, encodeRoute(r.Route), r.Brief, r.BaseCommit, r.Tree, r.Previous, stamp(r.CreatedAt))
+	return t.exec("insert into runs ("+runColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+		r.ID, r.Project, r.Task, r.Mode, r.Status, r.Need, r.Reason, r.Class, encodeRoute(r.Route), r.Brief, r.BaseCommit, r.Tree, r.Previous, stamp(r.CreatedAt), r.Reach)
 }
 
 // UpdateRun writes what may change of a run: who leads it and how far it got.

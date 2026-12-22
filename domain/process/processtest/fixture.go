@@ -31,6 +31,17 @@ func Route(class process.Class) process.Route {
 	}}
 }
 
+// Shipping is Route with Reel's own stage at its end.
+func Shipping(class process.Class) process.Route {
+	r := Route(class)
+	r.Stages = append(r.Stages, process.Stage{
+		Name: process.Ship, Output: a.PullRequest, MaxAttempts: 1, ActsOutside: true,
+		Inputs:   []a.Kind{a.Brief, a.Specification, a.Change, a.Verification, a.Knowledge},
+		Executor: executors.Executor{Runtime: executors.Reel},
+	})
+	return r
+}
+
 // Process has one route for each of the classes.
 func Process(classes ...process.Class) process.Process {
 	p := process.Process{Routes: process.Routes{}, Parallel: 1, Instructions: map[string][]byte{}}

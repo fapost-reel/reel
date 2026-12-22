@@ -44,5 +44,17 @@
 .question { display: flex; flex-direction: column; gap: 8px; }
 .question h2 { font-size: 15px; }
 .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 8px; }
-.options li { display: flex; gap: 8px; padding: 8px 12px; border: 1px solid var(--line2); border-radius: var(--radius-option); background: var(--pane); overflow-wrap: anywhere; }
+.options li { display: flex; }
+.option {
+    display: flex; flex: 1; gap: 8px; padding: 8px 12px; text-align: left; cursor: pointer; overflow-wrap: anywhere;
+    border: 1px solid var(--line2); border-radius: var(--radius-option); background: var(--pane);
+}
+.option[aria-pressed='true'] { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
+.question.active h2 { text-decoration: underline; text-underline-offset: 4px; }
+.own { max-width: 68ch; }
+.own.chosen { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
 .why { display: block; }
+/* The answer stays in sight under a long text. */
+.dock .actions.stay { position: sticky; bottom: -12px; margin-bottom: -12px; padding: 12px 0; background: inherit; }
+.send-preview { display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }
+.send-title { font-weight: 600; }

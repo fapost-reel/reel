@@ -1,0 +1,92 @@
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import Dock from './components/Dock.vue'
+import NodePanel from './components/NodePanel.vue'
+import type { Node, Preview, Run, Waiting } from './types'
+
+enableAutoUnmount(afterEach)
+afterEach(() => vi.unstubAllGlobals())
+
+const preview: Preview = {
+    base: 'main', error: '', repository: 'github.com/o/n', account: 'ada', branch: 'reel/a-1', title: '<img src=x onerror=alert(1)>',
+    body: '<script>alert(2)</script>', files: ['a.go'], leftOut: ['coverage.out'], digest: 'a'.repeat(64), to: 'pull_request',
+}
+const waiting: Waiting = {
+    need: 'send', reason: 'send', stage: 'ship', node: 'n5', stop: 40, raised: '', higher: false, questions: [], error: '',
+}
+let answers: Preview[]
+const fetched = vi.fn(async (_path: string) => ({ ok: true, json: async () => answers.shift() }))
+
+async function dock(...got: Preview[]) {
+    answers = got
+    fetched.mockClear()
+    vi.stubGlobal('fetch', fetched)
+    const page = mount(Dock, { props: { waiting, runClass: 'T1', busy: false, address: '/projects/p/runs/r' } })
+    return page
+}
+const button = (page: Awaited<ReturnType<typeof dock>>, text: string) => page.findAll('button').find((b) => b.text() === text)!
+
+describe('the stop before ship', () => {
+    it('shows what goes out as text, and sends the digest of what it shows', async () => {
+        const page = await dock(preview)
+        expect(page.text()).toContain('Reading what would be sent')
+        expect(button(page, 'Send').attributes('disabled')).toBeDefined()
+        await flushPromises()
+        expect(fetched.mock.calls[0][0]).toBe('/projects/p/runs/r/preview')
+        for (const text of ['github.com/o/n', 'main', 'ada', 'reel/a-1', preview.title, preview.body, 'a.go', 'coverage.out']) expect(page.text()).toContain(text)
+        expect(page.find('img').exists()).toBe(false)
+        expect(page.find('script').exists()).toBe(false)
+        await button(page, 'Send').trigger('click')
+        expect(page.emitted('act')).toEqual([['send', { node: 'n5', stop: 40, digest: preview.digest }]])
+    })
+
+    it('says why it cannot be shown, offers to try again and keeps Send inactive', async () => {
+        const page = await dock({ ...preview, error: 'GitHub does not answer.', digest: '' }, { ...preview, title: '', body: '' })
+        await flushPromises()
+        expect(page.text()).toContain('GitHub does not answer.')
+        expect(button(page, 'Send').attributes('disabled')).toBeDefined()
+        await button(page, 'Try again').trigger('click')
+        await flushPromises()
+        expect(page.text()).toContain('None will be opened')
+        expect(button(page, 'Send').attributes('disabled')).toBeUndefined()
+        await button(page, 'Close').trigger('click')
+        expect(page.emitted('act')).toEqual([['cancel', { node: 'n5', stop: 40 }]])
+    })
+
+    it('says that nothing is sent when the level was lowered to a commit', async () => {
+        const page = await dock({ ...preview, to: 'commit', title: '', body: '', repository: '', account: '' })
+        await flushPromises()
+        expect(page.text()).toContain('Nothing is sent')
+        expect(page.text()).not.toContain('GitHub')
+    })
+
+    it('reads it once for a stop, and anew for another', async () => {
+        const page = await dock(preview, preview)
+        await flushPromises()
+        await page.setProps({ waiting: { ...waiting } })
+        expect(fetched).toHaveBeenCalledTimes(1)
+        await page.setProps({ waiting: { ...waiting, stop: 41 } })
+        await flushPromises()
+        expect(fetched).toHaveBeenCalledTimes(2)
+    })
+})
+
+describe('the ship node of a run that merges', () => {
+    const at = (seconds: number) => new Date(Date.UTC(2026, 0, 1, 12, 0, seconds)).toISOString()
+    const node = {
+        id: 'n5', stage: 'ship', status: 'completed', from: '', inputs: [], attempts: [], sums: [],
+        output: { id: 'a', kind: 'pull_request', digest: '0123456789', size: 1, text: '', error: '', truncated: false, binary: false, gone: false,
+            pull: { url: 'https://github.com/o/n/pull/7', number: 7, branch: 'b', commit: 'c', local: false, leftOut: [] } },
+    } as unknown as Node
+    const run = { reach: 'merge', status: 'completed', shipped: at(0), merge: null, readAt: at(0) } as unknown as Run
+    const show = (over: Partial<Run>) => mount(NodePanel, { props: { node, baseCommit: 'abc', run: { ...run, ...over }, clock: Date.parse(at(95)) } })
+
+    it('says how long it has waited, and how it ended, with nothing green', () => {
+        expect(show({}).text()).toContain('Waiting for the checks to merge, 1m 35s')
+        const merged = show({ merge: { merged: true, reason: '' } })
+        expect(merged.find('.merge').text()).toBe('Merged')
+        expect(merged.html()).not.toContain('tone-ok')
+        expect(show({ merge: { merged: false, reason: 'a check failed' } }).text()).toContain('Not merged: a check failed')
+        expect(show({ reach: 'pull_request' }).find('.merge').exists()).toBe(false)
+    })
+})

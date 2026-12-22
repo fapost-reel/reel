@@ -12,7 +12,8 @@ type Proof struct{ ProcessStopped, CleanTree bool }
 
 // Recover is run when the daemon starts, before anything else claims an attempt. Every attempt
 // still active was lost, a scheduled one included: its process may have started before anybody
-// wrote that down. probe says what is known about each; nil means nothing is.
+// wrote that down. probe says what is known about each; nil means nothing is. Then a raised class
+// that a crash kept from the task's state is written.
 func (e *Engine) Recover(ctx context.Context, probe func(Run, Attempt) Proof) error {
 	var lost []Attempt
 	runs := map[string]Run{}
@@ -38,7 +39,7 @@ func (e *Engine) Recover(ctx context.Context, probe func(Run, Attempt) Proof) er
 			proofs[a.ID] = probe(runs[a.ID], a)
 		}
 	}
-	return e.write(ctx, journal.Reel, func(c *change) error {
+	err := e.write(ctx, journal.Reel, func(c *change) error {
 		for _, was := range lost {
 			c.by = journal.Reel
 			r, n, a, err := c.held(was.ID)
@@ -59,4 +60,36 @@ func (e *Engine) Recover(ctx context.Context, probe func(Run, Attempt) Proof) er
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	return e.writeClasses(ctx)
+}
+
+// writeClasses finishes the writing of the class for every unfinished run that replaced another and
+// has no event that says how it went.
+func (e *Engine) writeClasses(ctx context.Context) error {
+	var replaced []string
+	if err := e.Store.Read(ctx, func(tx Tx) error {
+		for _, status := range []RunStatus{RunRunning, RunWaiting, RunReady} {
+			runs, err := tx.Runs(RunFilter{Status: status})
+			if err != nil {
+				return err
+			}
+			for _, r := range runs {
+				if r.Previous != "" {
+					replaced = append(replaced, r.Previous)
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, previous := range replaced {
+		if err := e.writeClass(ctx, previous); err != nil {
+			return err
+		}
+	}
+	return nil
 }

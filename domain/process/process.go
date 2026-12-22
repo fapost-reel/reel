@@ -25,6 +25,10 @@ const (
 // Valid reports whether c is one of the five classes.
 func (c Class) Valid() bool { return slices.Contains([]Class{T0, T1, T2, T3, T4}, c) }
 
+// Ship is the stage that sends a run's work away. Reel carries it out itself, with no model and no
+// instruction, and a stage has the runtime executors.Reel if and only if it has this name.
+const Ship = "ship"
+
 // Stage is one step of a route.
 type Stage struct {
 	Name string
@@ -74,6 +78,17 @@ func (r Route) Validate() error {
 		if _, first := r.Stage(s.Name); s.Name == "" || first != i {
 			return fmt.Errorf("process: the stage name %q is empty or repeated", s.Name)
 		}
+		if (s.Name == Ship) != (s.Executor.Runtime == executors.Reel) {
+			return fmt.Errorf("process: the stage %s: the runtime %q is the stage %s's and no other's", s.Name, executors.Reel, Ship)
+		}
+		// Its address becomes a link, which no agent may choose.
+		if s.Output == artifacts.PullRequest && s.Name != Ship {
+			return fmt.Errorf("process: the stage %s cannot write a %s: only %s opens one", s.Name, s.Output, Ship)
+		}
+		// What is sent cannot be taken back, so nothing follows it that could fail the run.
+		if s.Name == Ship && i != len(r.Stages)-1 {
+			return fmt.Errorf("process: the stage %s has to be last", Ship)
+		}
 		if s.MaxAttempts < 1 {
 			return fmt.Errorf("process: the stage %s allows no attempt", s.Name)
 		}
@@ -87,6 +102,29 @@ func (r Route) Validate() error {
 			}
 		}
 		made = append(made, s.Output)
+	}
+	return r.sendsWhatWasVerified()
+}
+
+// sendsWhatWasVerified refuses a route whose last stage sends work and could not send it, or would
+// send a change that nothing verified.
+func (r Route) sendsWhatWasVerified() error {
+	ship, at := r.Stage(Ship)
+	if at < 0 {
+		return nil
+	}
+	for _, kind := range []artifacts.Kind{artifacts.Brief, artifacts.Change, artifacts.Verification, artifacts.Knowledge} {
+		if !slices.Contains(ship.Inputs, kind) {
+			return fmt.Errorf("process: the stage %s has to read a %s", Ship, kind)
+		}
+	}
+	for _, s := range slices.Backward(r.Stages) {
+		switch s.Output {
+		case artifacts.Verification:
+			return nil
+		case artifacts.Change:
+			return fmt.Errorf("process: the stage %s changes the work after its verification, and %s would send that", s.Name, Ship)
+		}
 	}
 	return nil
 }

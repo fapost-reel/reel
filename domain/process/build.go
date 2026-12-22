@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
 )
 
 var stageName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
@@ -41,6 +42,9 @@ func (l *layered) lay(name string, f File) error {
 	if err := check(name, "", f.Executor, f.MaxAttempts); err != nil {
 		return err
 	}
+	if f.Executor != nil && f.Executor.Runtime == executors.Reel {
+		return invalid(name, "executor: the runtime %s is for the stage %s alone", executors.Reel, Ship)
+	}
 	if f.Executor != nil {
 		l.executor = f.Executor
 	}
@@ -54,8 +58,16 @@ func (l *layered) lay(name string, f File) error {
 		if !stageName.MatchString(stage) || stage == contractName {
 			return invalid(name, "stages: %q cannot be the name of a stage", stage)
 		}
+		if stage == Ship && name == ProjectPath {
+			if field := fixed(s); field != "" {
+				return invalid(name, "%s%s: the stage %s is Reel's and this is not changed", at, field, Ship)
+			}
+		}
 		if err := check(name, at, s.Executor, s.MaxAttempts); err != nil {
 			return err
+		}
+		if s.Executor != nil && (stage == Ship) != (s.Executor.Runtime == executors.Reel) {
+			return invalid(name, "%sexecutor: the runtime %s is the stage %s's and no other's", at, executors.Reel, Ship)
 		}
 		for _, in := range s.Inputs {
 			if !artifacts.Kind(in).Known() {
@@ -92,8 +104,29 @@ func (l *layered) lay(name string, f File) error {
 	return nil
 }
 
+// fixed names the first field of the ship stage that a file sets and a project may not.
+func fixed(s StageFile) string {
+	switch {
+	case s.Executor != nil:
+		return "executor"
+	case s.MaxAttempts != nil:
+		return "max_attempts"
+	case s.ActsOutside != nil:
+		return "acts_outside"
+	case s.Output != nil:
+		return "output"
+	}
+	return ""
+}
+
 func check(name, at string, e *ExecutorFile, maxAttempts *int) error {
-	if e != nil && (e.Runtime == "" || e.Provider == "" || e.Model == "") {
+	switch {
+	case e == nil:
+	case e.Runtime == executors.Reel:
+		if e.Provider != "" || e.Model != "" {
+			return invalid(name, "%sexecutor: the runtime %s has no provider and no model", at, executors.Reel)
+		}
+	case e.Runtime == "" || e.Provider == "" || e.Model == "":
 		return invalid(name, "%sexecutor needs a runtime, a provider and a model", at)
 	}
 	if maxAttempts != nil && *maxAttempts < 1 {

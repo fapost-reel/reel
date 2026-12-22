@@ -15,7 +15,7 @@ h1 { font-size: 16px; font-weight: 600; }
 h2, h3, h4 { font-size: 14px; font-weight: 600; }
 a { color: var(--acc); }
 code { font: 400 12.5px/1.4 var(--font-mono); overflow-wrap: anywhere; }
-button, select { font: inherit; color: inherit; }
+button, select, input { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
 
 .c2 { color: var(--ink2); }
@@ -46,6 +46,14 @@ button, select { font: inherit; color: inherit; }
 .btn.ghost { background: none; border-color: transparent; color: var(--ink2); }
 .btn.small { height: calc(var(--control-height) - 4px); padding: 0 8px; }
 .btn:disabled { opacity: .45; cursor: default; }
+.btn.danger { border-color: var(--fail); color: var(--fail); }
+.btn[aria-pressed='true'] { background: var(--sel); }
+.field {
+    width: 100%; height: var(--control-height); padding: 0 8px;
+    border: 1px solid var(--line2); border-radius: var(--radius-control); background: var(--raise);
+}
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cancel-run { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
 
 .seg {
     display: inline-flex; padding: 2px; border: 1px solid var(--line);

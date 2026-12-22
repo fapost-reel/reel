@@ -1,4 +1,6 @@
-package nodes_test
+// Package nodestest holds what tests of the domain keep records in: a store, the contents and the
+// task folders, all in memory. Product code does not import it.
+package nodestest
 
 import (
 	"context"
@@ -11,10 +13,9 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
-// memory is a store for the tests of the rules: a Write works on a copy that replaces the records
-// only when it succeeds. It has none of the guards of a real store, so what passes here passes by
-// the rules alone.
-type memory struct {
+// Memory is a store: a Write works on a copy that replaces the records only when it succeeds. It
+// has none of the guards of a real store, so what passes here passes by the rules alone.
+type Memory struct {
 	mu sync.Mutex
 	records
 }
@@ -32,7 +33,7 @@ type records struct {
 	accepted     map[string]nodes.Acceptance
 }
 
-func (m *memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
+func (m *Memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	next := m.records
@@ -50,7 +51,7 @@ func (m *memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
 	return nil
 }
 
-func (m *memory) Read(_ context.Context, fn func(nodes.Tx) error) error {
+func (m *Memory) Read(_ context.Context, fn func(nodes.Tx) error) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return fn(&m.records)

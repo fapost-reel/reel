@@ -8,7 +8,7 @@ Often there is nothing to add, and that is a correct result.
 
 ## Method
 
-1. Read all the inputs and the diff. If the verification failed, record only what holds regardless of the fault.
+1. Read all the inputs and the diff.
 2. Look for a decision with real alternatives, a constraint that was found the hard way, a rule the code now
    depends on, a term used for a core idea, and a statement in the knowledge that the change made untrue.
 3. Correct what became untrue first. Then put each finding where it belongs, in the document that already owns
@@ -39,6 +39,8 @@ Follow the front matter and the headings of the neighbouring documents of the sa
 Leave every field you do not understand as it is.
 
 ## Knowledge report
+
+Reel adds the diff to your report, so do not copy documents into it.
 
 - If you changed knowledge, list each document with what you wrote there and why it deserves a place.
 - If not, write `NO_DURABLE_KNOWLEDGE` on a line of its own, and the reason under it.

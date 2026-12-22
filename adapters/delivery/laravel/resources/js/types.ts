@@ -84,6 +84,36 @@ export interface Run extends RunEntry {
     stages: Stage[]
     sums: Sum[]
     times: Times
+    cancelling: boolean
+    /** What a manual run left in the main checkout, and why; "" when nothing. */
+    left: string
+    /** How far the run was started to go. */
+    reach: Level
+    /** When its ship stage ended; the wait for a merge counts from it. */
+    shipped: string | null
+    /** How the wait for a merge ended; null while it has not. */
+    merge: { merged: boolean; reason: string } | null
+}
+
+/** How far Reel takes the work of a run by itself. */
+export type Level = 'ask' | 'commit' | 'branch' | 'pull_request' | 'merge'
+
+/** What a run that waits to be seen would send, word for word. */
+export interface Preview {
+    error: string
+    repository: string
+    account: string
+    branch: string
+    base: string
+    /** Empty, as is the body, when no pull request would be opened. */
+    title: string
+    body: string
+    files: string[]
+    leftOut: string[]
+    /** Names all of this; the yes sends it back. */
+    digest: string
+    /** How far a yes would take the run now. */
+    to: Level
 }
 
 export interface Artifact {
@@ -96,6 +126,17 @@ export interface Artifact {
     truncated: boolean
     binary: boolean
     gone: boolean
+    pull: Pull | null
+}
+
+export interface Pull {
+    url: string
+    number: number
+    branch: string
+    commit: string
+    /** The branch is in the project's own repository and nothing was sent. */
+    local: boolean
+    leftOut: string[]
 }
 
 export interface Executor {
@@ -159,6 +200,22 @@ export interface Decision {
     at: string
 }
 
+export interface Startable {
+    id: string
+    title: string
+    class: string
+    /** Why the task cannot be started, or "". */
+    why: string
+}
+
+export interface TaskList {
+    tasks: Startable[]
+    dir: string
+    account: string
+    reach: Level
+    error: string
+}
+
 export interface Frame {
     projects: Project[]
     project: Project
@@ -170,10 +227,24 @@ export interface Frame {
     now: string
 }
 
+export interface Question {
+    id: string
+    text: string
+    options: string[]
+    recommended: string
+    reason: string
+}
+
 export interface Waiting {
     need: string
     reason: string
     stage: string
-    questions: { id: string; text: string; options: string[]; recommended: string; reason: string }[]
+    /** The stop the page shows: an action names it, and is refused once the run has moved on. */
+    node: string
+    stop: number
+    /** The class the analysis asked for, and whether there is a route to start along it. */
+    raised: string
+    higher: boolean
+    questions: Question[]
     error: string
 }

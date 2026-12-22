@@ -152,6 +152,16 @@ func git(ctx context.Context, root string, stdin io.Reader, args ...string) ([]b
 // another commit while a run that pinned it still goes on.
 var fullHash = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
+// Head is the full hash of the commit a checkout stands on.
+func Head(ctx context.Context, root string) (string, error) {
+	out, err := git(ctx, root, nil, "rev-parse", "--verify", "--quiet", "--end-of-options", "HEAD^{commit}")
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return "", fmt.Errorf("%w: there is no commit in %s", nodes.ErrNotFound, root)
+	}
+	return string(bytes.TrimSpace(out)), err
+}
+
 // resolve refuses what is not the full hash of a commit the repository has.
 func resolve(ctx context.Context, root, commit string) (string, error) {
 	if !fullHash.MatchString(commit) {

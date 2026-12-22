@@ -36,6 +36,7 @@ func TestHistoryCannotBeChanged(t *testing.T) {
 		"a run's brief":               "update runs set brief = brief || '' , base_commit = 'x' where id = '" + open.ID + "'",
 		"a run's task":                "update runs set task_id = 'a' where id = '" + open.ID + "'",
 		"a run's route":               "update runs set route = '{}' where id = '" + open.ID + "'",
+		"a run's level":               "update runs set reach = 'merge' where id = '" + open.ID + "'",
 		"a finished node":             "update nodes set status = 'pending' where run_id = '" + run.ID + "'",
 		"a node's inputs":             "update nodes set inputs = '[]' where run_id = '" + open.ID + "'",
 		"a node's limit":              "update nodes set max_attempts = 9 where run_id = '" + open.ID + "'",

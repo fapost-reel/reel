@@ -236,3 +236,18 @@ func TestTheInheritedEnvironmentDoesNotRedirectGit(t *testing.T) {
 		t.Error("another repository was read")
 	}
 }
+
+func TestHead(t *testing.T) {
+	t.Parallel()
+	r, commit := newRepo(t, nil)
+	if got, err := Head(context.Background(), r.root); err != nil || got != commit {
+		t.Errorf("%q %v, want %s", got, err, commit)
+	}
+	empty := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", empty).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if _, err := Head(context.Background(), empty); !errors.Is(err, nodes.ErrNotFound) {
+		t.Errorf("a repository with no commit: %v", err)
+	}
+}

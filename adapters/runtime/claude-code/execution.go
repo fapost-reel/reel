@@ -110,11 +110,19 @@ func (a *attempt) prepare() (state string, err error) {
 	return state, nil
 }
 
-// clean removes the state directory; no process of the node is left. A node, or a tool such as Go's
+// clean removes the state directory; no process of the node is left.
+func (a *attempt) clean() {
+	_ = a.root.Close()
+	if err := removeState(a.limits.State); err != nil {
+		a.emit("state", short("the state directory stayed: "+err.Error()))
+	}
+}
+
+// removeState removes a state directory whose processes are gone. A node, or a tool such as Go's
 // module cache, may leave directories nobody can empty and files flagged as unchangeable. Links are
 // passed over: both calls would follow them.
-func (a *attempt) clean() {
-	_ = filepath.WalkDir(a.limits.State, func(path string, d fs.DirEntry, _ error) error {
+func removeState(state string) error {
+	_ = filepath.WalkDir(state, func(path string, d fs.DirEntry, _ error) error {
 		if d != nil && d.Type()&fs.ModeSymlink == 0 {
 			clearFlags(path)
 			// A directory is met before it is read, so one that could not be read is read after this.
@@ -124,17 +132,17 @@ func (a *attempt) clean() {
 		}
 		return nil
 	})
-	_ = a.root.Close()
-	if err := os.RemoveAll(a.limits.State); err != nil {
-		a.emit("state", short("the state directory stayed: "+err.Error()))
-	}
+	return os.RemoveAll(state)
 }
 
 func (a *attempt) launch(ctx context.Context, state string) error {
-	for _, dir := range []string{"in", "out", "tmp"} {
+	for _, dir := range []string{"in", "out", "tmp", filepath.Dir(loginFile)} {
 		if err := a.root.Mkdir(dir, 0o700); err != nil {
 			return err
 		}
+	}
+	if err := a.root.WriteFile(loginFile, loginText(a.program), 0o600); err != nil {
+		return err
 	}
 	var inputs []string
 	for i, in := range a.request.Inputs {

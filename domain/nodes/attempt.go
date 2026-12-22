@@ -16,39 +16,48 @@ import (
 func (e *Engine) Claim(ctx context.Context, node string) (Attempt, error) {
 	var a Attempt
 	err := e.write(ctx, journal.Reel, func(c *change) error {
-		n, err := c.Node(node)
+		r, n, before, err := c.claimable(node)
 		if err != nil {
 			return err
 		}
-		r, err := c.Run(n.Run)
-		if err != nil {
-			return err
-		}
-		if r.Status != RunRunning || n.Status != NodePending && n.Status != NodeRunning {
-			return fmt.Errorf("%w: the run is %s and the node %s", ErrRefused, r.Status, n.Status)
-		}
-		if err := c.notCancelled(r.ID); err != nil {
-			return err
-		}
-		before, err := c.Attempts(n.ID)
-		if err != nil {
-			return err
-		}
-		if len(before) >= n.MaxAttempts {
-			return fmt.Errorf("%w: the node has used its %d attempts", ErrRefused, n.MaxAttempts)
-		}
-		if n.Status == NodePending {
-			if err := c.moveNode(&r, &n, NodeRunning, ""); err != nil {
-				return err
-			}
-		}
-		a = Attempt{ID: newID(), Node: n.ID, Number: len(before) + 1, Status: AttemptScheduled, Requested: n.Executor, CreatedAt: c.now}
-		if err := c.InsertAttempt(a); err != nil {
-			return err
-		}
-		return c.event(attemptScope(&r, &n, &a), "attempt.scheduled", "")
+		a, err = c.claim(&r, &n, before)
+		return err
 	})
 	return a, err
+}
+
+// claimable is a node that may be given an attempt, with its run and the attempts it has had.
+func (c *change) claimable(node string) (r Run, n Node, before []Attempt, err error) {
+	if n, err = c.Node(node); err != nil {
+		return
+	}
+	if r, err = c.Run(n.Run); err != nil {
+		return
+	}
+	if r.Status != RunRunning || n.Status != NodePending && n.Status != NodeRunning {
+		err = fmt.Errorf("%w: the run is %s and the node %s", ErrRefused, r.Status, n.Status)
+		return
+	}
+	if err = c.notCancelled(r.ID); err != nil {
+		return
+	}
+	if before, err = c.Attempts(n.ID); err == nil && len(before) >= n.MaxAttempts {
+		err = fmt.Errorf("%w: the node has used its %d attempts", ErrRefused, n.MaxAttempts)
+	}
+	return
+}
+
+func (c *change) claim(r *Run, n *Node, before []Attempt) (Attempt, error) {
+	if n.Status == NodePending {
+		if err := c.moveNode(r, n, NodeRunning, ""); err != nil {
+			return Attempt{}, err
+		}
+	}
+	a := Attempt{ID: newID(), Node: n.ID, Number: len(before) + 1, Status: AttemptScheduled, Requested: n.Executor, CreatedAt: c.now}
+	if err := c.InsertAttempt(a); err != nil {
+		return Attempt{}, err
+	}
+	return a, c.event(attemptScope(r, n, &a), "attempt.scheduled", "")
 }
 
 // held is an attempt with the node and run it belongs to.
@@ -193,16 +202,21 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 	if err != nil {
 		return err
 	}
-	return e.writeClass(ctx, run.Project, run.Task, run.Class, classToWrite)
+	if classToWrite == "" {
+		return nil
+	}
+	return e.writeClass(ctx, run.ID)
 }
 
 // output is what a stage wrote, kept and ready to be published. answers is what the autopilot
 // would answer when the output is questions.
 type output struct {
-	kind      artifacts.Kind
-	digest    string
-	size      int
-	raised    process.Class
+	kind   artifacts.Kind
+	digest string
+	size   int
+	raised process.Class
+	// notPassed says that the output is a verification of work that did not pass.
+	notPassed bool
 	questions []artifacts.Question
 	answers   answers
 }
@@ -221,6 +235,8 @@ func (e *Engine) keep(ctx context.Context, kind artifacts.Kind, content []byte) 
 	switch kind {
 	case artifacts.Specification:
 		out.raised = process.Class(artifacts.RaisedClass(content))
+	case artifacts.Verification:
+		out.notPassed = artifacts.VerificationFailed(content)
 	case artifacts.Questions:
 		if out.questions, err = artifacts.ParseQuestions(content); err != nil {
 			return out, err
@@ -252,8 +268,9 @@ func (e *Engine) keepAnswers(ctx context.Context, list []artifacts.Answer) (answ
 }
 
 // failed handles an attempt that did not complete: the node may be tried again while it has
-// attempts left. A failure of access would only repeat itself, so the run waits for a person at
-// once and no attempt is left to burn the task with.
+// attempts left, unless it acts outside: what it did there is for a person to look at first. A
+// failure of access would only repeat itself, so the run waits for a person at once and no attempt
+// is left to burn the task with.
 func (e *Engine) failed(c *change, r *Run, n *Node, failure executors.Failure) error {
 	if suspendsAt(failure.Kind) {
 		if r.Mode.Autopilot() {
@@ -264,11 +281,13 @@ func (e *Engine) failed(c *change, r *Run, n *Node, failure executors.Failure) e
 		_, err := e.settle(c, r, n, Situation{Need: NeedAccess}, pending{})
 		return err
 	}
-	list, err := c.Attempts(n.ID)
-	if err != nil || len(list) < n.MaxAttempts {
-		return err
+	if stage, _ := r.Route.Stage(n.Stage); !stage.ActsOutside {
+		list, err := c.Attempts(n.ID)
+		if err != nil || len(list) < n.MaxAttempts {
+			return err
+		}
 	}
-	_, err = e.settle(c, r, n, Situation{Need: NeedAttempts}, pending{})
+	_, err := e.settle(c, r, n, Situation{Need: NeedAttempts, Interrupted: failure.Kind == executors.Cancelled}, pending{})
 	return err
 }
 
@@ -359,6 +378,11 @@ func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.
 			need = NeedCircling
 		}
 		_, err = e.settle(c, r, n, Situation{Need: need}, pending{questions: out.questions, answers: out.answers})
+		return "", err
+	}
+	// Whatever the stage is called, one that verifies says whether the run may go on.
+	if out.notPassed {
+		_, err := e.settle(c, r, n, Situation{Need: NeedVerification}, pending{})
 		return "", err
 	}
 	if stage.Output == artifacts.Specification && out.raised > r.Class {

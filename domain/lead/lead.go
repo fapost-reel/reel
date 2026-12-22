@@ -1,0 +1,630 @@
+// Package lead carries the runs of the daemon forward: it claims the node a running run is at,
+// starts its executor, keeps what the executor says and returns, and takes the next node, until
+// the run waits for a person or ends.
+//
+// It reads what to do from the store and is not called to do it, so a button of the page, a
+// restart and anything that comes later work alike and no signal can be missed.
+package lead
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/workspace"
+)
+
+// Outbox is the way out of this machine beside the ship stage itself.
+type Outbox interface {
+	// Ready fails, saying what to do, when the work of the checkout at root, started from the commit,
+	// could not be taken as far as to as the account. Nothing of the forge is asked for reach.Commit.
+	Ready(ctx context.Context, root, account, commit string, to reach.Level) error
+	// Preview is what the ship stage would send for the request. It changes nothing.
+	Preview(ctx context.Context, req executors.Request) (forge.Preview, error)
+	// State is how the pull request of a run stands now. It fails when the checkout's origin is no
+	// longer the repository the pull request is in, and Merge does too.
+	State(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.State, error)
+	Merge(ctx context.Context, root, account string, pull artifacts.PullRequestContent) error
+}
+
+// Leader leads every running run. One leads a machine's database. Its fields are set before Run,
+// and all of them are required but the logger and the durations.
+type Leader struct {
+	Engine *nodes.Engine
+	// Runtimes are those an executor may name, by name; Reel's own stage is one.
+	Runtimes map[string]executors.Runtime
+	Sandbox  workspace.Sandbox
+	Trees    workspace.Trees
+	Outbox   Outbox
+	// Head is the full hash of the commit the main checkout at root stands on.
+	Head func(ctx context.Context, root string) (string, error)
+	Log  *slog.Logger
+
+	// Poll is how often the store is looked at, 250 ms when zero; Pause comes before the next
+	// attempt after a failure of the network or a provider's limit, 30 s when zero.
+	Poll, Pause time.Duration
+	// Grace and OutsideGrace are how long a stopping daemon waits for an agent, 15 s when zero,
+	// and for a stage that acts outside, 30 s when zero.
+	Grace, OutsideGrace time.Duration
+	// MergePoll is how often a pull request that is to be merged is looked at, 30 s when zero;
+	// MergeWithin how long after ship it may be, 30 min when zero; MergeNoChecks how long no check
+	// at all may be there before it is taken that none runs, 2 min when zero.
+	MergePoll, MergeWithin, MergeNoChecks time.Duration
+
+	mu sync.Mutex
+	// led are the runs a goroutine leads now, each with what stops its execution.
+	led map[string]context.CancelFunc
+	// broken are runs where not even a failure could be written. This process leaves them alone.
+	broken map[string]bool
+	// again asks for a look although nothing new may be seen: a run was let go after events that
+	// may have been for it.
+	again bool
+	// later says that such a look is already asked for after a pause.
+	later bool
+	wg    sync.WaitGroup
+	// tidying keeps one hand at a time on the checkouts and trees.
+	tidying sync.Mutex
+}
+
+func (l *Leader) log() *slog.Logger {
+	if l.Log != nil {
+		return l.Log
+	}
+	return slog.Default()
+}
+
+func orElse(d, fallback time.Duration) time.Duration {
+	if d > 0 {
+		return d
+	}
+	return fallback
+}
+
+// Run first deals with what an earlier daemon left, then leads until ctx ends, and then stops
+// what it runs and keeps the results.
+func (l *Leader) Run(ctx context.Context) error {
+	l.led, l.broken = map[string]context.CancelFunc{}, map[string]bool{}
+	cursor, err := l.lastEvent(ctx)
+	if err == nil {
+		err = l.recover(ctx)
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		return fmt.Errorf("lead: what an earlier daemon left cannot be dealt with: %w", err)
+	}
+	// Its own goroutine: the forge takes its time, and no run waits for it.
+	l.wg.Go(func() { l.merging(ctx) })
+	ticker := time.NewTicker(orElse(l.Poll, 250*time.Millisecond))
+	defer ticker.Stop()
+	for first := true; ; first = false {
+		l.look(ctx, &cursor, first)
+		select {
+		case <-ctx.Done():
+			l.wg.Wait()
+			return nil
+		case <-ticker.C:
+		}
+	}
+}
+
+// lookAgain has the next look happen without anything new to see: what the store asked for was not
+// done, or could not be read.
+func (l *Leader) lookAgain() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.again = true
+}
+
+// look does what the store asks for, when something happened since the last look.
+func (l *Leader) look(ctx context.Context, cursor *int64, first bool) {
+	if ctx.Err() != nil {
+		return
+	}
+	l.mu.Lock()
+	again := l.again
+	l.again = false
+	l.mu.Unlock()
+	var events []journal.Event
+	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		events, err = tx.Events(*cursor, 0)
+		return err
+	})
+	if err != nil {
+		l.log().Error("the journal cannot be read", "error", err)
+		l.lookAgain()
+		return
+	}
+	if len(events) == 0 && !first && !again {
+		return
+	}
+	if len(events) > 0 {
+		*cursor = events[len(events)-1].Seq
+	}
+	l.stopCancelled(ctx)
+	for _, e := range events {
+		switch e.Type {
+		case "run." + string(nodes.RunCompleted), "run." + string(nodes.RunFailed), "run." + string(nodes.RunCancelled):
+			l.wg.Go(func() { l.tidy(ctx, e.Run) })
+		}
+	}
+	l.activate(ctx)
+	var running []nodes.Run
+	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		running, err = tx.Runs(nodes.RunFilter{Status: nodes.RunRunning})
+		return err
+	})
+	if err != nil {
+		l.log().Error("the runs cannot be read", "error", err)
+		l.lookAgain()
+		return
+	}
+	for _, r := range running {
+		l.lead(ctx, r.ID)
+	}
+}
+
+// stopCancelled stops the execution of every led run a person asked to cancel. The request is in
+// the database, so whatever happens now, the cancel is not forgotten.
+func (l *Leader) stopCancelled(ctx context.Context) {
+	l.mu.Lock()
+	led := make(map[string]context.CancelFunc, len(l.led))
+	for run, stop := range l.led {
+		led[run] = stop
+	}
+	l.mu.Unlock()
+	for run, stop := range led {
+		requested, err := l.Engine.CancelRequested(ctx, run)
+		if err != nil {
+			l.log().Error("a cancel request cannot be read", "run", run, "error", err)
+			l.lookAgain()
+			continue
+		}
+		if requested {
+			stop()
+		}
+	}
+}
+
+// activate gives the ready runs of each project the slots its process has at their commit.
+func (l *Leader) activate(ctx context.Context) {
+	var ready []nodes.Run
+	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		ready, err = tx.Runs(nodes.RunFilter{Status: nodes.RunReady})
+		return err
+	})
+	if err != nil {
+		l.log().Error("the ready runs cannot be read", "error", err)
+		l.lookAgain()
+		return
+	}
+	done := map[string]bool{}
+	for _, r := range ready {
+		if done[r.Project] {
+			continue
+		}
+		done[r.Project] = true
+		proc, err := l.Engine.Process(ctx, r.Project, r.BaseCommit)
+		if err != nil {
+			l.log().Error("the process of a ready run cannot be read", "run", r.ID, "error", err)
+			l.lookLater(ctx)
+			continue
+		}
+		for ok := true; ok && err == nil; {
+			_, ok, err = l.Engine.Activate(ctx, r.Project, proc.Parallel)
+		}
+		if err != nil && !errors.Is(err, nodes.ErrNoSlot) {
+			l.log().Error("a ready run cannot go on", "project", r.Project, "error", err)
+			l.lookAgain()
+		}
+	}
+}
+
+// lookLater asks for a look after a pause, once however often it is called in it: reading a process
+// starts git, so what may last is not asked at every look.
+func (l *Leader) lookLater(ctx context.Context) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.later {
+		return
+	}
+	l.later = true
+	l.wg.Go(func() {
+		select {
+		case <-ctx.Done():
+		case <-time.After(orElse(l.Pause, 30*time.Second)):
+			l.mu.Lock()
+			l.later = false
+			l.mu.Unlock()
+			l.lookAgain()
+		}
+	})
+}
+
+// lead gives a running run a goroutine of its own, unless it has one.
+func (l *Leader) lead(ctx context.Context, run string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if _, led := l.led[run]; led || l.broken[run] {
+		return
+	}
+	stop, cancel := context.WithCancel(ctx)
+	l.led[run] = cancel
+	l.wg.Go(func() {
+		seen := l.follow(ctx, stop, run)
+		cancel()
+		l.mu.Lock()
+		delete(l.led, run)
+		l.mu.Unlock()
+		// What happened after the run was last read may have been for it, and was not acted on
+		// while it was led. Asked after the run is let go, so that a later event meets a look that
+		// sees it free.
+		last, err := l.lastEvent(context.WithoutCancel(ctx))
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.again = l.again || err != nil || last > seen
+	})
+}
+
+func (l *Leader) lastEvent(ctx context.Context) (last int64, err error) {
+	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
+		last, err = tx.LastEvent()
+		return err
+	})
+	return last, err
+}
+
+// follow takes one node of a run after another while it runs. It returns the number of the last
+// event there was when it last read the run. stop ends with the daemon, ctx, and with a cancel.
+func (l *Leader) follow(ctx, stop context.Context, run string) (seen int64) {
+	for stop.Err() == nil {
+		var r nodes.Run
+		var node nodes.Node
+		err := l.Engine.Store.Read(context.WithoutCancel(ctx), func(tx nodes.Tx) (err error) {
+			if seen, err = tx.LastEvent(); err != nil {
+				return err
+			}
+			if r, err = tx.Run(run); err != nil {
+				return err
+			}
+			list, err := tx.Nodes(run)
+			if err == nil && len(list) > 0 {
+				node = list[len(list)-1]
+			}
+			return err
+		})
+		if err != nil {
+			l.log().Error("a run cannot be read", "run", run, "error", err)
+			l.lookAgain()
+			return seen
+		}
+		if r.Status != nodes.RunRunning {
+			return seen
+		}
+		kind, goOn := l.step(ctx, stop, r, node)
+		if !goOn {
+			return seen
+		}
+		// The next attempt would only meet the same network or the same limit.
+		if (kind == executors.Network || kind == executors.ProviderLimit) && l.running(context.WithoutCancel(ctx), run) {
+			select {
+			case <-stop.Done():
+			case <-time.After(orElse(l.Pause, 30*time.Second)):
+			}
+		}
+	}
+	return seen
+}
+
+func (l *Leader) running(ctx context.Context, run string) (running bool) {
+	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
+		r, err := tx.Run(run)
+		running = r.Status == nodes.RunRunning
+		return err
+	})
+	return err == nil && running
+}
+
+// finishing bounds the writing of a result, which goes on when the daemon stops.
+const finishing = 30 * time.Second
+
+// step is one attempt of a node: claim, request, start, events, result. It reports why the
+// attempt failed, and whether the run may be taken further.
+func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node) (executors.ErrorKind, bool) {
+	// What is written stays true whether or not the daemon is stopping.
+	live := context.WithoutCancel(ctx)
+	stage, _ := run.Route.Stage(node.Stage)
+	a, sent, held, err := l.claim(live, stop, run, node, stage)
+	if err != nil {
+		// Refused means that somebody else moved the run in the meantime.
+		if !errors.Is(err, nodes.ErrRefused) && stop.Err() == nil {
+			l.log().Error("a node cannot be claimed", "run", run.ID, "error", err)
+			l.lookAgain()
+		}
+		return "", false
+	}
+	// It waits for the person now, which the next reading of the run finds.
+	if held {
+		return "", true
+	}
+	req, err := l.request(live, run, node, stage, a.ID)
+	if sent.To != "" {
+		req.Run.Reach, req.Run.Shown = sent.To, sent.Shown
+	}
+	if err != nil {
+		return "", l.broke(live, run.ID, a.ID, nil, fmt.Errorf("the request of the stage cannot be built: %w", err))
+	}
+	runtime, ok := l.Runtimes[node.Executor.Runtime]
+	if !ok {
+		return l.finish(live, run.ID, a.ID, executors.Result{Status: executors.Failed, Failure: executors.Failure{
+			Kind: executors.Configuration, Message: "no runtime " + node.Executor.Runtime + " is set up",
+		}})
+	}
+	// Nothing of it has begun yet, so a stage that acts outside is not started either.
+	if stop.Err() != nil {
+		return l.finish(live, run.ID, a.ID, executors.Result{Status: executors.Stopped})
+	}
+	// Once begun, what acts outside is not broken off; its runtime decides what a Cancel means.
+	begin := stop
+	if stage.ActsOutside {
+		begin = context.WithoutCancel(stop)
+	}
+	execution, err := runtime.Start(begin, req)
+	if err != nil {
+		failure := executors.FailureOf(err)
+		status := executors.Failed
+		switch failure.Kind {
+		case executors.Unknown:
+			status = executors.Undetermined
+		case executors.Cancelled:
+			status = executors.Stopped
+		}
+		return l.finish(live, run.ID, a.ID, executors.Result{Status: status, Failure: failure})
+	}
+	if err := l.Engine.Started(live, a.ID); err != nil {
+		return "", l.broke(live, run.ID, a.ID, execution, fmt.Errorf("the start cannot be recorded: %w", err))
+	}
+	res, ended, err := l.observe(ctx, stop, stage, a.ID, execution)
+	switch {
+	case !ended:
+		// Left active: the recovery of the next start proves what still runs.
+		l.log().Error("an attempt did not end in time", "run", run.ID, "attempt", a.ID)
+		return "", false
+	case err != nil:
+		return "", l.broke(live, run.ID, a.ID, execution, fmt.Errorf("the result cannot be had: %w", err))
+	}
+	return l.finish(live, run.ID, a.ID, res)
+}
+
+// claim claims the node, for the stage that sends by how far the run may be taken now. A yes the
+// person gave before is good while what would be sent is what they saw, so that is asked first.
+func (l *Leader) claim(live, stop context.Context, run nodes.Run, node nodes.Node, stage process.Stage) (a nodes.Attempt, sent nodes.Sent, held bool, err error) {
+	if stage.Name != process.Ship {
+		a, err = l.Engine.Claim(live, node.ID)
+		return a, sent, false, err
+	}
+	var seen nodes.Previewed
+	var show bool
+	if seen.To, show, seen.Yes, err = l.Engine.Sending(live, run.ID); err != nil {
+		return a, sent, false, err
+	}
+	if show && seen.Yes != "" {
+		preview, err := l.preview(stop, run, node, seen.To)
+		if stop.Err() != nil {
+			return a, sent, false, stop.Err()
+		}
+		// One that cannot be made says nothing: the ship itself refuses what was not shown.
+		if err == nil {
+			seen.Digest = preview.Digest
+		} else {
+			l.log().Warn("what a run would send cannot be shown", "run", run.ID, "error", err)
+		}
+	}
+	return l.Engine.ClaimShip(live, node.ID, seen)
+}
+
+// preview is what the ship stage of the node would send when it goes as far as to.
+func (l *Leader) preview(ctx context.Context, run nodes.Run, node nodes.Node, to reach.Level) (forge.Preview, error) {
+	stage, _ := run.Route.Stage(node.Stage)
+	// There is no attempt yet; the node names whatever the preview keeps on disk.
+	req, err := l.request(ctx, run, node, stage, node.ID)
+	if err != nil {
+		return forge.Preview{}, err
+	}
+	req.Run.Reach = to
+	return l.Outbox.Preview(ctx, req)
+}
+
+// Preview is what a run that waits to be seen would send if the person said yes now.
+func (l *Leader) Preview(ctx context.Context, run string) (forge.Preview, error) {
+	var r nodes.Run
+	var node nodes.Node
+	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		if r, err = tx.Run(run); err != nil {
+			return err
+		}
+		if r.Status != nodes.RunWaiting || r.Need != nodes.NeedSend {
+			return fmt.Errorf("%w: the run does not wait to be seen", nodes.ErrRefused)
+		}
+		list, err := tx.Nodes(run)
+		if err == nil && len(list) > 0 {
+			node = list[len(list)-1]
+		}
+		return err
+	})
+	if err != nil {
+		return forge.Preview{}, err
+	}
+	to, _, _, err := l.Engine.Sending(ctx, run)
+	if err != nil {
+		return forge.Preview{}, err
+	}
+	return l.preview(ctx, r, node, to)
+}
+
+// request is everything the runtime is told about an attempt.
+func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, stage process.Stage, attempt string) (executors.Request, error) {
+	req := executors.Request{
+		Attempt: attempt, Executor: node.Executor, Stage: node.Stage, InstructionVersion: node.InstructionVersion,
+		Output: stage.Output, Tree: run.Tree, BaseCommit: run.BaseCommit,
+		Run: executors.RunInfo{ID: run.ID, Task: run.Task, StartedAt: run.CreatedAt},
+	}
+	var inputs []artifacts.Envelope
+	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
+		p, err := tx.Project(run.Project)
+		if err != nil {
+			return err
+		}
+		req.Run.Repository, req.Run.Account = p.Path, p.Account
+		req.Run.Reach, _ = reach.Effective(run.Reach, p.Reach)
+		for _, id := range node.Inputs {
+			a, err := tx.Artifact(id)
+			if err != nil {
+				return err
+			}
+			inputs = append(inputs, a)
+		}
+		return nil
+	})
+	if err != nil {
+		return req, err
+	}
+	for _, in := range inputs {
+		content, err := l.Engine.Content.Get(ctx, in.Digest)
+		if err != nil {
+			return req, err
+		}
+		req.Inputs = append(req.Inputs, executors.Input{Kind: in.Kind, Content: content})
+	}
+	// Reel's own stage is told nothing: no model reads it.
+	if node.Executor.Runtime == executors.Reel {
+		return req, nil
+	}
+	if req.Instruction, err = l.Engine.Instruction(ctx, node.ID); err != nil {
+		return req, err
+	}
+	req.Knowledge, err = l.Engine.Knowledge(ctx, run.ID)
+	return req, err
+}
+
+// observe records what an execution says until it has its result. It reports false when a
+// stopping daemon gave up waiting for it.
+func (l *Leader) observe(ctx, stop context.Context, stage process.Stage, attempt string, execution executors.Execution) (executors.Result, bool, error) {
+	live := context.WithoutCancel(ctx)
+	waiting, giveUp := context.WithCancel(live)
+	defer giveUp()
+	type end struct {
+		result executors.Result
+		err    error
+	}
+	ended := make(chan end, 1)
+	go func() {
+		res, err := execution.Result(waiting)
+		ended <- end{res, err}
+	}()
+	record := func(ev executors.Event) {
+		if err := l.Engine.Record(live, attempt, ev); err != nil {
+			l.log().Error("an event could not be recorded", "attempt", attempt, "error", err)
+		}
+	}
+	grace := orElse(l.Grace, 15*time.Second)
+	if stage.ActsOutside {
+		grace = orElse(l.OutsideGrace, 30*time.Second)
+	}
+	events, stopped, stopping := execution.Observe(), stop.Done(), ctx.Done()
+	var late <-chan time.Time
+	for {
+		select {
+		case ev, more := <-events:
+			if !more {
+				events = nil
+				continue
+			}
+			record(ev)
+		case <-stopped:
+			stopped = nil
+			go l.cancel(live, attempt, execution, grace)
+		case <-stopping:
+			stopping = nil
+			late = time.After(grace)
+		case <-late:
+			return executors.Result{}, false, nil
+		case e := <-ended:
+			// What it had said before it ended.
+			for events != nil {
+				select {
+				case ev, more := <-events:
+					if !more {
+						events = nil
+						continue
+					}
+					record(ev)
+				default:
+					events = nil
+				}
+			}
+			return e.result, true, e.err
+		}
+	}
+}
+
+func (l *Leader) cancel(ctx context.Context, attempt string, execution executors.Execution, within time.Duration) {
+	ctx, done := context.WithTimeout(ctx, within)
+	defer done()
+	if err := execution.Cancel(ctx); err != nil {
+		l.log().Error("an execution did not stop", "attempt", attempt, "error", err)
+	}
+}
+
+// finish writes the result of an attempt.
+func (l *Leader) finish(ctx context.Context, run, attempt string, res executors.Result) (executors.ErrorKind, bool) {
+	ctx, done := context.WithTimeout(ctx, finishing)
+	defer done()
+	if err := l.Engine.Finish(ctx, attempt, res); err != nil {
+		return "", l.broke(ctx, run, attempt, nil, fmt.Errorf("the result cannot be recorded: %w", err), res.Usage...)
+	}
+	return res.Failure.Kind, true
+}
+
+// broke ends an attempt that Reel itself failed on: its outcome is written as unknown, so that it
+// waits for a person, for a repeat would spend tokens and meet the same fault. It reports whether
+// the run may be taken further, which it may only when the attempt had ended after all.
+func (l *Leader) broke(ctx context.Context, run, attempt string, execution executors.Execution, cause error, usage ...journal.Measurement) bool {
+	l.log().Error("an attempt broke inside Reel", "run", run, "attempt", attempt, "error", cause)
+	// A time of its own: what broke may have used up the caller's.
+	ctx, done := context.WithTimeout(context.WithoutCancel(ctx), finishing)
+	defer done()
+	if execution != nil {
+		l.cancel(ctx, attempt, execution, orElse(l.Grace, 15*time.Second))
+	}
+	var finished bool
+	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
+		a, err := tx.Attempt(attempt)
+		finished = err == nil && a.Status.Finished()
+		return err
+	})
+	if finished {
+		return true
+	}
+	err = l.Engine.Finish(ctx, attempt, executors.Result{
+		Status: executors.Undetermined, Failure: executors.Failure{Kind: executors.Unknown, Message: cause.Error()}, Usage: usage,
+	})
+	if err != nil {
+		l.log().Error("not even that could be written, the run is left alone until a restart", "run", run, "error", err)
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.broken[run] = true
+	}
+	return false
+}

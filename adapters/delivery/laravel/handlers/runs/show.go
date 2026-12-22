@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/url"
 	"strconv"
+	"sync"
 	"time"
 
 	"go.laravel.com/inertia"
@@ -24,6 +25,14 @@ type Handler struct {
 	Content nodes.Content
 	Log     *slog.Logger
 	Now     func() time.Time
+	Engine  *nodes.Engine
+	// Machine starts runs; nil when this Reel starts none, and NoRuns says why.
+	NoRuns  string
+	Machine Machine
+
+	// One start at a time, so that of two presses the second is told of the run the first made,
+	// and one action on a run at a time.
+	starting, acting sync.Mutex
 }
 
 // Home leads to the first project, or says how to add one.
@@ -38,6 +47,7 @@ func (h *Handler) Home(r *web.Request) *web.Response {
 	if len(projects) == 0 {
 		return inertia.Render("Empty")
 	}
+	r.Session().Reflash()
 	return web.Redirect("/projects/" + projects[0].ID)
 }
 
@@ -67,12 +77,23 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		if r.URL.RawQuery != "" {
 			to += "?" + r.URL.RawQuery
 		}
+		// A refusal on its way back passes through here, and must reach the page it leads to.
+		r.Session().Reflash()
 		return web.Redirect(to)
+	}
+	// Asked after the snapshot: a request recorded in between is in the journal after the cursor,
+	// so the page asks again and hears of it from there too.
+	if s.run != nil && !nodes.RunStatus(s.run.Status).Finished() {
+		requested, err := h.Engine.CancelRequested(r, s.run.ID)
+		if err != nil {
+			return frame.Fail(err)
+		}
+		s.run.Cancelling = requested
 	}
 	props := s.frame.Props()
 	props["run"], props["journal"] = s.run, s.journal
 	// The files are read only when the answer carries what is made of them.
 	props["node"] = inertia.Lazy(func(ctx context.Context) (*Node, error) { return h.withTexts(ctx, s.node), nil })
-	props["waiting"] = inertia.Lazy(func(ctx context.Context) (*Waiting, error) { return h.withQuestions(ctx, s.waiting), nil })
+	props["waiting"] = inertia.Lazy(func(ctx context.Context) (*Waiting, error) { return h.withContent(ctx, s.waiting), nil })
 	return inertia.Render("Project", props)
 }

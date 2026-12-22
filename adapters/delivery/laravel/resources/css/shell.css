@@ -6,12 +6,13 @@
 .rail-item:hover, .rail-item.on { background: var(--sel); color: var(--ink); }
 
 .side { display: flex; flex-direction: column; flex: none; width: 256px; padding: 0 8px 8px 0; background: var(--bg); }
-.side-head { display: flex; align-items: center; flex: none; height: 46px; }
+.side-head { display: flex; align-items: center; gap: 4px; flex: none; height: 46px; }
 .switcher { display: flex; flex: 1; }
 .switcher select {
     width: 100%; height: var(--control-height); padding: 0 8px; border: 1px solid var(--line2);
     border-radius: var(--radius-control); background: var(--raise); font-weight: 600;
 }
+.run-task-button { margin: 0 0 8px 8px; }
 .runs { flex: 1; min-height: 0; overflow: auto; }
 .runs-none { padding: 8px; }
 .run-item {
@@ -60,3 +61,29 @@
     .side.open { left: 0; }
     .autopilot { flex-wrap: wrap; }
 }
+
+/* A window over the page: a shadow belongs to menus and windows only. */
+.window {
+    position: fixed; z-index: 4; top: 56px; left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; gap: 12px; overflow: auto;
+    width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 80px); padding: 18px;
+    background: var(--raise); border: 1px solid var(--line2); border-radius: var(--radius-overlay);
+    box-shadow: 0 8px 24px var(--line);
+}
+.window-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tasks { display: flex; flex-direction: column; gap: 8px; }
+.tasks li { display: flex; flex-direction: column; gap: 4px; }
+.task {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; text-align: left; cursor: pointer;
+    border: 1px solid var(--line2); border-radius: var(--radius-option); background: var(--pane); overflow-wrap: anywhere;
+}
+.task:hover:not(:disabled) { background: var(--sel); }
+.task:disabled { opacity: .55; cursor: default; }
+.accounts { display: flex; flex-direction: column; gap: 8px; }
+.reach { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.levels { display: flex; flex-direction: column; gap: 4px; }
+.levels li { display: flex; }
+.levels .option { align-items: baseline; flex-wrap: wrap; }
+.confirm { display: flex; flex-direction: column; gap: 8px; }
+.add-project { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; width: min(420px, 100%); }
+.add-project label { display: flex; flex-direction: column; gap: 4px; width: 100%; }

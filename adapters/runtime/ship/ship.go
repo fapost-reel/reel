@@ -1,0 +1,1239 @@
+// Package ship is the runtime of the ship stage, which Reel carries out itself: it commits what
+// was verified and takes it as far as the run's level says, to a branch of the project's own
+// repository, to a branch on the forge or to a pull request.
+//
+// What the files hold is taken from the artifacts alone. Git runs here only in a bare repository
+// of Reel's, where no node has been, or on the main checkout's .git, never on a working file. It
+// reads that .git, and only for a run that ends at a commit adds to it: the commit's objects and
+// one new branch. No node can write that .git.
+package ship
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/url"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/jigformat"
+	"github.com/fapost-reel/reel/domain/reach"
+)
+
+// Why a run is not ready.
+var (
+	ErrChooseAccount = errors.New("the account is not chosen")
+	ErrNoRepository  = errors.New("origin is no repository of the forge")
+	ErrNotOnForge    = errors.New("the base commit is not in the default branch on the forge")
+)
+
+// ChooseAccount carries the logins to choose from, for the page to offer them.
+type ChooseAccount struct{ Logins []string }
+
+func (e *ChooseAccount) Error() string {
+	return "ship: several accounts are known (" + strings.Join(e.Logins, ", ") + "); choose the one of this project"
+}
+
+// Unwrap makes it an ErrChooseAccount.
+func (e *ChooseAccount) Unwrap() error { return ErrChooseAccount }
+
+const (
+	host      = "github.com"
+	knowledge = ".ai/knowledge/"
+	// limit bounds a whole ship.
+	limit = 10 * time.Minute
+)
+
+// Runtime carries out the ship stage. It runs no agent and no model.
+type Runtime struct {
+	Forge forge.Forge
+	// Data is Reel's directory: the repository an attempt builds its commit in is kept under it.
+	Data string
+	// Now is the clock of events.
+	Now func() time.Time
+	// Sending says how far a run may be taken at this moment, whether what is sent has to be shown
+	// first, and the digest of the person's yes. It is asked right before anything leaves or is
+	// written; nil holds to what the request says.
+	Sending func(ctx context.Context, run string) (to reach.Level, show bool, yes string, err error)
+
+	// Set only by tests.
+	bound time.Duration
+}
+
+var _ executors.Runtime = (*Runtime)(nil)
+
+func (r *Runtime) now() time.Time {
+	if r.Now != nil {
+		return r.Now()
+	}
+	return time.Now()
+}
+
+// Capabilities says that nothing is measured here and that a ship can be cancelled.
+func (*Runtime) Capabilities(context.Context) (executors.Capabilities, error) {
+	return executors.Capabilities{Cancel: true}, nil
+}
+
+// refusal is an error that knows why an attempt that met it failed.
+type refusal struct {
+	kind  executors.ErrorKind
+	cause error
+}
+
+func (e *refusal) Error() string { return "ship: " + e.cause.Error() }
+func (e *refusal) Unwrap() error { return e.cause }
+
+// Fault is read by executors.FailureOf.
+func (e *refusal) Fault() executors.Failure {
+	return executors.Failure{Kind: e.kind, Message: string(artifacts.Redact([]byte(e.Error())))}
+}
+
+func refuse(kind executors.ErrorKind, format string, args ...any) error {
+	return &refusal{kind, fmt.Errorf(format, args...)}
+}
+
+// kindOf is why an attempt that met the error failed.
+func kindOf(err error) executors.ErrorKind {
+	var known interface{ Fault() executors.Failure }
+	var network net.Error
+	switch {
+	case errors.As(err, &known):
+		return known.Fault().Kind
+	case errors.Is(err, forge.ErrAccount):
+		return executors.Authentication
+	case errors.As(err, &network):
+		return executors.Network
+	}
+	return executors.Validation
+}
+
+var (
+	plainID    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+	fullCommit = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+)
+
+// branchOf is the branch of a run: the same for every attempt, so that a repeat finds it.
+func branchOf(run executors.RunInfo) string {
+	id := run.ID
+	if len(id) > 8 {
+		id = id[len(id)-8:]
+	}
+	return "reel/" + run.Task + "-" + id
+}
+
+// checkout refuses what is no main checkout.
+func checkout(root string) error {
+	if !filepath.IsAbs(root) {
+		return refuse(executors.Configuration, "the project's folder is not an absolute path")
+	}
+	if info, err := os.Stat(filepath.Join(root, ".git")); err != nil || !info.IsDir() {
+		return refuse(executors.Configuration, "%s is no repository with its own .git directory", root)
+	}
+	return nil
+}
+
+func program() (string, error) {
+	path, err := exec.LookPath("git")
+	if err != nil {
+		return "", refuse(executors.Configuration, "git is not found")
+	}
+	return path, nil
+}
+
+// Validate refuses a request that is not for this runtime or cannot be carried out.
+func (r *Runtime) Validate(ctx context.Context, req executors.Request) error {
+	_, err := r.check(ctx, req)
+	return err
+}
+
+// levelOf is where the run of a request ends. A preview to be shown first is the leader's work, so
+// "ask" is no level of a stage.
+func levelOf(run executors.RunInfo) (reach.Level, error) {
+	switch {
+	case run.Reach == "":
+		return reach.Default, nil
+	case run.Reach == reach.Ask || !run.Reach.Valid():
+		return "", refuse(executors.Configuration, "a stage cannot take a run to %q", run.Reach)
+	}
+	return run.Reach, nil
+}
+
+func (r *Runtime) check(ctx context.Context, req executors.Request) (git string, err error) {
+	level, err := levelOf(req.Run)
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case !filepath.IsAbs(r.Data) || r.Forge == nil && level != reach.Commit:
+		return "", refuse(executors.Configuration, "the runtime has no forge or no data directory")
+	case req.Executor.Runtime != executors.Reel:
+		return "", refuse(executors.Configuration, "this runtime runs Reel's own stages, not %s", req.Executor.Runtime)
+	case req.Output != artifacts.PullRequest:
+		return "", refuse(executors.Configuration, "Reel has no stage of its own that writes a %q", req.Output)
+	case !plainID.MatchString(req.Attempt):
+		return "", refuse(executors.Configuration, "the attempt has no plain id")
+	case !fullCommit.MatchString(req.BaseCommit):
+		return "", refuse(executors.Configuration, "the base commit is not a full hash")
+	case !plainID.MatchString(req.Run.ID) || req.Run.Task == "" || req.Run.StartedAt.IsZero():
+		return "", refuse(executors.Configuration, "the request does not say whose attempt it is")
+	}
+	if err := checkout(req.Run.Repository); err != nil {
+		return "", err
+	}
+	if git, err = program(); err != nil {
+		return "", err
+	}
+	name := exec.CommandContext(ctx, git, "check-ref-format", "refs/heads/"+branchOf(req.Run))
+	name.Env, name.Dir = []string{}, "/"
+	if err := name.Run(); err != nil {
+		return "", refuse(executors.Configuration, "the task %q does not make a branch name", req.Run.Task)
+	}
+	return git, nil
+}
+
+// Start validates the request and ships in the background. ctx bounds the start alone.
+func (r *Runtime) Start(ctx context.Context, req executors.Request) (executors.Execution, error) {
+	git, err := r.check(ctx, req)
+	if ctx.Err() != nil {
+		return nil, refuse(executors.Cancelled, "the start was cancelled: %w", ctx.Err())
+	}
+	if err != nil {
+		return nil, err
+	}
+	bound := r.bound
+	if bound == 0 {
+		bound = limit
+	}
+	whole, stop := context.WithTimeout(context.WithoutCancel(ctx), bound)
+	before, cancel := context.WithCancel(whole)
+	s := &shipping{
+		runtime: r, request: req, program: git, cancelBefore: cancel,
+		events: make(chan executors.Event, 16), done: make(chan struct{}),
+	}
+	go func() {
+		defer close(s.done)
+		defer close(s.events)
+		defer stop()
+		s.result = s.run(before, whole)
+	}()
+	return s, nil
+}
+
+// shipping is one attempt.
+type shipping struct {
+	runtime *Runtime
+	request executors.Request
+	program string
+
+	// Cancel and the start of what cannot be taken back, the push or the writing of the branch,
+	// decide under mu which of them came first.
+	mu           sync.Mutex
+	cancelled    bool
+	pushing      bool
+	cancelBefore context.CancelFunc
+
+	// events is never waited on: what does not fit while nobody reads is dropped.
+	events chan executors.Event
+	done   chan struct{}
+	// result is written before done is closed.
+	result executors.Result
+	tree   string
+}
+
+// Observe is closed when the attempt has ended.
+func (s *shipping) Observe() <-chan executors.Event { return s.events }
+
+// Cancel stops a ship that has not begun to push. One that has goes to its end, so that what is
+// sent is also recorded. Cancel returns nil once the attempt has ended.
+func (s *shipping) Cancel(ctx context.Context) error {
+	s.mu.Lock()
+	if !s.pushing {
+		s.cancelled = true
+		s.cancelBefore()
+	}
+	s.mu.Unlock()
+	select {
+	case <-s.done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// Result waits for the attempt to end.
+func (s *shipping) Result(ctx context.Context) (executors.Result, error) {
+	select {
+	case <-s.done:
+		return s.result, nil
+	case <-ctx.Done():
+		return executors.Result{}, ctx.Err()
+	}
+}
+
+// beginPush says whether the push may begin at the level: from here on neither a cancel nor a
+// lowered level stops it.
+func (s *shipping) beginPush(ctx context.Context, level reach.Level) error {
+	if ask := s.runtime.Sending; ask != nil {
+		to, show, yes, err := ask(ctx, s.request.Run.ID)
+		if err != nil {
+			return refuse(executors.Configuration, "nothing was sent: the level of the project cannot be read: %w", err)
+		}
+		if nearer, _ := reach.Effective(level, to); nearer != level || show && (yes == "" || yes != s.request.Run.Shown) {
+			return refuse(executors.Validation, "nothing was sent: the level of the project was lowered meanwhile")
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cancelled {
+		return context.Canceled
+	}
+	s.pushing = true
+	return nil
+}
+
+func (s *shipping) wasCancelled() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cancelled
+}
+
+func (s *shipping) emit(kind, message string) {
+	message = cut(string(artifacts.Redact([]byte(message))), 1000)
+	select {
+	case s.events <- executors.Event{Type: kind, Message: message, At: s.runtime.now()}:
+	default:
+	}
+}
+
+func (s *shipping) ended(status executors.Status, kind executors.ErrorKind, message string) executors.Result {
+	return executors.Result{Status: status, TreeHash: s.tree,
+		Failure: executors.Failure{Kind: kind, Message: string(artifacts.Redact([]byte(message)))}}
+}
+
+// stopped is how an attempt ends that met an error before the push began: nothing was sent.
+func (s *shipping) stopped(whole context.Context, err error) executors.Result {
+	switch {
+	case s.wasCancelled():
+		return s.ended(executors.Stopped, executors.Cancelled, "cancelled before anything was sent")
+	case whole.Err() != nil:
+		return s.ended(executors.Failed, executors.Timeout, "the ship took too long; nothing was sent")
+	}
+	return s.ended(executors.Failed, kindOf(err), err.Error())
+}
+
+func (s *shipping) failed(err error) executors.Result {
+	return s.ended(executors.Failed, kindOf(err), err.Error())
+}
+
+type inputs struct {
+	brief, verification []byte
+	change, knowledge   artifacts.ChangeContent
+}
+
+func (s *shipping) inputs() (in inputs, err error) {
+	contents := map[artifacts.Kind][]byte{}
+	for _, i := range s.request.Inputs {
+		contents[i.Kind] = i.Content
+	}
+	for _, kind := range []artifacts.Kind{artifacts.Brief, artifacts.Change, artifacts.Verification, artifacts.Knowledge} {
+		if len(contents[kind]) == 0 {
+			return in, refuse(executors.Validation, "there is no %s to ship", kind)
+		}
+	}
+	in.brief, in.verification = contents[artifacts.Brief], contents[artifacts.Verification]
+	if result, _ := jigformat.ParseDocument(in.verification).Get("result"); result != "passed" {
+		return in, refuse(executors.Validation, "the verification did not pass")
+	}
+	if in.change, err = artifacts.ParseChange(contents[artifacts.Change]); err != nil {
+		return in, refuse(executors.Validation, "the change: %w", err)
+	}
+	if in.knowledge, err = artifacts.ParseChange(contents[artifacts.Knowledge]); err != nil {
+		return in, refuse(executors.Validation, "the knowledge: %w", err)
+	}
+	if in.change.Base != s.request.BaseCommit || in.knowledge.Base != s.request.BaseCommit {
+		return in, refuse(executors.Validation, "the change and the knowledge are not counted from the run's base commit")
+	}
+	return in, nil
+}
+
+// sending is what a ship is about to do, all of it worked out and none of it done.
+type sending struct {
+	level reach.Level
+	// bare holds the commit, who is the person it is in the name of, as git's variables.
+	bare repo
+	who  []string
+	tree string
+	// repository, account and base are where the branch goes; none is set for a commit.
+	repository    forge.Repository
+	account, base string
+	// shown is all that a person is shown of it, and what is sent.
+	shown forge.Preview
+}
+
+// prepare works out what to send, in dir. It changes nothing outside dir: a preview is this alone.
+func (s *shipping) prepare(ctx context.Context, dir string) (sending, error) {
+	var none sending
+	level, err := levelOf(s.request.Run)
+	if err != nil {
+		return none, err
+	}
+	in, err := s.inputs()
+	if err != nil {
+		return none, err
+	}
+	run := s.request.Run
+	out := sending{level: level}
+	if level != reach.Commit {
+		out.repository, out.account, out.base, err = s.runtime.target(ctx, s.program, run.Repository, run.Account)
+		if err != nil {
+			return none, err
+		}
+		out.shown.Repository = out.repository.Host + "/" + out.repository.Owner + "/" + out.repository.Name
+		out.shown.Account = out.account
+	}
+	if out.bare, err = s.fetch(ctx, dir); err != nil {
+		return none, err
+	}
+	tree, left, err := assemble(ctx, out.bare, s.request.BaseCommit, in)
+	if err != nil {
+		return none, err
+	}
+	out.tree, s.tree = tree, tree
+	title := pullTitle(in.brief, run.Task)
+	if out.shown.Commit, out.who, err = s.commit(ctx, out.bare, tree, title); err != nil {
+		return none, err
+	}
+	list, err := out.bare.run(ctx, nil, "diff-tree", "-r", "-z", "--no-renames", "--name-only", s.request.BaseCommit+"^{tree}", tree)
+	if err != nil {
+		return none, refuse(executors.Validation, "%w", err)
+	}
+	var files []string
+	for path := range strings.SplitSeq(string(list), "\x00") {
+		if path != "" {
+			files = append(files, path)
+		}
+	}
+	// A name of a file may hold a key too, and these names are shown and go into the artifact and
+	// the events.
+	for _, paths := range [][]string{files, left} {
+		for i, path := range paths {
+			paths[i] = string(artifacts.Redact([]byte(path)))
+		}
+	}
+	out.shown.Files, out.shown.LeftOut = files, left
+	out.shown.Branch = branchOf(run)
+	if opensPull(level) {
+		out.shown.Title, out.shown.Base = title, out.base
+		out.shown.Body = pullBody(bodyParts{brief: in.brief, verification: in.verification, changes: in.change.Summary,
+			knowledge: in.knowledge.Summary, run: run.ID, leftOut: left})
+	}
+	out.shown.Digest = digest(level, out.base, out.shown)
+	return out, nil
+}
+
+func opensPull(level reach.Level) bool { return level == reach.PullRequest || level == reach.Merge }
+
+// digest names everything of a preview, the branch a pull request goes into and the level. Each
+// text stands behind its length, so that no two sets of them read alike.
+func digest(level reach.Level, base string, p forge.Preview) string {
+	all := sha256.New()
+	put := func(texts ...string) {
+		for _, text := range texts {
+			fmt.Fprintf(all, "%d:%s", len(text), text)
+		}
+	}
+	put(string(level), p.Title, p.Body, p.Branch, p.Commit, p.Repository, base, p.Account)
+	for _, list := range [][]string{p.Files, p.LeftOut} {
+		put(strconv.Itoa(len(list)))
+		put(list...)
+	}
+	return hex.EncodeToString(all.Sum(nil))
+}
+
+// Preview is what the ship stage would send for the request. It works in a directory of its own,
+// beside a running attempt if there is one, and leaves nothing.
+func (r *Runtime) Preview(ctx context.Context, req executors.Request) (forge.Preview, error) {
+	var none forge.Preview
+	// Nothing of a preview is kept under the attempt's id.
+	req.Attempt = "preview"
+	git, err := r.check(ctx, req)
+	if err != nil {
+		return none, err
+	}
+	root := filepath.Join(r.Data, "ship")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return none, refuse(executors.Configuration, "%w", err)
+	}
+	dir, err := os.MkdirTemp(root, "preview-")
+	if err != nil {
+		return none, refuse(executors.Configuration, "%w", err)
+	}
+	defer os.RemoveAll(dir)
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	out, err := (&shipping{runtime: r, request: req, program: git}).prepare(ctx, dir)
+	if err != nil {
+		return none, err
+	}
+	return out.shown, nil
+}
+
+// run ships. before ends at a cancel, whole only when the ship took too long.
+func (s *shipping) run(before, whole context.Context) executors.Result {
+	dir, err := s.runtime.scratch(s.request.Attempt)
+	if err != nil {
+		return s.stopped(whole, refuse(executors.Configuration, "%w", err))
+	}
+	defer func() {
+		if err := os.RemoveAll(dir); err != nil {
+			s.emit("state", "the repository of the attempt stayed: "+err.Error())
+		}
+	}()
+	out, err := s.prepare(before, dir)
+	if err != nil {
+		return s.stopped(whole, err)
+	}
+	if left := out.shown.LeftOut; len(left) > 0 {
+		s.emit("left_out", "not sent, no verified change holds them: "+strings.Join(left, ", "))
+	}
+	if yes := s.request.Run.Shown; yes != "" && yes != out.shown.Digest {
+		return s.stopped(whole, refuse(executors.Validation, "what would be sent is no longer what was shown; nothing was sent"))
+	}
+	if out.level == reach.Commit {
+		return s.keep(before, whole, out)
+	}
+	return s.send(before, whole, out)
+}
+
+// keep puts the commit into the project's own repository as a new branch.
+func (s *shipping) keep(before, whole context.Context, out sending) executors.Result {
+	commit, branch := out.shown.Commit, out.shown.Branch
+	into, err := unhooked(before, source(s.program, s.request.Run.Repository))
+	if err != nil {
+		return s.stopped(whole, refuse(executors.Configuration, "%w", err))
+	}
+	into.env = append(into.env, out.who...)
+	ref := "refs/heads/" + branch
+	// A symbolic ref would be written through, to another branch.
+	if _, err := into.run(before, nil, "symbolic-ref", "-q", ref); err == nil {
+		return s.stopped(whole, refuse(executors.Validation, "%s stands for another ref; nothing is overwritten", branch))
+	}
+	held, clash, err := into.held(before, ref)
+	switch {
+	case err != nil:
+		return s.stopped(whole, refuse(executors.Configuration, "%w", err))
+	case held == commit:
+		return s.recorded(out, forge.PullRequest{}, true)
+	case held != "":
+		return s.stopped(whole, refuse(executors.Validation, "the branch %s holds other work; nothing is overwritten", branch))
+	case clash != "":
+		return s.stopped(whole, refuse(executors.Validation, "the branch %s cannot be made beside %s", branch, clash))
+	}
+	// A worktree may stand on the name before the branch is born: making it would move it.
+	trees, err := into.run(before, nil, "worktree", "list", "--porcelain", "-z")
+	if err != nil {
+		return s.stopped(whole, refuse(executors.Configuration, "%w", err))
+	}
+	if slices.Contains(strings.Split(string(trees), "\x00"), "branch "+ref) {
+		return s.stopped(whole, refuse(executors.Validation, "a worktree stands on %s; nothing may move it", branch))
+	}
+	if err := s.beginPush(before, out.level); err != nil {
+		return s.stopped(whole, err)
+	}
+
+	if err := transfer(whole, out.bare, into, commit, "^"+s.request.BaseCommit); err != nil {
+		if whole.Err() != nil {
+			return s.ended(executors.Failed, executors.Timeout, "the ship took too long; no branch was made")
+		}
+		return s.failed(refuse(executors.Configuration, "%w", err))
+	}
+	// The old value of zeros lets git make the ref and never move one.
+	if _, err := into.run(whole, nil, "update-ref", "--no-deref", "-m", "reel: run "+s.request.Run.ID,
+		ref, commit, strings.Repeat("0", len(commit))); err != nil {
+		// Whether it was written, the ref says. It is read also when the time is up.
+		asking, cancel := context.WithTimeout(context.WithoutCancel(whole), time.Minute)
+		defer cancel()
+		now, _, asked := into.held(asking, ref)
+		switch {
+		case asked != nil:
+			return s.ended(executors.Undetermined, executors.Unknown, "whether the branch was made is not known: "+err.Error())
+		case now != commit:
+			return s.failed(refuse(executors.Validation, "the branch %s cannot be made: %w", branch, err))
+		}
+	}
+	s.emit("branched", branch+" "+commit)
+	return s.recorded(out, forge.PullRequest{}, true)
+}
+
+// send pushes the commit to its branch on the forge and, if the level says so, opens the pull request.
+func (s *shipping) send(before, whole context.Context, out sending) executors.Result {
+	commit, branch := out.shown.Commit, out.shown.Branch
+	repository, account := out.repository, out.account
+	address, settings := s.runtime.Forge.Remote(repository, account)
+	there := remote{program: s.program, dir: out.bare.dir, address: address, settings: settings}
+	held, err := there.head(before, branch)
+	switch {
+	case err != nil:
+		return s.stopped(whole, err)
+	case held != "" && held != commit:
+		return s.stopped(whole, refuse(executors.Validation, "the branch %s holds other work; nothing is overwritten", branch))
+	}
+	if err := s.beginPush(before, out.level); err != nil {
+		return s.stopped(whole, err)
+	}
+
+	if held != commit {
+		if err := there.push(whole, commit, branch); err != nil {
+			// Whether it arrived, only the forge knows.
+			now, asked := there.head(whole, branch)
+			switch {
+			case asked != nil:
+				return s.ended(executors.Undetermined, executors.Unknown, "whether the branch was pushed is not known: "+err.Error())
+			case now != commit:
+				return s.failed(err)
+			}
+		}
+		s.emit("pushed", branch+" "+commit)
+	}
+	if !opensPull(out.level) {
+		return s.recorded(out, forge.PullRequest{}, false)
+	}
+
+	pr, found, err := s.runtime.Forge.Find(whole, repository, account, branch)
+	if err != nil {
+		if whole.Err() != nil {
+			return s.ended(executors.Failed, executors.Timeout, "the branch is pushed; the ship took too long to open the pull request")
+		}
+		return s.failed(err)
+	}
+	if !found {
+		pr, err = s.runtime.Forge.Open(whole, repository, account,
+			forge.NewPullRequest{Title: out.shown.Title, Body: out.shown.Body, Head: branch, Base: out.base})
+		if err != nil {
+			// One may be there all the same: the answer was lost, or somebody else opened it.
+			if again, found, findErr := s.runtime.Forge.Find(whole, repository, account, branch); findErr == nil && found {
+				pr, err = again, nil
+			}
+		}
+		switch {
+		case err == nil:
+		case errors.Is(err, forge.ErrUnknown) || whole.Err() != nil:
+			return s.ended(executors.Undetermined, executors.Unknown, "whether the pull request was opened is not known: "+err.Error())
+		default:
+			return s.failed(err)
+		}
+	}
+	s.emit("pull_request", pr.URL)
+	return s.recorded(out, pr, false)
+}
+
+// recorded is the result of a ship that got where its level says. pr is empty when none was opened,
+// local says that the branch is in the project's own repository.
+func (s *shipping) recorded(out sending, pr forge.PullRequest, local bool) executors.Result {
+	content, err := artifacts.EncodePullRequest(artifacts.PullRequestContent{
+		URL: pr.URL, Number: pr.Number, Branch: out.shown.Branch, Commit: out.shown.Commit, Local: local,
+		LeftOut: out.shown.LeftOut})
+	if err != nil {
+		return s.failed(refuse(executors.Validation, "%w", err))
+	}
+	return executors.Result{Status: executors.Completed, Kind: artifacts.PullRequest, Artifact: content, TreeHash: out.tree}
+}
+
+// unhooked is the repository with every hook its settings name switched off. core.hooksPath stops
+// only the hooks of a directory; git 2.54 also runs a hook.<name>.command.
+func unhooked(ctx context.Context, g repo) (repo, error) {
+	list, err := g.run(ctx, nil, "config", "-z", "--name-only", "--get-regexp", `^hook\.`)
+	var exit *exec.ExitError
+	switch {
+	// git says 1 when no setting matches.
+	case errors.As(err, &exit) && exit.ExitCode() == 1 && ctx.Err() == nil:
+		return g, nil
+	case err != nil:
+		return g, err
+	}
+	var env []string
+	count := 0
+	for key := range strings.SplitSeq(string(list), "\x00") {
+		last := strings.LastIndex(key, ".")
+		if last <= len("hook") {
+			continue
+		}
+		// As variables, since a name may hold what "-c name=value" would take apart.
+		env = append(env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s.enabled", count, key[:last]),
+			fmt.Sprintf("GIT_CONFIG_VALUE_%d=false", count))
+		count++
+	}
+	g.env = append(append(slices.Clip(g.env), env...), "GIT_CONFIG_COUNT="+strconv.Itoa(count))
+	return g, nil
+}
+
+// held is the commit a ref of the repository holds, "" when there is none. clash is a ref that
+// leaves no room for it, above its name or below.
+func (g repo) held(ctx context.Context, ref string) (commit, clash string, err error) {
+	// The patterns take the refs below a name too.
+	out, err := g.run(ctx, nil, "for-each-ref", "--format=%(refname) %(objectname)", ref, path.Dir(ref))
+	if err != nil {
+		return "", "", err
+	}
+	for line := range strings.SplitSeq(string(out), "\n") {
+		switch name, object, _ := strings.Cut(line, " "); {
+		case name == ref:
+			commit = object
+		case strings.HasPrefix(name, ref+"/") || strings.HasPrefix(ref, name+"/"):
+			clash = name
+		}
+	}
+	return commit, clash, nil
+}
+
+// scratch makes the directory of an attempt and removes those a crash left long ago.
+func (r *Runtime) scratch(attempt string) (string, error) {
+	root := filepath.Join(r.Data, "ship")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return "", err
+	}
+	old, err := os.ReadDir(root)
+	if err != nil {
+		return "", err
+	}
+	for _, e := range old {
+		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > 6*limit {
+			_ = os.RemoveAll(filepath.Join(root, e.Name()))
+		}
+	}
+	dir := filepath.Join(root, attempt)
+	return dir, os.Mkdir(dir, 0o700)
+}
+
+// Ready is asked before a run's first token: whether its work could be taken as far as to. For a
+// commit that is a matter of this machine alone. Otherwise account "" stands for the only one known,
+// and commit, what the run starts from, has to be in the default branch as that is on the forge, or
+// the branch would carry what is not the run's.
+func (r *Runtime) Ready(ctx context.Context, root, account, commit string, to reach.Level) error {
+	if !fullCommit.MatchString(commit) {
+		return refuse(executors.Configuration, "the base commit is not a full hash")
+	}
+	if err := checkout(root); err != nil {
+		return err
+	}
+	git, err := program()
+	if err != nil {
+		return err
+	}
+	if to == reach.Commit {
+		_, _, err := identity(ctx, git, root)
+		return err
+	}
+	if r.Forge == nil {
+		return refuse(executors.Configuration, "the runtime has no forge")
+	}
+	repository, account, base, err := r.target(ctx, git, root, account)
+	if err != nil {
+		return err
+	}
+	address, settings := r.Forge.Remote(repository, account)
+	tip, err := remote{program: git, dir: "/", address: address, settings: settings}.head(ctx, base)
+	if err != nil {
+		return err
+	}
+	if tip == "" {
+		return refuse(executors.Configuration, "%w: there is no branch %s there; push it first", ErrNotOnForge, base)
+	}
+	read := source(git, root)
+	contains := func(ref string) bool {
+		_, err := read.run(ctx, nil, "merge-base", "--is-ancestor", commit, ref)
+		return err == nil
+	}
+	// The forge's tip may not have been fetched yet; what was fetched before was pushed.
+	if _, err := read.run(ctx, nil, "cat-file", "-e", tip+"^{commit}"); err == nil {
+		if contains(tip) {
+			return nil
+		}
+	} else if contains("refs/remotes/origin/" + base) {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return refuse(executors.Configuration, "%w: %s is not known to be in %s; push it, or fetch and start from that branch",
+		ErrNotOnForge, commit[:12], base)
+}
+
+// target is where a checkout's work goes: the repository of its origin, the account to act as and
+// the default branch.
+func (r *Runtime) target(ctx context.Context, git, root, account string) (forge.Repository, string, string, error) {
+	repository, err := r.origin(ctx, git, root)
+	if err != nil {
+		return forge.Repository{}, "", "", err
+	}
+	account, base, err := r.as(ctx, repository, account)
+	if err != nil {
+		return forge.Repository{}, "", "", err
+	}
+	return repository, account, base, nil
+}
+
+// origin is the repository of the forge that a checkout's origin names.
+func (r *Runtime) origin(ctx context.Context, git, root string) (forge.Repository, error) {
+	var none forge.Repository
+	// The person's settings count here: they may write their addresses short.
+	address, err := person(git, root).run(ctx, nil, "remote", "get-url", "origin")
+	if err != nil {
+		return none, refuse(executors.Configuration, "%w: %s has no remote named origin", ErrNoRepository, root)
+	}
+	// The address may hold a password, so it goes into no error.
+	repository, ok := r.Forge.Parse(strings.TrimSpace(string(address)))
+	if !ok {
+		return none, refuse(executors.Configuration, "%w: point origin of %s at a repository of %s", ErrNoRepository, root, host)
+	}
+	return repository, nil
+}
+
+// as proves that the account, or the only one known when it is "", may write to the repository, and
+// returns it with the default branch.
+func (r *Runtime) as(ctx context.Context, repository forge.Repository, account string) (string, string, error) {
+	if account == "" {
+		logins, err := r.Forge.Accounts(ctx, repository.Host)
+		switch {
+		case err != nil:
+			return "", "", &refusal{kindOf(err), err}
+		case len(logins) == 0:
+			return "", "", refuse(executors.Authentication, "%w: no account of %s is known here; sign in with: gh auth login", forge.ErrAccount, host)
+		case len(logins) > 1:
+			return "", "", &refusal{executors.Configuration, &ChooseAccount{Logins: logins}}
+		}
+		account = logins[0]
+	}
+	base, err := r.Forge.Check(ctx, repository, account)
+	if err != nil {
+		return "", "", &refusal{kindOf(err), err}
+	}
+	return account, base, nil
+}
+
+// at is the repository a pull request is in and who asks about it. It refuses when the checkout's
+// origin is no longer that repository: what is asked, or merged, would be another one's.
+func (r *Runtime) at(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.Repository, string, error) {
+	var none forge.Repository
+	switch {
+	case r.Forge == nil:
+		return none, "", refuse(executors.Configuration, "the runtime has no forge")
+	case pull.Number < 1 || pull.Local:
+		return none, "", refuse(executors.Configuration, "no pull request was opened")
+	}
+	if err := checkout(root); err != nil {
+		return none, "", err
+	}
+	git, err := program()
+	if err != nil {
+		return none, "", err
+	}
+	repository, err := r.origin(ctx, git, root)
+	if err != nil {
+		return none, "", err
+	}
+	address, err := url.Parse(pull.URL)
+	if err != nil {
+		return none, "", refuse(executors.Configuration, "the pull request has no address")
+	}
+	owner, rest, _ := strings.Cut(strings.TrimPrefix(address.Path, "/"), "/")
+	name, _, _ := strings.Cut(rest, "/")
+	// The forge takes these for one whatever the case.
+	if !strings.EqualFold(address.Host, repository.Host) || !strings.EqualFold(owner, repository.Owner) ||
+		!strings.EqualFold(strings.TrimSuffix(name, ".git"), strings.TrimSuffix(repository.Name, ".git")) {
+		return none, "", refuse(executors.Configuration, "origin of %s is no longer the repository of the pull request", root)
+	}
+	account, _, err = r.as(ctx, repository, account)
+	if err != nil {
+		return none, "", err
+	}
+	return repository, account, nil
+}
+
+// State is how the pull request of a run stands now.
+func (r *Runtime) State(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.State, error) {
+	repository, account, err := r.at(ctx, root, account, pull)
+	if err != nil {
+		return forge.State{}, err
+	}
+	return r.Forge.State(ctx, repository, account, pull.Number)
+}
+
+// Merge merges the pull request of a run, as the commit the run sent and as no other.
+func (r *Runtime) Merge(ctx context.Context, root, account string, pull artifacts.PullRequestContent) error {
+	repository, account, err := r.at(ctx, root, account, pull)
+	if err != nil {
+		return err
+	}
+	return r.Forge.Merge(ctx, repository, account, pull.Number, pull.Commit)
+}
+
+// fetch makes the attempt's bare repository and brings the base commit with its history into it.
+func (s *shipping) fetch(ctx context.Context, dir string) (repo, error) {
+	base := s.request.BaseCommit
+	format := "sha1"
+	if len(base) == 64 {
+		format = "sha256"
+	}
+	bare := repo{program: s.program, dir: filepath.Join(dir, "repo"), env: isolated(dir)}
+	bare.args = []string{"--git-dir=" + bare.dir}
+	start := repo{program: s.program, dir: dir, env: bare.env}
+	if _, err := start.run(ctx, nil, "init", "-q", "--bare", "--template=", "--object-format="+format, bare.dir); err != nil {
+		return bare, refuse(executors.Configuration, "%w", err)
+	}
+	read := source(s.program, s.request.Run.Repository)
+	if _, err := read.run(ctx, nil, "cat-file", "-e", base+"^{commit}"); err != nil {
+		return bare, refuse(executors.Configuration, "the project has no commit %s", base)
+	}
+	if err := transfer(ctx, read, bare, base); err != nil {
+		return bare, refuse(executors.Configuration, "%w", err)
+	}
+	// A shallow repository ends where this file says; without it git misses the parents.
+	shallow, err := os.ReadFile(filepath.Join(s.request.Run.Repository, ".git", "shallow"))
+	if err == nil {
+		err = os.WriteFile(filepath.Join(bare.dir, "shallow"), shallow, 0o600)
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return bare, refuse(executors.Configuration, "%w", err)
+	}
+	return bare, nil
+}
+
+// assemble builds the tree to send and names what of the knowledge's tree is left out of it.
+//
+// Both patches are applied anew, and each has to give the tree it was taken from. What is sent is
+// the verified change plus what consolidation did under .ai/knowledge/.
+func assemble(ctx context.Context, bare repo, base string, in inputs) (tree string, left []string, err error) {
+	rebuild := func(what string, c artifacts.ChangeContent) error {
+		if _, err := bare.run(ctx, nil, "read-tree", base); err != nil {
+			return refuse(executors.Configuration, "%w", err)
+		}
+		if _, err := bare.run(ctx, strings.NewReader(c.Patch), "apply", "--cached", "--whitespace=nowarn"); err != nil {
+			return refuse(executors.Validation, "the patch of the %s does not apply: %w", what, err)
+		}
+		got, err := bare.text(ctx, "write-tree")
+		switch {
+		case err != nil:
+			return refuse(executors.Validation, "%w", err)
+		case got != c.Tree:
+			return refuse(executors.Validation, "the patch of the %s does not give its tree", what)
+		}
+		return nil
+	}
+	if err := rebuild("change", in.change); err != nil {
+		return "", nil, err
+	}
+	if err := rebuild("knowledge", in.knowledge); err != nil {
+		return "", nil, err
+	}
+
+	raw, err := bare.run(ctx, nil, "diff-tree", "-r", "-z", "--no-renames", "--no-abbrev", in.change.Tree, in.knowledge.Tree)
+	if err != nil {
+		return "", nil, refuse(executors.Validation, "%w", err)
+	}
+	var removed, set strings.Builder
+	var changed, added []string
+	fields := strings.Split(string(raw), "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		entry, path := strings.Fields(strings.TrimPrefix(fields[i], ":")), fields[i+1]
+		if len(entry) != 5 {
+			return "", nil, refuse(executors.Unknown, "git listed the difference in a form of its own")
+		}
+		mode, object, status := entry[1], entry[3], entry[4]
+		switch {
+		// The path is compared exactly: one that differs in case is not the knowledge's.
+		case !strings.HasPrefix(path, knowledge):
+			if status == "A" {
+				left = append(left, path)
+			} else {
+				changed = append(changed, path)
+			}
+		case status == "D":
+			fmt.Fprintf(&removed, "0 %s\t%s\x00", strings.Repeat("0", len(base)), path)
+		case mode != "100644" && mode != "100755":
+			return "", nil, refuse(executors.Validation, "the knowledge holds what is not a regular file: %s", path)
+		default:
+			fmt.Fprintf(&set, "%s %s\t%s\x00", mode, object, path)
+			added = append(added, path)
+		}
+	}
+	if len(changed) > 0 {
+		return "", nil, refuse(executors.Validation, "what was verified is no longer what lies there, changed after the verification: %s",
+			strings.Join(changed[:min(len(changed), 20)], ", "))
+	}
+	if _, err := bare.run(ctx, nil, "read-tree", in.change.Tree); err != nil {
+		return "", nil, refuse(executors.Configuration, "%w", err)
+	}
+	if _, err := bare.run(ctx, strings.NewReader(removed.String()+set.String()), "update-index", "-z", "--index-info"); err != nil {
+		return "", nil, refuse(executors.Validation, "%w", err)
+	}
+	if tree, err = bare.text(ctx, "write-tree"); err != nil {
+		return "", nil, refuse(executors.Validation, "%w", err)
+	}
+	return tree, left, oneCase(ctx, bare, tree, added)
+}
+
+// oneCase refuses knowledge under a name that differs only in case from another of the tree: on
+// the person's disk the two would be one file.
+func oneCase(ctx context.Context, bare repo, tree string, added []string) error {
+	if len(added) == 0 {
+		return nil
+	}
+	list, err := bare.run(ctx, nil, "ls-tree", "-r", "-z", "--name-only", "--full-tree", tree)
+	if err != nil {
+		return refuse(executors.Validation, "%w", err)
+	}
+	// Every file and every folder on its way, by its name in lower case.
+	names := map[string]string{}
+	var clashes []string
+	each := func(path string, see func(string)) {
+		for i := 0; i <= len(path); i++ {
+			if i == len(path) || path[i] == '/' {
+				see(path[:i])
+			}
+		}
+	}
+	for path := range strings.SplitSeq(string(list), "\x00") {
+		each(path, func(name string) {
+			low := strings.ToLower(name)
+			if first, ok := names[low]; ok && first != name {
+				clashes = append(clashes, low)
+			}
+			names[low] = name
+		})
+	}
+	for _, path := range added {
+		var clash bool
+		each(path, func(name string) { clash = clash || slices.Contains(clashes, strings.ToLower(name)) })
+		if clash {
+			return refuse(executors.Validation, "the knowledge holds %s, which differs only in case from another name", path)
+		}
+	}
+	return nil
+}
+
+// identity is the name and the e-mail the person commits under in this checkout.
+func identity(ctx context.Context, git, root string) (string, string, error) {
+	mine := person(git, root)
+	setting := func(name string) (string, error) {
+		value, err := mine.text(ctx, "config", "--get", name)
+		if err != nil || value == "" {
+			return "", refuse(executors.Configuration, "git has no %s for this project; set it with: git config %s \"…\"", name, name)
+		}
+		return value, nil
+	}
+	name, err := setting("user.name")
+	if err != nil {
+		return "", "", err
+	}
+	email, err := setting("user.email")
+	if err != nil {
+		return "", "", err
+	}
+	return name, email, nil
+}
+
+// commit commits the tree on the base in the person's name. The same inputs give the same commit,
+// so that a repeated ship finds what it pushed. who is the committer, as git's variables.
+func (s *shipping) commit(ctx context.Context, bare repo, tree, title string) (commit string, who []string, err error) {
+	name, email, err := identity(ctx, s.program, s.request.Run.Repository)
+	if err != nil {
+		return "", nil, err
+	}
+	date := "@" + strconv.FormatInt(s.request.Run.StartedAt.Unix(), 10) + " +0000"
+	for _, role := range []string{"AUTHOR", "COMMITTER"} {
+		bare.env = append(slices.Clip(bare.env), "GIT_"+role+"_NAME="+name, "GIT_"+role+"_EMAIL="+email, "GIT_"+role+"_DATE="+date)
+	}
+	message := title + "\n\nReel run " + s.request.Run.ID + ", task " + s.request.Run.Task + "\n"
+	made, err := bare.run(ctx, strings.NewReader(message), "commit-tree", tree, "-p", s.request.BaseCommit, "-F", "-")
+	if err != nil {
+		return "", nil, refuse(executors.Configuration, "%w", err)
+	}
+	return string(bytes.TrimSpace(made)), []string{"GIT_COMMITTER_NAME=" + name, "GIT_COMMITTER_EMAIL=" + email}, nil
+}
+
+// repo runs git: in a directory, with a whole environment and arguments before every command.
+type repo struct {
+	program, dir string
+	env, args    []string
+}
+
+// Nothing of a repository or of the person's settings makes git run a program.
+var quiet = []string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.askPass=",
+	// A patch must not name .git, under a name a file system takes for it either.
+	"-c", "core.protectHFS=true", "-c", "core.protectNTFS=true", "-c", "core.autocrlf=false"}
+
+// command is git that ends with everything it started when ctx does.
+func (g repo) command(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, g.program, slices.Concat(quiet, g.args, args)...)
+	cmd.Dir, cmd.Env = g.dir, g.env
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 5 * time.Second
+	return cmd
+}
+
+// run returns the output of a command. The error of a failed one quotes what git said, cleared of
+// known secrets.
+func (g repo) run(ctx context.Context, stdin io.Reader, args ...string) ([]byte, error) {
+	cmd := g.command(ctx, args...)
+	var stderr bytes.Buffer
+	cmd.Stdin, cmd.Stderr = stdin, &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		said := cut(strings.ToValidUTF8(string(artifacts.Redact(bytes.TrimSpace(stderr.Bytes()))), ""), 500)
+		return out, fmt.Errorf("git %s: %w: %s", args[0], errors.Join(ctx.Err(), err), said)
+	}
+	return out, nil
+}
+
+// text is run for a command that answers in one line.
+func (g repo) text(ctx context.Context, args ...string) (string, error) {
+	out, err := g.run(ctx, nil, args...)
+	return string(bytes.TrimSpace(out)), err
+}
+
+// inherited is the environment with the named variables of Reel's own and nothing else of it.
+func inherited(names []string, more ...string) []string {
+	env := []string{"LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0"}
+	for _, name := range append([]string{"PATH"}, names...) {
+		if value, ok := os.LookupEnv(name); ok {
+			env = append(env, name+"="+value)
+		}
+	}
+	return append(env, more...)
+}
+
+var unconfigured = []string{"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1", "GIT_NO_REPLACE_OBJECTS=1"}
+
+// isolated is for work in Reel's own repository: no setting of the person's reaches it.
+func isolated(home string) []string {
+	return inherited(nil, append([]string{"HOME=" + home}, unconfigured...)...)
+}
+
+// source reads the main checkout's .git and nothing of its files.
+func source(program, root string) repo {
+	return repo{program: program, dir: "/", env: isolated(os.DevNull), args: []string{"--git-dir=" + filepath.Join(root, ".git")}}
+}
+
+// person reads the checkout's settings as the person has them.
+func person(program, root string) repo {
+	return repo{program: program, dir: "/", env: inherited([]string{"HOME", "XDG_CONFIG_HOME"}),
+		args: []string{"--git-dir=" + filepath.Join(root, ".git")}}
+}
+
+// transfer packs the commit and its history in one repository straight into the other, but for
+// what the excluded revisions ("^commit") already hold there.
+func transfer(ctx context.Context, from, to repo, commit string, excluded ...string) error {
+	read, write, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	// The parent's ends are closed once both run: a half that dies then ends the other.
+	defer read.Close()
+	defer write.Close()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	pack := from.command(ctx, "pack-objects", "--revs", "--stdout", "-q")
+	index := to.command(ctx, "index-pack", "--stdin")
+	var packed, indexed bytes.Buffer
+	pack.Stdin, pack.Stdout, pack.Stderr = strings.NewReader(strings.Join(append([]string{commit}, excluded...), "\n")+"\n"), write, &packed
+	index.Stdin, index.Stderr = read, &indexed
+	if err := pack.Start(); err != nil {
+		return err
+	}
+	if err := index.Start(); err != nil {
+		cancel()
+		_ = pack.Wait()
+		return err
+	}
+	_, _ = read.Close(), write.Close()
+	indexErr, packErr := index.Wait(), pack.Wait()
+	if indexErr == nil && packErr == nil {
+		return nil
+	}
+	return errors.Join(ctx.Err(), fmt.Errorf("copying commit %s: pack-objects: %v: %s; index-pack: %v: %s",
+		commit, packErr, packed.String(), indexErr, indexed.String()))
+}
+
+// remote is the forge's side of git, run from dir.
+type remote struct {
+	program, dir, address string
+	settings              []string
+}
+
+// git reaches the forge: the person's home is where gh keeps the accounts, and no setting of git's
+// is read, which could send the push, and the token with it, elsewhere.
+func (r remote) git(args ...string) (repo, []string) {
+	env := inherited([]string{"HOME", "USER", "LANG", "GH_CONFIG_DIR", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR",
+		"DBUS_SESSION_BUS_ADDRESS", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy"}, unconfigured...)
+	// A transfer that stands still ends by itself, also when Reel is gone.
+	config := []string{"-c", "http.followRedirects=false", "-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=120",
+		// The default branch has often moved past what the checkout knows. Without asking what both
+		// sides have, git would then send the whole history.
+		"-c", "push.negotiate=true"}
+	return repo{program: r.program, dir: r.dir, env: env, args: append(config, r.settings...)}, args
+}
+
+// explained is why git did not get through to the forge.
+func explained(err error) error {
+	said := err.Error()
+	for _, sign := range []string{"Authentication failed", "could not read Username", "could not read Password",
+		"Permission denied", "Repository not found", "returned error: 401", "returned error: 403"} {
+		if strings.Contains(said, sign) {
+			return refuse(executors.Authentication, "the forge did not let the account in; sign it in with: gh auth login: %w", err)
+		}
+	}
+	return refuse(executors.Network, "the forge was not reached: %w", err)
+}
+
+// head is the commit a branch holds on the forge, "" when there is no such branch.
+func (r remote) head(ctx context.Context, branch string) (string, error) {
+	git, args := r.git("ls-remote", r.address, "refs/heads/"+branch)
+	out, err := git.run(ctx, nil, args...)
+	if err != nil {
+		return "", explained(err)
+	}
+	for line := range strings.SplitSeq(string(out), "\n") {
+		// A pattern matches the ends of longer names too.
+		if object, name, _ := strings.Cut(line, "\t"); name == "refs/heads/"+branch {
+			return object, nil
+		}
+	}
+	return "", nil
+}
+
+// push sends the commit to the branch, never by force.
+func (r remote) push(ctx context.Context, commit, branch string) error {
+	git, args := r.git("push", "--porcelain", "--no-verify", "--no-follow-tags", r.address, commit+":refs/heads/"+branch)
+	out, err := git.run(ctx, nil, args...)
+	if err == nil {
+		return nil
+	}
+	// A line that begins with ! is the refusal of one ref.
+	for line := range strings.SplitSeq(string(out), "\n") {
+		if strings.HasPrefix(line, "!") {
+			_, why, _ := strings.Cut(strings.TrimPrefix(line, "!\t"), "\t")
+			return refuse(executors.Validation, "the forge refused the branch %s: %s", branch, cut(why, 200))
+		}
+	}
+	return explained(err)
+}

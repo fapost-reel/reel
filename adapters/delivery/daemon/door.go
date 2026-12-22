@@ -19,7 +19,7 @@ const policy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 's
 const locked = `<!doctype html>
 <meta charset="utf-8">
 <title>Reel</title>
-<p>This page is locked. Run <code>reel open</code> to open Reel.</p>
+<p>This page is locked. Run <code>reel serve</code> to open Reel.</p>
 `
 
 type door struct {

@@ -149,7 +149,7 @@ describe('a connection that is lost', () => {
         await after(5000)
         expect(t.states.at(-1)).toBe('restarted')
         expect(t.source.restart).not.toHaveBeenCalled()
-        // The person ran `reel open`: the old page is of another start and loads anew.
+        // The person ran `reel serve`: the old page is of another start and loads anew.
         t.source.probe.mockResolvedValue(200)
         await after(20_000)
         expect(t.source.restart).toHaveBeenCalled()
@@ -169,7 +169,7 @@ describe('a connection that is lost', () => {
     })
 
     it('loads anew when the page lets in but refuses the subscription: its keys are of another start', async () => {
-        // `reel open` may run before the old page has asked and been refused.
+        // `reel serve` may run before the old page has asked and been refused.
         const t = setup()
         t.handlers().subscribed()
         t.handlers().status('reconnecting')

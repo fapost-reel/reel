@@ -1,0 +1,93 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"maps"
+	"path/filepath"
+	"sync/atomic"
+	"time"
+
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
+	"github.com/fapost-reel/reel/adapters/project/git"
+	"github.com/fapost-reel/reel/adapters/runtime/ship"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/lead"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/workspace"
+)
+
+// machine is what carries runs out on this computer: the agents, where they work and the way to the
+// forge. newMachine makes it (wire_darwin.go, wire_other.go); a test puts its own there.
+type machine struct {
+	runtimes map[string]executors.Runtime
+	sandbox  workspace.Sandbox
+	trees    workspace.Trees
+	forge    forge.Forge
+	// poll, grace and outsideGrace are the leader's; zero takes its own.
+	poll, grace, outsideGrace time.Duration
+	// mergePoll is how often a pull request to be merged is looked at; zero takes the leader's.
+	mergePoll time.Duration
+}
+
+// forgeHost is the one forge Reel sends work to.
+const forgeHost = "github.com"
+
+// starter is the leader as the interface asks it.
+type starter struct {
+	leader *lead.Leader
+	forge  forge.Forge
+	// lost says that the leader gave up, so that a new run would be led by nobody.
+	lost atomic.Bool
+}
+
+var _ runs.Machine = (*starter)(nil)
+
+// newStarter makes the leader of this daemon's runs. Reel's own stage, which sends the work, is set
+// up here beside the agents: it is told where Reel keeps its data.
+func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger) *starter {
+	if real, err := filepath.EvalSymlinks(data); err == nil {
+		data = real
+	}
+	shipping := &ship.Runtime{Forge: m.forge, Data: data, Sending: engine.Sending}
+	runtimes := map[string]executors.Runtime{executors.Reel: shipping}
+	maps.Copy(runtimes, m.runtimes)
+	return &starter{forge: m.forge, leader: &lead.Leader{
+		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Outbox: shipping,
+		Head: git.Head, Log: log, Poll: m.poll, Grace: m.grace, OutsideGrace: m.outsideGrace, MergePoll: m.mergePoll,
+	}}
+}
+
+// run leads until ctx ends, and then returns once what it ran has stopped and its results are kept.
+func (s *starter) run(ctx context.Context) {
+	if err := s.leader.Run(ctx); err != nil {
+		s.lost.Store(true)
+		s.leader.Log.Error("no run is led", "error", err)
+	}
+}
+
+func (s *starter) StartManual(ctx context.Context, project, task string) (nodes.Run, error) {
+	if s.lost.Load() {
+		return nodes.Run{}, errors.New("Reel could not take up its runs when it started: stop it and run `reel serve` again")
+	}
+	run, err := s.leader.StartManual(ctx, project, task)
+	var choose *ship.ChooseAccount
+	if errors.As(err, &choose) {
+		return run, &runs.ChooseAccount{Logins: choose.Logins, Err: err}
+	}
+	return run, err
+}
+
+func (s *starter) Head(ctx context.Context, root string) (string, error) {
+	return s.leader.Head(ctx, root)
+}
+
+func (s *starter) Preview(ctx context.Context, run string) (forge.Preview, error) {
+	return s.leader.Preview(ctx, run)
+}
+
+func (s *starter) Accounts(ctx context.Context) ([]string, error) {
+	return s.forge.Accounts(ctx, forgeHost)
+}

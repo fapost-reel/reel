@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -10,10 +11,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fapost-reel/reel/adapters/delivery/daemon"
 	"github.com/fapost-reel/reel/adapters/store/files"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 func reelDemo(args ...string) (int, string) {
@@ -91,6 +94,28 @@ func TestRefusesTheRealDirectory(t *testing.T) {
 	fakeHome(t)
 	if code, why := reelDemo(); code != 2 || !strings.Contains(why, "--data") {
 		t.Errorf("without --data: %d %q", code, why)
+	}
+}
+
+// A directory with projects of a person is refused before it is marked: a marked one leads no runs.
+func TestADirectoryInUseIsNotMarked(t *testing.T) {
+	home, _ := fakeHome(t)
+	dir := filepath.Join(home, "used")
+	store, err := sqlite.Open(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = store.Write(context.Background(), func(tx nodes.Tx) error {
+		return tx.InsertProject(nodes.Project{ID: "p", Path: home, Autopilot: nodes.Off, Reach: reach.Default})
+	})
+	if err := errors.Join(err, store.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if code, why := reelDemo("--data", dir, "--delay", "0"); code != 1 || !strings.Contains(why, "has projects already") {
+		t.Errorf("%d %q", code, why)
+	}
+	if _, err := os.Stat(filepath.Join(dir, daemon.DemoMark)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the directory is marked: %v", err)
 	}
 }
 
@@ -175,6 +200,7 @@ func TestDemoShowsEveryState(t *testing.T) {
 		"tidy-logs":    "free completed",
 		"sync-stock":   "stops waiting unknown",
 		"import-notes": "stops waiting access",
+		"email-bill":   "stops waiting send",
 	} {
 		if states[task] != want {
 			t.Errorf("%s is %q, want %q", task, states[task], want)

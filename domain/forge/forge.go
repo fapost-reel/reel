@@ -1,0 +1,86 @@
+// Package forge is the way to the place where a project's pull requests live. It is the only port
+// through which Reel changes anything outside this machine.
+package forge
+
+import (
+	"context"
+	"errors"
+)
+
+var (
+	// ErrAccount reports an account that is not known here or may not write to the repository.
+	ErrAccount = errors.New("the account cannot be used for this repository")
+	// ErrUnknown reports a request whose outcome nobody knows: it may have taken effect.
+	ErrUnknown = errors.New("the outcome of the request is unknown")
+)
+
+// Repository is a repository on a forge.
+type Repository struct{ Host, Owner, Name string }
+
+// PullRequest is one that is on the forge.
+type PullRequest struct {
+	URL    string
+	Number int
+}
+
+// NewPullRequest is what to open. Head is a branch of the same repository.
+type NewPullRequest struct{ Title, Body, Head, Base string }
+
+// Forge acts on a repository as the named account.
+//
+// It may refuse (ErrAccount) an account that cannot write there. It tells a request that failed
+// from one whose outcome is unknown (ErrUnknown). It merges only as Merge says, never closes or
+// approves, never changes which account is active on this machine, and puts no token into an error, an argument,
+// an environment or a file.
+type Forge interface {
+	// Parse reads a remote's address and drops any name and password in it. It reports false for an
+	// address that is not this forge's.
+	Parse(remote string) (Repository, bool)
+	// Accounts are the logins known on this machine for a host.
+	Accounts(ctx context.Context, host string) ([]string, error)
+	// Check proves that the account may write and returns the repository's default branch.
+	Check(ctx context.Context, r Repository, account string) (defaultBranch string, err error)
+	// Remote is the address to push to, with no name in it, and the git settings ("-c", "name=value",
+	// ...) by which git itself asks for the account's token. Neither holds a secret.
+	Remote(r Repository, account string) (address string, settings []string)
+	// Find returns the open pull request of a branch.
+	Find(ctx context.Context, r Repository, account, head string) (PullRequest, bool, error)
+	Open(ctx context.Context, r Repository, account string, p NewPullRequest) (PullRequest, error)
+	// State is how a pull request stands now, with the checks of its last commit.
+	State(ctx context.Context, r Repository, account string, number int) (State, error)
+	// Merge merges a pull request as the commit and as no other, with a merge commit when the
+	// repository allows one, else squashed, else rebased. It passes by no protection of the branch.
+	// A refusal of the forge is ErrRefused and says why.
+	Merge(ctx context.Context, r Repository, account string, number int, commit string) error
+}
+
+// Preview is what a run would send, word for word.
+type Preview struct {
+	// Title and Body are empty when no pull request would be opened.
+	Title, Body    string
+	Branch, Commit string
+	// Base is the branch the pull request goes into, "" when none would be opened.
+	Base string
+	// Repository is where it goes, as "host/owner/name", and Account who sends it.
+	Repository, Account string
+	// Files are the paths the commit changes, LeftOut the new ones it does not hold.
+	Files, LeftOut []string
+	// Digest names all of this: what is sent after a yes has the same.
+	Digest string
+}
+
+// ErrRefused says that the forge did not merge and will not as things stand.
+var ErrRefused = errors.New("the forge refused")
+
+// State is a pull request as the forge shows it.
+type State struct {
+	Merged, Closed, Draft bool
+	// Head is the full hash of its last commit.
+	Head string
+	// Passed, Failed and Pending count the checks of Head. One that was skipped or says neither yes
+	// nor no is in none of them.
+	Passed, Failed, Pending int
+	// Conflict says that it cannot be merged into its base as it is, Blocked that a rule of the base
+	// still asks for something, such as a review. Both are false while the forge does not know.
+	Conflict, Blocked bool
+}

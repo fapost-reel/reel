@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from 'vue'
-import Command from '../components/Command.vue'
+import AddProject from '../components/AddProject.vue'
 import Rail from '../components/Rail.vue'
 import { reload } from '../socket'
 
@@ -29,8 +29,8 @@ onBeforeUnmount(() => {
         <main class="main">
             <div class="empty">
                 <h1>No projects yet</h1>
-                <p>Reel works on projects you add. Run this in the terminal, the page updates by itself.</p>
-                <Command text="reel project add <path>" />
+                <p>Reel works on the git repositories you add. Paste the path of one.</p>
+                <AddProject />
             </div>
         </main>
     </div>

@@ -6,6 +6,7 @@ Make the change that the specification describes, in the project's tree, and pro
 
 1. Read the brief and the specification, then every knowledge document that applies to the files you will
    change. Look at the tree first: an interrupted attempt may have left part of the work there.
+   If the inputs hold a verification, the change did not pass it: repair the faults it names first.
 2. Follow the steps of the specification in order. Do what it asks and nothing beside it.
 3. For each risk under What can break, write its test first, run it and see it fail for that reason. Then
    write the code that makes it pass. For a defect, the first test reproduces the defect.
