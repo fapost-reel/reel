@@ -1,0 +1,46 @@
+---
+id: feature-jigformat
+type: feature
+status: active
+domains: []
+paths:
+  - "domain/jigformat/**"
+summary: Why Jig's files are held as lines and edited in place, what the package refuses, and what the corpus proves
+reviewed_at: 2026-12-22
+---
+# Reading and writing Jig's files
+
+## What
+
+`domain/jigformat` reads Jig's knowledge, specs, task files and queue, and changes one field at a time. A file
+read and written without an edit is byte-identical; an edit changes its own line.
+
+## Why
+
+Moving a project from Jig to Reel and back rests on Reel never damaging a file
+(adr-20261221-jig-files-are-the-truth-reel-keeps-the-rest). People edit these files by hand, and a newer Jig may
+add keys and record kinds, so the safe assumption is that a file always holds something Reel does not know.
+
+## Constraints
+
+- An edit touches one line. The only exception: a line added after a last line with no line ending gives that
+  line one.
+- An edit whose value would not read back the same is refused, and a refused edit changes nothing.
+- Reel is stricter than Jig on writing. Jig re-sorts the queue and drops its comments, and normalises the line
+  endings of `state`; copying that would break the invariant.
+- Where Jig's own readers disagree, front matter is read as YAML reads it (`a#b` is a value), as `jig context`
+  does.
+- `SetPriority` changes the label only. Jig's `queue set` also moves the item, so code that files or reorders
+  tasks has to set the position too.
+- Jig 1.4.0 has no version of its format as a whole; only the queue names one (`# jig queue 1`), and another one
+  is refused. The check of the format's major version that the ADR asks for needs that version from Jig first.
+
+## Decisions and rejected alternatives
+
+- A file is a list of lines with their endings, edited in place. Rejected: parsing into structures and rendering
+  them back, which loses whatever the structure has no place for; a YAML library, which reformats what it writes
+  and is not the standard library.
+- Reading and writing back proves nothing alone, since copying bytes would pass. So the corpus test also changes
+  every editable field of every file and compares lines with its own splitting, and `testdata/golden/` holds
+  edits that Jig itself read back.
+- The corpus holds real files only, from public or own sources; see `domain/jigformat/testdata/README.md`.

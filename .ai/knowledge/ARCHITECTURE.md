@@ -8,7 +8,12 @@ results and compares executors and processes. A project's knowledge, specs, task
 file format (adr-20261221-reel-is-a-separate-successor-of-jig,
 adr-20261221-jig-files-are-the-truth-reel-keeps-the-rest).
 
-Nothing below is built yet. The plan that builds it is the spec `reel` (`.ai/specs/reel/`).
+The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
+
+## Built
+
+- **jigformat** (`domain/jigformat`) — lossless reading and one-field edits of Jig's knowledge, specs, task files
+  and queue (feature-jigformat). The format version check covers the queue only; attach and detach are not built.
 
 ## Intended — not built yet
 
@@ -32,7 +37,7 @@ Plain Go packages under `domain/<module>/`; none imports the framework
   (adr-20261221-an-executor-is-runtime-provider-and-model).
 - **workspace** — trees: one shared reading tree per commit, writing trees as APFS clones, linked
   dependencies, port offsets, cleanup and the fork limit (adr-20261221-macos-only-with-a-launchd-daemon).
-- **jigformat** — lossless reading and writing of Jig's files, the format version check, attach and detach.
+- **jigformat** — still to come: the version check of the whole format, attach and detach.
 - **evaluation** — checkers, evaluators, verdicts, evidence, reference tasks and experiments.
 - **external** — external stages (nodes with no executor that end on a signal), external review rounds per
   reviewer and pull request, incoming review requests by state and their macOS notification, the board's

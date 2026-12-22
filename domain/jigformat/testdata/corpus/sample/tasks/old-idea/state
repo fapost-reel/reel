@@ -1,0 +1,11 @@
+task_id: old-idea
+class: T1
+status: abandoned
+knowledge_consolidated: false
+route_evidence: required
+red_first: required
+context_guard: required
+abandoned_at: 2026-12-22
+abandoned_reason: replaced by refund-limit
+created_at: 2026-12-22
+updated_at: 2026-12-22

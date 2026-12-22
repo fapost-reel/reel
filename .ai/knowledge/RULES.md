@@ -4,8 +4,9 @@ Normative requirements for this project. Rules say how work must be done; invari
 what must always hold. Both are enforced in review and verification. Area-specific rules
 are added as sections of this file.
 
-Source of every entry: spec `reel`. Until the code exists, the checks named below are the tests the
-first slices must add.
+Source of every entry: spec `reel`. A check named below that does not exist
+yet is a test the first slices must add; the Jig corpus round trip (`domain/jigformat`) and the import test
+(`domain/imports_test.go`) exist.
 
 ## Invariants
 

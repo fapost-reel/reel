@@ -1,0 +1,16 @@
+stage: architecture-review
+stages: architecture-review
+reviewed_at: 2026-12-22
+tree: afee4d32eb6d7095a6b1ba79996516af66511233
+diff: 0e3ce72d52c3602590381837fac8ce2642cac090
+context: 8058b27994e92ee720490cd8298164d205e91733
+merge_base: afb712b05e85f5573b0ac3f4eb21c06db83ec466
+base_commit: afb712b05e85f5573b0ac3f4eb21c06db83ec466
+head: afb712b05e85f5573b0ac3f4eb21c06db83ec466
+design: 987c5eca4da755136e573fce8a9c49871eb896d7
+findings: 5aa1e0a4dda673fd8474e589bcf5c9596b051a8f
+review_session: claude-code 00000000-0000-0000-0000-000000000000
+signed_at: 2026-12-22T12:17:28Z
+context_doc: .ai/knowledge/ARCHITECTURE.md 0bfa7525891285b0ade4424461b542041a8580b3
+context_doc: .ai/knowledge/GLOSSARY.md 4d242f6e411f31ac0d087f53ecd3f1fa135c8425
+context_doc: .ai/knowledge/RULES.md e1f6585b88eed5f5fd06368f0b4a379de13d9aa6

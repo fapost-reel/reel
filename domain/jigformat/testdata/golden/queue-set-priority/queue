@@ -1,0 +1,7 @@
+# jig queue 1 — written by `jig queue` only; do not edit by hand
+item	task:refund-limit	-	100	1
+item	task:export-orders	-	200	0
+item	task:tidy-readme	-	300	5
+dep	task:export-orders	task:refund-limit	needs the refund amounts: gross and net
+dep	task:tidy-readme	task:export-orders	names the export
+request	task:export-orders	pause	2026-12-22T12:17:29Z	hold: the format changes

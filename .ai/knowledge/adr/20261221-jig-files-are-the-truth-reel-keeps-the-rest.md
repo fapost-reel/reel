@@ -8,6 +8,7 @@ paths:
   - "domain/jigformat/**"
   - "adapters/store/**"
 summary: Jig's files stay the truth for what Jig knows; Reel's SQLite holds the rest by id; lossless round trip; a versioned format owned by Jig; no reading jig.db.
+reviewed_at: 2026-12-22
 ---
 # Knowledge, specs, tasks and the queue stay in Jig's files; everything Jig does not know lives in Reel's database by id
 
