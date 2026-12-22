@@ -1,7 +1,7 @@
 ---
 id: adr-20261222-process-variants-are-routes-and-only-a-person-applies-a-change
 type: adr
-status: proposed
+status: accepted
 date: 2026-12-22
 domains: []
 paths:

@@ -1,7 +1,7 @@
 ---
 id: adr-20261222-reel-is-developed-with-jig-until-it-develops-itself
 type: adr
-status: proposed
+status: accepted
 date: 2026-12-22
 domains: []
 paths: []

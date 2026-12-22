@@ -1,7 +1,7 @@
 ---
 id: adr-20261222-interactive-nodes-run-in-a-terminal-inside-reel
 type: adr
-status: proposed
+status: accepted
 date: 2026-12-22
 domains: []
 paths:

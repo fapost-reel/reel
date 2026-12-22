@@ -24,8 +24,8 @@ Plain Go packages under `domain/<module>/`; none imports the framework
   (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes).
 - **artifacts** — the artifact envelope (producer, inputs, digest), immutability, atomic publication, the
   pointer to the accepted version, form checks.
-- **journal** — append-only events next to state tables; the cursor the interface follows; metric
-  observations with unit, source, availability and method version
+- **journal** — append-only events next to state tables; every intervention with its actor, reason and time;
+  the cursor the interface follows; metric observations with unit, source, availability and method version
   (adr-20261221-success-is-a-checker-and-numbers-stay-apart).
 - **executors** — the executor contract (capabilities, validate, start, observe, cancel, result), budgets,
   attempt limits, the error taxonomy, provider limits and the live executor switch
@@ -34,6 +34,10 @@ Plain Go packages under `domain/<module>/`; none imports the framework
   dependencies, port offsets, cleanup and the fork limit (adr-20261221-macos-only-with-a-launchd-daemon).
 - **jigformat** — lossless reading and writing of Jig's files, the format version check, attach and detach.
 - **evaluation** — checkers, evaluators, verdicts, evidence, reference tasks and experiments.
+- **external** — external stages (nodes with no executor that end on a signal), external review rounds per
+  reviewer and pull request, incoming review requests by state and their macOS notification, the board's
+  move policy and event mapping
+  (adr-20261221-the-external-contour-is-ports-for-board-channel-and-forge).
 
 ### Ports and adapters
 
@@ -43,7 +47,9 @@ Adapters live under `adapters/<port>/<name>/`.
 |---|---|
 | runtime | claude-code, codex, opencode, script |
 | provider | subscriptions, openrouter, ollama |
-| forge | github (`gh`) |
+| forge | github (`gh`): pull requests, requested reviewers, reviews, commits |
+| board | youtrack |
+| channel | slack |
 | sandbox | seatbelt |
 | secrets | keychain |
 | store | sqlite |

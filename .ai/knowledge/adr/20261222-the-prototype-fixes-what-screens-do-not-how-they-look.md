@@ -1,7 +1,7 @@
 ---
 id: adr-20261222-the-prototype-fixes-what-screens-do-not-how-they-look
 type: adr
-status: proposed
+status: accepted
 date: 2026-12-22
 domains: []
 paths:
