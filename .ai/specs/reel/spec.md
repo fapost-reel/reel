@@ -214,6 +214,11 @@ The model
 - One daemon per machine serves many projects; the interface switches between them, as Jig UI does. The
   scheduler is shared, so a subscription's limit and a local model's single slot are counted across
   projects.
+- The interface is built from the prototype canvas "Reel — прототип интерфейса"
+  (https://claude.ai/artifact/L8QghCku38VNLT3bhqky24): project overview, tasks and queue, a task's
+  observation (and two cockpit-style variants), waiting for you, comparing branches, knowledge, specs,
+  executors, process, evaluation, system, review and board. Each roadmap item builds its screen from
+  there. A page of all projects on the machine is not in the prototype yet; it comes later.
 - A provider's limit (a 429, a subscription window) pauses that provider's work instead of failing nodes
   or spending attempts, and resumes after the reset. A running task can be switched to another executor
   live: the interrupted attempt's tree and inputs carry over to a new attempt on another provider, so a

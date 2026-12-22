@@ -55,6 +55,7 @@ Reel (M1, M7).
 
 - [ ] reel attach and detach — remove Jig's machinery by its manifest, ask about edited files; the round-trip test in CI (after: Phase 2 — without it attaching loses features)
 - [ ] Specs in Reel — read specs, file tasks from a roadmap (after: Queue order and dependencies — filed tasks carry their dependencies)
+- [ ] All projects page — every project on the machine with its running tasks, its queue and what waits for the person; the entry page of the interface (after: Observation screen — it links into each project)
 - [ ] Stable and next channels — work runs on a stable build, development on next, an explicit switch with no run in progress
 - [ ] The cutover — Reel's own repository moves from Jig to Reel (after: reel attach and detach — the cutover is the attach; after: Codex CLI executor; after: OpenCode executor — the MVP needs all three; after: Stable and next channels — Reel must not replace itself mid-run)
 
@@ -121,7 +122,7 @@ from `research.md` (local vs cloud implementer) ran on reference tasks with seve
 4. reel run, route T1; New task window
 5. Dialog with the agent; Knowledge in Reel; Queue order and dependencies; Stage instructions, all classes; Review rounds; Verify and consolidation; Control and recovery; Notifications; Codex CLI executor; OpenCode executor; Providers
 6. All routes and gates; Limits and live executor switch; CLI drift guard; Instruction variants per executor; External stage nodes
-7. reel attach and detach; Specs in Reel; Stable and next channels; Forge reviews and rounds; Board adapter and move policy
+7. reel attach and detach; Specs in Reel; Stable and next channels; All projects page; Forge reviews and rounds; Board adapter and move policy
 8. The cutover; Review channel adapter
 9. Forks; Multi-review; Evaluators and gates; Dashboards; Incoming review requests; Review and board screen
 10. Reference tasks and experiments; Review quality and instruction regression
