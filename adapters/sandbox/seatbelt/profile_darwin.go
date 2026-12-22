@@ -1,0 +1,144 @@
+package seatbelt
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/fapost-reel/reel/domain/workspace"
+)
+
+// plainID is what an attempt's id may be: it goes into the name of the mark.
+var plainID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
+
+const (
+	markPrefix = "reel.attempt."
+	// nobody is a name no profile allows: a process allowed the mark and not this one is ours.
+	nobody = "reel.nobody"
+)
+
+// head is the part of every profile. It starts open, because an agent CLI needs much of the system,
+// and takes away. Of rules that match, the last one wins.
+const head = `(version 1)
+(allow default)
+(deny file-write*)
+(allow file-write* (subpath (param "TREE")) (subpath (param "STATE"))
+  (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
+(deny file-write-unlink (literal (param "TREE")) (literal (param "STATE")))
+; All of .git: a node that writes any of it makes git outside run its programs.
+(deny file-write* (subpath (param "GIT")))
+(deny file-read-data (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp") (subpath "/private/var/folders"))
+(allow file-read-data (literal "/Users") (subpath (param "TREE")) (subpath (param "STATE")))
+; Services work outside the sandbox for whoever asks, so each way to them is closed.
+(deny user-preference-write)
+(deny job-creation)
+(deny lsopen)
+(deny appleevent-send)
+(deny mach-register)
+(deny mach-lookup)
+(allow mach-lookup
+  (global-name "com.apple.system.opendirectoryd.libinfo")
+  (global-name "com.apple.system.opendirectoryd.membership")
+  (global-name "com.apple.system.logger")
+  (global-name "com.apple.system.notification_center")
+  (global-name "com.apple.logd")
+  (global-name "com.apple.SecurityServer")
+  (global-name "com.apple.securityd.xpc")
+  (global-name "com.apple.trustd")
+  (global-name "com.apple.trustd.agent")
+  (global-name (param "MARK")))
+(deny signal)
+(allow signal (target same-sandbox))
+(deny network*)
+`
+
+// profile is the text of the limits' profile and the -D arguments it reads. A path is never part of
+// the text.
+func profile(l workspace.Limits) (string, []string, error) {
+	if !plainID.MatchString(l.Attempt) {
+		return "", nil, fmt.Errorf("seatbelt: %q is not an attempt id", l.Attempt)
+	}
+	for _, path := range append([]string{l.Tree, l.State}, l.Read...) {
+		if err := real(path); err != nil {
+			return "", nil, err
+		}
+	}
+	git := filepath.Join(l.Tree, ".git")
+	// A .git that is a file or a link leads elsewhere, where the rule on this name does not reach.
+	if info, err := os.Lstat(git); err == nil && !info.IsDir() {
+		return "", nil, fmt.Errorf("seatbelt: %s is not a directory", git)
+	}
+	var text strings.Builder
+	var params []string
+	text.WriteString(head)
+	define := func(name, value string) string {
+		params = append(params, "-D", name+"="+value)
+		return `(param "` + name + `")`
+	}
+	define("TREE", l.Tree)
+	define("STATE", l.State)
+	define("GIT", git)
+	define("MARK", markPrefix+l.Attempt)
+	for i, path := range l.Read {
+		fmt.Fprintf(&text, "(allow file-read-data (subpath %s))\n", define(fmt.Sprint("READ", i), path))
+	}
+	var above []string
+	for i, rule := range []struct {
+		paths []string
+		deny  string
+	}{{l.Hidden, "file-read-data file-read-xattr file-write*"}, {l.Frozen, "file-write*"}} {
+		for j, path := range rule.paths {
+			inside, err := inTree(l.Tree, path)
+			if err != nil {
+				return "", nil, err
+			}
+			fmt.Fprintf(&text, "(deny %s (subpath %s))\n", rule.deny, define(fmt.Sprintf("CLOSED%d_%d", i, j), inside))
+			// Moving a directory above would give the path a new name, which no rule covers.
+			for dir := filepath.Dir(inside); dir != l.Tree; dir = filepath.Dir(dir) {
+				above = append(above, dir)
+			}
+		}
+	}
+	slices.Sort(above)
+	for i, dir := range slices.Compact(above) {
+		fmt.Fprintf(&text, "(deny file-write-unlink (literal %s))\n", define(fmt.Sprint("ABOVE", i), dir))
+	}
+	return text.String(), params, nil
+}
+
+// real refuses a path the kernel would know by another name: the rules would miss it.
+func real(path string) error {
+	resolved, err := filepath.EvalSymlinks(path)
+	if !filepath.IsAbs(path) || err != nil || resolved != path {
+		return fmt.Errorf("seatbelt: %q is not an absolute real path", path)
+	}
+	return nil
+}
+
+// inTree joins a relative path to the tree, and refuses one that leaves it or passes a link.
+func inTree(tree, relative string) (string, error) {
+	clean := filepath.Clean(relative)
+	if !filepath.IsLocal(relative) || clean == "." {
+		return "", fmt.Errorf("seatbelt: %q is not a path inside the tree", relative)
+	}
+	path := tree
+	for _, part := range strings.Split(clean, string(filepath.Separator)) {
+		path = filepath.Join(path, part)
+		info, err := os.Lstat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", fmt.Errorf("seatbelt: %w", err)
+		}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			return "", fmt.Errorf("seatbelt: %q goes through a link", relative)
+		}
+	}
+	return path, nil
+}

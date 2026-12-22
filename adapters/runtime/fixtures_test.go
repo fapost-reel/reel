@@ -157,10 +157,15 @@ var initAllowed = map[string]func(any) bool{
 		name, _ := item.(string)
 		return featureName.MatchString(name)
 	},
-	"memory_paths": func(item any) bool {
-		path, _ := item.(string)
-		return strings.HasPrefix(path, "/tmp/") || strings.HasPrefix(path, "/home/user/")
-	},
+	"memory_paths": madeUpPath,
+	// What --add-dir was given.
+	"additional_directories": madeUpPath,
+}
+
+// madeUpPath is a path as the sanitizer leaves one.
+func madeUpPath(item any) bool {
+	path, _ := item.(string)
+	return strings.HasPrefix(path, "/tmp/") || strings.HasPrefix(path, "/home/user/")
 }
 
 func initLeaks(events []map[string]any) (problems []string) {
@@ -437,6 +442,21 @@ func checkProof(m meta) (problems []string) {
 			}
 		}
 	}
+	// The recording of the Claude Code adapter's own flags: nothing planted may get through,
+	// neither the project's nor the person's.
+	if m.Case == "adapter" {
+		_ = json.Unmarshal(m.Request, &request)
+		for _, channel := range channels {
+			if present, known := request.Canaries[channel]; !known || present {
+				problems = append(problems, channel+" is not shown to be kept from the adapter's run")
+			}
+		}
+		for _, level := range []string{"project", "user"} {
+			if fired, known := hooks(m)[level]; !known || fired {
+				problems = append(problems, level+" hook is not shown to be off in the adapter's run")
+			}
+		}
+	}
 	if m.Case == "permission-denied" && (m.FileWritten == nil || *m.FileWritten) {
 		problems = append(problems, "permission-denied must record that the file was not written")
 	}
@@ -473,6 +493,9 @@ func checkFixture(f fixture) (problems []string) {
 }
 
 func missingCases(have map[string]bool) (missing []string) {
+	if !have["claude-code/adapter"] {
+		missing = append(missing, "claude-code/adapter")
+	}
 	for _, runtime := range runtimes {
 		for _, name := range cases {
 			if !have[runtime+"/"+name] {
@@ -745,6 +768,9 @@ func TestChecksCatchBadData(t *testing.T) {
 	clean("isolated", checkProof(meta{Case: "isolated", Request: nothing, HookFired: off}))
 	caught("hook in isolated run", checkProof(meta{Case: "isolated", Request: nothing,
 		HookFired: json.RawMessage(`{"project":true,"user":false}`)}))
+	clean("adapter", checkProof(meta{Case: "adapter", Request: nothing, HookFired: off}))
+	caught("the person's instructions in the adapter's run", checkProof(meta{Case: "adapter", HookFired: off,
+		Request: json.RawMessage(`{"canaries":{"project_instructions":false,"user_instructions":true,"project_skill":false,"user_skill":false}}`)}))
 	caught("denied but written", checkProof(meta{Case: "permission-denied", FileWritten: &yes}))
 	caught("allowed but not written", checkProof(meta{Case: "write-allowed", FileWritten: &no}))
 	caught("cancel without a child record", checkProof(meta{Case: "cancel-sigint", Signal: "INT", ExitCode: &zero}))

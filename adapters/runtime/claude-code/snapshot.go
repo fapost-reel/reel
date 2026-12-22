@@ -1,0 +1,190 @@
+package claudecode
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/workspace"
+)
+
+// scanLimit bounds the files of a change that are searched for secrets as they are.
+const scanLimit = 50 << 20
+
+type gitRun func(args ...string) ([]byte, error)
+
+// snapshot names the tree as it stands, without touching its .git: the index and the new
+// objects go to the state directory. The tree's content decides what git runs, so git runs
+// only inside the sandbox, with no network.
+func (a *attempt) snapshot(ctx context.Context) (hash string, git gitRun, err error) {
+	program, err := gitProgram(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	// Made anew each time: the node could write anything there.
+	if err := a.root.RemoveAll("git"); err != nil {
+		return "", nil, err
+	}
+	if err := a.root.MkdirAll("git/objects", 0o700); err != nil {
+		return "", nil, err
+	}
+	if err := a.copyIndex(); err != nil {
+		return "", nil, err
+	}
+	dir := filepath.Join(a.limits.State, "git")
+	env := override(nodeEnv(a.program, a.home, a.limits.State),
+		"HOME="+dir, "XDG_CONFIG_HOME="+os.DevNull, "GIT_ATTR_NOSYSTEM=1",
+		"GIT_INDEX_FILE="+filepath.Join(dir, "index"), "GIT_OBJECT_DIRECTORY="+filepath.Join(dir, "objects"),
+		"GIT_ALTERNATE_OBJECT_DIRECTORIES="+filepath.Join(a.limits.Tree, ".git", "objects"))
+	limits := a.limits
+	limits.Hosts = nil
+	git = func(args ...string) ([]byte, error) {
+		return a.runtime.Sandbox.Run(ctx, limits, workspace.Command{Path: program, Args: args, Env: env})
+	}
+	if _, err := git("add", "-A"); err != nil {
+		return "", nil, err
+	}
+	out, err := git("write-tree")
+	return strings.TrimSpace(string(out)), git, err
+}
+
+// gitProgram is git itself. What macOS keeps in /usr/bin only looks for it, which takes a second for
+// each call inside the sandbox.
+func gitProgram(ctx context.Context) (string, error) {
+	path, err := exec.LookPath("git")
+	if path == "/usr/bin/git" {
+		if found, err := exec.CommandContext(ctx, "/usr/bin/xcrun", "--find", "git").Output(); err == nil {
+			return strings.TrimSpace(string(found)), nil
+		}
+	}
+	return path, err
+}
+
+// copyIndex starts from the tree's own index, so that tracked files stay tracked. It keeps the
+// index's time, by which git knows which files it has to read again.
+func (a *attempt) copyIndex() error {
+	from, err := os.Open(filepath.Join(a.limits.Tree, ".git", "index"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	defer from.Close()
+	info, err := from.Stat()
+	if err != nil {
+		return err
+	}
+	to, err := a.root.OpenFile("git/index", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(to, from)
+	if err := errors.Join(err, to.Close()); err != nil {
+		return err
+	}
+	return a.root.Chtimes("git/index", info.ModTime(), info.ModTime())
+}
+
+// change adds to the agent's summary the patch from the base commit to the tree as it is now.
+func (a *attempt) change(ctx context.Context, summary string) ([]byte, *executors.Result) {
+	refuse := func(kind executors.ErrorKind, message string) ([]byte, *executors.Result) {
+		res := failed(kind, message)
+		return nil, &res
+	}
+	tree, git, err := a.snapshot(ctx)
+	if err != nil {
+		return refuse(executors.Validation, "git cannot take the tree as it is: "+err.Error())
+	}
+	base := a.request.BaseCommit
+	// The person's settings must not shape what is compared.
+	diff := func(config []string, args ...string) ([]byte, error) {
+		all := append(config, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=none",
+			"--submodule=short", "--src-prefix=a/", "--dst-prefix=b/")
+		return git(append(append(all, args...), base, tree)...)
+	}
+	raw, err := diff(nil, "--raw", "-z", "--no-renames", "--no-abbrev")
+	if err != nil {
+		return refuse(executors.Unknown, "git cannot compare the trees: "+err.Error())
+	}
+	var blobs []string
+	fields := strings.Split(string(raw), "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		entry := strings.Fields(strings.TrimPrefix(fields[i], ":"))
+		if len(entry) != 5 {
+			return refuse(executors.Unknown, "git listed the change in a form of its own")
+		}
+		if entry[1] == "160000" && entry[0] != "160000" {
+			return refuse(executors.Validation, "the change adds a repository inside the repository: "+fields[i+1])
+		}
+		blobs = append(blobs, entry[2], entry[3])
+	}
+	if len(blobs) == 0 {
+		return refuse(a.nothing(), "the tree does not differ from the base commit")
+	}
+	shape := []string{"--binary", "--full-index", "--unified=3"}
+	patch, err := diff(nil, shape...)
+	if err == nil && !utf8.Valid(patch) {
+		// Text in another encoding is kept the way binary files are, which is ASCII.
+		if err = a.root.WriteFile("git/attributes", []byte("* -diff\n"), 0o600); err == nil {
+			patch, err = diff([]string{"-c", "core.attributesFile=" + filepath.Join(a.limits.State, "git", "attributes")}, "--binary", "--full-index")
+		}
+	}
+	switch {
+	case err != nil:
+		return refuse(executors.Unknown, "git cannot make the patch: "+err.Error())
+	case len(patch) > patchLimit:
+		return refuse(executors.Validation, "the patch is over 10 MB")
+	case !utf8.Valid(patch):
+		return refuse(executors.Validation, "the patch cannot be written as text")
+	}
+	// A file kept as bytes hides its words from a search of the patch.
+	if bytes.Contains(patch, []byte("\nGIT binary patch\n")) {
+		size, err := sizeOf(git, blobs, base, tree)
+		if err != nil || size > scanLimit {
+			return refuse(executors.Validation, "the changed files are too large to be searched for secrets")
+		}
+		text, err := diff(nil, "--text")
+		if err != nil {
+			return refuse(executors.Unknown, "git cannot show the change: "+err.Error())
+		}
+		if kinds := artifacts.FindSecrets(text); len(kinds) > 0 {
+			return refuse(executors.Validation, "the change holds a secret: "+strings.Join(kinds, ", "))
+		}
+	}
+	content, err := artifacts.EncodeChange(artifacts.ChangeContent{Summary: summary, Base: base, Tree: tree, Patch: string(patch)})
+	if err != nil {
+		return refuse(executors.Validation, err.Error())
+	}
+	return content, nil
+}
+
+// sizeOf adds up the sizes of the named blobs of two trees.
+func sizeOf(git gitRun, blobs []string, trees ...string) (total int, err error) {
+	sizes := map[string]int{}
+	for _, tree := range trees {
+		list, err := git("ls-tree", "-r", "-l", "-z", "--full-tree", tree)
+		if err != nil {
+			return 0, err
+		}
+		for entry := range strings.SplitSeq(string(list), "\x00") {
+			head, _, _ := strings.Cut(entry, "\t")
+			if f := strings.Fields(head); len(f) == 4 {
+				sizes[f[2]], _ = strconv.Atoi(f[3])
+			}
+		}
+	}
+	for _, blob := range blobs {
+		total += sizes[blob]
+	}
+	return total, nil
+}

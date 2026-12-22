@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -103,5 +104,18 @@ func (f *fixture) claim(run string) nodes.Attempt {
 }
 
 func output(kind artifacts.Kind) executors.Result {
-	return executors.Result{Status: executors.Completed, Kind: kind, Artifact: []byte("# " + string(kind) + "\n")}
+	return executors.Result{Status: executors.Completed, Kind: kind, Artifact: content(kind, "# "+string(kind)+"\n")}
+}
+
+// content is text in the form its kind asks for.
+func content(kind artifacts.Kind, text string) []byte {
+	if kind != artifacts.Change {
+		return []byte(text)
+	}
+	hash := strings.Repeat("0", 40)
+	out, err := artifacts.EncodeChange(artifacts.ChangeContent{Summary: text, Base: hash, Tree: hash, Patch: text})
+	if err != nil {
+		panic(err)
+	}
+	return out
 }

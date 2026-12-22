@@ -10,6 +10,7 @@ paths:
   - go.mod
   - "adapters/sandbox/**"
   - "adapters/secrets/**"
+  - "adapters/trees/**"
 summary: What CI runs on Linux and on macOS, where darwin-only code goes, and why a new check belongs to a Jig profile.
 reviewed_at: 2026-12-22
 ---

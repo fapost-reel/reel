@@ -1,0 +1,206 @@
+package seatbelt
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"slices"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/workspace"
+)
+
+const (
+	outputLimit = 64 << 20
+	tailLimit   = 2 << 10
+)
+
+// Sandbox runs the processes of nodes under Seatbelt. It implements workspace.Sandbox.
+type Sandbox struct {
+	// The three are fields so that a test can stand for a macOS that answers differently.
+	mark  markReader
+	kill  func(pid int) error
+	bound time.Duration
+
+	mu       sync.Mutex
+	proxies  map[string][]*proxy
+	commands map[string][]*process // started here, for Stop
+}
+
+var _ workspace.Sandbox = (*Sandbox)(nil)
+
+// interrupts takes SIGINT when Reel was started with it ignored: a child inherits an ignored signal
+// but not a handled one, and Interrupt has to reach the command.
+var interrupts = make(chan os.Signal, 1)
+
+// New returns the sandbox of this machine.
+func New() *Sandbox {
+	if signal.Ignored(os.Interrupt) {
+		signal.Notify(interrupts, os.Interrupt)
+	}
+	return &Sandbox{
+		mark:    sandboxCheck,
+		kill:    func(pid int) error { return syscall.Kill(pid, syscall.SIGKILL) },
+		bound:   5 * time.Second,
+		proxies: map[string][]*proxy{}, commands: map[string][]*process{},
+	}
+}
+
+type process struct {
+	cmd  *exec.Cmd
+	done chan struct{}
+	err  error // of the wait, set before done is closed
+}
+
+func (p *process) over() bool {
+	select {
+	case <-p.done:
+		return true
+	default:
+		return false
+	}
+}
+
+func (p *process) Interrupt() error { return p.cmd.Process.Signal(os.Interrupt) }
+
+// Wait does not tell how the command exited: that proves nothing.
+func (p *process) Wait() error {
+	<-p.done
+	var exit *exec.ExitError
+	if errors.As(p.err, &exit) {
+		return nil
+	}
+	return p.err
+}
+
+// Start runs a command in the tree. ctx bounds the start and not the process.
+func (s *Sandbox) Start(ctx context.Context, l workspace.Limits, c workspace.Command) (workspace.Process, error) {
+	p, way, err := s.start(ctx, l, c)
+	if err != nil {
+		return nil, err
+	}
+	// The way out stays until Stop: descendants may work after the command.
+	if way != nil {
+		s.mu.Lock()
+		s.proxies[l.Attempt] = append(s.proxies[l.Attempt], way)
+		s.mu.Unlock()
+	}
+	return p, nil
+}
+
+// start runs the command and returns the proxy it was given, for the caller to close.
+func (s *Sandbox) start(ctx context.Context, l workspace.Limits, c workspace.Command) (*process, *proxy, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	if !filepath.IsAbs(c.Path) {
+		return nil, nil, fmt.Errorf("seatbelt: the command %q is not an absolute path", c.Path)
+	}
+	text, params, err := profile(l)
+	if err != nil {
+		return nil, nil, err
+	}
+	env := append([]string{}, c.Env...) // never nil, which would hand over Reel's own environment
+	var out *proxy
+	if len(l.Hosts) > 0 {
+		if out, err = startProxy(l.Hosts, nil); err != nil {
+			return nil, nil, fmt.Errorf("seatbelt: the proxy: %w", err)
+		}
+		_, port, _ := net.SplitHostPort(out.addr())
+		text += "(allow network-outbound (remote ip (param \"PROXY\")))\n"
+		params = append(params, "-D", "PROXY=localhost:"+port)
+		env = append(env, "HTTPS_PROXY=http://"+out.addr(), "https_proxy=http://"+out.addr())
+	}
+	args := append(params, "-p", text, c.Path)
+	cmd := exec.Command("/usr/bin/sandbox-exec", append(args, c.Args...)...)
+	cmd.Dir, cmd.Env = l.Tree, env
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	// Only a file that is there: a nil *os.File in the interface is not a nil interface.
+	if c.Stdin != nil {
+		cmd.Stdin = c.Stdin
+	}
+	if c.Stdout != nil {
+		cmd.Stdout = c.Stdout
+	}
+	if c.Stderr != nil {
+		cmd.Stderr = c.Stderr
+	}
+	if err := cmd.Start(); err != nil {
+		if out != nil {
+			out.Close()
+		}
+		return nil, nil, fmt.Errorf("seatbelt: %w", err)
+	}
+	p := &process{cmd: cmd, done: make(chan struct{})}
+	// Reaped at once, whoever waits or not.
+	go func() { p.err = cmd.Wait(); close(p.done) }()
+	s.mu.Lock()
+	s.commands[l.Attempt] = append(slices.DeleteFunc(s.commands[l.Attempt], (*process).over), p)
+	s.mu.Unlock()
+	return p, out, nil
+}
+
+// Run runs a command to its end and returns its standard output; its way out closes with it. A
+// cancelled one stops the whole attempt.
+func (s *Sandbox) Run(ctx context.Context, l workspace.Limits, c workspace.Command) ([]byte, error) {
+	stdout, err := scratch()
+	if err != nil {
+		return nil, err
+	}
+	defer stdout.Close()
+	stderr, err := scratch()
+	if err != nil {
+		return nil, err
+	}
+	defer stderr.Close()
+	c.Stdout, c.Stderr = stdout, stderr
+	p, way, err := s.start(ctx, l, c)
+	if err != nil {
+		return nil, err
+	}
+	if way != nil {
+		defer way.Close()
+	}
+	select {
+	case <-p.done:
+	case <-ctx.Done():
+		p.cmd.Process.Kill()
+		err := s.Stop(context.WithoutCancel(ctx), l.Attempt)
+		<-p.done
+		return nil, errors.Join(ctx.Err(), err)
+	}
+	if p.err != nil {
+		info, err := stderr.Stat()
+		if err != nil {
+			return nil, err
+		}
+		tail, _ := io.ReadAll(io.NewSectionReader(stderr, max(0, info.Size()-tailLimit), tailLimit))
+		return nil, fmt.Errorf("seatbelt: %s: %w: %s", filepath.Base(c.Path), p.err, tail)
+	}
+	out, err := io.ReadAll(io.NewSectionReader(stdout, 0, outputLimit+1))
+	if err == nil && len(out) > outputLimit {
+		err = fmt.Errorf("seatbelt: %s wrote more than %d bytes", filepath.Base(c.Path), outputLimit)
+	}
+	return out, err
+}
+
+// scratch is a file that has no name any more, so no node can reach it by one.
+func scratch() (*os.File, error) {
+	f, err := os.CreateTemp("", "reel-run-*")
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Remove(f.Name()); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}

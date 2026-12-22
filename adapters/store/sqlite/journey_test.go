@@ -50,7 +50,7 @@ func newJourney(t *testing.T, position nodes.Switch) *journey {
 			return res
 		}
 		kinds := map[string]artifacts.Kind{"analyze": artifacts.Specification, "implement": artifacts.Change, "verify": artifacts.Verification, "consolidate": artifacts.Knowledge}
-		res.Kind, res.Artifact = kinds[req.Stage], []byte("# "+req.Stage+"\n")
+		res.Kind, res.Artifact = kinds[req.Stage], content(kinds[req.Stage], "# "+req.Stage+"\n")
 		return res
 	}
 	return j

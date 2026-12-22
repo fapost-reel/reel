@@ -1,6 +1,7 @@
 package nodes_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -65,5 +66,34 @@ func TestAQuestionAndAnAnswer(t *testing.T) {
 	h.follow(r.ID)
 	if got := h.run(r.ID).Status; got != nodes.RunCompleted {
 		t.Errorf("run %s", got)
+	}
+}
+
+// A key in what a stage wrote fails the attempt before anything is stored, whoever ran it.
+func TestJudgeRefusesSecret(t *testing.T) {
+	// Put together here, so that no file holds a key.
+	key := "sk-" + "ant-" + "api03-" + strings.Repeat("Ab1_", 10)
+	stage := process.T1Route().Stages[0]
+	for name, res := range map[string]executors.Result{
+		"in the output":   {Status: executors.Completed, Kind: artifacts.Specification, Artifact: []byte("# Spec\n" + key + "\n")},
+		"in the question": {Status: executors.Completed, Kind: artifacts.Questions, Artifact: []byte(`{"questions":[{"id":"` + key + `"}]}`)},
+	} {
+		status, f := nodes.Judge(stage, res)
+		if status != nodes.AttemptFailed || f.Kind != executors.Validation {
+			t.Errorf("%s: %s %q, want failed validation", name, status, f.Kind)
+		}
+		if strings.Contains(f.Message, key) || !strings.Contains(f.Message, "Anthropic") {
+			t.Errorf("%s: the message must name the kind and not the key", name)
+		}
+	}
+
+	h := newHarness(t, nodes.Off)
+	r := h.manual("a")
+	h.end(r.ID, executors.Result{Status: executors.Completed, Kind: artifacts.Specification, Artifact: []byte(key)})
+	if got := h.node(r.ID); got.Output != "" {
+		t.Errorf("node %+v, want nothing published", got)
+	}
+	if _, err := h.engine.Content.Get(h.ctx, artifacts.Digest([]byte(key))); err == nil {
+		t.Error("the content with the key was stored")
 	}
 }
