@@ -4,3 +4,4 @@
 *.log
 .claude/worktrees/
 .idea/
+CLAUDE.local.md
