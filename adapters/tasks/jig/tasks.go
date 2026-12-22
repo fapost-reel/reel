@@ -1,0 +1,192 @@
+// Package jig keeps a project's task folders in Jig's format, under .ai/workspace/tasks.
+package jig
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/jigformat"
+	"github.com/fapost-reel/reel/domain/nodes"
+)
+
+const (
+	briefFile = "task.md"
+	stateFile = "state"
+)
+
+// Tasks implements nodes.Tasks. Now dates what it writes.
+type Tasks struct{ Now func() time.Time }
+
+func tasksDir(root string) string { return filepath.Join(root, ".ai", "workspace", "tasks") }
+
+// taskID is Jig's grammar of a task id. It begins with a letter or a digit, so "." and ".." and a
+// path cannot be one.
+var taskID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+func taskDir(root, id string) (string, error) {
+	if !taskID.MatchString(id) {
+		return "", fmt.Errorf("%w: %q is not a task id", nodes.ErrInvalidTask, id)
+	}
+	return filepath.Join(tasksDir(root), id), nil
+}
+
+// filed is taskDir of a task that is there under exactly this id. A case-insensitive disk opens
+// the folder of "a" for "A", and Reel would take them for two tasks.
+func filed(root, id string) (string, error) {
+	dir, err := taskDir(root, id)
+	if err != nil {
+		return "", err
+	}
+	entries, err := os.ReadDir(tasksDir(root))
+	if err != nil {
+		return "", notFound(err)
+	}
+	if !slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return e.Name() == id }) {
+		return "", fmt.Errorf("%w: no task %s", nodes.ErrNotFound, id)
+	}
+	return dir, nil
+}
+
+func digest(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// brief renders a new task.md.
+func brief(t nodes.NewTask) []byte {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# %s\n\n## Goal\n\n%s\n", t.Title, strings.TrimSpace(t.Goal))
+	if len(t.Criteria) > 0 {
+		b.WriteString("\n## Acceptance criteria\n\n")
+		for _, c := range t.Criteria {
+			fmt.Fprintf(&b, "- %s\n", c)
+		}
+	}
+	return []byte(b.String())
+}
+
+// Create builds the task's folder beside its place and renames it there, so that half a folder is
+// never seen.
+func (a Tasks) Create(root string, t nodes.NewTask) error {
+	dir, err := taskDir(root, t.ID)
+	if err != nil {
+		return err
+	}
+	title := strings.TrimSpace(t.Title)
+	if title == "" || strings.ContainsAny(title, "\n\r") || !t.Class.Valid() {
+		return fmt.Errorf("%w: a task needs a title of one line and a class from T0 to T4", nodes.ErrInvalidTask)
+	}
+	// A rename would replace an empty folder, and that is a task somebody is filing right now.
+	switch _, err := os.Lstat(dir); {
+	case err == nil:
+		return fmt.Errorf("%w: %s", nodes.ErrTaskExists, t.ID)
+	case !errors.Is(err, fs.ErrNotExist):
+		return err
+	}
+	day := a.Now().Format(time.DateOnly)
+	state := jigformat.ParseFlat([]byte("created_at: " + day + "\nupdated_at: " + day + "\n"))
+	fields := [][2]string{{"task_id", t.ID}, {"class", string(t.Class)}, {"status", "active"}, {"knowledge_consolidated", "false"}}
+	for _, f := range fields {
+		if err := state.Set(f[0], f[1]); err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll(tasksDir(root), 0o755); err != nil {
+		return err
+	}
+	// A leading dot is no task id, so Jig does not list the folder while it is built.
+	tmp, err := os.MkdirTemp(tasksDir(root), ".reel-new-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	if err := errors.Join(
+		os.Chmod(tmp, 0o755),
+		os.WriteFile(filepath.Join(tmp, briefFile), brief(t), 0o644),
+		os.WriteFile(filepath.Join(tmp, stateFile), state.Bytes(), 0o644),
+	); err != nil {
+		return err
+	}
+	err = os.Rename(tmp, dir)
+	if errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("%w: %s", nodes.ErrTaskExists, t.ID)
+	}
+	return err
+}
+
+// Read reads the brief and what state says about the task.
+func (a Tasks) Read(root, id string) (nodes.TaskFiles, error) {
+	var out nodes.TaskFiles
+	dir, err := filed(root, id)
+	if err != nil {
+		return out, err
+	}
+	out.Brief, err = os.ReadFile(filepath.Join(dir, briefFile))
+	if err != nil {
+		return out, notFound(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, stateFile))
+	if err != nil {
+		return out, notFound(err)
+	}
+	state := jigformat.ParseFlat(b)
+	class, _ := state.Get("class")
+	out.Class, out.StateDigest = classOf(class), digest(b)
+	out.Status, _ = state.Get("status")
+	return out, nil
+}
+
+// SetState changes one field Jig knows in a task's state, and its date. It refuses when the file
+// is not the one that was read, and keeps every other line.
+func (a Tasks) SetState(root, id, key, value, expected string) error {
+	dir, err := filed(root, id)
+	if err != nil {
+		return err
+	}
+	if key != "class" && key != "status" {
+		return fmt.Errorf("%w: Reel does not write %q into state", nodes.ErrRefused, key)
+	}
+	path := filepath.Join(dir, stateFile)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return notFound(err)
+	}
+	if digest(b) != expected {
+		return fmt.Errorf("%w: %s", nodes.ErrFileChanged, path)
+	}
+	state := jigformat.ParseFlat(b)
+	if err := errors.Join(state.Set(key, value), state.Set("updated_at", a.Now().Format(time.DateOnly))); err != nil {
+		return err
+	}
+	return replace(path, state.Bytes())
+}
+
+// replace puts content in place of a file in one step.
+func replace(path string, content []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".reel-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(content)
+	if err := errors.Join(err, tmp.Chmod(0o644), tmp.Sync(), tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+func notFound(err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%w: %w", nodes.ErrNotFound, err)
+	}
+	return err
+}

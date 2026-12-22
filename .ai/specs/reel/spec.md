@@ -185,8 +185,11 @@ The model
   edits by hand. Without the dialog the person fills the form alone. The brief is saved as the task's
   `task.md`; once saved it is immutable — a change is a new version.
 - Saving is "create and start" or "create into the queue". The priority goes into Jig's queue file.
-  "Create and start" takes a free slot (`parallel` limit); with every slot busy the task goes into the
-  queue and starts when a slot frees.
+  "Create and start" is a manual run in the project's main checkout, one at a time; when the checkout is
+  taken, the task goes into the queue.
+- A project's autopilot is off, with stops or without stops. While it is on, it takes tasks from the queue,
+  each in a tree of its own, as many at a time as the project's setting says
+  (adr-20261222-a-project-autopilot-has-two-modes).
 - The class in the brief is proposed by the agent in the dialog or set by the person; the analysis stage
   may only raise it, and the route changes with it.
 - After the brief, analysis and plan are one stage for T1 whose artifact is the technical specification

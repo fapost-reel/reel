@@ -14,6 +14,16 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 
 - **jigformat** (`domain/jigformat`) — lossless reading and one-field edits of Jig's knowledge, specs, task files
   and queue (feature-jigformat). The format version check covers the queue only; attach and detach are not built.
+- **The core** (feature-core-model) — plain Go packages; `nodes` depends on the other four, never the reverse:
+  - **process** (`domain/process`) — a route and its stages with their artifact kinds, and the T1 route in code;
+  - **artifacts** (`domain/artifacts`) — the envelope, the digest, form checks, questions and answers;
+  - **journal** (`domain/journal`) — events and observations with unit, source, availability and method version;
+  - **executors** (`domain/executors`) — the executor contract and the error taxonomy; no runtime implements it yet;
+  - **nodes** (`domain/nodes`) — projects, tasks, runs, nodes, attempts, decisions, every move between statuses,
+    recovery, and the rules of the autopilot (adr-20261222-a-project-autopilot-has-two-modes).
+- **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL),
+  `adapters/store/files` (contents of artifacts), `adapters/tasks/jig` (task folders, through `jigformat`). What
+  the ports promise: convention-core-ports. Nothing wires them into an application yet.
 - **Recorded runtime streams** (`adapters/runtime/<name>/testdata`, recorder in `adapters/runtime/testdata/tools`)
   — what Claude Code, Codex CLI and OpenCode really send, for the adapters' contract tests, and the matrix of
   what each can do (feature-cli-capabilities). The runtime adapters themselves are not built.
@@ -28,18 +38,12 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 Plain Go packages under `domain/<module>/`; none imports the framework
 (adr-20261221-the-core-is-go-with-laravel-for-go-at-the-edges).
 
-- **process** — the declarative process file of a project: routes by risk class, stages, artifact
-  schemas, default executors, versioned stage instructions.
-- **nodes** — projects, tasks, nodes, attempts, forks and picks; execution, evaluation and acceptance
-  statuses kept apart; locks and reconciliation
+- **process** — still to come: the declarative process file of a project (routes by risk class, artifact
+  schemas, default executors) and versioned stage instructions.
+- **nodes** — still to come: gates, pause, forks and picks
   (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes).
-- **artifacts** — the artifact envelope (producer, inputs, digest), immutability, atomic publication, the
-  pointer to the accepted version, form checks.
-- **journal** — append-only events next to state tables; every intervention with its actor, reason and time;
-  the cursor the interface follows; metric observations with unit, source, availability and method version
-  (adr-20261221-success-is-a-checker-and-numbers-stay-apart).
-- **executors** — the executor contract (capabilities, validate, start, observe, cancel, result), budgets,
-  attempt limits, the error taxonomy, provider limits and the live executor switch
+- **artifacts** — still to come: the pointer to the accepted version.
+- **executors** — still to come: budgets, provider limits and the live executor switch
   (adr-20261221-an-executor-is-runtime-provider-and-model).
 - **workspace** — trees: one shared reading tree per commit, writing trees as APFS clones, linked
   dependencies, port offsets, cleanup and the fork limit (adr-20261221-macos-only-with-a-launchd-daemon).
@@ -63,7 +67,8 @@ Adapters live under `adapters/<port>/<name>/`.
 | channel | slack |
 | sandbox | seatbelt |
 | secrets | keychain |
-| store | sqlite |
+| store | sqlite, files |
+| tasks | jig |
 | delivery | Laravel for Go: HTTP and Inertia pages, console commands, queue workers, Reverb |
 
 The Laravel for Go application — its bootstrap, routes, console, migrations and the Vue pages — follows

@@ -1,0 +1,118 @@
+package nodes
+
+import (
+	"context"
+	"errors"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/process"
+)
+
+var (
+	ErrNotFound = errors.New("not found")
+	// ErrRefused reports what cannot be done in the present state: by a rule here or by the
+	// store's own guard.
+	ErrRefused = errors.New("refused")
+	// ErrNoSlot reports that the autopilot already runs as many runs as the project allows.
+	ErrNoSlot      = errors.New("no autopilot slot is free")
+	ErrTaskExists  = errors.New("the task already exists")
+	ErrFileChanged = errors.New("the file changed since it was read")
+	ErrInvalidTask = errors.New("invalid task")
+)
+
+// Store keeps the records.
+//
+// It may keep them as it likes and serve readers in parallel. A Write happens as a whole or not at
+// all, and no two Writes see each other halfway: what one reads stays true until it ends. Events
+// come back in order without gaps in what was committed. A second active attempt of a node, a
+// second unfinished run of a task and a second unfinished run in one tree are refused.
+// A store decides no transition, changes nothing finished and never puts 0 for missing data.
+type Store interface {
+	Write(context.Context, func(Tx) error) error
+	Read(context.Context, func(Tx) error) error
+}
+
+// Tx is one transaction. Lists come in the order of insertion.
+type Tx interface {
+	Project(id string) (Project, error)
+	InsertProject(Project) error
+	UpdateProject(Project) error
+
+	Task(project, id string) (Task, error)
+	InsertTask(Task) error
+
+	Run(id string) (Run, error)
+	Runs(RunFilter) ([]Run, error)
+	InsertRun(Run) error
+	UpdateRun(Run) error
+
+	Node(id string) (Node, error)
+	Nodes(run string) ([]Node, error)
+	InsertNode(Node) error
+	UpdateNode(Node) error
+
+	Attempt(id string) (Attempt, error)
+	Attempts(node string) ([]Attempt, error)
+	// ActiveAttempts are those scheduled or running, of every project.
+	ActiveAttempts() ([]Attempt, error)
+	InsertAttempt(Attempt) error
+	UpdateAttempt(Attempt) error
+
+	Artifact(id string) (artifacts.Envelope, error)
+	Artifacts(project, task string) ([]artifacts.Envelope, error)
+	InsertArtifact(artifacts.Envelope) error
+
+	AppendEvent(journal.Event) error
+	// Events returns those after the cursor, at most limit of them; 0 means all.
+	Events(after int64, limit int) ([]journal.Event, error)
+	AppendObservation(journal.Observation) error
+	Observations(run string) ([]journal.Observation, error)
+	AppendDecision(Decision) error
+	Decisions(run string) ([]Decision, error)
+
+	Accept(run string, a Acceptance) error
+	// Acceptance is Pending while nobody has decided.
+	Acceptance(run string) (Acceptance, error)
+}
+
+// RunFilter selects runs; an empty field selects all.
+type RunFilter struct {
+	Project, Task string
+	Status        RunStatus
+}
+
+// Content keeps the bytes of artifacts under their digest. Put returns once they would survive a
+// crash, so it comes before the transaction that names them: bytes nobody names do no harm, a
+// name without bytes would. Get refuses bytes that no longer match the digest.
+type Content interface {
+	Put(context.Context, []byte) (digest string, err error)
+	Get(ctx context.Context, digest string) ([]byte, error)
+}
+
+// NewTask is what a task is created from.
+type NewTask struct {
+	ID, Title, Goal string
+	Criteria        []string
+	Class           process.Class
+}
+
+// TaskFiles is what a task's files said when they were read.
+type TaskFiles struct {
+	Brief  []byte
+	Class  process.Class
+	Status string
+	// StateDigest names the state file as read, for a later write.
+	StateDigest string
+}
+
+// Tasks are the task folders of a project at root.
+//
+// It may create a folder and change the fields it knows. It keeps everything it does not know,
+// refuses to write a file that changed after it was read, and puts nothing of Reel's own into
+// Jig's files.
+type Tasks interface {
+	Create(root string, task NewTask) error
+	Read(root, id string) (TaskFiles, error)
+	SetState(root, id, key, value, expectedDigest string) error
+}

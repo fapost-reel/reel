@@ -23,13 +23,13 @@ task created in the "New task" window (with or without the dialog) runs on Claud
 through the technical specification to a pull request, the task folder and the queue are valid Jig, and
 the web page shows its route, nodes, journal and numbers live.
 
-- [ ] `core-model` — Core model — projects (one daemon, many projects), task, route, node, attempt, artifact with envelope, journal, separate statuses, and the data §31.1 of the master document keeps from day one (after: S2 Jig corpus — the model writes Jig's files; after: S1 CLI capabilities — the attempt follows the executor contract)
+- [x] `core-model` — Core model — projects (one daemon, many projects), task, route, node, attempt, artifact with envelope, journal, separate statuses, and the data §31.1 of the master document keeps from day one (after: S2 Jig corpus — the model writes Jig's files; after: S1 CLI capabilities — the attempt follows the executor contract)
 - [ ] Claude Code executor — the adapter, in Seatbelt, in its own tree (after: Core model — it runs nodes)
 - [ ] Stage instructions, T1 — versioned default instructions for the T1 route's stages, rewritten from Jig's skills for one-stage agents, and a project's override by file or section (after: Core model — the node records their version)
-- [ ] reel run, route T1 — brief → analysis and plan (technical specification) → implement → verify → consolidate → pull request, on the CLI (after: Claude Code executor — it needs an executor; after: Stage instructions, T1 — the stages need them)
-- [ ] Observation screen — the daemon serves an Inertia/Vue page with a project switcher: the task's route graph, a node's inputs and outputs, the journal, tokens, time and cost, live through Reverb (after: Core model — it shows the journal)
-- [ ] Queue in Reel — tasks with a priority (0–5) in Jig's queue file; a free slot (`parallel`) starts the next task by priority (after: Core model — it starts runs)
-- [ ] New task window — the brief form (title, what and why, acceptance, class, priority), "create and start" and "create into the queue"; a busy set of slots sends the task to the queue (after: Observation screen — it is a page of it; after: Queue in Reel — it saves into the queue)
+- [ ] reel run, route T1 — brief → analysis and plan (technical specification) → implement → verify → consolidate → pull request, on the CLI; the loop that leads a run, recovery after a crash (the raised class in `state` included) and a person's cancel recorded before the process is stopped (after: Claude Code executor — it needs an executor; after: Stage instructions, T1 — the stages need them)
+- [ ] Observation screen — the daemon serves an Inertia/Vue page with a project switcher: the task's route graph, a node's inputs and outputs, the journal, tokens, time and cost, live through Reverb; the project's autopilot switch (off, with stops, without stops), why it is suspended, and the list "decided without you" (after: Core model — it shows the journal)
+- [ ] Queue in Reel — tasks with a priority (0–5) in Jig's queue file; while the project's autopilot is on, a free slot (their number is the project's setting) starts the next task by priority in a tree of its own; a run that is ready after an answer goes first; off, the queue starts nothing (after: Core model — it starts runs)
+- [ ] New task window — the brief form (title, what and why, acceptance, class, priority), "create and start" (a manual run in the main checkout, outside the autopilot's limit) and "create into the queue"; a taken checkout sends the task to the queue (after: Observation screen — it is a page of it; after: Queue in Reel — it saves into the queue)
 - [ ] Dialog with the agent — a terminal in the page (pty in the daemon, xterm.js, its own WebSocket behind the token and origin check); the agent runs with Reel's instructions only and ends the dialog by writing the brief into the form (after: New task window — it fills that form; after: Claude Code executor — the agent runs in it)
 
 ## Phase 2 — Everything attaching needs
@@ -92,7 +92,7 @@ and on OpenCode with a local model; a preflight refuses a combination that canno
 Goal: variants run side by side and the person picks. Done when: two implementations from one plan on
 different executors and two independent reviewers of one diff run and are compared in the UI (M2, M3).
 
-- [ ] Forks — fork from any node at any time; shared reading trees, APFS clones, linked dependencies, port offsets; pick a result; cleanup and a fork limit (after: Phase 3 — forks are built through Reel)
+- [ ] Forks — fork from any node at any time; shared reading trees, APFS clones, linked dependencies, port offsets; pick a result; cleanup and a fork limit; answering again a question the autopilot has answered (after: Phase 3 — forks are built through Reel)
 - [ ] Multi-review — independent reviewers on one snapshot; findings deduplicated by code snippet, an adversarial verifier for P0/P1, disagreement kept
 
 ## Phase 7 — Basic evaluation engine

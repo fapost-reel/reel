@@ -1,0 +1,382 @@
+package nodes
+
+import (
+	"context"
+	"fmt"
+	"slices"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/process"
+)
+
+// Claim records an attempt of a node as scheduled. It comes before the process is started, so
+// that a crash in between leaves a trace.
+func (e *Engine) Claim(ctx context.Context, node string) (Attempt, error) {
+	var a Attempt
+	err := e.write(ctx, journal.Reel, func(c *change) error {
+		n, err := c.Node(node)
+		if err != nil {
+			return err
+		}
+		r, err := c.Run(n.Run)
+		if err != nil {
+			return err
+		}
+		if r.Status != RunRunning || n.Status != NodePending && n.Status != NodeRunning {
+			return fmt.Errorf("%w: the run is %s and the node %s", ErrRefused, r.Status, n.Status)
+		}
+		if err := c.notCancelled(r.ID); err != nil {
+			return err
+		}
+		before, err := c.Attempts(n.ID)
+		if err != nil {
+			return err
+		}
+		if len(before) >= n.MaxAttempts {
+			return fmt.Errorf("%w: the node has used its %d attempts", ErrRefused, n.MaxAttempts)
+		}
+		if n.Status == NodePending {
+			if err := c.moveNode(&r, &n, NodeRunning, ""); err != nil {
+				return err
+			}
+		}
+		a = Attempt{ID: newID(), Node: n.ID, Number: len(before) + 1, Status: AttemptScheduled, Requested: n.Executor, CreatedAt: c.now}
+		if err := c.InsertAttempt(a); err != nil {
+			return err
+		}
+		return c.event(attemptScope(&r, &n, &a), "attempt.scheduled", "")
+	})
+	return a, err
+}
+
+// held is an attempt with the node and run it belongs to.
+func (c *change) held(attempt string) (r Run, n Node, a Attempt, err error) {
+	if a, err = c.Attempt(attempt); err != nil {
+		return
+	}
+	if n, err = c.Node(a.Node); err != nil {
+		return
+	}
+	r, err = c.Run(n.Run)
+	return
+}
+
+// Started records that the process of an attempt runs.
+func (e *Engine) Started(ctx context.Context, attempt string) error {
+	return e.write(ctx, journal.Reel, func(c *change) error {
+		r, n, a, err := c.held(attempt)
+		if err != nil {
+			return err
+		}
+		return c.moveAttempt(&r, &n, &a, AttemptRunning, "")
+	})
+}
+
+// Record writes what a runtime saw into the journal.
+func (e *Engine) Record(ctx context.Context, attempt string, ev executors.Event) error {
+	return e.write(ctx, journal.Executor, func(c *change) error {
+		r, n, a, err := c.held(attempt)
+		if err != nil {
+			return err
+		}
+		at := ev.At.UTC()
+		if ev.At.IsZero() {
+			at = c.now
+		}
+		return c.AppendEvent(journal.Event{
+			Scope: attemptScope(&r, &n, &a), Type: "executor." + ev.Type, Actor: c.by, Reason: ev.Message,
+			OccurredAt: at, RecordedAt: c.now,
+		})
+	})
+}
+
+// Finish ends an attempt with its runtime's result. A completed one publishes the artifact and
+// moves the run on, all in one transaction.
+func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Result) error {
+	// A measurement that cannot be read is a fault of the adapter and not of the work: it is kept
+	// as unavailable with a warning, and the attempt ends as it did.
+	usage, invalid := slices.Clone(res.Usage), []string(nil)
+	for i, m := range usage {
+		if err := m.Validate(); err != nil {
+			usage[i], invalid = m.Discarded(), append(invalid, err.Error())
+		}
+	}
+	var run Run
+	var stage process.Stage
+	if err := e.Store.Read(ctx, func(tx Tx) error {
+		a, err := tx.Attempt(attempt)
+		if err != nil {
+			return err
+		}
+		n, err := tx.Node(a.Node)
+		if err != nil {
+			return err
+		}
+		if run, err = tx.Run(n.Run); err != nil {
+			return err
+		}
+		stage, _ = run.Route.Stage(n.Stage)
+		return nil
+	}); err != nil {
+		return err
+	}
+	status, failure := Judge(stage, res)
+	var out output
+	if status == AttemptCompleted {
+		var err error
+		if out, err = e.keep(ctx, res.Kind, res.Artifact); err != nil {
+			return err
+		}
+	}
+
+	var classToWrite process.Class
+	err := e.write(ctx, journal.Executor, func(c *change) error {
+		r, n, a, err := c.held(attempt)
+		if err != nil {
+			return err
+		}
+		a.Model, a.RuntimeVersion, a.TreeHash, a.Failure = res.Model, res.RuntimeVersion, res.TreeHash, failure
+		if err := c.moveAttempt(&r, &n, &a, status, string(failure.Kind)); err != nil {
+			return err
+		}
+		for _, reason := range invalid {
+			if err := c.event(attemptScope(&r, &n, &a), "observation.invalid", reason); err != nil {
+				return err
+			}
+		}
+		for _, m := range usage {
+			o := journal.Observation{Scope: attemptScope(&r, &n, &a), Measurement: m, OccurredAt: c.now, RecordedAt: c.now}
+			if err := c.AppendObservation(o); err != nil {
+				return err
+			}
+		}
+		c.by = journal.Reel
+		reason, cancelled, err := c.cancelRequest(r.ID)
+		if err != nil {
+			return err
+		}
+		if cancelled {
+			// Unknown is as when the attempt was lost and nobody could check: the process may
+			// still run, so the tree is not given up.
+			if status == AttemptUnknown {
+				return e.lost(c, &r, &n, Situation{})
+			}
+			if status == AttemptCompleted {
+				if err := c.deliver(&r, &n, &a, out); err != nil {
+					return err
+				}
+			}
+			return c.close(&r, &n, reason)
+		}
+		switch status {
+		case AttemptCompleted:
+			classToWrite, err = e.complete(c, &r, &n, &a, stage, out)
+			return err
+		case AttemptUnknown:
+			return e.lost(c, &r, &n, Situation{})
+		}
+		return e.failed(c, &r, &n, failure)
+	})
+	if err != nil {
+		return err
+	}
+	return e.writeClass(ctx, run.Project, run.Task, run.Class, classToWrite)
+}
+
+// output is what a stage wrote, kept and ready to be published. answers is what the autopilot
+// would answer when the output is questions.
+type output struct {
+	kind      artifacts.Kind
+	digest    string
+	size      int
+	raised    process.Class
+	questions []artifacts.Question
+	answers   answers
+}
+
+type answers struct {
+	list   []artifacts.Answer
+	digest string
+	size   int
+}
+
+func (e *Engine) keep(ctx context.Context, kind artifacts.Kind, content []byte) (out output, err error) {
+	out = output{kind: kind, size: len(content)}
+	if out.digest, err = e.Content.Put(ctx, content); err != nil {
+		return out, err
+	}
+	switch kind {
+	case artifacts.Specification:
+		out.raised = process.Class(artifacts.RaisedClass(content))
+	case artifacts.Questions:
+		if out.questions, err = artifacts.ParseQuestions(content); err != nil {
+			return out, err
+		}
+		out.answers, err = e.recommended(ctx, out.questions)
+	}
+	return out, err
+}
+
+// recommended keeps the answers that take every recommendation.
+func (e *Engine) recommended(ctx context.Context, questions []artifacts.Question) (answers, error) {
+	var list []artifacts.Answer
+	for _, q := range questions {
+		list = append(list, artifacts.Answer{ID: q.ID, Choice: q.Recommended, Reason: q.Reason})
+	}
+	return e.keepAnswers(ctx, list)
+}
+
+func (e *Engine) keepAnswers(ctx context.Context, list []artifacts.Answer) (answers, error) {
+	content, err := artifacts.EncodeAnswers(list)
+	if err != nil {
+		return answers{}, err
+	}
+	if err := artifacts.Check(artifacts.Answers, content); err != nil {
+		return answers{}, err
+	}
+	digest, err := e.Content.Put(ctx, content)
+	return answers{list, digest, len(content)}, err
+}
+
+// failed handles an attempt that did not complete: the node may be tried again while it has
+// attempts left. A failure of access would only repeat itself, so the run waits for a person at
+// once and no attempt is left to burn the task with.
+func (e *Engine) failed(c *change, r *Run, n *Node, failure executors.Failure) error {
+	if suspendsAt(failure.Kind) {
+		if r.Mode.Autopilot() {
+			if err := c.suspend(r.Project, "a run failed with "+string(failure.Kind)+": "+failure.Message); err != nil {
+				return err
+			}
+		}
+		_, err := e.settle(c, r, n, Situation{Need: NeedAccess}, pending{})
+		return err
+	}
+	list, err := c.Attempts(n.ID)
+	if err != nil || len(list) < n.MaxAttempts {
+		return err
+	}
+	_, err = e.settle(c, r, n, Situation{Need: NeedAttempts}, pending{})
+	return err
+}
+
+func (c *change) suspend(project, reason string) error {
+	p, err := c.Project(project)
+	if err != nil || p.Suspended != "" {
+		return err
+	}
+	p.Suspended = reason
+	if err := c.UpdateProject(p); err != nil {
+		return err
+	}
+	return c.event(journal.Scope{Project: project}, "autopilot.suspended", reason)
+}
+
+// count keeps the number of autopilot runs that failed in a row.
+func (c *change) count(r *Run, failure bool) error {
+	if !r.Mode.Autopilot() {
+		return nil
+	}
+	p, err := c.Project(r.Project)
+	if err != nil {
+		return err
+	}
+	suspended := p.Suspended
+	if failure {
+		p.runFailed()
+	} else {
+		p.Failures = 0
+	}
+	if err := c.UpdateProject(p); err != nil {
+		return err
+	}
+	if p.Suspended != suspended {
+		return c.event(journal.Scope{Project: p.ID}, "autopilot.suspended", p.Suspended)
+	}
+	return nil
+}
+
+// lost handles an attempt of unknown outcome. What is known about its process comes in s.
+func (e *Engine) lost(c *change, r *Run, n *Node, s Situation) error {
+	list, err := c.Attempts(n.ID)
+	if err != nil {
+		return err
+	}
+	stage, _ := r.Route.Stage(n.Stage)
+	unknown := len(slices.DeleteFunc(slices.Clone(list), func(a Attempt) bool { return a.Status != AttemptUnknown }))
+	s.Need, s.OwnTreeOnly = NeedUnknown, !stage.ActsOutside
+	s.RetriedBefore, s.AttemptsLeft = unknown > 1, len(list) < n.MaxAttempts
+	// A cancelled run is closed once its process is known to be gone, and never repeated.
+	reason, cancelled, err := c.cancelRequest(r.ID)
+	switch {
+	case err != nil:
+		return err
+	case cancelled && s.ProcessStopped:
+		return c.close(r, n, reason)
+	case cancelled:
+		return c.wait(r, n, NeedUnknown)
+	}
+	_, err = e.settle(c, r, n, s, pending{})
+	return err
+}
+
+// deliver publishes what the stage wrote and completes its node.
+func (c *change) deliver(r *Run, n *Node, a *Attempt, out output) error {
+	producer := artifacts.Producer{Actor: journal.Executor, Node: n.ID, Attempt: a.ID}
+	id, err := c.publish(nodeScope(r, n), out.kind, producer, n.Inputs, out.digest, out.size)
+	if err != nil {
+		return err
+	}
+	n.Output = id
+	return c.moveNode(r, n, NodeCompleted, "")
+}
+
+// complete publishes what the stage wrote and moves the run on. It returns the class to write
+// into the task's state when the run was replaced for a higher one.
+func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.Stage, out output) (process.Class, error) {
+	if err := c.deliver(r, n, a, out); err != nil {
+		return "", err
+	}
+	if out.kind == artifacts.Questions {
+		rounds, err := c.questionRounds(r.ID, n.Stage)
+		if err != nil {
+			return "", err
+		}
+		need := NeedAnswer
+		if rounds >= 3 {
+			need = NeedCircling
+		}
+		_, err = e.settle(c, r, n, Situation{Need: need}, pending{questions: out.questions, answers: out.answers})
+		return "", err
+	}
+	if stage.Output == artifacts.Specification && out.raised > r.Class {
+		action, err := e.settle(c, r, n, Situation{Need: NeedClass}, pending{raised: out.raised})
+		if action == StartNewRun {
+			return out.raised, err
+		}
+		return "", err
+	}
+	return "", e.advance(c, r, n)
+}
+
+// questionRounds counts how often a stage of a run has stopped to ask.
+func (c *change) questionRounds(run, stage string) (rounds int, err error) {
+	list, err := c.Nodes(run)
+	if err != nil {
+		return 0, err
+	}
+	for _, n := range list {
+		if n.Stage != stage || n.Output == "" {
+			continue
+		}
+		out, err := c.Artifact(n.Output)
+		if err != nil {
+			return 0, err
+		}
+		if out.Kind == artifacts.Questions {
+			rounds++
+		}
+	}
+	return rounds, nil
+}

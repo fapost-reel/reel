@@ -1,0 +1,106 @@
+package sqlite
+
+import (
+	"encoding/json"
+	"fmt"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/process"
+)
+
+// What a column holds as JSON is read for as long as the database lives, and a frozen row cannot be
+// migrated. So the shapes here have names of their own, apart from the code's, and a version: a
+// version this code does not know is not read.
+const storedSchema = 1
+
+type storedRoute struct {
+	Schema  int           `json:"schema"`
+	Class   string        `json:"class"`
+	Version string        `json:"version"`
+	Stages  []storedStage `json:"stages"`
+}
+
+type storedStage struct {
+	Name               string         `json:"name"`
+	Inputs             []string       `json:"inputs"`
+	Output             string         `json:"output"`
+	MaxAttempts        int            `json:"max_attempts"`
+	Executor           storedExecutor `json:"executor"`
+	InstructionVersion string         `json:"instruction_version"`
+	ActsOutside        bool           `json:"acts_outside"`
+}
+
+type storedExecutor struct {
+	Runtime  string `json:"runtime"`
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+}
+
+type storedList struct {
+	Schema int      `json:"schema"`
+	Items  []string `json:"items"`
+}
+
+// encode writes one of the shapes above. None of them can fail to encode.
+func encode(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+func decode(column string, into any) error {
+	var head struct {
+		Schema int `json:"schema"`
+	}
+	if err := json.Unmarshal([]byte(column), &head); err != nil {
+		return err
+	}
+	if head.Schema != storedSchema {
+		return fmt.Errorf("sqlite: a stored value has the unknown schema version %d", head.Schema)
+	}
+	return json.Unmarshal([]byte(column), into)
+}
+
+func encodeList(items []string) string { return encode(storedList{storedSchema, items}) }
+
+func decodeList(column string) ([]string, error) {
+	var l storedList
+	err := decode(column, &l)
+	return l.Items, err
+}
+
+func encodeRoute(r process.Route) string {
+	out := storedRoute{Schema: storedSchema, Class: string(r.Class), Version: r.Version}
+	for _, s := range r.Stages {
+		var inputs []string
+		for _, in := range s.Inputs {
+			inputs = append(inputs, string(in))
+		}
+		out.Stages = append(out.Stages, storedStage{
+			Name: s.Name, Inputs: inputs, Output: string(s.Output), MaxAttempts: s.MaxAttempts,
+			Executor:           storedExecutor{s.Executor.Runtime, s.Executor.Provider, s.Executor.Model},
+			InstructionVersion: s.InstructionVersion, ActsOutside: s.ActsOutside,
+		})
+	}
+	return encode(out)
+}
+
+func decodeRoute(column string) (process.Route, error) {
+	var in storedRoute
+	if err := decode(column, &in); err != nil {
+		return process.Route{}, err
+	}
+	r := process.Route{Class: process.Class(in.Class), Version: in.Version}
+	for _, s := range in.Stages {
+		var inputs []artifacts.Kind
+		for _, kind := range s.Inputs {
+			inputs = append(inputs, artifacts.Kind(kind))
+		}
+		r.Stages = append(r.Stages, process.Stage{
+			Name: s.Name, Inputs: inputs, Output: artifacts.Kind(s.Output), MaxAttempts: s.MaxAttempts,
+			Executor:           executors.Executor{Runtime: s.Executor.Runtime, Provider: s.Executor.Provider, Model: s.Executor.Model},
+			InstructionVersion: s.InstructionVersion, ActsOutside: s.ActsOutside,
+		})
+	}
+	return r, nil
+}

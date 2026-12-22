@@ -1,0 +1,107 @@
+package sqlite
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/fapost-reel/reel/adapters/store/files"
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
+)
+
+// stubTasks answers for any task as a T1 whose brief is its id.
+type stubTasks struct{}
+
+func (stubTasks) Create(string, nodes.NewTask) error                    { return nil }
+func (stubTasks) SetState(string, string, string, string, string) error { return nil }
+func (stubTasks) Read(_, id string) (nodes.TaskFiles, error) {
+	return nodes.TaskFiles{Brief: []byte("# " + id + "\n"), Class: process.T1}, nil
+}
+
+type fixture struct {
+	*testing.T
+	ctx     context.Context
+	dir     string
+	store   *Store
+	engine  *nodes.Engine
+	project nodes.Project
+}
+
+// dataDir has a space in it, as the real one has.
+func dataDir(t *testing.T) string {
+	return filepath.Join(t.TempDir(), "Application Support", "Reel")
+}
+
+func engineOn(t *testing.T, dir string) (*Store, *nodes.Engine) {
+	t.Helper()
+	s, err := Open(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	return s, &nodes.Engine{
+		Store: s, Content: files.New(dir), Tasks: stubTasks{},
+		Version: "reel-test", Routes: process.Routes{process.T1: process.T1Route()}, Now: time.Now,
+	}
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	f := &fixture{T: t, ctx: context.Background(), dir: dataDir(t)}
+	f.store, f.engine = engineOn(t, f.dir)
+	p, err := f.engine.AddProject(f.ctx, "/work/app")
+	f.must(err)
+	f.project = p
+	f.must(f.engine.SetAutopilot(f.ctx, p.ID, nodes.Free))
+	return f
+}
+
+func (f *fixture) must(err error) {
+	f.Helper()
+	if err != nil {
+		f.Fatal(err)
+	}
+}
+
+func (f *fixture) manual(task string) nodes.Run {
+	f.Helper()
+	r, err := f.engine.StartManual(f.ctx, f.project.ID, task, "abc")
+	f.must(err)
+	return r
+}
+
+func (f *fixture) auto(task string, limit int) (nodes.Run, error) {
+	return f.engine.StartAutopilot(f.ctx, f.project.ID, task, "abc", "/work/trees/"+task, limit)
+}
+
+func (f *fixture) read(fn func(nodes.Tx) error) {
+	f.Helper()
+	f.must(f.store.Read(f.ctx, fn))
+}
+
+func (f *fixture) node(run string) (n nodes.Node) {
+	f.Helper()
+	f.read(func(tx nodes.Tx) error {
+		list, err := tx.Nodes(run)
+		if err == nil {
+			n = list[len(list)-1]
+		}
+		return err
+	})
+	return n
+}
+
+func (f *fixture) claim(run string) nodes.Attempt {
+	f.Helper()
+	a, err := f.engine.Claim(f.ctx, f.node(run).ID)
+	f.must(err)
+	return a
+}
+
+func output(kind artifacts.Kind) executors.Result {
+	return executors.Result{Status: executors.Completed, Kind: kind, Artifact: []byte("# " + string(kind) + "\n")}
+}

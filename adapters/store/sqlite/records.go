@@ -1,0 +1,262 @@
+package sqlite
+
+import (
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/nodes"
+)
+
+// Times are stored as RFC 3339 text in UTC.
+func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
+
+// moment reads a stored time. Only stamp writes the column, so it cannot fail.
+func moment(s string) time.Time {
+	t, _ := time.Parse(time.RFC3339Nano, s)
+	return t
+}
+
+const projectColumns = "id, path, autopilot, suspended, failures"
+
+func scanProject(s scanner) (p nodes.Project, err error) {
+	err = s.Scan(&p.ID, &p.Path, &p.Autopilot, &p.Suspended, &p.Failures)
+	return p, err
+}
+
+func (t *tx) Project(id string) (nodes.Project, error) {
+	return one(t, scanProject, "select "+projectColumns+" from projects where id = ?", id)
+}
+
+func (t *tx) InsertProject(p nodes.Project) error {
+	return t.exec("insert into projects ("+projectColumns+") values (?,?,?,?,?)", p.ID, p.Path, p.Autopilot, p.Suspended, p.Failures)
+}
+
+func (t *tx) UpdateProject(p nodes.Project) error {
+	return t.update("update projects set autopilot = ?, suspended = ?, failures = ? where id = ?", p.Autopilot, p.Suspended, p.Failures, p.ID)
+}
+
+func scanTask(s scanner) (v nodes.Task, err error) {
+	var at string
+	err = s.Scan(&v.Project, &v.ID, &at)
+	v.CreatedAt = moment(at)
+	return v, err
+}
+
+func (t *tx) Task(project, id string) (nodes.Task, error) {
+	return one(t, scanTask, "select project_id, id, created_at from tasks where project_id = ? and id = ?", project, id)
+}
+
+func (t *tx) InsertTask(v nodes.Task) error {
+	return t.exec("insert into tasks (project_id, id, created_at) values (?,?,?)", v.Project, v.ID, stamp(v.CreatedAt))
+}
+
+const runColumns = "id, project_id, task_id, mode, status, need, reason, class, route, brief, base_commit, tree, previous, created_at"
+
+func scanRun(s scanner) (r nodes.Run, err error) {
+	var route, at string
+	err = s.Scan(&r.ID, &r.Project, &r.Task, &r.Mode, &r.Status, &r.Need, &r.Reason, &r.Class, &route, &r.Brief, &r.BaseCommit, &r.Tree, &r.Previous, &at)
+	if err != nil {
+		return r, err
+	}
+	r.CreatedAt = moment(at)
+	r.Route, err = decodeRoute(route)
+	return r, err
+}
+
+func (t *tx) Run(id string) (nodes.Run, error) {
+	return one(t, scanRun, "select "+runColumns+" from runs where id = ?", id)
+}
+
+func (t *tx) Runs(f nodes.RunFilter) ([]nodes.Run, error) {
+	return list(t, scanRun, "select "+runColumns+` from runs
+		where (?1 = '' or project_id = ?1) and (?2 = '' or task_id = ?2) and (?3 = '' or status = ?3)
+		order by rowid`, f.Project, f.Task, f.Status)
+}
+
+func (t *tx) InsertRun(r nodes.Run) error {
+	return t.exec("insert into runs ("+runColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+		r.ID, r.Project, r.Task, r.Mode, r.Status, r.Need, r.Reason, r.Class, encodeRoute(r.Route), r.Brief, r.BaseCommit, r.Tree, r.Previous, stamp(r.CreatedAt))
+}
+
+// UpdateRun writes what may change of a run: who leads it and how far it got.
+func (t *tx) UpdateRun(r nodes.Run) error {
+	return t.update("update runs set mode = ?, status = ?, need = ?, reason = ? where id = ?", r.Mode, r.Status, r.Need, r.Reason, r.ID)
+}
+
+const nodeColumns = "id, run_id, stage, inputs, runtime, provider, model, instruction_version, max_attempts, from_node, status, output, created_at"
+
+func scanNode(s scanner) (n nodes.Node, err error) {
+	var inputs, at string
+	e := &n.Executor
+	err = s.Scan(&n.ID, &n.Run, &n.Stage, &inputs, &e.Runtime, &e.Provider, &e.Model, &n.InstructionVersion, &n.MaxAttempts, &n.From, &n.Status, &n.Output, &at)
+	if err != nil {
+		return n, err
+	}
+	n.CreatedAt = moment(at)
+	n.Inputs, err = decodeList(inputs)
+	return n, err
+}
+
+func (t *tx) Node(id string) (nodes.Node, error) {
+	return one(t, scanNode, "select "+nodeColumns+" from nodes where id = ?", id)
+}
+
+func (t *tx) Nodes(run string) ([]nodes.Node, error) {
+	return list(t, scanNode, "select "+nodeColumns+" from nodes where run_id = ? order by rowid", run)
+}
+
+func (t *tx) InsertNode(n nodes.Node) error {
+	e := n.Executor
+	return t.exec("insert into nodes ("+nodeColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+		n.ID, n.Run, n.Stage, encodeList(n.Inputs), e.Runtime, e.Provider, e.Model, n.InstructionVersion, n.MaxAttempts, n.From, n.Status, n.Output, stamp(n.CreatedAt))
+}
+
+func (t *tx) UpdateNode(n nodes.Node) error {
+	return t.update("update nodes set status = ?, output = ? where id = ?", n.Status, n.Output, n.ID)
+}
+
+const attemptColumns = "id, node_id, number, status, runtime, provider, model, actual_model, runtime_version, tree_hash, failure, message, created_at"
+
+func scanAttempt(s scanner) (a nodes.Attempt, err error) {
+	var at string
+	e := &a.Requested
+	err = s.Scan(&a.ID, &a.Node, &a.Number, &a.Status, &e.Runtime, &e.Provider, &e.Model, &a.Model, &a.RuntimeVersion, &a.TreeHash, &a.Failure.Kind, &a.Failure.Message, &at)
+	a.CreatedAt = moment(at)
+	return a, err
+}
+
+func (t *tx) Attempt(id string) (nodes.Attempt, error) {
+	return one(t, scanAttempt, "select "+attemptColumns+" from attempts where id = ?", id)
+}
+
+func (t *tx) Attempts(node string) ([]nodes.Attempt, error) {
+	return list(t, scanAttempt, "select "+attemptColumns+" from attempts where node_id = ? order by rowid", node)
+}
+
+func (t *tx) ActiveAttempts() ([]nodes.Attempt, error) {
+	return list(t, scanAttempt, "select "+attemptColumns+" from attempts where status in ('scheduled','running') order by rowid")
+}
+
+func (t *tx) InsertAttempt(a nodes.Attempt) error {
+	e := a.Requested
+	return t.exec("insert into attempts ("+attemptColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+		a.ID, a.Node, a.Number, a.Status, e.Runtime, e.Provider, e.Model, a.Model, a.RuntimeVersion, a.TreeHash, a.Failure.Kind, a.Failure.Message, stamp(a.CreatedAt))
+}
+
+func (t *tx) UpdateAttempt(a nodes.Attempt) error {
+	return t.update("update attempts set status = ?, actual_model = ?, runtime_version = ?, tree_hash = ?, failure = ?, message = ? where id = ?",
+		a.Status, a.Model, a.RuntimeVersion, a.TreeHash, a.Failure.Kind, a.Failure.Message, a.ID)
+}
+
+const artifactColumns = "id, project_id, task_id, kind, schema_version, producer, producer_node, producer_attempt, inputs, digest, size, created_at"
+
+func scanArtifact(s scanner) (a artifacts.Envelope, err error) {
+	var inputs, at string
+	p := &a.Producer
+	err = s.Scan(&a.ID, &a.Project, &a.Task, &a.Kind, &a.SchemaVersion, &p.Actor, &p.Node, &p.Attempt, &inputs, &a.Digest, &a.Size, &at)
+	if err != nil {
+		return a, err
+	}
+	if a.SchemaVersion != artifacts.SchemaVersion {
+		return a, fmt.Errorf("sqlite: the artifact %s has the unknown schema version %d", a.ID, a.SchemaVersion)
+	}
+	a.CreatedAt = moment(at)
+	a.Inputs, err = decodeList(inputs)
+	return a, err
+}
+
+func (t *tx) Artifact(id string) (artifacts.Envelope, error) {
+	return one(t, scanArtifact, "select "+artifactColumns+" from artifacts where id = ?", id)
+}
+
+func (t *tx) Artifacts(project, task string) ([]artifacts.Envelope, error) {
+	return list(t, scanArtifact, "select "+artifactColumns+" from artifacts where project_id = ? and task_id = ? order by rowid", project, task)
+}
+
+func (t *tx) InsertArtifact(a artifacts.Envelope) error {
+	p := a.Producer
+	return t.exec("insert into artifacts ("+artifactColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?)",
+		a.ID, a.Project, a.Task, a.Kind, a.SchemaVersion, p.Actor, p.Node, p.Attempt, encodeList(a.Inputs), a.Digest, a.Size, stamp(a.CreatedAt))
+}
+
+// scopeColumns are the columns every journal record starts with.
+const scopeColumns = "project_id, task_id, run_id, node_id, attempt_id"
+
+const eventColumns = scopeColumns + ", type, actor, reason, version, occurred_at, recorded_at"
+
+func scanEvent(s scanner) (e journal.Event, err error) {
+	var occurred, recorded string
+	err = s.Scan(&e.Seq, &e.Project, &e.Task, &e.Run, &e.Node, &e.Attempt, &e.Type, &e.Actor, &e.Reason, &e.Version, &occurred, &recorded)
+	e.OccurredAt, e.RecordedAt = moment(occurred), moment(recorded)
+	return e, err
+}
+
+func (t *tx) AppendEvent(e journal.Event) error {
+	return t.exec("insert into events ("+eventColumns+") values (?,?,?,?,?,?,?,?,?,?,?)",
+		e.Project, e.Task, e.Run, e.Node, e.Attempt, e.Type, e.Actor, e.Reason, e.Version, stamp(e.OccurredAt), stamp(e.RecordedAt))
+}
+
+func (t *tx) Events(after int64, limit int) ([]journal.Event, error) {
+	if limit <= 0 {
+		limit = -1
+	}
+	return list(t, scanEvent, "select seq, "+eventColumns+" from events where seq > ? order by seq limit ?", after, limit)
+}
+
+const observationColumns = scopeColumns + ", metric, value, unit, source, availability, method_version, occurred_at, recorded_at"
+
+func scanObservation(s scanner) (o journal.Observation, err error) {
+	var occurred, recorded string
+	err = s.Scan(&o.Seq, &o.Project, &o.Task, &o.Run, &o.Node, &o.Attempt, &o.Metric, &o.Value, &o.Unit, &o.Source, &o.Availability, &o.MethodVersion, &occurred, &recorded)
+	o.OccurredAt, o.RecordedAt = moment(occurred), moment(recorded)
+	return o, err
+}
+
+func (t *tx) AppendObservation(o journal.Observation) error {
+	return t.exec("insert into observations ("+observationColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+		o.Project, o.Task, o.Run, o.Node, o.Attempt, o.Metric, o.Value, o.Unit, o.Source, o.Availability, o.MethodVersion, stamp(o.OccurredAt), stamp(o.RecordedAt))
+}
+
+func (t *tx) Observations(run string) ([]journal.Observation, error) {
+	return list(t, scanObservation, "select seq, "+observationColumns+" from observations where run_id = ? order by seq", run)
+}
+
+const decisionColumns = scopeColumns + ", kind, question, options, choice, reason, made_by, occurred_at"
+
+func scanDecision(s scanner) (d nodes.Decision, err error) {
+	var options, at string
+	err = s.Scan(&d.Seq, &d.Project, &d.Task, &d.Run, &d.Node, &d.Attempt, &d.Kind, &d.Question, &options, &d.Choice, &d.Reason, &d.By, &at)
+	if err != nil {
+		return d, err
+	}
+	d.At = moment(at)
+	d.Options, err = decodeList(options)
+	return d, err
+}
+
+func (t *tx) AppendDecision(d nodes.Decision) error {
+	return t.exec("insert into decisions ("+decisionColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?)",
+		d.Project, d.Task, d.Run, d.Node, d.Attempt, d.Kind, d.Question, encodeList(d.Options), d.Choice, d.Reason, d.By, stamp(d.At))
+}
+
+func (t *tx) Decisions(run string) ([]nodes.Decision, error) {
+	return list(t, scanDecision, "select seq, "+decisionColumns+" from decisions where run_id = ? order by seq", run)
+}
+
+func (t *tx) Accept(run string, a nodes.Acceptance) error {
+	return t.exec("insert into acceptances (run_id, status) values (?,?)", run, a)
+}
+
+func (t *tx) Acceptance(run string) (nodes.Acceptance, error) {
+	a, err := one(t, func(s scanner) (a nodes.Acceptance, err error) {
+		err = s.Scan(&a)
+		return a, err
+	}, "select status from acceptances where run_id = ?", run)
+	if errors.Is(err, nodes.ErrNotFound) {
+		return nodes.Pending, nil
+	}
+	return a, err
+}

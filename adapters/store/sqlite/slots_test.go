@@ -1,0 +1,138 @@
+package sqlite
+
+import (
+	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
+	"testing"
+
+	"github.com/fapost-reel/reel/domain/nodes"
+)
+
+// startAtOnce starts autopilot runs of the given tasks through connections of their own.
+func (f *fixture) startAtOnce(limit int, tasks []string) int {
+	f.Helper()
+	var started atomic.Int32
+	var wg sync.WaitGroup
+	for i, task := range tasks {
+		_, engine := engineOn(f.T, f.dir)
+		wg.Go(func() {
+			_, err := engine.StartAutopilot(f.ctx, f.project.ID, task, "abc", fmt.Sprintf("/work/trees/%d", i), limit)
+			switch {
+			case err == nil:
+				started.Add(1)
+			case !errors.Is(err, nodes.ErrRefused) && !errors.Is(err, nodes.ErrNoSlot):
+				f.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	return int(started.Load())
+}
+
+func TestAutopilotKeepsItsLimit(t *testing.T) {
+	f := newFixture(t)
+	if got := f.startAtOnce(2, []string{"a", "b", "c", "d", "e", "f", "g", "h"}); got != 2 {
+		t.Fatalf("%d runs for 2 slots", got)
+	}
+	// A manual run comes on top.
+	f.manual("hand")
+}
+
+func TestOneTaskIsNotLedTwice(t *testing.T) {
+	f := newFixture(t)
+	if got := f.startAtOnce(8, []string{"a", "a", "a", "a", "a", "a"}); got != 1 {
+		t.Fatalf("the task runs %d times", got)
+	}
+	if _, err := f.engine.StartManual(f.ctx, f.project.ID, "a", "abc"); !errors.Is(err, nodes.ErrRefused) {
+		t.Errorf("a manual run beside it: %v", err)
+	}
+}
+
+func TestOneManualRunInACheckout(t *testing.T) {
+	f := newFixture(t)
+	f.manual("a")
+	if _, err := f.engine.StartManual(f.ctx, f.project.ID, "b", "abc"); !errors.Is(err, nodes.ErrRefused) {
+		t.Fatalf("a second manual run: %v", err)
+	}
+	// Another project has its own checkout.
+	p, err := f.engine.AddProject(f.ctx, "/work/other")
+	f.must(err)
+	_, err = f.engine.StartManual(f.ctx, p.ID, "a", "abc")
+	f.must(err)
+}
+
+// A run that waits gives its slot up, or an autopilot with stops would stand still.
+func TestAWaitingRunHoldsNoSlot(t *testing.T) {
+	f := newFixture(t)
+	f.must(f.engine.SetAutopilot(f.ctx, f.project.ID, nodes.Stops))
+	first, err := f.auto("a", 1)
+	f.must(err)
+	if _, err := f.auto("b", 1); !errors.Is(err, nodes.ErrNoSlot) {
+		t.Fatalf("beside a running one: %v", err)
+	}
+	ask := output("questions")
+	ask.Artifact = []byte(`{"questions":[{"id":"q","text":"t","options":["a"],"recommended":"a","reason":"r"}]}`)
+	f.must(f.engine.Finish(f.ctx, f.claim(first.ID).ID, ask))
+	_, err = f.auto("b", 1)
+	f.must(err)
+}
+
+// Two projects may name a task alike.
+func TestProjectsDoNotShareTasks(t *testing.T) {
+	f := newFixture(t)
+	other, err := f.engine.AddProject(f.ctx, "/work/other")
+	f.must(err)
+	mine := f.manual("same")
+	theirs, err := f.engine.StartManual(f.ctx, other.ID, "same", "def")
+	f.must(err)
+	f.must(f.engine.Cancel(f.ctx, mine.ID, "no"))
+	f.read(func(tx nodes.Tx) error {
+		for project, want := range map[string]nodes.Run{f.project.ID: mine, other.ID: theirs} {
+			runs, err := tx.Runs(nodes.RunFilter{Project: project, Task: "same"})
+			if err != nil {
+				return err
+			}
+			list, err := tx.Artifacts(project, "same")
+			if err != nil {
+				return err
+			}
+			if len(runs) != 1 || runs[0].ID != want.ID || len(list) != 1 {
+				t.Errorf("%s: runs %d, artifacts %d", project, len(runs), len(list))
+			}
+		}
+		r, err := tx.Run(theirs.ID)
+		if r.Status != nodes.RunRunning {
+			t.Errorf("the other project's run is %s", r.Status)
+		}
+		return err
+	})
+}
+
+// Whatever their mode and project, two unfinished runs never work in one tree.
+func TestTwoRunsNeverShareATree(t *testing.T) {
+	f := newFixture(t)
+	other, err := f.engine.AddProject(f.ctx, "/work/other")
+	f.must(err)
+	f.must(f.engine.SetAutopilot(f.ctx, other.ID, nodes.Free))
+	first, err := f.auto("a", 5)
+	f.must(err)
+	start := func(project, task, tree string) error {
+		_, err := f.engine.StartAutopilot(f.ctx, project, task, "abc", tree, 5)
+		return err
+	}
+	if err := start(f.project.ID, "b", first.Tree); !errors.Is(err, nodes.ErrRefused) {
+		t.Errorf("a second run in the tree: %v", err)
+	}
+	if err := start(other.ID, "a", first.Tree); !errors.Is(err, nodes.ErrRefused) {
+		t.Errorf("another project's run in the tree: %v", err)
+	}
+	f.manual("hand")
+	if err := start(other.ID, "b", f.project.Path); !errors.Is(err, nodes.ErrRefused) {
+		t.Errorf("an autopilot run in a checkout a manual run holds: %v", err)
+	}
+	// A finished run leaves its tree.
+	f.must(f.engine.Cancel(f.ctx, first.ID, "done"))
+	f.must(start(f.project.ID, "b", first.Tree))
+}

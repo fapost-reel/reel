@@ -6,24 +6,28 @@ are added as sections of this file.
 
 Source of every entry: spec `reel`. A check named below that does not exist
 yet is a test the first slices must add; the Jig corpus round trip (`domain/jigformat`), the import test
-(`domain/imports_test.go`) and the check of the recorded runtime streams (`adapters/runtime/fixtures_test.go`)
-exist.
+(`domain/imports_test.go`), the check of the recorded runtime streams (`adapters/runtime/fixtures_test.go`), the
+store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and the recovery test
+(`domain/nodes/recovery_test.go`) exist.
 
 ## Invariants
 
 - Reel never removes or rewrites a field of a Jig file it does not understand; reading and writing Jig's
   files is a lossless round trip. Checked by the round-trip test over the Jig corpus, and by "attach → work
   → detach → `jig status` clean" in CI. (adr-20261221-jig-files-are-the-truth-reel-keeps-the-rest)
-- A node, an attempt and a published artifact are never modified; a change is a new attempt, a new node or
-  a new artifact. Checked by store tests that refuse an update. (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes)
+- A node's and an attempt's identity, inputs and parameters are never modified, their status only moves forward,
+  and a finished one never changes; a published artifact is never modified. A change is a new attempt, a new node
+  or a new artifact. Checked by store tests that refuse an update. (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes)
 - A stage receives only its input artifacts and its brief; a stage's output reaches the next stage only as
   a published artifact that passed its form check. Checked by the executors' contract tests.
 - A task is "succeeded" only when its checker passed; with no checker it is "not verified". Checked by
   evaluation tests. (adr-20261221-success-is-a-checker-and-numbers-stay-apart)
 - Missing data is never recorded as zero; every observation carries unit, source, availability and method
   version. Checked by journal tests.
-- An unknown outcome after a crash is never retried automatically; it waits for a person. Checked by the
-  recovery scenario (M4).
+- An unknown outcome after a crash waits for a person. The one exception: autopilot without stops repeats the
+  attempt once, when the old process is known to be stopped, the tree is clean and the stage works only in its own
+  tree. Checked by `domain/nodes/recovery_test.go` and the recovery scenario (M4).
+  (adr-20261222-a-project-autopilot-has-two-modes)
 - No secret appears in a file, an argument, a log, an artifact or a configuration snapshot; provider keys
   live in the Keychain. Checked by a secret-scan test over logs and artifacts.
   (adr-20261221-macos-only-with-a-launchd-daemon)

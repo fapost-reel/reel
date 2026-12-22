@@ -1,0 +1,402 @@
+package nodes
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"time"
+	"uuid"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/process"
+)
+
+// Engine carries out every change of a run. Its fields are all required.
+type Engine struct {
+	// Version is which Reel this is; every event carries it.
+	Version string
+	Store   Store
+	Content Content
+	Tasks   Tasks
+	Routes  process.Routes
+	Now     func() time.Time
+}
+
+func newID() string { return uuid.NewV7().String() }
+
+// change is one transaction that writes each of its moves into the journal.
+type change struct {
+	Tx
+	now     time.Time
+	by      journal.Actor
+	version string
+}
+
+// AppendEvent is the one way an event is written, so that each says which Reel wrote it.
+func (c *change) AppendEvent(ev journal.Event) error {
+	ev.Version = c.version
+	return c.Tx.AppendEvent(ev)
+}
+
+func (e *Engine) write(ctx context.Context, by journal.Actor, fn func(*change) error) error {
+	if e.Version == "" {
+		return fmt.Errorf("%w: the engine has no version to write into the journal", ErrRefused)
+	}
+	return e.Store.Write(ctx, func(tx Tx) error {
+		return fn(&change{Tx: tx, now: e.Now().UTC(), by: by, version: e.Version})
+	})
+}
+
+func (c *change) event(scope journal.Scope, kind, reason string) error {
+	return c.AppendEvent(journal.Event{Scope: scope, Type: kind, Actor: c.by, Reason: reason, OccurredAt: c.now, RecordedAt: c.now})
+}
+
+func runScope(r *Run) journal.Scope {
+	return journal.Scope{Project: r.Project, Task: r.Task, Run: r.ID}
+}
+
+func nodeScope(r *Run, n *Node) journal.Scope {
+	s := runScope(r)
+	s.Node = n.ID
+	return s
+}
+
+func attemptScope(r *Run, n *Node, a *Attempt) journal.Scope {
+	s := nodeScope(r, n)
+	s.Attempt = a.ID
+	return s
+}
+
+func (c *change) moveRun(r *Run, to RunStatus, reason string) error {
+	if !r.Status.may(to) {
+		return fmt.Errorf("%w: a run cannot go from %s to %s", ErrRefused, r.Status, to)
+	}
+	r.Status, r.Reason = to, reason
+	if to != RunWaiting {
+		r.Need = NeedNothing
+	}
+	if err := c.UpdateRun(*r); err != nil {
+		return err
+	}
+	return c.event(runScope(r), "run."+string(to), reason)
+}
+
+func (c *change) moveNode(r *Run, n *Node, to NodeStatus, reason string) error {
+	if !n.Status.may(to) {
+		return fmt.Errorf("%w: a node cannot go from %s to %s", ErrRefused, n.Status, to)
+	}
+	n.Status = to
+	if err := c.UpdateNode(*n); err != nil {
+		return err
+	}
+	return c.event(nodeScope(r, n), "node."+string(to), reason)
+}
+
+func (c *change) moveAttempt(r *Run, n *Node, a *Attempt, to AttemptStatus, reason string) error {
+	if !a.Status.may(to) {
+		return fmt.Errorf("%w: an attempt cannot go from %s to %s", ErrRefused, a.Status, to)
+	}
+	a.Status = to
+	if err := c.UpdateAttempt(*a); err != nil {
+		return err
+	}
+	return c.event(attemptScope(r, n, a), "attempt."+string(to), reason)
+}
+
+func (c *change) decide(d Decision) error {
+	d.By, d.At = c.by, c.now
+	if err := c.AppendDecision(d); err != nil {
+		return err
+	}
+	return c.event(d.Scope, "decision."+d.Kind, d.Choice)
+}
+
+// publish writes the envelope of an artifact whose content is already kept.
+func (c *change) publish(scope journal.Scope, kind artifacts.Kind, producer artifacts.Producer, inputs []string, digest string, size int) (string, error) {
+	// A name of a content that names none would be published for good.
+	if !artifacts.IsDigest(digest) {
+		return "", fmt.Errorf("%w: the %s has no digest", ErrRefused, kind)
+	}
+	a := artifacts.Envelope{
+		ID: newID(), Project: scope.Project, Task: scope.Task, Kind: kind, SchemaVersion: artifacts.SchemaVersion,
+		Producer: producer, Inputs: inputs, Digest: digest, Size: int64(size), CreatedAt: c.now,
+	}
+	if err := c.InsertArtifact(a); err != nil {
+		return "", err
+	}
+	return a.ID, c.event(scope, "artifact.published", string(kind))
+}
+
+func (c *change) newNode(r *Run, stage process.Stage, inputs []string, from string) error {
+	n := Node{
+		ID: newID(), Run: r.ID, Stage: stage.Name, Inputs: inputs, Executor: stage.Executor,
+		InstructionVersion: stage.InstructionVersion, MaxAttempts: stage.MaxAttempts, From: from,
+		Status: NodePending, CreatedAt: c.now,
+	}
+	if err := c.InsertNode(n); err != nil {
+		return err
+	}
+	return c.event(nodeScope(r, &n), "node.created", stage.Name)
+}
+
+// lastNode is the node a run is at.
+func (c *change) lastNode(run string) (Node, error) {
+	list, err := c.Nodes(run)
+	if err != nil {
+		return Node{}, err
+	}
+	if len(list) == 0 {
+		return Node{}, fmt.Errorf("%w: the run %s has no node", ErrNotFound, run)
+	}
+	return list[len(list)-1], nil
+}
+
+// AddProject registers a repository. Its autopilot is off.
+func (e *Engine) AddProject(ctx context.Context, path string) (Project, error) {
+	if !filepath.IsAbs(path) {
+		return Project{}, fmt.Errorf("%w: the project path %q is not absolute", ErrRefused, path)
+	}
+	p := Project{ID: newID(), Path: filepath.Clean(path), Autopilot: Off}
+	return p, e.write(ctx, journal.Person, func(c *change) error {
+		if err := c.InsertProject(p); err != nil {
+			return err
+		}
+		return c.event(journal.Scope{Project: p.ID}, "project.added", p.Path)
+	})
+}
+
+// SetAutopilot moves a project's switch. Runs that have started keep their own mode.
+func (e *Engine) SetAutopilot(ctx context.Context, project string, to Switch) error {
+	if to != Off && to != Stops && to != Free {
+		return fmt.Errorf("%w: the autopilot switch has no position %q", ErrRefused, to)
+	}
+	return e.write(ctx, journal.Person, func(c *change) error {
+		p, err := c.Project(project)
+		if err != nil {
+			return err
+		}
+		if p.Autopilot == to {
+			return nil
+		}
+		p.Autopilot = to
+		if err := c.UpdateProject(p); err != nil {
+			return err
+		}
+		return c.event(journal.Scope{Project: p.ID}, "autopilot.switched", string(to))
+	})
+}
+
+// ResumeAutopilot lifts a suspension. Only a person does.
+func (e *Engine) ResumeAutopilot(ctx context.Context, project string) error {
+	return e.write(ctx, journal.Person, func(c *change) error {
+		p, err := c.Project(project)
+		if err != nil || p.Suspended == "" && p.Failures == 0 {
+			return err
+		}
+		p.Suspended, p.Failures = "", 0
+		if err := c.UpdateProject(p); err != nil {
+			return err
+		}
+		return c.event(journal.Scope{Project: p.ID}, "autopilot.resumed", "")
+	})
+}
+
+// CreateTask creates a task folder and Reel's record of it.
+func (e *Engine) CreateTask(ctx context.Context, project string, task NewTask) error {
+	p, err := e.project(ctx, project)
+	if err != nil {
+		return err
+	}
+	if err := e.Tasks.Create(p.Path, task); err != nil {
+		return err
+	}
+	_, _, err = e.SyncTask(ctx, project, task.ID)
+	return err
+}
+
+func (e *Engine) project(ctx context.Context, id string) (p Project, err error) {
+	err = e.Store.Read(ctx, func(tx Tx) error {
+		p, err = tx.Project(id)
+		return err
+	})
+	return p, err
+}
+
+// SyncTask reads a task's files and records what Reel does not know yet: the task itself, and a
+// new version of its brief when the text differs from the last one. A change from outside is kept
+// as a version of its own with a warning; a run that has started stays on the version it pinned.
+// It returns the files and the id of the current brief.
+func (e *Engine) SyncTask(ctx context.Context, project, task string) (TaskFiles, string, error) {
+	var files TaskFiles
+	p, err := e.project(ctx, project)
+	if err != nil {
+		return files, "", err
+	}
+	if files, err = e.Tasks.Read(p.Path, task); err != nil {
+		return files, "", err
+	}
+	if err := artifacts.Check(artifacts.Brief, files.Brief); err != nil {
+		return files, "", err
+	}
+	digest, err := e.Content.Put(ctx, files.Brief)
+	if err != nil {
+		return files, "", err
+	}
+	brief := ""
+	err = e.write(ctx, journal.Reel, func(c *change) error {
+		scope := journal.Scope{Project: project, Task: task}
+		if _, err := c.Task(project, task); errors.Is(err, ErrNotFound) {
+			if err := c.InsertTask(Task{Project: project, ID: task, CreatedAt: c.now}); err != nil {
+				return err
+			}
+			if err := c.event(scope, "task.added", ""); err != nil {
+				return err
+			}
+		} else if err != nil {
+			return err
+		}
+		list, err := c.Artifacts(project, task)
+		if err != nil {
+			return err
+		}
+		last, known := outputOf(list, artifacts.Brief)
+		if known && last.Digest == digest {
+			brief = last.ID
+			return nil
+		}
+		producer, inputs := artifacts.Producer{Actor: journal.Person}, []string(nil)
+		if known {
+			producer.Actor, inputs = journal.ExternalEdit, []string{last.ID}
+			warning := journal.Event{Scope: scope, Type: "brief.changed_outside", Actor: journal.ExternalEdit, OccurredAt: c.now, RecordedAt: c.now,
+				Reason: "task.md was edited outside Reel; runs that have started keep their version"}
+			if err := c.AppendEvent(warning); err != nil {
+				return err
+			}
+		}
+		brief, err = c.publish(scope, artifacts.Brief, producer, inputs, digest, len(files.Brief))
+		return err
+	})
+	return files, brief, err
+}
+
+// StartManual starts a run of any task in the project's main checkout. It takes no slot.
+func (e *Engine) StartManual(ctx context.Context, project, task, baseCommit string) (Run, error) {
+	p, err := e.project(ctx, project)
+	if err != nil {
+		return Run{}, err
+	}
+	return e.start(ctx, project, task, baseCommit, p.Path, func(*change, Project) (Mode, error) { return Manual, nil })
+}
+
+// StartAutopilot starts the run the autopilot takes a task into, in a tree of its own. limit is
+// the project's number of autopilot runs at a time.
+func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, tree string, limit int) (Run, error) {
+	return e.start(ctx, project, task, baseCommit, tree, func(c *change, p Project) (Mode, error) {
+		mode := Mode(p.Autopilot)
+		switch {
+		case p.Autopilot == Off:
+			return "", fmt.Errorf("%w: the autopilot of the project is off", ErrRefused)
+		case p.Suspended != "":
+			return "", fmt.Errorf("%w: the autopilot is suspended: %s", ErrRefused, p.Suspended)
+		case !filepath.IsAbs(tree) || filepath.Clean(tree) == p.Path:
+			return "", fmt.Errorf("%w: an autopilot run needs a tree of its own", ErrRefused)
+		}
+		ready, err := c.Runs(RunFilter{Project: project, Status: RunReady})
+		if err != nil {
+			return "", err
+		}
+		if len(ready) > 0 {
+			return "", fmt.Errorf("%w: a run that is ready goes before a new task", ErrRefused)
+		}
+		runs, err := c.Runs(RunFilter{Project: project, Task: task})
+		if err != nil {
+			return "", err
+		}
+		returned, err := c.returned(runs)
+		if err != nil {
+			return "", err
+		}
+		if !MayTake(runs, returned) {
+			return "", fmt.Errorf("%w: the autopilot does not take %s again by itself", ErrRefused, task)
+		}
+		return mode, c.takeSlot(project, limit)
+	})
+}
+
+// takeSlot is called in the transaction that makes a run run, so two cannot take the last slot.
+func (c *change) takeSlot(project string, limit int) error {
+	runs, err := c.Runs(RunFilter{Project: project, Status: RunRunning})
+	if err != nil {
+		return err
+	}
+	running := 0
+	for _, r := range runs {
+		if r.Mode.Autopilot() {
+			running++
+		}
+	}
+	if !HasSlot(running, limit) {
+		return ErrNoSlot
+	}
+	return nil
+}
+
+func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree string, admit func(*change, Project) (Mode, error)) (Run, error) {
+	files, brief, err := e.SyncTask(ctx, project, task)
+	if err != nil {
+		return Run{}, err
+	}
+	route, ok := e.Routes[files.Class]
+	if !ok {
+		return Run{}, fmt.Errorf("%w: there is no route for the class %q of %s", ErrRefused, files.Class, task)
+	}
+	if err := route.Validate(); err != nil {
+		return Run{}, err
+	}
+	var run Run
+	by := journal.Person
+	err = e.write(ctx, by, func(c *change) error {
+		p, err := c.Project(project)
+		if err != nil {
+			return err
+		}
+		mode, err := admit(c, p)
+		if err != nil {
+			return err
+		}
+		if mode.Autopilot() {
+			c.by = journal.Autopilot
+		}
+		run = Run{
+			ID: newID(), Project: project, Task: task, Mode: mode, Status: RunRunning, Class: files.Class,
+			Route: route, Brief: brief, BaseCommit: baseCommit, Tree: filepath.Clean(tree), CreatedAt: c.now,
+		}
+		if err := c.InsertRun(run); err != nil {
+			return err
+		}
+		if err := c.event(runScope(&run), "run.started", string(mode)); err != nil {
+			return err
+		}
+		return c.newNode(&run, route.Stages[0], []string{brief}, "")
+	})
+	return run, err
+}
+
+// Activate gives the oldest ready run of a project a free slot. It reports false when no run is
+// ready.
+func (e *Engine) Activate(ctx context.Context, project string, limit int) (run Run, ok bool, err error) {
+	err = e.write(ctx, journal.Autopilot, func(c *change) error {
+		ready, err := c.Runs(RunFilter{Project: project, Status: RunReady})
+		if err != nil || len(ready) == 0 {
+			return err
+		}
+		if err := c.takeSlot(project, limit); err != nil {
+			return err
+		}
+		run, ok = ready[0], true
+		return c.moveRun(&run, RunRunning, "")
+	})
+	return run, ok, err
+}
