@@ -12,7 +12,8 @@ paths:
   - "domain/workspace/**"
   - "adapters/sandbox/**"
   - "adapters/trees/**"
-summary: What implementations of Store, Content, Runtime, Tasks, Sandbox and Trees may, must and must not do.
+  - "adapters/project/**"
+summary: What implementations of Store, Content, Source, Runtime, Tasks, Sandbox and Trees may, must and must not do.
 reviewed_at: 2026-12-22
 ---
 # What the core's ports promise
@@ -66,6 +67,14 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST keep everything it does not know, refuse to write a file that changed after it was read, and match a task id
   exactly, on a case-insensitive disk too.
 - MUST NOT put Reel's own data into Jig's files.
+
+**Source** (`domain/nodes`)
+
+- MAY cache by commit.
+- MUST take the content from the commit alone, refuse a name that may come to mean another commit, say when there is
+  no such commit, refuse unknown and repeated fields, and name the file and the field in an error.
+- MUST NOT read the working tree, reach the network, run hooks or filters, or decide which process is allowed: that
+  is `domain/process`.
 
 ## Example
 

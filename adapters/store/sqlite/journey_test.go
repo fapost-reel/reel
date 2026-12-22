@@ -3,11 +3,14 @@ package sqlite
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
+	project "github.com/fapost-reel/reel/adapters/project/git"
 	"github.com/fapost-reel/reel/adapters/store/files"
 	jig "github.com/fapost-reel/reel/adapters/tasks/jig"
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -16,6 +19,7 @@ import (
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/process/processtest"
 )
 
 // journey is the whole core on a real database and real files, with a runtime that runs no agent.
@@ -50,7 +54,7 @@ func newJourney(t *testing.T, position nodes.Switch) *journey {
 			return res
 		}
 		kinds := map[string]artifacts.Kind{"analyze": artifacts.Specification, "implement": artifacts.Change, "verify": artifacts.Verification, "consolidate": artifacts.Knowledge}
-		res.Kind, res.Artifact = kinds[req.Stage], content(kinds[req.Stage], "# "+req.Stage+"\n")
+		res.Kind, res.Artifact = kinds[req.Stage], artifact(kinds[req.Stage], req.Stage)
 		return res
 	}
 	return j
@@ -64,7 +68,7 @@ func (j *journey) open() {
 	j.store = s
 	j.engine = &nodes.Engine{
 		Store: s, Content: files.New(j.dir), Tasks: jig.Tasks{Now: time.Now},
-		Version: "reel-test", Routes: process.Routes{process.T1: process.T1Route()}, Now: time.Now,
+		Version: "reel-test", Source: processtest.New(), Now: time.Now,
 	}
 }
 
@@ -283,12 +287,61 @@ func TestAnEditOfTheBriefFromOutside(t *testing.T) {
 	}
 }
 
+// AC-09: the whole way on a real repository, database and files, with what a project overrides.
+func TestARunFollowsTheProjectsProcess(t *testing.T) {
+	j := newJourney(t, nodes.Free)
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", j.root, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("init", "-q", "-b", "main")
+	for path, content := range map[string]string{
+		".reel/process.yaml":                    "schema: 1\nstages:\n  implement:\n    executor: {runtime: claude-code, provider: subscription, model: opus}\n",
+		".reel/instructions/verify.sections.md": "## Project checks\n\nRun make check.\n",
+		".ai/knowledge/RULES.md":                "Never guess.\n",
+	} {
+		path = filepath.Join(j.root, path)
+		j.must(os.MkdirAll(filepath.Dir(path), 0o755))
+		j.must(os.WriteFile(path, []byte(content), 0o644))
+	}
+	git("add", "-A")
+	git("commit", "-q", "-m", "c")
+	j.engine.Source = project.Source{}
+	j.create("small-change")
+	run, err := j.engine.StartAutopilot(j.ctx, j.project.ID, "small-change", git("rev-parse", "HEAD"), "/work/trees/small-change", 1)
+	j.must(err)
+	j.work(run.ID)
+	got := j.completed(run.ID)
+	for _, n := range got.Nodes {
+		text, err := j.engine.Instruction(j.ctx, n.ID)
+		j.must(err)
+		if artifacts.Digest(text) != n.InstructionVersion || !strings.HasPrefix(string(text), "# Stage contract\n") {
+			t.Errorf("%s: %s", n.Stage, n.InstructionVersion)
+		}
+		if n.Stage == "verify" && !strings.Contains(string(text), "Run make check.") {
+			t.Errorf("%s", text)
+		}
+		if want := map[bool]string{true: "opus", false: "sonnet"}[n.Stage == "implement"]; n.Executor.Model != want {
+			t.Errorf("%s: %s", n.Stage, n.Executor.Model)
+		}
+	}
+	knowledge, err := j.engine.Knowledge(j.ctx, run.ID)
+	j.must(err)
+	if !strings.Contains(string(knowledge), "Never guess.") {
+		t.Errorf("%q", knowledge)
+	}
+}
+
 // A raised class replaces the run on the real database, where one task has one unfinished run.
 func TestARaisedClassReplacesTheRun(t *testing.T) {
 	j := newJourney(t, nodes.Free)
-	route := process.T1Route()
-	route.Class, route.Version = process.T2, "t2/test"
-	j.engine.Routes[process.T2] = route
+	j.engine.Source = &processtest.Source{Proc: processtest.Process(process.T1, process.T2)}
 	j.runtime.Script = func(executors.Request) executors.Result {
 		return executors.Result{Status: executors.Completed, Kind: artifacts.Specification, Artifact: []byte("---\nclass: T2\n---\n# Spec\n")}
 	}

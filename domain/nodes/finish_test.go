@@ -8,10 +8,11 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/process/processtest"
 )
 
 func TestJudge(t *testing.T) {
-	stage := process.T1Route().Stages[0]
+	stage := processtest.Route(process.T1).Stages[0]
 	for name, c := range map[string]struct {
 		result executors.Result
 		status nodes.AttemptStatus
@@ -73,7 +74,7 @@ func TestAQuestionAndAnAnswer(t *testing.T) {
 func TestJudgeRefusesSecret(t *testing.T) {
 	// Put together here, so that no file holds a key.
 	key := "sk-" + "ant-" + "api03-" + strings.Repeat("Ab1_", 10)
-	stage := process.T1Route().Stages[0]
+	stage := processtest.Route(process.T1).Stages[0]
 	for name, res := range map[string]executors.Result{
 		"in the output":   {Status: executors.Completed, Kind: artifacts.Specification, Artifact: []byte("# Spec\n" + key + "\n")},
 		"in the question": {Status: executors.Completed, Kind: artifacts.Questions, Artifact: []byte(`{"questions":[{"id":"` + key + `"}]}`)},

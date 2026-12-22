@@ -12,6 +12,7 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/process/processtest"
 )
 
 // stubTasks answers for any task as a T1 whose brief is its id.
@@ -46,7 +47,7 @@ func engineOn(t *testing.T, dir string) (*Store, *nodes.Engine) {
 	t.Cleanup(func() { _ = s.Close() })
 	return s, &nodes.Engine{
 		Store: s, Content: files.New(dir), Tasks: stubTasks{},
-		Version: "reel-test", Routes: process.Routes{process.T1: process.T1Route()}, Now: time.Now,
+		Version: "reel-test", Source: processtest.New(), Now: time.Now,
 	}
 }
 
@@ -104,18 +105,22 @@ func (f *fixture) claim(run string) nodes.Attempt {
 }
 
 func output(kind artifacts.Kind) executors.Result {
-	return executors.Result{Status: executors.Completed, Kind: kind, Artifact: content(kind, "# "+string(kind)+"\n")}
+	return executors.Result{Status: executors.Completed, Kind: kind, Artifact: artifact(kind, string(kind))}
 }
 
-// content is text in the form its kind asks for.
-func content(kind artifacts.Kind, text string) []byte {
-	if kind != artifacts.Change {
-		return []byte(text)
+// artifact is a content that passes the form check of its kind.
+func artifact(kind artifacts.Kind, title string) []byte {
+	text := "# " + title + "\n"
+	if kind == artifacts.Verification {
+		text = "---\nresult: passed\n---\n" + text
 	}
-	hash := strings.Repeat("0", 40)
-	out, err := artifacts.EncodeChange(artifacts.ChangeContent{Summary: text, Base: hash, Tree: hash, Patch: text})
-	if err != nil {
-		panic(err)
+	if kind == artifacts.Change {
+		hash := strings.Repeat("0", 40)
+		out, err := artifacts.EncodeChange(artifacts.ChangeContent{Summary: text, Base: hash, Tree: hash, Patch: text})
+		if err != nil {
+			panic(err)
+		}
+		return out
 	}
-	return out
+	return []byte(text)
 }

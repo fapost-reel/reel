@@ -1,0 +1,228 @@
+// Package git reads a project's process and knowledge from a commit of its repository. The
+// working tree is never read, so an edit counts only once a person has committed it.
+package git
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/fapost-reel/reel/domain/knowledge"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
+)
+
+// Source implements nodes.Source with the git of this machine.
+type Source struct{}
+
+var _ nodes.Source = Source{}
+
+const (
+	reelDir      = ".reel"
+	knowledgeDir = ".ai/knowledge"
+)
+
+// Process is the project's process at a commit: Reel's defaults with what .reel/ says.
+func (Source) Process(ctx context.Context, root, commit string) (process.Process, error) {
+	var none process.Process
+	sha, err := resolve(ctx, root, commit)
+	if err != nil {
+		return none, err
+	}
+	// What looks like Reel's and is not read would leave the defaults in force while the person
+	// thinks otherwise. So .reel holds only what is read, and a README.
+	top, err := list(ctx, root, sha)
+	if err != nil {
+		return none, err
+	}
+	for _, e := range top {
+		if e.path != reelDir && strings.EqualFold(e.path, reelDir) {
+			return none, fmt.Errorf("%w: %s is not read: the folder is %s", process.ErrInvalid, e.path, reelDir)
+		}
+	}
+	entries, err := list(ctx, root, "-r", sha, "--", reelDir)
+	if err != nil {
+		return none, err
+	}
+	var wanted []entry
+	for _, e := range entries {
+		refuse := func(why string) error {
+			return fmt.Errorf("%w: %s %s", process.ErrInvalid, e.path, why)
+		}
+		if !e.regular() {
+			return none, refuse("is not a regular file")
+		}
+		if e.path == reelDir {
+			return none, refuse("is a file, not a folder")
+		}
+		rel := strings.TrimPrefix(e.path, reelDir+"/")
+		first, _, _ := strings.Cut(rel, "/")
+		switch {
+		case rel == "process.yaml", strings.HasPrefix(rel, "instructions/"):
+			wanted = append(wanted, e)
+		case rel == "instructions":
+			return none, refuse("is a file, not a folder")
+		case strings.EqualFold(first, "process.yaml"), strings.EqualFold(first, "process.yml"), strings.EqualFold(first, "process.json"):
+			return none, refuse("is not read: the process file is " + process.ProjectPath)
+		case rel != "README.md":
+			return none, refuse("is not read: instructions are in " + process.InstructionsDir)
+		}
+	}
+	contents, err := read(ctx, root, wanted)
+	if err != nil {
+		return none, err
+	}
+	base, err := decode(process.DefaultPath, process.DefaultFile())
+	if err != nil {
+		return none, err
+	}
+	var project *process.File
+	instructions := map[string][]byte{}
+	for path, content := range contents {
+		if path != process.ProjectPath {
+			instructions[strings.TrimPrefix(path, process.InstructionsDir+"/")] = content
+			continue
+		}
+		file, err := decode(path, content)
+		if err != nil {
+			return none, err
+		}
+		project = &file
+	}
+	return process.Build(base, project, instructions)
+}
+
+// Knowledge is the Markdown of .ai/knowledge at a commit.
+func (Source) Knowledge(ctx context.Context, root, commit string) (knowledge.Files, error) {
+	sha, err := resolve(ctx, root, commit)
+	if err != nil {
+		return nil, err
+	}
+	// A link in place of the folder above would otherwise leave nothing to list, and say nothing.
+	above, err := list(ctx, root, sha, "--", ".ai")
+	if err != nil {
+		return nil, err
+	}
+	entries, err := list(ctx, root, "-r", sha, "--", knowledgeDir)
+	if err != nil {
+		return nil, err
+	}
+	var wanted []entry
+	for _, e := range append(above, entries...) {
+		switch {
+		case e.mode == "040000":
+		case !e.regular():
+			return nil, fmt.Errorf("%w: %s is not a regular file", nodes.ErrRefused, e.path)
+		case e.path == ".ai" || e.path == knowledgeDir:
+			return nil, fmt.Errorf("%w: %s is a file, not a folder", nodes.ErrRefused, e.path)
+		case strings.HasPrefix(e.path, knowledgeDir+"/") && strings.HasSuffix(e.path, ".md"):
+			wanted = append(wanted, e)
+		}
+	}
+	return read(ctx, root, wanted)
+}
+
+// git runs one git command in the repository, with no settings of the user or the system, no
+// network and nothing of the environment that could point it at another repository.
+func git(ctx context.Context, root string, stdin io.Reader, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", root}, args...)...)
+	cmd.Env = []string{
+		"PATH=" + os.Getenv("PATH"),
+		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_NO_LAZY_FETCH=1",
+		"GIT_NO_REPLACE_OBJECTS=1", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0",
+	}
+	var stderr bytes.Buffer
+	cmd.Stdin, cmd.Stderr = stdin, &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git %s in %s: %w: %s", args[0], root, err, bytes.TrimSpace(stderr.Bytes()))
+	}
+	return out, nil
+}
+
+// fullHash is a commit named by nothing but itself. A branch or a short hash may come to mean
+// another commit while a run that pinned it still goes on.
+var fullHash = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+
+// resolve refuses what is not the full hash of a commit the repository has.
+func resolve(ctx context.Context, root, commit string) (string, error) {
+	if !fullHash.MatchString(commit) {
+		return "", fmt.Errorf("%w: %q is not the full hash of a commit", nodes.ErrRefused, commit)
+	}
+	out, err := git(ctx, root, nil, "rev-parse", "--verify", "--quiet", "--end-of-options", commit+"^{commit}")
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return "", fmt.Errorf("%w: there is no commit %s in %s", nodes.ErrNotFound, commit, root)
+	}
+	return string(bytes.TrimSpace(out)), err
+}
+
+type entry struct{ mode, object, path string }
+
+// regular reports a file; a link is 120000 and a submodule 160000.
+func (e entry) regular() bool { return e.mode == "100644" || e.mode == "100755" }
+
+// list is git ls-tree: the entries of a commit under the paths, relative to root.
+func list(ctx context.Context, root string, args ...string) ([]entry, error) {
+	out, err := git(ctx, root, nil, append([]string{"ls-tree", "-z"}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	var entries []entry
+	for record := range strings.SplitSeq(string(out), "\x00") {
+		if record == "" {
+			continue
+		}
+		head, path, ok := strings.Cut(record, "\t")
+		fields := strings.Fields(head)
+		if !ok || len(fields) != 3 {
+			return nil, fmt.Errorf("git ls-tree in %s: unexpected entry %q", root, record)
+		}
+		entries = append(entries, entry{fields[0], fields[2], path})
+	}
+	return entries, nil
+}
+
+// read gives the contents of the entries by path, as they are stored: no filter and no
+// conversion of line endings.
+func read(ctx context.Context, root string, entries []entry) (map[string][]byte, error) {
+	contents := map[string][]byte{}
+	if len(entries) == 0 {
+		return contents, nil
+	}
+	var objects strings.Builder
+	for _, e := range entries {
+		objects.WriteString(e.object + "\n")
+	}
+	out, err := git(ctx, root, strings.NewReader(objects.String()), "cat-file", "--batch")
+	if err != nil {
+		return nil, err
+	}
+	r := bufio.NewReader(bytes.NewReader(out))
+	for _, e := range entries {
+		head, err := r.ReadString('\n')
+		fields := strings.Fields(head)
+		if err != nil || len(fields) != 3 || fields[1] != "blob" {
+			return nil, fmt.Errorf("git cat-file in %s: %s cannot be read: %q", root, e.path, strings.TrimSpace(head))
+		}
+		size, err := strconv.Atoi(fields[2])
+		if err != nil {
+			return nil, err
+		}
+		// One newline follows each content.
+		content := make([]byte, size+1)
+		if _, err := io.ReadFull(r, content); err != nil {
+			return nil, fmt.Errorf("git cat-file in %s: %s: %w", root, e.path, err)
+		}
+		contents[e.path] = content[:size]
+	}
+	return contents, nil
+}

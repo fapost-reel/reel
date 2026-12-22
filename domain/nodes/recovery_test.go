@@ -87,7 +87,7 @@ func TestRecover(t *testing.T) {
 
 func TestRecoverNeverRepeatsAStageThatActsOutside(t *testing.T) {
 	h := newHarness(t, nodes.Free)
-	route := h.engine.Routes["T1"]
+	route := h.source.Proc.Routes["T1"]
 	route.Stages[0].ActsOutside = true
 	r := h.auto("a")
 	h.claim(r.ID)

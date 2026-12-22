@@ -12,6 +12,7 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/process/processtest"
 )
 
 type contents map[string][]byte
@@ -58,17 +59,18 @@ type harness struct {
 	engine  *nodes.Engine
 	store   *memory
 	files   tasks
+	source  *processtest.Source
 	project string
 }
 
 const limit = 2
 
 func newHarness(t *testing.T, position nodes.Switch) *harness {
-	store, files := &memory{}, tasks{}
-	h := &harness{T: t, ctx: context.Background(), store: store, files: files, engine: &nodes.Engine{
+	store, files, source := &memory{}, tasks{}, processtest.New()
+	h := &harness{T: t, ctx: context.Background(), store: store, files: files, source: source, engine: &nodes.Engine{
 		Store: store, Content: contents{}, Tasks: files,
 		Version: "reel-test",
-		Routes:  process.Routes{process.T1: process.T1Route()},
+		Source:  source,
 		Now:     func() time.Time { return time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC) },
 	}}
 	p, err := h.engine.AddProject(h.ctx, "/work/app")
@@ -149,20 +151,24 @@ func (h *harness) end(run string, res executors.Result) {
 }
 
 func output(kind artifacts.Kind) executors.Result {
-	return executors.Result{Status: executors.Completed, Kind: kind, Artifact: content(kind, fmt.Sprintf("# %s\n", kind))}
+	return executors.Result{Status: executors.Completed, Kind: kind, Artifact: content(kind)}
 }
 
 // content is text in the form its kind asks for.
-func content(kind artifacts.Kind, text string) []byte {
-	if kind != artifacts.Change {
-		return []byte(text)
+func content(kind artifacts.Kind) []byte {
+	text := fmt.Sprintf("# %s\n", kind)
+	if kind == artifacts.Verification {
+		text = "---\nresult: passed\n---\n" + text
 	}
-	hash := strings.Repeat("0", 40)
-	out, err := artifacts.EncodeChange(artifacts.ChangeContent{Summary: text, Base: hash, Tree: hash, Patch: text})
-	if err != nil {
-		panic(err)
+	if kind == artifacts.Change {
+		hash := strings.Repeat("0", 40)
+		out, err := artifacts.EncodeChange(artifacts.ChangeContent{Summary: text, Base: hash, Tree: hash, Patch: text})
+		if err != nil {
+			panic(err)
+		}
+		return out
 	}
-	return out
+	return []byte(text)
 }
 
 func failure(kind executors.ErrorKind) executors.Result {

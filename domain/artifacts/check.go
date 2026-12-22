@@ -54,6 +54,9 @@ func Check(kind Kind, content []byte) error {
 		if !utf8.Valid(content) || len(bytes.TrimSpace(content)) == 0 {
 			return fmt.Errorf("artifacts: the %s is empty or not text", kind)
 		}
+		if result, _ := jigformat.ParseDocument(content).Get("result"); kind == Verification && result != "passed" && result != "failed" {
+			return fmt.Errorf("artifacts: the verification names no result, passed or failed, in its front matter")
+		}
 		if class := RaisedClass(content); kind == Specification && class != "" && !slices.Contains([]string{"T0", "T1", "T2", "T3", "T4"}, class) {
 			return fmt.Errorf("artifacts: the specification names the class %q", class)
 		}

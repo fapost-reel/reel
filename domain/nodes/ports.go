@@ -6,6 +6,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/process"
 )
 
@@ -88,6 +89,19 @@ type RunFilter struct {
 type Content interface {
 	Put(context.Context, []byte) (digest string, err error)
 	Get(ctx context.Context, digest string) ([]byte, error)
+}
+
+// Source gives a project's process and knowledge as they are at a commit.
+//
+// It may cache by commit. It must take the content from the commit alone, refuse (ErrRefused) a
+// name that may come to mean another commit, say when there is no such commit (ErrNotFound),
+// refuse unknown and repeated fields, and name the file and the field in an error. It must not
+// read the working tree, reach the network, run hooks or filters, or lay layers over each other
+// and decide which process is allowed: that is domain/process. An error about the content of a
+// process wraps process.ErrInvalid.
+type Source interface {
+	Process(ctx context.Context, root, commit string) (process.Process, error)
+	Knowledge(ctx context.Context, root, commit string) (knowledge.Files, error)
 }
 
 // NewTask is what a task is created from.
