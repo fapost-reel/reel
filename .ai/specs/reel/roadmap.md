@@ -31,7 +31,7 @@ the web page shows its route, nodes, journal and numbers live.
 - [ ] `queue-in-reel` — Queue in Reel — tasks with a priority (0–5) in Jig's queue file; while the project's autopilot is on, a free slot (their number is the project's setting) starts the next task by priority in a tree of its own; a run that is ready after an answer goes first; off, the queue starts nothing (after: Core model — it starts runs)
 - [ ] `new-task-window` — New task window — the brief form (title, what and why, acceptance, class, priority), "create and start" (a manual run in the main checkout, outside the autopilot's limit) and "create into the queue"; a taken checkout sends the task to the queue (after: Observation screen — it is a page of it; after: Queue in Reel — it saves into the queue)
 - [ ] `agent-dialog` — Dialog with the agent — a terminal in the page (pty in the daemon, xterm.js, its own WebSocket behind the token and origin check); the agent runs with Reel's instructions only and ends the dialog by writing the brief into the form (after: New task window — it fills that form; after: Claude Code executor — the agent runs in it)
-- [ ] Node token — a long-lived Claude Code token of the nodes' own in the Keychain, handed to the CLI on a descriptor; the Keychain and other processes' debuggers closed to a node (after: Claude Code executor — it runs on that token)
+- [x] Node token — a long-lived Claude Code token of the nodes' own in the Keychain, handed to the CLI on a descriptor; the Keychain and other processes' debuggers closed to a node (after: Claude Code executor — it runs on that token)
 
 ## Phase 2 — Everything attaching needs
 
