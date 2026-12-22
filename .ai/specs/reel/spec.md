@@ -179,8 +179,23 @@ The model
   to an automatic retry. Control commands are idempotent; every intervention is journalled with actor,
   reason and time. Errors follow one taxonomy (configuration, authentication, provider limit, network,
   timeout, crash, permission, malformed output, missing artifact, validation, cancelled, unknown).
-- Interactive nodes — a conversation with the person whose output is an artifact (a spec, an answer, a
-  discussed design) — run in an ordinary agent session in a terminal at first.
+- Every task starts with a brief. "New task" opens a form: title, what and why, acceptance criteria, risk
+  class, priority (Jig's 0–5 scale). A "dialog with the agent" switch opens a terminal inside Reel beside
+  the form; the conversation ends in the brief, written by the agent into the form, which the person then
+  edits by hand. Without the dialog the person fills the form alone. The brief is saved as the task's
+  `task.md`; once saved it is immutable — a change is a new version.
+- Saving is "create and start" or "create into the queue". The priority goes into Jig's queue file.
+  "Create and start" takes a free slot (`parallel` limit); with every slot busy the task goes into the
+  queue and starts when a slot frees.
+- The class in the brief is proposed by the agent in the dialog or set by the person; the analysis stage
+  may only raise it, and the route changes with it.
+- After the brief, analysis and plan are one stage for T1 whose artifact is the technical specification
+  (the input of implementation); for higher classes they are separate stages, as in Jig.
+- The terminal is a pseudo-terminal in the daemon and xterm.js in the page, on a WebSocket channel of its
+  own (Reverb stays for the journal), behind the daemon's token and origin check. The dialog agent runs
+  with Reel's instructions and without the project's agent instructions, like every stage agent.
+- Other interactive nodes — a conversation whose output is an artifact (a spec, an answer, a discussed
+  design) — use the same terminal.
 - An executor is runtime × provider × model, with a budget and an attempt limit. Runtimes: Claude Code,
   Codex CLI and OpenCode, all three required; providers: subscriptions, OpenRouter, Ollama — the more,
   the better. Stage agents run without Jig's instructions; Reel gives them the project's knowledge in
@@ -199,6 +214,12 @@ The model
 - One daemon per machine serves many projects; the interface switches between them, as Jig UI does. The
   scheduler is shared, so a subscription's limit and a local model's single slot are counted across
   projects.
+- The interface is built from the prototype canvas "Reel — прототип интерфейса"
+  (https://claude.ai/artifact/L8QghCku38VNLT3bhqky24): project overview, tasks and queue, a task's
+  observation (and two cockpit-style variants), waiting for you, comparing branches, knowledge, specs,
+  executors, process, evaluation, system, review and board. The prototype fixes what each screen does,
+  not how it looks: the visual design is made when the interface work starts, and screens the prototype
+  lacks (the New task window, the all-projects page) are worked out in their own tasks.
 - A provider's limit (a 429, a subscription window) pauses that provider's work instead of failing nodes
   or spending attempts, and resumes after the reset. A running task can be switched to another executor
   live: the interrupted attempt's tree and inputs carry over to a new attempt on another provider, so a
