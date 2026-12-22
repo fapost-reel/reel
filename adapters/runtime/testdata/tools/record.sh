@@ -22,7 +22,7 @@ CASES="success alt-provider not-isolated isolated permission-denied write-allowe
 
 extra_cases() {
 	case $1 in
-	claude-code) echo "isolated-safe-mode bare-api-key bare-no-key error-429-default" ;;
+	claude-code) echo "isolated-safe-mode bare-api-key bare-no-key error-429-default adapter" ;;
 	codex) echo "isolated-ignore-user-config hooks-untrusted danger-full-access" ;;
 	opencode) echo "isolated-project-config isolated-claude-code isolated-external-skills isolated-pure claude-md-only claude-md-only-disabled permission-ask" ;;
 	esac
@@ -110,7 +110,7 @@ start_mock() { # scenario, command
 
 # build sets ENVS and ARGS for one case of one CLI.
 build() { # runtime, case
-	PROVIDER=mock SCENARIO=text CMD=true SIGNAL= MODEL=m1
+	PROVIDER=mock SCENARIO=text CMD=true SIGNAL= MODEL=m1 INPUT=/dev/null
 	PROMPT="Read note.txt and reply with only the word in it."
 	case $2 in
 	alt-provider) SCENARIO=tool CMD="cat note.txt" ;;
@@ -143,6 +143,15 @@ build_claude_code() { # case
 	success) ARGS+=("${isolation[@]}" --allowedTools Read) ;;
 	alt-provider) ARGS+=(--allowedTools Bash) ;;
 	isolated) ARGS+=("${isolation[@]}") ;;
+	# The flags of the adapter's own command, which its test compares. Its bypassPermissions is
+	# only for a CLI inside the sandbox, so here it may only accept edits.
+	adapter)
+		mkdir -p "$W/out"
+		ARGS+=("${isolation[@]}" --permission-mode acceptEdits --tools Bash,Read,Edit,Write,Glob,Grep --add-dir "$W/out")
+		# The adapter hands the prompt over as stdin and no argument.
+		printf '%s\n' "$PROMPT" >"$W/prompt"
+		INPUT=$W/prompt
+		;;
 	isolated-safe-mode) ARGS+=(--safe-mode) ;;
 	# --bare never reads a subscription login; it takes a key variable.
 	bare-no-key) ARGS+=(--bare) ;;
@@ -155,7 +164,7 @@ build_claude_code() { # case
 	# Without a limit the CLI keeps retrying far longer than a probe may run.
 	error-401 | error-429) ENVS+=(CLAUDE_CODE_MAX_RETRIES=1) ;;
 	esac
-	ARGS+=(-- "$PROMPT")
+	[ "$1" = adapter ] || ARGS+=(-- "$PROMPT")
 }
 
 build_codex() { # case
@@ -235,7 +244,7 @@ run_case() { # runtime, case
 	# job of the script, which starts with SIGINT ignored and hands that on to the CLI and
 	# its tool processes, so the default is restored before the CLI starts.
 	set -m
-	(cd "$P" && exec perl -e '$SIG{INT} = $SIG{QUIT} = "DEFAULT"; exec @ARGV or die' "${base[@]}" "${ENVS[@]}" "${ARGS[@]}" </dev/null >"$W/events.jsonl" 2>"$W/stderr") &
+	(cd "$P" && exec perl -e '$SIG{INT} = $SIG{QUIT} = "DEFAULT"; exec @ARGV or die' "${base[@]}" "${ENVS[@]}" "${ARGS[@]}" <"$INPUT" >"$W/events.jsonl" 2>"$W/stderr") &
 	pid=$!
 	set +m
 

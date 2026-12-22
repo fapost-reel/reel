@@ -18,18 +18,24 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - **process** (`domain/process`) — a project's process: routes and stages, Reel's default process file and stage
     instructions, a project's override of them, and the versions of both (feature-process-file);
   - **knowledge** (`domain/knowledge`) — the project's knowledge as a stage request carries it;
-  - **artifacts** (`domain/artifacts`) — the envelope, the digest, form checks, questions and answers;
+  - **artifacts** (`domain/artifacts`) — the envelope, the digest, form checks, questions and answers, the change with
+    its patch, and the search for secrets;
   - **journal** (`domain/journal`) — events and observations with unit, source, availability and method version;
-  - **executors** (`domain/executors`) — the executor contract and the error taxonomy; no runtime implements it yet;
+  - **executors** (`domain/executors`) — the executor contract and the error taxonomy;
   - **nodes** (`domain/nodes`) — projects, tasks, runs, nodes, attempts, decisions, every move between statuses,
     recovery, and the rules of the autopilot (adr-20261222-a-project-autopilot-has-two-modes).
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL),
   `adapters/store/files` (contents of artifacts and texts of instructions), `adapters/tasks/jig` (task folders,
   through `jigformat`), `adapters/project/git` (a project's process and knowledge at a commit). What
   the ports promise: convention-core-ports. Nothing wires them into an application yet.
+- **Where a node works** (`domain/workspace`) — the ports of the sandbox and of the trees, with their adapters
+  `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox).
+- **Claude Code** (`adapters/runtime/claude-code`) — the first runtime: one attempt in the sandbox, from the inputs to
+  an artifact, events, usage and an outcome. It knows the sandbox as a port only, so its tests on recorded streams run
+  on Linux too. Its raw stream, cleared of known secrets, is kept in Reel's data directory and is no artifact.
 - **Recorded runtime streams** (`adapters/runtime/<name>/testdata`, recorder in `adapters/runtime/testdata/tools`)
   — what Claude Code, Codex CLI and OpenCode really send, for the adapters' contract tests, and the matrix of
-  what each can do (feature-cli-capabilities). The runtime adapters themselves are not built.
+  what each can do (feature-cli-capabilities). The adapters of Codex CLI and OpenCode are not built.
 - **Sandbox experiment** (`spikes/parallel-sandbox`) — a Seatbelt profile, a proxy with a host list and a run of
   two real CLIs at once, as evidence for the sandbox adapter (feature-seatbelt-sandbox). It is not the adapter,
   and its tests run by hand on macOS, not in CI. `spikes/` holds such experiments; no product code uses them.
@@ -49,8 +55,8 @@ Plain Go packages under `domain/<module>/`; none imports the framework
 - **artifacts** — still to come: the pointer to the accepted version.
 - **executors** — still to come: budgets, provider limits and the live executor switch
   (adr-20261221-an-executor-is-runtime-provider-and-model).
-- **workspace** — trees: one shared reading tree per commit, writing trees as APFS clones, linked
-  dependencies, port offsets, cleanup and the fork limit (adr-20261221-macos-only-with-a-launchd-daemon).
+- **workspace** — still to come: one shared reading tree per commit, port offsets and the fork limit
+  (adr-20261221-macos-only-with-a-launchd-daemon).
 - **jigformat** — still to come: the version check of the whole format, attach and detach.
 - **evaluation** — checkers, evaluators, verdicts, evidence, reference tasks and experiments.
 - **external** — external stages (nodes with no executor that end on a signal), external review rounds per
@@ -70,6 +76,7 @@ Adapters live under `adapters/<port>/<name>/`.
 | board | youtrack |
 | channel | slack |
 | sandbox | seatbelt |
+| trees | apfs |
 | secrets | keychain |
 | store | sqlite, files |
 | tasks | jig |

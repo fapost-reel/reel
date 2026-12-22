@@ -1,0 +1,86 @@
+package artifacts
+
+import (
+	"bytes"
+	"regexp"
+	"slices"
+)
+
+// Secrets are found by the shape of known keys only: a key of a kind that is not listed here is
+// not caught. Every class of characters leaves out quotes and lone backslashes, so that
+// redacting inside a line of JSON leaves it valid.
+var secretShapes = []struct {
+	kind string
+	// hint is a literal every match holds: most texts are done with after looking for it.
+	hint  string
+	shape *regexp.Regexp
+	// real tells a key from a name that only looks like its beginning.
+	real func([]byte) bool
+}{
+	// The header alone is not a key: code that reads keys names it. A body must follow, whose line
+	// breaks may be real or written as \n, and a patch puts + before each line.
+	{kind: "private key", hint: "PRIVATE KEY", shape: regexp.MustCompile(
+		`(-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----(?:[\sA-Za-z0-9+/=:,.()-]|\\+[nrt/])*?[A-Za-z0-9+/]{40,}(?:[\sA-Za-z0-9+/=]|\\+[nrt/])*(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----)?)`)},
+	{kind: "Anthropic key", hint: "sk-ant-", shape: regexp.MustCompile(`(sk-ant-[A-Za-z0-9_-]{16,})`)},
+	// "sk-" is short, so it must stand at the start of a word, which after \n in JSON a plain \b
+	// would not see.
+	{kind: "API key", hint: "sk-", shape: regexp.MustCompile(`(?:^|[^A-Za-z0-9_-]|\\[nrt])(sk-[A-Za-z0-9_-]{32,})`), real: random},
+	{kind: "GitHub token", hint: "gh", shape: regexp.MustCompile(`(gh[pousr]_[A-Za-z0-9]{36,})`)},
+	{kind: "GitHub token", hint: "github_pat_", shape: regexp.MustCompile(`(github_pat_[A-Za-z0-9_]{40,})`)},
+	{kind: "Slack token", hint: "xox", shape: regexp.MustCompile(`(xox[abposr]-[0-9]+-[A-Za-z0-9-]{10,})`)},
+	{kind: "AWS access key", hint: "IA", shape: regexp.MustCompile(`(?:^|[^A-Z0-9]|\\[nrt])(A[KS]IA[0-9A-Z]{16})(?:[^A-Z0-9]|$)`)},
+	{kind: "JSON web token", hint: "eyJ", shape: regexp.MustCompile(`(eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})`)},
+}
+
+// random tells a key from a long name of words: it mixes both cases with digits, or holds a long
+// unbroken run with a digit in it, as hex keys do.
+func random(key []byte) bool {
+	digit := func(b []byte) bool { return bytes.ContainsAny(b, "0123456789") }
+	if digit(key) && bytes.ContainsFunc(key, func(r rune) bool { return r >= 'A' && r <= 'Z' }) &&
+		bytes.ContainsFunc(key, func(r rune) bool { return r >= 'a' && r <= 'z' }) {
+		return true
+	}
+	return slices.ContainsFunc(bytes.FieldsFunc(key, func(r rune) bool { return r == '-' || r == '_' }),
+		func(run []byte) bool { return len(run) >= 32 && digit(run) })
+}
+
+const redacted = "[redacted]"
+
+// FindSecrets names the kinds of keys a content holds, and never the keys themselves.
+func FindSecrets(content []byte) []string {
+	_, kinds := redact(content)
+	return kinds
+}
+
+// Redact replaces every key it knows.
+func Redact(content []byte) []byte {
+	clean, _ := redact(content)
+	return clean
+}
+
+func redact(content []byte) (clean []byte, kinds []string) {
+	clean = content
+	for _, s := range secretShapes {
+		if !bytes.Contains(clean, []byte(s.hint)) {
+			continue
+		}
+		var out []byte
+		done := 0
+		for _, m := range s.shape.FindAllSubmatchIndex(clean, -1) {
+			from, to := m[2], m[3]
+			if s.real != nil && !s.real(clean[from:to]) {
+				continue
+			}
+			out = append(append(out, clean[done:from]...), redacted...)
+			done = to
+		}
+		if done == 0 {
+			continue
+		}
+		clean = append(out, clean[done:]...)
+		if !slices.Contains(kinds, s.kind) {
+			kinds = append(kinds, s.kind)
+		}
+	}
+	return clean, kinds
+}

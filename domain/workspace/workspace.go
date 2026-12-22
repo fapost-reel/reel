@@ -1,0 +1,91 @@
+// Package workspace says where a node works and what it may touch: the tree of a run, and the
+// sandbox every process of a node runs in (adr-20261221-macos-only-with-a-launchd-daemon).
+package workspace
+
+import (
+	"context"
+	"errors"
+	"os"
+)
+
+var (
+	// ErrBusy reports a main checkout with changes that belong to nobody's run.
+	ErrBusy = errors.New("the checkout has uncommitted changes")
+	// ErrAlive reports that a process of an attempt still runs, or that nobody can tell.
+	ErrAlive = errors.New("a process of the attempt may still run")
+)
+
+// Limits is what the processes of one attempt may touch. Paths are absolute and real.
+type Limits struct {
+	// Attempt marks every process, so that they are found after a restart of Reel too.
+	Attempt string
+	// Tree and State are the only places to write; Tree's .git is never written.
+	Tree, State string
+	// Read are the places under the closed ones (home directories, temporary files, volumes) that
+	// may be read besides Tree and State.
+	Read []string
+	// Hidden are paths in Tree, relative to it, that are neither read nor written; Frozen are only
+	// not written.
+	Hidden, Frozen []string
+	// Hosts are the names reached on port 443, through the sandbox's own proxy. None means no network.
+	Hosts []string
+}
+
+// Command is what to run. Its files are handed to the process as they are, so waiting for it never
+// waits for a descendant that keeps them open.
+type Command struct {
+	Path string
+	Args []string
+	// Env is the whole environment, to which the sandbox adds only the address of its proxy.
+	Env                   []string
+	Stdin, Stdout, Stderr *os.File
+}
+
+// Process is a started command.
+type Process interface {
+	// Interrupt asks the command itself to end, as Ctrl-C does.
+	Interrupt() error
+	// Wait returns when the command itself has ended. How it exited proves nothing, so it is not
+	// told; descendants may still run until Stop.
+	Wait() error
+}
+
+// Sandbox runs the processes of nodes.
+//
+// It may refuse more than it was asked to. It lets a process write only in the tree and the state
+// directory and never in the tree's .git, reach only the named hosts, and finds every process of an
+// attempt by its id, one that left its session or outlived Reel included. It never runs a command
+// without the limits in force and never stops a process of anybody else.
+type Sandbox interface {
+	// Check proves on this machine that a write outside is refused and that a detached process is
+	// found. A sandbox that cannot show it runs nothing.
+	Check(context.Context) error
+	// Start runs a command in the tree. ctx bounds the start and not the process.
+	Start(context.Context, Limits, Command) (Process, error)
+	// Run runs a short command to its end and returns its output. A failed one is an error.
+	Run(context.Context, Limits, Command) ([]byte, error)
+	// Alive reports whether a process of the attempt runs.
+	Alive(ctx context.Context, attempt string) (bool, error)
+	// Stop kills every process of the attempt. It returns nil only when none is left.
+	Stop(ctx context.Context, attempt string) error
+}
+
+// Tree is where a run works.
+type Tree struct{ Run, Path string }
+
+// Trees gives each autopilot run a tree of its own and checks the main checkout for a manual one.
+//
+// It may refuse a repository or a disk it cannot clone from. A tree holds the named commit with its
+// history and the carried paths: no other branch, stash or loose object, no personal file, no
+// remote, no git file shared with the person's repository. It removes only a directory it made, and
+// never touches the main checkout.
+type Trees interface {
+	// Create makes the tree of a run. carry are ignored paths of the repository, relative to it, to
+	// be cloned along, such as node_modules; one that is missing is left out.
+	Create(ctx context.Context, run, repo, commit string, carry []string) (Tree, error)
+	// Main checks that the main checkout stands clean at the commit, or returns ErrBusy.
+	Main(ctx context.Context, run, repo, commit string) (Tree, error)
+	List(context.Context) ([]Tree, error)
+	// Remove deletes a tree of Create. Nothing of the run may still work in it.
+	Remove(context.Context, Tree) error
+}

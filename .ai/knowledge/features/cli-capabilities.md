@@ -41,10 +41,10 @@ and in the config home, and hooks that leave a marker file.
 | Permission to write can be refused headless | yes `mock`: [permission-denied](../../../adapters/runtime/claude-code/testdata/permission-denied.meta.json) | yes `mock`, by the sandbox: [permission-denied](../../../adapters/runtime/codex/testdata/permission-denied.meta.json) | yes `mock`: [permission-denied](../../../adapters/runtime/opencode/testdata/permission-denied.meta.json), [permission-ask](../../../adapters/runtime/opencode/testdata/permission-ask.meta.json) |
 | Permission refusal is visible in the stream | yes `mock`, `permission_denied` event and `result.permission_denials`: [permission-denied stream](../../../adapters/runtime/claude-code/testdata/permission-denied.jsonl) | no `mock`, no event for the refused command: [permission-denied stream](../../../adapters/runtime/codex/testdata/permission-denied.jsonl), [permission-denied](../../../adapters/runtime/codex/testdata/permission-denied.meta.json) | yes `mock`, as a `tool_use` event whose shape differs between `ask` and `deny` (below): [permission-ask stream](../../../adapters/runtime/opencode/testdata/permission-ask.jsonl), [permission-denied stream](../../../adapters/runtime/opencode/testdata/permission-denied.jsonl) |
 | Alternative provider (local endpoint, dummy key) | yes `mock`: [alt-provider](../../../adapters/runtime/claude-code/testdata/alt-provider.meta.json) | yes `mock`: [alt-provider](../../../adapters/runtime/codex/testdata/alt-provider.meta.json) | yes `mock`: [alt-provider](../../../adapters/runtime/opencode/testdata/alt-provider.meta.json) |
-| Start without project instructions | yes `mock`: [isolated](../../../adapters/runtime/claude-code/testdata/isolated.meta.json) | yes `mock`: [isolated](../../../adapters/runtime/codex/testdata/isolated.meta.json) | yes `mock`: [isolated](../../../adapters/runtime/opencode/testdata/isolated.meta.json) |
-| Start without user instructions | yes `mock`: [isolated](../../../adapters/runtime/claude-code/testdata/isolated.meta.json) | no `mock`, not with any flag tried: [isolated](../../../adapters/runtime/codex/testdata/isolated.meta.json), [isolated-ignore-user-config](../../../adapters/runtime/codex/testdata/isolated-ignore-user-config.meta.json) | no `mock`, not with any switch tried: [isolated](../../../adapters/runtime/opencode/testdata/isolated.meta.json) |
-| Skills of project and user can be left out | yes `mock`, both: [isolated](../../../adapters/runtime/claude-code/testdata/isolated.meta.json) | yes `mock`, both: [isolated](../../../adapters/runtime/codex/testdata/isolated.meta.json) | no `mock`, project and Claude-compatible ones yes, user skills of its own config no: [isolated](../../../adapters/runtime/opencode/testdata/isolated.meta.json) |
-| Hooks (OpenCode: plugins) of project and user can be switched off | yes `mock`, both: [isolated](../../../adapters/runtime/claude-code/testdata/isolated.meta.json) | yes `mock`, both: [isolated](../../../adapters/runtime/codex/testdata/isolated.meta.json) | yes `mock`, both: [isolated](../../../adapters/runtime/opencode/testdata/isolated.meta.json) |
+| Start without project instructions | yes `mock`: [isolated](../../../adapters/runtime/claude-code/testdata/isolated.meta.json), [adapter](../../../adapters/runtime/claude-code/testdata/adapter.meta.json) | yes `mock`: [isolated](../../../adapters/runtime/codex/testdata/isolated.meta.json) | yes `mock`: [isolated](../../../adapters/runtime/opencode/testdata/isolated.meta.json) |
+| Start without user instructions | yes `mock`: [isolated](../../../adapters/runtime/claude-code/testdata/isolated.meta.json), [adapter](../../../adapters/runtime/claude-code/testdata/adapter.meta.json) | no `mock`, not with any flag tried: [isolated](../../../adapters/runtime/codex/testdata/isolated.meta.json), [isolated-ignore-user-config](../../../adapters/runtime/codex/testdata/isolated-ignore-user-config.meta.json) | no `mock`, not with any switch tried: [isolated](../../../adapters/runtime/opencode/testdata/isolated.meta.json) |
+| Skills of project and user can be left out | yes `mock`, both: [isolated](../../../adapters/runtime/claude-code/testdata/isolated.meta.json), [adapter](../../../adapters/runtime/claude-code/testdata/adapter.meta.json) | yes `mock`, both: [isolated](../../../adapters/runtime/codex/testdata/isolated.meta.json) | no `mock`, project and Claude-compatible ones yes, user skills of its own config no: [isolated](../../../adapters/runtime/opencode/testdata/isolated.meta.json) |
+| Hooks (OpenCode: plugins) of project and user can be switched off | yes `mock`, both: [isolated](../../../adapters/runtime/claude-code/testdata/isolated.meta.json), [adapter](../../../adapters/runtime/claude-code/testdata/adapter.meta.json) | yes `mock`, both: [isolated](../../../adapters/runtime/codex/testdata/isolated.meta.json) | yes `mock`, both: [isolated](../../../adapters/runtime/opencode/testdata/isolated.meta.json) |
 
 ## Flags used
 
@@ -59,6 +59,11 @@ every CLI starts from: `env -i` with only `PATH` (the CLIs' directories, Homebre
   `--safe-mode` also drops the canaries and hooks but keeps built-in skills
   ([isolated-safe-mode](../../../adapters/runtime/claude-code/testdata/isolated-safe-mode.meta.json)). Built-in plugins stay
   listed in both.
+- The adapter's own flags add `--tools Bash,Read,Edit,Write,Glob,Grep`, `--add-dir` for its output directory and a
+  permission mode. With them the request offers those tools and `DeferredToolPlaceholder`, and no canary of project or
+  person ([adapter](../../../adapters/runtime/claude-code/testdata/adapter.meta.json), `mock`). The adapter passes
+  `bypassPermissions`, which it says only to a CLI inside the sandbox; the recording, made without one, passes
+  `acceptEdits`.
 - `--bare` also drops them ([bare-api-key](../../../adapters/runtime/claude-code/testdata/bare-api-key.meta.json), `mock`), with
   only `Bash`, `Edit` and `Read` offered; it does not use a subscription login
   ([bare-no-key](../../../adapters/runtime/claude-code/testdata/bare-no-key.meta.json)).
@@ -182,6 +187,8 @@ from them.
 - OpenRouter and Ollama, for any CLI: no key was entered and Ollama is not installed.
 - OpenCode on a real provider: its login has expired and its free models refused; `success` is `mock`.
 - What a real vendor service sends for 401 or 429, and how each CLI handles it.
+- What Claude Code prints for a 403, a 5xx or a lost connection: the adapter takes an API error with no status for a
+  lost connection.
 - Isolation on a real subscription: requests are captured only on the mock, and `hook_fired` is
   unavailable for real runs. Claude's real `success` counts no skills or MCP servers in init, which is not
   what reached the model.

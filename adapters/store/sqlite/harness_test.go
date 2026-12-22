@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,6 +113,14 @@ func artifact(kind artifacts.Kind, title string) []byte {
 	text := "# " + title + "\n"
 	if kind == artifacts.Verification {
 		text = "---\nresult: passed\n---\n" + text
+	}
+	if kind == artifacts.Change {
+		hash := strings.Repeat("0", 40)
+		out, err := artifacts.EncodeChange(artifacts.ChangeContent{Summary: text, Base: hash, Tree: hash, Patch: text})
+		if err != nil {
+			panic(err)
+		}
+		return out
 	}
 	return []byte(text)
 }

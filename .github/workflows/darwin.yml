@@ -1,22 +1,12 @@
 name: darwin
 
-# macOS minutes count tenfold on this private repository, so only darwin-only code starts this.
+# By hand only: macOS minutes count tenfold on this private repository, and a pull request could wait
+# for a machine for a long time. Before a merge the same tests run on a developer's Mac, in jig verify.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'adapters/sandbox/**'
-      - 'adapters/secrets/**'
-      - '**/*_darwin.go'
-      - '**/*_darwin_test.go'
 
 permissions:
   contents: read
-
-# A new push to a pull request makes the older run useless; every other run has a group of its own.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   darwin:

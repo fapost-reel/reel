@@ -7,51 +7,75 @@ paths:
   - "adapters/sandbox/**"
   - "domain/workspace/**"
   - "spikes/parallel-sandbox/**"
-summary: "What the Seatbelt adapter must account for: full clones, git only inside the node's sandbox, writes through system services, a host-list proxy, and what is still the owner's to decide."
+  - "adapters/trees/**"
+summary: "What confines a node on macOS: the closed list of services, read-only .git, the mark that finds processes, clean trees, and what a node can still read."
 reviewed_at: 2026-12-22
 ---
 # Seatbelt sandbox
 
 ## What
 
-What the sandbox adapter and the workspace domain must account for. Source: the experiment in
-`spikes/parallel-sandbox/` (macOS 27.0.1, Claude Code 2.1.345, codex-cli 0.167.0, 2026-12-22), where two
-CLIs ran at once, each in its own tree, with the tested outside writes and `git push` refused. Its README
-says what was observed and what was not checked. There is no adapter yet.
+`adapters/sandbox/seatbelt` runs every process of a node, `adapters/trees/apfs` gives an autopilot run its tree.
+What their ports promise: convention-core-ports. The first experiment is kept in `spikes/parallel-sandbox/`; its
+profile is weaker than the adapter's and must not be reused: a node left it through `open`.
 
 ## Why
 
-A node writes only where it may, cannot push, and cannot make Reel do either for it.
+A node writes only where it may, cannot push, and cannot make Reel, macOS or the person do either for it.
 
 ## Constraints
 
-- **A writing tree is a full APFS clone of the repository, not a linked worktree.** A linked worktree keeps
-  its index and objects in the shared `.git`, so a commit in it is refused.
-- **Reel never runs git in a node's tree outside that node's sandbox.** The node can write the clone's git
-  config, hooks and attributes, and git runs what they name. Turning off hooks and `core.fsmonitor` was not
-  enough: a planted filter ran. The same holds for a tree whose root the node replaced by a symlink.
-- **Denying file writes does not stop writes made by a system service for the node.** The macOS
-  preferences service wrote into the home directory until the profile denied `user-preference-write`.
-  Other services (`open`, Apple events, XPC) are not checked, so the list is not known to be complete.
-- **The network needs a proxy.** Seatbelt filters by port, not by host name. Without the network rule a push
-  over the network succeeds, whatever the file rules say. The node reaches only its own proxy, which lets
-  through the hosts of its provider.
-- **The outer profile is the only sandbox.** Codex cannot start its own inside it, so that one is switched
-  off, and only ever under this profile.
-- **Exit code 0 proves nothing.** A CLI exited 0 without doing its work; the adapter checks what a node
-  produced.
-- **Stopping a node is more than killing its process group.** A descendant that started its own session
-  outlives it and keeps writing into the tree.
+- **System services are a way out, so the list of them is closed.** Under the experiment's profile `open` started
+  a program with no sandbox at all. The profile now refuses every Mach service but a short list, and `open`, Apple
+  events, preferences and launchd jobs by name. A tool that needs another service is answered by adding that one
+  service, after asking what it does for its callers.
+- **The whole of `.git` is read-only.** Closing the hooks and the config is not enough: a planted `.git/commondir`
+  made git outside run the node's program. So an agent does not commit, and Reel does at ship.
+- **Git still runs in a node's tree only inside that node's sandbox.** A repository nested in the tree is the
+  node's to write, and git runs the programs its config names.
+- **`.ai/config.local.yaml` is closed to reading and writing, `.ai/workspace` and `.reel` to writing**, in both kinds of
+  run. The first holds tokens; the others hold what only Jig and a person write.
+- **Processes are found by a mark, not by parent or group.** The profile allows one service name with the attempt's
+  id, and `sandbox_check` asks the kernel who is allowed it. A process cannot drop the mark, and it is found after a
+  restart of Reel. One that left its session is lost to the process tree.
+  - `sandbox_check` is private to macOS and needs cgo. `Check` proves before each attempt that the mark is seen;
+    when it is not, nothing starts.
+  - The name nobody allows is asked first. In the other order a stranger entering its own sandbox between the
+    two questions passes for a node's process and is killed.
+  - Two empty looks are not enough: a chain that forks and exits slips between the list and the question. A look
+    lists again until no process ended unasked.
+  - A command just started has no mark yet, so `Stop` also kills what it started itself.
+  - Two attempts with one id stop each other.
+- **Reading is closed in home directories, temporary files, volumes and `/dev`**, but for the tree, the state
+  directory and the listed places. A listed place must exist and be a real path, or the attempt is refused. Tools installed in the
+  home directory need an entry. Of `/dev` only the plain devices are open: a node that opened the person's terminal
+  would take what is typed there.
+- **Seatbelt filters the network by port, not by name**, so a node reaches only its own proxy, which lets through
+  exact host names on port 443.
+- **An agent CLI's own sandbox or permission checks are switched off, and only under this profile.** Codex cannot
+  start its sandbox inside another; Claude Code, unable to read `~/.claude`, refuses every write and exits 0.
+- **A tree is a new repository with the history of the base commit.** A linked worktree keeps its index in the shared
+  `.git`; a copy of the folder would bring `.env`, `.ai/config.local.yaml` and the remotes; a clone of all objects
+  would bring stashes and other branches. Ignored directories a project needs are carried by name.
 
-## Open, for the owner
+## Known limits
 
-- Each node also writes a private state directory beside its tree (`CLAUDE_CODE_TMPDIR`, `CODEX_HOME`).
-  `RULES.md` says "only in their own tree": accept the directory, or place it inside the tree.
-- Reads are not restricted: a node can read the Codex login file and the rest of the home directory.
-- Whether Codex, given a home of its own per node, still picks up the person's instructions: not checked
-  (feature-cli-capabilities found no flag that drops them).
-- Who refreshes an expired Codex login. The node's link points at the shared file, which it cannot write.
-- The profile refuses to open a listening port, so the port offsets of
-  adr-20261221-macos-only-with-a-launchd-daemon need a rule of their own.
-- One Claude node of 28 exited 0 without running its probe, beside a Codex node. The cause is unknown; twelve
-  later pairs did not repeat it.
+- **A node can read the environment of the person's other processes** (`kern.procargs2`). No profile rule tried
+  closes it. A token exported in a shell, or given to Reel in its environment, is readable by a node.
+- **A node may be able to ask the Keychain**, because the CLI's login is there. Not tested, on purpose. For both, the
+  host list and the search for secrets are what stands between a read secret and the outside; the search knows only
+  known kinds of keys.
+- A write to the Keychain is refused, so a login renewed inside a node could not be saved. An attempt is not started
+  on a login that ends before the attempt's time limit.
+- A node cannot listen on a port, so a project's tests that start a server fail in it. Port offsets
+  (adr-20261221-macos-only-with-a-launchd-daemon) come with a task of their own.
+- Only known ways out are tested. Which one of the overlapping service rules refuses is not shown.
+- A partial clone (`--filter`) is refused: a tree is never completed from the network.
+- `/dev/ptmx` is closed, so a tool that opens a pseudo-terminal should fail in a node. Not tried.
+- Each tree holds its own pack of the whole history. The price on a large repository is not measured.
+- Submodules and Git LFS files are pointers in a tree.
+- A manual run refuses a checkout with any change, a file ignored only by the person's global gitignore included.
+
+## Decisions and rejected alternatives
+
+What a node may touch and why: adr-20261222-what-a-node-may-touch.

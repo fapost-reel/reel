@@ -1,0 +1,301 @@
+package claudecode
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/workspace"
+)
+
+// fakeSandbox runs no CLI: it replays a stream, does in the tree and the state directory what
+// the script says a node did, and runs the short commands, git, with no limits at all.
+type fakeSandbox struct {
+	stream []byte
+	// act is what the node did before it ended: tree and state are its two places.
+	act func(tree, state string)
+	// last is what a process still alive does until Stop has killed it.
+	last func(state string)
+	// hold keeps the CLI running until it is interrupted or stopped; deaf ignores the former.
+	hold, deaf       bool
+	stopErr          error
+	checkErr, runErr error
+	startErr         error
+	// git, when set, comes before each short command; an error from it is the command's.
+	git func(ctx context.Context, args []string) error
+
+	mu          sync.Mutex
+	limits      []workspace.Limits
+	command     workspace.Command
+	runEnv      []string
+	prompt      []byte
+	inputs      []string
+	interrupted bool
+	stops       int
+	proc        *fakeProcess
+}
+
+type fakeProcess struct {
+	sandbox *fakeSandbox
+	ended   chan struct{}
+	once    sync.Once
+	// out is the copy of stdout a descendant still holds; it is closed by Stop.
+	out     *os.File
+	written chan struct{}
+}
+
+func (p *fakeProcess) end() { p.once.Do(func() { close(p.ended) }) }
+
+func (p *fakeProcess) Interrupt() error {
+	p.sandbox.mu.Lock()
+	defer p.sandbox.mu.Unlock()
+	p.sandbox.interrupted = true
+	if !p.sandbox.deaf {
+		p.end()
+	}
+	return nil
+}
+
+func (p *fakeProcess) Wait() error {
+	<-p.ended
+	return errors.New("exit status 1")
+}
+
+func (s *fakeSandbox) Check(context.Context) error { return s.checkErr }
+
+func (s *fakeSandbox) Start(_ context.Context, limits workspace.Limits, command workspace.Command) (workspace.Process, error) {
+	if s.startErr != nil {
+		return nil, s.startErr
+	}
+	fd, err := syscall.Dup(int(command.Stdout.Fd()))
+	if err != nil {
+		return nil, err
+	}
+	prompt := new(bytes.Buffer)
+	if _, err := prompt.ReadFrom(command.Stdin); err != nil {
+		return nil, err
+	}
+	p := &fakeProcess{sandbox: s, ended: make(chan struct{}), written: make(chan struct{}), out: os.NewFile(uintptr(fd), "stdout")}
+	s.mu.Lock()
+	s.limits, s.command, s.prompt, s.proc = append(s.limits, limits), command, prompt.Bytes(), p
+	s.inputs, _ = filepath.Glob(filepath.Join(limits.State, "in", "*"))
+	s.mu.Unlock()
+	if s.act != nil {
+		s.act(limits.Tree, limits.State)
+	}
+	go func() {
+		defer close(p.written)
+		_, _ = p.out.Write(s.stream)
+		if !s.hold {
+			p.end()
+		}
+	}()
+	return p, nil
+}
+
+func (s *fakeSandbox) Run(ctx context.Context, limits workspace.Limits, command workspace.Command) ([]byte, error) {
+	s.mu.Lock()
+	s.limits, s.runEnv = append(s.limits, limits), command.Env
+	s.mu.Unlock()
+	if s.runErr != nil {
+		return nil, s.runErr
+	}
+	if s.git != nil {
+		if err := s.git(ctx, command.Args); err != nil {
+			return nil, err
+		}
+	}
+	cmd := exec.CommandContext(ctx, command.Path, command.Args...)
+	cmd.Dir, cmd.Env = limits.Tree, command.Env
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s", err, stderr.String())
+	}
+	return out, nil
+}
+
+func (s *fakeSandbox) Alive(context.Context, string) (bool, error) { return false, nil }
+
+func (s *fakeSandbox) Stop(context.Context, string) error {
+	s.mu.Lock()
+	s.stops++
+	p, failure := s.proc, s.stopErr
+	s.mu.Unlock()
+	if failure != nil || p == nil {
+		return failure
+	}
+	if s.last != nil {
+		s.last(s.limits[len(s.limits)-1].State)
+		s.last = nil
+	}
+	p.end()
+	<-p.written
+	_ = p.out.Close()
+	return nil
+}
+
+// --- a repository, a request and a runtime ---------------------------------------------
+
+func realDir(t testing.TB) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// git runs git with nothing of the person's own configuration.
+func git(t testing.TB, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@example.invalid", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@example.invalid"}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, stderr.String())
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// stub writes a program to be run at once. No other test may fork meanwhile: its child would hold
+// the file open for writing, and Linux refuses to run such a file.
+func stub(t testing.TB, path, text string) {
+	t.Helper()
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	if err := os.WriteFile(path, []byte(text), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func write(t testing.TB, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Error(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Error(err)
+	}
+}
+
+func repository(t testing.TB, files map[string]string) (tree, base string) {
+	t.Helper()
+	tree = realDir(t)
+	git(t, tree, "init", "-q")
+	write(t, filepath.Join(tree, "note.txt"), "The word is lantern.\n")
+	for name, content := range files {
+		write(t, filepath.Join(tree, name), content)
+	}
+	git(t, tree, "add", "-A")
+	git(t, tree, "commit", "-q", "-m", "base")
+	return tree, git(t, tree, "rev-parse", "HEAD")
+}
+
+type fixtureRun struct {
+	runtime *Runtime
+	sandbox *fakeSandbox
+	request executors.Request
+}
+
+// instruction is a stage's text, with what a prompt must not reshape.
+var instruction = []byte("# Stage contract\n\nDo the %s {stage}.\n\n## Project notes\n")
+
+func newRun(t testing.TB, stream []byte, output artifacts.Kind) *fixtureRun {
+	t.Helper()
+	tree, base := repository(t, nil)
+	program := filepath.Join(realDir(t), "claude")
+	stub(t, program, "#!/bin/sh\nexit 1\n")
+	sandbox := &fakeSandbox{stream: stream}
+	return &fixtureRun{
+		runtime: &Runtime{
+			Sandbox: sandbox, Data: realDir(t), Program: program, grace: 100 * time.Millisecond,
+			login: func(context.Context, string, string) (login, error) {
+				return login{true, time.Now().Add(24 * time.Hour)}, nil
+			},
+		},
+		sandbox: sandbox,
+		request: executors.Request{
+			Attempt: "attempt-1", Executor: executors.Executor{Runtime: "claude-code", Provider: "subscription", Model: "haiku"},
+			Stage: "analyze", Instruction: instruction, InstructionVersion: artifacts.Digest(instruction), Inputs: []executors.Input{{Kind: artifacts.Brief, Content: []byte("# Brief\n")}},
+			Output: output, Tree: tree, BaseCommit: base,
+		},
+	}
+}
+
+// outputs is a node that wrote the named files into its output directory.
+func outputs(t testing.TB, files map[string]string) func(tree, state string) {
+	return func(_, state string) {
+		for name, content := range files {
+			write(t, filepath.Join(state, "out", name), content)
+		}
+	}
+}
+
+func (f *fixtureRun) start(t testing.TB) executors.Execution {
+	t.Helper()
+	execution, err := f.runtime.Start(context.Background(), f.request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return execution
+}
+
+func result(t testing.TB, execution executors.Execution) executors.Result {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	res, err := execution.Result(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range res.Usage {
+		if err := m.Validate(); err != nil {
+			t.Error(err)
+		}
+	}
+	return res
+}
+
+func observed(execution executors.Execution) (events []executors.Event) {
+	for event := range execution.Observe() {
+		events = append(events, event)
+	}
+	return events
+}
+
+func types(events []executors.Event) (out []string) {
+	for _, e := range events {
+		out = append(out, e.Type)
+	}
+	return slices.Compact(out)
+}
+
+func recording(t testing.TB, name string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", name+".jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// lines is a stream written in a test for a shape that was never recorded.
+func lines(all ...string) []byte { return []byte(strings.Join(all, "\n") + "\n") }

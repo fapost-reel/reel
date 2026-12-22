@@ -47,11 +47,20 @@ type Input struct {
 
 // Request is everything a runtime is told about an attempt.
 type Request struct {
-	Executor           Executor
-	Stage              string
+	// Attempt is the id the attempt's processes, files and stream are kept under.
+	Attempt  string
+	Executor Executor
+	Stage    string
+	// Instruction is the text the agent is told, InstructionVersion its digest.
 	InstructionVersion string
-	Inputs             []Input
-	Tree               string
+	Instruction        []byte
+	// Knowledge is what the stage is told about the project.
+	Knowledge []byte
+	Inputs    []Input
+	// Output is what the stage writes; it may write questions instead.
+	Output artifacts.Kind
+	// Tree is where the attempt works, BaseCommit is what its change is counted from.
+	Tree, BaseCommit string
 }
 
 // Event is something a runtime saw while it worked. It is not the CLI's raw stream.

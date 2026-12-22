@@ -9,8 +9,11 @@ paths:
   - "adapters/store/**"
   - "adapters/tasks/**"
   - "adapters/runtime/**"
+  - "domain/workspace/**"
+  - "adapters/sandbox/**"
+  - "adapters/trees/**"
   - "adapters/project/**"
-summary: What implementations of Store, Content, Source, Runtime and Tasks may, must and must not do.
+summary: What implementations of Store, Content, Source, Runtime, Tasks, Sandbox and Trees may, must and must not do.
 reviewed_at: 2026-12-22
 ---
 # What the core's ports promise
@@ -37,7 +40,26 @@ An implementation of a port keeps these promises, and its tests show it.
 - MAY send any number of events and not know a cost.
 - MUST end with exactly one result, name what actually ran, stop the whole process tree on cancel, and report as
   unavailable what it does not know.
+- MUST stop every process of the attempt before reading what it wrote, and take that for untrusted data.
+- MUST clear known secrets before anything reaches the disk or the journal.
+- MUST answer "unknown", not "cancelled", when it cannot prove that every process stopped.
 - MUST NOT publish artifacts, change statuses, or judge success by an exit code.
+- MUST NOT run git in a node's tree outside the sandbox.
+
+**Sandbox** (`domain/workspace`)
+
+- MAY refuse more than it was asked to.
+- MUST let a node write only in its tree and state directory and never in the tree's `.git`, reach only the named
+  hosts, find every process of an attempt by its id, after a restart of Reel too, and report a stop only when none is
+  left.
+- MUST NOT run anything without the limits in force, or stop a process of anybody else.
+
+**Trees** (`domain/workspace`)
+
+- MAY refuse a repository or a disk it cannot clone from.
+- MUST give the named commit with its history and the carried paths, with no other branch or stash, no personal file
+  and no remote, refuse a manual run in a checkout with changes, and remove only a directory it made.
+- MUST NOT change or remove the main checkout, or share a git file with the person's repository.
 
 **Tasks** (`domain/nodes`)
 

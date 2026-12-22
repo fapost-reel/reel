@@ -1,0 +1,175 @@
+package claudecode
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+)
+
+// transcript reads the CLI's stream: every line is cleared of secrets, kept, then understood.
+type transcript struct {
+	emit func(kind, message string)
+	// room is what is left of the size of the kept file.
+	file *os.File
+	room int
+	cut  bool
+
+	model, version string
+	end            *ending
+	// junk says that some line could not be read.
+	junk bool
+}
+
+// ending is the line that closes a run.
+type ending struct {
+	IsError        bool              `json:"is_error"`
+	APIErrorStatus *int              `json:"api_error_status"`
+	APIError       string            `json:"api_error"`
+	TerminalReason string            `json:"terminal_reason"`
+	Result         string            `json:"result"`
+	Denials        []json.RawMessage `json:"permission_denials"`
+	DurationMS     *float64          `json:"duration_ms"`
+	CostUSD        *float64          `json:"total_cost_usd"`
+	Usage          struct {
+		Input      *float64 `json:"input_tokens"`
+		Output     *float64 `json:"output_tokens"`
+		CacheRead  *float64 `json:"cache_read_input_tokens"`
+		CacheWrite *float64 `json:"cache_creation_input_tokens"`
+	} `json:"usage"`
+}
+
+// read drains the stream to its end whatever its lines are: a CLI whose output nobody takes
+// stands still.
+func (t *transcript) read(from io.Reader) {
+	lines := bufio.NewReaderSize(from, 64<<10)
+	for {
+		line, long, err := nextLine(lines)
+		switch {
+		case long:
+			t.junk = true
+			t.keep([]byte(longLine))
+		case len(bytes.TrimSpace(line)) > 0:
+			clean := artifacts.Redact(line)
+			t.keep(clean)
+			t.understand(clean)
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+// nextLine reads one line. One over the limit is passed over and only reported.
+func nextLine(from *bufio.Reader) (line []byte, long bool, err error) {
+	for {
+		part, err := from.ReadSlice('\n')
+		if long = long || len(line)+len(part) > lineLimit; long {
+			line = nil
+		} else {
+			line = append(line, part...)
+		}
+		if err != bufio.ErrBufferFull {
+			return line, long, err
+		}
+	}
+}
+
+func (t *transcript) keep(line []byte) {
+	switch {
+	case t.cut:
+	case len(line) > t.room:
+		t.cut = true
+		_, _ = t.file.WriteString(cutLine)
+	default:
+		t.room -= len(line)
+		_, _ = t.file.Write(line)
+	}
+}
+
+func (t *transcript) understand(line []byte) {
+	var event struct {
+		Type, Subtype string
+		Model         string `json:"model"`
+		Version       string `json:"claude_code_version"`
+	}
+	if json.Unmarshal(line, &event) != nil {
+		t.junk = true
+		return
+	}
+	// Each shape is read on its own: a field of the same name means other things elsewhere.
+	switch {
+	case event.Type == "system" && event.Subtype == "init":
+		t.model, t.version = event.Model, event.Version
+		t.emit("started", short(event.Model+", Claude Code "+event.Version))
+	case event.Type == "system" && event.Subtype == "api_retry":
+		var retry struct {
+			Attempt int    `json:"attempt"`
+			Status  int    `json:"error_status"`
+			Error   string `json:"error"`
+		}
+		_ = json.Unmarshal(line, &retry)
+		t.emit("retry", short(fmt.Sprintf("retry %d after %d %s", retry.Attempt, retry.Status, retry.Error)))
+	case event.Type == "system" && event.Subtype == "permission_denied":
+		var refusal struct {
+			Tool string `json:"tool_name"`
+		}
+		_ = json.Unmarshal(line, &refusal)
+		t.emit("permission", short(refusal.Tool+" was refused"))
+	case event.Type == "rate_limit_event":
+		var limit struct {
+			Info struct {
+				Status string `json:"status"`
+				Type   string `json:"rateLimitType"`
+			} `json:"rate_limit_info"`
+		}
+		_ = json.Unmarshal(line, &limit)
+		if status := limit.Info.Status; status != "" && status != "allowed" {
+			t.emit("limit", short(limit.Info.Type+" "+status))
+		}
+	case event.Type == "assistant":
+		t.tools(line)
+	case event.Type == "result":
+		var end ending
+		if json.Unmarshal(line, &end) != nil {
+			t.junk = true
+			return
+		}
+		t.end = &end
+	}
+}
+
+func (t *transcript) tools(line []byte) {
+	var said struct {
+		Message struct {
+			Content []struct {
+				Type, Name string
+				Input      struct {
+					Command string `json:"command"`
+					File    string `json:"file_path"`
+					Pattern string `json:"pattern"`
+				}
+			}
+		}
+	}
+	_ = json.Unmarshal(line, &said)
+	for _, use := range said.Message.Content {
+		if use.Type == "tool_use" {
+			t.emit("tool", short(strings.TrimSpace(use.Name+" "+use.Input.Command+use.Input.File+use.Input.Pattern)))
+		}
+	}
+}
+
+// short is a message fit for the journal: one line, without secrets, of a bounded length.
+func short(s string) string {
+	s = strings.Join(strings.Fields(string(artifacts.Redact([]byte(s)))), " ")
+	if runes := []rune(s); len(runes) > 300 {
+		return string(runes[:300]) + "…"
+	}
+	return s
+}

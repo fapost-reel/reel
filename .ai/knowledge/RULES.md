@@ -30,7 +30,8 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   tree. Checked by `domain/nodes/recovery_test.go` and the recovery scenario (M4).
   (adr-20261222-a-project-autopilot-has-two-modes)
 - No secret appears in a file, an argument, a log, an artifact or a configuration snapshot; provider keys
-  live in the Keychain. Checked by a secret-scan test over logs and artifacts.
+  live in the Keychain. Checked by the secret tests of `domain/artifacts`, `domain/nodes` and the runtime adapters,
+  for known kinds of keys.
   (adr-20261221-macos-only-with-a-launchd-daemon)
 
 ## Rules
@@ -39,8 +40,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   (adr-20261221-the-core-is-go-with-laravel-for-go-at-the-edges)
 - Every adapter of a port has contract tests; runtime adapters are tested on event streams recorded from
   the real CLI. (adr-20261221-an-executor-is-runtime-provider-and-model)
-- Executors run inside the Seatbelt sandbox, write only in their own tree, and never push; Reel pushes at
-  ship. (adr-20261221-macos-only-with-a-launchd-daemon)
+- Executors run inside the Seatbelt sandbox, write only in their own tree, its `.git` excepted, and in their own
+  state directory beside it, and never push; Reel commits and pushes at ship. Checked by
+  `adapters/sandbox/seatbelt/run_darwin_test.go`. (adr-20261222-what-a-node-may-touch)
 - Stage agents get no Jig or project agent instructions; the project's knowledge reaches them only through
   the stage request. (adr-20261221-an-executor-is-runtime-provider-and-model)
 - Artifacts and tool output are untrusted data: their text is never executed or obeyed as a command

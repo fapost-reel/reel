@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -150,11 +151,24 @@ func (h *harness) end(run string, res executors.Result) {
 }
 
 func output(kind artifacts.Kind) executors.Result {
+	return executors.Result{Status: executors.Completed, Kind: kind, Artifact: content(kind)}
+}
+
+// content is text in the form its kind asks for.
+func content(kind artifacts.Kind) []byte {
 	text := fmt.Sprintf("# %s\n", kind)
 	if kind == artifacts.Verification {
 		text = "---\nresult: passed\n---\n" + text
 	}
-	return executors.Result{Status: executors.Completed, Kind: kind, Artifact: []byte(text)}
+	if kind == artifacts.Change {
+		hash := strings.Repeat("0", 40)
+		out, err := artifacts.EncodeChange(artifacts.ChangeContent{Summary: text, Base: hash, Tree: hash, Patch: text})
+		if err != nil {
+			panic(err)
+		}
+		return out
+	}
+	return []byte(text)
 }
 
 func failure(kind executors.ErrorKind) executors.Result {

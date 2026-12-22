@@ -47,7 +47,10 @@ func Check(kind Kind, content []byte) error {
 	case Answers:
 		_, err := ParseAnswers(content)
 		return err
-	case Brief, Specification, Change, Verification, Knowledge:
+	case Change:
+		_, err := ParseChange(content)
+		return err
+	case Brief, Specification, Verification, Knowledge:
 		if !utf8.Valid(content) || len(bytes.TrimSpace(content)) == 0 {
 			return fmt.Errorf("artifacts: the %s is empty or not text", kind)
 		}

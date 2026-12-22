@@ -1,0 +1,176 @@
+// Package claudecode runs attempts with the Claude Code CLI inside a sandbox. Everything that
+// comes back from it is untrusted data.
+package claudecode
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/workspace"
+)
+
+// Runtime runs attempts with Claude Code under the person's subscription. The CLI's own
+// permission checks are off, so the sandbox is the only boundary and nothing runs without it.
+type Runtime struct {
+	Sandbox workspace.Sandbox
+	// Data is Reel's directory: an attempt's state and stream are kept under it.
+	Data string
+	// Program is the CLI's name or path; "claude" when empty.
+	Program string
+	// Read are places a node may read besides those the CLI itself needs.
+	Read []string
+	// Timeout bounds an attempt, 45 minutes when zero.
+	Timeout time.Duration
+	// Hosts are what a node reaches, api.anthropic.com when empty.
+	Hosts []string
+	// Now is the clock of events and of the login check.
+	Now func() time.Time
+
+	// Set only by tests.
+	login     func(ctx context.Context, program, home string) (login, error)
+	grace     time.Duration
+	streamCap int
+	// atLeast is the least time git has to take a result, a minute when zero.
+	atLeast time.Duration
+}
+
+type login struct {
+	loggedIn bool
+	expires  time.Time
+}
+
+var _ executors.Runtime = (*Runtime)(nil)
+
+// Capabilities says what an attempt reports and that it can be stopped.
+func (*Runtime) Capabilities(context.Context) (executors.Capabilities, error) {
+	return executors.Capabilities{Usage: true, Cost: true, Cancel: true}, nil
+}
+
+// Error is why an attempt was not started. It unwraps to what caused it.
+type Error struct {
+	Failure executors.Failure
+	cause   error
+}
+
+func (e *Error) Error() string { return "claudecode: " + e.Failure.Message }
+
+// Unwrap keeps errors.Is at work on the cause.
+func (e *Error) Unwrap() error { return e.cause }
+
+func refused(kind executors.ErrorKind, format string, args ...any) error {
+	cause := fmt.Errorf(format, args...)
+	return &Error{executors.Failure{Kind: kind, Message: short(cause.Error())}, cause}
+}
+
+func misconfigured(format string, args ...any) error {
+	return refused(executors.Configuration, format, args...)
+}
+
+func unauthenticated(format string, args ...any) error {
+	return refused(executors.Authentication, format, args...)
+}
+
+// ended tells a refusal that only came of the caller giving up: that says nothing about how
+// Reel is set up.
+func ended(ctx context.Context, err error) error {
+	if err != nil && ctx.Err() != nil {
+		return refused(executors.Cancelled, "the start was cancelled: %w", ctx.Err())
+	}
+	return err
+}
+
+var (
+	plainID    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+	plainModel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._\[\]-]*$`)
+	commitHash = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+
+	// An input's kind becomes part of a file name, and the output's the name of the result.
+	inputKinds  = []artifacts.Kind{artifacts.Brief, artifacts.Specification, artifacts.Change, artifacts.Verification, artifacts.Knowledge, artifacts.Questions, artifacts.Answers}
+	outputKinds = []artifacts.Kind{artifacts.Specification, artifacts.Change, artifacts.Verification, artifacts.Knowledge}
+)
+
+// Validate refuses an attempt that could not run to its end. Its error is an *Error.
+func (r *Runtime) Validate(ctx context.Context, req executors.Request) error {
+	_, _, err := r.check(ctx, req)
+	return ended(ctx, err)
+}
+
+// check is Validate, returning the program that would run and the person's home.
+func (r *Runtime) check(ctx context.Context, req executors.Request) (program, home string, err error) {
+	switch {
+	case slices.ContainsFunc(r.Read, func(path string) bool { return !filepath.IsAbs(path) }):
+		return "", "", misconfigured("a readable place is not an absolute path")
+	case r.Sandbox == nil || !filepath.IsAbs(r.Data):
+		return "", "", misconfigured("the runtime has no sandbox or no data directory")
+	case !plainID.MatchString(req.Attempt):
+		return "", "", misconfigured("the attempt has no plain id")
+	case req.Executor.Runtime != "claude-code" || req.Executor.Provider != "subscription":
+		return "", "", misconfigured("this runtime runs claude-code on a subscription, not %s on %s", req.Executor.Runtime, req.Executor.Provider)
+	case !plainModel.MatchString(req.Executor.Model):
+		return "", "", misconfigured("the executor names no model")
+	case !slices.Contains(outputKinds, req.Output):
+		return "", "", misconfigured("no stage writes a %q", req.Output)
+	case slices.ContainsFunc(req.Inputs, func(in executors.Input) bool { return !slices.Contains(inputKinds, in.Kind) }):
+		return "", "", misconfigured("an input is of no known kind")
+	case !filepath.IsAbs(req.Tree):
+		return "", "", misconfigured("the tree is not an absolute path")
+	case len(req.Instruction) == 0 || artifacts.Digest(req.Instruction) != req.InstructionVersion:
+		return "", "", misconfigured("the instruction is not the text of the request's instruction version")
+	case !commitHash.MatchString(req.BaseCommit):
+		return "", "", misconfigured("the base commit is not a full hash")
+	}
+	if info, err := os.Stat(filepath.Join(req.Tree, ".git")); err != nil || !info.IsDir() {
+		return "", "", misconfigured("the tree is no repository with its own .git directory")
+	}
+	if home, err = homeDir(); err != nil || !filepath.IsAbs(home) {
+		return "", "", misconfigured("the home directory is not known")
+	}
+	name := r.Program
+	if name == "" {
+		name = "claude"
+	}
+	if program, err = exec.LookPath(name); err == nil {
+		program, err = filepath.EvalSymlinks(program)
+	}
+	if err == nil {
+		program, err = filepath.Abs(program)
+	}
+	if err != nil {
+		return "", "", misconfigured("the program %s is not found", name)
+	}
+	if err := r.Sandbox.Check(ctx); err != nil {
+		return "", "", misconfigured("the sandbox does not work here: %w", err)
+	}
+	return program, home, r.checkLogin(ctx, program, home)
+}
+
+func (r *Runtime) now() time.Time {
+	if r.Now != nil {
+		return r.Now()
+	}
+	return time.Now()
+}
+
+func (r *Runtime) timeout() time.Duration {
+	if r.Timeout > 0 {
+		return r.Timeout
+	}
+	return 45 * time.Minute
+}
+
+const (
+	lineLimit   = 16 << 20
+	resultLimit = 1 << 20
+	patchLimit  = 10 << 20
+	streamLimit = 100 << 20
+	cutLine     = `{"type":"reel","note":"the stream was cut at the size limit"}` + "\n"
+	longLine    = `{"type":"reel","note":"a line over the size limit was left out"}` + "\n"
+)

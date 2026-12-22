@@ -1,0 +1,390 @@
+// Package apfs gives each run a tree of its own: a new repository with the history of the run's
+// commit, and the carried paths cloned on APFS.
+//
+// A tree is <root>/<run>/tree, and <root>/<run>/reel.json beside it, out of the node's reach, is what
+// says that Create made it.
+package apfs
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"syscall"
+
+	"github.com/fapost-reel/reel/domain/workspace"
+)
+
+const (
+	marker = "reel.json"
+	branch = "reel"
+)
+
+var (
+	runID      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
+	fullCommit = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+)
+
+// Trees keeps the trees of runs under a root. It implements workspace.Trees.
+type Trees struct {
+	root string
+	box  workspace.Sandbox
+	git  func() (string, error)
+}
+
+// New keeps trees under root; box runs git in the main checkout.
+func New(root string, box workspace.Sandbox) *Trees {
+	// The git of the developer tools itself: /usr/bin/git looks for it on every run, which is slow
+	// in a sandbox that cannot keep the answer.
+	git := sync.OnceValues(func() (string, error) {
+		find := exec.Command("/usr/bin/xcrun", "--find", "git")
+		find.Env = []string{}
+		out, err := find.Output()
+		if err != nil {
+			return "", fmt.Errorf("apfs: no git: %w", err)
+		}
+		return strings.TrimSpace(string(out)), nil
+	})
+	return &Trees{root: root, box: box, git: git}
+}
+
+// gitEnv is the whole environment of git: nothing of the person's configuration reaches it.
+func gitEnv(home string) []string {
+	return []string{"PATH=/usr/bin:/bin", "HOME=" + home, "TMPDIR=" + home, "LC_ALL=C",
+		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1",
+		"GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1"}
+}
+
+var quiet = []string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"}
+
+// checked checks what both kinds of run ask of a repository and returns its real path.
+func checked(run, repo, commit string) (string, error) {
+	if !runID.MatchString(run) {
+		return "", fmt.Errorf("apfs: %q is not a run id", run)
+	}
+	if !fullCommit.MatchString(commit) {
+		return "", fmt.Errorf("apfs: %q is not a full commit hash", commit)
+	}
+	real, err := filepath.EvalSymlinks(repo)
+	if err != nil || !filepath.IsAbs(real) {
+		return "", fmt.Errorf("apfs: no repository at %q: %v", repo, err)
+	}
+	if info, err := os.Lstat(filepath.Join(real, ".git")); err != nil || !info.IsDir() {
+		return "", fmt.Errorf("apfs: %s has no .git directory of its own", real)
+	}
+	return real, nil
+}
+
+// Create makes a new repository holding the commit and its history, and nothing else of the
+// person's one: no other branch, stash or loose object. Git runs here outside the sandbox: no node
+// ever wrote what it reads.
+func (t *Trees) Create(ctx context.Context, run, repo, commit string, carry []string) (tree workspace.Tree, err error) {
+	repo, err = checked(run, repo, commit)
+	if err != nil {
+		return tree, err
+	}
+	git, err := t.git()
+	if err != nil {
+		return tree, err
+	}
+	find := command(ctx, git, repo, "rev-parse", "--verify", "-q", commit+"^{commit}")
+	if found, err := find.Output(); err != nil || strings.TrimSpace(string(found)) != commit {
+		return tree, errors.Join(ctx.Err(), fmt.Errorf("apfs: %s has no commit %s: %v", repo, commit, err))
+	}
+	if err := os.MkdirAll(t.root, 0o700); err != nil {
+		return tree, err
+	}
+	root, err := filepath.EvalSymlinks(t.root)
+	if err != nil {
+		return tree, err
+	}
+	dir := filepath.Join(root, run)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		return tree, fmt.Errorf("apfs: the tree of run %s: %w", run, err)
+	}
+	defer func() {
+		if err != nil {
+			tree, err = workspace.Tree{}, errors.Join(err, discard(dir))
+		}
+	}()
+	// The marker comes first, so that what a crash leaves can still be removed.
+	note, err := json.Marshal(map[string]string{"repository": repo, "commit": commit})
+	if err != nil {
+		return tree, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, marker), note, 0o600); err != nil {
+		return tree, err
+	}
+
+	path := filepath.Join(dir, "tree")
+	format := "sha1"
+	if len(commit) == 64 {
+		format = "sha256"
+	}
+	outside := func(cmd *exec.Cmd) error {
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return errors.Join(ctx.Err(), fmt.Errorf("apfs: %s: %w: %s", strings.Join(cmd.Args, " "), err, out))
+		}
+		return nil
+	}
+	clone := func(from, to string) error {
+		cp := exec.CommandContext(ctx, "/bin/cp", "-cR", from, to)
+		cp.Env = []string{}
+		return outside(cp)
+	}
+	// An empty template: no sample hooks and no exclude file.
+	if err := outside(command(ctx, git, root, "init", "-q", "--template=", "--object-format="+format, "-b", branch, path)); err != nil {
+		return tree, err
+	}
+	if err := transfer(ctx, git, repo, path, commit); err != nil {
+		return tree, err
+	}
+	// A shallow repository ends where this file says; without it git misses the parents.
+	shallow := filepath.Join(repo, ".git", "shallow")
+	if _, err := os.Lstat(shallow); err == nil {
+		if err := clone(shallow, filepath.Join(path, ".git", "shallow")); err != nil {
+			return tree, err
+		}
+	}
+	if err := outside(command(ctx, git, path, "update-ref", "refs/heads/"+branch, commit)); err != nil {
+		return tree, err
+	}
+	if err := outside(command(ctx, git, path, "reset", "-q", "--hard")); err != nil {
+		return tree, err
+	}
+	for _, name := range carry {
+		from, to, err := carried(repo, path, name)
+		if err != nil {
+			return tree, err
+		}
+		if from == "" {
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+			return tree, err
+		}
+		if err := clone(from, to); err != nil {
+			return tree, err
+		}
+	}
+	return workspace.Tree{Run: run, Path: path}, nil
+}
+
+// command is git in a directory of a repository no node wrote.
+func command(ctx context.Context, git, dir string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, git, append(append([]string{"-C", dir}, quiet...), args...)...)
+	cmd.Env = gitEnv("/var/empty")
+	return cmd
+}
+
+// transfer packs the commit and its history in one repository straight into the other.
+func transfer(ctx context.Context, git, from, to, commit string) error {
+	read, write, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	// The parent's ends are closed once both run: a half that dies then ends the other.
+	defer read.Close()
+	defer write.Close()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	pack := command(ctx, git, from, "pack-objects", "--revs", "--stdout", "-q")
+	index := command(ctx, git, to, "index-pack", "--stdin")
+	var packed, indexed bytes.Buffer
+	pack.Stdin, pack.Stdout, pack.Stderr = strings.NewReader(commit+"\n"), write, &packed
+	index.Stdin, index.Stderr = read, &indexed
+	if err := pack.Start(); err != nil {
+		return fmt.Errorf("apfs: %w", err)
+	}
+	if err := index.Start(); err != nil {
+		cancel()
+		pack.Wait()
+		return fmt.Errorf("apfs: %w", err)
+	}
+	read.Close()
+	write.Close()
+	indexErr, packErr := index.Wait(), pack.Wait()
+	if indexErr == nil && packErr == nil {
+		return nil
+	}
+	return errors.Join(ctx.Err(), fmt.Errorf("apfs: copying commit %s: pack-objects: %v: %s; index-pack: %v: %s",
+		commit, packErr, packed.String(), indexErr, indexed.String()))
+}
+
+// carried says what to clone to where for a carried path; from is empty when there is nothing.
+func carried(repo, tree, name string) (from, to string, err error) {
+	refuse := func(why string) (string, string, error) {
+		return "", "", fmt.Errorf("apfs: cannot carry %q: %s", name, why)
+	}
+	clean := filepath.Clean(name)
+	if !filepath.IsLocal(name) || clean == "." || holdsGit(clean) {
+		return refuse("not a path of the repository's files")
+	}
+	from, err = filepath.EvalSymlinks(filepath.Join(repo, clean))
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", "", nil
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("apfs: %w", err)
+	}
+	if real, err := filepath.Rel(repo, from); err != nil || !filepath.IsLocal(real) || real == "." || holdsGit(real) {
+		return refuse("it leads elsewhere")
+	}
+	// The commit may hold a link on the way, which a copy would follow out of the tree.
+	to = tree
+	for _, part := range strings.Split(clean, string(filepath.Separator)) {
+		to = filepath.Join(to, part)
+		info, err := os.Lstat(to)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil || !info.IsDir() || to == filepath.Join(tree, clean) {
+			return refuse("the commit already has it")
+		}
+	}
+	return from, to, nil
+}
+
+func holdsGit(path string) bool {
+	for _, part := range strings.Split(path, string(filepath.Separator)) {
+		// APFS takes .GIT for .git.
+		if strings.EqualFold(part, ".git") {
+			return true
+		}
+	}
+	return false
+}
+
+// Main checks that the main checkout stands clean at the commit. Git runs in the sandbox, because a
+// repository nested in the checkout may name programs in its configuration, and a node wrote there.
+func (t *Trees) Main(ctx context.Context, run, repo, commit string) (tree workspace.Tree, err error) {
+	repo, err = checked(run, repo, commit)
+	if err != nil {
+		return tree, err
+	}
+	git, err := t.git()
+	if err != nil {
+		return tree, err
+	}
+	made, err := os.MkdirTemp("", "reel-main-*")
+	if err != nil {
+		return tree, err
+	}
+	defer os.RemoveAll(made)
+	state, err := filepath.EvalSymlinks(made)
+	if err != nil {
+		return tree, err
+	}
+	// A mark of its own: stopping what git left must not touch an attempt of the run.
+	limits := workspace.Limits{Attempt: "main-" + rand.Text(), Tree: repo, State: state}
+	defer func() {
+		if stopped := t.box.Stop(context.WithoutCancel(ctx), limits.Attempt); stopped != nil {
+			tree, err = workspace.Tree{}, errors.Join(err, stopped)
+		}
+	}()
+	ask := func(args ...string) (string, error) {
+		all := append([]string{"--git-dir=" + filepath.Join(repo, ".git"), "--work-tree=" + repo}, quiet...)
+		out, err := t.box.Run(ctx, limits, workspace.Command{Path: git, Args: append(all, args...), Env: gitEnv(state)})
+		return strings.TrimSpace(string(out)), err
+	}
+	head, err := ask("rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return tree, err
+	}
+	if head != commit {
+		return tree, fmt.Errorf("apfs: %s is at %s and not at %s: %w", repo, head, commit, workspace.ErrBusy)
+	}
+	changes, err := ask("status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none")
+	if err != nil {
+		return tree, err
+	}
+	if changes != "" {
+		return tree, fmt.Errorf("apfs: %s: %w", repo, workspace.ErrBusy)
+	}
+	return workspace.Tree{Run: run, Path: repo}, nil
+}
+
+// List returns the trees Create made.
+func (t *Trees) List(context.Context) ([]workspace.Tree, error) {
+	root, err := filepath.EvalSymlinks(t.root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, err
+	}
+	var trees []workspace.Tree
+	for _, entry := range entries {
+		tree := workspace.Tree{Run: entry.Name(), Path: filepath.Join(root, entry.Name(), "tree")}
+		if made(tree) == nil {
+			trees = append(trees, tree)
+		}
+	}
+	return trees, nil
+}
+
+// made refuses a tree that is not a directory of Create's: nothing on the way to it is a link, and
+// the marker is beside it. A tree that is already gone passes, so that the rest can be removed.
+func made(tree workspace.Tree) error {
+	dir := filepath.Dir(tree.Path)
+	refuse := fmt.Errorf("apfs: %s is not a tree of Reel's", tree.Path)
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+		return refuse
+	}
+	if info, err := os.Lstat(filepath.Join(dir, marker)); err != nil || !info.Mode().IsRegular() {
+		return refuse
+	}
+	if info, err := os.Lstat(tree.Path); !errors.Is(err, fs.ErrNotExist) && (err != nil || !info.IsDir()) {
+		return refuse
+	}
+	return nil
+}
+
+// Remove deletes a tree of Create. Nothing of the run may still work in it.
+func (t *Trees) Remove(_ context.Context, tree workspace.Tree) error {
+	root, err := filepath.EvalSymlinks(t.root)
+	if err != nil {
+		return fmt.Errorf("apfs: %w", err)
+	}
+	if !runID.MatchString(tree.Run) || tree.Path != filepath.Join(root, tree.Run, "tree") {
+		return fmt.Errorf("apfs: %q is not the tree of run %q", tree.Path, tree.Run)
+	}
+	if err := made(tree); err != nil {
+		return err
+	}
+	return discard(filepath.Dir(tree.Path))
+}
+
+// discard removes a run's directory without following a link, the marker last but one so that a
+// removal that stopped half way can be tried again.
+func discard(dir string) error {
+	tree := filepath.Join(dir, "tree")
+	// A node, or a tool such as Go's module cache, may leave directories nobody can empty and files
+	// flagged as unchangeable. Links are passed over: both calls would follow them.
+	filepath.WalkDir(tree, func(path string, d fs.DirEntry, err error) error {
+		if d != nil && d.Type()&fs.ModeSymlink == 0 {
+			syscall.Chflags(path, 0)
+			if d.IsDir() {
+				os.Chmod(path, 0o700)
+			}
+		}
+		return nil
+	})
+	if err := os.RemoveAll(tree); err != nil {
+		return fmt.Errorf("apfs: %w", err)
+	}
+	return os.RemoveAll(dir)
+}
