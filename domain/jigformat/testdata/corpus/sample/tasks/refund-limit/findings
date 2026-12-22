@@ -1,0 +1,2 @@
+F1	P1	closed	src/pay.py:1	The limit is compared as text, not as a number	2026-12-22	
+F2	P3	deferred	-	Name the constant	2026-12-22	cosmetic: next pass

@@ -1,0 +1,29 @@
+task_id: refund-limit
+class: T3
+status: active
+knowledge_consolidated: false
+route_evidence: required
+red_first: required
+context_guard: required
+branch: task/refund-limit
+base_commit: afb712b05e85f5573b0ac3f4eb21c06db83ec466
+base_branch: main
+executor_implement_runtime: 
+executor_implement_runtime_source: default
+executor_review_runtime: 
+executor_review_runtime_source: default
+executor_implement_model: 
+executor_implement_model_source: default
+executor_review_model: 
+executor_review_model_source: default
+autopilot: done
+autopilot_repairs: 1
+autopilot_mode: attended
+gate: approved
+gate_design: 987c5eca4da755136e573fce8a9c49871eb896d7
+gate_by: human
+paused: true
+paused_at: 2026-12-22
+paused_reason: waiting for the bank
+created_at: 2026-12-22
+updated_at: 2026-12-22
