@@ -152,6 +152,13 @@ Product and the boundary with Jig
   silently. Data stays. Attaching is a commit, so it is the team's decision. There is no parallel use of
   Jig and Reel on one project — rejected: `jig detach` in Jig itself, because Jig is frozen for new
   features.
+- A project is connected from the interface: "Connect project", the person picks the project's folder,
+  Reel does the rest. A folder with Jig takes the attach path above. A folder without Jig gets Reel's own
+  init: the `.ai/` skeleton in Jig's format (knowledge, queue, tasks), the process file with default
+  routes, and knowledge populated by an interactive node that reads the code and proposes documents for
+  the person to accept; the result is one commit, as attaching is. The way back works the same, since the
+  format is Jig's — rejected: installing Jig first and attaching after, two installers for a tool that is
+  removed at once and frozen.
 - The way back: finished tasks are always in Jig's format; a task in progress is handed over only at a
   stage boundary, best effort. "Attach → work → detach → `jig status` clean" is a required test in Reel's
   CI.
