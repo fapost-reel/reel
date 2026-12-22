@@ -328,6 +328,12 @@ Borrowed from others (details in `research.md`)
   first profile, or the board adapter needs scripting — settled by the second team's board.
 - How incoming requests are found when a team has no channel: only through the forge's requested
   reviewers — decided when the first such project attaches.
+- What an agent started in an attached project by hand, outside Reel (a plain Claude Code or Codex
+  session), knows about the project. Attaching removes Jig's AGENTS.md section and skills, so without an
+  answer such an agent sees none of the knowledge, rules or process. Options: Reel leaves nothing and such
+  sessions work bare; Reel writes a short pointer to the knowledge into AGENTS.md, with no machinery;
+  Reel offers these sessions a CLI or an MCP server to ask for context — what attaching writes into a
+  project depends on it.
 
 ## Set aside
 
