@@ -1,0 +1,29 @@
+# The process Reel follows when a project says nothing else. A project overrides single fields in
+# .reel/process.yaml: a list and an executor are replaced whole, every other field on its own.
+schema: 1
+
+autopilot:
+  # How many tasks the autopilot leads at the same time.
+  parallel: 1
+
+# For every stage that names none of its own.
+executor: {runtime: claude-code, provider: subscription, model: sonnet}
+max_attempts: 2
+
+stages:
+  # Analysis and plan are one stage of T1.
+  analyze:
+    inputs: [brief]
+    output: specification
+  implement:
+    inputs: [brief, specification]
+    output: change
+  verify:
+    inputs: [brief, specification, change]
+    output: verification
+  consolidate:
+    inputs: [brief, specification, change, verification]
+    output: knowledge
+
+routes:
+  T1: [analyze, implement, verify, consolidate]

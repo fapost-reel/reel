@@ -105,6 +105,7 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 	}
 	var run Run
 	var stage process.Stage
+	var project Project
 	if err := e.Store.Read(ctx, func(tx Tx) error {
 		a, err := tx.Attempt(attempt)
 		if err != nil {
@@ -118,7 +119,8 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			return err
 		}
 		stage, _ = run.Route.Stage(n.Stage)
-		return nil
+		project, err = tx.Project(run.Project)
+		return err
 	}); err != nil {
 		return err
 	}
@@ -127,6 +129,15 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 	if status == AttemptCompleted {
 		var err error
 		if out, err = e.keep(ctx, res.Kind, res.Artifact); err != nil {
+			return err
+		}
+	}
+	// Whether the run waits or goes on is decided in the transaction, by the mode it has then, so
+	// the route of a higher class is read whatever the mode is now.
+	var next higher
+	if stage.Output == artifacts.Specification && out.raised > run.Class {
+		var err error
+		if next, err = e.loadHigher(ctx, project.Path, run.BaseCommit, out.raised); err != nil {
 			return err
 		}
 	}
@@ -172,7 +183,7 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 		}
 		switch status {
 		case AttemptCompleted:
-			classToWrite, err = e.complete(c, &r, &n, &a, stage, out)
+			classToWrite, err = e.complete(c, &r, &n, &a, stage, out, next)
 			return err
 		case AttemptUnknown:
 			return e.lost(c, &r, &n, Situation{})
@@ -334,7 +345,7 @@ func (c *change) deliver(r *Run, n *Node, a *Attempt, out output) error {
 
 // complete publishes what the stage wrote and moves the run on. It returns the class to write
 // into the task's state when the run was replaced for a higher one.
-func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.Stage, out output) (process.Class, error) {
+func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.Stage, out output, next higher) (process.Class, error) {
 	if err := c.deliver(r, n, a, out); err != nil {
 		return "", err
 	}
@@ -351,7 +362,7 @@ func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.
 		return "", err
 	}
 	if stage.Output == artifacts.Specification && out.raised > r.Class {
-		action, err := e.settle(c, r, n, Situation{Need: NeedClass}, pending{raised: out.raised})
+		action, err := e.settle(c, r, n, Situation{Need: NeedClass}, pending{raised: out.raised, higher: next})
 		if action == StartNewRun {
 			return out.raised, err
 		}

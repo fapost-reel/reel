@@ -46,6 +46,8 @@ together. A run is an entity of its own because one task may pass a route more t
   When a person changed it meanwhile, or the file cannot be written, the file stays and the journal gets a warning.
 - What is stored as JSON has explicit field names and a schema version, because pinned routes are read for as long as
   the history is.
+- A run's process is read before the write transaction, never inside it: reading runs git, and the transaction locks
+  the database of every project.
 - Every event names the version of Reel that wrote it. Evaluators, findings and trust boundaries have no records
   yet; they come with the tasks that produce them.
 
@@ -55,8 +57,9 @@ together. A run is an entity of its own because one task may pass a route more t
   the daemon's recovery has to compare the two.
 - Trees and projects are compared by cleaned path: a symlink or another letter case gets past the guard. Task ids are
   matched exactly.
-- The T1 route and its executor are in code until the process file exists.
-- Only T1 has a route, so a raised class can only wait, be declined or be cancelled.
+- Reel's default process has a route for T1 only, so unless a project adds one a raised class can only wait, be
+  declined or be cancelled.
+- A verification that names `result: failed` does not stop the run yet.
 
 ## Decisions and rejected alternatives
 

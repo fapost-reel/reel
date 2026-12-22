@@ -7,12 +7,18 @@ import (
 
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/process/processtest"
 )
 
 // The route a run pinned is frozen for ever, so its stored shape is pinned here: a run of today
 // must read the same after any renaming in the code.
 const storedT1Stage = `{"name":"analyze","inputs":["brief"],"output":"specification","max_attempts":2,` +
 	`"executor":{"runtime":"claude-code","provider":"subscription","model":"sonnet"},"instruction_version":"none","acts_outside":false}`
+
+// storedShape is storedT1Stage as a run of the fixture writes it: with the version of its text.
+func storedShape() string {
+	return strings.Replace(storedT1Stage, `"none"`, `"`+processtest.Route(process.T1).Stages[0].InstructionVersion+`"`, 1)
+}
 
 func (f *fixture) column(query string, args ...any) (value string) {
 	f.Helper()
@@ -25,7 +31,7 @@ func TestTheStoredShapes(t *testing.T) {
 	run := f.manual("a")
 
 	route := f.column("select route from runs where id = ?", run.ID)
-	if want := `{"schema":1,"class":"T1","version":"t1/1","stages":[` + storedT1Stage + `,`; !strings.HasPrefix(route, want) {
+	if want := `{"schema":1,"class":"T1","version":"T1/fixture","stages":[` + storedShape() + `,`; !strings.HasPrefix(route, want) {
 		t.Errorf("route:\n%s", route)
 	}
 	want := `{"schema":1,"items":["` + run.Brief + `"]}`
@@ -42,15 +48,16 @@ func TestTheStoredShapes(t *testing.T) {
 
 	// And what was written by version 1 is read by every later code.
 	literal := `{"schema":1,"class":"T1","version":"t1/1","stages":[` + storedT1Stage + `]}`
-	one := process.T1Route()
-	one.Stages = one.Stages[:1]
+	one := processtest.Route(process.T1)
+	one.Version, one.Stages = "t1/1", one.Stages[:1]
+	one.Stages[0].InstructionVersion = "none"
 	if got, err := decodeRoute(literal); err != nil || !reflect.DeepEqual(got, one) {
 		t.Errorf("a stored literal: %+v, %v", got, err)
 	}
 
 	f.read(func(tx nodes.Tx) error {
 		got, err := tx.Run(run.ID)
-		if !reflect.DeepEqual(got.Route, process.T1Route()) {
+		if !reflect.DeepEqual(got.Route, processtest.Route(process.T1)) {
 			t.Errorf("read back: %+v", got.Route)
 		}
 		return err
@@ -82,7 +89,7 @@ func TestAnUnknownStoredVersionIsNotRead(t *testing.T) {
 
 // A field added to a route and forgotten here would be lost on the way to the database.
 func TestEveryFieldOfARouteIsStored(t *testing.T) {
-	route := process.T1Route()
+	route := processtest.Route(process.T1)
 	route.Stages = route.Stages[1:2]
 	route.Stages[0].ActsOutside = true
 	for _, v := range []any{route, route.Stages[0], route.Stages[0].Executor} {

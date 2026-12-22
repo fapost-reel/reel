@@ -4,6 +4,7 @@ package artifacts
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"strings"
 	"time"
 
@@ -56,4 +57,9 @@ type Envelope struct {
 func Digest(content []byte) string {
 	sum := sha256.Sum256(content)
 	return hex.EncodeToString(sum[:])
+}
+
+// Known reports whether k is one of the kinds.
+func (k Kind) Known() bool {
+	return slices.Contains([]Kind{Brief, Specification, Change, Verification, Knowledge, Questions, Answers}, k)
 }

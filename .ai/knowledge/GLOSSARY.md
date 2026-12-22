@@ -21,11 +21,34 @@ Use in: source code, schema, API, documentation.
 
 ## Stage instructions
 
-The versioned text Reel gives the agent of one stage; rewritten from Jig's skills for an agent that runs a
-single stage.
+The versioned text Reel gives the agent of one stage: the stage contract, the form of its output and the stage's
+own text; rewritten from Jig's skills for an agent that runs a single stage.
 
 Informal synonyms: prompt, skill.
 Use in: source code, schema, documentation.
+
+## Stage request
+
+Everything the agent of a stage is given: its instruction, the project's knowledge and the input artifacts.
+
+Informal synonyms: stage brief (avoid: a brief is the task's `task.md`), prompt.
+Use in: source code, documentation.
+
+## Stage contract
+
+The part of every stage instruction that only Reel writes: what the agent is given, what it leaves, the form of
+its questions and its limits.
+
+Informal synonyms: common rules.
+Use in: source code, documentation.
+
+## Process file
+
+The YAML file that holds a project's routes, stages, default executors and autopilot limit: Reel's default, and
+a project's `.reel/process.yaml` with only what differs.
+
+Informal synonyms: workflow file, config.
+Use in: source code, documentation.
 
 ## Brief
 

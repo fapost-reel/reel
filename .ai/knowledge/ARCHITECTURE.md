@@ -14,15 +14,18 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 
 - **jigformat** (`domain/jigformat`) — lossless reading and one-field edits of Jig's knowledge, specs, task files
   and queue (feature-jigformat). The format version check covers the queue only; attach and detach are not built.
-- **The core** (feature-core-model) — plain Go packages; `nodes` depends on the other four, never the reverse:
-  - **process** (`domain/process`) — a route and its stages with their artifact kinds, and the T1 route in code;
+- **The core** (feature-core-model) — plain Go packages; `nodes` depends on the others, never the reverse:
+  - **process** (`domain/process`) — a project's process: routes and stages, Reel's default process file and stage
+    instructions, a project's override of them, and the versions of both (feature-process-file);
+  - **knowledge** (`domain/knowledge`) — the project's knowledge as a stage request carries it;
   - **artifacts** (`domain/artifacts`) — the envelope, the digest, form checks, questions and answers;
   - **journal** (`domain/journal`) — events and observations with unit, source, availability and method version;
   - **executors** (`domain/executors`) — the executor contract and the error taxonomy; no runtime implements it yet;
   - **nodes** (`domain/nodes`) — projects, tasks, runs, nodes, attempts, decisions, every move between statuses,
     recovery, and the rules of the autopilot (adr-20261222-a-project-autopilot-has-two-modes).
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL),
-  `adapters/store/files` (contents of artifacts), `adapters/tasks/jig` (task folders, through `jigformat`). What
+  `adapters/store/files` (contents of artifacts and texts of instructions), `adapters/tasks/jig` (task folders,
+  through `jigformat`), `adapters/project/git` (a project's process and knowledge at a commit). What
   the ports promise: convention-core-ports. Nothing wires them into an application yet.
 - **Recorded runtime streams** (`adapters/runtime/<name>/testdata`, recorder in `adapters/runtime/testdata/tools`)
   — what Claude Code, Codex CLI and OpenCode really send, for the adapters' contract tests, and the matrix of
@@ -38,8 +41,9 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 Plain Go packages under `domain/<module>/`; none imports the framework
 (adr-20261221-the-core-is-go-with-laravel-for-go-at-the-edges).
 
-- **process** — still to come: the declarative process file of a project (routes by risk class, artifact
-  schemas, default executors) and versioned stage instructions.
+- **process** — still to come: the routes and instructions of T2 to T4, and a variant of an instruction per
+  executor or model.
+- **knowledge** — still to come: choosing documents by the files a stage touches, proposals and their acceptance.
 - **nodes** — still to come: gates, pause, forks and picks
   (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes).
 - **artifacts** — still to come: the pointer to the accepted version.
@@ -69,6 +73,7 @@ Adapters live under `adapters/<port>/<name>/`.
 | secrets | keychain |
 | store | sqlite, files |
 | tasks | jig |
+| project | git |
 | delivery | Laravel for Go: HTTP and Inertia pages, console commands, queue workers, Reverb |
 
 The Laravel for Go application — its bootstrap, routes, console, migrations and the Vue pages — follows
@@ -89,7 +94,8 @@ together.
 
 1. **A task runs.** The CLI or the interface asks the daemon to run a task → the process gives its route
    → for each stage, nodes builds a node from its parents' artifacts → executors starts an attempt in a
-   workspace tree inside the sandbox, with the stage instructions and the project's knowledge in the brief
+   workspace tree inside the sandbox, with the stage instructions and the project's knowledge in the stage
+   request
    → the artifact is checked and published → the journal records every step and the interface shows it
    live → a gate waits for a person, with a macOS notification.
 2. **A fork.** From any node the person forks onto another executor or route → the new node reuses its
@@ -101,7 +107,7 @@ together.
 ## System-wide constraints and invariants
 
 See `RULES.md`. The ones that shape everything: Jig's files are never damaged
-(adr-20261221-jig-files-are-the-truth-reel-keeps-the-rest); stages see only artifacts and the brief
+(adr-20261221-jig-files-are-the-truth-reel-keeps-the-rest); stages see only their stage request
 (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes); success comes only from a
 checker (adr-20261221-success-is-a-checker-and-numbers-stay-apart); the domain imports no framework
 (adr-20261221-the-core-is-go-with-laravel-for-go-at-the-edges).

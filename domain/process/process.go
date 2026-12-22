@@ -1,5 +1,6 @@
-// Package process holds the routes a task can take: which stages, what each reads and writes.
-// The route of T1 is written here until the project's process file exists.
+// Package process holds the routes a task can take: which stages, what each reads and writes, and
+// the instructions of the stages. It builds them from a process file and its overrides; an adapter
+// decodes the YAML.
 package process
 
 import (
@@ -64,6 +65,10 @@ func (r Route) Validate() error {
 	if !r.Class.Valid() || r.Version == "" || len(r.Stages) == 0 {
 		return fmt.Errorf("process: a route needs a class, a version and stages, got class %q", r.Class)
 	}
+	// A run hands the brief to its first stage whatever the stage says it reads.
+	if !slices.Contains(r.Stages[0].Inputs, artifacts.Brief) {
+		return fmt.Errorf("process: the first stage %s has to read the brief", r.Stages[0].Name)
+	}
 	made := []artifacts.Kind{artifacts.Brief}
 	for i, s := range r.Stages {
 		if _, first := r.Stage(s.Name); s.Name == "" || first != i {
@@ -72,7 +77,8 @@ func (r Route) Validate() error {
 		if s.MaxAttempts < 1 {
 			return fmt.Errorf("process: the stage %s allows no attempt", s.Name)
 		}
-		if s.Output == "" || s.Output == artifacts.Questions || s.Output == artifacts.Answers {
+		// The brief is the person's: a stage that wrote one would not be read by the next.
+		if slices.Contains([]artifacts.Kind{"", artifacts.Brief, artifacts.Questions, artifacts.Answers}, s.Output) {
 			return fmt.Errorf("process: the stage %s cannot have the output %q", s.Name, s.Output)
 		}
 		for _, in := range s.Inputs {

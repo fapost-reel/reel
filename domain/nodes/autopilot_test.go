@@ -240,9 +240,9 @@ func TestModeOfARunChanges(t *testing.T) {
 func TestRaisedClass(t *testing.T) {
 	raised := executors.Result{Status: executors.Completed, Kind: artifacts.Specification, Artifact: []byte("---\nclass: T2\n---\n# Spec\n")}
 	t2 := func(h *harness) {
-		r := h.engine.Routes["T1"]
+		r := h.source.Proc.Routes["T1"]
 		r.Class, r.Version = "T2", "t2/test"
-		h.engine.Routes["T2"] = r
+		h.source.Proc.Routes["T2"] = r
 	}
 
 	h := newHarness(t, nodes.Free)

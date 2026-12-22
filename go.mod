@@ -2,7 +2,10 @@ module github.com/fapost-reel/reel
 
 go 1.27.0
 
-require go.laravel.com v0.4.0
+require (
+	go.laravel.com v0.4.0
+	go.yaml.in/yaml/v4 v4.0.0
+)
 
 require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect

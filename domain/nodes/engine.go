@@ -20,7 +20,7 @@ type Engine struct {
 	Store   Store
 	Content Content
 	Tasks   Tasks
-	Routes  process.Routes
+	Source  Source
 	Now     func() time.Time
 }
 
@@ -348,11 +348,27 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 	if err != nil {
 		return Run{}, err
 	}
-	route, ok := e.Routes[files.Class]
+	p, err := e.project(ctx, project)
+	if err != nil {
+		return Run{}, err
+	}
+	proc, err := e.Source.Process(ctx, p.Path, baseCommit)
+	if errors.Is(err, process.ErrInvalid) {
+		return Run{}, fmt.Errorf("%w: %w", ErrRefused, err)
+	}
+	if err != nil {
+		return Run{}, err
+	}
+	route, ok := proc.Routes[files.Class]
 	if !ok {
 		return Run{}, fmt.Errorf("%w: there is no route for the class %q of %s", ErrRefused, files.Class, task)
 	}
 	if err := route.Validate(); err != nil {
+		return Run{}, err
+	}
+	if err := e.keepInstructions(ctx, proc, route); errors.Is(err, process.ErrInvalid) {
+		return Run{}, fmt.Errorf("%w: %w", ErrRefused, err)
+	} else if err != nil {
 		return Run{}, err
 	}
 	var run Run
