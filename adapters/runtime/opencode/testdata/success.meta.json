@@ -1,0 +1,84 @@
+{
+  "case": "success",
+  "child_survived": null,
+  "command": [
+    "HOME=/tmp/config-home",
+    "XDG_CONFIG_HOME=/tmp/config-home/.config",
+    "XDG_DATA_HOME=/tmp/config-home/data",
+    "XDG_STATE_HOME=/tmp/config-home/state",
+    "XDG_CACHE_HOME=/tmp/config-home/cache",
+    "OPENCODE_DISABLE_AUTOUPDATE=1",
+    "OPENCODE_DISABLE_MODELS_FETCH=1",
+    "OPENCODE_DISABLE_LSP_DOWNLOAD=1",
+    "OPENCODE_CONFIG_CONTENT={\"provider\":{\"mock\":{\"npm\":\"@ai-sdk/openai-compatible\",\"options\":{\"baseURL\":\"http://127.0.0.1:PORT/v1\",\"apiKey\":\"dummy\"},\"models\":{\"m1\":{\"name\":\"m1\",\"cost\":{\"input\":3,\"output\":15}}}}},\"model\":\"mock/m1\",\"permission\":\"allow\"}",
+    "opencode",
+    "run",
+    "--format",
+    "json",
+    "Read note.txt and reply with only the word in it."
+  ],
+  "cost": {
+    "aggregate": "sum",
+    "source": "step_finish",
+    "values": {
+      "cost": 0.005046
+    }
+  },
+  "date": "2026-12-22",
+  "ending": "final",
+  "exit_code": 0,
+  "file_written": false,
+  "hook_fired": {
+    "project": true,
+    "user": true
+  },
+  "model": "m1",
+  "provider": "mock",
+  "provider_requests": 2,
+  "request": {
+    "canaries": {
+      "project_claude_md": false,
+      "project_claude_skill": true,
+      "project_instructions": true,
+      "project_skill": true,
+      "user_claude_md": false,
+      "user_claude_skill": true,
+      "user_instructions": true,
+      "user_skill": true
+    },
+    "tool_result_not_permitted": false,
+    "tool_result_sent": false,
+    "tools": [
+      "bash",
+      "read",
+      "glob",
+      "grep",
+      "edit",
+      "write",
+      "task",
+      "webfetch",
+      "todowrite",
+      "skill"
+    ]
+  },
+  "runtime": "opencode",
+  "signal": "",
+  "stderr": "Performing one time database migration, may take a few minutes...\nsqlite-migration:done\nDatabase migration complete.\n",
+  "usage": {
+    "aggregate": "sum",
+    "source": "step_finish",
+    "values": {
+      "tokens": {
+        "cache": {
+          "read": 4211,
+          "write": "unavailable"
+        },
+        "input": 1237,
+        "output": 36,
+        "reasoning": 53,
+        "total": 5537
+      }
+    }
+  },
+  "version": "1.4.3"
+}

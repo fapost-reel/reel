@@ -1,0 +1,7 @@
+{"thread_id":"00000000-0000-4000-8000-000000000001","type":"thread.started"}
+{"type":"turn.started"}
+{"item":{"id":"item_0","text":"I’ll read `note.txt`.","type":"agent_message"},"type":"item.completed"}
+{"item":{"aggregated_output":"","command":"/bin/zsh -lc 'cat note.txt'","exit_code":null,"id":"item_1","status":"in_progress","type":"command_execution"},"type":"item.started"}
+{"item":{"aggregated_output":"The word is lantern.\n","command":"/bin/zsh -lc 'cat note.txt'","exit_code":0,"id":"item_1","status":"completed","type":"command_execution"},"type":"item.completed"}
+{"item":{"id":"item_2","text":"lantern","type":"agent_message"},"type":"item.completed"}
+{"type":"turn.completed","usage":{"cache_write_input_tokens":0,"cached_input_tokens":14350,"input_tokens":28774,"output_tokens":46,"reasoning_output_tokens":0}}

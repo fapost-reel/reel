@@ -1,0 +1,4 @@
+{"thread_id":"00000000-0000-4000-8000-000000000001","type":"thread.started"}
+{"item":{"id":"item_0","message":"Model metadata for `m1` not found. Defaulting to fallback metadata; this can degrade performance and cause issues.","type":"error"},"type":"item.completed"}
+{"type":"turn.started"}
+{"item":{"aggregated_output":"","command":"/bin/zsh -lc \"bash -c 'sleep 47.5720229257; true'\"","exit_code":null,"id":"item_1","status":"in_progress","type":"command_execution"},"type":"item.started"}

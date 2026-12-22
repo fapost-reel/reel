@@ -1,0 +1,10 @@
+{"thread_id":"00000000-0000-4000-8000-000000000001","type":"thread.started"}
+{"item":{"id":"item_0","message":"Model metadata for `m1` not found. Defaulting to fallback metadata; this can degrade performance and cause issues.","type":"error"},"type":"item.completed"}
+{"type":"turn.started"}
+{"message":"Reconnecting... 1/5 (unexpected status 401 Unauthorized: mock: invalid api key, url: http://127.0.0.1:PORT/v1/responses)","type":"error"}
+{"message":"Reconnecting... 2/5 (unexpected status 401 Unauthorized: mock: invalid api key, url: http://127.0.0.1:PORT/v1/responses)","type":"error"}
+{"message":"Reconnecting... 3/5 (unexpected status 401 Unauthorized: mock: invalid api key, url: http://127.0.0.1:PORT/v1/responses)","type":"error"}
+{"message":"Reconnecting... 4/5 (unexpected status 401 Unauthorized: mock: invalid api key, url: http://127.0.0.1:PORT/v1/responses)","type":"error"}
+{"message":"Reconnecting... 5/5 (unexpected status 401 Unauthorized: mock: invalid api key, url: http://127.0.0.1:PORT/v1/responses)","type":"error"}
+{"message":"unexpected status 401 Unauthorized: mock: invalid api key, url: http://127.0.0.1:PORT/v1/responses","type":"error"}
+{"error":{"message":"unexpected status 401 Unauthorized: mock: invalid api key, url: http://127.0.0.1:PORT/v1/responses"},"type":"turn.failed"}

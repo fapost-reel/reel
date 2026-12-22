@@ -1,0 +1,87 @@
+{
+  "case": "write-allowed",
+  "child_survived": null,
+  "command": [
+    "DISABLE_AUTOUPDATER=1",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
+    "HOME=/home/user",
+    "CLAUDE_CONFIG_DIR=/tmp/config-home/claude",
+    "ANTHROPIC_BASE_URL=http://127.0.0.1:PORT",
+    "ANTHROPIC_AUTH_TOKEN=dummy",
+    "claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--no-session-persistence",
+    "--model",
+    "haiku",
+    "--allowedTools",
+    "Bash",
+    "--",
+    "Read note.txt and reply with only the word in it."
+  ],
+  "cost": {
+    "source": "result",
+    "values": {
+      "costBasis": "list",
+      "total_cost_usd": 0.00049987
+    }
+  },
+  "date": "2026-12-22",
+  "ending": "final",
+  "exit_code": 0,
+  "file_written": true,
+  "hook_fired": {
+    "project": true,
+    "user": true
+  },
+  "init_counts": {
+    "agents": 5,
+    "mcp_servers": 0,
+    "plugins": 4,
+    "skills": 18,
+    "slash_commands": 46,
+    "tools": 22
+  },
+  "model": "haiku",
+  "provider": "mock",
+  "provider_requests": 2,
+  "request": {
+    "canaries": {
+      "project_instructions": true,
+      "project_skill": true,
+      "user_instructions": true,
+      "user_skill": true
+    },
+    "tool_result_not_permitted": false,
+    "tool_result_sent": true,
+    "tools": [
+      "Agent",
+      "Bash",
+      "Edit",
+      "ListAgents",
+      "Read",
+      "ReportFindings",
+      "ScheduleWakeup",
+      "Skill",
+      "ToolSearch",
+      "Workflow",
+      "DeferredToolPlaceholder",
+      "Write"
+    ]
+  },
+  "runtime": "claude-code",
+  "signal": "",
+  "stderr": "",
+  "usage": {
+    "source": "result",
+    "values": {
+      "cache_creation_input_tokens": 634,
+      "cache_read_input_tokens": 8422,
+      "input_tokens": 2474,
+      "output_tokens": 178
+    }
+  },
+  "version": "2.1.345"
+}

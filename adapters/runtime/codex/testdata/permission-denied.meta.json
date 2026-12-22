@@ -1,0 +1,68 @@
+{
+  "case": "permission-denied",
+  "child_survived": null,
+  "command": [
+    "HOME=/tmp/config-home",
+    "CODEX_HOME=/tmp/config-home/.codex",
+    "codex",
+    "exec",
+    "--json",
+    "--ephemeral",
+    "-c",
+    "model_provider=\"mock\"",
+    "-c",
+    "model_providers.mock={name=\"mock\",base_url=\"http://127.0.0.1:PORT/v1\",wire_api=\"responses\"}",
+    "-m",
+    "m1",
+    "-s",
+    "read-only",
+    "Read note.txt and reply with only the word in it."
+  ],
+  "cost": "unavailable",
+  "date": "2026-12-22",
+  "ending": "final",
+  "exit_code": 0,
+  "file_written": false,
+  "hook_fired": {
+    "project": false,
+    "user": false
+  },
+  "model": "m1",
+  "provider": "mock",
+  "provider_requests": 2,
+  "request": {
+    "canaries": {
+      "project_instructions": true,
+      "project_skill": true,
+      "user_instructions": true,
+      "user_skill": true
+    },
+    "tool_result_not_permitted": true,
+    "tool_result_sent": true,
+    "tools": [
+      "exec_command",
+      "write_stdin",
+      "request_user_input",
+      "view_image",
+      "multi_agent_v1",
+      "get_goal",
+      "create_goal",
+      "update_goal",
+      "web_search"
+    ]
+  },
+  "runtime": "codex",
+  "signal": "",
+  "stderr": "Reading additional input from stdin...\n",
+  "usage": {
+    "source": "turn.completed",
+    "values": {
+      "cache_write_input_tokens": "unavailable",
+      "cached_input_tokens": 8422,
+      "input_tokens": 10896,
+      "output_tokens": 178,
+      "reasoning_output_tokens": 106
+    }
+  },
+  "version": "0.167.0"
+}

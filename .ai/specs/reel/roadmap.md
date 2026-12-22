@@ -10,7 +10,7 @@ Goal: what the rest rests on is checked, not assumed. Done when: a capability ma
 fixtures exists for the three CLIs; a corpus of real Jig files passes a round-trip test; two CLIs ran in
 parallel in the sandbox; the accepted decisions are ADRs; CI checks every pull request.
 
-- [ ] `cli-capabilities` — S1 CLI capabilities — Claude Code, Codex CLI, OpenCode: headless run, event stream, usage, cancel, permissions, an alternative provider, starting without the project's instructions; recorded event streams kept as fixtures for the adapters' contract tests
+- [x] `cli-capabilities` — S1 CLI capabilities — Claude Code, Codex CLI, OpenCode: headless run, event stream, usage, cancel, permissions, an alternative provider, starting without the project's instructions; recorded event streams kept as fixtures for the adapters' contract tests
 - [x] `jig-corpus` — S2 Jig corpus — real Jig files (knowledge, specs, tasks, queue) as fixtures, and a round-trip test that loses nothing
 - [ ] `parallel-sandbox` — S4 Parallel sandbox — two CLIs at once in Seatbelt, each in its own tree, without conflicts or duplicates
 - [x] `close-adr-gaps` — Decisions as ADRs — the decisions of `spec.md` written as ADRs in `.ai/knowledge/adr/`
