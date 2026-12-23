@@ -103,7 +103,7 @@ func (openSandbox) Stop(context.Context, string) error          { return nil }
 // a clone there.
 type plainTrees struct{ t *testing.T }
 
-func (p plainTrees) Create(_ context.Context, run, repo, commit string, _ []string) (workspace.Tree, error) {
+func (p plainTrees) Create(_ context.Context, run, repo, _, commit string, _ []string) (workspace.Tree, error) {
 	dir := filepath.Join(p.t.TempDir(), "tree")
 	gitOut(p.t, repo, nil, "clone", "-q", "--no-hardlinks", repo, dir)
 	gitOut(p.t, dir, nil, "checkout", "-q", "--detach", commit)

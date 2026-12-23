@@ -40,6 +40,19 @@ type Outbox interface {
 	DefaultBranch(ctx context.Context, root, account string) (string, error)
 }
 
+// Bases gives the autopilot's runs their base commit from Reel's own copy of a project's default
+// branch, so that the person's repository is not written.
+type Bases interface {
+	// Fresh returns the commit the forge gave as the default branch of the checkout at root in this
+	// very call, or an error; never an older one.
+	Fresh(ctx context.Context, root, account string) (string, error)
+	// Holding is the repository that has the commit: the checkout itself or Reel's copy.
+	Holding(ctx context.Context, root, commit string) (string, error)
+	// Mend is asked when the copy did not give what stands on the commit. A copy that cannot give it
+	// whole is given up, so that the next Fresh makes it anew, and mended says so.
+	Mend(ctx context.Context, root, commit string) (mended bool, err error)
+}
+
 // Leader leads every running run. One leads a machine's database. Its fields are set before Run,
 // and all of them are required but the logger and the durations.
 type Leader struct {
@@ -51,9 +64,12 @@ type Leader struct {
 	Outbox   Outbox
 	// Head is the full hash of the commit the main checkout at root stands on.
 	Head func(ctx context.Context, root string) (string, error)
-	// Base is the full hash of the commit a run the autopilot takes by itself starts from.
+	// Base is the full hash of the commit a run the autopilot takes by itself starts from, when
+	// nothing is fetched for it: at the level commit, and with no Bases.
 	Base func(ctx context.Context, root string) (string, error)
-	Log  *slog.Logger
+	// Bases may be nil.
+	Bases Bases
+	Log   *slog.Logger
 
 	// Poll is how often the store is looked at, 250 ms when zero; Pause comes before the next
 	// attempt after a failure of the network or a provider's limit, 30 s when zero.
@@ -78,6 +94,8 @@ type Leader struct {
 	// again asks for a look although nothing new may be seen: a run was let go after events that
 	// may have been for it.
 	again bool
+	// later says that such a look is already asked for after a pause.
+	later bool
 	wg    sync.WaitGroup
 	// tidying keeps one hand at a time on the checkouts and trees.
 	tidying sync.Mutex
@@ -207,6 +225,8 @@ func (l *Leader) stopCancelled(ctx context.Context) {
 }
 
 // activate gives the ready runs the places their projects and the machine have, the oldest first.
+// A run whose base no repository gives stays ready, for the queue's look to bring it back or close
+// it (rescue), and so do the later ones of its project.
 func (l *Leader) activate(ctx context.Context) {
 	var ready []nodes.Run
 	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
@@ -218,12 +238,59 @@ func (l *Leader) activate(ctx context.Context) {
 		l.lookAgain()
 		return
 	}
+	lost := map[string]bool{}
 	for _, r := range ready {
+		if lost[r.Project] {
+			continue
+		}
+		if err := l.baseHeld(ctx, r); err != nil {
+			l.log().Error("the base of a ready run cannot be had", "run", r.ID, "error", err)
+			lost[r.Project] = true
+			l.lookLater(ctx)
+			continue
+		}
 		if _, _, err := l.Engine.Activate(ctx, r.Project); err != nil && !errors.Is(err, nodes.ErrNoSlot) {
 			l.log().Error("a ready run cannot go on", "project", r.Project, "error", err)
 			l.lookAgain()
 		}
 	}
+}
+
+// baseHeld fails when no repository gives the commit a run is to go on from.
+func (l *Leader) baseHeld(ctx context.Context, r nodes.Run) error {
+	if l.Bases == nil {
+		return nil
+	}
+	var p nodes.Project
+	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		p, err = tx.Project(r.Project)
+		return err
+	}); err != nil {
+		return err
+	}
+	_, err := l.Bases.Holding(ctx, p.Path, r.BaseCommit)
+	return err
+}
+
+// lookLater asks for a look after a pause, once however often it is called in it: a repository is
+// asked with git, so what may last is not asked at every look.
+func (l *Leader) lookLater(ctx context.Context) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.later {
+		return
+	}
+	l.later = true
+	l.wg.Go(func() {
+		select {
+		case <-ctx.Done():
+		case <-time.After(orElse(l.Pause, 30*time.Second)):
+			l.mu.Lock()
+			l.later = false
+			l.mu.Unlock()
+			l.lookAgain()
+		}
+	})
 }
 
 // lead gives a running run a goroutine of its own, unless it has one.

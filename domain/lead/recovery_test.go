@@ -351,6 +351,8 @@ func TestCleaningAfterACrash(t *testing.T) {
 		w.finish(r.ID)
 		done := w.auto("b", nodes.Free)
 		w.finish(done.ID)
+		// Its wait for the merge is over, or it would keep the one place.
+		w.must(w.engine(w.store).Pull(w.ctx, done.ID, false, "left"))
 		waiting := w.auto("c", nodes.Stops)
 		w.lost(waiting.ID, "")
 		w.trees.list = append(w.trees.list, workspace.Tree{Run: "orphan", Path: "/work/trees/orphan"})

@@ -2,6 +2,7 @@ package lead_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
+	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -132,5 +134,98 @@ func TestTheCheckoutAfterAShippedRun(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+func fresh(id string) nodes.NewTask {
+	return nodes.NewTask{ID: id, Title: "A change", Goal: "It changes.", Criteria: []string{"It is done"}, Class: process.T1}
+}
+
+func (w *world) exists(id string) bool {
+	w.t.Helper()
+	_, err := w.tasks.Read(root, id)
+	if err != nil && !errors.Is(err, nodes.ErrNotFound) {
+		w.t.Fatal(err)
+	}
+	return err == nil
+}
+
+func TestStartNewStartsAManualRunAndFilesNothing(t *testing.T) {
+	w := newWorld(t)
+	r, err := w.leader(w.store).StartNew(w.ctx, w.project, fresh("a"))
+	w.must(err)
+	if r.Task != "a" || r.Mode != nodes.Manual || r.Tree != root || r.BaseCommit != head || r.Status != nodes.RunRunning {
+		t.Errorf("%+v", r)
+	}
+	// Queued, Jig would advise it to its own sessions, which do not see the run.
+	queue, err := w.tasks.Queue(root)
+	w.must(err)
+	if len(queue) != 0 {
+		t.Errorf("queued: %v", queue)
+	}
+}
+
+// A task whose folder was made cannot be taken back, so whatever refuses a start is asked first.
+// Only a manual run in the checkout sends the task to the queue: changes in the checkout are no
+// "taken", or the task a person wanted to lead would go to the autopilot, which merges by itself.
+func TestStartNewRefusesBeforeTheTaskIsMade(t *testing.T) {
+	for name, c := range map[string]struct {
+		damage func(*world)
+		class  process.Class
+		taken  bool
+		is     error
+		says   string
+	}{
+		"a checkout with changes": {damage: func(w *world) { w.trees.main = workspace.ErrBusy }, is: workspace.ErrBusy, says: "then run again"},
+		"an account":              {damage: func(w *world) { w.outbox.refuse = errors.New("no account") }, is: nodes.ErrRefused, says: "no account"},
+		"no route":                {damage: func(*world) {}, class: process.T2, is: nodes.ErrRefused, says: "queue"},
+		"a team rule":             {damage: func(w *world) { w.source.Settings = settings.Team{Flow: "staging"} }, is: nodes.ErrRefused, says: "git.flow"},
+		"a branch name git does not take": {
+			damage: func(w *world) {
+				w.source.BranchErr = fmt.Errorf("%w: git.branch_template makes no branch name", settings.ErrInvalid)
+			},
+			is: nodes.ErrRefused, says: "git.branch_template",
+		},
+		"a manual run": {
+			damage: func(w *world) {
+				w.manual("other")
+				w.trees.main = workspace.ErrBusy
+			},
+			taken: true, is: nodes.ErrRefused, says: "the manual run of other works in the checkout",
+		},
+	} {
+		w := newWorld(t)
+		c.damage(w)
+		before := len(w.runs())
+		task := fresh("a")
+		if c.class != "" {
+			task.Class = c.class
+		}
+		_, err := w.leader(w.store).StartNew(w.ctx, w.project, task)
+		if !errors.Is(err, c.is) || !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if taken := errors.Is(err, nodes.ErrCheckoutTaken); taken != c.taken {
+			t.Errorf("%s: taken %v: %v", name, taken, err)
+		}
+		if w.exists("a") || len(w.runs()) != before || errors.Is(err, nodes.ErrTaskSaved) {
+			t.Errorf("%s: the task or a run was made: %v", name, err)
+		}
+	}
+}
+
+// After the folder is made the answer is another: the task is there, and to ask again would only be
+// told that its id is taken.
+func TestAStartThatFailsAfterTheTaskWasMadeSaysItIsSaved(t *testing.T) {
+	for name, damage := range map[string]func(*world){
+		"the run":    func(w *world) { clear(w.source.Proc.Instructions) },
+		"its record": func(w *world) { w.tasks.FailRead("a", errors.New("the disk is gone")) },
+	} {
+		w := newWorld(t)
+		damage(w)
+		_, err := w.leader(w.store).StartNew(w.ctx, w.project, fresh("a"))
+		if !errors.Is(err, nodes.ErrTaskSaved) || len(w.runs()) != 0 {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

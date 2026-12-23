@@ -37,6 +37,13 @@ func (t tasks) List(string) ([]nodes.TaskInfo, error) { return nil, nil }
 func (t tasks) Queue(string) ([]nodes.Queued, error)  { return nil, nil }
 func (t tasks) Enqueue(string, string, int) error     { return nil }
 
+func (t tasks) Check(_ string, n nodes.NewTask) error {
+	if _, ok := t[n.ID]; ok {
+		return nodes.ErrTaskExists
+	}
+	return nil
+}
+
 func (t tasks) Create(_ string, n nodes.NewTask) error {
 	t[n.ID] = nodes.TaskFiles{Brief: []byte("# " + n.Title + "\n"), Class: n.Class, Status: "active"}
 	return nil

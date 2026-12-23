@@ -88,3 +88,26 @@ func TestABranchNameIsTaken(t *testing.T) {
 		}
 	}
 }
+
+// A base the autopilot fetched is in Reel's copy alone, and the team's file is read there, by the run
+// and by the page, as the process is. Branch names stay the person's.
+func TestTheTeamsFileIsReadFromReelsCopy(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	mine, _ := newRepo(t, map[string]string{"a": "a\n"})
+	theirs, commit := newRepo(t, map[string]string{".ai/config.yaml": "git.flow: staging\n"})
+	theirs.git("branch", "task/theirs")
+	s := Source{Copies: Copies{Dir: t.TempDir()}}
+	if err := os.Rename(theirs.root, s.Copies.Of(mine.root)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Team(ctx, mine.root, commit); err != nil || got.Flow != "staging" {
+		t.Errorf("%+v, %v", got, err)
+	}
+	if has, err := s.HasTeamFile(ctx, mine.root, commit); err != nil || !has {
+		t.Errorf("for the page: %v, %v", has, err)
+	}
+	if taken, err := s.BranchTaken(ctx, mine.root, "task/theirs"); err != nil || taken {
+		t.Errorf("a branch of the copy's: %v, %v", taken, err)
+	}
+}

@@ -54,12 +54,12 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			content := files.New(o.data)
 			made := &nodes.Engine{
 				Version: buildinfo.Version(), Store: store, Content: content,
-				Tasks: jig.Tasks{Now: time.Now}, Source: git.Source{}, Now: time.Now,
+				Tasks: jig.Tasks{Now: time.Now}, Source: git.Source{Copies: copies(o.data)}, Now: time.Now,
 			}
 			// A path that begins with "~/" is the person's own.
 			home, _ := os.UserHomeDir()
 			deps := laravel.Deps{Store: store, Engine: made, Content: content, Assets: assets, Log: log, Home: home,
-				Repository: git.Source{}, Data: o.data}
+				Repository: git.Source{Copies: copies(o.data)}, Data: o.data}
 			var carry *machine
 			if _, err := os.Stat(filepath.Join(o.data, daemon.DemoMark)); err == nil {
 				deps.NoRuns = "This data directory shows a demo, so no run is started here."

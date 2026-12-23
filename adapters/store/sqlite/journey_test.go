@@ -305,6 +305,7 @@ func TestARunFollowsTheProjectsProcess(t *testing.T) {
 		".reel/process.yaml":                    "schema: 1\nstages:\n  implement:\n    executor: {runtime: claude-code, provider: subscription, model: opus}\n",
 		".reel/instructions/verify.sections.md": "## Project checks\n\nRun make check.\n",
 		".ai/knowledge/RULES.md":                "Never guess.\n",
+		".gitignore":                            ".ai/workspace\n.ai/runtime\n",
 	} {
 		path = filepath.Join(j.root, path)
 		j.must(os.MkdirAll(filepath.Dir(path), 0o755))

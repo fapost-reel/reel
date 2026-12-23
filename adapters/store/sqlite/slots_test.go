@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // startAtOnce starts autopilot runs of the given tasks through connections of their own.
@@ -78,6 +79,35 @@ func TestAWaitingRunHoldsNoSlot(t *testing.T) {
 	f.must(f.engine.Finish(f.ctx, f.claim(first.ID).ID, ask))
 	_, err = f.auto("b", 1)
 	f.must(err)
+}
+
+// The autopilot counts the finished runs that still wait for a merge: those the journal has no end
+// of the wait for.
+func TestUnsettledRunsAreThoseWithNoEndOfTheirPull(t *testing.T) {
+	f := newFixture(t)
+	f.must(f.engine.SetAutopilot(f.ctx, f.project.ID, nodes.Free))
+	var runs []nodes.Run
+	for _, task := range []string{"a", "b", "c"} {
+		r, err := f.auto(task, 5)
+		f.must(err)
+		runs = append(runs, r)
+	}
+	f.must(f.engine.Pull(f.ctx, runs[0].ID, true, ""))
+	f.must(f.engine.Pull(f.ctx, runs[1].ID, false, "a check failed"))
+	f.read(func(tx nodes.Tx) error {
+		got, err := tx.Runs(nodes.RunFilter{Project: f.project.ID, Unsettled: true})
+		if err != nil {
+			return err
+		}
+		all, err := tx.Runs(nodes.RunFilter{Project: f.project.ID})
+		if other, err := tx.Runs(nodes.RunFilter{Project: f.project.ID, Reach: reach.PullRequest}); err != nil || len(other) != 0 {
+			t.Errorf("of another level: %+v, %v", other, err)
+		}
+		if len(got) != 1 || got[0].ID != runs[2].ID || len(all) != 3 {
+			t.Errorf("unsettled %+v of %d", got, len(all))
+		}
+		return err
+	})
 }
 
 // Two projects may name a task alike.

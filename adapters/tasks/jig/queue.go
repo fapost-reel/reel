@@ -198,7 +198,11 @@ func (a Tasks) Enqueue(root, id string, priority int) error {
 	if err != nil {
 		return err
 	}
-	level, err := levelOf(root, dir)
+	text, err := os.ReadFile(filepath.Join(dir, briefFile))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	level, err := levelOf(root, text)
 	if err != nil {
 		return err
 	}
@@ -213,14 +217,7 @@ func (a Tasks) Enqueue(root, id string, priority int) error {
 
 // levelOf is where a task stands in the queue: on the open epic of the specification its brief
 // names, and on the top level otherwise. What Jig would refuse is refused.
-func levelOf(root, dir string) (string, error) {
-	brief, err := os.ReadFile(filepath.Join(dir, briefFile))
-	if errors.Is(err, fs.ErrNotExist) {
-		return "-", nil
-	}
-	if err != nil {
-		return "", err
-	}
+func levelOf(root string, brief []byte) (string, error) {
 	spec, conflict := jigformat.SpecLink(brief)
 	if conflict {
 		return "", fmt.Errorf("%w: the task links to more than one specification; keep one Spec: line", nodes.ErrRefused)

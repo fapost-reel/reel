@@ -256,3 +256,24 @@ export interface Waiting {
     questions: Question[]
     error: string
 }
+
+export interface ClassRoute {
+    class: string
+    stages: { name: string; writes: string; executor: Executor }[]
+}
+
+/** The route of each class at the checkout's commit, or why they cannot be read. */
+export interface Routes {
+    error: string
+    classes: ClassRoute[]
+}
+
+/** A task that went to the queue, as the queue has it. */
+export interface Queued {
+    id: string
+    class: string
+    /** Why the autopilot leaves it, or "". */
+    why: string
+    /** It was to be started, and a manual run had the checkout. */
+    taken: boolean
+}

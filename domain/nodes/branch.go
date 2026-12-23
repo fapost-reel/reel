@@ -36,6 +36,17 @@ func (e *Engine) namesFor(ctx context.Context, root, base, task, run string) (n 
 	return n, err
 }
 
+// CheckBranch says what would keep a new run of the task at the commit from being given a branch,
+// so that it can be asked before anything is made for the run.
+func (e *Engine) CheckBranch(ctx context.Context, project, task, commit string) error {
+	p, err := e.project(ctx, project)
+	if err != nil {
+		return err
+	}
+	_, err = e.namesFor(ctx, p.Path, commit, task, newID())
+	return err
+}
+
 // branch is the plain name, unless the repository has it or an earlier run of the task was here,
 // which may still send under it.
 func (c *change) branch(n names, project, task string) (string, error) {

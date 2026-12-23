@@ -78,22 +78,58 @@ func brief(t nodes.NewTask) []byte {
 	return []byte(b.String())
 }
 
-// Create builds the task's folder beside its place and renames it there, so that half a folder is
-// never seen.
-func (a Tasks) Create(root string, t nodes.NewTask) error {
-	dir, err := taskDir(root, t.ID)
-	if err != nil {
-		return err
+// newID reports whether a new task may have the id. It is stricter than what is read: the id names
+// a branch, and git would refuse "a..b", "a." or "a.lock" only when the work is sent.
+func newID(id string) bool {
+	return taskID.MatchString(id) && len(id) <= 64 && !strings.Contains(id, "..") &&
+		!strings.HasSuffix(id, ".") && !strings.HasSuffix(id, ".lock")
+}
+
+// Check says what Create would refuse, and writes nothing. It says all of it at once, so that a
+// form can show each at its field.
+func (a Tasks) Check(root string, t nodes.NewTask) error {
+	var refused []error
+	if !newID(t.ID) {
+		refused = append(refused, fmt.Errorf("%w: %q", nodes.ErrInvalidID, t.ID))
+	}
+	// Only an id that may be had is looked for: another is no path, or longer than a name can be.
+	if newID(t.ID) {
+		switch _, err := os.Lstat(filepath.Join(tasksDir(root), t.ID)); {
+		case err == nil:
+			refused = append(refused, fmt.Errorf("%w: %s", nodes.ErrTaskExists, t.ID))
+		case !errors.Is(err, fs.ErrNotExist):
+			refused = append(refused, err)
+		}
+		if err := private(root, t.ID); err != nil {
+			refused = append(refused, err)
+		}
 	}
 	title := strings.TrimSpace(t.Title)
 	if title == "" || strings.ContainsAny(title, "\n\r") || !t.Class.Valid() {
-		return fmt.Errorf("%w: a task needs a title of one line and a class from T0 to T4", nodes.ErrInvalidTask)
+		refused = append(refused, fmt.Errorf("%w: a task needs a title of one line and a class from T0 to T4", nodes.ErrInvalidTask))
 	}
-	// A rename would replace an empty folder, and that is a task somebody is filing right now.
-	switch _, err := os.Lstat(dir); {
-	case err == nil:
-		return fmt.Errorf("%w: %s", nodes.ErrTaskExists, t.ID)
-	case !errors.Is(err, fs.ErrNotExist):
+	text := brief(t)
+	// Jig's queue passes over a task without a goal, for ever.
+	if !hasGoal(text) {
+		refused = append(refused, nodes.ErrNoGoal)
+	}
+	// What the queue would refuse for this text, before there is a folder to file.
+	if _, err := levelOf(root, text); err != nil {
+		refused = append(refused, err)
+	}
+	return errors.Join(refused...)
+}
+
+// Create builds the task's folder beside its place and renames it there, so that half a folder is
+// never seen.
+func (a Tasks) Create(root string, t nodes.NewTask) error {
+	// A rename would replace an empty folder, and that is a task somebody is filing right now: Check
+	// refuses a folder that is there.
+	if err := a.Check(root, t); err != nil {
+		return err
+	}
+	dir, err := taskDir(root, t.ID)
+	if err != nil {
 		return err
 	}
 	day := a.Now().Format(time.DateOnly)

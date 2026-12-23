@@ -11,8 +11,12 @@ import (
 )
 
 // Team is what the team's file sets at a commit. A commit without the file sets nothing.
-func (Source) Team(ctx context.Context, root, commit string) (settings.Team, error) {
+func (s Source) Team(ctx context.Context, root, commit string) (settings.Team, error) {
 	var none settings.Team
+	root, err := s.Copies.Holding(ctx, root, commit)
+	if err != nil {
+		return none, err
+	}
 	sha, err := resolve(ctx, root, commit)
 	if err != nil {
 		return none, err

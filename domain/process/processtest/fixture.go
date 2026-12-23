@@ -65,8 +65,9 @@ type Source struct {
 	// Settings is what every project's team file sets, TeamErr what reading it fails with.
 	Settings settings.Team
 	TeamErr  error
-	// Branches are the names every repository has a branch of.
-	Branches []string
+	// Branches are the names every repository has a branch of, BranchErr what asking for one fails with.
+	Branches  []string
+	BranchErr error
 	// Err, when set, is what reading a process fails with.
 	Err error
 	// Loaded is called on each read of a process.
@@ -98,5 +99,5 @@ func (s *Source) Team(context.Context, string, string) (settings.Team, error) {
 }
 
 func (s *Source) BranchTaken(_ context.Context, _, name string) (bool, error) {
-	return slices.Contains(s.Branches, name), nil
+	return slices.Contains(s.Branches, name), s.BranchErr
 }

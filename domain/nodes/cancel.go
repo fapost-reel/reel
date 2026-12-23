@@ -42,6 +42,22 @@ func (c *change) close(r *Run, n *Node, reason string) error {
 	return c.moveRun(r, RunCancelled, reason)
 }
 
+// Abandon closes a ready run that cannot go on, with the reason. It is no decision of a person's, and
+// a run that is not ready is left as it is.
+func (e *Engine) Abandon(ctx context.Context, run, reason string) error {
+	return e.write(ctx, journal.Reel, func(c *change) error {
+		r, err := c.Run(run)
+		if err != nil || r.Status != RunReady {
+			return err
+		}
+		n, err := c.lastNode(run)
+		if err != nil {
+			return err
+		}
+		return c.close(&r, &n, reason)
+	})
+}
+
 // Cancel asks for an unfinished run to be closed. With an attempt active the run stays as it is
 // until the attempt ends; the daemon sees the request and stops the process. Asked again while it
 // waits for that, it does nothing; asked again after the attempt was lost, it closes the run.

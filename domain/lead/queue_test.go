@@ -1,19 +1,24 @@
 package lead_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // queue creates a task and files it in the queue.
@@ -439,5 +444,677 @@ func TestTwoProjectsDoNotHoldEachOtherUp(t *testing.T) {
 		if runs := w.runs(); len(runs) != 1 || runs[0].Project != other.ID {
 			t.Errorf("%+v", runs)
 		}
+	})
+}
+
+// freshTip is what the forge holds as the default branch, past the base last fetched by the person.
+const freshTip = "3333333333333333333333333333333333333333"
+
+// copied is where the fake copy of the project lies.
+const copied = "/data/bases/app"
+
+// bases stands for Reel's copy of the default branch.
+type bases struct {
+	mu     sync.Mutex
+	commit string
+	err    error
+	asked  int
+	// slow holds a fetch of the project at this root until the daemon stops.
+	slow string
+	// fail is what a fetch of the project at a root fails with.
+	fail map[string]error
+	// lost are commits neither repository has; back says that a fetch brings them again, holdErr
+	// that the repositories cannot be read.
+	lost    map[string]bool
+	back    bool
+	holdErr error
+	// mend is what Mend does and says.
+	mend   func() bool
+	mended int
+}
+
+func (b *bases) Fresh(ctx context.Context, root, _ string) (string, error) {
+	b.mu.Lock()
+	b.asked++
+	if b.back && b.err == nil {
+		clear(b.lost)
+	}
+	slow, commit, err := b.slow == root, b.commit, cmp.Or(b.fail[root], b.err)
+	b.mu.Unlock()
+	if slow {
+		<-ctx.Done()
+		return "", ctx.Err()
+	}
+	if err != nil {
+		return "", err
+	}
+	return commit, nil
+}
+
+func (b *bases) Mend(context.Context, string, string) (bool, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.mended++
+	return b.mend != nil && b.mend(), nil
+}
+
+func (b *bases) Holding(_ context.Context, root, commit string) (string, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.holdErr != nil {
+		return "", b.holdErr
+	}
+	if b.lost[commit] {
+		return "", fmt.Errorf("%w: there is no commit %s", nodes.ErrNotFound, commit)
+	}
+	if commit == freshTip {
+		return copied, nil
+	}
+	return root, nil
+}
+
+func (b *bases) times() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.asked
+}
+
+func (b *bases) set(err error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.err = err
+}
+
+// withBases runs the daemon with a copy of the default branch.
+func (w *world) withBases(b *bases) (stop func()) {
+	l := w.leader(w.store)
+	l.Bases = b
+	return run(w, l)
+}
+
+func TestNoRunStartsOnAnOldBase(t *testing.T) {
+	t.Run("without the forge it waits and then starts", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			w.queue("a", 0)
+			w.autopilot(nodes.Free)
+			b := &bases{commit: freshTip, err: fault{executors.Network}}
+			stop := w.withBases(b)
+			defer stop()
+			settle()
+			if p := w.projectNow(); p.Suspended != "" || len(w.runs()) != 0 || len(w.trees.made()) != 0 {
+				t.Fatalf("suspended with %q, %d runs, trees %q", p.Suspended, len(w.runs()), w.trees.made())
+			}
+			// A pause between the tries.
+			if n := b.times(); n < 2 || n > 25 {
+				t.Errorf("asked %d times in ten minutes", n)
+			}
+			b.set(nil)
+			settle()
+
+			w.expectTaken("a")
+			if r := w.runs(); len(r) != 1 || r[0].BaseCommit != freshTip {
+				t.Errorf("%+v", r)
+			}
+			if !slices.Equal(w.trees.repos, []string{copied}) || !slices.Equal(w.trees.from, []string{freshTip}) ||
+				!slices.Equal(w.trees.carriedFrom, []string{root}) {
+				t.Errorf("trees made from %q at %q", w.trees.repos, w.trees.from)
+			}
+			if len(w.outbox.asked) == 0 || !strings.HasSuffix(w.outbox.asked[0], " "+freshTip) {
+				t.Errorf("ready asked %q", w.outbox.asked)
+			}
+		})
+	})
+	for _, kind := range []executors.ErrorKind{executors.Authentication, executors.Configuration, executors.Validation} {
+		t.Run("a lasting failure suspends: "+string(kind), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.queue("a", 0)
+				w.autopilot(nodes.Free)
+				b := &bases{commit: freshTip, err: fmt.Errorf("ship: %w", fault{kind})}
+				stop := w.withBases(b)
+				defer stop()
+				settle()
+				p := w.projectNow()
+				if !strings.Contains(p.Suspended, string(kind)) || !strings.Contains(p.Suspended, "resume") || strings.Contains(p.Suspended, "ship: ") {
+					t.Errorf("suspended with %q", p.Suspended)
+				}
+				if len(w.runs()) != 0 || len(w.trees.made()) != 0 || b.times() != 1 {
+					t.Errorf("%d runs, trees %q, asked %d times", len(w.runs()), w.trees.made(), b.times())
+				}
+			})
+		})
+	}
+	t.Run("at the level commit the forge is not asked", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			w.queue("a", 0)
+			w.must(w.engine(w.store).SetReach(w.ctx, w.project, reach.Commit))
+			w.autopilot(nodes.Free)
+			b := &bases{commit: freshTip, err: fault{executors.Network}}
+			stop := w.withBases(b)
+			defer stop()
+			settle()
+			w.expectTaken("a")
+			if r := w.runs(); b.times() != 0 || len(r) != 1 || r[0].BaseCommit != base {
+				t.Errorf("asked %d times, %+v", b.times(), r)
+			}
+		})
+	})
+	t.Run("the fix of a process has to be on the forge", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			w.queue("a", 0)
+			w.source.Err = fmt.Errorf("%w: .reel/process.yaml: unknown field", process.ErrInvalid)
+			w.autopilot(nodes.Free)
+			stop := w.withBases(&bases{commit: freshTip})
+			defer stop()
+			settle()
+			if p := w.projectNow(); !strings.Contains(p.Suspended, "default branch on GitHub") {
+				t.Errorf("suspended with %q", p.Suspended)
+			}
+		})
+	})
+}
+
+func TestTheForgeIsNotAskedForNothing(t *testing.T) {
+	t.Run("no task", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			w.autopilot(nodes.Free)
+			b := &bases{commit: freshTip}
+			stop := w.withBases(b)
+			defer stop()
+			settle()
+			if n := b.times(); n != 0 {
+				t.Errorf("asked %d times", n)
+			}
+		})
+	})
+	t.Run("no free slot", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			w.hold()
+			w.queue("a", 0)
+			w.queue("b", 1)
+			w.autopilot(nodes.Free)
+			b := &bases{commit: freshTip}
+			stop := w.withBases(b)
+			defer stop()
+			settle()
+			settle()
+			w.expectTaken("a")
+			if n := b.times(); n != 1 {
+				t.Errorf("asked %d times", n)
+			}
+		})
+	})
+	t.Run("no route", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			w.must(w.engine(w.store).CreateTask(w.ctx, w.project, nodes.NewTask{ID: "no-route", Title: "x", Class: process.T2}))
+			w.enqueue("no-route", 0)
+			w.autopilot(nodes.Free)
+			b := &bases{commit: freshTip}
+			stop := w.withBases(b)
+			defer stop()
+			settle()
+			if n := b.times(); n < 2 || n > 11 {
+				t.Errorf("asked %d times in ten minutes", n)
+			}
+			// A change of the open tasks is looked at without the wait.
+			before := b.times()
+			w.queue("a", 1)
+			time.Sleep(6 * time.Second)
+			synctest.Wait()
+			w.expectTaken("a")
+			if n := b.times() - before; n != 1 {
+				t.Errorf("asked %d times for the new task", n)
+			}
+		})
+	})
+}
+
+// A first download takes minutes and holds up its own project only.
+func TestALongFetchStopsNoOtherProject(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		second, err := w.engine(w.store).AddProject(w.ctx, "/work/other")
+		w.must(err)
+		w.must(w.engine(w.store).SetAccount(w.ctx, second.ID, "octocat"))
+		w.queue("a", 0)
+		w.autopilot(nodes.Free)
+		w.must(w.engine(w.store).SetAutopilot(w.ctx, second.ID, nodes.Free))
+		stop := w.withBases(&bases{commit: freshTip, slow: root})
+		defer stop()
+		settle()
+		runs := w.runs()
+		if len(runs) != 1 || runs[0].Project != second.ID {
+			t.Errorf("%+v", runs)
+		}
+	})
+}
+
+// A finished autopilot run keeps its place until its pull request was merged or left, so that the
+// next task starts with its work.
+func TestAPlaceIsHeldUntilTheMerge(t *testing.T) {
+	waiting := forge.State{Head: strings.Repeat("0", 40), Pending: 1}
+	// held is a world whose first task was taken and whose pull request waits for its checks.
+	held := func(t *testing.T) *world {
+		t.Helper()
+		w := newWorld(t)
+		w.outbox.set(func(o *outbox) { o.state = waiting })
+		w.queue("a", 0)
+		w.queue("b", 1)
+		w.autopilot(nodes.Free)
+		return w
+	}
+	wait := func() {
+		time.Sleep(5 * time.Minute)
+		synctest.Wait()
+	}
+	for name, end := range map[string]func(*outbox){
+		"merged": func(o *outbox) { o.state.Merged = true },
+		"left":   func(o *outbox) { o.state.Closed = true },
+	} {
+		t.Run("freed when "+name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := held(t)
+				stop := w.daemon(w.store)
+				defer stop()
+				wait()
+				w.expectTaken("a")
+				w.outbox.set(end)
+				time.Sleep(time.Minute)
+				synctest.Wait()
+				w.expectTaken("a", "b")
+			})
+		})
+	}
+	t.Run("freed when the checks take too long", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := held(t)
+			stop := w.daemon(w.store)
+			defer stop()
+			wait()
+			w.expectTaken("a")
+			time.Sleep(30 * time.Minute)
+			synctest.Wait()
+			w.expectTaken("a", "b")
+		})
+	})
+	// The level is lowered while the merge is waited for.
+	t.Run("freed when the level is lowered", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := held(t)
+			stop := w.daemon(w.store)
+			defer stop()
+			wait()
+			w.expectTaken("a")
+			w.must(w.engine(w.store).SetReach(w.ctx, w.project, reach.PullRequest))
+			time.Sleep(time.Minute)
+			synctest.Wait()
+			w.expectTaken("a", "b")
+		})
+	})
+	// Blocked and green by turns never comes to two looks of either.
+	t.Run("freed when the pull request flips for too long", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := held(t)
+			w.outbox.set(func(o *outbox) { o.state, o.flips = forge.State{Head: waiting.Head, Passed: 1}, true })
+			stop := w.daemon(w.store)
+			defer stop()
+			wait()
+			w.expectTaken("a")
+			time.Sleep(30 * time.Minute)
+			synctest.Wait()
+			w.expectTaken("a", "b")
+		})
+	})
+	t.Run("the transaction refuses too", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := held(t)
+			stop := w.daemon(w.store)
+			wait()
+			stop()
+			w.expectTaken("a")
+			_, err := w.engine(w.store).StartAutopilot(w.ctx, w.project, "b", head, "/work/trees/b")
+			if !errors.Is(err, nodes.ErrNoSlot) {
+				t.Errorf("%v", err)
+			}
+			w.parallel(w.project, 2)
+			if _, err := w.engine(w.store).StartAutopilot(w.ctx, w.project, "b", head, "/work/trees/b"); err != nil {
+				t.Errorf("with a place left: %v", err)
+			}
+		})
+	})
+	t.Run("one waiting merge leaves one of two places", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := held(t)
+			w.parallel(w.project, 2)
+			w.queue("c", 2)
+			w.agent.do = func(req executors.Request) turn { return turn{hold: req.Run.Task != "a"} }
+			stop := w.daemon(w.store)
+			defer stop()
+			wait()
+			w.expectTaken("a", "b")
+		})
+	})
+	t.Run("a manual run holds none", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			w.outbox.set(func(o *outbox) { o.state = waiting })
+			r := w.manual("m")
+			stop := w.daemon(w.store)
+			defer stop()
+			wait()
+			w.must(w.engine(w.store).Send(w.ctx, r.ID, w.outbox.digest))
+			wait()
+			if got := w.run(r.ID); got.Status != nodes.RunCompleted || got.Reach != reach.Merge {
+				t.Fatal(w.state(r.ID))
+			}
+			w.queue("a", 0)
+			w.autopilot(nodes.Free)
+			wait()
+			w.expectTaken("m", "a")
+		})
+	})
+	t.Run("nothing is held below the level merge", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := held(t)
+			w.must(w.engine(w.store).SetReach(w.ctx, w.project, reach.PullRequest))
+			stop := w.daemon(w.store)
+			defer stop()
+			wait()
+			w.expectTaken("a", "b")
+		})
+	})
+	t.Run("a ready run goes on all the same", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			w.outbox.set(func(o *outbox) { o.state = waiting })
+			asked := false
+			w.agent.do = func(req executors.Request) turn {
+				if asked || req.Run.Task != "asks" {
+					return turn{}
+				}
+				asked = true
+				return turn{result: &executors.Result{Status: executors.Completed, Kind: artifacts.Questions, Artifact: []byte(
+					`{"questions":[{"id":"q1","text":"Which store?","options":["sqlite"],"recommended":"sqlite","reason":"one machine"}]}`)}}
+			}
+			r := w.auto("asks", nodes.Stops)
+			w.queue("a", 0)
+			stop := w.daemon(w.store)
+			defer stop()
+			wait()
+			w.expectTaken("asks", "a")
+			w.must(w.engine(w.store).Answer(w.ctx, r.ID, []artifacts.Answer{{ID: "q1", Choice: "sqlite"}}))
+			wait()
+			if got := w.run(r.ID); got.Status != nodes.RunCompleted {
+				t.Error(w.state(r.ID))
+			}
+		})
+	})
+	// A ship that opened no pull request leaves nothing to merge.
+	t.Run("no pull request, no wait", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := held(t)
+			branched, err := artifacts.EncodePullRequest(artifacts.PullRequestContent{Branch: "b", Commit: strings.Repeat("0", 40)})
+			w.must(err)
+			w.agent.do = func(req executors.Request) turn {
+				if req.Output != artifacts.PullRequest {
+					return turn{}
+				}
+				return turn{result: &executors.Result{Status: executors.Completed, Kind: req.Output, Artifact: branched}}
+			}
+			stop := w.daemon(w.store)
+			defer stop()
+			wait()
+			w.expectTaken("a", "b")
+			first := w.runs()[0]
+			if len(w.events(first.ID, lead.PullLeft)) != 1 || len(w.events(first.ID, lead.PullMerged)) != 0 {
+				t.Errorf("%+v", w.events(first.ID, "pull."))
+			}
+		})
+	})
+}
+
+// A level raised while the tree was made leaves a base that was chosen for another one: nothing is
+// started from it.
+func TestABaseIsOfTheLevelItWasChosenFor(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.queue("a", 0)
+		w.must(w.engine(w.store).SetReach(w.ctx, w.project, reach.Commit))
+		w.trees.creating = func() {
+			w.trees.creating = nil
+			w.must(w.engine(w.store).SetReach(w.ctx, w.project, reach.Merge))
+		}
+		w.autopilot(nodes.Free)
+		b := &bases{commit: freshTip}
+		l := w.leader(w.store)
+		l.Bases, l.Aside = b, time.Hour
+		stop := run(w, l)
+		defer stop()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+
+		made, gone := w.trees.made(), w.trees.gone()
+		if len(made) != 2 || !slices.Contains(gone, made[0]) {
+			t.Fatalf("made %q, removed %q", made, gone)
+		}
+		// Not put aside: taken at the next look, from a fetched base.
+		if r := w.runs(); len(r) != 1 || r[0].BaseCommit != freshTip || r[0].Reach != reach.Merge || b.times() == 0 {
+			t.Errorf("asked %d times, %+v", b.times(), r)
+		}
+		if p := w.projectNow(); p.Suspended != "" {
+			t.Errorf("suspended: %s", p.Suspended)
+		}
+	})
+}
+
+// A copy that does not give its commit is given up once and made anew; what it then still does not
+// give suspends the autopilot.
+func TestADamagedCopyIsMadeAnewOnce(t *testing.T) {
+	broken := errors.New("apfs: pack-objects: unable to read a blob")
+	for name, c := range map[string]struct {
+		mends, helps bool
+	}{"remade": {mends: true, helps: true}, "not damaged": {}, "still failing": {mends: true}} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.queue("a", 0)
+				w.trees.createErr = broken
+				w.autopilot(nodes.Free)
+				b := &bases{commit: freshTip}
+				b.mend = func() bool {
+					if c.helps {
+						w.trees.mu.Lock()
+						w.trees.createErr = nil
+						w.trees.mu.Unlock()
+					}
+					return c.mends
+				}
+				stop := w.withBases(b)
+				defer stop()
+				settle()
+				p := w.projectNow()
+				if c.helps {
+					w.expectTaken("a")
+					if p.Suspended != "" || b.mended != 1 {
+						t.Errorf("suspended with %q, mended %d times", p.Suspended, b.mended)
+					}
+					return
+				}
+				if !strings.Contains(p.Suspended, "unable to read a blob") || len(w.runs()) != 0 || b.mended != 1 {
+					t.Errorf("suspended with %q, %d runs, mended %d times", p.Suspended, len(w.runs()), b.mended)
+				}
+			})
+		})
+	}
+}
+
+// lostSource cannot read the process at a commit that no repository has.
+type lostSource struct {
+	nodes.Source
+	bases *bases
+}
+
+func (s lostSource) Process(ctx context.Context, root, commit string) (process.Process, error) {
+	if _, err := s.bases.Holding(ctx, root, commit); err != nil {
+		return process.Process{}, err
+	}
+	return s.Source.Process(ctx, root, commit)
+}
+
+func TestAReadyRunWhoseBaseIsLostStopsNoProject(t *testing.T) {
+	// answered is a world with a run that is ready to go on and a task behind it.
+	answered := func(t *testing.T) (*world, nodes.Run) {
+		t.Helper()
+		w := newWorld(t)
+		asked := false
+		w.agent.do = func(req executors.Request) turn {
+			if asked {
+				return turn{}
+			}
+			asked = true
+			return turn{result: &executors.Result{Status: executors.Completed, Kind: artifacts.Questions, Artifact: []byte(
+				`{"questions":[{"id":"q1","text":"Which store?","options":["sqlite"],"recommended":"sqlite","reason":"one machine"}]}`)}}
+		}
+		r := w.auto("first", nodes.Stops)
+		stop := w.daemon(w.store)
+		settle()
+		stop()
+		w.queue("second", 0)
+		w.must(w.engine(w.store).Answer(w.ctx, r.ID, []artifacts.Answer{{ID: "q1", Choice: "sqlite"}}))
+		if got := w.run(r.ID); got.Status != nodes.RunReady {
+			t.Fatal(w.state(r.ID))
+		}
+		return w, r
+	}
+	lead := func(w *world, b *bases) (stop func()) {
+		l := w.leader(w.store)
+		l.Bases = b
+		l.Engine.Source = lostSource{w.source, b}
+		return run(w, l)
+	}
+	t.Run("brought back by a fetch", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w, r := answered(t)
+			stop := lead(w, &bases{commit: freshTip, lost: map[string]bool{head: true}, back: true})
+			defer stop()
+			settle()
+			if got := w.run(r.ID); got.Status != nodes.RunCompleted {
+				t.Error(w.state(r.ID))
+			}
+		})
+	})
+	t.Run("gone for good", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w, r := answered(t)
+			stop := lead(w, &bases{commit: freshTip, lost: map[string]bool{head: true}})
+			defer stop()
+			settle()
+			got := w.run(r.ID)
+			if got.Status != nodes.RunCancelled || !strings.Contains(got.Reason, head[:12]) || !strings.Contains(got.Reason, "copy") {
+				t.Errorf("%s: %q", got.Status, got.Reason)
+			}
+			w.expectTaken("first", "second")
+		})
+	})
+	t.Run("a read that fails ends nothing", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w, r := answered(t)
+			b := &bases{commit: freshTip, holdErr: errors.New("too many open files")}
+			stop := lead(w, b)
+			defer stop()
+			settle()
+			if got := w.run(r.ID); got.Status != nodes.RunReady {
+				t.Error(w.state(r.ID))
+			}
+		})
+	})
+	// What a person can put right closes nothing, with nobody to suspend either.
+	t.Run("signed out with the autopilot off", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w, r := answered(t)
+			w.autopilot(nodes.Off)
+			b := &bases{commit: freshTip, lost: map[string]bool{head: true}, err: fault{executors.Authentication}}
+			stop := lead(w, b)
+			defer stop()
+			settle()
+			if got := w.run(r.ID); got.Status != nodes.RunReady {
+				t.Error(w.state(r.ID))
+			}
+			// Not at every look at the queue.
+			if n := b.times(); n < 1 || n > 11 {
+				t.Errorf("asked %d times in ten minutes", n)
+			}
+		})
+	})
+	t.Run("brought back at the level commit", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w, r := answered(t)
+			w.must(w.engine(w.store).SetReach(w.ctx, w.project, reach.Commit))
+			stop := lead(w, &bases{commit: freshTip, lost: map[string]bool{head: true}, back: true})
+			defer stop()
+			settle()
+			if got := w.run(r.ID); got.Status != nodes.RunCompleted {
+				t.Error(w.state(r.ID))
+			}
+		})
+	})
+	t.Run("closed only at the second look", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w, r := answered(t)
+			b := &bases{commit: freshTip, lost: map[string]bool{head: true}}
+			l := w.leader(w.store)
+			l.Bases, l.Pause = b, time.Hour
+			l.Engine.Source = lostSource{w.source, b}
+			stop := run(w, l)
+			defer stop()
+			time.Sleep(50 * time.Minute)
+			synctest.Wait()
+			if got := w.run(r.ID); got.Status != nodes.RunReady || b.times() != 1 {
+				t.Fatalf("%s after one look, asked %d times", got.Status, b.times())
+			}
+			time.Sleep(20 * time.Minute)
+			synctest.Wait()
+			got := w.run(r.ID)
+			if got.Status != nodes.RunCancelled || !strings.Contains(got.Reason, head[:12]) || len(w.events(r.ID, "run.cancelled")) != 1 {
+				t.Errorf("%s: %q", got.Status, got.Reason)
+			}
+		})
+	})
+	t.Run("without the forge it waits", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w, r := answered(t)
+			b := &bases{commit: freshTip, lost: map[string]bool{head: true}, err: fault{executors.Network}}
+			stop := lead(w, b)
+			defer stop()
+			settle()
+			if got := w.run(r.ID); got.Status != nodes.RunReady {
+				t.Error(w.state(r.ID))
+			}
+		})
+	})
+}
+
+func TestARaisedLimitIsSeenAtTheLevelCommit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.hold()
+		w.queue("a", 0)
+		w.queue("b", 1)
+		w.must(w.engine(w.store).SetReach(w.ctx, w.project, reach.Commit))
+		w.autopilot(nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		w.expectTaken("a")
+		// The limit is raised with the one place still taken, and no commit moves.
+		w.parallel(w.project, 2)
+		settle()
+		w.expectTaken("a", "b")
 	})
 }

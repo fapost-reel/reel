@@ -1,10 +1,12 @@
 package lead_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -314,4 +316,139 @@ func TestATreeCarriesWhatTheTeamNames(t *testing.T) {
 			t.Errorf("%+v", r)
 		}
 	})
+}
+
+// A project that cannot start does not keep the turn: the one place goes to one that can.
+func TestAProjectThatCannotFetchHoldsNoOtherUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		other := w.second(nodes.Free)
+		w.must(w.engine(w.store).SetMachineParallel(w.ctx, 1))
+		w.queue("a", 0)
+		w.queue("b", 1)
+		w.autopilot(nodes.Free)
+		l := w.leader(w.store)
+		// The first in the list has never started, so the turn is its.
+		l.Bases, l.Pause = &bases{commit: freshTip, fail: map[string]error{root: fault{executors.Network}}}, time.Hour
+		stop := run(w, l)
+		defer stop()
+		time.Sleep(10 * time.Minute)
+		synctest.Wait()
+		var order []string
+		for _, r := range w.runs() {
+			order = append(order, r.Project)
+		}
+		if !slices.Equal(order, []string{other.ID, other.ID}) {
+			t.Errorf("runs of %q", order)
+		}
+	})
+}
+
+// A pull request that waits to be merged takes nothing from the machine.
+func TestTheMachineDoesNotCountAWaitingMerge(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.reach(reach.Merge)
+		w.outbox.set(func(o *outbox) { o.state = forge.State{Head: o.state.Head, Pending: 1} })
+		other := w.second(nodes.Free)
+		w.must(w.engine(w.store).SetReach(w.ctx, other.ID, reach.Merge))
+		w.must(w.engine(w.store).SetMachineParallel(w.ctx, 1))
+		w.queue("a", 0)
+		w.queue("b", 1)
+		w.autopilot(nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		got := map[string]int{}
+		for _, r := range w.runs() {
+			got[r.Project]++
+		}
+		// Each project waits for its own merge alone.
+		if got[w.project] != 1 || got[other.ID] != 1 {
+			t.Errorf("runs %v", got)
+		}
+	})
+}
+
+// A run that was answered has its base already, so no merge holds it.
+func TestAnAnsweredRunDoesNotWaitForAMerge(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.reach(reach.Merge)
+		w.outbox.set(func(o *outbox) { o.state = forge.State{Head: o.state.Head, Pending: 1} })
+		asked := false
+		w.agent.do = func(req executors.Request) turn {
+			if asked || req.Run.Task != "first" {
+				return turn{}
+			}
+			asked = true
+			return turn{result: &executors.Result{Status: executors.Completed, Kind: artifacts.Questions, Artifact: []byte(
+				`{"questions":[{"id":"q1","text":"Which store?","options":["sqlite"],"recommended":"sqlite","reason":"one machine"}]}`)}}
+		}
+		r := w.auto("first", nodes.Stops)
+		w.queue("second", 1)
+		stop := w.daemon(w.store)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		stop()
+		w.expectTaken("first", "second")
+		w.must(w.engine(w.store).Answer(w.ctx, r.ID, []artifacts.Answer{{ID: "q1", Choice: "sqlite"}}))
+		stop = w.daemon(w.store)
+		defer stop()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if got := w.run(r.ID); got.Status != nodes.RunCompleted {
+			t.Error(w.state(r.ID))
+		}
+	})
+}
+
+// teamRead keeps the commits the team's file was read at.
+type teamRead struct {
+	nodes.Source
+	mu *sync.Mutex
+	at *[]string
+}
+
+func (s teamRead) Team(ctx context.Context, root, commit string) (settings.Team, error) {
+	s.mu.Lock()
+	*s.at = append(*s.at, commit)
+	s.mu.Unlock()
+	return s.Source.Team(ctx, root, commit)
+}
+
+// The team's rules are those of the base that was fetched, and their fix belongs where it was
+// fetched from. A copy that does not give them is made anew, as for the process.
+func TestTheTeamsRulesAreThoseOfTheFetchedBase(t *testing.T) {
+	for name, c := range map[string]struct {
+		err    error
+		says   string
+		mended int
+	}{
+		"invalid": {err: fmt.Errorf("%w: git.flow is wrong", settings.ErrInvalid), says: "default branch on GitHub"},
+		"damaged": {err: errors.New("unable to read a blob"), mended: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.source.TeamErr = c.err
+				w.queue("a", 0)
+				w.autopilot(nodes.Free)
+				b := &bases{commit: freshTip, mend: func() bool { return true }}
+				var read []string
+				l := w.leader(w.store)
+				l.Bases, l.Pause = b, time.Hour
+				l.Engine.Source = teamRead{w.source, &sync.Mutex{}, &read}
+				stop := run(w, l)
+				defer stop()
+				time.Sleep(time.Minute)
+				synctest.Wait()
+				p := w.projectNow()
+				if len(read) == 0 || read[0] != freshTip || b.mended != c.mended || !strings.Contains(p.Suspended, c.says) || len(w.trees.made()) != 0 {
+					t.Errorf("read at %q, mended %d times, suspended %q", read, b.mended, p.Suspended)
+				}
+			})
+		})
+	}
 }

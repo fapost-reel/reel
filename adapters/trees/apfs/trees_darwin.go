@@ -93,7 +93,7 @@ func mainRepository(repo string) (string, error) {
 // Create makes a new repository holding the commit and its history, and nothing else of the
 // person's one: no other branch, stash or loose object. Git runs here outside the sandbox: no node
 // ever wrote what it reads.
-func (t *Trees) Create(ctx context.Context, run, repo, commit string, carry []string) (tree workspace.Tree, err error) {
+func (t *Trees) Create(ctx context.Context, run, repo, project, commit string, carry []string) (tree workspace.Tree, err error) {
 	repo, err = checked(run, repo, commit)
 	if err != nil {
 		return tree, err
@@ -167,8 +167,14 @@ func (t *Trees) Create(ctx context.Context, run, repo, commit string, carry []st
 	if err := outside(command(ctx, git, path, "reset", "-q", "--hard")); err != nil {
 		return tree, err
 	}
+	// What git ignores is in the project's folder: repo may be a copy that holds only commits.
+	if len(carry) > 0 {
+		if project, err = filepath.EvalSymlinks(project); err != nil || !filepath.IsAbs(project) {
+			return tree, fmt.Errorf("apfs: no project folder to carry from: %v", err)
+		}
+	}
 	for _, name := range carry {
-		from, to, err := carried(repo, path, name)
+		from, to, err := carried(project, path, name)
 		if err != nil {
 			return tree, err
 		}

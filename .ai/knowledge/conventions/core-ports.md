@@ -17,7 +17,8 @@ paths:
   - "adapters/secrets/**"
   - "domain/forge/**"
   - "adapters/forge/**"
-summary: What implementations of Store, Content, Source, Runtime, Tasks, Sandbox, Trees, Forge and Secrets may, must and must not do.
+  - domain/lead/lead.go
+summary: What implementations of Store, Content, Source, Bases, Runtime, Tasks, Sandbox, Trees, Forge and Secrets may, must and must not do.
 reviewed_at: 2026-12-23
 ---
 # What the core's ports promise
@@ -77,8 +78,9 @@ An implementation of a port keeps these promises, and its tests show it.
 **Trees** (`domain/workspace`)
 
 - MAY refuse a repository or a disk it cannot clone from.
-- MUST give the named commit with its history and the carried paths, with no other branch or stash, no personal file
-  and no remote, refuse a manual run in a checkout with changes, and remove only a directory it made.
+- MUST give the named commit of the repository it is given with its history, and the carried paths of the project's
+  folder, which may be another one: Reel's copy of a default branch holds nothing that git ignores. It gives no other
+  branch or stash, no personal file that is not named to be carried and no remote, refuse a manual run in a checkout with changes, and remove only a directory it made.
 - MUST, in `Restore`, take back a whole patch but for the files it is told to keep, or change nothing when a file of it is not as the
   patch left it.
 - MUST NOT change the main checkout in any other way, write its `.git`, remove it, or share a git file with the person's
@@ -94,10 +96,24 @@ An implementation of a port keeps these promises, and its tests show it.
   for an account that could pass it by; report checks it cannot read in full as an error, never as passed.
 - MUST NOT put a token into an argument, an error or a file, force a push, approve, or delete a branch.
 
+**Bases** (`domain/lead`)
+
+- MAY fetch the whole history the first time, and refuse when a commit is in neither repository.
+- MUST give from `Fresh` the commit the forge named as its default branch in that very call, or an error, never an older
+  one; name in `Holding` a repository that has the commit; keep the last copy usable when a fetch breaks off;
+  and have `Mend` give up a copy only when git answers that it is damaged, so that the next `Fresh`
+  makes it anew.
+- MUST NOT write into the person's repository, run anything of what it fetched, or put a token into a file, an argument,
+  an environment or an error.
+
 **Tasks** (`domain/nodes`)
 
 - MAY create a task folder, change the fields it knows, and give an empty queue where there is no file.
 - MUST list a damaged folder without failing the others.
+- MUST say in `Check` what `Create` of the task would refuse now, and write nothing: an id a new task may not have
+  (`ErrInvalidID`), one that is taken (`ErrTaskExists`), a brief Jig would read as without a goal (`ErrNoGoal`), one the
+  queue could not file, and a project whose git would take a task's files or the queue into a commit; several come
+  joined with `errors.Join`, each for itself.
 - MUST keep everything it does not know, refuse to write a file that changed after it was read, and match a task id
   exactly, on a case-insensitive disk too.
 - MUST give the queue in the order Jig advises, say of each task that may not be taken why, one held by a live session of

@@ -53,7 +53,7 @@ func TestTreeHoldsOnlyTheCommit(t *testing.T) {
 	write(t, filepath.Join(repo, "file"), "edited\n")
 
 	trees, root := newTrees(t)
-	tree, err := trees.Create(ctx, "run-1", repo, commit, []string{"node_modules", "vendor"})
+	tree, err := trees.Create(ctx, "run-1", repo, repo, commit, []string{"node_modules", "vendor"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestCreateRefuses(t *testing.T) {
 	repo, commit := repository(t)
 	trees, root := newTrees(t)
 
-	if _, err := trees.Create(ctx, "good", repo, commit, nil); err != nil {
+	if _, err := trees.Create(ctx, "good", repo, repo, commit, nil); err != nil {
 		t.Fatalf("control: %v", err)
 	}
 
@@ -156,7 +156,7 @@ func TestCreateRefuses(t *testing.T) {
 		"carry leading home":   {"m", repo, commit, []string{"itself"}},
 		"carry of a committed": {"n", repo, commit, []string{"file"}},
 	} {
-		if _, err := trees.Create(ctx, c.run, c.repo, c.commit, c.carry); err == nil {
+		if _, err := trees.Create(ctx, c.run, c.repo, c.repo, c.commit, c.carry); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
@@ -195,7 +195,7 @@ func TestCreateFromPartialRepositories(t *testing.T) {
 				git(t, source, "clone", "-q", "--shared", source, repo)
 			}
 			trees, _ := newTrees(t)
-			tree, err := trees.Create(ctx, "run-1", repo, commit, nil)
+			tree, err := trees.Create(ctx, "run-1", repo, repo, commit, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -214,7 +214,7 @@ func TestCreateFromPartialRepositories(t *testing.T) {
 	t.Run("a missing commit", func(t *testing.T) {
 		t.Parallel()
 		trees, root := newTrees(t)
-		_, err := trees.Create(ctx, "run-1", source, strings.Repeat("0", 39)+"1", nil)
+		_, err := trees.Create(ctx, "run-1", source, source, strings.Repeat("0", 39)+"1", nil)
 		if err == nil || !strings.Contains(err.Error(), "no commit") {
 			t.Errorf("%v", err)
 		}
@@ -265,7 +265,7 @@ func TestRemoveOnlyOwnTree(t *testing.T) {
 	ctx := context.Background()
 	repo, commit := repository(t)
 	trees, root := newTrees(t)
-	tree, err := trees.Create(ctx, "run-1", repo, commit, nil)
+	tree, err := trees.Create(ctx, "run-1", repo, repo, commit, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

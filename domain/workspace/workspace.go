@@ -85,10 +85,12 @@ type Tree struct{ Run, Path string }
 // remote, no git file shared with the person's repository. It removes only a directory it made, and
 // changes the main checkout only in Restore.
 type Trees interface {
-	// Create makes the tree of a run. carry are ignored paths of the repository, relative to it, to
-	// be cloned along, such as node_modules; one that is missing is left out, and one that git does
-	// not ignore in the tree is refused, or it would count as the run's change.
-	Create(ctx context.Context, run, repo, commit string, carry []string) (Tree, error)
+	// Create makes the tree of a run from the repository repo, which holds the commit. carry are
+	// ignored paths, relative to the root, such as node_modules, to be cloned along. They are always
+	// taken from the project's folder, whatever repo is: a copy that holds the commit has none of
+	// them. One that is missing there is left out, and one that git does not ignore in the tree is
+	// refused, or it would count as the run's change.
+	Create(ctx context.Context, run, repo, project, commit string, carry []string) (Tree, error)
 	// Main checks that the main checkout stands clean at the commit, or returns ErrBusy.
 	Main(ctx context.Context, run, repo, commit string) (Tree, error)
 	List(context.Context) ([]Tree, error)

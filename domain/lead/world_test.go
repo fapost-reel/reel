@@ -207,14 +207,17 @@ type trees struct {
 	removed          []string
 	// created are the trees made for the queue, each from the commit in from; createErr makes one fail.
 	created, from []string
-	createErr     error
+	// repos are the repositories the trees were made from, one for each of created.
+	repos     []string
+	createErr error
 	// creating runs while a tree is made.
 	creating func()
-	// carried are the paths each tree was asked to carry.
-	carried [][]string
+	// carried are the paths each tree was asked to carry, carriedFrom the folder to take them from.
+	carried     [][]string
+	carriedFrom []string
 }
 
-func (t *trees) Create(_ context.Context, run, _, commit string, carry []string) (workspace.Tree, error) {
+func (t *trees) Create(_ context.Context, run, repo, project, commit string, carry []string) (workspace.Tree, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.carried = append(t.carried, carry)
@@ -226,6 +229,7 @@ func (t *trees) Create(_ context.Context, run, _, commit string, carry []string)
 	}
 	tree := workspace.Tree{Run: run, Path: "/work/trees/" + run}
 	t.created, t.from, t.list = append(t.created, tree.Path), append(t.from, commit), append(t.list, tree)
+	t.repos, t.carriedFrom = append(t.repos, repo), append(t.carriedFrom, project)
 	return tree, nil
 }
 
@@ -298,6 +302,10 @@ type outbox struct {
 	base     string
 	baseErr  error
 	basesFor int
+	// states are what the next looks find, one each, before state holds again.
+	states []forge.State
+	// flips makes every second look find a rule of the branch in the way.
+	flips bool
 }
 
 func (o *outbox) DefaultBranch(context.Context, string, string) (string, error) {
@@ -333,7 +341,12 @@ func (o *outbox) State(ctx context.Context, _, _ string, _ artifacts.PullRequest
 	if o.stateErr != nil {
 		return forge.State{}, o.stateErr
 	}
-	return o.state, ctx.Err()
+	state := o.state
+	if len(o.states) > 0 {
+		state, o.states = o.states[0], o.states[1:]
+	}
+	state.Blocked = state.Blocked || o.flips && o.looks%2 == 1
+	return state, ctx.Err()
 }
 
 func (o *outbox) Merge(_ context.Context, _, _ string, pull artifacts.PullRequestContent) error {

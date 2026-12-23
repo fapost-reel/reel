@@ -249,8 +249,71 @@ func (e *Engine) SetReach(ctx context.Context, project string, level reach.Level
 	})
 }
 
-// CreateTask creates a task folder and Reel's record of it.
+// CheckTask says why the task cannot be created now, and writes nothing. Several reasons come
+// joined.
+func (e *Engine) CheckTask(ctx context.Context, project string, task NewTask) error {
+	p, err := e.project(ctx, project)
+	if err != nil {
+		return err
+	}
+	refused := []error{e.Tasks.Check(p.Path, task)}
+	// Reel keeps the runs of a task whose folder is gone, and the autopilot would not take its id
+	// again. A disk that tells no letter case apart would give "A" the folder of "a".
+	err = e.Store.Read(ctx, func(tx Tx) error {
+		_, err := tx.Task(project, task.ID)
+		if !errors.Is(err, ErrNotFound) {
+			if err == nil {
+				refused = append(refused, fmt.Errorf("%w: %s", ErrTaskExists, task.ID))
+			}
+			return err
+		}
+		runs, err := tx.Runs(RunFilter{Project: project})
+		if slices.ContainsFunc(runs, func(r Run) bool { return strings.EqualFold(r.Task, task.ID) }) {
+			refused = append(refused, fmt.Errorf("%w: %s", ErrTaskExists, task.ID))
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	// No key goes into a file, and the refusal names its kind only.
+	text := strings.Join(append([]string{task.ID, task.Title, task.Goal}, task.Criteria...), "\n")
+	if kinds := artifacts.FindSecrets([]byte(text)); len(kinds) > 0 {
+		refused = append(refused, fmt.Errorf("%w: the task holds what looks like a secret (%s): take it out, then try again",
+			ErrRefused, strings.Join(kinds, ", ")))
+	}
+	return errors.Join(refused...)
+}
+
+// FileTask creates a task and files it in the queue at a priority, 0 to 5. A person does. What
+// fails once the task is made is ErrTaskSaved.
+func (e *Engine) FileTask(ctx context.Context, project string, task NewTask, priority int) error {
+	if priority < 0 || priority > 5 {
+		return fmt.Errorf("%w: a priority is 0 to 5, not %d", ErrRefused, priority)
+	}
+	p, err := e.project(ctx, project)
+	if err != nil {
+		return err
+	}
+	// A queue that cannot be read takes nothing, and a task made and not filed would be forgotten.
+	if _, err := e.Tasks.Queue(p.Path); err != nil {
+		return fmt.Errorf("the queue cannot be read: %w", err)
+	}
+	if err := e.CreateTask(ctx, project, task); err != nil {
+		return err
+	}
+	if err := e.Enqueue(ctx, project, task.ID, priority); err != nil {
+		return fmt.Errorf("%w: %w", ErrTaskSaved, err)
+	}
+	return nil
+}
+
+// CreateTask creates a task folder and Reel's record of it. An error after the folder is made is
+// ErrTaskSaved.
 func (e *Engine) CreateTask(ctx context.Context, project string, task NewTask) error {
+	if err := e.CheckTask(ctx, project, task); err != nil {
+		return err
+	}
 	p, err := e.project(ctx, project)
 	if err != nil {
 		return err
@@ -258,8 +321,10 @@ func (e *Engine) CreateTask(ctx context.Context, project string, task NewTask) e
 	if err := e.Tasks.Create(p.Path, task); err != nil {
 		return err
 	}
-	_, _, err = e.SyncTask(ctx, project, task.ID)
-	return err
+	if _, _, err := e.SyncTask(ctx, project, task.ID); err != nil {
+		return fmt.Errorf("%w: %w", ErrTaskSaved, err)
+	}
+	return nil
 }
 
 func (e *Engine) project(ctx context.Context, id string) (p Project, err error) {
@@ -337,8 +402,9 @@ func (e *Engine) StartManual(ctx context.Context, project, task, baseCommit stri
 }
 
 // StartAutopilot starts the run the autopilot takes a task into, in a tree of its own, when the
-// project and the machine have a place for it.
-func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, tree string) (Run, error) {
+// project and the machine have a place for it. chosenFor, when given, is the level of the project
+// the base was chosen for: under another one the start is refused.
+func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, tree string, chosenFor ...reach.Level) (Run, error) {
 	return e.start(ctx, project, task, baseCommit, tree, func(c *change, p Project) (Mode, error) {
 		mode := Mode(p.Autopilot)
 		switch {
@@ -348,6 +414,8 @@ func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, 
 			return "", fmt.Errorf("%w: the autopilot is suspended: %s", ErrRefused, p.Suspended)
 		case !filepath.IsAbs(tree) || filepath.Clean(tree) == p.Path:
 			return "", fmt.Errorf("%w: an autopilot run needs a tree of its own", ErrRefused)
+		case len(chosenFor) > 0 && p.Reach != chosenFor[0]:
+			return "", ErrLevelMoved
 		}
 		ready, err := c.Runs(RunFilter{Project: project, Status: RunReady})
 		if err != nil {

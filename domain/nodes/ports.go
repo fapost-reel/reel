@@ -3,11 +3,13 @@ package nodes
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
 )
 
@@ -18,10 +20,21 @@ var (
 	ErrRefused = errors.New("refused")
 	// ErrNoSlot reports that the autopilot already runs as many runs as the project or the machine
 	// allows.
-	ErrNoSlot      = errors.New("no autopilot slot is free")
+	ErrNoSlot = errors.New("no autopilot slot is free")
+	// ErrLevelMoved reports that the level of the project is another than the one a base was chosen for.
+	ErrLevelMoved  = errors.New("the level of the project was changed")
 	ErrTaskExists  = errors.New("the task already exists")
 	ErrFileChanged = errors.New("the file changed since it was read")
 	ErrInvalidTask = errors.New("invalid task")
+	// ErrInvalidID reports an id a new task may not have, ErrNoGoal a brief Jig would read as one
+	// that says nothing. Both are an invalid task.
+	ErrInvalidID = fmt.Errorf("%w: not an id for a new task", ErrInvalidTask)
+	ErrNoGoal    = fmt.Errorf("%w: the goal says nothing", ErrInvalidTask)
+	// ErrCheckoutTaken reports that a manual run works in the checkout: a new task can only wait.
+	// It reads as ErrRefused, which it is.
+	ErrCheckoutTaken = fmt.Errorf("%w", ErrRefused)
+	// ErrTaskSaved reports what went wrong after a task's folder was made: the task exists.
+	ErrTaskSaved = errors.New("the task is saved")
 	// ErrUnreadable reports a file of Jig that Reel may not read, which no retry mends.
 	ErrUnreadable = errors.New("cannot be read by this Reel")
 )
@@ -99,6 +112,9 @@ type Tx interface {
 type RunFilter struct {
 	Project, Task string
 	Status        RunStatus
+	Reach         reach.Level
+	// Unsettled leaves out every run that has a pull.merged or a pull.left.
+	Unsettled bool
 }
 
 // EventFilter selects the newest Limit events of a run with After < seq < Before; they come oldest
@@ -182,9 +198,12 @@ type Queued struct {
 // Queue may give an empty list where there is no queue file. It must give the tasks in the order
 // Jig advises them, say of each that may not be taken why, count as unfinished a dependency of
 // which nothing is known, and refuse (ErrUnreadable) a queue of another version. Reading changes
-// nothing. Enqueue must write the queue only under Jig's revision claim, so that neither writer
-// loses what the other wrote.
+// nothing. Check must say what Create of the task would refuse now, and write nothing: an id a new
+// task may not have (ErrInvalidID), one that is taken (ErrTaskExists), a brief without a goal
+// (ErrNoGoal), and whatever else; several of these come joined. Enqueue must write the queue only
+// under Jig's revision claim, so that neither writer loses what the other wrote.
 type Tasks interface {
+	Check(root string, task NewTask) error
 	Create(root string, task NewTask) error
 	Read(root, id string) (TaskFiles, error)
 	List(root string) ([]TaskInfo, error)
