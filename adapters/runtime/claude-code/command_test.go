@@ -96,12 +96,12 @@ func TestWhatANodeGets(t *testing.T) {
 		}
 		env[name] = value
 	}
-	for _, name := range []string{"TMPDIR", "CLAUDE_CODE_TMPDIR", "XDG_CONFIG_HOME", "GOCACHE", "ZDOTDIR"} {
+	for _, name := range []string{"TMPDIR", "CLAUDE_CODE_TMPDIR", "TMPPREFIX", "XDG_CONFIG_HOME", "GOCACHE", "ZDOTDIR"} {
 		if !strings.HasPrefix(env[name], state+string(filepath.Separator)) {
 			t.Errorf("%s = %q", name, env[name])
 		}
 	}
-	if len(env) != 18 || env["CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"] != "3" || env["GIT_CONFIG_GLOBAL"] != os.DevNull || env["TERM"] != "dumb" {
+	if len(env) != 19 || env["CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"] != "3" || env["GIT_CONFIG_GLOBAL"] != os.DevNull || env["TERM"] != "dumb" {
 		t.Errorf("the environment %v", env)
 	}
 	if len(f.sandbox.inputs) != 1 {

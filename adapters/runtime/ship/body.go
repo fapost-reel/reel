@@ -1,11 +1,13 @@
 package ship
 
 import (
+	"cmp"
 	"regexp"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/jigformat"
 )
 
 const (
@@ -87,12 +89,14 @@ func closed(text string) string {
 // document is a text without carriage returns and front matter.
 func document(content []byte) string {
 	text := strings.ReplaceAll(string(content), "\r\n", "\n")
-	if rest, ok := strings.CutPrefix(text, "---\n"); ok {
-		if _, after, ok := strings.Cut("\n"+rest, "\n---\n"); ok {
-			return after
-		}
-	}
-	return text
+	return string(jigformat.ParseDocument([]byte(text)).Body())
+}
+
+// named is a field of the front matter of the knowledge report, where the agent that consolidated
+// names the work in the project's language. It is "" when the report leaves it out or blank.
+func named(report, field string) string {
+	value, _ := jigformat.ParseDocument([]byte(report)).Get(field)
+	return strings.TrimSpace(value)
 }
 
 // goal is the brief's section "## Goal".
@@ -111,9 +115,9 @@ func goal(brief []byte) string {
 	return strings.Join(out, "\n")
 }
 
-// pullTitle is the brief's first heading on one line, or the task's id.
-func pullTitle(brief []byte, task string) string {
-	var title string
+// pullTitle is the report's title, or the brief's first heading, or the task's id, on one line.
+func pullTitle(brief []byte, report, task string) string {
+	title := strings.Join(strings.Fields(named(report, "title")), " ")
 	lines(document(brief), func(line string, fenced bool) {
 		if rest, ok := strings.CutPrefix(line, "# "); ok && !fenced && title == "" {
 			title = strings.Join(strings.Fields(rest), " ")
@@ -150,10 +154,10 @@ func pullBody(p bodyParts) string {
 	}
 	var sections []string
 	for _, s := range []struct{ title, text string }{
-		{"What", goal(p.brief)},
+		{"What", cmp.Or(named(p.knowledge, "goal"), goal(p.brief))},
 		{"Changes", p.changes},
 		{"Verification", document(p.verification)},
-		{"Knowledge", p.knowledge},
+		{"Knowledge", document([]byte(p.knowledge))},
 		{"Left out", strings.Join(left, "\n")},
 	} {
 		text := strings.TrimSpace(strings.ReplaceAll(s.text, "\r\n", "\n"))

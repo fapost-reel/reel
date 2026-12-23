@@ -24,7 +24,10 @@ Write exactly one of the two files whose paths Reel gives you with the request:
 - the questions file, instead of the result, when you cannot go on without a decision.
 
 The next stage sees that file and the tree, and nothing of your reasoning. State what it needs in full.
-Write in the language of the brief. Code, comments and knowledge documents keep the project's language.
+Write the specification and the questions in the language of the brief: the person reads them. The reports
+of a change, of a verification and of the knowledge are sent out. Write them, like code, comments and knowledge
+documents, in the project's language, the one the project's knowledge names. If it names none, write those
+reports in the language of the brief. Keep the headings and keys that Reel names as they are given.
 Put no secret, no personal data and no path outside the project into the file.
 
 ## Questions

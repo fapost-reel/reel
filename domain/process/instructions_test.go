@@ -107,8 +107,14 @@ func TestTheContractStaysInAReplacedInstruction(t *testing.T) {
 	p := build(t, &process.File{
 		Schema: ptr(1),
 		Stages: map[string]process.StageFile{"audit": {Inputs: []string{"brief"}, Output: ptr("verification")}},
-		Routes: map[string][]string{"T1": {"analyze", "implement", "verify", "audit"}},
-	}, map[string]string{"analyze.md": "# Only this\n", "verify.md": "# Only this\n", "implement.md": "# Only this\n", "audit.md": "# Only this\n"})
+		Routes: map[string][]string{"T1": {"analyze", "implement", "verify", "consolidate", "audit"}},
+	}, map[string]string{"analyze.md": "# Only this\n", "verify.md": "# Only this\n", "implement.md": "# Only this\n", "audit.md": "# Only this\n", "consolidate.md": "# Only this\n"})
+	// Ship puts these at the head of what it sends.
+	for _, field := range []string{"title: \"", "goal: \""} {
+		if !strings.Contains(text(t, p, "consolidate"), field) || strings.Contains(text(t, p, "implement"), field) {
+			t.Errorf("%s is not asked of consolidate alone:\n%s", field, text(t, p, "consolidate"))
+		}
+	}
 	for stage, form := range map[string]string{"analyze": "class: T2", "verify": "result: passed", "audit": "result: passed", "implement": ""} {
 		got := text(t, p, stage)
 		if !strings.HasPrefix(got, "# Stage contract\n") || !strings.Contains(got, "## Questions") || !strings.HasSuffix(got, "\n\n# Only this\n") {
@@ -119,10 +125,25 @@ func TestTheContractStaysInAReplacedInstruction(t *testing.T) {
 		}
 	}
 	// The form is no section of the stage's text, so a project cannot replace it by its heading.
-	for stage, heading := range map[string]string{"analyze": "## Risk class", "verify": "## Result"} {
+	for stage, heading := range map[string]string{"analyze": "## Risk class", "verify": "## Result", "consolidate": "## Title and goal"} {
 		_, err := process.Build(base(), nil, byName(map[string]string{stage + ".sections.md": heading + "\n\nx\n"}))
 		if !errors.Is(err, process.ErrInvalid) {
 			t.Errorf("%s: %v", heading, err)
+		}
+	}
+}
+
+// What a person reads is in their language; what is sent out is in the project's.
+func TestTheContractNamesBothLanguages(t *testing.T) {
+	got := strings.Join(strings.Fields(text(t, build(t, nil, nil), "analyze")), " ")
+	for _, want := range []string{
+		"Write the specification and the questions in the language of the brief",
+		"The reports of a change, of a verification and of the knowledge are sent out",
+		"in the project's language, the one the project's knowledge names",
+		"If it names none, write those reports in the language of the brief",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the contract does not say %q", want)
 		}
 	}
 }

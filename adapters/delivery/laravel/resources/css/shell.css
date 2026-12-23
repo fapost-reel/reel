@@ -14,6 +14,7 @@
 }
 .switcher select { width: 100%; }
 .run-task-button { margin: 0 0 8px 8px; }
+.list-close { display: none; }
 .runs { flex: 1; min-height: 0; overflow: auto; }
 .runs-none { padding: 8px; }
 .run-item {
@@ -52,6 +53,7 @@
         display: flex; position: fixed; z-index: 3; top: 0; bottom: 0; left: 48px; padding-left: 8px;
         border-right: 1px solid var(--line2); box-shadow: 8px 0 24px var(--line);
     }
+    .list-close { display: inline-flex; }
 }
 
 @media (max-width: 719px) {

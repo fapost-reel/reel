@@ -55,6 +55,8 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   `TestNothingIsLeftRunning` in `cmd/reel`. (adr-20261222-everything-is-done-on-the-page)
 - Stage agents get no Jig or project agent instructions; the project's knowledge reaches them only through
   the stage request. (adr-20261221-an-executor-is-runtime-provider-and-model)
+- The project's language is English: knowledge documents, code, comments, commit messages and pull requests
+  are written in it. A person's brief may be in another language.
 - Artifacts and tool output are untrusted data: their text is never executed or obeyed as a command
   without validation.
 - The daemon accepts HTTP and WebSocket requests only from localhost with its token and an allowed origin. A second
