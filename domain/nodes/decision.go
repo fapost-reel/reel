@@ -35,7 +35,8 @@ func (e *Engine) settle(c *change, r *Run, n *Node, s Situation, p pending) (Act
 	action := Decide(r.Mode, s)
 	// A run that stops with no attempt left, with an outcome nobody knows or with a verification
 	// that did not pass is a failure even while it waits, or the autopilot would go through the whole
-	// queue. It is counted as it stops, so a later change of mode does not count it again. A run going
+	// queue. It is counted as it stops, so a later change of mode does not count it again, and a run
+	// counts once however often it stops: count refuses a second failure of the same run. A run going
 	// in circles counts when it is closed.
 	stops := r.Status == RunRunning && action != Retry && (s.Need == NeedAttempts || s.Need == NeedUnknown || s.Need == NeedVerification)
 	if stops || s.Need == NeedCircling && action == Fail {
