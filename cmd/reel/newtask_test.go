@@ -72,7 +72,8 @@ func TestANewTaskFromThePage(t *testing.T) {
 		t.Errorf("task.md: %q %v", brief, err)
 	}
 	state, err := os.ReadFile(filepath.Join(folder, "state"))
-	for _, line := range []string{"task_id: change-again\n", "class: T1\n", "status: active\n", "knowledge_consolidated: false\n"} {
+	for _, line := range []string{"task_id: change-again\n", "class: T1\n", "status: active\n", "knowledge_consolidated: false\n",
+		"route_evidence: required\n", "red_first: required\n", "context_guard: required\n"} {
 		if err != nil || !strings.Contains(string(state), line) {
 			t.Errorf("state has no %q: %q %v", line, state, err)
 		}

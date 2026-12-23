@@ -235,6 +235,10 @@ func TestWhyAPullRequestIsNotMerged(t *testing.T) {
 			o.state.Passed = 1
 			o.mergeErrs = []error{refused}
 		}, want: "GitHub refused to merge", merges: 1},
+		"the base moved": {change: func(o *outbox) {
+			o.state.Passed = 1
+			o.mergeErrs = []error{fault{executors.Network}}
+		}, after: 30 * time.Second, merges: 2},
 		"never answers": {change: func(o *outbox) { o.stateErr = errors.New("no network") }, after: 30 * time.Minute, want: "GitHub could not be asked"},
 		"answers later": {change: func(o *outbox) {
 			o.state.Passed = 1

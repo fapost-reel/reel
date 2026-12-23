@@ -113,6 +113,11 @@ An implementation of a port keeps these promises, and its tests show it.
   for an account that could pass it by; report checks it cannot read in full as an error, never as passed.
 - MUST refuse in `Merge` a commit on which no check ran. `MergeUnchecked` takes such a commit and differs in nothing
   else: a failed or pending check holds it too. It is for a change the person saw in full, never for a run's work.
+- MUST count a check that failed whatever came after it in another run. Only a cancelled one is replaced, and only by a check of
+  that name which a newer run of the same workflow at the same event has and did not skip.
+- MUST tell a refusal that passes by itself, such as a main branch that moved a moment before, from `ErrRefused`: the merge
+  is tried again.
+- MUST know its host behind an alias of the person's ssh, and start ssh only for an address that would else be a repository.
 - MUST NOT put a token into an argument, an error or a file, force a push, approve, or delete a branch.
 
 **Bases** (`domain/lead`)
@@ -145,6 +150,10 @@ An implementation of a port keeps these promises, and its tests show it.
   (`ErrInvalidID`), one that is taken (`ErrTaskExists`), a brief Jig would read as without a goal (`ErrNoGoal`), one the
   queue could not file, and a project whose git would take a task's files or the queue into a commit; several come
   joined with `errors.Join`, each for itself.
+- MUST say in `MayStart` and `MayStartNew` what Jig's files hold against a manual run (`ErrRefused`), with what to do, and
+  write nothing: a task that is not active, is paused, was started in Jig or is held by a live session of it; a T3 or T4 task
+  without a goal; a task whose specification builds on an epic, or whose `Spec:` line leads nowhere; and a checkout in which
+  a live session of Jig works on another task.
 - MUST keep everything it does not know, refuse to write a file that changed after it was read, and match a task id
   exactly, on a case-insensitive disk too.
 - MUST give the queue in the order Jig advises, say of each task that may not be taken why, one held by a live session of

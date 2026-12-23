@@ -33,23 +33,30 @@ func SpecLink(brief []byte) (id string, conflict bool) {
 	return id, false
 }
 
-// OpenEpic reports whether a roadmap declares an epic that is not finished. conflict says that it
-// declares more than one.
-func OpenEpic(roadmap []byte) (open, conflict bool) {
+// DeclaredEpic reports whether a roadmap declares an epic, and whether that one is still open.
+// conflict says that it declares more than one.
+func DeclaredEpic(roadmap []byte) (declared, open, conflict bool) {
 	var found string
 	for line := range strings.SplitSeq(string(roadmap), "\n") {
 		m := epicLine.FindStringSubmatch(line)
 		if m == nil {
 			continue
 		}
-		declared := m[1] + " open"
+		epic := m[1] + " open"
 		if m[2] != "" {
-			declared = m[1] + " finished"
+			epic = m[1] + " finished"
 		}
-		if found != "" && found != declared {
-			return false, true
+		if found != "" && found != epic {
+			return true, false, true
 		}
-		found = declared
+		found = epic
 	}
-	return strings.HasSuffix(found, " open"), false
+	return found != "", strings.HasSuffix(found, " open"), false
+}
+
+// OpenEpic reports whether a roadmap declares an epic that is not finished. conflict says that it
+// declares more than one.
+func OpenEpic(roadmap []byte) (open, conflict bool) {
+	_, open, conflict = DeclaredEpic(roadmap)
+	return open, conflict
 }

@@ -8,6 +8,7 @@ paths:
   - "adapters/**"
   - "cmd/**"
 summary: "Look up a new setting or changeable number here first and write its row: every Jig key, Reel's own settings and the numbers kept in code."
+reviewed_at: 2026-12-23
 ---
 # Settings map: every setting has a row
 
@@ -42,7 +43,7 @@ A decision is one of:
 | `hooks.ready` | Reads | `hooks_ready` | Set: no pull request is opened. Reel runs no project hooks before the task `project-hooks` |
 | `hooks.consolidate` | Reads | `hooks_consolidate` | As `hooks.ready` |
 | `hooks.ship` | Reads | `hooks_ship` | As `hooks.ready` |
-| `checkout.busy_ttl` | Reads | `busy_ttl` | So as not to take the task of a live Jig session. Read from the checkout, as Jig does, not from a commit |
+| `checkout.busy_ttl` | Reads | `busy_ttl` | So as not to take the task of a live Jig session, or start by hand in a checkout one works in. Read from the checkout, as Jig does, not from a commit |
 | `git.staging_branch` | Later | — | With the staging flow |
 | `git.staging_land` | Later | — | With the staging flow |
 | `git.staging_review` | Later | — | With the staging flow |
@@ -129,7 +130,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/runtime/ship/ship.go` | A whole ship is bounded by `limit`, 10 min; 1 min to ask whether the ref was written; git's `WaitDelay` 5 s |
 | `adapters/runtime/ship/team.go` | The search for `node_modules` and `vendor`: `foundDepth` 4 folders deep, `foundFolders` 5000 folders |
 | `adapters/runtime/ship/body.go` | `bodyLimit` 60,000, `titleLimit` 200 |
-| `adapters/forge/github/github.go` | `ghLimit` and `httpLimit` 30 s; `replyLimit` 4 MiB; `quoted` 300 |
+| `adapters/forge/github/github.go` | `ghLimit` and `httpLimit` 30 s; `replyLimit` 4 MiB; `quoted` 300; `sshLimit` 5 s to ask ssh about an alias of a host |
 | `adapters/forge/github/merge.go` | `pageSize` 100, `maxPages` 10 |
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `outputLimit` 64 MiB, `tailLimit` 2 KiB, `bound` 5 s that a stop is given |
 | `adapters/sandbox/seatbelt/proxy.go` | `headerLimit` 16 KiB, `headerWait` 30 s, `dialWait` 20 s |

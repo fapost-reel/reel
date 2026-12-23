@@ -33,7 +33,11 @@ import (
 
 const (
 	host = "github.com"
-	api  = "https://api.github.com"
+	// sshHost is where GitHub takes ssh on port 443, for networks that close port 22.
+	sshHost = "ssh.github.com"
+	api     = "https://api.github.com"
+	// sshLimit bounds one question to ssh about an alias.
+	sshLimit = 5 * time.Second
 	// ghLimit bounds one call of gh, httpLimit one request with its answer.
 	ghLimit   = 30 * time.Second
 	httpLimit = 30 * time.Second
@@ -46,6 +50,8 @@ var (
 	// A login or a name that passes may stand in a shell command and in a path of the API.
 	plainLogin = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*$`)
 	plainName  = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+	// A host that passes is no option of ssh.
+	plainHost = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 )
 
 // Forge implements forge.Forge. Its zero value asks github.com with the gh of PATH.
@@ -55,7 +61,9 @@ type Forge struct {
 	BaseURL string
 	// GH is the gh program, "gh" when empty.
 	GH string
-	// limit is ghLimit but in a test.
+	// SSH is the ssh program, asked which host an alias of the person's stands for, "ssh" when empty.
+	SSH string
+	// limit is ghLimit and sshLimit but in a test.
 	limit time.Duration
 }
 
@@ -88,33 +96,85 @@ func noAccount(message string) error {
 	return failed(executors.Authentication, message, forge.ErrAccount)
 }
 
-// Parse reads https and ssh addresses of github.com and drops any name and password in them.
-func (Forge) Parse(remote string) (forge.Repository, bool) {
-	var path string
-	if at, rest, ok := strings.Cut(remote, ":"); ok && strings.EqualFold(at, "git@"+host) {
-		path = rest
-	} else {
+// Parse reads the https and ssh addresses of github.com, ssh.github.com and an alias of the
+// person's ssh that stands for one of them included, and drops any name and password in them.
+func (f *Forge) Parse(remote string) (forge.Repository, bool) {
+	var none forge.Repository
+	// other is a host that is not GitHub's by its name, and alias that name.
+	var alias, path string
+	var other bool
+	githubs := func(name string) bool { return strings.EqualFold(name, host) || strings.EqualFold(name, sshHost) }
+	if strings.Contains(remote, "://") {
 		u, err := url.Parse(remote)
-		if err != nil || !strings.EqualFold(u.Host, host) || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
-			return forge.Repository{}, false
+		if err != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
+			return none, false
 		}
 		switch u.Scheme {
 		case "https":
+			if !strings.EqualFold(u.Host, host) {
+				return none, false
+			}
 		case "ssh":
-			if _, password := u.User.Password(); u.User.Username() != "git" || password {
-				return forge.Repository{}, false
+			switch name := u.Hostname(); {
+			case !githubs(name):
+				alias, other = name, true
+			case strings.EqualFold(u.Host, host), strings.EqualFold(name, sshHost) && (u.Port() == "" || u.Port() == "443"):
+				if _, password := u.User.Password(); u.User.Username() != "git" || password {
+					return none, false
+				}
+			default:
+				return none, false
 			}
 		default:
-			return forge.Repository{}, false
+			return none, false
 		}
 		path = strings.TrimPrefix(u.Path, "/")
+	} else {
+		// The form of scp, [user@]host:path, which a path of this disk is not.
+		at, rest, ok := strings.Cut(remote, ":")
+		if !ok || strings.Contains(at, "/") {
+			return none, false
+		}
+		user, name := "", at
+		if i := strings.LastIndex(at, "@"); i >= 0 {
+			user, name = at[:i], at[i+1:]
+		}
+		switch {
+		case !githubs(name):
+			alias, other = name, true
+		case !strings.EqualFold(user, "git"):
+			return none, false
+		}
+		path = rest
 	}
 	owner, name, _ := strings.Cut(strings.TrimSuffix(path, "/"), "/")
 	r := forge.Repository{Host: host, Owner: owner, Name: strings.TrimSuffix(name, ".git")}
-	if !valid(r) {
-		return forge.Repository{}, false
+	// Asked last: ssh is started only for what would else be a repository.
+	if !valid(r) || other && !f.standsForGitHub(alias) {
+		return none, false
 	}
 	return r, true
+}
+
+// standsForGitHub asks ssh which host it would reach by the name.
+func (f *Forge) standsForGitHub(alias string) bool {
+	if !plainHost.MatchString(alias) {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), cmp.Or(f.limit, sshLimit))
+	defer cancel()
+	cmd := exec.CommandContext(ctx, cmp.Or(f.SSH, "ssh"), "-G", alias)
+	cmd.Env, cmd.WaitDelay = own("HOME", "PATH", "USER", "LANG"), time.Second
+	out, err := cmd.Output()
+	if err != nil {
+		return false
+	}
+	for line := range strings.Lines(string(out)) {
+		if name, ok := strings.CutPrefix(strings.TrimSpace(line), "hostname "); ok {
+			return strings.EqualFold(name, host) || strings.EqualFold(name, sshHost)
+		}
+	}
+	return false
 }
 
 func valid(r forge.Repository) bool {
@@ -135,9 +195,14 @@ func (f *Forge) program() string {
 // environment is what gh needs to find the person's accounts. Above all it holds no token: one
 // would be used in place of the named account's.
 func environment() []string {
-	env := []string{"GH_PROMPT_DISABLED=1", "GH_NO_UPDATE_NOTIFIER=1"}
-	for _, name := range []string{"HOME", "PATH", "USER", "LANG", "GH_CONFIG_DIR", "XDG_CONFIG_HOME",
-		"XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy"} {
+	return append(own("HOME", "PATH", "USER", "LANG", "GH_CONFIG_DIR", "XDG_CONFIG_HOME",
+		"XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy"),
+		"GH_PROMPT_DISABLED=1", "GH_NO_UPDATE_NOTIFIER=1")
+}
+
+// own are those of this process's variables that a child is given.
+func own(names ...string) (env []string) {
+	for _, name := range names {
 		if value, ok := os.LookupEnv(name); ok {
 			env = append(env, name+"="+value)
 		}

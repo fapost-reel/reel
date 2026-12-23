@@ -32,7 +32,8 @@ add keys and record kinds, so the safe assumption is that a file always holds so
   does.
 - `Queue.Put` gives the positions Jig's `queue set` gives. An item's line stays where it stands, since Jig goes by the
   position and sorts the file at its own next write.
-- A task is held by a live session of Jig by the rule of Jig's `taken.ts`. `checkout.busy_ttl` is read from
+- A task is held by a live session of Jig by the rule of Jig's `taken.ts`. A session works in a checkout by its record in
+  `.ai/runtime/working`, live for the same time. `checkout.busy_ttl` is read from
   `.ai/config.yaml` only: a person's own settings file is not Reel's to read, so a longer time set there is not seen.
 - The level of a queued item comes from the brief's `Spec:` line and the roadmap's `Epic:` line, as in Jig.
 - Jig 1.4.0 has no version of its format as a whole; only the queue names one (`# jig queue 1`), and another one

@@ -38,6 +38,7 @@ import (
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/settings"
 )
 
 // Why a run is not ready.
@@ -436,19 +437,26 @@ func (s *shipping) prepare(ctx context.Context, dir string) (sending, error) {
 		return none, err
 	}
 	out.tree, s.tree = tree, tree
-	title := pullTitle(in.brief, in.knowledge.Summary, run.Task)
-	if out.shown.Commit, out.who, err = s.commit(ctx, out.bare, tree, title); err != nil {
-		return none, err
-	}
 	list, err := out.bare.run(ctx, nil, "diff-tree", "-r", "-z", "--no-renames", "--name-only", s.request.BaseCommit+"^{tree}", tree)
 	if err != nil {
 		return none, refuse(executors.Validation, "%w", err)
 	}
-	var files []string
+	var files, private []string
 	for path := range strings.SplitSeq(string(list), "\x00") {
-		if path != "" {
-			files = append(files, path)
+		if path == "" {
+			continue
 		}
+		files = append(files, path)
+		if isPrivate(path) {
+			private = append(private, string(artifacts.Redact([]byte(path))))
+		}
+	}
+	if len(private) > 0 {
+		return none, refuse(executors.Validation, "these files are the person's own and are never sent: %s: take them out of the change, or commit their removal by hand, then run again", strings.Join(private, ", "))
+	}
+	title := pullTitle(in.brief, in.knowledge.Summary, run.Task)
+	if out.shown.Commit, out.who, err = s.commit(ctx, out.bare, tree, title); err != nil {
+		return none, err
 	}
 	// A name of a file may hold a key too, and these names are shown and go into the artifact and
 	// the events.
@@ -466,6 +474,13 @@ func (s *shipping) prepare(ctx context.Context, dir string) (sending, error) {
 	}
 	out.shown.Digest = digest(level, out.base, out.shown)
 	return out, nil
+}
+
+// isPrivate reports whether a file is Jig's own on this machine: a task's files, the runtime's, or
+// the person's settings, which may hold a token. A Mac's disk folds case, so the names do too.
+func isPrivate(path string) bool {
+	p := strings.ToLower(path)
+	return strings.HasPrefix(p, ".ai/workspace/") || strings.HasPrefix(p, ".ai/runtime/") || p == settings.OwnFile
 }
 
 func opensPull(level reach.Level) bool { return level == reach.PullRequest || level == reach.Merge }

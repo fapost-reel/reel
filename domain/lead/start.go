@@ -17,7 +17,8 @@ import (
 // run is then led as any other. A refusal is nodes.ErrRefused or workspace.ErrBusy and says what
 // to do.
 func (l *Leader) StartManual(ctx context.Context, project, task string) (nodes.Run, error) {
-	head, err := l.ready(ctx, project, task, func(root string) process.Class {
+	mayStart := func(root string) error { return l.Engine.Tasks.MayStart(root, task) }
+	head, err := l.ready(ctx, project, task, mayStart, func(root string) process.Class {
 		// Files that cannot be read give no class; the start says why.
 		files, err := l.Engine.Tasks.Read(root, task)
 		if err != nil {
@@ -41,7 +42,8 @@ func (l *Leader) StartNew(ctx context.Context, project string, task nodes.NewTas
 	if err := l.Engine.CheckTask(ctx, project, task); err != nil {
 		return none, err
 	}
-	head, err := l.ready(ctx, project, task.ID, func(string) process.Class { return task.Class })
+	mayStart := func(root string) error { return l.Engine.Tasks.MayStartNew(root, task) }
+	head, err := l.ready(ctx, project, task.ID, mayStart, func(string) process.Class { return task.Class })
 	if err != nil {
 		return none, err
 	}
@@ -66,8 +68,9 @@ func (l *Leader) StartNew(ctx context.Context, project string, task nodes.NewTas
 }
 
 // ready asks what would stop a manual run of the task in the project's checkout, and gives the
-// commit it would start from. class is the task's, read once the checkout has passed.
-func (l *Leader) ready(ctx context.Context, project, task string, class func(root string) process.Class) (string, error) {
+// commit it would start from. may says what Jig's files hold against the start, and is asked before
+// git and the forge. class is the task's, read once the checkout has passed.
+func (l *Leader) ready(ctx context.Context, project, task string, may func(root string) error, class func(root string) process.Class) (string, error) {
 	var p nodes.Project
 	var unfinished []nodes.Run
 	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
@@ -90,6 +93,9 @@ func (l *Leader) ready(ctx context.Context, project, task string, class func(roo
 			return "", fmt.Errorf("%w: %s has a run that is not finished: answer it or cancel it first", nodes.ErrRefused, task)
 		}
 		return "", fmt.Errorf("%w: the manual run of %s works in the checkout: finish or cancel it, then run again", nodes.ErrCheckoutTaken, r.Task)
+	}
+	if err := may(p.Path); err != nil {
+		return "", err
 	}
 	head, err := l.Head(ctx, p.Path)
 	if err != nil {

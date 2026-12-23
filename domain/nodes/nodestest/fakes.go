@@ -2,6 +2,7 @@ package nodestest
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -49,6 +50,8 @@ type Tasks struct {
 	why      map[string]string
 	queueErr error
 	refused  map[string]error
+	// unstartable is what a start of a task is refused with.
+	unstartable map[string]error
 }
 
 type queued struct {
@@ -143,6 +146,41 @@ func (t *Tasks) Enqueue(_, id string, priority int) error {
 	t.queue = slices.DeleteFunc(t.queue, func(q queued) bool { return q.id == id })
 	t.queue = append(t.queue, queued{id, priority})
 	return nil
+}
+
+// MayStart refuses, as the adapter does, a task that is not there or not active, and what
+// RefuseStart says.
+func (t *Tasks) MayStart(_, id string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if err := t.unstartable[id]; err != nil {
+		return err
+	}
+	f, ok := t.all[id]
+	switch {
+	case !ok:
+		return nodes.ErrNotFound
+	case f.Status != "active":
+		return fmt.Errorf("%w: the status of %s is %q in Jig", nodes.ErrRefused, id, f.Status)
+	}
+	return nil
+}
+
+// MayStartNew refuses what RefuseStart says of the new task's id.
+func (t *Tasks) MayStartNew(_ string, n nodes.NewTask) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.unstartable[n.ID]
+}
+
+// RefuseStart makes a start of the task fail with err, until it is nil again.
+func (t *Tasks) RefuseStart(id string, err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.unstartable == nil {
+		t.unstartable = map[string]error{}
+	}
+	t.unstartable[id] = err
 }
 
 // Hold says why a queued task is not to be taken; "" lets it be taken again.

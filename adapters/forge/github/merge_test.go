@@ -29,8 +29,11 @@ type hub struct {
 	total               *int // of check runs, when the server says another number than it lists
 	runsCode, statsCode int
 	merge               http.HandlerFunc
-	asked               []string
-	sent                []object
+	// The workflow runs of the head commit, and what asking for them answers instead.
+	workflows   []object
+	actionsCode int
+	asked       []string
+	sent        []object
 }
 
 func newHub() *hub {
@@ -104,6 +107,20 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(page(r, h.statuses))
+	case "GET /actions/runs":
+		if h.actionsCode != 0 {
+			answer(h.actionsCode, `{"message":"Resource not accessible by personal access token"}`)(w, r)
+			return
+		}
+		if r.URL.Query().Get("head_sha") != head {
+			w.WriteHeader(400)
+			return
+		}
+		total := len(h.workflows)
+		if h.total != nil {
+			total = *h.total
+		}
+		reply(object{"total_count": total, "workflow_runs": page(r, h.workflows)})
 	case "PUT /pulls/7/merge":
 		var body object
 		json.NewDecoder(r.Body).Decode(&body)

@@ -37,7 +37,10 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - At a start every lost attempt is proved stopped before anything is claimed. Not knowing means waiting.
 - Reel's own fault in an attempt is written as an unknown outcome: a repeat would spend tokens and meet it again.
 - Before a token is spent, a manual start asks everything that is known to stop it: the checkout is clean and,
-  unless the level is a commit, its commit is in the remote's main branch and the account can push.
+  unless the level is a commit, its commit is in the remote's main branch and the account can push. What Jig's files hold
+  against it (`Tasks.MayStart`) is asked before git and the forge. The list of tasks on the page asks the same.
+- Ship refuses a change with a file under `.ai/workspace/` or `.ai/runtime/`, or with `.ai/config.local.yaml`, which may hold a
+  token, instead of leaving it out: a tracked one is a mistake of the project that a person has to see.
 - A node's shell is a login shell, and macOS puts the directories of `/etc/paths` first there. The runtime puts
   its own search path before them again; without it an old Go in `/usr/local/go` won over the one in Homebrew.
 - An action of the page names the stop it answers by node and by the number of its `run.waiting` event: a repeat may
@@ -83,6 +86,16 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 
 ## Known limits
 
+- Where Reel still does less than Jig:
+  - it writes no branch and no closing into a task's `state`, so a merged task stays `active` in Jig, and what depends on it waits
+    until a person closes it there: `status ready`, `knowledge_consolidated true`, `status consolidated`. For T2 and above Jig
+    also asks for the receipt of a review, which Reel does not write: the person first lowers the class to T1 with a reason;
+  - a pull request that conflicts with the main branch, or is behind it where the branch must be up to date, stays open for
+    the person;
+  - it cannot send work into an epic, and refuses a manual run of such a task;
+  - the autopilot merges a change that raises the version, which Jig leaves to a person (task `release-guard`).
+- A cancelled check still ends the wait for a merge while the newer run of its workflow has not listed that check yet, as for a
+  job that waits for another. A check that failed in one run and passed in a newer one of the same commit ends it too.
 - The process of an autopilot run is the one in the default branch on the forge, or at the level commit as last fetched, not
   the person's newest commit.
 - A damaged disk can still stop an autopilot with only a line in the log: a ready run whose base cannot be read, or whose
