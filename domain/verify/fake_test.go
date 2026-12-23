@@ -1,0 +1,87 @@
+package verify_test
+
+import (
+	"context"
+	"io/fs"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/fapost-reel/reel/domain/verify"
+)
+
+const root = "/w/tree"
+
+// project is a tree in memory with a runner that runs nothing.
+type project struct {
+	files map[string]string
+	links []string
+	// answer says how a command ends; without one it passes.
+	answer func(line string) verify.Done
+	ran    []string
+	got    []verify.Command
+}
+
+func (p *project) Files() map[string]bool {
+	out := map[string]bool{}
+	for name := range p.files {
+		out[name] = slices.Contains(p.links, name)
+	}
+	return out
+}
+
+func (p *project) Read(name string) ([]byte, error) {
+	text, ok := p.files[name]
+	if !ok {
+		return nil, fs.ErrNotExist
+	}
+	return []byte(text), nil
+}
+
+func (p *project) Run(_ context.Context, c verify.Command) (verify.Done, error) {
+	line := strings.Join(c.Args, " ")
+	p.got = append(p.got, c)
+	// Whether go is installed is asked of the shell.
+	if !c.Question {
+		p.ran = append(p.ran, line)
+	}
+	if p.answer != nil {
+		return p.answer(line), nil
+	}
+	return verify.Done{}, nil
+}
+
+func (p *project) run(t *testing.T, req verify.Request) verify.Report {
+	t.Helper()
+	req.Root, req.Base = root, strings.Repeat("a", 40)
+	report, err := verify.Run(context.Background(), req, p, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return report
+}
+
+// goTable is the check table of Jig's go profile.
+const goTable = `name: go
+detect: [go.mod]
+scope: [changed, map, explain, environment]
+checks: [static, tests]
+checks.static.command: go
+checks.static.full: vet ./...
+checks.static.narrowed: vet {selection}
+checks.tests.command: go
+checks.tests.full: test ./...
+checks.tests.narrowed: test {selection}
+`
+
+// goProject has the packages internal/foo and cmd/bar, which imports foo, and other.
+func goProject(extra map[string]string) *project {
+	files := map[string]string{
+		".ai/profiles/go/profile.yaml": goTable, "go.mod": "module example.com/x\n",
+		"internal/foo/foo.go": "package foo\n", "cmd/bar/bar.go": "package bar\n", "other/o.go": "package other\n",
+	}
+	for name, text := range extra {
+		files[name] = text
+	}
+	return &project{files: files}
+}

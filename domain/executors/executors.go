@@ -68,6 +68,16 @@ type Request struct {
 	Tree, BaseCommit string
 	// Run is whose attempt it is. Only a stage of Reel's own looks at it; no agent is told.
 	Run RunInfo
+	// Checks has the runtime run the project's checks before the agent, and write their verdict
+	// itself; nil leaves them to the agent.
+	Checks *Checks
+}
+
+// Checks is what the team's file says of the checks, at the run's base commit.
+type Checks struct {
+	// Profiles are Jig's profiles, generic first; FullRun is verify.full_run, "local" or "ci".
+	Profiles []string
+	FullRun  string
 }
 
 // RunInfo is what a stage of Reel's own knows of the run.

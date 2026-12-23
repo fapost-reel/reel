@@ -45,16 +45,7 @@ func (a *attempt) snapshot(ctx context.Context) (hash string, git gitRun, err er
 	if err := a.copyIndex(); err != nil {
 		return "", nil, err
 	}
-	dir := filepath.Join(a.limits.State, "git")
-	env := override(nodeEnv(a.program, a.home, a.limits.State),
-		"HOME="+dir, "XDG_CONFIG_HOME="+os.DevNull, "GIT_ATTR_NOSYSTEM=1",
-		"GIT_INDEX_FILE="+filepath.Join(dir, "index"), "GIT_OBJECT_DIRECTORY="+filepath.Join(dir, "objects"),
-		"GIT_ALTERNATE_OBJECT_DIRECTORIES="+filepath.Join(a.limits.Tree, ".git", "objects"))
-	limits := a.limits
-	limits.Hosts = nil
-	git = func(args ...string) ([]byte, error) {
-		return a.runtime.Sandbox.Run(ctx, limits, workspace.Command{Path: program, Args: args, Env: env})
-	}
+	git = a.git(ctx, program)
 	// Asked before the tree is read: a failure here is not the tree's doing.
 	if _, err := git("cat-file", "-e", a.request.BaseCommit+"^{tree}"); err != nil {
 		return "", nil, fmt.Errorf("git does not find the base commit: %w", err)
@@ -67,6 +58,21 @@ func (a *attempt) snapshot(ctx context.Context) (hash string, git gitRun, err er
 		return "", nil, fmt.Errorf("%w: %w", errTree, err)
 	}
 	return strings.TrimSpace(string(out)), git, nil
+}
+
+// git runs git on the tree in the sandbox, with no network, over the index and the new objects a
+// snapshot keeps in the state directory.
+func (a *attempt) git(ctx context.Context, program string) gitRun {
+	dir := filepath.Join(a.limits.State, "git")
+	env := override(nodeEnv(a.program, a.home, a.limits.State),
+		"HOME="+dir, "XDG_CONFIG_HOME="+os.DevNull, "GIT_ATTR_NOSYSTEM=1",
+		"GIT_INDEX_FILE="+filepath.Join(dir, "index"), "GIT_OBJECT_DIRECTORY="+filepath.Join(dir, "objects"),
+		"GIT_ALTERNATE_OBJECT_DIRECTORIES="+filepath.Join(a.limits.Tree, ".git", "objects"))
+	limits := a.limits
+	limits.Hosts = nil
+	return func(args ...string) ([]byte, error) {
+		return a.runtime.Sandbox.Run(ctx, limits, workspace.Command{Path: program, Args: args, Env: env})
+	}
 }
 
 // gitProgram is git itself. What macOS keeps in /usr/bin only looks for it, which takes a second for

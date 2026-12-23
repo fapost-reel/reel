@@ -42,7 +42,11 @@ After the front matter, write these sections:
 
 ## Project checks
 
-Take the commands from the project's knowledge. If it names none, take them from the build files, and say
+When the request says that Reel ran the project's checks on this tree, read their output and do not run them
+again: they are the checks of step 3. A line of them that says skip was not checked, and a profile Reel does
+not run is yours to check as below. Your proof of each criterion is still your own.
+
+Otherwise take the commands from the project's knowledge. If it names none, take them from the build files, and say
 which ones you chose.
 
 You cannot install dependencies, and a check that needs the network or a listening port may fail here for that

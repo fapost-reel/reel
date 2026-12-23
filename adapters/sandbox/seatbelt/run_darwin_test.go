@@ -1282,6 +1282,25 @@ func TestRunAndWait(t *testing.T) {
 	})
 }
 
+// The exit code is told for a project's checks alone; a signal leaves none.
+func TestTheExitCodeOfACommand(t *testing.T) {
+	t.Parallel()
+	for script, want := range map[string]int{"exit 0": 0, "exit 3": 3, "kill -KILL $$": -1} {
+		f := newFixture(t)
+		l := f.limits()
+		p, err := f.box.Start(context.Background(), l, workspace.Command{Path: "/bin/sh", Args: []string{"-c", script}, Env: env(f.state)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := p.Wait(); err != nil || p.Code() != want {
+			t.Errorf("%s: %d %v, want %d", script, p.Code(), err, want)
+		}
+		if err := f.box.Stop(context.Background(), l.Attempt); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // Not parallel: it changes what this whole process does with a signal and holds in its environment.
 func TestInterruptAndCleanEnvironment(t *testing.T) {
 	signal.Ignore(os.Interrupt)

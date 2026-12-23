@@ -23,7 +23,7 @@ func TestTeamSettingsComeFromTheCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (settings.Team{Flow: "staging", Carry: []string{"node_modules"}}); !reflect.DeepEqual(got, want) {
+	if want := (settings.Team{Flow: "staging", Carry: []string{"node_modules"}, Profiles: []string{"generic"}}); !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v", got)
 	}
 	// No file is a project that sets nothing.

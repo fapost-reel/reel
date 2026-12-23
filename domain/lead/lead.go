@@ -496,8 +496,8 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	if sent.To != "" {
 		req.Run.Reach, req.Run.Shown = sent.To, sent.Shown
 	}
-	// No agent works without the project's rules, and a repeat would read the same commit.
-	if errors.Is(err, knowledge.ErrInvalid) {
+	// No agent works without the project's rules and checks, and a repeat would read the same commit.
+	if errors.Is(err, knowledge.ErrInvalid) || errors.Is(err, settings.ErrInvalid) {
 		return l.finish(live, run.ID, a.ID, executors.Result{Status: executors.Failed, Failure: executors.Failure{
 			Kind: executors.Configuration, Message: err.Error(),
 		}})
@@ -674,6 +674,11 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 		}
 		return req, told, err
 	}
+	if stage.Checks {
+		if req.Checks, err = l.checks(ctx, run); err != nil {
+			return req, told, err
+		}
+	}
 	if req.Instruction, err = l.Engine.Instruction(ctx, node.ID); err != nil {
 		return req, told, err
 	}
@@ -691,6 +696,16 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 		}
 	}
 	return req, told, nil
+}
+
+// checks are what the team's file says of the checks at the run's base, nil for a project whose only
+// profile is generic, which checks nothing.
+func (l *Leader) checks(ctx context.Context, run nodes.Run) (*executors.Checks, error) {
+	team, err := l.Engine.Team(ctx, run.Project, run.BaseCommit)
+	if err != nil || !slices.ContainsFunc(team.Profiles, func(name string) bool { return name != "generic" }) {
+		return nil, err
+	}
+	return &executors.Checks{Profiles: team.Profiles, FullRun: cmp.Or(team.FullRun, "local")}, nil
 }
 
 // observe records what an execution says until it has its result. It reports false when a

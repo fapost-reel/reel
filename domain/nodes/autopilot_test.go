@@ -74,6 +74,15 @@ func TestDecide(t *testing.T) {
 			t.Errorf("%s: %s, want a repair", mode, got)
 		}
 	}
+	// A verification Reel ran is repaired while repairs are left, and then waits in every mode.
+	for _, mode := range []nodes.Mode{nodes.Manual, nodes.AutopilotStop, nodes.AutopilotFree} {
+		for left, want := range map[bool]nodes.Action{true: nodes.Repair, false: nodes.Wait} {
+			s := nodes.Situation{Need: nodes.NeedVerification, Repairable: true, RepairsLeft: left, OwnTreeOnly: true}
+			if got := nodes.Decide(mode, s); got != want {
+				t.Errorf("%s, a red check with a repair left %v: %s, want %s", mode, left, got, want)
+			}
+		}
+	}
 	// A lower class with its reason is a person's to say, and under the gate nobody's without one.
 	for name, c := range map[string]struct {
 		s    nodes.Situation

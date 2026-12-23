@@ -59,4 +59,4 @@ person at once.
 
 - A run of T2 can take six more nodes before a person sees it.
 - Jig does not see the ledger or a receipt yet: the task `port-review-receipts` writes both files.
-- A red verification still closes or stops a run; `port-verify-and-consolidation` gives it the same repairs.
+- A verification that did not pass shares these two repairs: adr-20261224-reel-runs-the-projects-checks-itself.

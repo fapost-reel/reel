@@ -239,6 +239,12 @@ type Tasks interface {
 	// in one replacement of the file, and refuses (ErrFileChanged) a file that changed since it was
 	// read.
 	SetClass(root, id string, class process.Class, reason, expectedDigest string) error
+	// Close marks a task whose change was merged as consolidated, as `jig task set <id> status
+	// consolidated` does after the knowledge decision: one replacement of the state file that keeps
+	// every other line. Closing a closed task writes nothing. It refuses a task a person
+	// has to close (ErrRefused) and says when the task is not there (ErrNotFound); any other error says
+	// to try again.
+	Close(root, id string) error
 	Queue(root string) (Queue, error)
 	// Enqueue files a task in the queue at a priority, 0 to 5 or NoPriority.
 	Enqueue(root, id string, priority int) error

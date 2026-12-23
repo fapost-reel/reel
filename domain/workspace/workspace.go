@@ -48,9 +48,11 @@ type Command struct {
 type Process interface {
 	// Interrupt asks the command itself to end, as Ctrl-C does.
 	Interrupt() error
-	// Wait returns when the command itself has ended. How it exited proves nothing, so it is not
-	// told; descendants may still run until Stop.
+	// Wait returns when the command itself has ended. Descendants may still run until Stop.
 	Wait() error
+	// Code is the exit code once Wait has returned, -1 when a signal ended the command or nothing
+	// says. It is believed only for a project's check commands: how an agent exited proves nothing.
+	Code() int
 }
 
 // Sandbox runs the processes of nodes.

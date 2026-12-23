@@ -49,6 +49,9 @@ type Stage struct {
 	// ActsOutside marks a stage that changes something beyond its tree, such as a push. Such a
 	// stage is never retried by itself.
 	ActsOutside bool
+	// Checks has Reel run the project's checks before the agent of such a stage, one that writes a
+	// verification. A run begun before Reel ran them has it false.
+	Checks bool
 }
 
 // Route is the ordered stages of a class. A run keeps a copy of it, so a later change of the

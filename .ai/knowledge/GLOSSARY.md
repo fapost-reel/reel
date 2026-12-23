@@ -38,10 +38,19 @@ Use in: source code, schema, API, documentation.
 
 ## Repair
 
-A change sent back by Reel for a P0 or a P1, and the new reading of it. A person sending a change back is a rework.
+A change sent back by Reel for a P0, a P1 or a verification that did not pass, and the new reading of it. A person
+sending a change back is a rework.
 
 Informal synonyms: fix round.
 Use in: source code, schema, documentation.
+
+## Project check
+
+A command of a Jig profile that Reel runs before the agent of a verification. It passes, fails, is skipped, is blocked by the
+sandbox or the set-up, or does not finish.
+
+Informal synonyms: verify, test run.
+Use in: source code, documentation.
 
 ## Stage instructions
 
@@ -70,7 +79,8 @@ Use in: API, documentation.
 
 ## Stage request
 
-Everything the agent of a stage is given: its instruction, the project's knowledge and the input artifacts.
+Everything the agent of a stage is given: its instruction, the project's knowledge, the input artifacts and, for a
+verification, the output of the project checks.
 
 Informal synonyms: stage brief (avoid: a brief is the task's `task.md`), prompt.
 Use in: source code, documentation.
@@ -142,7 +152,8 @@ Use in: source code, schema, API, documentation.
 ## Queue
 
 Jig's file of the tasks to do, with their priority, 0 to 5, their order and what each waits for. The autopilot takes
-tasks from it. Reel writes it when a task is filed; the other changes a person can make of it have no page yet.
+tasks from it. Reel writes it when a task is filed and when it has closed one that was merged; the other changes a
+person can make of it have no page yet.
 
 Informal synonyms: backlog.
 Use in: source code, documentation.

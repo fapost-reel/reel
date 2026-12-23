@@ -283,6 +283,7 @@ func (l *layered) stage(name string, s StageFile) (Stage, error) {
 	if s.Output != nil {
 		out.Output = artifacts.Kind(*s.Output)
 	}
+	out.Checks = out.Output == artifacts.Verification
 	if s.ActsOutside != nil {
 		out.ActsOutside = *s.ActsOutside
 	}
@@ -300,6 +301,7 @@ func version(r Route) string {
 		Runtime, Provider, Model string
 		Instruction              string
 		ActsOutside              bool
+		Checks                   bool `json:",omitempty"`
 	}
 	var stages []stage
 	all := r.Stages
@@ -308,7 +310,7 @@ func version(r Route) string {
 	}
 	for _, s := range all {
 		stages = append(stages, stage{s.Name, s.Inputs, s.Output, s.MaxAttempts,
-			s.Executor.Runtime, s.Executor.Provider, s.Executor.Model, s.InstructionVersion, s.ActsOutside})
+			s.Executor.Runtime, s.Executor.Provider, s.Executor.Model, s.InstructionVersion, s.ActsOutside, s.Checks})
 	}
 	encoded, err := json.Marshal(stages)
 	if err != nil {

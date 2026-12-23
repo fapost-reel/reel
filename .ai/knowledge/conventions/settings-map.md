@@ -67,7 +67,7 @@ A decision is one of:
 | `github.account` | Own | `account` | The project's account |
 | `release.merge` | Not needed | — | Every raise of the version waits for a person, a minor one too, where Jig may let the agent merge it: adr-20261223-a-raised-version-waits-for-a-person |
 | `route.depth` | Own | `route_depth` | "Route depth" of the project, `full` or `lean`, `full` unless set. A task's own `route_depth` in its `state` wins; `hotfix` is a task's alone and such a task runs alone |
-| `verify.full_run` | Later | — | With "Verify and consolidation" |
+| `verify.full_run` | Reads | `full_run` | `local`, the default: the checks Reel runs before a verification are the full set. `ci`: what changed since the run's base, and the full set is left to CI. Read at the base commit |
 | `verify.busy_ttl` | Not needed | — | It guards `jig verify`, which Reel does not run |
 | `housekeeping.cadence` | Not needed | — | Task folders are Jig's to clean |
 | `housekeeping.fetch` | Not needed | — | Reel fetches the default branch into its own copy before each autopilot run |
@@ -80,7 +80,7 @@ A decision is one of:
 | `notify.autopilot` | Later | — | With "Notifications" |
 | `notify.interactive` | Later | — | With "Notifications" |
 | `knowledge.require_frontmatter` | Later | — | With the check of what consolidation wrote (feature-knowledge) |
-| `profiles` | Not needed | — | Jig's own checks |
+| `profiles` | Reads | `profiles` | Which of Jig's profiles Reel runs before a verification, read at the run's base commit; `generic` alone checks nothing |
 | `adapters` | Not needed | — | Jig's own installation |
 | `upgrade.merge` | Not needed | — | Jig's own upgrade |
 | `run.exec` | Not needed | — | Where Jig runs its checks |
@@ -122,6 +122,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/lead/queue.go` | Queues looked at every 5 s; 30 s pause after a failure; a task whose start was refused is left 10 min |
 | `domain/lead/merge.go` | A pull request looked at every 30 s; no check at all after 2 min means none runs |
 | `domain/lead/tidy.go` | A reason names at most 100 paths |
+| `adapters/runtime/claude-code/checks.go` | The checks of an attempt get 30 min together, beside the agent's 45; 32 KB of the start and of the end of a command's output are kept |
 | `adapters/runtime/claude-code/runtime.go` | An attempt ends after 45 min; `lineLimit` 16 MiB, `resultLimit` 1 MiB, `patchLimit` 10 MiB, `streamLimit` 100 MiB |
 | `adapters/runtime/claude-code/execution.go` | 5 s grace at cancel or time limit; 10 s for the output to be read out; 30 s to stop the sandbox |
 | `adapters/runtime/claude-code/output.go` | Taking the change gets at least 1 min |

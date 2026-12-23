@@ -43,6 +43,8 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   project's own names too.
 - An agent is given one text and no parameter, and a route repeats no stage. So Jig's one review is three stages:
   `review-behaviour`, `review-standards` and `re-review`, and its check of a plan or a design is the stage `plan-check`.
+- Reel marks every stage that writes a verification (`Checks`): there it runs the project's checks before the agent
+  (adr-20261224-reel-runs-the-projects-checks-itself). No file sets the mark, and a run begun before it has none.
 - `re-review` is described like any stage and stands in no route: Reel adds it to each route that writes a change and refuses a route that
   lists it. A repair may be read right after the first change, so of its inputs it keeps those written by then, and `change` has
   to be among them: a verification asked for there would stop the run for good.

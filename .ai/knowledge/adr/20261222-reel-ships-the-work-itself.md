@@ -31,7 +31,8 @@ addition on 2026-12-23.
   artifacts in a repository of Reel's own and compared with the hashes the stages gave. Nothing is read or run in the
   tree. A new file that no verified change holds is not sent, is named in the pull request, and stays where it lies.
 - **A verification that did not pass is never sent.** It is a stop of its own: the person sends the change back to
-  its stage, has it verified again, or closes the run. Without stops the run is closed as failed.
+  its stage, has it verified again, or closes the run. Without stops the run is closed as failed, unless Reel ran the checks:
+  then it is repaired first and waits after that (adr-20261224-reel-runs-the-projects-checks-itself).
 - **Ship never repeats itself**, in no mode: a failure or an unknown outcome waits for a person. The commit has fixed
   dates and the branch belongs to the run, so a repeat finds what the first try left. A push is never forced.
 - **The account is chosen per project.** One known login is taken; several without a choice refuse the start. The

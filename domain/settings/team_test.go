@@ -100,3 +100,33 @@ func TestEverySettingIsNamedOnce(t *testing.T) {
 		}
 	}
 }
+
+// The profiles and verify.full_run are read as Jig reads them.
+func TestTheChecksOfTheTeam(t *testing.T) {
+	t.Parallel()
+	for config, want := range map[string]struct {
+		profiles []string
+		fullRun  string
+	}{
+		"":               {[]string{"generic"}, ""},
+		"profiles: []\n": {[]string{"generic"}, ""},
+		"profiles: [go, generic, go, interface]\n":      {[]string{"generic", "go", "interface"}, ""},
+		"profiles: go interface\nverify.full_run: ci\n": {[]string{"generic", "go", "interface"}, "ci"},
+		"verify.full_run: local # all\n":                {[]string{"generic"}, "local"},
+	} {
+		got := team(t, config)
+		if !slices.Equal(got.Profiles, want.profiles) || got.FullRun != want.fullRun {
+			t.Errorf("%q: %q %q", config, got.Profiles, got.FullRun)
+		}
+	}
+	// A value that cannot be used names its key: no run guesses at the checks.
+	for config, key := range map[string]string{
+		"verify.full_run: never\n": "verify.full_run",
+		"profiles: [../x]\n":       "profiles",
+		"profiles: [\"go\"]\n":     "profiles",
+	} {
+		if _, err := ParseTeam([]byte(config)); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), key) {
+			t.Errorf("%q: %v", config, err)
+		}
+	}
+}

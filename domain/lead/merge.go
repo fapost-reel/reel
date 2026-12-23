@@ -51,6 +51,8 @@ func (l *Leader) merging(ctx context.Context) {
 			}
 			seen[d.run.ID] = l.merge(ctx, d, before[d.run.ID])
 		}
+		// Asked anew each turn: what waits to be merged passes over a run that has been.
+		l.closing(ctx)
 		var changes []nodes.TeamChange
 		if l.Publisher != nil {
 			if changes, err = l.changes(ctx, nodes.TeamWaiting); err != nil && ctx.Err() == nil {
@@ -69,6 +71,24 @@ func (l *Leader) merging(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+		}
+	}
+}
+
+// closing closes the tasks of the runs that were merged. What could not be closed now is asked
+// about again at the next turn.
+func (l *Leader) closing(ctx context.Context) {
+	runs, err := l.Engine.Unclosed(ctx)
+	if err != nil && ctx.Err() == nil {
+		l.log().Error("which tasks are to be closed cannot be read", "error", err)
+	}
+	for _, run := range runs {
+		if ctx.Err() != nil {
+			return
+		}
+		// A task closed is said so, though the daemon stops in between.
+		if err := l.Engine.CloseTask(context.WithoutCancel(ctx), run); err != nil {
+			l.log().Warn("the task could not be closed yet", "run", run, "error", err)
 		}
 	}
 }

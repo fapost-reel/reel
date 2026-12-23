@@ -402,3 +402,23 @@ func TestAReReviewNoRunCouldFollowIsRefused(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// Reel runs the project's checks before the agent of exactly the stages that write a verification.
+func TestTheStagesThatVerifyHaveChecks(t *testing.T) {
+	t.Parallel()
+	p := build(t, nil, nil)
+	found := 0
+	for class, route := range p.Routes {
+		for _, s := range route.Stages {
+			if s.Checks != (s.Output == artifacts.Verification) {
+				t.Errorf("%s %s: checks %v", class, s.Name, s.Checks)
+			}
+			if s.Checks {
+				found++
+			}
+		}
+	}
+	if found == 0 {
+		t.Error("no route verifies")
+	}
+}

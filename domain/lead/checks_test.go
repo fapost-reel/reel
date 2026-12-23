@@ -1,0 +1,107 @@
+package lead_test
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/process/processtest"
+	"github.com/fapost-reel/reel/domain/settings"
+)
+
+// checking is a world whose verify stage has Reel run the checks.
+func checking(t *testing.T) *world {
+	w := newWorld(t)
+	route := processtest.Shipping(process.T1)
+	for i := range route.Stages {
+		route.Stages[i].Checks = route.Stages[i].Name == "verify"
+	}
+	w.source.Proc.Routes[process.T1] = route
+	return w
+}
+
+// Only the stage that has its checks run is told of them, by what the team's file says at the run's
+// base; a project with no profile goes on as before.
+func TestWhoIsToldOfTheChecks(t *testing.T) {
+	for name, c := range map[string]struct {
+		team settings.Team
+		want *executors.Checks
+	}{
+		"no file": {team: settings.Team{}},
+		"generic": {team: settings.Team{Profiles: []string{"generic"}, FullRun: "ci"}},
+		"go": {team: settings.Team{Profiles: []string{"generic", "go"}},
+			want: &executors.Checks{Profiles: []string{"generic", "go"}, FullRun: "local"}},
+		"ci": {team: settings.Team{Profiles: []string{"generic", "go"}, FullRun: "ci"},
+			want: &executors.Checks{Profiles: []string{"generic", "go"}, FullRun: "ci"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := checking(t)
+				w.source.Settings = c.team
+				w.manual("a")
+				stop := w.daemon(w.store)
+				defer stop()
+				settle()
+				seen := false
+				for _, req := range w.agent.requests() {
+					want := c.want
+					if req.Stage != "verify" {
+						want = nil
+					}
+					seen = seen || req.Stage == "verify"
+					if got := req.Checks; (got == nil) != (want == nil) ||
+						got != nil && (!slices.Equal(got.Profiles, want.Profiles) || got.FullRun != want.FullRun) {
+						t.Errorf("%s: %s", req.Stage, fmt.Sprint(got))
+					}
+				}
+				if !seen {
+					t.Fatal("verify was not started")
+				}
+			})
+		})
+	}
+}
+
+// A run whose route was made before Reel ran the checks is told of none.
+func TestARunBegunWithoutChecksGoesOnAsItDid(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.source.Settings = settings.Team{Profiles: []string{"generic", "go"}}
+		w.manual("a")
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		for _, req := range w.agent.requests() {
+			if req.Checks != nil {
+				t.Errorf("%s: %v", req.Stage, req.Checks)
+			}
+		}
+		if !slices.Contains(w.agent.stages(), "verify") {
+			t.Fatal("verify was not started")
+		}
+	})
+}
+
+// Settings that cannot be used name their key and wait for the person: it is no unknown outcome.
+func TestChecksThatCannotBeReadNameTheirKey(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := checking(t)
+		run := w.manual("a")
+		w.source.TeamErr = fmt.Errorf("%w: verify.full_run is wrong", settings.ErrInvalid)
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		r := w.run(run.ID)
+		attempts := w.attempts(run.ID)
+		last := attempts[len(attempts)-1]
+		if r.Status != nodes.RunWaiting || r.Need != nodes.NeedAccess || last.Failure.Kind != executors.Configuration ||
+			!strings.Contains(last.Failure.Message, "verify.full_run") || slices.Contains(w.agent.stages(), "verify") {
+			t.Errorf("%s", w.state(run.ID))
+		}
+	})
+}

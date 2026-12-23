@@ -73,6 +73,7 @@ type started struct {
 
 func (p *started) Interrupt() error { return p.cmd.Process.Signal(os.Interrupt) }
 func (p *started) Wait() error      { <-p.done; return nil }
+func (p *started) Code() int        { <-p.done; return p.cmd.ProcessState.ExitCode() }
 
 // walk reads the arguments and environment of every process of this machine, as a neighbour node
 // can, and looks for two tokens by their hashes, so that it never holds them itself.

@@ -18,7 +18,8 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - A node's and an attempt's identity, inputs and parameters are never modified, their status only moves forward,
   and a finished one never changes; a published artifact is never modified. A change is a new attempt, a new node
   or a new artifact. Checked by store tests that refuse an update. (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes)
-- A stage receives only its stage request: its instruction, the project's knowledge and its input artifacts;
+- A stage receives only its stage request: its instruction, the project's knowledge, its input artifacts and the output of
+  the project checks Reel ran in the same attempt;
   a stage's output reaches the next stage only as a published artifact that passed its form check.
   Checked by the executors' contract tests.
 - A task is "succeeded" only when its checker passed; with no checker it is "not verified". Checked by

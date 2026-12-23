@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -38,6 +39,27 @@ type Team struct {
 	BaseBranch, Flow, Forge string
 	// The project's scripts at Jig's completion gates.
 	HooksReady, HooksConsolidate, HooksShip []string
+	// Profiles are Jig's profiles of the project, generic first and each once; FullRun is
+	// verify.full_run, "local" or "ci", where "" is local.
+	Profiles []string
+	FullRun  string
+}
+
+// profileName is a name Jig takes for a profile: it becomes part of a path.
+var profileName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
+
+// profiles reads the list as Jig does: brackets, commas and blanks all part the names.
+func profiles(value string) ([]string, error) {
+	out := []string{"generic"}
+	for _, name := range strings.FieldsFunc(value, func(r rune) bool { return strings.ContainsRune("[], \t", r) }) {
+		if !profileName.MatchString(name) {
+			return nil, invalid("profiles names %q, which is no name of a profile", name)
+		}
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out, nil
 }
 
 func invalid(format string, args ...any) error {
@@ -55,6 +77,10 @@ func ParseTeam(config []byte) (Team, error) {
 		BranchTemplate: file.Value("git.branch_template"), Carry: list("worktree.carry"),
 		BaseBranch: file.Value("git.base_branch"), Flow: file.Value("git.flow"), Forge: file.Value("forge"),
 		HooksReady: list("hooks.ready"), HooksConsolidate: list("hooks.consolidate"), HooksShip: list("hooks.ship"),
+		FullRun: file.Value("verify.full_run"),
+	}
+	if t.Profiles, err = profiles(file.Value("profiles")); err != nil {
+		return Team{}, err
 	}
 	for _, choice := range []struct {
 		key, value string
@@ -62,6 +88,7 @@ func ParseTeam(config []byte) (Team, error) {
 	}{
 		{"git.flow", t.Flow, []string{"", "direct", "staging"}},
 		{"forge", t.Forge, []string{"", "auto", "github", "gitlab", "none"}},
+		{"verify.full_run", t.FullRun, []string{"", "local", "ci"}},
 	} {
 		if !slices.Contains(choice.known, choice.value) {
 			return Team{}, invalid("%s is %q; it is one of: %s", choice.key, choice.value, strings.Join(choice.known[1:], ", "))

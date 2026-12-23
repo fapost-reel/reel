@@ -69,7 +69,9 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST stop every process of the attempt before reading what it wrote, and take that for untrusted data.
 - MUST clear known secrets before anything reaches the disk or the journal.
 - MUST answer "unknown", not "cancelled", when it cannot prove that every process stopped.
-- MUST NOT publish artifacts, change statuses, or judge success by an exit code.
+- MUST, when the request names checks, run them before the agent with its limits, no network and no token, and stop each one's
+  processes before the next.
+- MUST NOT publish artifacts, change statuses, or judge success by an exit code, but for that of a project check.
 - MUST NOT run git in a node's tree outside the sandbox.
 
 **Sandbox** (`domain/workspace`)
@@ -78,6 +80,7 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST let a node write only in its tree and state directory and never in the tree's `.git`, reach only the named
   hosts, find every process of an attempt by its id, after a restart of Reel too, and report a stop only when none is
   left.
+- MUST give in `Code` the exit code of a command that ended, and -1 when a signal ended it or nobody knows.
 - MUST hand a command only the files the command names (`Extra`), and no other command any of them.
 - MUST NOT run anything without the limits in force, stop a process of anybody else, or give a process the Keychain,
   the task port of anybody else's process or a debugger on it.
@@ -151,6 +154,9 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST take a new task without a class and write no class for it, and refuse a class Jig does not have.
 - MUST write in `SetClass` what `jig task set <id> class` writes, in one replacement of the file: a lower class with where
   it was lowered from and why, a return to that class without both, and the depth `full` for a hotfix raised to T3 or T4.
+- MUST write in `Close` the knowledge decision and the closing in one replacement of the file under the claim of a revision, with the
+  bytes compared again after the claim; write nothing for a closed task; and refuse (`ErrRefused`) one that a person has to
+  close.
 - MUST say in `Check` what `Create` of the task would refuse now, and write nothing: an id a new task may not have
   (`ErrInvalidID`), one that is taken (`ErrTaskExists`), a brief Jig would read as without a goal (`ErrNoGoal`), one the
   queue could not file, and a project whose git would take a task's files or the queue into a commit; several come
