@@ -21,10 +21,10 @@ func moment(s string) time.Time {
 	return t
 }
 
-const projectColumns = "id, path, autopilot, suspended, failures, account, reach, parallel, checks_wait"
+const projectColumns = "id, path, autopilot, suspended, failures, account, reach, parallel, checks_wait, depth"
 
 func scanProject(s scanner) (p nodes.Project, err error) {
-	err = s.Scan(&p.ID, &p.Path, &p.Autopilot, &p.Suspended, &p.Failures, &p.Account, &p.Reach, &p.Parallel, &p.ChecksWait)
+	err = s.Scan(&p.ID, &p.Path, &p.Autopilot, &p.Suspended, &p.Failures, &p.Account, &p.Reach, &p.Parallel, &p.ChecksWait, &p.Depth)
 	return p, err
 }
 
@@ -37,12 +37,12 @@ func (t *tx) Projects() ([]nodes.Project, error) {
 }
 
 func (t *tx) InsertProject(p nodes.Project) error {
-	return t.exec("insert into projects ("+projectColumns+") values (?,?,?,?,?,?,?,?,?)", p.ID, p.Path, p.Autopilot, p.Suspended, p.Failures, p.Account, p.Reach, p.Parallel, p.ChecksWait)
+	return t.exec("insert into projects ("+projectColumns+") values (?,?,?,?,?,?,?,?,?,?)", p.ID, p.Path, p.Autopilot, p.Suspended, p.Failures, p.Account, p.Reach, p.Parallel, p.ChecksWait, p.Depth)
 }
 
 func (t *tx) UpdateProject(p nodes.Project) error {
-	return t.update("update projects set autopilot = ?, suspended = ?, failures = ?, account = ?, reach = ?, parallel = ?, checks_wait = ? where id = ?",
-		p.Autopilot, p.Suspended, p.Failures, p.Account, p.Reach, p.Parallel, p.ChecksWait, p.ID)
+	return t.update("update projects set autopilot = ?, suspended = ?, failures = ?, account = ?, reach = ?, parallel = ?, checks_wait = ?, depth = ? where id = ?",
+		p.Autopilot, p.Suspended, p.Failures, p.Account, p.Reach, p.Parallel, p.ChecksWait, p.Depth, p.ID)
 }
 
 func scanTask(s scanner) (v nodes.Task, err error) {

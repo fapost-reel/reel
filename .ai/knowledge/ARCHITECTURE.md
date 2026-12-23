@@ -74,7 +74,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 Plain Go packages under `domain/<module>/`; none imports the framework
 (adr-20261221-the-core-is-go-with-laravel-for-go-at-the-edges).
 
-- **process** — still to come: the routes of T0 and T2 to T4, whose instructions are there, and a variant of an instruction
+- **process** — still to come: the routes of T3 and T4, whose instructions are there, and a variant of an instruction
   per executor or model.
 - **knowledge** — still to come: the page where a person decides about proposals, and the check of what consolidation wrote.
 - **nodes** — still to come: gates, pause, forks and picks

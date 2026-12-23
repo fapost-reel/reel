@@ -2,6 +2,7 @@ package jigformat
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -58,6 +59,13 @@ func (f *Flat) Set(key, value string) error {
 	}
 	f.lines[i].text = key + ":" + lead + value
 	return nil
+}
+
+// Delete takes out every line of key.
+func (f *Flat) Delete(key string) {
+	for i := f.find(key); i >= 0; i = f.find(key) {
+		f.lines = slices.Delete(f.lines, i, i+1)
+	}
 }
 
 // Bytes returns the file.

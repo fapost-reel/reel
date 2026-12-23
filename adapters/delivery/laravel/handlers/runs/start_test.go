@@ -1,12 +1,16 @@
 package runs_test
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/process/processtest"
 )
 
 // A start takes seconds, and a button pressed twice, or in two windows, starts one run.
@@ -39,5 +43,41 @@ func TestRunPressedTwice(t *testing.T) {
 	// The second is told why in words of Reel, not of the database.
 	if !strings.Contains(said, "has a run that is not finished") || strings.Contains(said, "constraint") {
 		t.Errorf("the answers say %q", said)
+	}
+}
+
+// Jig starts a T0 to T2 task that says nothing of its goal and warns; T3 and T4 it refuses.
+func TestATaskWithoutAGoalIsStartedWithAWarning(t *testing.T) {
+	e := reeltest.New(t)
+	e.Engine.Source = &processtest.Source{Proc: processtest.Classes()}
+	for id, class := range map[string]process.Class{"small": process.T2, "big": process.T3, "clear": process.T1} {
+		task(e, id, class)
+		if id == "clear" {
+			continue
+		}
+		e.Must(os.WriteFile(filepath.Join(e.Project.Path, ".ai", "workspace", "tasks", id, "task.md"), []byte("# "+id+"\n\n## Goal\n"), 0o600))
+	}
+	d := e.Deps()
+	d.Machine = &machine{e: e}
+	url := e.Serve(d)
+	res, err := e.Client().Get(url + "/projects/" + e.Project.ID + "/tasks")
+	e.Must(err)
+	defer func() { _ = res.Body.Close() }()
+	var list struct {
+		Tasks []struct{ ID, Why, Warning string }
+	}
+	e.Must(json.NewDecoder(res.Body).Decode(&list))
+	got := map[string][2]string{}
+	for _, t := range list.Tasks {
+		got[t.ID] = [2]string{t.Why, t.Warning}
+	}
+	if w := got["small"]; w[0] != "" || !strings.Contains(w[1], "## Goal") || !strings.Contains(w[1], "task.md") {
+		t.Errorf("small: %q", w)
+	}
+	if w := got["big"]; w[0] == "" || w[1] != "" {
+		t.Errorf("big: %q", w)
+	}
+	if w := got["clear"]; w != [2]string{} {
+		t.Errorf("clear: %q", w)
 	}
 }

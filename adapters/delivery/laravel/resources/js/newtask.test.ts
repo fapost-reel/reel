@@ -195,7 +195,7 @@ describe('sending', () => {
         expect(sent()).toEqual([
             ['/projects/p/tasks', {
                 id: 'fix-the-login', title: 'Fix the login', goal: 'People cannot sign in.',
-                criteria: ['A person signs in', 'The error says why'], class: 'T2', priority: 0, start: false,
+                criteria: ['A person signs in', 'The error says why'], class: 'T2', depth: '', priority: 0, start: false,
             }],
         ])
     })
@@ -205,7 +205,7 @@ describe('sending', () => {
         expect(page.find('[data-field="class"] [aria-pressed="true"]').text()).toBe('T1')
         expect(page.find('[data-field="priority"] [aria-pressed="true"]').text()).toBe('4')
         expect(page.text()).toContain('4: an improvement or a new capability')
-        expect(page.text()).toContain('Analysis may raise it, never lower it.')
+        expect(page.text()).toContain('A stage may ask to raise it, or to lower it with a reason.')
         await page.find('[data-field="priority"] button').trigger('click')
         expect(page.text()).toContain('0: broken or dangerous')
     })
@@ -426,5 +426,66 @@ describe('the way to the page', () => {
         })
         expect(page.find('.empty a').attributes('href')).toBe('/projects/p/tasks/new')
         expect(page.find('.empty a').text()).toBe('New task')
+    })
+})
+
+describe('the route of a new task', () => {
+    const list = (...names: string[]) => names.map((name) => ({ name, writes: '', executor }))
+    const depths: Routes = {
+        error: '',
+        depth: 'lean',
+        classes: ['T1', 'T2', 'T3'].map((name) => ({
+            class: name, stages: list('analyze', 'plan', 'verify'), lean: list('analyze', 'verify'), hotfix: list('implement'),
+        })),
+    }
+    const depth = (page: VueWrapper, name: string) => page.find('[data-field="depth"]').findAll('button').find((b) => b.text() === name)!
+    const stages = (page: VueWrapper) => page.findAll('.task-route li b').map((b) => b.text())
+    const priorities = (page: VueWrapper) => page.find('[data-field="priority"]').findAll('button')
+    const last = () => sent().at(-1)![1] as { depth: string; priority: number }
+
+    it('follows the class and the depth, and says what My setting is', async () => {
+        const page = show({ routes: depths })
+        await fill(page)
+        expect(page.find('[data-field="depth"]').findAll('button').map((b) => [b.text(), b.attributes('aria-pressed')])).toEqual([
+            ['My setting', 'true'], ['Full', 'false'], ['Lean', 'false'], ['Hotfix', 'false'],
+        ])
+        expect(page.find('[data-field="depth"]').text()).toContain('lean')
+        expect(stages(page)).toEqual(['analyze', 'verify'])
+        await queue(page).trigger('click')
+        expect(last().depth).toBe('')
+        await answer({})
+        await depth(page, 'Full').trigger('click')
+        expect(stages(page)).toEqual(['analyze', 'plan', 'verify'])
+        await queue(page).trigger('click')
+        expect(last().depth).toBe('full')
+    })
+
+    it('files a hotfix at priority 0 and says what it drops', async () => {
+        const page = show({ routes: depths })
+        await fill(page)
+        await priorities(page)[2].trigger('click')
+        await depth(page, 'Hotfix').trigger('click')
+        expect(priorities(page).map((b) => [b.attributes('aria-pressed'), b.attributes('disabled') !== undefined])).toEqual(
+            [0, 1, 2, 3, 4, 5].map((n) => [String(n === 0), true]),
+        )
+        expect(page.find('[data-field="priority"]').text()).toContain('drops the plan and the review and needs one test of the bug')
+        await queue(page).trigger('click')
+        expect(last()).toMatchObject({ depth: 'hotfix', priority: 0 })
+        await answer({})
+        // The person's own choice comes back with another route.
+        await depth(page, 'Lean').trigger('click')
+        expect(priorities(page)[2].attributes('aria-pressed')).toBe('true')
+    })
+
+    it('says at the route why a hotfix of T3 is refused', async () => {
+        const page = show({ routes: depths })
+        await fill(page)
+        await depth(page, 'Hotfix').trigger('click')
+        expect(page.find('[data-field="depth"]').text()).not.toContain('stops at T2')
+        await button(page, 'T3').trigger('click')
+        expect(page.find('[data-field="depth"]').text()).toContain('The hotfix route stops at T2.')
+        await queue(page).trigger('click')
+        await answer({ depth: 'Refused by Reel.' })
+        expect(page.find('[data-field="depth"] .field-error').text()).toBe('Refused by Reel.')
     })
 })

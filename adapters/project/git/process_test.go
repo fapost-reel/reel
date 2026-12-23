@@ -11,7 +11,7 @@ import (
 	"github.com/fapost-reel/reel/domain/process"
 )
 
-func TestDefaultsGiveTheT1Route(t *testing.T) {
+func TestDefaultsGiveTheRoutes(t *testing.T) {
 	t.Parallel()
 	r, commit := newRepo(t, nil)
 	p := load(t, r.root, commit)
@@ -28,11 +28,30 @@ implement [brief specification]->change x2 {claude-code subscription sonnet} fal
 verify [brief specification change]->verification x2 {claude-code subscription sonnet} false
 consolidate [brief specification change verification]->knowledge x2 {claude-code subscription sonnet} false
 ship [brief specification change verification knowledge]->pull_request x1 {reel  } true`
-	if strings.Join(got, "\n") != want || len(p.Routes) != 1 {
+	if strings.Join(got, "\n") != want || len(p.Routes) != 3 {
 		t.Errorf("%d routes:\n%s", len(p.Routes), strings.Join(got, "\n"))
 	}
 	if err := route.Validate(); err != nil {
 		t.Error(err)
+	}
+	for _, c := range []struct {
+		class process.Class
+		depth process.Depth
+		want  string
+	}{
+		{process.T0, process.Full, "implement verify consolidate ship"},
+		{process.T2, process.Full, "analyze plan plan-check implement review-behaviour review-standards verify consolidate ship"},
+		{process.T2, process.Lean, "analyze implement review-behaviour review-standards verify consolidate ship"},
+		{process.T2, process.Hotfix, "analyze implement verify consolidate ship"},
+	} {
+		r, ok := p.Route(c.class, c.depth)
+		var names []string
+		for _, s := range r.Stages {
+			names = append(names, s.Name)
+		}
+		if !ok || strings.Join(names, " ") != c.want {
+			t.Errorf("%s %s: %v", c.class, c.depth, names)
+		}
 	}
 }
 

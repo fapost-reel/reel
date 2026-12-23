@@ -145,3 +145,12 @@ describe('the account the work goes as', () => {
         expect((await opened()).text()).not.toContain('Work is sent as')
     })
 })
+
+describe('a task with no goal', () => {
+    it('can be started, and says what it lacks', async () => {
+        list.tasks = [{ id: 'small', title: 'A small one', class: 'T1', why: '', warning: 'It has no goal. Write it under ## Goal in its task.md.' }]
+        const page = await opened()
+        expect(page.find('button.task').attributes('disabled')).toBeUndefined()
+        expect(page.find('.tasks li').text()).toContain('## Goal in its task.md')
+    })
+})

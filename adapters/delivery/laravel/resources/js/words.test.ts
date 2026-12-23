@@ -21,7 +21,7 @@ describe('what a run waits for', () => {
     it('is one plain sentence for each need, with no word said twice', () => {
         expect(said('question')).toContain('A question was asked at implement.')
         expect(said('circling')).toContain('implement has asked questions for the third time.')
-        expect(said('class')).toContain('The analysis raised the class of the task.')
+        expect(said('class')).toContain('implement raised the class of the task.')
         expect(said('attempts')).toContain('No attempt is left at implement.')
         expect(said('verification')).toContain('The verification did not pass.')
         expect(said('unknown')).toContain('Nobody knows how the last attempt of implement ended.')

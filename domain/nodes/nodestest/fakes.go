@@ -39,6 +39,26 @@ func (c *Contents) Get(_ context.Context, d string) ([]byte, error) {
 	return nil, nodes.ErrNotFound
 }
 
+// Digest names a task's state as a fake keeps it, as the digest of the file does.
+func Digest(f nodes.TaskFiles) string {
+	return artifacts.Digest([]byte(string(f.Class) + " " + f.Status + " " + string(f.Depth)))
+}
+
+// Lower writes a class into a task as the adapter does, and the reasons it refuses.
+func Lower(f nodes.TaskFiles, class process.Class, reason, expected string) (nodes.TaskFiles, error) {
+	switch {
+	case Digest(f) != expected:
+		return f, nodes.ErrFileChanged
+	case !class.Valid() || class < f.Class && strings.TrimSpace(reason) == "":
+		return f, nodes.ErrRefused
+	}
+	f.Class = class
+	if (class == process.T3 || class == process.T4) && f.Depth == process.Hotfix {
+		f.Depth = process.Full
+	}
+	return f, nil
+}
+
 // Tasks are task folders in memory, the same for every root.
 type Tasks struct {
 	// Writing is called before a state is written.
@@ -71,6 +91,9 @@ func (t *Tasks) Check(_ string, n nodes.NewTask) error {
 	if _, ok := t.all[n.ID]; ok {
 		return nodes.ErrTaskExists
 	}
+	if n.Depth == process.Hotfix && (n.Class == process.T3 || n.Class == process.T4) {
+		return nodes.ErrInvalidTask
+	}
 	return nil
 }
 
@@ -80,7 +103,7 @@ func (t *Tasks) Create(_ string, n nodes.NewTask) error {
 	if t.all == nil {
 		t.all = map[string]nodes.TaskFiles{}
 	}
-	t.all[n.ID] = nodes.TaskFiles{Brief: []byte("# " + n.Title + "\n"), Class: n.Class, Status: "active"}
+	t.all[n.ID] = nodes.TaskFiles{Brief: []byte("# " + n.Title + "\n"), Class: n.Class, Status: "active", Depth: n.Depth}
 	return nil
 }
 
@@ -91,26 +114,27 @@ func (t *Tasks) Read(_, id string) (nodes.TaskFiles, error) {
 		return nodes.TaskFiles{}, err
 	}
 	if f, ok := t.all[id]; ok {
+		f.StateDigest = Digest(f)
 		return f, nil
 	}
 	return nodes.TaskFiles{}, nodes.ErrNotFound
 }
 
-func (t *Tasks) SetState(_, id, key, value, _ string) error {
+func (t *Tasks) SetClass(_, id string, class process.Class, reason, expected string) error {
 	if t.Writing != nil {
 		t.Writing()
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	f := t.all[id]
-	switch key {
-	case "class":
-		f.Class = process.Class(value)
-	case "status":
-		f.Status = value
+	f, ok := t.all[id]
+	if !ok {
+		return nodes.ErrNotFound
 	}
-	t.all[id] = f
-	return nil
+	f, err := Lower(f, class, reason, expected)
+	if err == nil {
+		t.all[id] = f
+	}
+	return err
 }
 
 func (t *Tasks) List(string) ([]nodes.TaskInfo, error) {
@@ -305,7 +329,7 @@ func (t *Tasks) MarkHotfix(id string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	f := t.all[id]
-	f.Hotfix = true
+	f.Depth = process.Hotfix
 	t.all[id] = f
 }
 
@@ -334,4 +358,13 @@ func (t *Tasks) FailRead(id string, err error) {
 		t.refused = map[string]error{}
 	}
 	t.refused[id] = err
+}
+
+// SetStatus is a status somebody wrote into a task's state.
+func (t *Tasks) SetStatus(id, status string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	f := t.all[id]
+	f.Status = status
+	t.all[id] = f
 }

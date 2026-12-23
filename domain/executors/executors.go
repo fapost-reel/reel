@@ -82,6 +82,8 @@ type RunInfo struct {
 	// yes to, "" when nothing had to be shown: a stage that sends refuses to send anything else.
 	Reach reach.Level
 	Shown string
+	// Notes are what a person who reads the sent work should know of the run's route.
+	Notes []string
 }
 
 // Event is something a runtime saw while it worked. It is not the CLI's raw stream.

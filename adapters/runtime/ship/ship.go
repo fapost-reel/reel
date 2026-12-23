@@ -470,7 +470,7 @@ func (s *shipping) prepare(ctx context.Context, dir string) (sending, error) {
 	if opensPull(level) {
 		out.shown.Title, out.shown.Base = title, out.base
 		out.shown.Body = pullBody(bodyParts{brief: in.brief, verification: in.verification, changes: in.change.Summary,
-			knowledge: in.knowledge.Summary, run: run.ID, leftOut: left})
+			knowledge: in.knowledge.Summary, run: run.ID, leftOut: left, notes: run.Notes})
 	}
 	out.shown.Digest = digest(level, out.base, out.shown)
 	return out, nil

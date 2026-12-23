@@ -13,7 +13,11 @@ import (
 // Run is one run with its route.
 type Run struct {
 	frame.Run
-	BaseCommit string `json:"baseCommit"`
+	// Depth is "" for the full route.
+	Depth string `json:"depth"`
+	// Lowered says from what class the work came down, null when it did not.
+	Lowered    *Lowered `json:"lowered"`
+	BaseCommit string   `json:"baseCommit"`
 	// ReadAt is when these figures were read: what still runs or waits counts on from it.
 	ReadAt time.Time `json:"readAt"`
 	// Stages are all of the route, those not started included.
@@ -52,7 +56,15 @@ type Merge struct {
 	Reason string `json:"reason"`
 }
 
+// Lowered is the highest class of the runs before, and why the work was taken for less.
+type Lowered struct {
+	From   string `json:"from"`
+	Reason string `json:"reason"`
+}
+
 type Stage struct {
+	// Before says that the run before made what the stage makes, so this run does not.
+	Before bool     `json:"before"`
 	Name   string   `json:"name"`
 	Reads  []string `json:"reads"`
 	Writes string   `json:"writes"`
@@ -142,6 +154,14 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	if l.nodes, err = tx.Nodes(run.ID); err != nil {
 		return l, err
 	}
+	l.Depth = string(run.Route.Depth)
+	from, why, err := nodes.Lowered(tx, run)
+	if err != nil {
+		return l, err
+	}
+	if from != "" {
+		l.Lowered = &Lowered{From: string(from), Reason: why}
+	}
 	l.attempts = map[string][]nodes.Attempt{}
 	var all []nodes.Attempt
 	for _, n := range l.nodes {
@@ -227,7 +247,7 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	for i, stage := range run.Route.Stages {
 		s := Stage{
 			Name: stage.Name, Reads: []string{}, Writes: string(stage.Output), Executor: Executor(stage.Executor),
-			Nodes: []NodeBrief{},
+			Nodes: []NodeBrief{}, Before: i < frame.Taken(run, l.nodes),
 		}
 		for _, kind := range stage.Inputs {
 			s.Reads = append(s.Reads, string(kind))

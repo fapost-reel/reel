@@ -107,6 +107,7 @@ function choose(login: string) {
                         <span v-if="task.class" class="tag">{{ task.class }}</span>
                     </button>
                     <span v-if="task.why" class="c3">{{ task.why }}</span>
+                    <span v-else-if="task.warning" class="c3">{{ task.warning }}</span>
                 </li>
             </ul>
             <p v-if="list.reach !== 'commit'" class="c3">

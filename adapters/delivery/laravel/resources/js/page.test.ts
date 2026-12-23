@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 import { router } from '@inertiajs/vue3'
 import type { State } from './live'
+import Artifact from './components/Artifact.vue'
+import NodeInputs from './components/NodeInputs.vue'
 import Project from './pages/Project.vue'
-import type { NodeBrief, Run, Stage, Sum, Waiting } from './types'
+import type { Node, NodeBrief, Run, Stage, Sum, Waiting } from './types'
 
 const connection = vi.hoisted(() => ({ state: 'live' as string, chosen: vi.fn() }))
 vi.mock('./socket', () => ({ frameProps: [], choose: connection.chosen, useLive: () => ref(connection.state as State) }))
@@ -249,5 +251,63 @@ describe('a run whose merge is for the person', () => {
         const page = show({ run: { ...done, asked: null, asksMerge: false }, waiting: null, runs: [entry({ asked: null, asksMerge: false })] })
         expect(page.find('.dock').exists()).toBe(false)
         expect(page.find('.run-item').html()).not.toContain('Waiting for you')
+    })
+})
+
+describe('a run of another route', () => {
+    const stop = (more: Partial<Waiting>) => show({ waiting: { ...waiting, need: 'class', questions: [], stage: 'plan', ...more } }).find('.dock')
+
+    it('says whether the class is raised or lowered, and why', () => {
+        const lower = stop({ raised: 'T1', higher: true, lower: true, why: 'one file and a test' })
+        expect(lower.text()).toContain('plan asks to lower the class of the task to T1.')
+        expect(lower.text()).toContain('one file and a test')
+        expect(lower.findAll('button').map((b) => b.text())).toEqual(['Start again as T1', 'Continue as T1', 'Close'])
+        expect(stop({ raised: 'T3', stage: 'implement' }).text()).toContain('implement raised the class of the task to T3.')
+    })
+
+    it('offers three ways out of a review that found a P0 or a P1', async () => {
+        const dock = show({ waiting: { ...waiting, need: 'review', reason: 'review', questions: [], stage: 'review-standards' } }).find('.dock')
+        expect(dock.text()).toContain('A review found a P0 or a P1.')
+        expect(dock.findAll('button').map((b) => [b.text(), b.classes('primary')])).toEqual([
+            ['Send back to implement', true], ['Review again', false], ['Close', false],
+        ])
+        await dock.findAll('button')[0].trigger('click')
+        vi.mocked(router.post).mock.lastCall![2]!.onFinish!({} as never)
+        await nextTick()
+        await dock.findAll('button')[1].trigger('click')
+        expect(sent()).toEqual([
+            ['/projects/p/runs/r1/rework', { node: 'n1', stop: 7 }],
+            ['/projects/p/runs/r1/repeat', { node: 'n1', stop: 7 }],
+        ])
+    })
+
+    it('says the depth, what it was lowered from and that it has no class', () => {
+        const page = show({ run: { ...run, class: '', depth: 'lean', lowered: { from: 'T2', reason: 'one file' } }, waiting: null })
+        expect(page.find('h1 ~ .tag').text()).toBe('no class yet')
+        expect(page.findAll('.tag').map((t) => t.text())).toContain('lean')
+        expect(page.text()).toContain('lowered from T2: one file')
+        expect(show().text()).not.toContain('lowered from')
+    })
+
+    it('shows a stage the run before did as done there, not as not started', async () => {
+        const taken = { ...stage('analyze', []), before: true }
+        const page = show({ run: { ...run, stages: [taken, stage('implement', [])] }, waiting: null })
+        const [first, second] = page.findAll('.route .row:not(.head)')
+        expect(first.text()).toContain('from the run before')
+        expect(first.find('.sr').text()).not.toBe('')
+        expect(first.text()).not.toContain('not started')
+        expect(second.text()).toContain('not started')
+        await first.find('.row-button').trigger('click')
+        expect(page.find('.node').text()).toContain('analyze was done in the run before')
+    })
+})
+
+describe('the kinds of a node', () => {
+    it('are named in words', () => {
+        const input = { id: 'i', kind: 'plan_check', digest: '0123456789', text: '', error: '', gone: false, truncated: false, binary: false, size: 1, pull: null }
+        const artifact = mount(Artifact, { props: { artifact: input } })
+        expect(artifact.find('h3').text()).toContain('plan check')
+        const inputs = mount(NodeInputs, { props: { node: { inputs: [input], attempts: [], executor, instructionVersion: '' } as unknown as Node, baseCommit: 'abc' } })
+        expect(inputs.find('dt').text()).toBe('plan check')
     })
 })

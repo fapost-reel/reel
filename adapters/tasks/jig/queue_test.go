@@ -393,8 +393,8 @@ func TestALiveHotfixOfJig(t *testing.T) {
 		t.Errorf("alone %q %v", got.Alone, err)
 	}
 	for id, hotfix := range map[string]bool{"fix": true, "unstarted": true, "large": false, "other": false} {
-		if files, err := tasks.Read(root, id); err != nil || files.Hotfix != hotfix {
-			t.Errorf("%s: hotfix %v %v", id, files.Hotfix, err)
+		if files, err := tasks.Read(root, id); err != nil || (process.DepthFor(files.Depth, "", files.Class) == process.Hotfix) != hotfix {
+			t.Errorf("%s: depth %q %v", id, files.Depth, err)
 		}
 	}
 }

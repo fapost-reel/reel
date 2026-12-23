@@ -66,7 +66,7 @@ A decision is one of:
 | `agent.ci_timeout` | Own | `checks_wait` | "Wait for checks" before a merge, 1 to 1440 minutes, 30 unless set |
 | `github.account` | Own | `account` | The project's account |
 | `release.merge` | Later | — | The autopilot takes no releases yet |
-| `route.depth` | Later | — | With "All routes and gates". The depth `hotfix` in a task's own `state` is read already: such a task runs alone |
+| `route.depth` | Own | `route_depth` | "Route depth" of the project, `full` or `lean`, `full` unless set. A task's own `route_depth` in its `state` wins; `hotfix` is a task's alone and such a task runs alone |
 | `verify.full_run` | Later | — | With "Verify and consolidation" |
 | `verify.busy_ttl` | Not needed | — | It guards `jig verify`, which Reel does not run |
 | `housekeeping.cadence` | Not needed | — | Task folders are Jig's to clean |
@@ -115,6 +115,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/jigformat/taken.go` | `checkout.busy_ttl` when the file sets none: 12 hours |
 | `domain/jigformat/queue.go` | `queueStep` 100, the distance Jig leaves between two positions |
 | `domain/process/defaults/process.yaml` | `max_attempts` 2, and 1 for ship. A project changes it in `.reel/process.yaml`, ship's excepted |
+| `domain/artifacts/check.go` | `findingsLimit` 8 findings in the check of a plan |
 | `domain/nodes/suspend.go` | `failuresToSuspend` 3 failed autopilot runs in a row |
 | `domain/lead/lead.go` | Store looked at every 250 ms; 30 s pause after a network or provider failure; grace at stop 15 s, 30 s for a stage that acts outside; `finishing` 30 s to write a result |
 | `domain/lead/queue.go` | Queues looked at every 5 s; 30 s pause after a failure; a task whose start was refused is left 10 min |

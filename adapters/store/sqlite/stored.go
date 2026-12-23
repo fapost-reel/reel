@@ -15,8 +15,10 @@ import (
 const storedSchema = 1
 
 type storedRoute struct {
-	Schema  int           `json:"schema"`
-	Class   string        `json:"class"`
+	Schema int    `json:"schema"`
+	Class  string `json:"class"`
+	// Depth is absent from a full route, as from every route kept before there was a depth.
+	Depth   string        `json:"depth,omitempty"`
 	Version string        `json:"version"`
 	Stages  []storedStage `json:"stages"`
 }
@@ -70,7 +72,7 @@ func decodeList(column string) ([]string, error) {
 }
 
 func encodeRoute(r process.Route) string {
-	out := storedRoute{Schema: storedSchema, Class: string(r.Class), Version: r.Version}
+	out := storedRoute{Schema: storedSchema, Class: string(r.Class), Depth: string(r.Depth), Version: r.Version}
 	for _, s := range r.Stages {
 		var inputs []string
 		for _, in := range s.Inputs {
@@ -90,7 +92,7 @@ func decodeRoute(column string) (process.Route, error) {
 	if err := decode(column, &in); err != nil {
 		return process.Route{}, err
 	}
-	r := process.Route{Class: process.Class(in.Class), Version: in.Version}
+	r := process.Route{Class: process.Class(in.Class), Depth: process.Depth(in.Depth), Version: in.Version}
 	for _, s := range in.Stages {
 		var inputs []artifacts.Kind
 		for _, kind := range s.Inputs {

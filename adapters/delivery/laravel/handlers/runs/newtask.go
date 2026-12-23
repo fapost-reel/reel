@@ -24,11 +24,16 @@ type classRoutes struct {
 	// Error says why they cannot be shown, "" when they can.
 	Error   string       `json:"error"`
 	Classes []classRoute `json:"classes"`
+	// Depth is what "My setting" is now for the project, "full" or "lean".
+	Depth string `json:"depth"`
 }
 
 type classRoute struct {
-	Class  string       `json:"class"`
+	Class string `json:"class"`
+	// Stages are the full route, Lean and Hotfix what those depths leave of it.
 	Stages []routeStage `json:"stages"`
+	Lean   []routeStage `json:"lean"`
+	Hotfix []routeStage `json:"hotfix"`
 }
 
 type routeStage struct {
@@ -75,7 +80,7 @@ func (h *Handler) New(r *web.Request) *web.Response {
 }
 
 func (h *Handler) routes(ctx context.Context, project nodes.Project) classRoutes {
-	out := classRoutes{Classes: []classRoute{}}
+	out := classRoutes{Classes: []classRoute{}, Depth: string(project.Depth)}
 	if h.Machine == nil {
 		out.Error = h.noMachine()
 		return out
@@ -83,14 +88,22 @@ func (h *Handler) routes(ctx context.Context, project nodes.Project) classRoutes
 	proc, why := h.checkoutProcess(ctx, project)
 	out.Error = why
 	for _, class := range slices.Sorted(maps.Keys(proc.Routes)) {
-		route := classRoute{Class: string(class), Stages: []routeStage{}}
-		for _, s := range proc.Routes[class].Stages {
-			route.Stages = append(route.Stages, routeStage{
-				Name: s.Name, Writes: string(s.Output),
-				Executor: Executor{Runtime: s.Executor.Runtime, Provider: s.Executor.Provider, Model: s.Executor.Model},
-			})
-		}
-		out.Classes = append(out.Classes, route)
+		out.Classes = append(out.Classes, classRoute{
+			Class: string(class), Stages: stagesAt(proc, class, process.Full),
+			Lean: stagesAt(proc, class, process.Lean), Hotfix: stagesAt(proc, class, process.Hotfix),
+		})
+	}
+	return out
+}
+
+func stagesAt(proc process.Process, class process.Class, depth process.Depth) []routeStage {
+	route, _ := proc.Route(class, depth)
+	out := []routeStage{}
+	for _, s := range route.Stages {
+		out = append(out, routeStage{
+			Name: s.Name, Writes: string(s.Output),
+			Executor: Executor{Runtime: s.Executor.Runtime, Provider: s.Executor.Provider, Model: s.Executor.Model},
+		})
 	}
 	return out
 }
@@ -131,6 +144,8 @@ type newTaskForm struct {
 	// A blank row arrives as null: the framework makes one of an empty string.
 	Criteria []*string `json:"criteria"`
 	Class    string    `json:"class"`
+	// Depth is "" for the person's setting.
+	Depth string `json:"depth"`
 	// Priority is a pointer: one that is left out is not 0, the most urgent.
 	Priority *int `json:"priority"`
 	Start    bool `json:"start"`
@@ -141,7 +156,7 @@ func (f newTaskForm) task() nodes.NewTask {
 	oneLine := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	t := nodes.NewTask{
 		ID: strings.TrimSpace(f.ID), Title: oneLine(f.Title), Goal: strings.TrimSpace(f.Goal),
-		Class: process.Class(f.Class),
+		Class: process.Class(f.Class), Depth: process.Depth(f.Depth),
 	}
 	for _, c := range f.Criteria {
 		if c != nil && oneLine(*c) != "" {
@@ -175,7 +190,7 @@ func short(message string) string {
 // response sends the reasons back in the order of the form.
 func (w wrong) response() *web.Response {
 	var out validation.Errors
-	for _, field := range []string{"id", "title", "goal", "criteria", "class", "priority", "start"} {
+	for _, field := range []string{"id", "title", "goal", "criteria", "class", "depth", "priority", "start"} {
 		if w[field] != "" {
 			out = append(out, validation.FieldError{Field: field, Messages: []string{w[field]}})
 		}
@@ -200,6 +215,12 @@ func (f newTaskForm) fields(t nodes.NewTask) wrong {
 	}
 	if !t.Class.Valid() {
 		w.add("class", "Choose a class from T0 to T4. It picks the route.")
+	}
+	switch {
+	case t.Depth != "" && t.Depth != process.Full && t.Depth != process.Lean && t.Depth != process.Hotfix:
+		w.add("depth", "Choose My setting, Full, Lean or Hotfix. It picks how much of the route the task takes.")
+	case t.Depth == process.Hotfix && (t.Class == process.T3 || t.Class == process.T4):
+		w.add("depth", "The hotfix route stops at T2. Choose another route, or a class from T0 to T2.")
 	}
 	if f.Priority == nil || *f.Priority < 0 || *f.Priority > 5 {
 		w.add("priority", "Choose a priority from 0 to 5. It orders the queue.")
@@ -227,8 +248,8 @@ func (w wrong) sort(err error, t nodes.NewTask) (other error) {
 	case errors.Is(err, nodes.ErrNoGoal):
 		w.add("goal", "Start the goal with plain text. Jig reads a goal that starts with a heading or a comment as none.")
 	case errors.Is(err, nodes.ErrInvalidTask):
-		// The title's and the class's own reasons say it better.
-		if w["title"] == "" && w["class"] == "" {
+		// The title's, the class's and the depth's own reasons say it better.
+		if w["title"] == "" && w["class"] == "" && w["depth"] == "" {
 			w.add("start", said(err))
 		}
 	case errors.Is(err, nodes.ErrUnreadable):

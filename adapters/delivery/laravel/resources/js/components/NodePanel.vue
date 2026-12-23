@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { duration, named } from '../format'
+import { duration, named, words } from '../format'
 import { execution } from '../status'
 import type { Node, Run, Stage } from '../types'
 import Artifact from './Artifact.vue'
@@ -39,12 +39,15 @@ const tab = computed<Tab>(() => chosen.value ?? (props.node?.output ? 'Output' :
 <template>
     <section class="node" aria-label="Node">
         <template v-if="stage">
-            <h2><Status :said="execution('pending')" wordless />{{ stage.name }} has not started</h2>
+            <h2>
+                <Status :said="execution(stage.before ? 'completed' : 'pending')" wordless />{{ stage.name }}
+                {{ stage.before ? 'was done in the run before' : 'has not started' }}
+            </h2>
             <dl class="pairs">
                 <dt>Reads</dt>
-                <dd>{{ stage.reads.join(', ') || 'nothing' }}</dd>
+                <dd>{{ words(stage.reads.join(', ')) || 'nothing' }}</dd>
                 <dt>Writes</dt>
-                <dd>{{ stage.writes }}</dd>
+                <dd>{{ words(stage.writes) }}</dd>
                 <dt>Executor</dt>
                 <dd>{{ named(stage.executor) }}</dd>
             </dl>

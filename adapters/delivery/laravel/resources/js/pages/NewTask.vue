@@ -30,6 +30,12 @@ const starting = ref(false)
 // What the last creation asked for, kept while the account is chosen, however often that is refused.
 let asked = false
 
+// The refusal of a depth speaks of the class too.
+function edited(field: string) {
+    delete errors.value[field]
+    if (field === 'class') delete errors.value.depth
+}
+
 const startPossible = computed(() => !props.startable && stagesOf(props.routes, draft.class).length > 0)
 // The route itself stands far below on a narrow screen, so the button says why it is off.
 const unstartable = computed(() => {
@@ -40,7 +46,7 @@ const unstartable = computed(() => {
 const manual = computed(() => (startPossible.value ? manualRun(props.runs) : undefined))
 
 const work = ref<HTMLElement>()
-const fields = ['id', 'title', 'goal', 'criteria', 'class', 'priority']
+const fields = ['id', 'title', 'goal', 'criteria', 'class', 'depth', 'priority']
 
 /** The first field with an error gets the focus; of a row of buttons, the chosen one. */
 async function focusError() {
@@ -60,7 +66,8 @@ function create(start: boolean) {
         goal: draft.goal,
         criteria: draft.criteria.filter((c) => c.trim()),
         class: draft.class,
-        priority: draft.priority,
+        depth: draft.depth,
+        priority: draft.depth === 'hotfix' ? 0 : draft.priority,
         start,
     }
     post(address('/tasks'), data, {
@@ -101,9 +108,9 @@ function choose(login: string) {
             <p v-if="queued && !refusal" class="banner quiet queued" role="status">{{ afterQueue(queued, routes, autopilot) }}</p>
             <div class="new-grid">
                 <div class="new-main">
-                    <TaskForm :draft="draft" :errors="errors" @edited="delete errors[$event]" />
+                    <TaskForm :draft="draft" :errors="errors" :my-setting="routes.depth" @edited="edited" />
                 </div>
-                <TaskRoute :routes="routes" :cls="draft.class" />
+                <TaskRoute :routes="routes" :cls="draft.class" :depth="draft.depth || routes.depth" />
             </div>
         </div>
 

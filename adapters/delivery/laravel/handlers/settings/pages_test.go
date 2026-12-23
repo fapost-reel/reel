@@ -210,3 +210,27 @@ func TestTheTeamsPart(t *testing.T) {
 		}
 	})
 }
+
+func TestTheRouteDepthIsSavedAndRefused(t *testing.T) {
+	e := reeltest.New(t)
+	e.Serve(e.Deps())
+	at := "/projects/" + e.Project.ID + "/settings"
+	var shown struct{ Depth string }
+	e.Get(at).Prop(t, "own", &shown)
+	if shown.Depth != "full" {
+		t.Errorf("unless set: %q", shown.Depth)
+	}
+	if page := e.Post(at, at+"/route_depth", `{"value":"lean"}`); page.Status != 200 || refusal(e, page, "route_depth") != "" {
+		t.Errorf("%d %q", page.Status, refusal(e, page, "route_depth"))
+	}
+	for _, value := range []string{"hotfix", "", "deep"} {
+		page := e.Post(at, at+"/route_depth", `{"value":"`+value+`"}`)
+		if said := refusal(e, page, "route_depth"); !strings.Contains(said, "full or lean") {
+			t.Errorf("%q: %q", value, said)
+		}
+	}
+	e.Get(at).Prop(t, "own", &shown)
+	if p, _ := kept(e); p.Depth != "lean" || shown.Depth != "lean" {
+		t.Errorf("kept %q, shown %q", p.Depth, shown.Depth)
+	}
+}

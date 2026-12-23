@@ -26,7 +26,8 @@ const level = useSetting({ path: () => address('/reach'), body: (value) => ({ le
 const parallel = useSetting({ path: () => address('/settings/parallel'), body: (value) => ({ value }), error: 'parallel', stored: () => String(props.own.parallel) })
 const wait = useSetting({ path: () => address('/settings/checks_wait'), body: (value) => ({ value }), error: 'checks_wait', stored: () => String(props.own.checksWait) })
 const account = useSetting({ path: () => address('/account'), body: (value) => ({ login: value }), error: 'start', stored: () => props.own.account })
-const fields = { level: level.value, parallel: parallel.value, wait: wait.value, account: account.value }
+const depth = useSetting({ path: () => address('/settings/route_depth'), body: (value) => ({ value }), error: 'route_depth', stored: () => props.own.depth ?? 'full' })
+const fields = { level: level.value, depth: depth.value, parallel: parallel.value, wait: wait.value, account: account.value }
 
 /** The logins gh knows here; null while they are asked. */
 const logins = ref<string[] | null>(null)
@@ -78,6 +79,13 @@ watch(
                                 <option v-for="l in levels" :key="l.level" :value="l.level">{{ l.name }}</option>
                             </select>
                             <template #means>How far Reel takes the work. {{ levelMeans(autopilot.reach) }}</template>
+                        </SettingRow>
+                        <SettingRow name="Route depth" field="set-depth" :refusal="depth.refusal()">
+                            <select id="set-depth" v-model="fields.depth.value" class="field" :disabled="depth.busy.value" @change="depth.save()">
+                                <option value="full">Full</option>
+                                <option value="lean">Lean</option>
+                            </select>
+                            <template #means>How much of its route a task takes unless it says so itself. Lean leaves out the plan of a T2 task.</template>
                         </SettingRow>
                         <SettingRow name="Tasks at a time" field="set-parallel" :refusal="parallel.refusal()">
                             <input id="set-parallel" v-model="fields.parallel.value" type="text" inputmode="numeric" class="field set-number" autocomplete="off" :disabled="parallel.busy.value" @change="parallel.save()" />

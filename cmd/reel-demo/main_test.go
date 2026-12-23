@@ -16,6 +16,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
 )
@@ -108,7 +109,7 @@ func TestADirectoryInUseIsNotMarked(t *testing.T) {
 	}
 	err = store.Write(context.Background(), func(tx nodes.Tx) error {
 		return tx.InsertProject(nodes.Project{ID: "p", Path: home, Autopilot: nodes.Off, Reach: reach.Default,
-			Parallel: settings.DefaultParallel, ChecksWait: settings.DefaultChecksWait})
+			Parallel: settings.DefaultParallel, ChecksWait: settings.DefaultChecksWait, Depth: process.Full})
 	})
 	if err := errors.Join(err, store.Close()); err != nil {
 		t.Fatal(err)
@@ -198,14 +199,15 @@ func TestDemoShowsEveryState(t *testing.T) {
 		t.Fatal(err)
 	}
 	for task, want := range map[string]string{
-		"add-currency": "manual completed",
-		"rename-cart":  "stops running",
-		"tax-rounding": "stops waiting question",
-		"flaky-export": "free failed",
-		"tidy-logs":    "free completed",
-		"sync-stock":   "stops waiting unknown",
-		"import-notes": "stops waiting access",
-		"email-bill":   "stops waiting send",
+		"add-currency":  "manual completed",
+		"rename-cart":   "stops running",
+		"tax-rounding":  "stops waiting question",
+		"flaky-export":  "free failed",
+		"tidy-logs":     "free completed",
+		"sync-stock":    "stops waiting unknown",
+		"import-notes":  "stops waiting access",
+		"email-bill":    "stops waiting send",
+		"price-history": "stops waiting review",
 	} {
 		if states[task] != want {
 			t.Errorf("%s is %q, want %q", task, states[task], want)

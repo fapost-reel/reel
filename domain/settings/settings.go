@@ -68,6 +68,7 @@ func All() []Setting {
 		number("parallel", OfProject, DefaultParallel, MaxParallel, "autopilot.parallel"),
 		number("checks_wait", OfProject, DefaultChecksWait, MaxChecksWait, "agent.ci_timeout"),
 		{Name: "account", Owner: OfProject, Keys: []string{"github.account"}},
+		{Name: "route_depth", Owner: OfProject, Keys: []string{"route.depth"}, Default: "full"},
 		number("machine_parallel", OfMachine, DefaultMachineParallel, MaxMachineParallel),
 		{Name: "node_token", Owner: OfMachine},
 		{Name: "address", Owner: OfMachine},

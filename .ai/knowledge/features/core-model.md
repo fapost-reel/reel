@@ -44,9 +44,13 @@ together. A run is an entity of its own because one task may pass a route more t
   the process has stopped, the run waits and keeps its tree; a further cancel closes it. A run is one failure at most
   however often it stops and is repeated; the event `run.failure_counted` marks it, in the same transaction as the
   project's count.
-- A raised class is written into `state` after the run was replaced, and only over the class that run was pinned to.
+- Another class is written into `state` after the run was replaced, a lower one with its reason, and only over the class that run was pinned to.
   When a person changed it meanwhile, or the file cannot be written, the file stays and the journal gets a warning. An event says that this was done, so recovery finishes it after a crash.
-- A change sent back after a failed verification is a new node of its stage, given the change and that verification.
+- A change sent back after a failed verification or review is a new node of its stage, given the change and the reports of
+  that round, never those of an earlier one.
+- A run that replaced another does not repeat its specification and plan, so it may start in the middle of its route. A
+  document that argued for a lower class than the new run has is written again, and so is the short specification of a `lean`
+  T1 when the new route has no plan. Every reader of a route has to know that stages before the first node were done earlier.
 - What is stored as JSON has explicit field names and a schema version, because pinned routes are read for as long as
   the history is.
 - A run's process is read before the write transaction, never inside it: reading runs git, and the transaction locks
@@ -59,12 +63,14 @@ together. A run is an entity of its own because one task may pass a route more t
 - The autopilot does not see a task somebody takes up in Jig after its run began, and Jig does not see Reel's run.
 - Trees and projects are compared by cleaned path: a symlink or another letter case gets past the guard. Task ids are
   matched exactly.
-- Reel's default process has a route for T1 only, so unless a project adds one a raised class can only wait, be
+- Reel's default process has no route for T3 and T4, so unless a project adds one a class raised to them can only wait, be
   declined or be cancelled.
+- A run may have no class and is stored and shown, but it has no route and nothing starts one yet.
 
 ## Decisions and rejected alternatives
 
 - Autopilot, slots and who decides: adr-20261222-a-project-autopilot-has-two-modes.
+- Class, depth, the check of a plan and a failed review: adr-20261223-a-route-follows-the-class-and-the-depth-of-a-task.
 - What the ports promise: convention-core-ports.
 - One table of JSON records — rejected: the database could not refuse a second attempt or a change of a finished
   record.

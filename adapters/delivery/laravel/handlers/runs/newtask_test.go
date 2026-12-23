@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/process/processtest"
 )
 
 // StartNew stands for the leader's: a manual run in the checkout makes it taken, and what
@@ -49,6 +51,7 @@ type form struct {
 	Criteria []string `json:"criteria"`
 	Class    string   `json:"class"`
 	Priority *int     `json:"priority,omitempty"`
+	Depth    string   `json:"depth,omitempty"`
 	Start    bool     `json:"start"`
 }
 
@@ -485,5 +488,76 @@ func TestANewTaskWithoutAMachine(t *testing.T) {
 	}
 	if page := submit(e, filled("a", false)); page.URL != "/projects/"+e.Project.ID+"/tasks/new?queued=a" || len(queue(e)) != 1 {
 		t.Errorf("%q %s", page.URL, page.Props["errors"])
+	}
+}
+
+type depthRoutes struct {
+	Depth   string
+	Classes []struct {
+		Class                string
+		Stages, Lean, Hotfix []struct{ Name string }
+	}
+}
+
+// The page draws the route of the chosen class and depth, and says what "My setting" is now.
+func TestTheRoutesAtEachDepth(t *testing.T) {
+	e := reeltest.New(t)
+	e.Engine.Source = &processtest.Source{Proc: processtest.Classes()}
+	e.Must(e.Engine.SetDepth(e.Ctx, e.Project.ID, process.Lean))
+	serveWith(e, &machine{e: e})
+	var routes depthRoutes
+	e.Get("/projects/"+e.Project.ID+"/tasks/new").Prop(t, "routes", &routes)
+	if routes.Depth != "lean" {
+		t.Errorf("my setting is %q", routes.Depth)
+	}
+	for _, c := range routes.Classes {
+		if c.Class != "T2" {
+			continue
+		}
+		names := func(list []struct{ Name string }) (out []string) {
+			for _, s := range list {
+				out = append(out, s.Name)
+			}
+			return out
+		}
+		if len(c.Stages) != 8 || slices.Contains(names(c.Lean), "plan") || !slices.Contains(names(c.Lean), "review-behaviour") || len(c.Hotfix) != 4 {
+			t.Errorf("full %q, lean %q, hotfix %q", names(c.Stages), names(c.Lean), names(c.Hotfix))
+		}
+		return
+	}
+	t.Errorf("no T2 in %+v", routes)
+}
+
+func TestANewTaskHasItsDepth(t *testing.T) {
+	e := reeltest.New(t)
+	e.Engine.Source = &processtest.Source{Proc: processtest.Classes()}
+	serveWith(e, &machine{e: e})
+	f := filled("quick", false)
+	f.Depth, f.Class = "hotfix", "T2"
+	zero := 0
+	f.Priority = &zero
+	page := submit(e, f)
+	files, err := e.Engine.Tasks.Read(e.Project.Path, "quick")
+	e.Must(err)
+	if files.Depth != process.Hotfix {
+		t.Errorf("depth %q, %s", files.Depth, page.Props["errors"])
+	}
+	// "My setting" writes nothing: the person's setting holds for it later too.
+	submit(e, filled("plain", false))
+	if files, err := e.Engine.Tasks.Read(e.Project.Path, "plain"); err != nil || files.Depth != "" {
+		t.Errorf("%q %v", files.Depth, err)
+	}
+}
+
+func TestAHotfixIsRefusedAtItsField(t *testing.T) {
+	e := reeltest.New(t)
+	serveWith(e, &machine{e: e})
+	for _, c := range []struct{ depth, class string }{{"hotfix", "T3"}, {"hotfix", "T4"}, {"nonsense", "T1"}} {
+		f := filled("a", false)
+		f.Depth, f.Class = c.depth, c.class
+		errs := fields(e, submit(e, f))
+		if errs["depth"] == "" || errs["start"] != "" || made(e, "a") {
+			t.Errorf("%+v: %q, made %v", c, errs, made(e, "a"))
+		}
 	}
 }

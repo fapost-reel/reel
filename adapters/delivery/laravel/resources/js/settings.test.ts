@@ -186,3 +186,20 @@ describe('the rail', () => {
         ])
     })
 })
+
+describe('the depth of the route', () => {
+    it('is chosen as Full or Lean, saved at once, and says why it was refused', async () => {
+        const page = mount(Settings, { props: { ...frame, own: { parallel: 1, checksWait: 30, account: '', depth: 'full' }, team: team() } })
+        await flushPromises()
+        const field = page.find<HTMLSelectElement>('#set-depth')
+        expect(field.findAll('option').map((o) => o.text())).toEqual(['Full', 'Lean'])
+        await field.setValue('lean')
+        expect(sent()).toEqual([['/projects/p/settings/route_depth', { value: 'lean' }]])
+        const options = vi.mocked(router.post).mock.lastCall![2]!
+        options.onError!({ route_depth: 'refused: not that one' })
+        options.onFinish!({} as never)
+        await flushPromises()
+        expect(field.element.value).toBe('full')
+        expect(page.find('[role="alert"]').text()).toBe('not that one')
+    })
+})

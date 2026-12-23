@@ -2,10 +2,12 @@ package nodes
 
 import (
 	"context"
+
 	"fmt"
 	"strconv"
 
 	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/settings"
 )
 
@@ -73,5 +75,24 @@ func (e *Engine) SetMachineParallel(ctx context.Context, n int) error {
 			return err
 		}
 		return c.event(journal.Scope{}, "machine.parallel", strconv.Itoa(n))
+	})
+}
+
+// SetDepth moves how much of its routes a person's tasks of the project take unless one says so
+// itself. A hotfix is one task's and no setting. A run that has started keeps its route.
+func (e *Engine) SetDepth(ctx context.Context, project string, depth process.Depth) error {
+	if depth != process.Full && depth != process.Lean {
+		return fmt.Errorf("%w: the depth of a route is full or lean, not %q", ErrRefused, depth)
+	}
+	return e.write(ctx, journal.Person, func(c *change) error {
+		p, err := c.Project(project)
+		if err != nil || p.Depth == depth {
+			return err
+		}
+		p.Depth = depth
+		if err := c.UpdateProject(p); err != nil {
+			return err
+		}
+		return c.event(journal.Scope{Project: p.ID}, "project.depth", string(depth))
 	})
 }

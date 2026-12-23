@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { named, ran } from '../format'
+import { named, ran, words } from '../format'
 import type { Node } from '../types'
 import Artifact from './Artifact.vue'
 
@@ -17,7 +17,7 @@ const last = computed(() => props.node.attempts.at(-1))
 <template>
     <dl class="pairs">
         <template v-for="input in node.inputs" :key="input.id">
-            <dt>{{ input.kind }}</dt>
+            <dt>{{ words(input.kind) }}</dt>
             <dd>
                 <code :title="input.digest">{{ input.digest.slice(0, 8) }}</code>
                 <button type="button" class="btn ghost small" :aria-expanded="open.has(input.id)" @click="toggle(input.id)">

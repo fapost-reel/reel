@@ -61,3 +61,14 @@ func TestTheDomainsOfATaskAreReadAsWords(t *testing.T) {
 		}
 	}
 }
+
+// A list says which tasks have no goal, for a person to be warned before a start.
+func TestListSaysWhichTaskHasNoGoal(t *testing.T) {
+	root := t.TempDir()
+	filedAs(t, root, "with", "# With\n\n## Goal\n\nSomething.\n", "task_id: with\n")
+	filedAs(t, root, "without", "# Without\n\n## Goal\n", "task_id: without\n")
+	list, err := tasks.List(root)
+	if err != nil || len(list) != 2 || list[0].NoGoal || !list[1].NoGoal {
+		t.Errorf("%+v, %v", list, err)
+	}
+}

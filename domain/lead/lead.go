@@ -667,9 +667,10 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 		}
 		req.Inputs = append(req.Inputs, executors.Input{Kind: in.Kind, Content: content})
 	}
-	// Reel's own stage is told nothing: no model reads it.
+	// Reel's own stage is told nothing: no model reads it. What it sends says what the route left out.
 	if node.Executor.Runtime == executors.Reel {
-		return req, told, nil
+		req.Run.Notes, err = l.Engine.Notes(ctx, run.ID)
+		return req, told, err
 	}
 	if req.Instruction, err = l.Engine.Instruction(ctx, node.ID); err != nil {
 		return req, told, err

@@ -277,7 +277,7 @@ func (e *Engine) Queue(ctx context.Context, project string) (Queue, error) {
 		if r.Status != RunRunning || slices.Contains(q.Alone, r.Task) {
 			continue
 		}
-		if files, err := e.Tasks.Read(p.Path, r.Task); err == nil && files.Hotfix {
+		if files, err := e.Tasks.Read(p.Path, r.Task); err == nil && process.DepthFor(files.Depth, "", files.Class) == process.Hotfix {
 			q.Alone = append(q.Alone, r.Task)
 		}
 	}

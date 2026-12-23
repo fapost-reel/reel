@@ -52,7 +52,9 @@ func (e ExecutorFile) executor() executors.Executor {
 
 // Process is what a project's runs follow at one commit.
 type Process struct {
+	// Routes are the routes in full, Depths the same classes at the other depths.
 	Routes Routes
+	Depths map[Depth]Routes
 	// Instructions are the assembled texts of the stages, each under its version.
 	Instructions map[string][]byte
 }

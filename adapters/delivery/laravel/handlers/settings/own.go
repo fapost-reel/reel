@@ -12,6 +12,7 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 	rules "github.com/fapost-reel/reel/domain/settings"
 )
 
@@ -20,6 +21,7 @@ type own struct {
 	Parallel   int    `json:"parallel"`
 	ChecksWait int    `json:"checksWait"`
 	Account    string `json:"account"`
+	Depth      string `json:"depth"`
 }
 
 // Show is the page "Settings" of a project.
@@ -40,7 +42,7 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		return frame.Fail(err)
 	}
 	props := f.Props()
-	props["own"] = own{Parallel: p.Parallel, ChecksWait: p.ChecksWait, Account: p.Account}
+	props["own"] = own{Parallel: p.Parallel, ChecksWait: p.ChecksWait, Account: p.Account, Depth: string(p.Depth)}
 	// Read from the database alone, so that a live refresh can ask for it.
 	props["teamChange"] = shown(changes)
 	// Lazy, so that a live refresh of the frame asks git nothing.
@@ -82,6 +84,23 @@ func (h *Handler) Parallel(r *web.Request) *web.Response {
 // ChecksWait moves how many minutes a pull request's checks are waited on.
 func (h *Handler) ChecksWait(r *web.Request) *web.Response {
 	return set(r, "checks_wait", rules.MaxChecksWait, func(n int) error { return h.Engine.SetChecksWait(r, r.PathValue("project"), n) })
+}
+
+// Depth moves how much of its routes the project's tasks take unless one says so itself.
+func (h *Handler) Depth(r *web.Request) *web.Response {
+	form, err := r.Bind[struct {
+		Value string `json:"value"`
+	}]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	switch err := h.Engine.SetDepth(r, r.PathValue("project"), process.Depth(form.Value)); {
+	case errors.Is(err, nodes.ErrRefused):
+		return web.Invalid("route_depth", sentence(err))
+	case err != nil:
+		return frame.Fail(err)
+	}
+	return web.Back()
 }
 
 // MachineParallel moves how many autopilot runs run at a time on this machine.

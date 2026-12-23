@@ -8,7 +8,7 @@ paths:
   - "domain/process/**"
   - "domain/nodes/**"
   - "adapters/delivery/**"
-summary: Every task starts with a brief from the New task form, saved as an immutable task.md, then started or queued; analysis may only raise its class.
+summary: Every task starts with a brief from the New task form, saved as an immutable task.md, then started or queued. How its class may change later is in adr-20261223-a-route-follows-the-class-and-the-depth-of-a-task.
 ---
 # Every task starts with a brief from one form, immutable once saved
 

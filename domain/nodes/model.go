@@ -37,6 +37,8 @@ type Project struct {
 	// Parallel is how many autopilot runs of the project run at a time, ChecksWait how many minutes
 	// its pull request is waited on before a merge.
 	Parallel, ChecksWait int
+	// Depth is how much of a route the person's tasks take unless one says so itself, full or lean.
+	Depth process.Depth
 }
 
 // Machine is what holds for every project of the machine.
@@ -157,6 +159,8 @@ const (
 	NeedAccess   Need = "access"   // the executor cannot be reached as it is set up
 	// NeedVerification: the verification did not pass, so the run goes no further by itself.
 	NeedVerification Need = "verification"
+	// NeedReview: a review found a P0 or a P1.
+	NeedReview Need = "review"
 	// NeedSend: what would be sent has to be seen, and the person has not said yes to it.
 	NeedSend Need = "send"
 )

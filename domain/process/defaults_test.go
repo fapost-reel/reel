@@ -25,7 +25,7 @@ func TestDefaultInstructionsSuitAOneStageAgent(t *testing.T) {
 	}
 	// The forms go before a stage's text, so they are held to the same words.
 	for name, form := range embedded(t) {
-		if found := words.FindString(form); strings.HasPrefix(name, "forms/") && found != "" {
+		if found := words.FindString(form); !strings.HasPrefix(name, "instructions/") && found != "" {
 			t.Errorf("%s speaks of %q", name, found)
 		}
 	}

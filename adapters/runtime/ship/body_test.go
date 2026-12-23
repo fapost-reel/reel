@@ -154,3 +154,25 @@ func TestTheReportNamesTheWork(t *testing.T) {
 		}
 	}
 }
+
+// What the engine notes about the route goes out made as harmless as the rest, the same on a
+// repeat, and only when there is something to say.
+func TestTheBodySaysWhatTheRouteLeftOut(t *testing.T) {
+	t.Parallel()
+	parts := bodyParts{brief: []byte("## Goal\nx\n"), changes: "---\nclass: T2\n---\nDone.\n", run: "r", knowledge: "k",
+		notes: []string{"Hotfix route: no plan and no review.", "Class lowered from T2 to T1: see #12 by @octocat"}}
+	body := pullBody(parts)
+	read := strings.ReplaceAll(body, "\u200b", "")
+	for _, want := range []string{"## Route\n\n- Hotfix route: no plan and no review.\n- Class lowered from T2 to T1: see #12 by @octocat"} {
+		if !strings.Contains(read, want) {
+			t.Errorf("lacks %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "@octocat") || strings.Contains(body, "#12") || strings.Contains(body, "class: T2") || pullBody(parts) != body {
+		t.Errorf("%s", body)
+	}
+	parts.notes = nil
+	if got := pullBody(parts); strings.Contains(got, "## Route") {
+		t.Errorf("an empty section:\n%s", got)
+	}
+}

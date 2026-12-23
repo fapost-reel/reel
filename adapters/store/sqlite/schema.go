@@ -108,6 +108,7 @@ func migrations() []db.Migration {
 		statements("0002_sending", sending...),
 		statements("0003_one_level", oneLevel...),
 		statements("0004_settings", personalSettings...),
+		statements("0005_route_depth", "alter table projects add column depth text not null default 'full' check (depth in ('full', 'lean'))"),
 	}
 }
 

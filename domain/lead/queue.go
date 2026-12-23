@@ -225,7 +225,7 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 	var route process.Route
 	for _, id := range open {
 		at := slices.IndexFunc(queue, func(q nodes.Queued) bool { return q.ID == id })
-		if r, ok := proc.Routes[queue[at].Class]; ok {
+		if r, ok := proc.Route(queue[at].Class, process.Full); ok {
 			task, route = id, r
 			break
 		}

@@ -18,13 +18,6 @@ func Instruction(stage string) []byte { return []byte("# " + stage + "\n") }
 
 // Route is the four stages of T1 under the given class.
 func Route(class process.Class) process.Route {
-	stage := func(name string, out a.Kind, in ...a.Kind) process.Stage {
-		return process.Stage{
-			Name: name, Inputs: in, Output: out, MaxAttempts: 2,
-			Executor:           executors.Executor{Runtime: "claude-code", Provider: "subscription", Model: "sonnet"},
-			InstructionVersion: a.Digest(Instruction(name)),
-		}
-	}
 	return process.Route{Class: class, Version: string(class) + "/fixture", Stages: []process.Stage{
 		stage("analyze", a.Specification, a.Brief),
 		stage("implement", a.Change, a.Brief, a.Specification),
@@ -54,6 +47,69 @@ func Process(classes ...process.Class) process.Process {
 		}
 	}
 	return p
+}
+
+// Classes is a process with the routes of T0 to T3 and the other depths, shaped as Reel's own. Its
+// T3 is the four stages of T1.
+func Classes() process.Process {
+	p := Process(process.T1, process.T3)
+	p.Depths = map[process.Depth]process.Routes{process.Lean: {}, process.Hotfix: {}}
+	full := []string{"analyze", "plan", "plan-check", "implement", "review-behaviour", "review-standards", "verify", "consolidate"}
+	for _, r := range []struct {
+		class  process.Class
+		depth  process.Depth
+		stages []string
+	}{
+		{process.T0, "", []string{"implement", "verify", "consolidate"}},
+		{process.T2, "", full},
+		{process.T2, process.Lean, []string{"analyze", "implement", "review-behaviour", "review-standards", "verify", "consolidate"}},
+		{process.T2, process.Hotfix, []string{"analyze", "implement", "verify", "consolidate"}},
+		{process.T1, process.Lean, []string{"analyze", "implement", "verify", "consolidate"}},
+		{process.T1, process.Hotfix, []string{"analyze", "implement", "verify", "consolidate"}},
+	} {
+		route := process.Route{Class: r.class, Depth: r.depth, Version: string(r.class) + "/" + string(r.depth) + "fixture"}
+		made := map[a.Kind]bool{a.Brief: true}
+		for _, name := range r.stages {
+			shape := shapes[name]
+			var in []a.Kind
+			for _, kind := range shape.in {
+				if made[kind] {
+					in = append(in, kind)
+				}
+			}
+			made[shape.out] = true
+			route.Stages = append(route.Stages, stage(name, shape.out, in...))
+			p.Instructions[a.Digest(Instruction(name))] = Instruction(name)
+		}
+		if r.depth == "" {
+			p.Routes[r.class] = route
+		} else {
+			p.Depths[r.depth][r.class] = route
+		}
+	}
+	return p
+}
+
+var shapes = map[string]struct {
+	out a.Kind
+	in  []a.Kind
+}{
+	"analyze":          {a.Specification, []a.Kind{a.Brief}},
+	"plan":             {a.Plan, []a.Kind{a.Brief, a.Specification}},
+	"plan-check":       {a.PlanCheck, []a.Kind{a.Brief, a.Specification, a.Plan}},
+	"implement":        {a.Change, []a.Kind{a.Brief, a.Specification, a.Plan}},
+	"review-behaviour": {a.Review, []a.Kind{a.Brief, a.Specification, a.Plan, a.Change}},
+	"review-standards": {a.Review, []a.Kind{a.Brief, a.Specification, a.Plan, a.Change}},
+	"verify":           {a.Verification, []a.Kind{a.Brief, a.Specification, a.Plan, a.Change}},
+	"consolidate":      {a.Knowledge, []a.Kind{a.Brief, a.Specification, a.Plan, a.Change, a.Verification}},
+}
+
+func stage(name string, out a.Kind, in ...a.Kind) process.Stage {
+	return process.Stage{
+		Name: name, Inputs: in, Output: out, MaxAttempts: 2,
+		Executor:           executors.Executor{Runtime: "claude-code", Provider: "subscription", Model: "sonnet"},
+		InstructionVersion: a.Digest(Instruction(name)),
+	}
 }
 
 // Source is a source of processes and knowledge that reads no repository.
