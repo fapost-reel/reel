@@ -85,4 +85,6 @@
 .task:disabled { opacity: .55; cursor: default; }
 .accounts { display: flex; flex-direction: column; gap: 8px; }
 .add-project { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; width: min(420px, 100%); }
-.add-project label { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.add-project .folder { display: flex; flex-wrap: wrap; gap: 4px 8px; width: 100%; }
+.add-project .folder label { width: 100%; }
+.add-project .folder input { flex: 1; min-width: 0; }

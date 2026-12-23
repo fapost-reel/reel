@@ -37,6 +37,8 @@ type Deps struct {
 	NoRuns string
 	// Home is the person's home directory, for a path that begins with "~/".
 	Home string
+	// Folders opens the window that chooses a project's folder; nil where there is none.
+	Folders projects.Folders
 	// Assets replaces the page embedded in the program.
 	Assets fs.FS
 	Log    *slog.Logger
@@ -85,9 +87,11 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 	if err != nil {
 		return nil, err
 	}
+	// It ends with the context Build was given and when the application is closed.
+	ctx, cancel := context.WithCancel(ctx)
 	handlers := routes.Handlers{
 		Runs:      &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns},
-		Projects:  &projects.Handler{Store: d.Store, Engine: d.Engine, Home: d.Home},
+		Projects:  &projects.Handler{Store: d.Store, Engine: d.Engine, Home: d.Home, Folders: d.Folders, Stop: ctx, Log: d.Log},
 		Decisions: &decisions.Handler{Store: d.Store, Now: time.Now},
 		Autopilot: &autopilot.Handler{Engine: d.Engine},
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
@@ -100,10 +104,10 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Reverb: in.guard(), Web: handlers.Web, Channels: routes.Channels,
 	}))
 	if err != nil {
+		cancel()
 		return nil, err
 	}
 
-	ctx, cancel := context.WithCancel(ctx)
 	var running sync.WaitGroup
 	start := func(fn func()) {
 		running.Add(1)

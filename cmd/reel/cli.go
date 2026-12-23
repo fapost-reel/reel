@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/adapters/delivery/daemon"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
+	"github.com/fapost-reel/reel/adapters/desktop/macos"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	"github.com/fapost-reel/reel/internal/buildinfo"
 )
@@ -26,6 +28,9 @@ const usage = `Usage:
 `
 
 const defaultPort = 4747
+
+// folders opens the window that chooses a project's folder.
+var folders projects.Folders = macos.Folders{}
 
 // browser opens an address in the person's browser.
 var browser = func(link string) error { return browserCommand(link).Run() }

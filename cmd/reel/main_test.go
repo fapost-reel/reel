@@ -188,3 +188,33 @@ func TestTheLinkIsNoArgument(t *testing.T) {
 		t.Errorf("the link is in %q", said)
 	}
 }
+
+type oneFolder string
+
+func (f oneFolder) Choose(context.Context) (string, error) { return string(f), nil }
+
+// The window the program is wired with is the one the page's button asks.
+func TestThePageAsksTheProgramsWindow(t *testing.T) {
+	before := folders
+	t.Cleanup(func() { folders = before })
+	folders = oneFolder("/chosen/")
+	data := sandbox(t)
+	start(t, data, "--no-open")
+	v := visit(t, data)
+	req, err := http.NewRequest(http.MethodPost, v.origin+"/projects/folder", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Origin", v.origin)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("X-CSRF-TOKEN", v.get("/").token)
+	res, err := v.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	said, err := io.ReadAll(res.Body)
+	if err != nil || !strings.Contains(strings.ReplaceAll(string(said), `\/`, "/"), `"path":"/chosen/"`) {
+		t.Errorf("%d %s %v", res.StatusCode, said, err)
+	}
+}
