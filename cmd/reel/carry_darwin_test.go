@@ -34,6 +34,7 @@ func (l looking) Start(ctx context.Context, req executors.Request) (executors.Ex
 // AC-05: what the team names in worktree.carry is in the tree of an autopilot run and in nothing it
 // sends. The base is one that only Reel's copy of the default branch has, which holds no such folder.
 func TestAnAutopilotRunHasTheCarriedFolder(t *testing.T) {
+	t.Parallel()
 	data := sandbox(t)
 	repo := newRepository(t)
 	as := []string{"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@example.invalid", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@example.invalid"}
@@ -52,7 +53,7 @@ func TestAnAutopilotRunHasTheCarriedFolder(t *testing.T) {
 	forge := &fakeForge{address: repo.bare}
 	agent := looking{&started{fakeAgent: newAgent(t, repo), forge: repo.bare, base: map[string]string{}, word: map[string]string{}},
 		make(chan string, 1)}
-	machines(t, func(data string) *machine {
+	machines(t, data, func(data string) *machine {
 		box := seatbelt.New()
 		return &machine{
 			runtimes: map[string]executors.Runtime{"claude-code": agent}, sandbox: box,

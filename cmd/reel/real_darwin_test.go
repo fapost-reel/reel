@@ -17,8 +17,9 @@ func TestARealAgentTakesATaskToAPullRequest(t *testing.T) {
 	if os.Getenv("REEL_REAL") != "1" {
 		t.Skip("spends the person's subscription; set REEL_REAL=1")
 	}
-	// The home stays the person's: the agent's program and the saved token are found by it. The
-	// data directory is the test's own.
+	// The home is the person's: the agent's program and the saved token are found by it. The data
+	// directory is the test's own.
+	t.Setenv("HOME", personHome)
 	data, err := os.MkdirTemp("/tmp", "reel")
 	if err != nil {
 		t.Fatal(err)
@@ -36,9 +37,8 @@ func TestARealAgentTakesATaskToAPullRequest(t *testing.T) {
 	repo.base = strings.TrimSpace(gitOut(t, repo.path, nil, "rev-parse", "HEAD"))
 
 	forge := &fakeForge{address: repo.bare}
-	real := newMachine
-	machines(t, func(data string) *machine {
-		m, why := real(data)
+	machines(t, filepath.Join(data, "data"), func(data string) *machine {
+		m, why := ownMachine(data)
 		if m == nil {
 			t.Error(why)
 			return nil

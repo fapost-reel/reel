@@ -45,11 +45,12 @@ func (r *recording) worked() (tasks, trees []string) {
 // the more urgent first, each in a tree of its own, and merged without a confirmation. The queue
 // file and the person's checkout stay as they were.
 func TestTheAutopilotTakesATaskToAMerge(t *testing.T) {
+	t.Parallel()
 	data := sandbox(t)
 	repo := newRepository(t)
 	forge := &fakeForge{address: repo.bare}
 	agent := &recording{fakeAgent: newAgent(t, repo)}
-	machines(t, func(string) *machine {
+	machines(t, data, func(string) *machine {
 		return &machine{
 			runtimes: map[string]executors.Runtime{"claude-code": agent}, sandbox: openSandbox{}, trees: plainTrees{t}, forge: forge,
 			poll: 20 * time.Millisecond, mergePoll: 20 * time.Millisecond, queuePoll: 20 * time.Millisecond,

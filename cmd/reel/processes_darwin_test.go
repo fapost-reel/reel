@@ -75,6 +75,7 @@ func left(t *testing.T, repo repository, stage string) (pid int) {
 // AC-09: after a stage, while the run waits and after a cancel no process of the run is left, one
 // that detached itself included.
 func TestNothingIsLeftRunning(t *testing.T) {
+	t.Parallel()
 	data := sandbox(t)
 	repo := newRepository(t)
 	dir, err := filepath.EvalSymlinks(t.TempDir())
@@ -87,7 +88,7 @@ func TestNothingIsLeftRunning(t *testing.T) {
 	}
 	token := "sk-" + "ant-" + "oat01-" + (rand.Text() + rand.Text() + rand.Text() + rand.Text())[:95]
 	box := seatbelt.New()
-	machines(t, func(data string) *machine {
+	machines(t, data, func(data string) *machine {
 		data, err := filepath.EvalSymlinks(data)
 		if err != nil {
 			t.Error(err)

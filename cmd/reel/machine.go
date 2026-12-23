@@ -39,6 +39,8 @@ type machine struct {
 	mergePoll time.Duration
 	// queuePoll is how often the queue is looked at; zero takes the leader's.
 	queuePoll time.Duration
+	// now is the clock the engine reads, for tests; nil takes the computer's.
+	now func() time.Time
 }
 
 // forgeHost is the one forge Reel sends work to.

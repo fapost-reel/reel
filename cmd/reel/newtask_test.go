@@ -16,10 +16,11 @@ import (
 // AC-02 and AC-03 through the real door: a task from the form becomes a manual run in the main
 // checkout, and while that run is unfinished the next one waits in the queue at its priority.
 func TestANewTaskFromThePage(t *testing.T) {
+	t.Parallel()
 	data := sandbox(t)
 	repo := newRepository(t)
 	agent := newAgent(t, repo)
-	machines(t, func(string) *machine {
+	machines(t, data, func(string) *machine {
 		return &machine{
 			runtimes: map[string]executors.Runtime{"claude-code": agent}, sandbox: openSandbox{}, trees: plainTrees{t},
 			forge: &fakeForge{address: repo.bare}, poll: 20 * time.Millisecond,

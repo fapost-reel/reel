@@ -214,12 +214,11 @@ func (f *fakeForge) pulls() []forge.NewPullRequest {
 	return slices.Clone(f.opened)
 }
 
-// machines puts the test's machine where the daemon takes its own from.
-func machines(t *testing.T, make func(data string) *machine) {
+// machines gives the daemon on the data directory at data the test's machine.
+func machines(t *testing.T, data string, make func(data string) *machine) {
 	t.Helper()
-	before := newMachine
-	t.Cleanup(func() { newMachine = before })
-	newMachine = func(data string) (*machine, string) { return make(data), "" }
+	testMachines.Store(data, make)
+	t.Cleanup(func() { testMachines.Delete(data) })
 }
 
 // visitor is a person's browser on the page of a serving daemon.

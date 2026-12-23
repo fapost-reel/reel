@@ -39,7 +39,7 @@ func daemonWithForge(t *testing.T, repo repository) (*visitor, *fakeForge) {
 	forge := &fakeForge{address: repo.bare}
 	// It fetches what the forge holds by then, as a run's base may be a merge of the test's.
 	agent := &started{fakeAgent: newAgent(t, repo), forge: repo.bare, base: map[string]string{}, word: map[string]string{}}
-	machines(t, func(string) *machine {
+	machines(t, data, func(string) *machine {
 		return &machine{
 			runtimes: map[string]executors.Runtime{"claude-code": agent}, sandbox: openSandbox{}, trees: plainTrees{t},
 			forge: merging{forge, t},
@@ -93,6 +93,7 @@ func (v *visitor) sendAndMerge(at string, query url.Values, got shownPreview) sh
 // change, and what was shown is what was sent. The next run works by it. No check runs for the
 // change, which the person saw in full.
 func TestATeamChangeGoesFromThePageToAMerge(t *testing.T) {
+	t.Parallel()
 	repo := newRepository(t)
 	const before = "# ours\ngit.branch_template: task/{id}   # ids\nx.unknown: 1\n"
 	put(t, filepath.Join(repo.path, ".ai", "config.yaml"), before)
@@ -169,6 +170,7 @@ func TestATeamChangeGoesFromThePageToAMerge(t *testing.T) {
 // AC-11, the daemon's half: a project without Jig and without the file is added, set up and gets
 // .ai/config.yaml through a pull request.
 func TestAProjectWithoutJigGetsItsSettings(t *testing.T) {
+	t.Parallel()
 	repo := newRepository(t)
 	gitOut(t, repo.path, nil, "rm", "-qr", ".ai")
 	put(t, filepath.Join(repo.path, ".gitignore"), ".ai/workspace\n.ai/runtime\n*.pid\nnode_modules/\nvendor/\n")
@@ -214,6 +216,7 @@ func TestAProjectWithoutJigGetsItsSettings(t *testing.T) {
 // Without origin a change stands on the default branch, whatever is checked out: what a person has
 // not finished elsewhere is not read and does not come with the branch the change is kept in.
 func TestAChangeWithoutOriginStandsOnTheDefaultBranch(t *testing.T) {
+	t.Parallel()
 	repo := newRepository(t)
 	signed := []string{"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@example.invalid", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@example.invalid"}
 	commit := func(content string) {
@@ -253,6 +256,7 @@ func TestAChangeWithoutOriginStandsOnTheDefaultBranch(t *testing.T) {
 // A branch that is on the forge and was never fetched holds its name as one of the person's own does,
 // so the run is given another before anything is spent on it.
 func TestARunDoesNotTakeABranchOnlyTheForgeHas(t *testing.T) {
+	t.Parallel()
 	repo := newRepository(t)
 	gitOut(t, repo.bare, nil, "update-ref", "refs/heads/task/change-word", "refs/heads/main")
 	v, forge := daemonWithForge(t, repo)

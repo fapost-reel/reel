@@ -11,6 +11,7 @@ import (
 
 // The same chain where Reel runs: the checkout is checked and restored by git inside Seatbelt.
 func TestARunFromThePageInTheSandbox(t *testing.T) {
+	t.Parallel()
 	wholeChain(t, func(data string) (workspace.Sandbox, workspace.Trees) {
 		box := seatbelt.New()
 		return box, apfs.New(filepath.Join(data, "trees"), box)
