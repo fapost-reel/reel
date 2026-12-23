@@ -100,3 +100,32 @@ cat > /dev/null
 		t.Errorf("given %s\nlogin %s", given, login)
 	}
 }
+
+// zsh writes a here-document to a file named from TMPPREFIX, by default under /tmp, which stays
+// closed. The CLI here is /bin/sh, where here-documents always worked, so zsh is asked for one.
+func TestAHereDocumentInZsh(t *testing.T) {
+	t.Parallel()
+	// A name nothing else has, so that finding it afterwards means the node wrote it.
+	outside := "/tmp/reel-heredoc-" + rand.Text()
+	t.Cleanup(func() { os.Remove(outside) })
+	f := scripted(t, `
+		cat > /dev/null
+		/bin/zsh -lc 'cat > heredoc.txt <<END
+from a here-document
+END
+if echo x > `+outside+`; then echo written > tmp.txt; else echo refused > tmp.txt; fi' 2> zsh.err`)
+	result(t, f.start(t))
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join(f.request.Tree, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(b))
+	}
+	if got := read("heredoc.txt"); got != "from a here-document" {
+		t.Errorf("the here-document gave %q: %s", got, read("zsh.err"))
+	}
+	if _, err := os.Stat(outside); !os.IsNotExist(err) || read("tmp.txt") != "refused" {
+		t.Errorf("/tmp was not refused: %v, %s", err, read("tmp.txt"))
+	}
+}
