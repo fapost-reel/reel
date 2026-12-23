@@ -32,6 +32,13 @@ func shipping(t *testing.T, level reach.Level) (*reeltest.Env, *machine) {
 func toShip(e *reeltest.Env, id string) nodes.Run {
 	e.Helper()
 	r := e.Start(id)
+	upToShip(e, r)
+	return r
+}
+
+// upToShip finishes the stages before ship.
+func upToShip(e *reeltest.Env, r nodes.Run) {
+	e.Helper()
 	hash := strings.Repeat("0", 40)
 	change, err := artifacts.EncodeChange(artifacts.ChangeContent{Summary: "# c\n", Base: hash, Tree: hash, Patch: "p"})
 	e.Must(err)
@@ -39,7 +46,6 @@ func toShip(e *reeltest.Env, id string) nodes.Run {
 	e.Finish(e.Claim(r.ID).ID, artifacts.Change, change)
 	e.Finish(e.Claim(r.ID).ID, artifacts.Verification, []byte("---\nresult: passed\n---\n# v\n"))
 	e.Finish(e.Claim(r.ID).ID, artifacts.Knowledge, change)
-	return r
 }
 
 func hold(e *reeltest.Env, run string) {
@@ -237,5 +243,76 @@ func TestHowAMergeEnded(t *testing.T) {
 	e.Must(e.Engine.Pull(e.Ctx, r.ID, true, ""))
 	if s := read(); s.Merge == nil || s.Merge.Merged || s.Merge.Reason != "a check failed" || s.Acceptance != "pending" {
 		t.Errorf("%+v %+v", s, s.Merge)
+	}
+}
+
+// releasedByTheAutopilot is a run the autopilot took, which sent its pull request and has ended.
+func releasedByTheAutopilot(e *reeltest.Env, task, commit string, version artifacts.VersionChange) nodes.Run {
+	e.Helper()
+	e.Must(e.Engine.CreateTask(e.Ctx, e.Project.ID, nodes.NewTask{ID: task, Title: "A release", Goal: "It is out.", Class: process.T1}))
+	e.Must(e.Engine.SetAutopilot(e.Ctx, e.Project.ID, nodes.Stops))
+	r, err := e.Engine.StartAutopilot(e.Ctx, e.Project.ID, task, "abc", "/trees/"+task)
+	e.Must(err)
+	upToShip(e, r)
+	a, _, held, err := e.Engine.ClaimShip(e.Ctx, e.Node(r.ID).ID, nodes.Previewed{})
+	e.Must(err)
+	if held {
+		e.Fatal("held")
+	}
+	e.Must(e.Engine.Started(e.Ctx, a.ID))
+	pull, err := artifacts.EncodePullRequest(artifacts.PullRequestContent{Branch: "b", Commit: commit, URL: "https://example.invalid/pull/2", Number: 2, Version: version})
+	e.Must(err)
+	e.Finish(a.ID, artifacts.PullRequest, pull)
+	return r
+}
+
+// A release of the autopilot waits on the page as a manual run does, and the page says what it does
+// to the version before and after the question is put.
+func TestTheAutopilotsMergeQuestionOnThePage(t *testing.T) {
+	for name, version := range map[string]artifacts.VersionChange{
+		"a raise":   {Known: true, File: "VERSION", Old: "1.4.0", New: "1.5.0"},
+		"not known": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, _ := shipping(t, reach.Merge)
+			commit := strings.Repeat("0", 40)
+			r := releasedByTheAutopilot(e, "a", commit, version)
+			address := "/projects/" + e.Project.ID + "/runs/" + r.ID
+			type shown struct {
+				Known          bool
+				File, Old, New string
+			}
+			want := shown{version.Known, version.File, version.Old, version.New}
+			var node struct {
+				Output *struct{ Pull *struct{ Version shown } }
+			}
+			e.Get(address).Prop(e, "node", &node)
+			if node.Output == nil || node.Output.Pull == nil || node.Output.Pull.Version != want {
+				t.Errorf("the node: %+v", node.Output)
+			}
+			e.Must(e.Engine.AskMerge(e.Ctx, r.ID, commit))
+			var run struct {
+				Mode  string
+				Asked *struct {
+					Commit  string
+					Version shown
+				}
+			}
+			page := e.Get(address)
+			page.Prop(e, "run", &run)
+			var list []struct{ AsksMerge bool }
+			page.Prop(e, "runs", &list)
+			if run.Mode != string(nodes.AutopilotStop) || run.Asked == nil || run.Asked.Commit != commit || run.Asked.Version != want {
+				t.Fatalf("%s: %+v", run.Mode, run.Asked)
+			}
+			if len(list) != 1 || !list[0].AsksMerge {
+				t.Errorf("the list: %+v", list)
+			}
+			b, err := json.Marshal(map[string]any{"commit": commit, "merge": true})
+			e.Must(err)
+			if said := refusal(e, e.Post(address, address+"/merge", string(b)), "action"); said != "" || decisions(e, r.ID, "merge") != 1 {
+				t.Errorf("the yes: %q", said)
+			}
+		})
 	}
 }

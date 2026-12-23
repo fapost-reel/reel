@@ -28,7 +28,7 @@ describe('an artifact', () => {
     it('links a pull request, with what was not sent', () => {
         const got = show({
             kind: 'pull_request',
-            pull: { url: 'https://github.com/o/n/pull/7', number: 7, branch: 'reel/x-1', commit: 'abc123', local: false, leftOut: ['coverage.out'] },
+            pull: { url: 'https://github.com/o/n/pull/7', number: 7, branch: 'reel/x-1', commit: 'abc123', local: false, leftOut: ['coverage.out'], version: { known: true, file: '', old: '', new: '' } },
         })
         const link = got.find('a')
         expect(link.attributes()).toMatchObject({ href: 'https://github.com/o/n/pull/7', target: '_blank', rel: 'noopener' })
@@ -38,7 +38,7 @@ describe('an artifact', () => {
     })
 
     it('says how far a branch without a pull request got, with no link', () => {
-        const pull = { url: '', number: 0, branch: 'reel/x-1', commit: 'abc123', local: false, leftOut: [] }
+        const pull = { url: '', number: 0, branch: 'reel/x-1', commit: 'abc123', local: false, leftOut: [], version: { known: true, file: '', old: '', new: '' } }
         const pushed = show({ kind: 'pull_request', pull })
         expect(pushed.find('a').exists()).toBe(false)
         expect(pushed.text()).toContain('No pull request was opened')

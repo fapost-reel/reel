@@ -36,7 +36,8 @@ type choice struct {
 }
 
 // Level moves how far Reel takes the work of the project's runs. Merge asks no second yes here:
-// switching the autopilot on is the yes for its runs, and a manual run asks at every merge.
+// switching the autopilot on is the yes for its runs, but for one that raises the version, and a
+// manual run asks at every merge.
 func (h *Handler) Level(r *web.Request) *web.Response {
 	form, err := r.Bind[choice]()
 	if err != nil {

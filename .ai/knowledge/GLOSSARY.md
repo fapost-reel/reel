@@ -47,7 +47,8 @@ Use in: source code, schema, API, documentation.
 ## Level
 
 How far Reel takes the work of a project's runs: show me first, commit, branch, pull request or merge. The person
-chooses one for each project (`reach` in source code and schema). The mode of a run says whether they are asked on the way.
+chooses one for each project (`reach` in source code and schema). The mode of a run says whether they are asked on the way;
+a raise of the version is asked about in every mode.
 
 Informal synonyms: reach, git rights.
 Use in: API, documentation.

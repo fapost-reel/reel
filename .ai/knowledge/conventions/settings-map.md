@@ -65,7 +65,7 @@ A decision is one of:
 | `autopilot.runner` | Not needed | — | Reel carries a run itself |
 | `agent.ci_timeout` | Own | `checks_wait` | "Wait for checks" before a merge, 1 to 1440 minutes, 30 unless set |
 | `github.account` | Own | `account` | The project's account |
-| `release.merge` | Later | — | The autopilot takes no releases yet |
+| `release.merge` | Not needed | — | Every raise of the version waits for a person, a minor one too, where Jig may let the agent merge it: adr-20261223-a-raised-version-waits-for-a-person |
 | `route.depth` | Own | `route_depth` | "Route depth" of the project, `full` or `lean`, `full` unless set. A task's own `route_depth` in its `state` wins; `hotfix` is a task's alone and such a task runs alone |
 | `verify.full_run` | Later | — | With "Verify and consolidation" |
 | `verify.busy_ttl` | Not needed | — | It guards `jig verify`, which Reel does not run |
@@ -130,6 +130,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/secrets/claudecode.go` | `ClaudeCodeLife`, how long a saved token is taken for valid: 360 days |
 | `adapters/runtime/ship/ship.go` | A whole ship is bounded by `limit`, 10 min; 1 min to ask whether the ref was written; git's `WaitDelay` 5 s |
 | `adapters/runtime/ship/team.go` | The search for `node_modules` and `vendor`: `foundDepth` 4 folders deep, `foundFolders` 5000 folders |
+| `adapters/runtime/ship/version.go` | `shownVersion` 100, how much of a version is kept and shown |
 | `adapters/runtime/ship/body.go` | `bodyLimit` 60,000, `titleLimit` 200 |
 | `adapters/forge/github/github.go` | `ghLimit` and `httpLimit` 30 s; `replyLimit` 4 MiB; `quoted` 300; `sshLimit` 5 s to ask ssh about an alias of a host |
 | `adapters/forge/github/merge.go` | `pageSize` 100, `maxPages` 10 |

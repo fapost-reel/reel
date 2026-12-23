@@ -54,7 +54,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   between the making of a tree and the start of its run. The queue is read again after the tree is made, and `StartAutopilot`
   asks what the database knows once more in one transaction; a refusal removes the tree.
 - Whether a run is shown first is decided in one place, `change.sending`, from the level and the run's mode.
-- A manual run's merge waits for a person after `pull.ready`, with no look at the forge meanwhile; the limit of the wait
+- The merge of a manual run, and of any change that raises the version
+  (adr-20261223-a-raised-version-waits-for-a-person), waits for a person after `pull.ready`, with no look at the forge meanwhile; the limit of the wait
   counts from ship until they are asked, and from their yes after it. It ends a wait for checks, never one whose checks
   have passed: a Mac that slept all night still asks, or merges what was allowed.
 - A file named `demo` in the data directory keeps the daemon from leading runs: `reel-demo` fills such a directory with
@@ -89,7 +90,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   step does nothing when it took effect already, so a restart goes on with it. How its pull request stands is judged by the
   same function as a run's (`judge`).
 - Every finished run of the level merge must come to `pull.merged` or `pull.left`: until then one of the autopilot keeps
-  new tasks waiting.
+  new tasks waiting, also while a person is asked about a raise of the version.
 - A base is bound to the level it was chosen for: a level moved before the start refuses it. Whether a commit is in the
   default branch is decided by a repository that has the forge's present tip. The setting `reel.from` in a copy's git config says which
   repository and branch it was fetched from; without a match its last ref counts for nothing.
@@ -105,8 +106,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
     also asks for the receipt of a review, which Reel does not write: the person first lowers the class to T1 with a reason;
   - a pull request that conflicts with the main branch, or is behind it where the branch must be up to date, stays open for
     the person;
-  - it cannot send work into an epic, and refuses a manual run of such a task;
-  - the autopilot merges a change that raises the version, which Jig leaves to a person (task `release-guard`).
+  - it cannot send work into an epic, and refuses a manual run of such a task.
 - A cancelled check still ends the wait for a merge while the newer run of its workflow has not listed that check yet, as for a
   job that waits for another. A check that failed in one run and passed in a newer one of the same commit ends it too.
 - The process of an autopilot run is the one in the default branch on the forge, or at the level commit as last fetched, not
@@ -120,7 +120,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   answered run until it is mended, and only the daemon's log says so.
 - Why nothing of a queue can be taken, such as a class without a route, stands only in the daemon's log.
 - While a person is asked about a merge, Reel does not see that the pull request was merged or closed on the forge; "Leave
-  it open" then records it as left open.
+  it open" then records it as left open, and "Merge" as merged. Tasks that wait for it wait until one of them is pressed.
 - The merge was tried against a server that answers as GitHub is documented to, not against GitHub.
 - An autopilot's waiting merge is stopped by lowering the project's level; there is no button for one run. A pull request that was
   left is not tried again.

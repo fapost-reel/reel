@@ -43,6 +43,8 @@ var sentCommit = strings.Repeat("c", 40)
 func sent() *executors.Result {
 	content, err := artifacts.EncodePullRequest(artifacts.PullRequestContent{
 		URL: "https://example.invalid/shop/pull/1", Number: 1, Branch: "reel/demo", Commit: sentCommit,
+		// A raise, so that the question about the merge shows what one looks like.
+		Version: artifacts.VersionChange{Known: true, File: "package.json", Old: "1.4.0", New: "1.5.0"},
 	})
 	if err != nil {
 		panic(err) // the constants above are wrong

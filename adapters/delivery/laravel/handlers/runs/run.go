@@ -47,6 +47,17 @@ type Asked struct {
 	// Number and URL are "" and 0 when what was sent cannot be read.
 	Number int    `json:"number"`
 	URL    string `json:"url"`
+	// Version is not known either then.
+	Version Version `json:"version"`
+}
+
+// Version is what a sent commit does to the version the project declares. File, Old and New are set
+// for a raise; Known is false when it cannot be told whether there is one.
+type Version struct {
+	Known bool   `json:"known"`
+	File  string `json:"file"`
+	Old   string `json:"old"`
+	New   string `json:"new"`
 }
 
 // Merge is how a run that was to be merged ended. Merged is not accepted: that stays the person's.

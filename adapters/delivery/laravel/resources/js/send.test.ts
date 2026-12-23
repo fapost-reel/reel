@@ -76,10 +76,15 @@ describe('the ship node of a run that merges', () => {
     const node = {
         id: 'n5', stage: 'ship', status: 'completed', from: '', inputs: [], attempts: [], sums: [],
         output: { id: 'a', kind: 'pull_request', digest: '0123456789', size: 1, text: '', error: '', truncated: false, binary: false, gone: false,
-            pull: { url: 'https://github.com/o/n/pull/7', number: 7, branch: 'b', commit: 'c', local: false, leftOut: [] } },
+            pull: { url: 'https://github.com/o/n/pull/7', number: 7, branch: 'b', commit: 'c', local: false, leftOut: [],
+                version: { known: true, file: '', old: '', new: '' } } },
     } as unknown as Node
     const run = { reach: 'merge', mode: 'free', status: 'completed', mergeSince: at(0), allowed: false, asked: null, merge: null, readAt: at(0) } as unknown as Run
-    const show = (over: Partial<Run>) => mount(NodePanel, { props: { node, baseCommit: 'abc', run: { ...run, ...over }, clock: Date.parse(at(95)) } })
+    const show = (over: Partial<Run>, version = node.output!.pull!.version) =>
+        mount(NodePanel, { props: {
+            node: { ...node, output: { ...node.output!, pull: { ...node.output!.pull!, version } } },
+            baseCommit: 'abc', run: { ...run, ...over }, clock: Date.parse(at(95)),
+        } })
 
     it('says how long it has waited, and how it ended, with nothing green', () => {
         expect(show({}).text()).toContain('Waiting for the checks to merge, 1m 35s')
@@ -90,10 +95,17 @@ describe('the ship node of a run that merges', () => {
         expect(show({ reach: 'pull_request' }).find('.merge').exists()).toBe(false)
     })
 
+    it('promises the question to an autopilot run whose pull request holds the merge', () => {
+        for (const version of [{ known: true, file: 'VERSION', old: '1', new: '2' }, { known: false, file: '', old: '', new: '' }]) {
+            expect(show({}, version).find('.merge').text()).toBe('Waiting for the checks, 1m 35s. Then it asks you before the merge.')
+            expect(show({ allowed: true }, version).find('.merge').text()).toBe('Waiting for the checks to merge, 1m 35s')
+        }
+    })
+
     it('runs no time while the person is waited for, and says what comes before and after their yes', () => {
         const manual = show({ mode: 'manual' })
         expect(manual.find('.merge').text()).toBe('Waiting for the checks, 1m 35s. Then it asks you before the merge.')
-        const asked = show({ mode: 'manual', asked: { commit: 'c', number: 7, url: 'https://github.com/o/n/pull/7' } })
+        const asked = show({ mode: 'manual', asked: { commit: 'c', number: 7, url: 'https://github.com/o/n/pull/7', version: { known: true, file: '', old: '', new: '' } } })
         expect(asked.find('.merge').text()).toBe('The checks passed. It waits for your answer before the merge.')
         expect(show({ mode: 'manual', allowed: true }).find('.merge').text()).toBe('Waiting for the checks to merge, 1m 35s')
     })

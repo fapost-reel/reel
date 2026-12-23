@@ -17,7 +17,7 @@ export function levelMeans(level: Level): string {
         case 'ask':
             return 'Every run shows what it would send and waits for your yes.'
         case 'merge':
-            return 'The autopilot goes there by itself. A run you start asks before it sends and before it merges.'
+            return 'The autopilot goes there by itself, but asks before it merges a new version. A run you start asks before it sends and before it merges.'
         default:
             return 'The autopilot goes there by itself. A run you start asks before it sends.'
     }

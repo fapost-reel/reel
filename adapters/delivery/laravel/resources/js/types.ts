@@ -104,7 +104,7 @@ export interface Run extends RunEntry {
     /** The person said yes to the merge. */
     allowed: boolean
     /** What the person is asked about merging; null while they are not. */
-    asked: { commit: string; number: number; url: string } | null
+    asked: { commit: string; number: number; url: string; version: Version } | null
     /** How the wait for a merge ended; null while it has not. */
     merge: { merged: boolean; reason: string } | null
 }
@@ -151,6 +151,16 @@ export interface Pull {
     /** The branch is in the project's own repository and nothing was sent. */
     local: boolean
     leftOut: string[]
+    version: Version
+}
+
+/** What a sent commit does to the version the project declares: file, old and new are set for a raise. */
+export interface Version {
+    /** False when Reel cannot tell whether the version is raised. */
+    known: boolean
+    file: string
+    old: string
+    new: string
 }
 
 export interface Executor {

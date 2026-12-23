@@ -224,7 +224,7 @@ describe('a run', () => {
 
 describe('a run whose merge is for the person', () => {
     const commit = 'f'.repeat(40)
-    const done: Run = { ...run, status: 'completed', need: '', reach: 'merge', asksMerge: true, asked: { commit, number: 7, url: 'https://github.com/o/n/pull/7' } }
+    const done: Run = { ...run, status: 'completed', need: '', reach: 'merge', asksMerge: true, asked: { commit, number: 7, url: 'https://github.com/o/n/pull/7', version: { known: true, file: '', old: '', new: '' } } }
     const entry = (over: object) => ({ ...done, id: 'r1', ...over })
     const press = (page: ReturnType<typeof show>, text: string) => page.findAll('.dock button').find((b) => b.text() === text)!.trigger('click')
 
@@ -232,6 +232,7 @@ describe('a run whose merge is for the person', () => {
         const page = show({ run: done, waiting: null, runs: [entry({})] })
         const dock = page.find('.dock')
         expect(dock.text()).toContain('The checks passed. Merge it?')
+        expect(dock.text()).not.toContain('Version')
         expect(dock.text()).toContain(commit)
         expect(dock.find('a').attributes('href')).toBe('https://github.com/o/n/pull/7')
         expect(page.find('.run-item').text() + page.find('.run-item').html()).toContain('Waiting for you')
@@ -245,6 +246,18 @@ describe('a run whose merge is for the person', () => {
             ['/projects/p/runs/r1/merge', { commit, merge: false }],
             ['/projects/p/runs/r1/merge', { commit, merge: true }],
         ])
+    })
+
+    it('says that the version is raised, from what to what, or that Reel cannot tell', () => {
+        const ask = (version: { known: boolean; file: string; old: string; new: string }) =>
+            show({ run: { ...done, mode: 'free', asked: { ...done.asked!, version } }, waiting: null, runs: [entry({})] }).find('.dock')
+        const raised = ask({ known: true, file: 'package.json', old: '1.4.0', new: '1.5.0' })
+        expect(raised.text()).toContain('The checks passed. This raises the version. Merge it?')
+        expect(raised.findAll('dt').map((d) => d.text())).toContain('Version')
+        expect(raised.text()).toContain('package.json: 1.4.0 → 1.5.0')
+        const unknown = ask({ known: false, file: '', old: '', new: '' })
+        expect(unknown.text()).toContain('The checks passed. Reel cannot tell whether this raises the version. Merge it?')
+        expect(unknown.findAll('dt').map((d) => d.text())).not.toContain('Version')
     })
 
     it('is not asked once it is answered', () => {
