@@ -191,6 +191,14 @@ The model
   the form; the conversation ends in the brief, written by the agent into the form, which the person then
   edits by hand. Without the dialog the person fills the form alone. The brief is saved as the task's
   `task.md`; once saved it is immutable — a change is a new version.
+- A brief may come from the team's tracker. The person gives an issue (`SRD-1234` or its link); Reel reads
+  its summary, description and comments, suggests an id of the issue and a short name, and fills the form.
+  The person reads all of it before a start, because other people wrote it: it may hold a secret, or
+  instructions meant for the agent. What is saved is the brief: when the issue changes later, Reel says so
+  and does not change the brief. The issue in an id is read by Jig's `task.issue_pattern` and written to
+  `state` as Jig writes it; the commit and the title of the pull request start with it. Several tasks may
+  share an issue. The token is Reel's own, in the Keychain. Rejected: leaving it to a convention and a
+  reminder in a hook, as with Jig — the agent may skip it.
 - Saving is "create and start" or "create into the queue". The priority goes into Jig's queue file.
   "Create and start" is a manual run in the project's main checkout, one at a time; when the checkout is
   taken, the task goes into the queue.
@@ -206,6 +214,20 @@ The model
   with Reel's instructions and without the project's agent instructions, like every stage agent.
 - Other interactive nodes — a conversation whose output is an artifact (a spec, an answer, a discussed
   design) — use the same terminal.
+- The person can talk to an agent at every stage and every gate, in the same terminal:
+  - before the start — about the task and its tracker issue; it ends in the filled form;
+  - a finished stage — ask why, or ask for another result; it ends in nothing or in remarks, and with remarks
+    the stage runs again as a new node beside the old one, so the two can be compared;
+  - a gate — discuss, argue, ask for another variant; the person approves with a button or returns the work
+    with remarks, and no conversation approves anything by itself;
+  - a running stage — ask what is going on, without interrupting it; to change its course the person stops it,
+    and a new node starts from the same inputs and what was agreed.
+- What goes on from a conversation is its outcome, never the transcript: the agent writes down what was agreed,
+  the person edits and confirms it, and it is an artifact among the inputs of the new node. The agent of a
+  conversation sees the stage's inputs, output and journal and the code, and changes none of them. The journal
+  records when a conversation was held and how it ended; its cost is counted apart from the work. The autopilot
+  does not go past a stage that is being discussed. Rejected: typing into a working agent — nobody could tell
+  afterwards from which instructions the result came; the price is the work of the stopped attempt.
 - An executor is runtime × provider × model, with a budget and an attempt limit. Runtimes: Claude Code,
   Codex CLI and OpenCode, all three required; providers: subscriptions, OpenRouter, Ollama — the more,
   the better. Stage agents run without Jig's instructions; Reel gives them the project's knowledge in
@@ -342,6 +364,9 @@ Borrowed from others (details in `research.md`)
   Reel offers these sessions a CLI or an MCP server to ask for context — what attaching writes into a
   project depends on it.
 
+- What a stopped stage may hand to the node that replaces it (its unfinished tree, or nothing) — the price of
+  changing the course of a long stage depends on it; decided in the task that builds the conversations.
+
 ## Set aside
 
 - Teams and a shared server — after the first version; the first version is one person on one machine.
@@ -365,6 +390,8 @@ Borrowed from others (details in `research.md`)
 - Agents manage the framework when its docs are in knowledge — tested by the share of review findings in
   adapter code.
 - Teams come after the first version — the owner did not answer; tested by the owner.
+- An agent of a conversation can explain a stage it did not run from the stage's inputs, output and journal
+  alone — taken by the agent when the conversations were planned; tested by the first ones on real tasks.
 - A round of external review can be counted from the forge alone (reviews and commits after them) — taken
   at the owner's description of the flow; tested by the first adapter on real pull requests.
 - The first profile's flow (board columns, move rule, review request in a channel) is one case of the model
