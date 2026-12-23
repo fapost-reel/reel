@@ -24,6 +24,7 @@ var whole = []string{"analyze", "implement", "verify", "consolidate", "ship"}
 func TestARunIsLedOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
+		w.unasked()
 		r := w.manual("a")
 		stop := w.daemon(w.store)
 		defer stop()
@@ -173,6 +174,7 @@ func TestAnAnsweredRunGoesOn(t *testing.T) {
 		t.Run(string(mode), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
+				w.unasked()
 				asked := false
 				w.agent.do = func(executors.Request) turn {
 					if asked {

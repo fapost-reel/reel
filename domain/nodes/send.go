@@ -24,7 +24,8 @@ func (c *change) yes(run string) (digest string, err error) {
 }
 
 // Sending says how far a run may be taken now, never reach.Ask, and the digest of the person's last
-// yes when what is sent has to be shown first; "" when nothing has to be, or no yes was given.
+// yes when what is sent has to be shown first, as for a manual run it has whenever anything leaves the
+// machine; "" when nothing has to be, or no yes was given.
 func (e *Engine) Sending(ctx context.Context, run string) (to reach.Level, show bool, yes string, err error) {
 	err = e.Store.Read(ctx, func(tx Tx) error {
 		r, err := tx.Run(run)
@@ -42,7 +43,11 @@ func (c *change) sending(r Run) (to reach.Level, show bool, yes string, err erro
 	if err != nil {
 		return "", false, "", err
 	}
-	if to, show = reach.Effective(r.Reach, p.Reach); show {
+	to, show = reach.Effective(r.Reach, p.Reach)
+	// A run a person started is theirs to send: it is shown before anything leaves the machine.
+	// An autopilot run goes to the level by itself, so only the level asks for it.
+	show = show || !r.Mode.Autopilot() && to != reach.Commit
+	if show {
 		yes, err = c.yes(r.ID)
 	}
 	return to, show, yes, err

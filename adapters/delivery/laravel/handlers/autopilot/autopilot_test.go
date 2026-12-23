@@ -9,6 +9,7 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 type state struct{ Position, Suspended string }
@@ -106,5 +107,38 @@ func TestAMoveAnswersWithTheRunItWasMadeFrom(t *testing.T) {
 		if page.Status != 200 || page.URL != from {
 			t.Errorf("%s: %d at %s", to, page.Status, page.URL)
 		}
+	}
+}
+
+// AC-07: a project's level is Merge until a person lowers it from the page. It is one level, and
+// Merge takes no second yes: a manual run asks at every merge.
+func TestLoweringTheLevel(t *testing.T) {
+	e := reeltest.New(t)
+	e.Serve(e.Deps())
+	at := "/projects/" + e.Project.ID
+	level := func(page reeltest.Page) (string, string) {
+		var s struct{ Reach string }
+		page.Prop(e, "autopilot", &s)
+		var errs map[string]string
+		page.Prop(e, "errors", &errs)
+		return s.Reach, errs["autopilot"]
+	}
+	if got, _ := level(e.Get(at)); got != "merge" {
+		t.Errorf("a new project: %q", got)
+	}
+	got, refusal := level(e.Post(at, at+"/reach", `{"level":"pull_request"}`))
+	if got != "pull_request" || refusal != "" || kept(e).Reach != reach.PullRequest {
+		t.Errorf("lowered: %q %q %+v", got, refusal, kept(e))
+	}
+	got, refusal = level(e.Post(at, at+"/reach", `{"level":"everything"}`))
+	if got != "pull_request" || !strings.Contains(refusal, "everything") || kept(e).Reach != reach.PullRequest {
+		t.Errorf("no level: %q %q", got, refusal)
+	}
+	got, refusal = level(e.Post(at, at+"/reach", `{"level":"merge"}`))
+	if got != "merge" || refusal != "" || kept(e).Reach != reach.Merge {
+		t.Errorf("raised: %q %q", got, refusal)
+	}
+	if page := e.Post(at, "/projects/nope/reach", `{"level":"ask"}`); page.Status != 404 {
+		t.Errorf("an unknown project: %d", page.Status)
 	}
 }

@@ -7,6 +7,7 @@ package github
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -54,7 +55,13 @@ type Forge struct {
 	BaseURL string
 	// GH is the gh program, "gh" when empty.
 	GH string
+	// limit is ghLimit but in a test.
+	limit time.Duration
 }
+
+// errSilent is a gh that did not answer in time, which the next call may well not meet: it is no
+// fault of the login or of the setup.
+var errSilent = errors.New("gh did not answer")
 
 var _ forge.Forge = (*Forge)(nil)
 
@@ -141,7 +148,7 @@ func environment() []string {
 // gh runs gh and reads its output into out, which is the caller's to clear. What gh said on a
 // failure goes into no error.
 func (f *Forge) gh(ctx context.Context, out []byte, args ...string) (int, error) {
-	asking, cancel := context.WithTimeout(ctx, ghLimit)
+	asking, cancel := context.WithTimeout(ctx, cmp.Or(f.limit, ghLimit))
 	defer cancel()
 	cmd := exec.CommandContext(asking, f.program(), args...)
 	cmd.Env, cmd.WaitDelay = environment(), time.Second
@@ -166,7 +173,7 @@ func (f *Forge) gh(ctx context.Context, out []byte, args ...string) (int, error)
 	case ctx.Err() != nil:
 		return 0, ctx.Err()
 	case asking.Err() != nil:
-		return 0, fmt.Errorf("gh did not answer in %s", ghLimit)
+		return 0, fmt.Errorf("%w in %s", errSilent, cmp.Or(f.limit, ghLimit))
 	case err != nil:
 		return 0, err
 	case !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF):
@@ -183,6 +190,9 @@ func (f *Forge) Accounts(ctx context.Context, h string) ([]string, error) {
 	}
 	out := make([]byte, 64<<10)
 	n, err := f.gh(ctx, out, "auth", "status", "--hostname", host, "--json", "hosts")
+	if errors.Is(err, errSilent) {
+		return nil, failed(executors.Network, err.Error(), err)
+	}
 	if err != nil {
 		return nil, failed(executors.Configuration, "gh does not list its accounts; a newer gh may be needed (gh auth status --json)", err)
 	}
@@ -211,6 +221,10 @@ func (f *Forge) token(ctx context.Context, account string) ([]byte, error) {
 	token := bytes.TrimSpace(out[:n])
 	if ctx.Err() != nil {
 		return nil, failed(executors.Cancelled, "asking gh was cancelled", ctx.Err())
+	}
+	if errors.Is(err, errSilent) {
+		clear(out)
+		return nil, failed(executors.Network, err.Error(), err)
 	}
 	if err != nil || len(token) == 0 || bytes.ContainsAny(token, " \r\n") {
 		clear(out)

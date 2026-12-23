@@ -2,12 +2,13 @@
 import { router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import { time } from '../format'
+import { levels } from '../levels'
 import type { State } from '../live'
-import type { Frame } from '../types'
+import type { Frame, Level } from '../types'
 import Command from './Command.vue'
 import Icon from './Icon.vue'
 
-/** The header with the autopilot's switch, and under it what a person has to know first. */
+/** The header with the autopilot's switch, and under it the project's level and what a person has to know first. */
 const props = defineProps<{ frame: Frame; connection: State; list: boolean }>()
 defineEmits<{ list: [] }>()
 
@@ -23,13 +24,37 @@ const position = computed(() => positions.find((p) => p.to === props.frame.autop
 const refusal = ref('')
 const busy = ref(false)
 
-function post(path: string, data: Record<string, string> = {}) {
+// What the level means for the two kinds of run: the autopilot's, and one a person starts.
+const means = computed(() => {
+    switch (props.frame.autopilot.reach) {
+        case 'commit':
+            return 'Nothing leaves this machine.'
+        case 'ask':
+            return 'Every run shows what it would send and waits for your yes.'
+        case 'merge':
+            return 'The autopilot goes there by itself. A run you start asks before it sends and before it merges.'
+        default:
+            return 'The autopilot goes there by itself. A run you start asks before it sends.'
+    }
+})
+
+const levelName = computed(() => levels.find((l) => l.level === props.frame.autopilot.reach)?.name)
+
+// The select shows what was picked before anything is saved, so a refusal puts the old level back.
+function setLevel(select: HTMLSelectElement) {
+    post('/reach', { level: select.value as Level }, () => {
+        select.value = props.frame.autopilot.reach
+        return 'The level stayed ' + levelName.value
+    })
+}
+
+function post(path: string, data: Record<string, string> = {}, stayed = () => 'The autopilot stayed ' + position.value) {
     refusal.value = ''
     busy.value = true
     router.post('/projects/' + props.frame.project.id + path, data, {
         preserveScroll: true,
         preserveState: true,
-        onError: (errors) => (refusal.value = 'The autopilot stayed ' + position.value + ': ' + (errors.autopilot ?? '')),
+        onError: (errors) => (refusal.value = stayed() + ': ' + (errors.autopilot ?? '')),
         onHttpException: () => {
             refusal.value = 'The request failed; nothing was changed. Reload the page.'
             return false
@@ -66,6 +91,14 @@ function post(path: string, data: Record<string, string> = {}) {
         </div>
     </header>
 
+    <div class="banner quiet level">
+        <label for="autopilot-level">Reel takes the work as far as</label>
+        <select id="autopilot-level" :value="frame.autopilot.reach" :disabled="busy" @change="setLevel($event.target as HTMLSelectElement)">
+            <option v-for="l in levels" :key="l.level" :value="l.level">{{ l.name }}</option>
+        </select>
+        <span>{{ means }}</span>
+    </div>
+
     <!-- Amber is kept for what has an answer to give; a lost connection is neutral. -->
     <div role="status">
         <p v-if="connection === 'reconnecting'" class="banner quiet">
@@ -85,9 +118,5 @@ function post(path: string, data: Record<string, string> = {}) {
     </div>
     <p v-if="refusal" class="banner fails" role="alert">
         <Icon name="failed" class="tone-fail" /><span class="banner-text">{{ refusal }}</span>
-    </p>
-    <!-- queue-in-reel removes this note when the autopilot takes tasks. -->
-    <p class="banner quiet">
-        <Icon name="pending" /><span class="banner-text">The autopilot does not take tasks from the queue yet. Its position is saved.</span>
     </p>
 </template>

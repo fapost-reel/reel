@@ -176,6 +176,9 @@ func TestDemoShowsEveryState(t *testing.T) {
 				texts++
 			}
 		}
+		if !seen[nodes.PullReady] {
+			t.Error("no run waits for the answer about its merge")
+		}
 		decisions, derr := tx.AutopilotDecisions(projects[0].ID, 0)
 		var kinds []string
 		for _, d := range decisions {

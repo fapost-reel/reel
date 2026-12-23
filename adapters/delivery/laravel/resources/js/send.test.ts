@@ -78,7 +78,7 @@ describe('the ship node of a run that merges', () => {
         output: { id: 'a', kind: 'pull_request', digest: '0123456789', size: 1, text: '', error: '', truncated: false, binary: false, gone: false,
             pull: { url: 'https://github.com/o/n/pull/7', number: 7, branch: 'b', commit: 'c', local: false, leftOut: [] } },
     } as unknown as Node
-    const run = { reach: 'merge', status: 'completed', shipped: at(0), merge: null, readAt: at(0) } as unknown as Run
+    const run = { reach: 'merge', mode: 'free', status: 'completed', mergeSince: at(0), allowed: false, asked: null, merge: null, readAt: at(0) } as unknown as Run
     const show = (over: Partial<Run>) => mount(NodePanel, { props: { node, baseCommit: 'abc', run: { ...run, ...over }, clock: Date.parse(at(95)) } })
 
     it('says how long it has waited, and how it ended, with nothing green', () => {
@@ -88,5 +88,13 @@ describe('the ship node of a run that merges', () => {
         expect(merged.html()).not.toContain('tone-ok')
         expect(show({ merge: { merged: false, reason: 'a check failed' } }).text()).toContain('Not merged: a check failed')
         expect(show({ reach: 'pull_request' }).find('.merge').exists()).toBe(false)
+    })
+
+    it('runs no time while the person is waited for, and says what comes before and after their yes', () => {
+        const manual = show({ mode: 'manual' })
+        expect(manual.find('.merge').text()).toBe('Waiting for the checks, 1m 35s. Then it asks you before the merge.')
+        const asked = show({ mode: 'manual', asked: { commit: 'c', number: 7, url: 'https://github.com/o/n/pull/7' } })
+        expect(asked.find('.merge').text()).toBe('The checks passed. It waits for your answer before the merge.')
+        expect(show({ mode: 'manual', allowed: true }).find('.merge').text()).toBe('Waiting for the checks to merge, 1m 35s')
     })
 })

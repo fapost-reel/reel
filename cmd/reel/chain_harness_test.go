@@ -277,7 +277,9 @@ func (v *visitor) post(from, path string, body any) shown {
 
 type shownRun struct {
 	ID, Status, Need string
-	Merge            *struct {
+	// Asked is the merge the person is asked about.
+	Asked *struct{ Commit, URL string }
+	Merge *struct {
 		Merged bool
 		Reason string
 	}
@@ -343,4 +345,51 @@ func addTask(t *testing.T, v *visitor, repo repository, task, title, goal string
 		t.Fatal(err)
 	}
 	return at
+}
+
+// shownFirst is what a run that waits to be seen says it would send.
+type shownFirst struct {
+	Error, Title, Body, Branch, Base, Digest, Repository, Account string
+	Files                                                         []string
+}
+
+// preview reads what the run of the address would send.
+func (v *visitor) preview(runAt string) (out shownFirst) {
+	v.t.Helper()
+	res, err := v.client.Get(v.origin + runAt + "/preview")
+	if err != nil {
+		v.t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil || out.Error != "" {
+		v.t.Fatalf("%v %q", err, out.Error)
+	}
+	return out
+}
+
+// send is the person's yes to what was shown to them.
+func (v *visitor) send(runAt, digest string) {
+	v.t.Helper()
+	page := v.get(runAt)
+	run := page.run(v.t)
+	var waiting struct {
+		Node string
+		Stop int64
+	}
+	if err := json.Unmarshal(page.Props["waiting"], &waiting); err != nil {
+		v.t.Fatal(err)
+	}
+	v.post(runAt, "/projects/"+strings.Split(runAt, "/")[2]+"/runs/"+run.ID+"/send", map[string]any{"node": waiting.Node, "stop": waiting.Stop, "digest": digest})
+}
+
+// seeAndSend waits for the run to ask before it sends, and says yes to what it shows.
+func (v *visitor) seeAndSend(runAt string) {
+	v.t.Helper()
+	v.until(runAt, "waiting to send", func(r shownRun) bool {
+		if r.Status == "failed" || r.Status == "cancelled" || r.Status == "completed" || r.Status == "waiting" && r.Need != "send" {
+			v.t.Fatalf("the run is %s %s: %s", r.Status, r.Need, v.get(runAt).Props["journal"])
+		}
+		return r.Status == "waiting"
+	})
+	v.send(runAt, v.preview(runAt).Digest)
 }

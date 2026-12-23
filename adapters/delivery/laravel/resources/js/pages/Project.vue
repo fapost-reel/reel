@@ -7,6 +7,7 @@ import CancelRun from '../components/CancelRun.vue'
 import Dock from '../components/Dock.vue'
 import Icon from '../components/Icon.vue'
 import Journal from '../components/Journal.vue'
+import MergeAsk from '../components/MergeAsk.vue'
 import NodePanel from '../components/NodePanel.vue'
 import RouteTable from '../components/RouteTable.vue'
 import RunStatus from '../components/RunStatus.vue'
@@ -108,6 +109,7 @@ function loadOlder() {
         <template #dock>
             <p v-if="refusal" class="banner fails" role="alert"><Icon name="failed" class="tone-fail" /><span class="banner-text">{{ refusal }}</span></p>
             <Dock v-if="run && waiting" :waiting="waiting" :run-class="run.class" :busy="busy" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
+            <MergeAsk v-else-if="run?.asked" :asked="run.asked" :busy="busy" @answer="act('merge', $event)" />
         </template>
     </AppLayout>
 </template>

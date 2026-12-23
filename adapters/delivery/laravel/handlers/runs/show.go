@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -89,6 +90,19 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 			return frame.Fail(err)
 		}
 		s.run.Cancelling = requested
+	}
+	// The address of the pull request is in what the run sent, a file read after the snapshot. A
+	// question without it still says which commit it is about.
+	if s.run != nil && s.run.Asked != nil && s.sent != "" {
+		content, err := h.Content.Get(r, s.sent)
+		var pull artifacts.PullRequestContent
+		if err == nil {
+			pull, err = artifacts.ParsePullRequest(content)
+		}
+		if err != nil {
+			h.Log.Warn("what a run sent cannot be read", "run", s.run.ID, "error", err)
+		}
+		s.run.Asked.Number, s.run.Asked.URL = pull.Number, pull.URL
 	}
 	props := s.frame.Props()
 	props["run"], props["journal"] = s.run, s.journal

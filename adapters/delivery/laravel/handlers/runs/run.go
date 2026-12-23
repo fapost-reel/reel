@@ -26,10 +26,23 @@ type Run struct {
 	Left string `json:"left"`
 	// Reach is the level the run was started under.
 	Reach string `json:"reach"`
-	// Shipped is when its ship stage ended, from which the wait for a merge counts; null before.
-	Shipped *time.Time `json:"shipped"`
+	// MergeSince is what the wait for a merge counts from: the end of the ship stage, or the
+	// person's yes; null before there is either.
+	MergeSince *time.Time `json:"mergeSince"`
+	// Allowed says that the person said yes to the merge.
+	Allowed bool `json:"allowed"`
+	// Asked is what the person is asked about merging; null while they are not.
+	Asked *Asked `json:"asked"`
 	// Merge says how the wait for a merge ended; null while it has not.
 	Merge *Merge `json:"merge"`
+}
+
+// Asked is the pull request a person is asked whether to merge, at the commit they are asked about.
+type Asked struct {
+	Commit string `json:"commit"`
+	// Number and URL are "" and 0 when what was sent cannot be read.
+	Number int    `json:"number"`
+	URL    string `json:"url"`
 }
 
 // Merge is how a run that was to be merged ended. Merged is not accepted: that stays the person's.
@@ -114,7 +127,9 @@ var metrics = []struct{ name, unit string }{
 // loaded is a run with the records its node panel is made from.
 type loaded struct {
 	Run
-	nodes        []nodes.Node
+	nodes []nodes.Node
+	// sent is the digest of what the ship stage wrote, "" when there is nothing of it.
+	sent         string
 	attempts     map[string][]nodes.Attempt
 	observations []journal.Observation
 }
@@ -164,9 +179,28 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	for _, e := range done {
 		for _, n := range l.nodes {
 			if n.ID == e.Node && n.Stage == process.Ship {
-				l.Shipped = &e.RecordedAt
+				l.MergeSince = &e.RecordedAt
+				if n.Output == "" {
+					continue
+				}
+				out, err := tx.Artifact(n.Output)
+				if err != nil {
+					return l, err
+				}
+				l.sent = out.Digest
 			}
 		}
+	}
+
+	standing, err := nodes.PullOf(tx, run.ID)
+	if err != nil {
+		return l, err
+	}
+	if standing.Waits() && l.AsksMerge {
+		l.Asked = &Asked{Commit: standing.Commit}
+	}
+	if !standing.Yes.IsZero() {
+		l.MergeSince, l.Allowed = &standing.Yes, true
 	}
 
 	events, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{"run.", "attempt."}})

@@ -236,3 +236,15 @@ func read(ctx context.Context, root string, entries []entry) (map[string][]byte,
 	}
 	return contents, nil
 }
+
+// Base is the commit a run that nobody starts by hand begins from: the default branch of origin as
+// it was last fetched, so that what a person has checked out says nothing, or the commit the
+// checkout stands on when there is none.
+func Base(ctx context.Context, root string) (string, error) {
+	out, err := git(ctx, root, nil, "rev-parse", "--verify", "--quiet", "--end-of-options", "refs/remotes/origin/HEAD^{commit}")
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return Head(ctx, root)
+	}
+	return string(bytes.TrimSpace(out)), err
+}

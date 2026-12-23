@@ -88,7 +88,7 @@ func (h *Handler) Tasks(r *web.Request) *web.Response {
 	}
 	out := taskList{Tasks: []startable{}, Dir: filepath.Join(project.Path, ".ai", "workspace", "tasks"), Account: project.Account, Reach: string(project.Reach)}
 	if !project.Reach.Valid() {
-		out.Reach = string(reach.Default)
+		out.Reach = string(reach.Fallback)
 	}
 	tasks, err := h.Engine.Tasks.List(project.Path)
 	if err != nil {

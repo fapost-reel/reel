@@ -33,7 +33,7 @@ func chainAt(t *testing.T, level string, repo repository, pending int) *chain {
 	start(t, data, "--no-open")
 	v := visit(t, data)
 	at := addProject(t, v, repo, "change-word")
-	v.post(at, at+"/reach", map[string]any{"level": level, "confirmed": true})
+	v.post(at, at+"/reach", map[string]any{"level": level})
 	c := &chain{repo: repo, forge: forge, v: v, at: at, before: repo.gitFiles(t)}
 	c.runAt = v.post(at, at+"/runs", map[string]string{"task": "change-word"}).url
 	return c
@@ -119,6 +119,7 @@ func TestTheChainAsFarAsACommit(t *testing.T) {
 func TestTheChainAsFarAsABranch(t *testing.T) {
 	repo := newRepository(t)
 	c := chainAt(t, "branch", repo, 0)
+	c.v.seeAndSend(c.runAt)
 	pull := c.sent(t)
 	if pull.Local || pull.URL != "" || len(c.forge.pulls()) != 0 {
 		t.Fatalf("%+v, opened %+v", pull, c.forge.pulls())
@@ -134,30 +135,11 @@ func TestTheChainShownFirst(t *testing.T) {
 	repo := newRepository(t)
 	c := chainAt(t, "ask", repo, 0)
 	c.until(t, "waiting", func(r shownRun) bool { return r.Status == "waiting" })
-	run := c.v.get(c.runAt).run(t)
-	res, err := c.v.client.Get(c.v.origin + c.runAt + "/preview")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = res.Body.Close() }()
-	var shown struct {
-		Error, Title, Body, Branch, Base, Digest, Repository, Account string
-		Files                                                         []string
-	}
-	if err := json.NewDecoder(res.Body).Decode(&shown); err != nil || shown.Error != "" {
-		t.Fatalf("%v %q", err, shown.Error)
-	}
+	shown := c.v.preview(c.runAt)
 	if len(c.forge.pulls()) != 0 || strings.TrimSpace(gitOut(t, repo.bare, nil, "branch", "--list", "reel/*")) != "" {
 		t.Fatal("sent before the yes")
 	}
-	var waiting struct {
-		Node string
-		Stop int64
-	}
-	if err := json.Unmarshal(c.v.get(c.runAt).Props["waiting"], &waiting); err != nil {
-		t.Fatal(err)
-	}
-	c.v.post(c.runAt, "/projects/"+strings.Split(c.runAt, "/")[2]+"/runs/"+run.ID+"/send", map[string]any{"node": waiting.Node, "stop": waiting.Stop, "digest": shown.Digest})
+	c.v.send(c.runAt, shown.Digest)
 	pull := c.sent(t)
 	opened := c.forge.pulls()
 	if len(opened) != 1 || opened[0].Title != shown.Title || opened[0].Body != shown.Body || opened[0].Head != shown.Branch || opened[0].Base != shown.Base || pull.Branch != shown.Branch {
@@ -170,12 +152,22 @@ func TestTheChainShownFirst(t *testing.T) {
 	}
 }
 
-// Merging waits for the checks, then merges the commit that was verified.
+// A manual run shows what it sends, waits for the checks, asks, and then merges the commit that was
+// verified.
 func TestTheChainToAMerge(t *testing.T) {
 	repo := newRepository(t)
 	c := chainAt(t, "merge", repo, 3)
+	c.v.seeAndSend(c.runAt)
 	pull := c.sent(t)
-	run := c.until(t, "merged", func(r shownRun) bool { return r.Merge != nil })
+	run := c.until(t, "asked", func(r shownRun) bool { return r.Asked != nil || r.Merge != nil })
+	if run.Asked == nil || run.Asked.Commit != pull.Commit || run.Asked.URL != pull.URL {
+		t.Fatalf("%+v of %+v", run.Asked, pull)
+	}
+	if merged, _ := c.forge.merges(); len(merged) != 0 {
+		t.Fatalf("merged before the yes: %v", merged)
+	}
+	c.v.post(c.runAt, "/projects/"+strings.Split(c.runAt, "/")[2]+"/runs/"+run.ID+"/merge", map[string]any{"commit": run.Asked.Commit, "merge": true})
+	run = c.until(t, "merged", func(r shownRun) bool { return r.Merge != nil })
 	merged, _ := c.forge.merges()
 	if !run.Merge.Merged || !slices.Equal(merged, []string{pull.Commit}) {
 		t.Errorf("%+v, merged %v of %s", run.Merge, merged, pull.Commit)

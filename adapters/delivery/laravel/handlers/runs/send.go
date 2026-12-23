@@ -8,7 +8,6 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/nodes"
-	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // preview is what a run would send, word for word, or why that cannot be said.
@@ -81,24 +80,47 @@ func (h *Handler) Send(r *web.Request) *web.Response {
 	return h.act(r, &form.Named, "", func(ctx context.Context, run string) error { return h.Engine.Send(ctx, run, form.Digest) })
 }
 
-type reachForm struct {
-	Level reach.Level `json:"level"`
-	// Confirmed is the second yes that merging takes.
-	Confirmed bool `json:"confirmed"`
+type mergeForm struct {
+	// Commit is the one the page showed and asked about.
+	Commit string `json:"commit"`
+	Merge  bool   `json:"merge"`
 }
 
-// SetReach moves how far Reel takes the work of a project's runs.
-func (h *Handler) SetReach(r *web.Request) *web.Response {
-	form, err := r.Bind[reachForm]()
+// Merge is the person's answer to whether the pull request of a finished run is merged.
+func (h *Handler) Merge(r *web.Request) *web.Response {
+	form, err := r.Bind[mergeForm]()
 	if err != nil {
 		return web.Fail(err)
 	}
-	if form.Level == reach.Merge && !form.Confirmed {
-		return web.Invalid("start", "Merging has to be confirmed; nothing was changed.")
+	// The run has ended, so no stop names the question: the commit does, and a page that shows
+	// another one, or a question that was answered, is refused like any stale page.
+	h.acting.Lock()
+	defer h.acting.Unlock()
+	id := r.PathValue("run")
+	var asked nodes.PullStanding
+	if err := h.Store.Read(r, func(tx nodes.Tx) error {
+		run, err := tx.Run(id)
+		if err != nil {
+			return err
+		}
+		if run.Project != r.PathValue("project") {
+			return nodes.ErrNotFound
+		}
+		asked, err = nodes.PullOf(tx, id)
+		return err
+	}); err != nil {
+		return frame.Fail(err)
 	}
-	switch err := h.Engine.SetReach(r, r.PathValue("project"), form.Level); {
+	if !asked.Waits() || asked.Commit != form.Commit {
+		return web.Invalid("action", movedOn)
+	}
+	do := h.Engine.LeaveOpen
+	if form.Merge {
+		do = h.Engine.AllowMerge
+	}
+	switch err := do(r, id, form.Commit); {
 	case errors.Is(err, nodes.ErrRefused):
-		return web.Invalid("start", said(err))
+		return web.Invalid("action", "Nothing was done. "+said(err))
 	case err != nil:
 		return frame.Fail(err)
 	}

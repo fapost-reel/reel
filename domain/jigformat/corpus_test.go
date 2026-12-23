@@ -227,12 +227,13 @@ func editQueue(t *testing.T, in []byte) (n int) {
 			priority = "1"
 		}
 		q, _ := ParseQueue(in)
-		if err := q.SetPriority(item.Ref, priority); err != nil {
+		if err := q.Put(item.Ref, item.Level, priority); err != nil {
 			t.Fatal(err)
 		}
 		old, line := oneLine(t, in, q.Bytes(), lineStarting(t, in, "item\t"+item.Ref+"\t"))
 		want := strings.Split(strings.TrimSuffix(old, ending(old)), "\t")
-		want[4] = priority
+		// A new priority is a new place: the position is the only other cell that may change.
+		want[3], want[4] = q.Items()[i].Position, priority
 		if w := strings.Join(want, "\t") + ending(old); line != w {
 			t.Errorf("%s: line became %q, want %q", item.Ref, line, w)
 		}

@@ -169,7 +169,7 @@ func (r *Runtime) Validate(ctx context.Context, req executors.Request) error {
 func levelOf(run executors.RunInfo) (reach.Level, error) {
 	switch {
 	case run.Reach == "":
-		return reach.Default, nil
+		return reach.Fallback, nil
 	case run.Reach == reach.Ask || !run.Reach.Valid():
 		return "", refuse(executors.Configuration, "a stage cannot take a run to %q", run.Reach)
 	}
@@ -296,7 +296,7 @@ func (s *shipping) beginPush(ctx context.Context, level reach.Level) error {
 		if err != nil {
 			return refuse(executors.Configuration, "nothing was sent: the level of the project cannot be read: %w", err)
 		}
-		if nearer, _ := reach.Effective(level, to); nearer != level || show && (yes == "" || yes != s.request.Run.Shown) {
+		if nearer, _ := reach.Effective(level, to); nearer != level || show && level != reach.Commit && (yes == "" || yes != s.request.Run.Shown) {
 			return refuse(executors.Validation, "nothing was sent: the level of the project was lowered meanwhile")
 		}
 	}

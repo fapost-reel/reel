@@ -21,8 +21,11 @@ runtimes, the sandbox, the trees and the way to the forge.
 
 ## Why
 
-The leader reads what to do from the database and is never called to do it. A button of the page, a restart and,
-later, the queue work alike, and no signal can be lost.
+The leader reads what to do from the database and is never called to do it. A button of the page, a restart and the
+queue work alike, and no signal can be lost.
+
+The queue has a loop of its own (`domain/lead/queue.go`), every 5 seconds: a change of Jig's file leaves no event, and a
+tree or an answer of GitHub takes seconds that no run should wait for.
 
 ## Constraints
 
@@ -38,7 +41,15 @@ later, the queue work alike, and no signal can be lost.
 - A node's shell is a login shell, and macOS puts the directories of `/etc/paths` first there. The runtime puts
   its own search path before them again; without it an old Go in `/usr/local/go` won over the one in Homebrew.
 - An action of the page names the stop it answers by node and by the number of its `run.waiting` event: a repeat may
-  wait at the same node again. The check and the action hold one lock, and nothing but an action moves a waiting run.
+  wait at the same node again. The check and the action hold one lock, and nothing but an action moves a waiting run. The
+  answer about a merge names the commit that was shown: a run that has ended has no stop.
+- The scheduler starts only after the recovery: the sweep takes a tree without a run for a leftover, and one is there
+  between the making of a tree and the start of its run. The queue is read again after the tree is made, and `StartAutopilot`
+  asks what the database knows once more in one transaction; a refusal removes the tree.
+- Whether a run is shown first is decided in one place, `change.sending`, from the level and the run's mode.
+- A manual run's merge waits for a person after `pull.ready`, with no look at the forge meanwhile; the limit of the wait
+  counts from ship until they are asked, and from their yes after it. It ends a wait for checks, never one whose checks
+  have passed: a Mac that slept all night still asks, or merges what was allowed.
 - A file named `demo` in the data directory keeps the daemon from leading runs: `reel-demo` fills such a directory with
   runs of a fake executor, and a real agent would carry them on.
 - The level is read again in the transaction that claims ship, right before anything is pushed or written, and before
@@ -54,8 +65,14 @@ later, the queue work alike, and no signal can be lost.
 
 ## Known limits
 
+- The autopilot does not fetch: a run may start without what the last one merged, until somebody fetches.
+- The process of an autopilot run is the one in origin's default branch as last fetched, not the person's newest commit.
+- A live hotfix of Jig does not hold the autopilot back, and runs of Jig's own autopilot take none of Reel's slots.
+- Why nothing of a queue can be taken, such as a class without a route, stands only in the daemon's log.
+- While a person is asked about a merge, Reel does not see that the pull request was merged or closed on the forge; "Leave
+  it open" then records it as left open.
 - The merge was tried against a server that answers as GitHub is documented to, not against GitHub.
-- A waiting merge is stopped by lowering the project's level; there is no button for one run. A pull request that was
+- An autopilot's waiting merge is stopped by lowering the project's level; there is no button for one run. A pull request that was
   left is not tried again.
 - When the daemon is killed during a push, git may finish it. It ends by its own limit of 120 seconds without progress,
   and a repeat finds the branch.
@@ -68,6 +85,7 @@ later, the queue work alike, and no signal can be lost.
 ## Decisions and rejected alternatives
 
 - What is sent and by whom: adr-20261222-reel-ships-the-work-itself.
+- What the autopilot takes, the level, and who is asked: adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks.
 - One command: adr-20261222-everything-is-done-on-the-page.
 - `REEL_REAL=1 go test -run TestARealAgentTakesATaskToAPullRequest ./cmd/reel` takes a small task through the route with the
   person's Claude Code and a local repository. It spends their subscription, so it never runs by itself.

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -225,9 +227,9 @@ func (e *Engine) SetAccount(ctx context.Context, project, login string) error {
 	})
 }
 
-// SetReach moves how far Reel takes the work of a project's runs. Only a person does: the level is
-// their yes to acting in their name. A run that has started goes no further than it was, and no
-// further than the new level.
+// SetReach moves how far Reel takes the work of a project's runs. Only a person does. The level
+// says how far and not who is asked, which the mode of a run says. A run that has started goes no
+// further than it was, and no further than the new level.
 func (e *Engine) SetReach(ctx context.Context, project string, level reach.Level) error {
 	if !level.Valid() {
 		return fmt.Errorf("%w: %q is no level Reel knows", ErrRefused, level)
@@ -427,12 +429,8 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 		if mode.Autopilot() {
 			c.by = journal.Autopilot
 		}
-		level := p.Reach
-		if !level.Valid() {
-			level = reach.Default
-		}
 		run = Run{
-			Reach: level,
+			Reach: p.Reach,
 			ID:    newID(), Project: project, Task: task, Mode: mode, Status: RunRunning, Class: files.Class,
 			Route: route, Brief: brief, BaseCommit: baseCommit, Tree: filepath.Clean(tree), CreatedAt: c.now,
 		}
@@ -445,6 +443,61 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 		return c.newNode(&run, route.Stages[0], []string{brief}, "")
 	})
 	return run, err
+}
+
+// Enqueue files a task in the project's queue at a priority, 0 to 5. A person does.
+func (e *Engine) Enqueue(ctx context.Context, project, task string, priority int) error {
+	if priority < 0 || priority > 5 {
+		return fmt.Errorf("%w: a priority is 0 to 5, not %d", ErrRefused, priority)
+	}
+	if _, _, err := e.SyncTask(ctx, project, task); err != nil {
+		return err
+	}
+	p, err := e.project(ctx, project)
+	if err != nil {
+		return err
+	}
+	if err := e.Tasks.Enqueue(p.Path, task, priority); err != nil {
+		return err
+	}
+	return e.write(ctx, journal.Person, func(c *change) error {
+		return c.event(journal.Scope{Project: project, Task: task}, "task.queued", strconv.Itoa(priority))
+	})
+}
+
+// SuspendAutopilot stops an autopilot that is on from taking tasks, for a reason no retry mends.
+// Only a person lifts it.
+func (e *Engine) SuspendAutopilot(ctx context.Context, project, reason string) error {
+	return e.write(ctx, journal.Reel, func(c *change) error {
+		p, err := c.Project(project)
+		if err != nil || p.Autopilot == Off {
+			return err
+		}
+		return c.suspend(project, reason)
+	})
+}
+
+// Untaken is those of the tasks the autopilot may start by itself, in the order given: it has no
+// run of them yet, or a person gave the task back.
+func (e *Engine) Untaken(ctx context.Context, project string, tasks []string) (out []string, err error) {
+	err = e.Store.Read(ctx, func(tx Tx) error {
+		c := &change{Tx: tx}
+		for _, task := range tasks {
+			runs, err := tx.Runs(RunFilter{Project: project, Task: task})
+			if err != nil {
+				return err
+			}
+			returned, err := c.returned(runs)
+			if err != nil {
+				return err
+			}
+			if MayTake(runs, returned) && !slices.ContainsFunc(runs, func(r Run) bool { return !r.Status.Finished() }) {
+				out = append(out, task)
+			}
+		}
+		return nil
+	})
+	return out, err
 }
 
 // Activate gives the oldest ready run of a project a free slot. It reports false when no run is

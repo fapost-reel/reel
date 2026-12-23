@@ -1,0 +1,31 @@
+<script setup lang="ts">
+import type { Run } from '../types'
+import Icon from './Icon.vue'
+
+/** A finished run whose checks passed: whether its pull request is merged is the person's to say. */
+const props = defineProps<{ asked: NonNullable<Run['asked']>; busy: boolean }>()
+// The answer names the commit that was shown, so that it fits no other.
+const emit = defineEmits<{ answer: [data: { commit: string; merge: boolean }] }>()
+
+function answer(merge: boolean) {
+    if (!props.busy) emit('answer', { commit: props.asked.commit, merge })
+}
+</script>
+
+<template>
+    <section class="dock" aria-label="Waiting for you">
+        <p class="dock-kicker tone-wait"><Icon name="waiting" />Waiting for you</p>
+        <p><b>The checks passed. Merge it?</b></p>
+        <dl class="pairs">
+            <dt>Pull request</dt>
+            <dd v-if="asked.url"><a :href="asked.url" target="_blank" rel="noopener">#{{ asked.number }} on GitHub</a></dd>
+            <dd v-else>Its address cannot be read.</dd>
+            <dt>Commit</dt>
+            <dd><code>{{ asked.commit }}</code></dd>
+        </dl>
+        <div class="actions">
+            <button type="button" class="btn primary" :disabled="busy" @click="answer(true)">Merge</button>
+            <button type="button" class="btn" :disabled="busy" @click="answer(false)">Leave it open</button>
+        </div>
+    </section>
+</template>

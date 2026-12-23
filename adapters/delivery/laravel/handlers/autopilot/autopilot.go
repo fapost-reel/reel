@@ -1,4 +1,4 @@
-// Package autopilot takes a person's moves of a project's autopilot switch.
+// Package autopilot takes a person's moves of a project's autopilot: its switch and its level.
 package autopilot
 
 import (
@@ -8,6 +8,7 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 type Handler struct{ Engine *nodes.Engine }
@@ -28,6 +29,20 @@ func (h *Handler) Set(r *web.Request) *web.Response {
 // Resume lifts a suspension.
 func (h *Handler) Resume(r *web.Request) *web.Response {
 	return answer(h.Engine.ResumeAutopilot(r, r.PathValue("project")))
+}
+
+type choice struct {
+	Level reach.Level `json:"level"`
+}
+
+// Level moves how far Reel takes the work of the project's runs. Merge asks no second yes here:
+// switching the autopilot on is the yes for its runs, and a manual run asks at every merge.
+func (h *Handler) Level(r *web.Request) *web.Response {
+	form, err := r.Bind[choice]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	return answer(h.Engine.SetReach(r, r.PathValue("project"), form.Level))
 }
 
 // answer sends the page back where it was, with the reason when the move was refused.

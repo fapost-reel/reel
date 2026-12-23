@@ -74,6 +74,7 @@ func TestStartManualRefusals(t *testing.T) {
 func TestAFileThatWasNotSentStays(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
+		w.unasked()
 		w.trees.changes = []string{"a.go", "notes.txt"}
 		w.agent.do = func(req executors.Request) turn {
 			if req.Output != artifacts.PullRequest {
@@ -114,6 +115,7 @@ func TestTheCheckoutAfterAShippedRun(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
+				w.unasked()
 				c.damage(w)
 				w.trees.changes = []string{"a.go"}
 				r := w.manual("a")

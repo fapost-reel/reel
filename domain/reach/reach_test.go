@@ -19,6 +19,9 @@ func TestEffectiveNeverGoesFurther(t *testing.T) {
 		{"", "", PullRequest, false},
 		{"", Commit, Commit, false},
 		{"other", Merge, PullRequest, false},
+		// What nobody knows never becomes a merge, although a merge is the default.
+		{Merge, "", PullRequest, false},
+		{Merge, "other", PullRequest, false},
 	} {
 		if to, show := Effective(c.began, c.now); to != c.to || show != c.show {
 			t.Errorf("%q then %q: %s %v", c.began, c.now, to, show)

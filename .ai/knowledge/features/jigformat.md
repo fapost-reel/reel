@@ -6,7 +6,7 @@ domains: []
 paths:
   - "domain/jigformat/**"
 summary: Why Jig's files are held as lines and edited in place, what the package refuses, and what the corpus proves
-reviewed_at: 2026-12-22
+reviewed_at: 2026-12-23
 ---
 # Reading and writing Jig's files
 
@@ -23,15 +23,18 @@ add keys and record kinds, so the safe assumption is that a file always holds so
 
 ## Constraints
 
-- An edit touches one line. The only exception: a line added after a last line with no line ending gives that
-  line one.
+- An edit touches one line, with two exceptions: a line added after a last line with no line ending gives that line
+  one, and `Queue.Put` changes the position cells of a whole level when there is no room between two neighbours.
 - An edit whose value would not read back the same is refused, and a refused edit changes nothing.
 - Reel is stricter than Jig on writing. Jig re-sorts the queue and drops its comments, and normalises the line
   endings of `state`; copying that would break the invariant.
 - Where Jig's own readers disagree, front matter is read as YAML reads it (`a#b` is a value), as `jig context`
   does.
-- `SetPriority` changes the label only. Jig's `queue set` also moves the item, so code that files or reorders
-  tasks has to set the position too.
+- `Queue.Put` gives the positions Jig's `queue set` gives. An item's line stays where it stands, since Jig goes by the
+  position and sorts the file at its own next write.
+- A task is held by a live session of Jig by the rule of Jig's `taken.ts`. `checkout.busy_ttl` is read from
+  `.ai/config.yaml` only: a person's own settings file is not Reel's to read, so a longer time set there is not seen.
+- The level of a queued item comes from the brief's `Spec:` line and the roadmap's `Epic:` line, as in Jig.
 - Jig 1.4.0 has no version of its format as a whole; only the queue names one (`# jig queue 1`), and another one
   is refused. The check of the format's major version that the ADR asks for needs that version from Jig first.
 

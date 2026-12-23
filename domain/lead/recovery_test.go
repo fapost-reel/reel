@@ -55,6 +55,7 @@ func TestACrashAtEveryPoint(t *testing.T) {
 	crash := func(t *testing.T, after int, at func(w *world, kill func())) (died bool) {
 		synctest.Test(t, func(t *testing.T) {
 			w := newWorld(t)
+			w.unasked()
 			r := w.manual("a")
 			first := &mortal{Store: w.store}
 			first.after.Store(int64(after))
@@ -131,6 +132,7 @@ func TestACrashAtEveryPoint(t *testing.T) {
 		for after := 1; died; after++ {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
+				w.unasked()
 				w.source.Proc = processtest.Process(process.T1, process.T2)
 				w.agent.do = func(req executors.Request) turn {
 					if req.Stage == "analyze" {
@@ -255,6 +257,7 @@ func TestAStoppedDaemonGoesOn(t *testing.T) {
 		t.Run(string(mode), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
+				w.unasked()
 				hold := func(req executors.Request) turn { return turn{hold: req.Stage == "implement"} }
 				w.agent.do = hold
 				var r nodes.Run
@@ -306,6 +309,7 @@ func TestAStoppedDaemonGoesOn(t *testing.T) {
 		t.Run("deaf "+name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
+				w.unasked()
 				w.agent.do = func(req executors.Request) turn { return turn{deaf: req.Stage == c.stage} }
 				r := w.manual("a")
 				stop := w.daemon(w.store)

@@ -20,6 +20,8 @@ type stubTasks struct{}
 
 func (stubTasks) Create(string, nodes.NewTask) error                    { return nil }
 func (stubTasks) List(string) ([]nodes.TaskInfo, error)                 { return nil, nil }
+func (stubTasks) Queue(string) ([]nodes.Queued, error)                  { return nil, nil }
+func (stubTasks) Enqueue(string, string, int) error                     { return nil }
 func (stubTasks) SetState(string, string, string, string, string) error { return nil }
 func (stubTasks) Read(_, id string) (nodes.TaskFiles, error) {
 	return nodes.TaskFiles{Brief: []byte("# " + id + "\n"), Class: process.T1}, nil

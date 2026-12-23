@@ -34,6 +34,8 @@ func (c contents) Get(_ context.Context, d string) ([]byte, error) {
 type tasks map[string]nodes.TaskFiles
 
 func (t tasks) List(string) ([]nodes.TaskInfo, error) { return nil, nil }
+func (t tasks) Queue(string) ([]nodes.Queued, error)  { return nil, nil }
+func (t tasks) Enqueue(string, string, int) error     { return nil }
 
 func (t tasks) Create(_ string, n nodes.NewTask) error {
 	t[n.ID] = nodes.TaskFiles{Brief: []byte("# " + n.Title + "\n"), Class: n.Class, Status: "active"}

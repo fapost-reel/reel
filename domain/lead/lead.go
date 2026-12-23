@@ -48,6 +48,8 @@ type Leader struct {
 	Outbox   Outbox
 	// Head is the full hash of the commit the main checkout at root stands on.
 	Head func(ctx context.Context, root string) (string, error)
+	// Base is the full hash of the commit a run the autopilot takes by itself starts from.
+	Base func(ctx context.Context, root string) (string, error)
 	Log  *slog.Logger
 
 	// Poll is how often the store is looked at, 250 ms when zero; Pause comes before the next
@@ -60,6 +62,9 @@ type Leader struct {
 	// MergeWithin how long after ship it may be, 30 min when zero; MergeNoChecks how long no check
 	// at all may be there before it is taken that none runs, 2 min when zero.
 	MergePoll, MergeWithin, MergeNoChecks time.Duration
+	// QueuePoll is how often the queue is looked at, 5 s when zero; Aside is how long a task whose
+	// start was refused is left alone, 10 min when zero.
+	QueuePoll, Aside time.Duration
 
 	mu sync.Mutex
 	// led are the runs a goroutine leads now, each with what stops its execution.
@@ -104,8 +109,10 @@ func (l *Leader) Run(ctx context.Context) error {
 		}
 		return fmt.Errorf("lead: what an earlier daemon left cannot be dealt with: %w", err)
 	}
-	// Its own goroutine: the forge takes its time, and no run waits for it.
+	// Their own goroutines: the forge takes its time, a tree is slow to make, and no run waits for
+	// either. The queue comes after recover, whose sweep removes a tree that has no run.
 	l.wg.Go(func() { l.merging(ctx) })
+	l.wg.Go(func() { l.taking(ctx) })
 	ticker := time.NewTicker(orElse(l.Poll, 250*time.Millisecond))
 	defer ticker.Stop()
 	for first := true; ; first = false {

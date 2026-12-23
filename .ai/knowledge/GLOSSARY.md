@@ -29,7 +29,7 @@ Use in: source code, schema, documentation.
 
 ## Ship
 
-The last stage of a route: Reel itself takes what was verified as far as the project's level says. Its executor
+The last stage of a route: Reel itself takes what was verified as far as the level says. Its executor
 is `reel`, which has no provider, no model and no stage instructions.
 
 Informal synonyms: publish, deliver.
@@ -37,8 +37,8 @@ Use in: source code, schema, API, documentation.
 
 ## Level
 
-How far Reel takes the work of a project's runs by itself: show me first, commit, branch, pull request or merge. The
-person chooses it for each project (`reach` in source code and schema).
+How far Reel takes the work of a project's runs: show me first, commit, branch, pull request or merge. The person
+chooses one for each project (`reach` in source code and schema). The mode of a run says whether they are asked on the way.
 
 Informal synonyms: reach, git rights.
 Use in: API, documentation.
@@ -104,6 +104,14 @@ stops a person decides where a run needs a decision; without stops the recommend
 
 Informal synonyms: unattended mode.
 Use in: source code, schema, API, documentation.
+
+## Queue
+
+Jig's file of the tasks to do, with their priority, 0 to 5, their order and what each waits for. The autopilot takes
+tasks from it; Reel writes it only when a task is filed.
+
+Informal synonyms: backlog.
+Use in: source code, documentation.
 
 ## Slot
 

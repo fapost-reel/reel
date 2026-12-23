@@ -1,8 +1,13 @@
 package jigformat
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"math"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -95,23 +100,159 @@ func (q *Queue) Requests() []Request {
 	return requests
 }
 
-// SetPriority changes the priority of a queued item. Priority is a label: the order of the queue
-// is the positions', so nothing moves.
-func (q *Queue) SetPriority(ref, priority string) error {
+// queueHeader is the first line `jig queue` writes, for a file Reel is the first to write.
+const queueHeader = "# jig queue 1 — written by `jig queue` only; do not edit by hand"
+
+// queueStep is the distance Jig leaves between two positions.
+const queueStep = 100
+
+// Put files ref on a level at a priority, 0 to 5 or "-". As `jig queue set` does, an item that is
+// new, or changes its level or priority, takes the position after the last other item of the level
+// that is not less urgent, and otherwise the top. Jig then renders the file in order; Reel does not
+// sort it: only the cells of items change, and a new line goes beside its neighbour.
+func (q *Queue) Put(ref, level, priority string) error {
 	if priority != "-" && (len(priority) != 1 || priority[0] < '0' || priority[0] > '5') {
 		return fmt.Errorf("jigformat: %q is not a priority", priority)
 	}
-	at, items := q.items()
-	for n, item := range items {
-		if item.Ref != ref {
-			continue
+	for _, cell := range []string{ref, level} {
+		if cell == "" || strings.ContainsAny(cell, blanks+"\n") {
+			return fmt.Errorf("jigformat: %q cannot stand in a queue", cell)
 		}
-		cells := strings.Split(q.lines[at[n]].text, "\t")
-		cells[4] = priority
-		q.lines[at[n]].text = strings.Join(cells, "\t")
+	}
+	at, items := q.items()
+	old := slices.IndexFunc(items, func(i QueueItem) bool { return i.Ref == ref })
+	if old >= 0 && items[old].Level == level && items[old].Priority == priority {
 		return nil
 	}
-	return fmt.Errorf("jigformat: %q is not in the queue", ref)
+	// The other items of the level, by their place in it, and where their lines are.
+	var others []QueueItem
+	lineOf := map[string]int{}
+	for n, i := range items {
+		lineOf[i.Ref] = at[n]
+		if i.Level == level && i.Ref != ref {
+			others = append(others, i)
+		}
+	}
+	slices.SortFunc(others, func(a, b QueueItem) int {
+		return cmp.Or(cmp.Compare(number(a.Position), number(b.Position)), strings.Compare(a.Ref, b.Ref))
+	})
+	k := 0
+	for n, i := range others {
+		if urgency(i.Priority) <= urgency(priority) {
+			k = n + 1
+		}
+	}
+	position, respaced := between(others, k)
+	for n, p := range respaced {
+		q.setCells(lineOf[others[n].Ref], map[int]string{3: p})
+	}
+	if old >= 0 {
+		q.setCells(at[old], map[int]string{2: level, 3: position, 4: priority})
+		return nil
+	}
+	if len(q.lines) == 0 {
+		q.lines.insert(0, queueHeader)
+	}
+	q.lines.insert(q.lineFor(others, k, lineOf), strings.Join([]string{"item", ref, level, position, priority}, "\t"))
+	return nil
+}
+
+// between is the position of an item that goes before others[k], and, when there is no room for
+// it, the new positions of all the others: 100, 200 and on, with its own among them.
+func between(others []QueueItem, k int) (position string, respaced []string) {
+	var lo float64
+	if k > 0 {
+		lo = number(others[k-1].Position)
+	}
+	if k == len(others) {
+		return whole(lo + queueStep), nil
+	}
+	if hi := number(others[k].Position); hi-lo >= 2 {
+		return whole(lo + math.Trunc((hi-lo)/2)), nil
+	}
+	for n := range others {
+		if n >= k {
+			n++
+		}
+		respaced = append(respaced, whole(float64((n+1)*queueStep)))
+	}
+	return whole(float64((k + 1) * queueStep)), respaced
+}
+
+// lineFor is where the line of a new item goes, before others[k] of its level: after its anchor,
+// or before the first line of the level at the top. A level with no item yet starts after the
+// items there are, after the header when there is none.
+func (q *Queue) lineFor(others []QueueItem, k int, lineOf map[string]int) int {
+	if k > 0 {
+		return lineOf[others[k-1].Ref] + 1
+	}
+	if len(others) > 0 {
+		first := len(q.lines)
+		for _, i := range others {
+			first = min(first, lineOf[i.Ref])
+		}
+		return first
+	}
+	if at, _ := q.items(); len(at) > 0 {
+		return at[len(at)-1] + 1
+	}
+	header := slices.IndexFunc(q.lines, func(l line) bool { return strings.HasPrefix(l.text, "# jig queue") })
+	if header >= 0 {
+		return header + 1
+	}
+	return len(q.lines)
+}
+
+// setCells rewrites cells of one line and keeps the rest of them.
+func (q *Queue) setCells(at int, values map[int]string) {
+	cells := strings.Split(q.lines[at].text, "\t")
+	for n, v := range values {
+		cells[n] = v
+	}
+	q.lines[at].text = strings.Join(cells, "\t")
+}
+
+// leadingNumber is what awk, and so Jig, takes a cell for as a number.
+var leadingNumber = regexp.MustCompile(`^[ \t]*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?`)
+
+func number(cell string) float64 {
+	n, _ := strconv.ParseFloat(strings.TrimLeft(leadingNumber.FindString(cell), " \t"), 64)
+	return n
+}
+
+// whole writes a position as awk's "%.0f" does: a half goes to the even number.
+func whole(n float64) string { return strconv.FormatFloat(n, 'f', 0, 64) }
+
+// urgency is the number a priority sorts by: none comes after 5.
+func urgency(priority string) float64 {
+	if priority == "-" {
+		return 6
+	}
+	return number(priority)
+}
+
+// Ordered returns the items in the order `jig queue next` advises them: by priority, then by the
+// place on the top level, where an item of an epic stands at its epic's, then by their own.
+func (q *Queue) Ordered() []QueueItem {
+	items := q.Items()
+	place := map[string]float64{}
+	for _, i := range items {
+		place[i.Ref] = number(i.Position)
+	}
+	top := func(i QueueItem) float64 {
+		if i.Level == "-" {
+			return number(i.Position)
+		}
+		if p, queued := place[i.Level]; queued {
+			return p
+		}
+		return math.Inf(1)
+	}
+	slices.SortStableFunc(items, func(a, b QueueItem) int {
+		return cmp.Or(cmp.Compare(urgency(a.Priority), urgency(b.Priority)), cmp.Compare(top(a), top(b)),
+			cmp.Compare(number(a.Position), number(b.Position)), strings.Compare(a.Ref, b.Ref))
+	})
+	return items
 }
 
 // Bytes returns the file.

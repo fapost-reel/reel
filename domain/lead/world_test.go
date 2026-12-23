@@ -29,6 +29,8 @@ import (
 const (
 	root = "/work/app"
 	head = "1111111111111111111111111111111111111111"
+	// base is where the runs the autopilot takes by itself start.
+	base = "2222222222222222222222222222222222222222"
 )
 
 // content is text in the form its kind asks for.
@@ -202,10 +204,31 @@ type trees struct {
 	list             []workspace.Tree
 	restored, kept   []string
 	removed          []string
+	// created are the trees made for the queue, each from the commit in from; createErr makes one fail.
+	created, from []string
+	createErr     error
+	// creating runs while a tree is made.
+	creating func()
 }
 
-func (t *trees) Create(context.Context, string, string, string, []string) (workspace.Tree, error) {
-	return workspace.Tree{}, errors.New("not used")
+func (t *trees) Create(_ context.Context, run, _, commit string, _ []string) (workspace.Tree, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.createErr != nil {
+		return workspace.Tree{}, t.createErr
+	}
+	if t.creating != nil {
+		t.creating()
+	}
+	tree := workspace.Tree{Run: run, Path: "/work/trees/" + run}
+	t.created, t.from, t.list = append(t.created, tree.Path), append(t.from, commit), append(t.list, tree)
+	return tree, nil
+}
+
+func (t *trees) made() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.created)
 }
 
 func (t *trees) Main(_ context.Context, run, repo, _ string) (workspace.Tree, error) {
@@ -395,6 +418,7 @@ func (w *world) leader(store nodes.Store) *lead.Leader {
 		Runtimes: map[string]executors.Runtime{"claude-code": w.agent, executors.Reel: w.agent},
 		Sandbox:  w.box, Trees: w.trees, Outbox: w.outbox,
 		Head: func(context.Context, string) (string, error) { return head, nil },
+		Base: func(context.Context, string) (string, error) { return base, nil },
 		Log:  slog.New(slog.NewTextHandler(w.t.Output(), nil)),
 	}
 }
@@ -542,4 +566,11 @@ func run(w *world, l *lead.Leader) (stop func()) {
 			w.t.Error(err)
 		}
 	}
+}
+
+// looked is how often the forge was asked how a pull request stands.
+func (o *outbox) looked() int {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.looks
 }

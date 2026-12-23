@@ -28,7 +28,7 @@ type Project struct {
 	Autopilot Switch
 	// Account is the login on the forge the project's work is sent as, "" while none is chosen.
 	Account string
-	// Reach is how far Reel takes the work of the project's runs by itself.
+	// Reach is how far Reel takes the work of the project's runs.
 	Reach reach.Level
 	// Suspended is why the autopilot takes no new task, or "".
 	Suspended string

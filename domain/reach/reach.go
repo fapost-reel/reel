@@ -1,5 +1,5 @@
 // Package reach says how far Reel takes the work of a run by itself. The person chooses it once for
-// a project, and that choice is their yes to acting in their name.
+// a project; the mode of a run says whether they are asked on the way there.
 package reach
 
 // Level is one answer to "how far".
@@ -18,8 +18,12 @@ const (
 	Merge Level = "merge"
 )
 
-// Default is the level of a project nobody chose one for, and of a run from before there were any.
-const Default = PullRequest
+// Default is the level of a project nobody chose one for.
+const Default = Merge
+
+// Fallback is what a level nobody knows counts as: one that a newer or an older Reel wrote, or
+// none at all. It stops short of a merge, which only a level that says so may lead to.
+const Fallback = PullRequest
 
 // Levels are all of them, as a person is shown them.
 func Levels() []Level { return []Level{Ask, Commit, Branch, PullRequest, Merge} }
@@ -44,13 +48,13 @@ func (l Level) far() int {
 
 // Effective is what holds for a run that began under one level while the project stands at another
 // now: the nearer end of the two, and shown first when either asks for that and anything leaves the
-// machine. A level that is not known counts as the default. to is never Ask.
+// machine. A level that is not known counts as the Fallback. to is never Ask.
 func Effective(began, now Level) (to Level, show bool) {
 	if !began.Valid() {
-		began = Default
+		began = Fallback
 	}
 	if !now.Valid() {
-		now = Default
+		now = Fallback
 	}
 	to = began
 	if now.far() < began.far() {

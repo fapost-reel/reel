@@ -24,7 +24,11 @@ const (
 )
 
 // Tasks implements nodes.Tasks. Now dates what it writes.
-type Tasks struct{ Now func() time.Time }
+type Tasks struct {
+	Now func() time.Time
+	// beforeClaim lets a test write between the reading of the queue and the claim of its revision.
+	beforeClaim func()
+}
 
 func tasksDir(root string) string { return filepath.Join(root, ".ai", "workspace", "tasks") }
 

@@ -32,12 +32,12 @@ func TestGolden(t *testing.T) {
 			err := tb.SetCell(1, 2, "fixed")
 			return tb.Bytes(), err
 		}},
-		{"queue-set-priority", "sample/queue", func(in []byte) ([]byte, error) {
+		{"queue-put", "sample/queue", func(in []byte) ([]byte, error) {
 			q, err := ParseQueue(in)
 			if err != nil {
 				return nil, err
 			}
-			err = q.SetPriority("task:export-orders", "0")
+			err = q.Put("task:export-orders", "-", "0")
 			return q.Bytes(), err
 		}},
 		{"roadmap-check", "reel/specs/reel/roadmap.md", func(in []byte) ([]byte, error) {
