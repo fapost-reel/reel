@@ -30,7 +30,7 @@ the web page shows its route, nodes, journal and numbers live.
 - [x] `observation-screen` — Observation screen — the daemon serves an Inertia/Vue page with a project switcher: the task's route graph, a node's inputs and outputs, the journal, tokens, time and cost, live through Reverb; the project's autopilot switch (off, with stops, without stops), why it is suspended, and the list "decided without you" (after: Core model — it shows the journal)
 - [x] `queue-in-reel` — Queue in Reel — tasks with a priority (0–5) in Jig's queue file; while the project's autopilot is on, a free slot (their number is the project's setting) starts the next task by priority in a tree of its own; a run that is ready after an answer goes first; off, the queue starts nothing (after: Core model — it starts runs)
 - [x] `new-task-window` — New task window — the brief form (title, what and why, acceptance, class, priority), "create and start" (a manual run in the main checkout, outside the autopilot's limit) and "create into the queue"; a taken checkout sends the task to the queue (after: Observation screen — it is a page of it; after: Queue in Reel — it saves into the queue)
-- [ ] `agent-dialog` — Dialog with the agent — a terminal in the page (pty in the daemon, xterm.js, its own WebSocket behind the token and origin check); the agent runs with Reel's instructions only and ends the dialog by writing the brief into the form (after: New task window — it fills that form; after: Claude Code executor — the agent runs in it)
+- [ ] `agent-dialog` — Dialog with the agent — a terminal in the page (pty in the daemon, xterm.js, its own WebSocket behind the token and origin check); the agent runs with Reel's instructions only and ends the dialog by writing the brief into the form; the terminal is built so that any stage can use it later (after: New task window — it fills that form; after: Claude Code executor — the agent runs in it)
 - [x] Node token — a long-lived Claude Code token of the nodes' own in the Keychain, handed to the CLI on a descriptor; the Keychain and other processes' debuggers closed to a node (after: Claude Code executor — it runs on that token)
 
 ## Phase 2 — Everything attaching needs
@@ -39,15 +39,22 @@ Goal: a project can work in Reel without Jig. Done when: every class's route run
 rounds and verify; knowledge reaches agents and proposals are accepted; the queue is used; recovery and
 human control pass M4 and M6.
 
+What Jig already does is ported here, not designed: same behaviour, names and defaults, with Jig's test cases carried
+over to Go. An item says what is ported and what is new; the owner sees the differences only. New features come after the
+ports.
+
 - [ ] `settings` — Settings — one place for a project's settings and the machine's; every key of `jig config keys` decided (read from Jig's file, kept by Reel, later, or not taken), executors and reviewers left out; the table kept in knowledge so no setting is invented twice (after: Queue in Reel — it moves the settings that task changes)
-- [ ] Knowledge in Reel — the project's knowledge resolved by files into the stage brief; proposals and their acceptance, in the UI too
-- [ ] Queue order and dependencies — reorder by hand, dependencies between tasks, `next` advice, in Jig's format
-- [ ] Stage instructions, all classes — the instructions for every class's stages, gates and the interactive node
-- [ ] All routes and gates — classes T0–T4, human gates approved in the UI, the interactive node in a terminal session (after: Stage instructions, all classes — the stages need them)
-- [ ] Notifications — a macOS notification when a gate waits, a stage asks, or an outcome is unknown
-- [ ] Review rounds — a fresh reviewer, findings by severity, P0/P1 block, rework within an attempt limit
-- [ ] Verify and consolidation — the project's checks as evidence; the knowledge decision recorded
-- [ ] Control and recovery — pause, cancel, retry a node; reconciliation after a crash, an unknown outcome to a person; the intervention journal (M4, M6)
+- [ ] `port-parity-check` — Parity check of what is built — shipping, the queue, creating a task, worktrees and the task files checked once against Jig's tests: a missed case is added, a difference without a reason is removed, a difference with a reason goes to the owner (after: Settings — it still changes shipping and the queue)
+- [ ] `port-knowledge` — Knowledge in Reel — port: the project's knowledge resolved by files and stage into the stage brief, and what was read recorded; proposals and their acceptance; new: the page for them
+- [ ] `port-stage-instructions` — Stage instructions, all classes — port: what Jig's skills tell an agent about how to think and write, for every class's stages; their order, conditions and limits go into the items below as code (after: Knowledge in Reel — the instructions rely on what the brief carries)
+- [ ] `port-routes-and-gates` — All routes and gates — port: classes T0–T4, lean and hotfix depth, the gate with its questions, its pinned design and its answers; new: the program leads the route, the gate is approved on the page (after: Stage instructions, all classes — the stages need them)
+- [ ] `port-review-rounds` — Review rounds — port: a fresh reviewer, findings by severity, P0/P1 block, receipts pinned to the diff, the limit of two repairs, going in circles noticed (after: All routes and gates — review is a stage of T2 and above)
+- [ ] `port-verify-and-consolidation` — Verify and consolidation — port: the stack profiles and the checks for the changed files, a test seen red first, the knowledge decision recorded, a task closed after its merge (after: All routes and gates — both are stages of every route)
+- [ ] `port-queue-order` — Queue order and dependencies — port: reorder by hand, dependencies between tasks, `next` advice with its reasons; new: the page for them
+- [ ] Control and recovery — port: pause and resume with what changed meanwhile; new: cancel and retry a node, reconciliation after a crash, an unknown outcome to a person, the intervention journal (M4, M6)
+- [ ] Notifications — port: which moments are told and how they are worded, Telegram; new: a macOS notification when a gate waits, a stage asks, or an outcome is unknown
+- [ ] `issue-to-task` — Task from the tracker — an issue given in the New task window fills the form: YouTrack first, read only, its comments too; an id with the issue by `task.issue_pattern`, `issue` in `state`, the issue first in the commit and in the pull request's title; several tasks on one issue; a changed issue is shown and changes no brief; the dialog's agent sees the issue (after: New task window — it fills that form; after: Settings — the issue pattern and the branch template are settings)
+- [ ] `stage-conversations` — Conversation at every stage and gate — "Discuss" at each node in the dialog's terminal: a finished stage, a gate, a running stage; the outcome is an artifact the person confirms, and the stage runs again from it as a new node; the autopilot waits meanwhile (after: Dialog with the agent — it is the same terminal; after: All routes and gates — it is held at gates too; after: Control and recovery — changing a running stage stops it)
 
 ## Phase 3 — Reel attaches to itself (MVP)
 
@@ -56,7 +63,7 @@ losing knowledge, specs or tasks; a detached copy passes `jig status`; tasks are
 Reel (M1, M7).
 
 - [ ] reel attach and detach — remove Jig's machinery by its manifest, ask about edited files; the round-trip test in CI (after: Phase 2 — without it attaching loses features)
-- [ ] Specs in Reel — read specs, file tasks from a roadmap (after: Queue order and dependencies — filed tasks carry their dependencies)
+- [ ] Specs in Reel — port: read specs, file tasks from a roadmap (after: Queue order and dependencies — filed tasks carry their dependencies)
 - [ ] All projects page — every project on the machine with its running tasks, its queue and what waits for the person; the entry page of the interface (after: Observation screen — it links into each project)
 - [ ] Stable and next channels — work runs on a stable build, development on next, an explicit switch with no run in progress
 - [ ] Connect a project — "Connect project" in the interface: pick a folder, Reel does the rest; with Jig, the attach path; without Jig, Reel's own init (`.ai/` skeleton in Jig's format, process file, knowledge populated by an interactive node), one commit (after: reel attach and detach — a folder with Jig goes there; after: All projects page — the button lives there)
@@ -72,7 +79,7 @@ team's flow and not its model (M8).
 
 - [ ] External stage nodes — a route may hold a stage that ends on a signal, not on an executor; waiting is a state with its time counted apart, shown in the route graph (after: Review rounds — external review is the stage's first use; after: Notifications — a waiting person is told)
 - [ ] Forge reviews and rounds — GitHub adapter: requested reviewers, reviews and the commits after them; external rounds counted per reviewer and per pull request; the three waits measured (after: External stage nodes — it feeds their signals; after: reel run, route T1 — it opens the pull request)
-- [ ] Board adapter and move policy — YouTrack first; the project's columns, the mapping from Reel's events to board actions and the policy (forward only, forward alone and back after asking, free) in the process file; a difference between the card and Reel's record goes to the person (after: External stage nodes — the card follows them)
+- [ ] Board adapter and move policy — YouTrack first; the project's columns, the mapping from Reel's events to board actions and the policy (forward only, forward alone and back after asking, free) in the process file; a difference between the card and Reel's record goes to the person (after: External stage nodes — the card follows them; after: Task from the tracker — it knows the task's issue and reads the tracker already)
 - [ ] Review channel adapter — Slack first; a review request put in the channel, replies and signals as hints, each outbound message shown and sent only after the person's yes (after: Forge reviews and rounds — signals are reconciled against the forge)
 - [ ] Incoming review requests — requests addressed to the person found in the channel and on the forge, each pull request in a state (new, follow-up, waiting for the author, done), notified through macOS (after: Review channel adapter; after: Forge reviews and rounds)
 - [ ] Review and board screen — the page: my cards by board column, my pull requests with rounds and waits, requests addressed to me; the external stages in the task's route graph (after: Board adapter and move policy; after: Incoming review requests)
@@ -123,12 +130,15 @@ from `research.md` (local vs cloud implementer) ran on reference tasks with seve
 2. Core model
 3. Claude Code executor; Observation screen; Stage instructions, T1; Queue in Reel
 4. reel run, route T1; New task window
-5. Dialog with the agent; Knowledge in Reel; Queue order and dependencies; Stage instructions, all classes; Review rounds; Verify and consolidation; Control and recovery; Notifications; Codex CLI executor; OpenCode executor; Providers
-6. All routes and gates; Limits and live executor switch; CLI drift guard; Instruction variants per executor; External stage nodes
-7. reel attach and detach; Specs in Reel; Stable and next channels; All projects page; Forge reviews and rounds; Board adapter and move policy
-8. The cutover; Connect a project; Review channel adapter
-9. Forks; Multi-review; Evaluators and gates; Dashboards; Incoming review requests; Review and board screen
-10. Reference tasks and experiments; Review quality and instruction regression
+5. Settings; Knowledge in Reel; Queue order and dependencies; Control and recovery; Notifications; Dialog with the agent; Codex CLI executor; OpenCode executor; Providers
+6. Parity check of what is built; Stage instructions, all classes; Task from the tracker; Limits and live executor switch; CLI drift guard; Instruction variants per executor
+7. All routes and gates
+8. Review rounds; Verify and consolidation; Conversation at every stage and gate
+9. reel attach and detach; Specs in Reel; Stable and next channels; All projects page; External stage nodes
+10. The cutover; Connect a project; Forge reviews and rounds; Board adapter and move policy
+11. Review channel adapter; Forks; Multi-review; Evaluators and gates; Dashboards
+12. Incoming review requests; Reference tasks and experiments; Review quality and instruction regression
+13. Review and board screen
 
 <!--
 Rules (jig-idea §8):
