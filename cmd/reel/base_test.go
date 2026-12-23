@@ -49,6 +49,10 @@ func (s *started) Start(ctx context.Context, req executors.Request) (executors.E
 		s.base[req.Run.Task], s.word[req.Run.Task] = req.BaseCommit, string(word)
 	}
 	s.mu.Unlock()
+	// The word is changed already when the next task comes, so each task has a change of its own.
+	if req.Stage == "implement" {
+		put(s.t, filepath.Join(req.Tree, req.Run.Task+".txt"), req.Run.Task+"\n")
+	}
 	return s.fakeAgent.Start(ctx, req)
 }
 
@@ -102,6 +106,8 @@ func TestTheNextTaskStartsWithWhatWasMerged(t *testing.T) {
 		t.Fatal("the second task started before the first was merged")
 	}
 	merged := commits[0]
+	// To its end, so that nothing of it is still under way when the test is over.
+	wait("merged", func() bool { commits, _ := forge.merges(); return len(commits) == 2 })
 
 	if base, word := agent.of("second"); base != merged || word != "after\n" {
 		t.Errorf("the second task started from %s with %q, merged was %s", base, word, merged)
