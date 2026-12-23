@@ -183,10 +183,10 @@ func NewRun(tx nodes.Tx, r nodes.Run) (Run, error) {
 	return out, err
 }
 
-// asksMerge reports whether a finished run waits for a person's answer about its merge. Only a
-// manual run that was to be merged can.
+// asksMerge reports whether a finished run waits for a person's answer about its merge: a manual run
+// that was to be merged, or one of the autopilot whose change raises the version.
 func asksMerge(tx nodes.Tx, r nodes.Run) (bool, error) {
-	if r.Status != nodes.RunCompleted || r.Reach != reach.Merge || r.Mode.Autopilot() {
+	if r.Status != nodes.RunCompleted || r.Reach != reach.Merge {
 		return false, nil
 	}
 	p, err := nodes.PullOf(tx, r.ID)

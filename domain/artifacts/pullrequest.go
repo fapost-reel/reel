@@ -20,7 +20,22 @@ type PullRequestContent struct {
 	Local  bool   `json:"local"`
 	// LeftOut are new files of the tree that no verified change holds. They were not sent.
 	LeftOut []string `json:"left_out"`
+	// Version is what the commit does to the version the project declares.
+	Version VersionChange `json:"version"`
 }
+
+// VersionChange is what a sent commit does to the version the project declares. File, Old and New
+// are set for a raise. The zero value, which an artifact from before has, says that it is not known.
+type VersionChange struct {
+	Known bool   `json:"known"`
+	File  string `json:"file"`
+	Old   string `json:"old"`
+	New   string `json:"new"`
+}
+
+// Holds reports whether the pull request waits for a person before its merge: it raises the
+// version, or it cannot be told whether it does.
+func (v VersionChange) Holds() bool { return !v.Known || v.File != "" }
 
 // EncodePullRequest writes a pull request artifact.
 func EncodePullRequest(p PullRequestContent) ([]byte, error) {

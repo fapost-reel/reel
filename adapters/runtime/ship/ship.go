@@ -406,6 +406,8 @@ type sending struct {
 	account, base string
 	// shown is all that a person is shown of it, and what is sent.
 	shown forge.Preview
+	// version is what the commit does to the version; a merge waits for a person where it raises it.
+	version artifacts.VersionChange
 }
 
 // prepare works out what to send, in dir. It changes nothing outside dir: a preview is this alone.
@@ -551,6 +553,7 @@ func (s *shipping) run(before, whole context.Context) executors.Result {
 	if yes := s.request.Run.Shown; yes != "" && yes != out.shown.Digest {
 		return s.stopped(whole, refuse(executors.Validation, "what would be sent is no longer what was shown; nothing was sent"))
 	}
+	out.version = versionOf(before, out.bare, s.request.BaseCommit, out.shown.Commit)
 	if out.level == reach.Commit {
 		return s.keep(before, whole, out)
 	}
@@ -764,7 +767,7 @@ func (s *shipping) send(before, whole context.Context, out sending) executors.Re
 func (s *shipping) recorded(out sending, pr forge.PullRequest, local bool) executors.Result {
 	content, err := artifacts.EncodePullRequest(artifacts.PullRequestContent{
 		URL: pr.URL, Number: pr.Number, Branch: out.shown.Branch, Commit: out.shown.Commit, Local: local,
-		LeftOut: out.shown.LeftOut})
+		LeftOut: out.shown.LeftOut, Version: out.version})
 	if err != nil {
 		return s.failed(refuse(executors.Validation, "%w", err))
 	}

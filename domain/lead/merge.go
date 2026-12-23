@@ -27,9 +27,10 @@ const (
 // to know of it is read from the store, so a restart or a failed write loses nothing: what has no
 // event yet is looked at again.
 //
-// A manual run's pull request is merged only after a person's yes. Once its checks have passed they
-// are asked, the forge is left alone until they answer, and after a yes the checks are looked at
-// anew, for as long as after ship.
+// A manual run's pull request is merged only after a person's yes, and so is one of the autopilot
+// that raises the version or cannot be told not to. Once its checks have passed they are asked, the
+// forge is left alone until they answer, and after a yes the checks are looked at anew, for as long
+// as after ship.
 
 // merging looks at what waits to be merged, at once and then every MergePoll, until ctx ends.
 func (l *Leader) merging(ctx context.Context) {
@@ -82,7 +83,8 @@ type due struct {
 	// output is the digest of what ship wrote, shipped when its node ended.
 	output  string
 	shipped time.Time
-	// manual says that a person is asked before the merge, pull how far that got.
+	// manual says that a person started the run and is asked before any merge of it, pull how far the
+	// question about one got.
 	manual bool
 	pull   nodes.PullStanding
 	// within is the project's wait for checks.
@@ -200,7 +202,8 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 	case end:
 		l.ended(ctx, d.run.ID, v.merged, v.reason)
 	case mergeIt:
-		if d.manual && d.pull.Yes.IsZero() {
+		// A release is the person's in every mode.
+		if (d.manual || pull.Version.Holds()) && d.pull.Yes.IsZero() {
 			l.ask(ctx, d.run.ID, pull.Commit)
 			// The looks after the yes are counted anew.
 			return ""

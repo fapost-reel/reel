@@ -91,8 +91,9 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		}
 		s.run.Cancelling = requested
 	}
-	// The address of the pull request is in what the run sent, a file read after the snapshot. A
-	// question without it still says which commit it is about.
+	// The address of the pull request and what it does to the version are in what the run sent, a file
+	// read after the snapshot. A question without it still says which commit it is about, and leaves
+	// the version as not known.
 	if s.run != nil && s.run.Asked != nil && s.sent != "" {
 		content, err := h.Content.Get(r, s.sent)
 		var pull artifacts.PullRequestContent
@@ -102,7 +103,7 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		if err != nil {
 			h.Log.Warn("what a run sent cannot be read", "run", s.run.ID, "error", err)
 		}
-		s.run.Asked.Number, s.run.Asked.URL = pull.Number, pull.URL
+		s.run.Asked.Number, s.run.Asked.URL, s.run.Asked.Version = pull.Number, pull.URL, Version(pull.Version)
 	}
 	props := s.frame.Props()
 	props["run"], props["journal"] = s.run, s.journal

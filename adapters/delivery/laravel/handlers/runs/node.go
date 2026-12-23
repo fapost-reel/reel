@@ -56,6 +56,7 @@ type Pull struct {
 	Local bool `json:"local"`
 	// LeftOut are new files that were not sent.
 	LeftOut []string `json:"leftOut"`
+	Version Version  `json:"version"`
 }
 
 type Executor struct {
@@ -170,7 +171,7 @@ func (h *Handler) readText(ctx context.Context, a *Artifact) {
 		a.Text = string(content)
 		if a.Kind == string(artifacts.PullRequest) && !a.Truncated {
 			if p, err := artifacts.ParsePullRequest(content); err == nil {
-				a.Pull = &Pull{URL: p.URL, Number: p.Number, Branch: p.Branch, Commit: p.Commit, Local: p.Local, LeftOut: p.LeftOut}
+				a.Pull = &Pull{URL: p.URL, Number: p.Number, Branch: p.Branch, Commit: p.Commit, Local: p.Local, LeftOut: p.LeftOut, Version: Version(p.Version)}
 			}
 		}
 	}

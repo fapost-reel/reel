@@ -21,7 +21,9 @@ const merge = computed(() => {
     if (run.asked) return 'The checks passed. It waits for your answer before the merge.'
     if (run.status !== 'completed' || !run.mergeSince) return ''
     const waited = duration(Math.max(0, (props.clock ?? Date.parse(run.readAt)) - Date.parse(run.mergeSince)))
-    if (run.mode === 'manual' && !run.allowed) return 'Waiting for the checks, ' + waited + '. Then it asks you before the merge.'
+    // An autopilot run asks too where the version is raised, or may be.
+    const { known, file } = props.node.output.pull.version
+    if ((run.mode === 'manual' || !known || file) && !run.allowed) return 'Waiting for the checks, ' + waited + '. Then it asks you before the merge.'
     return 'Waiting for the checks to merge, ' + waited
 })
 

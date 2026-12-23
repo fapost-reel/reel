@@ -46,7 +46,8 @@ func content(kind artifacts.Kind) []byte {
 	case artifacts.Change, artifacts.Knowledge:
 		out, err = artifacts.EncodeChange(artifacts.ChangeContent{Summary: text, Base: hash, Tree: hash, Patch: "patch of " + string(kind)})
 	case artifacts.PullRequest:
-		out, err = artifacts.EncodePullRequest(artifacts.PullRequestContent{URL: "https://example.invalid/pull/1", Number: 1, Branch: "b", Commit: hash})
+		out, err = artifacts.EncodePullRequest(artifacts.PullRequestContent{URL: "https://example.invalid/pull/1", Number: 1, Branch: "b", Commit: hash,
+			Version: artifacts.VersionChange{Known: true}})
 	default:
 		return []byte(text)
 	}

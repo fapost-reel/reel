@@ -84,6 +84,7 @@ func TestAFileThatWasNotSentStays(t *testing.T) {
 			}
 			b, err := artifacts.EncodePullRequest(artifacts.PullRequestContent{
 				URL: "https://example.invalid/pull/1", Number: 1, Branch: "b", Commit: strings.Repeat("0", 40), LeftOut: []string{"notes.txt"},
+				Version: artifacts.VersionChange{Known: true},
 			})
 			w.must(err)
 			return turn{result: &executors.Result{Status: executors.Completed, Kind: req.Output, Artifact: b, Usage: usage}}
