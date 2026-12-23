@@ -201,7 +201,11 @@ The model
   instructions meant for the agent. What is saved is the brief: when the issue changes later, Reel says so
   and does not change the brief. The issue in an id is read by Jig's `task.issue_pattern` and written to
   `state` as Jig writes it; the commit and the title of the pull request start with it. Several tasks may
-  share an issue. The token is Reel's own, in the Keychain. Rejected: leaving it to a convention and a
+  share an issue. Which tracker it is does not matter to Reel (decided by the owner, 2026-12-23): a skill of the
+  project names the MCP server, its reading tools and how an issue maps to the form, a short agent step reads the
+  issue through them, and the program checks the answer, whose shape is one for all trackers. Only the named
+  tools are open to that agent, and the login is the server's, not Reel's. Replaced: an adapter for YouTrack in
+  Reel's code with a token in the Keychain. Rejected: leaving it to a convention and a
   reminder in a hook, as with Jig — the agent may skip it.
 - Saving is "create and start" or "create into the queue". The priority goes into Jig's queue file.
   "Create and start" is a manual run in the project's main checkout, one at a time; when the checkout is
@@ -285,6 +289,8 @@ The external contour (`architecture.md`, ADR `adr-20261221-the-external-contour-
   (where a request for review is put and answered) and **Forge** (pull requests, reviews, commits) — and
   nothing of one team's tracker, chat or reactions. The first adapters (YouTrack, Slack, GitHub) are the
   owner's team's flow shipped as a profile; Jira, Linear, GitLab, Teams and Telegram come as adapters later.
+  The tracker is the exception: Board has one adapter, over the MCP server the project's skill names, so another
+  tracker is another skill and no new code (2026-12-23).
   Rejected: the owner's team's flow written into the model — it is one case of a general mechanism.
 - What a project's board looks like is the project's process file: the columns, the mapping from Reel's
   events to board actions (task started → a column; pull request opened → a column and a review request;

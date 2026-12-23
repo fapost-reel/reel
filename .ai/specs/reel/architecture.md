@@ -23,7 +23,7 @@ Ports, each with adapters behind it:
 | Runtime | Claude Code, Codex CLI, OpenCode, script |
 | Provider | Anthropic and OpenAI subscriptions, OpenRouter, Ollama |
 | Forge | GitHub (`gh`) first: pull requests, requested reviewers, reviews, commits |
-| Board | YouTrack first; Jira, Linear, GitHub Projects later |
+| Board | Any tracker, through the MCP server the project's skill names |
 | Channel | Slack first; Teams, Telegram, none later |
 | Sandbox | Seatbelt (`sandbox-exec`) |
 | Secrets | macOS Keychain |
