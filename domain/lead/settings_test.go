@@ -496,3 +496,75 @@ func TestARunWhoseBaseIsLostTakesNoPlaceOfTheMachine(t *testing.T) {
 		}
 	})
 }
+
+// elsewhere is a forge that is asked for a branch name.
+type elsewhere struct {
+	mu    sync.Mutex
+	taken bool
+	err   error
+	asked []string
+}
+
+func (f *elsewhere) BranchOnForge(_ context.Context, _, _, name string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked = append(f.asked, name)
+	return f.taken, f.err
+}
+
+// The forge is asked for the branch of a new run only where something is asked of it anyway; a name
+// it has gives the run another, and a forge that does not answer starts nothing and suspends nothing.
+func TestTheForgeIsAskedForABranchBeforeARun(t *testing.T) {
+	for _, level := range []reach.Level{reach.Commit, reach.Merge} {
+		w := newWorld(t)
+		w.reach(level)
+		w.task("a")
+		forge := &elsewhere{taken: true}
+		l := w.leader(w.store)
+		l.Engine.Forge = forge
+		r, err := l.StartManual(w.ctx, w.project, "a")
+		w.must(err)
+		if asked := level != reach.Commit; (len(forge.asked) == 1) != asked || (r.Branch != "task/a") != asked {
+			t.Errorf("at %s: asked %q, branch %q", level, forge.asked, r.Branch)
+		}
+	}
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		forge := &elsewhere{err: fault{executors.Network}}
+		w.queue("a", 0)
+		w.autopilot(nodes.Free)
+		l := w.leader(w.store)
+		l.Engine.Forge = forge
+		stop := run(w, l)
+		defer stop()
+		// Asked again after a pause, and the task is not set aside for the ten minutes a refused one is.
+		time.Sleep(5 * time.Minute)
+		synctest.Wait()
+		forge.mu.Lock()
+		asked := len(forge.asked)
+		forge.err = nil
+		forge.mu.Unlock()
+		if p := w.projectNow(); asked < 2 || p.Suspended != "" || len(w.runs()) != 0 {
+			t.Fatalf("asked %d times, suspended %q, %d runs", asked, p.Suspended, len(w.runs()))
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if len(w.runs()) != 1 {
+			t.Errorf("%d runs once the forge answers", len(w.runs()))
+		}
+	})
+	// What no repeat would get past stops the autopilot.
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.queue("a", 0)
+		w.autopilot(nodes.Free)
+		l := w.leader(w.store)
+		l.Engine.Forge = &elsewhere{err: fault{executors.Authentication}}
+		stop := run(w, l)
+		defer stop()
+		settle()
+		if p := w.projectNow(); !strings.Contains(p.Suspended, "authentication") || len(w.runs()) != 0 {
+			t.Errorf("suspended %q, %d runs", p.Suspended, len(w.runs()))
+		}
+	})
+}

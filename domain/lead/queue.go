@@ -312,6 +312,7 @@ func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, bas
 		return nil
 	}
 	remove()
+	var fault interface{ Fault() executors.Failure }
 	switch {
 	// A level that moved says nothing of the task: the next look chooses a base for the new one.
 	case ctx.Err() != nil, errors.Is(err, nodes.ErrNoSlot), errors.Is(err, nodes.ErrLevelMoved):
@@ -320,6 +321,11 @@ func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, bas
 		return l.suspend(ctx, p, "The process of this project cannot be used", err, mend)
 	case errors.Is(err, settings.ErrInvalid):
 		return l.suspend(ctx, p, "A run cannot be given a branch", err, mend)
+	// The forge did not say which branches it has: that says nothing of the task.
+	case errors.As(err, &fault) && passes(fault.Fault().Kind):
+		return fmt.Errorf("%s cannot be started: %w", task, err)
+	case errors.As(err, &fault):
+		return l.suspend(ctx, p, "The work could not be sent", err, "Put that right")
 	}
 	// A switch moved or a run answered in the meantime refuses any task, and says nothing of this one.
 	if _, wants, failed := l.wants(ctx, p.ID); failed == nil && !wants {

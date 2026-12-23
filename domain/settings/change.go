@@ -37,10 +37,10 @@ func (e *FieldError) Error() string { return e.Reason }
 // CarryPath says of a path to be carried whether git ignores it in a tree, and whether the project's
 // folder holds it. Why is what is in the way when git does not.
 type CarryPath struct {
-	Path    string `json:"path"`
-	Ignored bool   `json:"ignored"`
-	Present bool   `json:"present"`
-	Why     string `json:"why"`
+	Path    string
+	Ignored bool
+	Present bool
+	Why     string
 }
 
 // Commit is a commit of a change of the team's file. The same one, built again by the same person, has

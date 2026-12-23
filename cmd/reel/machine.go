@@ -33,6 +33,8 @@ type machine struct {
 	secrets secrets.Store
 	// poll, grace and outsideGrace are the leader's; zero takes its own.
 	poll, grace, outsideGrace time.Duration
+	// mergeNoChecks is how long no check is waited for; zero takes the leader's.
+	mergeNoChecks time.Duration
 	// mergePoll is how often a pull request to be merged is looked at; zero takes the leader's.
 	mergePoll time.Duration
 	// queuePoll is how often the queue is looked at; zero takes the leader's.
@@ -65,13 +67,14 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 		data = real
 	}
 	shipping := &ship.Runtime{Forge: m.forge, Data: data, Copies: copies(data), Sending: engine.Sending}
+	engine.Forge = shipping
 	runtimes := map[string]executors.Runtime{executors.Reel: shipping}
 	maps.Copy(runtimes, m.runtimes)
 	return &starter{forge: m.forge, leader: &lead.Leader{
 		Publisher: shipping,
 		Engine:    engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Outbox: shipping,
 		Head: git.Head, Base: git.Base, Bases: shipping, Log: log, Poll: m.poll, Grace: m.grace, OutsideGrace: m.outsideGrace,
-		MergePoll: m.mergePoll, QueuePoll: m.queuePoll,
+		MergePoll: m.mergePoll, QueuePoll: m.queuePoll, MergeNoChecks: m.mergeNoChecks,
 	}}
 }
 

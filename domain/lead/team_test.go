@@ -34,6 +34,8 @@ type publisher struct {
 	// ended are the branches whose pull request is over, with whether it was merged.
 	ended map[string]bool
 	built []settings.Commit
+	// merge is the merge of the outbox that takes a commit with no check.
+	merge func(artifacts.PullRequestContent, bool) error
 	// did names each step that took effect.
 	did []string
 	// fails is what a step fails with before it takes effect, by its name.
@@ -53,7 +55,9 @@ func (p *publisher) HasOrigin(context.Context, string) (bool, error) {
 	return p.origin, nil
 }
 
-func (p *publisher) LocalDefault(context.Context, string) (string, error) { return "trunk", nil }
+func (p *publisher) LocalDefault(context.Context, string) (string, string, error) {
+	return "trunk", base, nil
+}
 
 func (p *publisher) TeamFile(_ context.Context, _, commit string) ([]byte, bool, error) {
 	p.mu.Lock()
@@ -136,6 +140,10 @@ func (p *publisher) Ended(_ context.Context, _, _, head, _ string) (forge.PullRe
 	return forge.PullRequest{URL: "https://example.invalid/pull/7", Number: 7}, merged, true, nil
 }
 
+func (p *publisher) MergeUnchecked(_ context.Context, _, _ string, pull artifacts.PullRequestContent) error {
+	return p.merge(pull, true)
+}
+
 func (p *publisher) steps() []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -156,6 +164,7 @@ func newPublishing(t *testing.T) *publishing {
 	t.Helper()
 	w := &publishing{world: newWorld(t), pub: newPublisher()}
 	w.pub.files[base] = teamFile
+	w.pub.merge = w.outbox.merge
 	w.outbox.state = forge.State{Passed: 1}
 	return w
 }

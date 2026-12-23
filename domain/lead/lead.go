@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -395,7 +397,7 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	// What is written stays true whether or not the daemon is stopping.
 	live := context.WithoutCancel(ctx)
 	stage, _ := run.Route.Stage(node.Stage)
-	a, sent, held, err := l.claim(live, stop, run, node, stage)
+	a, sent, held, refused, err := l.claim(live, stop, run, node, stage)
 	if err != nil {
 		// Refused means that somebody else moved the run in the meantime.
 		if !errors.Is(err, nodes.ErrRefused) && stop.Err() == nil {
@@ -407,6 +409,18 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	// It waits for the person now, which the next reading of the run finds.
 	if held {
 		return "", true
+	}
+	// Nothing is started for it: the attempt says why, and the run waits for the person.
+	if refused != nil {
+		kind := executors.Configuration
+		var fault interface{ Fault() executors.Failure }
+		if errors.As(refused, &fault) {
+			kind = fault.Fault().Kind
+		}
+		why := strings.ReplaceAll(strings.ReplaceAll(refused.Error(), settings.ErrInvalid.Error()+": ", ""), "ship: ", "")
+		return l.finish(live, run.ID, a.ID, executors.Result{Status: executors.Failed, Failure: executors.Failure{
+			Kind: kind, Message: string(artifacts.Redact([]byte("nothing was sent: " + why))),
+		}})
 	}
 	req, err := l.request(live, run, node, stage, a.ID)
 	if sent.To != "" {
@@ -457,22 +471,31 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	return l.finish(live, run.ID, a.ID, res)
 }
 
-// claim claims the node, for the stage that sends by how far the run may be taken now. A yes the
-// person gave before is good while what would be sent is what they saw, so that is asked first.
-func (l *Leader) claim(live, stop context.Context, run nodes.Run, node nodes.Node, stage process.Stage) (a nodes.Attempt, sent nodes.Sent, held bool, err error) {
+// claim claims the node, for the stage that sends by how far the run may be taken now. The team's
+// rules are asked first, and then, as a yes the person gave before is good while what would be sent is
+// what they saw, that. refused is why the team lets nothing be sent.
+func (l *Leader) claim(live, stop context.Context, run nodes.Run, node nodes.Node, stage process.Stage) (a nodes.Attempt, sent nodes.Sent, held bool, refused, err error) {
 	if stage.Name != process.Ship {
 		a, err = l.Engine.Claim(live, node.ID)
-		return a, sent, false, err
+		return a, sent, false, nil, err
 	}
 	var seen nodes.Previewed
 	var show bool
 	if seen.To, show, seen.Yes, err = l.Engine.Sending(live, run.ID); err != nil {
-		return a, sent, false, err
+		return a, sent, false, nil, err
+	}
+	refused = l.sendable(stop, run, seen.To)
+	if stop.Err() != nil {
+		return a, sent, false, nil, stop.Err()
+	}
+	if refused != nil {
+		a, err = l.Engine.Claim(live, node.ID)
+		return a, sent, false, refused, err
 	}
 	if show && seen.Yes != "" {
 		preview, err := l.preview(stop, run, node, seen.To)
 		if stop.Err() != nil {
-			return a, sent, false, stop.Err()
+			return a, sent, false, nil, stop.Err()
 		}
 		// One that cannot be made says nothing: the ship itself refuses what was not shown.
 		if err == nil {
@@ -481,7 +504,8 @@ func (l *Leader) claim(live, stop context.Context, run nodes.Run, node nodes.Nod
 			l.log().Warn("what a run would send cannot be shown", "run", run.ID, "error", err)
 		}
 	}
-	return l.Engine.ClaimShip(live, node.ID, seen)
+	a, sent, held, err = l.Engine.ClaimShip(live, node.ID, seen)
+	return a, sent, held, nil, err
 }
 
 // preview is what the ship stage of the node would send when it goes as far as to.
@@ -519,6 +543,9 @@ func (l *Leader) Preview(ctx context.Context, run string) (forge.Preview, error)
 	to, _, _, err := l.Engine.Sending(ctx, run)
 	if err != nil {
 		return forge.Preview{}, err
+	}
+	if err := l.sendable(ctx, r, to); err != nil {
+		return forge.Preview{}, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 	}
 	return l.preview(ctx, r, node, to)
 }

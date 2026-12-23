@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -242,4 +243,17 @@ func TestThePageReadsTheseNames(t *testing.T) {
 	names("a row", first(team["rows"]), "key means set value")
 	page.Prop(t, "teamChange", &change)
 	names("teamChange", change, "at branch command keys level number reason state underWay url")
+}
+
+// The page's names belong to the types the handler sends: what a domain record names or gains does
+// not reach the page unseen.
+func TestTheDomainNamesNothingForThePage(t *testing.T) {
+	for _, record := range []any{lead.TeamPreview{}, rules.CarryPath{}} {
+		kind := reflect.TypeOf(record)
+		for i := range kind.NumField() {
+			if name, tagged := kind.Field(i).Tag.Lookup("json"); tagged {
+				t.Errorf("%s.%s is named %q for the page", kind, kind.Field(i).Name, name)
+			}
+		}
+	}
 }

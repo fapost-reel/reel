@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"html"
 	"io"
 	"io/fs"
@@ -119,6 +120,8 @@ type fakeForge struct {
 	// pending is how many looks find the checks still running; merged are the commits merged.
 	pending int
 	merged  []string
+	// unchecked says that no check runs in the repository.
+	unchecked bool
 }
 
 func (f *fakeForge) called() {
@@ -168,6 +171,9 @@ func (f *fakeForge) State(ctx context.Context, _ forge.Repository, _ string, num
 	head, err := exec.CommandContext(ctx, "git", "--git-dir="+f.address, "rev-parse", "refs/heads/"+f.opened[number-1].Head).Output()
 	s := forge.State{Head: strings.TrimSpace(string(head)), Passed: 1}
 	s.Merged = slices.Contains(f.merged, s.Head)
+	if f.unchecked {
+		s.Passed = 0
+	}
 	if f.pending > 0 {
 		f.pending--
 		s.Passed, s.Pending = 0, 1
@@ -175,7 +181,18 @@ func (f *fakeForge) State(ctx context.Context, _ forge.Repository, _ string, num
 	return s, err
 }
 
-func (f *fakeForge) Merge(_ context.Context, _ forge.Repository, _ string, _ int, commit string) error {
+// Merge refuses a commit with no check as GitHub's adapter does; MergeUnchecked takes it.
+func (f *fakeForge) Merge(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
+	f.mu.Lock()
+	unchecked := f.unchecked
+	f.mu.Unlock()
+	if unchecked {
+		return fmt.Errorf("%w: no check ran", forge.ErrRefused)
+	}
+	return f.MergeUnchecked(ctx, r, account, number, commit)
+}
+
+func (f *fakeForge) MergeUnchecked(_ context.Context, _ forge.Repository, _ string, _ int, commit string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++

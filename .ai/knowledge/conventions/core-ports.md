@@ -38,6 +38,18 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST refuse a second change of the team's file that is under way for a project.
 - MUST NOT decide which move is allowed, change what is finished, or put 0 for missing data.
 
+**Source** (`domain/nodes`)
+
+- MUST read `Team` from the commit alone, as the process: a commit without the file sets nothing, a link or another
+  thing than a file in its place is refused, and what cannot be read names its key.
+- MUST have `BranchTaken` read branch names and no commit: the repository's own branches and those fetched from origin,
+  with those below the name. It asks no forge; `Branches` does.
+
+**Branches** (`domain/nodes`)
+
+- MUST say whether the repository the work goes to has a branch of the name or below it, fetched or not, or fail; it
+  writes nothing.
+
 **Content** (`domain/nodes`)
 
 - MUST return from `Put` only when the bytes would survive a crash, and refuse bytes that no longer match their
@@ -84,6 +96,8 @@ An implementation of a port keeps these promises, and its tests show it.
   branch or stash, no personal file that is not named to be carried and no remote, refuse a manual run in a checkout with changes, and remove only a directory it made.
 - MUST, in `Restore`, take back a whole patch but for the files it is told to keep, or change nothing when a file of it is not as the
   patch left it.
+- MUST NOT put into a tree a person's own settings of Jig, or a folder that holds them, however the path to them is
+  written or reached: it leaves such a path out and makes the tree.
 - MUST NOT change the main checkout in any other way, write its `.git`, remove it, or share a git file with the person's
   repository.
 
@@ -96,6 +110,8 @@ An implementation of a port keeps these promises, and its tests show it.
   not.
 - MUST merge only the commit it is given, and refuse (`ErrRefused`) when a rule of the branch still asks for something, also
   for an account that could pass it by; report checks it cannot read in full as an error, never as passed.
+- MUST refuse in `Merge` a commit on which no check ran. `MergeUnchecked` takes such a commit and differs in nothing
+  else: a failed or pending check holds it too. It is for a change the person saw in full, never for a run's work.
 - MUST NOT put a token into an argument, an error or a file, force a push, approve, or delete a branch.
 
 **Bases** (`domain/lead`)
@@ -117,6 +133,7 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST name in `Ended` only a merged or closed pull request whose head is the commit, and none while one of the branch is
   open, so that a pull request a person ended is not opened again.
 - MUST judge what git ignores by the rules of the commit alone, as a run's tree will.
+- MUST give from `LocalDefault` the tip of the default branch, whatever is checked out.
 - MUST NOT change another file, write a working file, move a branch, or force a push.
 
 **Tasks** (`domain/nodes`)

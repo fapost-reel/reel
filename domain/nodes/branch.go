@@ -15,13 +15,14 @@ import (
 type names struct {
 	// plain is the template with the task's id, numbered with the run's number beside it.
 	plain, numbered string
-	// taken says that the repository has a branch under the plain name.
+	// taken says that the repository or the forge has a branch under the plain name.
 	taken bool
 }
 
 // namesFor reads the team's template at the base commit and asks the repository about the plain
-// name. It runs git, so it comes before the transaction that starts the run.
-func (e *Engine) namesFor(ctx context.Context, root, base, task, run string) (n names, err error) {
+// name, and for a run of onForge, when it is given, the forge. It runs git, so it comes before the
+// transaction that starts the run.
+func (e *Engine) namesFor(ctx context.Context, root, base, task, run string, onForge *Project) (n names, err error) {
 	team, err := e.Source.Team(ctx, root, base)
 	if err != nil {
 		return n, err
@@ -33,6 +34,12 @@ func (e *Engine) namesFor(ctx context.Context, root, base, task, run string) (n 
 		return n, err
 	}
 	n.taken, err = e.Source.BranchTaken(ctx, root, n.plain)
+	if err != nil || n.taken || onForge == nil || e.Forge == nil {
+		return n, err
+	}
+	if n.taken, err = e.Forge.BranchOnForge(ctx, root, onForge.Account, n.plain); err != nil {
+		err = fmt.Errorf("%w: whether the forge has a branch %s is not known: %w", ErrRefused, n.plain, err)
+	}
 	return n, err
 }
 
@@ -43,7 +50,7 @@ func (e *Engine) CheckBranch(ctx context.Context, project, task, commit string) 
 	if err != nil {
 		return err
 	}
-	_, err = e.namesFor(ctx, p.Path, commit, task, newID())
+	_, err = e.namesFor(ctx, p.Path, commit, task, newID(), nil)
 	return err
 }
 

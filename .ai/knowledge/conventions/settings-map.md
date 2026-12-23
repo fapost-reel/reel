@@ -52,7 +52,7 @@ A decision is one of:
 | `git.branch_per_task` | Not needed | — | A run always has a branch of its own |
 | `git.worktree_root` | Not needed | — | Trees are in Reel's data directory |
 | `git.delete_merged_branches` | Later | — | With Reel's cleanup |
-| `task.issue_pattern` | Later | — | With the task board (Board adapter) |
+| `task.issue_pattern` | Later | — | With the task `issue-to-task` |
 | `worktree.share` | Not needed | — | An agent writes only in its own tree, and a shared directory would break that |
 | `worktree.setup` | Later | — | The command needs the network, which the sandbox does not give |
 | `worktree.setup_timeout` | Later | — | With `worktree.setup` |
@@ -69,7 +69,7 @@ A decision is one of:
 | `verify.full_run` | Later | — | With "Verify and consolidation" |
 | `verify.busy_ttl` | Not needed | — | It guards `jig verify`, which Reel does not run |
 | `housekeeping.cadence` | Not needed | — | Task folders are Jig's to clean |
-| `housekeeping.fetch` | Not needed | — | The fresh branch is the task `fresh-main-for-autopilot` |
+| `housekeeping.fetch` | Not needed | — | Reel fetches the default branch into its own copy before each autopilot run |
 | `housekeeping.trash_ttl` | Not needed | — | Task folders are Jig's to clean |
 | `housekeeping.extract_ttl` | Not needed | — | Jig's journal; Reel has its own |
 | `housekeeping.abandoned_ttl` | Not needed | — | Task folders are Jig's to clean |
@@ -127,6 +127,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/runtime/claude-code/token.go` | A token dated up to 1 hour ahead is let pass; `tokenShortest` 90, `tokenLimit` 512 |
 | `domain/secrets/claudecode.go` | `ClaudeCodeLife`, how long a saved token is taken for valid: 360 days |
 | `adapters/runtime/ship/ship.go` | A whole ship is bounded by `limit`, 10 min; 1 min to ask whether the ref was written; git's `WaitDelay` 5 s |
+| `adapters/runtime/ship/team.go` | The search for `node_modules` and `vendor`: `foundDepth` 4 folders deep, `foundFolders` 5000 folders |
 | `adapters/runtime/ship/body.go` | `bodyLimit` 60,000, `titleLimit` 200 |
 | `adapters/forge/github/github.go` | `ghLimit` and `httpLimit` 30 s; `replyLimit` 4 MiB; `quoted` 300 |
 | `adapters/forge/github/merge.go` | `pageSize` 100, `maxPages` 10 |

@@ -24,8 +24,9 @@ import (
 type Publisher interface {
 	// HasOrigin reports whether the checkout at root has a remote named origin.
 	HasOrigin(ctx context.Context, root string) (bool, error)
-	// LocalDefault is the default branch as the checkout knows it without the forge.
-	LocalDefault(ctx context.Context, root string) (string, error)
+	// LocalDefault is the default branch as the checkout knows it without the forge, and the commit at
+	// its tip, whatever is checked out.
+	LocalDefault(ctx context.Context, root string) (name, tip string, err error)
 	// TeamFile is the team's file at a commit of the project; had is false where there is none.
 	TeamFile(ctx context.Context, root, commit string) (content []byte, had bool, err error)
 	// Carried says of each path whether git ignores it in a tree of the commit and whether the
@@ -40,6 +41,9 @@ type Publisher interface {
 	Keep(ctx context.Context, root, branch string, c settings.Commit, sha string, may func() error) error
 	Push(ctx context.Context, root, account, branch string, c settings.Commit, sha string, may func() error) error
 	Open(ctx context.Context, root, account string, p forge.NewPullRequest, may func() error) (forge.PullRequest, error)
+	// MergeUnchecked is Outbox.Merge for a change of the team's file, which the person saw in full:
+	// it merges also a commit on which no check ran. A run's work is never merged with it.
+	MergeUnchecked(ctx context.Context, root, account string, pull artifacts.PullRequestContent) error
 	// Ended is a pull request of the branch with the commit that is merged or closed already, and
 	// none while one of the branch is open. It only asks.
 	Ended(ctx context.Context, root, account, head, commit string) (pr forge.PullRequest, merged, found bool, err error)
@@ -47,17 +51,17 @@ type Publisher interface {
 
 // TeamPreview is what a change would do, for a person to say yes to.
 type TeamPreview struct {
-	Old string `json:"old"`
-	New string `json:"new"`
+	Old string
+	New string
 	// Created says that there is no file yet.
-	Created bool `json:"created"`
+	Created bool
 	// Base is the commit of the default branch it was worked out from, Digest names what is shown.
-	Base   string `json:"base"`
-	Digest string `json:"digest"`
+	Base   string
+	Digest string
 	// Level is how far a yes would take it now.
-	Level reach.Level          `json:"level"`
-	Keys  []string             `json:"keys"`
-	Paths []settings.CarryPath `json:"paths"`
+	Level reach.Level
+	Keys  []string
+	Paths []settings.CarryPath
 }
 
 // changing is what a preview and a yes work from.
@@ -84,7 +88,8 @@ func (c changing) seen() string {
 var errNoPublisher = fmt.Errorf("%w: this Reel sends no change of the team's settings", nodes.ErrRefused)
 
 // teamBase is the project, how far a change of it goes and the commit it is worked out from: the
-// default branch as the forge gives it now, or where nothing is asked of the forge, as last fetched.
+// default branch as the forge gives it now, or where nothing is asked of the forge, the tip of the
+// checkout's own default branch.
 func (l *Leader) teamBase(ctx context.Context, project string) (c changing, err error) {
 	if l.Publisher == nil {
 		return c, errNoPublisher
@@ -107,9 +112,12 @@ func (l *Leader) teamBase(ctx context.Context, project string) (c changing, err 
 	if !origin {
 		c.to = reach.Commit
 	}
-	if c.to != reach.Commit && l.Bases != nil {
+	switch {
+	case c.to == reach.Commit:
+		_, c.base, err = l.Publisher.LocalDefault(ctx, c.project.Path)
+	case l.Bases != nil:
 		c.base, err = l.Bases.Fresh(ctx, c.project.Path, c.project.Account)
-	} else {
+	default:
 		c.base, err = l.Base(ctx, c.project.Path)
 	}
 	if err != nil {
@@ -140,7 +148,7 @@ func (l *Leader) prepare(ctx context.Context, c changing, want settings.Values) 
 		if c.to != reach.Commit {
 			c.baseBranch, err = l.Outbox.DefaultBranch(ctx, root, c.project.Account)
 		} else {
-			c.baseBranch, err = l.Publisher.LocalDefault(ctx, root)
+			c.baseBranch, _, err = l.Publisher.LocalDefault(ctx, root)
 		}
 		if err != nil {
 			return c, fmt.Errorf("the default branch is not known: %w", err)
@@ -488,7 +496,7 @@ func (l *Leader) mergeTeam(ctx context.Context, c nodes.TeamChange, before look)
 		if _, to, err := l.levelNow(ctx, c); err != nil || to != reach.Merge || ctx.Err() != nil {
 			return v.next
 		}
-		switch err := l.Outbox.Merge(ctx, p.Path, p.Account, pull); {
+		switch err := l.Publisher.MergeUnchecked(ctx, p.Path, p.Account, pull); {
 		case err == nil:
 			ended(true, "")
 		case errors.Is(err, forge.ErrRefused):

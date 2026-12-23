@@ -118,6 +118,10 @@ func (f *fakeForge) State(_ context.Context, r forge.Repository, account string,
 	return f.stands, f.unread
 }
 
+func (f *fakeForge) MergeUnchecked(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
+	return f.Merge(ctx, r, account, number, commit)
+}
+
 func (f *fakeForge) Merge(_ context.Context, r forge.Repository, account string, number int, commit string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

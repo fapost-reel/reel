@@ -286,7 +286,55 @@ func TestWhetherThereIsAnOrigin(t *testing.T) {
 	if has, err := w.ship.HasOrigin(ctx, w.person); err != nil || has {
 		t.Errorf("removed: %v, %v", has, err)
 	}
-	if branch, err := w.ship.LocalDefault(ctx, w.person); err != nil || branch != "main" {
-		t.Errorf("%q, %v", branch, err)
+	main := git(t, w.person, "rev-parse", "main")
+	git(t, w.person, "checkout", "-q", "-b", "feature")
+	git(t, w.person, "commit", "-q", "--allow-empty", "-m", "unfinished")
+	if branch, tip, err := w.ship.LocalDefault(ctx, w.person); err != nil || branch != "main" || tip != main {
+		t.Errorf("%q at %q, %v", branch, tip, err)
+	}
+}
+
+// A name is taken on the forge by a branch of it or below it, fetched or not.
+func TestABranchNameTheForgeHas(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	w, c := teamWorld(t)
+	git(t, w.origin, "update-ref", "refs/heads/task/a", c.Parent)
+	git(t, w.origin, "update-ref", "refs/heads/task/b/below", c.Parent)
+	git(t, w.origin, "update-ref", "refs/heads/other/task/c", c.Parent)
+	for name, want := range map[string]bool{"task/a": true, "task/b": true, "task/c": false, "task/d": false} {
+		if taken, err := w.ship.BranchOnForge(ctx, w.person, "ada", name); err != nil || taken != want {
+			t.Errorf("%s: taken %v, %v", name, taken, err)
+		}
+	}
+}
+
+// The file of a person's own settings of Jig, which may hold a token, is no path to carry, nor is a
+// folder that holds it, however it is written or reached.
+func TestAPersonsOwnSettingsAreNotCarried(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	w := newWorld(t)
+	write(t, w.person, ".gitignore", ".ai/\nown\nhome\nnode_modules/\n")
+	git(t, w.person, "add", ".gitignore")
+	git(t, w.person, "commit", "-qm", "rules")
+	write(t, w.person, ".ai/config.local.yaml", "x: 1\n")
+	write(t, w.person, ".ai/cache/x", "x\n")
+	// One leads to the folder itself, the other to the whole repository, which holds it too.
+	for link, to := range map[string]string{"own": ".ai", "home": "."} {
+		if err := os.Symlink(to, filepath.Join(w.person, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := w.ship.Carried(ctx, w.person, git(t, w.person, "rev-parse", "HEAD"),
+		[]string{".ai/config.local.yaml", ".AI/Config.Local.yaml", ".ai", ".Ai", "own", "home", ".ai/cache"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range got {
+		refused := p.Path != ".ai/cache"
+		if p.Ignored == refused || refused && !strings.Contains(p.Why, "config.local.yaml") {
+			t.Errorf("%+v", p)
+		}
 	}
 }

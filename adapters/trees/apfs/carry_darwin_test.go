@@ -2,6 +2,9 @@ package apfs
 
 import (
 	"context"
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -52,5 +55,32 @@ func TestCarriedPathsComeFromTheProjectsFolder(t *testing.T) {
 	}
 	if got := read(t, filepath.Join(tree.Path, "node_modules", "dep", "index.js")); got != "dep\n" {
 		t.Errorf("%q", got)
+	}
+}
+
+// A team's file may name a person's own settings of Jig, which Jig itself may copy. A tree of Reel's
+// never gets them, asked for in whatever way, and is made all the same.
+func TestAPersonsOwnSettingsStayOutOfATree(t *testing.T) {
+	ctx := context.Background()
+	for _, carry := range []string{".ai/config.local.yaml", ".AI/Config.Local.yaml", ".ai", "own"} {
+		repo, _ := repository(t)
+		write(t, filepath.Join(repo, ".gitignore"), ".ai/\nown\n")
+		git(t, repo, "add", ".gitignore")
+		git(t, repo, "commit", "-qm", "rules")
+		write(t, filepath.Join(repo, ".ai", "config.local.yaml"), "x: 1\n")
+		if err := os.Symlink(".ai", filepath.Join(repo, "own")); err != nil {
+			t.Fatal(err)
+		}
+		trees, _ := newTrees(t)
+		tree, err := trees.Create(ctx, "run-1", repo, repo, git(t, repo, "rev-parse", "HEAD"), []string{carry})
+		if err != nil {
+			t.Errorf("%s: %v", carry, err)
+			continue
+		}
+		for _, name := range []string{".ai/config.local.yaml", "own/config.local.yaml"} {
+			if _, err := os.Lstat(filepath.Join(tree.Path, name)); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("%s: %s is in the tree: %v", carry, name, err)
+			}
+		}
 	}
 }

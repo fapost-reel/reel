@@ -3,6 +3,7 @@ package settings
 import (
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 
@@ -12,6 +13,17 @@ import (
 
 // TeamFile is where the team's settings are, relative to the repository.
 const TeamFile = ".ai/config.yaml"
+
+// OwnFile is where a person's own settings of Jig are, beside the team's. It may hold a token, so no
+// tree of a run gets it, and Reel does not open it.
+const OwnFile = ".ai/config.local.yaml"
+
+// HoldsOwnFile reports whether a path of the repository is OwnFile or a folder that holds it. A disk
+// may take .AI for .ai.
+func HoldsOwnFile(name string) bool {
+	name = path.Clean(name)
+	return strings.EqualFold(name, OwnFile) || strings.EqualFold(name, path.Dir(OwnFile))
+}
 
 // ErrInvalid reports team settings that no run may start on. The message names the key.
 var ErrInvalid = errors.New("the team's settings cannot be used")

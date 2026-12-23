@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -44,27 +45,40 @@ func (r *Runtime) HasOrigin(ctx context.Context, root string) (bool, error) {
 	return slices.Contains(strings.Fields(string(remotes)), "origin"), nil
 }
 
-// LocalDefault is the default branch as the checkout knows it: origin's as last fetched, else main or
-// master, else the one that is checked out.
-func (r *Runtime) LocalDefault(ctx context.Context, root string) (string, error) {
+// LocalDefault is the default branch as the checkout knows it, origin's as last fetched, else main or
+// master, else the one that is checked out, and the commit at its tip: the person's branch of that
+// name, or what was fetched where they have none.
+func (r *Runtime) LocalDefault(ctx context.Context, root string) (string, string, error) {
 	git, err := opened(root)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	mine := source(git, root)
-	if name, err := mine.text(ctx, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"); err == nil {
-		return strings.TrimPrefix(name, "origin/"), nil
-	}
-	for _, name := range []string{"main", "master"} {
-		if _, err := mine.run(ctx, nil, "show-ref", "--verify", "-q", "refs/heads/"+name); err == nil {
-			return name, nil
+	at := func(ref string) string {
+		tip, err := mine.text(ctx, "rev-parse", "--verify", "-q", ref+"^{commit}")
+		if err != nil {
+			return ""
 		}
+		return tip
 	}
-	name, err := mine.text(ctx, "symbolic-ref", "--short", "HEAD")
-	if err != nil {
-		return "", refuse(executors.Configuration, "%s has no branch checked out, so its default branch is not known: %w", root, err)
+	var name string
+	if head, err := mine.text(ctx, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"); err == nil {
+		name = strings.TrimPrefix(head, "origin/")
+	} else if at("refs/heads/main") != "" {
+		name = "main"
+	} else if at("refs/heads/master") != "" {
+		name = "master"
+	} else if name, err = mine.text(ctx, "symbolic-ref", "--short", "HEAD"); err != nil {
+		return "", "", refuse(executors.Configuration, "%s has no branch checked out, so its default branch is not known: %w", root, err)
 	}
-	return name, nil
+	tip := at("refs/heads/" + name)
+	if tip == "" {
+		tip = at("refs/remotes/origin/" + name)
+	}
+	if tip == "" {
+		return "", "", refuse(executors.Configuration, "%s has no commit on %s, its default branch: commit, then try again", root, name)
+	}
+	return name, tip, nil
 }
 
 type entry struct{ mode, object, path string }
@@ -295,6 +309,44 @@ func (r *Runtime) Open(ctx context.Context, root, account string, p forge.NewPul
 	return r.openPull(ctx, repository, account, p, may)
 }
 
+// BranchOnForge reports whether the repository the checkout's work goes to has a branch of the name,
+// or branches below it.
+func (r *Runtime) BranchOnForge(ctx context.Context, root, account, name string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	repository, account, err := r.forgeOf(ctx, root, account)
+	if err != nil {
+		return false, err
+	}
+	git, err := opened(root)
+	if err != nil {
+		return false, err
+	}
+	address, config := r.Forge.Remote(repository, account)
+	wanted := "refs/heads/" + name
+	listing, args := remote{program: git, dir: "/", address: address, settings: config}.git("ls-remote", address, wanted, wanted+"/*")
+	out, err := listing.run(ctx, nil, args...)
+	if err != nil {
+		return false, explained(err)
+	}
+	for line := range strings.SplitSeq(string(out), "\n") {
+		// A pattern matches the ends of longer names too.
+		if _, ref, _ := strings.Cut(line, "\t"); ref == wanted || strings.HasPrefix(ref, wanted+"/") {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// MergeUnchecked merges the pull request of a change of the team's file, also where no check runs.
+func (r *Runtime) MergeUnchecked(ctx context.Context, root, account string, pull artifacts.PullRequestContent) error {
+	repository, account, err := r.at(ctx, root, account, pull)
+	if err != nil {
+		return err
+	}
+	return r.Forge.MergeUnchecked(ctx, repository, account, pull.Number, pull.Commit)
+}
+
 // Ended is the pull request of the branch with the commit that is over: merged before closed. None
 // is said to be while one of the branch is open, which Open then returns.
 func (r *Runtime) Ended(ctx context.Context, root, account, head, commit string) (forge.PullRequest, bool, bool, error) {
@@ -387,6 +439,8 @@ func (r *Runtime) Carried(ctx context.Context, root, commit string, paths []stri
 		switch {
 		case linked == nil && (outside != nil || !filepath.IsLocal(rel)):
 			p.Why = "it leads out of the repository"
+		case settings.HoldsOwnFile(name) || linked == nil && (rel == "." || settings.HoldsOwnFile(filepath.ToSlash(rel))):
+			p.Why = "it holds your own settings of Jig, " + settings.OwnFile + ", which Reel never copies into the tree of a run"
 		case slices.ContainsFunc(all, func(e entry) bool {
 			return e.path == name || strings.HasPrefix(e.path, name+"/") || strings.HasPrefix(name, e.path+"/")
 		}):

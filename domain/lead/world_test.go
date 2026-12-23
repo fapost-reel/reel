@@ -352,6 +352,11 @@ func (o *outbox) State(ctx context.Context, _, _ string, _ artifacts.PullRequest
 }
 
 func (o *outbox) Merge(_ context.Context, _, _ string, pull artifacts.PullRequestContent) error {
+	return o.merge(pull, false)
+}
+
+// merge refuses by the checks as the adapter of GitHub does.
+func (o *outbox) merge(pull artifacts.PullRequestContent, unchecked bool) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.merged = append(o.merged, pull.Commit)
@@ -361,6 +366,14 @@ func (o *outbox) Merge(_ context.Context, _, _ string, pull artifacts.PullReques
 		if err != nil {
 			return err
 		}
+	}
+	switch {
+	case o.state.Failed > 0:
+		return fmt.Errorf("%w: a check failed", forge.ErrRefused)
+	case o.state.Pending > 0:
+		return fault{executors.Network}
+	case o.state.Passed == 0 && !unchecked:
+		return fmt.Errorf("%w: no check ran", forge.ErrRefused)
 	}
 	o.state.Merged = true
 	if o.merging != nil {

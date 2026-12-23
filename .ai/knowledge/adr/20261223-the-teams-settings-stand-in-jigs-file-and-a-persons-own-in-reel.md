@@ -48,7 +48,7 @@ in Reel with no Jig at all. Approved by the owner at the gate, 2026-12-23.
 It replaces, and leaves the rest standing: of adr-20261222-a-project-autopilot-has-two-modes, that the number of runs at a
 time is in the repository; of adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks, that the level is chosen
 beside the autopilot's switch, which now links to it; of adr-20261222-reel-ships-the-work-itself, the fixed wait of 30
-minutes for the checks.
+minutes for the checks, and for a change of the team's file alone, that a merge needs a check that passed.
 
 ## Alternatives
 

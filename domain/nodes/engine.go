@@ -28,6 +28,8 @@ type Engine struct {
 	Tasks   Tasks
 	Source  Source
 	Now     func() time.Time
+	// Forge says which branch names are taken on the forge; nil asks nothing of it.
+	Forge Branches
 
 	// stuck are the ready runs that cannot go on, see Stuck.
 	stuck map[string]bool
@@ -475,7 +477,15 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 		return Run{}, err
 	}
 	id := newID()
-	branches, err := e.namesFor(ctx, p.Path, baseCommit, task, id)
+	// Beyond the level Commit the forge is asked before anything is spent, so it is asked here too: a
+	// branch nobody fetched would refuse the push at the end.
+	var forge *Project
+	if _, at := route.Stage(process.Ship); at >= 0 {
+		if level, _ := reach.Effective(p.Reach, p.Reach); level != reach.Commit {
+			forge = &p
+		}
+	}
+	branches, err := e.namesFor(ctx, p.Path, baseCommit, task, id, forge)
 	if err != nil {
 		return Run{}, refusedSettings(err)
 	}

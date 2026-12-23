@@ -164,6 +164,13 @@ type Source interface {
 	BranchTaken(ctx context.Context, root, name string) (bool, error)
 }
 
+// Branches asks the forge about the branches of the repository a checkout's work goes to.
+// BranchOnForge reports whether that repository has a branch of the name, or branches below it,
+// whether or not one was ever fetched; account "" is the only one known. It writes nothing.
+type Branches interface {
+	BranchOnForge(ctx context.Context, root, account, name string) (bool, error)
+}
+
 // NewTask is what a task is created from.
 type NewTask struct {
 	ID, Title, Goal string

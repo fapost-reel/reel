@@ -10,7 +10,6 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/artifacts"
-	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
 	rules "github.com/fapost-reel/reel/domain/settings"
@@ -54,8 +53,27 @@ func plain(err error) string {
 	return string(artifacts.Redact([]byte(strings.ReplaceAll(sentence(err), "ship: ", ""))))
 }
 
+// teamPreview is what a change would do, as the page shows it to be said yes to.
+type teamPreview struct {
+	Old     string        `json:"old"`
+	New     string        `json:"new"`
+	Created bool          `json:"created"`
+	Base    string        `json:"base"`
+	Digest  string        `json:"digest"`
+	Level   reach.Level   `json:"level"`
+	Keys    []string      `json:"keys"`
+	Paths   []carriedPath `json:"paths"`
+}
+
+type carriedPath struct {
+	Path    string `json:"path"`
+	Ignored bool   `json:"ignored"`
+	Present bool   `json:"present"`
+	Why     string `json:"why"`
+}
+
 type previewed struct {
-	Preview *lead.TeamPreview `json:"preview"`
+	Preview *teamPreview `json:"preview"`
 	// Field is where the refusal belongs, "" when it is of no one field; Reason says why there is no
 	// preview.
 	Field  string `json:"field"`
@@ -102,7 +120,12 @@ func (h *Handler) Preview(r *web.Request) *web.Response {
 	case err != nil:
 		return web.JSON(previewed{Reason: plain(err)})
 	}
-	return web.JSON(previewed{Preview: &got})
+	shown := teamPreview{Old: got.Old, New: got.New, Created: got.Created, Base: got.Base, Digest: got.Digest,
+		Level: got.Level, Keys: got.Keys, Paths: []carriedPath{}}
+	for _, p := range got.Paths {
+		shown.Paths = append(shown.Paths, carriedPath{Path: p.Path, Ignored: p.Ignored, Present: p.Present, Why: p.Why})
+	}
+	return web.JSON(previewed{Preview: &shown})
 }
 
 type yes struct {

@@ -22,6 +22,7 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -249,6 +250,10 @@ func carried(repo, tree, name string) (from, to string, err error) {
 	if !filepath.IsLocal(name) || clean == "." || holdsGit(clean) {
 		return refuse("not a path of the repository's files")
 	}
+	// Jig may carry it and a team's file may say so: it is left out, and the run goes on.
+	if settings.HoldsOwnFile(filepath.ToSlash(clean)) {
+		return "", "", nil
+	}
 	from, err = filepath.EvalSymlinks(filepath.Join(repo, clean))
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", "", nil
@@ -256,8 +261,12 @@ func carried(repo, tree, name string) (from, to string, err error) {
 	if err != nil {
 		return "", "", fmt.Errorf("apfs: %w", err)
 	}
-	if real, err := filepath.Rel(repo, from); err != nil || !filepath.IsLocal(real) || real == "." || holdsGit(real) {
+	real, err := filepath.Rel(repo, from)
+	if err != nil || !filepath.IsLocal(real) || real == "." || holdsGit(real) {
 		return refuse("it leads elsewhere")
+	}
+	if settings.HoldsOwnFile(filepath.ToSlash(real)) {
+		return "", "", nil
 	}
 	// The commit may hold a link on the way, which a copy would follow out of the tree.
 	to = tree

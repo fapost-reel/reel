@@ -391,3 +391,31 @@ func TestMergesOnlyAVerifiedCommit(t *testing.T) {
 		}
 	})
 }
+
+// A change of the team's file is merged where no check runs. A check that failed or still runs holds
+// it, and a run's merge takes none of it.
+func TestMergesWithoutAnyCheckOnlyWhenAsked(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for name, c := range map[string]struct {
+		runs    []object
+		merged  bool
+		refused bool
+	}{
+		"none ran":       {nil, true, false},
+		"only skipped":   {[]object{run("a", "completed", "skipped", 1, 1, 1)}, true, false},
+		"one failed":     {[]object{run("a", "completed", "failure", 1, 1, 1)}, false, true},
+		"one has no end": {[]object{run("a", "in_progress", nil, 1, 1, 1)}, false, false},
+	} {
+		h := newHub()
+		h.runs = c.runs
+		err := h.client(t).MergeUnchecked(ctx, repo, "first", 7, head)
+		if (err == nil) != c.merged || errors.Is(err, forge.ErrRefused) != c.refused || (len(h.puts()) == 1) != c.merged {
+			t.Errorf("%s: %v, sent %v", name, err, h.puts())
+		}
+	}
+	h := newHub()
+	if err := h.client(t).Merge(ctx, repo, "first", 7, head); !errors.Is(err, forge.ErrRefused) || len(h.puts()) != 0 {
+		t.Errorf("a run's merge: %v, sent %v", err, h.puts())
+	}
+}
