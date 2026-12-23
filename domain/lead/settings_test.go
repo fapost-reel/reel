@@ -452,3 +452,47 @@ func TestTheTeamsRulesAreThoseOfTheFetchedBase(t *testing.T) {
 		})
 	}
 }
+
+// A ready run whose base no repository gives takes nothing from the machine, so that it stops no
+// other project.
+func TestARunWhoseBaseIsLostTakesNoPlaceOfTheMachine(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		asked := false
+		w.agent.do = func(req executors.Request) turn {
+			if asked {
+				return turn{}
+			}
+			asked = true
+			return turn{result: &executors.Result{Status: executors.Completed, Kind: artifacts.Questions, Artifact: []byte(
+				`{"questions":[{"id":"q1","text":"Which store?","options":["sqlite"],"recommended":"sqlite","reason":"one machine"}]}`)}}
+		}
+		w.must(w.engine(w.store).SetMachineParallel(w.ctx, 1))
+		r := w.auto("first", nodes.Stops)
+		stop := w.daemon(w.store)
+		settle()
+		stop()
+		other := w.second(nodes.Off)
+		w.autopilot(nodes.Off)
+		w.must(w.engine(w.store).Answer(w.ctx, r.ID, []artifacts.Answer{{ID: "q1", Choice: "sqlite"}}))
+		w.queue("second", 0)
+		w.must(w.engine(w.store).SetAutopilot(w.ctx, other.ID, nodes.Free))
+
+		b := &bases{commit: freshTip, lost: map[string]bool{head: true}, fail: map[string]error{root: fault{executors.Network}}}
+		l := w.leader(w.store)
+		l.Bases = b
+		stop = run(w, l)
+		defer stop()
+		settle()
+		var taken []string
+		for _, x := range w.runs() {
+			if x.Project == other.ID {
+				taken = append(taken, x.Task)
+			}
+		}
+		// Both tasks of the queue, one after the other in the one place.
+		if got := w.run(r.ID); got.Status != nodes.RunReady || len(taken) == 0 {
+			t.Errorf("%s; the other project took %q", w.state(r.ID), taken)
+		}
+	})
+}

@@ -53,6 +53,13 @@ type Store interface {
 
 // Tx is one transaction. Lists come in the order of insertion.
 type Tx interface {
+	// TeamChanges are those of a project, of every project with "", in the order of insertion. A
+	// second change under way of a project is refused.
+	TeamChange(id string) (TeamChange, error)
+	TeamChanges(project string) ([]TeamChange, error)
+	InsertTeamChange(TeamChange) error
+	UpdateTeamChange(TeamChange) error
+
 	Project(id string) (Project, error)
 	Projects() ([]Project, error)
 	InsertProject(Project) error

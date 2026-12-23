@@ -31,6 +31,7 @@ const team = (more: Partial<Team> = {}): Team => ({
         { key: 'worktree.carry', value: 'node_modules', means: 'Copied.', set: true },
         { key: 'git.flow', value: 'direct', means: 'Flow.', set: false },
     ],
+    template: 'task/{id}', carry: ['node_modules'], found: [], editable: false, why: '',
     ...more,
 })
 const settings = (more: Partial<Team> = {}) =>
@@ -100,8 +101,9 @@ describe('the account', () => {
 })
 
 describe('the team settings', () => {
-    it('are shown with what is a default, and cannot be changed here', () => {
-        const section = settings().find('[aria-labelledby="team-settings"]')
+    it('are shown with what is a default, and without a field where Reel sends nothing', () => {
+        const section = settings({ why: 'Runs need macOS.' }).find('[aria-labelledby="team-settings"]')
+        expect(section.text()).toContain('Runs need macOS.')
         expect(section.text()).toContain('node_modules')
         expect(section.findAll('tr').map((r) => r.find('.tag').exists())).toEqual([false, true])
         expect(section.find('input, select, button').exists()).toBe(false)

@@ -133,9 +133,9 @@ func (l *Leader) open(ctx context.Context, t *taker, p nodes.Project) (queue []n
 	return queue, open, held, err
 }
 
-// take starts at most one task of a project, and none unless it was granted a place. It asks the cheapest first: the database, the queue
-// file, the forge for the base, git, GitHub, and then makes the tree. An error is one that may pass
-// by itself.
+// take starts at most one task of a project, and none unless it was granted a place. It asks the
+// cheapest first: the database, the queue file, the forge for the base, git, GitHub, and then makes
+// the tree. An error is one that may pass by itself.
 func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, granted bool) error {
 	if err := l.rescue(ctx, t, project.ID); err != nil {
 		return err

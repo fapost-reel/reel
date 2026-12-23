@@ -60,7 +60,7 @@ Use in: source code, documentation.
 
 ## Process file
 
-The YAML file that holds a project's routes, stages, default executors and autopilot limit: Reel's default, and
+The YAML file that holds a project's routes, stages and default executors: Reel's default, and
 a project's `.reel/process.yaml` with only what differs.
 
 Informal synonyms: workflow file, config.
@@ -115,11 +115,33 @@ Use in: source code, documentation.
 
 ## Slot
 
-A place for one running autopilot run of a project. A run that waits for a person holds none; one whose pull request
-waits to be merged keeps its place from new tasks.
+A place for one running autopilot run. A project has as many as its person sets, and the machine has a limit over all
+projects. A run that waits for a person holds none; one whose pull request waits to be merged keeps its place in the
+project from new tasks, and none of the machine.
 
 Informal synonyms: worker, parallel.
 Use in: source code, API, documentation.
+
+## Team setting
+
+A setting everybody on the project shares. It stands in `.ai/config.yaml` in the main branch.
+
+Informal synonyms: project config.
+Use in: source code, documentation.
+
+## Personal setting
+
+A person's own setting of one project, such as its level. It stands in Reel's database on their machine.
+
+Informal synonyms: my settings.
+Use in: source code, documentation.
+
+## Machine setting
+
+A setting over all projects of one Mac, such as how many autopilot runs run at a time. It stands in Reel's database.
+
+Informal synonyms: system setting, This Mac.
+Use in: source code, documentation.
 
 ## Node
 

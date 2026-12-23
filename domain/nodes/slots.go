@@ -1,5 +1,7 @@
 package nodes
 
+import "sync"
+
 // Two limits say how many autopilot runs run at a time: the project's and the machine's. A manual
 // run is counted by neither.
 
@@ -48,10 +50,35 @@ func (c *change) takeSlot(project string) error {
 	return err
 }
 
+// Stuck records whether a ready run cannot go on for now, as the leader found it: such a run takes no
+// place of the machine, so that it stops no other project. It is not stored: a daemon that starts
+// finds it again.
+func (e *Engine) Stuck(run string, stuck bool) {
+	stuckRuns.Lock()
+	defer stuckRuns.Unlock()
+	if e.stuck == nil {
+		e.stuck = map[string]bool{}
+	}
+	if stuck {
+		e.stuck[run] = true
+	} else {
+		delete(e.stuck, run)
+	}
+}
+
+// stuckRuns guards Engine.stuck. It is apart from the engine, which stays a value that can be copied.
+var stuckRuns sync.Mutex
+
+func (e *Engine) isStuck(run string) bool {
+	stuckRuns.Lock()
+	defer stuckRuns.Unlock()
+	return e.stuck[run]
+}
+
 // MachineRoom is how many new tasks the machine has a place for now. A free place goes first to the
-// runs that were answered and have room in their own project. A pull request that waits to be merged
-// takes nothing from the machine.
-func MachineRoom(tx Tx) (int, error) {
+// runs that were answered, can go on and have room in their own project. A pull request that waits to
+// be merged takes nothing from the machine.
+func (e *Engine) MachineRoom(tx Tx) (int, error) {
 	at, err := placesOf(tx)
 	if err != nil {
 		return 0, err
@@ -63,6 +90,9 @@ func MachineRoom(tx Tx) (int, error) {
 	waiting := map[string]int{}
 	spoken := 0
 	for _, r := range ready {
+		if e.isStuck(r.ID) {
+			continue
+		}
 		if waiting[r.Project]++; at.running[r.Project]+waiting[r.Project] <= at.limit[r.Project] {
 			spoken++
 		}
@@ -82,8 +112,8 @@ func ProjectRoom(tx Tx, project string) (bool, error) {
 }
 
 // roomForNew reports whether the autopilot may start a new task of the project.
-func roomForNew(tx Tx, project string) (bool, error) {
-	machine, err := MachineRoom(tx)
+func (e *Engine) roomForNew(tx Tx, project string) (bool, error) {
+	machine, err := e.MachineRoom(tx)
 	if err != nil || machine == 0 {
 		return false, err
 	}

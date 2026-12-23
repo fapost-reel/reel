@@ -49,6 +49,8 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}/machine", h.Settings.Machine)
 	r.Get("/projects/{project}/settings", h.Settings.Show)
 	r.Get("/projects/{project}/settings/base", h.Settings.Base)
+	r.Get("/projects/{project}/settings/team/preview", h.Settings.Preview)
+	r.Post("/projects/{project}/settings/team", h.Settings.Send)
 	r.Post("/projects/{project}/settings/parallel", h.Settings.Parallel)
 	r.Post("/projects/{project}/settings/checks_wait", h.Settings.ChecksWait)
 	r.Post("/machine/parallel", h.Settings.MachineParallel)

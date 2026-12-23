@@ -45,7 +45,7 @@ func (l *Leader) grants(ctx context.Context, projects []nodes.Project, takers ma
 	var free int
 	own := map[string]bool{}
 	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
-		if free, err = nodes.MachineRoom(tx); err != nil {
+		if free, err = l.Engine.MachineRoom(tx); err != nil {
 			return err
 		}
 		for _, p := range projects {

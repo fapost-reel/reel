@@ -39,6 +39,10 @@ type fakeForge struct {
 	// What was asked about a pull request that is there, and what it answers.
 	outbox []string
 	stands forge.State
+	// over are the pull requests that are merged or closed, by their number.
+	over map[int]forge.State
+	// unread is what asking about an open one fails with.
+	unread error
 }
 
 func (f *fakeForge) Parse(remote string) (forge.Repository, bool) {
@@ -70,7 +74,22 @@ func (f *fakeForge) Find(ctx context.Context, _ forge.Repository, account, head 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	pr, ok := f.pulls[head]
+	if _, over := f.over[pr.Number]; over {
+		return forge.PullRequest{}, false, nil
+	}
 	return pr, ok, nil
+}
+
+func (f *fakeForge) All(ctx context.Context, _ forge.Repository, account, head string) ([]forge.PullRequest, error) {
+	if err := f.call(ctx, f.find, account); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if pr, ok := f.pulls[head]; ok {
+		return []forge.PullRequest{pr}, nil
+	}
+	return nil, nil
 }
 
 func (f *fakeForge) create(p forge.NewPullRequest) forge.PullRequest {
@@ -93,7 +112,10 @@ func (f *fakeForge) State(_ context.Context, r forge.Repository, account string,
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.outbox = append(f.outbox, fmt.Sprintf("state %s/%s %s %d", r.Owner, r.Name, account, number))
-	return f.stands, nil
+	if over, ok := f.over[number]; ok {
+		return over, nil
+	}
+	return f.stands, f.unread
 }
 
 func (f *fakeForge) Merge(_ context.Context, r forge.Repository, account string, number int, commit string) error {

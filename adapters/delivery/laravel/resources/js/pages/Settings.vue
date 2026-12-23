@@ -6,12 +6,12 @@ import Command from '../components/Command.vue'
 import SettingRow from '../components/SettingRow.vue'
 import TeamSettings from '../components/TeamSettings.vue'
 import { levelMeans, levels } from '../levels'
-import { useSetting, type Own, type Team } from '../settings'
+import { useSetting, type Own, type Team, type TeamChange } from '../settings'
 import { frameProps, reload, useLive } from '../socket'
 import type { Frame } from '../types'
 import '../../css/settings.css'
 
-const props = defineProps<Frame & { own: Own; team: Team }>()
+const props = defineProps<Frame & { own: Own; team: Team; teamChange?: TeamChange | null }>()
 
 const address = (path: string) => '/projects/' + props.project.id + path
 
@@ -19,7 +19,7 @@ const address = (path: string) => '/projects/' + props.project.id + path
 const connection = useLive({
     project: props.project.id,
     run: () => '',
-    request: () => ({ only: [...frameProps, 'own'] }),
+    request: () => ({ only: [...frameProps, 'own', 'teamChange'] }),
 })
 
 const level = useSetting({ path: () => address('/reach'), body: (value) => ({ level: value }), error: 'autopilot', stored: () => props.autopilot.reach })
@@ -105,7 +105,7 @@ watch(
                     </tbody>
                 </table>
             </section>
-            <TeamSettings :team="team" :base="base" />
+            <TeamSettings :key="project.id" :team="team" :base="base" :change="teamChange ?? null" :address="address('')" :level="autopilot.reach" />
         </div>
     </AppLayout>
 </template>

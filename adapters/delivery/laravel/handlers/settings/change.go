@@ -1,0 +1,140 @@
+package settings
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"go.laravel.com/web"
+
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/lead"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
+	rules "github.com/fapost-reel/reel/domain/settings"
+)
+
+// The team's file is changed in two steps: the page shows what would change, and a person's yes to
+// that sends it. What a yes carries is what was shown: the values, the base and the digest.
+
+// change is the last change of the team's file, as the page shows it.
+type change struct {
+	State    nodes.TeamState `json:"state"`
+	UnderWay bool            `json:"underWay"`
+	Reason   string          `json:"reason"`
+	// URL and Number are of the pull request, "" and 0 where none was opened.
+	URL    string      `json:"url"`
+	Number int         `json:"number"`
+	Branch string      `json:"branch"`
+	Level  reach.Level `json:"level"`
+	Keys   []string    `json:"keys"`
+	// Command merges a branch that stayed in the project's own repository, "" for any other.
+	Command string    `json:"command"`
+	At      time.Time `json:"at"`
+}
+
+func shown(all []nodes.TeamChange) *change {
+	if len(all) == 0 {
+		return nil
+	}
+	c := all[len(all)-1]
+	out := &change{State: c.State, UnderWay: c.State.UnderWay(), Reason: c.Reason, URL: c.PullURL, Number: c.PullNumber,
+		Branch: c.Branch, Level: c.Level, Keys: c.Keys, At: c.At}
+	if c.State == nodes.TeamKept {
+		// The name is one git took, and holds no blank.
+		out.Command = "git merge " + c.Branch
+	}
+	return out
+}
+
+// plain is why nothing was done, without what names a part of the program.
+func plain(err error) string {
+	return string(artifacts.Redact([]byte(strings.ReplaceAll(sentence(err), "ship: ", ""))))
+}
+
+type previewed struct {
+	Preview *lead.TeamPreview `json:"preview"`
+	// Field is where the refusal belongs, "" when it is of no one field; Reason says why there is no
+	// preview.
+	Field  string `json:"field"`
+	Reason string `json:"reason"`
+}
+
+func (h *Handler) noChanges() string {
+	if h.NoChanges != "" {
+		return h.NoChanges
+	}
+	return "This Reel sends no change of the team's settings."
+}
+
+// known refuses a project Reel does not know.
+func (h *Handler) known(ctx context.Context, project string) error {
+	return h.Store.Read(ctx, func(tx nodes.Tx) error {
+		_, err := tx.Project(project)
+		return err
+	})
+}
+
+// Preview answers what the wanted values would make of the team's file. It changes nothing of the
+// project.
+func (h *Handler) Preview(r *web.Request) *web.Response {
+	project := r.PathValue("project")
+	if err := h.known(r, project); err != nil {
+		return frame.Fail(err)
+	}
+	if h.Changes == nil {
+		return web.JSON(previewed{Reason: h.noChanges()})
+	}
+	query := r.URL.Query()
+	want := rules.Values{BranchTemplate: strings.TrimSpace(query.Get("branch_template"))}
+	for _, path := range query["carry"] {
+		if path = strings.TrimSpace(path); path != "" {
+			want.Carry = append(want.Carry, path)
+		}
+	}
+	got, err := h.Changes.PreviewTeam(r, project, want)
+	var field *rules.FieldError
+	switch {
+	case errors.As(err, &field):
+		return web.JSON(previewed{Field: field.Field, Reason: field.Reason})
+	case err != nil:
+		return web.JSON(previewed{Reason: plain(err)})
+	}
+	return web.JSON(previewed{Preview: &got})
+}
+
+type yes struct {
+	BranchTemplate string   `json:"branch_template"`
+	Carry          []string `json:"carry"`
+	Base           string   `json:"base"`
+	Digest         string   `json:"digest"`
+}
+
+// Send is a person's yes to what was shown. A file that is another by now comes back under
+// "changed", a value that is refused under its field, and anything else under "team".
+func (h *Handler) Send(r *web.Request) *web.Response {
+	project := r.PathValue("project")
+	if err := h.known(r, project); err != nil {
+		return frame.Fail(err)
+	}
+	form, err := r.Bind[yes]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	if h.Changes == nil {
+		return web.Invalid("team", h.noChanges())
+	}
+	_, err = h.Changes.SendTeam(r, project, rules.Values{BranchTemplate: strings.TrimSpace(form.BranchTemplate), Carry: form.Carry}, form.Base, form.Digest)
+	var field *rules.FieldError
+	switch {
+	case errors.Is(err, nodes.ErrFileChanged):
+		return web.Invalid("changed", "The file has changed since.")
+	case errors.As(err, &field):
+		return web.Invalid(field.Field, field.Reason)
+	case err != nil:
+		return web.Invalid("team", plain(err))
+	}
+	return web.Back()
+}

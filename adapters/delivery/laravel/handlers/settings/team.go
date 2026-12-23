@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -30,6 +31,14 @@ type team struct {
 	// AskBase says that only the forge can tell whether git.base_branch holds them.
 	AskBase bool  `json:"askBase"`
 	Rows    []row `json:"rows"`
+	// Template and Carry are what the form starts with, Found the folders of packages in the
+	// project's folder that git ignores.
+	Template string   `json:"template"`
+	Carry    []string `json:"carry"`
+	Found    []string `json:"found"`
+	// Editable says that a change can be asked for, and Why why not where Reel sends none.
+	Editable bool   `json:"editable"`
+	Why      string `json:"why"`
 }
 
 type row struct {
@@ -61,6 +70,10 @@ func (h *Handler) read(ctx context.Context, p nodes.Project) (commit string, t r
 	if commit, err = h.Repository.Base(ctx, p.Path); err != nil {
 		return "", t, false, err
 	}
+	// Right after a merge the checkout has not fetched it yet.
+	if h.Changes != nil {
+		commit = h.Changes.TeamCommit(ctx, p.ID, commit)
+	}
 	if t, err = h.Engine.Team(ctx, p.ID, commit); err != nil {
 		return commit, t, false, err
 	}
@@ -82,7 +95,10 @@ func sends(level reach.Level) bool { return level != reach.Commit && level != re
 // each one is a state of this part and not of the page.
 func (h *Handler) team(ctx context.Context, p nodes.Project) team {
 	commit, t, present, err := h.read(ctx, p)
-	out := team{State: "read", Commit: commit, Rows: []row{}}
+	out := team{State: "read", Commit: commit, Rows: []row{}, Carry: []string{}, Found: []string{}}
+	if h.Changes == nil {
+		out.Why = h.noChanges()
+	}
 	switch {
 	// The error says it twice over, with the line that was not read: the page says it once.
 	case errors.Is(err, jigformat.ErrNewerFormat):
@@ -105,6 +121,15 @@ func (h *Handler) team(ctx context.Context, p nodes.Project) team {
 		out.AskBase = t.BaseBranch != "" && sends(level(p)) && h.DefaultBranch != nil
 	}
 	out.Rows = rows(t)
+	out.Template = cmp.Or(t.BranchTemplate, rules.DefaultBranchTemplate)
+	out.Carry = append(out.Carry, t.Carry...)
+	if h.Changes != nil {
+		out.Editable = true
+		// Only a suggestion: a folder that cannot be searched suggests nothing.
+		if found, err := h.Changes.FoundCarried(ctx, p.ID, commit); err == nil {
+			out.Found = append(out.Found, found...)
+		}
+	}
 	return out
 }
 

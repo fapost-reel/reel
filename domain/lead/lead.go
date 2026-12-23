@@ -69,7 +69,9 @@ type Leader struct {
 	Base func(ctx context.Context, root string) (string, error)
 	// Bases may be nil.
 	Bases Bases
-	Log   *slog.Logger
+	// Publisher takes changes of the team's file out; with nil none is made.
+	Publisher Publisher
+	Log       *slog.Logger
 
 	// Poll is how often the store is looked at, 250 ms when zero; Pause comes before the next
 	// attempt after a failure of the network or a provider's limit, 30 s when zero.
@@ -133,6 +135,9 @@ func (l *Leader) Run(ctx context.Context) error {
 	// either. The queue comes after recover, whose sweep removes a tree that has no run.
 	l.wg.Go(func() { l.merging(ctx) })
 	l.wg.Go(func() { l.taking(ctx) })
+	if l.Publisher != nil {
+		l.wg.Go(func() { l.publishing(ctx) })
+	}
 	ticker := time.NewTicker(orElse(l.Poll, 250*time.Millisecond))
 	defer ticker.Stop()
 	for first := true; ; first = false {
@@ -240,10 +245,14 @@ func (l *Leader) activate(ctx context.Context) {
 	}
 	lost := map[string]bool{}
 	for _, r := range ready {
+		// Those behind one that waits for its base wait with it, and take no place either.
 		if lost[r.Project] {
+			l.Engine.Stuck(r.ID, true)
 			continue
 		}
-		if err := l.baseHeld(ctx, r); err != nil {
+		err := l.baseHeld(ctx, r)
+		l.Engine.Stuck(r.ID, err != nil)
+		if err != nil {
 			l.log().Error("the base of a ready run cannot be had", "run", r.ID, "error", err)
 			lost[r.Project] = true
 			l.lookLater(ctx)

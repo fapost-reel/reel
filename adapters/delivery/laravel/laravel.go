@@ -42,6 +42,8 @@ type Deps struct {
 	Log    *slog.Logger
 	// What the settings pages ask of this computer; see settings.Handler. Each may be left out.
 	Repository    settings.Repository
+	Changes       settings.Changes
+	NoChanges     string
 	DefaultBranch func(ctx context.Context, root, account string) (string, error)
 	Tokens        settings.Tokens
 	NoTokens      string
@@ -89,6 +91,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Decisions: &decisions.Handler{Store: d.Store, Now: time.Now},
 		Autopilot: &autopilot.Handler{Engine: d.Engine},
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
+			Changes: d.Changes, NoChanges: d.NoChanges,
 			DefaultBranch: d.DefaultBranch, Tokens: d.Tokens, NoTokens: d.NoTokens, Address: origin, Data: d.Data},
 	}
 	app, err := laravel.New(bootstrap.Options(bootstrap.Settings{

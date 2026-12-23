@@ -28,6 +28,9 @@ type Engine struct {
 	Tasks   Tasks
 	Source  Source
 	Now     func() time.Time
+
+	// stuck are the ready runs that cannot go on, see Stuck.
+	stuck map[string]bool
 }
 
 func newID() string { return uuid.NewV7().String() }
@@ -435,7 +438,7 @@ func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, 
 		if !MayTake(runs, returned) {
 			return "", fmt.Errorf("%w: the autopilot does not take %s again by itself", ErrRefused, task)
 		}
-		room, err := roomForNew(c, project)
+		room, err := e.roomForNew(c, project)
 		if err == nil && !room {
 			err = ErrNoSlot
 		}

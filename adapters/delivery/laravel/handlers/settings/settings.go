@@ -11,8 +11,10 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/secrets"
+	rules "github.com/fapost-reel/reel/domain/settings"
 )
 
 // Repository is what the page asks git about a project's checkout.
@@ -21,6 +23,15 @@ type Repository interface {
 	Base(ctx context.Context, root string) (string, error)
 	// HasTeamFile reports whether the commit holds the team's file.
 	HasTeamFile(ctx context.Context, root, commit string) (bool, error)
+}
+
+// Changes previews and sends a change of a project's team file; lead.Leader does.
+type Changes interface {
+	PreviewTeam(ctx context.Context, project string, want rules.Values) (lead.TeamPreview, error)
+	SendTeam(ctx context.Context, project string, want rules.Values, base, digest string) (nodes.TeamChange, error)
+	// TeamCommit is the commit the team's file is shown from, given the one the checkout knows.
+	TeamCommit(ctx context.Context, project, known string) string
+	FoundCarried(ctx context.Context, project, commit string) ([]string, error)
 }
 
 // Tokens says when a secret was saved. The page is given nothing that could read its value.
@@ -34,6 +45,9 @@ type Handler struct {
 	Now    func() time.Time
 	// Repository is nil where Reel reads none.
 	Repository Repository
+	// Changes is nil where Reel sends nothing, and NoChanges says why.
+	Changes   Changes
+	NoChanges string
 	// DefaultBranch asks the forge for the default branch of a checkout; nil where there is none.
 	DefaultBranch func(ctx context.Context, root, account string) (string, error)
 	// Tokens is nil where no Keychain is read, and NoTokens says why.

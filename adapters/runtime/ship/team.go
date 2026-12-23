@@ -1,0 +1,488 @@
+package ship
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/settings"
+)
+
+// A change of the team's file is sent the way a run's work is: built outside the tree, on a commit
+// the forge has, as the person, and pushed to a branch of its own. The commit changes that one file,
+// to the bytes the person was shown, and is built again the same after a restart.
+
+// opened checks the folder and finds git, for a step of a change.
+func opened(root string) (string, error) {
+	if err := checkout(root); err != nil {
+		return "", err
+	}
+	return program()
+}
+
+// HasOrigin reports whether the checkout has a remote named origin.
+func (r *Runtime) HasOrigin(ctx context.Context, root string) (bool, error) {
+	git, err := opened(root)
+	if err != nil {
+		return false, err
+	}
+	remotes, err := person(git, root).run(ctx, nil, "remote")
+	if err != nil {
+		return false, refuse(executors.Configuration, "%w", err)
+	}
+	return slices.Contains(strings.Fields(string(remotes)), "origin"), nil
+}
+
+// LocalDefault is the default branch as the checkout knows it: origin's as last fetched, else main or
+// master, else the one that is checked out.
+func (r *Runtime) LocalDefault(ctx context.Context, root string) (string, error) {
+	git, err := opened(root)
+	if err != nil {
+		return "", err
+	}
+	mine := source(git, root)
+	if name, err := mine.text(ctx, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"); err == nil {
+		return strings.TrimPrefix(name, "origin/"), nil
+	}
+	for _, name := range []string{"main", "master"} {
+		if _, err := mine.run(ctx, nil, "show-ref", "--verify", "-q", "refs/heads/"+name); err == nil {
+			return name, nil
+		}
+	}
+	name, err := mine.text(ctx, "symbolic-ref", "--short", "HEAD")
+	if err != nil {
+		return "", refuse(executors.Configuration, "%s has no branch checked out, so its default branch is not known: %w", root, err)
+	}
+	return name, nil
+}
+
+type entry struct{ mode, object, path string }
+
+func (e entry) regular() bool { return e.mode == "100644" || e.mode == "100755" }
+
+// entries are those of a commit that git ls-tree lists.
+func entries(ctx context.Context, g repo, args ...string) ([]entry, error) {
+	out, err := g.run(ctx, nil, append([]string{"ls-tree", "-z", "--full-tree"}, args...)...)
+	if err != nil {
+		return nil, refuse(executors.Configuration, "%w", err)
+	}
+	var all []entry
+	for line := range strings.SplitSeq(string(out), "\x00") {
+		about, name, found := strings.Cut(line, "\t")
+		if fields := strings.Fields(about); found && len(fields) == 3 {
+			all = append(all, entry{fields[0], fields[2], name})
+		}
+	}
+	return all, nil
+}
+
+// holding reads the repository that has the commit of the project at root.
+func (r *Runtime) holding(ctx context.Context, root, commit string) (repo, error) {
+	git, err := opened(root)
+	if err != nil {
+		return repo{}, err
+	}
+	if !fullCommit.MatchString(commit) {
+		return repo{}, refuse(executors.Configuration, "%q is not the full hash of a commit", commit)
+	}
+	dir, err := r.Holding(ctx, root, commit)
+	if err != nil {
+		return repo{}, refuse(executors.Configuration, "the project has no commit %s: %w", commit, err)
+	}
+	return source(git, dir), nil
+}
+
+// teamEntry is the team's file in a commit, with had false where there is none.
+func teamEntry(ctx context.Context, g repo, commit string) (e entry, had bool, err error) {
+	// A link in place of the folder above would leave nothing to list, and say nothing.
+	for _, name := range []string{path.Dir(settings.TeamFile), settings.TeamFile} {
+		found, err := entries(ctx, g, commit, "--", name)
+		if err != nil || len(found) == 0 {
+			return entry{}, false, err
+		}
+		e = found[0]
+		if name != settings.TeamFile && e.mode != "040000" {
+			return entry{}, false, fmt.Errorf("%w: %s is not a folder", settings.ErrInvalid, name)
+		}
+	}
+	if !e.regular() {
+		return entry{}, false, fmt.Errorf("%w: %s is not a regular file", settings.ErrInvalid, settings.TeamFile)
+	}
+	return e, true, nil
+}
+
+// TeamFile is the team's file at a commit of the project.
+func (r *Runtime) TeamFile(ctx context.Context, root, commit string) ([]byte, bool, error) {
+	g, err := r.holding(ctx, root, commit)
+	if err != nil {
+		return nil, false, err
+	}
+	e, had, err := teamEntry(ctx, g, commit)
+	if err != nil || !had {
+		return nil, false, err
+	}
+	content, err := g.run(ctx, nil, "cat-file", "blob", e.object)
+	if err != nil {
+		return nil, false, refuse(executors.Configuration, "%w", err)
+	}
+	return content, true, nil
+}
+
+// scratchDir makes a folder of Reel's own for one piece of work; the caller removes it.
+func (r *Runtime) scratchDir(prefix string) (string, error) {
+	root := filepath.Join(r.Data, "ship")
+	if !filepath.IsAbs(r.Data) {
+		return "", refuse(executors.Configuration, "the runtime has no data directory")
+	}
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return "", refuse(executors.Configuration, "%w", err)
+	}
+	dir, err := os.MkdirTemp(root, prefix)
+	if err != nil {
+		return "", refuse(executors.Configuration, "%w", err)
+	}
+	return dir, nil
+}
+
+// built is the commit of a change in a repository of Reel's under dir.
+func (r *Runtime) built(ctx context.Context, dir, root string, c settings.Commit) (bare repo, sha string, who []string, err error) {
+	g, err := r.holding(ctx, root, c.Parent)
+	if err != nil {
+		return bare, "", nil, err
+	}
+	content, had, err := r.TeamFile(ctx, root, c.Parent)
+	if err != nil {
+		return bare, "", nil, err
+	}
+	if had != c.Had || !bytes.Equal(content, c.Before) {
+		return bare, "", nil, fmt.Errorf("%w: %s", nodes.ErrFileChanged, settings.TeamFile)
+	}
+	mode := "100644"
+	if had {
+		e, _, err := teamEntry(ctx, g, c.Parent)
+		if err != nil {
+			return bare, "", nil, err
+		}
+		mode = e.mode
+	}
+	if bare, err = r.bareAt(ctx, g.program, dir, root, c.Parent); err != nil {
+		return bare, "", nil, err
+	}
+	step := func(stdin []byte, args ...string) (string, error) {
+		out, err := bare.run(ctx, bytes.NewReader(stdin), args...)
+		if err != nil {
+			return "", refuse(executors.Configuration, "%w", err)
+		}
+		return strings.TrimSpace(string(out)), nil
+	}
+	if _, err := step(nil, "read-tree", c.Parent); err != nil {
+		return bare, "", nil, err
+	}
+	// No filter and no conversion: these are the bytes that were shown.
+	blob, err := step(c.After, "hash-object", "-w", "--no-filters", "--stdin")
+	if err != nil {
+		return bare, "", nil, err
+	}
+	if _, err := step(nil, "update-index", "--add", "--cacheinfo", mode+","+blob+","+settings.TeamFile); err != nil {
+		return bare, "", nil, err
+	}
+	tree, err := step(nil, "write-tree")
+	if err != nil {
+		return bare, "", nil, err
+	}
+	if err := oneCase(ctx, bare, tree, []string{settings.TeamFile}); err != nil {
+		return bare, "", nil, err
+	}
+	sha, who, err = commitOn(ctx, g.program, bare, root, tree, c.Parent, c.Message, c.At)
+	return bare, sha, who, err
+}
+
+// Build is the hash of the commit of a change. Nothing of it stays or leaves.
+func (r *Runtime) Build(ctx context.Context, root string, c settings.Commit) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	dir, err := r.scratchDir("team-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	_, sha, _, err := r.built(ctx, dir, root, c)
+	return sha, err
+}
+
+// with builds the recorded commit again and hands it to a step. A commit that does not come out as
+// recorded, under another name or e-mail for one, is not sent.
+func (r *Runtime) with(ctx context.Context, root string, c settings.Commit, sha string, step func(context.Context, repo, []string) error) error {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	dir, err := r.scratchDir("team-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	bare, got, who, err := r.built(ctx, dir, root, c)
+	if err != nil {
+		return err
+	}
+	if got != sha {
+		return refuse(executors.Validation, "the commit cannot be built again as it was recorded: has the name or e-mail git commits under changed?")
+	}
+	return step(ctx, bare, who)
+}
+
+// Keep makes the branch in the person's repository hold the commit. It moves no branch and writes no
+// working file.
+func (r *Runtime) Keep(ctx context.Context, root, branch string, c settings.Commit, sha string, may func() error) error {
+	return r.with(ctx, root, c, sha, func(ctx context.Context, bare repo, who []string) error {
+		_, err := keepBranch(ctx, ctx, bare.program, newBranch{
+			bare: bare, who: who, root: root, base: c.Parent, commit: sha, name: branch,
+			log: "reel: the team's settings", begin: may,
+		})
+		return err
+	})
+}
+
+// forgeOf is where the work of the checkout goes, and as whom.
+func (r *Runtime) forgeOf(ctx context.Context, root, account string) (forge.Repository, string, error) {
+	if r.Forge == nil {
+		return forge.Repository{}, "", refuse(executors.Configuration, "the runtime has no forge")
+	}
+	git, err := opened(root)
+	if err != nil {
+		return forge.Repository{}, "", err
+	}
+	repository, account, _, err := r.target(ctx, git, root, account)
+	return repository, account, err
+}
+
+// Push sends the commit to its branch on the forge, never by force. A branch that holds it is left.
+func (r *Runtime) Push(ctx context.Context, root, account, branch string, c settings.Commit, sha string, may func() error) error {
+	repository, account, err := r.forgeOf(ctx, root, account)
+	if err != nil {
+		return err
+	}
+	return r.with(ctx, root, c, sha, func(ctx context.Context, bare repo, _ []string) error {
+		address, config := r.Forge.Remote(repository, account)
+		there := remote{program: bare.program, dir: bare.dir, address: address, settings: config}
+		held, err := there.head(ctx, branch)
+		if err != nil || held == sha {
+			return err
+		}
+		_, err = pushBranch(ctx, ctx, there, sha, branch, may)
+		return err
+	})
+}
+
+// Open returns the pull request of the branch, opened if there is none.
+func (r *Runtime) Open(ctx context.Context, root, account string, p forge.NewPullRequest, may func() error) (forge.PullRequest, error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	repository, account, err := r.forgeOf(ctx, root, account)
+	if err != nil {
+		return forge.PullRequest{}, err
+	}
+	return r.openPull(ctx, repository, account, p, may)
+}
+
+// Ended is the pull request of the branch with the commit that is over: merged before closed. None
+// is said to be while one of the branch is open, which Open then returns.
+func (r *Runtime) Ended(ctx context.Context, root, account, head, commit string) (forge.PullRequest, bool, bool, error) {
+	var none, closed forge.PullRequest
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	repository, account, err := r.forgeOf(ctx, root, account)
+	if err != nil {
+		return none, false, false, err
+	}
+	// An open one is not asked about: that reads its checks too, and nothing here depends on them.
+	if _, found, err := r.Forge.Find(ctx, repository, account, head); err != nil || found {
+		return none, false, false, err
+	}
+	all, err := r.Forge.All(ctx, repository, account, head)
+	if err != nil {
+		return none, false, false, err
+	}
+	var merged forge.PullRequest
+	for _, pr := range all {
+		state, err := r.Forge.State(ctx, repository, account, pr.Number)
+		switch {
+		case err != nil:
+			return none, false, false, err
+		case !state.Merged && !state.Closed:
+			return none, false, false, nil
+		case state.Head != commit:
+		case state.Merged:
+			merged = pr
+		default:
+			closed = pr
+		}
+	}
+	if merged != none {
+		return merged, true, true, nil
+	}
+	return closed, false, closed != none, nil
+}
+
+// Carried says of each path whether git ignores it in a tree of the commit, as the tree of an
+// autopilot run will, and whether the project's folder holds it. The rules are the commit's alone:
+// neither what the checkout has not committed nor its own exclude file.
+func (r *Runtime) Carried(ctx context.Context, root, commit string, paths []string) ([]settings.CarryPath, error) {
+	g, err := r.holding(ctx, root, commit)
+	if err != nil {
+		return nil, err
+	}
+	all, err := entries(ctx, g, "-r", commit)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := r.scratchDir("ignore-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	tree := repo{program: g.program, dir: dir, env: isolated(os.DevNull)}
+	if _, err := tree.run(ctx, nil, "init", "-q", "--template=", dir); err != nil {
+		return nil, refuse(executors.Configuration, "%w", err)
+	}
+	for _, e := range all {
+		if path.Base(e.path) != ".gitignore" || !e.regular() || !filepath.IsLocal(e.path) {
+			continue
+		}
+		content, err := g.run(ctx, nil, "cat-file", "blob", e.object)
+		if err != nil {
+			return nil, refuse(executors.Configuration, "%w", err)
+		}
+		if err := place(dir, e.path, content); err != nil {
+			return nil, refuse(executors.Configuration, "%w", err)
+		}
+	}
+	real, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil, refuse(executors.Configuration, "%w", err)
+	}
+	out := []settings.CarryPath{}
+	for _, name := range paths {
+		p := settings.CarryPath{Path: name}
+		if !filepath.IsLocal(name) {
+			p.Why = "it is no path inside the repository"
+			out = append(out, p)
+			continue
+		}
+		// A link is carried as what it leads to.
+		info, err := os.Stat(filepath.Join(real, name))
+		p.Present = err == nil
+		leads, linked := filepath.EvalSymlinks(filepath.Join(real, name))
+		rel, outside := filepath.Rel(real, leads)
+		switch {
+		case linked == nil && (outside != nil || !filepath.IsLocal(rel)):
+			p.Why = "it leads out of the repository"
+		case slices.ContainsFunc(all, func(e entry) bool {
+			return e.path == name || strings.HasPrefix(e.path, name+"/") || strings.HasPrefix(name, e.path+"/")
+		}):
+			p.Why = "the commit already has it"
+		default:
+			// What is not there is taken for a folder, as what is usually carried is one.
+			if p.Present && !info.IsDir() {
+				err = place(dir, name, nil)
+			} else {
+				err = os.MkdirAll(filepath.Join(dir, name), 0o700)
+			}
+			if err != nil {
+				return nil, refuse(executors.Configuration, "%w", err)
+			}
+			_, err = tree.run(ctx, nil, "check-ignore", "-q", "--", "./"+name)
+			var exit *exec.ExitError
+			switch {
+			case err == nil:
+				p.Ignored = true
+			case ctx.Err() == nil && errors.As(err, &exit) && exit.ExitCode() == 1:
+				p.Why = "git does not ignore it, so it would go into a run's change: add it to .gitignore and commit that first"
+			default:
+				return nil, refuse(executors.Configuration, "%w", err)
+			}
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// place writes a file of the folder in which what git ignores is asked.
+func place(dir, name string, content []byte) error {
+	full := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(full, content, 0o600)
+}
+
+// How far into the project's folder packages are looked for, and among how many folders.
+const (
+	foundDepth   = 4
+	foundFolders = 5000
+)
+
+// Found are the folders of packages in the project's folder that git ignores, for a person to carry.
+// Neither they nor .git are looked into, and the search is bounded.
+func (r *Runtime) Found(ctx context.Context, root, commit string) ([]string, error) {
+	real, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil, refuse(executors.Configuration, "%w", err)
+	}
+	var there []string
+	folders := 0
+	err = filepath.WalkDir(real, func(at string, d fs.DirEntry, err error) error {
+		switch {
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case err != nil:
+			// What cannot be read holds nothing to suggest.
+			return nil
+		case !d.IsDir() || at == real:
+			return nil
+		case d.Name() == ".git":
+			return fs.SkipDir
+		}
+		if folders++; folders > foundFolders {
+			return fs.SkipAll
+		}
+		name, err := filepath.Rel(real, at)
+		if err != nil {
+			return err
+		}
+		name = filepath.ToSlash(name)
+		if d.Name() == "node_modules" || d.Name() == "vendor" {
+			there = append(there, name)
+			return fs.SkipDir
+		}
+		if strings.Count(name, "/")+1 >= foundDepth {
+			return fs.SkipDir
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	said, err := r.Carried(ctx, root, commit, there)
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, p := range said {
+		if p.Ignored {
+			out = append(out, p.Path)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}

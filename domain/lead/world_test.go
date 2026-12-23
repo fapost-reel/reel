@@ -306,6 +306,8 @@ type outbox struct {
 	states []forge.State
 	// flips makes every second look find a rule of the branch in the way.
 	flips bool
+	// merging runs as a merge takes effect.
+	merging func()
 }
 
 func (o *outbox) DefaultBranch(context.Context, string, string) (string, error) {
@@ -361,6 +363,9 @@ func (o *outbox) Merge(_ context.Context, _, _ string, pull artifacts.PullReques
 		}
 	}
 	o.state.Merged = true
+	if o.merging != nil {
+		o.merging()
+	}
 	return nil
 }
 

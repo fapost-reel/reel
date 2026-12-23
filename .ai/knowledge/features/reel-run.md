@@ -64,7 +64,14 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   checks are read once more right before it.
 
 - How many places are taken is counted by one rule, `nodes.PlacesTaken`, before the default branch is fetched: a merge that
-  lands during the fetch must not let a task start on the base before it.
+  lands during the fetch must not let a task start on the base before it. The machine's limit counts running runs alone.
+- Which projects get the machine's free places is decided on the loop of the queue before any look starts, since each look
+  has a goroutine of its own. A project that cannot start wants no place, so it holds no other up.
+- A tree is made from the repository that has the base, which may be Reel's copy; what `worktree.carry` names is always
+  taken from the project's folder, the only one that has it.
+- A change of the team's file is no run. It is recorded with its commit and branch before the first outside step, and each
+  step does nothing when it took effect already, so a restart goes on with it. How its pull request stands is judged by the
+  same function as a run's (`judge`).
 - Every finished run of the level merge must come to `pull.merged` or `pull.left`: until then one of the autopilot keeps
   new tasks waiting.
 - A base is bound to the level it was chosen for: a level moved before the start refuses it. Whether a commit is in the
@@ -99,6 +106,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 
 ## Decisions and rejected alternatives
 
+- Where a setting stands and how the team's file is changed:
+  adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel.
 - What is sent and by whom: adr-20261222-reel-ships-the-work-itself.
 - Where an autopilot run starts from: adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps.
 - What the autopilot takes, the level, and who is asked: adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks.

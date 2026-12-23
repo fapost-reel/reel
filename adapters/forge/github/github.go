@@ -456,19 +456,33 @@ func (p pull) checked() (forge.PullRequest, error) {
 
 // Find returns the open pull request whose head is the branch of this repository.
 func (f *Forge) Find(ctx context.Context, r forge.Repository, account, head string) (forge.PullRequest, bool, error) {
-	var none forge.PullRequest
-	query := url.Values{"state": {"open"}, "head": {r.Owner + ":" + head}, "per_page": {strconv.Itoa(100)}}
+	found, err := f.list(ctx, r, account, head, "open", 1)
+	if err != nil || len(found) == 0 {
+		return forge.PullRequest{}, false, err
+	}
+	return found[0], true, nil
+}
+
+// All returns every pull request whose head is the branch of this repository.
+func (f *Forge) All(ctx context.Context, r forge.Repository, account, head string) ([]forge.PullRequest, error) {
+	return f.list(ctx, r, account, head, "all", 100)
+}
+
+// list is the pull requests of a branch that stand as state says, at most so many of them.
+func (f *Forge) list(ctx context.Context, r forge.Repository, account, head, state string, most int) ([]forge.PullRequest, error) {
+	query := url.Values{"state": {state}, "head": {r.Owner + ":" + head}, "per_page": {strconv.Itoa(100)}}
 	res, err := f.ask(ctx, r, account, http.MethodGet, "/pulls?"+query.Encode(), nil)
 	if err != nil {
-		return none, false, err
+		return nil, err
 	}
 	if res.status != http.StatusOK {
-		return none, false, refused(r, account, http.MethodGet, res)
+		return nil, refused(r, account, http.MethodGet, res)
 	}
 	var found []pull
 	if err := json.Unmarshal(res.content, &found); err != nil {
-		return none, false, failed(executors.Network, "GitHub's list of pull requests cannot be read")
+		return nil, failed(executors.Network, "GitHub's list of pull requests cannot be read")
 	}
+	var all []forge.PullRequest
 	for _, p := range found {
 		// GitHub passes over a filter it cannot read and lists everything.
 		if p.Head.Ref != head || !strings.EqualFold(p.Head.Repo.FullName, r.Owner+"/"+r.Name) {
@@ -476,11 +490,13 @@ func (f *Forge) Find(ctx context.Context, r forge.Repository, account, head stri
 		}
 		pr, err := p.checked()
 		if err != nil {
-			return none, false, failed(executors.Validation, "GitHub named a pull request: "+err.Error())
+			return nil, failed(executors.Validation, "GitHub named a pull request: "+err.Error())
 		}
-		return pr, true, nil
+		if all = append(all, pr); len(all) == most {
+			break
+		}
 	}
-	return none, false, nil
+	return all, nil
 }
 
 // Open opens a pull request.

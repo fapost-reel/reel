@@ -69,11 +69,11 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			var leading *starter
 			if carry != nil {
 				leading = newStarter(made, o.data, carry, log)
-				deps.Machine = leading
+				deps.Machine, deps.Changes = leading, leading
 				deps.Tokens, deps.DefaultBranch = carry.secrets, leading.leader.Outbox.DefaultBranch
 			}
 			// Without a machine to carry runs out, no Keychain is asked either.
-			deps.NoTokens = deps.NoRuns
+			deps.NoTokens, deps.NoChanges = deps.NoRuns, deps.NoRuns
 			handler, closer, err := laravel.Build(ctx, deps, origin)
 			if err != nil {
 				return nil, nil, errors.Join(err, store.Close())

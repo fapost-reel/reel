@@ -152,4 +152,5 @@ same change adds the setting to `settings.All()` with `Keys: []string{"git.sign_
 
 Agents kept inventing settings and limits again: a number went into code, or into another file than Jig's, and a project
 could no longer go to Reel and back with one answer to each question. The map is delivered with every change of code, and
-the test keeps its two lists complete. The decisions were approved by the owner, 2026-12-23.
+the test keeps its two lists complete. Decided in
+adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel.

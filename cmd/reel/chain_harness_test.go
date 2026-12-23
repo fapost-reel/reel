@@ -143,6 +143,10 @@ func (f *fakeForge) Remote(forge.Repository, string) (string, []string) {
 	return f.address, nil
 }
 
+func (f *fakeForge) All(context.Context, forge.Repository, string, string) ([]forge.PullRequest, error) {
+	return nil, nil
+}
+
 func (f *fakeForge) Find(context.Context, forge.Repository, string, string) (forge.PullRequest, bool, error) {
 	f.called()
 	return forge.PullRequest{}, false, nil

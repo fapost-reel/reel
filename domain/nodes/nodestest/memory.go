@@ -33,6 +33,7 @@ type records struct {
 	decisions    []nodes.Decision
 	accepted     map[string]nodes.Acceptance
 	machine      nodes.Machine
+	team         []nodes.TeamChange
 }
 
 func (m *Memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
@@ -41,6 +42,7 @@ func (m *Memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
 	next := m.records
 	next.projects, next.tasks, next.runs = slices.Clone(m.projects), slices.Clone(m.tasks), slices.Clone(m.runs)
 	next.nodes, next.attempts, next.artifacts = slices.Clone(m.nodes), slices.Clone(m.attempts), slices.Clone(m.artifacts)
+	next.team = slices.Clone(m.team)
 	next.events, next.observations, next.decisions = slices.Clone(m.events), slices.Clone(m.observations), slices.Clone(m.decisions)
 	next.accepted = map[string]nodes.Acceptance{}
 	for k, v := range m.accepted {
@@ -234,4 +236,31 @@ func (r *records) LastStarted(project string) (int64, error) {
 		}
 	}
 	return 0, nil
+}
+
+func (r *records) TeamChange(id string) (nodes.TeamChange, error) {
+	return find(r.team, func(c nodes.TeamChange) bool { return c.ID == id })
+}
+
+func (r *records) TeamChanges(project string) (out []nodes.TeamChange, err error) {
+	for _, c := range r.team {
+		if project == "" || c.Project == project {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+func (r *records) InsertTeamChange(c nodes.TeamChange) error {
+	for _, o := range r.team {
+		if o.Project == c.Project && o.State.UnderWay() && c.State.UnderWay() {
+			return nodes.ErrRefused
+		}
+	}
+	r.team = append(r.team, c)
+	return nil
+}
+
+func (r *records) UpdateTeamChange(c nodes.TeamChange) error {
+	return replace(r.team, c, func(o nodes.TeamChange) bool { return o.ID == c.ID })
 }

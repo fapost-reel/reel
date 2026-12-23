@@ -18,7 +18,7 @@ paths:
   - "domain/forge/**"
   - "adapters/forge/**"
   - domain/lead/lead.go
-summary: What implementations of Store, Content, Source, Bases, Runtime, Tasks, Sandbox, Trees, Forge and Secrets may, must and must not do.
+summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Tasks, Sandbox, Trees, Forge and Secrets may, must and must not do.
 reviewed_at: 2026-12-23
 ---
 # What the core's ports promise
@@ -35,6 +35,7 @@ An implementation of a port keeps these promises, and its tests show it.
   unfinished runs in one tree.
 - MUST, under a limit, give the oldest events after the cursor from `Events`, which a follower reads on from, and the
   newest ones from `RunEvents`, which a page shows. Both come oldest first.
+- MUST refuse a second change of the team's file that is under way for a project.
 - MUST NOT decide which move is allowed, change what is finished, or put 0 for missing data.
 
 **Content** (`domain/nodes`)
@@ -91,7 +92,8 @@ An implementation of a port keeps these promises, and its tests show it.
 - MAY know only the code hosts it was made for, and say so of any other remote.
 - MUST act as the login it is given, whichever is active on the machine, and tell an account that may not (`ErrAccount`)
   from an outcome nobody knows (`ErrUnknown`).
-- MUST find a pull request by its own branch before another is opened.
+- MUST find a pull request by its own branch before another is opened, and give in `All` every one of the branch, open or
+  not.
 - MUST merge only the commit it is given, and refuse (`ErrRefused`) when a rule of the branch still asks for something, also
   for an account that could pass it by; report checks it cannot read in full as an error, never as passed.
 - MUST NOT put a token into an argument, an error or a file, force a push, approve, or delete a branch.
@@ -105,6 +107,17 @@ An implementation of a port keeps these promises, and its tests show it.
   makes it anew.
 - MUST NOT write into the person's repository, run anything of what it fetched, or put a token into a file, an argument,
   an environment or an error.
+
+**Publisher** (`domain/lead`), a change of the team's file
+
+- MAY refuse (`ErrFileChanged`) when the file on the commit is another than the one it is given.
+- MUST commit that one file with exactly the bytes it is given, on the commit it is given, as the person; give the same
+  hash for the same arguments and send no commit under another; ask `may` right before a step takes effect; and do
+  nothing for a step that took effect already, so that a restart opens no second pull request.
+- MUST name in `Ended` only a merged or closed pull request whose head is the commit, and none while one of the branch is
+  open, so that a pull request a person ended is not opened again.
+- MUST judge what git ignores by the rules of the commit alone, as a run's tree will.
+- MUST NOT change another file, write a working file, move a branch, or force a push.
 
 **Tasks** (`domain/nodes`)
 

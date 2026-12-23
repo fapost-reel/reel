@@ -26,17 +26,23 @@ type own struct {
 func (h *Handler) Show(r *web.Request) *web.Response {
 	var f frame.Frame
 	var p nodes.Project
+	var changes []nodes.TeamChange
 	if err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
 		if f, err = frame.Load(tx, r.PathValue("project"), h.Now()); err != nil {
 			return err
 		}
-		p, err = tx.Project(f.Project.ID)
+		if p, err = tx.Project(f.Project.ID); err != nil {
+			return err
+		}
+		changes, err = tx.TeamChanges(p.ID)
 		return err
 	}); err != nil {
 		return frame.Fail(err)
 	}
 	props := f.Props()
 	props["own"] = own{Parallel: p.Parallel, ChecksWait: p.ChecksWait, Account: p.Account}
+	// Read from the database alone, so that a live refresh can ask for it.
+	props["teamChange"] = shown(changes)
 	// Lazy, so that a live refresh of the frame asks git nothing.
 	props["team"] = inertia.Lazy(func(ctx context.Context) (team, error) { return h.team(ctx, p), nil })
 	return inertia.Render("Settings", props)
