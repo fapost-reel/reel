@@ -320,7 +320,6 @@ func (a Tasks) Queue(root string) (nodes.Queue, error) {
 		}
 		w := nodes.Dependency{Ref: d.Ref, On: d.On, Reason: d.Reason, State: states[d.On]}
 		id, task := strings.CutPrefix(d.On, "task:")
-		w.Closed = task && f.of(id, "status") == "consolidated" || !task && w.State == nodes.DepFinished
 		if w.State == nodes.DepFinished {
 			return w
 		}

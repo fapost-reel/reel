@@ -187,9 +187,7 @@ func TestPrune(t *testing.T) {
 		{Ref: "task:done", Status: "consolidated"}, {Ref: "task:dropped", Status: "abandoned"},
 		{Ref: "task:old", Status: "archived"}, {Ref: "task:gone", Status: "gone"},
 	}
-	// Merged and not closed is not met here, as it is in Jig: the autopilot waits for the task to be
-	// closed (adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks).
-	met := []nodes.PrunedDependency{{Ref: "task:keep", On: "task:done"}}
+	met := []nodes.PrunedDependency{{Ref: "task:keep", On: "task:done"}, {Ref: "task:keep", On: "task:merged"}}
 	before := snapshot(t, root)
 	got, err := tasks.Prune(root, true, nil)
 	if err != nil || !slices.Equal(got.Removed, removed) || !slices.Equal(got.Met, met) {
@@ -202,7 +200,7 @@ func TestPrune(t *testing.T) {
 		t.Errorf("%+v %v", got, err)
 	}
 	want := "# jig queue 1\nitem\tepic:nospec\t-\t10\t-\nitem\ttask:keep\t-\t100\t3\nitem\ttask:merged\t-\t600\t3\n" +
-		"dep\ttask:keep\ttask:dropped\tbroken\ndep\ttask:keep\ttask:merged\tmet\nrequest\ttask:keep\tpause\tx\t\n"
+		"dep\ttask:keep\ttask:dropped\tbroken\nrequest\ttask:keep\tpause\tx\t\n"
 	if got := read(t, root); got != want {
 		t.Errorf("%q, want %q", got, want)
 	}

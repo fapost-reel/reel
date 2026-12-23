@@ -398,27 +398,3 @@ func TestALiveHotfixOfJig(t *testing.T) {
 		}
 	}
 }
-
-// Whether a task waited for is closed decides for the autopilot, and Jig's own answer does not say
-// it: it counts a merged task as finished.
-func TestAWaitSaysWhetherItsTaskIsClosed(t *testing.T) {
-	root := t.TempDir()
-	folder(t, root, "a", "", "")
-	folder(t, root, "closed", "", "status: consolidated\n")
-	folder(t, root, "merged", "", "")
-	put(t, root, "specs/s/roadmap.md", "Epic: epic/s — finished\n")
-	put(t, root, "runtime/housekeeping.log", "--- run x\n2026-10-21T10:00:01Z task=merged remote=merged action=preserve\n")
-	put(t, root, "runtime/queue", "# jig queue 1\nitem\ttask:a\t-\t100\t3\n"+
-		"dep\ttask:a\ttask:closed\tx\ndep\ttask:a\ttask:merged\tx\ndep\ttask:a\tepic:s\tx\n")
-	got, err := tasks.Queue(root)
-	if err != nil || len(got.Items) != 1 {
-		t.Fatalf("%+v %v", got, err)
-	}
-	var said []string
-	for _, w := range got.Items[0].Waits {
-		said = append(said, w.On+" "+w.State+" "+strconv.FormatBool(w.Closed))
-	}
-	if want := []string{"task:closed finished true", "task:merged finished false", "epic:s finished true"}; !slices.Equal(said, want) {
-		t.Errorf("%q, want %q", said, want)
-	}
-}
