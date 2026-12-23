@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -54,16 +55,19 @@ func (g *gated) at() []string {
 }
 
 // AC-02: the number of tasks at a time, the wait for checks and the level are moved on the page of a
-// serving daemon, and each acts without a restart. It takes over a minute: a minute is the shortest
-// wait there is.
+// serving daemon, and each acts without a restart. A minute is the shortest wait there is, so the
+// test moves the daemon's clock instead of spending it.
 func TestSettingsChangedOnThePageActAtOnce(t *testing.T) {
+	t.Parallel()
 	data := sandbox(t)
 	repo := newRepository(t)
 	// The checks of the first pull request never end.
 	forge := &fakeForge{address: repo.bare, pending: 1 << 30}
 	agent := &gated{fakeAgent: newAgent(t, repo), gates: map[string]chan struct{}{}}
-	machines(t, func(string) *machine {
+	var ahead atomic.Int64
+	machines(t, data, func(string) *machine {
 		return &machine{
+			now:      func() time.Time { return time.Now().Add(time.Duration(ahead.Load())) },
 			runtimes: map[string]executors.Runtime{"claude-code": agent}, sandbox: openSandbox{}, trees: plainTrees{t}, forge: forge,
 			poll: 20 * time.Millisecond, mergePoll: 20 * time.Millisecond, queuePoll: 20 * time.Millisecond,
 		}
@@ -110,13 +114,26 @@ func TestSettingsChangedOnThePageActAtOnce(t *testing.T) {
 	v.post(at+"/settings", at+"/settings/parallel", map[string]string{"value": "2"})
 	arrived("a", "b")
 
+	var runs []struct{ Status string }
+	list := func() {
+		if err := json.Unmarshal(v.get(at).Props["runs"], &runs); err != nil {
+			t.Fatal(err)
+		}
+	}
 	// Its pull request waits for the checks, up to the 30 minutes a project starts with.
 	close(agent.gate("a"))
 	wait(30*time.Second, "sent", func() bool { return len(forge.pulls()) == 1 })
+	// The wait counts from when ship was recorded, so the clock moves only after that.
+	wait(30*time.Second, "shipped", func() bool {
+		list()
+		return slices.ContainsFunc(runs, func(r struct{ Status string }) bool { return r.Status == "completed" })
+	})
+	ahead.Store(int64(20 * time.Minute))
 	none("while the merge is waited for", "a", "b")
 	v.post(at+"/settings", at+"/settings/checks_wait", map[string]string{"value": "1"})
 	// The place is free once the merge is given up.
-	wait(90*time.Second, "given up", func() bool { return slices.Equal(agent.at(), []string{"a", "b", "c"}) })
+	// The bound is under that minute: waiting it out in real time fails.
+	wait(20*time.Second, "given up", func() bool { return slices.Equal(agent.at(), []string{"a", "b", "c"}) })
 
 	// Lowered, the level leaves a pull request open and merges nothing.
 	forge.mu.Lock()
@@ -127,11 +144,8 @@ func TestSettingsChangedOnThePageActAtOnce(t *testing.T) {
 	// One after the other: the fake agent has one index for its changes.
 	wait(30*time.Second, "sent", func() bool { return len(forge.pulls()) == 2 })
 	close(agent.gate("c"))
-	var runs []struct{ Status string }
 	wait(60*time.Second, "completed", func() bool {
-		if err := json.Unmarshal(v.get(at).Props["runs"], &runs); err != nil {
-			t.Fatal(err)
-		}
+		list()
 		return len(runs) == 3 && !slices.ContainsFunc(runs, func(r struct{ Status string }) bool { return r.Status != "completed" })
 	})
 	time.Sleep(time.Second)

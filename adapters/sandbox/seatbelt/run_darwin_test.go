@@ -252,15 +252,53 @@ func TestKeychainIsClosed(t *testing.T) {
 }
 
 // sleeper builds a program with no protection of its own against a debugger. It sleeps in pieces: a
-// debugger that comes and goes cuts a sleep short.
+// debugger that comes and goes cuts a sleep short. It makes the file named by its first argument
+// once it runs: a debugger's tool may find nothing to read in one that has only been started.
 func sleeper(t *testing.T, path string) {
 	t.Helper()
 	source := filepath.Join(t.TempDir(), "victim.c")
-	write(t, source, "#include <unistd.h>\nint main(void) { for (int i = 0; i < 120; i++) sleep(1); return 0; }\n")
+	write(t, source, "#include <fcntl.h>\n#include <unistd.h>\nint main(int argc, char **argv) {\n\tif (argc > 1) close(open(argv[1], O_WRONLY | O_CREAT, 0600));\n\tfor (int i = 0; i < 120; i++) sleep(1);\n\treturn 0;\n}\n")
 	if out, err := exec.Command("/usr/bin/xcrun", "clang", "-o", path, source).CombinedOutput(); err != nil {
 		t.Fatalf("clang: %v %s", err, out)
 	}
 }
+
+// await waits until a sleeper has said that it runs.
+func await(t *testing.T, marker string) {
+	t.Helper()
+	if !within(5*time.Second, func() bool { return exists(marker) }) {
+		t.Fatalf("the program never ran: %s", marker)
+	}
+}
+
+// started is the sleeper at path, running outside any sandbox until the test ends.
+func started(t *testing.T, path string) int {
+	t.Helper()
+	marker := filepath.Join(t.TempDir(), "running")
+	victim := exec.Command(path, marker)
+	if err := victim.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		victim.Process.Kill()
+		victim.Wait()
+	})
+	await(t, marker)
+	return victim.Process.Pid
+}
+
+// neighbour is the sleeper at path, running in the sandbox of g.
+func neighbour(t *testing.T, g *fixture, path string) int {
+	t.Helper()
+	marker := filepath.Join(g.state, "running-"+random())
+	pid := g.inSandbox(t, g.limits(), path, marker)
+	await(t, marker)
+	return pid
+}
+
+// beside starts the sleeper named by $1 in the node of the script and gives its pid as $v once it
+// runs, which the sleeper says by making $2.
+const beside = `"$1" "$2" & v=$!; while [ ! -e "$2" ]; do sleep 0.05; done; `
 
 // attacher attaches to the process as a debugger does, and lets go. It ends itself if it hangs.
 const attacher = `#include <errno.h>
@@ -297,21 +335,9 @@ func testPtrace(t *testing.T, f, g *fixture, own, outside, neighbours string) {
 	if out, err := exec.Command("/usr/bin/codesign", "-f", "-s", "-", "--entitlements", entitlements, caller).CombinedOutput(); err != nil {
 		t.Skipf("the program cannot be signed: %v %s", err, out)
 	}
-	start := func() int {
-		t.Helper()
-		victim := exec.Command(outside)
-		if err := victim.Start(); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			victim.Process.Kill()
-			victim.Wait()
-		})
-		return victim.Process.Pid
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if out, err := exec.CommandContext(ctx, caller, strconv.Itoa(start())).CombinedOutput(); !strings.Contains(string(out), "attach=0 ") {
+	if out, err := exec.CommandContext(ctx, caller, strconv.Itoa(started(t, outside))).CombinedOutput(); !strings.Contains(string(out), "attach=0 ") {
 		t.Skipf("control: this machine does not let the program attach: %v %s", err, out)
 	}
 	node := func(script string, args ...string) string {
@@ -324,10 +350,11 @@ func testPtrace(t *testing.T, f, g *fixture, own, outside, neighbours string) {
 		return string(out)
 	}
 	// Its own processes a node may debug.
-	if out := node(`"$1" & v=$!; sleep 0.5; ./ports "$v"; kill -9 "$v" 2>/dev/null; true`, own); !strings.Contains(out, "attach=0 ") {
+	mine := beside + `./ports "$v"; kill -9 "$v" 2>/dev/null; true`
+	if out := node(mine, own, filepath.Join(f.state, "running-"+random())); !strings.Contains(out, "attach=0 ") {
 		t.Errorf("a node cannot debug its own process: %s", out)
 	}
-	for whom, pid := range map[string]int{"a process outside": start(), "a neighbour node": g.inSandbox(t, g.limits(), neighbours)} {
+	for whom, pid := range map[string]int{"a process outside": started(t, outside), "a neighbour node": neighbour(t, g, neighbours)} {
 		if out := node(`./ports "$1"`, strconv.Itoa(pid)); !strings.Contains(out, "attach=-1 ") {
 			t.Errorf("a node attached to %s: %s", whom, out)
 		}
@@ -345,17 +372,9 @@ func TestNodeCannotDebugOthers(t *testing.T) {
 	for _, path := range []string{own, outside, neighbours} {
 		sleeper(t, path)
 	}
-	victim := exec.Command(outside)
-	if err := victim.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		victim.Process.Kill()
-		victim.Wait()
-	})
 	others := map[string]int{
-		"a process outside": victim.Process.Pid,
-		"a neighbour node":  g.inSandbox(t, g.limits(), neighbours),
+		"a process outside": started(t, outside),
+		"a neighbour node":  neighbour(t, g, neighbours),
 	}
 	lldb := ""
 	if out, err := exec.Command("/usr/bin/xcrun", "-f", "lldb").Output(); err == nil {
@@ -400,8 +419,8 @@ func TestNodeCannotDebugOthers(t *testing.T) {
 				}
 			}
 			// Its own processes a node may look into: the tool works inside.
-			mine := `./victim & v=$!; sleep 0.5; set -- "$v"; ` + tool.script + ` 2>&1; kill "$v" 2>/dev/null; true`
-			if out, err := node(mine); !strings.Contains(out, tool.got) {
+			mine := beside + `set -- "$v"; ` + tool.script + ` 2>&1; kill "$v" 2>/dev/null; true`
+			if out, err := node(mine, own, filepath.Join(f.state, "running-"+random())); !strings.Contains(out, tool.got) {
 				t.Errorf("a node cannot look into its own process: %v %s", err, out)
 			}
 			for whom, pid := range others {

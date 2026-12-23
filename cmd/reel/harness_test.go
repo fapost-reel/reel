@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -16,11 +18,41 @@ import (
 	"time"
 )
 
-// TestMain keeps every test away from the person's own browser and screen.
+var (
+	// personHome is the home of whoever runs the tests; the tests have another one.
+	personHome = os.Getenv("HOME")
+	// ownMachine makes what carries runs out as the program does.
+	ownMachine = newMachine
+	// testMachines holds what a test puts in its place, by data directory.
+	testMachines sync.Map
+	// places bounds the daemons that run at a time: all of them at once are too slow for their
+	// deadlines.
+	places = make(chan struct{}, min(4, runtime.GOMAXPROCS(0)))
+)
+
+// TestMain keeps every test away from the person's own browser, screen and home, and hands each daemon
+// the machine its test made. All of that is set once, so that tests can run side by side.
 func TestMain(m *testing.M) {
 	browser = func(string) error { return errors.New("a test opens no browser") }
 	folders = noFolders{}
-	os.Exit(m.Run())
+	newMachine = func(data string) (*machine, string) {
+		if made, ok := testMachines.Load(data); ok {
+			return made.(func(string) *machine)(data), ""
+		}
+		return ownMachine(data)
+	}
+	// With another home, a forgotten --data cannot reach the real data directory.
+	home, err := os.MkdirTemp("", "reel-home")
+	if err == nil {
+		err = os.Setenv("HOME", home)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	code := m.Run()
+	_ = os.RemoveAll(home)
+	os.Exit(code)
 }
 
 type noFolders struct{}
@@ -55,11 +87,13 @@ func reel(args ...string) (code int, stdout, stderr string) {
 	return code, out.String(), errs.String()
 }
 
-// sandbox keeps the test away from the real data directory: with another home, a forgotten
-// --data cannot reach it. It gives a data directory short enough for a unix socket.
+// sandbox gives a test a data directory of its own, short enough for a unix socket, and one of the
+// places for a daemon until the test ends.
 func sandbox(t *testing.T) string {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	places <- struct{}{}
+	// Registered first, so it runs last: after the daemon has stopped.
+	t.Cleanup(func() { <-places })
 	d, err := os.MkdirTemp("/tmp", "reel")
 	if err != nil {
 		t.Fatal(err)

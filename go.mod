@@ -1,6 +1,7 @@
 module github.com/fapost-reel/reel
 
-go 1.27.0
+// Not below 1.27.1: before it, database/sql could hang for good while a query closed.
+go 1.27.5
 
 // npm packages may carry Go files; they are not part of Reel.
 ignore ./adapters/delivery/laravel/node_modules

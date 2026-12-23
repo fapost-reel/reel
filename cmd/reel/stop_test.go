@@ -49,10 +49,11 @@ func (h *held) Result(ctx context.Context) (executors.Result, error) {
 // A stopping daemon stops the agent and keeps what came of it before it closes the database, also
 // when that takes longer than a request of the page is given.
 func TestAStoppingDaemonWaitsForTheAgent(t *testing.T) {
+	t.Parallel()
 	data := sandbox(t)
 	repo := newRepository(t)
 	agent := &slowAgent{fakeAgent: newAgent(t, repo), takes: 6 * time.Second}
-	machines(t, func(string) *machine {
+	machines(t, data, func(string) *machine {
 		return &machine{
 			runtimes: map[string]executors.Runtime{"claude-code": agent}, sandbox: openSandbox{}, trees: plainTrees{t},
 			forge: &fakeForge{address: repo.bare}, poll: 20 * time.Millisecond,

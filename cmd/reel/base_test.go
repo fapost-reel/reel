@@ -72,12 +72,13 @@ func (s *started) of(task string) (base, word string) {
 
 // AC-01: the next task waits for the merge and starts with that work, and nobody fetches or starts it.
 func TestTheNextTaskStartsWithWhatWasMerged(t *testing.T) {
+	t.Parallel()
 	data := sandbox(t)
 	repo := newRepository(t)
 	// The checks take a while, in which the second task has a free slot to be taken into.
 	forge := &fakeForge{address: repo.bare, pending: 20}
 	agent := &started{fakeAgent: newAgent(t, repo), forge: repo.bare, base: map[string]string{}, word: map[string]string{}}
-	machines(t, func(string) *machine {
+	machines(t, data, func(string) *machine {
 		return &machine{
 			runtimes: map[string]executors.Runtime{"claude-code": agent}, sandbox: openSandbox{}, trees: plainTrees{t},
 			forge: merging{forge, t},

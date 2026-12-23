@@ -24,7 +24,7 @@ func chainAt(t *testing.T, level string, repo repository, pending int) *chain {
 	data := sandbox(t)
 	forge := &fakeForge{address: repo.bare, pending: pending}
 	agent := newAgent(t, repo)
-	machines(t, func(string) *machine {
+	machines(t, data, func(string) *machine {
 		return &machine{
 			runtimes: map[string]executors.Runtime{"claude-code": agent}, sandbox: openSandbox{}, trees: plainTrees{t}, forge: forge,
 			poll: 20 * time.Millisecond, mergePoll: 20 * time.Millisecond,
@@ -78,6 +78,7 @@ func (c *chain) restored(t *testing.T) {
 // A commit needs no forge and no origin: the checkout's .git gets a branch of its own and nothing
 // else is touched.
 func TestTheChainAsFarAsACommit(t *testing.T) {
+	t.Parallel()
 	for name, remote := range map[string][]string{
 		"no origin":           {"remote", "remove", "origin"},
 		"an origin not on it": {"remote", "set-url", "origin", "https://example.invalid/owner/name.git"},
@@ -117,6 +118,7 @@ func TestTheChainAsFarAsACommit(t *testing.T) {
 }
 
 func TestTheChainAsFarAsABranch(t *testing.T) {
+	t.Parallel()
 	repo := newRepository(t)
 	c := chainAt(t, "branch", repo, 0)
 	c.v.seeAndSend(c.runAt)
@@ -132,6 +134,7 @@ func TestTheChainAsFarAsABranch(t *testing.T) {
 
 // What is shown before the yes is what is opened after it.
 func TestTheChainShownFirst(t *testing.T) {
+	t.Parallel()
 	repo := newRepository(t)
 	c := chainAt(t, "ask", repo, 0)
 	c.until(t, "waiting", func(r shownRun) bool { return r.Status == "waiting" })
@@ -155,6 +158,7 @@ func TestTheChainShownFirst(t *testing.T) {
 // A manual run shows what it sends, waits for the checks, asks, and then merges the commit that was
 // verified.
 func TestTheChainToAMerge(t *testing.T) {
+	t.Parallel()
 	repo := newRepository(t)
 	c := chainAt(t, "merge", repo, 3)
 	c.v.seeAndSend(c.runAt)

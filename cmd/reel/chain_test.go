@@ -156,7 +156,7 @@ func wholeChain(t *testing.T, where func(data string) (workspace.Sandbox, worksp
 	repo := newRepository(t)
 	forge := &fakeForge{address: repo.bare}
 	agent := newAgent(t, repo)
-	machines(t, func(data string) *machine {
+	machines(t, data, func(data string) *machine {
 		box, trees := where(data)
 		return &machine{
 			runtimes: map[string]executors.Runtime{"claude-code": agent}, sandbox: box, trees: trees, forge: forge,
@@ -240,5 +240,6 @@ func wholeChain(t *testing.T, where func(data string) (workspace.Sandbox, worksp
 // AC-01: the chain from the page to the pull request, on the real daemon, database, files, git and
 // jig tasks. It runs on every system: the sandbox and the trees stand in.
 func TestARunFromThePageToThePullRequest(t *testing.T) {
+	t.Parallel()
 	wholeChain(t, func(string) (workspace.Sandbox, workspace.Trees) { return openSandbox{}, plainTrees{t} })
 }

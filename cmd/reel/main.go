@@ -67,6 +67,9 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			} else {
 				carry, deps.NoRuns = newMachine(o.data)
 			}
+			if carry != nil && carry.now != nil {
+				made.Now = carry.now
+			}
 			var leading *starter
 			if carry != nil {
 				leading = newStarter(made, o.data, carry, log)
