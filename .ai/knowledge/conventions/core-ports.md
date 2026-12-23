@@ -17,7 +17,8 @@ paths:
   - "adapters/secrets/**"
   - "domain/forge/**"
   - "adapters/forge/**"
-summary: What implementations of Store, Content, Source, Runtime, Tasks, Sandbox, Trees, Forge and Secrets may, must and must not do.
+  - domain/lead/lead.go
+summary: What implementations of Store, Content, Source, Bases, Runtime, Tasks, Sandbox, Trees, Forge and Secrets may, must and must not do.
 reviewed_at: 2026-12-23
 ---
 # What the core's ports promise
@@ -93,6 +94,16 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST merge only the commit it is given, and refuse (`ErrRefused`) when a rule of the branch still asks for something, also
   for an account that could pass it by; report checks it cannot read in full as an error, never as passed.
 - MUST NOT put a token into an argument, an error or a file, force a push, approve, or delete a branch.
+
+**Bases** (`domain/lead`)
+
+- MAY fetch the whole history the first time, and refuse when a commit is in neither repository.
+- MUST give from `Fresh` the commit the forge named as its default branch in that very call, or an error, never an older
+  one; name in `Holding` a repository that has the commit; keep the last copy usable when a fetch breaks off;
+  and have `Mend` give up a copy only when git answers that it is damaged, so that the next `Fresh`
+  makes it anew.
+- MUST NOT write into the person's repository, run anything of what it fetched, or put a token into a file, an argument,
+  an environment or an error.
 
 **Tasks** (`domain/nodes`)
 

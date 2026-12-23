@@ -9,6 +9,7 @@ import (
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 var (
@@ -17,7 +18,9 @@ var (
 	// store's own guard.
 	ErrRefused = errors.New("refused")
 	// ErrNoSlot reports that the autopilot already runs as many runs as the project allows.
-	ErrNoSlot      = errors.New("no autopilot slot is free")
+	ErrNoSlot = errors.New("no autopilot slot is free")
+	// ErrLevelMoved reports that the level of the project is another than the one a base was chosen for.
+	ErrLevelMoved  = errors.New("the level of the project was changed")
 	ErrTaskExists  = errors.New("the task already exists")
 	ErrFileChanged = errors.New("the file changed since it was read")
 	ErrInvalidTask = errors.New("invalid task")
@@ -100,6 +103,9 @@ type Tx interface {
 type RunFilter struct {
 	Project, Task string
 	Status        RunStatus
+	Reach         reach.Level
+	// Unsettled leaves out every run that has a pull.merged or a pull.left.
+	Unsettled bool
 }
 
 // EventFilter selects the newest Limit events of a run with After < seq < Before; they come oldest

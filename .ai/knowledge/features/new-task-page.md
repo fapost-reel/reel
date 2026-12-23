@@ -48,7 +48,7 @@ everything that can be known is asked first, and a refusal leaves the form as it
 
 ## Known limits
 
-- The page shows the routes of the checkout's commit; the autopilot goes by origin's default branch as last fetched.
+- The page shows the routes of the checkout's commit; the autopilot goes by origin's default branch as it stands on the forge.
 - A task that is saved and could not be queued has to be queued with `jig queue set`: the page has no button for it.
 
 ## Decisions and rejected alternatives

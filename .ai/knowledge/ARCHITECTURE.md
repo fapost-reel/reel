@@ -31,7 +31,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL),
   `adapters/store/files` (contents of artifacts and texts of instructions), `adapters/tasks/jig` (task folders
   and the queue, through `jigformat`; it asks git whether the project ignores them), `adapters/project/git` (a
-  project's process and knowledge at a commit). What the ports promise: convention-core-ports.
+  project's process and knowledge at a commit, and which repository holds it: the person's or Reel's copy of the default
+  branch). What the ports promise: convention-core-ports.
 - **The daemon and the interface** (adr-20261222-one-door-in-front-of-the-daemon, convention-daemon-and-page):
   - `cmd/reel` — the program, and where the product's adapters are wired: the one command `serve`
     (adr-20261222-everything-is-done-on-the-page); running a task needs macOS, elsewhere the page only shows;
@@ -50,7 +51,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **Ship** (`adapters/runtime/ship`, `adapters/forge/github`) — the last stage: Reel builds the commit from the
   artifacts and takes it as far as the level says (adr-20261222-reel-ships-the-work-itself,
   adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks). `domain/lead`
-  merges after the run.
+  merges after the run. The same adapter fetches the default branch into Reel's copy for the runs of the autopilot
+  (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps).
 - **Secrets** (`domain/secrets`) — the port that gives a secret the person saved, and its adapter
   `adapters/secrets/keychain`, macOS only, through `/usr/bin/security`. Reel reads; only the person saves.
 - **Recorded runtime streams** (`adapters/runtime/<name>/testdata`, recorder in `adapters/runtime/testdata/tools`)

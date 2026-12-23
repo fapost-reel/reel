@@ -162,7 +162,8 @@ func (f *fakeForge) State(ctx context.Context, _ forge.Repository, _ string, num
 	defer f.mu.Unlock()
 	f.calls++
 	head, err := exec.CommandContext(ctx, "git", "--git-dir="+f.address, "rev-parse", "refs/heads/"+f.opened[number-1].Head).Output()
-	s := forge.State{Head: strings.TrimSpace(string(head)), Merged: len(f.merged) > 0, Passed: 1}
+	s := forge.State{Head: strings.TrimSpace(string(head)), Passed: 1}
+	s.Merged = slices.Contains(f.merged, s.Head)
 	if f.pending > 0 {
 		f.pending--
 		s.Passed, s.Pending = 0, 1

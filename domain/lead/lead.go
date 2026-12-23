@@ -37,6 +37,19 @@ type Outbox interface {
 	Merge(ctx context.Context, root, account string, pull artifacts.PullRequestContent) error
 }
 
+// Bases gives the autopilot's runs their base commit from Reel's own copy of a project's default
+// branch, so that the person's repository is not written.
+type Bases interface {
+	// Fresh returns the commit the forge gave as the default branch of the checkout at root in this
+	// very call, or an error; never an older one.
+	Fresh(ctx context.Context, root, account string) (string, error)
+	// Holding is the repository that has the commit: the checkout itself or Reel's copy.
+	Holding(ctx context.Context, root, commit string) (string, error)
+	// Mend is asked when the copy did not give what stands on the commit. A copy that cannot give it
+	// whole is given up, so that the next Fresh makes it anew, and mended says so.
+	Mend(ctx context.Context, root, commit string) (mended bool, err error)
+}
+
 // Leader leads every running run. One leads a machine's database. Its fields are set before Run,
 // and all of them are required but the logger and the durations.
 type Leader struct {
@@ -48,9 +61,12 @@ type Leader struct {
 	Outbox   Outbox
 	// Head is the full hash of the commit the main checkout at root stands on.
 	Head func(ctx context.Context, root string) (string, error)
-	// Base is the full hash of the commit a run the autopilot takes by itself starts from.
+	// Base is the full hash of the commit a run the autopilot takes by itself starts from, when
+	// nothing is fetched for it: at the level commit, and with no Bases.
 	Base func(ctx context.Context, root string) (string, error)
-	Log  *slog.Logger
+	// Bases may be nil.
+	Bases Bases
+	Log   *slog.Logger
 
 	// Poll is how often the store is looked at, 250 ms when zero; Pause comes before the next
 	// attempt after a failure of the network or a provider's limit, 30 s when zero.

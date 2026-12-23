@@ -2,10 +2,10 @@
 // was verified and takes it as far as the run's level says, to a branch of the project's own
 // repository, to a branch on the forge or to a pull request.
 //
-// What the files hold is taken from the artifacts alone. Git runs here only in a bare repository
-// of Reel's, where no node has been, or on the main checkout's .git, never on a working file. It
-// reads that .git, and only for a run that ends at a commit adds to it: the commit's objects and
-// one new branch. No node can write that .git.
+// What the files hold is taken from the artifacts alone. Git runs here only in a repository of
+// Reel's, where no node has been, the bare one of an attempt or the copy of a default branch, or on
+// the main checkout's .git, never on a working file. It reads that .git, and only for a run that
+// ends at a commit adds to it: the commit's objects and one new branch. No node can write that .git.
 package ship
 
 import (
@@ -67,12 +67,18 @@ type Runtime struct {
 	Forge forge.Forge
 	// Data is Reel's directory: the repository an attempt builds its commit in is kept under it.
 	Data string
+	// Copies are Reel's own copies of the projects' default branches, which a run of the autopilot
+	// starts from. With nil there is none.
+	Copies Copies
 	// Now is the clock of events.
 	Now func() time.Time
 	// Sending says how far a run may be taken at this moment, whether what is sent has to be shown
 	// first, and the digest of the person's yes. It is asked right before anything leaves or is
 	// written; nil holds to what the request says.
 	Sending func(ctx context.Context, run string) (to reach.Level, show bool, yes string, err error)
+
+	// fetching keeps one fetch at a time on each copy.
+	fetching sync.Map
 
 	// Set only by tests.
 	bound time.Duration
@@ -555,11 +561,17 @@ func (s *shipping) keep(before, whole context.Context, out sending) executors.Re
 	if slices.Contains(strings.Split(string(trees), "\x00"), "branch "+ref) {
 		return s.stopped(whole, refuse(executors.Validation, "a worktree stands on %s; nothing may move it", branch))
 	}
+	// A base only Reel's copy holds is not there yet: its history goes along, or the branch would be
+	// broken.
+	excluded := []string{"^" + s.request.BaseCommit}
+	if _, err := into.run(before, nil, "cat-file", "-e", s.request.BaseCommit+"^{commit}"); err != nil {
+		excluded = shared(before, out.bare, into, s.request.Run.Repository, s.request.BaseCommit)
+	}
 	if err := s.beginPush(before, out.level); err != nil {
 		return s.stopped(whole, err)
 	}
 
-	if err := transfer(whole, out.bare, into, commit, "^"+s.request.BaseCommit); err != nil {
+	if err := transfer(whole, out.bare, into, commit, excluded...); err != nil {
 		if whole.Err() != nil {
 			return s.ended(executors.Failed, executors.Timeout, "the ship took too long; no branch was made")
 		}
@@ -757,18 +769,50 @@ func (r *Runtime) Ready(ctx context.Context, root, account, commit string, to re
 	if tip == "" {
 		return refuse(executors.Configuration, "%w: there is no branch %s there; push it first", ErrNotOnForge, base)
 	}
-	read := source(git, root)
-	contains := func(ref string) bool {
-		_, err := read.run(ctx, nil, "merge-base", "--is-ancestor", commit, ref)
+	if tip == commit {
+		return nil
+	}
+	// A commit the person has not fetched is one Reel fetched into its copy, so both are asked.
+	copy := ""
+	if r.Copies != nil {
+		if dir := r.Copies.Of(root); checkout(dir) == nil {
+			copy = dir
+		}
+	}
+	within := func(dir, ref string) bool {
+		_, err := source(git, dir).run(ctx, nil, "merge-base", "--is-ancestor", commit, ref)
 		return err == nil
 	}
-	// The forge's tip may not have been fetched yet; what was fetched before was pushed.
-	if _, err := read.run(ctx, nil, "cat-file", "-e", tip+"^{commit}"); err == nil {
-		if contains(tip) {
+	// A repository that has the forge's tip can tell, and its no stands.
+	told := false
+	for _, dir := range []string{root, copy} {
+		if dir == "" {
+			continue
+		}
+		if _, err := source(git, dir).run(ctx, nil, "cat-file", "-e", tip+"^{commit}"); err != nil {
+			continue
+		}
+		if within(dir, tip) {
 			return nil
 		}
-	} else if contains("refs/remotes/origin/" + base) {
-		return nil
+		told = true
+		// Unless its history is cut short: then the copy, which has all of it, may know better.
+		if _, err := os.Lstat(filepath.Join(dir, ".git", "shallow")); err != nil {
+			break
+		}
+	}
+	// Neither has the tip: what was fetched before was pushed. The copy's ref says so only of the
+	// repository and branch it was fetched from.
+	if !told {
+		if within(root, "refs/remotes/origin/"+base) {
+			return nil
+		}
+		if copy != "" {
+			from, err := source(git, copy).text(ctx, "config", "--get", fromKey)
+			if err == nil && from == fetchedFrom(repository, base) && within(copy, copyRef) {
+				return nil
+			}
+		}
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -899,7 +943,11 @@ func (s *shipping) fetch(ctx context.Context, dir string) (repo, error) {
 	if _, err := start.run(ctx, nil, "init", "-q", "--bare", "--template=", "--object-format="+format, bare.dir); err != nil {
 		return bare, refuse(executors.Configuration, "%w", err)
 	}
-	read := source(s.program, s.request.Run.Repository)
+	holding, err := s.runtime.Holding(ctx, s.request.Run.Repository, base)
+	if err != nil {
+		return bare, refuse(executors.Configuration, "the project has no commit %s: %w", base, err)
+	}
+	read := source(s.program, holding)
 	if _, err := read.run(ctx, nil, "cat-file", "-e", base+"^{commit}"); err != nil {
 		return bare, refuse(executors.Configuration, "the project has no commit %s", base)
 	}
@@ -907,7 +955,7 @@ func (s *shipping) fetch(ctx context.Context, dir string) (repo, error) {
 		return bare, refuse(executors.Configuration, "%w", err)
 	}
 	// A shallow repository ends where this file says; without it git misses the parents.
-	shallow, err := os.ReadFile(filepath.Join(s.request.Run.Repository, ".git", "shallow"))
+	shallow, err := os.ReadFile(filepath.Join(holding, ".git", "shallow"))
 	if err == nil {
 		err = os.WriteFile(filepath.Join(bare.dir, "shallow"), shallow, 0o600)
 	}

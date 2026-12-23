@@ -1,5 +1,12 @@
 package nodes
 
+import (
+	"slices"
+
+	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/reach"
+)
+
 // Action is what happens at a point where a run needs a decision.
 type Action string
 
@@ -57,6 +64,45 @@ func MayTake(runs []Run, returned bool) bool {
 	// Any run at all: a failed or cancelled task must not come back by itself, a completed one is
 	// done, and a superseded one has its successor. Only a person gives a task back.
 	return len(runs) == 0 || returned
+}
+
+// PlacesTaken are the places of a project's autopilot that a new task cannot have: its running runs,
+// and its finished ones whose pull request still waits to be merged, so that the next task starts
+// with their work. A run that is ready has its base already and waits for running ones alone.
+func PlacesTaken(tx Tx, project string) (int, error) {
+	taken, err := running(tx, project)
+	if err != nil {
+		return 0, err
+	}
+	done, err := tx.Runs(RunFilter{Project: project, Status: RunCompleted, Reach: reach.Merge, Unsettled: true})
+	if err != nil {
+		return 0, err
+	}
+	for _, r := range done {
+		// A route without ship sends nothing, so nothing of it is ever merged.
+		if _, at := r.Route.Stage(process.Ship); at < 0 || !r.Mode.Autopilot() {
+			continue
+		}
+		made, err := tx.Nodes(r.ID)
+		if err != nil {
+			return 0, err
+		}
+		if slices.ContainsFunc(made, func(n Node) bool { return n.Stage == process.Ship && n.Output != "" }) {
+			taken++
+		}
+	}
+	return taken, nil
+}
+
+// running is how many autopilot runs of a project run.
+func running(tx Tx, project string) (n int, err error) {
+	runs, err := tx.Runs(RunFilter{Project: project, Status: RunRunning})
+	for _, r := range runs {
+		if r.Mode.Autopilot() {
+			n++
+		}
+	}
+	return n, err
 }
 
 // HasSlot reports whether another autopilot run may run.

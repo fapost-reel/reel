@@ -47,18 +47,21 @@ type starter struct {
 
 var _ runs.Machine = (*starter)(nil)
 
+// copies are where Reel keeps its copies of the projects' default branches, in the data directory.
+func copies(data string) git.Copies { return git.Copies{Dir: filepath.Join(data, "bases")} }
+
 // newStarter makes the leader of this daemon's runs. Reel's own stage, which sends the work, is set
 // up here beside the agents: it is told where Reel keeps its data.
 func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger) *starter {
 	if real, err := filepath.EvalSymlinks(data); err == nil {
 		data = real
 	}
-	shipping := &ship.Runtime{Forge: m.forge, Data: data, Sending: engine.Sending}
+	shipping := &ship.Runtime{Forge: m.forge, Data: data, Copies: copies(data), Sending: engine.Sending}
 	runtimes := map[string]executors.Runtime{executors.Reel: shipping}
 	maps.Copy(runtimes, m.runtimes)
 	return &starter{forge: m.forge, leader: &lead.Leader{
 		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Outbox: shipping,
-		Head: git.Head, Base: git.Base, Log: log, Poll: m.poll, Grace: m.grace, OutsideGrace: m.outsideGrace,
+		Head: git.Head, Base: git.Base, Bases: shipping, Log: log, Poll: m.poll, Grace: m.grace, OutsideGrace: m.outsideGrace,
 		MergePoll: m.mergePoll, QueuePoll: m.queuePoll,
 	}}
 }

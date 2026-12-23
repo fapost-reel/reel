@@ -400,8 +400,9 @@ func (e *Engine) StartManual(ctx context.Context, project, task, baseCommit stri
 }
 
 // StartAutopilot starts the run the autopilot takes a task into, in a tree of its own. limit is
-// the project's number of autopilot runs at a time.
-func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, tree string, limit int) (Run, error) {
+// the project's number of autopilot runs at a time. chosenFor, when given, is the level of the
+// project the base was chosen for: under another one the start is refused.
+func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, tree string, limit int, chosenFor ...reach.Level) (Run, error) {
 	return e.start(ctx, project, task, baseCommit, tree, func(c *change, p Project) (Mode, error) {
 		mode := Mode(p.Autopilot)
 		switch {
@@ -411,6 +412,8 @@ func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, 
 			return "", fmt.Errorf("%w: the autopilot is suspended: %s", ErrRefused, p.Suspended)
 		case !filepath.IsAbs(tree) || filepath.Clean(tree) == p.Path:
 			return "", fmt.Errorf("%w: an autopilot run needs a tree of its own", ErrRefused)
+		case len(chosenFor) > 0 && p.Reach != chosenFor[0]:
+			return "", ErrLevelMoved
 		}
 		ready, err := c.Runs(RunFilter{Project: project, Status: RunReady})
 		if err != nil {
@@ -430,23 +433,21 @@ func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, 
 		if !MayTake(runs, returned) {
 			return "", fmt.Errorf("%w: the autopilot does not take %s again by itself", ErrRefused, task)
 		}
-		return mode, c.takeSlot(project, limit)
+		taken, err := PlacesTaken(c, project)
+		if err == nil && !HasSlot(taken, limit) {
+			err = ErrNoSlot
+		}
+		return mode, err
 	})
 }
 
 // takeSlot is called in the transaction that makes a run run, so two cannot take the last slot.
 func (c *change) takeSlot(project string, limit int) error {
-	runs, err := c.Runs(RunFilter{Project: project, Status: RunRunning})
+	taken, err := running(c, project)
 	if err != nil {
 		return err
 	}
-	running := 0
-	for _, r := range runs {
-		if r.Mode.Autopilot() {
-			running++
-		}
-	}
-	if !HasSlot(running, limit) {
+	if !HasSlot(taken, limit) {
 		return ErrNoSlot
 	}
 	return nil

@@ -63,10 +63,25 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   two green looks in a row, since GitHub lists a check that waits for another one only after that has ended, and the
   checks are read once more right before it.
 
+- How many places are taken is counted by one rule, `nodes.PlacesTaken`, before the default branch is fetched: a merge that
+  lands during the fetch must not let a task start on the base before it.
+- Every finished run of the level merge must come to `pull.merged` or `pull.left`: until then one of the autopilot keeps
+  new tasks waiting.
+- A base is bound to the level it was chosen for: a level moved before the start refuses it. Whether a commit is in the
+  default branch is decided by a repository that has the forge's present tip. The setting `reel.from` in a copy's git config says which
+  repository and branch it was fetched from; without a match its last ref counts for nothing.
+- A ready run whose base is in no repository any more is closed with the reason: left alone it would keep every new task
+  waiting. Only two fetches that succeeded, a pause apart, and did not bring the base back count as proof; a failure of any
+  kind leaves the run as it is.
+
 ## Known limits
 
-- The autopilot does not fetch: a run may start without what the last one merged, until somebody fetches.
-- The process of an autopilot run is the one in origin's default branch as last fetched, not the person's newest commit.
+- The process of an autopilot run is the one in the default branch on the forge, or at the level commit as last fetched, not
+  the person's newest commit.
+- A damaged disk can still stop an autopilot with only a line in the log: a ready run whose base cannot be read, or whose
+  base in the copy lost a file, is neither closed nor mended, and new tasks wait for it.
+- A first download that takes longer than 10 minutes starts over at every try, and only the daemon's log says so.
+- Reel's copy of a default branch (`bases` in the data directory) is never cleaned, not even when its project is removed.
 - A live hotfix of Jig does not hold the autopilot back, and runs of Jig's own autopilot take none of Reel's slots.
 - Why nothing of a queue can be taken, such as a class without a route, stands only in the daemon's log.
 - While a person is asked about a merge, Reel does not see that the pull request was merged or closed on the forge; "Leave
@@ -85,6 +100,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 ## Decisions and rejected alternatives
 
 - What is sent and by whom: adr-20261222-reel-ships-the-work-itself.
+- Where an autopilot run starts from: adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps.
 - What the autopilot takes, the level, and who is asked: adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks.
 - One command: adr-20261222-everything-is-done-on-the-page.
 - `REEL_REAL=1 go test -run TestARealAgentTakesATaskToAPullRequest ./cmd/reel` takes a small task through the route with the

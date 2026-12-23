@@ -631,3 +631,27 @@ func TestTheLimitNeverBeatsAGreenPullRequest(t *testing.T) {
 		})
 	}
 }
+
+// A look the forge did not answer says nothing of the pull request, so one blocked look after it is
+// no second one, past the limit neither.
+func TestOneBlockedLookAfterASilentOneEndsNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		green := forge.State{Head: strings.Repeat("0", 40), Passed: 1}
+		blocked := green
+		blocked.Blocked = true
+		w.outbox.set(func(o *outbox) {
+			o.state, o.states = green, []forge.State{blocked}
+			o.stateErrs = []error{errors.New("no network yet")}
+		})
+		r := w.auto("a", nodes.Free)
+		l := w.leader(w.store)
+		l.MergeWithin = time.Nanosecond
+		stop := run(w, l)
+		defer stop()
+		settle()
+		if len(w.events(r.ID, lead.PullMerged)) != 1 || len(w.events(r.ID, lead.PullLeft)) != 0 {
+			t.Errorf("%+v", w.events(r.ID, "pull."))
+		}
+	})
+}
