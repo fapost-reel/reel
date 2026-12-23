@@ -107,6 +107,7 @@ func migrations() []db.Migration {
 		statements("0001_core", slices.Concat(schema, guards())...),
 		statements("0002_sending", sending...),
 		statements("0003_one_level", oneLevel...),
+		statements("0004_settings", personalSettings...),
 	}
 }
 
@@ -140,6 +141,19 @@ func event(kind, reason, projects string) string {
 		select id, '', '', '', '', '` + kind + `', 'reel', '` + reason + `', 'migration 0003',
 			strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
 		from projects where ` + projects + " order by rowid"
+}
+
+// personalSettings are a person's own limits of a project, those of the machine, which is one row,
+// and the branch of a run, written once. A run from before has none and keeps the name Reel gave
+// branches then.
+var personalSettings = []string{
+	"alter table projects add column parallel integer not null default 1 check (parallel between 1 and 64)",
+	"alter table projects add column checks_wait integer not null default 30 check (checks_wait between 1 and 1440)",
+	"alter table runs add column branch text not null default ''",
+	"create trigger runs_branch_identity before update on runs when new.branch is not old.branch begin select raise(abort, 'written once'); end",
+	"create table machine (id integer primary key check (id = 1), parallel integer not null check (parallel between 1 and 64)) strict",
+	"insert into machine (id, parallel) values (1, 16)",
+	"create trigger machine_kept before delete on machine begin select raise(abort, 'nothing is deleted'); end",
 }
 
 func statements(name string, all ...string) db.Migration {

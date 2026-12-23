@@ -1,0 +1,155 @@
+---
+id: convention-settings-map
+type: convention
+status: proposed
+domains: []
+paths:
+  - "domain/**"
+  - "adapters/**"
+  - "cmd/**"
+summary: "Look up a new setting or changeable number here first and write its row: every Jig key, Reel's own settings and the numbers kept in code."
+---
+# Settings map: every setting has a row
+
+## Practice
+
+Before a new setting, or a number in code that a person might want to change, look here first, and write its row in the
+same change.
+
+- The team's settings are in `.ai/config.yaml`, a person's and the machine's in Reel's database, secrets in the Keychain.
+  Reel does not open Jig's `.ai/config.local.yaml`.
+- A setting of Reel is listed in `settings.All()` (`domain/settings/settings.go`).
+- `TestEverySettingHasARow` (`domain/settings/map_test.go`) holds the first two tables to `jig config keys --json` and to
+  `settings.All()`. It does not see a number written into code: that is for review.
+
+A decision is one of:
+
+- **Changes**: Reel reads the key from `.ai/config.yaml` and changes it from the page.
+- **Reads**: Reel only reads it there.
+- **Own**: Reel keeps its own value in its database.
+- **Later**: the function itself is not there yet.
+- **Not needed**: Reel has no use for it.
+
+## Jig's keys
+
+| Jig key | Decision | Setting | What Reel does |
+|---|---|---|---|
+| `git.branch_template` | Changes | `branch_template` | The name of a run's branch, `task/{id}` unless set; a taken name gets the run's number |
+| `worktree.carry` | Changes | `carry` | Copies the paths into a run's tree; a path git does not ignore is not taken |
+| `git.base_branch` | Reads | `base_branch` | Written when Reel creates the file. Not the default branch on GitHub: no pull request is opened |
+| `git.flow` | Reads | `flow` | `staging`: no run starts, by hand or by the autopilot, until Reel can work through that flow |
+| `forge` | Reads | `forge` | `none`: no pull request is opened. GitLab is the task `gitlab-forge` |
+| `hooks.ready` | Reads | `hooks_ready` | Set: no pull request is opened. Reel runs no project hooks before the task `project-hooks` |
+| `hooks.consolidate` | Reads | `hooks_consolidate` | As `hooks.ready` |
+| `hooks.ship` | Reads | `hooks_ship` | As `hooks.ready` |
+| `checkout.busy_ttl` | Reads | `busy_ttl` | So as not to take the task of a live Jig session. Read from the checkout, as Jig does, not from a commit |
+| `git.staging_branch` | Later | — | With the staging flow |
+| `git.staging_land` | Later | — | With the staging flow |
+| `git.staging_review` | Later | — | With the staging flow |
+| `git.promote_merge` | Later | — | With the staging flow |
+| `git.staging_stale_after` | Later | — | With the staging flow |
+| `agent.git_staging` | Later | — | With the staging flow |
+| `git.branch_per_task` | Not needed | — | A run always has a branch of its own |
+| `git.worktree_root` | Not needed | — | Trees are in Reel's data directory |
+| `git.delete_merged_branches` | Later | — | With Reel's cleanup |
+| `task.issue_pattern` | Later | — | With the task board (Board adapter) |
+| `worktree.share` | Not needed | — | An agent writes only in its own tree, and a shared directory would break that |
+| `worktree.setup` | Later | — | The command needs the network, which the sandbox does not give |
+| `worktree.setup_timeout` | Later | — | With `worktree.setup` |
+| `hooks.timeout` | Later | — | With the hooks, the task `project-hooks` |
+| `agent.git` | Own | `level` | The project's level |
+| `autopilot.git` | Own | `level` | The same level: Reel has one |
+| `autopilot.unattended` | Own | `autopilot` | The "Without stops" position of the switch |
+| `autopilot.parallel` | Own | `parallel` | "Tasks at a time" of the project, 1 to 64, 1 unless set; the machine's limit stands beside it |
+| `autopilot.runner` | Not needed | — | Reel carries a run itself |
+| `agent.ci_timeout` | Own | `checks_wait` | "Wait for checks" before a merge, 1 to 1440 minutes, 30 unless set |
+| `github.account` | Own | `account` | The project's account |
+| `release.merge` | Later | — | The autopilot takes no releases yet |
+| `route.depth` | Later | — | With "All routes and gates" |
+| `verify.full_run` | Later | — | With "Verify and consolidation" |
+| `verify.busy_ttl` | Not needed | — | It guards `jig verify`, which Reel does not run |
+| `housekeeping.cadence` | Not needed | — | Task folders are Jig's to clean |
+| `housekeeping.fetch` | Not needed | — | The fresh branch is the task `fresh-main-for-autopilot` |
+| `housekeeping.trash_ttl` | Not needed | — | Task folders are Jig's to clean |
+| `housekeeping.extract_ttl` | Not needed | — | Jig's journal; Reel has its own |
+| `housekeeping.abandoned_ttl` | Not needed | — | Task folders are Jig's to clean |
+| `housekeeping.stale_after` | Not needed | — | Task folders are Jig's to clean |
+| `notify.telegram.token` | Later | — | With "Notifications"; in the Keychain only |
+| `notify.telegram.chat_id` | Later | — | With "Notifications", a setting of the machine |
+| `notify.autopilot` | Later | — | With "Notifications" |
+| `notify.interactive` | Later | — | With "Notifications" |
+| `knowledge.require_frontmatter` | Not needed | — | A check of Jig itself |
+| `profiles` | Not needed | — | Jig's own checks |
+| `adapters` | Not needed | — | Jig's own installation |
+| `upgrade.merge` | Not needed | — | Jig's own upgrade |
+| `run.exec` | Not needed | — | Where Jig runs its checks |
+| `run.path` | Not needed | — | Where Jig runs its checks |
+| `claude.implement_model` | Not needed | — | Executors are a topic of their own, phase 5 of the roadmap |
+| `claude.review_model` | Not needed | — | As above |
+| `codex.implement_model` | Not needed | — | As above |
+| `codex.review_model` | Not needed | — | As above |
+| `executor.implement_runtime` | Not needed | — | As above |
+| `executor.review_runtime` | Not needed | — | As above |
+| `executor.implement_model` | Not needed | — | As above |
+| `executor.review_model` | Not needed | — | As above |
+
+## Settings Jig has no key for
+
+| Setting | Owner | What it is |
+|---|---|---|
+| `machine_parallel` | machine | Autopilot runs at a time on the whole machine, 1 to 64, 16 unless set. A manual run is not counted |
+| `node_token` | machine | The token of the nodes, in the Keychain. The page shows whether and when it was saved, never its value |
+| `address` | machine | Where the page is served. Shown only; `reel serve --port` changes the port |
+| `data_dir` | machine | Reel's data directory. Shown only; `reel serve --data` changes it |
+
+## Numbers that stay in code
+
+None of these is a setting. One that a person needs to change becomes one, with its row above. The page's files are under
+`adapters/delivery/laravel`.
+
+| Where | Numbers |
+|---|---|
+| `domain/settings/settings.go` | The defaults and ranges of the settings above |
+| `adapters/store/sqlite/schema.go` | `personalSettings` repeats the defaults 1, 30 and 16 and the ranges in the database; they change with `settings.go`, by a new migration |
+| `domain/jigformat/taken.go` | `checkout.busy_ttl` when the file sets none: 12 hours |
+| `domain/jigformat/queue.go` | `queueStep` 100, the distance Jig leaves between two positions |
+| `domain/process/defaults/process.yaml` | `max_attempts` 2, and 1 for ship. A project changes it in `.reel/process.yaml`, ship's excepted |
+| `domain/nodes/suspend.go` | `failuresToSuspend` 3 failed autopilot runs in a row |
+| `domain/lead/lead.go` | Store looked at every 250 ms; 30 s pause after a network or provider failure; grace at stop 15 s, 30 s for a stage that acts outside; `finishing` 30 s to write a result |
+| `domain/lead/queue.go` | Queues looked at every 5 s; 30 s pause after a failure; a task whose start was refused is left 10 min |
+| `domain/lead/merge.go` | A pull request looked at every 30 s; no check at all after 2 min means none runs |
+| `domain/lead/tidy.go` | A reason names at most 100 paths |
+| `adapters/runtime/claude-code/runtime.go` | An attempt ends after 45 min; `lineLimit` 16 MiB, `resultLimit` 1 MiB, `patchLimit` 10 MiB, `streamLimit` 100 MiB |
+| `adapters/runtime/claude-code/execution.go` | 5 s grace at cancel or time limit; 10 s for the output to be read out; 30 s to stop the sandbox |
+| `adapters/runtime/claude-code/output.go` | Taking the change gets at least 1 min |
+| `adapters/runtime/claude-code/snapshot.go` | `scanLimit` 50 MiB |
+| `adapters/runtime/claude-code/stream.go` | `short` cuts a message for the journal at 300 characters |
+| `adapters/runtime/claude-code/token.go` | A token dated up to 1 hour ahead is let pass; `tokenShortest` 90, `tokenLimit` 512 |
+| `domain/secrets/claudecode.go` | `ClaudeCodeLife`, how long a saved token is taken for valid: 360 days |
+| `adapters/runtime/ship/ship.go` | A whole ship is bounded by `limit`, 10 min; 1 min to ask whether the ref was written; git's `WaitDelay` 5 s |
+| `adapters/runtime/ship/body.go` | `bodyLimit` 60,000, `titleLimit` 200 |
+| `adapters/forge/github/github.go` | `ghLimit` and `httpLimit` 30 s; `replyLimit` 4 MiB; `quoted` 300 |
+| `adapters/forge/github/merge.go` | `pageSize` 100, `maxPages` 10 |
+| `adapters/sandbox/seatbelt/sandbox_darwin.go` | `outputLimit` 64 MiB, `tailLimit` 2 KiB, `bound` 5 s that a stop is given |
+| `adapters/sandbox/seatbelt/proxy.go` | `headerLimit` 16 KiB, `headerWait` 30 s, `dialWait` 20 s |
+| `adapters/secrets/keychain/keychain_darwin.go` | An answer within 10 s, `answerLimit` 4 KiB |
+| `adapters/tasks/jig/queue.go` | `writeTries` 5; Jig's `revisionsKept` 16 and `bumpTries` 64 |
+| `adapters/delivery/daemon` | `codeLife` 30 s of a one-time code; `grace` 5 s, `readHeader` 10 s; `attempts` 10 for a port free on both loopbacks |
+| `cmd/reel/cli.go` | `defaultPort` 4747 (`--port` changes it); `startsWithin` 10 s for a daemon that is starting |
+| `adapters/delivery/laravel/laravel.go`, `reverb.go` | `sendWithin` 2 s; `reverbStarts` 10 s, `reverbPause` 1 s |
+| `adapters/delivery/laravel/live/live.go` | Journal looked at every 250 ms, in a `batch` of 500 |
+| `adapters/delivery/laravel/handlers` | `runsShown` 50, `decidedShown` 3, `listed` 50 decisions, `journalShown` 200, `textShown` 200 KiB |
+| `resources/js/live.ts` | `settle` 100 ms, `patience` 3 s, `again` 3 s, `afterRestart` 10 s |
+| `resources/js/pages/Empty.vue` | Asks for projects every 3 s |
+
+## Example
+
+Jig gets a key `git.sign_commits`. After `jig upgrade`, `TestEverySettingHasARow` fails and names the key. The author
+decides what Reel does with it, say Later, and adds the row to "Jig's keys". If Reel is to change it from the page, the
+same change adds the setting to `settings.All()` with `Keys: []string{"git.sign_commits"}`, and the row names it.
+
+## Rationale
+
+Agents kept inventing settings and limits again: a number went into code, or into another file than Jig's, and a project
+could no longer go to Reel and back with one answer to each question. The map is delivered with every change of code, and
+the test keeps its two lists complete. The decisions were approved by the owner, 2026-12-23.

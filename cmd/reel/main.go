@@ -58,7 +58,8 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			}
 			// A path that begins with "~/" is the person's own.
 			home, _ := os.UserHomeDir()
-			deps := laravel.Deps{Store: store, Engine: made, Content: content, Assets: assets, Log: log, Home: home}
+			deps := laravel.Deps{Store: store, Engine: made, Content: content, Assets: assets, Log: log, Home: home,
+				Repository: git.Source{}, Data: o.data}
 			var carry *machine
 			if _, err := os.Stat(filepath.Join(o.data, daemon.DemoMark)); err == nil {
 				deps.NoRuns = "This data directory shows a demo, so no run is started here."
@@ -69,7 +70,10 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			if carry != nil {
 				leading = newStarter(made, o.data, carry, log)
 				deps.Machine = leading
+				deps.Tokens, deps.DefaultBranch = carry.secrets, leading.leader.Outbox.DefaultBranch
 			}
+			// Without a machine to carry runs out, no Keychain is asked either.
+			deps.NoTokens = deps.NoRuns
 			handler, closer, err := laravel.Build(ctx, deps, origin)
 			if err != nil {
 				return nil, nil, errors.Join(err, store.Close())

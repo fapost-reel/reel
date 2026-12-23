@@ -8,6 +8,7 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -50,11 +51,28 @@ func (l *Leader) StartManual(ctx context.Context, project, task string) (nodes.R
 	} else if err != nil {
 		return none, fmt.Errorf("the checkout %s cannot be used: %w", p.Path, err)
 	}
-	if l.ships(ctx, p, task, head) {
+	team, err := l.Engine.Team(ctx, project, head)
+	if errors.Is(err, settings.ErrInvalid) {
+		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
+	} else if err != nil {
+		return none, err
+	}
+	// A run that sends nothing is held only by what stops every run.
+	ships, level := l.ships(ctx, p, task, head), reach.Commit
+	if ships {
+		level = p.Reach
+	}
+	if err := team.Permits(level, ""); err != nil {
+		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
+	}
+	if ships {
 		// The run would begin under the project's level, so that is what has to be possible.
 		to, _ := reach.Effective(p.Reach, p.Reach)
 		if err := l.Outbox.Ready(ctx, p.Path, p.Account, head, to); err != nil {
 			return none, fmt.Errorf("%w: the work could not be sent: %w", nodes.ErrRefused, err)
+		}
+		if err := l.baseAllows(ctx, p, team, level); err != nil {
+			return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 		}
 	}
 	return l.Engine.StartManual(ctx, project, task, head)

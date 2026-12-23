@@ -14,6 +14,7 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/settings"
 )
 
 // Taking is what a project's autopilot does on its own: while it is on, the next task of the queue
@@ -46,11 +47,7 @@ func (l *Leader) taking(ctx context.Context) {
 	defer ticker.Stop()
 	t := &taker{later: map[string]time.Time{}, aside: map[string]time.Time{}, read: map[string]atBase{}, held: map[string]string{}}
 	for ctx.Err() == nil {
-		var projects []nodes.Project
-		err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
-			projects, err = tx.Projects()
-			return err
-		})
+		projects, err := l.inTurn(ctx)
 		if err != nil && ctx.Err() == nil {
 			l.log().Error("the projects cannot be read", "error", err)
 		}
@@ -121,6 +118,9 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project) erro
 		return nil
 	}
 
+	if free, err := l.Engine.Room(ctx, p.ID); err != nil || !free {
+		return err
+	}
 	base, err := l.Base(ctx, p.Path)
 	if ctx.Err() != nil {
 		return nil
@@ -138,8 +138,16 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project) erro
 	if err != nil {
 		return fmt.Errorf("the process cannot be read: %w", err)
 	}
-	if free, err := l.hasSlot(ctx, p.ID, proc.Parallel); err != nil || !free {
-		return err
+	team, err := l.Engine.Team(ctx, p.ID, base)
+	if errors.Is(err, settings.ErrInvalid) {
+		return l.suspend(ctx, p, "The team's settings of this project cannot be used", err, mendProcess)
+	}
+	if err != nil {
+		return fmt.Errorf("the team's settings cannot be read: %w", err)
+	}
+	// What stops every run, whatever its level.
+	if err := team.Permits(reach.Commit, ""); err != nil {
+		return l.suspend(ctx, p, "The team's settings allow no run", err, mendProcess)
 	}
 
 	// The first with a route: the others wait for a process that has one for their class.
@@ -158,11 +166,20 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project) erro
 		return nil
 	}
 	delete(t.held, p.ID)
+	if _, err := team.Branch(task); err != nil {
+		return l.suspend(ctx, p, "A run cannot be given a branch", err, mendProcess)
+	}
 	// Before the first token: whether the work could be sent as far as it is to go.
 	if _, at := route.Stage(process.Ship); at >= 0 {
 		level := p.Reach
+		if err := team.Permits(level, ""); err != nil {
+			return l.suspend(ctx, p, "The work could not be sent", err, "Put that right")
+		}
 		to, _ := reach.Effective(level, level)
 		err := l.Outbox.Ready(ctx, p.Path, p.Account, base, to)
+		if err == nil {
+			err = l.baseAllows(ctx, p, team, level)
+		}
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -174,14 +191,14 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project) erro
 			return l.suspend(ctx, p, "The work could not be sent", err, "Put that right")
 		}
 	}
-	return l.start(ctx, t, p, task, base, proc.Parallel)
+	return l.start(ctx, t, p, task, base, team.Carry)
 }
 
 // start makes a tree and the run in it. Making the tree takes a while, so Jig's files are read
 // once more, and StartAutopilot asks what the database knows once more in one transaction: whatever
 // changed since is refused, and the tree goes.
-func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, base string, limit int) error {
-	tree, err := l.Trees.Create(ctx, uuid.NewV7().String(), p.Path, base, nil)
+func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, base string, carry []string) error {
+	tree, err := l.Trees.Create(ctx, uuid.NewV7().String(), p.Path, base, carry)
 	// A daemon that stops meets no failure: suspend writes nothing then.
 	if err != nil {
 		return l.suspend(ctx, p, "A tree for "+task+" could not be made", err, "Put that right")
@@ -204,7 +221,7 @@ func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, bas
 		remove()
 		return nil
 	}
-	_, err = l.Engine.StartAutopilot(ctx, p.ID, task, base, tree.Path, limit)
+	_, err = l.Engine.StartAutopilot(ctx, p.ID, task, base, tree.Path)
 	if err == nil {
 		return nil
 	}
@@ -214,6 +231,8 @@ func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, bas
 		return nil
 	case errors.Is(err, process.ErrInvalid):
 		return l.suspend(ctx, p, "The process of this project cannot be used", err, mendProcess)
+	case errors.Is(err, settings.ErrInvalid):
+		return l.suspend(ctx, p, "A run cannot be given a branch", err, mendProcess)
 	}
 	// A switch moved or a run answered in the meantime refuses any task, and says nothing of this one.
 	if _, wants, failed := l.wants(ctx, p.ID); failed == nil && !wants {
@@ -238,21 +257,6 @@ func (l *Leader) processAt(ctx context.Context, t *taker, p nodes.Project, base 
 	return proc, err
 }
 
-func (l *Leader) hasSlot(ctx context.Context, project string, limit int) (free bool, err error) {
-	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
-		runs, err := tx.Runs(nodes.RunFilter{Project: project, Status: nodes.RunRunning})
-		running := 0
-		for _, r := range runs {
-			if r.Mode.Autopilot() {
-				running++
-			}
-		}
-		free = nodes.HasSlot(running, limit)
-		return err
-	})
-	return free, err
-}
-
 // suspend suspends a project's autopilot with a reason that says what happened and what to do.
 func (l *Leader) suspend(ctx context.Context, p nodes.Project, happened string, cause error, todo string) error {
 	if ctx.Err() != nil {
@@ -260,7 +264,7 @@ func (l *Leader) suspend(ctx context.Context, p nodes.Project, happened string, 
 	}
 	if cause != nil {
 		why := cause.Error()
-		for _, prefix := range []error{nodes.ErrRefused, nodes.ErrUnreadable, process.ErrInvalid} {
+		for _, prefix := range []error{nodes.ErrRefused, nodes.ErrUnreadable, process.ErrInvalid, settings.ErrInvalid} {
 			why = strings.ReplaceAll(why, prefix.Error()+": ", "")
 		}
 		happened += ": " + strings.ReplaceAll(why, "ship: ", "")

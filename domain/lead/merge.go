@@ -13,6 +13,7 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/settings"
 )
 
 // The two ways a run that was to be merged ends.
@@ -69,6 +70,8 @@ type due struct {
 	// manual says that a person is asked before the merge, pull how far that got.
 	manual bool
 	pull   nodes.PullStanding
+	// within is the project's wait for checks.
+	within time.Duration
 }
 
 func (l *Leader) due(ctx context.Context) (out []due, err error) {
@@ -92,7 +95,8 @@ func (l *Leader) due(ctx context.Context) (out []due, err error) {
 			if err != nil {
 				return err
 			}
-			d := due{run: r, root: p.Path, account: p.Account, now: p.Reach, manual: !r.Mode.Autopilot(), pull: standing}
+			d := due{run: r, root: p.Path, account: p.Account, now: p.Reach, manual: !r.Mode.Autopilot(), pull: standing,
+				within: time.Duration(p.ChecksWait) * time.Minute}
 			made, err := tx.Nodes(r.ID)
 			if err != nil {
 				return err
@@ -159,8 +163,9 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 	waited := l.Engine.Now().Sub(since)
 	// The limit ends a wait for what does not come. It never beats a pull request that is green: a
 	// daemon that was stopped or a machine that slept past it looks as at any other time.
-	over := waited >= orElse(l.MergeWithin, 30*time.Minute)
-	tooLate := "it could not be merged within " + span(orElse(l.MergeWithin, 30*time.Minute))
+	within := orElse(l.MergeWithin, orElse(d.within, settings.DefaultChecksWait*time.Minute))
+	over := waited >= within
+	tooLate := "it could not be merged within " + span(within)
 	if err != nil {
 		l.log().Error("what a run sent cannot be read", "run", d.run.ID, "error", err)
 		if over {

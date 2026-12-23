@@ -7,7 +7,7 @@ import SideList from './SideList.vue'
 import TopBar from './TopBar.vue'
 
 /** The shell of a project's pages: the rail, the list and the page under its header. */
-defineProps<{ frame: Frame; connection: State; run?: string }>()
+defineProps<{ frame: Frame; connection: State; run?: string; section?: 'runs' | 'settings' | 'machine' }>()
 
 // On a narrow screen the list stands behind a button.
 const list = ref(false)
@@ -15,7 +15,7 @@ const list = ref(false)
 
 <template>
     <div class="shell" :class="{ stale: connection === 'reconnecting' || connection === 'restarted' }">
-        <Rail :href="'/projects/' + frame.project.id" />
+        <Rail :href="'/projects/' + frame.project.id" :section="section" />
         <SideList id="side-list" :frame="frame" :current="run" :class="{ open: list }" />
         <main class="main">
             <TopBar :key="frame.project.id" :frame="frame" :connection="connection" :list="list" @list="list = !list">

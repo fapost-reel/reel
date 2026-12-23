@@ -8,6 +8,7 @@ import (
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/settings"
 )
 
 var (
@@ -15,7 +16,8 @@ var (
 	// ErrRefused reports what cannot be done in the present state: by a rule here or by the
 	// store's own guard.
 	ErrRefused = errors.New("refused")
-	// ErrNoSlot reports that the autopilot already runs as many runs as the project allows.
+	// ErrNoSlot reports that the autopilot already runs as many runs as the project or the machine
+	// allows.
 	ErrNoSlot      = errors.New("no autopilot slot is free")
 	ErrTaskExists  = errors.New("the task already exists")
 	ErrFileChanged = errors.New("the file changed since it was read")
@@ -43,12 +45,19 @@ type Tx interface {
 	InsertProject(Project) error
 	UpdateProject(Project) error
 
+	// Machine gives the defaults where nothing was set.
+	Machine() (Machine, error)
+	UpdateMachine(Machine) error
+
 	Task(project, id string) (Task, error)
 	InsertTask(Task) error
 
 	Run(id string) (Run, error)
 	Runs(RunFilter) ([]Run, error)
 	InsertRun(Run) error
+	// LastStarted places the project's newest autopilot run among all runs in the order of their
+	// start, 0 when it has none: the lower, the longer ago.
+	LastStarted(project string) (int64, error)
 	UpdateRun(Run) error
 
 	Node(id string) (Node, error)
@@ -110,7 +119,8 @@ type Content interface {
 	Get(ctx context.Context, digest string) ([]byte, error)
 }
 
-// Source gives a project's process and knowledge as they are at a commit.
+// Source gives a project's process, knowledge and team settings as they are at a commit, and says
+// which branch names its repository has.
 //
 // It may cache by commit. It must take the content from the commit alone, refuse (ErrRefused) a
 // name that may come to mean another commit, say when there is no such commit (ErrNotFound),
@@ -118,9 +128,17 @@ type Content interface {
 // read the working tree, reach the network, run hooks or filters, or lay layers over each other
 // and decide which process is allowed: that is domain/process. An error about the content of a
 // process wraps process.ErrInvalid.
+//
+// Team is read from the commit alone too: a commit without the file sets nothing, a link or another
+// thing than a file in its place is refused, and what cannot be read names its key and wraps
+// settings.ErrInvalid. What is allowed is domain/settings'. BranchTaken reads the names of the
+// repository's own branches and of those fetched from origin, nothing else; it wraps
+// settings.ErrInvalid for a name git takes for no branch.
 type Source interface {
 	Process(ctx context.Context, root, commit string) (process.Process, error)
 	Knowledge(ctx context.Context, root, commit string) (knowledge.Files, error)
+	Team(ctx context.Context, root, commit string) (settings.Team, error)
+	BranchTaken(ctx context.Context, root, name string) (bool, error)
 }
 
 // NewTask is what a task is created from.

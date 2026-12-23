@@ -1,0 +1,166 @@
+package settings
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"go.laravel.com/web"
+
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/domain/jigformat"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
+	rules "github.com/fapost-reel/reel/domain/settings"
+)
+
+// team is what the page shows of the team's file.
+type team struct {
+	// State is "read", "absent" where the commit has no file, or "unreadable".
+	State string `json:"state"`
+	// Reason is why nothing can be shown.
+	Reason string `json:"reason"`
+	Commit string `json:"commit"`
+	// Holds is why the team's rules keep a run of the project at its level from starting or from
+	// being sent, "" when they do not.
+	Holds string `json:"holds"`
+	// AskBase says that only the forge can tell whether git.base_branch holds them.
+	AskBase bool  `json:"askBase"`
+	Rows    []row `json:"rows"`
+}
+
+type row struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+	Means string `json:"means"`
+	// Set says that the file names the value; else it is the default.
+	Set bool `json:"set"`
+}
+
+// sentence is an error as the page writes it. A name of a key keeps its small letter.
+func sentence(err error) string {
+	text := strings.ReplaceAll(err.Error(), nodes.ErrRefused.Error()+": ", "")
+	if strings.HasPrefix(text, "the ") {
+		first, size := utf8.DecodeRuneInString(text)
+		text = string(unicode.ToUpper(first)) + text[size:]
+	}
+	if !strings.HasSuffix(text, ".") {
+		text += "."
+	}
+	return text
+}
+
+// read is the team's file at the commit the page shows it from, as the engine understands it.
+func (h *Handler) read(ctx context.Context, p nodes.Project) (commit string, t rules.Team, present bool, err error) {
+	if h.Repository == nil {
+		return "", t, false, errors.New("this Reel reads no repository")
+	}
+	if commit, err = h.Repository.Base(ctx, p.Path); err != nil {
+		return "", t, false, err
+	}
+	if t, err = h.Engine.Team(ctx, p.ID, commit); err != nil {
+		return commit, t, false, err
+	}
+	present, err = h.Repository.HasTeamFile(ctx, p.Path, commit)
+	return commit, t, present, err
+}
+
+// level is the project's, or the one that holds where it has none Reel knows.
+func level(p nodes.Project) reach.Level {
+	if !p.Reach.Valid() {
+		return reach.Fallback
+	}
+	return p.Reach
+}
+
+func sends(level reach.Level) bool { return level != reach.Commit && level != reach.Branch }
+
+// team reads what the page shows. No failure of it keeps a person from their own settings, so
+// each one is a state of this part and not of the page.
+func (h *Handler) team(ctx context.Context, p nodes.Project) team {
+	commit, t, present, err := h.read(ctx, p)
+	out := team{State: "read", Commit: commit, Rows: []row{}}
+	switch {
+	// The error says it twice over, with the line that was not read: the page says it once.
+	case errors.Is(err, jigformat.ErrNewerFormat):
+		out.State, out.Reason = "unreadable", "The format of "+rules.TeamFile+" is newer than this Reel."
+		return out
+	case errors.Is(err, rules.ErrInvalid):
+		out.State, out.Reason = "unreadable", sentence(err)
+		return out
+	case err != nil:
+		out.State, out.Reason = "unreadable", "The team's settings cannot be read: "+sentence(err)
+		return out
+	case !present:
+		out.State = "absent"
+	}
+	if held := t.Permits(level(p), ""); held != nil {
+		out.Holds = sentence(held)
+	} else if _, held := t.Branch("task"); held != nil {
+		out.Holds = sentence(held)
+	} else {
+		out.AskBase = t.BaseBranch != "" && sends(level(p)) && h.DefaultBranch != nil
+	}
+	out.Rows = rows(t)
+	return out
+}
+
+// rows are the settings of the team that are read from a commit, in the order of the domain's list.
+func rows(t rules.Team) []row {
+	said := map[string]struct{ value, unset, means string }{
+		"branch_template": {t.BranchTemplate, "", "The name of a run's branch."},
+		"carry":           {strings.Join(t.Carry, ", "), "nothing", "Ignored paths copied into the tree of an autopilot run."},
+		"base_branch":     {t.BaseBranch, "the default branch on GitHub", "Where a pull request goes."},
+		"flow":            {t.Flow, "", "With staging Reel starts no run here yet."},
+		"forge":           {t.Forge, "", "With none Reel opens no pull request."},
+		"hooks_ready":     {strings.Join(t.HooksReady, ", "), "none", "Scripts of Jig. Reel runs none yet."},
+		"hooks_consolidate": {strings.Join(t.HooksConsolidate, ", "), "none",
+			"Scripts of Jig. Reel runs none yet."},
+		"hooks_ship": {strings.Join(t.HooksShip, ", "), "none", "Scripts of Jig. Reel runs none yet."},
+	}
+	out := []row{}
+	for _, s := range rules.All() {
+		v, ok := said[s.Name]
+		if !ok || s.Owner != rules.OfTeam {
+			continue
+		}
+		r := row{Key: s.Keys[0], Value: v.value, Means: v.means, Set: v.value != ""}
+		if !r.Set {
+			r.Value = v.unset
+			if s.Default != "" {
+				r.Value = s.Default
+			}
+		}
+		out = append(out, r)
+	}
+	return slices.Clip(out)
+}
+
+// Base answers whether git.base_branch holds the project's runs, which takes asking the forge: the
+// page asks after it is shown.
+func (h *Handler) Base(r *web.Request) *web.Response {
+	var p nodes.Project
+	if err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
+		p, err = tx.Project(r.PathValue("project"))
+		return err
+	}); err != nil {
+		return frame.Fail(err)
+	}
+	var out struct {
+		Holds string `json:"holds"`
+	}
+	_, t, _, err := h.read(r, p)
+	if err != nil || t.BaseBranch == "" || h.DefaultBranch == nil || !sends(level(p)) {
+		return web.JSON(out)
+	}
+	base, err := h.DefaultBranch(r, p.Path, p.Account)
+	if err != nil {
+		out.Holds = "The default branch on GitHub is not known, so git.base_branch cannot be compared with it and no run that sends work starts: " + sentence(err)
+	} else if held := t.Permits(level(p), base); held != nil {
+		out.Holds = sentence(held)
+	}
+	return web.JSON(out)
+}

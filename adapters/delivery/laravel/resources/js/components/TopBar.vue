@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3'
+import { Link, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import { time } from '../format'
 import { levels } from '../levels'
 import type { State } from '../live'
-import type { Frame, Level } from '../types'
+import type { Frame } from '../types'
 import Command from './Command.vue'
 import Icon from './Icon.vue'
 
-/** The header with the autopilot's switch, and under it the project's level and what a person has to know first. */
+/** The header with the autopilot's switch and the project's level, and under it what a person has to know first. */
 const props = defineProps<{ frame: Frame; connection: State; list: boolean }>()
 defineEmits<{ list: [] }>()
 
@@ -24,37 +24,19 @@ const position = computed(() => positions.find((p) => p.to === props.frame.autop
 const refusal = ref('')
 const busy = ref(false)
 
-// What the level means for the two kinds of run: the autopilot's, and one a person starts.
-const means = computed(() => {
-    switch (props.frame.autopilot.reach) {
-        case 'commit':
-            return 'Nothing leaves this machine.'
-        case 'ask':
-            return 'Every run shows what it would send and waits for your yes.'
-        case 'merge':
-            return 'The autopilot goes there by itself. A run you start asks before it sends and before it merges.'
-        default:
-            return 'The autopilot goes there by itself. A run you start asks before it sends.'
-    }
+// The level is set in Settings; here it is only said, beside the switch it goes with.
+const reaches = computed(() => {
+    const name = levels.find((l) => l.level === props.frame.autopilot.reach)?.name
+    return props.frame.autopilot.reach === 'ask' ? name : 'up to ' + name
 })
 
-const levelName = computed(() => levels.find((l) => l.level === props.frame.autopilot.reach)?.name)
-
-// The select shows what was picked before anything is saved, so a refusal puts the old level back.
-function setLevel(select: HTMLSelectElement) {
-    post('/reach', { level: select.value as Level }, () => {
-        select.value = props.frame.autopilot.reach
-        return 'The level stayed ' + levelName.value
-    })
-}
-
-function post(path: string, data: Record<string, string> = {}, stayed = () => 'The autopilot stayed ' + position.value) {
+function post(path: string, data: Record<string, string> = {}) {
     refusal.value = ''
     busy.value = true
     router.post('/projects/' + props.frame.project.id + path, data, {
         preserveScroll: true,
         preserveState: true,
-        onError: (errors) => (refusal.value = stayed() + ': ' + (errors.autopilot ?? '')),
+        onError: (errors) => (refusal.value = 'The autopilot stayed ' + position.value + ': ' + (errors.autopilot ?? '')),
         onHttpException: () => {
             refusal.value = 'The request failed; nothing was changed. Reload the page.'
             return false
@@ -88,16 +70,9 @@ function post(path: string, data: Record<string, string> = {}, stayed = () => 'T
                     {{ p.label }}
                 </button>
             </div>
+            <Link class="reaches" :href="'/projects/' + frame.project.id + '/settings'" title="How far Reel takes the work">{{ reaches }}</Link>
         </div>
     </header>
-
-    <div class="banner quiet level">
-        <label for="autopilot-level">Reel takes the work as far as</label>
-        <select id="autopilot-level" :value="frame.autopilot.reach" :disabled="busy" @change="setLevel($event.target as HTMLSelectElement)">
-            <option v-for="l in levels" :key="l.level" :value="l.level">{{ l.name }}</option>
-        </select>
-        <span>{{ means }}</span>
-    </div>
 
     <!-- Amber is kept for what has an answer to give; a lost connection is neutral. -->
     <div role="status">

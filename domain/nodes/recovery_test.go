@@ -76,7 +76,7 @@ func TestRecover(t *testing.T) {
 				}
 				h.must(h.engine.Repeat(h.ctx, r.ID))
 				if r.Mode.Autopilot() {
-					_, _, err := h.engine.Activate(h.ctx, h.project, limit)
+					_, _, err := h.engine.Activate(h.ctx, h.project)
 					h.must(err)
 				}
 				h.claim(r.ID)

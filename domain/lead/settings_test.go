@@ -1,0 +1,317 @@
+package lead_test
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/process/processtest"
+	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/settings"
+)
+
+// second is another project with its autopilot on. The fakes give both the same task folders and
+// queue.
+func (w *world) second(mode nodes.Switch) nodes.Project {
+	w.t.Helper()
+	p, err := w.engine(w.store).AddProject(w.ctx, "/work/other")
+	w.must(err)
+	w.must(w.engine(w.store).SetAccount(w.ctx, p.ID, "octocat"))
+	w.must(w.engine(w.store).SetAutopilot(w.ctx, p.ID, mode))
+	return p
+}
+
+func (w *world) parallel(project string, n int) {
+	w.t.Helper()
+	w.must(w.engine(w.store).SetParallel(w.ctx, project, n))
+}
+
+func (w *world) running() (out map[string]int) {
+	w.t.Helper()
+	out = map[string]int{}
+	for _, r := range w.runs() {
+		if r.Status == nodes.RunRunning && r.Mode.Autopilot() {
+			out[r.Project]++
+		}
+	}
+	return out
+}
+
+func TestTheMachineLimitHolds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.hold()
+		other := w.second(nodes.Free)
+		w.parallel(w.project, 5)
+		w.parallel(other.ID, 5)
+		w.must(w.engine(w.store).SetMachineParallel(w.ctx, 3))
+		// A manual run is not counted.
+		w.manual("hand")
+		for i, id := range []string{"a", "b", "c", "d"} {
+			w.queue(id, i)
+		}
+		w.autopilot(nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		total := func() int {
+			got := w.running()
+			return got[w.project] + got[other.ID]
+		}
+		if got := w.running(); total() != 3 || got[w.project] == 0 || got[other.ID] == 0 {
+			t.Fatalf("running %v", got)
+		}
+		if n := len(w.trees.made()); n != 3 {
+			t.Errorf("%d trees for three places", n)
+		}
+		// A place that frees is filled once, and a higher limit at once.
+		w.must(w.engine(w.store).Cancel(w.ctx, w.runs()[1].ID, "enough"))
+		settle()
+		if total() != 3 || len(w.trees.made()) != 4 {
+			t.Errorf("running %v, trees %d", w.running(), len(w.trees.made()))
+		}
+		w.must(w.engine(w.store).SetMachineParallel(w.ctx, 5))
+		settle()
+		if total() != 5 {
+			t.Errorf("running %v", w.running())
+		}
+	})
+}
+
+// A free place goes to a run that was answered, whichever project it is of, before any new task.
+func TestAnAnsweredRunOfAnotherProjectGoesFirst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		asked := false
+		w.agent.do = func(executors.Request) turn {
+			if asked {
+				return turn{hold: true}
+			}
+			asked = true
+			return turn{result: &executors.Result{Status: executors.Completed, Kind: artifacts.Questions, Artifact: []byte(
+				`{"questions":[{"id":"q1","text":"Which store?","options":["sqlite"],"recommended":"sqlite","reason":"one machine"}]}`)}}
+		}
+		w.must(w.engine(w.store).SetMachineParallel(w.ctx, 1))
+		r := w.auto("first", nodes.Stops)
+		stop := w.daemon(w.store)
+		settle()
+		stop()
+		other := w.second(nodes.Off)
+		w.autopilot(nodes.Off)
+		w.queue("new", 0)
+		w.queue("newer", 1)
+		w.must(w.engine(w.store).SetAutopilot(w.ctx, other.ID, nodes.Free))
+		stop = w.daemon(w.store)
+		settle()
+		stop()
+		w.must(w.engine(w.store).Answer(w.ctx, r.ID, []artifacts.Answer{{ID: "q1", Choice: "sqlite"}}))
+		if got := w.run(r.ID); got.Status != nodes.RunReady {
+			t.Fatal(w.state(r.ID))
+		}
+		// The place frees: the answered run gets it, though the other project has a task to take.
+		for _, x := range w.runs() {
+			if x.Project == other.ID {
+				w.must(w.engine(w.store).Cancel(w.ctx, x.ID, "enough"))
+			}
+		}
+		made := len(w.trees.made())
+		stop = w.daemon(w.store)
+		defer stop()
+		settle()
+		if got := w.run(r.ID); got.Status != nodes.RunRunning || len(w.trees.made()) != made {
+			t.Errorf("%s, trees %d after %d", w.state(r.ID), len(w.trees.made()), made)
+		}
+	})
+}
+
+// With one place and two queues the projects take it in turn: the first in the list does not keep it.
+func TestProjectsTakeTurns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		other := w.second(nodes.Free)
+		w.must(w.engine(w.store).SetMachineParallel(w.ctx, 1))
+		for _, id := range []string{w.project, other.ID} {
+			w.must(w.engine(w.store).SetReach(w.ctx, id, reach.Commit))
+		}
+		for i, id := range []string{"a", "b", "c"} {
+			w.queue(id, i)
+		}
+		w.autopilot(nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		var order []string
+		for _, r := range w.runs() {
+			order = append(order, r.Project)
+		}
+		want := []string{w.project, other.ID, w.project, other.ID, w.project, other.ID}
+		if !slices.Equal(order, want) {
+			t.Errorf("places went to %q, want %q", order, want)
+		}
+	})
+}
+
+// How long a pull request is waited for is the project's setting.
+func TestTheWaitForChecksIsTheProjects(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.outbox.set(func(o *outbox) { o.state = forge.State{Head: o.state.Head, Pending: 1} })
+		w.must(w.engine(w.store).SetChecksWait(w.ctx, w.project, 90))
+		w.queue("a", 0)
+		w.autopilot(nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		r := w.runs()[0]
+		time.Sleep(70 * time.Minute)
+		synctest.Wait()
+		if len(w.events(r.ID, nodes.PullLeft)) != 0 {
+			t.Fatal("left within the wait")
+		}
+		time.Sleep(20 * time.Minute)
+		synctest.Wait()
+		if got := w.events(r.ID, nodes.PullLeft); len(got) != 1 || got[0].Reason != "it could not be merged within 90 minutes" {
+			t.Errorf("%+v", got)
+		}
+	})
+}
+
+// Nothing is spent on a run whose pull request the team's settings do not allow, and at the levels
+// that open none the run goes on.
+func TestATeamRuleStopsThePullRequest(t *testing.T) {
+	for name, c := range map[string]struct {
+		team settings.Team
+		says string
+		// every level is refused, not only those that open a pull request
+		always bool
+	}{
+		"staging":      {team: settings.Team{Flow: "staging"}, says: "git.flow", always: true},
+		"a hook":       {team: settings.Team{HooksShip: []string{"a.sh"}}, says: "hooks.ship"},
+		"no forge":     {team: settings.Team{Forge: "none"}, says: "forge: none"},
+		"another base": {team: settings.Team{BaseBranch: "develop"}, says: "develop"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, level := range []reach.Level{reach.Ask, reach.PullRequest, reach.Merge, reach.Commit, reach.Branch} {
+				allowed := !c.always && (level == reach.Commit || level == reach.Branch)
+				synctest.Test(t, func(t *testing.T) {
+					w := newWorld(t)
+					w.source.Settings = c.team
+					w.reach(level)
+					w.task("manual")
+					_, err := w.leader(w.store).StartManual(w.ctx, w.project, "manual")
+					if allowed {
+						w.must(err)
+					} else if !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), c.says) || len(w.runs()) != 0 {
+						t.Errorf("by hand at %s: %v, %d runs", level, err, len(w.runs()))
+					}
+
+					w.queue("a", 0)
+					w.autopilot(nodes.Free)
+					stop := w.daemon(w.store)
+					defer stop()
+					settle()
+					p := w.projectNow()
+					if allowed && (p.Suspended != "" || len(w.trees.made()) != 1) {
+						t.Errorf("at %s: suspended %q, trees %q", level, p.Suspended, w.trees.made())
+					}
+					if !allowed && (!strings.Contains(p.Suspended, c.says) || len(w.trees.made()) != 0) {
+						t.Errorf("at %s: suspended %q, trees %q", level, p.Suspended, w.trees.made())
+					}
+				})
+			}
+		})
+	}
+}
+
+// A route that sends nothing opens no pull request, so only a flow Reel cannot follow stops it.
+func TestARouteWithoutShipIsNotHeldByTheRulesOfPullRequests(t *testing.T) {
+	w := newWorld(t)
+	w.source.Proc.Routes[process.T1] = processtest.Route(process.T1)
+	w.source.Settings = settings.Team{HooksShip: []string{"a.sh"}, Forge: "none", BaseBranch: "develop"}
+	w.task("a")
+	_, err := w.leader(w.store).StartManual(w.ctx, w.project, "a")
+	w.must(err)
+}
+
+// The forge is asked for its default branch only when the team names one, and an answer that does
+// not come is no leave to go on.
+func TestAnUnknownDefaultBranchStartsNothing(t *testing.T) {
+	w := newWorld(t)
+	w.task("a")
+	_, err := w.leader(w.store).StartManual(w.ctx, w.project, "a")
+	w.must(err)
+	if w.outbox.basesFor != 0 {
+		t.Errorf("asked %d times with no git.base_branch", w.outbox.basesFor)
+	}
+	w = newWorld(t)
+	w.source.Settings = settings.Team{BaseBranch: "main"}
+	w.outbox.baseErr = errors.New("GitHub does not answer")
+	w.task("a")
+	if _, err := w.leader(w.store).StartManual(w.ctx, w.project, "a"); !errors.Is(err, nodes.ErrRefused) || len(w.runs()) != 0 {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestTeamSettingsNobodyCanReadStartNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.source.TeamErr = fmt.Errorf("%w: git.flow is wrong", settings.ErrInvalid)
+		w.task("manual")
+		if _, err := w.leader(w.store).StartManual(w.ctx, w.project, "manual"); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "git.flow") {
+			t.Errorf("%v", err)
+		}
+		w.queue("a", 0)
+		w.autopilot(nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		if p := w.projectNow(); !strings.Contains(p.Suspended, "git.flow") || len(w.trees.made()) != 0 {
+			t.Errorf("suspended %q, trees %q", p.Suspended, w.trees.made())
+		}
+	})
+}
+
+// A template without an id would give every task one branch.
+func TestATemplateWithoutAnIDSuspendsBeforeATree(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.source.Settings = settings.Team{BranchTemplate: "next"}
+		w.queue("a", 0)
+		w.autopilot(nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		if p := w.projectNow(); !strings.Contains(p.Suspended, "git.branch_template") || len(w.trees.made()) != 0 {
+			t.Errorf("suspended %q, trees %q", p.Suspended, w.trees.made())
+		}
+	})
+}
+
+func TestATreeCarriesWhatTheTeamNames(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.hold()
+		w.source.Settings = settings.Team{Carry: []string{"node_modules"}}
+		w.queue("a", 0)
+		w.autopilot(nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		if len(w.trees.carried) != 1 || !slices.Equal(w.trees.carried[0], []string{"node_modules"}) {
+			t.Errorf("carried %q", w.trees.carried)
+		}
+		// The stage that sends is told the branch the run was given when it started.
+		if r := w.runs(); len(r) != 1 || r[0].Branch != "task/a" || w.agent.requests()[0].Run.Branch != "task/a" {
+			t.Errorf("%+v", r)
+		}
+	})
+}

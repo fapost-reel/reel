@@ -11,6 +11,7 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/settings"
 )
 
 // Memory is a store: a Write works on a copy that replaces the records only when it succeeds. It
@@ -31,6 +32,7 @@ type records struct {
 	observations []journal.Observation
 	decisions    []nodes.Decision
 	accepted     map[string]nodes.Acceptance
+	machine      nodes.Machine
 }
 
 func (m *Memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
@@ -208,4 +210,25 @@ func (r *records) Acceptance(run string) (nodes.Acceptance, error) {
 		return a, nil
 	}
 	return nodes.Pending, nil
+}
+
+func (r *records) Machine() (nodes.Machine, error) {
+	if r.machine.Parallel == 0 {
+		return nodes.Machine{Parallel: settings.DefaultMachineParallel}, nil
+	}
+	return r.machine, nil
+}
+
+func (r *records) UpdateMachine(m nodes.Machine) error {
+	r.machine = m
+	return nil
+}
+
+func (r *records) LastStarted(project string) (int64, error) {
+	for i := len(r.runs) - 1; i >= 0; i-- {
+		if r.runs[i].Project == project && r.runs[i].Mode.Autopilot() {
+			return int64(i + 1), nil
+		}
+	}
+	return 0, nil
 }

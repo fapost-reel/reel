@@ -1,0 +1,76 @@
+// Package settings says which settings Reel has, whose each of them is, and what the team's file
+// lets a run do.
+//
+// The team's settings are Jig's .ai/config.yaml, so that a project goes from Jig to Reel and back
+// with one answer to each question. A person's own settings and those of the machine are in Reel's
+// database.
+package settings
+
+import "strconv"
+
+// Owner is whose a setting is.
+type Owner string
+
+const (
+	// OfTeam is in the project's .ai/config.yaml, the same for everybody.
+	OfTeam Owner = "team"
+	// OfProject is a person's own for one project.
+	OfProject Owner = "project"
+	// OfMachine holds for every project of the machine.
+	OfMachine Owner = "machine"
+)
+
+// The defaults and ranges of the settings that have them. A wait is in minutes.
+const (
+	DefaultBranchTemplate = "task/{id}"
+
+	DefaultParallel = 1
+	MaxParallel     = 64
+
+	DefaultChecksWait = 30
+	MaxChecksWait     = 1440
+
+	DefaultMachineParallel = 16
+	MaxMachineParallel     = 64
+)
+
+// Setting is one setting of Reel.
+type Setting struct {
+	Name  string
+	Owner Owner
+	// Keys are the keys of Jig's config files that this setting answers for.
+	Keys []string
+	// Default is "" where nothing is set unless somebody sets it.
+	Default string
+	// Min and Max bound a number; Max is 0 for what is no number.
+	Min, Max int
+}
+
+func number(name string, owner Owner, standard, highest int, keys ...string) Setting {
+	return Setting{Name: name, Owner: owner, Keys: keys, Default: strconv.Itoa(standard), Min: 1, Max: highest}
+}
+
+// All are the settings Reel has, the ones it only shows included.
+func All() []Setting {
+	return []Setting{
+		{Name: "branch_template", Owner: OfTeam, Keys: []string{"git.branch_template"}, Default: DefaultBranchTemplate},
+		{Name: "carry", Owner: OfTeam, Keys: []string{"worktree.carry"}},
+		{Name: "base_branch", Owner: OfTeam, Keys: []string{"git.base_branch"}},
+		{Name: "flow", Owner: OfTeam, Keys: []string{"git.flow"}, Default: "direct"},
+		{Name: "forge", Owner: OfTeam, Keys: []string{"forge"}, Default: "auto"},
+		{Name: "hooks_ready", Owner: OfTeam, Keys: []string{"hooks.ready"}},
+		{Name: "hooks_consolidate", Owner: OfTeam, Keys: []string{"hooks.consolidate"}},
+		{Name: "hooks_ship", Owner: OfTeam, Keys: []string{"hooks.ship"}},
+		// Read from the checkout, where Jig's sessions read it, and not from a commit.
+		{Name: "busy_ttl", Owner: OfTeam, Keys: []string{"checkout.busy_ttl"}, Default: "12h"},
+		{Name: "level", Owner: OfProject, Keys: []string{"agent.git", "autopilot.git"}, Default: "merge"},
+		{Name: "autopilot", Owner: OfProject, Keys: []string{"autopilot.unattended"}, Default: "off"},
+		number("parallel", OfProject, DefaultParallel, MaxParallel, "autopilot.parallel"),
+		number("checks_wait", OfProject, DefaultChecksWait, MaxChecksWait, "agent.ci_timeout"),
+		{Name: "account", Owner: OfProject, Keys: []string{"github.account"}},
+		number("machine_parallel", OfMachine, DefaultMachineParallel, MaxMachineParallel),
+		{Name: "node_token", Owner: OfMachine},
+		{Name: "address", Owner: OfMachine},
+		{Name: "data_dir", Owner: OfMachine},
+	}
+}

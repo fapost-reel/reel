@@ -10,6 +10,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/decisions"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 )
 
 // Handlers answer the requests of the page.
@@ -18,6 +19,7 @@ type Handlers struct {
 	Decisions *decisions.Handler
 	Autopilot *autopilot.Handler
 	Projects  *projects.Handler
+	Settings  *settings.Handler
 }
 
 // Web are the pages and their actions.
@@ -42,6 +44,12 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/runs/{run}/repeat", h.Runs.Repeat)
 	r.Post("/projects/{project}/runs/{run}/rework", h.Runs.Rework)
 	r.Post("/projects/{project}/runs/{run}/cancel", h.Runs.Cancel)
+	r.Get("/projects/{project}/machine", h.Settings.Machine)
+	r.Get("/projects/{project}/settings", h.Settings.Show)
+	r.Get("/projects/{project}/settings/base", h.Settings.Base)
+	r.Post("/projects/{project}/settings/parallel", h.Settings.Parallel)
+	r.Post("/projects/{project}/settings/checks_wait", h.Settings.ChecksWait)
+	r.Post("/machine/parallel", h.Settings.MachineParallel)
 }
 
 // Channel is the private channel of a project.

@@ -86,7 +86,8 @@ type Tree struct{ Run, Path string }
 // changes the main checkout only in Restore.
 type Trees interface {
 	// Create makes the tree of a run. carry are ignored paths of the repository, relative to it, to
-	// be cloned along, such as node_modules; one that is missing is left out.
+	// be cloned along, such as node_modules; one that is missing is left out, and one that git does
+	// not ignore in the tree is refused, or it would count as the run's change.
 	Create(ctx context.Context, run, repo, commit string, carry []string) (Tree, error)
 	// Main checks that the main checkout stands clean at the commit, or returns ErrBusy.
 	Main(ctx context.Context, run, repo, commit string) (Tree, error)

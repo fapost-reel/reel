@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -15,7 +14,6 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
-	"github.com/fapost-reel/reel/domain/reach"
 )
 
 var whole = []string{"analyze", "implement", "verify", "consolidate", "ship"}
@@ -249,44 +247,18 @@ func (w *world) readyRun(daemon func() (stop func())) (r nodes.Run, stop func())
 	return r, stop
 }
 
-// Reading a process starts git, so while it cannot be read it is asked for now and then, however
-// much happens beside it, and the run goes on by itself once it can be.
-func TestAnUnreadableProcessIsAskedForNowAndThen(t *testing.T) {
+// A run that started has its route, so it goes on after an answer also when git does not give the
+// project's process.
+func TestAReadyRunNeedsNoProcessToGoOn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		var reads atomic.Int32
-		// Loaded comes right before Err is read, so the lock orders the two.
-		var mu sync.Mutex
-		fail := func(err error) {
-			mu.Lock()
-			defer mu.Unlock()
-			w.source.Err = err
-		}
-		w.source.Loaded = func(string, string) {
-			mu.Lock()
-			defer mu.Unlock()
-			reads.Add(1)
-		}
 		r, stop := w.readyRun(func() func() {
 			stop := w.daemon(w.store)
 			settle()
-			fail(errors.New("git does not answer"))
+			w.source.Err = errors.New("git does not answer")
 			return stop
 		})
 		defer stop()
-		for n := range 20 {
-			time.Sleep(time.Second)
-			w.reach([]reach.Level{reach.Branch, reach.PullRequest}[n%2])
-		}
-		time.Sleep(time.Minute)
-		synctest.Wait()
-		reads.Store(0)
-		time.Sleep(10 * time.Minute)
-		synctest.Wait()
-		if n := reads.Load(); n < 10 || n > 21 {
-			t.Errorf("read %d times in ten minutes", n)
-		}
-		fail(nil)
 		settle()
 		if w.run(r.ID).Status != nodes.RunCompleted {
 			t.Error(w.state(r.ID))

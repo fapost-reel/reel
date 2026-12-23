@@ -28,8 +28,8 @@ implement [brief specification]->change x2 {claude-code subscription sonnet} fal
 verify [brief specification change]->verification x2 {claude-code subscription sonnet} false
 consolidate [brief specification change verification]->knowledge x2 {claude-code subscription sonnet} false
 ship [brief specification change verification knowledge]->pull_request x1 {reel  } true`
-	if strings.Join(got, "\n") != want || len(p.Routes) != 1 || p.Parallel != 1 {
-		t.Errorf("%d routes, parallel %d:\n%s", len(p.Routes), p.Parallel, strings.Join(got, "\n"))
+	if strings.Join(got, "\n") != want || len(p.Routes) != 1 {
+		t.Errorf("%d routes:\n%s", len(p.Routes), strings.Join(got, "\n"))
 	}
 	if err := route.Validate(); err != nil {
 		t.Error(err)
@@ -41,8 +41,6 @@ func TestAProjectOverridesOnlyWhatItNames(t *testing.T) {
 	r, commit := newRepo(t, nil)
 	plain := load(t, r.root, commit).Routes[process.T1]
 	r.write(".reel/process.yaml", `schema: 1
-autopilot:
-  parallel: 3
 stages:
   implement:
     # sonnet lost its way in migrations
@@ -51,8 +49,8 @@ stages:
 	p := load(t, r.root, r.commit())
 	route := p.Routes[process.T1]
 	opus := executors.Executor{Runtime: "claude-code", Provider: "subscription", Model: "opus"}
-	if p.Parallel != 3 || len(route.Stages) != 5 || route.Version == plain.Version {
-		t.Fatalf("%d, %+v", p.Parallel, route)
+	if len(route.Stages) != 5 || route.Version == plain.Version {
+		t.Fatalf("%+v", route)
 	}
 	for i, s := range route.Stages {
 		want := plain.Stages[i]

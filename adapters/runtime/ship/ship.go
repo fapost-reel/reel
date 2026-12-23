@@ -130,8 +130,12 @@ var (
 	fullCommit = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 )
 
-// branchOf is the branch of a run: the same for every attempt, so that a repeat finds it.
+// branchOf is the branch of a run: the same for every attempt, so that a repeat finds it. It is
+// the one the run was given when it started; a run from before has none and keeps the older name.
 func branchOf(run executors.RunInfo) string {
+	if run.Branch != "" {
+		return run.Branch
+	}
 	id := run.ID
 	if len(id) > 8 {
 		id = id[len(id)-8:]

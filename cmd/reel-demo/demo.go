@@ -165,8 +165,11 @@ func (d *demo) auto(r repository, mode nodes.Switch, id, title string) (nodes.Ru
 	if err := d.engine.SetAutopilot(d.ctx, r.ID, mode); err != nil {
 		return nodes.Run{}, err
 	}
-	// The demo counts no slots: it leaves several runs running or waiting.
-	return d.engine.StartAutopilot(d.ctx, r.ID, id, r.commit, filepath.Join(d.dir, "trees", id), 10)
+	// The demo leaves several runs of a project running or waiting.
+	if err := d.engine.SetParallel(d.ctx, r.ID, 10); err != nil {
+		return nodes.Run{}, err
+	}
+	return d.engine.StartAutopilot(d.ctx, r.ID, id, r.commit, filepath.Join(d.dir, "trees", id))
 }
 
 // node is the one a run is at.

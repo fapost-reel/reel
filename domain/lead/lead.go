@@ -35,6 +35,9 @@ type Outbox interface {
 	// longer the repository the pull request is in, and Merge does too.
 	State(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.State, error)
 	Merge(ctx context.Context, root, account string, pull artifacts.PullRequestContent) error
+	// DefaultBranch is the branch the forge names as the default of the checkout's repository, the
+	// one a pull request goes into.
+	DefaultBranch(ctx context.Context, root, account string) (string, error)
 }
 
 // Leader leads every running run. One leads a machine's database. Its fields are set before Run,
@@ -59,7 +62,8 @@ type Leader struct {
 	// and for a stage that acts outside, 30 s when zero.
 	Grace, OutsideGrace time.Duration
 	// MergePoll is how often a pull request that is to be merged is looked at, 30 s when zero;
-	// MergeWithin how long after ship it may be, 30 min when zero; MergeNoChecks how long no check
+	// MergeWithin, for tests, how long after ship it may be, the project's wait for checks when
+	// zero; MergeNoChecks how long no check
 	// at all may be there before it is taken that none runs, 2 min when zero.
 	MergePoll, MergeWithin, MergeNoChecks time.Duration
 	// QueuePoll is how often the queue is looked at, 5 s when zero; Aside is how long a task whose
@@ -74,8 +78,6 @@ type Leader struct {
 	// again asks for a look although nothing new may be seen: a run was let go after events that
 	// may have been for it.
 	again bool
-	// later says that such a look is already asked for after a pause.
-	later bool
 	wg    sync.WaitGroup
 	// tidying keeps one hand at a time on the checkouts and trees.
 	tidying sync.Mutex
@@ -204,7 +206,7 @@ func (l *Leader) stopCancelled(ctx context.Context) {
 	}
 }
 
-// activate gives the ready runs of each project the slots its process has at their commit.
+// activate gives the ready runs the places their projects and the machine have, the oldest first.
 func (l *Leader) activate(ctx context.Context) {
 	var ready []nodes.Run
 	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
@@ -216,47 +218,12 @@ func (l *Leader) activate(ctx context.Context) {
 		l.lookAgain()
 		return
 	}
-	done := map[string]bool{}
 	for _, r := range ready {
-		if done[r.Project] {
-			continue
-		}
-		done[r.Project] = true
-		proc, err := l.Engine.Process(ctx, r.Project, r.BaseCommit)
-		if err != nil {
-			l.log().Error("the process of a ready run cannot be read", "run", r.ID, "error", err)
-			l.lookLater(ctx)
-			continue
-		}
-		for ok := true; ok && err == nil; {
-			_, ok, err = l.Engine.Activate(ctx, r.Project, proc.Parallel)
-		}
-		if err != nil && !errors.Is(err, nodes.ErrNoSlot) {
+		if _, _, err := l.Engine.Activate(ctx, r.Project); err != nil && !errors.Is(err, nodes.ErrNoSlot) {
 			l.log().Error("a ready run cannot go on", "project", r.Project, "error", err)
 			l.lookAgain()
 		}
 	}
-}
-
-// lookLater asks for a look after a pause, once however often it is called in it: reading a process
-// starts git, so what may last is not asked at every look.
-func (l *Leader) lookLater(ctx context.Context) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.later {
-		return
-	}
-	l.later = true
-	l.wg.Go(func() {
-		select {
-		case <-ctx.Done():
-		case <-time.After(orElse(l.Pause, 30*time.Second)):
-			l.mu.Lock()
-			l.later = false
-			l.mu.Unlock()
-			l.lookAgain()
-		}
-	})
 }
 
 // lead gives a running run a goroutine of its own, unless it has one.
@@ -485,7 +452,7 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 	req := executors.Request{
 		Attempt: attempt, Executor: node.Executor, Stage: node.Stage, InstructionVersion: node.InstructionVersion,
 		Output: stage.Output, Tree: run.Tree, BaseCommit: run.BaseCommit,
-		Run: executors.RunInfo{ID: run.ID, Task: run.Task, StartedAt: run.CreatedAt},
+		Run: executors.RunInfo{ID: run.ID, Task: run.Task, Branch: run.Branch, StartedAt: run.CreatedAt},
 	}
 	var inputs []artifacts.Envelope
 	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {

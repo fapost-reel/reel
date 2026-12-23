@@ -181,6 +181,14 @@ func (t *Trees) Create(ctx context.Context, run, repo, commit string, carry []st
 		if err := clone(from, to); err != nil {
 			return tree, err
 		}
+		// Asked of the tree, which no node has been in yet: what git does not ignore there would
+		// count as the run's change and be sent.
+		list := command(ctx, git, path, "--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", "--", filepath.Clean(name))
+		if left, err := list.Output(); err != nil {
+			return tree, errors.Join(ctx.Err(), fmt.Errorf("apfs: whether git ignores %q is not known: %w", name, err))
+		} else if len(left) > 0 {
+			return tree, fmt.Errorf("apfs: cannot carry %q: git does not ignore it, so it would go into the run's change: add it to .gitignore and commit, or take it out of worktree.carry in .ai/config.yaml", name)
+		}
 	}
 	return workspace.Tree{Run: run, Path: path}, nil
 }

@@ -46,7 +46,7 @@ func TestShipIsNeverRepeatedByItself(t *testing.T) {
 				if _, err := h.engine.Claim(h.ctx, h.node(r.ID).ID); !refused(err) {
 					t.Errorf("claimed again: %v", err)
 				}
-				if _, again, err := h.engine.Activate(h.ctx, h.project, limit); err != nil || again {
+				if _, again, err := h.engine.Activate(h.ctx, h.project); err != nil || again {
 					t.Errorf("activated: %v %v", again, err)
 				}
 				if position == nodes.Stops {
@@ -57,7 +57,7 @@ func TestShipIsNeverRepeatedByItself(t *testing.T) {
 				}
 				h.must(h.engine.Repeat(h.ctx, r.ID))
 				if r.Mode.Autopilot() {
-					_, _, err := h.engine.Activate(h.ctx, h.project, limit)
+					_, _, err := h.engine.Activate(h.ctx, h.project)
 					h.must(err)
 				}
 				h.end(r.ID, output(artifacts.PullRequest))

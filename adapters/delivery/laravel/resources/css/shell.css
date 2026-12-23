@@ -8,7 +8,7 @@
 .side { display: flex; flex-direction: column; flex: none; width: 256px; padding: 0 8px 8px 0; background: var(--bg); }
 .side-head { display: flex; align-items: center; gap: 4px; flex: none; height: 46px; }
 .switcher { display: flex; flex: 1; }
-.switcher select, .level select {
+.switcher select {
     height: var(--control-height); padding: 0 8px; border: 1px solid var(--line2);
     border-radius: var(--radius-control); background: var(--raise); font-weight: 600;
 }
@@ -40,6 +40,7 @@
 .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; flex: none; min-height: 46px; padding: 4px 18px; border-bottom: 1px solid var(--line); }
 .title { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .autopilot { display: flex; align-items: center; gap: 8px; }
+.reaches { white-space: nowrap; }
 .list-button { display: none; }
 .content { flex: 1; min-height: 0; overflow: auto; }
 .stale .content, .stale .runs, .stale .decided, .stale .dock { opacity: .5; }

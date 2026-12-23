@@ -79,8 +79,15 @@ func (f *fixture) manual(task string) nodes.Run {
 	return r
 }
 
+func (f *fixture) limit(project string, n int) {
+	f.Helper()
+	f.must(f.engine.SetParallel(f.ctx, project, n))
+}
+
+// auto starts an autopilot run in the project with the given number of tasks at a time.
 func (f *fixture) auto(task string, limit int) (nodes.Run, error) {
-	return f.engine.StartAutopilot(f.ctx, f.project.ID, task, "abc", "/work/trees/"+task, limit)
+	f.limit(f.project.ID, limit)
+	return f.engine.StartAutopilot(f.ctx, f.project.ID, task, "abc", "/work/trees/"+task)
 }
 
 func (f *fixture) read(fn func(nodes.Tx) error) {

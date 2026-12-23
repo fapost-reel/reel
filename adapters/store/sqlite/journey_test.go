@@ -245,7 +245,7 @@ func TestAutopilotWithStopsWaitsForAPerson(t *testing.T) {
 		t.Fatalf("%s", got.Status)
 	}
 	j.must(j.engine.Answer(j.ctx, run.ID, []artifacts.Answer{{ID: "q1", Choice: "short"}}))
-	_, ok, err := j.engine.Activate(j.ctx, j.project.ID, 1)
+	_, ok, err := j.engine.Activate(j.ctx, j.project.ID)
 	j.must(err)
 	if !ok {
 		t.Fatal("nothing was ready")
@@ -314,7 +314,7 @@ func TestARunFollowsTheProjectsProcess(t *testing.T) {
 	git("commit", "-q", "-m", "c")
 	j.engine.Source = project.Source{}
 	j.create("small-change")
-	run, err := j.engine.StartAutopilot(j.ctx, j.project.ID, "small-change", git("rev-parse", "HEAD"), "/work/trees/small-change", 1)
+	run, err := j.engine.StartAutopilot(j.ctx, j.project.ID, "small-change", git("rev-parse", "HEAD"), "/work/trees/small-change")
 	j.must(err)
 	j.work(run.ID)
 	got := j.completed(run.ID)

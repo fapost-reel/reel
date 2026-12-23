@@ -14,7 +14,7 @@ func TestDecisionsPage(t *testing.T) {
 	e := reeltest.New(t)
 	e.Must(e.Engine.SetAutopilot(e.Ctx, e.Project.ID, nodes.Free))
 	e.Must(e.Engine.CreateTask(e.Ctx, e.Project.ID, nodes.NewTask{ID: "small-change", Title: "A small change", Goal: "It changes.", Class: process.T1}))
-	r, err := e.Engine.StartAutopilot(e.Ctx, e.Project.ID, "small-change", "abc", "/work/trees/small-change", 1)
+	r, err := e.Engine.StartAutopilot(e.Ctx, e.Project.ID, "small-change", "abc", "/work/trees/small-change")
 	e.Must(err)
 	e.Finish(e.Claim(r.ID).ID, artifacts.Questions, []byte(`{"questions":[{"id":"q1","text":"Which way?","options":["short","long"],"recommended":"short","reason":"less to break"}]}`))
 	e.Serve(e.Deps())
@@ -44,9 +44,10 @@ func TestTheNewestDecisionsStandByTheRuns(t *testing.T) {
 	e := reeltest.New(t)
 	e.Must(e.Engine.SetAutopilot(e.Ctx, e.Project.ID, nodes.Free))
 	var last nodes.Run
+	e.Must(e.Engine.SetParallel(e.Ctx, e.Project.ID, 10))
 	for _, task := range []string{"one", "two", "three", "four"} {
 		e.Must(e.Engine.CreateTask(e.Ctx, e.Project.ID, nodes.NewTask{ID: task, Title: task, Goal: "It changes.", Class: process.T1}))
-		r, err := e.Engine.StartAutopilot(e.Ctx, e.Project.ID, task, "abc", "/work/trees/"+task, 10)
+		r, err := e.Engine.StartAutopilot(e.Ctx, e.Project.ID, task, "abc", "/work/trees/"+task)
 		e.Must(err)
 		e.Finish(e.Claim(r.ID).ID, artifacts.Questions, []byte(`{"questions":[{"id":"q1","text":"For `+task+`?","options":["short","long"],"recommended":"short","reason":"less to break"}]}`))
 		last = r

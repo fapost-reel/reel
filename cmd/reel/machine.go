@@ -16,6 +16,7 @@ import (
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/secrets"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -26,6 +27,8 @@ type machine struct {
 	sandbox  workspace.Sandbox
 	trees    workspace.Trees
 	forge    forge.Forge
+	// secrets is what the nodes take their token from; the page asks it only when it was saved.
+	secrets secrets.Store
 	// poll, grace and outsideGrace are the leader's; zero takes its own.
 	poll, grace, outsideGrace time.Duration
 	// mergePoll is how often a pull request to be merged is looked at; zero takes the leader's.

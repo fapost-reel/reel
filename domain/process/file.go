@@ -19,7 +19,8 @@ const (
 // File is one decoded process file, a layer of the process. A nil field is absent from the file,
 // which is not the same as a zero in it.
 type File struct {
-	Schema    *int `yaml:"schema"`
+	Schema *int `yaml:"schema"`
+	// Autopilot is kept only to say where its one field went.
 	Autopilot *struct {
 		Parallel *int `yaml:"parallel"`
 	} `yaml:"autopilot"`
@@ -52,8 +53,6 @@ func (e ExecutorFile) executor() executors.Executor {
 // Process is what a project's runs follow at one commit.
 type Process struct {
 	Routes Routes
-	// Parallel is how many tasks the autopilot leads at the same time.
-	Parallel int
 	// Instructions are the assembled texts of the stages, each under its version.
 	Instructions map[string][]byte
 }

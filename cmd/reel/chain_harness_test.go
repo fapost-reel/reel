@@ -335,8 +335,9 @@ func addProject(t *testing.T, v *visitor, repo repository, task string) string {
 
 func addTask(t *testing.T, v *visitor, repo repository, task, title, goal string) string {
 	t.Helper()
-	at := v.post("/", "/projects", map[string]string{"path": repo.path}).url
-	if !strings.HasPrefix(at, "/projects/") {
+	// Adding leads to the project's settings; the tests act on the project's own address.
+	at, onSettings := strings.CutSuffix(v.post("/", "/projects", map[string]string{"path": repo.path}).url, "/settings")
+	if !strings.HasPrefix(at, "/projects/") || !onSettings {
 		t.Fatalf("the project leads to %s", at)
 	}
 	if err := (jig.Tasks{Now: time.Now}).Create(repo.path, nodes.NewTask{

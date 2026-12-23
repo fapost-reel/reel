@@ -17,6 +17,7 @@ import (
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/settings"
 )
 
 func reelDemo(args ...string) (int, string) {
@@ -106,7 +107,8 @@ func TestADirectoryInUseIsNotMarked(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = store.Write(context.Background(), func(tx nodes.Tx) error {
-		return tx.InsertProject(nodes.Project{ID: "p", Path: home, Autopilot: nodes.Off, Reach: reach.Default})
+		return tx.InsertProject(nodes.Project{ID: "p", Path: home, Autopilot: nodes.Off, Reach: reach.Default,
+			Parallel: settings.DefaultParallel, ChecksWait: settings.DefaultChecksWait})
 	})
 	if err := errors.Join(err, store.Close()); err != nil {
 		t.Fatal(err)

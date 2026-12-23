@@ -1,6 +1,7 @@
 package lead_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -209,11 +210,14 @@ type trees struct {
 	createErr     error
 	// creating runs while a tree is made.
 	creating func()
+	// carried are the paths each tree was asked to carry.
+	carried [][]string
 }
 
-func (t *trees) Create(_ context.Context, run, _, commit string, _ []string) (workspace.Tree, error) {
+func (t *trees) Create(_ context.Context, run, _, commit string, carry []string) (workspace.Tree, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.carried = append(t.carried, carry)
 	if t.createErr != nil {
 		return workspace.Tree{}, t.createErr
 	}
@@ -290,6 +294,17 @@ type outbox struct {
 	mergeErrs []error
 	merged    []string
 	looks     int
+	// base is the default branch the forge names, "main" when empty.
+	base     string
+	baseErr  error
+	basesFor int
+}
+
+func (o *outbox) DefaultBranch(context.Context, string, string) (string, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.basesFor++
+	return cmp.Or(o.base, "main"), o.baseErr
 }
 
 func (o *outbox) Ready(_ context.Context, root, account, commit string, to reach.Level) error {
@@ -452,7 +467,7 @@ func (w *world) auto(id string, mode nodes.Switch) nodes.Run {
 	w.trees.mu.Lock()
 	w.trees.list = append(w.trees.list, workspace.Tree{Run: "tree-" + id, Path: "/work/trees/" + id})
 	w.trees.mu.Unlock()
-	r, err := w.engine(w.store).StartAutopilot(w.ctx, w.project, id, head, "/work/trees/"+id, 1)
+	r, err := w.engine(w.store).StartAutopilot(w.ctx, w.project, id, head, "/work/trees/"+id)
 	w.must(err)
 	return r
 }

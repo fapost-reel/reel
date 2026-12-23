@@ -152,10 +152,10 @@ func TestAReadyRunGoesBeforeTheQueue(t *testing.T) {
 	})
 }
 
-func TestNoMoreRunsThanTheProcessAllows(t *testing.T) {
+func TestNoMoreRunsThanTheProjectAllows(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.source.Proc.Parallel = 2
+		w.parallel(w.project, 2)
 		w.hold()
 		for i, id := range []string{"a", "b", "c"} {
 			w.queue(id, i)

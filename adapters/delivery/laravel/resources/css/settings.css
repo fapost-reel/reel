@@ -1,0 +1,27 @@
+/* The settings pages: a dense table of name, value and what it means. */
+.settings { display: flex; flex-direction: column; gap: 24px; padding: 18px; }
+.settings h2 { margin-bottom: 4px; }
+.set-note { margin: 0 0 8px; }
+.set-holds { margin-bottom: 8px; }
+.set-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.set-table th, .set-table td { height: 32px; padding: 4px 18px 4px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.set-table th { width: 180px; font-weight: 600; line-height: var(--control-height); }
+.set-table .set-value { width: 260px; line-height: var(--control-height); }
+.set-value p, .set-value .tag { line-height: 1.4; }
+/* A long path wraps as text does, not at the height of a control. */
+.set-value > code { display: block; padding: 5px 0; line-height: 1.4; }
+.set-note + .set-note, .set-table + .set-note { margin-top: 8px; }
+.set-value select { max-width: 100%; }
+.set-table td.set-means { padding-top: 9px; }
+.set-table .field.set-number { width: 80px; text-align: right; }
+.set-unit { display: inline-flex; align-items: center; gap: 8px; }
+.set-commands { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 4px; }
+/* A command is longer than a phone is wide. */
+.settings .cmd { max-width: 100%; }
+
+@media (max-width: 719px) {
+    .set-table, .set-table tbody, .set-table tr, .set-table th, .set-table td { display: block; }
+    .set-table tr { padding: 8px 0; border-bottom: 1px solid var(--line); }
+    .set-table th, .set-table .set-value, .set-table td { width: auto; height: auto; padding: 0; border: 0; line-height: 1.4; }
+    .set-table td.set-means { padding-top: 4px; }
+}

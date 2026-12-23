@@ -400,7 +400,7 @@ func TestThePageStaysOnItsRun(t *testing.T) {
 
 	e.Must(e.Engine.SetAutopilot(e.Ctx, e.Project.ID, nodes.Free))
 	e.Must(e.Engine.CreateTask(e.Ctx, e.Project.ID, nodes.NewTask{ID: "second-change", Title: "Another", Goal: "It changes.", Class: process.T1}))
-	second, err := e.Engine.StartAutopilot(e.Ctx, e.Project.ID, "second-change", "abc", "/work/trees/second-change", 1)
+	second, err := e.Engine.StartAutopilot(e.Ctx, e.Project.ID, "second-change", "abc", "/work/trees/second-change")
 	e.Must(err)
 
 	var j journalProp
@@ -517,7 +517,7 @@ func TestWaitingRunsStayInTheList(t *testing.T) {
 	e := reeltest.New(t)
 	e.Must(e.Engine.SetAutopilot(e.Ctx, e.Project.ID, nodes.Stops))
 	e.Must(e.Engine.CreateTask(e.Ctx, e.Project.ID, nodes.NewTask{ID: "old-and-waiting", Title: "Old", Goal: "It changes.", Class: process.T1}))
-	old, err := e.Engine.StartAutopilot(e.Ctx, e.Project.ID, "old-and-waiting", "abc", "/work/trees/old", 100)
+	old, err := e.Engine.StartAutopilot(e.Ctx, e.Project.ID, "old-and-waiting", "abc", "/work/trees/old")
 	e.Must(err)
 	e.Finish(e.Claim(old.ID).ID, artifacts.Questions, []byte(asked))
 	// The newer ones are copies of it written at once: started one by one they take seconds, and
