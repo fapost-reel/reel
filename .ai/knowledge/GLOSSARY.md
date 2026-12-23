@@ -115,7 +115,8 @@ Use in: source code, documentation.
 
 ## Slot
 
-A place for one running autopilot run of a project. A run that waits holds none.
+A place for one running autopilot run of a project. A run that waits for a person holds none; one whose pull request
+waits to be merged keeps its place from new tasks.
 
 Informal synonyms: worker, parallel.
 Use in: source code, API, documentation.

@@ -54,7 +54,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			content := files.New(o.data)
 			made := &nodes.Engine{
 				Version: buildinfo.Version(), Store: store, Content: content,
-				Tasks: jig.Tasks{Now: time.Now}, Source: git.Source{}, Now: time.Now,
+				Tasks: jig.Tasks{Now: time.Now}, Source: git.Source{Copies: copies(o.data)}, Now: time.Now,
 			}
 			// A path that begins with "~/" is the person's own.
 			home, _ := os.UserHomeDir()

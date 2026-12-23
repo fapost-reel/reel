@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"uuid"
 
@@ -24,15 +25,29 @@ import (
 // mend suspends the autopilot, a start that is refused leaves its task alone for a while, and
 // anything else waits a pause.
 
-// taker is what the looks at the queues remember. None of it outlives the daemon.
+// taker is what the looks at one project's queue remember. None of it outlives the daemon.
 type taker struct {
+	// busy holds while a look is under way, which alone touches the rest.
+	busy atomic.Bool
 	// later is when a project that failed is looked at again, aside when a task whose start was
-	// refused is, by project and task.
-	later, aside map[string]time.Time
-	// read is the process of each project at the base it was last read at.
-	read map[string]atBase
-	// held is what was last said of a queue nothing can be taken from, by project.
-	held map[string]string
+	// refused is, by task.
+	later time.Time
+	aside map[string]time.Time
+	// read is the process at the base it was last read at.
+	read atBase
+	// mended is the base the copy was last made anew for.
+	mended string
+	// gone is when a fetch first did not bring back the base of a ready run, by run; ask is when the
+	// forge may next be asked for such a base, and said that the log was told it cannot be.
+	gone map[string]time.Time
+	ask  time.Time
+	said bool
+	// held is what was last said of a queue nothing can be taken from.
+	held string
+	// unrouted are the open tasks none of which had a route: until again the forge is not asked for
+	// the same ones.
+	unrouted string
+	again    time.Time
 }
 
 type atBase struct {
@@ -40,11 +55,12 @@ type atBase struct {
 	proc process.Process
 }
 
-// taking looks at the queue of every project, at once and then every QueuePoll, until ctx ends.
+// taking looks at the queue of every project, at once and then every QueuePoll, until ctx ends. Each
+// project has a goroutine of its own for a look, so that a long first fetch of one holds up no other.
 func (l *Leader) taking(ctx context.Context) {
 	ticker := time.NewTicker(orElse(l.QueuePoll, 5*time.Second))
 	defer ticker.Stop()
-	t := &taker{later: map[string]time.Time{}, aside: map[string]time.Time{}, read: map[string]atBase{}, held: map[string]string{}}
+	takers := map[string]*taker{}
 	for ctx.Err() == nil {
 		var projects []nodes.Project
 		err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
@@ -58,13 +74,22 @@ func (l *Leader) taking(ctx context.Context) {
 			if ctx.Err() != nil {
 				return
 			}
-			if time.Now().Before(t.later[p.ID]) {
+			t := takers[p.ID]
+			if t == nil {
+				t = &taker{aside: map[string]time.Time{}, gone: map[string]time.Time{}}
+				takers[p.ID] = t
+			}
+			if t.busy.Load() || time.Now().Before(t.later) {
 				continue
 			}
-			if err := l.take(ctx, t, p); err != nil && ctx.Err() == nil {
-				l.log().Error("the next task cannot be taken", "project", p.Path, "error", err)
-				t.later[p.ID] = time.Now().Add(orElse(l.Pause, 30*time.Second))
-			}
+			t.busy.Store(true)
+			l.wg.Go(func() {
+				defer t.busy.Store(false)
+				if err := l.take(ctx, t, p); err != nil && ctx.Err() == nil {
+					l.log().Error("the next task cannot be taken", "project", p.Path, "error", err)
+					t.later = time.Now().Add(orElse(l.Pause, 30*time.Second))
+				}
+			})
 		}
 		select {
 		case <-ctx.Done():
@@ -89,8 +114,12 @@ func (l *Leader) wants(ctx context.Context, project string) (p nodes.Project, wa
 }
 
 // take starts at most one task of a project. It asks the cheapest first: the database, the queue
-// file, git, GitHub, and then makes the tree. An error is one that may pass by itself.
+// file, the forge for the base, git, GitHub, and then makes the tree. An error is one that may pass
+// by itself.
 func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project) error {
+	if err := l.rescue(ctx, t, project.ID); err != nil {
+		return err
+	}
 	p, wants, err := l.wants(ctx, project.ID)
 	if err != nil || !wants {
 		return err
@@ -107,7 +136,7 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project) erro
 		switch {
 		case q.Why != "":
 			held = append(held, q.ID+": "+q.Why)
-		case !time.Now().Before(t.aside[p.ID+"/"+q.ID]):
+		case !time.Now().Before(t.aside[q.ID]):
 			open = append(open, q.ID)
 		}
 	}
@@ -120,26 +149,58 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project) erro
 		l.sayHeld(t, p, held)
 		return nil
 	}
-
-	base, err := l.Base(ctx, p.Path)
-	if ctx.Err() != nil {
-		return nil
+	// At the level commit nothing leaves the machine, so nothing is asked of the forge either.
+	level, _ := reach.Effective(p.Reach, p.Reach)
+	fetching := l.Bases != nil && level != reach.Commit
+	// Counted before the base is asked for: a place that a merge frees during the fetch is taken at
+	// the next look, with a base that has that work. A full project is told apart without asking the
+	// forge, once its process is known. With nothing to ask, the process is read at the present base.
+	taken, err := l.placesTaken(ctx, p.ID)
+	if err != nil || fetching && t.read.base != "" && !nodes.HasSlot(taken, t.read.proc.Parallel) {
+		return err
 	}
-	if errors.Is(err, nodes.ErrNotFound) {
-		return l.suspend(ctx, p, "There is no commit to start from in "+p.Path, nil, "Commit")
-	}
-	if err != nil {
-		return fmt.Errorf("the commit to start from cannot be had: %w", err)
+	asked := strings.Join(open, " ")
+	var base string
+	mend := mendProcess
+	if fetching {
+		if asked == t.unrouted && time.Now().Before(t.again) {
+			return nil
+		}
+		mend = mendFetched
+		base, err = l.Bases.Fresh(ctx, p.Path, p.Account)
+		switch {
+		case ctx.Err() != nil:
+			return nil
+		case err == nil:
+		case passes(executors.FailureOf(err).Kind):
+			return fmt.Errorf("the default branch cannot be fetched: %w", err)
+		default:
+			return l.suspend(ctx, p, "The default branch on GitHub could not be fetched", err, "Put that right")
+		}
+	} else {
+		base, err = l.Base(ctx, p.Path)
+		if ctx.Err() != nil {
+			return nil
+		}
+		if errors.Is(err, nodes.ErrNotFound) {
+			return l.suspend(ctx, p, "There is no commit to start from in "+p.Path, nil, "Commit")
+		}
+		if err != nil {
+			return fmt.Errorf("the commit to start from cannot be had: %w", err)
+		}
 	}
 	proc, err := l.processAt(ctx, t, p, base)
 	if errors.Is(err, process.ErrInvalid) {
-		return l.suspend(ctx, p, "The process of this project cannot be used", err, mendProcess)
+		return l.suspend(ctx, p, "The process of this project cannot be used", err, mend)
 	}
 	if err != nil {
+		if l.mend(ctx, t, p, base) {
+			return nil
+		}
 		return fmt.Errorf("the process cannot be read: %w", err)
 	}
-	if free, err := l.hasSlot(ctx, p.ID, proc.Parallel); err != nil || !free {
-		return err
+	if !nodes.HasSlot(taken, proc.Parallel) {
+		return nil
 	}
 
 	// The first with a route: the others wait for a process that has one for their class.
@@ -154,10 +215,11 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project) erro
 		held = append(held, id+": there is no route for its class "+string(queue[at].Class))
 	}
 	if task == "" {
+		t.unrouted, t.again = asked, time.Now().Add(time.Minute)
 		l.sayHeld(t, p, held)
 		return nil
 	}
-	delete(t.held, p.ID)
+	t.held = ""
 	// Before the first token: whether the work could be sent as far as it is to go.
 	if _, at := route.Stage(process.Ship); at >= 0 {
 		level := p.Reach
@@ -174,16 +236,30 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project) erro
 			return l.suspend(ctx, p, "The work could not be sent", err, "Put that right")
 		}
 	}
-	return l.start(ctx, t, p, task, base, proc.Parallel)
+	return l.start(ctx, t, p, task, base, mend, proc.Parallel)
 }
 
 // start makes a tree and the run in it. Making the tree takes a while, so Jig's files are read
 // once more, and StartAutopilot asks what the database knows once more in one transaction: whatever
 // changed since is refused, and the tree goes.
-func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, base string, limit int) error {
-	tree, err := l.Trees.Create(ctx, uuid.NewV7().String(), p.Path, base, nil)
+func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, base, mend string, limit int) error {
+	// The tree is made from the repository that has the base.
+	from := p.Path
+	if l.Bases != nil {
+		var err error
+		if from, err = l.Bases.Holding(ctx, p.Path, base); ctx.Err() != nil {
+			return nil
+		} else if err != nil {
+			return fmt.Errorf("the commit to start from cannot be had: %w", err)
+		}
+	}
+	tree, err := l.Trees.Create(ctx, uuid.NewV7().String(), from, base, nil)
 	// A daemon that stops meets no failure: suspend writes nothing then.
 	if err != nil {
+		// The next look fetches anew and tries again.
+		if l.mend(ctx, t, p, base) {
+			return nil
+		}
 		return l.suspend(ctx, p, "A tree for "+task+" could not be made", err, "Put that right")
 	}
 	// On a context of its own: a daemon that stops leaves no tree without a run either.
@@ -204,22 +280,23 @@ func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, bas
 		remove()
 		return nil
 	}
-	_, err = l.Engine.StartAutopilot(ctx, p.ID, task, base, tree.Path, limit)
+	_, err = l.Engine.StartAutopilot(ctx, p.ID, task, base, tree.Path, limit, p.Reach)
 	if err == nil {
 		return nil
 	}
 	remove()
 	switch {
-	case ctx.Err() != nil, errors.Is(err, nodes.ErrNoSlot):
+	// A level that moved says nothing of the task: the next look chooses a base for the new one.
+	case ctx.Err() != nil, errors.Is(err, nodes.ErrNoSlot), errors.Is(err, nodes.ErrLevelMoved):
 		return nil
 	case errors.Is(err, process.ErrInvalid):
-		return l.suspend(ctx, p, "The process of this project cannot be used", err, mendProcess)
+		return l.suspend(ctx, p, "The process of this project cannot be used", err, mend)
 	}
 	// A switch moved or a run answered in the meantime refuses any task, and says nothing of this one.
 	if _, wants, failed := l.wants(ctx, p.ID); failed == nil && !wants {
 		return nil
 	}
-	t.aside[p.ID+"/"+task] = time.Now().Add(orElse(l.Aside, 10*time.Minute))
+	t.aside[task] = time.Now().Add(orElse(l.Aside, 10*time.Minute))
 	if errors.Is(err, nodes.ErrRefused) {
 		l.log().Warn("a task cannot be started and is left alone for a while", "project", p.Path, "task", task, "error", err)
 		return nil
@@ -228,29 +305,136 @@ func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, bas
 }
 
 func (l *Leader) processAt(ctx context.Context, t *taker, p nodes.Project, base string) (process.Process, error) {
-	if known := t.read[p.ID]; known.base == base {
-		return known.proc, nil
+	if t.read.base == base {
+		return t.read.proc, nil
 	}
 	proc, err := l.Engine.Process(ctx, p.ID, base)
 	if err == nil {
-		t.read[p.ID] = atBase{base, proc}
+		t.read = atBase{base, proc}
 	}
 	return proc, err
 }
 
-func (l *Leader) hasSlot(ctx context.Context, project string, limit int) (free bool, err error) {
-	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
-		runs, err := tx.Runs(nodes.RunFilter{Project: project, Status: nodes.RunRunning})
-		running := 0
-		for _, r := range runs {
-			if r.Mode.Autopilot() {
-				running++
-			}
+// mend has a copy that did not give what stands on the base made anew, once for each base. It reports
+// whether it did, so that the failure is left to the next look.
+func (l *Leader) mend(ctx context.Context, t *taker, p nodes.Project, base string) bool {
+	if l.Bases == nil || t.mended == base {
+		return false
+	}
+	// The person's repository is not Reel's to mend.
+	if from, err := l.Bases.Holding(ctx, p.Path, base); err != nil || from == p.Path {
+		return false
+	}
+	mended, err := l.Bases.Mend(ctx, p.Path, base)
+	if err != nil {
+		l.log().Error("Reel's copy of the default branch cannot be checked", "project", p.Path, "error", err)
+	}
+	if mended {
+		t.mended = base
+		l.log().Warn("Reel's copy of the default branch is damaged and is made anew", "project", p.Path)
+	}
+	return mended
+}
+
+// rescue looks after the ready runs of a project whose base no repository gives: their process cannot
+// be read, so they would not go on, and no new task goes before them. A fetch may bring the base back,
+// at whatever level, since it starts nothing. A run is closed only when a fetch that succeeded did not
+// bring it, and another one at least a pause later did not either, with both repositories answering
+// that it is not there. In every other case the run stays as it is.
+func (l *Leader) rescue(ctx context.Context, t *taker, project string) error {
+	if l.Bases == nil {
+		return nil
+	}
+	var p nodes.Project
+	var ready []nodes.Run
+	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		if p, err = tx.Project(project); err != nil {
+			return err
 		}
-		free = nodes.HasSlot(running, limit)
+		ready, err = tx.Runs(nodes.RunFilter{Project: project, Status: nodes.RunReady})
 		return err
 	})
-	return free, err
+	if err != nil {
+		return err
+	}
+	// held reports false with no error only when the base is in neither repository.
+	held := func(r nodes.Run) (bool, error) {
+		_, err := l.Bases.Holding(ctx, p.Path, r.BaseCommit)
+		if errors.Is(err, nodes.ErrNotFound) {
+			return false, nil
+		}
+		return err == nil, err
+	}
+	var lost []nodes.Run
+	for _, r := range ready {
+		if has, _ := held(r); has {
+			delete(t.gone, r.ID)
+		} else {
+			lost = append(lost, r)
+		}
+	}
+	if len(lost) == 0 {
+		t.said = false
+		return nil
+	}
+	// The reason it was suspended for stands on the page; a resume tries again.
+	if ctx.Err() != nil || p.Suspended != "" || time.Now().Before(t.ask) {
+		return nil
+	}
+	pause := orElse(l.Pause, 30*time.Second)
+	t.ask = time.Now().Add(max(pause, time.Minute))
+	cannot := func(why error) {
+		if !t.said {
+			t.said = true
+			l.log().Warn("a ready run waits for a base that cannot be had", "project", p.Path, "error", why)
+		}
+	}
+	// It also makes a damaged copy anew.
+	_, err = l.Bases.Fresh(ctx, p.Path, p.Account)
+	switch {
+	case ctx.Err() != nil:
+		return nil
+	case err == nil:
+	case passes(executors.FailureOf(err).Kind):
+		t.ask = time.Time{}
+		return fmt.Errorf("the base of a ready run cannot be fetched: %w", err)
+	case p.Autopilot != nodes.Off:
+		return l.suspend(ctx, p, "The commit a run was to go on from is not there and cannot be fetched", err, "Put that right")
+	default:
+		cannot(err)
+		return nil
+	}
+	for _, r := range lost {
+		has, err := held(r)
+		first, seen := t.gone[r.ID]
+		switch {
+		case ctx.Err() != nil:
+			return nil
+		case has:
+			delete(t.gone, r.ID)
+		case err != nil:
+			cannot(err)
+		case !seen:
+			t.gone[r.ID], t.ask = time.Now(), time.Now().Add(pause)
+		case time.Since(first) >= pause:
+			reason := "The commit " + r.BaseCommit[:min(len(r.BaseCommit), 12)] + " it was to go on from is neither in the project's repository nor in Reel's copy of its default branch. Give the task back to the autopilot to start it anew."
+			l.log().Warn("a ready run is closed", "run", r.ID, "reason", reason)
+			if err := l.Engine.Abandon(ctx, r.ID, reason); err != nil {
+				return err
+			}
+			delete(t.gone, r.ID)
+		}
+	}
+	return nil
+}
+
+// placesTaken are the places of a project's autopilot that a new task cannot have now.
+func (l *Leader) placesTaken(ctx context.Context, project string) (taken int, err error) {
+	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
+		taken, err = nodes.PlacesTaken(tx, project)
+		return err
+	})
+	return taken, err
 }
 
 // suspend suspends a project's autopilot with a reason that says what happened and what to do.
@@ -273,15 +457,19 @@ func (l *Leader) suspend(ctx context.Context, p nodes.Project, happened string, 
 // sayHeld logs why nothing of a queue can be taken, once until that changes.
 func (l *Leader) sayHeld(t *taker, p nodes.Project, held []string) {
 	said := strings.Join(held, "; ")
-	if said != t.held[p.ID] && said != "" {
+	if said != t.held && said != "" {
 		l.log().Info("nothing of the queue can be taken", "project", p.Path, "held", said)
 	}
-	t.held[p.ID] = said
+	t.held = said
 }
 
-// mendProcess says where the fix of a process has to be: a run starts from what was last fetched,
-// not from what a person has checked out.
-const mendProcess = "Put the fix in the default branch of origin and fetch it into this clone (commit it here when there is no origin)"
+// mendProcess and mendFetched say where the fix of a process has to be: a run starts from what Reel
+// fetches from the forge, or, when it fetches nothing, from what was last fetched, and never from
+// what a person has checked out.
+const (
+	mendProcess = "Put the fix in the default branch of origin and fetch it into this clone (commit it here when there is no origin)"
+	mendFetched = "Put the fix in the default branch on GitHub"
+)
 
 // passes reports a failure that goes by itself, so that the next try may succeed. Whatever else the
 // forge or the setup answers, a kind added later or none at all included, a repeat would meet

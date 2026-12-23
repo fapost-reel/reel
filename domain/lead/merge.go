@@ -21,7 +21,8 @@ const (
 	PullLeft   = nodes.PullLeft
 )
 
-// Merging comes after a run and is no stage of it: it holds no slot and no process. All there is
+// Merging comes after a run and is no stage of it: it holds no process, though the autopilot takes no
+// new task into its place until it has ended (nodes.PlacesTaken). All there is
 // to know of it is read from the store, so a restart or a failed write loses nothing: what has no
 // event yet is looked at again.
 //
@@ -168,8 +169,10 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 		}
 		return ""
 	}
-	// A run that went no further than a branch has nothing to merge.
+	// A run that went no further than a branch has nothing to merge, and says so: until then it keeps
+	// its place in the autopilot.
 	if pull.Number == 0 {
+		l.ended(ctx, d.run.ID, false, "no pull request was opened")
 		return ""
 	}
 	state, err := l.Outbox.State(ctx, d.root, d.account, pull)
@@ -209,7 +212,10 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 			l.ended(ctx, d.run.ID, false, tooLate)
 		}
 	case state.Blocked:
-		if before == blocked {
+		// One look may be of a forge that has not made up its mind. Past the limit a green one before it
+		// will do, or a pull request that flips between blocked and green would never end; a look the
+		// forge did not answer says nothing of it.
+		if before == blocked || over && (before == green || before == tried) {
 			l.ended(ctx, d.run.ID, false, "the repository asks for a review or another rule")
 		}
 		return blocked
