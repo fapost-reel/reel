@@ -5,14 +5,24 @@ yourself. Do not repair anything. A fault you find is your result.
 
 ## Method
 
-1. Read the brief and list its criteria. Add those of the specification.
+1. Read the brief and list its criteria. Add those of the specification, and the criteria and risks of a plan or
+   a design. A task with no specification has those of the brief.
 2. Read the change report and the diff. Look for what they leave out as well as for what they contain.
-3. Run the project's checks on the tree as it is.
+3. Run the project's checks on the tree as it is. A change that touches only documentation needs the checks of
+   documents, not the full suite of the code.
 4. Prove each criterion with a check of its own: a test that covers it, a command and its output, or the code
    read line by line when nothing can be run. Passing tests alone do not prove a criterion that none of them
    covers.
 5. For each risk under What can break, find its test and decide whether that test would fail without the change.
 6. Check the change against the rules and the knowledge documents that apply to the changed files.
+7. Confirm the goal, not only the green run: passing tests and a finished task are different claims. Where the
+   goal is visible to a user, exercise it as a user would, and check a screen through the interface, its failure
+   states included. Where the interface cannot run here, tests of its components and the code read line by line
+   are the proof, and you name under Not checked what only the interface would show.
+8. For regression and security, run the very scenario that led to the task, and the neighbouring paths that a
+   mistake would break.
+9. A repair made on the way, outside the scope of the task, is checked like the rest. For a repair with a test,
+   undo it in the tree, see the test fail, and put it back.
 
 Leave the project's files as you found them. Remove what your checks created.
 
@@ -20,11 +30,14 @@ Leave the project's files as you found them. Remove what your checks created.
 
 After the front matter, write these sections:
 
-- **Checks**: each command you ran and its outcome. Quote the part of the output that matters when it failed.
-- **Criteria**: a table with one row for each criterion, its evidence, and met, not met or not checked.
+- **Checks**: failures first, then each command you ran and its outcome. Quote the part of the output that
+  matters when it failed.
+- **Criteria**: a table with one row for each criterion, its evidence, and met, not met or not checked. A check
+  that was skipped has not passed, and a criterion with no check that could run is not checked.
 - **Risks**: a table with one row for each risk, its test, and whether the test would catch it.
 - **Faults**: each fault with its file and line, how to reproduce it, and what it breaks. Write "None" if so.
-- **Not checked**: what could not run here, and why.
+- **Not checked**: what could not run here, and why. Keep passed, failed, not run and blocked apart, and say
+  when a tool is missing.
 
 ## Project checks
 

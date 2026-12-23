@@ -137,8 +137,9 @@ func TestTheContractStaysInAReplacedInstruction(t *testing.T) {
 func TestTheContractNamesBothLanguages(t *testing.T) {
 	got := strings.Join(strings.Fields(text(t, build(t, nil, nil), "analyze")), " ")
 	for _, want := range []string{
-		"Write the specification and the questions in the language of the brief",
-		"The reports of a change, of a verification and of the knowledge are sent out",
+		"Write everything that leads to the change (a discovery, a specification, alternatives, a design, a plan, " +
+			"the check of a plan and the questions) in the language of the brief",
+		"The reports of a change, of a review, of a verification and of the knowledge are sent out",
 		"in the project's language, the one the project's knowledge names",
 		"If it names none, write those reports in the language of the brief",
 	} {

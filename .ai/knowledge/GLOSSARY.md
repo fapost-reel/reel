@@ -77,9 +77,10 @@ Use in: source code, schema, API, documentation.
 
 ## Technical specification
 
-The artifact of analysis and plan that implementation works from.
+The artifact that says what will be true and what the change is. In T1 analysis and plan are one stage and implementation
+works from it; in a higher class a plan or a design is made from it.
 
-Informal synonyms: TZ, plan, spec (avoid: clashes with a roadmap spec).
+Informal synonyms: TZ, spec (avoid: clashes with a roadmap spec), plan (avoid: an artifact of its own above T1).
 Use in: source code, schema, documentation.
 
 ## Run
