@@ -6,6 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -13,6 +16,8 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -367,4 +372,87 @@ func TestAPassingErrorLeavesNoRunIdle(t *testing.T) {
 			}
 		}
 	}
+}
+
+// knows gives a world's source a commit with the global documents and one more.
+func knows(more string) knowledge.Base {
+	b := knowledge.Base{Docs: map[string][]byte{}, Tree: map[string]knowledge.File{}}
+	for i, name := range []string{"GLOSSARY", "ARCHITECTURE", "RULES", "always"} {
+		path := ".ai/knowledge/" + name + ".md"
+		content := name + "\n"
+		if name == "always" {
+			content = "---\nid: always\nstatus: active\nload: always\n" + more + "---\n"
+		}
+		b.Docs[path] = []byte(content)
+		b.Tree[path] = knowledge.File{Object: strings.Repeat(strconv.Itoa(i), 40), Regular: true}
+	}
+	return b
+}
+
+func TestWhatAnAttemptIsGivenIsRecordedBeforeItStarts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.unasked()
+		w.source.Knows = knows("")
+		var mu sync.Mutex
+		recorded := map[string]int{}
+		w.agent.started = func(req executors.Request) {
+			mu.Lock()
+			defer mu.Unlock()
+			recorded[req.Attempt] = len(w.events(req.Run.ID, "knowledge.given"))
+		}
+		r := w.manual("a")
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		if w.run(r.ID).Status != nodes.RunCompleted {
+			t.Fatal(w.state(r.ID))
+		}
+		events := w.events(r.ID, "knowledge.given")
+		// Reel's own stage is told nothing.
+		if len(events) != 4 {
+			t.Fatalf("%+v", events)
+		}
+		reqs := w.agent.requests()
+		for i, ev := range events {
+			if ev.Actor != journal.Reel || ev.Attempt != reqs[i].Attempt || ev.Task != "a" || recorded[ev.Attempt] != i+1 {
+				t.Errorf("%+v", ev)
+			}
+		}
+		want := "stage: implement; files: none; domains: none\n" +
+			strings.Repeat("0", 40) + "\t.ai/knowledge/GLOSSARY.md\tglobal\n" +
+			strings.Repeat("1", 40) + "\t.ai/knowledge/ARCHITECTURE.md\tglobal\n" +
+			strings.Repeat("2", 40) + "\t.ai/knowledge/RULES.md\tglobal\n" +
+			strings.Repeat("3", 40) + "\t.ai/knowledge/always.md\tload: always"
+		if events[1].Reason != want {
+			t.Errorf("%q", events[1].Reason)
+		}
+		if !strings.Contains(string(reqs[1].Knowledge), "## File: .ai/knowledge/always.md") {
+			t.Errorf("%s", reqs[1].Knowledge)
+		}
+	})
+}
+
+// Knowledge that cannot be chosen from waits for the person, and no agent works without it.
+func TestBrokenKnowledgeStartsNoAgent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.source.Knows = knows("requires: [absent]\n")
+		r := w.manual("a")
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		got := w.run(r.ID)
+		if got.Status != nodes.RunWaiting || got.Need == nodes.NeedUnknown || !slices.Equal(w.statuses(r.ID), []nodes.AttemptStatus{nodes.AttemptFailed}) {
+			t.Fatal(w.state(r.ID))
+		}
+		if len(w.agent.requests()) != 0 || len(w.events(r.ID, "knowledge.given")) != 0 {
+			t.Errorf("an agent was started: %s", w.state(r.ID))
+		}
+		a := w.attempts(r.ID)[0]
+		want := "context: .ai/knowledge/always.md requires unknown or inactive document: absent; run: jig knowledge check"
+		if a.Failure.Kind != executors.Configuration || a.Failure.Message != want {
+			t.Errorf("%+v", a.Failure)
+		}
+	})
 }

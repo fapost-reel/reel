@@ -51,13 +51,12 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
 - Texts of instructions lie among the contents of artifacts and no artifact names them. Whoever cleans up contents
   has to count the versions in routes and nodes as well.
 - The version of a route is computed from the finished route. A comment or another order of fields does not change it.
-- The knowledge of a stage request is not stored: the run's commit and Reel's version determine it. It holds the
-  rules, the architecture and the glossary whole, and one line for each other document in force.
+- The text of the knowledge in a stage request is not stored; the journal says which documents were given and why
+  (feature-knowledge).
 
 ## Known limits
 
 - When Reel improves a section that a project has replaced, nothing tells the project.
-- The agent picks documents from the list by their paths itself.
 - How well agents follow the texts is not tested. Nothing checks which language a report is in.
 
 ## Decisions and rejected alternatives

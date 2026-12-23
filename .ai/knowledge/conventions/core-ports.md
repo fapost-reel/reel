@@ -159,6 +159,9 @@ An implementation of a port keeps these promises, and its tests show it.
 - MAY cache by commit.
 - MUST take the content from the commit alone, refuse a name that may come to mean another commit, say when there is
   no such commit, refuse unknown and repeated fields, and name the file and the field in an error.
+- MUST give in `Knowledge` the documents, the files they link, every path of the commit with its hash, and a YAML reader
+  that names each fault, by its line where it has one, and never panics; refuse a link or a file in place of a folder as
+  `knowledge.ErrInvalid`.
 - MUST NOT read the working tree, reach the network, run hooks or filters, or decide which process is allowed: that
   is `domain/process`.
 

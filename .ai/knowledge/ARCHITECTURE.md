@@ -17,7 +17,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **The core** (feature-core-model) — plain Go packages; `nodes` depends on the others, never the reverse:
   - **process** (`domain/process`) — a project's process: routes and stages, Reel's default process file and stage
     instructions, a project's override of them, and the versions of both (feature-process-file);
-  - **knowledge** (`domain/knowledge`) — the project's knowledge as a stage request carries it;
+  - **knowledge** (`domain/knowledge`) — which documents a stage is given, their check and the decisions about
+    them, as in Jig (feature-knowledge);
   - **artifacts** (`domain/artifacts`) — the envelope, the digest, form checks, questions and answers, the change with
     its patch, and the search for secrets;
   - **journal** (`domain/journal`) — events and observations with unit, source, availability and method version;
@@ -74,7 +75,7 @@ Plain Go packages under `domain/<module>/`; none imports the framework
 
 - **process** — still to come: the routes and instructions of T2 to T4, and a variant of an instruction per
   executor or model.
-- **knowledge** — still to come: choosing documents by the files a stage touches, proposals and their acceptance.
+- **knowledge** — still to come: the page where a person decides about proposals, and the check of what consolidation wrote.
 - **nodes** — still to come: gates, pause, forks and picks
   (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes).
 - **artifacts** — still to come: the pointer to the accepted version.

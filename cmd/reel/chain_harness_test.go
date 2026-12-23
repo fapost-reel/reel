@@ -73,7 +73,9 @@ func newRepository(t *testing.T) repository {
 	gitOut(t, root, nil, "init", "-q", r.path)
 	put(t, filepath.Join(r.path, ".gitignore"), ".ai/workspace\n.ai/runtime\n*.pid\n")
 	put(t, filepath.Join(r.path, "code.txt"), "before\n")
-	put(t, filepath.Join(r.path, ".ai", "knowledge", "RULES.md"), "# Rules\n")
+	for _, name := range []string{"GLOSSARY.md", "ARCHITECTURE.md", "RULES.md"} {
+		put(t, filepath.Join(r.path, ".ai", "knowledge", name), "# "+name+"\n")
+	}
 	gitOut(t, r.path, nil, "add", "-A")
 	gitOut(t, r.path, []string{"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@example.invalid", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@example.invalid"},
 		"commit", "-qm", "first")

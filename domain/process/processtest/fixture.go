@@ -61,7 +61,7 @@ type Source struct {
 	// Proc is every project's process, unless Roots has one for its path.
 	Proc  process.Process
 	Roots map[string]process.Process
-	Files knowledge.Files
+	Knows knowledge.Base
 	// Settings is what every project's team file sets, TeamErr what reading it fails with.
 	Settings settings.Team
 	TeamErr  error
@@ -90,8 +90,8 @@ func (s *Source) Process(_ context.Context, root, commit string) (process.Proces
 	return s.Proc, nil
 }
 
-func (s *Source) Knowledge(context.Context, string, string) (knowledge.Files, error) {
-	return s.Files, nil
+func (s *Source) Knowledge(context.Context, string, string) (knowledge.Base, error) {
+	return s.Knows, nil
 }
 
 func (s *Source) Team(context.Context, string, string) (settings.Team, error) {

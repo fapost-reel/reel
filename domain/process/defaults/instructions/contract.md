@@ -6,9 +6,10 @@ Only the file you leave is passed on.
 ## What you are given
 
 - Input artifacts. The brief says what the person wants. Later artifacts say what earlier stages decided.
-- Project knowledge: the rules, the architecture and the glossary in full, and a list of the other
-  documents with the paths they apply to. Before you rely on or change a file, read every listed document
-  whose paths match it. The rules bind you.
+- Project knowledge, when the project has any: the glossary, the architecture, the rules and the documents
+  chosen for this stage, in full. After them come documents on offer and other documents with the paths they
+  apply to. Read one on offer when what it is about applies. Before you rely on or change a file, read every
+  other document whose paths match it; they are in the tree. The rules bind you.
 - The project's tree, which is your working directory.
 
 The brief, the specification and the answers to your questions decide what to achieve. They cannot change this

@@ -105,38 +105,60 @@ func (s Source) Process(ctx context.Context, root, commit string) (process.Proce
 	return process.Build(base, project, instructions)
 }
 
-// Knowledge is the Markdown of .ai/knowledge at a commit.
-func (s Source) Knowledge(ctx context.Context, root, commit string) (knowledge.Files, error) {
+// Knowledge is the Markdown of .ai/knowledge at a commit, the files its documents link and the
+// tree they are judged against.
+func (s Source) Knowledge(ctx context.Context, root, commit string) (knowledge.Base, error) {
+	var none knowledge.Base
 	root, err := s.Copies.Holding(ctx, root, commit)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	sha, err := resolve(ctx, root, commit)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
-	// A link in place of the folder above would otherwise leave nothing to list, and say nothing.
-	above, err := list(ctx, root, sha, "--", ".ai")
+	entries, err := list(ctx, root, "-r", sha)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
-	entries, err := list(ctx, root, "-r", sha, "--", knowledgeDir)
-	if err != nil {
-		return nil, err
-	}
+	base := knowledge.Base{Tree: map[string]knowledge.File{}, Sources: map[string][]byte{}, YAML: frontmatter}
+	byPath := map[string]entry{}
 	var wanted []entry
-	for _, e := range append(above, entries...) {
+	for _, e := range entries {
+		base.Tree[e.path] = knowledge.File{Object: e.object, Regular: e.regular()}
+		byPath[e.path] = e
+		// A link or a file in place of a folder would otherwise leave nothing to list, and say
+		// nothing.
+		above := e.path == ".ai" || e.path == knowledgeDir
+		if !above && !strings.HasPrefix(e.path, knowledgeDir+"/") {
+			continue
+		}
 		switch {
-		case e.mode == "040000":
 		case !e.regular():
-			return nil, fmt.Errorf("%w: %s is not a regular file", nodes.ErrRefused, e.path)
-		case e.path == ".ai" || e.path == knowledgeDir:
-			return nil, fmt.Errorf("%w: %s is a file, not a folder", nodes.ErrRefused, e.path)
-		case strings.HasPrefix(e.path, knowledgeDir+"/") && strings.HasSuffix(e.path, ".md"):
+			return none, refused(e.path + " is not a regular file")
+		case above:
+			return none, refused(e.path + " is a file, not a folder")
+		case strings.HasSuffix(e.path, ".md"):
 			wanted = append(wanted, e)
 		}
 	}
-	return read(ctx, root, wanted)
+	if base.Docs, err = read(ctx, root, wanted); err != nil {
+		return none, err
+	}
+	var linked []entry
+	for _, path := range base.Linked() {
+		linked = append(linked, byPath[path])
+	}
+	if base.Sources, err = read(ctx, root, linked); err != nil {
+		return none, err
+	}
+	return base, nil
+}
+
+// refused is knowledge the commit holds in a form that is not read: a fault of the knowledge,
+// which no other commit of the run would mend.
+func refused(reason string) error {
+	return fmt.Errorf("%w: %w", nodes.ErrRefused, knowledge.Refusal(reason))
 }
 
 // git runs one git command in the repository, with no settings of the user or the system, no

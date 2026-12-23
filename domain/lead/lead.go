@@ -19,6 +19,7 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
@@ -422,9 +423,15 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 			Kind: kind, Message: string(artifacts.Redact([]byte("nothing was sent: " + why))),
 		}})
 	}
-	req, err := l.request(live, run, node, stage, a.ID)
+	req, told, err := l.request(live, run, node, stage, a.ID)
 	if sent.To != "" {
 		req.Run.Reach, req.Run.Shown = sent.To, sent.Shown
+	}
+	// No agent works without the project's rules, and a repeat would read the same commit.
+	if errors.Is(err, knowledge.ErrInvalid) {
+		return l.finish(live, run.ID, a.ID, executors.Result{Status: executors.Failed, Failure: executors.Failure{
+			Kind: executors.Configuration, Message: err.Error(),
+		}})
 	}
 	if err != nil {
 		return "", l.broke(live, run.ID, a.ID, nil, fmt.Errorf("the request of the stage cannot be built: %w", err))
@@ -443,6 +450,12 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	begin := stop
 	if stage.ActsOutside {
 		begin = context.WithoutCancel(stop)
+	}
+	// Reel's own stage is told nothing. What an agent is told is recorded before it runs.
+	if node.Executor.Runtime != executors.Reel {
+		if err := l.Engine.Gave(live, a.ID, told); err != nil {
+			return "", l.broke(live, run.ID, a.ID, nil, fmt.Errorf("what the stage is given cannot be recorded: %w", err))
+		}
 	}
 	execution, err := runtime.Start(begin, req)
 	if err != nil {
@@ -512,7 +525,7 @@ func (l *Leader) claim(live, stop context.Context, run nodes.Run, node nodes.Nod
 func (l *Leader) preview(ctx context.Context, run nodes.Run, node nodes.Node, to reach.Level) (forge.Preview, error) {
 	stage, _ := run.Route.Stage(node.Stage)
 	// There is no attempt yet; the node names whatever the preview keeps on disk.
-	req, err := l.request(ctx, run, node, stage, node.ID)
+	req, _, err := l.request(ctx, run, node, stage, node.ID)
 	if err != nil {
 		return forge.Preview{}, err
 	}
@@ -551,7 +564,8 @@ func (l *Leader) Preview(ctx context.Context, run string) (forge.Preview, error)
 }
 
 // request is everything the runtime is told about an attempt.
-func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, stage process.Stage, attempt string) (executors.Request, error) {
+func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, stage process.Stage, attempt string) (executors.Request, nodes.Told, error) {
+	var told nodes.Told
 	req := executors.Request{
 		Attempt: attempt, Executor: node.Executor, Stage: node.Stage, InstructionVersion: node.InstructionVersion,
 		Output: stage.Output, Tree: run.Tree, BaseCommit: run.BaseCommit,
@@ -575,24 +589,25 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 		return nil
 	})
 	if err != nil {
-		return req, err
+		return req, told, err
 	}
 	for _, in := range inputs {
 		content, err := l.Engine.Content.Get(ctx, in.Digest)
 		if err != nil {
-			return req, err
+			return req, told, err
 		}
 		req.Inputs = append(req.Inputs, executors.Input{Kind: in.Kind, Content: content})
 	}
 	// Reel's own stage is told nothing: no model reads it.
 	if node.Executor.Runtime == executors.Reel {
-		return req, nil
+		return req, told, nil
 	}
 	if req.Instruction, err = l.Engine.Instruction(ctx, node.ID); err != nil {
-		return req, err
+		return req, told, err
 	}
-	req.Knowledge, err = l.Engine.Knowledge(ctx, run.ID)
-	return req, err
+	told, err = l.Engine.Knowledge(ctx, run.ID, node.Stage, req.Inputs)
+	req.Knowledge = told.Text
+	return req, told, err
 }
 
 // observe records what an execution says until it has its result. It reports false when a
