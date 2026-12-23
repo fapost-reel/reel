@@ -23,8 +23,9 @@ add keys and record kinds, so the safe assumption is that a file always holds so
 
 ## Constraints
 
-- An edit touches one line, with two exceptions: a line added after a last line with no line ending gives that line
-  one, and `Queue.Put` changes the position cells of a whole level when there is no room between two neighbours.
+- An edit touches one line, with these exceptions: a line added after a last line with no line ending gives that line
+  one; `Queue.Put` and `Queue.Move` change the position cells of a whole level when there is no room between two neighbours;
+  `Depend` rewrites its item too when that changes the level; `Move`, `Undepend`, `Remove`, `Cancel` and `Prune` touch every line that Jig would, repeated ones included.
 - An edit whose value would not read back the same is refused, and a refused edit changes nothing.
 - Reel is stricter than Jig on writing. Jig re-sorts the queue and drops its comments, and normalises the line
   endings of `state`; copying that would break the invariant.
@@ -35,6 +36,10 @@ add keys and record kinds, so the safe assumption is that a file always holds so
 - A task is held by a live session of Jig by the rule of Jig's `taken.ts`. A session works in a checkout by its record in
   `.ai/runtime/working`, live for the same time. `checkout.busy_ttl` is read from
   `.ai/config.yaml` only: a person's own settings file is not Reel's to read, so a longer time set there is not seen.
+- Each edit of the queue has the outcome of the same `jig queue` command, and Jig itself reads the result in
+  `adapters/tasks/jig/parity_test.go`. Three differ: `Prune` is told by the caller which waits are met, and Reel keeps one on a
+  task that is merged and not closed (adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks), which Jig takes out; `Put`,
+  and `Depend` on the same level, leave repeated lines, which Jig drops.
 - The level of a queued item comes from the brief's `Spec:` line and the roadmap's `Epic:` line, as in Jig.
 - Jig 1.4.0 has no version of its format as a whole; only the queue names one (`# jig queue 1`), and another one
   is refused. The check of the format's major version that the ADR asks for needs that version from Jig first.

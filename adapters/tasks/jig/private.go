@@ -24,15 +24,7 @@ func private(root, id string) error {
 	defer done()
 	task := ".ai/workspace/tasks/" + id + "/"
 	paths := []string{task + briefFile, task + stateFile, ".ai/runtime/queue", ".ai/runtime/revision/1"}
-	// This git runs outside the sandbox: a program the project's settings name must not start, and the
-	// file monitor would stay and write into the person's .git.
-	args := []string{"-C", root, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "check-ignore", "--"}
-	cmd := exec.CommandContext(ctx, "git", append(args, paths...)...)
-	// With no settings of the person or the system: the git of a run reads none either.
-	cmd.Env = []string{
-		"PATH=" + os.Getenv("PATH"),
-		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0",
-	}
+	cmd := git(ctx, root, append([]string{"check-ignore", "--"}, paths...)...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -45,4 +37,17 @@ func private(root, id string) error {
 		return fmt.Errorf("%w: git does not ignore .ai/workspace and .ai/runtime here, so the task's own files would be sent with the work: add both to .gitignore, commit, then try again", nodes.ErrRefused)
 	}
 	return nil
+}
+
+// git is a command in the repository of root that only reads. It runs outside the sandbox: a
+// program the project's settings name must not start, and the file monitor would stay and write into
+// the person's .git. It reads no settings of the person or the system: the git of a run reads none
+// either.
+func git(ctx context.Context, root string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", root, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"}, args...)...)
+	cmd.Env = []string{
+		"PATH=" + os.Getenv("PATH"),
+		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0",
+	}
+	return cmd
 }

@@ -7,10 +7,14 @@
 package lead
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -101,6 +105,8 @@ type Leader struct {
 	again bool
 	// later says that such a look is already asked for after a pause.
 	later bool
+	// alone are the ready runs a hotfix holds, as the log was told; only the look touches it.
+	alone map[string]bool
 	wg    sync.WaitGroup
 	// tidying keeps one hand at a time on the checkouts and trees.
 	tidying sync.Mutex
@@ -232,38 +238,101 @@ func (l *Leader) stopCancelled(ctx context.Context) {
 	}
 }
 
-// activate gives the ready runs the places their projects and the machine have, the oldest first.
-// A run whose base no repository gives stays ready, for the queue's look to bring it back or close
-// it (rescue), and so do the later ones of its project.
+// activate gives the ready runs the places their projects and the machine have: those of one
+// project by the priority of their task, then the one that stopped earlier. A live hotfix lets no
+// other run of its project go on. A run whose base no repository gives stays ready, for the queue's
+// look to bring it back or close it (rescue), and so do the later ones of its project.
 func (l *Leader) activate(ctx context.Context) {
+	if l.alone == nil {
+		l.alone = map[string]bool{}
+	}
 	var ready []nodes.Run
+	stopped := map[string]int64{}
 	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
-		ready, err = tx.Runs(nodes.RunFilter{Status: nodes.RunReady})
-		return err
+		if ready, err = tx.Runs(nodes.RunFilter{Status: nodes.RunReady}); err != nil {
+			return err
+		}
+		for _, r := range ready {
+			// One with no stop of its own goes after those that stopped.
+			stopped[r.ID] = math.MaxInt64
+			events, err := tx.RunEvents(nodes.EventFilter{Run: r.ID, Types: []string{"run." + string(nodes.RunWaiting)}, Limit: 1})
+			if err != nil {
+				return err
+			}
+			for _, e := range events {
+				stopped[r.ID] = e.Seq
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		l.log().Error("the ready runs cannot be read", "error", err)
 		l.lookAgain()
 		return
 	}
-	lost := map[string]bool{}
+	var projects []string
+	of := map[string][]nodes.Run{}
 	for _, r := range ready {
-		// Those behind one that waits for its base wait with it, and take no place either.
-		if lost[r.Project] {
-			l.Engine.Stuck(r.ID, true)
-			continue
+		if of[r.Project] == nil {
+			projects = append(projects, r.Project)
 		}
-		err := l.baseHeld(ctx, r)
-		l.Engine.Stuck(r.ID, err != nil)
-		if err != nil {
-			l.log().Error("the base of a ready run cannot be had", "run", r.ID, "error", err)
-			lost[r.Project] = true
-			l.lookLater(ctx)
-			continue
+		of[r.Project] = append(of[r.Project], r)
+	}
+	for _, project := range projects {
+		// Without a queue no run is held, and the priorities count as equal.
+		queue, err := l.Engine.Queue(ctx, project)
+		if err != nil && ctx.Err() == nil {
+			l.log().Error("the queue cannot be read, so the answered runs go on by their stops", "project", project, "error", err)
 		}
-		if _, _, err := l.Engine.Activate(ctx, r.Project); err != nil && !errors.Is(err, nodes.ErrNoSlot) {
-			l.log().Error("a ready run cannot go on", "project", r.Project, "error", err)
-			l.lookAgain()
+		urgency := func(r nodes.Run) int {
+			for _, q := range queue.Items {
+				if n, err := strconv.Atoi(q.Priority); err == nil && q.ID == r.Task {
+					return n
+				}
+			}
+			// None goes after 5.
+			return 6
+		}
+		runs := of[project]
+		slices.SortStableFunc(runs, func(a, b nodes.Run) int {
+			return cmp.Or(urgency(a)-urgency(b), cmp.Compare(stopped[a.ID], stopped[b.ID]), strings.Compare(a.Task, b.Task))
+		})
+		lost := false
+		for _, r := range runs {
+			if len(queue.Alone) > 0 && !slices.Contains(queue.Alone, r.Task) {
+				if !l.alone[r.ID] {
+					l.alone[r.ID] = true
+					l.log().Info("an answered run waits for a hotfix, which runs alone", "run", r.ID, "hotfix", strings.Join(queue.Alone, ", "))
+				}
+				l.Engine.Stuck(r.ID, true)
+				l.lookLater(ctx)
+				continue
+			}
+			delete(l.alone, r.ID)
+			// Those behind one that waits for its base wait with it, and take no place either.
+			if lost {
+				l.Engine.Stuck(r.ID, true)
+				continue
+			}
+			err := l.baseHeld(ctx, r)
+			l.Engine.Stuck(r.ID, err != nil)
+			if err != nil {
+				l.log().Error("the base of a ready run cannot be had", "run", r.ID, "error", err)
+				lost = true
+				l.lookLater(ctx)
+				continue
+			}
+			_, on, err := l.Engine.Activate(ctx, r.Project, r.ID)
+			if err != nil && !errors.Is(err, nodes.ErrNoSlot) {
+				l.log().Error("a ready run cannot go on", "project", r.Project, "error", err)
+				l.lookAgain()
+			}
+			// The run that goes on may be a hotfix, which holds those behind it from now.
+			if on {
+				if now, err := l.Engine.Queue(ctx, project); err == nil {
+					queue = now
+				}
+			}
 		}
 	}
 }

@@ -1,7 +1,6 @@
 package jig
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -36,127 +34,19 @@ func readQueue(root string) (*jigformat.Queue, []byte, error) {
 	return q, b, err
 }
 
-// Queue is the tasks of the queue, in the order Jig advises them.
-func (a Tasks) Queue(root string) ([]nodes.Queued, error) {
-	q, _, err := readQueue(root)
-	if err != nil {
-		return nil, err
-	}
-	folders := map[string]bool{}
-	entries, err := os.ReadDir(tasksDir(root))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
-	}
-	for _, e := range entries {
-		// The exact names: a case-insensitive disk would open "a" for "A".
-		folders[e.Name()] = taskID.MatchString(e.Name())
-	}
-	// state is what a task's files say, and false when it cannot be had.
-	state := func(id string) (*jigformat.Flat, bool) {
-		if !folders[id] {
-			return nil, false
-		}
-		b, err := os.ReadFile(filepath.Join(tasksDir(root), id, stateFile))
-		return jigformat.ParseFlat(b), err == nil
-	}
-	finished := func(ref string) bool {
-		id, task := strings.CutPrefix(ref, "task:")
-		s, ok := state(id)
-		return task && ok && value(s, "status") == "consolidated"
-	}
-	asked := map[string]bool{}
-	for _, r := range q.Requests() {
-		asked[r.Ref] = asked[r.Ref] || r.Kind == "pause"
-	}
-	ttl, err := busyTTL(root)
-	if err != nil {
-		return nil, err
-	}
-	var out []nodes.Queued
-	for _, item := range q.Ordered() {
-		id, task := strings.CutPrefix(item.Ref, "task:")
-		if !task {
-			continue
-		}
-		queued := nodes.Queued{ID: id}
-		s, ok := state(id)
-		brief, err := []byte(nil), error(nil)
-		if ok {
-			brief, err = os.ReadFile(filepath.Join(tasksDir(root), id, briefFile))
-		}
-		switch {
-		case !ok || err != nil:
-			queued.Why = "there is no task folder that can be read"
-		case value(s, "status") != "active":
-			queued.Why = "its status is " + value(s, "status")
-		case value(s, "paused") == "true":
-			queued.Why = "it is paused"
-		case asked[item.Ref]:
-			queued.Why = "a pause was asked for"
-		case value(s, "branch") != "" || value(s, "base_commit") != "":
-			queued.Why = "it was started in Jig"
-		case a.held(root, id, ttl):
-			queued.Why = "a session of Jig works on it"
-		case !hasGoal(brief):
-			queued.Why = "it has no goal yet"
-		case strings.HasPrefix(id, "release-notes-") || value(s, "notes_through") != "":
-			queued.Why = "it is a release"
-		case item.Level != "-":
-			queued.Why = "it stands on an epic"
-		}
-		for _, dep := range q.Deps() {
-			if queued.Why == "" && dep.Ref == item.Ref && !finished(dep.On) {
-				queued.Why = "it waits for " + dep.On
-			}
-		}
-		if ok {
-			queued.Class = classOf(value(s, "class"))
-		}
-		out = append(out, queued)
-	}
-	return out, nil
-}
-
-// busyTTL is how long a session's record holds a task. A person may set it in their
-// .ai/config.local.yaml too, which Reel does not read: it may hold their tokens. So the project's
-// own file counts, or Jig's default.
-func busyTTL(root string) (time.Duration, error) {
+// readConfig is the project's config file, empty where there is none. A person may set keys in
+// their .ai/config.local.yaml too, which Reel does not read: it may hold their tokens.
+func readConfig(root string) ([]byte, error) {
 	b, err := os.ReadFile(filepath.Join(root, ".ai", "config.yaml"))
 	if errors.Is(err, fs.ErrNotExist) {
 		err = nil
 	}
-	return jigformat.BusyTTL(b), err
+	return b, err
 }
 
 // sessionName is Jig's grammar of the name a record is kept under. A temporary of a write under
 // way begins with a dot, so it is none.
 var sessionName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*$`)
-
-// held reports whether a session of Jig works on the task. As Jig does it: the age of a record is
-// that of its file, in whole seconds, and what cannot be listed holds nothing while a record that
-// cannot be read holds.
-func (a Tasks) held(root, id string, ttl time.Duration) bool {
-	dir := filepath.Join(root, ".ai", "runtime", "taken", id)
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return false
-	}
-	now := a.Now().Unix()
-	for _, e := range entries {
-		if !sessionName.MatchString(e.Name()) {
-			continue
-		}
-		path := filepath.Join(dir, e.Name())
-		info, err := os.Stat(path)
-		if err != nil || !info.Mode().IsRegular() || now-info.ModTime().Unix() > int64(ttl/time.Second) {
-			continue
-		}
-		if record, err := os.ReadFile(path); err != nil || !jigformat.Ended(record) {
-			return true
-		}
-	}
-	return false
-}
 
 func value(f *jigformat.Flat, key string) string {
 	v, _ := f.Get(key)
@@ -191,8 +81,9 @@ const writeTries = 5
 // Enqueue files a task in the queue, on the level Jig's queue set would give it: a task that is
 // queued elsewhere moves there.
 func (a Tasks) Enqueue(root, id string, priority int) error {
-	if priority < 0 || priority > 5 {
-		return fmt.Errorf("%w: a priority is 0 to 5, not %d", nodes.ErrRefused, priority)
+	word := strconv.Itoa(priority)
+	if priority == nodes.NoPriority {
+		word = "-"
 	}
 	dir, err := filed(root, id)
 	if err != nil {
@@ -206,13 +97,7 @@ func (a Tasks) Enqueue(root, id string, priority int) error {
 	if err != nil {
 		return err
 	}
-	for range writeTries {
-		written, err := a.enqueue(root, "task:"+id, level, strconv.Itoa(priority))
-		if err != nil || written {
-			return err
-		}
-	}
-	return fmt.Errorf("%w: %s", nodes.ErrFileChanged, queuePath(root))
+	return a.write(root, nil, func(q *jigformat.Queue) error { return q.Put("task:"+id, level, word) })
 }
 
 // levelOf is where a task stands in the queue: on the open epic of the specification its brief
@@ -225,41 +110,26 @@ func levelOf(root string, brief []byte) (string, error) {
 	if spec == "" {
 		return "-", nil
 	}
-	roadmap, err := os.ReadFile(filepath.Join(root, ".ai", "specs", spec, "roadmap.md"))
+	roadmap, err := os.ReadFile(roadmapPath(root, spec))
 	if errors.Is(err, fs.ErrNotExist) {
 		return "-", nil
 	}
 	if err != nil {
 		return "", err
 	}
-	open, conflict := jigformat.OpenEpic(roadmap)
+	state, conflict := jigformat.Epic(roadmap)
 	switch {
 	case conflict:
 		return "", fmt.Errorf("%w: the specification %s declares more than one epic; keep one Epic: line", nodes.ErrRefused, spec)
-	case open:
+	case state == "open":
 		return "epic:" + spec, nil
 	}
 	return "-", nil
 }
 
-// enqueue is one try. It reports false when somebody wrote in the meantime, and nothing was
-// changed.
-func (a Tasks) enqueue(root, ref, level, priority string) (written bool, err error) {
-	// The revision first: a write that lands after it is seen by the claim.
-	revision, _, err := revisions(root)
-	if err != nil {
-		return false, err
-	}
-	q, before, err := readQueue(root)
-	if err != nil {
-		return false, err
-	}
-	if err := q.Put(ref, level, priority); err != nil {
-		return false, err
-	}
-	if bytes.Equal(q.Bytes(), before) {
-		return true, nil
-	}
+// land puts content in place of the queue under the claim of the revision that was read. It
+// reports false when somebody wrote in the meantime, and nothing was changed.
+func (a Tasks) land(root string, revision int64, content []byte) (written bool, err error) {
 	if err := os.MkdirAll(revisionDir(root), 0o755); err != nil {
 		return false, err
 	}
@@ -268,7 +138,7 @@ func (a Tasks) enqueue(root, ref, level, priority string) (written bool, err err
 		return false, err
 	}
 	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(q.Bytes())
+	_, err = tmp.Write(content)
 	if err := errors.Join(err, tmp.Chmod(0o644), tmp.Sync(), tmp.Close()); err != nil {
 		return false, err
 	}

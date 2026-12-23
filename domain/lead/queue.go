@@ -115,22 +115,24 @@ func (l *Leader) wants(ctx context.Context, project string) (p nodes.Project, wa
 // open reads the queue and gives the tasks of it that a new run could be started for now, and what
 // is said of those Jig holds back.
 func (l *Leader) open(ctx context.Context, t *taker, p nodes.Project) (queue []nodes.Queued, open, held []string, err error) {
-	queue, err = l.Engine.Tasks.Queue(p.Path)
+	all, err := l.Engine.Queue(ctx, p.ID)
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	queue = all.Items
 	for _, q := range queue {
 		switch {
-		case q.Why != "":
+		case q.Hold != "":
 			held = append(held, q.ID+": "+q.Why)
 		case !time.Now().Before(t.aside[q.ID]):
 			open = append(open, q.ID)
 		}
 	}
-	if len(open) > 0 {
-		open, err = l.Engine.Untaken(ctx, p.ID, open)
+	// A project with a live hotfix takes nothing new, and so claims no place of the machine either.
+	if len(all.Alone) > 0 && len(open) > 0 {
+		held, open = append(held, "a hotfix runs alone: "+strings.Join(all.Alone, ", ")), nil
 	}
-	return queue, open, held, err
+	return queue, open, held, nil
 }
 
 // take starts at most one task of a project, and none unless it was granted a place. It asks the
@@ -297,13 +299,14 @@ func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, bas
 			l.log().Error("a tree could not be removed", "tree", tree.Path, "error", failed)
 		}
 	}
-	queue, err := l.Engine.Tasks.Queue(p.Path)
+	queue, err := l.Engine.Queue(ctx, p.ID)
 	if err != nil {
 		remove()
 		return fmt.Errorf("the queue cannot be read: %w", err)
 	}
-	// Taken up or paused meanwhile: the task is left, and is taken at once when it is free again.
-	if !slices.ContainsFunc(queue, func(q nodes.Queued) bool { return q.ID == task && q.Why == "" }) {
+	// Taken up or paused meanwhile, or a hotfix began: the task is left, and is taken at once when
+	// it is free again.
+	if len(queue.Alone) > 0 || !slices.ContainsFunc(queue.Items, func(q nodes.Queued) bool { return q.ID == task && q.Hold == "" }) {
 		remove()
 		return nil
 	}

@@ -160,7 +160,7 @@ func TestStartNewStartsAManualRunAndFilesNothing(t *testing.T) {
 	// Queued, Jig would advise it to its own sessions, which do not see the run.
 	queue, err := w.tasks.Queue(root)
 	w.must(err)
-	if len(queue) != 0 {
+	if len(queue.Items) != 0 {
 		t.Errorf("queued: %v", queue)
 	}
 }

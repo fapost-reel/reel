@@ -37,7 +37,7 @@ A decision is one of:
 |---|---|---|---|
 | `git.branch_template` | Changes | `branch_template` | The name of a run's branch, `task/{id}` unless set; a taken name gets the run's number |
 | `worktree.carry` | Changes | `carry` | Copies the paths into a run's tree; a path git does not ignore is not taken |
-| `git.base_branch` | Reads | `base_branch` | Written when Reel creates the file. Not the default branch on GitHub: no pull request is opened |
+| `git.base_branch` | Reads | `base_branch` | Written when Reel creates the file. Not the default branch on GitHub: no pull request is opened. Says where the epic of a removed specification must be merged; read from the commit of the forge's default branch |
 | `git.flow` | Reads | `flow` | `staging`: no run starts, by hand or by the autopilot, until Reel can work through that flow |
 | `forge` | Reads | `forge` | `none`: no pull request is opened. GitLab is the task `gitlab-forge` |
 | `hooks.ready` | Reads | `hooks_ready` | Set: no pull request is opened. Reel runs no project hooks before the task `project-hooks` |
@@ -66,7 +66,7 @@ A decision is one of:
 | `agent.ci_timeout` | Own | `checks_wait` | "Wait for checks" before a merge, 1 to 1440 minutes, 30 unless set |
 | `github.account` | Own | `account` | The project's account |
 | `release.merge` | Later | — | The autopilot takes no releases yet |
-| `route.depth` | Later | — | With "All routes and gates" |
+| `route.depth` | Later | — | With "All routes and gates". The depth `hotfix` in a task's own `state` is read already: such a task runs alone |
 | `verify.full_run` | Later | — | With "Verify and consolidation" |
 | `verify.busy_ttl` | Not needed | — | It guards `jig verify`, which Reel does not run |
 | `housekeeping.cadence` | Not needed | — | Task folders are Jig's to clean |
@@ -135,6 +135,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `outputLimit` 64 MiB, `tailLimit` 2 KiB, `bound` 5 s that a stop is given |
 | `adapters/sandbox/seatbelt/proxy.go` | `headerLimit` 16 KiB, `headerWait` 30 s, `dialWait` 20 s |
 | `adapters/secrets/keychain/keychain_darwin.go` | An answer within 10 s, `answerLimit` 4 KiB |
+| `adapters/tasks/jig/standing.go` | 10 s for git to say whether the branch of an epic is merged |
 | `adapters/tasks/jig/queue.go` | `writeTries` 5; Jig's `revisionsKept` 16 and `bumpTries` 64 |
 | `adapters/delivery/daemon` | `codeLife` 30 s of a one-time code; `grace` 5 s, `readHeader` 10 s; `attempts` 10 for a port free on both loopbacks |
 | `cmd/reel/cli.go` | `defaultPort` 4747 (`--port` changes it); `startsWithin` 10 s for a daemon that is starting |

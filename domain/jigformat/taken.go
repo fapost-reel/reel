@@ -22,6 +22,16 @@ func Ended(record []byte) bool {
 	return false
 }
 
+// RecordValue is what the first "key: value" line of a record says of key, "" when none does.
+func RecordValue(record []byte, key string) string {
+	for line := range strings.SplitSeq(string(record), "\n") {
+		if value, ok := strings.CutPrefix(strings.TrimSuffix(line, "\r"), key+": "); ok {
+			return value
+		}
+	}
+	return ""
+}
+
 var duration = regexp.MustCompile(`^([0-9]{1,9})([dhms]?)$`)
 
 // BusyTTL is how long a record holds by a project's config file: its checkout.busy_ttl, read as

@@ -71,7 +71,7 @@ func TestATaskIsHeldForAsLongAsTheProjectSays(t *testing.T) {
 		put(t, root, "config.yaml", config)
 		took(t, root, "a", "s1", "since: x\n", 2*time.Hour)
 		got, err := tasks.Queue(root)
-		if err != nil || len(got) != 1 || (got[0].Why != "") != held {
+		if err != nil || len(got.Items) != 1 || (got.Items[0].Why != "") != held {
 			t.Errorf("%q: %+v %v, held %v", config, got, err, held)
 		}
 	}
@@ -98,7 +98,7 @@ func snapshot(t *testing.T, root string) map[string]string {
 
 func TestWhatTheQueueHoldsBack(t *testing.T) {
 	root := t.TempDir()
-	if got, err := tasks.Queue(root); err != nil || len(got) != 0 {
+	if got, err := tasks.Queue(root); err != nil || len(got.Items) != 0 {
 		t.Fatalf("with no queue: %v %v", got, err)
 	}
 	stub := "# x\n\n## Goal\n\n<!-- One or two sentences:\nwhat should be true. -->\n\n## Notes\n\nnot the goal\n"
@@ -117,12 +117,13 @@ func TestWhatTheQueueHoldsBack(t *testing.T) {
 		{id: "consolidated", state: "status: consolidated\n", why: "status"},
 		{id: "paused", state: "paused: true\n", why: "paused"},
 		{id: "asked-to-pause", lines: "request\ttask:asked-to-pause\tpause\t2026-12-23T00:00:00Z\tlater\n", why: "pause"},
-		{id: "on-a-branch", state: "branch: task/x\n", why: "Jig"},
-		{id: "has-a-base", state: "base_commit: 1111111111111111111111111111111111111111\n", why: "Jig"},
+		{id: "started", state: "branch: task/x\nbase_commit: 1111111111111111111111111111111111111111\n", why: "Jig"},
+		{id: "on-a-branch", state: "branch: task/x\n"},
+		{id: "has-a-base", state: "base_commit: 1111111111111111111111111111111111111111\n"},
 		{id: "stub", brief: stub, why: "goal"},
 		{id: "release-notes-1-0-0", why: "release"},
 		{id: "release", state: "notes_through: abc\n", why: "release"},
-		{id: "in-epic", why: "epic"},
+		{id: "in-epic"},
 		{id: "open-dep", lines: "dep\ttask:open-dep\ttask:free\t\n", why: "waits for task:free"},
 		{id: "unknown-dep", lines: "dep\ttask:unknown-dep\ttask:nobody\t\n", why: "waits for task:nobody"},
 		{id: "epic-dep", lines: "dep\ttask:epic-dep\tepic:s\t\n", why: "waits for epic:s"},
@@ -164,13 +165,13 @@ func TestWhatTheQueueHoldsBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The epic is no task; the item of it is held, and stands where its epic does.
+	// The epic is no task; the item of it stands where its epic does.
 	byID := map[string]nodes.Queued{}
-	for _, q := range got {
+	for _, q := range got.Items {
 		byID[q.ID] = q
 	}
-	if len(got) != len(cases) {
-		t.Errorf("%d tasks, want %d: %+v", len(got), len(cases), got)
+	if len(got.Items) != len(cases) {
+		t.Errorf("%d tasks, want %d: %+v", len(got.Items), len(cases), got.Items)
 	}
 	for _, c := range cases {
 		q := byID[c.id]
@@ -188,9 +189,15 @@ func TestReadingTheQueueChangesNothing(t *testing.T) {
 	put(t, root, "runtime/revision/7", "")
 	before := snapshot(t, root)
 	got, err := tasks.Queue(root)
-	want := []nodes.Queued{{ID: "b", Class: process.T1}, {ID: "a", Class: process.T1}}
-	if err != nil || !slices.Equal(got, want) {
-		t.Errorf("%+v %v, want %+v", got, err, want)
+	var ids []string
+	for _, q := range got.Items {
+		if q.Class != process.T1 || q.Why != "" {
+			t.Errorf("%+v", q)
+		}
+		ids = append(ids, q.ID)
+	}
+	if want := []string{"b", "a"}; err != nil || !slices.Equal(ids, want) || got.Revision != 7 {
+		t.Errorf("%v at %d %v, want %v at 7", ids, got.Revision, err, want)
 	}
 	// The same priority writes nothing and claims no revision.
 	if err := tasks.Enqueue(root, "b", 1); err != nil {
@@ -368,5 +375,50 @@ func TestEnqueueFilesOnTheEpicAsJigDoes(t *testing.T) {
 				t.Errorf("%s, queued %v: %v %q", name, queued != "", err, got)
 			}
 		}
+	}
+}
+
+// A live hotfix of Jig is named to run alone, and a hotfix task says so when it is read: the
+// engine holds the others back for both.
+func TestALiveHotfixOfJig(t *testing.T) {
+	root := t.TempDir()
+	const hot = "branch: task/x\nroute_depth: hotfix\n"
+	folder(t, root, "fix", "", hot)
+	folder(t, root, "unstarted", "", "route_depth: hotfix\n")
+	folder(t, root, "large", "", hot)
+	put(t, root, "workspace/tasks/large/state", "class: T3\nstatus: active\n"+hot)
+	folder(t, root, "other", "", "branch: task/y\n")
+	got, err := tasks.Queue(root)
+	if err != nil || !slices.Equal(got.Alone, []string{"fix"}) {
+		t.Errorf("alone %q %v", got.Alone, err)
+	}
+	for id, hotfix := range map[string]bool{"fix": true, "unstarted": true, "large": false, "other": false} {
+		if files, err := tasks.Read(root, id); err != nil || files.Hotfix != hotfix {
+			t.Errorf("%s: hotfix %v %v", id, files.Hotfix, err)
+		}
+	}
+}
+
+// Whether a task waited for is closed decides for the autopilot, and Jig's own answer does not say
+// it: it counts a merged task as finished.
+func TestAWaitSaysWhetherItsTaskIsClosed(t *testing.T) {
+	root := t.TempDir()
+	folder(t, root, "a", "", "")
+	folder(t, root, "closed", "", "status: consolidated\n")
+	folder(t, root, "merged", "", "")
+	put(t, root, "specs/s/roadmap.md", "Epic: epic/s — finished\n")
+	put(t, root, "runtime/housekeeping.log", "--- run x\n2026-10-21T10:00:01Z task=merged remote=merged action=preserve\n")
+	put(t, root, "runtime/queue", "# jig queue 1\nitem\ttask:a\t-\t100\t3\n"+
+		"dep\ttask:a\ttask:closed\tx\ndep\ttask:a\ttask:merged\tx\ndep\ttask:a\tepic:s\tx\n")
+	got, err := tasks.Queue(root)
+	if err != nil || len(got.Items) != 1 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	var said []string
+	for _, w := range got.Items[0].Waits {
+		said = append(said, w.On+" "+w.State+" "+strconv.FormatBool(w.Closed))
+	}
+	if want := []string{"task:closed finished true", "task:merged finished false", "epic:s finished true"}; !slices.Equal(said, want) {
+		t.Errorf("%q, want %q", said, want)
 	}
 }

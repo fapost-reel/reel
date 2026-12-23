@@ -83,7 +83,7 @@ func TestANewTaskFromThePage(t *testing.T) {
 		t.Errorf("the queue: %q %v", file, err)
 	}
 	queue, err := jig.Tasks{Now: time.Now}.Queue(repo.path)
-	if err != nil || len(queue) != 1 || queue[0].ID != "change-again" || queue[0].Why != "" || queue[0].Class != "T1" {
+	if err != nil || len(queue.Items) != 1 || queue.Items[0].ID != "change-again" || queue.Items[0].Why != "" || queue.Items[0].Class != "T1" {
 		t.Errorf("the queue as it is advised: %+v %v", queue, err)
 	}
 }

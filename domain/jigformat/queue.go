@@ -119,42 +119,57 @@ func (q *Queue) Put(ref, level, priority string) error {
 			return fmt.Errorf("jigformat: %q cannot stand in a queue", cell)
 		}
 	}
-	at, items := q.items()
+	at, others, lineOf := q.level(ref, level)
+	_, items := q.items()
 	old := slices.IndexFunc(items, func(i QueueItem) bool { return i.Ref == ref })
 	if old >= 0 && items[old].Level == level && items[old].Priority == priority {
 		return nil
 	}
-	// The other items of the level, by their place in it, and where their lines are.
-	var others []QueueItem
-	lineOf := map[string]int{}
-	for n, i := range items {
-		lineOf[i.Ref] = at[n]
-		if i.Level == level && i.Ref != ref {
-			others = append(others, i)
-		}
-	}
-	slices.SortFunc(others, func(a, b QueueItem) int {
-		return cmp.Or(cmp.Compare(number(a.Position), number(b.Position)), strings.Compare(a.Ref, b.Ref))
-	})
 	k := 0
 	for n, i := range others {
 		if urgency(i.Priority) <= urgency(priority) {
 			k = n + 1
 		}
 	}
+	q.settle(at, QueueItem{Ref: ref, Level: level, Priority: priority}, others, k, lineOf)
+	return nil
+}
+
+// level is what placing ref on a level needs: the line of ref, -1 when it is not queued, the other
+// items of the level by their place in it, and the line of every item.
+func (q *Queue) level(ref, level string) (at int, others []QueueItem, lineOf map[string]int) {
+	lines, items := q.items()
+	at, lineOf = -1, map[string]int{}
+	for n, i := range items {
+		lineOf[i.Ref] = lines[n]
+		switch {
+		case i.Ref == ref:
+			at = lines[n]
+		case i.Level == level:
+			others = append(others, i)
+		}
+	}
+	slices.SortFunc(others, func(a, b QueueItem) int {
+		return cmp.Or(cmp.Compare(number(a.Position), number(b.Position)), strings.Compare(a.Ref, b.Ref))
+	})
+	return at, others, lineOf
+}
+
+// settle writes an item to the place before others[k] of its level: on its line at, or on a new one
+// when at is -1.
+func (q *Queue) settle(at int, item QueueItem, others []QueueItem, k int, lineOf map[string]int) {
 	position, respaced := between(others, k)
 	for n, p := range respaced {
 		q.setCells(lineOf[others[n].Ref], map[int]string{3: p})
 	}
-	if old >= 0 {
-		q.setCells(at[old], map[int]string{2: level, 3: position, 4: priority})
-		return nil
+	if at >= 0 {
+		q.setCells(at, map[int]string{2: item.Level, 3: position, 4: item.Priority})
+		return
 	}
 	if len(q.lines) == 0 {
 		q.lines.insert(0, queueHeader)
 	}
-	q.lines.insert(q.lineFor(others, k, lineOf), strings.Join([]string{"item", ref, level, position, priority}, "\t"))
-	return nil
+	q.lines.insert(q.lineFor(others, k, lineOf), strings.Join([]string{"item", item.Ref, item.Level, position, item.Priority}, "\t"))
 }
 
 // between is the position of an item that goes before others[k], and, when there is no room for
@@ -196,11 +211,7 @@ func (q *Queue) lineFor(others []QueueItem, k int, lineOf map[string]int) int {
 	if at, _ := q.items(); len(at) > 0 {
 		return at[len(at)-1] + 1
 	}
-	header := slices.IndexFunc(q.lines, func(l line) bool { return strings.HasPrefix(l.text, "# jig queue") })
-	if header >= 0 {
-		return header + 1
-	}
-	return len(q.lines)
+	return q.afterHeader()
 }
 
 // setCells rewrites cells of one line and keeps the rest of them.
@@ -219,6 +230,9 @@ func number(cell string) float64 {
 	n, _ := strconv.ParseFloat(strings.TrimLeft(leadingNumber.FindString(cell), " \t"), 64)
 	return n
 }
+
+// Position is the number a position cell stands for, 0 for one that is none.
+func Position(cell string) float64 { return number(cell) }
 
 // whole writes a position as awk's "%.0f" does: a half goes to the even number.
 func whole(n float64) string { return strconv.FormatFloat(n, 'f', 0, 64) }

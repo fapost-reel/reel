@@ -70,7 +70,7 @@ func (h *Handler) New(r *web.Request) *web.Response {
 	// Reading them runs git, which a reload of the frame alone does without.
 	props["routes"] = inertia.Lazy(func(ctx context.Context) (classRoutes, error) { return h.routes(ctx, project), nil })
 	query := r.URL.Query()
-	props["queued"] = h.queued(project, query.Get("queued"), query.Get("taken") == "1")
+	props["queued"] = h.queued(r, project, query.Get("queued"), query.Get("taken") == "1")
 	return inertia.Render("NewTask", props)
 }
 
@@ -96,20 +96,32 @@ func (h *Handler) routes(ctx context.Context, project nodes.Project) classRoutes
 }
 
 // queued is the task of the address when the queue file has it: the address alone says nothing.
-func (h *Handler) queued(project nodes.Project, id string, taken bool) *queuedTask {
+func (h *Handler) queued(ctx context.Context, project nodes.Project, id string, taken bool) *queuedTask {
 	if id == "" {
 		return nil
 	}
-	queue, err := h.Engine.Tasks.Queue(project.Path)
+	all, err := h.Engine.Queue(ctx, project.ID)
 	if err != nil {
 		h.Log.Warn("the queue cannot be read", "project", project.ID, "error", err)
 		return nil
 	}
-	at := slices.IndexFunc(queue, func(q nodes.Queued) bool { return q.ID == id })
+	at := slices.IndexFunc(all.Items, func(q nodes.Queued) bool { return q.ID == id })
 	if at < 0 {
 		return nil
 	}
-	return &queuedTask{ID: id, Class: string(queue[at].Class), Why: queue[at].Why, Taken: taken}
+	why := all.Items[at].Why
+	// A run of Reel's own that is under way is no reason the autopilot leaves the task.
+	var runs []nodes.Run
+	if err := h.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		runs, err = tx.Runs(nodes.RunFilter{Project: project.ID, Task: id})
+		return err
+	}); err != nil {
+		h.Log.Warn("the runs of a task cannot be read", "project", project.ID, "task", id, "error", err)
+	}
+	if slices.ContainsFunc(runs, func(r nodes.Run) bool { return !r.Status.Finished() }) {
+		why = ""
+	}
+	return &queuedTask{ID: id, Class: string(all.Items[at].Class), Why: why, Taken: taken}
 }
 
 type newTaskForm struct {

@@ -187,6 +187,7 @@ func (a Tasks) Read(root, id string) (nodes.TaskFiles, error) {
 	// As Jig reads them: words with commas or blanks between.
 	domains, _ := state.Get("domains")
 	out.Domains = strings.FieldsFunc(domains, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' })
+	out.Hotfix = hotfix(state)
 	return out, nil
 }
 
