@@ -10,12 +10,15 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/project/git"
 	"github.com/fapost-reel/reel/adapters/runtime/ship"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/secrets"
+	rules "github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -26,8 +29,12 @@ type machine struct {
 	sandbox  workspace.Sandbox
 	trees    workspace.Trees
 	forge    forge.Forge
+	// secrets is what the nodes take their token from; the page asks it only when it was saved.
+	secrets secrets.Store
 	// poll, grace and outsideGrace are the leader's; zero takes its own.
 	poll, grace, outsideGrace time.Duration
+	// mergeNoChecks is how long no check is waited for; zero takes the leader's.
+	mergeNoChecks time.Duration
 	// mergePoll is how often a pull request to be merged is looked at; zero takes the leader's.
 	mergePoll time.Duration
 	// queuePoll is how often the queue is looked at; zero takes the leader's.
@@ -45,7 +52,10 @@ type starter struct {
 	lost atomic.Bool
 }
 
-var _ runs.Machine = (*starter)(nil)
+var (
+	_ runs.Machine     = (*starter)(nil)
+	_ settings.Changes = (*starter)(nil)
+)
 
 // copies are where Reel keeps its copies of the projects' default branches, in the data directory.
 func copies(data string) git.Copies { return git.Copies{Dir: filepath.Join(data, "bases")} }
@@ -57,12 +67,14 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 		data = real
 	}
 	shipping := &ship.Runtime{Forge: m.forge, Data: data, Copies: copies(data), Sending: engine.Sending}
+	engine.Forge = shipping
 	runtimes := map[string]executors.Runtime{executors.Reel: shipping}
 	maps.Copy(runtimes, m.runtimes)
 	return &starter{forge: m.forge, leader: &lead.Leader{
-		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Outbox: shipping,
+		Publisher: shipping,
+		Engine:    engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Outbox: shipping,
 		Head: git.Head, Base: git.Base, Bases: shipping, Log: log, Poll: m.poll, Grace: m.grace, OutsideGrace: m.outsideGrace,
-		MergePoll: m.mergePoll, QueuePoll: m.queuePoll,
+		MergePoll: m.mergePoll, QueuePoll: m.queuePoll, MergeNoChecks: m.mergeNoChecks,
 	}}
 }
 
@@ -94,6 +106,26 @@ func (s *starter) starting(start func() (nodes.Run, error)) (nodes.Run, error) {
 		return run, &runs.ChooseAccount{Logins: choose.Logins, Err: err}
 	}
 	return run, err
+}
+
+// The team's file is changed through the same leader, which carries out what a person said yes to.
+func (s *starter) PreviewTeam(ctx context.Context, project string, want rules.Values) (lead.TeamPreview, error) {
+	return s.leader.PreviewTeam(ctx, project, want)
+}
+
+func (s *starter) SendTeam(ctx context.Context, project string, want rules.Values, base, digest string) (nodes.TeamChange, error) {
+	if s.lost.Load() {
+		return nodes.TeamChange{}, errors.New("Reel could not take up its work when it started: stop it and run `reel serve` again")
+	}
+	return s.leader.SendTeam(ctx, project, want, base, digest)
+}
+
+func (s *starter) TeamCommit(ctx context.Context, project, known string) string {
+	return s.leader.TeamCommit(ctx, project, known)
+}
+
+func (s *starter) FoundCarried(ctx context.Context, project, commit string) ([]string, error) {
+	return s.leader.FoundCarried(ctx, project, commit)
 }
 
 func (s *starter) Head(ctx context.Context, root string) (string, error) {

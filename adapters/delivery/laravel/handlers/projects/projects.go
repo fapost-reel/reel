@@ -36,7 +36,7 @@ type refusal string
 
 func (r refusal) Error() string { return string(r) }
 
-// Add registers the repository in a folder and leads to it.
+// Add registers the repository in a folder and leads to its settings, so that they are set first.
 func (h *Handler) Add(r *web.Request) *web.Response {
 	in, err := r.Bind[form]()
 	if err != nil {
@@ -50,7 +50,7 @@ func (h *Handler) Add(r *web.Request) *web.Response {
 	case err != nil:
 		return frame.Fail(err)
 	}
-	return web.Redirect("/projects/" + p.ID)
+	return web.Redirect("/projects/" + p.ID + "/settings")
 }
 
 // register adds the repository at path, unless it is a project already under any of its names.

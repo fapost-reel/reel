@@ -20,6 +20,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/decisions"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/live"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/routes"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -39,6 +40,14 @@ type Deps struct {
 	// Assets replaces the page embedded in the program.
 	Assets fs.FS
 	Log    *slog.Logger
+	// What the settings pages ask of this computer; see settings.Handler. Each may be left out.
+	Repository    settings.Repository
+	Changes       settings.Changes
+	NoChanges     string
+	DefaultBranch func(ctx context.Context, root, account string) (string, error)
+	Tokens        settings.Tokens
+	NoTokens      string
+	Data          string
 }
 
 // sendWithin bounds one message to Reverb, so that a Reverb that hangs does not stop the follower.
@@ -81,6 +90,9 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Projects:  &projects.Handler{Store: d.Store, Engine: d.Engine, Home: d.Home},
 		Decisions: &decisions.Handler{Store: d.Store, Now: time.Now},
 		Autopilot: &autopilot.Handler{Engine: d.Engine},
+		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
+			Changes: d.Changes, NoChanges: d.NoChanges,
+			DefaultBranch: d.DefaultBranch, Tokens: d.Tokens, NoTokens: d.NoTokens, Address: origin, Data: d.Data},
 	}
 	app, err := laravel.New(bootstrap.Options(bootstrap.Settings{
 		Origin: origin, ReverbPort: port, Log: d.Log,

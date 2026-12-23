@@ -34,6 +34,15 @@ type Project struct {
 	Suspended string
 	// Failures counts the autopilot runs that failed in a row.
 	Failures int
+	// Parallel is how many autopilot runs of the project run at a time, ChecksWait how many minutes
+	// its pull request is waited on before a merge.
+	Parallel, ChecksWait int
+}
+
+// Machine is what holds for every project of the machine.
+type Machine struct {
+	// Parallel is how many autopilot runs run at a time on the whole machine.
+	Parallel int
 }
 
 // Task is a task folder of Jig and Reel's record of it. Its text and class are the file's.
@@ -167,6 +176,9 @@ type Run struct {
 	Route            process.Route
 	Brief            string
 	BaseCommit, Tree string
+	// Branch is the name the run's work is sent under, chosen when the run starts; "" for a run
+	// that started before Reel chose one.
+	Branch string
 	// Previous is the superseded run this one replaced.
 	Previous  string
 	CreatedAt time.Time

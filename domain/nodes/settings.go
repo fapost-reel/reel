@@ -1,0 +1,77 @@
+package nodes
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+
+	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/settings"
+)
+
+// Team is what a project's team file sets at a commit.
+func (e *Engine) Team(ctx context.Context, project, commit string) (settings.Team, error) {
+	p, err := e.project(ctx, project)
+	if err != nil {
+		return settings.Team{}, err
+	}
+	return e.Source.Team(ctx, p.Path, commit)
+}
+
+func within(what string, n, highest int) error {
+	if n < 1 || n > highest {
+		return fmt.Errorf("%w: %s is 1 to %d, not %d", ErrRefused, what, highest, n)
+	}
+	return nil
+}
+
+// SetParallel moves how many autopilot runs of a project run at a time. Only a person does.
+func (e *Engine) SetParallel(ctx context.Context, project string, n int) error {
+	if err := within("the number of tasks at a time", n, settings.MaxParallel); err != nil {
+		return err
+	}
+	return e.setNumber(ctx, project, "project.parallel", n, func(p *Project) *int { return &p.Parallel })
+}
+
+// SetChecksWait moves how many minutes a project's pull request is waited on before a merge. Only
+// a person does.
+func (e *Engine) SetChecksWait(ctx context.Context, project string, minutes int) error {
+	if err := within("the wait for checks in minutes", minutes, settings.MaxChecksWait); err != nil {
+		return err
+	}
+	return e.setNumber(ctx, project, "project.checks_wait", minutes, func(p *Project) *int { return &p.ChecksWait })
+}
+
+// setNumber writes one number of a project with its event; the number it has already writes none.
+func (e *Engine) setNumber(ctx context.Context, project, kind string, n int, field func(*Project) *int) error {
+	return e.write(ctx, journal.Person, func(c *change) error {
+		p, err := c.Project(project)
+		if err != nil || *field(&p) == n {
+			return err
+		}
+		*field(&p) = n
+		if err := c.UpdateProject(p); err != nil {
+			return err
+		}
+		return c.event(journal.Scope{Project: p.ID}, kind, strconv.Itoa(n))
+	})
+}
+
+// SetMachineParallel moves how many autopilot runs run at a time on the whole machine. Only a
+// person does.
+func (e *Engine) SetMachineParallel(ctx context.Context, n int) error {
+	if err := within("the number of runs at a time on this machine", n, settings.MaxMachineParallel); err != nil {
+		return err
+	}
+	return e.write(ctx, journal.Person, func(c *change) error {
+		m, err := c.Machine()
+		if err != nil || m.Parallel == n {
+			return err
+		}
+		m.Parallel = n
+		if err := c.UpdateMachine(m); err != nil {
+			return err
+		}
+		return c.event(journal.Scope{}, "machine.parallel", strconv.Itoa(n))
+	})
+}

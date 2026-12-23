@@ -16,6 +16,7 @@ import (
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/settings"
 )
 
 // Engine carries out every change of a run. Its fields are all required.
@@ -27,6 +28,11 @@ type Engine struct {
 	Tasks   Tasks
 	Source  Source
 	Now     func() time.Time
+	// Forge says which branch names are taken on the forge; nil asks nothing of it.
+	Forge Branches
+
+	// stuck are the ready runs that cannot go on, see Stuck.
+	stuck map[string]bool
 }
 
 func newID() string { return uuid.NewV7().String() }
@@ -163,7 +169,8 @@ func (e *Engine) AddProject(ctx context.Context, path string) (Project, error) {
 	if !filepath.IsAbs(path) {
 		return Project{}, fmt.Errorf("%w: the project path %q is not absolute", ErrRefused, path)
 	}
-	p := Project{ID: newID(), Path: filepath.Clean(path), Autopilot: Off, Reach: reach.Default}
+	p := Project{ID: newID(), Path: filepath.Clean(path), Autopilot: Off, Reach: reach.Default,
+		Parallel: settings.DefaultParallel, ChecksWait: settings.DefaultChecksWait}
 	return p, e.write(ctx, journal.Person, func(c *change) error {
 		if err := c.InsertProject(p); err != nil {
 			return err
@@ -399,10 +406,10 @@ func (e *Engine) StartManual(ctx context.Context, project, task, baseCommit stri
 	return e.start(ctx, project, task, baseCommit, p.Path, func(*change, Project) (Mode, error) { return Manual, nil })
 }
 
-// StartAutopilot starts the run the autopilot takes a task into, in a tree of its own. limit is
-// the project's number of autopilot runs at a time. chosenFor, when given, is the level of the
-// project the base was chosen for: under another one the start is refused.
-func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, tree string, limit int, chosenFor ...reach.Level) (Run, error) {
+// StartAutopilot starts the run the autopilot takes a task into, in a tree of its own, when the
+// project and the machine have a place for it. chosenFor, when given, is the level of the project
+// the base was chosen for: under another one the start is refused.
+func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, tree string, chosenFor ...reach.Level) (Run, error) {
 	return e.start(ctx, project, task, baseCommit, tree, func(c *change, p Project) (Mode, error) {
 		mode := Mode(p.Autopilot)
 		switch {
@@ -433,24 +440,12 @@ func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, 
 		if !MayTake(runs, returned) {
 			return "", fmt.Errorf("%w: the autopilot does not take %s again by itself", ErrRefused, task)
 		}
-		taken, err := PlacesTaken(c, project)
-		if err == nil && !HasSlot(taken, limit) {
+		room, err := e.roomForNew(c, project)
+		if err == nil && !room {
 			err = ErrNoSlot
 		}
 		return mode, err
 	})
-}
-
-// takeSlot is called in the transaction that makes a run run, so two cannot take the last slot.
-func (c *change) takeSlot(project string, limit int) error {
-	taken, err := running(c, project)
-	if err != nil {
-		return err
-	}
-	if !HasSlot(taken, limit) {
-		return ErrNoSlot
-	}
-	return nil
 }
 
 func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree string, admit func(*change, Project) (Mode, error)) (Run, error) {
@@ -481,6 +476,19 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 	} else if err != nil {
 		return Run{}, err
 	}
+	id := newID()
+	// Beyond the level Commit the forge is asked before anything is spent, so it is asked here too: a
+	// branch nobody fetched would refuse the push at the end.
+	var forge *Project
+	if _, at := route.Stage(process.Ship); at >= 0 {
+		if level, _ := reach.Effective(p.Reach, p.Reach); level != reach.Commit {
+			forge = &p
+		}
+	}
+	branches, err := e.namesFor(ctx, p.Path, baseCommit, task, id, forge)
+	if err != nil {
+		return Run{}, refusedSettings(err)
+	}
 	var run Run
 	by := journal.Person
 	err = e.write(ctx, by, func(c *change) error {
@@ -495,9 +503,13 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 		if mode.Autopilot() {
 			c.by = journal.Autopilot
 		}
+		branch, err := c.branch(branches, project, task)
+		if err != nil {
+			return err
+		}
 		run = Run{
-			Reach: p.Reach,
-			ID:    newID(), Project: project, Task: task, Mode: mode, Status: RunRunning, Class: files.Class,
+			Reach: p.Reach, Branch: branch,
+			ID: id, Project: project, Task: task, Mode: mode, Status: RunRunning, Class: files.Class,
 			Route: route, Brief: brief, BaseCommit: baseCommit, Tree: filepath.Clean(tree), CreatedAt: c.now,
 		}
 		if err := c.InsertRun(run); err != nil {
@@ -568,13 +580,13 @@ func (e *Engine) Untaken(ctx context.Context, project string, tasks []string) (o
 
 // Activate gives the oldest ready run of a project a free slot. It reports false when no run is
 // ready.
-func (e *Engine) Activate(ctx context.Context, project string, limit int) (run Run, ok bool, err error) {
+func (e *Engine) Activate(ctx context.Context, project string) (run Run, ok bool, err error) {
 	err = e.write(ctx, journal.Autopilot, func(c *change) error {
 		ready, err := c.Runs(RunFilter{Project: project, Status: RunReady})
 		if err != nil || len(ready) == 0 {
 			return err
 		}
-		if err := c.takeSlot(project, limit); err != nil {
+		if err := c.takeSlot(project); err != nil {
 			return err
 		}
 		run, ok = ready[0], true

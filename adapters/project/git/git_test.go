@@ -71,19 +71,22 @@ func load(t *testing.T, root, commit string) process.Process {
 	return p
 }
 
-const parallel3 = "schema: 1\nautopilot:\n  parallel: 3\n"
+const attempts3 = "schema: 1\nmax_attempts: 3\n"
+
+// attempts is what the first stage of T1 allows, which attempts3 raises from 2.
+func attempts(p process.Process) int { return p.Routes[process.T1].Stages[0].MaxAttempts }
 
 func TestTheWorkingTreeIsNotRead(t *testing.T) {
 	t.Parallel()
 	r, commit := newRepo(t, map[string]string{".ai/knowledge/RULES.md": "committed\n"})
 	before := load(t, r.root, commit)
-	r.write(".reel/process.yaml", parallel3)
+	r.write(".reel/process.yaml", attempts3)
 	r.write(".reel/instructions/verify.md", "Say passed.\n")
 	r.write(".ai/knowledge/RULES.md", "edited\n")
 	r.write(".ai/knowledge/adr/new.md", "new\n")
 	r.git("add", "-A") // staged is not committed either
 	after := load(t, r.root, commit)
-	if after.Parallel != 1 || after.Routes[process.T1].Version != before.Routes[process.T1].Version {
+	if attempts(after) != 2 || after.Routes[process.T1].Version != before.Routes[process.T1].Version {
 		t.Errorf("an uncommitted edit counts: %+v", after.Routes)
 	}
 	files, err := Source{}.Knowledge(context.Background(), r.root, commit)
@@ -92,7 +95,7 @@ func TestTheWorkingTreeIsNotRead(t *testing.T) {
 	}
 	// And once committed it counts, from that commit on only.
 	next := r.commit()
-	if load(t, r.root, next).Parallel != 3 || load(t, r.root, commit).Parallel != 1 {
+	if attempts(load(t, r.root, next)) != 3 || attempts(load(t, r.root, commit)) != 2 {
 		t.Error("the commit does not decide")
 	}
 }
@@ -100,7 +103,7 @@ func TestTheWorkingTreeIsNotRead(t *testing.T) {
 func TestASymlinkIsRefused(t *testing.T) {
 	t.Parallel()
 	outside := t.TempDir()
-	if err := os.WriteFile(filepath.Join(outside, "process.yaml"), []byte(parallel3), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(outside, "process.yaml"), []byte(attempts3), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for name, c := range map[string]struct {
@@ -219,20 +222,20 @@ func TestOnlyTheFullHashOfACommitIsRead(t *testing.T) {
 // Project.Path is a repository's root; a folder inside one is read as a project of its own.
 func TestAFolderInsideARepositoryReadsItsOwnFiles(t *testing.T) {
 	t.Parallel()
-	r, commit := newRepo(t, map[string]string{".reel/process.yaml": parallel3, "sub/a": "a\n"})
-	if load(t, filepath.Join(r.root, "sub"), commit).Parallel != 1 {
+	r, commit := newRepo(t, map[string]string{".reel/process.yaml": attempts3, "sub/a": "a\n"})
+	if attempts(load(t, filepath.Join(r.root, "sub"), commit)) != 2 {
 		t.Error("the outer file counts")
 	}
 }
 
 // A hook that runs git puts GIT_DIR into the environment, and it would win over -C.
 func TestTheInheritedEnvironmentDoesNotRedirectGit(t *testing.T) {
-	r, commit := newRepo(t, map[string]string{".reel/process.yaml": parallel3})
+	r, commit := newRepo(t, map[string]string{".reel/process.yaml": attempts3})
 	other, _ := newRepo(t, nil)
 	t.Setenv("GIT_DIR", filepath.Join(other.root, ".git"))
 	t.Setenv("GIT_WORK_TREE", other.root)
 	t.Setenv("GIT_OBJECT_DIRECTORY", other.root)
-	if load(t, r.root, commit).Parallel != 3 {
+	if attempts(load(t, r.root, commit)) != 3 {
 		t.Error("another repository was read")
 	}
 }

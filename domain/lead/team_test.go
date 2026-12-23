@@ -1,0 +1,697 @@
+package lead_test
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/lead"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/settings"
+)
+
+// publisher stands for the person's repository and the forge a change of the team's file goes to.
+type publisher struct {
+	mu sync.Mutex
+	// files is the team's file at each commit; a commit that is not there has none.
+	files  map[string]string
+	origin bool
+	// kept and pushed are the branches of the person's repository and of the forge.
+	kept, pushed map[string]string
+	pulls        map[string]forge.PullRequest
+	// ended are the branches whose pull request is over, with whether it was merged.
+	ended map[string]bool
+	built []settings.Commit
+	// merge is the merge of the outbox that takes a commit with no check.
+	merge func(artifacts.PullRequestContent, bool) error
+	// did names each step that took effect.
+	did []string
+	// fails is what a step fails with before it takes effect, by its name.
+	fails map[string]error
+	// before runs ahead of a step's question whether it may go on, after once it took effect.
+	before, after func(step string)
+}
+
+func newPublisher() *publisher {
+	return &publisher{files: map[string]string{}, origin: true, kept: map[string]string{}, pushed: map[string]string{},
+		pulls: map[string]forge.PullRequest{}, ended: map[string]bool{}, fails: map[string]error{}}
+}
+
+func (p *publisher) HasOrigin(context.Context, string) (bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.origin, nil
+}
+
+func (p *publisher) LocalDefault(context.Context, string) (string, string, error) {
+	return "trunk", base, nil
+}
+
+func (p *publisher) TeamFile(_ context.Context, _, commit string) ([]byte, bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	content, ok := p.files[commit]
+	return []byte(content), ok, nil
+}
+
+func (p *publisher) Carried(_ context.Context, _, _ string, paths []string) (out []settings.CarryPath, err error) {
+	for _, path := range paths {
+		out = append(out, settings.CarryPath{Path: path, Ignored: path != "src", Present: path == "node_modules"})
+	}
+	return out, nil
+}
+
+func (p *publisher) Found(context.Context, string, string) ([]string, error) { return nil, nil }
+
+func (p *publisher) Build(_ context.Context, _ string, c settings.Commit) (string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if content, had := p.files[c.Parent]; had != c.Had || content != string(c.Before) {
+		return "", nodes.ErrFileChanged
+	}
+	p.built = append(p.built, c)
+	sum := sha256.Sum256(fmt.Appendf(nil, "%s %q %q %d", c.Parent, c.After, c.Message, c.At.Unix()))
+	return hex.EncodeToString(sum[:20]), nil
+}
+
+// step carries out one step as the port says: nothing when it took effect already.
+func (p *publisher) step(name string, done func() bool, may func() error, effect func()) error {
+	p.mu.Lock()
+	failed, there, before, after := p.fails[name], done(), p.before, p.after
+	p.mu.Unlock()
+	if failed != nil {
+		return failed
+	}
+	if there {
+		return nil
+	}
+	if before != nil {
+		before(name)
+	}
+	if err := may(); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	effect()
+	p.did = append(p.did, name)
+	p.mu.Unlock()
+	if after != nil {
+		after(name)
+	}
+	return nil
+}
+
+func (p *publisher) Keep(_ context.Context, _, branch string, _ settings.Commit, sha string, may func() error) error {
+	return p.step("keep", func() bool { return p.kept[branch] == sha }, may, func() { p.kept[branch] = sha })
+}
+
+func (p *publisher) Push(_ context.Context, _, _, branch string, _ settings.Commit, sha string, may func() error) error {
+	return p.step("push", func() bool { return p.pushed[branch] == sha }, may, func() { p.pushed[branch] = sha })
+}
+
+func (p *publisher) Open(_ context.Context, _, _ string, n forge.NewPullRequest, may func() error) (forge.PullRequest, error) {
+	err := p.step("open", func() bool { _, ok := p.pulls[n.Head]; return ok }, may, func() {
+		p.pulls[n.Head] = forge.PullRequest{URL: "https://example.invalid/pull/7", Number: 7}
+	})
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.pulls[n.Head], err
+}
+
+func (p *publisher) Ended(_ context.Context, _, _, head, _ string) (forge.PullRequest, bool, bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	merged, over := p.ended[head]
+	if err := p.fails["ended"]; err != nil || !over {
+		return forge.PullRequest{}, false, false, err
+	}
+	return forge.PullRequest{URL: "https://example.invalid/pull/7", Number: 7}, merged, true, nil
+}
+
+func (p *publisher) MergeUnchecked(_ context.Context, _, _ string, pull artifacts.PullRequestContent) error {
+	return p.merge(pull, true)
+}
+
+func (p *publisher) steps() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.did)
+}
+
+// publishing is a world with a team file at the base, its pull requests green.
+type publishing struct {
+	*world
+	pub *publisher
+	// bases, when set, is Reel's copy of the default branch.
+	bases *bases
+}
+
+const teamFile = "# ours\ngit.branch_template: task/{id}\n"
+
+func newPublishing(t *testing.T) *publishing {
+	t.Helper()
+	w := &publishing{world: newWorld(t), pub: newPublisher()}
+	w.pub.files[base] = teamFile
+	w.pub.merge = w.outbox.merge
+	w.outbox.state = forge.State{Passed: 1}
+	return w
+}
+
+// leader merges the change's own commit: the fake forge names it as the head of the pull request.
+func (w *publishing) publisherLeader() *lead.Leader {
+	l := w.leader(w.store)
+	l.Publisher = w.pub
+	l.Outbox = headOfTheChange{w.outbox, w}
+	if w.bases != nil {
+		l.Bases = w.bases
+	}
+	return l
+}
+
+func (w *publishing) daemon() (stop func()) { return run(w.world, w.publisherLeader()) }
+
+type headOfTheChange struct {
+	*outbox
+	w *publishing
+}
+
+func (o headOfTheChange) State(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.State, error) {
+	state, err := o.outbox.State(ctx, root, account, pull)
+	if state.Head == "" {
+		state.Head = pull.Commit
+	}
+	return state, err
+}
+
+var want = settings.Values{BranchTemplate: "reel/{id}"}
+
+// merges are the commits the forge was asked to merge.
+func (w *publishing) merges() []string {
+	w.outbox.mu.Lock()
+	defer w.outbox.mu.Unlock()
+	return slices.Clone(w.outbox.merged)
+}
+
+// send is what a person does: looks at what would change and says yes to it.
+func (w *publishing) send() (nodes.TeamChange, error) {
+	l := w.publisherLeader()
+	shown, err := l.PreviewTeam(w.ctx, w.project, want)
+	if err != nil {
+		return nodes.TeamChange{}, err
+	}
+	return l.SendTeam(w.ctx, w.project, want, shown.Base, shown.Digest)
+}
+
+func (w *publishing) change(id string) (c nodes.TeamChange) {
+	w.t.Helper()
+	w.read(func(tx nodes.Tx) (err error) { c, err = tx.TeamChange(id); return err })
+	return c
+}
+
+// A change goes as far as the project's level says and no further, and only after a person's yes.
+func TestATeamChangeKeepsToTheLevel(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		level  reach.Level
+		origin bool
+		steps  []string
+		state  nodes.TeamState
+		merged int
+	}{
+		{"commit", reach.Commit, true, []string{"keep"}, nodes.TeamKept, 0},
+		{"branch", reach.Branch, true, []string{"push"}, nodes.TeamPushed, 0},
+		{"shown first", reach.Ask, true, []string{"push", "open"}, nodes.TeamOpened, 0},
+		{"pull request", reach.PullRequest, true, []string{"push", "open"}, nodes.TeamOpened, 0},
+		{"merge", reach.Merge, true, []string{"push", "open"}, nodes.TeamMerged, 1},
+		{"no origin", reach.Merge, false, []string{"keep"}, nodes.TeamKept, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newPublishing(t)
+				w.pub.origin = c.origin
+				w.reach(c.level)
+				w.queue("a", 0)
+				w.autopilot(nodes.Free)
+				w.outbox.refuse = errors.New("no run starts here")
+				stop := w.daemon()
+				defer stop()
+				settle()
+				// The autopilot, working or not, changes no settings.
+				if got := w.pub.steps(); len(got) != 0 {
+					t.Fatalf("without a yes: %q", got)
+				}
+				sent, err := w.send()
+				w.must(err)
+				if !strings.HasPrefix(sent.Branch, "task/team-settings-") || len(sent.Branch) != len("task/team-settings-")+8 {
+					t.Errorf("branch %q", sent.Branch)
+				}
+				settle()
+				got := w.change(sent.ID)
+				if !slices.Equal(w.pub.steps(), c.steps) || got.State != c.state || len(w.merges()) != c.merged {
+					t.Errorf("did %q, %s %q, merged %q", w.pub.steps(), got.State, got.Reason, w.merges())
+				}
+				if got.Text != "# ours\ngit.branch_template: reel/{id}\n" || got.Base != base {
+					t.Errorf("recorded %q on %s", got.Text, got.Base)
+				}
+			})
+		})
+	}
+}
+
+// What the team's file forbids is forbidden to a change of it too.
+func TestATeamRuleStopsAChange(t *testing.T) {
+	for _, c := range []struct {
+		file, says string
+		always     bool
+	}{
+		{"git.flow: staging\n", "git.flow", true},
+		{"hooks.ship: [a.sh]\n", "hooks.ship", false},
+		{"forge: none\n", "forge: none", false},
+		{"git.base_branch: develop\n", "develop", false},
+	} {
+		for _, level := range []reach.Level{reach.Ask, reach.PullRequest, reach.Merge, reach.Commit, reach.Branch} {
+			w := newPublishing(t)
+			w.pub.files[base] = c.file
+			w.reach(level)
+			_, err := w.send()
+			allowed := !c.always && (level == reach.Commit || level == reach.Branch)
+			if allowed && err != nil || !allowed && (!errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), c.says)) {
+				t.Errorf("%s at %s: %v", c.says, level, err)
+			}
+		}
+	}
+}
+
+// The person saw the whole change, so a repository with no check at all merges it. A run's work is
+// not merged there.
+func TestATeamChangeIsMergedWithoutChecksARunIsNot(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newPublishing(t)
+		w.outbox.state = forge.State{}
+		stop := w.daemon()
+		defer stop()
+		sent, err := w.send()
+		w.must(err)
+		time.Sleep(90 * time.Second)
+		synctest.Wait()
+		if got := w.change(sent.ID); got.State != nodes.TeamWaiting || len(w.merges()) != 0 {
+			t.Fatalf("%s before a check could be listed", got.State)
+		}
+		settle()
+		if got := w.change(sent.ID); got.State != nodes.TeamMerged || len(w.merges()) != 1 {
+			t.Errorf("%s: %q", got.State, got.Reason)
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.outbox.state = forge.State{Head: w.outbox.state.Head}
+		w.queue("a", 0)
+		w.autopilot(nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		if got := w.events(w.runs()[0].ID, nodes.PullLeft); len(got) != 1 || got[0].Reason != "no check ran" {
+			t.Errorf("%+v", got)
+		}
+	})
+}
+
+// A rule of the branch holds a change with no checks as it holds any other.
+func TestATeamChangeIsLeftOpen(t *testing.T) {
+	for name, c := range map[string]struct {
+		state forge.State
+		says  string
+	}{
+		"review":   {forge.State{Blocked: true}, "asks for a review"},
+		"conflict": {forge.State{Passed: 1, Conflict: true}, "conflicts"},
+		"failed":   {forge.State{Failed: 1}, "a check failed"},
+		"closed":   {forge.State{Closed: true}, "closed"},
+		"another":  {forge.State{Head: head, Passed: 1}, "another commit"},
+		"slow":     {forge.State{Pending: 1}, "within 30 minutes"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newPublishing(t)
+				w.outbox.state = c.state
+				stop := w.daemon()
+				defer stop()
+				sent, err := w.send()
+				w.must(err)
+				time.Sleep(time.Hour)
+				synctest.Wait()
+				got := w.change(sent.ID)
+				if got.State != nodes.TeamOpened || !strings.Contains(got.Reason, c.says) || len(w.merges()) != 0 || got.PullNumber != 7 {
+					t.Errorf("%s: %q", got.State, got.Reason)
+				}
+			})
+		})
+	}
+}
+
+// A daemon that stops after any step outside goes on with the same branch and commit, and opens no
+// second pull request.
+func TestATeamChangeGoesOnAfterARestart(t *testing.T) {
+	for _, at := range []string{"keep", "push", "open", "merge"} {
+		t.Run(at, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newPublishing(t)
+				if at == "keep" {
+					w.reach(reach.Commit)
+				}
+				sent, err := w.send()
+				w.must(err)
+				// The daemon dies as the step takes effect: nothing after it is written.
+				dying := &mortal{Store: w.store}
+				l := w.publisherLeader()
+				l.Engine = w.engine(dying)
+				w.pub.after = func(step string) {
+					if step == at {
+						dying.kill()
+					}
+				}
+				w.outbox.merging = func() {
+					if at == "merge" {
+						dying.kill()
+					}
+				}
+				stop := run(w.world, l)
+				settle()
+				stop()
+				if got := w.change(sent.ID); !got.State.UnderWay() {
+					t.Fatalf("%s already", got.State)
+				}
+				w.pub.after, w.outbox.merging = nil, nil
+				stop = w.daemon()
+				defer stop()
+				settle()
+				got := w.change(sent.ID)
+				want := map[string]nodes.TeamState{"keep": nodes.TeamKept}
+				if state, ok := want[at]; ok && got.State != state || at != "keep" && got.State != nodes.TeamMerged {
+					t.Errorf("%s: %q", got.State, got.Reason)
+				}
+				if got.Branch != sent.Branch || got.Commit != sent.Commit || len(w.pub.pulls) > 1 {
+					t.Errorf("%+v", got)
+				}
+				steps := w.pub.steps()
+				slices.Sort(steps)
+				if len(slices.Compact(slices.Clone(steps))) != len(steps) {
+					t.Errorf("a step was taken twice: %q", steps)
+				}
+			})
+		})
+	}
+}
+
+// A level lowered on the way holds from the next step on.
+func TestALevelLoweredMidway(t *testing.T) {
+	for name, c := range map[string]struct {
+		at    string
+		to    reach.Level
+		state nodes.TeamState
+		steps []string
+	}{
+		"before the push":           {"push", reach.Commit, nodes.TeamFailed, nil},
+		"before the pull request":   {"open", reach.Branch, nodes.TeamPushed, []string{"push"}},
+		"while the merge is waited": {"", reach.PullRequest, nodes.TeamOpened, []string{"push", "open"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newPublishing(t)
+				w.outbox.state = forge.State{Pending: 1}
+				lower := func() { w.must(w.engine(w.store).SetReach(w.ctx, w.project, c.to)) }
+				w.pub.before = func(step string) {
+					if step == c.at {
+						lower()
+					}
+				}
+				stop := w.daemon()
+				defer stop()
+				sent, err := w.send()
+				w.must(err)
+				time.Sleep(time.Minute)
+				synctest.Wait()
+				if c.at == "" {
+					lower()
+					w.outbox.set(func(o *outbox) { o.state = forge.State{Passed: 1} })
+				}
+				settle()
+				got := w.change(sent.ID)
+				if got.State != c.state || !strings.Contains(got.Reason, "level") || !slices.Equal(w.pub.steps(), c.steps) || len(w.merges()) != 0 {
+					t.Errorf("%s %q, did %q", got.State, got.Reason, w.pub.steps())
+				}
+			})
+		})
+	}
+}
+
+// What passes by itself is tried again, what does not ends the change with its reason.
+func TestAStepThatFails(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newPublishing(t)
+		w.pub.fails["push"] = fault{executors.Network}
+		stop := w.daemon()
+		defer stop()
+		sent, err := w.send()
+		w.must(err)
+		settle()
+		if got := w.change(sent.ID); got.State != nodes.TeamSending {
+			t.Fatalf("%s: %q", got.State, got.Reason)
+		}
+		w.pub.mu.Lock()
+		delete(w.pub.fails, "push")
+		w.pub.mu.Unlock()
+		settle()
+		if got := w.change(sent.ID); got.State != nodes.TeamMerged {
+			t.Errorf("%s: %q", got.State, got.Reason)
+		}
+		w.pub.mu.Lock()
+		w.pub.fails["push"] = fault{executors.Authentication}
+		w.pub.mu.Unlock()
+		sent, err = w.send()
+		w.must(err)
+		settle()
+		if got := w.change(sent.ID); got.State != nodes.TeamFailed || !strings.Contains(got.Reason, "authentication") {
+			t.Errorf("%s: %q", got.State, got.Reason)
+		}
+	})
+}
+
+// A step that goes on failing does not hold the project for ever: after the time its checks are
+// waited for, the change ends with what is known to have been sent, and another can be sent.
+func TestATeamChangeGivesUpInTime(t *testing.T) {
+	for _, c := range []struct {
+		step string
+		err  error
+		says string
+	}{
+		{"ended", fault{executors.Network}, "what reached GitHub could not be asked"},
+		{"push", fault{executors.Network}, "nothing is known to have been sent"},
+		{"push", forge.ErrUnknown, "was pushed is not known"},
+		{"open", fault{executors.Network}, "is pushed and no pull request is known to have been opened"},
+		{"open", forge.ErrUnknown, "whether a pull request was opened is not known"},
+	} {
+		t.Run(c.step+" "+c.says, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newPublishing(t)
+				w.pub.fails[c.step] = c.err
+				stop := w.daemon()
+				defer stop()
+				sent, err := w.send()
+				w.must(err)
+				for range 4 {
+					settle()
+				}
+				got := w.change(sent.ID)
+				if got.State != nodes.TeamFailed || !strings.Contains(got.Reason, c.says) {
+					t.Fatalf("%s: %q", got.State, got.Reason)
+				}
+				if _, err := w.send(); err != nil {
+					t.Errorf("another cannot be sent: %v", err)
+				}
+			})
+		})
+	}
+}
+
+// The time is looked at only after a try that failed: a machine that slept past it tries once more.
+func TestATeamChangeIsTriedAfterALongSleep(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newPublishing(t)
+		sent, err := w.send()
+		w.must(err)
+		time.Sleep(5 * time.Hour)
+		stop := w.daemon()
+		defer stop()
+		settle()
+		if got := w.change(sent.ID); got.State != nodes.TeamMerged {
+			t.Errorf("%s: %q", got.State, got.Reason)
+		}
+	})
+}
+
+// A pull request that a person merged or closed while no daemon had written it down is the change's
+// own: no second one is opened.
+func TestATeamChangeOpensNoSecondPullRequest(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		merged bool
+		state  nodes.TeamState
+		reason string
+	}{
+		{"closed", false, nodes.TeamOpened, "the pull request was closed"},
+		{"merged", true, nodes.TeamMerged, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newPublishing(t)
+				sent, err := w.send()
+				w.must(err)
+				dying := &mortal{Store: w.store}
+				l := w.publisherLeader()
+				l.Engine = w.engine(dying)
+				w.pub.after = func(step string) {
+					if step == "open" {
+						dying.kill()
+					}
+				}
+				stop := run(w.world, l)
+				settle()
+				stop()
+				w.pub.after = nil
+				w.pub.mu.Lock()
+				w.pub.ended[sent.Branch] = c.merged
+				clear(w.pub.pulls)
+				clear(w.pub.pushed) // the forge removes a branch with its pull request
+				w.pub.mu.Unlock()
+				stop = w.daemon()
+				defer stop()
+				settle()
+				got := w.change(sent.ID)
+				if got.State != c.state || got.Reason != c.reason || got.PullNumber != 7 {
+					t.Errorf("%s: %q, pull request %d", got.State, got.Reason, got.PullNumber)
+				}
+				if steps := w.pub.steps(); !slices.Equal(steps, []string{"push", "open"}) {
+					t.Errorf("steps %q", steps)
+				}
+			})
+		})
+	}
+}
+
+// A project has one change under way at a time, whoever sends.
+func TestOneTeamChangeAtATime(t *testing.T) {
+	w := newPublishing(t)
+	l := w.publisherLeader()
+	shown, err := l.PreviewTeam(w.ctx, w.project, want)
+	w.must(err)
+	var both sync.WaitGroup
+	errs := make([]error, 2)
+	for i := range errs {
+		both.Go(func() { _, errs[i] = l.SendTeam(w.ctx, w.project, want, shown.Base, shown.Digest) })
+	}
+	both.Wait()
+	refused := errs[0]
+	if refused == nil {
+		refused = errs[1]
+	}
+	if (errs[0] == nil) == (errs[1] == nil) || !errors.Is(refused, nodes.ErrRefused) || !strings.Contains(refused.Error(), "still under way") {
+		t.Errorf("%v / %v", errs[0], errs[1])
+	}
+	var all []nodes.TeamChange
+	w.read(func(tx nodes.Tx) (err error) { all, err = tx.TeamChanges(w.project); return err })
+	if len(all) != 1 {
+		t.Errorf("%d changes", len(all))
+	}
+}
+
+// Only the file itself holds a yes back: the default branch may move for any other reason.
+func TestTheFileMovedOrAnotherOne(t *testing.T) {
+	w := newPublishing(t)
+	w.bases = &bases{commit: base}
+	l := w.publisherLeader()
+	shown, err := l.PreviewTeam(w.ctx, w.project, want)
+	w.must(err)
+
+	// The file changed on the default branch.
+	w.pub.files[freshTip] = "forge: auto\n"
+	w.bases.commit = freshTip
+	if _, err := l.SendTeam(w.ctx, w.project, want, shown.Base, shown.Digest); !errors.Is(err, nodes.ErrFileChanged) {
+		t.Errorf("the file moved: %v", err)
+	}
+	// Other values than those shown were never seen either.
+	w.pub.files[freshTip] = teamFile
+	if _, err := l.SendTeam(w.ctx, w.project, settings.Values{BranchTemplate: "x/{id}"}, shown.Base, shown.Digest); !errors.Is(err, nodes.ErrFileChanged) {
+		t.Errorf("other values: %v", err)
+	}
+	sent, err := l.SendTeam(w.ctx, w.project, want, shown.Base, shown.Digest)
+	w.must(err)
+	if sent.Base != freshTip {
+		t.Errorf("built on %s", sent.Base)
+	}
+}
+
+// The preview refuses at the field what could not be sent or would not work.
+func TestAChangeIsRefusedAtItsField(t *testing.T) {
+	for name, c := range map[string]struct {
+		file   string
+		values settings.Values
+		field  string
+	}{
+		"nothing":       {teamFile, settings.Values{}, settings.FieldFile},
+		"no id":         {teamFile, settings.Values{BranchTemplate: "next"}, settings.FieldTemplate},
+		"not ignored":   {teamFile, settings.Values{Carry: []string{"src"}}, settings.FieldCarry},
+		"absolute":      {teamFile, settings.Values{Carry: []string{"/etc"}}, settings.FieldCarry},
+		"escaping":      {teamFile, settings.Values{Carry: []string{"a/../.."}}, settings.FieldCarry},
+		"newer format":  {"git:\n  flow: direct\n", want, settings.FieldFile},
+		"a .git folder": {teamFile, settings.Values{Carry: []string{".git/x"}}, settings.FieldCarry},
+	} {
+		w := newPublishing(t)
+		w.pub.files[base] = c.file
+		_, err := w.publisherLeader().PreviewTeam(w.ctx, w.project, c.values)
+		var refused *settings.FieldError
+		if !errors.As(err, &refused) || refused.Field != c.field || refused.Reason == "" {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	w := newPublishing(t)
+	w.source.BranchErr = fmt.Errorf("%w: git takes no such name", settings.ErrInvalid)
+	_, err := w.publisherLeader().PreviewTeam(w.ctx, w.project, want)
+	var refused *settings.FieldError
+	if !errors.As(err, &refused) || refused.Field != settings.FieldTemplate {
+		t.Errorf("a name git refuses: %v", err)
+	}
+}
+
+// Without a file one is made, with the default branch of the forge, and a folder that is not there
+// is told and allowed.
+func TestAProjectWithoutATeamFile(t *testing.T) {
+	w := newPublishing(t)
+	delete(w.pub.files, base)
+	l := w.publisherLeader()
+	got, err := l.PreviewTeam(w.ctx, w.project, settings.Values{Carry: []string{"node_modules", "vendor"}})
+	w.must(err)
+	if !got.Created || got.Old != "" || got.New != "git.base_branch: main\nworktree.carry: [node_modules, vendor]\n" {
+		t.Errorf("%+v", got)
+	}
+	if !slices.Equal(got.Paths, []settings.CarryPath{{Path: "node_modules", Ignored: true, Present: true}, {Path: "vendor", Ignored: true}}) {
+		t.Errorf("%+v", got.Paths)
+	}
+	w.pub.origin = false
+	got, err = l.PreviewTeam(w.ctx, w.project, settings.Values{})
+	w.must(err)
+	if got.New != "git.base_branch: trunk\n" || got.Level != reach.Commit {
+		t.Errorf("without origin: %+v", got)
+	}
+}

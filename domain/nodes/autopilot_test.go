@@ -118,7 +118,7 @@ func TestAutopilotDoesNotTakeATaskAgain(t *testing.T) {
 	cancelled := h.auto("cancelled")
 	h.must(h.engine.Cancel(h.ctx, cancelled.ID, "no"))
 	for _, task := range []string{"failed", "cancelled"} {
-		if _, err := h.engine.StartAutopilot(h.ctx, h.project, task, "abc", "/work/trees/x", limit); !refused(err) {
+		if _, err := h.engine.StartAutopilot(h.ctx, h.project, task, "abc", "/work/trees/x"); !refused(err) {
 			t.Errorf("%s: StartAutopilot = %v, want a refusal", task, err)
 		}
 		// A person may.
@@ -142,12 +142,12 @@ func TestAutopilotIsSuspended(t *testing.T) {
 	refusesTheNext := func(h *harness) {
 		h.Helper()
 		h.task("next")
-		_, err := h.engine.StartAutopilot(h.ctx, h.project, "next", "abc", "/work/trees/next", limit)
+		_, err := h.engine.StartAutopilot(h.ctx, h.project, "next", "abc", "/work/trees/next")
 		if h.projectNow().Suspended == "" || !refused(err) {
 			h.Errorf("suspended %q, StartAutopilot = %v", h.projectNow().Suspended, err)
 		}
 		h.must(h.engine.ResumeAutopilot(h.ctx, h.project))
-		_, err = h.engine.StartAutopilot(h.ctx, h.project, "next", "abc", "/work/trees/next", limit)
+		_, err = h.engine.StartAutopilot(h.ctx, h.project, "next", "abc", "/work/trees/next")
 		h.must(err)
 	}
 	t.Run("authentication", func(t *testing.T) {
@@ -194,11 +194,11 @@ func TestAutopilotIsSuspended(t *testing.T) {
 func TestAutopilotOffOrTreeless(t *testing.T) {
 	h := newHarness(t, nodes.Off)
 	h.task("a")
-	if _, err := h.engine.StartAutopilot(h.ctx, h.project, "a", "abc", "/work/trees/a", limit); !refused(err) {
+	if _, err := h.engine.StartAutopilot(h.ctx, h.project, "a", "abc", "/work/trees/a"); !refused(err) {
 		t.Errorf("switched off: %v", err)
 	}
 	h.must(h.engine.SetAutopilot(h.ctx, h.project, nodes.Free))
-	if _, err := h.engine.StartAutopilot(h.ctx, h.project, "a", "abc", "/work/app", limit); !refused(err) {
+	if _, err := h.engine.StartAutopilot(h.ctx, h.project, "a", "abc", "/work/app"); !refused(err) {
 		t.Errorf("in the main checkout: %v", err)
 	}
 }
@@ -207,28 +207,28 @@ func TestSlotsAndReadyRuns(t *testing.T) {
 	h := newHarness(t, nodes.Stops)
 	a, b := h.auto("a"), h.auto("b")
 	h.task("c")
-	if _, err := h.engine.StartAutopilot(h.ctx, h.project, "c", "abc", "/work/trees/c", limit); !errors.Is(err, nodes.ErrNoSlot) {
+	if _, err := h.engine.StartAutopilot(h.ctx, h.project, "c", "abc", "/work/trees/c"); !errors.Is(err, nodes.ErrNoSlot) {
 		t.Fatalf("a third run: %v", err)
 	}
 	// A manual run takes no slot.
 	h.manual("hand")
 	// A waiting run gives its slot up, and takes the next one before a new task.
 	h.end(a.ID, ask)
-	_, err := h.engine.StartAutopilot(h.ctx, h.project, "c", "abc", "/work/trees/c", limit)
+	_, err := h.engine.StartAutopilot(h.ctx, h.project, "c", "abc", "/work/trees/c")
 	h.must(err)
 	h.must(h.engine.Answer(h.ctx, a.ID, []artifacts.Answer{{ID: "q1", Choice: "postgres"}}))
 	if got := h.run(a.ID).Status; got != nodes.RunReady {
 		t.Fatalf("answered with no slot free: %s", got)
 	}
-	if _, _, err := h.engine.Activate(h.ctx, h.project, limit); !errors.Is(err, nodes.ErrNoSlot) {
+	if _, _, err := h.engine.Activate(h.ctx, h.project); !errors.Is(err, nodes.ErrNoSlot) {
 		t.Errorf("Activate with both slots taken: %v", err)
 	}
 	h.follow(b.ID)
 	h.task("d")
-	if _, err := h.engine.StartAutopilot(h.ctx, h.project, "d", "abc", "/work/trees/d", limit); !refused(err) {
+	if _, err := h.engine.StartAutopilot(h.ctx, h.project, "d", "abc", "/work/trees/d"); !refused(err) {
 		t.Errorf("a new task before a ready run: %v", err)
 	}
-	got, ok, err := h.engine.Activate(h.ctx, h.project, limit)
+	got, ok, err := h.engine.Activate(h.ctx, h.project)
 	h.must(err)
 	if !ok || got.ID != a.ID {
 		t.Errorf("Activate = %v %s, want the ready run", ok, got.Task)
@@ -358,7 +358,7 @@ func (h *harness) stopOnce(_ nodes.Switch, run string) {
 func (h *harness) repeat(run string) {
 	h.Helper()
 	h.must(h.engine.Repeat(h.ctx, run))
-	got, ok, err := h.engine.Activate(h.ctx, h.project, limit)
+	got, ok, err := h.engine.Activate(h.ctx, h.project)
 	h.must(err)
 	if !ok || got.ID != run {
 		h.Fatalf("the repeated run is not active: %v %s", ok, got.ID)

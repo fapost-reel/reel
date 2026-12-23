@@ -14,12 +14,13 @@ import (
 // startAtOnce starts autopilot runs of the given tasks through connections of their own.
 func (f *fixture) startAtOnce(limit int, tasks []string) int {
 	f.Helper()
+	f.limit(f.project.ID, limit)
 	var started atomic.Int32
 	var wg sync.WaitGroup
 	for i, task := range tasks {
 		_, engine := engineOn(f.T, f.dir)
 		wg.Go(func() {
-			_, err := engine.StartAutopilot(f.ctx, f.project.ID, task, "abc", fmt.Sprintf("/work/trees/%d", i), limit)
+			_, err := engine.StartAutopilot(f.ctx, f.project.ID, task, "abc", fmt.Sprintf("/work/trees/%d", i))
 			switch {
 			case err == nil:
 				started.Add(1)
@@ -146,10 +147,11 @@ func TestTwoRunsNeverShareATree(t *testing.T) {
 	other, err := f.engine.AddProject(f.ctx, "/work/other")
 	f.must(err)
 	f.must(f.engine.SetAutopilot(f.ctx, other.ID, nodes.Free))
+	f.limit(other.ID, 5)
 	first, err := f.auto("a", 5)
 	f.must(err)
 	start := func(project, task, tree string) error {
-		_, err := f.engine.StartAutopilot(f.ctx, project, task, "abc", tree, 5)
+		_, err := f.engine.StartAutopilot(f.ctx, project, task, "abc", tree)
 		return err
 	}
 	if err := start(f.project.ID, "b", first.Tree); !errors.Is(err, nodes.ErrRefused) {

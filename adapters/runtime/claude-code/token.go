@@ -12,9 +12,7 @@ import (
 )
 
 const (
-	// tokenLife is how long a saved token is taken for valid: it lives a year, and it may have been
-	// saved some days after it was made.
-	tokenLife = 360 * 24 * time.Hour
+	tokenLife = secrets.ClaudeCodeLife
 	// tokenPrefix is how a token of `claude setup-token` begins.
 	tokenPrefix = "sk-ant-oat01-"
 	// tokenShortest is under the length of a token, about 108, and over that of a half: one pasted
@@ -25,7 +23,7 @@ const (
 	tokenLimit = 512
 	// tokenVariable tells the CLI which descriptor holds the token: the first extra file.
 	tokenVariable = "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"
-	howToSaveIt   = "run `claude setup-token`, then `security add-generic-password -U -s reel.node-token -a claude-code -w`"
+	howToSaveIt   = "run `" + secrets.ClaudeCodeMake + "`, then `" + secrets.ClaudeCodeSave + "`"
 )
 
 // checkToken asks when the token was saved, and never for its value. The CLI cannot tell how long

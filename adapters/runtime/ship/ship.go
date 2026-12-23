@@ -1,11 +1,13 @@
 // Package ship is the runtime of the ship stage, which Reel carries out itself: it commits what
 // was verified and takes it as far as the run's level says, to a branch of the project's own
 // repository, to a branch on the forge or to a pull request.
+// A change of the team's file that a person said yes to goes the same way (team.go).
 //
 // What the files hold is taken from the artifacts alone. Git runs here only in a repository of
 // Reel's, where no node has been, the bare one of an attempt or the copy of a default branch, or on
-// the main checkout's .git, never on a working file. It reads that .git, and only for a run that
-// ends at a commit adds to it: the commit's objects and one new branch. No node can write that .git.
+// the main checkout's .git, never on a working file. It reads that .git, and only for a run or a
+// change that ends at a commit adds to it: the commit's objects and one new branch. No node can write
+// that .git.
 package ship
 
 import (
@@ -136,8 +138,12 @@ var (
 	fullCommit = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 )
 
-// branchOf is the branch of a run: the same for every attempt, so that a repeat finds it.
+// branchOf is the branch of a run: the same for every attempt, so that a repeat finds it. It is
+// the one the run was given when it started; a run from before has none and keeps the older name.
 func branchOf(run executors.RunInfo) string {
+	if run.Branch != "" {
+		return run.Branch
+	}
 	id := run.ID
 	if len(id) > 8 {
 		id = id[len(id)-8:]
@@ -313,6 +319,13 @@ func (s *shipping) beginPush(ctx context.Context, level reach.Level) error {
 	}
 	s.pushing = true
 	return nil
+}
+
+// begun reports whether the step that cannot be taken back was let begin.
+func (s *shipping) begun() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pushing
 }
 
 func (s *shipping) wasCancelled() bool {
@@ -532,53 +545,96 @@ func (s *shipping) run(before, whole context.Context) executors.Result {
 // keep puts the commit into the project's own repository as a new branch.
 func (s *shipping) keep(before, whole context.Context, out sending) executors.Result {
 	commit, branch := out.shown.Commit, out.shown.Branch
-	into, err := unhooked(before, source(s.program, s.request.Run.Repository))
-	if err != nil {
-		return s.stopped(whole, refuse(executors.Configuration, "%w", err))
+	made, err := keepBranch(before, whole, s.program, newBranch{
+		bare: out.bare, root: s.request.Run.Repository, base: s.request.BaseCommit, commit: commit, name: branch,
+		who: out.who, log: "reel: run " + s.request.Run.ID, begin: func() error { return s.beginPush(before, out.level) },
+	})
+	switch {
+	case errors.Is(err, errNoBranch):
+		return s.ended(executors.Failed, executors.Timeout, err.Error())
+	case errors.Is(err, forge.ErrUnknown):
+		return s.ended(executors.Undetermined, executors.Unknown, err.Error())
+	case err != nil && s.begun():
+		return s.failed(err)
+	case err != nil:
+		return s.stopped(whole, err)
 	}
-	into.env = append(into.env, out.who...)
+	if made {
+		s.emit("branched", branch+" "+commit)
+	}
+	return s.recorded(out, forge.PullRequest{}, true)
+}
+
+// unknownOutcome is a step that may or may not have taken effect. It is a forge.ErrUnknown.
+type unknownOutcome string
+
+func (u unknownOutcome) Error() string { return string(u) }
+func (unknownOutcome) Unwrap() error   { return forge.ErrUnknown }
+
+var errNoBranch = errors.New("the ship took too long; no branch was made")
+
+// newBranch is a branch to be made in the project's own repository.
+type newBranch struct {
+	// bare holds the commit, who is its committer as git's variables.
+	bare repo
+	who  []string
+	// root is the project's folder, base the commit's parent.
+	root, base, commit, name, log string
+	// begin is asked right before the first write; its refusal leaves the repository as it was.
+	begin func() error
+}
+
+// keepBranch makes the branch hold the commit, with what stands on it. One that holds it already is
+// left as it is, and made is false. It never moves a ref.
+func keepBranch(before, whole context.Context, program string, b newBranch) (made bool, err error) {
+	commit, branch := b.commit, b.name
+	into, err := unhooked(before, source(program, b.root))
+	if err != nil {
+		return false, refuse(executors.Configuration, "%w", err)
+	}
+	into.env = append(into.env, b.who...)
 	ref := "refs/heads/" + branch
 	// A symbolic ref would be written through, to another branch.
 	if _, err := into.run(before, nil, "symbolic-ref", "-q", ref); err == nil {
-		return s.stopped(whole, refuse(executors.Validation, "%s stands for another ref; nothing is overwritten", branch))
+		return false, refuse(executors.Validation, "%s stands for another ref; nothing is overwritten", branch)
 	}
 	held, clash, err := into.held(before, ref)
 	switch {
 	case err != nil:
-		return s.stopped(whole, refuse(executors.Configuration, "%w", err))
+		return false, refuse(executors.Configuration, "%w", err)
 	case held == commit:
-		return s.recorded(out, forge.PullRequest{}, true)
+		return false, nil
 	case held != "":
-		return s.stopped(whole, refuse(executors.Validation, "the branch %s holds other work; nothing is overwritten", branch))
+		return false, refuse(executors.Validation, "the branch %s holds other work; nothing is overwritten", branch)
 	case clash != "":
-		return s.stopped(whole, refuse(executors.Validation, "the branch %s cannot be made beside %s", branch, clash))
+		return false, refuse(executors.Validation, "the branch %s cannot be made beside %s", branch, clash)
 	}
 	// A worktree may stand on the name before the branch is born: making it would move it.
 	trees, err := into.run(before, nil, "worktree", "list", "--porcelain", "-z")
 	if err != nil {
-		return s.stopped(whole, refuse(executors.Configuration, "%w", err))
+		return false, refuse(executors.Configuration, "%w", err)
 	}
 	if slices.Contains(strings.Split(string(trees), "\x00"), "branch "+ref) {
-		return s.stopped(whole, refuse(executors.Validation, "a worktree stands on %s; nothing may move it", branch))
+		return false, refuse(executors.Validation, "a worktree stands on %s; nothing may move it", branch)
 	}
 	// A base only Reel's copy holds is not there yet: its history goes along, or the branch would be
 	// broken.
-	excluded := []string{"^" + s.request.BaseCommit}
-	if _, err := into.run(before, nil, "cat-file", "-e", s.request.BaseCommit+"^{commit}"); err != nil {
-		excluded = shared(before, out.bare, into, s.request.Run.Repository, s.request.BaseCommit)
+	excluded := []string{"^" + b.base}
+	if _, err := into.run(before, nil, "cat-file", "-e", b.base+"^{commit}"); err != nil {
+		excluded = shared(before, b.bare, into, b.root, b.base)
 	}
-	if err := s.beginPush(before, out.level); err != nil {
-		return s.stopped(whole, err)
+	if err := b.begin(); err != nil {
+		return false, err
 	}
 
-	if err := transfer(whole, out.bare, into, commit, excluded...); err != nil {
+	if err := transfer(whole, b.bare, into, commit, excluded...); err != nil {
 		if whole.Err() != nil {
-			return s.ended(executors.Failed, executors.Timeout, "the ship took too long; no branch was made")
+			return false, errNoBranch
 		}
-		return s.failed(refuse(executors.Configuration, "%w", err))
+		return false, refuse(executors.Configuration, "%w", err)
 	}
 	// The old value of zeros lets git make the ref and never move one.
-	if _, err := into.run(whole, nil, "update-ref", "--no-deref", "-m", "reel: run "+s.request.Run.ID,
+	if _, err := into.run(whole, nil, "update-ref", "--no-deref", "-m", b.log,
 		ref, commit, strings.Repeat("0", len(commit))); err != nil {
 		// Whether it was written, the ref says. It is read also when the time is up.
 		asking, cancel := context.WithTimeout(context.WithoutCancel(whole), time.Minute)
@@ -586,13 +642,71 @@ func (s *shipping) keep(before, whole context.Context, out sending) executors.Re
 		now, _, asked := into.held(asking, ref)
 		switch {
 		case asked != nil:
-			return s.ended(executors.Undetermined, executors.Unknown, "whether the branch was made is not known: "+err.Error())
+			return false, unknownOutcome("whether the branch was made is not known: " + err.Error())
 		case now != commit:
-			return s.failed(refuse(executors.Validation, "the branch %s cannot be made: %w", branch, err))
+			return false, refuse(executors.Validation, "the branch %s cannot be made: %w", branch, err)
 		}
 	}
-	s.emit("branched", branch+" "+commit)
-	return s.recorded(out, forge.PullRequest{}, true)
+	return true, nil
+}
+
+// pushBranch sends the commit, which the repository at there.dir has, to its branch on the forge.
+// begin is asked once the branch is known not to hold other work; a branch that holds the commit
+// already is left, and pushed is false.
+func pushBranch(before, whole context.Context, there remote, commit, branch string, begin func() error) (pushed bool, err error) {
+	held, err := there.head(before, branch)
+	switch {
+	case err != nil:
+		return false, err
+	case held != "" && held != commit:
+		return false, refuse(executors.Validation, "the branch %s holds other work; nothing is overwritten", branch)
+	}
+	if err := begin(); err != nil {
+		return false, err
+	}
+	if held == commit {
+		return false, nil
+	}
+	if err := there.push(whole, commit, branch); err != nil {
+		// Whether it arrived, only the forge knows.
+		now, asked := there.head(whole, branch)
+		switch {
+		case asked != nil:
+			return false, unknownOutcome("whether the branch was pushed is not known: " + err.Error())
+		case now != commit:
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// openPull returns the open pull request of the head branch, or opens one, so that a repeat opens no
+// second. begin is asked right before one is opened.
+func (r *Runtime) openPull(ctx context.Context, repository forge.Repository, account string, p forge.NewPullRequest, begin func() error) (forge.PullRequest, error) {
+	var none forge.PullRequest
+	pr, found, err := r.Forge.Find(ctx, repository, account, p.Head)
+	switch {
+	case err != nil && ctx.Err() != nil:
+		return none, refuse(executors.Timeout, "the branch is pushed; the ship took too long to open the pull request")
+	case err != nil:
+		return none, err
+	case found:
+		return pr, nil
+	}
+	if err := begin(); err != nil {
+		return none, err
+	}
+	if pr, err = r.Forge.Open(ctx, repository, account, p); err != nil {
+		// One may be there all the same: the answer was lost, or somebody else opened it.
+		if again, found, findErr := r.Forge.Find(ctx, repository, account, p.Head); findErr == nil && found {
+			return again, nil
+		}
+		if errors.Is(err, forge.ErrUnknown) || ctx.Err() != nil {
+			return none, unknownOutcome("whether the pull request was opened is not known: " + err.Error())
+		}
+		return none, err
+	}
+	return pr, nil
 }
 
 // send pushes the commit to its branch on the forge and, if the level says so, opens the pull request.
@@ -601,57 +715,30 @@ func (s *shipping) send(before, whole context.Context, out sending) executors.Re
 	repository, account := out.repository, out.account
 	address, settings := s.runtime.Forge.Remote(repository, account)
 	there := remote{program: s.program, dir: out.bare.dir, address: address, settings: settings}
-	held, err := there.head(before, branch)
+	pushed, err := pushBranch(before, whole, there, commit, branch, func() error { return s.beginPush(before, out.level) })
 	switch {
+	case errors.Is(err, forge.ErrUnknown):
+		return s.ended(executors.Undetermined, executors.Unknown, err.Error())
+	case err != nil && s.begun():
+		return s.failed(err)
 	case err != nil:
 		return s.stopped(whole, err)
-	case held != "" && held != commit:
-		return s.stopped(whole, refuse(executors.Validation, "the branch %s holds other work; nothing is overwritten", branch))
 	}
-	if err := s.beginPush(before, out.level); err != nil {
-		return s.stopped(whole, err)
-	}
-
-	if held != commit {
-		if err := there.push(whole, commit, branch); err != nil {
-			// Whether it arrived, only the forge knows.
-			now, asked := there.head(whole, branch)
-			switch {
-			case asked != nil:
-				return s.ended(executors.Undetermined, executors.Unknown, "whether the branch was pushed is not known: "+err.Error())
-			case now != commit:
-				return s.failed(err)
-			}
-		}
+	if pushed {
 		s.emit("pushed", branch+" "+commit)
 	}
 	if !opensPull(out.level) {
 		return s.recorded(out, forge.PullRequest{}, false)
 	}
 
-	pr, found, err := s.runtime.Forge.Find(whole, repository, account, branch)
-	if err != nil {
-		if whole.Err() != nil {
-			return s.ended(executors.Failed, executors.Timeout, "the branch is pushed; the ship took too long to open the pull request")
-		}
+	pr, err := s.runtime.openPull(whole, repository, account,
+		forge.NewPullRequest{Title: out.shown.Title, Body: out.shown.Body, Head: branch, Base: out.base},
+		func() error { return nil })
+	switch {
+	case errors.Is(err, forge.ErrUnknown):
+		return s.ended(executors.Undetermined, executors.Unknown, err.Error())
+	case err != nil:
 		return s.failed(err)
-	}
-	if !found {
-		pr, err = s.runtime.Forge.Open(whole, repository, account,
-			forge.NewPullRequest{Title: out.shown.Title, Body: out.shown.Body, Head: branch, Base: out.base})
-		if err != nil {
-			// One may be there all the same: the answer was lost, or somebody else opened it.
-			if again, found, findErr := s.runtime.Forge.Find(whole, repository, account, branch); findErr == nil && found {
-				pr, err = again, nil
-			}
-		}
-		switch {
-		case err == nil:
-		case errors.Is(err, forge.ErrUnknown) || whole.Err() != nil:
-			return s.ended(executors.Undetermined, executors.Unknown, "whether the pull request was opened is not known: "+err.Error())
-		default:
-			return s.failed(err)
-		}
 	}
 	s.emit("pull_request", pr.URL)
 	return s.recorded(out, pr, false)
@@ -932,22 +1019,27 @@ func (r *Runtime) Merge(ctx context.Context, root, account string, pull artifact
 
 // fetch makes the attempt's bare repository and brings the base commit with its history into it.
 func (s *shipping) fetch(ctx context.Context, dir string) (repo, error) {
-	base := s.request.BaseCommit
+	return s.runtime.bareAt(ctx, s.program, dir, s.request.Run.Repository, s.request.BaseCommit)
+}
+
+// bareAt makes a bare repository of Reel's under dir that holds the commit of the project at root,
+// with its history.
+func (r *Runtime) bareAt(ctx context.Context, program, dir, root, base string) (repo, error) {
 	format := "sha1"
 	if len(base) == 64 {
 		format = "sha256"
 	}
-	bare := repo{program: s.program, dir: filepath.Join(dir, "repo"), env: isolated(dir)}
+	bare := repo{program: program, dir: filepath.Join(dir, "repo"), env: isolated(dir)}
 	bare.args = []string{"--git-dir=" + bare.dir}
-	start := repo{program: s.program, dir: dir, env: bare.env}
+	start := repo{program: program, dir: dir, env: bare.env}
 	if _, err := start.run(ctx, nil, "init", "-q", "--bare", "--template=", "--object-format="+format, bare.dir); err != nil {
 		return bare, refuse(executors.Configuration, "%w", err)
 	}
-	holding, err := s.runtime.Holding(ctx, s.request.Run.Repository, base)
+	holding, err := r.Holding(ctx, root, base)
 	if err != nil {
 		return bare, refuse(executors.Configuration, "the project has no commit %s: %w", base, err)
 	}
-	read := source(s.program, holding)
+	read := source(program, holding)
 	if _, err := read.run(ctx, nil, "cat-file", "-e", base+"^{commit}"); err != nil {
 		return bare, refuse(executors.Configuration, "the project has no commit %s", base)
 	}
@@ -1102,16 +1194,22 @@ func identity(ctx context.Context, git, root string) (string, string, error) {
 // commit commits the tree on the base in the person's name. The same inputs give the same commit,
 // so that a repeated ship finds what it pushed. who is the committer, as git's variables.
 func (s *shipping) commit(ctx context.Context, bare repo, tree, title string) (commit string, who []string, err error) {
-	name, email, err := identity(ctx, s.program, s.request.Run.Repository)
+	message := title + "\n\nReel run " + s.request.Run.ID + ", task " + s.request.Run.Task + "\n"
+	return commitOn(ctx, s.program, bare, s.request.Run.Repository, tree, s.request.BaseCommit, message, s.request.Run.StartedAt)
+}
+
+// commitOn commits the tree on parent, authored by the person who commits in the checkout at root,
+// at the given time.
+func commitOn(ctx context.Context, program string, bare repo, root, tree, parent, message string, at time.Time) (commit string, who []string, err error) {
+	name, email, err := identity(ctx, program, root)
 	if err != nil {
 		return "", nil, err
 	}
-	date := "@" + strconv.FormatInt(s.request.Run.StartedAt.Unix(), 10) + " +0000"
+	date := "@" + strconv.FormatInt(at.Unix(), 10) + " +0000"
 	for _, role := range []string{"AUTHOR", "COMMITTER"} {
 		bare.env = append(slices.Clip(bare.env), "GIT_"+role+"_NAME="+name, "GIT_"+role+"_EMAIL="+email, "GIT_"+role+"_DATE="+date)
 	}
-	message := title + "\n\nReel run " + s.request.Run.ID + ", task " + s.request.Run.Task + "\n"
-	made, err := bare.run(ctx, strings.NewReader(message), "commit-tree", tree, "-p", s.request.BaseCommit, "-F", "-")
+	made, err := bare.run(ctx, strings.NewReader(message), "commit-tree", tree, "-p", parent, "-F", "-")
 	if err != nil {
 		return "", nil, refuse(executors.Configuration, "%w", err)
 	}

@@ -73,6 +73,8 @@ type Request struct {
 // RunInfo is what a stage of Reel's own knows of the run.
 type RunInfo struct {
 	ID, Task string
+	// Branch is what the run's work is sent under, "" for a run that started before Reel chose one.
+	Branch string
 	// Repository is the project's main checkout, Account the login it is sent as.
 	Repository, Account string
 	StartedAt           time.Time

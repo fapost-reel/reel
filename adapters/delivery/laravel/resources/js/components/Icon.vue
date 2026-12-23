@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** The icons of the design. Each takes the colour of the text around it. */
 export type IconName =
-    | 'logo' | 'runs' | 'chevron' | 'pause'
+    | 'logo' | 'runs' | 'settings' | 'machine' | 'chevron' | 'pause'
     | 'pending' | 'ready' | 'running' | 'waiting' | 'completed' | 'failed' | 'unknown' | 'cancelled' | 'superseded'
     | 'not_verified' | 'passed' | 'check_failed'
     | 'not_accepted' | 'accepted' | 'rejected'
@@ -19,6 +19,8 @@ const flag = 'M3 13V1.6h8.2L9.4 4.7l1.8 3.1H3'
     </svg>
     <svg v-else class="icon" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path v-if="name === 'runs'" d="M4 2.6l7 4.4-7 4.4z" />
+        <path v-else-if="name === 'settings'" d="M2 4h5.5M11 4h1M2 10h1.5M7 10h5M9.2 2.4v3.2M5.2 8.4v3.2" />
+        <path v-else-if="name === 'machine'" d="M2 2.8h10v6.6H2zM5 12h4M7 9.4V12" />
         <path v-else-if="name === 'chevron'" d="M4 5.5L7 8.5l3-3" />
         <path v-else-if="name === 'pause'" d="M5 3v8M9 3v8" />
         <circle v-else-if="name === 'pending'" cx="7" cy="7" r="5.2" stroke-dasharray="2 2.1" />

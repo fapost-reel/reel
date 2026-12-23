@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -322,6 +323,27 @@ func TestFindTakesOnlyTheBranchItAskedFor(t *testing.T) {
 	}
 	if _, found, err := f.Find(ctx, repo, "first", "reel/none"); found || err != nil {
 		t.Errorf("%v %v", found, err)
+	}
+}
+
+func TestAllAsksForEveryPullRequestOfTheBranch(t *testing.T) {
+	t.Parallel()
+	entry := func(number int, ref string) string {
+		b, _ := json.Marshal(map[string]any{"number": number, "html_url": "https://github.com/owner/name/pull/" + strconv.Itoa(number),
+			"head": map[string]any{"ref": ref, "repo": map[string]any{"full_name": "owner/name"}}})
+		return string(b)
+	}
+	var query string
+	f, _ := client(t, func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.RawQuery
+		io.WriteString(w, "["+entry(9, "reel/x")+","+entry(1, "other")+","+entry(7, "reel/x")+"]")
+	})
+	prs, err := f.All(context.Background(), repo, "first", "reel/x")
+	if err != nil || len(prs) != 2 || prs[0].Number != 9 || prs[1].Number != 7 {
+		t.Errorf("%+v %v", prs, err)
+	}
+	if query != "head=owner%3Areel%2Fx&per_page=100&state=all" {
+		t.Errorf("query %q", query)
 	}
 }
 

@@ -1,13 +1,13 @@
 package lead_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -157,10 +157,10 @@ func TestAReadyRunGoesBeforeTheQueue(t *testing.T) {
 	})
 }
 
-func TestNoMoreRunsThanTheProcessAllows(t *testing.T) {
+func TestNoMoreRunsThanTheProjectAllows(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.source.Proc.Parallel = 2
+		w.parallel(w.project, 2)
 		w.hold()
 		for i, id := range []string{"a", "b", "c"} {
 			w.queue(id, i)
@@ -461,6 +461,8 @@ type bases struct {
 	asked  int
 	// slow holds a fetch of the project at this root until the daemon stops.
 	slow string
+	// fail is what a fetch of the project at a root fails with.
+	fail map[string]error
 	// lost are commits neither repository has; back says that a fetch brings them again, holdErr
 	// that the repositories cannot be read.
 	lost    map[string]bool
@@ -477,7 +479,7 @@ func (b *bases) Fresh(ctx context.Context, root, _ string) (string, error) {
 	if b.back && b.err == nil {
 		clear(b.lost)
 	}
-	slow, commit, err := b.slow == root, b.commit, b.err
+	slow, commit, err := b.slow == root, b.commit, cmp.Or(b.fail[root], b.err)
 	b.mu.Unlock()
 	if slow {
 		<-ctx.Done()
@@ -554,7 +556,8 @@ func TestNoRunStartsOnAnOldBase(t *testing.T) {
 			if r := w.runs(); len(r) != 1 || r[0].BaseCommit != freshTip {
 				t.Errorf("%+v", r)
 			}
-			if !slices.Equal(w.trees.repos, []string{copied}) || !slices.Equal(w.trees.from, []string{freshTip}) {
+			if !slices.Equal(w.trees.repos, []string{copied}) || !slices.Equal(w.trees.from, []string{freshTip}) ||
+				!slices.Equal(w.trees.carriedFrom, []string{root}) {
 				t.Errorf("trees made from %q at %q", w.trees.repos, w.trees.from)
 			}
 			if len(w.outbox.asked) == 0 || !strings.HasSuffix(w.outbox.asked[0], " "+freshTip) {
@@ -775,11 +778,12 @@ func TestAPlaceIsHeldUntilTheMerge(t *testing.T) {
 			wait()
 			stop()
 			w.expectTaken("a")
-			_, err := w.engine(w.store).StartAutopilot(w.ctx, w.project, "b", head, "/work/trees/b", 1)
+			_, err := w.engine(w.store).StartAutopilot(w.ctx, w.project, "b", head, "/work/trees/b")
 			if !errors.Is(err, nodes.ErrNoSlot) {
 				t.Errorf("%v", err)
 			}
-			if _, err := w.engine(w.store).StartAutopilot(w.ctx, w.project, "b", head, "/work/trees/b", 2); err != nil {
+			w.parallel(w.project, 2)
+			if _, err := w.engine(w.store).StartAutopilot(w.ctx, w.project, "b", head, "/work/trees/b"); err != nil {
 				t.Errorf("with a place left: %v", err)
 			}
 		})
@@ -787,7 +791,7 @@ func TestAPlaceIsHeldUntilTheMerge(t *testing.T) {
 	t.Run("one waiting merge leaves one of two places", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			w := held(t)
-			w.source.Proc.Parallel = 2
+			w.parallel(w.project, 2)
 			w.queue("c", 2)
 			w.agent.do = func(req executors.Request) turn { return turn{hold: req.Run.Task != "a"} }
 			stop := w.daemon(w.store)
@@ -1096,17 +1100,6 @@ func TestAReadyRunWhoseBaseIsLostStopsNoProject(t *testing.T) {
 	})
 }
 
-// raised reads the process of the commit freshTip with a place more.
-type raised struct{ nodes.Source }
-
-func (s raised) Process(ctx context.Context, root, commit string) (process.Process, error) {
-	proc, err := s.Source.Process(ctx, root, commit)
-	if commit == freshTip {
-		proc.Parallel = 2
-	}
-	return proc, err
-}
-
 func TestARaisedLimitIsSeenAtTheLevelCommit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
@@ -1115,21 +1108,12 @@ func TestARaisedLimitIsSeenAtTheLevelCommit(t *testing.T) {
 		w.queue("b", 1)
 		w.must(w.engine(w.store).SetReach(w.ctx, w.project, reach.Commit))
 		w.autopilot(nodes.Free)
-		var moved atomic.Bool
-		l := w.leader(w.store)
-		l.Engine.Source = raised{w.source}
-		l.Base = func(context.Context, string) (string, error) {
-			if moved.Load() {
-				return freshTip, nil
-			}
-			return base, nil
-		}
-		stop := run(w, l)
+		stop := w.daemon(w.store)
 		defer stop()
 		settle()
 		w.expectTaken("a")
-		// A commit that raises the limit, with the one place still taken.
-		moved.Store(true)
+		// The limit is raised with the one place still taken, and no commit moves.
+		w.parallel(w.project, 2)
 		settle()
 		w.expectTaken("a", "b")
 	})

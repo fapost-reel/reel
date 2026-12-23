@@ -22,6 +22,7 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -93,7 +94,7 @@ func mainRepository(repo string) (string, error) {
 // Create makes a new repository holding the commit and its history, and nothing else of the
 // person's one: no other branch, stash or loose object. Git runs here outside the sandbox: no node
 // ever wrote what it reads.
-func (t *Trees) Create(ctx context.Context, run, repo, commit string, carry []string) (tree workspace.Tree, err error) {
+func (t *Trees) Create(ctx context.Context, run, repo, project, commit string, carry []string) (tree workspace.Tree, err error) {
 	repo, err = checked(run, repo, commit)
 	if err != nil {
 		return tree, err
@@ -167,8 +168,14 @@ func (t *Trees) Create(ctx context.Context, run, repo, commit string, carry []st
 	if err := outside(command(ctx, git, path, "reset", "-q", "--hard")); err != nil {
 		return tree, err
 	}
+	// What git ignores is in the project's folder: repo may be a copy that holds only commits.
+	if len(carry) > 0 {
+		if project, err = filepath.EvalSymlinks(project); err != nil || !filepath.IsAbs(project) {
+			return tree, fmt.Errorf("apfs: no project folder to carry from: %v", err)
+		}
+	}
 	for _, name := range carry {
-		from, to, err := carried(repo, path, name)
+		from, to, err := carried(project, path, name)
 		if err != nil {
 			return tree, err
 		}
@@ -180,6 +187,14 @@ func (t *Trees) Create(ctx context.Context, run, repo, commit string, carry []st
 		}
 		if err := clone(from, to); err != nil {
 			return tree, err
+		}
+		// Asked of the tree, which no node has been in yet: what git does not ignore there would
+		// count as the run's change and be sent.
+		list := command(ctx, git, path, "--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", "--", filepath.Clean(name))
+		if left, err := list.Output(); err != nil {
+			return tree, errors.Join(ctx.Err(), fmt.Errorf("apfs: whether git ignores %q is not known: %w", name, err))
+		} else if len(left) > 0 {
+			return tree, fmt.Errorf("apfs: cannot carry %q: git does not ignore it, so it would go into the run's change: add it to .gitignore and commit, or take it out of worktree.carry in .ai/config.yaml", name)
 		}
 	}
 	return workspace.Tree{Run: run, Path: path}, nil
@@ -235,6 +250,10 @@ func carried(repo, tree, name string) (from, to string, err error) {
 	if !filepath.IsLocal(name) || clean == "." || holdsGit(clean) {
 		return refuse("not a path of the repository's files")
 	}
+	// Jig may carry it and a team's file may say so: it is left out, and the run goes on.
+	if settings.HoldsOwnFile(filepath.ToSlash(clean)) {
+		return "", "", nil
+	}
 	from, err = filepath.EvalSymlinks(filepath.Join(repo, clean))
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", "", nil
@@ -242,8 +261,12 @@ func carried(repo, tree, name string) (from, to string, err error) {
 	if err != nil {
 		return "", "", fmt.Errorf("apfs: %w", err)
 	}
-	if real, err := filepath.Rel(repo, from); err != nil || !filepath.IsLocal(real) || real == "." || holdsGit(real) {
+	real, err := filepath.Rel(repo, from)
+	if err != nil || !filepath.IsLocal(real) || real == "." || holdsGit(real) {
 		return refuse("it leads elsewhere")
+	}
+	if settings.HoldsOwnFile(filepath.ToSlash(real)) {
+		return "", "", nil
 	}
 	// The commit may hold a link on the way, which a copy would follow out of the tree.
 	to = tree

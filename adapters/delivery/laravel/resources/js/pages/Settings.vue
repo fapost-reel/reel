@@ -1,0 +1,111 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { ask } from '../actions'
+import AppLayout from '../components/AppLayout.vue'
+import Command from '../components/Command.vue'
+import SettingRow from '../components/SettingRow.vue'
+import TeamSettings from '../components/TeamSettings.vue'
+import { levelMeans, levels } from '../levels'
+import { useSetting, type Own, type Team, type TeamChange } from '../settings'
+import { frameProps, reload, useLive } from '../socket'
+import type { Frame } from '../types'
+import '../../css/settings.css'
+
+const props = defineProps<Frame & { own: Own; team: Team; teamChange?: TeamChange | null }>()
+
+const address = (path: string) => '/projects/' + props.project.id + path
+
+// The team's part is read from git and GitHub, so a refresh of the frame leaves it alone.
+const connection = useLive({
+    project: props.project.id,
+    run: () => '',
+    request: () => ({ only: [...frameProps, 'own', 'teamChange'] }),
+})
+
+const level = useSetting({ path: () => address('/reach'), body: (value) => ({ level: value }), error: 'autopilot', stored: () => props.autopilot.reach })
+const parallel = useSetting({ path: () => address('/settings/parallel'), body: (value) => ({ value }), error: 'parallel', stored: () => String(props.own.parallel) })
+const wait = useSetting({ path: () => address('/settings/checks_wait'), body: (value) => ({ value }), error: 'checks_wait', stored: () => String(props.own.checksWait) })
+const account = useSetting({ path: () => address('/account'), body: (value) => ({ login: value }), error: 'start', stored: () => props.own.account })
+const fields = { level: level.value, parallel: parallel.value, wait: wait.value, account: account.value }
+
+/** The logins gh knows here; null while they are asked. */
+const logins = ref<string[] | null>(null)
+const unknown = ref('')
+const choices = computed(() => {
+    const known = logins.value ?? []
+    return props.own.account && !known.includes(props.own.account) ? [props.own.account, ...known] : known
+})
+onMounted(async () => {
+    try {
+        const got = await ask<{ logins: string[]; error: string }>(address('/accounts'))
+        logins.value = got.logins
+        unknown.value = got.error
+    } catch {
+        logins.value = []
+        unknown.value = 'The accounts could not be read. Reload the page to try again.'
+    }
+})
+
+const base = ref('')
+async function askBase() {
+    base.value = ''
+    if (!props.team.askBase) return
+    try {
+        base.value = (await ask<{ holds: string }>(address('/settings/base'))).holds
+    } catch {
+        base.value = 'git.base_branch could not be compared with the default branch on GitHub. Reload the page to try again.'
+    }
+}
+watch(() => [props.team.askBase, props.team.commit, props.autopilot.reach], askBase, { immediate: true })
+// What holds runs back depends on the level, which may be moved elsewhere.
+watch(
+    () => props.autopilot.reach,
+    () => reload(['team']),
+)
+</script>
+
+<template>
+    <AppLayout :frame="$props" :connection="connection" section="settings">
+        <template #title><h1>Settings</h1></template>
+        <div class="settings">
+            <section aria-labelledby="own-settings">
+                <h2 id="own-settings">Your settings for {{ project.name }}</h2>
+                <p class="set-note c3">On this Mac only. Each one is saved as soon as you change it.</p>
+                <table class="set-table">
+                    <tbody>
+                        <SettingRow name="Level" field="set-level" :refusal="level.refusal()">
+                            <select id="set-level" v-model="fields.level.value" class="field" :disabled="level.busy.value" @change="level.save()">
+                                <option v-for="l in levels" :key="l.level" :value="l.level">{{ l.name }}</option>
+                            </select>
+                            <template #means>How far Reel takes the work. {{ levelMeans(autopilot.reach) }}</template>
+                        </SettingRow>
+                        <SettingRow name="Tasks at a time" field="set-parallel" :refusal="parallel.refusal()">
+                            <input id="set-parallel" v-model="fields.parallel.value" type="text" inputmode="numeric" class="field set-number" autocomplete="off" :disabled="parallel.busy.value" @change="parallel.save()" />
+                            <template #means>Runs of the autopilot in this project at once, 1 to 64.</template>
+                        </SettingRow>
+                        <SettingRow name="Wait for checks" field="set-wait" :refusal="wait.refusal()">
+                            <span class="set-unit">
+                                <input id="set-wait" v-model="fields.wait.value" type="text" inputmode="numeric" class="field set-number" autocomplete="off" :disabled="wait.busy.value" @change="wait.save()" />
+                                <span class="c3">minutes</span>
+                            </span>
+                            <template #means>How long a pull request's checks are waited on before a merge is given up, 1 to 1440.</template>
+                        </SettingRow>
+                        <SettingRow name="GitHub account" field="set-account" :refusal="account.refusal()">
+                            <p v-if="logins === null" class="c2" role="status">Reading the accounts</p>
+                            <select v-else id="set-account" v-model="fields.account.value" class="field" :disabled="account.busy.value" @change="account.save()">
+                                <option value="">Not chosen</option>
+                                <option v-for="login in choices" :key="login" :value="login">{{ login }}</option>
+                            </select>
+                            <template #means>
+                                The account the project's work is sent as.
+                                <span v-if="unknown" class="tone-fail">{{ unknown }}</span>
+                                <span v-else-if="logins && !logins.length">No GitHub account is known here. Sign in with <Command text="gh auth login" /></span>
+                            </template>
+                        </SettingRow>
+                    </tbody>
+                </table>
+            </section>
+            <TeamSettings :key="project.id" :team="team" :base="base" :change="teamChange ?? null" :address="address('')" :level="autopilot.reach" />
+        </div>
+    </AppLayout>
+</template>

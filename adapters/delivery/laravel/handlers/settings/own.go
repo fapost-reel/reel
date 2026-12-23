@@ -1,0 +1,90 @@
+package settings
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"go.laravel.com/inertia"
+	"go.laravel.com/web"
+
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/domain/nodes"
+	rules "github.com/fapost-reel/reel/domain/settings"
+)
+
+// own are a person's settings of one project but for its level, which the frame has.
+type own struct {
+	Parallel   int    `json:"parallel"`
+	ChecksWait int    `json:"checksWait"`
+	Account    string `json:"account"`
+}
+
+// Show is the page "Settings" of a project.
+func (h *Handler) Show(r *web.Request) *web.Response {
+	var f frame.Frame
+	var p nodes.Project
+	var changes []nodes.TeamChange
+	if err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
+		if f, err = frame.Load(tx, r.PathValue("project"), h.Now()); err != nil {
+			return err
+		}
+		if p, err = tx.Project(f.Project.ID); err != nil {
+			return err
+		}
+		changes, err = tx.TeamChanges(p.ID)
+		return err
+	}); err != nil {
+		return frame.Fail(err)
+	}
+	props := f.Props()
+	props["own"] = own{Parallel: p.Parallel, ChecksWait: p.ChecksWait, Account: p.Account}
+	// Read from the database alone, so that a live refresh can ask for it.
+	props["teamChange"] = shown(changes)
+	// Lazy, so that a live refresh of the frame asks git nothing.
+	props["team"] = inertia.Lazy(func(ctx context.Context) (team, error) { return h.team(ctx, p), nil })
+	return inertia.Render("Settings", props)
+}
+
+// number is a field as it was typed: what is no whole number is refused at the field, not by the
+// request.
+type number struct {
+	Value string `json:"value"`
+}
+
+// set reads the number of a field and hands it to the engine. A refusal comes back under the
+// field's name, which also says which field it is.
+func set(r *web.Request, field string, highest int, to func(int) error) *web.Response {
+	form, err := r.Bind[number]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(form.Value))
+	if err != nil {
+		return web.Invalid(field, fmt.Sprintf("Give a whole number from 1 to %d.", highest))
+	}
+	switch err := to(n); {
+	case errors.Is(err, nodes.ErrRefused):
+		return web.Invalid(field, sentence(err))
+	case err != nil:
+		return frame.Fail(err)
+	}
+	return web.Back()
+}
+
+// Parallel moves how many autopilot runs of the project run at a time.
+func (h *Handler) Parallel(r *web.Request) *web.Response {
+	return set(r, "parallel", rules.MaxParallel, func(n int) error { return h.Engine.SetParallel(r, r.PathValue("project"), n) })
+}
+
+// ChecksWait moves how many minutes a pull request's checks are waited on.
+func (h *Handler) ChecksWait(r *web.Request) *web.Response {
+	return set(r, "checks_wait", rules.MaxChecksWait, func(n int) error { return h.Engine.SetChecksWait(r, r.PathValue("project"), n) })
+}
+
+// MachineParallel moves how many autopilot runs run at a time on this machine.
+func (h *Handler) MachineParallel(r *web.Request) *web.Response {
+	return set(r, "machine_parallel", rules.MaxMachineParallel, func(n int) error { return h.Engine.SetMachineParallel(r, n) })
+}

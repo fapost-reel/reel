@@ -45,9 +45,9 @@ reviewed_at: 2026-12-22
 
 **Adding a screen**: a route, a handler and a Vue page. The door, `cmd/reel` and `live` stay as they are.
 
-**The build**: the built page is not in git; `make build` embeds it, and Go's checks run without Node. While working on
-the page: `npm run watch` in `adapters/delivery/laravel` and `reel serve --assets adapters/delivery/laravel/dist`.
-`make demo` shows runs of a fake executor and never touches the real data directory; the file `demo` in its own keeps the
+**The build**: the built page is not in git; `make build` embeds it, and Go's checks run without it. They do need Node:
+`TestEverySettingHasARow` asks Jig for its keys. While working on the page:
+`npm run watch` in `adapters/delivery/laravel` and `reel serve --assets adapters/delivery/laravel/dist`. `make demo` shows runs of a fake executor and never touches the real data directory; the file `demo` in its own keeps the
 daemon from carrying those runs out.
 
 ## Example

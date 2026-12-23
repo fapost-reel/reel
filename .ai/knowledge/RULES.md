@@ -48,6 +48,12 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - Reel commits and pushes at ship, outside the sandbox: only what was verified and the knowledge, built from artifacts.
   It runs nothing of the tree, never forces a push and never goes further than the project's level. A manual run sends and merges only after the person's yes. Checked by `adapters/runtime/ship/ship_test.go` and
   `domain/lead/reach_test.go`. (adr-20261222-reel-ships-the-work-itself, adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks)
+  Beside that it sends one thing: a change of `.ai/config.yaml` that the person made and saw on the page, alone in its
+  commit. Checked by `TestOnlyWhatWasShownIsSent` and `TestATeamChangeKeepsToTheLevel`.
+  (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel)
+- A new setting, or a number in code that a person might want to change, is first looked up in convention-settings-map,
+  and its row is written in the same change. Checked for settings by `TestEverySettingHasARow`.
+  (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel)
 - Reel fetches only into its own copy of the default branch, never into the person's repository, and no autopilot run
   that sends anything starts from an older commit than the forge gave for it. Checked by `adapters/runtime/ship/base_test.go` and
   `domain/lead/queue_test.go`. (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps)

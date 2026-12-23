@@ -8,3 +8,17 @@ export const levels: { level: Level; name: string }[] = [
     { level: 'pull_request', name: 'Pull request' },
     { level: 'merge', name: 'Merge' },
 ]
+
+/** What a level means for the two kinds of run: the autopilot's, and one a person starts. */
+export function levelMeans(level: Level): string {
+    switch (level) {
+        case 'commit':
+            return 'Nothing leaves this machine.'
+        case 'ask':
+            return 'Every run shows what it would send and waits for your yes.'
+        case 'merge':
+            return 'The autopilot goes there by itself. A run you start asks before it sends and before it merges.'
+        default:
+            return 'The autopilot goes there by itself. A run you start asks before it sends.'
+    }
+}

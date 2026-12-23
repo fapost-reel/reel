@@ -1,6 +1,7 @@
 package lead_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -211,11 +212,15 @@ type trees struct {
 	createErr error
 	// creating runs while a tree is made.
 	creating func()
+	// carried are the paths each tree was asked to carry, carriedFrom the folder to take them from.
+	carried     [][]string
+	carriedFrom []string
 }
 
-func (t *trees) Create(_ context.Context, run, repo, commit string, _ []string) (workspace.Tree, error) {
+func (t *trees) Create(_ context.Context, run, repo, project, commit string, carry []string) (workspace.Tree, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.carried = append(t.carried, carry)
 	if t.createErr != nil {
 		return workspace.Tree{}, t.createErr
 	}
@@ -224,7 +229,7 @@ func (t *trees) Create(_ context.Context, run, repo, commit string, _ []string) 
 	}
 	tree := workspace.Tree{Run: run, Path: "/work/trees/" + run}
 	t.created, t.from, t.list = append(t.created, tree.Path), append(t.from, commit), append(t.list, tree)
-	t.repos = append(t.repos, repo)
+	t.repos, t.carriedFrom = append(t.repos, repo), append(t.carriedFrom, project)
 	return tree, nil
 }
 
@@ -293,10 +298,23 @@ type outbox struct {
 	mergeErrs []error
 	merged    []string
 	looks     int
+	// base is the default branch the forge names, "main" when empty.
+	base     string
+	baseErr  error
+	basesFor int
 	// states are what the next looks find, one each, before state holds again.
 	states []forge.State
 	// flips makes every second look find a rule of the branch in the way.
 	flips bool
+	// merging runs as a merge takes effect.
+	merging func()
+}
+
+func (o *outbox) DefaultBranch(context.Context, string, string) (string, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.basesFor++
+	return cmp.Or(o.base, "main"), o.baseErr
 }
 
 func (o *outbox) Ready(_ context.Context, root, account, commit string, to reach.Level) error {
@@ -334,6 +352,11 @@ func (o *outbox) State(ctx context.Context, _, _ string, _ artifacts.PullRequest
 }
 
 func (o *outbox) Merge(_ context.Context, _, _ string, pull artifacts.PullRequestContent) error {
+	return o.merge(pull, false)
+}
+
+// merge refuses by the checks as the adapter of GitHub does.
+func (o *outbox) merge(pull artifacts.PullRequestContent, unchecked bool) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.merged = append(o.merged, pull.Commit)
@@ -344,7 +367,18 @@ func (o *outbox) Merge(_ context.Context, _, _ string, pull artifacts.PullReques
 			return err
 		}
 	}
+	switch {
+	case o.state.Failed > 0:
+		return fmt.Errorf("%w: a check failed", forge.ErrRefused)
+	case o.state.Pending > 0:
+		return fault{executors.Network}
+	case o.state.Passed == 0 && !unchecked:
+		return fmt.Errorf("%w: no check ran", forge.ErrRefused)
+	}
 	o.state.Merged = true
+	if o.merging != nil {
+		o.merging()
+	}
 	return nil
 }
 
@@ -464,7 +498,7 @@ func (w *world) auto(id string, mode nodes.Switch) nodes.Run {
 	w.trees.mu.Lock()
 	w.trees.list = append(w.trees.list, workspace.Tree{Run: "tree-" + id, Path: "/work/trees/" + id})
 	w.trees.mu.Unlock()
-	r, err := w.engine(w.store).StartAutopilot(w.ctx, w.project, id, head, "/work/trees/"+id, 1)
+	r, err := w.engine(w.store).StartAutopilot(w.ctx, w.project, id, head, "/work/trees/"+id)
 	w.must(err)
 	return r
 }

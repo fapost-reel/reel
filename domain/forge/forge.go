@@ -45,6 +45,8 @@ type Forge interface {
 	Remote(r Repository, account string) (address string, settings []string)
 	// Find returns the open pull request of a branch.
 	Find(ctx context.Context, r Repository, account, head string) (PullRequest, bool, error)
+	// All returns every pull request of a branch, open or not.
+	All(ctx context.Context, r Repository, account, head string) ([]PullRequest, error)
 	Open(ctx context.Context, r Repository, account string, p NewPullRequest) (PullRequest, error)
 	// State is how a pull request stands now, with the checks of its last commit.
 	State(ctx context.Context, r Repository, account string, number int) (State, error)
@@ -52,6 +54,11 @@ type Forge interface {
 	// repository allows one, else squashed, else rebased. It passes by no protection of the branch.
 	// A refusal of the forge is ErrRefused and says why.
 	Merge(ctx context.Context, r Repository, account string, number int, commit string) error
+	// MergeUnchecked is Merge for a change the person saw in full before they said yes to it, which
+	// is a change of the team's file and never the work of a run: a commit on which no check ran at
+	// all is merged too. A check that failed or has not ended holds it as in Merge, and so does
+	// everything else.
+	MergeUnchecked(ctx context.Context, r Repository, account string, number int, commit string) error
 }
 
 // Preview is what a run would send, word for word.

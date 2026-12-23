@@ -62,7 +62,7 @@ func TestAFailureOfAccessDoesNotBurnTheTask(t *testing.T) {
 				}
 				h.must(h.engine.Repeat(h.ctx, r.ID))
 				if r.Mode.Autopilot() {
-					_, _, err := h.engine.Activate(h.ctx, h.project, limit)
+					_, _, err := h.engine.Activate(h.ctx, h.project)
 					h.must(err)
 				}
 				h.follow(r.ID)
@@ -92,7 +92,7 @@ func TestAccessLostOnTheLastAttempt(t *testing.T) {
 func TestAPersonGivesATaskBack(t *testing.T) {
 	h := newHarness(t, nodes.Free)
 	take := func(tree string) (nodes.Run, error) {
-		return h.engine.StartAutopilot(h.ctx, h.project, "a", "abc", "/work/trees/"+tree, limit)
+		return h.engine.StartAutopilot(h.ctx, h.project, "a", "abc", "/work/trees/"+tree)
 	}
 	give := func() error { return h.engine.ReturnToAutopilot(h.ctx, h.project, "a", "try again") }
 	returns := func(run string) (n int) {

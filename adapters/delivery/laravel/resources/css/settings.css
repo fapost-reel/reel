@@ -1,0 +1,57 @@
+/* The settings pages: a dense table of name, value and what it means. */
+.settings { display: flex; flex-direction: column; gap: 24px; padding: 18px; }
+.settings h2 { margin-bottom: 4px; }
+.set-note { margin: 0 0 8px; }
+.set-holds { margin-bottom: 8px; }
+.set-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.set-table th, .set-table td { height: 32px; padding: 4px 18px 4px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.set-table th { width: 180px; font-weight: 600; line-height: var(--control-height); }
+.set-table .set-value { width: 260px; line-height: var(--control-height); }
+.set-value p, .set-value .tag { line-height: 1.4; }
+/* A long path wraps as text does, not at the height of a control. */
+.set-value > code { display: block; padding: 5px 0; line-height: 1.4; }
+.set-note + .set-note, .set-table + .set-note { margin-top: 8px; }
+.set-value select { max-width: 100%; }
+.set-table td.set-means { padding-top: 9px; }
+.set-table .field.set-number { width: 80px; text-align: right; }
+.set-unit { display: inline-flex; align-items: center; gap: 8px; }
+.set-commands { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 4px; }
+/* A command is longer than a phone is wide. */
+.settings .cmd { max-width: 100%; }
+
+/* The change of the team's file. */
+.set-value .field.mono { width: 100%; }
+.set-paths { display: flex; flex-direction: column; margin-bottom: 4px; }
+.set-paths li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--control-height); line-height: 1.4; }
+.set-paths code { min-width: 0; overflow-wrap: anywhere; }
+.set-add { display: flex; gap: 8px; }
+.set-found { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.set-found .btn { max-width: 100%; white-space: normal; height: auto; min-height: calc(var(--control-height) - 4px); overflow-wrap: anywhere; }
+.set-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+#team-fields + .set-note, .set-preview + .set-note { margin-top: 8px; }
+.set-preview { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.set-preview p { max-width: 68ch; overflow-wrap: anywhere; }
+.set-change {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-bottom: 12px; padding: 8px 18px;
+    background: var(--sunk); border-bottom: 1px solid var(--line); overflow-wrap: anywhere;
+}
+.set-change.fails { background: var(--failbg); }
+.set-change p { max-width: 100%; }
+
+/* Added and removed are told by their mark and their plane: green is kept for what passed. */
+.diff { align-self: stretch; margin: 0; padding: 4px 0; list-style: none; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.diff li { display: flex; gap: 8px; padding: 0 8px; }
+.diff code { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-mark { flex: none; width: 1ch; font: 500 12.5px/1.4 var(--font-mono); }
+.diff .add { background: var(--sel); }
+.diff .add code { font-weight: 500; }
+.diff .del { background: var(--sunk); color: var(--ink3); }
+.diff .del code { text-decoration: line-through; }
+.diff .gap { color: var(--ink3); }
+
+@media (max-width: 719px) {
+    .set-table, .set-table tbody, .set-table tr, .set-table th, .set-table td { display: block; }
+    .set-table tr { padding: 8px 0; border-bottom: 1px solid var(--line); }
+    .set-table th, .set-table .set-value, .set-table td { width: auto; height: auto; padding: 0; border: 0; line-height: 1.4; }
+    .set-table td.set-means { padding-top: 4px; }
+}

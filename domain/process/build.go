@@ -15,7 +15,6 @@ var stageName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
 // layered is the merge of the files, with the file each stage and route was last named by.
 type layered struct {
-	parallel    int
 	maxAttempts *int
 	executor    *ExecutorFile
 	stages      map[string]StageFile
@@ -34,10 +33,9 @@ func (l *layered) lay(name string, f File) error {
 	if f.Schema == nil || *f.Schema != 1 {
 		return invalid(name, "schema has to be 1")
 	}
+	// Not passed over: the person would believe that it still holds.
 	if f.Autopilot != nil && f.Autopilot.Parallel != nil {
-		if l.parallel = *f.Autopilot.Parallel; l.parallel < 1 {
-			return invalid(name, "autopilot.parallel is below 1")
-		}
+		return invalid(name, "autopilot.parallel is no longer read here: it stands in Reel's settings of the project, Tasks at a time; take the line out")
 	}
 	if err := check(name, "", f.Executor, f.MaxAttempts); err != nil {
 		return err
@@ -148,9 +146,6 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 			return Process{}, err
 		}
 	}
-	if l.parallel < 1 {
-		return Process{}, invalid(DefaultPath, "autopilot.parallel is missing")
-	}
 	// Every name a route or a description gives needs a text, used or not.
 	outputs := map[string]artifacts.Kind{}
 	for name, s := range l.stages {
@@ -163,7 +158,7 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 	if err != nil {
 		return Process{}, err
 	}
-	p := Process{Routes: Routes{}, Parallel: l.parallel, Instructions: map[string][]byte{}}
+	p := Process{Routes: Routes{}, Instructions: map[string][]byte{}}
 	versions := map[string]string{}
 	for name, text := range texts {
 		versions[name] = artifacts.Digest(text)

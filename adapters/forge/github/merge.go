@@ -253,12 +253,22 @@ func (f *Forge) method(ctx context.Context, r forge.Repository, account string) 
 	return "", "", notMerged("the repository names no merge method that " + account + " may use")
 }
 
+// MergeUnchecked is Merge that also takes a commit on which no check ran.
+func (f *Forge) MergeUnchecked(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
+	return f.merge(ctx, r, account, number, commit, true)
+}
+
 // Merge merges a pull request as the commit and as no other.
 //
 // GitHub's API lets an account that may bypass a branch's rules merge past them without being
 // asked to. So the pull request is read first, and it is merged only when GitHub says that nothing
 // stands against it.
 func (f *Forge) Merge(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
+	return f.merge(ctx, r, account, number, commit, false)
+}
+
+// merge is Merge and, with unchecked, MergeUnchecked.
+func (f *Forge) merge(ctx context.Context, r forge.Repository, account string, number int, commit string, unchecked bool) error {
 	// Without a commit GitHub would merge whatever the branch holds.
 	if !fullHash.MatchString(commit) {
 		return failed(executors.Configuration, "the commit to merge is not a full hash")
@@ -311,7 +321,7 @@ func (f *Forge) Merge(ctx context.Context, r forge.Repository, account string, n
 		return notMerged("a check failed")
 	case pending > 0:
 		return failed(executors.Network, "not merged: a check has not ended")
-	case passed == 0:
+	case passed == 0 && !unchecked:
 		return notMerged("no check ran")
 	}
 

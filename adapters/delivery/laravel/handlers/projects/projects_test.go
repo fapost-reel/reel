@@ -41,10 +41,10 @@ func TestProjectsAreAdded(t *testing.T) {
 	}
 	// The first one leads out of the page that asks for a project.
 	page, said := add("~/first/../first/")
-	if said != "" || page.Component != "Project" {
+	if said != "" || page.Component != "Settings" {
 		t.Fatalf("%q at %s", said, page.Component)
 	}
-	if page, said := add(second); said != "" || page.Component != "Project" {
+	if page, said := add(second); said != "" || page.Component != "Settings" || !strings.HasSuffix(page.URL, "/settings") {
 		t.Errorf("%q", said)
 	}
 	for path, why := range map[string]string{

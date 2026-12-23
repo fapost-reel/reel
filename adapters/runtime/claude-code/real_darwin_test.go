@@ -88,8 +88,8 @@ func newReal(t *testing.T, goal string) *real {
 	stage.Inputs, stage.MaxAttempts = []artifacts.Kind{artifacts.Brief}, 1
 	stage.Executor = executors.Executor{Runtime: "claude-code", Provider: "subscription", Model: "haiku"}
 	source := &processtest.Source{Proc: process.Process{
-		Routes:   process.Routes{process.T1: {Class: process.T1, Version: "real/1", Stages: []process.Stage{stage}}},
-		Parallel: 1, Instructions: map[string][]byte{stage.InstructionVersion: defaults.Instructions[stage.InstructionVersion]},
+		Routes:       process.Routes{process.T1: {Class: process.T1, Version: "real/1", Stages: []process.Stage{stage}}},
+		Instructions: map[string][]byte{stage.InstructionVersion: defaults.Instructions[stage.InstructionVersion]},
 	}}
 	box := seatbelt.New()
 	r := &real{
@@ -104,9 +104,9 @@ func newReal(t *testing.T, goal string) *real {
 	must(err)
 	must(r.engine.SetAutopilot(ctx, project.ID, nodes.Stops))
 	must(r.engine.CreateTask(ctx, project.ID, nodes.NewTask{ID: "greet", Title: "Greet", Goal: goal, Criteria: []string{"It is done"}, Class: process.T1}))
-	tree, err := r.trees.Create(ctx, "run-1", repo, commit, nil)
+	tree, err := r.trees.Create(ctx, "run-1", repo, repo, commit, nil)
 	must(err)
-	r.run, err = r.engine.StartAutopilot(ctx, project.ID, "greet", commit, tree.Path, 1)
+	r.run, err = r.engine.StartAutopilot(ctx, project.ID, "greet", commit, tree.Path)
 	must(err)
 	r.tree = tree
 	node, brief := r.node()

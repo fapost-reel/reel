@@ -107,6 +107,7 @@ func migrations() []db.Migration {
 		statements("0001_core", slices.Concat(schema, guards())...),
 		statements("0002_sending", sending...),
 		statements("0003_one_level", oneLevel...),
+		statements("0004_settings", personalSettings...),
 	}
 }
 
@@ -140,6 +141,32 @@ func event(kind, reason, projects string) string {
 		select id, '', '', '', '', '` + kind + `', 'reel', '` + reason + `', 'migration 0003',
 			strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
 		from projects where ` + projects + " order by rowid"
+}
+
+// personalSettings are a person's own limits of a project, those of the machine, which is one row,
+// and the branch of a run, written once. A run from before has none and keeps the name Reel gave
+// branches then.
+var personalSettings = []string{
+	"alter table projects add column parallel integer not null default 1 check (parallel between 1 and 64)",
+	"alter table projects add column checks_wait integer not null default 30 check (checks_wait between 1 and 1440)",
+	"alter table runs add column branch text not null default ''",
+	"create trigger runs_branch_identity before update on runs when new.branch is not old.branch begin select raise(abort, 'written once'); end",
+	"create table machine (id integer primary key check (id = 1), parallel integer not null check (parallel between 1 and 64)) strict",
+	"insert into machine (id, parallel) values (1, 16)",
+	"create trigger machine_kept before delete on machine begin select raise(abort, 'nothing is deleted'); end",
+	// A change of the team's file, kept whole: a daemon that starts again builds the same commit.
+	`create table team_changes (
+		id text primary key, project_id text not null references projects (id), branch text not null, base text not null,
+		base_branch text not null, level text not null check (level in ('commit', 'branch', 'pull_request', 'merge')),
+		keys text not null, created integer not null, content text not null, commit_hash text not null, created_at text not null,
+		state text not null check (state in ('sending', 'waiting', 'merged', 'opened', 'pushed', 'kept', 'failed')),
+		reason text not null, pull_url text not null, pull_number integer not null, opened_at text not null,
+		landed text not null, updated_at text not null) strict`,
+	"create unique index one_team_change on team_changes (project_id) where state in ('sending', 'waiting')",
+	"create trigger team_changes_kept before delete on team_changes begin select raise(abort, 'nothing is deleted'); end",
+	"create trigger team_changes_identity before update on team_changes when new.id is not old.id or new.project_id is not old.project_id or new.branch is not old.branch or new.base is not old.base or new.base_branch is not old.base_branch or new.level is not old.level or new.keys is not old.keys or new.created is not old.created or new.content is not old.content or new.commit_hash is not old.commit_hash or new.created_at is not old.created_at begin select raise(abort, 'written once'); end",
+	"create trigger team_changes_finished before update on team_changes when old.state not in ('sending', 'waiting') begin select raise(abort, 'the change has ended'); end",
+	"create trigger team_changes_forward before update on team_changes when new.state = 'sending' and old.state <> 'sending' begin select raise(abort, 'a status does not go back'); end",
 }
 
 func statements(name string, all ...string) db.Migration {

@@ -1,8 +1,11 @@
 package sqlite
 
 import (
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
@@ -23,6 +26,16 @@ func TestHistoryCannotBeChanged(t *testing.T) {
 		f.must(f.engine.Finish(f.ctx, a.ID, res))
 	}
 	f.must(f.engine.Accept(f.ctx, run.ID, true, ""))
+	// One change of the team's file that has ended and one under way.
+	ended := nodes.TeamChange{ID: "t1", Project: f.project.ID, Branch: "b", Base: "c", BaseBranch: "main", Level: reach.Merge, Keys: []string{"forge"}, Text: "x", Commit: "d", At: time.Now(), State: nodes.TeamSending, UpdatedAt: time.Now()}
+	f.must(f.engine.RecordTeamChange(f.ctx, ended))
+	ended.State = nodes.TeamMerged
+	f.must(f.engine.MoveTeamChange(f.ctx, ended))
+	going := ended
+	going.ID, going.State = "t2", nodes.TeamSending
+	f.must(f.engine.RecordTeamChange(f.ctx, going))
+	going.State = nodes.TeamWaiting
+	f.must(f.engine.MoveTeamChange(f.ctx, going))
 	open, err := f.auto("b", 5)
 	f.must(err)
 	active := f.claim(open.ID)
@@ -61,6 +74,12 @@ func TestHistoryCannotBeChanged(t *testing.T) {
 		"not applicable with a value": "insert into observations (project_id, task_id, run_id, node_id, attempt_id, metric, value, unit, source, availability, method_version, occurred_at, recorded_at) values ('','','','','','m',0,'u','s','not_applicable','1','','')",
 		"measured without a value":    "insert into observations (project_id, task_id, run_id, node_id, attempt_id, metric, value, unit, source, availability, method_version, occurred_at, recorded_at) values ('','','','','','m',null,'u','s','measured','1','','')",
 		"estimated without a value":   "insert into observations (project_id, task_id, run_id, node_id, attempt_id, metric, value, unit, source, availability, method_version, occurred_at, recorded_at) values ('','','','','','m',null,'u','s','estimated','1','','')",
+		"an ended team change":        "update team_changes set reason = 'x' where id = 't1'",
+		"a team change's text":        "update team_changes set content = 'y' where id = 't2'",
+		"a team change's commit":      "update team_changes set commit_hash = 'y' where id = 't2'",
+		"a team change back":          "update team_changes set state = 'sending' where id = 't2'",
+		"a second under way":          "insert into team_changes select 't3', project_id, branch, base, base_branch, level, keys, created, content, commit_hash, created_at, state, reason, pull_url, pull_number, opened_at, landed, updated_at from team_changes where id = 't2'",
+		"a deleted team change":       "delete from team_changes",
 		"a deleted project":           "delete from projects",
 		"a deleted task":              "delete from tasks",
 		"a deleted run":               "delete from runs",

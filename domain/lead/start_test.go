@@ -2,6 +2,7 @@ package lead_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
+	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -177,6 +179,13 @@ func TestStartNewRefusesBeforeTheTaskIsMade(t *testing.T) {
 		"a checkout with changes": {damage: func(w *world) { w.trees.main = workspace.ErrBusy }, is: workspace.ErrBusy, says: "then run again"},
 		"an account":              {damage: func(w *world) { w.outbox.refuse = errors.New("no account") }, is: nodes.ErrRefused, says: "no account"},
 		"no route":                {damage: func(*world) {}, class: process.T2, is: nodes.ErrRefused, says: "queue"},
+		"a team rule":             {damage: func(w *world) { w.source.Settings = settings.Team{Flow: "staging"} }, is: nodes.ErrRefused, says: "git.flow"},
+		"a branch name git does not take": {
+			damage: func(w *world) {
+				w.source.BranchErr = fmt.Errorf("%w: git.branch_template makes no branch name", settings.ErrInvalid)
+			},
+			is: nodes.ErrRefused, says: "git.branch_template",
+		},
 		"a manual run": {
 			damage: func(w *world) {
 				w.manual("other")

@@ -1,0 +1,212 @@
+package settings_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
+	"github.com/fapost-reel/reel/domain/jigformat"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process/processtest"
+	"github.com/fapost-reel/reel/domain/reach"
+	rules "github.com/fapost-reel/reel/domain/settings"
+)
+
+type repository struct {
+	present bool
+	err     error
+}
+
+func (r repository) Base(context.Context, string) (string, error) { return "abc1234", r.err }
+func (r repository) HasTeamFile(context.Context, string, string) (bool, error) {
+	return r.present, nil
+}
+
+func kept(e *reeltest.Env) (p nodes.Project, m nodes.Machine) {
+	e.Helper()
+	e.Must(e.Store.Read(e.Ctx, func(tx nodes.Tx) (err error) {
+		if p, err = tx.Project(e.Project.ID); err != nil {
+			return err
+		}
+		m, err = tx.Machine()
+		return err
+	}))
+	return p, m
+}
+
+func refusal(e *reeltest.Env, page reeltest.Page, field string) string {
+	e.Helper()
+	var errs map[string]string
+	page.Prop(e, "errors", &errs)
+	return errs[field]
+}
+
+// AC-02: each of a person's settings is saved on its own, and a value that is refused says why at
+// its field and changes nothing.
+func TestEachSettingIsSavedAndRefused(t *testing.T) {
+	e := reeltest.New(t)
+	e.Serve(e.Deps())
+	project := "/projects/" + e.Project.ID
+	at := project + "/settings"
+	post := func(to, key, value string) reeltest.Page {
+		b, err := json.Marshal(map[string]string{key: value})
+		e.Must(err)
+		return e.Post(at, to, string(b))
+	}
+	type own struct {
+		Parallel, ChecksWait int
+		Account              string
+	}
+
+	for _, c := range []struct {
+		to, field string
+		highest   int
+		stored    func() int
+	}{
+		{at + "/parallel", "parallel", 64, func() int { p, _ := kept(e); return p.Parallel }},
+		{at + "/checks_wait", "checks_wait", 1440, func() int { p, _ := kept(e); return p.ChecksWait }},
+		{"/machine/parallel", "machine_parallel", 64, func() int { _, m := kept(e); return m.Parallel }},
+	} {
+		for _, n := range []int{1, 7, c.highest} {
+			if page := post(c.to, "value", fmt.Sprint(n)); refusal(e, page, c.field) != "" || c.stored() != n {
+				t.Errorf("%s to %d: %q, kept %d", c.field, n, refusal(e, page, c.field), c.stored())
+			}
+		}
+		for _, value := range []string{"0", fmt.Sprint(c.highest + 1), "-1", "", "abc", "1.5"} {
+			page := post(c.to, "value", value)
+			if said := refusal(e, page, c.field); !strings.Contains(said, fmt.Sprint(c.highest)) || c.stored() != c.highest {
+				t.Errorf("%s of %q: %q, kept %d", c.field, value, said, c.stored())
+			}
+		}
+	}
+
+	var shown own
+	e.Get(at).Prop(t, "own", &shown)
+	if shown.Parallel != 64 || shown.ChecksWait != 1440 {
+		t.Errorf("shown %+v", shown)
+	}
+
+	if page := post(project+"/reach", "level", "branch"); refusal(e, page, "autopilot") != "" {
+		t.Error(refusal(e, page, "autopilot"))
+	}
+	if page := post(project+"/reach", "level", "release"); !strings.Contains(refusal(e, page, "autopilot"), "release") {
+		t.Errorf("%q", refusal(e, page, "autopilot"))
+	}
+	if page := post(project+"/account", "login", "octocat"); refusal(e, page, "start") != "" {
+		t.Error(refusal(e, page, "start"))
+	}
+	if page := post(project+"/account", "login", "two words"); !strings.Contains(refusal(e, page, "start"), "login") {
+		t.Errorf("%q", refusal(e, page, "start"))
+	}
+	if p, _ := kept(e); p.Reach != reach.Branch || p.Account != "octocat" {
+		t.Errorf("%+v", p)
+	}
+
+	if page := e.Get("/projects/nope/settings"); page.Status != 404 {
+		t.Errorf("an unknown project: %d", page.Status)
+	}
+	if page := e.PostWithoutToken(at+"/parallel", `{"value":"2"}`); page.Status != 403 {
+		t.Errorf("without the page's token: %d", page.Status)
+	}
+}
+
+type shownTeam struct {
+	State, Reason, Commit, Holds string
+	AskBase                      bool
+	Rows                         []struct {
+		Key, Value, Means string
+		Set               bool
+	}
+}
+
+// AC-07: the team's part says what the file sets, what is the default, why it cannot be shown and
+// what of it holds runs back.
+func TestTheTeamsPart(t *testing.T) {
+	show := func(t *testing.T, repo *repository, team rules.Team, teamErr error, level reach.Level) (shownTeam, *reeltest.Env, string) {
+		e := reeltest.New(t)
+		source := processtest.New()
+		source.Settings, source.TeamErr = team, teamErr
+		e.Engine.Source = source
+		e.Must(e.Engine.SetReach(e.Ctx, e.Project.ID, level))
+		d := e.Deps()
+		if repo != nil {
+			d.Repository = *repo
+		}
+		d.DefaultBranch = func(context.Context, string, string) (string, error) { return "main", nil }
+		url := e.Serve(d)
+		var got shownTeam
+		e.Get("/projects/"+e.Project.ID+"/settings").Prop(t, "team", &got)
+		return got, e, url + "/projects/" + e.Project.ID
+	}
+	file := &repository{present: true}
+
+	t.Run("values and defaults", func(t *testing.T) {
+		got, _, _ := show(t, file, rules.Team{Carry: []string{"node_modules"}}, nil, reach.Merge)
+		values := map[string]string{}
+		for _, r := range got.Rows {
+			values[r.Key] = fmt.Sprintf("%s %v", r.Value, r.Set)
+		}
+		if got.State != "read" || got.Holds != "" || got.Commit != "abc1234" || values["worktree.carry"] != "node_modules true" ||
+			values["git.branch_template"] != "task/{id} false" || values["git.flow"] != "direct false" || values["hooks.ship"] != "none false" || len(got.Rows) != 8 {
+			t.Errorf("%+v", got)
+		}
+	})
+	t.Run("no file", func(t *testing.T) {
+		if got, _, _ := show(t, &repository{}, rules.Team{}, nil, reach.Merge); got.State != "absent" || len(got.Rows) == 0 {
+			t.Errorf("%+v", got)
+		}
+	})
+	t.Run("unreadable", func(t *testing.T) {
+		newer := fmt.Errorf("%w: %w: line 2 is not \"key: value\"", rules.ErrInvalid, jigformat.ErrNewerFormat)
+		got, _, _ := show(t, file, rules.Team{}, newer, reach.Merge)
+		if got.State != "unreadable" || got.Reason != "The format of .ai/config.yaml is newer than this Reel." || len(got.Rows) != 0 {
+			t.Errorf("%+v", got)
+		}
+		if got, _, _ := show(t, &repository{err: errors.New("no commit")}, rules.Team{}, nil, reach.Merge); got.State != "unreadable" || !strings.Contains(got.Reason, "no commit") {
+			t.Errorf("%+v", got)
+		}
+		if got, _, _ := show(t, nil, rules.Team{}, nil, reach.Merge); got.State != "unreadable" {
+			t.Errorf("%+v", got)
+		}
+	})
+	t.Run("what holds runs back", func(t *testing.T) {
+		for name, c := range map[string]struct {
+			team  rules.Team
+			level reach.Level
+			says  string
+		}{
+			"staging":                  {rules.Team{Flow: "staging"}, reach.Commit, "starts no run"},
+			"a hook":                   {rules.Team{HooksShip: []string{"a.sh"}}, reach.Merge, "Commit or Branch"},
+			"no forge":                 {rules.Team{Forge: "none"}, reach.PullRequest, "Commit or Branch"},
+			"a template without an id": {rules.Team{BranchTemplate: "next"}, reach.Commit, "{id}"},
+			"a hook at a low level":    {rules.Team{HooksShip: []string{"a.sh"}}, reach.Branch, ""},
+		} {
+			got, _, _ := show(t, file, c.team, nil, c.level)
+			if (c.says == "") != (got.Holds == "") || !strings.Contains(got.Holds, c.says) {
+				t.Errorf("%s: %q", name, got.Holds)
+			}
+		}
+	})
+	t.Run("another base branch", func(t *testing.T) {
+		got, e, at := show(t, file, rules.Team{BaseBranch: "develop"}, nil, reach.Merge)
+		if !got.AskBase || got.Holds != "" {
+			t.Errorf("%+v", got)
+		}
+		// Asked after the page, as GitHub takes its time.
+		response, err := e.Client().Get(at + "/settings/base")
+		e.Must(err)
+		defer response.Body.Close()
+		var said struct{ Holds string }
+		e.Must(json.NewDecoder(response.Body).Decode(&said))
+		if !strings.Contains(said.Holds, "develop") || !strings.Contains(said.Holds, "Commit or Branch") {
+			t.Errorf("%q", said.Holds)
+		}
+		if low, _, _ := show(t, file, rules.Team{BaseBranch: "develop"}, nil, reach.Commit); low.AskBase {
+			t.Error("asked at a level that sends nothing")
+		}
+	})
+}

@@ -34,9 +34,6 @@ func base() process.File {
 		},
 		Routes: map[string][]string{"T1": {"analyze", "implement", "verify", "consolidate", "ship"}},
 	}
-	f.Autopilot = &struct {
-		Parallel *int `yaml:"parallel"`
-	}{ptr(1)}
 	return f
 }
 
@@ -71,8 +68,8 @@ func TestTheDefaultProcessBuilds(t *testing.T) {
 	p := build(t, nil, nil)
 	route := p.Routes[process.T1]
 	want := executors.Executor{Runtime: "claude-code", Provider: "subscription", Model: "sonnet"}
-	if p.Parallel != 1 || len(route.Stages) != 5 || route.Stages[1].MaxAttempts != 2 || route.Stages[1].Executor != want {
-		t.Fatalf("%d, %+v", p.Parallel, route)
+	if len(route.Stages) != 5 || route.Stages[1].MaxAttempts != 2 || route.Stages[1].Executor != want {
+		t.Fatalf("%+v", route)
 	}
 	digest, ok := strings.CutPrefix(route.Version, "T1/")
 	if !ok || len(digest) != 12 {
@@ -133,7 +130,7 @@ func TestAProcessNoRunCouldFollowIsRefused(t *testing.T) {
 	}{
 		"no schema":                  {file: &process.File{}, names: []string{".reel/process.yaml", "schema"}},
 		"another schema":             {file: &process.File{Schema: ptr(2)}, names: []string{".reel/process.yaml", "schema"}},
-		"no autopilot slot":          {file: parallel(ptr(0)), names: []string{"autopilot.parallel"}},
+		"the autopilot limit":        {file: parallel(ptr(3)), names: []string{".reel/process.yaml", "autopilot.parallel", "Reel's settings"}},
 		"no attempt":                 {file: &process.File{Schema: ptr(1), MaxAttempts: ptr(0)}, names: []string{".reel/process.yaml", "max_attempts"}},
 		"no attempt of a stage":      {file: stage("verify", process.StageFile{MaxAttempts: ptr(-1)}), names: []string{"stages.verify.max_attempts"}},
 		"half an executor":           {file: &process.File{Schema: ptr(1), Executor: &process.ExecutorFile{Model: "opus"}}, names: []string{"executor"}},

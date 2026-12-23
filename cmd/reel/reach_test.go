@@ -87,7 +87,7 @@ func TestTheChainAsFarAsACommit(t *testing.T) {
 			gitOut(t, repo.path, nil, remote...)
 			c := chainAt(t, "commit", repo, 0)
 			pull := c.sent(t)
-			if !pull.Local || pull.URL != "" || !strings.HasPrefix(pull.Branch, "reel/change-word-") {
+			if !pull.Local || pull.URL != "" || pull.Branch != "task/change-word" {
 				t.Fatalf("%+v", pull)
 			}
 			c.restored(t)
@@ -136,7 +136,7 @@ func TestTheChainShownFirst(t *testing.T) {
 	c := chainAt(t, "ask", repo, 0)
 	c.until(t, "waiting", func(r shownRun) bool { return r.Status == "waiting" })
 	shown := c.v.preview(c.runAt)
-	if len(c.forge.pulls()) != 0 || strings.TrimSpace(gitOut(t, repo.bare, nil, "branch", "--list", "reel/*")) != "" {
+	if len(c.forge.pulls()) != 0 || strings.TrimSpace(gitOut(t, repo.bare, nil, "branch", "--list", "task/*")) != "" {
 		t.Fatal("sent before the yes")
 	}
 	c.v.send(c.runAt, shown.Digest)

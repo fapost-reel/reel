@@ -69,7 +69,7 @@ func TestLiftingASuspension(t *testing.T) {
 	e := reeltest.New(t)
 	e.Must(e.Engine.SetAutopilot(e.Ctx, e.Project.ID, nodes.Free))
 	e.Must(e.Engine.CreateTask(e.Ctx, e.Project.ID, nodes.NewTask{ID: "small-change", Title: "A small change", Goal: "It changes.", Class: process.T1}))
-	r, err := e.Engine.StartAutopilot(e.Ctx, e.Project.ID, "small-change", "abc", "/work/trees/small-change", 1)
+	r, err := e.Engine.StartAutopilot(e.Ctx, e.Project.ID, "small-change", "abc", "/work/trees/small-change")
 	e.Must(err)
 	e.Must(e.Engine.Finish(e.Ctx, e.Claim(r.ID).ID, executors.Result{
 		Status: executors.Failed, Failure: executors.Failure{Kind: executors.Authentication, Message: "the login expired"},
@@ -94,10 +94,11 @@ func TestAMoveAnswersWithTheRunItWasMadeFrom(t *testing.T) {
 	start := func(task string) nodes.Run {
 		t.Helper()
 		e.Must(e.Engine.CreateTask(e.Ctx, e.Project.ID, nodes.NewTask{ID: task, Title: task, Goal: "It changes.", Class: process.T1}))
-		r, err := e.Engine.StartAutopilot(e.Ctx, e.Project.ID, task, "abc", "/work/trees/"+task, 10)
+		r, err := e.Engine.StartAutopilot(e.Ctx, e.Project.ID, task, "abc", "/work/trees/"+task)
 		e.Must(err)
 		return r
 	}
+	e.Must(e.Engine.SetParallel(e.Ctx, e.Project.ID, 10))
 	older := start("older")
 	start("newer")
 	e.Serve(e.Deps())

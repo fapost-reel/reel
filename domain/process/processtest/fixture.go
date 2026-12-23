@@ -4,11 +4,13 @@ package processtest
 
 import (
 	"context"
+	"slices"
 
 	a "github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/settings"
 )
 
 // Instruction is the text of a stage in this fixture.
@@ -44,7 +46,7 @@ func Shipping(class process.Class) process.Route {
 
 // Process has one route for each of the classes.
 func Process(classes ...process.Class) process.Process {
-	p := process.Process{Routes: process.Routes{}, Parallel: 1, Instructions: map[string][]byte{}}
+	p := process.Process{Routes: process.Routes{}, Instructions: map[string][]byte{}}
 	for _, class := range classes {
 		p.Routes[class] = Route(class)
 		for _, s := range p.Routes[class].Stages {
@@ -60,6 +62,12 @@ type Source struct {
 	Proc  process.Process
 	Roots map[string]process.Process
 	Files knowledge.Files
+	// Settings is what every project's team file sets, TeamErr what reading it fails with.
+	Settings settings.Team
+	TeamErr  error
+	// Branches are the names every repository has a branch of, BranchErr what asking for one fails with.
+	Branches  []string
+	BranchErr error
 	// Err, when set, is what reading a process fails with.
 	Err error
 	// Loaded is called on each read of a process.
@@ -84,4 +92,12 @@ func (s *Source) Process(_ context.Context, root, commit string) (process.Proces
 
 func (s *Source) Knowledge(context.Context, string, string) (knowledge.Files, error) {
 	return s.Files, nil
+}
+
+func (s *Source) Team(context.Context, string, string) (settings.Team, error) {
+	return s.Settings, s.TeamErr
+}
+
+func (s *Source) BranchTaken(_ context.Context, _, name string) (bool, error) {
+	return slices.Contains(s.Branches, name), s.BranchErr
 }

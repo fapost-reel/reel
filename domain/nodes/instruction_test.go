@@ -64,7 +64,6 @@ func TestEachProjectHasItsOwnProcess(t *testing.T) {
 	route.Stages[0].InstructionVersion, route.Stages[0].MaxAttempts = artifacts.Digest(text), 5
 	own.Routes[process.T1] = route
 	own.Instructions[artifacts.Digest(text)] = text
-	own.Parallel = 3
 	h.source.Roots = map[string]process.Process{"/work/other": own}
 
 	mine := h.manual("a")
@@ -78,8 +77,8 @@ func TestEachProjectHasItsOwnProcess(t *testing.T) {
 	}
 	p, err := h.engine.Process(h.ctx, other.ID, "abc")
 	h.must(err)
-	if p.Parallel != 3 {
-		t.Errorf("parallel %d", p.Parallel)
+	if got := p.Routes[process.T1].Version; got != "T1/own" {
+		t.Errorf("the process of the project: %s", got)
 	}
 }
 
@@ -204,7 +203,7 @@ func TestAMissingHigherRouteIsSaidInTheJournal(t *testing.T) {
 	run := h.auto("a")
 	h.end(run.ID, ask)
 	h.must(h.engine.Answer(h.ctx, run.ID, []artifacts.Answer{{ID: "q1", Choice: "sqlite"}}))
-	if _, _, err := h.engine.Activate(h.ctx, h.project, limit); err != nil {
+	if _, _, err := h.engine.Activate(h.ctx, h.project); err != nil {
 		t.Fatal(err)
 	}
 	h.end(run.ID, raise)

@@ -1,0 +1,32 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { TeamPreview } from '../settings'
+import type { Level } from '../types'
+import TeamDiff from './TeamDiff.vue'
+
+/** What would be sent, word for word, and how far a yes takes it. */
+const props = defineProps<{ preview: TeamPreview }>()
+
+const goes: Record<Level, string> = {
+    ask: 'Reel takes it as far as the level of the project says.',
+    commit: 'Reel keeps the commit in a branch of your repository and sends nothing. You merge it yourself.',
+    branch: 'Reel pushes a branch to GitHub and opens no pull request.',
+    pull_request: 'Reel opens a pull request and leaves it for you to merge.',
+    merge: 'Reel opens a pull request and merges it once its checks pass, also where the repository has none: you see the whole change here.',
+}
+
+const paths = computed(() => props.preview.paths ?? [])
+const absent = computed(() => paths.value.filter((p) => p.present === false))
+const tracked = computed(() => paths.value.filter((p) => p.ignored === false && p.why))
+</script>
+
+<template>
+    <p>
+        <template v-if="preview.created">This makes <code>.ai/config.yaml</code>:</template>
+        <template v-else>This changes <code>.ai/config.yaml</code>:</template>
+    </p>
+    <TeamDiff :old="preview.old" :new="preview.new" />
+    <p v-for="p in absent" :key="p.path" class="c2"><code>{{ p.path }}</code>: Not in this folder, nothing is copied.</p>
+    <p v-for="p in tracked" :key="p.path" class="tone-fail"><code>{{ p.path }}</code>: {{ p.why }}</p>
+    <p>{{ goes[preview.level] }}</p>
+</template>

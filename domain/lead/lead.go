@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -35,6 +37,9 @@ type Outbox interface {
 	// longer the repository the pull request is in, and Merge does too.
 	State(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.State, error)
 	Merge(ctx context.Context, root, account string, pull artifacts.PullRequestContent) error
+	// DefaultBranch is the branch the forge names as the default of the checkout's repository, the
+	// one a pull request goes into.
+	DefaultBranch(ctx context.Context, root, account string) (string, error)
 }
 
 // Bases gives the autopilot's runs their base commit from Reel's own copy of a project's default
@@ -66,7 +71,9 @@ type Leader struct {
 	Base func(ctx context.Context, root string) (string, error)
 	// Bases may be nil.
 	Bases Bases
-	Log   *slog.Logger
+	// Publisher takes changes of the team's file out; with nil none is made.
+	Publisher Publisher
+	Log       *slog.Logger
 
 	// Poll is how often the store is looked at, 250 ms when zero; Pause comes before the next
 	// attempt after a failure of the network or a provider's limit, 30 s when zero.
@@ -75,7 +82,8 @@ type Leader struct {
 	// and for a stage that acts outside, 30 s when zero.
 	Grace, OutsideGrace time.Duration
 	// MergePoll is how often a pull request that is to be merged is looked at, 30 s when zero;
-	// MergeWithin how long after ship it may be, 30 min when zero; MergeNoChecks how long no check
+	// MergeWithin, for tests, how long after ship it may be, the project's wait for checks when
+	// zero; MergeNoChecks how long no check
 	// at all may be there before it is taken that none runs, 2 min when zero.
 	MergePoll, MergeWithin, MergeNoChecks time.Duration
 	// QueuePoll is how often the queue is looked at, 5 s when zero; Aside is how long a task whose
@@ -129,6 +137,9 @@ func (l *Leader) Run(ctx context.Context) error {
 	// either. The queue comes after recover, whose sweep removes a tree that has no run.
 	l.wg.Go(func() { l.merging(ctx) })
 	l.wg.Go(func() { l.taking(ctx) })
+	if l.Publisher != nil {
+		l.wg.Go(func() { l.publishing(ctx) })
+	}
 	ticker := time.NewTicker(orElse(l.Poll, 250*time.Millisecond))
 	defer ticker.Stop()
 	for first := true; ; first = false {
@@ -220,7 +231,9 @@ func (l *Leader) stopCancelled(ctx context.Context) {
 	}
 }
 
-// activate gives the ready runs of each project the slots its process has at their commit.
+// activate gives the ready runs the places their projects and the machine have, the oldest first.
+// A run whose base no repository gives stays ready, for the queue's look to bring it back or close
+// it (rescue), and so do the later ones of its project.
 func (l *Leader) activate(ctx context.Context) {
 	var ready []nodes.Run
 	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
@@ -232,30 +245,46 @@ func (l *Leader) activate(ctx context.Context) {
 		l.lookAgain()
 		return
 	}
-	done := map[string]bool{}
+	lost := map[string]bool{}
 	for _, r := range ready {
-		if done[r.Project] {
+		// Those behind one that waits for its base wait with it, and take no place either.
+		if lost[r.Project] {
+			l.Engine.Stuck(r.ID, true)
 			continue
 		}
-		done[r.Project] = true
-		proc, err := l.Engine.Process(ctx, r.Project, r.BaseCommit)
+		err := l.baseHeld(ctx, r)
+		l.Engine.Stuck(r.ID, err != nil)
 		if err != nil {
-			l.log().Error("the process of a ready run cannot be read", "run", r.ID, "error", err)
+			l.log().Error("the base of a ready run cannot be had", "run", r.ID, "error", err)
+			lost[r.Project] = true
 			l.lookLater(ctx)
 			continue
 		}
-		for ok := true; ok && err == nil; {
-			_, ok, err = l.Engine.Activate(ctx, r.Project, proc.Parallel)
-		}
-		if err != nil && !errors.Is(err, nodes.ErrNoSlot) {
+		if _, _, err := l.Engine.Activate(ctx, r.Project); err != nil && !errors.Is(err, nodes.ErrNoSlot) {
 			l.log().Error("a ready run cannot go on", "project", r.Project, "error", err)
 			l.lookAgain()
 		}
 	}
 }
 
-// lookLater asks for a look after a pause, once however often it is called in it: reading a process
-// starts git, so what may last is not asked at every look.
+// baseHeld fails when no repository gives the commit a run is to go on from.
+func (l *Leader) baseHeld(ctx context.Context, r nodes.Run) error {
+	if l.Bases == nil {
+		return nil
+	}
+	var p nodes.Project
+	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		p, err = tx.Project(r.Project)
+		return err
+	}); err != nil {
+		return err
+	}
+	_, err := l.Bases.Holding(ctx, p.Path, r.BaseCommit)
+	return err
+}
+
+// lookLater asks for a look after a pause, once however often it is called in it: a repository is
+// asked with git, so what may last is not asked at every look.
 func (l *Leader) lookLater(ctx context.Context) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -368,7 +397,7 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	// What is written stays true whether or not the daemon is stopping.
 	live := context.WithoutCancel(ctx)
 	stage, _ := run.Route.Stage(node.Stage)
-	a, sent, held, err := l.claim(live, stop, run, node, stage)
+	a, sent, held, refused, err := l.claim(live, stop, run, node, stage)
 	if err != nil {
 		// Refused means that somebody else moved the run in the meantime.
 		if !errors.Is(err, nodes.ErrRefused) && stop.Err() == nil {
@@ -380,6 +409,18 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	// It waits for the person now, which the next reading of the run finds.
 	if held {
 		return "", true
+	}
+	// Nothing is started for it: the attempt says why, and the run waits for the person.
+	if refused != nil {
+		kind := executors.Configuration
+		var fault interface{ Fault() executors.Failure }
+		if errors.As(refused, &fault) {
+			kind = fault.Fault().Kind
+		}
+		why := strings.ReplaceAll(strings.ReplaceAll(refused.Error(), settings.ErrInvalid.Error()+": ", ""), "ship: ", "")
+		return l.finish(live, run.ID, a.ID, executors.Result{Status: executors.Failed, Failure: executors.Failure{
+			Kind: kind, Message: string(artifacts.Redact([]byte("nothing was sent: " + why))),
+		}})
 	}
 	req, err := l.request(live, run, node, stage, a.ID)
 	if sent.To != "" {
@@ -430,22 +471,31 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	return l.finish(live, run.ID, a.ID, res)
 }
 
-// claim claims the node, for the stage that sends by how far the run may be taken now. A yes the
-// person gave before is good while what would be sent is what they saw, so that is asked first.
-func (l *Leader) claim(live, stop context.Context, run nodes.Run, node nodes.Node, stage process.Stage) (a nodes.Attempt, sent nodes.Sent, held bool, err error) {
+// claim claims the node, for the stage that sends by how far the run may be taken now. The team's
+// rules are asked first, and then, as a yes the person gave before is good while what would be sent is
+// what they saw, that. refused is why the team lets nothing be sent.
+func (l *Leader) claim(live, stop context.Context, run nodes.Run, node nodes.Node, stage process.Stage) (a nodes.Attempt, sent nodes.Sent, held bool, refused, err error) {
 	if stage.Name != process.Ship {
 		a, err = l.Engine.Claim(live, node.ID)
-		return a, sent, false, err
+		return a, sent, false, nil, err
 	}
 	var seen nodes.Previewed
 	var show bool
 	if seen.To, show, seen.Yes, err = l.Engine.Sending(live, run.ID); err != nil {
-		return a, sent, false, err
+		return a, sent, false, nil, err
+	}
+	refused = l.sendable(stop, run, seen.To)
+	if stop.Err() != nil {
+		return a, sent, false, nil, stop.Err()
+	}
+	if refused != nil {
+		a, err = l.Engine.Claim(live, node.ID)
+		return a, sent, false, refused, err
 	}
 	if show && seen.Yes != "" {
 		preview, err := l.preview(stop, run, node, seen.To)
 		if stop.Err() != nil {
-			return a, sent, false, stop.Err()
+			return a, sent, false, nil, stop.Err()
 		}
 		// One that cannot be made says nothing: the ship itself refuses what was not shown.
 		if err == nil {
@@ -454,7 +504,8 @@ func (l *Leader) claim(live, stop context.Context, run nodes.Run, node nodes.Nod
 			l.log().Warn("what a run would send cannot be shown", "run", run.ID, "error", err)
 		}
 	}
-	return l.Engine.ClaimShip(live, node.ID, seen)
+	a, sent, held, err = l.Engine.ClaimShip(live, node.ID, seen)
+	return a, sent, held, nil, err
 }
 
 // preview is what the ship stage of the node would send when it goes as far as to.
@@ -493,6 +544,9 @@ func (l *Leader) Preview(ctx context.Context, run string) (forge.Preview, error)
 	if err != nil {
 		return forge.Preview{}, err
 	}
+	if err := l.sendable(ctx, r, to); err != nil {
+		return forge.Preview{}, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
+	}
 	return l.preview(ctx, r, node, to)
 }
 
@@ -501,7 +555,7 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 	req := executors.Request{
 		Attempt: attempt, Executor: node.Executor, Stage: node.Stage, InstructionVersion: node.InstructionVersion,
 		Output: stage.Output, Tree: run.Tree, BaseCommit: run.BaseCommit,
-		Run: executors.RunInfo{ID: run.ID, Task: run.Task, StartedAt: run.CreatedAt},
+		Run: executors.RunInfo{ID: run.ID, Task: run.Task, Branch: run.Branch, StartedAt: run.CreatedAt},
 	}
 	var inputs []artifacts.Envelope
 	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {

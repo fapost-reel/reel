@@ -2,16 +2,22 @@ package sqlite
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"go.laravel.com/db"
 	driver "go.laravel.com/db/sqlite"
 
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/process/processtest"
 	"github.com/fapost-reel/reel/domain/reach"
 )
 
@@ -93,4 +99,135 @@ func TestAnOlderDatabaseStartsWithTheAutopilotOff(t *testing.T) {
 			t.Errorf("a new project: %+v", p)
 		}
 	}
+}
+
+// Runs that are under way when Reel gets its personal settings keep the branch name they had, which
+// is none written down (the ship gives them reel/<task>-<run>), and go on from where they stood.
+func TestUnfinishedRunsGoOnAfterTheSettingsUpdate(t *testing.T) {
+	now := newFixture(t)
+	now.engine.Source.(*processtest.Source).Proc.Routes[process.T1] = processtest.Shipping(process.T1)
+	ctx := now.ctx
+	now.limit(now.project.ID, 8)
+	step := func(run string, result func(process.Stage) executors.Result) {
+		var r nodes.Run
+		now.read(func(tx nodes.Tx) (err error) { r, err = tx.Run(run); return err })
+		stage, _ := r.Route.Stage(now.node(run).Stage)
+		a := now.claim(run)
+		now.must(now.engine.Started(ctx, a.ID))
+		now.must(now.engine.Finish(ctx, a.ID, result(stage)))
+	}
+	done := func(stage process.Stage) executors.Result { return output(stage.Output) }
+	lost := func(process.Stage) executors.Result { return executors.Result{Status: executors.Undetermined} }
+	auto := func(task string) string {
+		r, err := now.auto(task, 8)
+		now.must(err)
+		return r.ID
+	}
+
+	merging := auto("merging")
+	for range processtest.Shipping(process.T1).Stages {
+		step(merging, done)
+	}
+	running := auto("running")
+	// Last, as a ready run goes before every new task.
+	ready := auto("ready")
+	step(ready, lost)
+	now.must(now.engine.Repeat(ctx, ready))
+	waiting := now.manual("waiting").ID
+	step(waiting, lost)
+
+	// The same rows in a database of the version before: it has every column it had then and no other.
+	dir := dataDir(t)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	now.must(os.CopyFS(dir, os.DirFS(now.dir)))
+	for _, name := range []string{File, File + "-wal", File + "-shm"} {
+		if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+	d, err := db.Open(db.Config{URL: "sqlite://" + filepath.Join(dir, File)}, driver.Driver)
+	now.must(err)
+	_, err = (db.Migrator{DB: d, Migrations: migrations()[:3]}).Migrate(d.Context(ctx))
+	now.must(err)
+	copyRows(t, d, filepath.Join(now.dir, File))
+	now.must(d.Close())
+
+	s, e := engineOn(t, dir)
+	upgraded := &fixture{T: t, ctx: ctx, dir: dir, store: s, engine: e, project: now.project}
+	status := map[string]nodes.RunStatus{merging: nodes.RunCompleted, ready: nodes.RunReady, running: nodes.RunRunning, waiting: nodes.RunWaiting}
+	upgraded.read(func(tx nodes.Tx) error {
+		for id, want := range status {
+			r, err := tx.Run(id)
+			if err != nil {
+				return err
+			}
+			if r.Status != want || r.Branch != "" {
+				t.Errorf("%s: %s, branch %q", r.Task, r.Status, r.Branch)
+			}
+		}
+		// The waiting merge still holds its place.
+		if taken, err := nodes.PlacesTaken(tx, now.project.ID); err != nil || taken != 2 {
+			t.Errorf("%d places, %v", taken, err)
+		}
+		return nil
+	})
+	upgraded.must(e.Pull(ctx, merging, true, ""))
+	// The update gives every project one task at a time, which the running one takes.
+	if _, _, err := e.Activate(ctx, now.project.ID); !errors.Is(err, nodes.ErrNoSlot) {
+		t.Errorf("at one task at a time: %v", err)
+	}
+	upgraded.limit(now.project.ID, 8)
+	if r, ok, err := e.Activate(ctx, now.project.ID); err != nil || !ok || r.ID != ready {
+		t.Errorf("activated %s %v %v", r.Task, ok, err)
+	}
+	upgraded.must(e.Repeat(ctx, waiting))
+	for _, run := range []string{ready, running, waiting} {
+		a := upgraded.claim(run)
+		upgraded.must(e.Started(ctx, a.ID))
+		upgraded.must(e.Finish(ctx, a.ID, output(artifacts.Specification)))
+	}
+}
+
+// copyRows gives d the rows of the database at from, in the tables and columns d has.
+func copyRows(t *testing.T, d *db.DB, from string) {
+	t.Helper()
+	ctx := context.Background()
+	conn, err := d.Pool().Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	list := func(query string, args ...any) (out []string) {
+		rows, err := conn.QueryContext(ctx, query, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var name string
+			if err := rows.Scan(&name); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, name)
+		}
+		return out
+	}
+	run := func(statement string, args ...any) {
+		if _, err := conn.ExecContext(ctx, statement, args...); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+	run("pragma foreign_keys = off")
+	run("attach database ? as now", from)
+	for _, table := range list("select name from main.sqlite_master where type = 'table' and name not like 'sqlite_%'") {
+		if len(list("select 'x' from main."+table+" limit 1")) > 0 && table != "events" {
+			continue
+		}
+		columns := strings.Join(list("select name from pragma_table_info(?, 'main')", table), ", ")
+		run("insert into main." + table + " (" + columns + ") select " + columns + " from now." + table)
+	}
+	run("detach database now")
+	run("pragma foreign_keys = on")
 }
