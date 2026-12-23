@@ -218,7 +218,7 @@ func (r *Runtime) built(ctx context.Context, dir, root string, c settings.Commit
 	if err := oneCase(ctx, bare, tree, []string{settings.TeamFile}); err != nil {
 		return bare, "", nil, err
 	}
-	sha, who, err = commitOn(ctx, g.program, bare, root, tree, c.Parent, c.Message, c.At)
+	sha, who, err = commitOn(ctx, g.program, bare, root, tree, c.Message, c.At, c.Parent)
 	return bare, sha, who, err
 }
 
@@ -293,7 +293,7 @@ func (r *Runtime) Push(ctx context.Context, root, account, branch string, c sett
 		if err != nil || held == sha {
 			return err
 		}
-		_, err = pushBranch(ctx, ctx, there, sha, branch, may)
+		_, err = pushBranch(ctx, ctx, there, sha, branch, "", may)
 		return err
 	})
 }

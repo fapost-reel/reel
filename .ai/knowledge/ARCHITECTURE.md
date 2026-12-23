@@ -56,7 +56,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **Ship** (`adapters/runtime/ship`, `adapters/forge/github`) — the last stage: Reel builds the commit from the
   artifacts and takes it as far as the level says (adr-20261222-reel-ships-the-work-itself,
   adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks). `domain/lead`
-  merges after the run. The same adapter fetches the default branch into Reel's copy for the runs of the autopilot
+  merges after the run, and has a branch that fell behind brought up to date first
+  (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch). The same adapter fetches the default branch into Reel's copy for the runs of the autopilot
   (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps), and sends a person's change of the team's
   file (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel).
 - **Secrets** (`domain/secrets`) — the port that gives a secret the person saved, and its adapter

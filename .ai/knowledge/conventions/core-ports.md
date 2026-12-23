@@ -115,12 +115,22 @@ An implementation of a port keeps these promises, and its tests show it.
   for an account that could pass it by; report checks it cannot read in full as an error, never as passed.
 - MUST refuse in `Merge` a commit on which no check ran. `MergeUnchecked` takes such a commit and differs in nothing
   else: a failed or pending check holds it too. It is for a change the person saw in full, never for a run's work.
-- MUST count a check that failed whatever came after it in another run. Only a cancelled one is replaced, and only by a check of
-  that name which a newer run of the same workflow at the same event has and did not skip.
+- MUST count a check that failed until a later success of the same check answers for it, never a skipped, cancelled or running
+  one; read every attempt; wait for a workflow run that has not ended, whatever it has listed; and let what it cannot tell count as
+  failed, or fail itself (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch).
+- MUST say `Behind` apart from `Blocked`, and refuse to merge such a branch with a failure that is tried again, not `ErrRefused`.
 - MUST tell a refusal that passes by itself, such as a main branch that moved a moment before, from `ErrRefused`: the merge
   is tried again.
 - MUST know its host behind an alias of the person's ssh, and start ssh only for an address that would else be a repository.
 - MUST NOT put a token into an argument, an error or a file, force a push, approve, or delete a branch.
+
+**Outbox** (`domain/lead`), `Update` of a branch that fell behind
+
+- MUST make the same commit from the same two; ask `record` with it before the push; push without force and only onto the
+  commit it is given; and do nothing when the branch holds the new one already.
+- MUST say `ErrConflict` for a conflict, and for what no repeat changes `ErrRefused` or a failure of the kind validation or
+  configuration, such as a push the forge refuses; and leave the branch as it was then.
+- MUST NOT make a branch anew that was gone when it looked, or write into the person's repository.
 
 **Bases** (`domain/lead`)
 

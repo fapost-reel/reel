@@ -119,7 +119,7 @@ export interface Run extends RunEntry {
     /** The person said yes to the merge. */
     allowed: boolean
     /** What the person is asked about merging; null while they are not. */
-    asked: { commit: string; number: number; url: string; version: Version } | null
+    asked: { commit: string; number: number; url: string; version: Version; updated: boolean } | null
     /** How the wait for a merge ended; null while it has not. */
     merge: { merged: boolean; reason: string } | null
 }

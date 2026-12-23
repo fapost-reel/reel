@@ -42,6 +42,14 @@ type Outbox interface {
 	// longer the repository the pull request is in, and Merge does too.
 	State(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.State, error)
 	Merge(ctx context.Context, root, account string, pull artifacts.PullRequestContent) error
+	// Update brings the branch of a pull request, which holds pull.Commit, up to date with into, the
+	// branch it goes into, and pushes without force. base is "" for a new update; with the recorded base
+	// of one that was cut short it makes the same commit. record is asked right before the push with
+	// the new commit and whether it raises the version or may, and its refusal sends nothing. A conflict
+	// is forge.ErrConflict; what no repeat changes is forge.ErrRefused or a failure of the kind validation
+	// or configuration.
+	Update(ctx context.Context, root, account string, pull artifacts.PullRequestContent, into, base string,
+		record func(commit, base string, held bool) error) error
 	// DefaultBranch is the branch the forge names as the default of the checkout's repository, the
 	// one a pull request goes into.
 	DefaultBranch(ctx context.Context, root, account string) (string, error)

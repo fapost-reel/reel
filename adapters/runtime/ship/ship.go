@@ -671,13 +671,16 @@ func keepBranch(before, whole context.Context, program string, b newBranch) (mad
 
 // pushBranch sends the commit, which the repository at there.dir has, to its branch on the forge.
 // begin is asked once the branch is known not to hold other work; a branch that holds the commit
-// already is left, and pushed is false.
-func pushBranch(before, whole context.Context, there remote, commit, branch string, begin func() error) (pushed bool, err error) {
+// already is left, and pushed is false. With from the branch is one that is there: it holds from or
+// the commit, and is not made anew when it is gone.
+func pushBranch(before, whole context.Context, there remote, commit, branch, from string, begin func() error) (pushed bool, err error) {
 	held, err := there.head(before, branch)
 	switch {
 	case err != nil:
 		return false, err
-	case held != "" && held != commit:
+	case held == "" && from != "":
+		return false, refuse(executors.Validation, "the branch %s is not there any more", branch)
+	case held != "" && held != commit && held != from:
 		return false, refuse(executors.Validation, "the branch %s holds other work; nothing is overwritten", branch)
 	}
 	if err := begin(); err != nil {
@@ -734,7 +737,7 @@ func (s *shipping) send(before, whole context.Context, out sending) executors.Re
 	repository, account := out.repository, out.account
 	address, settings := s.runtime.Forge.Remote(repository, account)
 	there := remote{program: s.program, dir: out.bare.dir, address: address, settings: settings}
-	pushed, err := pushBranch(before, whole, there, commit, branch, func() error { return s.beginPush(before, out.level) })
+	pushed, err := pushBranch(before, whole, there, commit, branch, "", func() error { return s.beginPush(before, out.level) })
 	switch {
 	case errors.Is(err, forge.ErrUnknown):
 		return s.ended(executors.Undetermined, executors.Unknown, err.Error())
@@ -1218,12 +1221,12 @@ func (s *shipping) commit(ctx context.Context, bare repo, tree, title string) (c
 	if left := block("Deferred findings", s.request.Run.Deferred); left != "" {
 		message += "\n" + cut(neutral(string(artifacts.Redact([]byte(left)))), bodyLimit) + "\n"
 	}
-	return commitOn(ctx, s.program, bare, s.request.Run.Repository, tree, s.request.BaseCommit, message, s.request.Run.StartedAt)
+	return commitOn(ctx, s.program, bare, s.request.Run.Repository, tree, message, s.request.Run.StartedAt, s.request.BaseCommit)
 }
 
-// commitOn commits the tree on parent, authored by the person who commits in the checkout at root,
-// at the given time.
-func commitOn(ctx context.Context, program string, bare repo, root, tree, parent, message string, at time.Time) (commit string, who []string, err error) {
+// commitOn commits the tree on the parents, authored by the person who commits in the checkout at
+// root, at the given time.
+func commitOn(ctx context.Context, program string, bare repo, root, tree, message string, at time.Time, parents ...string) (commit string, who []string, err error) {
 	name, email, err := identity(ctx, program, root)
 	if err != nil {
 		return "", nil, err
@@ -1232,7 +1235,11 @@ func commitOn(ctx context.Context, program string, bare repo, root, tree, parent
 	for _, role := range []string{"AUTHOR", "COMMITTER"} {
 		bare.env = append(slices.Clip(bare.env), "GIT_"+role+"_NAME="+name, "GIT_"+role+"_EMAIL="+email, "GIT_"+role+"_DATE="+date)
 	}
-	made, err := bare.run(ctx, strings.NewReader(message), "commit-tree", tree, "-p", parent, "-F", "-")
+	args := []string{"commit-tree", tree}
+	for _, parent := range parents {
+		args = append(args, "-p", parent)
+	}
+	made, err := bare.run(ctx, strings.NewReader(message), append(args, "-F", "-")...)
 	if err != nil {
 		return "", nil, refuse(executors.Configuration, "%w", err)
 	}

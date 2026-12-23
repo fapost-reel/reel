@@ -316,3 +316,58 @@ func TestTheAutopilotsMergeQuestionOnThePage(t *testing.T) {
 		})
 	}
 }
+
+// A branch that was brought up to date is asked about anew: the page shows the new commit, says that
+// it was updated, and does not call the version unchanged when the new commit may raise it.
+func TestTheQuestionAfterAnUpdate(t *testing.T) {
+	for name, held := range map[string]bool{"no raise": false, "may raise": true} {
+		t.Run(name, func(t *testing.T) {
+			e, _ := shipping(t, reach.Merge)
+			commit, updated := strings.Repeat("0", 40), strings.Repeat("1", 40)
+			r := releasedByTheAutopilot(e, "a", commit, artifacts.VersionChange{Known: true})
+			address := "/projects/" + e.Project.ID + "/runs/" + r.ID
+			type asked struct {
+				Commit  string
+				Updated bool
+				Version struct{ Known bool }
+			}
+			read := func() (run struct {
+				MergeSince string
+				Allowed    bool
+				Asked      *asked
+			}) {
+				e.Get(address).Prop(e, "run", &run)
+				return run
+			}
+			answer := func(commit string) string {
+				b, err := json.Marshal(map[string]any{"commit": commit, "merge": true})
+				e.Must(err)
+				return refusal(e, e.Post(address, address+"/merge", string(b)), "action")
+			}
+			e.Must(e.Engine.AskMerge(e.Ctx, r.ID, commit))
+			if got := read(); got.Asked == nil || got.Asked.Updated || !got.Asked.Version.Known {
+				t.Fatalf("before: %+v", got.Asked)
+			}
+			if said := answer(commit); said != "" {
+				t.Fatal(said)
+			}
+			answered := read().MergeSince
+			e.Must(e.Engine.UpdatePull(e.Ctx, r.ID, commit, updated, strings.Repeat("2", 40), held))
+			// The wait still counts from the yes, which was for another commit.
+			if got := read(); got.Asked != nil || got.Allowed || got.MergeSince != answered {
+				t.Errorf("after the update: %+v, answered %s", got, answered)
+			}
+			e.Must(e.Engine.AskMerge(e.Ctx, r.ID, updated))
+			got := read()
+			if got.Asked == nil || got.Asked.Commit != updated || !got.Asked.Updated || got.Asked.Version.Known == held {
+				t.Fatalf("%+v", got.Asked)
+			}
+			if said := answer(commit); !strings.Contains(said, "moved on") {
+				t.Errorf("a yes to the old commit: %q", said)
+			}
+			if said := answer(updated); said != "" || !read().Allowed {
+				t.Errorf("the yes: %q", said)
+			}
+		})
+	}
+}

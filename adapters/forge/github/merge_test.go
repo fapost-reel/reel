@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
@@ -32,8 +34,11 @@ type hub struct {
 	// The workflow runs of the head commit, and what asking for them answers instead.
 	workflows   []object
 	actionsCode int
-	asked       []string
-	sent        []object
+	// The jobs of a workflow run, of all its attempts, by the run's id.
+	jobs     map[int][]object
+	jobsCode int
+	asked    []string
+	sent     []object
 }
 
 func newHub() *hub {
@@ -47,7 +52,25 @@ func newHub() *hub {
 
 func run(name, status string, conclusion any, id, suite, app int) object {
 	return object{"name": name, "status": status, "conclusion": conclusion, "id": id,
-		"check_suite": object{"id": suite}, "app": object{"id": app}}
+		"check_suite": object{"id": suite}, "app": object{"id": app}, "started_at": minute(id)}
+}
+
+// minute is a time of the commit's checks, in the form GitHub gives.
+func minute(n int) string {
+	return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).Add(time.Duration(n) * time.Minute).Format(time.RFC3339)
+}
+
+// latest is what GitHub lists under filter=latest: of a name in one suite of one app the last check
+// run alone, so that an earlier attempt of a re-run is not to be seen.
+func latest(all []object) []object {
+	of := func(c object) string {
+		return fmt.Sprint(c["name"], c["app"].(object)["id"], c["check_suite"].(object)["id"])
+	}
+	newest := map[string]int{}
+	for _, c := range all {
+		newest[of(c)] = max(newest[of(c)], c["id"].(int))
+	}
+	return slices.DeleteFunc(slices.Clone(all), func(c object) bool { return newest[of(c)] != c["id"].(int) })
 }
 
 func said(context, state string, id int) object {
@@ -92,15 +115,20 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			answer(h.runsCode, `{"message":"Resource not accessible by personal access token"}`)(w, r)
 			return
 		}
-		total := len(h.runs)
-		if h.total != nil {
-			total = *h.total
-		}
-		if r.URL.Query().Get("filter") != "latest" {
+		listed := h.runs
+		switch r.URL.Query().Get("filter") {
+		case "all":
+		case "latest":
+			listed = latest(listed)
+		default:
 			w.WriteHeader(400)
 			return
 		}
-		reply(object{"total_count": total, "check_runs": page(r, h.runs)})
+		total := len(listed)
+		if h.total != nil {
+			total = *h.total
+		}
+		reply(object{"total_count": total, "check_runs": page(r, listed)})
 	case "GET /commits/" + head + "/statuses":
 		if h.statsCode != 0 {
 			answer(h.statsCode, `{"message":"Resource not accessible by personal access token"}`)(w, r)
@@ -127,7 +155,20 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.sent = append(h.sent, body)
 		h.merge(w, r)
 	default:
-		w.WriteHeader(404)
+		var id int
+		if n, _ := fmt.Sscanf(path, "/actions/runs/%d/jobs", &id); n != 1 || r.Method != "GET" {
+			w.WriteHeader(404)
+			return
+		}
+		if h.jobsCode != 0 {
+			answer(h.jobsCode, `{"message":"Resource not accessible by personal access token"}`)(w, r)
+			return
+		}
+		if r.URL.Query().Get("filter") != "all" {
+			w.WriteHeader(400)
+			return
+		}
+		reply(object{"total_count": len(h.jobs[id]), "jobs": page(r, h.jobs[id])})
 	}
 }
 
@@ -166,7 +207,7 @@ func TestMergesOnlyAVerifiedCommit(t *testing.T) {
 		h.statuses = []object{said("a", "success", 4), said("b", "failure", 3), said("c", "error", 2),
 			said("d", "pending", 1), said("e", "of its own", 5)}
 		got, err := state(t, h)
-		want := forge.State{Head: head, Passed: 1 + 1, Failed: 5 + 2, Pending: 3 + 5 + 2}
+		want := forge.State{Head: head, Base: "main", Passed: 1 + 1, Failed: 5 + 2, Pending: 3 + 5 + 2}
 		if err != nil || got != want {
 			t.Errorf("%+v, want %+v: %v", got, want, err)
 		}
@@ -243,7 +284,7 @@ func TestMergesOnlyAVerifiedCommit(t *testing.T) {
 			"a draft":       {object{"draft": true, "mergeable_state": "draft"}, forge.State{Draft: true}},
 			"a conflict":    {object{"mergeable": false, "mergeable_state": "dirty"}, forge.State{Conflict: true}},
 			"blocked":       {object{"mergeable_state": "blocked"}, forge.State{Blocked: true}},
-			"behind":        {object{"mergeable_state": "behind"}, forge.State{Blocked: true}},
+			"behind":        {object{"mergeable_state": "behind"}, forge.State{Behind: true}},
 			"not known yet": {object{"mergeable": nil, "mergeable_state": "unknown"}, forge.State{}},
 			"closed":        {object{"state": "closed"}, forge.State{Closed: true}},
 			"merged":        {object{"state": "closed", "merged": true, "mergeable_state": "unknown"}, forge.State{Merged: true}},
@@ -251,6 +292,10 @@ func TestMergesOnlyAVerifiedCommit(t *testing.T) {
 			h := newHub()
 			maps.Copy(h.pull, c.set)
 			c.want.Head = head
+			// Nothing is decided any more about one that is merged or closed.
+			if !c.want.Closed && !c.want.Merged {
+				c.want.Base = "main"
+			}
 			if got, err := state(t, h); err != nil || got != c.want {
 				t.Errorf("%s: %+v %v", name, got, err)
 			}
@@ -295,7 +340,6 @@ func TestMergesOnlyAVerifiedCommit(t *testing.T) {
 			"no base":        {"base": object{}},
 			"another commit": {"head": object{"sha": strings.Repeat("cd", 20)}},
 			"blocked":        {"mergeable_state": "blocked"},
-			"behind":         {"mergeable_state": "behind"},
 			"a conflict":     {"mergeable_state": "dirty"},
 			"a draft":        {"draft": true},
 			"closed":         {"state": "closed"},
@@ -305,6 +349,12 @@ func TestMergesOnlyAVerifiedCommit(t *testing.T) {
 			if err := merge(t, h); !errors.Is(err, forge.ErrRefused) || len(h.puts()) != 0 {
 				t.Errorf("%s: %v, sent %v", name, err, h.puts())
 			}
+		}
+		// Behind passes by itself: the branch is brought up to date.
+		behind := newHub()
+		behind.pull["mergeable_state"] = "behind"
+		if err := merge(t, behind); err == nil || errors.Is(err, forge.ErrRefused) || executors.FailureOf(err).Kind != executors.Network || len(behind.puts()) != 0 {
+			t.Errorf("behind: %v, sent %v", err, behind.puts())
 		}
 		h := newHub()
 		h.pull["mergeable_state"] = "unknown"

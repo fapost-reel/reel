@@ -336,6 +336,7 @@ func TestATeamChangeIsLeftOpen(t *testing.T) {
 	}{
 		"review":   {forge.State{Blocked: true}, "asks for a review"},
 		"conflict": {forge.State{Passed: 1, Conflict: true}, "conflicts"},
+		"behind":   {forge.State{Passed: 1, Behind: true}, "behind its base branch"},
 		"failed":   {forge.State{Failed: 1}, "a check failed"},
 		"closed":   {forge.State{Closed: true}, "closed"},
 		"another":  {forge.State{Head: head, Passed: 1}, "another commit"},

@@ -104,6 +104,10 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 			h.Log.Warn("what a run sent cannot be read", "run", s.run.ID, "error", err)
 		}
 		s.run.Asked.Number, s.run.Asked.URL, s.run.Asked.Version = pull.Number, pull.URL, Version(pull.Version)
+		// What was sent says nothing of a later commit: a raise that only that one may make is not known.
+		if s.run.Asked.held && !pull.Version.Holds() {
+			s.run.Asked.Version = Version{}
+		}
 	}
 	props := s.frame.Props()
 	props["run"], props["journal"] = s.run, s.journal

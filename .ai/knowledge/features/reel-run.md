@@ -73,6 +73,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   two green looks in a row, since GitHub lists a check that waits for another one only after that has ended, and the
   checks are read once more right before it.
 
+- An update of a branch that fell behind is written as `pull.update` before it is pushed
+  (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch). Its commit is the pull request's from then on: `PullOf` takes the
+  question and the yes back, and a branch that still holds the commit before gets the recorded update again.
 - How many places are taken is counted by one rule, `nodes.PlacesTaken`, before the default branch is fetched: a merge that
   lands during the fetch must not let a task start on the base before it. The machine's limit counts running runs alone.
 - The queue is read in two layers: `adapters/tasks/jig` follows `jig queue next`, and `Engine.Queue` lays over it Reel's own runs,
@@ -106,11 +109,13 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   - it writes no branch and no closing into a task's `state`, so a merged task stays `active` in Jig
     until a person closes it there: `status ready`, `knowledge_consolidated true`, `status consolidated`. For T2 and above Jig
     also asks for the receipt of a review, which Reel does not write: the person first lowers the class to T1 with a reason;
-  - a pull request that conflicts with the main branch, or is behind it where the branch must be up to date, stays open for
-    the person;
+  - a pull request that conflicts with the main branch stays open for the person;
   - it cannot send work into an epic, and refuses a manual run of such a task.
-- A cancelled check still ends the wait for a merge while the newer run of its workflow has not listed that check yet, as for a
-  job that waits for another. A check that failed in one run and passed in a newer one of the same commit ends it too.
+- A failed check ends the wait at once, and a pull request that was left is not looked at again: a re-run counts only when it has begun by
+  the next look.
+- A branch that somebody deletes in the moment between the last look and the push of an update is made anew by that push.
+- How GitHub lists attempts, runs and jobs was read on GitHub on 2026-12-23. An update of a branch was tried against git and a
+  server that answers so, not on GitHub.
 - The process of an autopilot run is the one in the default branch on the forge, or at the level commit as last fetched, not
   the person's newest commit.
 - A damaged disk can still stop an autopilot with only a line in the log: a ready run whose base cannot be read, or whose

@@ -224,7 +224,7 @@ describe('a run', () => {
 
 describe('a run whose merge is for the person', () => {
     const commit = 'f'.repeat(40)
-    const done: Run = { ...run, status: 'completed', need: '', reach: 'merge', asksMerge: true, asked: { commit, number: 7, url: 'https://github.com/o/n/pull/7', version: { known: true, file: '', old: '', new: '' } } }
+    const done: Run = { ...run, status: 'completed', need: '', reach: 'merge', asksMerge: true, asked: { commit, number: 7, url: 'https://github.com/o/n/pull/7', version: { known: true, file: '', old: '', new: '' }, updated: false } }
     const entry = (over: object) => ({ ...done, id: 'r1', ...over })
     const press = (page: ReturnType<typeof show>, text: string) => page.findAll('.dock button').find((b) => b.text() === text)!.trigger('click')
 
