@@ -14,7 +14,9 @@ reviewed_at: 2026-12-23
 
 ## What
 
-Reel ships a default process file and a default instruction for each stage of T1 but ship, which Reel carries out itself. A project overrides them in
+Reel ships a default process file, whose one route is T1, and a default instruction for every stage of Jig's routes T0 to
+T4 but ship, which Reel carries out itself. The texts of the stages T1 does not have lie unused until a process file
+describes those stages. A project overrides them in
 `.reel/`: `process.yaml` holds only the fields that differ, `instructions/<stage>.md` replaces a stage's text whole
 and `instructions/<stage>.sections.md` replaces single `## ` sections. An instruction is the stage contract, the
 form of the stage's output where Reel checks one, and the stage's text. Its version is the SHA-256 of the whole.
@@ -29,10 +31,17 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
 - A project cannot replace the stage contract or the form of an output: Reel parses what they ask for. The form
   goes with the kind of artifact, so a stage that a project adds gets it too. A new check in `domain/artifacts`
   needs its form in `defaults/forms/`.
-- What a person reads, the specification and the questions, is in the language of the brief. What is sent out, the
-  reports of a change, a verification and the knowledge, is in the project's language. The project names it in its
+- What leads to the change and is read by the person, from a discovery to a plan and its check, and the questions, is in
+  the language of the brief. What is sent out, the reports of a change, a review, a verification and the knowledge, is
+  in the project's language. The project names it in its
   knowledge, as this one does in `RULES.md`; there is no setting for it. Jig names it in `AGENTS.md`, which no stage
   agent of Reel is given.
+- The texts are ported from Jig's skills: they keep how to think, check and write. The order of the stages, conditions,
+  limits and the states of findings are the program's and stand in no text (convention-look-at-jig-first).
+- An agent is given one text and no parameter, and a route repeats no stage. So Jig's one review is three stages:
+  `review-behaviour`, `review-standards` and `re-review`, and its check of a plan or a design is the stage `plan-check`.
+- An agent is not told the class of its task. What Jig asks at T4 only, such as undoing a repair to see its test
+  fail, the texts ask always.
 - The title and the goal of a brief cannot be sent as they are when it is in another language, so consolidation, the
   last agent, writes both in the front matter of its report. Without them ship sends the brief's own words: a run that
   began on older instructions still ends well.
@@ -46,6 +55,9 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   Renaming one breaks their overrides, with an error.
 - Every default text has an empty `## Project notes`, and those that run checks have `## Project checks`, so that a
   project can add its own without copying the rest.
+- A project's process that describes a stage with the name of one of Reel's texts gets that text unless it writes its own.
+- Several texts hold the same section, such as `## Severity` or `## A new state`. They stay word for word the same,
+  because two agents have to judge alike. Checked by `TestSharedSectionsAreOne`.
 - Instructions name no path for the result and give no order the sandbox refuses: a commit, a listening port, a
   download. The runtime adapter tells the agent where to write.
 - Texts of instructions lie among the contents of artifacts and no artifact names them. Whoever cleans up contents
@@ -56,6 +68,8 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
 
 ## Known limits
 
+- Knowledge bound to Jig's stage `review` does not reach the three review stages, nor that of `plan` or `design` the
+  `plan-check`: their names are unknown to Jig, and nothing maps them yet.
 - When Reel improves a section that a project has replaced, nothing tells the project.
 - How well agents follow the texts is not tested. Nothing checks which language a report is in.
 
