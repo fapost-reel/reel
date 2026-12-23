@@ -24,6 +24,7 @@ func base() process.File {
 		Executor:    &process.ExecutorFile{Runtime: "claude-code", Provider: "subscription", Model: "sonnet"},
 		MaxAttempts: ptr(2),
 		Stages: map[string]process.StageFile{
+			"classify":         stage("classification", "brief"),
 			"analyze":          stage("specification", "brief"),
 			"plan":             stage("plan", "brief", "specification"),
 			"plan-check":       stage("plan_check", "brief", "specification", "plan"),

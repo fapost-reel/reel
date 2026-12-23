@@ -106,9 +106,29 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		s.run.Asked.Number, s.run.Asked.URL, s.run.Asked.Version = pull.Number, pull.URL, Version(pull.Version)
 	}
 	props := s.frame.Props()
-	props["run"], props["journal"] = s.run, s.journal
+	props["journal"] = s.journal
 	// The files are read only when the answer carries what is made of them.
+	props["run"] = inertia.Lazy(func(ctx context.Context) (*Run, error) { return h.withCriteria(ctx, s.run, s.criteria), nil })
 	props["node"] = inertia.Lazy(func(ctx context.Context) (*Node, error) { return h.withTexts(ctx, s.node), nil })
 	props["waiting"] = inertia.Lazy(func(ctx context.Context) (*Waiting, error) { return h.withContent(ctx, s.waiting), nil })
 	return inertia.Render("Project", props)
+}
+
+// withCriteria reads the criteria of the run. A file that cannot be read says so in their place.
+func (h *Handler) withCriteria(ctx context.Context, run *Run, digest string) *Run {
+	if run == nil || digest == "" {
+		return run
+	}
+	content, err := h.Content.Get(ctx, digest)
+	if err != nil {
+		h.Log.Warn("the criteria of a run cannot be read", "run", run.ID, "digest", digest, "error", err)
+		run.Criteria.Error = "The criteria cannot be read: their file was changed or removed outside Reel. Put Reel's data folder back as it was, then load the page again."
+		return run
+	}
+	run.Criteria.Items = append(run.Criteria.Items, artifacts.Criteria(content)...)
+	// A brief that states none is no source of any.
+	if run.Criteria.Source == "brief" && len(run.Criteria.Items) == 0 {
+		run.Criteria.Source = ""
+	}
+	return run
 }

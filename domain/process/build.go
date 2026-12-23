@@ -1,6 +1,7 @@
 package process
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -239,6 +240,9 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 			}
 		}
 	}
+	if err := p.unclassed(l, base, texts); err != nil {
+		return Process{}, err
+	}
 	return p, nil
 }
 
@@ -310,5 +314,5 @@ func version(r Route) string {
 	if err != nil {
 		panic(err) // strings, numbers and booleans always encode
 	}
-	return string(r.Class) + "/" + artifacts.Digest(encoded)[:12]
+	return cmp.Or(string(r.Class), "unclassed") + "/" + artifacts.Digest(encoded)[:12]
 }

@@ -139,7 +139,7 @@ func TestDemoShowsEveryState(t *testing.T) {
 	var texts, markup int
 	err = store.Read(ctx, func(tx nodes.Tx) error {
 		projects, err := tx.Projects()
-		if err != nil || len(projects) != 2 {
+		if err != nil || len(projects) != 3 {
 			t.Fatalf("%d projects, %v", len(projects), err)
 		}
 		if projects[0].Suspended != "" || projects[1].Suspended == "" {
@@ -238,6 +238,10 @@ func TestDemoShowsEveryState(t *testing.T) {
 		"import-notes":  "stops waiting access",
 		"email-bill":    "stops waiting send",
 		"price-history": "stops waiting review",
+		// A task with no class: waiting to be agreed, gone on along its class, and without a route.
+		"share-wishlist":   "manual waiting class",
+		"reading-progress": "stops running",
+		"card-payments":    "stops waiting class",
 	} {
 		if states[task] != want {
 			t.Errorf("%s is %q, want %q", task, states[task], want)

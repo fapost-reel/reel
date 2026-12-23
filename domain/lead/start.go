@@ -140,15 +140,14 @@ func (l *Leader) ready(ctx context.Context, project, task string, may func(root 
 	return head, nil
 }
 
-// ships reports whether the route of the class sends its work. A project's own route may not, and
-// then nothing is asked of the forge. When the route cannot be told, the start says why.
+// ships reports whether the route of the class sends its work, and without a class whether any
+// route does. A project's own route may not, and then nothing is asked of the forge. When the route
+// cannot be told, the start says why.
 func (l *Leader) ships(ctx context.Context, p nodes.Project, class process.Class, commit string) bool {
 	proc, err := l.Engine.Process(ctx, p.ID, commit)
 	if err != nil {
 		return false
 	}
 	// No depth takes the sending out of a route.
-	route, _ := proc.Route(class, process.Full)
-	_, at := route.Stage(process.Ship)
-	return at >= 0
+	return proc.Ships(class)
 }

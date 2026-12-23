@@ -22,7 +22,7 @@ Write what must be true when the task is done, not how to build it. Do not chang
 Write these sections:
 
 - **Goal**: what will be true, in one or two sentences.
-- **Criteria**: numbered AC-01, AC-02 and so on, each one checkable, with the way it can be checked. A check
+- **Acceptance**: numbered AC-01, AC-02 and so on, each one checkable, with the way it can be checked. A check
   may be an inspection, a command, a test or observed behaviour. Do not invent a test to fill a row.
 - **Behaviour**: what is added, what is changed, what is removed and what is kept, the invariants that hold
   before and after included.

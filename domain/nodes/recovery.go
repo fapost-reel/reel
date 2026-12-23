@@ -66,10 +66,10 @@ func (e *Engine) Recover(ctx context.Context, probe func(Run, Attempt) Proof) er
 	return e.writeClasses(ctx)
 }
 
-// writeClasses finishes the writing of the class for every unfinished run that replaced another and
-// has no event that says how it went.
+// writeClasses finishes the writing of the class for every unfinished run that replaced another, or
+// that waits with the class it judged, and has no event that says how it went.
 func (e *Engine) writeClasses(ctx context.Context) error {
-	var replaced []string
+	var replaced, waiting []string
 	if err := e.Store.Read(ctx, func(tx Tx) error {
 		for _, status := range []RunStatus{RunRunning, RunWaiting, RunReady} {
 			runs, err := tx.Runs(RunFilter{Status: status})
@@ -80,11 +80,19 @@ func (e *Engine) writeClasses(ctx context.Context) error {
 				if r.Previous != "" {
 					replaced = append(replaced, r.Previous)
 				}
+				if r.Class == "" && r.Status == RunWaiting && r.Need == NeedClass {
+					waiting = append(waiting, r.ID)
+				}
 			}
 		}
 		return nil
 	}); err != nil {
 		return err
+	}
+	for _, run := range waiting {
+		if err := e.keepClass(ctx, run); err != nil {
+			return err
+		}
 	}
 	for _, previous := range replaced {
 		if err := e.writeClass(ctx, previous); err != nil {

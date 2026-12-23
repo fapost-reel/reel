@@ -105,13 +105,10 @@ func (h *Handler) Tasks(r *web.Request) *web.Response {
 		out.Error = h.noMachine()
 	}
 	// The process the run would follow is the one of the commit the checkout stands on.
-	routes, unread := map[string]bool{}, ""
+	var proc process.Process
+	unread := ""
 	if h.Machine != nil {
-		var proc process.Process
 		proc, unread = h.checkoutProcess(r, project)
-		for class := range proc.Routes {
-			routes[string(class)] = true
-		}
 	}
 	for _, t := range tasks {
 		s := startable{ID: t.ID, Title: t.Title, Class: string(t.Class)}
@@ -123,13 +120,15 @@ func (h *Handler) Tasks(r *web.Request) *web.Response {
 				s.Why = "The run of " + run.Task + " works in the checkout."
 			}
 		}
+		// A task with no class has the route that judges it.
+		_, routed := proc.Route(t.Class, process.Full)
 		switch {
 		case s.Why != "" || h.Machine == nil:
 		case unread != "":
 			s.Why = unread
-		case !routes[s.Class] && s.Class == "":
+		case !routed && s.Class == "":
 			s.Why = "The task has no class."
-		case !routes[s.Class]:
+		case !routed:
 			s.Why = "No route for class " + s.Class + " at the checkout's commit."
 		}
 		// What Jig's files hold against it, as the start itself asks.

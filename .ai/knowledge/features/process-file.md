@@ -8,7 +8,7 @@ paths:
   - "domain/knowledge/**"
   - "adapters/project/**"
 summary: How a project's process file and stage instructions are layered, versioned and pinned, and why they are read from a commit.
-reviewed_at: 2026-12-23
+reviewed_at: 2026-12-24
 ---
 # The process file and the stage instructions
 
@@ -48,7 +48,7 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   to be among them: a verification asked for there would stop the run for good.
 - The severities and the lines Reel reads of a review and of a change stand in `defaults/forms/`. A project that replaced the section `Severity`
   of a review text has to take that section out, or its process does not build.
-- An agent is not told the class of its task. What Jig asks at T4 only, such as undoing a repair to see its test
+- An agent is not told the class of its task, but for the first stage after a classification, which is given that. What Jig asks at T4 only, such as undoing a repair to see its test
   fail, the texts ask always.
 - The title and the goal of a brief cannot be sent as they are when it is in another language, so consolidation, the
   last agent, writes both in the front matter of its report. Without them ship sends the brief's own words: a run that
@@ -66,6 +66,11 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
 - Every default text has an empty `## Project notes`, and those that run checks have `## Project checks`, so that a
   project can add its own without copying the rest.
 - A project's process that describes a stage with the name of one of Reel's texts gets that text unless it writes its own.
+- The route of a task with no class is `Process.Unclassed` and stands in no list of routes: pages go through those as classes. A project may
+  give `classify` another executor or text. One that uses the name for a stage with another output keeps its stage, and Reel judges with its own.
+- What a class is stands in two forms, `classification` and `specification`, word for word the same from T2 up, checked by a test.
+- The specification's criteria are found by the heading `## Acceptance`, so the form asks for it in these words in every language. A brief's
+  are found under the same words, in a heading or in a line of their own that is bold or ends in a colon.
 - Several texts hold the same section, such as `## Findings` or `## A new state`. They stay word for word the same,
   because two agents have to judge alike. Checked by `TestSharedSectionsAreOne`.
 - Instructions name no path for the result and give no order the sandbox refuses: a commit, a listening port, a

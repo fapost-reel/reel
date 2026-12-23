@@ -139,7 +139,7 @@ func TestTheCheckoutAfterAShippedRun(t *testing.T) {
 }
 
 func fresh(id string) nodes.NewTask {
-	return nodes.NewTask{ID: id, Title: "A change", Goal: "It changes.", Criteria: []string{"It is done"}, Class: process.T1}
+	return nodes.NewTask{ID: id, Title: "A change", Goal: "It changes.", Class: process.T1}
 }
 
 func (w *world) exists(id string) bool {

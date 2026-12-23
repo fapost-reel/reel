@@ -11,7 +11,7 @@ paths:
   - "adapters/store/**"
   - "adapters/tasks/**"
 summary: How runs, nodes, attempts and the journal are kept, what guards their history, and the known limits of the core.
-reviewed_at: 2026-12-23
+reviewed_at: 2026-12-24
 ---
 # The core: runs, nodes, attempts and their history
 
@@ -46,6 +46,10 @@ together. A run is an entity of its own because one task may pass a route more t
   project's count.
 - Another class is written into `state` after the run was replaced, a lower one with its reason, and only over the class that run was pinned to.
   When a person changed it meanwhile, or the file cannot be written, the file stays and the journal gets a warning. An event says that this was done, so recovery finishes it after a crash.
+- A run with no class has the one stage `classify` and never completes: its answer waits or starts the next run. The first node of that run is also given
+  what the judging node read, or a person's answer would be lost, and the classification unless another class was taken: it would argue
+  for the one that was overruled. Its depth follows the task's file, where T3 or T4 has ended a hotfix. While such a run waits, the class it found is in `state` already, marked by
+  `task.class_written` on that run, so the next run may write over it. A step from no class counts as no raise.
 - A change sent back after a failed verification or review is a new node of its stage, given the change and the reports of
   that round, never those of an earlier one.
 - Where a run goes after a review is decided in one place, `Engine.move`, and it asks the ledger. A stage a project puts
@@ -70,7 +74,6 @@ together. A run is an entity of its own because one task may pass a route more t
   matched exactly.
 - Reel's default process has no route for T3 and T4, so unless a project adds one a class raised to them can only wait, be
   declined or be cancelled.
-- A run may have no class and is stored and shown, but it has no route and nothing starts one yet.
 
 ## Decisions and rejected alternatives
 

@@ -9,7 +9,7 @@ paths:
   - "adapters/runtime/ship/**"
   - "domain/reach/**"
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
-reviewed_at: 2026-12-23
+reviewed_at: 2026-12-24
 ---
 # How the daemon carries a run
 
@@ -36,6 +36,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   every mode.
 - At a start every lost attempt is proved stopped before anything is claimed. Not knowing means waiting.
 - Reel's own fault in an attempt is written as an unknown outcome: a repeat would spend tokens and meet it again.
+- A task with no class is taken like any other, and what could stop its work from being sent is asked first, as if its route sent it.
 - Before a token is spent, a manual start asks everything that is known to stop it: the checkout is clean and,
   unless the level is a commit, its commit is in the remote's main branch and the account can push. What Jig's files hold
   against it (`Tasks.MayStart`) is asked before git and the forge. The list of tasks on the page asks the same.

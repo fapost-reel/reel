@@ -9,13 +9,19 @@ import SendPreview from './SendPreview.vue'
 const props = defineProps<{ waiting: Waiting; runClass: string; busy: boolean; address?: string; findings?: Finding[] }>()
 const emit = defineEmits<{ act: [path: string, data: Record<string, unknown>] }>()
 
+/** The run waits for the word on the class the agent judged; it has none of its own yet. */
+const unjudged = computed(() => props.waiting.need === 'class' && !props.runClass)
+const others = computed(() => (props.waiting.classes ?? []).filter((c) => c !== props.waiting.raised))
+
 // One sentence for each need of the domain.
 const sentence = computed(() => {
     const stage = props.waiting.stage || 'this stage'
     const sentences: Record<string, string> = {
         question: 'A question was asked at ' + stage + '.',
         circling: stage + ' has asked questions for the third time.',
-        class: stage + (props.waiting.lower ? ' asks to lower' : ' raised') + ' the class of the task' + (props.waiting.raised ? ' to ' + props.waiting.raised : '') + '.',
+        class: unjudged.value
+            ? props.waiting.raised ? 'The agent judges this task ' + props.waiting.raised + '.' : ''
+            : stage + (props.waiting.lower ? ' asks to lower' : ' raised') + ' the class of the task' + (props.waiting.raised ? ' to ' + props.waiting.raised : '') + '.',
         review: props.waiting.reReview ? 'A review found a P0 or a P1, and two repairs did not settle it.' : 'A review found a P0 or a P1.',
         attempts: 'No attempt is left at ' + stage + '.',
         unknown: 'Nobody knows how the last attempt of ' + stage + ' ended.',
@@ -115,6 +121,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
         <p v-if="said"><b>{{ said }}</b></p>
         <p v-if="more" class="c2">{{ more }}</p>
         <p v-if="waiting.why" class="c2">{{ waiting.why }}</p>
+        <p v-if="unjudged && waiting.raised && !waiting.higher && !waiting.error">
+            There is no route for {{ waiting.raised }} in this project yet, so nothing was started. Choose another class or close the run.
+        </p>
 
         <template v-if="waiting.questions.length">
             <div v-for="(q, n) in waiting.questions" :key="waiting.stop + q.id" class="question" :class="{ active: waiting.questions.length > 1 && n === active }">
@@ -157,6 +166,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             @send="(digest) => send('send', { digest })"
             @close="send('cancel')"
         />
+        <div v-else-if="unjudged" class="actions">
+            <button v-if="waiting.higher && waiting.raised" type="button" class="btn primary" :disabled="busy" @click="send('class', { class: waiting.raised })">Go on as {{ waiting.raised }}</button>
+            <button v-for="c in others" :key="c" type="button" class="btn" :disabled="busy" @click="send('class', { class: c })">Start as {{ c }}</button>
+            <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
+        </div>
         <div v-else-if="waiting.need === 'class'" class="actions">
             <button v-if="waiting.higher" type="button" class="btn primary" :disabled="busy" @click="send('class', { raise: true })">Start again as {{ waiting.raised }}</button>
             <button type="button" class="btn" :class="{ primary: !waiting.higher }" :disabled="busy" @click="send('class', { raise: false })">Continue as {{ runClass }}</button>

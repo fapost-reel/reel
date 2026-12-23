@@ -70,12 +70,6 @@ func digest(b []byte) string {
 func brief(t nodes.NewTask) []byte {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n## Goal\n\n%s\n", t.Title, strings.TrimSpace(t.Goal))
-	if len(t.Criteria) > 0 {
-		b.WriteString("\n## Acceptance criteria\n\n")
-		for _, c := range t.Criteria {
-			fmt.Fprintf(&b, "- %s\n", c)
-		}
-	}
 	return []byte(b.String())
 }
 
@@ -115,8 +109,12 @@ func (a Tasks) Check(root string, t nodes.NewTask) error {
 		refused = append(refused, fmt.Errorf("%w: a depth is full, lean or hotfix, not %q", nodes.ErrInvalidTask, t.Depth))
 	}
 	title := strings.TrimSpace(t.Title)
-	if title == "" || strings.ContainsAny(title, "\n\r") || !t.Class.Valid() {
-		refused = append(refused, fmt.Errorf("%w: a task needs a title of one line and a class from T0 to T4", nodes.ErrInvalidTask))
+	if title == "" || strings.ContainsAny(title, "\n\r") {
+		refused = append(refused, fmt.Errorf("%w: a task needs a title of one line", nodes.ErrInvalidTask))
+	}
+	// Without one the first step of its run judges it.
+	if t.Class != "" && !t.Class.Valid() {
+		refused = append(refused, fmt.Errorf("%w: a class is T0 to T4, not %q", nodes.ErrInvalidTask, t.Class))
 	}
 	text := brief(t)
 	// Jig's queue passes over a task without a goal, for ever.
@@ -145,8 +143,13 @@ func (a Tasks) Create(root string, t nodes.NewTask) error {
 	day := a.Now().Format(time.DateOnly)
 	state := jigformat.ParseFlat([]byte("created_at: " + day + "\nupdated_at: " + day + "\n"))
 	// Jig's own, in its order: the last three have its checks ask for their records of the task.
-	fields := [][2]string{{"task_id", t.ID}, {"class", string(t.Class)}, {"status", "active"}, {"knowledge_consolidated", "false"},
-		{"route_evidence", "required"}, {"red_first", "required"}, {"context_guard", "required"}}
+	// Without a class Jig writes no line of it.
+	fields := [][2]string{{"task_id", t.ID}}
+	if t.Class != "" {
+		fields = append(fields, [2]string{"class", string(t.Class)})
+	}
+	fields = append(fields, [][2]string{{"status", "active"}, {"knowledge_consolidated", "false"},
+		{"route_evidence", "required"}, {"red_first", "required"}, {"context_guard", "required"}}...)
 	// Without one the person's setting holds.
 	if t.Depth != "" {
 		fields = append(fields, [2]string{"route_depth", string(t.Depth)})

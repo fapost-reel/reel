@@ -6,7 +6,7 @@ term in source code, database schema, APIs, documentation and commit messages.
 ## Route
 
 The ordered stages a task goes through, chosen by its risk class (T0–T4) and its depth, defined in the project's process
-file.
+file. A task with no class yet has a route of one stage, which judges it.
 
 Informal synonyms: workflow, pipeline.
 Use in: source code, schema, API, documentation.
@@ -22,7 +22,7 @@ Use in: source code, schema, API, documentation.
 
 ## Stage
 
-One step of a route — analysis, plan, implement, review, verify, consolidate, a gate — with its input and
+One step of a route — the judging of a class, analysis, plan, implement, review, verify, consolidate, a gate — with its input and
 output artifact schemas and its stage instructions.
 
 Informal synonyms: phase, step.
@@ -93,7 +93,7 @@ Use in: source code, documentation.
 
 ## Brief
 
-What a task is for — title, what and why, acceptance criteria, class, priority — written in the "New task"
+What a task is for — title, what and why, priority — written in the "New task"
 window, by the person or at the end of a dialog with the agent; saved as the task's `task.md`, immutable
 once saved. The first artifact of every task.
 
@@ -106,6 +106,14 @@ The artifact that says what will be true and what the change is. In T1 analysis 
 works from it; in a higher class a plan or a design is made from it.
 
 Informal synonyms: TZ, spec (avoid: clashes with a roadmap spec), plan (avoid: an artifact of its own above T1).
+Use in: source code, schema, documentation.
+
+## Classification
+
+The artifact that names the risk class of a task and the reason. The stage `classify` writes it, the only one in the run of a
+task that has no class yet.
+
+Informal synonyms: triage, risk assessment.
 Use in: source code, schema, documentation.
 
 ## Run

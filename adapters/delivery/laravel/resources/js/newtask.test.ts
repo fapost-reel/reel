@@ -42,7 +42,6 @@ const show = (props: Partial<Frame> & { routes?: Routes; queued?: Queued | null;
 type Page = ReturnType<typeof show>
 
 const input = (page: VueWrapper, name: string) => page.find<HTMLInputElement>('[name="' + name + '"]')
-const lines = (page: VueWrapper) => page.findAll<HTMLInputElement>('[name="criterion"]')
 const button = (page: VueWrapper, text: string) => page.findAll('button').find((b) => b.text() === text)!
 const start = (page: VueWrapper) => button(page, 'Create and start')
 const queue = (page: VueWrapper) => button(page, 'Add to queue')
@@ -57,11 +56,10 @@ async function answer(errors?: Record<string, string>) {
 async function fill(page: Page) {
     await input(page, 'title').setValue('Fix the login')
     await input(page, 'goal').setValue('People cannot sign in.')
-    await lines(page)[0].setValue('A person signs in')
 }
-const filled = (page: Page) => [input(page, 'title').element.value, input(page, 'goal').element.value, ...lines(page).map((l) => l.element.value)]
-const typed = ['Fix the login', 'People cannot sign in.', 'A person signs in']
-const blank = ['', '', '']
+const filled = (page: Page) => [input(page, 'title').element.value, input(page, 'goal').element.value]
+const typed = ['Fix the login', 'People cannot sign in.']
+const blank = ['', '']
 
 describe('the draft', () => {
     it('stays through a live refresh and a remount', async () => {
@@ -121,8 +119,7 @@ describe('the draft', () => {
         sessionStorage.setItem('reel.new-task.p', JSON.stringify({ title: 'Kept', priority: 0, class: 'T9', criteria: 'no' }))
         const page = show()
         expect(input(page, 'title').element.value).toBe('Kept')
-        expect(lines(page)).toHaveLength(1)
-        expect(page.find('[data-field="class"] [aria-pressed="true"]').text()).toBe('T1')
+        expect(input(page, 'goal').element.value).toBe('')
         expect(page.find('[data-field="priority"] [aria-pressed="true"]').text()).toBe('0')
         vi.stubGlobal('sessionStorage', { getItem: () => { throw new Error('no') }, setItem: () => { throw new Error('no') }, removeItem: () => { throw new Error('no') } })
         const without = show()
@@ -131,10 +128,24 @@ describe('the draft', () => {
         await answer()
         expect(filled(without)).toEqual(blank)
     })
+
+    it('kept from a form that asked for criteria and a class still opens, with the criteria in the goal', async () => {
+        sessionStorage.setItem('reel.new-task.p', JSON.stringify({ title: 'Kept', goal: 'Because.', criteria: ['A person signs in', ' ', 'The error says why'], class: 'T2' }))
+        const goal = 'Because.\n\nAcceptance criteria:\n- A person signs in\n- The error says why'
+        const page = show()
+        expect(input(page, 'goal').element.value).toBe(goal)
+        await input(page, 'title').setValue('Kept still')
+        page.unmount()
+        const again = show()
+        expect(input(again, 'goal').element.value).toBe(goal)
+        await queue(again).trigger('click')
+        expect(sent()[0][1]).not.toHaveProperty('criteria')
+        expect(sent()[0][1]).not.toHaveProperty('class')
+    })
 })
 
 describe('field errors', () => {
-    const errors = { id: 'This id is taken. Choose another.', goal: 'Say what and why.', criteria: 'Write one criterion.', priority: 'Choose a priority.' }
+    const errors = { id: 'This id is taken. Choose another.', goal: 'Say what and why.', priority: 'Choose a priority.' }
 
     it('stand under their fields, tied to them, with the first one focused', async () => {
         const page = show()
@@ -149,8 +160,6 @@ describe('field errors', () => {
             expect(said).toContain(text)
         }
         expect(input(page, 'title').attributes('aria-invalid')).toBeUndefined()
-        expect(lines(page)[0].attributes('aria-invalid')).toBe('true')
-        expect(page.text()).toContain(errors.criteria)
         expect(page.text()).toContain(errors.priority)
         expect(page.find('[role="alert"]').text()).toBe('Nothing was created. Correct the marked fields.')
         expect(document.activeElement).toBe(input(page, 'id').element)
@@ -160,8 +169,8 @@ describe('field errors', () => {
     it('focuses the chosen button when a row of buttons is the first', async () => {
         const page = show()
         await queue(page).trigger('click')
-        await answer({ class: 'Choose a class.' })
-        expect(document.activeElement).toBe(page.find('[data-field="class"] [aria-pressed="true"]').element)
+        await answer({ depth: 'Choose a route.' })
+        expect(document.activeElement).toBe(page.find('[data-field="depth"] [aria-pressed="true"]').element)
     })
 
     it('go away one by one as their fields are edited', async () => {
@@ -175,37 +184,34 @@ describe('field errors', () => {
         await input(page, 'title').setValue('New')
         expect(input(page, 'title').attributes('aria-invalid')).toBeUndefined()
         expect(input(page, 'id').attributes('aria-invalid')).toBeUndefined()
-        await lines(page)[0].setValue('x')
-        expect(page.text()).not.toContain(errors.criteria)
         await page.find('[data-field="priority"] button').trigger('click')
         expect(page.text()).not.toContain(errors.priority)
     })
 })
 
 describe('sending', () => {
-    it('sends what the form says, priority 0 included and blank criteria left out', async () => {
+    it('sends what the form says, priority 0 included, with no class and no criteria', async () => {
         const page = show()
         await fill(page)
-        await button(page, 'Add a criterion').trigger('click')
-        await button(page, 'Add a criterion').trigger('click')
-        await lines(page)[2].setValue('The error says why')
-        await button(page, 'T2').trigger('click')
         await page.find('[data-field="priority"] button').trigger('click')
         await queue(page).trigger('click')
         expect(sent()).toEqual([
             ['/projects/p/tasks', {
                 id: 'fix-the-login', title: 'Fix the login', goal: 'People cannot sign in.',
-                criteria: ['A person signs in', 'The error says why'], class: 'T2', depth: '', priority: 0, start: false,
+                depth: '', priority: 0, start: false,
             }],
         ])
     })
 
-    it('starts from T1 and priority 4, and says what a priority means', async () => {
+    it('asks for no class and no criteria, and starts from priority 4 saying what it means', async () => {
         const page = show()
-        expect(page.find('[data-field="class"] [aria-pressed="true"]').text()).toBe('T1')
+        expect(page.text()).not.toContain('Risk class')
+        expect(page.find('[name="criterion"]').exists()).toBe(false)
+        const goal = input(page, 'goal')
+        expect(goal.attributes('aria-describedby')!.split(' ').map((id) => document.getElementById(id)?.textContent).join(' '))
+            .toContain('the agent takes them as they stand')
         expect(page.find('[data-field="priority"] [aria-pressed="true"]').text()).toBe('4')
         expect(page.text()).toContain('4: an improvement or a new capability')
-        expect(page.text()).toContain('A stage may ask to raise it, or to lower it with a reason.')
         await page.find('[data-field="priority"] button').trigger('click')
         expect(page.text()).toContain('0: broken or dangerous')
     })
@@ -273,31 +279,8 @@ describe('a refused choice of account', () => {
     })
 })
 
-describe('criteria', () => {
-    it('gets a line after Enter and focuses it, but not while a word is composed', async () => {
-        const page = show()
-        await lines(page)[0].setValue('one')
-        await lines(page)[0].trigger('keydown', { key: 'Enter', isComposing: true })
-        expect(lines(page)).toHaveLength(1)
-        await lines(page)[0].trigger('keydown', { key: 'Enter' })
-        await flushPromises()
-        expect(lines(page)).toHaveLength(2)
-        expect(document.activeElement).toBe(lines(page)[1].element)
-    })
-
-    it('removes the line asked for and always keeps one', async () => {
-        const page = show()
-        await lines(page)[0].setValue('one')
-        await button(page, 'Add a criterion').trigger('click')
-        await lines(page)[1].setValue('two')
-        await page.find('[aria-label="Remove criterion 1"]').trigger('click')
-        expect(lines(page).map((l) => l.element.value)).toEqual(['two'])
-        await page.find('[aria-label="Remove criterion 1"]').trigger('click')
-        expect(lines(page).map((l) => l.element.value)).toEqual([''])
-        expect(page.find('[aria-label="Remove criterion 1"]').attributes('disabled')).toBeDefined()
-    })
-
-    it('has a label for every field', () => {
+describe('the fields', () => {
+    it('each have a label', () => {
         const page = show()
         for (const field of page.findAll('input, textarea')) expect(page.find('label[for="' + field.attributes('id') + '"]').exists()).toBe(true)
     })
@@ -322,31 +305,28 @@ describe('the id', () => {
     })
 })
 
-describe('the route of the class', () => {
-    it('lists the stages, what they write and what runs them', () => {
-        const text = show().find('aside').text()
-        expect(text).toContain('Route T1')
-        expect(text).toContain('analyze')
-        expect(text).toContain('writes report')
-        expect(text).toContain('claude-code / anthropic / sonnet')
-        expect(text).toContain('writes check results')
-        expect(text).toContain('Reel itself')
-        expect(text).toContain('The brief cannot be changed once it is saved. A change is a new version.')
+describe('the routes on the form', () => {
+    it('are one line for each class, after the agent has judged', () => {
+        const page = show()
+        const aside = page.find('aside')
+        expect(aside.text()).toContain('The agent judges the risk class first, and the class picks the route.')
+        expect(aside.findAll('li').map((l) => l.text().replace(/\s+/g, ' '))).toEqual(['T1 analyze, verify'])
+        expect(aside.text()).toContain('The brief cannot be changed once it is saved. A change is a new version.')
+        expect(start(page).attributes('disabled')).toBeUndefined()
     })
 
-    it('says when a class has none, and then nothing can be started', async () => {
-        const page = show()
-        await button(page, 'T2').trigger('click')
-        expect(page.find('aside').text()).toContain('No route for T2 in this project yet. The task can wait in the queue, but Reel cannot run it.')
-        expect(page.find('.new-bar').text()).toContain('There is no route for T2, so this task can only go to the queue.')
+    it('that are none leave only the queue', () => {
+        const page = show({ routes: { error: '', classes: [] } })
+        expect(page.find('aside').text()).toContain('No class has a route in this project yet.')
+        expect(page.find('.new-bar').text()).toContain('There is no route in this project yet, so this task can only go to the queue.')
         expect(start(page).attributes('disabled')).toBeDefined()
         expect(queue(page).attributes('disabled')).toBeUndefined()
     })
 
-    it('shows why the routes cannot be read, rather than that there is none', () => {
+    it('that cannot be read say why, rather than that there is none', () => {
         const page = show({ routes: { error: 'The process file cannot be read.', classes: [] } })
         expect(page.find('aside').text()).toContain('The process file cannot be read.')
-        expect(page.text()).not.toContain('No route for')
+        expect(page.text()).not.toContain('has a route')
         expect(start(page).attributes('disabled')).toBeDefined()
     })
 })
@@ -404,6 +384,11 @@ describe('after a task went to the queue', () => {
         expect(said({ class: 'T2' }, { routes: { error: 'Broken.', classes: [] } })).not.toContain('no route')
     })
 
+    it('has a route for a task with no class as long as any class has one', () => {
+        expect(said({ class: '' }, autopilot('free'))).toContain('The autopilot takes it when its turn comes')
+        expect(said({ class: '' }, { routes: { error: '', classes: [] } })).toContain('There is no route in this project yet, so the autopilot cannot run it.')
+    })
+
     it('is not shown while a refusal is', async () => {
         const page = show({ queued: queued() })
         await queue(page).trigger('click')
@@ -439,23 +424,23 @@ describe('the route of a new task', () => {
         })),
     }
     const depth = (page: VueWrapper, name: string) => page.find('[data-field="depth"]').findAll('button').find((b) => b.text() === name)!
-    const stages = (page: VueWrapper) => page.findAll('.task-route li b').map((b) => b.text())
+    const stages = (page: VueWrapper) => page.findAll('.task-route li span').map((b) => b.text())
     const priorities = (page: VueWrapper) => page.find('[data-field="priority"]').findAll('button')
     const last = () => sent().at(-1)![1] as { depth: string; priority: number }
 
-    it('follows the class and the depth, and says what My setting is', async () => {
+    it('follows the depth, and says what My setting is', async () => {
         const page = show({ routes: depths })
         await fill(page)
         expect(page.find('[data-field="depth"]').findAll('button').map((b) => [b.text(), b.attributes('aria-pressed')])).toEqual([
             ['My setting', 'true'], ['Full', 'false'], ['Lean', 'false'], ['Hotfix', 'false'],
         ])
         expect(page.find('[data-field="depth"]').text()).toContain('lean')
-        expect(stages(page)).toEqual(['analyze', 'verify'])
+        expect(stages(page)).toEqual(['analyze, verify', 'analyze, verify', 'analyze, verify'])
         await queue(page).trigger('click')
         expect(last().depth).toBe('')
         await answer({})
         await depth(page, 'Full').trigger('click')
-        expect(stages(page)).toEqual(['analyze', 'plan', 'verify'])
+        expect(stages(page)).toEqual(['analyze, plan, verify', 'analyze, plan, verify', 'analyze, plan, verify'])
         await queue(page).trigger('click')
         expect(last().depth).toBe('full')
     })
@@ -477,15 +462,13 @@ describe('the route of a new task', () => {
         expect(priorities(page)[2].attributes('aria-pressed')).toBe('true')
     })
 
-    it('says at the route why a hotfix of T3 is refused', async () => {
+    it('says at the route what Reel refuses of the depth', async () => {
         const page = show({ routes: depths })
         await fill(page)
-        await depth(page, 'Hotfix').trigger('click')
-        expect(page.find('[data-field="depth"]').text()).not.toContain('stops at T2')
-        await button(page, 'T3').trigger('click')
-        expect(page.find('[data-field="depth"]').text()).toContain('The hotfix route stops at T2.')
         await queue(page).trigger('click')
         await answer({ depth: 'Refused by Reel.' })
         expect(page.find('[data-field="depth"] .field-error').text()).toBe('Refused by Reel.')
+        await depth(page, 'Lean').trigger('click')
+        expect(page.find('[data-field="depth"] .field-error').exists()).toBe(false)
     })
 })

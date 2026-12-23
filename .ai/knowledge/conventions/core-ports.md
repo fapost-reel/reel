@@ -19,7 +19,7 @@ paths:
   - "adapters/forge/**"
   - domain/lead/lead.go
 summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Tasks, Sandbox, Trees, Forge and Secrets may, must and must not do.
-reviewed_at: 2026-12-23
+reviewed_at: 2026-12-24
 ---
 # What the core's ports promise
 
@@ -148,6 +148,7 @@ An implementation of a port keeps these promises, and its tests show it.
 
 - MAY create a task folder, change the fields it knows, and give an empty queue where there is no file.
 - MUST list a damaged folder without failing the others.
+- MUST take a new task without a class and write no class for it, and refuse a class Jig does not have.
 - MUST write in `SetClass` what `jig task set <id> class` writes, in one replacement of the file: a lower class with where
   it was lowered from and why, a return to that class without both, and the depth `full` for a hotfix raised to T3 or T4.
 - MUST say in `Check` what `Create` of the task would refuse now, and write nothing: an id a new task may not have

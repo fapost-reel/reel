@@ -154,3 +154,24 @@ func lastAttempt(e *reeltest.Env, run string) (id string) {
 	}))
 	return id
 }
+
+// A task with no class can be started from the list: its run judges the class first.
+func TestATaskWithNoClassIsStarted(t *testing.T) {
+	e := reeltest.New(t)
+	d := e.Deps()
+	d.Machine = &machine{e: e}
+	url := e.Serve(d)
+	at := "/projects/" + e.Project.ID
+	task(e, "new", "")
+
+	var got listed
+	getJSON(e, url+at+"/tasks", &got)
+	if len(got.Tasks) != 1 || got.Tasks[0].Why != "" || got.Tasks[0].Class != "" {
+		t.Fatalf("%+v", got.Tasks)
+	}
+	page := e.Post(at, at+"/runs", `{"task":"new"}`)
+	runs := allRuns(e)
+	if refusal(e, page, "start") != "" || len(runs) != 1 || e.Node(runs[0].ID).Stage != process.Classify {
+		t.Fatalf("%q %+v", refusal(e, page, "start"), runs)
+	}
+}

@@ -33,8 +33,7 @@ func TestANewTaskFromThePage(t *testing.T) {
 
 	form := func(id, title string) map[string]any {
 		return map[string]any{
-			"id": id, "title": title, "goal": "The word is another.", "criteria": []string{"The word reads after"},
-			"class": "T1", "priority": 2, "start": true,
+			"id": id, "title": title, "goal": "The word is another.", "priority": 2, "start": true,
 		}
 	}
 	first := v.post(at+"/tasks/new", at+"/tasks", form("change-word", "Change the word"))
@@ -48,8 +47,25 @@ func TestANewTaskFromThePage(t *testing.T) {
 	if len(runs) != 1 || runs[0].Task != "change-word" || runs[0].Mode != "manual" {
 		t.Fatalf("%+v", runs)
 	}
+	// It is led, in the person's checkout, until it asks for the word on the class it judged.
+	v.until(first.url, "waiting", func(r shownRun) bool { return r.Status == "waiting" && r.Need == "class" })
+	if got, err := os.ReadFile(filepath.Join(repo.path, "code.txt")); err != nil || string(got) != "before\n" {
+		t.Errorf("work began before the class was agreed: %q %v", got, err)
+	}
+	// "Go on as T1".
+	var stop struct {
+		Node, Raised string
+		Stop         int64
+	}
+	if err := json.Unmarshal(v.get(first.url).Props["waiting"], &stop); err != nil || stop.Raised != "T1" {
+		t.Fatalf("%+v %v", stop, err)
+	}
+	next := v.post(first.url, first.url+"/class", map[string]any{"node": stop.Node, "stop": stop.Stop, "class": stop.Raised})
+	if !strings.HasPrefix(next.url, at+"/runs/") || next.url == first.url {
+		t.Fatalf("leads to %s", next.url)
+	}
 	// It is led, in the person's checkout, until it asks before it sends.
-	v.until(first.url, "waiting", func(r shownRun) bool { return r.Status == "waiting" })
+	v.until(next.url, "waiting", func(r shownRun) bool { return r.Status == "waiting" && r.Need != "class" })
 	if got, err := os.ReadFile(filepath.Join(repo.path, "code.txt")); err != nil || string(got) == "before\n" {
 		t.Errorf("the checkout was not worked in: %q %v", got, err)
 	}
@@ -69,22 +85,25 @@ func TestANewTaskFromThePage(t *testing.T) {
 	// What Jig reads.
 	folder := filepath.Join(repo.path, ".ai", "workspace", "tasks", "change-again")
 	brief, err := os.ReadFile(filepath.Join(folder, "task.md"))
-	if want := "# Change it again\n\n## Goal\n\nThe word is another.\n\n## Acceptance criteria\n\n- The word reads after\n"; err != nil || string(brief) != want {
+	if want := "# Change it again\n\n## Goal\n\nThe word is another.\n"; err != nil || string(brief) != want {
 		t.Errorf("task.md: %q %v", brief, err)
 	}
 	state, err := os.ReadFile(filepath.Join(folder, "state"))
-	for _, line := range []string{"task_id: change-again\n", "class: T1\n", "status: active\n", "knowledge_consolidated: false\n",
+	for _, line := range []string{"task_id: change-again\n", "status: active\n", "knowledge_consolidated: false\n",
 		"route_evidence: required\n", "red_first: required\n", "context_guard: required\n"} {
 		if err != nil || !strings.Contains(string(state), line) {
 			t.Errorf("state has no %q: %q %v", line, state, err)
 		}
+	}
+	if strings.Contains(string(state), "class") {
+		t.Errorf("a class nobody judged: %q", state)
 	}
 	file, err := os.ReadFile(filepath.Join(repo.path, ".ai", "runtime", "queue"))
 	if err != nil || !regexp.MustCompile(`(?m)^item\ttask:change-again\t-\t\d+\t2$`).Match(file) || strings.Contains(string(file), "task:change-word") {
 		t.Errorf("the queue: %q %v", file, err)
 	}
 	queue, err := jig.Tasks{Now: time.Now}.Queue(repo.path)
-	if err != nil || len(queue.Items) != 1 || queue.Items[0].ID != "change-again" || queue.Items[0].Why != "" || queue.Items[0].Class != "T1" {
+	if err != nil || len(queue.Items) != 1 || queue.Items[0].ID != "change-again" || queue.Items[0].Why != "" || queue.Items[0].Class != "" {
 		t.Errorf("the queue as it is advised: %+v %v", queue, err)
 	}
 }

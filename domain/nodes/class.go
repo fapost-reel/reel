@@ -17,6 +17,9 @@ import (
 
 const classDecision = "class"
 
+// The events of a run that say whether a class was written into its task's state.
+const classWritten, classNotWritten = "task.class_written", "task.class_not_written"
+
 // higher is the route of another class, loaded before the transaction that may follow it: the
 // source runs git, and a write transaction locks the database of every project. Neither field is
 // set when the process has no route for the class.
@@ -25,6 +28,19 @@ type higher struct {
 	found bool
 	// err is why the process could not be read.
 	err error
+}
+
+// depthAfter is the depth of the run that follows r, by the task's files as they are: what they
+// read, or why they could not be read. A run with no class pinned a hotfix at its start, and the
+// task may have left it since, as it does with a class of T3 or T4. known is the class judged.
+func depthAfter(r Run, known process.Class, files TaskFiles, unread error) process.Depth {
+	if r.Class != "" || r.Route.Depth != process.Hotfix {
+		return r.Route.Depth
+	}
+	if unread == nil && files.Depth != process.Hotfix || unread != nil && known >= process.T3 {
+		return process.Full
+	}
+	return process.Hotfix
 }
 
 // loadRoute reads the route of another class from the commit the run started from, at the depth of
@@ -53,6 +69,10 @@ func (e *Engine) loadRoute(ctx context.Context, root, commit string, class proce
 
 // classFacts puts into s what Decide asks about another class.
 func (c *change) classFacts(r *Run, p pending, s *Situation) error {
+	// Nothing is raised, lowered or declined before there is a class.
+	if s.First, s.Given = r.Class == "", p.given; s.First {
+		return nil
+	}
 	said, err := c.Decisions(r.ID)
 	if err != nil {
 		return err
@@ -70,7 +90,7 @@ func (c *change) classFacts(r *Run, p pending, s *Situation) error {
 	// One raise in the chain and nothing lowers, or the runs could follow each other for ever.
 	chain, err := chain(c, *r)
 	for i := 1; i < len(chain); i++ {
-		s.Raised = s.Raised || chain[i].Class > chain[i-1].Class
+		s.Raised = s.Raised || chain[i-1].Class != "" && chain[i].Class > chain[i-1].Class
 	}
 	return err
 }
@@ -149,16 +169,27 @@ func (c *change) atHand(r *Run) (have map[artifacts.Kind]artifacts.Envelope, asi
 }
 
 // supersede replaces a run by one along the route of another class. The new run starts at the first
-// stage whose result is not at hand, with what asked for the class beside.
+// stage whose result is not at hand, with what asked for the class beside. After a run with no
+// class that is all the node that judged it read too, so that a person's answer is not lost, and
+// the classification only when its class was taken.
 func (e *Engine) supersede(c *change, r *Run, n *Node, p pending) error {
 	status := r.onward()
 	why := "a higher class has another route"
 	if p.asked < r.Class {
 		why = p.reason
 	}
-	if err := c.decide(Decision{Scope: nodeScope(r, n), Kind: classDecision, Question: "The work is of another class. Start again along its route?", Options: []string{string(p.asked), string(r.Class)}, Choice: string(p.asked), Reason: why}); err != nil {
+	decision := Decision{Scope: nodeScope(r, n), Kind: classDecision, Question: "The work is of another class. Start again along its route?", Options: []string{string(p.asked), string(r.Class)}, Choice: string(p.asked), Reason: why}
+	if r.Class == "" {
+		decision = firstClass(nodeScope(r, n), p)
+	}
+	by := c.by
+	if p.given {
+		c.by = journal.ExternalEdit
+	}
+	if err := c.decide(decision); err != nil {
 		return err
 	}
+	c.by = by
 	if err := c.moveRun(r, RunSuperseded, "class "+string(p.asked)); err != nil {
 		return err
 	}
@@ -188,7 +219,15 @@ func (e *Engine) supersede(c *change, r *Run, n *Node, p pending) error {
 			inputs = append(inputs, a.ID)
 		}
 	}
-	for _, id := range append(aside, n.Output) {
+	beside := append(aside, n.Output)
+	if r.Class == "" {
+		// A classification that was overruled argues for a class the run is not of.
+		if p.asked != p.judged {
+			beside = aside
+		}
+		beside = append(slices.Clone(n.Inputs), beside...)
+	}
+	for _, id := range beside {
 		if id != "" && !slices.Contains(inputs, id) {
 			inputs = append(inputs, id)
 		}
@@ -205,8 +244,8 @@ func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 // Either way an event of the new run says that this is done, so that a recovery after a crash knows
 // what is not.
 func (e *Engine) writeClass(ctx context.Context, previous string) error {
-	const written, notWritten = "task.class_written", "task.class_not_written"
 	var old, next Run
+	var known process.Class
 	var p Project
 	var reason string
 	var done bool
@@ -223,7 +262,7 @@ func (e *Engine) writeClass(ctx context.Context, previous string) error {
 			return fmt.Errorf("%w: no run replaced %s", ErrNotFound, previous)
 		}
 		next = runs[i]
-		events, err := tx.RunEvents(EventFilter{Run: next.ID, Types: []string{written, notWritten}, Limit: 1})
+		events, err := tx.RunEvents(EventFilter{Run: next.ID, Types: []string{classWritten, classNotWritten}, Limit: 1})
 		if done = len(events) > 0; err != nil || done {
 			return err
 		}
@@ -236,6 +275,11 @@ func (e *Engine) writeClass(ctx context.Context, previous string) error {
 				reason = d.Reason
 			}
 		}
+		if known = old.Class; known == "" {
+			if known, err = recorded(tx, old); err != nil {
+				return err
+			}
+		}
 		p, err = tx.Project(old.Project)
 		return err
 	})
@@ -246,14 +290,14 @@ func (e *Engine) writeClass(ctx context.Context, previous string) error {
 	switch {
 	case err != nil:
 	case files.Class == next.Class:
-	case files.Class != old.Class:
+	case files.Class != old.Class && files.Class != known:
 		err = fmt.Errorf("%w: state holds the class %q, not the run's %q, so %q is not written", ErrFileChanged, files.Class, old.Class, next.Class)
 	default:
 		err = e.Tasks.SetClass(p.Path, next.Task, next.Class, reason, files.StateDigest)
 	}
-	kind, said := written, string(next.Class)
+	kind, said := classWritten, string(next.Class)
 	if err != nil {
-		kind, said = notWritten, err.Error()
+		kind, said = classNotWritten, err.Error()
 	}
 	return e.write(ctx, journal.Reel, func(c *change) error {
 		return c.event(runScope(&next), kind, said)

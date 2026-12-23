@@ -19,7 +19,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     instructions, a project's override of them, and the versions of both (feature-process-file);
   - **knowledge** (`domain/knowledge`) — which documents a stage is given, their check and the decisions about
     them, as in Jig (feature-knowledge);
-  - **artifacts** (`domain/artifacts`) — the envelope, the digest, form checks, questions and answers, the change with
+  - **artifacts** (`domain/artifacts`) — the envelope, the digest, form checks, questions and answers, acceptance criteria, the change with
     its patch, and the search for secrets;
   - **journal** (`domain/journal`) — events and observations with unit, source, availability and method version;
   - **executors** (`domain/executors`) — the executor contract and the error taxonomy;
@@ -131,8 +131,8 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
 
 ### Runtime flows
 
-1. **A task runs.** The person starts a task on the page, or the autopilot takes it from the queue → the process gives its route
-   → for each stage, nodes builds a node from its parents' artifacts → executors starts an attempt in a
+1. **A task runs.** The person starts a task on the page, or the autopilot takes it from the queue → the process gives its route,
+   for a task with no class the one stage that judges it, after which another run follows the class → for each stage, nodes builds a node from its parents' artifacts → executors starts an attempt in a
    workspace tree inside the sandbox, with the stage instructions and the project's knowledge in the stage
    request
    → the artifact is checked and published → the journal records every step and the interface shows it

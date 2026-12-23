@@ -40,6 +40,7 @@ const run: Run = {
     stages: [stage('analyze', [node]), stage('implement', [])], sums: [tokens],
     times: { workMs: 20_000, waitingMs: 30_000, running: false, unknown: 0 }, cancelling: false, left: '',
     reach: 'pull_request', mergeSince: null, allowed: false, asked: null, asksMerge: false, merge: null,
+    judged: null, criteria: { items: [], source: '', error: '' }, next: '', previous: '',
 }
 const waiting: Waiting = {
     need: 'question', reason: '', stage: 'analyze', error: '', node: 'n1', stop: 7, raised: '', higher: false,

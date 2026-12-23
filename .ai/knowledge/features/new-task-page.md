@@ -11,7 +11,7 @@ paths:
   - domain/lead/start.go
   - "adapters/tasks/jig/**"
 summary: What the page that creates a task promises, why a refusal must leave nothing on the disk, and which traps of Jig, git and the session cookie it avoids.
-reviewed_at: 2026-12-23
+reviewed_at: 2026-12-24
 ---
 # The New task page
 
@@ -46,8 +46,11 @@ everything that can be known is asked first, and a refusal leaves the form as it
 - That a task is in the queue is said by the address (`?queued=`) and checked against the queue file. A message in the
   session could be used up by a live refresh on its way.
 - A hotfix is filed at priority 0 whatever was chosen, by the engine and not only by the form, since it runs alone and holds
-  the queue. T3 and T4 refuse it at the field of the route, before the folder is made.
+  the queue. Judged T3 or T4, it becomes a full task, as in Jig,
+  and stays one when a person then chooses a lower class.
 - The page keeps an unsent draft in `sessionStorage`, because it reloads by itself when Reel restarts.
+- The form asks for no class and no criteria (adr-20261224-the-agent-judges-the-class-and-writes-the-criteria). A task without a class has no `class` line in `state`, as
+  Jig files it.
 - Enter starts nothing, since a start spends tokens.
 
 ## Known limits

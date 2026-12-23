@@ -270,3 +270,76 @@ func (d *demo) failedReview(r repository) error {
 		report("failed", nil, lost),
 	)
 }
+
+func classified(class, reason string) *executors.Result {
+	return done(artifacts.Classification, "---\nclass: "+class+"\nclass_reason: "+reason+"\n---\n# Class of the work\n")
+}
+
+const progressSpecification = `# Keep the reading progress
+
+## What changes
+
+The library stores the last page a reader has seen of a book, and opens the book there.
+
+## Acceptance
+
+| ID | Criterion |
+|---|---|
+| AC-01 | A book opened again shows the last page the reader saw. |
+| AC-02 | Each reader has their own place in a book. |
+| AC-03 | A book read to its end opens at the first page. |
+| AC-04 | A place reached without a connection is kept once the connection is back. |
+`
+
+// classAsked is a person's own run that waits for the word on the class the agent judged.
+func (d *demo) classAsked(r repository) error {
+	if err := d.unjudged(r, "share-wishlist", "Let a reader share a wishlist by link",
+		"A reader sends friends a link to the books they want, so that a present is easy to choose."); err != nil {
+		return err
+	}
+	run, err := d.engine.StartManual(d.ctx, r.ID, "share-wishlist", r.commit)
+	if err != nil {
+		return err
+	}
+	return d.attempt(run.ID, classified("T2", "it adds a stored link and a page that reads it, and a revert takes both back"),
+		"Weighing what a mistake would cost.")
+}
+
+// classJudged is a run of the autopilot that judged its task and went on along the route of the
+// class, as far as the implementation.
+func (d *demo) classJudged(r repository) error {
+	if err := d.unjudged(r, "reading-progress", "Remember how far a reader got",
+		"Readers lose their place when they change devices. Open a book where they left it."); err != nil {
+		return err
+	}
+	judging, err := d.start(r, nodes.Stops, "reading-progress")
+	if err != nil {
+		return err
+	}
+	if err := d.attempt(judging.ID, classified("T2", "it changes what is stored and the two screens that read it"), "Weighing what a mistake would cost."); err != nil {
+		return err
+	}
+	run, err := d.successor(judging)
+	if err != nil {
+		return err
+	}
+	if err := d.stages(run,
+		done(artifacts.Specification, progressSpecification), done(artifacts.Plan, "# Plan\n\n1. Keep the page with the loan.\n2. Open the book there.\n"),
+		done(artifacts.PlanCheck, "---\nfindings: 0\n---\n# Plan check\n")); err != nil {
+		return err
+	}
+	return d.attempt(run, nil, "Adding the column for the last page.")
+}
+
+// classWithoutRoute judges a task that the project has no route for, so nothing is started.
+func (d *demo) classWithoutRoute(r repository) error {
+	if err := d.unjudged(r, "card-payments", "Take card payments for subscriptions",
+		"Readers pay a monthly subscription by card instead of by bank transfer."); err != nil {
+		return err
+	}
+	run, err := d.start(r, nodes.Stops, "card-payments")
+	if err != nil {
+		return err
+	}
+	return d.attempt(run.ID, classified("T3", "it brings in a payment provider and changes how subscriptions are stored"), "Weighing what a mistake would cost.")
+}

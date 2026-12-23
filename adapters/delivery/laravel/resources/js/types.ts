@@ -97,6 +97,13 @@ export interface Times {
 }
 
 export interface Run extends RunEntry {
+    /** The first class of a task that had none, and who chose it; null for any other. */
+    judged: { class: string; reason: string; by: 'agent' | 'person' | 'file' } | null
+    /** From the specification, or from the brief while there is none. */
+    criteria: { items: string[]; source: '' | 'specification' | 'brief'; error: string }
+    /** The run that replaced this one, and the run with no class this one followed; "" when none. */
+    next: string
+    previous: string
     /** "" for the full route. */
     depth?: string
     /** The highest class of the runs before, when the work came down from it. */
@@ -289,6 +296,8 @@ export interface Waiting {
     /** It is below the run's class, and why the stage asked. */
     lower?: boolean
     why?: string
+    /** The classes a run with no class can be started as. */
+    classes?: string[]
     /** The run records findings and reads a repair again. */
     reReview?: boolean
     questions: Question[]

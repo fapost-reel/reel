@@ -12,6 +12,10 @@ export function stagesOf(routes: Routes, name: string, depth = '') {
     return (depth === 'lean' || depth === 'hotfix' ? route?.[depth] : undefined) ?? route?.stages ?? []
 }
 
+/** Whether there is a route for the class; for a task with none, the class is judged first and any will do. */
+export const runnable = (routes: Routes, name: string) =>
+    name ? stagesOf(routes, name).length > 0 : routes.classes.some((c) => stagesOf(routes, c.class).length > 0)
+
 /** Why the task went to the queue, and the one thing that says what becomes of it. */
 export function afterQueue(queued: Queued, routes: Routes, autopilot: Autopilot): string {
     const first = queued.taken
@@ -23,8 +27,8 @@ export function afterQueue(queued: Queued, routes: Routes, autopilot: Autopilot)
 function next(queued: Queued, routes: Routes, autopilot: Autopilot): string {
     if (queued.why) return 'The autopilot leaves it: ' + queued.why.replace(/\.$/, '') + '.'
     // Routes that cannot be read say nothing about this one.
-    if (!routes.error && !stagesOf(routes, queued.class).length)
-        return 'There is no route for ' + queued.class + ' in this project yet, so the autopilot cannot run it.'
+    if (!routes.error && !runnable(routes, queued.class))
+        return 'There is no route' + (queued.class ? ' for ' + queued.class : '') + ' in this project yet, so the autopilot cannot run it.'
     if (autopilot.position === 'off') return 'The autopilot is off, so nothing starts it by itself. Switch it on, or start it with Run a task.'
     if (autopilot.suspended) return 'The autopilot is suspended, so nothing starts it until you lift that.'
     if (autopilot.reach === 'ask') return 'The autopilot takes it when its turn comes, and every run shows what it would send and waits for your yes.'

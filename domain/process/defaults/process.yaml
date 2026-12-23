@@ -7,6 +7,11 @@ executor: {runtime: claude-code, provider: subscription, model: sonnet}
 max_attempts: 2
 
 stages:
+  # A task with no class starts here: this stage alone, then a run along the route of the class it
+  # names. It stands in no route.
+  classify:
+    inputs: [brief]
+    output: classification
   # In T1, and in a lean T2, analysis and plan are one stage.
   analyze:
     inputs: [brief]
