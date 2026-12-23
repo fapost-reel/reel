@@ -347,6 +347,94 @@ func TestOutcomesNobodyKnowsSuspendTheAutopilot(t *testing.T) {
 	}
 }
 
+// stopOnce ends the run's node with an outcome nobody knows: the run waits for a person.
+func (h *harness) stopOnce(_ nodes.Switch, run string) {
+	h.Helper()
+	h.end(run, executors.Result{Status: executors.Undetermined})
+}
+
+// repeat is what a person's "Repeat" does to an autopilot run: it queues, and takes a slot again.
+func (h *harness) repeat(run string) {
+	h.Helper()
+	h.must(h.engine.Repeat(h.ctx, run))
+	got, ok, err := h.engine.Activate(h.ctx, h.project, limit)
+	h.must(err)
+	if !ok || got.ID != run {
+		h.Fatalf("the repeated run is not active: %v %s", ok, got.ID)
+	}
+}
+
+// A run a person repeats is still one run: it adds one failure, however often it stops.
+func TestARepeatedRunIsOneFailure(t *testing.T) {
+	for _, position := range []nodes.Switch{nodes.Stops, nodes.Free} {
+		t.Run(string(position), func(t *testing.T) {
+			h := newHarness(t, position)
+			r := h.auto("a")
+			for i := range 3 {
+				h.stopOnce(position, r.ID)
+				if got := h.run(r.ID); got.Status != nodes.RunWaiting {
+					t.Fatalf("stop %d: run %s", i+1, got.Status)
+				}
+				if p := h.projectNow(); p.Failures != 1 || p.Suspended != "" {
+					t.Fatalf("stop %d: %d failures, suspended %q", i+1, p.Failures, p.Suspended)
+				}
+				if i < 2 {
+					h.repeat(r.ID)
+				}
+			}
+
+			h.must(h.engine.Cancel(h.ctx, r.ID, "close"))
+			if got := h.projectNow().Failures; got != 1 {
+				t.Errorf("it is cancelled: %d failures, want 1", got)
+			}
+			h.follow(h.auto("b").ID)
+			if got := h.projectNow().Failures; got != 0 {
+				t.Errorf("a run completes: %d failures", got)
+			}
+		})
+	}
+
+	t.Run("a stop, a repeat and a repeated run that succeeds", func(t *testing.T) {
+		h := newHarness(t, nodes.Stops)
+		r := h.auto("a")
+		h.stopOnce(nodes.Stops, r.ID)
+		h.repeat(r.ID)
+		h.follow(r.ID)
+		if got := h.projectNow().Failures; got != 0 {
+			t.Errorf("%d failures, want 0", got)
+		}
+	})
+
+	t.Run("three runs", func(t *testing.T) {
+		h := newHarness(t, nodes.Stops)
+		for _, id := range []string{"a", "b", "c"} {
+			r := h.auto(id)
+			h.stopOnce(nodes.Stops, r.ID)
+			h.repeat(r.ID)
+			h.stopOnce(nodes.Stops, r.ID)
+		}
+		if p := h.projectNow(); p.Failures != 3 || p.Suspended == "" {
+			t.Errorf("%d failures, suspended %q", p.Failures, p.Suspended)
+		}
+	})
+}
+
+// What is counted is read from the store, not remembered by the engine.
+func TestARepeatedRunStaysOneFailureAfterRestart(t *testing.T) {
+	h := newHarness(t, nodes.Stops)
+	r := h.auto("a")
+	h.stopOnce(nodes.Stops, r.ID)
+	for range 2 {
+		restarted := *h.engine
+		h.engine = &restarted
+		h.repeat(r.ID)
+		h.stopOnce(nodes.Stops, r.ID)
+	}
+	if p := h.projectNow(); p.Failures != 1 || p.Suspended != "" {
+		t.Errorf("%d failures, suspended %q", p.Failures, p.Suspended)
+	}
+}
+
 func TestAnUnknownStopIsCountedOnce(t *testing.T) {
 	failures := func(h *harness, want int, when string) {
 		h.Helper()

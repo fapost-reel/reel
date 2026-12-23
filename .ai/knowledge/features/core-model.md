@@ -41,7 +41,9 @@ together. A run is an entity of its own because one task may pass a route more t
   of an attempt sent twice is refused, because the run has moved on.
 - A person's cancel is a request first: whoever runs the process records `Cancel` before stopping it, then the
   attempt's result with its usage, and that closes the run. It is never counted as a failure. When nobody knows that
-  the process has stopped, the run waits and keeps its tree; a further cancel closes it.
+  the process has stopped, the run waits and keeps its tree; a further cancel closes it. A run is one failure at most
+  however often it stops and is repeated; the event `run.failure_counted` marks it, in the same transaction as the
+  project's count.
 - A raised class is written into `state` after the run was replaced, and only over the class that run was pinned to.
   When a person changed it meanwhile, or the file cannot be written, the file stays and the journal gets a warning. An event says that this was done, so recovery finishes it after a crash.
 - A change sent back after a failed verification is a new node of its stage, given the change and that verification.
