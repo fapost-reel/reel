@@ -39,7 +39,7 @@ Goal: a project can work in Reel without Jig. Done when: every class's route run
 rounds and verify; knowledge reaches agents and proposals are accepted; the queue is used; recovery and
 human control pass M4 and M6.
 
-- [ ] Settings — one place for a project's settings and the machine's; every key of `jig config keys` decided (read from Jig's file, kept by Reel, later, or not taken), executors and reviewers left out; the table kept in knowledge so no setting is invented twice (after: Queue in Reel — it moves the settings that task changes)
+- [ ] `settings` — Settings — one place for a project's settings and the machine's; every key of `jig config keys` decided (read from Jig's file, kept by Reel, later, or not taken), executors and reviewers left out; the table kept in knowledge so no setting is invented twice (after: Queue in Reel — it moves the settings that task changes)
 - [ ] Knowledge in Reel — the project's knowledge resolved by files into the stage brief; proposals and their acceptance, in the UI too
 - [ ] Queue order and dependencies — reorder by hand, dependencies between tasks, `next` advice, in Jig's format
 - [ ] Stage instructions, all classes — the instructions for every class's stages, gates and the interactive node
