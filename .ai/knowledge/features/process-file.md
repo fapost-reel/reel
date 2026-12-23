@@ -8,7 +8,7 @@ paths:
   - "domain/knowledge/**"
   - "adapters/project/**"
 summary: How a project's process file and stage instructions are layered, versioned and pinned, and why they are read from a commit.
-reviewed_at: 2026-12-22
+reviewed_at: 2026-12-23
 ---
 # The process file and the stage instructions
 
@@ -29,6 +29,13 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
 - A project cannot replace the stage contract or the form of an output: Reel parses what they ask for. The form
   goes with the kind of artifact, so a stage that a project adds gets it too. A new check in `domain/artifacts`
   needs its form in `defaults/forms/`.
+- What a person reads, the specification and the questions, is in the language of the brief. What is sent out, the
+  reports of a change, a verification and the knowledge, is in the project's language. The project names it in its
+  knowledge, as this one does in `RULES.md`; there is no setting for it. Jig names it in `AGENTS.md`, which no stage
+  agent of Reel is given.
+- The title and the goal of a brief cannot be sent as they are when it is in another language, so consolidation, the
+  last agent, writes both in the front matter of its report. Without them ship sends the brief's own words: a run that
+  began on older instructions still ends well.
 
 ## Constraints
 
@@ -51,7 +58,7 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
 
 - When Reel improves a section that a project has replaced, nothing tells the project.
 - The agent picks documents from the list by their paths itself.
-- How well agents follow the texts is not tested.
+- How well agents follow the texts is not tested. Nothing checks which language a report is in.
 
 ## Decisions and rejected alternatives
 

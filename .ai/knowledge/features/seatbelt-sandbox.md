@@ -10,7 +10,7 @@ paths:
   - "adapters/trees/**"
   - "adapters/secrets/**"
 summary: "What confines a node on macOS: the closed list of services (no Keychain), no debugger on others, read-only .git, the mark that finds processes, clean trees, and what a node can still read."
-reviewed_at: 2026-12-22
+reviewed_at: 2026-12-23
 ---
 # Seatbelt sandbox
 
@@ -59,6 +59,8 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   directory and the listed places. A listed place must exist and be a real path, or the attempt is refused. Tools installed in the
   home directory need an entry. Of `/dev` only the plain devices are open: a node that opened the person's terminal
   would take what is typed there.
+- **`/tmp` stays closed, so each tool is told where its temporary files go, by its own variable.** `TMPDIR` is not
+  enough: zsh, the shell of a node, names the file of a here-document from `TMPPREFIX` and by default puts it in `/tmp`.
 - **Seatbelt filters the network by port, not by name**, so a node reaches only its own proxy, which lets through
   exact host names on port 443.
 - **An agent CLI's own sandbox or permission checks are switched off, and only under this profile.** Codex cannot

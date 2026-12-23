@@ -30,7 +30,7 @@ func TestTheBodyCallsNobody(t *testing.T) {
 		brief: text, changes: loud, verification: []byte("---\nresult: passed\n---\n" + loud), knowledge: loud,
 		run: "run-1", leftOut: []string{"@left/#13", "<b>x</b>"},
 	})
-	title := pullTitle(text, "task")
+	title := pullTitle(text, "", "task")
 	message := title
 	for _, s := range []string{body, message} {
 		for _, call := range calls {
@@ -46,16 +46,37 @@ func TestTheBodyCallsNobody(t *testing.T) {
 			t.Errorf("%q is read %d times", line, strings.Count(read, line))
 		}
 	}
+	// What the agent names the work with goes the same way.
+	one := strings.Join(strings.Fields(loud), " ")
+	report := "---\ntitle: \"" + one + "\"\ngoal: \"" + one + "\"\n---\nk\n"
+	body = pullBody(bodyParts{brief: text, knowledge: report, run: "run-1"})
+	reported := pullTitle(text, report, "task")
+	for _, s := range []string{body, reported} {
+		if !strings.Contains(s, "octocat") {
+			t.Errorf("the report's words are not there:\n%s", s)
+		}
+		for _, call := range calls {
+			if found := call.FindString(s); found != "" {
+				t.Errorf("%s: %q in\n%s", call, found, s)
+			}
+		}
+	}
+	if read := strings.ReplaceAll(body, "\u200b", ""); !strings.Contains(read, "## What\n\n"+one+"\n") {
+		t.Errorf("the goal is not what was written:\n%s", read)
+	}
+	if utf8.RuneCountInString(reported) > 200 {
+		t.Errorf("title %q", reported)
+	}
 	if got := neutral("a@example.com and x#y, a < b, R&D"); got != "a@example.com and x#y, a < b, R&D" {
 		t.Errorf("garbled for nothing: %q", got)
 	}
 	if strings.ContainsAny(title, "\r\n") || utf8.RuneCountInString(title) > 200 {
 		t.Errorf("title %q", title)
 	}
-	if long := pullTitle([]byte("# "+strings.Repeat("ä @x ", 200)), "task"); utf8.RuneCountInString(long) > 200 || !utf8.ValidString(long) {
+	if long := pullTitle([]byte("# "+strings.Repeat("ä @x ", 200)), "", "task"); utf8.RuneCountInString(long) > 200 || !utf8.ValidString(long) {
 		t.Errorf("a long title of %d", utf8.RuneCountInString(long))
 	}
-	if got := pullTitle([]byte("no heading"), "the-task"); got != "the-task" {
+	if got := pullTitle([]byte("no heading"), "", "the-task"); got != "the-task" {
 		t.Errorf("title %q", got)
 	}
 }
@@ -86,7 +107,50 @@ func TestTheBodyHoldsNoKey(t *testing.T) {
 	t.Parallel()
 	key := "ghp_" + strings.Repeat("a1", 20)
 	body := pullBody(bodyParts{brief: []byte("# " + key), changes: key, run: "r"})
-	if strings.Contains(body+pullTitle([]byte("# "+key), "t"), key) {
+	if strings.Contains(body+pullTitle([]byte("# "+key), "", "t"), key) {
 		t.Error("the key is sent")
+	}
+	report := "---\ntitle: \"Uses " + key + "\"\ngoal: \"Holds " + key + "\"\n---\nk\n"
+	body = pullBody(bodyParts{knowledge: report, run: "r"})
+	title := pullTitle(nil, report, "t")
+	if strings.Contains(body+title, key) || !strings.HasPrefix(title, "Uses ") || !strings.Contains(body, "## What\n\nHolds ") {
+		t.Errorf("the key of the report: %q\n%s", title, body)
+	}
+}
+
+// The agent that consolidates names the work and its goal in the project's language; the brief's
+// words are sent only for what it left out.
+func TestTheReportNamesTheWork(t *testing.T) {
+	t.Parallel()
+	brief := []byte("# Из brief\n\n## Goal\n\nЦель из brief.\n")
+	for name, c := range map[string]struct{ report, title, goal string }{
+		"both":            {"---\ntitle: \"Count a run once\"\ngoal: \"A run is counted once.\"\n---\n", "Count a run once", "A run is counted once."},
+		"no front matter": {"", "Из brief", "Цель из brief."},
+		"blank values":    {"---\ntitle: \"  \"\ngoal:\n---\n", "Из brief", "Цель из brief."},
+		"only a title":    {"---\ntitle: \"Count a run once\"\n---\n", "Count a run once", "Цель из brief."},
+		"only a goal":     {"---\ngoal: \"A run is counted once.\"\n---\n", "Из brief", "A run is counted once."},
+		"quotes and a #": {"---\ntitle: \"Close 'Runs' # and C#\"\ngoal: \"The \"Runs\" list closes.\"\n---\n",
+			"Close 'Runs' # and C#", "The \"Runs\" list closes."},
+		"a line break":      {"---\ntitle: \"Count\ra run\u2028once\"\n---\n", "Count a run once", "Цель из brief."},
+		"a block scalar":    {"---\ntitle: >\n  Count a run once\ngoal: |\n  Once.\n---\n", "Из brief", "Цель из brief."},
+		"carriage returns":  {"---\r\ntitle: \"T\"\r\ngoal: \"G.\"\r\n---\r\n", "T", "G."},
+		"no newline at all": {"---\ntitle: \"T\"\ngoal: \"G.\"\n---", "T", "G."},
+	} {
+		report := c.report
+		// A report that is nothing but front matter has no Knowledge section.
+		text := "NO_DURABLE_KNOWLEDGE"
+		if name != "no newline at all" {
+			report += text + "\n"
+		}
+		if got := pullTitle(brief, report, "task"); got != c.title {
+			t.Errorf("%s: the title %q", name, got)
+		}
+		want := "## What\n\n" + c.goal + "\n\n## Knowledge\n\n" + text + "\n\nReel run r\n"
+		if name == "no newline at all" {
+			want = "## What\n\n" + c.goal + "\n\nReel run r\n"
+		}
+		if got := pullBody(bodyParts{brief: brief, knowledge: report, run: "r"}); got != want {
+			t.Errorf("%s: the body %q", name, got)
+		}
 	}
 }

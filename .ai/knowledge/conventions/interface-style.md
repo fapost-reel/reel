@@ -6,6 +6,7 @@ domains: []
 paths:
   - "adapters/delivery/**"
 summary: "Rules and values for interface code: status shapes, meaning and values of colours in both themes, missing data, contrast, type, sizes, breakpoints, buttons and error texts."
+reviewed_at: 2026-12-23
 ---
 # How the interface looks
 
@@ -107,8 +108,9 @@ The values, for both themes, are in `adapters/delivery/laravel/resources/css/tok
 
 - Areas of the screen are divided by lines and planes, not cards: no radius, no shadow. A shadow belongs to menus,
   windows and notifications only.
-- Below 1100 the list hides behind a button. Below 720 there is one column, the rail moves to the bottom, and the time
-  bar goes under its row.
+- Below 1100 the list hides behind a button. Opened, it lies over the page and covers that button, so it has a Close
+  button of its own; Escape and a press beside it close it too. Below 720 there is one column, the rail moves to the
+  bottom, and the time bar goes under its row.
 - A running bar grows once a second; a question slides in from the bottom in 160 ms. With "Reduce motion" on, both are
   in place at once.
 

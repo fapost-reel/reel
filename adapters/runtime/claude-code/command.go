@@ -58,8 +58,11 @@ func loginText(program string) []byte {
 // nodeEnv keeps what a node's tools write for themselves in its state directory.
 func nodeEnv(program, home, state string) []string {
 	tmp := filepath.Join(state, "tmp")
+	// zsh names its temporary files, a here-document's among them, from TMPPREFIX and never reads
+	// TMPDIR for them. It is the beginning of a file's name, not a directory.
 	return append(personalEnv(program, home),
-		"TMPDIR="+tmp, "CLAUDE_CODE_TMPDIR="+tmp, "ZDOTDIR="+filepath.Join(state, filepath.Dir(loginFile)),
+		"TMPDIR="+tmp, "CLAUDE_CODE_TMPDIR="+tmp, "TMPPREFIX="+filepath.Join(tmp, "zsh"),
+		"ZDOTDIR="+filepath.Join(state, filepath.Dir(loginFile)),
 		"XDG_CONFIG_HOME="+filepath.Join(state, "config"), "GOCACHE="+filepath.Join(state, "gocache"))
 }
 

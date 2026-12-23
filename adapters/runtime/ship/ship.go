@@ -436,7 +436,7 @@ func (s *shipping) prepare(ctx context.Context, dir string) (sending, error) {
 		return none, err
 	}
 	out.tree, s.tree = tree, tree
-	title := pullTitle(in.brief, run.Task)
+	title := pullTitle(in.brief, in.knowledge.Summary, run.Task)
 	if out.shown.Commit, out.who, err = s.commit(ctx, out.bare, tree, title); err != nil {
 		return none, err
 	}
