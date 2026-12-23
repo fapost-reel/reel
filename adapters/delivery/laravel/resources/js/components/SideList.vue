@@ -13,7 +13,10 @@ defineProps<{ frame: Frame; current?: string }>()
 <template>
     <div class="side">
         <div class="side-head"><ProjectSwitcher :projects="frame.projects" :current="frame.project" /></div>
-        <RunTask :key="frame.project.id" :project="frame.project" />
+        <div class="side-actions">
+            <RunTask :key="frame.project.id" :project="frame.project" />
+            <Link class="btn" :href="'/projects/' + frame.project.id + '/tasks/new'">New task</Link>
+        </div>
         <RunList :project="frame.project" :runs="frame.runs" :current="current" :now="frame.now" />
         <section class="decided" aria-label="Decided without you">
             <h2>

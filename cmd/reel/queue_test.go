@@ -72,8 +72,6 @@ func TestTheAutopilotTakesATaskToAMerge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Jig's runtime folder is ignored by git in a project of Jig's.
-	put(t, filepath.Join(repo.path, ".git", "info", "exclude"), ".ai/runtime\n")
 	before := repo.gitFiles(t)
 	status := gitOut(t, repo.path, nil, "status", "--porcelain", "--untracked-files=all")
 

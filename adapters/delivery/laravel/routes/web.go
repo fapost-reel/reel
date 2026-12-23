@@ -31,6 +31,8 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects", h.Projects.Add)
 	r.Get("/projects/{project}/tasks", h.Runs.Tasks)
 	r.Get("/projects/{project}/accounts", h.Runs.Accounts)
+	r.Get("/projects/{project}/tasks/new", h.Runs.New)
+	r.Post("/projects/{project}/tasks", h.Runs.Create)
 	r.Post("/projects/{project}/account", h.Runs.SetAccount)
 	r.Post("/projects/{project}/runs", h.Runs.Start)
 	r.Post("/projects/{project}/reach", h.Autopilot.Level)

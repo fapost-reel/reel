@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { ask, useAction } from '../actions'
 import type { Project, TaskList } from '../types'
+import ChooseAccount from './ChooseAccount.vue'
 import Window from './Window.vue'
 
 /** The button that opens the project's tasks, and starts a run of one. */
@@ -88,12 +89,7 @@ function choose(login: string) {
     <button type="button" class="btn run-task-button" @click="show">Run a task</button>
     <Window v-if="open" title="Run a task" @close="open = false">
         <p v-if="refusal" class="tone-fail" role="alert">{{ refusal }}</p>
-        <div v-if="logins.length" class="accounts">
-            <p>Send the work of this project as:</p>
-            <div class="actions">
-                <button v-for="login in logins" :key="login" type="button" class="btn" :aria-pressed="list?.account === login" :disabled="busy" @click="choose(login)">{{ login }}</button>
-            </div>
-        </div>
+        <ChooseAccount v-if="logins.length" :logins="logins" :current="list?.account" :busy="busy" @choose="choose" />
         <p v-if="busy && starting" class="c2" role="status">Starting {{ starting }}. Reel asks git and GitHub first, which takes a few seconds.</p>
         <p v-if="failed" class="tone-fail" role="alert">{{ failed }}</p>
         <p v-else-if="!list" class="c2" role="status">Reading the tasks</p>

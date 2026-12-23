@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { router, usePage } from '@inertiajs/vue3'
+import { Link, router, usePage } from '@inertiajs/vue3'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useAction } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
@@ -94,6 +94,8 @@ function loadOlder() {
 
         <div v-if="!run" class="empty">
             <h2>No runs yet</h2>
+            <p>Describe the work and Reel makes a task of it.</p>
+            <Link class="btn" :href="'/projects/' + project.id + '/tasks/new'">New task</Link>
         </div>
         <template v-else>
             <RunStatus :run="run" :clock="clock" />
