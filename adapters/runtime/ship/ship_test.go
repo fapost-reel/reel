@@ -113,9 +113,12 @@ func git(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(out)
 }
 
+// tryGit lets git tidy a repository only before it returns: a commit otherwise leaves that to a
+// process of its own, which changes .git while a test compares it.
 func tryGit(dir, stdin string, args ...string) (string, error) {
 	c := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.invalid",
-		"-c", "core.hooksPath=/dev/null", "-c", "init.defaultBranch=main", "-c", "core.autocrlf=false"}, args...)...)
+		"-c", "core.hooksPath=/dev/null", "-c", "init.defaultBranch=main", "-c", "core.autocrlf=false",
+		"-c", "maintenance.autoDetach=false", "-c", "gc.autoDetach=false"}, args...)...)
 	c.Dir = dir
 	c.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}
 	c.Stdin = strings.NewReader(stdin)
