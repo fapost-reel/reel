@@ -81,6 +81,8 @@ type harness struct {
 	files   tasks
 	source  *processtest.Source
 	project string
+	// older starts the runs of classed as they were before there were any repairs.
+	older bool
 }
 
 const limit = 2
@@ -181,8 +183,11 @@ func content(kind artifacts.Kind) []byte {
 	if kind == artifacts.PlanCheck {
 		text = "---\nfindings: 0\n---\n" + text
 	}
-	if kind == artifacts.Verification || kind == artifacts.Review {
+	if kind == artifacts.Verification {
 		text = "---\nresult: passed\n---\n" + text
+	}
+	if kind == artifacts.Review {
+		text = "---\nresult: passed\nfindings: 0\n---\n" + text + "## Findings\nNone\n"
 	}
 	if kind == artifacts.Change || kind == artifacts.Knowledge {
 		hash := strings.Repeat("0", 40)

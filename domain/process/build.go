@@ -170,6 +170,9 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 		from := l.routeFrom[class]
 		route := Route{Class: Class(class)}
 		for _, name := range l.routes[class] {
+			if name == ReReview {
+				return Process{}, invalid(from, "routes.%s: Reel adds the stage %s itself, take it out", class, name)
+			}
 			s, ok := l.stages[name]
 			if !ok {
 				return Process{}, invalid(from, "routes.%s: the stage %q is not described", class, name)
@@ -211,11 +214,18 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 			if depth != Full {
 				route.Depth = depth
 			}
-			for i, s := range route.Stages {
-				if add := words(class, depth, s); add != "" {
+			if err := l.addReReview(&route, versions[ReReview]); err != nil {
+				return Process{}, err
+			}
+			stages := []*Stage{&route.ReReview}
+			for i := range route.Stages {
+				stages = append(stages, &route.Stages[i])
+			}
+			for _, s := range stages {
+				if add := words(class, depth, *s); s.Name != "" && add != "" {
 					text := []byte(string(texts[s.Name]) + "\n" + add)
-					route.Stages[i].InstructionVersion = artifacts.Digest(text)
-					p.Instructions[route.Stages[i].InstructionVersion] = text
+					s.InstructionVersion = artifacts.Digest(text)
+					p.Instructions[s.InstructionVersion] = text
 				}
 			}
 			route.Version = version(route)
@@ -230,6 +240,24 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 		}
 	}
 	return p, nil
+}
+
+// addReReview gives a route that writes a change the reader of a repair, with those of its inputs
+// that are there by the first change.
+func (l *layered) addReReview(route *Route, version string) error {
+	described, ok := l.stages[ReReview]
+	if !ok || route.last(artifacts.Change) < 0 {
+		return nil
+	}
+	s, err := l.stage(ReReview, described)
+	if err != nil {
+		return err
+	}
+	s.InstructionVersion = version
+	made := route.madeByChange()
+	s.Inputs = slices.DeleteFunc(s.Inputs, func(in artifacts.Kind) bool { return !slices.Contains(made, in) })
+	route.ReReview = s
+	return nil
 }
 
 // stage is a merged description with what it leaves to the general fields.
@@ -270,7 +298,11 @@ func version(r Route) string {
 		ActsOutside              bool
 	}
 	var stages []stage
-	for _, s := range r.Stages {
+	all := r.Stages
+	if r.HasReReview() {
+		all = append(slices.Clone(all), r.ReReview)
+	}
+	for _, s := range all {
 		stages = append(stages, stage{s.Name, s.Inputs, s.Output, s.MaxAttempts,
 			s.Executor.Runtime, s.Executor.Provider, s.Executor.Model, s.InstructionVersion, s.ActsOutside})
 	}

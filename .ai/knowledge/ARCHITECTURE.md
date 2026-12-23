@@ -23,7 +23,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     its patch, and the search for secrets;
   - **journal** (`domain/journal`) — events and observations with unit, source, availability and method version;
   - **executors** (`domain/executors`) — the executor contract and the error taxonomy;
-  - **nodes** (`domain/nodes`) — projects, tasks, runs, nodes, attempts, decisions, every move between statuses,
+  - **nodes** (`domain/nodes`) — projects, tasks, runs, nodes, attempts, decisions, findings, every move between statuses,
     recovery, and the rules of the autopilot (adr-20261222-a-project-autopilot-has-two-modes);
   - **lead** (`domain/lead`) — carries running runs from node to node, merges, and takes tasks from the queue while the
     autopilot is on, all in the daemon's process (feature-reel-run);

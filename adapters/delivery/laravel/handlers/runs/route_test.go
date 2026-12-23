@@ -138,23 +138,27 @@ func TestTheDepthOfARunIsShown(t *testing.T) {
 	}
 }
 
+// A run is sent back from the stop its two repairs led to, and a run with no reader of repairs from
+// the first failed report.
 func TestAReviewStopCanBeSentBack(t *testing.T) {
-	e, r := routed(t, process.T2, process.Lean)
-	for _, front := range []string{"", "", "", "result: failed"} {
-		done(e, r.ID, front)
+	sendBack := func(t *testing.T, e *reeltest.Env, r nodes.Run) {
+		serveWith(e, &machine{e: e})
+		_, w := shownRun(e, r)
+		if w == nil || w.Need != "review" {
+			t.Fatalf("%+v", w)
+		}
+		_, stop := shownFindings(e, r)
+		page := e.Post(path(e, r), path(e, r)+"/rework", body(map[string]any{"node": stop.Node, "stop": stop.Stop}))
+		if got := refusal(e, page, "action"); got != "" || e.Node(r.ID).Stage != "implement" {
+			t.Errorf("%q at %s", got, e.Node(r.ID).Stage)
+		}
 	}
-	serveWith(e, &machine{e: e})
-	_, w := shownRun(e, r)
-	if w == nil || w.Need != "review" {
-		t.Fatalf("%+v", w)
-	}
-	var stop struct {
-		Node string
-		Stop int64
-	}
-	e.Get(path(e, r)).Prop(t, "waiting", &stop)
-	page := e.Post(path(e, r), path(e, r)+"/rework", body(map[string]any{"node": stop.Node, "stop": stop.Stop}))
-	if got := refusal(e, page, "action"); got != "" || e.Node(r.ID).Stage != "implement" {
-		t.Errorf("%q at %s", got, e.Node(r.ID).Stage)
-	}
+	t.Run("a new run", func(t *testing.T) {
+		e, r := stopped(t)
+		sendBack(t, e, r)
+	})
+	t.Run("a run begun before there were repairs", func(t *testing.T) {
+		e, r := oldRun(t)
+		sendBack(t, e, r)
+	})
 }

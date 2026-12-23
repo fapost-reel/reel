@@ -47,6 +47,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/runs/{run}/class", h.Runs.Class)
 	r.Post("/projects/{project}/runs/{run}/repeat", h.Runs.Repeat)
 	r.Post("/projects/{project}/runs/{run}/rework", h.Runs.Rework)
+	r.Post("/projects/{project}/runs/{run}/dismiss", h.Runs.Dismiss)
 	r.Post("/projects/{project}/runs/{run}/cancel", h.Runs.Cancel)
 	r.Get("/projects/{project}/machine", h.Settings.Machine)
 	r.Get("/projects/{project}/settings", h.Settings.Show)

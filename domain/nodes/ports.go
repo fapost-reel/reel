@@ -110,6 +110,11 @@ type Tx interface {
 	// them; 0 means all.
 	AutopilotDecisions(project string, limit int) ([]Decision, error)
 
+	// AppendFinding adds one state of a finding; Findings are every row of a task. A row is never
+	// changed. What Finding.Validate refuses is refused.
+	AppendFinding(Finding) error
+	Findings(project, task string) ([]Finding, error)
+
 	Accept(run string, a Acceptance) error
 	// Acceptance is Pending while nobody has decided.
 	Acceptance(run string) (Acceptance, error)

@@ -8,7 +8,7 @@ paths:
   - "domain/process/**"
   - "domain/nodes/**"
   - "adapters/tasks/**"
-summary: A route is chosen by class and depth; a stage may raise the class, or lower it with a reason before any raise; a plan check that fails by itself stops no run; a review with a P0 or P1 waits for a person in every mode.
+summary: A route is chosen by class and depth; a stage may raise the class, or lower it with a reason before any raise; a plan check that fails by itself stops no run.
 ---
 # A route follows the class and the depth of a task, and the class may change both ways
 
@@ -34,8 +34,8 @@ sees one stage. Gates of T3 and T4 come with the task `port-design-gate`.
   the plan, which settles each finding. A reader whose attempts ran out is written down (`plan.unchecked`), told in the pull
   request, and the route goes on. One that has no access, was stopped with the daemon or whose outcome nobody knows waits as
   any stage does.
-- **A review with a P0 or a P1 waits for a person in every mode**, without stops too. It holds no slot and is no failed run.
-  The repairs Reel makes by itself come with `port-review-rounds`, which replaces this point.
+- A review with a P0 or a P1 waited for a person in every mode. Replaced by
+  adr-20261223-a-review-is-repaired-twice-before-a-person-is-asked.
 
 It changes, and leaves the rest standing: of adr-20261222-every-task-starts-with-an-immutable-brief, that analysis may only raise
 the class; of adr-20261222-a-project-autopilot-has-two-modes, that without stops a run never waits for a person's decision

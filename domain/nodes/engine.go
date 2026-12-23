@@ -46,6 +46,8 @@ type change struct {
 	// ctx and content are for the few moves that read what a document said. Contents never change.
 	ctx     context.Context
 	content Content
+	// repeats is what a repair is told repeated itself.
+	repeats []string
 }
 
 // AppendEvent is the one way an event is written, so that each says which Reel wrote it.
@@ -144,6 +146,12 @@ func (c *change) publish(scope journal.Scope, kind artifacts.Kind, producer arti
 }
 
 func (c *change) newNode(r *Run, stage process.Stage, inputs []string, from string) error {
+	if r.Route.HasReReview() {
+		var err error
+		if inputs, err = c.inform(r, stage, inputs); err != nil {
+			return err
+		}
+	}
 	n := Node{
 		ID: newID(), Run: r.ID, Stage: stage.Name, Inputs: inputs, Executor: stage.Executor,
 		InstructionVersion: stage.InstructionVersion, MaxAttempts: stage.MaxAttempts, From: from,

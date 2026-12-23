@@ -109,6 +109,7 @@ func migrations() []db.Migration {
 		statements("0003_one_level", oneLevel...),
 		statements("0004_settings", personalSettings...),
 		statements("0005_route_depth", "alter table projects add column depth text not null default 'full' check (depth in ('full', 'lean'))"),
+		statements("0006_findings", findingRecords...),
 	}
 }
 
@@ -168,6 +169,22 @@ var personalSettings = []string{
 	"create trigger team_changes_identity before update on team_changes when new.id is not old.id or new.project_id is not old.project_id or new.branch is not old.branch or new.base is not old.base or new.base_branch is not old.base_branch or new.level is not old.level or new.keys is not old.keys or new.created is not old.created or new.content is not old.content or new.commit_hash is not old.commit_hash or new.created_at is not old.created_at begin select raise(abort, 'written once'); end",
 	"create trigger team_changes_finished before update on team_changes when old.state not in ('sending', 'waiting') begin select raise(abort, 'the change has ended'); end",
 	"create trigger team_changes_forward before update on team_changes when new.state = 'sending' and old.state <> 'sending' begin select raise(abort, 'a status does not go back'); end",
+}
+
+// findingRecords are the states of the findings of review, only appended. Its constraints are what
+// nodes.Finding.Validate refuses.
+var findingRecords = []string{
+	`create table findings (
+		seq integer primary key autoincrement, project_id text not null, task_id text not null,
+		run_id text not null, node_id text not null, attempt_id text not null, finding text not null check (finding <> ''),
+		severity text not null check (severity in ('P0', 'P1', 'P2', 'P3')),
+		status text not null check (status in ('open', 'fixed', 'closed', 'deferred', 'dismissed')),
+		place text not null, summary text not null check (summary <> ''), reason text not null, found_by text not null,
+		round integer not null, made_by text not null, occurred_at text not null,
+		check (status <> 'deferred' or severity in ('P2', 'P3'))) strict`,
+	"create index findings_of_task on findings (project_id, task_id, seq)",
+	"create trigger findings_kept before delete on findings begin select raise(abort, 'nothing is deleted'); end",
+	"create trigger findings_frozen before update on findings begin select raise(abort, 'the record is only appended'); end",
 }
 
 func statements(name string, all ...string) db.Migration {

@@ -30,7 +30,8 @@ export function spans(stages: Stage[]): Span[] {
 
 /** What the node grew out of: an answer to its questions, or a repeat. */
 function origin(stage: Stage, node: NodeBrief) {
-    if (!node.from) return ''
+    // The reader of a repair grows out of no node: only its place says it is not the first.
+    if (!node.from) return stage.nodes.indexOf(node) > 0 ? 'again' : ''
     return stage.nodes.find((n) => n.id === node.from)?.wrote === 'questions' ? 'after an answer' : 'again'
 }
 

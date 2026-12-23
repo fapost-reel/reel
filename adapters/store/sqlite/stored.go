@@ -21,6 +21,8 @@ type storedRoute struct {
 	Depth   string        `json:"depth,omitempty"`
 	Version string        `json:"version"`
 	Stages  []storedStage `json:"stages"`
+	// ReReview is absent from a route without repairs, as from every route kept before there were any.
+	ReReview *storedStage `json:"re_review,omitempty"`
 }
 
 type storedStage struct {
@@ -74,17 +76,25 @@ func decodeList(column string) ([]string, error) {
 func encodeRoute(r process.Route) string {
 	out := storedRoute{Schema: storedSchema, Class: string(r.Class), Depth: string(r.Depth), Version: r.Version}
 	for _, s := range r.Stages {
-		var inputs []string
-		for _, in := range s.Inputs {
-			inputs = append(inputs, string(in))
-		}
-		out.Stages = append(out.Stages, storedStage{
-			Name: s.Name, Inputs: inputs, Output: string(s.Output), MaxAttempts: s.MaxAttempts,
-			Executor:           storedExecutor{s.Executor.Runtime, s.Executor.Provider, s.Executor.Model},
-			InstructionVersion: s.InstructionVersion, ActsOutside: s.ActsOutside,
-		})
+		out.Stages = append(out.Stages, stageStored(s))
+	}
+	if r.HasReReview() {
+		again := stageStored(r.ReReview)
+		out.ReReview = &again
 	}
 	return encode(out)
+}
+
+func stageStored(s process.Stage) storedStage {
+	var inputs []string
+	for _, in := range s.Inputs {
+		inputs = append(inputs, string(in))
+	}
+	return storedStage{
+		Name: s.Name, Inputs: inputs, Output: string(s.Output), MaxAttempts: s.MaxAttempts,
+		Executor:           storedExecutor{s.Executor.Runtime, s.Executor.Provider, s.Executor.Model},
+		InstructionVersion: s.InstructionVersion, ActsOutside: s.ActsOutside,
+	}
 }
 
 func decodeRoute(column string) (process.Route, error) {
@@ -94,15 +104,22 @@ func decodeRoute(column string) (process.Route, error) {
 	}
 	r := process.Route{Class: process.Class(in.Class), Depth: process.Depth(in.Depth), Version: in.Version}
 	for _, s := range in.Stages {
-		var inputs []artifacts.Kind
-		for _, kind := range s.Inputs {
-			inputs = append(inputs, artifacts.Kind(kind))
-		}
-		r.Stages = append(r.Stages, process.Stage{
-			Name: s.Name, Inputs: inputs, Output: artifacts.Kind(s.Output), MaxAttempts: s.MaxAttempts,
-			Executor:           executors.Executor{Runtime: s.Executor.Runtime, Provider: s.Executor.Provider, Model: s.Executor.Model},
-			InstructionVersion: s.InstructionVersion, ActsOutside: s.ActsOutside,
-		})
+		r.Stages = append(r.Stages, s.stage())
+	}
+	if in.ReReview != nil {
+		r.ReReview = in.ReReview.stage()
 	}
 	return r, nil
+}
+
+func (s storedStage) stage() process.Stage {
+	var inputs []artifacts.Kind
+	for _, kind := range s.Inputs {
+		inputs = append(inputs, artifacts.Kind(kind))
+	}
+	return process.Stage{
+		Name: s.Name, Inputs: inputs, Output: artifacts.Kind(s.Output), MaxAttempts: s.MaxAttempts,
+		Executor:           executors.Executor{Runtime: s.Executor.Runtime, Provider: s.Executor.Provider, Model: s.Executor.Model},
+		InstructionVersion: s.InstructionVersion, ActsOutside: s.ActsOutside,
+	}
 }

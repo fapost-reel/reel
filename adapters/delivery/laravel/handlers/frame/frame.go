@@ -200,9 +200,10 @@ func strip(r nodes.Run, made []nodes.Node) []string {
 	for i := range Taken(r, made) {
 		out[i] = "done"
 	}
-	for i, stage := range r.Route.Stages {
+	for i := range r.Route.Stages {
 		for j, n := range made {
-			if n.Stage != stage.Name {
+			// The reader of a repair has no segment of its own: that of the last review shows it.
+			if _, at := r.Route.Stage(n.Stage); at != i {
 				continue
 			}
 			switch {

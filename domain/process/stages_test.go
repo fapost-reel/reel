@@ -26,7 +26,7 @@ func writes(stage string) string {
 		return "plan"
 	case "plan-check":
 		return "plan_check"
-	case "review-behaviour", "review-standards":
+	case "review-behaviour", "review-standards", "re-review":
 		return "review"
 	case "verify":
 		return "verification"
@@ -44,7 +44,7 @@ func everyStage(t *testing.T) map[string]string {
 	t.Helper()
 	f := &process.File{Schema: ptr(1), Stages: map[string]process.StageFile{}, Routes: map[string][]string{}}
 	for _, name := range jigStages {
-		if !slices.Contains(defaultStages, name) {
+		if !slices.Contains(defaultStages, name) && name != process.ReReview {
 			f.Stages[name] = process.StageFile{Inputs: []string{"brief"}, Output: ptr("change")}
 			f.Routes["T3"] = append(f.Routes["T3"], name)
 		}
@@ -52,8 +52,8 @@ func everyStage(t *testing.T) map[string]string {
 	p := build(t, f, nil)
 	out := map[string]string{}
 	for _, class := range []process.Class{process.T1, process.T2, process.T3} {
-		for _, s := range p.Routes[class].Stages {
-			if s.Name != process.Ship {
+		for _, s := range append(slices.Clone(p.Routes[class].Stages), p.Routes[class].ReReview) {
+			if s.Name != process.Ship && s.Name != "" {
 				out[s.Name] = string(p.Instructions[s.InstructionVersion])
 			}
 		}
@@ -115,8 +115,9 @@ func TestTheTextsOfTheDefaultProcess(t *testing.T) {
 	if len(p.Routes) != 3 || !slices.Equal(names, []string{"analyze", "implement", "verify", "consolidate", "ship"}) {
 		t.Errorf("routes %+v", p.Routes)
 	}
-	// One of each stage, the analysis of a lean T1, and the four stages of a hotfix.
-	if len(p.Instructions) != len(defaultStages)+1+4 {
+	// One of each stage and the reader of a repair, the analysis of a lean T1, and the four stages of a
+	// hotfix with that reader.
+	if len(p.Instructions) != len(defaultStages)+1+1+5 {
 		t.Errorf("%d texts", len(p.Instructions))
 	}
 }
@@ -152,6 +153,10 @@ func TestNoTextWritesALimitAStateOrARoute(t *testing.T) {
 	class := regexp.MustCompile(`\bT[0-4]\b|\blean\b|\bhotfix\b`)
 	for name, text := range embedded(t) {
 		got := flat(text)
+		// The word an author dismisses a finding by is one Reel reads.
+		if name == "forms/change.md" {
+			got = regexp.MustCompile(`(?i)\bdismiss(ed)?\b`).ReplaceAllString(got, "")
+		}
 		if name != "instructions/contract.md" {
 			if found := limit.FindString(got); found != "" {
 				t.Errorf("%s says %q", name, found)
@@ -172,7 +177,6 @@ func TestSharedSectionsAreOne(t *testing.T) {
 		texts[stage] = sections(stageText(t, stage))
 	}
 	for heading, stages := range map[string][]string{
-		"Severity":                       reviewTexts,
 		"Findings":                       reviewTexts,
 		"What to run":                    reviewTexts,
 		"For consolidation":              reviewTexts,
@@ -243,6 +247,14 @@ func TestEachPartOfATextHoldsItsGuidance(t *testing.T) {
 			"a revert does not undo it", "a mass send", "Not T4, however alarming", "When unsure what a mistake costs, take the higher",
 			"When the class of the work is T2 or higher",
 		},
+		"forms/review": {
+			"State the concrete input that breaks it, or it is not a P0 or a P1", "take the higher", "findings: 1",
+			"the five most important", "`*.local.md`", "`findings`", "marked `fixed`", "do not judge it",
+			"| not repaired |",
+		},
+		"forms/change": {
+			"`findings`", "as `open` or `fixed`", "at its cause", "| dismissed |", "needs a person's decision", "## Noticed", "## Repairs",
+		},
 		"instructions/discover": {
 			"before any solution", "The solution is a proposal", "Could two reasonable implementations satisfy the wording?",
 			"A guess that fits the symptom is not a cause", "quote the one that binds hardest", "Name the option that adds no state",
@@ -299,7 +311,7 @@ func TestEachPartOfATextHoldsItsGuidance(t *testing.T) {
 		"instructions/review-behaviour": {
 			"The criteria come before the quality of the code", "both sides of each rename", "including what was left out",
 			"State a concrete input", "How a guarantee is bypassed", "Contract drift", "a fake that allows what the real side refuses", "Scope creep",
-			"A requirement that can be read two ways is a question", "State the concrete input that breaks it, or it is not a P0 or a P1",
+			"A requirement that can be read two ways is a question",
 			"see the new tests fail, and put it back", "is not a finding. List it last",
 		},
 		"instructions/review-standards": {
@@ -309,7 +321,7 @@ func TestEachPartOfATextHoldsItsGuidance(t *testing.T) {
 			"Refused Bequest", "never a violation", "P2 at most", "prompts, not a checklist",
 		},
 		"instructions/re-review": {
-			"not the whole change again", "search for one it missed", "see its test fail, and put it back",
+			"not the whole change again", "search for one it missed", "`findings` input", "two `change` inputs", "`diff`", "see its test fail, and put it back",
 			"only a P0 or a P1", "What an earlier round settled is decided", "each written rule that binds", "left for later is not reported again", "knowledge document changed since the review",
 			"When the review was of the architecture",
 		},

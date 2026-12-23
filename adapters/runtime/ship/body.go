@@ -146,6 +146,20 @@ type bodyParts struct {
 	leftOut                 []string
 	// notes are what the engine says about the route the run took.
 	notes []string
+	// deferred and dismissed are the findings of review that were left.
+	deferred, dismissed []string
+}
+
+// block is a titled list of texts, one line each whatever stands in them, or "".
+func block(title string, texts []string) string {
+	if len(texts) == 0 {
+		return ""
+	}
+	out := title + ":"
+	for _, text := range texts {
+		out += "\n- " + strings.Join(strings.Fields(text), " ")
+	}
+	return out
 }
 
 // pullBody is the description of the pull request.
@@ -161,6 +175,7 @@ func pullBody(p bodyParts) string {
 	for _, s := range []struct{ title, text string }{
 		{"What", cmp.Or(named(p.knowledge, "goal"), goal(p.brief))},
 		{"Route", strings.Join(route, "\n")},
+		{"Review", strings.TrimSpace(block("Deferred findings", p.deferred) + "\n\n" + block("Dismissed findings", p.dismissed))},
 		{"Changes", document([]byte(p.changes))},
 		{"Verification", document(p.verification)},
 		{"Knowledge", document([]byte(p.knowledge))},

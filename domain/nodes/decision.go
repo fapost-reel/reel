@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
@@ -22,6 +23,9 @@ type pending struct {
 	// reason also says why a stage with no attempt left failed.
 	reason string
 	higher higher
+	// stuck says why the run goes in circles, signs what shows it to the one who repairs.
+	stuck string
+	signs []string
 }
 
 // onward is the status of a run that goes on: a waiting autopilot run queues for a slot again,
@@ -74,7 +78,9 @@ func (e *Engine) settle(c *change, r *Run, n *Node, s Situation, p pending) (Act
 func (e *Engine) apply(c *change, r *Run, n *Node, s Situation, p pending, action Action) error {
 	switch action {
 	case Wait:
-		return c.wait(r, n, s.Need)
+		return c.wait(r, n, s.Need, p.stuck)
+	case Repair:
+		return e.repair(c, r, n, p.signs)
 	case TakeRecommended:
 		c.by = journal.Autopilot
 		return e.answer(c, r, n, p.questions, p.answers)
@@ -92,6 +98,7 @@ func (e *Engine) apply(c *change, r *Run, n *Node, s Situation, p pending, actio
 		case NeedVerification:
 			reason, other = "the verification did not pass", "rework"
 		}
+		reason = cmp.Or(p.stuck, reason)
 		if err := c.decide(Decision{Scope: nodeScope(r, n), Kind: "close", Question: "The run cannot go on by itself. Close it?", Options: []string{other, "close"}, Choice: "close", Reason: reason}); err != nil {
 			return err
 		}
@@ -141,17 +148,27 @@ func (e *Engine) passBy(c *change, r *Run, n *Node, s Situation, p pending) erro
 // planUnchecked says that a plan went on without its reader.
 const planUnchecked = "plan.unchecked"
 
-func (c *change) wait(r *Run, n *Node, need Need) error {
+// wait stops the run for a person; why stands for the need as its reason when there is more to say.
+func (c *change) wait(r *Run, n *Node, need Need, why ...string) error {
 	if (need == NeedAttempts || need == NeedUnknown || need == NeedAccess) && n.Status == NodeRunning {
 		if err := c.moveNode(r, n, NodeWaiting, string(need)); err != nil {
 			return err
 		}
 	}
-	if r.Status == RunWaiting {
+	reason := cmp.Or(cmp.Or(why...), string(need))
+	if r.Status != RunWaiting {
+		r.Need = need
+		return c.moveRun(r, RunWaiting, reason)
+	}
+	if r.Need == need {
 		return nil
 	}
-	r.Need = need
-	return c.moveRun(r, RunWaiting, string(need))
+	// It waited for something else, and what came after that stops it here.
+	r.Need, r.Reason = need, reason
+	if err := c.UpdateRun(*r); err != nil {
+		return err
+	}
+	return c.event(runScope(r), "run."+string(RunWaiting), reason)
 }
 
 // answer records the decisions, publishes them and grows a new node of the same stage from the
@@ -184,6 +201,9 @@ func (c *change) goOn(r *Run) error {
 
 // advance creates the node of the next stage, or completes the run after the last one.
 func (e *Engine) advance(c *change, r *Run, n *Node) error {
+	if r.Route.HasReReview() {
+		return e.move(c, r, n)
+	}
 	_, at := r.Route.Stage(n.Stage)
 	list, err := c.Nodes(r.ID)
 	if err != nil {
@@ -195,12 +215,25 @@ func (e *Engine) advance(c *change, r *Run, n *Node) error {
 		at++
 	}
 	if at+1 >= len(r.Route.Stages) {
-		if err := c.count(r, false); err != nil {
-			return err
-		}
-		return c.moveRun(r, RunCompleted, "")
+		return c.completed(r)
 	}
-	next := r.Route.Stages[at+1]
+	return c.enter(r, r.Route.Stages[at+1], "")
+}
+
+func (c *change) completed(r *Run) error {
+	if err := c.count(r, false); err != nil {
+		return err
+	}
+	return c.moveRun(r, RunCompleted, "")
+}
+
+// enter creates the node of a stage from the results there are. before is the change a reader of a
+// repair is given ahead of the present one, or "".
+func (c *change) enter(r *Run, next process.Stage, before string) error {
+	list, err := c.Nodes(r.ID)
+	if err != nil {
+		return err
+	}
 	have, _, err := c.atHand(r)
 	if err != nil {
 		return err
@@ -229,6 +262,9 @@ func (e *Engine) advance(c *change, r *Run, n *Node) error {
 		}
 		if !ok {
 			return fmt.Errorf("%w: the stage %s has no %s to read", ErrRefused, next.Name, kind)
+		}
+		if kind == artifacts.Change && before != "" {
+			inputs = append(inputs, before)
 		}
 		inputs = append(inputs, a.ID)
 	}
@@ -405,6 +441,9 @@ func (e *Engine) Repeat(ctx context.Context, run string) error {
 		if err != nil {
 			return err
 		}
+		if r.Need == NeedReview && r.Route.HasReReview() {
+			return fmt.Errorf("%w: a second reader of the same change could only overrule the finding: send the change back, dismiss the finding or close the run", ErrRefused)
+		}
 		if err := c.decide(Decision{Scope: nodeScope(&r, &n), Kind: "retry", Question: "Repeat the stage?", Options: []string{"retry", "close"}, Choice: "retry"}); err != nil {
 			return err
 		}
@@ -440,51 +479,9 @@ func (e *Engine) Rework(ctx context.Context, run string) error {
 		if err != nil {
 			return err
 		}
-		var changed artifacts.Envelope
-		for _, id := range n.Inputs {
-			a, err := c.Artifact(id)
-			if err != nil {
-				return err
-			}
-			if a.Kind == artifacts.Change {
-				changed = a
-			}
-		}
-		if changed.ID == "" {
-			return fmt.Errorf("%w: the verification read no change, so there is nothing to rework", ErrRefused)
-		}
-		wrote, err := c.Node(changed.Producer.Node)
+		changed, err := c.reworked(&r, n)
 		if err != nil {
 			return err
-		}
-		var inputs []string
-		for _, id := range wrote.Inputs {
-			a, err := c.Artifact(id)
-			if err != nil {
-				return err
-			}
-			// Those of an earlier rework are out of date.
-			if a.Kind != artifacts.Change && a.Kind != artifacts.Verification && a.Kind != artifacts.Review {
-				inputs = append(inputs, id)
-			}
-		}
-		inputs = append(inputs, changed.ID)
-		list, err := c.Nodes(r.ID)
-		if err != nil {
-			return err
-		}
-		// This round is what followed the node that wrote the change.
-		for _, x := range list[slices.IndexFunc(list, func(x Node) bool { return x.ID == wrote.ID })+1:] {
-			if x.Output == "" {
-				continue
-			}
-			a, err := c.Artifact(x.Output)
-			if err != nil {
-				return err
-			}
-			if a.Kind == artifacts.Verification || a.Kind == artifacts.Review {
-				inputs = append(inputs, a.ID)
-			}
 		}
 		question := "The verification did not pass. Send the change back?"
 		if r.Need == NeedReview {
@@ -493,12 +490,34 @@ func (e *Engine) Rework(ctx context.Context, run string) error {
 		if err := c.decide(Decision{Scope: nodeScope(&r, &n), Kind: "rework", Question: question, Options: []string{"rework", "close"}, Choice: "rework"}); err != nil {
 			return err
 		}
-		stage, _ := r.Route.Stage(wrote.Stage)
-		if err := c.newNode(&r, stage, inputs, n.ID); err != nil {
-			return err
-		}
-		return c.goOn(&r)
+		return e.sendBack(c, &r, &n, changed)
 	})
+}
+
+// reworked is the change a person sends back: the one the stopped node was given, or in a run that
+// repairs, the last the run wrote.
+func (c *change) reworked(r *Run, n Node) (changed artifacts.Envelope, err error) {
+	if r.Route.HasReReview() {
+		steps, err := c.history(r)
+		if err != nil {
+			return changed, err
+		}
+		if i := steps.wrote(r.ID); i >= 0 {
+			changed = steps[i].made
+		}
+	} else {
+		given, err := c.inputsOf(n, artifacts.Change)
+		if err != nil {
+			return changed, err
+		}
+		if len(given) > 0 {
+			changed = given[len(given)-1]
+		}
+	}
+	if changed.ID == "" {
+		err = fmt.Errorf("%w: the verification read no change, so there is nothing to rework", ErrRefused)
+	}
+	return changed, err
 }
 
 // SetRunMode changes who decides for one autopilot run. A run that waits and now decides for
@@ -561,6 +580,9 @@ func (e *Engine) SetRunMode(ctx context.Context, run string, mode Mode) error {
 		// both stay for a person.
 		if r.Need == NeedUnknown || r.Need == NeedSend {
 			return nil
+		}
+		if strings.HasPrefix(r.Reason, circles) {
+			p.stuck = r.Reason
 		}
 		action, err := e.settle(c, &r, &n, Situation{Need: r.Need}, p)
 		replaced = action == StartNewRun

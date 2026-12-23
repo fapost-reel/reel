@@ -38,3 +38,16 @@ export function acceptance(value: string): Said {
     if (value === 'rejected') return said('rejected', 'Rejected', 'fail')
     return said('not_accepted', 'Not accepted yet', 'quiet')
 }
+
+const findings: Record<string, Said> = {
+    open: said('pending', 'Open', 'plain'),
+    fixed: said('ready', 'Fixed', 'plain'),
+    closed: said('completed', 'Closed', 'plain'),
+    deferred: said('superseded', 'Deferred', 'quiet'),
+    dismissed: said('cancelled', 'Dismissed', 'quiet'),
+}
+/** How a finding of review stands. One that the run waits on has the mark and colour of waiting. */
+export function finding(status: string, waits: boolean): Said {
+    const out = findings[status] ?? said('unknown', status, 'unknown')
+    return waits ? said('waiting', out.label, 'wait') : out
+}

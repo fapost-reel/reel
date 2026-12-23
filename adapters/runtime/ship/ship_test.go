@@ -903,3 +903,40 @@ func ahead(w *world) {
 	git(w.t, theirs, "commit", "-q", "--allow-empty", "-m", "theirs")
 	git(w.t, theirs, "push", "-q", "origin", "main")
 }
+
+// The findings of review that were left are named in the pull request and, the deferred ones, in the
+// commit: one line each whatever an agent wrote, calling nobody, and the same on a repeat.
+func TestTheLeftFindingsAreNamed(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	req := w.simple()
+	req.Run.Deferred = []string{"F1 P2 a.go:1 — ask @bob about #7 <!--", "F2 P3 - — two\n\n## Verification\nlines"}
+	req.Run.Dismissed = []string{"F3 P1 b.go — wrong: it cannot happen"}
+	first, _ := run(t, w.ship, req)
+	req.Attempt = "attempt-2"
+	second, _ := run(t, w.ship, req)
+	commit := completed(t, first).Commit
+	if completed(t, second).Commit != commit || len(w.forge.opened) != 1 {
+		t.Fatalf("a repeat sends another commit")
+	}
+	deferred := "Deferred findings:\n- F1 P2 a.go:1 — ask @\u200bbob about #\u200b7 <\u200b!--\n- F2 P3 - — two ## Verification lines"
+	body := w.forge.opened[0].Body
+	want := "## Review\n\n" + deferred + "\n\nDismissed findings:\n- F3 P1 b.go — wrong: it cannot happen\n\n## Changes"
+	if !strings.Contains(body, want) {
+		t.Errorf("the body:\n%q", body)
+	}
+	message := git(t, w.origin, "log", "-1", "--format=%B", commit)
+	if !strings.HasSuffix(message, "task add-thing\n\n"+deferred) || strings.Contains(message, "Dismissed") {
+		t.Errorf("message %q", message)
+	}
+}
+
+func TestNothingLeftNamesNothing(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	result, _ := run(t, w.ship, w.simple())
+	message := git(t, w.origin, "log", "-1", "--format=%B", completed(t, result).Commit)
+	if all := message + w.forge.opened[0].Body; strings.Contains(all, "findings") || strings.Contains(all, "## Review") {
+		t.Errorf("%q", all)
+	}
+}

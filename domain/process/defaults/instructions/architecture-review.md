@@ -33,23 +33,10 @@ not settle it yourself.
 
 ## Findings
 
-Write this section even when it is empty: say "None" then. For each finding give its severity, the file and
-line, what is wrong in one line, the input that breaks it, and a concrete fix. Put the most important first and
-give each problem once. A requirement that can be read two ways is a question for the person, not a finding:
-list it apart, as a question.
-
-## Severity
-
-| | Means |
-|---|---|
-| P0 | Breaks data or security, or violates an invariant or an accepted decision |
-| P1 | A wrong result or a broken path that will be hit |
-| P2 | Worth fixing; the code is correct without it |
-| P3 | A nit |
-
-State the concrete input that breaks it, or it is not a P0 or a P1. When unsure between two levels, take the
-higher. A broken invariant or accepted decision is a P0, and a broken MUST NOT of a boundary blocks like one,
-however small the change looks.
+Write this section even when it is empty: say "None" then. Each finding is a line in the form of the result,
+with its severity, the file and line and what is wrong. Below it, indented, give the input that breaks it and a
+concrete fix. Put the most important first and give each problem once. A requirement that can be read two
+ways is a question for the person, not a finding: list it apart, as a question.
 
 ## What to run
 

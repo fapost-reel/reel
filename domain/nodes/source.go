@@ -164,7 +164,11 @@ func (e *Engine) Process(ctx context.Context, project, commit string) (process.P
 // keepInstructions keeps the text of every stage of a route under its version, before the
 // transaction that names it.
 func (e *Engine) keepInstructions(ctx context.Context, p process.Process, route process.Route) error {
-	for _, s := range route.Stages {
+	stages := route.Stages
+	if route.HasReReview() {
+		stages = append(slices.Clone(stages), route.ReReview)
+	}
+	for _, s := range stages {
 		// Reel's own stage tells nobody anything.
 		if s.Executor.Runtime == executors.Reel {
 			continue

@@ -115,6 +115,8 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 	var run Run
 	var stage process.Stage
 	var project Project
+	// given are the digests of the findings the node was told.
+	var given []string
 	if err := e.Store.Read(ctx, func(tx Tx) error {
 		a, err := tx.Attempt(attempt)
 		if err != nil {
@@ -128,12 +130,31 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			return err
 		}
 		stage, _ = run.Route.Stage(n.Stage)
+		for _, id := range n.Inputs {
+			in, err := tx.Artifact(id)
+			if err != nil {
+				return err
+			}
+			if in.Kind == artifacts.Findings {
+				given = append(given, in.Digest)
+			}
+		}
 		project, err = tx.Project(run.Project)
 		return err
 	}); err != nil {
 		return err
 	}
 	status, failure := Judge(stage, res)
+	if status == AttemptCompleted && run.Route.HasReReview() && stage.Output == artifacts.Review && res.Kind == artifacts.Review {
+		// A list that cannot be read is Reel's fault and not the report's.
+		listed, err := e.listed(ctx, given)
+		if err != nil {
+			return err
+		}
+		if err := answered(listed, res.Artifact); err != nil {
+			status, failure = AttemptFailed, executors.Failure{Kind: executors.Validation, Message: err.Error()}
+		}
+	}
 	var out output
 	if status == AttemptCompleted {
 		var err error
@@ -242,7 +263,7 @@ func (e *Engine) keep(ctx context.Context, kind artifacts.Kind, content []byte) 
 	case artifacts.Verification, artifacts.Review:
 		out.notPassed = artifacts.DidNotPass(kind, content)
 	case artifacts.PlanCheck:
-		out.findings, _ = artifacts.Findings(content)
+		out.findings, _ = artifacts.PlanFindings(content)
 	case artifacts.Questions:
 		if out.questions, err = artifacts.ParseQuestions(content); err != nil {
 			return out, err
@@ -287,14 +308,23 @@ func (e *Engine) failed(c *change, r *Run, n *Node, failure executors.Failure) e
 		_, err := e.settle(c, r, n, Situation{Need: NeedAccess}, pending{})
 		return err
 	}
-	if stage, _ := r.Route.Stage(n.Stage); !stage.ActsOutside {
+	stuck, err := c.circling(r, n, failure)
+	if err != nil {
+		return err
+	}
+	if stage, _ := r.Route.Stage(n.Stage); stuck == "" && !stage.ActsOutside {
 		list, err := c.Attempts(n.ID)
 		if err != nil || len(list) < n.MaxAttempts {
 			return err
 		}
 	}
-	_, err := e.settle(c, r, n, Situation{Need: NeedAttempts, Interrupted: failure.Kind == executors.Cancelled},
-		pending{reason: string(failure.Kind)})
+	if stuck != "" {
+		if err := c.event(runScope(r), "run.stuck", stuck); err != nil {
+			return err
+		}
+	}
+	_, err = e.settle(c, r, n, Situation{Need: NeedAttempts, Interrupted: failure.Kind == executors.Cancelled},
+		pending{reason: string(failure.Kind), stuck: stuck})
 	return err
 }
 
@@ -399,6 +429,13 @@ func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.
 		}
 		_, err = e.settle(c, r, n, Situation{Need: need}, pending{questions: out.questions, answers: out.answers})
 		return "", err
+	}
+	// In a run that repairs, what a review found goes into the ledger and advance acts on it.
+	if r.Route.HasReReview() {
+		if err := c.record(r, n, out.kind); err != nil {
+			return "", err
+		}
+		out.notPassed = out.notPassed && out.kind != artifacts.Review
 	}
 	// Whatever the stage is called, one that verifies or reviews says whether the run may go on.
 	if out.notPassed {

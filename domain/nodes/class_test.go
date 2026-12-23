@@ -1,6 +1,7 @@
 package nodes_test
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +18,9 @@ import (
 func (h *harness) classed(position nodes.Switch, class process.Class, depth process.Depth) nodes.Run {
 	h.Helper()
 	h.source.Proc = processtest.Classes()
+	if h.older {
+		withoutRepairs(h.source.Proc)
+	}
 	h.must(h.engine.CreateTask(h.ctx, h.project, nodes.NewTask{ID: "a", Title: "a", Class: class, Depth: depth}))
 	start := func() (nodes.Run, error) {
 		return h.engine.StartAutopilot(h.ctx, h.project, "a", "abc", "/work/trees/a")
@@ -27,6 +31,16 @@ func (h *harness) classed(position nodes.Switch, class process.Class, depth proc
 	r, err := start()
 	h.must(err)
 	return r
+}
+
+// withoutRepairs takes the reader of a repair out of every route.
+func withoutRepairs(p process.Process) {
+	for _, routes := range append([]process.Routes{p.Routes}, slices.Collect(maps.Values(p.Depths))...) {
+		for class, route := range routes {
+			route.ReReview = process.Stage{}
+			routes[class] = route
+		}
+	}
 }
 
 // last is the newest run of task "a".

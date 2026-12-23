@@ -298,6 +298,25 @@ func (t *tx) AutopilotDecisions(project string, limit int) ([]nodes.Decision, er
 		where project_id = ? and made_by = ? order by seq desc limit ?`, project, journal.Autopilot, limit)
 }
 
+const findingColumns = scopeColumns + ", finding, severity, status, place, summary, reason, found_by, round, made_by, occurred_at"
+
+func scanFinding(s scanner) (f nodes.Finding, err error) {
+	var at string
+	err = s.Scan(&f.Seq, &f.Project, &f.Task, &f.Run, &f.Node, &f.Attempt, &f.ID, &f.Severity, &f.Status, &f.Where, &f.Summary,
+		&f.Reason, &f.FoundBy, &f.Round, &f.By, &at)
+	f.At = moment(at)
+	return f, err
+}
+
+func (t *tx) AppendFinding(f nodes.Finding) error {
+	return t.exec("insert into findings ("+findingColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+		f.Project, f.Task, f.Run, f.Node, f.Attempt, f.ID, f.Severity, f.Status, f.Where, f.Summary, f.Reason, f.FoundBy, f.Round, f.By, stamp(f.At))
+}
+
+func (t *tx) Findings(project, task string) ([]nodes.Finding, error) {
+	return list(t, scanFinding, "select seq, "+findingColumns+" from findings where project_id = ? and task_id = ? order by seq", project, task)
+}
+
 func (t *tx) Accept(run string, a nodes.Acceptance) error {
 	return t.exec("insert into acceptances (run_id, status) values (?,?)", run, a)
 }

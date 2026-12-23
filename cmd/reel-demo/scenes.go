@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -54,9 +55,14 @@ func sent() *executors.Result {
 
 // patched is a result in the form of a change, which consolidation's knowledge has too.
 func patched(kind artifacts.Kind, summary string) *executors.Result {
+	return inTree(kind, "b", summary)
+}
+
+// inTree is patched with a tree of its own, as a change that a repair moved has.
+func inTree(kind artifacts.Kind, tree, summary string) *executors.Result {
 	content, err := artifacts.EncodeChange(artifacts.ChangeContent{
 		Summary: summary,
-		Base:    strings.Repeat("a", 40), Tree: strings.Repeat("b", 40),
+		Base:    strings.Repeat("a", 40), Tree: strings.Repeat(tree, 40),
 		Patch: "--- a/README.md\n+++ b/README.md\n@@ -1,3 +1,4 @@\n # shop\n \n A project of reel-demo.\n+Prices have a currency.\n",
 	})
 	if err != nil {
@@ -229,13 +235,38 @@ func (d *demo) suspended(r repository) error {
 	return d.attempt(run.ID, failed(executors.Authentication, "the login has expired"))
 }
 
-// failedReview is a T2 run that waits because a review found a P0 or a P1.
+// report is a review: its findings, and the verdicts on what was repaired.
+func report(result string, findings []string, verdicts ...string) *executors.Result {
+	list := "None\n"
+	if len(findings) > 0 {
+		list = "- " + strings.Join(findings, "\n- ") + "\n"
+	}
+	body := fmt.Sprintf("---\nresult: %s\nfindings: %d\n---\n# Review\n\n## Findings\n%s", result, len(findings), list)
+	if len(verdicts) > 0 {
+		body += "\n## Each repaired finding\n- " + strings.Join(verdicts, "\n- ") + "\n"
+	}
+	return done(artifacts.Review, body)
+}
+
+// failedReview is a T2 run that waits because two repairs did not settle what review found.
 func (d *demo) failedReview(r repository) error {
 	run, err := d.autoClass(r, nodes.Stops, "price-history", "Keep a history of prices", process.T2)
 	if err != nil {
 		return err
 	}
-	return d.stages(run.ID, done(artifacts.Specification, specification), done(artifacts.Plan, "# Plan\n\n1. Add the table.\n"),
-		done(artifacts.PlanCheck, "---\nfindings: 0\n---\n# Plan check\n"), change(),
-		done(artifacts.Review, "---\nresult: failed\n---\n# Review\n\nP1: a price changed twice in a second keeps one of them.\n"))
+	const lost = "F2 | not repaired | two changes in the same second still keep only one of them"
+	return d.stages(run.ID,
+		done(artifacts.Specification, specification), done(artifacts.Plan, "# Plan\n\n1. Add the table.\n"),
+		done(artifacts.PlanCheck, "---\nfindings: 0\n---\n# Plan check\n"),
+		patched(artifacts.Change, "## What changed\nPrices keep a history.\n\n## Noticed\n- P3 | prices.go:12 | the name says another thing than the value holds\n"),
+		report("failed", []string{
+			"P1 | internal/prices/history/retention_of_archived_products.go:118 | a price changed twice in a second keeps one of them, so the history of a product that is repriced by a script shows a price it never had and loses the one it did",
+			"P2 | prices.go:58 | the history is read twice for one page",
+		}),
+		report("failed", []string{"P1 | export.go:12 | the export still reads the column that was renamed"}),
+		inTree(artifacts.Change, "c", "## Repairs\n- F3 | fixed | the page test counts one read\n"),
+		report("failed", nil, lost, "F4 | repaired | the export test fails without the repair"),
+		inTree(artifacts.Change, "d", "## What changed\nThe key of the history has the time to the second.\n"),
+		report("failed", nil, lost),
+	)
 }

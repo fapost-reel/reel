@@ -27,6 +27,10 @@ stages:
   review-standards:
     inputs: [brief, specification, plan, change]
     output: review
+  # No route lists it: Reel adds it to every route that writes a change, and it reads a repair.
+  re-review:
+    inputs: [brief, specification, plan, change]
+    output: review
   verify:
     inputs: [brief, specification, plan, change]
     output: verification

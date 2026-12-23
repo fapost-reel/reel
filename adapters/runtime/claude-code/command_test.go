@@ -213,3 +213,17 @@ func TestThePlanAndTheReviewAreKindsOfTheRuntime(t *testing.T) {
 		}
 	}
 }
+
+// A stage is given the findings so far, and none writes them.
+func TestTheFindingsAreAnInputAndNoOutput(t *testing.T) {
+	t.Parallel()
+	f := newRun(t, recording(t, "success"), artifacts.Specification)
+	f.request.Inputs = append(f.request.Inputs, executors.Input{Kind: artifacts.Findings, Content: []byte("# Findings\n")})
+	if err := f.runtime.Validate(context.Background(), f.request); err != nil {
+		t.Error(err)
+	}
+	f.request.Output = artifacts.Findings
+	if f.runtime.Validate(context.Background(), f.request) == nil {
+		t.Error("a stage writes the findings")
+	}
+}
