@@ -1,7 +1,7 @@
 ---
 id: convention-settings-map
 type: convention
-status: proposed
+status: active
 domains: []
 paths:
   - "domain/**"

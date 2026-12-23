@@ -1,7 +1,7 @@
 ---
 id: adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel
 type: adr
-status: proposed
+status: accepted
 date: 2026-12-23
 domains: []
 paths:

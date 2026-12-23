@@ -97,7 +97,8 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST, in `Restore`, take back a whole patch but for the files it is told to keep, or change nothing when a file of it is not as the
   patch left it.
 - MUST NOT put into a tree a person's own settings of Jig, or a folder that holds them, however the path to them is
-  written or reached: it leaves such a path out and makes the tree.
+  written or reached: it leaves such a path out and makes the tree. A link to the root of the repository it refuses, and
+  makes no tree.
 - MUST NOT change the main checkout in any other way, write its `.git`, remove it, or share a git file with the person's
   repository.
 

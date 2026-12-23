@@ -568,3 +568,127 @@ func TestTheForgeIsAskedForABranchBeforeARun(t *testing.T) {
 		}
 	})
 }
+
+// shipping is what the ship stage of the only run came to: its attempts, and how often a runtime was
+// started for it.
+func (w *world) shipping() (run nodes.Run, attempts []nodes.Attempt, started int) {
+	w.t.Helper()
+	run = w.runs()[0]
+	w.read(func(tx nodes.Tx) error {
+		list, err := tx.Nodes(run.ID)
+		for _, n := range list {
+			if n.Stage == process.Ship && err == nil {
+				attempts, err = tx.Attempts(n.ID)
+			}
+		}
+		return err
+	})
+	return run, attempts, len(w.shipped())
+}
+
+// The team's rules are asked again when the work is to be sent, at the run's own base: a run from
+// before Reel read them, or one moved onto a route that sends, sends nothing they forbid. It waits
+// for the person with the reason, once.
+func TestTheTeamsRulesAreAskedAgainBeforeShip(t *testing.T) {
+	for name, c := range map[string]struct {
+		team  settings.Team
+		level reach.Level
+		says  string
+	}{
+		"a hook":       {settings.Team{HooksShip: []string{"a.sh"}}, reach.Merge, "hooks.ship"},
+		"staging":      {settings.Team{Flow: "staging"}, reach.Commit, "git.flow"},
+		"no forge":     {settings.Team{Forge: "none"}, reach.Ask, "forge: none"},
+		"another base": {settings.Team{BaseBranch: "develop"}, reach.PullRequest, "develop"},
+		"unreadable":   {settings.Team{}, reach.Merge, "git.flow is wrong"},
+	} {
+		for _, mode := range []nodes.Switch{nodes.Off, nodes.Free} {
+			t.Run(name+" "+string(mode), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					w := newWorld(t)
+					w.reach(c.level)
+					if mode == nodes.Off {
+						w.manual("a")
+					} else {
+						w.auto("a", mode)
+					}
+					// What the base says was not asked when the run started.
+					w.source.Settings = c.team
+					if name == "unreadable" {
+						w.source.TeamErr = fmt.Errorf("%w: git.flow is wrong", settings.ErrInvalid)
+					}
+					stop := w.daemon(w.store)
+					defer stop()
+					settle()
+					settle()
+					run, attempts, started := w.shipping()
+					if run.Status != nodes.RunWaiting || run.Need != nodes.NeedAccess || started != 0 || len(attempts) != 1 ||
+						attempts[0].Failure.Kind != executors.Configuration || !strings.Contains(attempts[0].Failure.Message, c.says) {
+						t.Errorf("%s %s, %d started, %+v", run.Status, run.Need, started, attempts)
+					}
+					if p := w.projectNow(); (p.Suspended != "") != (mode != nodes.Off) {
+						t.Errorf("suspended %q", p.Suspended)
+					}
+				})
+			})
+		}
+	}
+}
+
+// A run that already waits to be seen offers nothing that would be refused: the preview gives the
+// reason. Where the rule is one of pull requests, a lower level lets the work be shown and sent; under
+// a flow Reel cannot follow the run can only be closed.
+func TestARunThatWaitsToBeShownIsHeldByTheRules(t *testing.T) {
+	for name, c := range map[string]struct {
+		team settings.Team
+		says string
+		// the level Commit is refused too
+		always bool
+	}{
+		"a hook":       {team: settings.Team{HooksShip: []string{"a.sh"}}, says: "hooks.ship"},
+		"no forge":     {team: settings.Team{Forge: "none"}, says: "forge: none"},
+		"another base": {team: settings.Team{BaseBranch: "develop"}, says: "develop"},
+		"staging":      {team: settings.Team{Flow: "staging"}, says: "git.flow", always: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.manual("a")
+				stop := w.daemon(w.store)
+				defer stop()
+				settle()
+				run := w.runs()[0]
+				if run.Need != nodes.NeedSend {
+					t.Fatalf("%s %s", run.Status, run.Need)
+				}
+				w.source.Settings = c.team
+				preview := func() error {
+					_, err := w.leader(w.store).Preview(w.ctx, run.ID)
+					return err
+				}
+				refused := func() {
+					t.Helper()
+					if err := preview(); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), c.says) {
+						t.Errorf("the preview: %v", err)
+					}
+				}
+				refused()
+				w.reach(reach.Commit)
+				if c.always {
+					refused()
+					w.must(w.engine(w.store).Cancel(w.ctx, run.ID, "closed"))
+					settle()
+					if got, _, started := w.shipping(); got.Status != nodes.RunCancelled || started != 0 {
+						t.Errorf("%s, %d started", got.Status, started)
+					}
+					return
+				}
+				w.must(preview())
+				w.must(w.engine(w.store).Send(w.ctx, run.ID, digest))
+				settle()
+				if got, _, started := w.shipping(); got.Status != nodes.RunCompleted || started != 1 || w.shipped()[0].Run.Reach != reach.Commit {
+					t.Errorf("%s %s, %d started", got.Status, got.Need, started)
+				}
+			})
+		})
+	}
+}

@@ -43,7 +43,7 @@ What Jig already does is ported here, not designed: same behaviour, names and de
 over to Go. An item says what is ported and what is new; the owner sees the differences only. New features come after the
 ports.
 
-- [ ] `settings` — Settings — one place for a project's settings and the machine's; every key of `jig config keys` decided (read from Jig's file, kept by Reel, later, or not taken), executors and reviewers left out; the table kept in knowledge so no setting is invented twice (after: Queue in Reel — it moves the settings that task changes)
+- [x] `settings` — Settings — one place for a project's settings and the machine's; every key of `jig config keys` decided (read from Jig's file, kept by Reel, later, or not taken), executors and reviewers left out; the table kept in knowledge so no setting is invented twice (after: Queue in Reel — it moves the settings that task changes)
 - [ ] `port-parity-check` — Parity check of what is built — shipping, the queue, creating a task, worktrees and the task files checked once against Jig's tests: a missed case is added, a difference without a reason is removed, a difference with a reason goes to the owner (after: Settings — it still changes shipping and the queue)
 - [ ] `port-knowledge` — Knowledge in Reel — port: the project's knowledge resolved by files and stage into the stage brief, and what was read recorded; proposals and their acceptance; new: the page for them
 - [ ] `port-stage-instructions` — Stage instructions, all classes — port: what Jig's skills tell an agent about how to think and write, for every class's stages; their order, conditions and limits go into the items below as code (after: Knowledge in Reel — the instructions rely on what the brief carries)
