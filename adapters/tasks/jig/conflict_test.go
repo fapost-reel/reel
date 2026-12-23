@@ -37,7 +37,7 @@ func TestCreateWritesWhatJigReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantBrief := "# Add a login\n\n## Goal\n\nPeople sign in.\n\n## Acceptance criteria\n\n- a wrong password is refused\n"
-	wantState := "task_id: add-login\nclass: T1\nstatus: active\nknowledge_consolidated: false\ncreated_at: 2026-12-23\nupdated_at: 2026-12-23\n"
+	wantState := "task_id: add-login\nclass: T1\nstatus: active\nknowledge_consolidated: false\nroute_evidence: required\nred_first: required\ncontext_guard: required\ncreated_at: 2026-12-23\nupdated_at: 2026-12-23\n"
 	if got := content(t, root, "task.md"); got != wantBrief {
 		t.Errorf("task.md:\n%s", got)
 	}

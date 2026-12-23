@@ -184,7 +184,8 @@ func TestALoginThatIsNoneReachesNothing(t *testing.T) {
 
 func TestParse(t *testing.T) {
 	t.Parallel()
-	var f Forge
+	// The machine's own ssh is not asked.
+	f := Forge{SSH: "/nonexistent/ssh"}
 	for _, address := range []string{
 		"https://github.com/owner/name", "https://github.com/owner/name.git", "https://github.com/owner/name/",
 		"https://user:hunter2@github.com/owner/name.git", "https://token@github.com/owner/name",

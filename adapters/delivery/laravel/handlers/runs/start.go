@@ -130,6 +130,12 @@ func (h *Handler) Tasks(r *web.Request) *web.Response {
 		case !routes[s.Class]:
 			s.Why = "No route for class " + s.Class + " at the checkout's commit."
 		}
+		// What Jig's files hold against it, as the start itself asks.
+		if s.Why == "" && h.Machine != nil {
+			if err := h.Engine.Tasks.MayStart(project.Path, t.ID); err != nil {
+				s.Why = said(err)
+			}
+		}
 		out.Tasks = append(out.Tasks, s)
 	}
 	return web.JSON(out)

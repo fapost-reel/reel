@@ -134,7 +134,9 @@ func (a Tasks) Create(root string, t nodes.NewTask) error {
 	}
 	day := a.Now().Format(time.DateOnly)
 	state := jigformat.ParseFlat([]byte("created_at: " + day + "\nupdated_at: " + day + "\n"))
-	fields := [][2]string{{"task_id", t.ID}, {"class", string(t.Class)}, {"status", "active"}, {"knowledge_consolidated", "false"}}
+	// Jig's own, in its order: the last three have its checks ask for their records of the task.
+	fields := [][2]string{{"task_id", t.ID}, {"class", string(t.Class)}, {"status", "active"}, {"knowledge_consolidated", "false"},
+		{"route_evidence", "required"}, {"red_first", "required"}, {"context_guard", "required"}}
 	for _, f := range fields {
 		if err := state.Set(f[0], f[1]); err != nil {
 			return err

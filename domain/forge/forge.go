@@ -34,7 +34,8 @@ type NewPullRequest struct{ Title, Body, Head, Base string }
 // an environment or a file.
 type Forge interface {
 	// Parse reads a remote's address and drops any name and password in it. It reports false for an
-	// address that is not this forge's.
+	// address that is not this forge's. It may ask the person's ssh, for some seconds, what an alias
+	// stands for.
 	Parse(remote string) (Repository, bool)
 	// Accounts are the logins known on this machine for a host.
 	Accounts(ctx context.Context, host string) ([]string, error)
@@ -52,7 +53,8 @@ type Forge interface {
 	State(ctx context.Context, r Repository, account string, number int) (State, error)
 	// Merge merges a pull request as the commit and as no other, with a merge commit when the
 	// repository allows one, else squashed, else rebased. It passes by no protection of the branch.
-	// A refusal of the forge is ErrRefused and says why.
+	// A refusal of the forge is ErrRefused and says why, but one that passes by itself, such as a main
+	// branch that moved a moment before, which is a failure to be tried again.
 	Merge(ctx context.Context, r Repository, account string, number int, commit string) error
 	// MergeUnchecked is Merge for a change the person saw in full before they said yes to it, which
 	// is a change of the team's file and never the work of a run: a commit on which no check ran at

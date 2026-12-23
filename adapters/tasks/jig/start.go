@@ -1,0 +1,145 @@
+package jig
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/jigformat"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
+)
+
+// What `jig task start` refuses, a start by hand refuses too, and what a live session of Jig
+// holds: Reel would work beside it on the same task or in the same checkout.
+
+// MayStart says why a person may not start a run of the task.
+func (a Tasks) MayStart(root, id string) error {
+	dir, err := filed(root, id)
+	if err != nil {
+		return err
+	}
+	b, err := os.ReadFile(filepath.Join(dir, stateFile))
+	if err != nil {
+		return notFound(err)
+	}
+	text, err := os.ReadFile(filepath.Join(dir, briefFile))
+	if err != nil {
+		return notFound(err)
+	}
+	state := jigformat.ParseFlat(b)
+	ttl, err := busyTTL(root)
+	if err != nil {
+		return err
+	}
+	class := classOf(value(state, "class"))
+	switch {
+	case value(state, "status") != "active":
+		return fmt.Errorf("%w: the status of %s is %q in Jig, and only an active task is started: choose another task", nodes.ErrRefused, id, value(state, "status"))
+	case value(state, "paused") == "true":
+		return fmt.Errorf("%w: %s is paused in Jig: resume it with `jig task resume %s`, then run again", nodes.ErrRefused, id, id)
+	case value(state, "branch") != "" && value(state, "base_commit") != "":
+		return fmt.Errorf("%w: %s was started in Jig on the branch %s: finish it there", nodes.ErrRefused, id, value(state, "branch"))
+	case a.held(root, id, ttl):
+		return fmt.Errorf("%w: a session of Jig works on %s: wait until it has finished, then run again", nodes.ErrRefused, id)
+	case (class == process.T3 || class == process.T4) && !hasGoal(text):
+		return fmt.Errorf("%w: %s is %s and has no goal: write it under ## Goal in its task.md, then run again", nodes.ErrRefused, id, class)
+	}
+	if err := onNoEpic(root, text, "start the task in Jig with `jig task start "+id+"`"); err != nil {
+		return err
+	}
+	return a.checkoutFree(root, id, ttl)
+}
+
+// MayStartNew is MayStart of a task that is about to be made: what can be known of it before.
+func (a Tasks) MayStartNew(root string, t nodes.NewTask) error {
+	if err := onNoEpic(root, brief(t), "add it to the queue and start it in Jig, or take the Spec: line out"); err != nil {
+		return err
+	}
+	ttl, err := busyTTL(root)
+	if err != nil {
+		return err
+	}
+	return a.checkoutFree(root, t.ID, ttl)
+}
+
+// onNoEpic refuses a task whose work Jig would send into the epic of its specification, or could
+// not say where to. Reel sends everything into the main branch. instead is what to do then.
+func onNoEpic(root string, brief []byte, instead string) error {
+	spec, conflict := jigformat.SpecLink(brief)
+	if conflict {
+		return fmt.Errorf("%w: the task links to more than one specification: keep one Spec: line", nodes.ErrRefused)
+	}
+	if spec == "" {
+		return nil
+	}
+	roadmap, err := os.ReadFile(filepath.Join(root, ".ai", "specs", spec, "roadmap.md"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%w: the task links to the specification %s, and the checkout has no roadmap.md of it: switch to a branch that has it, then run again", nodes.ErrRefused, spec)
+	}
+	if err != nil {
+		return err
+	}
+	declared, open, conflict := jigformat.DeclaredEpic(roadmap)
+	switch {
+	case conflict:
+		return fmt.Errorf("%w: the specification %s declares more than one epic: keep one Epic: line", nodes.ErrRefused, spec)
+	case open:
+		return fmt.Errorf("%w: the specification %s builds on an epic, and Reel cannot send work into an epic yet, it would go into the main branch: %s", nodes.ErrRefused, spec, instead)
+	case declared:
+		return fmt.Errorf("%w: the specification %s marks its epic finished: link the task to another specification", nodes.ErrRefused, spec)
+	}
+	return nil
+}
+
+// checkoutFree refuses while a session of Jig works in the checkout on another task: what it
+// writes would be taken for the work of Reel's run. As Jig has it: a live record of a task that is
+// not closed and whose branch is checked out here.
+func (a Tasks) checkoutFree(root, id string, ttl time.Duration) error {
+	head, err := os.ReadFile(filepath.Join(root, ".git", "HEAD"))
+	branch, on := strings.CutPrefix(strings.TrimSpace(string(head)), "ref: refs/heads/")
+	if err != nil || !on {
+		return nil
+	}
+	dir := filepath.Join(root, ".ai", "runtime", "working")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	now := a.Now().Unix()
+	for _, e := range entries {
+		name := e.Name()
+		if name == id || !taskID.MatchString(name) {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		info, err := os.Stat(path)
+		if err != nil || !info.Mode().IsRegular() || now-info.ModTime().Unix() > int64(ttl/time.Second) {
+			continue
+		}
+		if record, err := os.ReadFile(path); err == nil && jigformat.Ended(record) {
+			continue
+		}
+		task, err := filed(root, name)
+		if err != nil {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(task, stateFile))
+		if err != nil {
+			continue
+		}
+		state := jigformat.ParseFlat(b)
+		switch value(state, "status") {
+		case "consolidated", "abandoned", "archived":
+			continue
+		}
+		if value(state, "branch") == branch {
+			return fmt.Errorf("%w: a session of Jig works in the checkout on %s, on its branch %s: wait until it has finished, or finish that work, then run again", nodes.ErrRefused, name, branch)
+		}
+	}
+	return nil
+}

@@ -38,6 +38,8 @@ everything that can be known is asked first, and a refusal leaves the form as it
   checkout and sends what git sees there, the task's own files too. The person's global ignore file does not count: the
   git of a run does not read it.
 - A task that starts at once is not in Jig's queue file: Jig does not see Reel's runs and would advise it to its sessions.
+- A new task's `state` carries `route_evidence`, `red_first` and `context_guard` as Jig writes them: without them Jig skips
+  those checks of the task and says so only in a warning.
 - The session is a cookie of 4096 bytes, and one that does not fit is dropped without an error; the page would take the
   refusal for success. So the form's texts are never flashed as old input (`DontFlash` in `bootstrap`), and messages are cut.
   A new form with long fields has to be added there.

@@ -3,7 +3,9 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -124,15 +126,17 @@ func short(why string) error {
 var tooMany = fmt.Sprintf("there are more than %d of them", pageSize*maxPages)
 
 // checkRuns are the words that say how each check run stands: its conclusion once it is completed,
-// its status before. Of a name in one suite of one app the latest counts.
+// its status before. Of a name in one suite of one app the latest counts. A cancelled check of
+// GitHub Actions counts for nothing once a newer run of its workflow has it; a failed one always counts.
 func (f *Forge) checkRuns(ctx context.Context, r forge.Repository, account, sha string) ([]string, error) {
 	type key struct {
 		app, suite int64
 		name       string
 	}
 	type one struct {
-		id   int64
-		word string
+		id      int64
+		word    string
+		actions bool
 	}
 	latest := map[key]one{}
 	read := 0
@@ -148,7 +152,8 @@ func (f *Forge) checkRuns(ctx context.Context, r forge.Repository, account, sha 
 					ID int64 `json:"id"`
 				} `json:"check_suite"`
 				App struct {
-					ID int64 `json:"id"`
+					ID   int64  `json:"id"`
+					Slug string `json:"slug"`
 				} `json:"app"`
 			} `json:"check_runs"`
 		}
@@ -169,7 +174,7 @@ func (f *Forge) checkRuns(ctx context.Context, r forge.Repository, account, sha 
 				word = run.Conclusion
 			}
 			if before, ok := latest[k]; !ok || run.ID >= before.id {
-				latest[k] = one{run.ID, word}
+				latest[k] = one{run.ID, word, run.App.Slug == "github-actions"}
 			}
 		}
 		read += len(page.Runs)
@@ -180,11 +185,85 @@ func (f *Forge) checkRuns(ctx context.Context, r forge.Repository, account, sha 
 			return nil, short("GitHub lists fewer than it counts")
 		}
 	}
+	// A new run of a workflow on the same commit cancels the old one, whose checks stay cancelled for
+	// good. Which run a suite is of is asked only when that could matter.
+	mayBeReplaced := false
+	for _, c := range latest {
+		mayBeReplaced = mayBeReplaced || c.actions && c.word == "cancelled"
+	}
+	if mayBeReplaced {
+		suites, err := f.suites(ctx, r, account, sha)
+		// An account the list is closed to would be refused again: the checks count as they stand.
+		if err != nil && !errors.Is(err, forge.ErrAccount) {
+			return nil, err
+		}
+		// replaced: a newer run of the same workflow at the same event has the check, and did not skip
+		// it. The run says which is newer: a check of an older one may end last.
+		replaced := func(old key) bool {
+			was, ok := suites[old.suite]
+			if !ok {
+				return false
+			}
+			for k, c := range latest {
+				by, ok := suites[k.suite]
+				if ok && c.actions && k.name == old.name && c.word != "skipped" && c.word != "neutral" &&
+					by.workflow == was.workflow && by.event == was.event && by.run > was.run {
+					return true
+				}
+			}
+			return false
+		}
+		// Two cancelled ones: the newer stays, since no newer one replaces it.
+		maps.DeleteFunc(latest, func(k key, c one) bool { return c.actions && c.word == "cancelled" && replaced(k) })
+	}
 	words := make([]string, 0, len(latest))
 	for _, c := range latest {
 		words = append(words, c.word)
 	}
 	return words, nil
+}
+
+// madeBy is a workflow run, whose number grows with each new one, with its workflow and event.
+type madeBy struct {
+	run, workflow int64
+	event         string
+}
+
+// suites says of each check suite of the commit which workflow run made it.
+func (f *Forge) suites(ctx context.Context, r forge.Repository, account, sha string) (map[int64]madeBy, error) {
+	suites := map[int64]madeBy{}
+	read := 0
+	for number := 1; ; number++ {
+		var page struct {
+			Total *int `json:"total_count"`
+			Runs  []struct {
+				ID       int64  `json:"id"`
+				Suite    int64  `json:"check_suite_id"`
+				Workflow int64  `json:"workflow_id"`
+				Event    string `json:"event"`
+			} `json:"workflow_runs"`
+		}
+		path := fmt.Sprintf("/actions/runs?head_sha=%s&per_page=%d&page=%d", sha, pageSize, number)
+		if err := f.get(ctx, r, account, path, &page); err != nil {
+			return nil, err
+		}
+		switch {
+		case page.Total == nil:
+			return nil, short("GitHub does not say how many workflow runs there are")
+		case *page.Total > pageSize*maxPages:
+			return nil, short("there are too many workflow runs")
+		}
+		for _, run := range page.Runs {
+			suites[run.Suite] = madeBy{run.ID, run.Workflow, run.Event}
+		}
+		read += len(page.Runs)
+		if read >= *page.Total {
+			return suites, nil
+		}
+		if len(page.Runs) == 0 || number == maxPages {
+			return nil, short("GitHub lists fewer workflow runs than it counts")
+		}
+	}
 }
 
 // statuses are the states of the commit's statuses, the latest of each context.
@@ -341,6 +420,11 @@ func (f *Forge) merge(ctx context.Context, r forge.Repository, account string, n
 		}
 		return nil
 	case http.StatusForbidden, http.StatusMethodNotAllowed, http.StatusConflict, http.StatusUnprocessableEntity:
+		// GitHub says so when another pull request was merged a moment before. Nothing was merged, and
+		// the next try may.
+		if res.status == http.StatusMethodNotAllowed && strings.Contains(res.message, "Base branch was modified") {
+			return failed(executors.Network, "not merged: "+res.message)
+		}
 		// A 403 may also ask to wait, which is no refusal.
 		if res.header.Get("Retry-After") == "" && res.header.Get("X-RateLimit-Remaining") != "0" {
 			return notMerged(strings.TrimSpace(fmt.Sprintf("%d %s", res.status, res.message)))

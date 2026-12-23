@@ -219,6 +219,11 @@ type Queued struct {
 // task may not have (ErrInvalidID), one that is taken (ErrTaskExists), a brief without a goal
 // (ErrNoGoal), and whatever else; several of these come joined. Enqueue must write the queue only
 // under Jig's revision claim, so that neither writer loses what the other wrote.
+//
+// MayStart and MayStartNew say why a person may not start a manual run of a task, of one that is
+// there or of one about to be made: what `jig task start` would refuse, and what a live session of
+// Jig holds. They wrap ErrRefused, say what to do and write nothing. The autopilot asks neither:
+// Queue says what it may take.
 type Tasks interface {
 	Check(root string, task NewTask) error
 	Create(root string, task NewTask) error
@@ -228,4 +233,6 @@ type Tasks interface {
 	Queue(root string) ([]Queued, error)
 	// Enqueue files a task in the queue at a priority, 0 to 5.
 	Enqueue(root, id string, priority int) error
+	MayStart(root, id string) error
+	MayStartNew(root string, task NewTask) error
 }
