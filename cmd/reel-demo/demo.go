@@ -126,9 +126,13 @@ func (d *demo) repository(name string) (repository, error) {
 	if err := os.WriteFile(readme, []byte("# "+name+"\n\nA project of reel-demo.\n"), 0o600); err != nil {
 		return repository{}, err
 	}
+	// A task is refused where git would take its files into a commit.
+	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte(".ai/workspace\n.ai/runtime\n"), 0o600); err != nil {
+		return repository{}, err
+	}
 	var commit string
 	for _, args := range [][]string{
-		{"init", "-q", "-b", "main"}, {"add", "README.md"}, {"commit", "-q", "-m", "start"}, {"rev-parse", "HEAD"},
+		{"init", "-q", "-b", "main"}, {"add", "README.md", ".gitignore"}, {"commit", "-q", "-m", "start"}, {"rev-parse", "HEAD"},
 	} {
 		cmd := exec.CommandContext(d.ctx, "git", append([]string{"-C", root}, args...)...)
 		// Nothing of the person's: no name, no signing, no hooks.

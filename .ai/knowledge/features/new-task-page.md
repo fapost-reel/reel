@@ -1,0 +1,58 @@
+---
+id: feature-new-task-page
+type: feature
+status: active
+domains: []
+paths:
+  - "adapters/delivery/laravel/handlers/runs/**"
+  - adapters/delivery/laravel/resources/js/pages/NewTask.vue
+  - adapters/delivery/laravel/resources/js/components/TaskForm.vue
+  - adapters/delivery/laravel/resources/js/draft.ts
+  - domain/lead/start.go
+  - "adapters/tasks/jig/**"
+summary: What the page that creates a task promises, why a refusal must leave nothing on the disk, and which traps of Jig, git and the session cookie it avoids.
+reviewed_at: 2026-12-23
+---
+# The New task page
+
+## What
+
+A person describes a task in a form and starts it, or adds it to the queue. Reel writes `task.md` and `state` as Jig
+reads them, and the queue file when the task waits. A later dialog with an agent fills the same form
+(`TaskForm.vue` takes a draft and does not know who wrote it).
+
+## Why
+
+A task's folder cannot be taken back once it is made, and its start may be refused by git, GitHub or another run. So
+everything that can be known is asked first, and a refusal leaves the form as it was and nothing on the disk.
+
+## Constraints
+
+- What fails after the folder is made is `ErrTaskSaved`, and the page clears the form for it: the same form sent again
+  would only be told that its id is taken.
+- A new id is stricter than one that is read. It names a branch, and Jig accepts `a..b`, which git refuses only when the
+  work is sent, after the tokens are spent. An id Reel has runs of stays taken when its folder is gone.
+- A goal that begins with a heading or a comment is refused: Jig, and the autopilot with it, reads it as no goal and
+  passes the task over for ever.
+- A project whose git does not ignore `.ai/workspace` and `.ai/runtime` gets no task. A manual run works in the main
+  checkout and sends what git sees there, the task's own files too. The person's global ignore file does not count: the
+  git of a run does not read it.
+- A task that starts at once is not in Jig's queue file: Jig does not see Reel's runs and would advise it to its sessions.
+- The session is a cookie of 4096 bytes, and one that does not fit is dropped without an error; the page would take the
+  refusal for success. So the form's texts are never flashed as old input (`DontFlash` in `bootstrap`), and messages are cut.
+  A new form with long fields has to be added there.
+- That a task is in the queue is said by the address (`?queued=`) and checked against the queue file. A message in the
+  session could be used up by a live refresh on its way.
+- The page keeps an unsent draft in `sessionStorage`, because it reloads by itself when Reel restarts.
+- Enter starts nothing, since a start spends tokens.
+
+## Known limits
+
+- The page shows the routes of the checkout's commit; the autopilot goes by origin's default branch as last fetched.
+- A task that is saved and could not be queued has to be queued with `jig queue set`: the page has no button for it.
+
+## Decisions and rejected alternatives
+
+- When a task waits instead of starting: adr-20261223-a-new-task-is-started-or-queued-never-both.
+- Creating first and explaining a refused start afterwards — rejected: the person would be left with a task they did not
+  ask to keep and a form that no longer works.

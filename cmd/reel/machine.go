@@ -72,10 +72,20 @@ func (s *starter) run(ctx context.Context) {
 }
 
 func (s *starter) StartManual(ctx context.Context, project, task string) (nodes.Run, error) {
+	return s.starting(func() (nodes.Run, error) { return s.leader.StartManual(ctx, project, task) })
+}
+
+func (s *starter) StartNew(ctx context.Context, project string, task nodes.NewTask) (nodes.Run, error) {
+	return s.starting(func() (nodes.Run, error) { return s.leader.StartNew(ctx, project, task) })
+}
+
+// starting starts a run while there is a leader to lead it, and says in the interface's words that
+// an account has to be chosen.
+func (s *starter) starting(start func() (nodes.Run, error)) (nodes.Run, error) {
 	if s.lost.Load() {
 		return nodes.Run{}, errors.New("Reel could not take up its runs when it started: stop it and run `reel serve` again")
 	}
-	run, err := s.leader.StartManual(ctx, project, task)
+	run, err := start()
 	var choose *ship.ChooseAccount
 	if errors.As(err, &choose) {
 		return run, &runs.ChooseAccount{Logins: choose.Logins, Err: err}

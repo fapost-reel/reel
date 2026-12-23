@@ -31,6 +31,8 @@ type machine struct {
 	err    error
 	logins []string
 	noHead error
+	// startNew is what a start of a new task is refused with.
+	startNew error
 
 	preview   forge.Preview
 	noPreview error

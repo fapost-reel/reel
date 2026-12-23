@@ -5,6 +5,8 @@ import { ref } from 'vue'
 export interface Options {
     onError?: (errors: Record<string, string>) => void
     onSuccess?: () => void
+    /** What to say when only fields were refused, on a page that marks them. */
+    fields?: string
 }
 
 export function useAction() {
@@ -20,7 +22,7 @@ export function useAction() {
             preserveScroll: true,
             preserveState: true,
             onError: (errors) => {
-                refusal.value = errors.action ?? errors.start ?? errors.path ?? 'Nothing was done.'
+                refusal.value = errors.saved ?? errors.action ?? errors.start ?? errors.path ?? options.fields ?? 'Nothing was done.'
                 options.onError?.(errors)
             },
             onSuccess: () => options.onSuccess?.(),

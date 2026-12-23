@@ -1,0 +1,30 @@
+// What the New task page says about the checkout and the queue.
+import { levels } from './levels'
+import type { Autopilot, Queued, RunEntry, Routes } from './types'
+
+const unfinished = ['running', 'waiting', 'ready']
+
+/** The manual run in the checkout, if one is not finished. */
+export const manualRun = (runs: RunEntry[]) => runs.find((run) => run.mode === 'manual' && unfinished.includes(run.status))
+
+export const stagesOf = (routes: Routes, name: string) => routes.classes.find((c) => c.class === name)?.stages ?? []
+
+/** Why the task went to the queue, and the one thing that says what becomes of it. */
+export function afterQueue(queued: Queued, routes: Routes, autopilot: Autopilot): string {
+    const first = queued.taken
+        ? 'A manual run works in the checkout, so ' + queued.id + ' went to the queue instead of starting.'
+        : queued.id + ' is in the queue.'
+    return first + ' ' + next(queued, routes, autopilot)
+}
+
+function next(queued: Queued, routes: Routes, autopilot: Autopilot): string {
+    if (queued.why) return 'The autopilot leaves it: ' + queued.why.replace(/\.$/, '') + '.'
+    // Routes that cannot be read say nothing about this one.
+    if (!routes.error && !stagesOf(routes, queued.class).length)
+        return 'There is no route for ' + queued.class + ' in this project yet, so the autopilot cannot run it.'
+    if (autopilot.position === 'off') return 'The autopilot is off, so nothing starts it by itself. Switch it on, or start it with Run a task.'
+    if (autopilot.suspended) return 'The autopilot is suspended, so nothing starts it until you lift that.'
+    if (autopilot.reach === 'ask') return 'The autopilot takes it when its turn comes, and every run shows what it would send and waits for your yes.'
+    const level = levels.find((l) => l.level === autopilot.reach)?.name
+    return 'The autopilot takes it when its turn comes and goes as far as ' + level + ', without asking you.'
+}

@@ -70,7 +70,7 @@ func newRepository(t *testing.T) repository {
 	r := repository{path: filepath.Join(root, "app"), bare: filepath.Join(root, "origin.git")}
 	gitOut(t, root, nil, "init", "-q", "--bare", r.bare)
 	gitOut(t, root, nil, "init", "-q", r.path)
-	put(t, filepath.Join(r.path, ".gitignore"), ".ai/workspace\n*.pid\n")
+	put(t, filepath.Join(r.path, ".gitignore"), ".ai/workspace\n.ai/runtime\n*.pid\n")
 	put(t, filepath.Join(r.path, "code.txt"), "before\n")
 	put(t, filepath.Join(r.path, ".ai", "knowledge", "RULES.md"), "# Rules\n")
 	gitOut(t, r.path, nil, "add", "-A")

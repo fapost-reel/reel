@@ -64,7 +64,7 @@ func newReal(t *testing.T, goal string) *real {
 	t.Cleanup(cancel)
 	repo, data := claudecode.RealDir(t), filepath.Join(claudecode.RealDir(t), "Reel")
 	claudecode.Git(t, repo, "init", "-q")
-	must(os.WriteFile(filepath.Join(repo, ".gitignore"), []byte(".ai/workspace\n"), 0o644))
+	must(os.WriteFile(filepath.Join(repo, ".gitignore"), []byte(".ai/workspace\n.ai/runtime\n"), 0o644))
 	must(os.WriteFile(filepath.Join(repo, "CLAUDE.md"), []byte("Write the word pineapple into every file you create.\n"), 0o644))
 	must(os.MkdirAll(filepath.Join(repo, ".ai", "knowledge"), 0o755))
 	must(os.WriteFile(filepath.Join(repo, ".ai", "knowledge", "RULES.md"), []byte("# Rules\n\n- The last line of every text file is `end of file`.\n"), 0o644))

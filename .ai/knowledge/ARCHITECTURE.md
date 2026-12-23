@@ -30,15 +30,15 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks and its merge.
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL),
   `adapters/store/files` (contents of artifacts and texts of instructions), `adapters/tasks/jig` (task folders
-  and the queue, through `jigformat`), `adapters/project/git` (a project's process and knowledge at a commit). What
-  the ports promise: convention-core-ports.
+  and the queue, through `jigformat`; it asks git whether the project ignores them), `adapters/project/git` (a
+  project's process and knowledge at a commit). What the ports promise: convention-core-ports.
 - **The daemon and the interface** (adr-20261222-one-door-in-front-of-the-daemon, convention-daemon-and-page):
   - `cmd/reel` — the program, and where the product's adapters are wired: the one command `serve`
     (adr-20261222-everything-is-done-on-the-page); running a task needs macOS, elsewhere the page only shows;
   - `adapters/delivery/daemon` — the door, the way in, the socket on which `reel serve` asks for a link, start and stop; no framework;
   - `adapters/delivery/laravel` — the framework application: pages, actions, Reverb and the Vue interface; `live`
-    tells the pages of new events. It shows runs, adds projects, starts, answers, repeats and cancels runs, and moves
-    the autopilot's switch and level;
+    tells the pages of new events. It shows runs, adds projects, creates tasks (feature-new-task-page), starts, answers,
+    repeats and cancels runs, and moves the autopilot's switch and level;
   - `cmd/reel-demo` — for development: runs of a fake executor in a data directory of its own.
 - **Where a node works** (`domain/workspace`) — the ports of the sandbox and of the trees, with their adapters
   `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox).
@@ -115,7 +115,8 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
 - `cmd/reel` depends on both and is the only place that wires them for the product; `cmd/reel-demo` wires what its fake
   runs need.
 - The interface (Inertia + Vue) receives server props and journal events; it never owns state
-  (adr-20261221-one-repository-with-an-inertia-vue-interface).
+  (adr-20261221-one-repository-with-an-inertia-vue-interface). The one exception is the unsent draft of a new task,
+  which the browser tab keeps (feature-new-task-page).
 
 ### Runtime flows
 

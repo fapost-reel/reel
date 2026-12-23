@@ -98,6 +98,10 @@ An implementation of a port keeps these promises, and its tests show it.
 
 - MAY create a task folder, change the fields it knows, and give an empty queue where there is no file.
 - MUST list a damaged folder without failing the others.
+- MUST say in `Check` what `Create` of the task would refuse now, and write nothing: an id a new task may not have
+  (`ErrInvalidID`), one that is taken (`ErrTaskExists`), a brief Jig would read as without a goal (`ErrNoGoal`), one the
+  queue could not file, and a project whose git would take a task's files or the queue into a commit; several come
+  joined with `errors.Join`, each for itself.
 - MUST keep everything it does not know, refuse to write a file that changed after it was read, and match a task id
   exactly, on a case-insensitive disk too.
 - MUST give the queue in the order Jig advises, say of each task that may not be taken why, one held by a live session of

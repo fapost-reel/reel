@@ -56,6 +56,16 @@ type queued struct {
 	priority int
 }
 
+// Check refuses an id that has a task already.
+func (t *Tasks) Check(_ string, n nodes.NewTask) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if _, ok := t.all[n.ID]; ok {
+		return nodes.ErrTaskExists
+	}
+	return nil
+}
+
 func (t *Tasks) Create(_ string, n nodes.NewTask) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()

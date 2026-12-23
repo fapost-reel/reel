@@ -18,6 +18,7 @@ import (
 // stubTasks answers for any task as a T1 whose brief is its id.
 type stubTasks struct{}
 
+func (stubTasks) Check(string, nodes.NewTask) error                     { return nil }
 func (stubTasks) Create(string, nodes.NewTask) error                    { return nil }
 func (stubTasks) List(string) ([]nodes.TaskInfo, error)                 { return nil, nil }
 func (stubTasks) Queue(string) ([]nodes.Queued, error)                  { return nil, nil }

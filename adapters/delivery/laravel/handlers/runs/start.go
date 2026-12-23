@@ -14,6 +14,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 )
 
@@ -22,6 +23,9 @@ import (
 type Machine interface {
 	// StartManual starts a run of a task in the project's main checkout, or says why not.
 	StartManual(ctx context.Context, project, task string) (nodes.Run, error)
+	// StartNew creates a task and starts a manual run of it. An error after the task was made is
+	// nodes.ErrTaskSaved.
+	StartNew(ctx context.Context, project string, task nodes.NewTask) (nodes.Run, error)
 	// Head is the commit the main checkout at root stands on.
 	Head(ctx context.Context, root string) (string, error)
 	// Accounts are the logins of the forge known on this machine.
@@ -101,15 +105,10 @@ func (h *Handler) Tasks(r *web.Request) *web.Response {
 	// The process the run would follow is the one of the commit the checkout stands on.
 	routes, unread := map[string]bool{}, ""
 	if h.Machine != nil {
-		head, err := h.Machine.Head(r, project.Path)
-		if err != nil {
-			unread = "The checkout has no commit to start from: " + said(err)
-		} else if proc, err := h.Engine.Process(r, id, head); err != nil {
-			unread = "The process of the project cannot be read: " + said(err)
-		} else {
-			for class := range proc.Routes {
-				routes[string(class)] = true
-			}
+		var proc process.Process
+		proc, unread = h.checkoutProcess(r, project)
+		for class := range proc.Routes {
+			routes[string(class)] = true
 		}
 	}
 	for _, t := range tasks {
@@ -134,6 +133,20 @@ func (h *Handler) Tasks(r *web.Request) *web.Response {
 		out.Tasks = append(out.Tasks, s)
 	}
 	return web.JSON(out)
+}
+
+// checkoutProcess is the process a manual run would follow, the one of the commit the checkout
+// stands on, or a sentence that says why there is none. It needs a Machine.
+func (h *Handler) checkoutProcess(ctx context.Context, project nodes.Project) (process.Process, string) {
+	head, err := h.Machine.Head(ctx, project.Path)
+	if err != nil {
+		return process.Process{}, "The checkout has no commit to start from: " + said(err)
+	}
+	proc, err := h.Engine.Process(ctx, project.ID, head)
+	if err != nil {
+		return process.Process{}, "The process of the project cannot be read: " + said(err)
+	}
+	return proc, ""
 }
 
 // Accounts answers with the logins to choose from.
@@ -193,16 +206,21 @@ func (h *Handler) Start(r *web.Request) *web.Response {
 	var choose *ChooseAccount
 	switch {
 	case errors.As(err, &choose):
-		// Logins hold no comma.
-		return web.InvalidErrors(validation.Errors{
-			{Field: "start", Messages: []string{"Choose the GitHub account the work of this project is sent as."}},
-			{Field: "accounts", Messages: []string{strings.Join(choose.Logins, ",")}},
-		})
+		return web.InvalidErrors(chooseAccount(choose))
 	case err != nil:
 		h.Log.Info("a run was not started", "project", id, "task", form.Task, "error", err)
 		return web.Invalid("start", said(err))
 	}
 	return web.Redirect("/projects/" + id + "/runs/" + run.ID)
+}
+
+// chooseAccount is what a form shows when a start needs an account to be chosen.
+func chooseAccount(choose *ChooseAccount) validation.Errors {
+	// Logins hold no comma.
+	return validation.Errors{
+		{Field: "start", Messages: []string{"Choose the GitHub account the work of this project is sent as."}},
+		{Field: "accounts", Messages: []string{strings.Join(choose.Logins, ",")}},
+	}
 }
 
 // said is an error as the page shows it: a sentence, without the kind the domain marks it with.
