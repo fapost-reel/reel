@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -48,10 +49,14 @@ type Tasks struct {
 	// queue holds the queued tasks in the order they were filed, why says which are held back.
 	queue    []queued
 	why      map[string]string
+	waits    map[string][]string
 	queueErr error
 	refused  map[string]error
 	// unstartable is what a start of a task is refused with.
 	unstartable map[string]error
+	revision    int64
+	asked       map[string]bool
+	alter       func(string, *nodes.Queue)
 }
 
 type queued struct {
@@ -98,8 +103,11 @@ func (t *Tasks) SetState(_, id, key, value, _ string) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	f := t.all[id]
-	if key == "class" {
+	switch key {
+	case "class":
 		f.Class = process.Class(value)
+	case "status":
+		f.Status = value
 	}
 	t.all[id] = f
 	return nil
@@ -117,22 +125,40 @@ func (t *Tasks) List(string) ([]nodes.TaskInfo, error) {
 	return out, nil
 }
 
-func (t *Tasks) Queue(string) ([]nodes.Queued, error) {
+func (t *Tasks) Queue(root string) (nodes.Queue, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.queueErr != nil {
-		return nil, t.queueErr
+		return nodes.Queue{}, t.queueErr
 	}
 	ordered := slices.Clone(t.queue)
-	slices.SortStableFunc(ordered, func(a, b queued) int { return a.priority - b.priority })
-	var out []nodes.Queued
-	for _, q := range ordered {
-		f := t.all[q.id]
-		why := t.why[q.id]
-		if why == "" && f.Status != "active" {
-			why = "its status is " + f.Status
+	// None goes after 5.
+	rank := func(p int) int {
+		if p == nodes.NoPriority {
+			return 6
 		}
-		out = append(out, nodes.Queued{ID: q.id, Class: f.Class, Why: why})
+		return p
+	}
+	slices.SortStableFunc(ordered, func(a, b queued) int { return rank(a.priority) - rank(b.priority) })
+	out := nodes.Queue{Revision: t.revision}
+	for n, q := range ordered {
+		f := t.all[q.id]
+		item := nodes.Queued{ID: q.id, Class: f.Class, Level: "-", Priority: "-", Position: strconv.Itoa(100 * (n + 1)), Rank: n + 1, Count: len(ordered)}
+		if q.priority != nodes.NoPriority {
+			item.Priority = strconv.Itoa(q.priority)
+		}
+		switch why := t.why[q.id]; {
+		case why != "":
+			item.Hold, item.Why = nodes.HoldPaused, why
+		case t.asked[q.id]:
+			item.Hold, item.Why = nodes.HoldPaused, "a pause was asked for"
+		case f.Status != "active":
+			item.Hold, item.Why = nodes.HoldClosed, "its status is "+f.Status
+		}
+		out.Items = append(out.Items, item)
+	}
+	if t.alter != nil {
+		t.alter(root, &out)
 	}
 	return out, nil
 }
@@ -145,6 +171,7 @@ func (t *Tasks) Enqueue(_, id string, priority int) error {
 	}
 	t.queue = slices.DeleteFunc(t.queue, func(q queued) bool { return q.id == id })
 	t.queue = append(t.queue, queued{id, priority})
+	t.revision++
 	return nil
 }
 
@@ -181,6 +208,105 @@ func (t *Tasks) RefuseStart(id string, err error) {
 		t.unstartable = map[string]error{}
 	}
 	t.unstartable[id] = err
+}
+
+// ChangeQueue refuses what the adapter refuses of an edit, an unknown task, a stale revision, a
+// wait and a pause. It keeps no order, and Queue shows no waits.
+func (t *Tasks) ChangeQueue(_ string, c nodes.QueueChange) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if c.Revision != nil && *c.Revision != t.revision {
+		return nodes.ErrFileChanged
+	}
+	id, on := strings.TrimPrefix(c.Ref, "task:"), strings.TrimPrefix(c.On, "task:")
+	switch c.Op {
+	case "move", "depend", "request":
+		if _, ok := t.all[id]; !ok {
+			return nodes.ErrNotFound
+		}
+	}
+	switch c.Op {
+	case "move":
+	case "depend":
+		// Itself, or a cycle.
+		if t.reaches(on, id) {
+			return nodes.ErrRefused
+		}
+		if t.waits == nil {
+			t.waits = map[string][]string{}
+		}
+		t.waits[id] = append(t.waits[id], on)
+	case "undepend":
+		n := slices.Index(t.waits[id], on)
+		if n < 0 {
+			return nodes.ErrNotFound
+		}
+		t.waits[id] = slices.Delete(t.waits[id], n, n+1)
+	case "request":
+		if t.asked[id] {
+			return nodes.ErrRefused
+		}
+		if t.asked == nil {
+			t.asked = map[string]bool{}
+		}
+		t.asked[id] = true
+	case "cancel":
+		if !t.asked[id] {
+			return nodes.ErrNotFound
+		}
+		delete(t.asked, id)
+	case "remove":
+		if !slices.ContainsFunc(t.queue, func(q queued) bool { return q.id == id }) {
+			return nodes.ErrNotFound
+		}
+		t.queue = slices.DeleteFunc(t.queue, func(q queued) bool { return q.id == id })
+	default:
+		return nodes.ErrRefused
+	}
+	t.revision++
+	return nil
+}
+
+// reaches reports whether to is from itself or something from waits for. The lock is held.
+func (t *Tasks) reaches(from, to string) bool {
+	return from == to || slices.ContainsFunc(t.waits[from], func(on string) bool { return t.reaches(on, to) })
+}
+
+// Prune takes out the queued tasks that are consolidated.
+func (t *Tasks) Prune(_ string, dry bool, revision *int64) (nodes.Pruned, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if revision != nil && *revision != t.revision {
+		return nodes.Pruned{}, nodes.ErrFileChanged
+	}
+	var out nodes.Pruned
+	for _, q := range t.queue {
+		if t.all[q.id].Status == "consolidated" {
+			out.Removed = append(out.Removed, nodes.PrunedItem{Ref: "task:" + q.id, Status: "consolidated"})
+		}
+	}
+	if !dry && len(out.Removed) > 0 {
+		t.queue = slices.DeleteFunc(t.queue, func(q queued) bool { return t.all[q.id].Status == "consolidated" })
+		t.revision++
+	}
+	return out, nil
+}
+
+// Alter changes every answer of Queue from now on, for what the fake does not keep: levels, waits,
+// hotfixes. It is given the root of the project asked about.
+func (t *Tasks) Alter(alter func(root string, q *nodes.Queue)) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.alter = alter
+}
+
+// MarkHotfix says that Jig runs a task on its hotfix route.
+func (t *Tasks) MarkHotfix(id string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	f := t.all[id]
+	f.Hotfix = true
+	t.all[id] = f
 }
 
 // Hold says why a queued task is not to be taken; "" lets it be taken again.

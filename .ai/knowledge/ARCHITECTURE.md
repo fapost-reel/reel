@@ -33,7 +33,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks and its merge.
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL),
   `adapters/store/files` (contents of artifacts and texts of instructions), `adapters/tasks/jig` (task folders
-  and the queue, through `jigformat`; it asks git whether the project ignores them), `adapters/project/git` (a
+  and the queue, through `jigformat`; it asks git whether the project ignores them, and whether an epic's branch is merged), `adapters/project/git` (a
   project's process, knowledge and team settings at a commit, and which repository holds it: the person's or Reel's copy of the default
   branch). What the ports promise: convention-core-ports.
 - **The daemon and the interface** (adr-20261222-one-door-in-front-of-the-daemon, convention-daemon-and-page):

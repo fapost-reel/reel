@@ -44,7 +44,7 @@ func (a Tasks) MayStart(root, id string) error {
 		return fmt.Errorf("%w: %s is paused in Jig: resume it with `jig task resume %s`, then run again", nodes.ErrRefused, id, id)
 	case value(state, "branch") != "" && value(state, "base_commit") != "":
 		return fmt.Errorf("%w: %s was started in Jig on the branch %s: finish it there", nodes.ErrRefused, id, value(state, "branch"))
-	case a.held(root, id, ttl):
+	case a.holder(root, id, ttl) != nil:
 		return fmt.Errorf("%w: a session of Jig works on %s: wait until it has finished, then run again", nodes.ErrRefused, id)
 	case (class == process.T3 || class == process.T4) && !hasGoal(text):
 		return fmt.Errorf("%w: %s is %s and has no goal: write it under ## Goal in its task.md, then run again", nodes.ErrRefused, id, class)
@@ -84,13 +84,13 @@ func onNoEpic(root string, brief []byte, instead string) error {
 	if err != nil {
 		return err
 	}
-	declared, open, conflict := jigformat.DeclaredEpic(roadmap)
+	epic, conflict := jigformat.Epic(roadmap)
 	switch {
 	case conflict:
 		return fmt.Errorf("%w: the specification %s declares more than one epic: keep one Epic: line", nodes.ErrRefused, spec)
-	case open:
+	case epic == "open":
 		return fmt.Errorf("%w: the specification %s builds on an epic, and Reel cannot send work into an epic yet, it would go into the main branch: %s", nodes.ErrRefused, spec, instead)
-	case declared:
+	case epic != "":
 		return fmt.Errorf("%w: the specification %s marks its epic finished: link the task to another specification", nodes.ErrRefused, spec)
 	}
 	return nil

@@ -78,7 +78,7 @@ func TestAFiledTaskStandsInTheQueue(t *testing.T) {
 	if err := e.FileTask(ctx, project, newTask("a"), 0); err != nil {
 		t.Fatal(err)
 	}
-	if queue, err := files.Queue(""); err != nil || len(queue) != 1 || queue[0].ID != "a" {
+	if queue, err := files.Queue(""); err != nil || len(queue.Items) != 1 || queue.Items[0].ID != "a" {
 		t.Errorf("%v %v", queue, err)
 	}
 }

@@ -186,6 +186,8 @@ type TaskFiles struct {
 	Status string
 	// Domains are the areas of the project the task names.
 	Domains []string
+	// Hotfix says that Jig runs the task on its hotfix route, which runs alone.
+	Hotfix bool
 	// StateDigest names the state file as read, for a later write.
 	StateDigest string
 }
@@ -197,14 +199,6 @@ type TaskInfo struct {
 	Status    string
 }
 
-// Queued is a task of the queue as the autopilot sees it.
-type Queued struct {
-	ID    string
-	Class process.Class
-	// Why is why Jig's files say the task is not to be taken now, "" when it may be.
-	Why string
-}
-
 // Tasks are the task folders of a project at root and the queue they stand in.
 //
 // It may create a folder and change the fields it knows. It lists the folders sorted by id, leaves
@@ -212,13 +206,16 @@ type Queued struct {
 // refuses to write a file that changed after it was read, and puts nothing of Reel's own into
 // Jig's files.
 //
-// Queue may give an empty list where there is no queue file. It must give the tasks in the order
+// Queue may give an empty queue where there is no queue file. It must give the tasks in the order
 // Jig advises them, say of each that may not be taken why, count as unfinished a dependency of
 // which nothing is known, and refuse (ErrUnreadable) a queue of another version. Reading changes
 // nothing. Check must say what Create of the task would refuse now, and write nothing: an id a new
 // task may not have (ErrInvalidID), one that is taken (ErrTaskExists), a brief without a goal
-// (ErrNoGoal), and whatever else; several of these come joined. Enqueue must write the queue only
-// under Jig's revision claim, so that neither writer loses what the other wrote.
+// (ErrNoGoal), and whatever else; several of these come joined. Enqueue, ChangeQueue and Prune
+// must write the queue only under Jig's revision claim, so that neither writer loses what the other
+// wrote, and refuse (ErrFileChanged) a revision that is no longer the queue's. A change that is
+// refused leaves the file as it was: what is not there is ErrNotFound, the rest ErrRefused. Prune
+// with dry writes nothing.
 //
 // MayStart and MayStartNew say why a person may not start a manual run of a task, of one that is
 // there or of one about to be made: what `jig task start` would refuse, and what a live session of
@@ -230,9 +227,11 @@ type Tasks interface {
 	Read(root, id string) (TaskFiles, error)
 	List(root string) ([]TaskInfo, error)
 	SetState(root, id, key, value, expectedDigest string) error
-	Queue(root string) ([]Queued, error)
-	// Enqueue files a task in the queue at a priority, 0 to 5.
+	Queue(root string) (Queue, error)
+	// Enqueue files a task in the queue at a priority, 0 to 5 or NoPriority.
 	Enqueue(root, id string, priority int) error
 	MayStart(root, id string) error
 	MayStartNew(root string, task NewTask) error
+	ChangeQueue(root string, change QueueChange) error
+	Prune(root string, dry bool, revision *int64) (Pruned, error)
 }

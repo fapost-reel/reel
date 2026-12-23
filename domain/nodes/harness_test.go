@@ -34,12 +34,16 @@ func (c contents) Get(_ context.Context, d string) ([]byte, error) {
 type tasks map[string]nodes.TaskFiles
 
 func (t tasks) List(string) ([]nodes.TaskInfo, error) { return nil, nil }
-func (t tasks) Queue(string) ([]nodes.Queued, error)  { return nil, nil }
+func (t tasks) Queue(string) (nodes.Queue, error)     { return nodes.Queue{}, nil }
 func (t tasks) Enqueue(string, string, int) error     { return nil }
 func (t tasks) MayStart(string, string) error         { return nil }
 func (t tasks) MayStartNew(string, nodes.NewTask) error {
 	return nil
 }
+func (t tasks) ChangeQueue(string, nodes.QueueChange) error {
+	return nil
+}
+func (t tasks) Prune(string, bool, *int64) (nodes.Pruned, error) { return nodes.Pruned{}, nil }
 
 func (t tasks) Check(_ string, n nodes.NewTask) error {
 	if _, ok := t[n.ID]; ok {

@@ -18,11 +18,15 @@ import (
 // stubTasks answers for any task as a T1 whose brief is its id.
 type stubTasks struct{}
 
-func (stubTasks) Check(string, nodes.NewTask) error                     { return nil }
-func (stubTasks) Create(string, nodes.NewTask) error                    { return nil }
-func (stubTasks) List(string) ([]nodes.TaskInfo, error)                 { return nil, nil }
-func (stubTasks) Queue(string) ([]nodes.Queued, error)                  { return nil, nil }
-func (stubTasks) Enqueue(string, string, int) error                     { return nil }
+func (stubTasks) Check(string, nodes.NewTask) error           { return nil }
+func (stubTasks) Create(string, nodes.NewTask) error          { return nil }
+func (stubTasks) List(string) ([]nodes.TaskInfo, error)       { return nil, nil }
+func (stubTasks) Queue(string) (nodes.Queue, error)           { return nodes.Queue{}, nil }
+func (stubTasks) Enqueue(string, string, int) error           { return nil }
+func (stubTasks) ChangeQueue(string, nodes.QueueChange) error { return nil }
+func (stubTasks) Prune(string, bool, *int64) (nodes.Pruned, error) {
+	return nodes.Pruned{}, nil
+}
 func (stubTasks) MayStart(string, string) error                         { return nil }
 func (stubTasks) MayStartNew(string, nodes.NewTask) error               { return nil }
 func (stubTasks) SetState(string, string, string, string, string) error { return nil }

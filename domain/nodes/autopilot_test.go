@@ -479,7 +479,7 @@ func TestAnUnknownStopIsCountedOnce(t *testing.T) {
 func TestEnqueueWritesTheQueueAndSaysSo(t *testing.T) {
 	h := newHarness(t, nodes.Off)
 	h.must(h.engine.CreateTask(h.ctx, h.project, nodes.NewTask{ID: "a", Title: "a", Class: process.T1}))
-	for _, bad := range []int{-1, 6} {
+	for _, bad := range []int{-2, 6} {
 		if err := h.engine.Enqueue(h.ctx, h.project, "a", bad); !errors.Is(err, nodes.ErrRefused) {
 			t.Errorf("%d: %v", bad, err)
 		}

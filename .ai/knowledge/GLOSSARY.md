@@ -109,7 +109,7 @@ Use in: source code, schema, API, documentation.
 ## Queue
 
 Jig's file of the tasks to do, with their priority, 0 to 5, their order and what each waits for. The autopilot takes
-tasks from it; Reel writes it only when a task is filed.
+tasks from it. Reel writes it when a task is filed; the other changes a person can make of it have no page yet.
 
 Informal synonyms: backlog.
 Use in: source code, documentation.

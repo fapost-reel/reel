@@ -523,9 +523,9 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 	return run, err
 }
 
-// Enqueue files a task in the project's queue at a priority, 0 to 5. A person does.
+// Enqueue files a task in the project's queue at a priority, 0 to 5 or NoPriority. A person does.
 func (e *Engine) Enqueue(ctx context.Context, project, task string, priority int) error {
-	if priority < 0 || priority > 5 {
+	if priority < NoPriority || priority > 5 {
 		return fmt.Errorf("%w: a priority is 0 to 5, not %d", ErrRefused, priority)
 	}
 	if _, _, err := e.SyncTask(ctx, project, task); err != nil {
@@ -555,34 +555,14 @@ func (e *Engine) SuspendAutopilot(ctx context.Context, project, reason string) e
 	})
 }
 
-// Untaken is those of the tasks the autopilot may start by itself, in the order given: it has no
-// run of them yet, or a person gave the task back.
-func (e *Engine) Untaken(ctx context.Context, project string, tasks []string) (out []string, err error) {
-	err = e.Store.Read(ctx, func(tx Tx) error {
-		c := &change{Tx: tx}
-		for _, task := range tasks {
-			runs, err := tx.Runs(RunFilter{Project: project, Task: task})
-			if err != nil {
-				return err
-			}
-			returned, err := c.returned(runs)
-			if err != nil {
-				return err
-			}
-			if MayTake(runs, returned) && !slices.ContainsFunc(runs, func(r Run) bool { return !r.Status.Finished() }) {
-				out = append(out, task)
-			}
-		}
-		return nil
-	})
-	return out, err
-}
-
-// Activate gives the oldest ready run of a project a free slot. It reports false when no run is
-// ready.
-func (e *Engine) Activate(ctx context.Context, project string) (run Run, ok bool, err error) {
+// Activate gives a ready run of a project a free slot: the one named, or else the oldest. It
+// reports false when there is no such run.
+func (e *Engine) Activate(ctx context.Context, project string, which ...string) (run Run, ok bool, err error) {
 	err = e.write(ctx, journal.Autopilot, func(c *change) error {
 		ready, err := c.Runs(RunFilter{Project: project, Status: RunReady})
+		if len(which) > 0 {
+			ready = slices.DeleteFunc(ready, func(r Run) bool { return r.ID != which[0] })
+		}
 		if err != nil || len(ready) == 0 {
 			return err
 		}

@@ -79,7 +79,7 @@ func queue(e *reeltest.Env) []nodes.Queued {
 	e.Helper()
 	list, err := e.Engine.Tasks.Queue(e.Project.Path)
 	e.Must(err)
-	return list
+	return list.Items
 }
 
 func made(e *reeltest.Env, id string) bool {
@@ -181,6 +181,20 @@ func TestANewTaskIsFiled(t *testing.T) {
 		if q := queuedProp(e, e.Get(at+"/tasks/new"+query)); q != nil {
 			t.Errorf("%s: %+v", query, q)
 		}
+	}
+}
+
+// A run of Reel's own that is under way is no reason the autopilot leaves a task, so the page gives
+// none.
+func TestAFiledTaskReelRunsIsNotSaidToBeLeft(t *testing.T) {
+	e := reeltest.New(t)
+	serveWith(e, &machine{e: e})
+	submit(e, filled("a", false))
+	_, err := e.Engine.StartManual(e.Ctx, e.Project.ID, "a", "abc")
+	e.Must(err)
+	page := e.Get("/projects/" + e.Project.ID + "/tasks/new?queued=a")
+	if q := queuedProp(e, page); q == nil || q.ID != "a" || q.Why != "" {
+		t.Errorf("%s", page.Props["queued"])
 	}
 }
 

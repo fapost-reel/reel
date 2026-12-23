@@ -68,6 +68,14 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 
 - How many places are taken is counted by one rule, `nodes.PlacesTaken`, before the default branch is fetched: a merge that
   lands during the fetch must not let a task start on the base before it. The machine's limit counts running runs alone.
+- The queue is read in two layers: `adapters/tasks/jig` follows `jig queue next`, and `Engine.Queue` lays over it Reel's own runs,
+  which Jig does not see, and the wait for a task that is merged and not closed. The first differs from Jig in this: a task whose
+  `task.md` or journal cannot be read is held, a base branch comes from a commit, a person's own `checkout.busy_ttl` is not
+  read, and of repeated lines of one task the first counts.
+- A task waits until what it depends on is closed in Jig's files. Jig is content with a merge.
+- A hotfix runs alone, one Jig works on and a running one of Reel alike: its project takes nothing new and lets no other
+  answered run go on, and wants no place of the machine for them. Runs under way finish. A stopped hotfix holds nobody.
+- Answered runs of a project go on by the priority of their task, then by the earlier stop.
 - Which projects get the machine's free places is decided on the loop of the queue before any look starts, since each look
   has a goroutine of its own. A project that cannot start wants no place, so it holds no other up.
 - A tree is made from the repository that has the base, which may be Reel's copy; what `worktree.carry` names is always
@@ -102,7 +110,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   base in the copy lost a file, is neither closed nor mended, and new tasks wait for it.
 - A first download that takes longer than 10 minutes starts over at every try, and only the daemon's log says so.
 - Reel's copy of a default branch (`bases` in the data directory) is never cleaned, not even when its project is removed.
-- A live hotfix of Jig does not hold the autopilot back, and runs of Jig's own autopilot take none of Reel's slots.
+- Runs of Jig's own autopilot take none of Reel's slots.
+- One task folder whose `state` is there and cannot be read makes the queue unreadable: nothing is taken and no hotfix holds an
+  answered run until it is mended, and only the daemon's log says so.
 - Why nothing of a queue can be taken, such as a class without a route, stands only in the daemon's log.
 - While a person is asked about a merge, Reel does not see that the pull request was merged or closed on the forge; "Leave
   it open" then records it as left open.

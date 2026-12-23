@@ -160,7 +160,10 @@ An implementation of a port keeps these promises, and its tests show it.
   Jig included, count a dependency of which
   nothing is known as unfinished, and refuse (`ErrUnreadable`) a queue of another version.
 - MUST write the queue only under Jig's claim of a revision (`.ai/runtime/revision`), or one of the two writers loses its
-  change.
+  change; and refuse (`ErrFileChanged`) a change made for a revision that is no longer the queue's.
+- MUST leave the queue as it was when a change is refused: `ErrNotFound` for what is not there, `ErrRefused` for the rest.
+- MUST NOT take a task whose files are there and cannot be read for one that is gone: the queue lies outside git, and a line
+  that `Prune` took out does not come back.
 - MUST NOT put Reel's own data into Jig's files, or change the queue while reading it.
 
 **Source** (`domain/nodes`)
