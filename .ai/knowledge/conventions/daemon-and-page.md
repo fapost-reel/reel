@@ -39,7 +39,7 @@ reviewed_at: 2026-12-22
 
 **An action** (`handlers/runs/act.go`, `start.go`)
 
-- MUST name the stop it answers, be refused when the run has moved on, and show the refusal in place.
+- MUST name the stop it answers, or the commit when the question is about a merge, be refused when the run has moved on, and show the refusal in place.
 - MUST be sent once, however often it is pressed.
 - MUST get what it needs of the machine through an interface that `cmd/reel` fills.
 

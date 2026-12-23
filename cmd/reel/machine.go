@@ -30,6 +30,8 @@ type machine struct {
 	poll, grace, outsideGrace time.Duration
 	// mergePoll is how often a pull request to be merged is looked at; zero takes the leader's.
 	mergePoll time.Duration
+	// queuePoll is how often the queue is looked at; zero takes the leader's.
+	queuePoll time.Duration
 }
 
 // forgeHost is the one forge Reel sends work to.
@@ -56,7 +58,8 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 	maps.Copy(runtimes, m.runtimes)
 	return &starter{forge: m.forge, leader: &lead.Leader{
 		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Outbox: shipping,
-		Head: git.Head, Log: log, Poll: m.poll, Grace: m.grace, OutsideGrace: m.outsideGrace, MergePoll: m.mergePoll,
+		Head: git.Head, Base: git.Base, Log: log, Poll: m.poll, Grace: m.grace, OutsideGrace: m.outsideGrace,
+		MergePoll: m.mergePoll, QueuePoll: m.queuePoll,
 	}}
 }
 

@@ -17,9 +17,12 @@ const merge = computed(() => {
     const run = props.run
     if (run?.reach !== 'merge' || props.node?.stage !== 'ship' || !props.node.output?.pull?.number) return ''
     if (run.merge) return run.merge.merged ? 'Merged' : 'Not merged: ' + run.merge.reason
-    if (run.status !== 'completed' || !run.shipped) return ''
-    const waited = Math.max(0, (props.clock ?? Date.parse(run.readAt)) - Date.parse(run.shipped))
-    return 'Waiting for the checks to merge, ' + duration(waited)
+    // While it is the person who is waited for, no time runs.
+    if (run.asked) return 'The checks passed. It waits for your answer before the merge.'
+    if (run.status !== 'completed' || !run.mergeSince) return ''
+    const waited = duration(Math.max(0, (props.clock ?? Date.parse(run.readAt)) - Date.parse(run.mergeSince)))
+    if (run.mode === 'manual' && !run.allowed) return 'Waiting for the checks, ' + waited + '. Then it asks you before the merge.'
+    return 'Waiting for the checks to merge, ' + waited
 })
 
 const tabs = ['Inputs', 'Output', 'Attempts'] as const

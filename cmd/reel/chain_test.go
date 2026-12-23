@@ -99,11 +99,15 @@ func (openSandbox) Run(context.Context, workspace.Limits, workspace.Command) ([]
 func (openSandbox) Alive(context.Context, string) (bool, error) { return false, nil }
 func (openSandbox) Stop(context.Context, string) error          { return nil }
 
-// plainTrees is the main checkout through plain git, for systems without APFS. It makes no tree.
+// plainTrees is the main checkout through plain git, for systems without APFS. A tree of its own is
+// a clone there.
 type plainTrees struct{ t *testing.T }
 
-func (p plainTrees) Create(context.Context, string, string, string, []string) (workspace.Tree, error) {
-	return workspace.Tree{}, errors.New("no tree is made here")
+func (p plainTrees) Create(_ context.Context, run, repo, commit string, _ []string) (workspace.Tree, error) {
+	dir := filepath.Join(p.t.TempDir(), "tree")
+	gitOut(p.t, repo, nil, "clone", "-q", "--no-hardlinks", repo, dir)
+	gitOut(p.t, dir, nil, "checkout", "-q", "--detach", commit)
+	return workspace.Tree{Run: run, Path: dir}, nil
 }
 
 func (p plainTrees) Main(ctx context.Context, run, repo, commit string) (workspace.Tree, error) {
@@ -163,6 +167,8 @@ func wholeChain(t *testing.T, where func(data string) (workspace.Sandbox, worksp
 
 	// The request of the list's button.
 	runAt := v.post(at, at+"/runs", map[string]string{"task": "change-word"}).url
+	// Nothing leaves the machine before the person saw it and said yes.
+	v.seeAndSend(runAt)
 	_, run := v.until(runAt, "completed", func(r shownRun) bool {
 		if r.Status == "waiting" || r.Status == "failed" || r.Status == "cancelled" {
 			t.Fatalf("the run is %s %s: %s", r.Status, r.Need, v.get(runAt).Props["journal"])

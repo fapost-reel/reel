@@ -44,6 +44,16 @@ type Tasks struct {
 
 	mu  sync.Mutex
 	all map[string]nodes.TaskFiles
+	// queue holds the queued tasks in the order they were filed, why says which are held back.
+	queue    []queued
+	why      map[string]string
+	queueErr error
+	refused  map[string]error
+}
+
+type queued struct {
+	id       string
+	priority int
 }
 
 func (t *Tasks) Create(_ string, n nodes.NewTask) error {
@@ -59,6 +69,9 @@ func (t *Tasks) Create(_ string, n nodes.NewTask) error {
 func (t *Tasks) Read(_, id string) (nodes.TaskFiles, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if err := t.refused[id]; err != nil {
+		return nodes.TaskFiles{}, err
+	}
 	if f, ok := t.all[id]; ok {
 		return f, nil
 	}
@@ -89,4 +102,62 @@ func (t *Tasks) List(string) ([]nodes.TaskInfo, error) {
 	}
 	slices.SortFunc(out, func(a, b nodes.TaskInfo) int { return strings.Compare(a.ID, b.ID) })
 	return out, nil
+}
+
+func (t *Tasks) Queue(string) ([]nodes.Queued, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.queueErr != nil {
+		return nil, t.queueErr
+	}
+	ordered := slices.Clone(t.queue)
+	slices.SortStableFunc(ordered, func(a, b queued) int { return a.priority - b.priority })
+	var out []nodes.Queued
+	for _, q := range ordered {
+		f := t.all[q.id]
+		why := t.why[q.id]
+		if why == "" && f.Status != "active" {
+			why = "its status is " + f.Status
+		}
+		out = append(out, nodes.Queued{ID: q.id, Class: f.Class, Why: why})
+	}
+	return out, nil
+}
+
+func (t *Tasks) Enqueue(_, id string, priority int) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if _, ok := t.all[id]; !ok {
+		return nodes.ErrNotFound
+	}
+	t.queue = slices.DeleteFunc(t.queue, func(q queued) bool { return q.id == id })
+	t.queue = append(t.queue, queued{id, priority})
+	return nil
+}
+
+// Hold says why a queued task is not to be taken; "" lets it be taken again.
+func (t *Tasks) Hold(id, why string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.why == nil {
+		t.why = map[string]string{}
+	}
+	t.why[id] = why
+}
+
+// FailQueue makes every read of the queue fail with err, until it is nil again.
+func (t *Tasks) FailQueue(err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.queueErr = err
+}
+
+// FailRead makes every read of a task fail with err, until it is nil again.
+func (t *Tasks) FailRead(id string, err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.refused == nil {
+		t.refused = map[string]error{}
+	}
+	t.refused[id] = err
 }

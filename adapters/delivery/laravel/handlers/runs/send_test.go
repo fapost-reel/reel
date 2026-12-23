@@ -109,37 +109,31 @@ func TestThePreviewAndTheYes(t *testing.T) {
 	}
 }
 
-func TestTheLevelOnThePage(t *testing.T) {
-	e, _ := shipping(t, reach.PullRequest)
-	level := func() (p nodes.Project) {
-		e.Must(e.Store.Read(e.Ctx, func(tx nodes.Tx) (err error) { p, err = tx.Project(e.Project.ID); return err }))
-		return p
-	}
-	from := "/projects/" + e.Project.ID
-	post := func(b string) string { return refusal(e, e.Post(from, from+"/reach", b), "start") }
-	if said := post(`{"level":"merge"}`); said == "" || level().Reach != reach.PullRequest {
-		t.Errorf("merging without the confirmation: %q, %s", said, level().Reach)
-	}
-	if said := post(`{"level":"everything","confirmed":true}`); said == "" || level().Reach != reach.PullRequest {
-		t.Errorf("%q, %s", said, level().Reach)
-	}
-	if said := post(`{"level":"merge","confirmed":true}`); said != "" || level().Reach != reach.Merge {
-		t.Errorf("%q, %s", said, level().Reach)
-	}
+// The level is moved by the autopilot's handler; the list of tasks tells it for the account line.
+func TestTheLevelInTheListOfTasks(t *testing.T) {
+	e, _ := shipping(t, reach.Commit)
 	var list struct{ Reach string }
-	if err := json.Unmarshal([]byte(e.Get(from+"/tasks").HTML), &list); err != nil || list.Reach != "merge" {
+	if err := json.Unmarshal([]byte(e.Get("/projects/"+e.Project.ID+"/tasks").HTML), &list); err != nil || list.Reach != "commit" {
 		t.Errorf("%q %v", list.Reach, err)
 	}
 }
 
-// A finished run is read again when its merge ends, so the answer carries how it ended.
-func TestHowAMergeEnded(t *testing.T) {
-	e, _ := shipping(t, reach.Merge)
-	r := toShip(e, "a")
+// A manual run is claimed for ship only after the person's yes to what it showed.
+func said(e *reeltest.Env, run string) {
+	e.Helper()
+	hold(e, run)
+	e.Must(e.Engine.Send(e.Ctx, run, yes))
+}
+
+// shippedForMerge is a manual run of the level merge that sent its pull request and has ended.
+func shippedForMerge(e *reeltest.Env, task, commit string) nodes.Run {
+	e.Helper()
+	r := toShip(e, task)
+	said(e, r.ID)
 	_, _, held, err := e.Engine.ClaimShip(e.Ctx, e.Node(r.ID).ID, nodes.Previewed{})
 	e.Must(err)
 	if held {
-		t.Fatal("held")
+		e.Fatal("held")
 	}
 	attempt := e.Node(r.ID)
 	var id string
@@ -148,13 +142,84 @@ func TestHowAMergeEnded(t *testing.T) {
 		id = list[0].ID
 		return err
 	}))
-	pull, err := artifacts.EncodePullRequest(artifacts.PullRequestContent{Branch: "b", Commit: strings.Repeat("0", 40), URL: "https://example.invalid/pull/2", Number: 2})
+	pull, err := artifacts.EncodePullRequest(artifacts.PullRequestContent{Branch: "b", Commit: commit, URL: "https://example.invalid/pull/2", Number: 2})
 	e.Must(err)
 	e.Finish(id, artifacts.PullRequest, pull)
+	return r
+}
+
+// The question about a merge names the pull request and the commit, the run waits in the list, and
+// an answer is taken once and only for what is asked.
+func TestTheMergeQuestionOnThePage(t *testing.T) {
+	e, _ := shipping(t, reach.Merge)
+	commit := strings.Repeat("0", 40)
+	r := shippedForMerge(e, "a", commit)
+	address := "/projects/" + e.Project.ID + "/runs/" + r.ID
+	type asked struct {
+		Commit, URL string
+		Number      int
+	}
+	read := func() (run struct {
+		Asked   *asked
+		Allowed bool
+		Merge   *struct{ Reason string }
+	}, waits bool) {
+		page := e.Get(address)
+		page.Prop(e, "run", &run)
+		var list []struct{ AsksMerge bool }
+		page.Prop(e, "runs", &list)
+		return run, len(list) == 1 && list[0].AsksMerge
+	}
+	answer := func(commit string, merge bool) string {
+		b, err := json.Marshal(map[string]any{"commit": commit, "merge": merge})
+		e.Must(err)
+		return refusal(e, e.Post(address, address+"/merge", string(b)), "action")
+	}
+	if got, waits := read(); got.Asked != nil || waits {
+		t.Fatalf("asked before the checks passed: %+v", got.Asked)
+	}
+	if said := answer(commit, true); said == "" {
+		t.Error("a yes before the question was taken")
+	}
+	e.Must(e.Engine.AskMerge(e.Ctx, r.ID, commit))
+	got, waits := read()
+	if got.Asked == nil || *got.Asked != (asked{commit, "https://example.invalid/pull/2", 2}) || !waits {
+		t.Fatalf("%+v, waits %v", got.Asked, waits)
+	}
+	if said := answer(strings.Repeat("9", 40), true); !strings.Contains(said, "moved on") || decisions(e, r.ID, "merge") != 0 {
+		t.Errorf("another commit: %q", said)
+	}
+	if said := answer(commit, true); said != "" || decisions(e, r.ID, "merge") != 1 {
+		t.Errorf("the yes: %q", said)
+	}
+	if got, waits := read(); got.Asked != nil || waits || !got.Allowed {
+		t.Errorf("after the yes: %+v", got)
+	}
+	for _, merge := range []bool{true, false} {
+		if said := answer(commit, merge); !strings.Contains(said, "moved on") {
+			t.Errorf("answered again: %q", said)
+		}
+	}
+
+	left := shippedForMerge(e, "b", commit)
+	e.Must(e.Engine.AskMerge(e.Ctx, left.ID, commit))
+	address = "/projects/" + e.Project.ID + "/runs/" + left.ID
+	if said := answer(commit, false); said != "" {
+		t.Errorf("the no: %q", said)
+	}
+	if got, _ := read(); got.Asked != nil || got.Merge == nil || !strings.Contains(got.Merge.Reason, "left open") {
+		t.Errorf("after the no: %+v", got)
+	}
+}
+
+// A finished run is read again when its merge ends, so the answer carries how it ended.
+func TestHowAMergeEnded(t *testing.T) {
+	e, _ := shipping(t, reach.Merge)
+	r := shippedForMerge(e, "a", strings.Repeat("0", 40))
 
 	type shown struct {
 		Status, Reach, Acceptance string
-		Shipped                   *string
+		MergeSince                *string
 		Merge                     *struct {
 			Merged bool
 			Reason string
@@ -165,7 +230,7 @@ func TestHowAMergeEnded(t *testing.T) {
 		e.Get(address).Prop(e, "run", &s)
 		return s
 	}
-	if s := read(); s.Status != "completed" || s.Reach != "merge" || s.Shipped == nil || s.Merge != nil {
+	if s := read(); s.Status != "completed" || s.Reach != "merge" || s.MergeSince == nil || s.Merge != nil {
 		t.Fatalf("%+v", s)
 	}
 	e.Must(e.Engine.Pull(e.Ctx, r.ID, false, "a check failed"))

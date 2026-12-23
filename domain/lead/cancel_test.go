@@ -17,6 +17,7 @@ func TestCancelIsRecordedFirst(t *testing.T) {
 		t.Run(stage, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
+				w.unasked()
 				w.trees.changes = []string{"a.go"}
 				w.agent.do = func(req executors.Request) turn { return turn{hold: req.Stage == stage} }
 				recorded := false

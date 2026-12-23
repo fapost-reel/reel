@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { ask, useAction } from '../actions'
-import type { Level, Project, TaskList } from '../types'
+import type { Project, TaskList } from '../types'
 import Window from './Window.vue'
 
 /** The button that opens the project's tasks, and starts a run of one. */
@@ -16,19 +16,6 @@ const logins = ref<string[]>([])
 const waiting = ref('')
 const starting = ref('')
 const { busy, refusal, post } = useAction()
-/** The levels are open to choose from. */
-const choosing = ref(false)
-/** Merging was picked and waits for its own yes. */
-const confirming = ref(false)
-
-const levels: { level: Level; name: string; means: string }[] = [
-    { level: 'ask', name: 'Show me first', means: 'Shows what would be sent and waits.' },
-    { level: 'commit', name: 'Commit', means: 'A branch in this repository. Nothing is sent; works without GitHub.' },
-    { level: 'branch', name: 'Branch', means: 'Pushed. You open the pull request.' },
-    { level: 'pull_request', name: 'Pull request', means: 'Opened for you. You merge.' },
-    { level: 'merge', name: 'Merge', means: 'Merges when every check passed.' },
-]
-
 const address = (path: string) => '/projects/' + props.project.id + path
 
 // Read when the list is opened and after it changed something, not on every live refresh.
@@ -47,8 +34,6 @@ function show() {
     logins.value = []
     waiting.value = ''
     refusal.value = ''
-    confirming.value = false
-    choosing.value = false
     load()
 }
 watch(
@@ -71,26 +56,6 @@ function start(task: string) {
             },
         },
     )
-}
-
-function pick(level: Level) {
-    confirming.value = level === 'merge' && list.value?.reach !== 'merge'
-    if (!confirming.value && level !== list.value?.reach) reach({ level })
-}
-
-function reach(data: { level: Level; confirmed?: boolean }) {
-    post(address('/reach'), data, {
-        onSuccess: () => {
-            confirming.value = false
-            choosing.value = false
-            // A commit needs no account, so there is none to choose any more.
-            if (data.level === 'commit') {
-                logins.value = []
-                waiting.value = ''
-            }
-            load()
-        },
-    })
 }
 
 async function change() {
@@ -134,30 +99,6 @@ function choose(login: string) {
         <p v-else-if="!list" class="c2" role="status">Reading the tasks</p>
         <template v-else>
             <p v-if="list.error" class="tone-fail">{{ list.error }}</p>
-            <div class="reach" role="group" aria-label="Reel goes as far as">
-                <p>
-                    Reel goes as far as: <b>{{ levels.find((l) => l.level === list?.reach)?.name }}</b>
-                    <button type="button" class="btn ghost small" :aria-expanded="choosing" :disabled="busy" @click="((choosing = !choosing), (confirming = false))">{{ choosing ? 'Keep it' : 'Change level' }}</button>
-                </p>
-                <ol v-if="choosing" class="levels">
-                    <li v-for="l in levels" :key="l.level">
-                        <button type="button" class="option" :aria-pressed="list.reach === l.level" :disabled="busy" @click="pick(l.level)">
-                            <b>{{ l.name }}</b>
-                            <span class="c2">{{ l.means }}</span>
-                        </button>
-                    </li>
-                </ol>
-                <div v-if="confirming" class="confirm" role="alert">
-                    <p>
-                        With Merge, what Reel changes goes wherever the main branch goes, a deployment included, without
-                        anybody reading it first. No protection of the branch is passed by.
-                    </p>
-                    <div class="actions">
-                        <button type="button" class="btn" :disabled="busy" @click="reach({ level: 'merge', confirmed: true })">Merge when checks pass</button>
-                        <button type="button" class="btn" :disabled="busy" @click="confirming = false">Keep as it was</button>
-                    </div>
-                </div>
-            </div>
             <div v-if="!list.tasks.length && !list.error">
                 <h3>No tasks yet</h3>
                 <p class="c2">Reel looks for task folders in <code>{{ list.dir }}</code>.</p>

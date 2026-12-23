@@ -37,7 +37,7 @@ const run: Run = {
     evaluation: 'not_verified', acceptance: '', createdAt: at(0), strip: ['waiting', ''], baseCommit: 'abc', readAt: at(50),
     stages: [stage('analyze', [node]), stage('implement', [])], sums: [tokens],
     times: { workMs: 20_000, waitingMs: 30_000, running: false, unknown: 0 }, cancelling: false, left: '',
-    reach: 'pull_request', shipped: null, merge: null,
+    reach: 'pull_request', mergeSince: null, allowed: false, asked: null, asksMerge: false, merge: null,
 }
 const waiting: Waiting = {
     need: 'question', reason: '', stage: 'analyze', error: '', node: 'n1', stop: 7, raised: '', higher: false,
@@ -47,7 +47,7 @@ const waiting: Waiting = {
 const show = (props: object = {}) =>
     mount(Project, {
         props: {
-            projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '' },
+            projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
             runs: [], decided: [], decidedCount: 0, now: at(50), run, node: null, waiting,
             journal: { run: 'r1', events: [], cursor: 0, before: 0, older: false, replaced: false },
             ...props,
@@ -217,5 +217,37 @@ describe('a run', () => {
         await page.findAll('.route button').find((b) => b.text().includes('ship'))!.trigger('click')
         expect(page.find('.node .pairs').text()).toContain('reel')
         expect(page.find('.node .pairs').text()).not.toContain('/')
+    })
+})
+
+describe('a run whose merge is for the person', () => {
+    const commit = 'f'.repeat(40)
+    const done: Run = { ...run, status: 'completed', need: '', reach: 'merge', asksMerge: true, asked: { commit, number: 7, url: 'https://github.com/o/n/pull/7' } }
+    const entry = (over: object) => ({ ...done, id: 'r1', ...over })
+    const press = (page: ReturnType<typeof show>, text: string) => page.findAll('.dock button').find((b) => b.text() === text)!.trigger('click')
+
+    it('asks with the pull request and the commit, and answers with what it showed', async () => {
+        const page = show({ run: done, waiting: null, runs: [entry({})] })
+        const dock = page.find('.dock')
+        expect(dock.text()).toContain('The checks passed. Merge it?')
+        expect(dock.text()).toContain(commit)
+        expect(dock.find('a').attributes('href')).toBe('https://github.com/o/n/pull/7')
+        expect(page.find('.run-item').text() + page.find('.run-item').html()).toContain('Waiting for you')
+        const post = vi.mocked(router.post)
+        post.mockClear()
+        await press(page, 'Leave it open')
+        post.mock.lastCall![2]!.onFinish!({} as never)
+        await nextTick()
+        await press(page, 'Merge')
+        expect(post.mock.calls.map(([path, data]) => [path, data])).toEqual([
+            ['/projects/p/runs/r1/merge', { commit, merge: false }],
+            ['/projects/p/runs/r1/merge', { commit, merge: true }],
+        ])
+    })
+
+    it('is not asked once it is answered', () => {
+        const page = show({ run: { ...done, asked: null, asksMerge: false }, waiting: null, runs: [entry({ asked: null, asksMerge: false })] })
+        expect(page.find('.dock').exists()).toBe(false)
+        expect(page.find('.run-item').html()).not.toContain('Waiting for you')
     })
 })

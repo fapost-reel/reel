@@ -17,6 +17,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
@@ -395,5 +396,25 @@ func TestALookStartsGhOnce(t *testing.T) {
 	}
 	if n := strings.Count(seen(), "args: "); n != 1 {
 		t.Errorf("gh was started %d times", n)
+	}
+}
+
+// A gh that does not answer in time may answer the next time: that is no fault of the login or of
+// the setup, which only a person could mend.
+func TestAGhThatDoesNotAnswerIsTriedAgain(t *testing.T) {
+	program := filepath.Join(t.TempDir(), "gh")
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(program, []byte("#!/bin/sh\nexec sleep 30\n"), 0o755)
+	syscall.ForkLock.RUnlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &Forge{GH: program, limit: 200 * time.Millisecond}
+	_, listing := f.Accounts(context.Background(), "github.com")
+	_, asking := f.Check(context.Background(), repo, "ada")
+	for name, err := range map[string]error{"the accounts": listing, "a token": asking} {
+		if got := executors.FailureOf(err); err == nil || got.Kind != executors.Network {
+			t.Errorf("%s: %q %v", name, got.Kind, err)
+		}
 	}
 }

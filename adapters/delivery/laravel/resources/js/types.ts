@@ -9,6 +9,8 @@ export interface Project {
 export interface Autopilot {
     position: 'off' | 'stops' | 'free'
     suspended: string
+    /** How far the autopilot takes the work of its runs. */
+    reach: Level
 }
 
 export interface RunEntry {
@@ -23,6 +25,8 @@ export interface RunEntry {
     acceptance: string
     createdAt: string
     strip: string[]
+    /** A person is asked whether to merge what the finished run sent. */
+    asksMerge: boolean
 }
 
 export interface NodeBrief {
@@ -89,8 +93,12 @@ export interface Run extends RunEntry {
     left: string
     /** How far the run was started to go. */
     reach: Level
-    /** When its ship stage ended; the wait for a merge counts from it. */
-    shipped: string | null
+    /** What the wait for a merge counts from: the end of the ship stage, or the person's yes. */
+    mergeSince: string | null
+    /** The person said yes to the merge. */
+    allowed: boolean
+    /** What the person is asked about merging; null while they are not. */
+    asked: { commit: string; number: number; url: string } | null
     /** How the wait for a merge ended; null while it has not. */
     merge: { merged: boolean; reason: string } | null
 }

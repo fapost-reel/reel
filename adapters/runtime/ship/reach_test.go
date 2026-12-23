@@ -370,3 +370,19 @@ func TestALevelLoweredDuringTheShipHolds(t *testing.T) {
 		})
 	}
 }
+
+// A merge is the default level, and nothing but a level that says so may lead to one.
+func TestARunWithNoLevelIsNotMerged(t *testing.T) {
+	if got, err := levelOf(executors.RunInfo{}); err != nil || got != reach.PullRequest {
+		t.Errorf("%q %v", got, err)
+	}
+}
+
+// What stays on the machine needs no yes, also when the level was raised while it was made.
+func TestACommitNeedsNoYes(t *testing.T) {
+	w, req := local(t)
+	w.ship.Sending = func(context.Context, string) (reach.Level, bool, string, error) { return reach.Merge, true, "", nil }
+	if result, _ := run(t, w.ship, req); result.Status != executors.Completed {
+		t.Errorf("%+v", result.Failure)
+	}
+}

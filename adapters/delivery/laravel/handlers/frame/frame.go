@@ -13,10 +13,12 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 const (
-	// runsShown is how many of the newest runs the list has; those that wait are in it too.
+	// runsShown is how many of the newest runs the list has; those that wait for a person are in it
+	// too.
 	runsShown = 50
 	// decidedShown is how many of the autopilot's decisions stand by the list.
 	decidedShown = 3
@@ -32,6 +34,8 @@ type Autopilot struct {
 	Position string `json:"position"`
 	// Suspended is why the autopilot takes no new task, or "".
 	Suspended string `json:"suspended"`
+	// Reach is the project's level: how far Reel takes the work of its runs.
+	Reach string `json:"reach"`
 }
 
 type Run struct {
@@ -48,6 +52,8 @@ type Run struct {
 	// Strip says of each stage of the route how far it is: "", "running", "done", "waiting",
 	// "failed" or "cancelled".
 	Strip []string `json:"strip"`
+	// AsksMerge says that a person is asked whether to merge what the finished run sent.
+	AsksMerge bool `json:"asksMerge"`
 }
 
 // Decision is something the autopilot chose.
@@ -108,7 +114,8 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 	if err != nil {
 		return f, err
 	}
-	f.Project, f.Autopilot = NewProject(p), Autopilot{Position: string(p.Autopilot), Suspended: p.Suspended}
+	f.Project = NewProject(p)
+	f.Autopilot = Autopilot{Position: string(p.Autopilot), Suspended: p.Suspended, Reach: string(p.Reach)}
 	if f.Projects, err = Projects(tx); err != nil {
 		return f, err
 	}
@@ -121,7 +128,13 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 			f.Newest = r.ID
 		}
 		if len(f.Runs) >= runsShown && r.Status != nodes.RunWaiting {
-			continue
+			asks, err := asksMerge(tx, r)
+			if err != nil {
+				return f, err
+			}
+			if !asks {
+				continue
+			}
 		}
 		run, err := NewRun(tx, r)
 		if err != nil {
@@ -166,7 +179,18 @@ func NewRun(tx nodes.Tx, r nodes.Run) (Run, error) {
 		return out, err
 	}
 	out.Strip = strip(r, made)
-	return out, nil
+	out.AsksMerge, err = asksMerge(tx, r)
+	return out, err
+}
+
+// asksMerge reports whether a finished run waits for a person's answer about its merge. Only a
+// manual run that was to be merged can.
+func asksMerge(tx nodes.Tx, r nodes.Run) (bool, error) {
+	if r.Status != nodes.RunCompleted || r.Reach != reach.Merge || r.Mode.Autopilot() {
+		return false, nil
+	}
+	p, err := nodes.PullOf(tx, r.ID)
+	return p.Waits(), err
 }
 
 // strip reads each stage off its newest node. The node a waiting run is at is the one waited on,

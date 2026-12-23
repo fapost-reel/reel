@@ -24,6 +24,10 @@ const (
 // Merging comes after a run and is no stage of it: it holds no slot and no process. All there is
 // to know of it is read from the store, so a restart or a failed write loses nothing: what has no
 // event yet is looked at again.
+//
+// A manual run's pull request is merged only after a person's yes. Once its checks have passed they
+// are asked, the forge is left alone until they answer, and after a yes the checks are looked at
+// anew, for as long as after ship.
 
 // merging looks at what waits to be merged, at once and then every MergePoll, until ctx ends.
 func (l *Leader) merging(ctx context.Context) {
@@ -57,11 +61,14 @@ type due struct {
 	run     nodes.Run
 	root    string
 	account string
-	// now is the project's level when this was read.
+	// now is the level that held for the run when this was read.
 	now reach.Level
 	// output is the digest of what ship wrote, shipped when its node ended.
 	output  string
 	shipped time.Time
+	// manual says that a person is asked before the merge, pull how far that got.
+	manual bool
+	pull   nodes.PullStanding
 }
 
 func (l *Leader) due(ctx context.Context) (out []due, err error) {
@@ -74,18 +81,18 @@ func (l *Leader) due(ctx context.Context) (out []due, err error) {
 			if r.Reach != reach.Merge {
 				continue
 			}
-			said, err := tx.RunEvents(nodes.EventFilter{Run: r.ID, Types: []string{PullMerged, PullLeft}, Limit: 1})
+			standing, err := nodes.PullOf(tx, r.ID)
 			if err != nil {
 				return err
 			}
-			if len(said) > 0 {
+			if standing.Ended {
 				continue
 			}
 			p, err := tx.Project(r.Project)
 			if err != nil {
 				return err
 			}
-			d := due{run: r, root: p.Path, account: p.Account, now: p.Reach}
+			d := due{run: r, root: p.Path, account: p.Account, now: p.Reach, manual: !r.Mode.Autopilot(), pull: standing}
 			made, err := tx.Nodes(r.ID)
 			if err != nil {
 				return err
@@ -115,25 +122,45 @@ func (l *Leader) due(ctx context.Context) (out []due, err error) {
 	return out, err
 }
 
-// look is what one look at a pull request found with no check pending; "" is anything else.
+// look is what one look at a pull request came to that the next one has to know; "" is anything else.
 type look string
 
 const (
 	green   look = "green"
 	blocked look = "blocked"
+	// tried is a green look whose merge did not settle.
+	tried look = "tried"
+	// silent is a look the forge did not answer.
+	silent look = "silent"
 )
 
 // merge is one look at one pull request: it writes how the wait ended, merges, or leaves it for the
 // next look. That it is green or blocked counts at the second look in a row: a check that waits for
 // another one is listed only after that one has ended.
 func (l *Leader) merge(ctx context.Context, d due, before look) look {
+	const lowered = "the level of the project is no longer Merge"
+	// While it is a person who is waited for, the forge is not asked about.
+	if d.pull.Waits() {
+		if d.now != reach.Merge {
+			l.ended(ctx, d.run.ID, false, lowered)
+		}
+		return ""
+	}
 	content, err := l.Engine.Content.Get(ctx, d.output)
 	var pull artifacts.PullRequestContent
 	if err == nil {
 		pull, err = artifacts.ParsePullRequest(content)
 	}
-	waited := l.Engine.Now().Sub(d.shipped)
+	// What a person took to answer is no part of the wait for the merge.
+	since := d.shipped
+	if !d.pull.Yes.IsZero() {
+		since = d.pull.Yes
+	}
+	waited := l.Engine.Now().Sub(since)
+	// The limit ends a wait for what does not come. It never beats a pull request that is green: a
+	// daemon that was stopped or a machine that slept past it looks as at any other time.
 	over := waited >= orElse(l.MergeWithin, 30*time.Minute)
+	tooLate := "it could not be merged within " + span(orElse(l.MergeWithin, 30*time.Minute))
 	if err != nil {
 		l.log().Error("what a run sent cannot be read", "run", d.run.ID, "error", err)
 		if over {
@@ -145,7 +172,6 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 	if pull.Number == 0 {
 		return ""
 	}
-	const lowered = "the level of the project is no longer Merge"
 	state, err := l.Outbox.State(ctx, d.root, d.account, pull)
 	if ctx.Err() != nil {
 		return ""
@@ -155,9 +181,11 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 		l.ended(ctx, d.run.ID, false, lowered)
 	case err != nil:
 		l.log().Warn("the pull request cannot be asked about", "run", d.run.ID, "error", err)
-		if over {
+		// One is not enough: a machine that has just woken up has no network yet.
+		if over && before == silent {
 			l.ended(ctx, d.run.ID, false, "GitHub could not be asked")
 		}
+		return silent
 	case state.Merged:
 		l.ended(ctx, d.run.ID, true, "")
 	case state.Closed:
@@ -172,21 +200,33 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 		l.ended(ctx, d.run.ID, false, "it conflicts with its base branch")
 	case state.Failed > 0:
 		l.ended(ctx, d.run.ID, false, "a check failed")
-	case over:
-		l.ended(ctx, d.run.ID, false, "it could not be merged within "+span(orElse(l.MergeWithin, 30*time.Minute)))
 	case state.Passed == 0 && state.Pending == 0:
 		if waited >= orElse(l.MergeNoChecks, 2*time.Minute) {
 			l.ended(ctx, d.run.ID, false, "no check ran")
 		}
 	case state.Pending > 0:
+		if over {
+			l.ended(ctx, d.run.ID, false, tooLate)
+		}
 	case state.Blocked:
 		if before == blocked {
 			l.ended(ctx, d.run.ID, false, "the repository asks for a review or another rule")
 		}
 		return blocked
 	default:
-		if before == green {
+		switch {
+		case before != green && before != tried:
+		case d.manual && d.pull.Yes.IsZero():
+			l.ask(ctx, d.run.ID, pull.Commit)
+			// The looks after the yes are counted anew.
+			return ""
+		// The look after a merge that did not answer found it not merged. It is asked for again
+		// only while there is time.
+		case before == tried && over:
+			l.ended(ctx, d.run.ID, false, tooLate)
+		default:
 			l.mergeNow(ctx, d, pull)
+			return tried
 		}
 		return green
 	}
@@ -211,6 +251,16 @@ func (l *Leader) mergeNow(ctx context.Context, d due, pull artifacts.PullRequest
 		l.ended(ctx, d.run.ID, false, "GitHub refused to merge it: "+why)
 	default:
 		l.log().Warn("the merge did not answer", "run", d.run.ID, "error", err)
+	}
+}
+
+// ask asks the person whether the pull request of their run is merged.
+func (l *Leader) ask(ctx context.Context, run, commit string) {
+	if ctx.Err() != nil {
+		return
+	}
+	if err := l.Engine.AskMerge(context.WithoutCancel(ctx), run, commit); err != nil {
+		l.log().Error("that the checks passed could not be written", "run", run, "error", err)
 	}
 }
 

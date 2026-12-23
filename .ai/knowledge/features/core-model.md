@@ -11,7 +11,7 @@ paths:
   - "adapters/store/**"
   - "adapters/tasks/**"
 summary: How runs, nodes, attempts and the journal are kept, what guards their history, and the known limits of the core.
-reviewed_at: 2026-12-22
+reviewed_at: 2026-12-23
 ---
 # The core: runs, nodes, attempts and their history
 
@@ -51,11 +51,12 @@ together. A run is an entity of its own because one task may pass a route more t
   the history is.
 - A run's process is read before the write transaction, never inside it: reading runs git, and the transaction locks
   the database of every project.
-- Every event names the version of Reel that wrote it. Evaluators, findings and trust boundaries have no records
+- Every event names the version of Reel that wrote it, or the migration. Evaluators, findings and trust boundaries have no records
   yet; they come with the tasks that produce them.
 
 ## Known limits
 
+- The autopilot does not see a task somebody takes up in Jig after its run began, and Jig does not see Reel's run.
 - Trees and projects are compared by cleaned path: a symlink or another letter case gets past the guard. Task ids are
   matched exactly.
 - Reel's default process has a route for T1 only, so unless a project adds one a raised class can only wait, be

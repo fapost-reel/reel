@@ -20,6 +20,8 @@ var (
 	ErrTaskExists  = errors.New("the task already exists")
 	ErrFileChanged = errors.New("the file changed since it was read")
 	ErrInvalidTask = errors.New("invalid task")
+	// ErrUnreadable reports a file of Jig that Reel may not read, which no retry mends.
+	ErrUnreadable = errors.New("cannot be read by this Reel")
 )
 
 // Store keeps the records.
@@ -144,15 +146,32 @@ type TaskInfo struct {
 	Status    string
 }
 
-// Tasks are the task folders of a project at root.
+// Queued is a task of the queue as the autopilot sees it.
+type Queued struct {
+	ID    string
+	Class process.Class
+	// Why is why Jig's files say the task is not to be taken now, "" when it may be.
+	Why string
+}
+
+// Tasks are the task folders of a project at root and the queue they stand in.
 //
 // It may create a folder and change the fields it knows. It lists the folders sorted by id, leaves
 // out one it cannot read and gives an empty list where there is no folder at all. It keeps everything it does not know,
 // refuses to write a file that changed after it was read, and puts nothing of Reel's own into
 // Jig's files.
+//
+// Queue may give an empty list where there is no queue file. It must give the tasks in the order
+// Jig advises them, say of each that may not be taken why, count as unfinished a dependency of
+// which nothing is known, and refuse (ErrUnreadable) a queue of another version. Reading changes
+// nothing. Enqueue must write the queue only under Jig's revision claim, so that neither writer
+// loses what the other wrote.
 type Tasks interface {
 	Create(root string, task NewTask) error
 	Read(root, id string) (TaskFiles, error)
 	List(root string) ([]TaskInfo, error)
 	SetState(root, id, key, value, expectedDigest string) error
+	Queue(root string) ([]Queued, error)
+	// Enqueue files a task in the queue at a priority, 0 to 5.
+	Enqueue(root, id string, priority int) error
 }

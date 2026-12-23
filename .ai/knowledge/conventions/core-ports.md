@@ -96,11 +96,16 @@ An implementation of a port keeps these promises, and its tests show it.
 
 **Tasks** (`domain/nodes`)
 
-- MAY create a task folder and change the fields it knows.
+- MAY create a task folder, change the fields it knows, and give an empty queue where there is no file.
 - MUST list a damaged folder without failing the others.
 - MUST keep everything it does not know, refuse to write a file that changed after it was read, and match a task id
   exactly, on a case-insensitive disk too.
-- MUST NOT put Reel's own data into Jig's files.
+- MUST give the queue in the order Jig advises, say of each task that may not be taken why, one held by a live session of
+  Jig included, count a dependency of which
+  nothing is known as unfinished, and refuse (`ErrUnreadable`) a queue of another version.
+- MUST write the queue only under Jig's claim of a revision (`.ai/runtime/revision`), or one of the two writers loses its
+  change.
+- MUST NOT put Reel's own data into Jig's files, or change the queue while reading it.
 
 **Source** (`domain/nodes`)
 

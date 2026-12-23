@@ -106,6 +106,7 @@ func migrations() []db.Migration {
 	return []db.Migration{
 		statements("0001_core", slices.Concat(schema, guards())...),
 		statements("0002_sending", sending...),
+		statements("0003_one_level", oneLevel...),
 	}
 }
 
@@ -116,6 +117,29 @@ var sending = []string{
 	"alter table projects add column reach text not null default 'pull_request' check (reach in ('ask', 'commit', 'branch', 'pull_request', 'merge'))",
 	"alter table runs add column reach text not null default 'pull_request' check (reach in ('ask', 'commit', 'branch', 'pull_request', 'merge'))",
 	"create trigger runs_reach_identity before update on runs when new.reach is not old.reach begin select raise(abort, 'written once'); end",
+}
+
+// oneLevel is the level of a project from when the autopilot takes tasks and a manual run asks
+// before it merges. A pull request was the default until then, so a project that stands at it and
+// has no event of a person's choice becomes a merge; a level a person chose stays. A switch that was on was set when the autopilot took no task
+// and merged nothing, so it is turned off once: the person who turns it on again says yes to the
+// level. Every change has its event.
+var oneLevel = []string{
+	event("project.reach", "merge", unchosen),
+	"update projects set reach = 'merge' where " + unchosen,
+	event("autopilot.switched", "off", "autopilot <> 'off'"),
+	"update projects set autopilot = 'off' where autopilot <> 'off'",
+}
+
+// unchosen are the projects that stand at the old default with no person having chosen it.
+const unchosen = "reach = 'pull_request' and not exists (select 1 from events e where e.project_id = projects.id and e.type = 'project.reach' and e.actor = 'person')"
+
+// event writes what migration 0003 changes about each of the projects into the journal.
+func event(kind, reason, projects string) string {
+	return `insert into events (project_id, task_id, run_id, node_id, attempt_id, type, actor, reason, version, occurred_at, recorded_at)
+		select id, '', '', '', '', '` + kind + `', 'reel', '` + reason + `', 'migration 0003',
+			strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+		from projects where ` + projects + " order by rowid"
 }
 
 func statements(name string, all ...string) db.Migration {

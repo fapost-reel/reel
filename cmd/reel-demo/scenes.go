@@ -35,10 +35,13 @@ func change() *executors.Result {
 	return patched(artifacts.Change, "Amounts carry their currency now.")
 }
 
+// sentCommit is the made-up commit of what was sent.
+var sentCommit = strings.Repeat("c", 40)
+
 // sent is where a made-up run sent its work.
 func sent() *executors.Result {
 	content, err := artifacts.EncodePullRequest(artifacts.PullRequestContent{
-		URL: "https://example.invalid/shop/pull/1", Number: 1, Branch: "reel/demo", Commit: strings.Repeat("c", 40),
+		URL: "https://example.invalid/shop/pull/1", Number: 1, Branch: "reel/demo", Commit: sentCommit,
 	})
 	if err != nil {
 		panic(err) // the constants above are wrong
@@ -107,7 +110,8 @@ func rest() []*executors.Result {
 	}
 }
 
-// askedAndAnswered is a person's own run: a question, the answer, and on to the end.
+// askedAndAnswered is a person's own run: a question, the answer, on to the end, and then the
+// question whether to merge what it sent, its checks having passed.
 func (d *demo) askedAndAnswered(r repository) error {
 	if err := d.task(r, "add-currency", "Show prices in more than one currency"); err != nil {
 		return err
@@ -126,7 +130,10 @@ func (d *demo) askedAndAnswered(r repository) error {
 	if err := d.engine.Answer(d.ctx, run.ID, []artifacts.Answer{answer}); err != nil {
 		return err
 	}
-	return d.stages(run.ID, rest()...)
+	if err := d.stages(run.ID, rest()...); err != nil {
+		return err
+	}
+	return d.engine.AskMerge(d.ctx, run.ID, sentCommit)
 }
 
 func (d *demo) leftRunning(r repository) error {

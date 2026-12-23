@@ -16,8 +16,10 @@ type ask struct {
 // snapshot is everything of one page as one transaction saw it. The artifacts of the node have no
 // text yet: contents do not change, so they are read afterwards.
 type snapshot struct {
-	frame   frame.Frame
-	run     *Run
+	frame frame.Frame
+	run   *Run
+	// sent is the digest of what the run sent.
+	sent    string
 	node    *Node
 	journal Journal
 	waiting *Waiting
@@ -48,7 +50,7 @@ func (h *Handler) load(tx nodes.Tx, a ask) (s snapshot, err error) {
 	if err != nil {
 		return s, err
 	}
-	s.run = &made.Run
+	s.run, s.sent = &made.Run, made.sent
 	if s.waiting, err = loadWaiting(tx, run, made.nodes); err != nil {
 		return s, err
 	}

@@ -251,3 +251,33 @@ func TestHead(t *testing.T) {
 		t.Errorf("a repository with no commit: %v", err)
 	}
 }
+
+// The autopilot starts from the main branch as this machine last knew it, whatever the person has
+// checked out; a repository with no remote starts from where it stands.
+func TestBaseIsTheDefaultBranchOfOrigin(t *testing.T) {
+	ctx := context.Background()
+	r, first := newRepo(t, map[string]string{"a": "1"})
+	check := func(want string) {
+		t.Helper()
+		if got, err := Base(ctx, r.root); err != nil || got != want {
+			t.Errorf("Base = %q, %v; want %q", got, err, want)
+		}
+	}
+	check(first)
+	// A link that leads nowhere is no default branch.
+	r.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	check(first)
+	r.git("update-ref", "refs/remotes/origin/main", first)
+	r.git("checkout", "-q", "-b", "work")
+	r.write("a", "2")
+	second := r.commit()
+	check(first)
+	r.git("update-ref", "refs/remotes/origin/main", second)
+	r.git("checkout", "-q", "main")
+	check(second)
+	empty := repo{t, t.TempDir()}
+	empty.git("init", "-q")
+	if _, err := Base(ctx, empty.root); !errors.Is(err, nodes.ErrNotFound) {
+		t.Errorf("with no commit: %v", err)
+	}
+}

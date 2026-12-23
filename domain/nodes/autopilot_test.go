@@ -8,6 +8,7 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 )
 
 // The table of the design: what happens at each stop, in each mode.
@@ -472,4 +473,29 @@ func TestAnUnknownStopIsCountedOnce(t *testing.T) {
 	hand := h.manual("hand")
 	h.end(hand.ID, executors.Result{Status: executors.Undetermined})
 	failures(h, 0, "a manual run")
+}
+
+// Filing into the queue is a person's action, and the journal says at what priority.
+func TestEnqueueWritesTheQueueAndSaysSo(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	h.must(h.engine.CreateTask(h.ctx, h.project, nodes.NewTask{ID: "a", Title: "a", Class: process.T1}))
+	for _, bad := range []int{-1, 6} {
+		if err := h.engine.Enqueue(h.ctx, h.project, "a", bad); !errors.Is(err, nodes.ErrRefused) {
+			t.Errorf("%d: %v", bad, err)
+		}
+	}
+	h.must(h.engine.Enqueue(h.ctx, h.project, "a", 2))
+	var said []journal.Event
+	h.must(h.store.Read(h.ctx, func(tx nodes.Tx) error {
+		all, err := tx.Events(0, 0)
+		for _, e := range all {
+			if e.Type == "task.queued" {
+				said = append(said, e)
+			}
+		}
+		return err
+	}))
+	if len(said) != 1 || said[0].Actor != journal.Person || said[0].Task != "a" || said[0].Reason != "2" {
+		t.Errorf("%+v", said)
+	}
 }

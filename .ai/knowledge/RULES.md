@@ -46,8 +46,8 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   state directory beside it, and never push. Checked by
   `adapters/sandbox/seatbelt/run_darwin_test.go`. (adr-20261222-a-node-runs-on-a-token-of-its-own)
 - Reel commits and pushes at ship, outside the sandbox: only what was verified and the knowledge, built from artifacts.
-  It runs nothing of the tree, never forces a push and never goes further than the project's level. Checked by `adapters/runtime/ship/ship_test.go` and
-  `domain/lead/reach_test.go`. (adr-20261222-reel-ships-the-work-itself)
+  It runs nothing of the tree, never forces a push and never goes further than the project's level. A manual run sends and merges only after the person's yes. Checked by `adapters/runtime/ship/ship_test.go` and
+  `domain/lead/reach_test.go`. (adr-20261222-reel-ships-the-work-itself, adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks)
 - No process of a run is left after a stage, after a cancel or while the run waits. Checked by
   `TestNothingIsLeftRunning` in `cmd/reel`. (adr-20261222-everything-is-done-on-the-page)
 - Stage agents get no Jig or project agent instructions; the project's knowledge reaches them only through

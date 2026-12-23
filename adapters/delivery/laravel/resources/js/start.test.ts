@@ -133,43 +133,13 @@ describe('adding a project', () => {
     })
 })
 
-describe('how far Reel goes', () => {
-    const level = (page: Awaited<ReturnType<typeof opened>>, name: string) => page.findAll('.levels button').find((b) => b.find('b').text() === name)!
-
-    const choosing = async () => {
-        const page = await opened()
-        expect(page.text()).toContain('Reel goes as far as: Pull request')
-        expect(page.find('.levels').exists()).toBe(false)
-        await page.findAll('button').find((b) => b.text() === 'Change level')!.trigger('click')
-        return page
-    }
-
-    it('shows the five levels, the chosen one pressed, and sends another at once', async () => {
-        const page = await choosing()
-        expect(page.findAll('.levels b').map((b) => b.text())).toEqual(['Show me first', 'Commit', 'Branch', 'Pull request', 'Merge'])
-        expect(level(page, 'Pull request').attributes('aria-pressed')).toBe('true')
-        await level(page, 'Branch').trigger('click')
-        expect(sent()).toEqual([['/projects/p/reach', { level: 'branch' }]])
-    })
-
-    it('changes nothing for merge without its own yes', async () => {
-        const page = await choosing()
-        await level(page, 'Merge').trigger('click')
-        expect(sent()).toEqual([])
-        expect(page.text()).toContain('a deployment included')
-        expect(page.text()).toContain('No protection of the branch is passed by')
-        expect(level(page, 'Pull request').attributes('aria-pressed')).toBe('true')
-        await page.findAll('.confirm button').find((b) => b.text() === 'Keep as it was')!.trigger('click')
-        expect(page.find('.confirm').exists()).toBe(false)
-        expect(sent()).toEqual([])
-        await level(page, 'Merge').trigger('click')
-        await page.findAll('.confirm button').find((b) => b.text() === 'Merge when checks pass')!.trigger('click')
-        expect(sent()).toEqual([['/projects/p/reach', { level: 'merge', confirmed: true }]])
-    })
-
-    it('asks for no account for a commit', async () => {
+describe('the account the work goes as', () => {
+    it('is not asked for a commit, and the list offers no level', async () => {
         list.account = 'ada'
-        expect((await opened()).text()).toContain('Work is sent as ada')
+        const page = await opened()
+        expect(page.text()).toContain('Work is sent as ada')
+        // The level is the project's and stands in the header, not in the list of tasks.
+        expect(page.text()).not.toContain('goes as far as')
         list.reach = 'commit'
         fetched.mockClear()
         expect((await opened()).text()).not.toContain('Work is sent as')

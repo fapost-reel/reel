@@ -24,12 +24,13 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - **executors** (`domain/executors`) — the executor contract and the error taxonomy;
   - **nodes** (`domain/nodes`) — projects, tasks, runs, nodes, attempts, decisions, every move between statuses,
     recovery, and the rules of the autopilot (adr-20261222-a-project-autopilot-has-two-modes);
-  - **lead** (`domain/lead`) — carries running runs from node to node, in the daemon's process (feature-reel-run);
+  - **lead** (`domain/lead`) — carries running runs from node to node, merges, and takes tasks from the queue while the
+    autopilot is on, all in the daemon's process (feature-reel-run);
   - **reach** (`domain/reach`) — the levels of how far Reel takes a run's work, and which one holds;
   - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks and its merge.
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL),
-  `adapters/store/files` (contents of artifacts and texts of instructions), `adapters/tasks/jig` (task folders,
-  through `jigformat`), `adapters/project/git` (a project's process and knowledge at a commit). What
+  `adapters/store/files` (contents of artifacts and texts of instructions), `adapters/tasks/jig` (task folders
+  and the queue, through `jigformat`), `adapters/project/git` (a project's process and knowledge at a commit). What
   the ports promise: convention-core-ports.
 - **The daemon and the interface** (adr-20261222-one-door-in-front-of-the-daemon, convention-daemon-and-page):
   - `cmd/reel` — the program, and where the product's adapters are wired: the one command `serve`
@@ -37,7 +38,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - `adapters/delivery/daemon` — the door, the way in, the socket on which `reel serve` asks for a link, start and stop; no framework;
   - `adapters/delivery/laravel` — the framework application: pages, actions, Reverb and the Vue interface; `live`
     tells the pages of new events. It shows runs, adds projects, starts, answers, repeats and cancels runs, and moves
-    the autopilot's switch, which takes no task from the queue yet;
+    the autopilot's switch and level;
   - `cmd/reel-demo` — for development: runs of a fake executor in a data directory of its own.
 - **Where a node works** (`domain/workspace`) — the ports of the sandbox and of the trees, with their adapters
   `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox).
@@ -47,7 +48,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   on a token of its own, read through the secrets port when an attempt starts, never on the person's login
   (adr-20261222-a-node-runs-on-a-token-of-its-own).
 - **Ship** (`adapters/runtime/ship`, `adapters/forge/github`) — the last stage: Reel builds the commit from the
-  artifacts and takes it as far as the project's level says (adr-20261222-reel-ships-the-work-itself). `domain/lead`
+  artifacts and takes it as far as the level says (adr-20261222-reel-ships-the-work-itself,
+  adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks). `domain/lead`
   merges after the run.
 - **Secrets** (`domain/secrets`) — the port that gives a secret the person saved, and its adapter
   `adapters/secrets/keychain`, macOS only, through `/usr/bin/security`. Reel reads; only the person saves.
@@ -117,7 +119,7 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
 
 ### Runtime flows
 
-1. **A task runs.** The person starts a task on the page → the process gives its route
+1. **A task runs.** The person starts a task on the page, or the autopilot takes it from the queue → the process gives its route
    → for each stage, nodes builds a node from its parents' artifacts → executors starts an attempt in a
    workspace tree inside the sandbox, with the stage instructions and the project's knowledge in the stage
    request
