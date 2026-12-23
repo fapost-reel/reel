@@ -12,6 +12,7 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/nodes/nodestest"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // held is a queued task held for a reason, with its waits.
@@ -96,7 +97,6 @@ func TestTheReasonForNoAdvice(t *testing.T) {
 		"all finished":    {[]nodes.Dependency{finished}, ""},
 		"a stop alone":    {[]nodes.Dependency{stopped, finished}, nodes.HoldBehind},
 		"a stop and more": {[]nodes.Dependency{stopped, on("behind", "x", nodes.DepOpen, "")}, nodes.HoldWaiting},
-		"merged only":     {[]nodes.Dependency{on("behind", "x", nodes.DepMerged, "")}, nodes.HoldWaiting},
 	} {
 		if got, _ := nodes.Waiting(c.waits); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
@@ -119,7 +119,9 @@ func TestReelsRunsInTheQueue(t *testing.T) {
 	h.engine.Tasks = files
 	h.must(h.engine.SetParallel(h.ctx, h.project, 8))
 	filed(h, files, "running", "asks", "answered", "done", "back", "on-epic", "paused", "closed", "fix",
-		"after-running", "after-asks", "after-answered", "after-merged", "after-closed", "after-nothing", "behind-and-done")
+		"after-running", "after-asks", "after-answered", "after-merged", "after-nothing", "behind-and-done",
+		"sent", "left", "sent-again", "after-sent", "after-left", "after-sent-again", "after-sent-stopped", "after-sent-dropped",
+		"sent-then-left", "sent-back", "after-sent-then-left", "after-sent-back", "after-live-finished", "after-live-stopped")
 	start := func(id string) nodes.Run {
 		r, err := h.engine.StartAutopilot(h.ctx, h.project, id, "abc", "/work/trees/"+id)
 		h.must(err)
@@ -135,17 +137,35 @@ func TestReelsRunsInTheQueue(t *testing.T) {
 		h.must(h.engine.Cancel(h.ctx, start(id).ID, "no"))
 	}
 	h.must(h.engine.ReturnToAutopilot(h.ctx, h.project, "back", "again"))
+	// How the pull request of a run ended.
+	for id, merged := range map[string]bool{"sent": true, "left": false, "sent-again": true} {
+		r := start(id)
+		h.must(h.engine.Cancel(h.ctx, r.ID, "ended"))
+		h.must(h.engine.Pull(h.ctx, r.ID, merged, ""))
+	}
+	for _, id := range []string{"sent-then-left", "sent-back"} {
+		r := start(id)
+		h.must(h.engine.Cancel(h.ctx, r.ID, "ended"))
+		h.must(h.engine.Pull(h.ctx, r.ID, true, ""))
+	}
+	for _, id := range []string{"sent-again", "sent-then-left", "sent-back"} {
+		h.must(h.engine.ReturnToAutopilot(h.ctx, h.project, id, "again"))
+	}
+	start("sent-again")
+	left := start("sent-then-left")
+	h.must(h.engine.Cancel(h.ctx, left.ID, "ended"))
+	h.must(h.engine.Pull(h.ctx, left.ID, false, ""))
 	// Last: a ready run goes before a new one.
 	h.must(h.engine.Answer(h.ctx, h.runsOf("answered")[0].ID, []artifacts.Answer{{ID: "q1", Choice: "sqlite"}}))
 
 	// What the adapter says of the files.
-	wait := func(q *nodes.Queued, target, state string, closed bool) {
-		q.Waits = append(q.Waits, nodes.Dependency{Ref: "task:" + q.ID, On: "task:" + target, State: state, Closed: closed})
+	wait := func(q *nodes.Queued, target, state string) {
+		q.Waits = append(q.Waits, nodes.Dependency{Ref: "task:" + q.ID, On: "task:" + target, State: state})
 		q.Hold, q.Why = nodes.Waiting(q.Waits)
 	}
 	// behind is a wait that the files put behind a stop, such as a queued release.
 	behind := func(q *nodes.Queued, target, state string) {
-		wait(q, target, state, false)
+		wait(q, target, state)
 		q.Waits[len(q.Waits)-1].Stop = nodes.HoldVersion
 		q.Hold, q.Why = nodes.Waiting(q.Waits)
 	}
@@ -162,17 +182,33 @@ func TestReelsRunsInTheQueue(t *testing.T) {
 			case "after-running":
 				behind(i, "running", nodes.DepNotStarted)
 			case "after-asks":
-				wait(i, "asks", nodes.DepNotStarted, false)
+				wait(i, "asks", nodes.DepNotStarted)
 			case "after-answered":
 				behind(i, "answered", nodes.DepUnknown)
 			case "after-merged":
-				wait(i, "elsewhere", nodes.DepFinished, false)
-			case "after-closed":
-				wait(i, "elsewhere", nodes.DepFinished, true)
+				wait(i, "elsewhere", nodes.DepFinished)
+			case "after-sent":
+				wait(i, "sent", nodes.DepNotStarted)
+			case "after-left":
+				wait(i, "left", nodes.DepNotStarted)
+			case "after-sent-again":
+				wait(i, "sent-again", nodes.DepNotStarted)
+			case "after-sent-stopped":
+				behind(i, "sent", nodes.DepWaiting)
+			case "after-sent-dropped":
+				wait(i, "sent", nodes.DepBroken)
+			case "after-sent-then-left":
+				wait(i, "sent-then-left", nodes.DepNotStarted)
+			case "after-sent-back":
+				wait(i, "sent-back", nodes.DepNotStarted)
+			case "after-live-finished":
+				wait(i, "running", nodes.DepFinished)
+			case "after-live-stopped":
+				behind(i, "running", nodes.DepWaiting)
 			case "after-nothing":
-				wait(i, "nobody", nodes.DepBroken, false)
+				wait(i, "nobody", nodes.DepBroken)
 			case "behind-and-done":
-				wait(i, "done", nodes.DepNotStarted, false)
+				wait(i, "done", nodes.DepNotStarted)
 			}
 		}
 	})
@@ -193,11 +229,30 @@ func TestReelsRunsInTheQueue(t *testing.T) {
 		"running": "in_progress", "asks": "stopped", "answered": "answered", "done": "had_run", "back": "",
 		"on-epic": "epic", "paused": "paused", "closed": "closed", "fix": "in_progress",
 		"after-running": "waiting open", "after-asks": "behind waiting stopped", "after-answered": "waiting open",
-		"after-merged": "waiting merged", "after-closed": "finished", "after-nothing": "waiting broken",
+		"after-merged": "finished", "after-nothing": "waiting broken",
 		"behind-and-done": "waiting not_started",
+		"sent":            "had_run", "left": "had_run", "sent-again": "in_progress",
+		// A merge by Reel ends the wait, unless the task is worked on again or was given up in Jig.
+		"after-sent": "finished", "after-left": "waiting not_started", "after-sent-again": "waiting open",
+		"after-sent-stopped": "finished", "after-sent-dropped": "waiting broken",
+		// The last run says whether the work is in, and a task given back has none yet.
+		"sent-then-left": "had_run", "sent-back": "", "after-sent-then-left": "waiting not_started", "after-sent-back": "waiting not_started",
+		"after-live-finished": "waiting open", "after-live-stopped": "waiting open",
 	}
 	if w, g := fmt.Sprint(want), fmt.Sprint(said); w != g {
 		t.Errorf("held:\n%s, want\n%s", g, w)
+	}
+	// At the level commit nothing is fetched, so a base may lack what Reel merged; Jig's files know of a
+	// merge only once it is fetched.
+	h.must(h.engine.SetReach(h.ctx, h.project, reach.Commit))
+	local, err := h.engine.Queue(h.ctx, h.project)
+	h.must(err)
+	for _, i := range local.Items {
+		if want := map[string]nodes.Hold{"after-sent": nodes.HoldWaiting, "after-merged": ""}; i.ID == "after-sent" || i.ID == "after-merged" {
+			if i.Hold != want[i.ID] {
+				t.Errorf("at the level commit %s is held by %q", i.ID, i.Hold)
+			}
+		}
 	}
 	// A hotfix that Reel works on runs alone.
 	if !slices.Equal(got.Alone, []string{"fix"}) {

@@ -69,10 +69,11 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - How many places are taken is counted by one rule, `nodes.PlacesTaken`, before the default branch is fetched: a merge that
   lands during the fetch must not let a task start on the base before it. The machine's limit counts running runs alone.
 - The queue is read in two layers: `adapters/tasks/jig` follows `jig queue next`, and `Engine.Queue` lays over it Reel's own runs,
-  which Jig does not see, and the wait for a task that is merged and not closed. The first differs from Jig in this: a task whose
+  which Jig does not see. The first differs from Jig in this: a task whose
   `task.md` or journal cannot be read is held, a base branch comes from a commit, a person's own `checkout.busy_ttl` is not
   read, and of repeated lines of one task the first counts.
-- A task waits until what it depends on is closed in Jig's files. Jig is content with a merge.
+- A task waits until what it depends on is merged (adr-20261223-a-merge-releases-the-tasks-that-wait). A merge by Reel stands in its own
+  journal alone, since Reel writes no branch into Jig's files. It does not count at the level commit, where nothing is fetched before a run.
 - A hotfix runs alone, one Jig works on and a running one of Reel alike: its project takes nothing new and lets no other
   answered run go on, and wants no place of the machine for them. Runs under way finish. A stopped hotfix holds nobody.
 - Answered runs of a project go on by the priority of their task, then by the earlier stop.
@@ -95,7 +96,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 ## Known limits
 
 - Where Reel still does less than Jig:
-  - it writes no branch and no closing into a task's `state`, so a merged task stays `active` in Jig, and what depends on it waits
+  - it writes no branch and no closing into a task's `state`, so a merged task stays `active` in Jig
     until a person closes it there: `status ready`, `knowledge_consolidated true`, `status consolidated`. For T2 and above Jig
     also asks for the receipt of a review, which Reel does not write: the person first lowers the class to T1 with a reason;
   - a pull request that conflicts with the main branch, or is behind it where the branch must be up to date, stays open for

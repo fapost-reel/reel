@@ -8,6 +8,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // The queue is Jig's: its order, what a task waits for and why one is not taken follow `jig queue
@@ -38,8 +39,8 @@ const (
 	HoldHadRun Hold = "had_run"
 )
 
-// The states of a wait, as `jig queue next` names them. "merged" is Reel's: the work is merged and
-// the task is not closed.
+// The states of a wait, as `jig queue next` names them. A task whose work is merged is finished,
+// closed or not.
 const (
 	DepFinished   = "finished"
 	DepBroken     = "broken"
@@ -47,16 +48,12 @@ const (
 	DepOpen       = "open"
 	DepNotStarted = "not_started"
 	DepUnknown    = "unknown"
-	DepMerged     = "merged"
 )
 
 // Dependency is one thing a queued task waits for.
 type Dependency struct {
 	// Ref is the item that waits: the task itself or its epic.
 	Ref, On, Reason, State string
-	// Closed says that the task waited for is consolidated in Jig's files. An epic is no task, so a
-	// finished one is closed.
-	Closed bool
 	// Stop is the stop the wait stands behind, HoldStopped, HoldStub or HoldVersion, "" when it
 	// resolves itself.
 	Stop Hold
@@ -127,11 +124,8 @@ func Waiting(waits []Dependency) (Hold, string) {
 			hold = HoldWaiting
 		}
 	}
-	switch {
-	case first == nil:
+	if first == nil {
 		return "", ""
-	case first.State == DepMerged:
-		return hold, "it waits for " + first.On + ", merged and not closed yet"
 	}
 	return hold, "it waits for " + first.On
 }
@@ -230,17 +224,26 @@ func (e *Engine) Queue(ctx context.Context, project string) (Queue, error) {
 	if err != nil {
 		return Queue{}, err
 	}
-	// live are the unfinished runs by task, kept the tasks the autopilot does not take again.
-	live, kept := map[string]Run{}, map[string]bool{}
+	// live are the unfinished runs by task, kept the tasks the autopilot does not take again, merged
+	// those waited for whose work Reel merged, which Jig's files do not say.
+	live, kept, merged := map[string]Run{}, map[string]bool{}, map[string]bool{}
+	waited := map[string]bool{}
+	for _, i := range q.Items {
+		for _, w := range i.Waits {
+			waited[w.On] = true
+		}
+	}
+	// At the level commit a run starts from what was fetched last, which may lack the merge.
+	level, _ := reach.Effective(p.Reach, p.Reach)
 	err = e.Store.Read(ctx, func(tx Tx) error {
 		runs, err := tx.Runs(RunFilter{Project: project})
 		if err != nil {
 			return err
 		}
-		// Only the queued tasks are asked about: each takes a read of its decisions.
+		// Only the queued tasks and those waited for are asked about: each takes a read or two.
 		of := map[string][]Run{}
 		for _, r := range runs {
-			if slices.ContainsFunc(q.Items, func(i Queued) bool { return i.ID == r.Task }) {
+			if waited["task:"+r.Task] || slices.ContainsFunc(q.Items, func(i Queued) bool { return i.ID == r.Task }) {
 				of[r.Task] = append(of[r.Task], r)
 			}
 			if !r.Status.Finished() {
@@ -253,6 +256,13 @@ func (e *Engine) Queue(ctx context.Context, project string) (Queue, error) {
 				return err
 			}
 			kept[task] = !MayTake(runs, returned)
+			if waited["task:"+task] && !returned && level != reach.Commit {
+				events, err := tx.RunEvents(EventFilter{Run: runs[len(runs)-1].ID, Types: []string{PullMerged}, Limit: 1})
+				if err != nil {
+					return err
+				}
+				merged[task] = len(events) > 0
+			}
 		}
 		return nil
 	})
@@ -260,7 +270,7 @@ func (e *Engine) Queue(ctx context.Context, project string) (Queue, error) {
 		return Queue{}, err
 	}
 	for n := range q.Items {
-		q.Items[n].overlay(live, kept)
+		q.Items[n].overlay(live, kept, merged)
 	}
 	// A running hotfix of Reel runs alone, as one of Jig does.
 	for _, r := range live {
@@ -275,7 +285,7 @@ func (e *Engine) Queue(ctx context.Context, project string) (Queue, error) {
 }
 
 // overlay lays Reel's runs over what the files say of one task.
-func (q *Queued) overlay(live map[string]Run, kept map[string]bool) {
+func (q *Queued) overlay(live map[string]Run, kept, merged map[string]bool) {
 	for n := range q.Waits {
 		w := &q.Waits[n]
 		id, task := strings.CutPrefix(w.On, "task:")
@@ -283,19 +293,15 @@ func (q *Queued) overlay(live map[string]Run, kept map[string]bool) {
 			continue
 		}
 		run, runs := live[id]
-		// A run of Reel's own that is under way is no stop a person is waited on for.
-		if run.Status == RunRunning || run.Status == RunReady {
-			w.Stop = ""
-		}
 		switch {
-		case runs && (w.State == DepNotStarted || w.State == DepUnknown || w.State == DepOpen):
-			w.State = DepOpen
-			if run.Status == RunWaiting {
-				w.State, w.Stop = DepWaiting, HoldStopped
-			}
-		// Reel waits until the task is closed (adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks).
-		case w.State == DepFinished && !w.Closed:
-			w.State = DepMerged
+		// A task given up in Jig stays broken, as it does there.
+		case w.State == DepBroken:
+		case runs && run.Status == RunWaiting:
+			w.State, w.Stop = DepWaiting, HoldStopped
+		case runs:
+			w.State, w.Stop = DepOpen, ""
+		case merged[id]:
+			w.State, w.Stop = DepFinished, ""
 		}
 	}
 	// What the files hold for another reason stays held by it.

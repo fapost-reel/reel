@@ -637,11 +637,12 @@ func TestWhatReelWritesJigReads(t *testing.T) {
 			"epic-queued": "# x\n\n## Goal\n\nDo it.\n\nSpec: .ai/specs/s/\n",
 			"epic-top":    "# x\n\n## Goal\n\nDo it.\n\nSpec: .ai/specs/s/ — Phase 1\n",
 		},
-		files: map[string]string{"specs/s/roadmap.md": "Epic: epic/s\n"},
+		files: map[string]string{"specs/s/roadmap.md": "Epic: epic/s\n",
+			"runtime/housekeeping.log": "--- run x\n2026-10-21T10:00:01Z task=e remote=merged action=preserve\n"},
 		queue: "# jig queue 1\n" + item("epic:s", "-", 100, "2") + item("task:a", "-", 200, "1") + item("task:b", "-", 300, "3") +
 			item("task:c", "-", 301, "3") + item("task:done", "-", 400, "-") + item("task:epic-queued", "epic:s", 100, "2") +
 			item("task:epic-top", "-", 500, "4") + item("task:gone-wait", "-", 600, "-") +
-			dep("task:b", "task:a") + dep("task:b", "task:done") + dep("task:c", "task:done") + dep("task:c", "task:b") +
+			dep("task:b", "task:a") + dep("task:b", "task:done") + dep("task:c", "task:done") + dep("task:c", "task:b") + dep("task:c", "task:e") +
 			dep("task:done", "task:a") + "request\ttask:a\tpause\t2026-01-01T00:00:00Z\tlater\n" +
 			"request\ttask:done\tpause\t2026-01-01T00:00:00Z\t\n",
 	}
@@ -677,9 +678,7 @@ func TestWhatReelWritesJigReads(t *testing.T) {
 		"remove one asked of":     remove("a"),
 		"request":                 request("b", "for a while"),
 		"cancel":                  cancel("a"),
-		// A wait on a task merged and not closed is not among these: Jig's prune takes it out and
-		// Reel's keeps it (adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks); TestPrune.
-		"prune": prune,
+		"prune":                   prune,
 	}
 	for name, s := range map[string]sample{"": base, " by hand": odd, " bare": bare} {
 		for what, c := range changes {

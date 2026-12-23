@@ -214,11 +214,8 @@ func (a Tasks) Prune(root string, dry bool, revision *int64) (nodes.Pruned, erro
 				out.Removed = append(out.Removed, nodes.PrunedItem{Ref: item.Ref, Status: status})
 			}
 		}
-		// Met is closed. Jig's prune also takes out a wait on a task merged and not closed, which holds
-		// here (adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks).
 		for _, d := range q.Deps() {
-			id, task := strings.CutPrefix(d.On, "task:")
-			if queued[d.Ref] && task && !slices.Contains(met, d.On) && f.of(id, "status") == "consolidated" {
+			if queued[d.Ref] && strings.HasPrefix(d.On, "task:") && !slices.Contains(met, d.On) && f.dependency(d.On) == nodes.DepFinished {
 				met = append(met, d.On)
 			}
 		}
