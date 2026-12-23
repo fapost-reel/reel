@@ -78,7 +78,7 @@ A decision is one of:
 | `notify.telegram.chat_id` | Later | — | With "Notifications", a setting of the machine |
 | `notify.autopilot` | Later | — | With "Notifications" |
 | `notify.interactive` | Later | — | With "Notifications" |
-| `knowledge.require_frontmatter` | Not needed | — | A check of Jig itself |
+| `knowledge.require_frontmatter` | Later | — | With the check of what consolidation wrote (feature-knowledge) |
 | `profiles` | Not needed | — | Jig's own checks |
 | `adapters` | Not needed | — | Jig's own installation |
 | `upgrade.merge` | Not needed | — | Jig's own upgrade |

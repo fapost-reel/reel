@@ -10,6 +10,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
@@ -297,13 +298,116 @@ func TestTheSourceIsNeverReadInsideATransaction(t *testing.T) {
 	}
 }
 
+// commitKnows is a commit with the three global documents, a document for each path of the tree
+// and one for a domain.
+func commitKnows() knowledge.Base {
+	b := knowledge.Base{Docs: map[string][]byte{}, Tree: map[string]knowledge.File{}}
+	add := func(path, content string) {
+		b.Tree[path] = knowledge.File{Object: strings.Repeat("a", 40), Regular: true}
+		if content != "" {
+			b.Docs[path] = []byte(content)
+		}
+	}
+	for _, name := range []string{"GLOSSARY", "ARCHITECTURE", "RULES"} {
+		add(".ai/knowledge/"+name+".md", "Never guess: "+name+".\n")
+	}
+	for name, front := range map[string]string{
+		"brief": "paths: [src/brief.go]", "spec": "paths: [src/spec.go]", "changed": "paths: [src/changed.go]",
+		"pay": "load: domain\ndomains: [pay]",
+	} {
+		add(".ai/knowledge/"+name+".md", "---\nid: "+name+"\nstatus: active\n"+front+"\n---\nBODY-"+name+"\n")
+	}
+	add("src/brief.go", "")
+	add("src/spec.go", "")
+	add("src/changed.go", "")
+	return b
+}
+
 func TestAStageIsToldWhatItsCommitKnows(t *testing.T) {
 	h := newHarness(t, nodes.Off)
-	h.source.Files = knowledge.Files{".ai/knowledge/RULES.md": []byte("Never guess.\n")}
+	h.source.Knows = commitKnows()
 	run := h.manual("a")
-	got, err := h.engine.Knowledge(h.ctx, run.ID)
+	change, err := artifacts.EncodeChange(artifacts.ChangeContent{Summary: "s", Base: strings.Repeat("0", 40),
+		Tree: strings.Repeat("0", 40), Patch: "diff --git a/src/changed.go b/src/changed.go\n"})
 	h.must(err)
-	if !strings.Contains(string(got), "Never guess.") {
-		t.Errorf("%q", got)
+	brief := executors.Input{Kind: artifacts.Brief, Content: []byte("# a\n\nMend `src/brief.go`.\n")}
+	spec := executors.Input{Kind: artifacts.Specification, Content: []byte("Change src/spec.go.\n")}
+	changed := executors.Input{Kind: artifacts.Change, Content: change}
+	for _, c := range []struct {
+		name, stage string
+		inputs      []executors.Input
+		files       []string
+	}{
+		{"before a change there is, the files the texts name", "analyze", []executors.Input{brief}, []string{"src/brief.go"}},
+		{"the stage that writes the change", "implement", []executors.Input{brief, spec}, []string{"src/brief.go", "src/spec.go"}},
+		{"a change to mend, which the texts may go beyond", "implement", []executors.Input{brief, spec, changed},
+			[]string{"src/brief.go", "src/changed.go", "src/spec.go"}},
+		{"a change there is", "verify", []executors.Input{brief, spec, changed}, []string{"src/changed.go"}},
+		{"nothing to go by", "analyze", nil, nil},
+	} {
+		told, err := h.engine.Knowledge(h.ctx, run.ID, c.stage, c.inputs)
+		h.must(err)
+		var chosen []string
+		for _, g := range told.Given {
+			if name, ok := strings.CutPrefix(g.Reason, "paths: "); ok {
+				chosen = append(chosen, name)
+			}
+		}
+		slices.Sort(chosen)
+		if !slices.Equal(told.Files, c.files) || !slices.Equal(chosen, c.files) || told.Stage != c.stage || told.Domains != nil {
+			t.Errorf("%s: files %q, chose %q", c.name, told.Files, chosen)
+		}
+		if !strings.Contains(string(told.Text), "Never guess: RULES.") {
+			t.Errorf("%s: %s", c.name, told.Text)
+		}
+	}
+	// The domains are the task's, as its state says now.
+	files := h.files["a"]
+	files.Domains = []string{"pay"}
+	h.files["a"] = files
+	told, err := h.engine.Knowledge(h.ctx, run.ID, "analyze", nil)
+	h.must(err)
+	if !slices.Equal(told.Domains, []string{"pay"}) || !strings.Contains(string(told.Text), "BODY-pay") {
+		t.Errorf("%q: %s", told.Domains, told.Text)
+	}
+	// And a task whose folder is gone has none.
+	delete(h.files, "a")
+	if told, err := h.engine.Knowledge(h.ctx, run.ID, "analyze", nil); err != nil || strings.Contains(string(told.Text), "BODY-pay") {
+		t.Errorf("%s, %v", told.Text, err)
+	}
+}
+
+func TestAProjectWithoutKnowledgeIsToldNothing(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	run := h.manual("a")
+	told, err := h.engine.Knowledge(h.ctx, run.ID, "implement", nil)
+	if err != nil || len(told.Text) != 0 || len(told.Given) != 0 {
+		t.Errorf("%q, %v", told.Text, err)
+	}
+	h.source.Knows = knowledge.Base{Docs: map[string][]byte{".ai/knowledge/RULES.md": []byte("Never guess.\n")}}
+	_, err = h.engine.Knowledge(h.ctx, run.ID, "implement", nil)
+	if !errors.Is(err, knowledge.ErrInvalid) || !strings.Contains(err.Error(), "missing or unreadable mandatory global") {
+		t.Errorf("%v", err)
+	}
+}
+
+// A file is named by an agent's patch, so its name may try to read as a line of the record.
+func TestANameWithControlCharactersMakesNoLineOfTheRecord(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	run := h.manual("a")
+	a := h.claim(run.ID)
+	h.must(h.engine.Gave(h.ctx, a.ID, nodes.Told{
+		Stage: "verify", Files: []string{"a.go", "x\n0000\t.ai/knowledge/RULES.md\tglobal"}, Domains: []string{"pay"},
+		Given: []knowledge.Given{{Object: "0000", Path: ".ai/knowledge/y\tz.md", Reason: "paths: a\nb"}},
+	}))
+	var got []journal.Event
+	h.must(h.store.Read(h.ctx, func(tx nodes.Tx) (err error) {
+		got, err = tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{"knowledge.given"}})
+		return err
+	}))
+	want := `stage: verify; files: a.go, "x\n0000\t.ai/knowledge/RULES.md\tglobal"; domains: pay` + "\n" +
+		"0000\t" + `".ai/knowledge/y\tz.md"` + "\t" + `"paths: a\nb"`
+	if len(got) != 1 || got[0].Reason != want {
+		t.Errorf("%+v", got)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -86,4 +87,63 @@ func ParseChange(content []byte) (ChangeContent, error) {
 // objectName reports whether s is a whole git object name, of either hash.
 func objectName(s string) bool {
 	return (len(s) == 40 || len(s) == 64) && strings.Trim(s, "0123456789abcdef") == ""
+}
+
+// ChangedPaths are the files a patch of git touches, read from its headers alone: a line of a
+// file's content proves nothing. A renamed file is given its new name.
+func ChangedPaths(patch string) []string {
+	var out []string
+	var name string
+	header := false
+	end := func() {
+		if name != "" && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+		name = ""
+	}
+	for line := range strings.SplitSeq(patch, "\n") {
+		if rest, ok := strings.CutPrefix(line, "diff --git "); ok {
+			end()
+			name, header = headerName(rest), true
+			continue
+		}
+		if !header {
+			continue
+		}
+		if strings.HasPrefix(line, "@@") || line == "GIT binary patch" {
+			header = false
+			continue
+		}
+		for _, move := range []string{"rename to ", "copy to "} {
+			if to, ok := strings.CutPrefix(line, move); ok {
+				name = unquotePath(to)
+			}
+		}
+	}
+	end()
+	return out
+}
+
+// headerName is the new name in "a/<name> b/<name>". It is "" when the two differ and are not
+// quoted, where the lines below say which is which.
+func headerName(rest string) string {
+	if strings.HasSuffix(rest, `"`) {
+		if at := strings.LastIndex(rest[:len(rest)-1], ` "`); at >= 0 {
+			return strings.TrimPrefix(unquotePath(rest[at+1:]), "b/")
+		}
+		return ""
+	}
+	half := len(rest) / 2
+	if len(rest)%2 == 1 && half > 2 && rest[half] == ' ' && rest[2:half] == rest[half+3:] {
+		return rest[2:half]
+	}
+	return ""
+}
+
+// unquotePath undoes the quoting git puts round a name with unusual characters.
+func unquotePath(name string) string {
+	if unquoted, err := strconv.Unquote(name); err == nil {
+		return unquoted
+	}
+	return name
 }

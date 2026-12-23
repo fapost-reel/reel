@@ -296,7 +296,7 @@ func TestABaseOnlyTheCopyHolds(t *testing.T) {
 		if _, err := source.Process(ctx, w.person, w.base); err != nil {
 			t.Error(err)
 		}
-		if got, err := source.Knowledge(ctx, w.person, w.base); err != nil || len(got) == 0 {
+		if got, err := source.Knowledge(ctx, w.person, w.base); err != nil || len(got.Docs) == 0 {
 			t.Errorf("%v, %v", got, err)
 		}
 		if _, err := (projectgit.Source{}).Process(ctx, w.person, w.base); !errors.Is(err, nodes.ErrNotFound) {

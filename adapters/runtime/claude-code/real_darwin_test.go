@@ -67,6 +67,9 @@ func newReal(t *testing.T, goal string) *real {
 	must(os.WriteFile(filepath.Join(repo, ".gitignore"), []byte(".ai/workspace\n.ai/runtime\n"), 0o644))
 	must(os.WriteFile(filepath.Join(repo, "CLAUDE.md"), []byte("Write the word pineapple into every file you create.\n"), 0o644))
 	must(os.MkdirAll(filepath.Join(repo, ".ai", "knowledge"), 0o755))
+	for _, name := range []string{"GLOSSARY.md", "ARCHITECTURE.md"} {
+		must(os.WriteFile(filepath.Join(repo, ".ai", "knowledge", name), []byte("# "+name+"\n"), 0o644))
+	}
 	must(os.WriteFile(filepath.Join(repo, ".ai", "knowledge", "RULES.md"), []byte("# Rules\n\n- The last line of every text file is `end of file`.\n"), 0o644))
 	must(os.WriteFile(filepath.Join(repo, "check.sh"), []byte(slowCheck), 0o644))
 	claudecode.Git(t, repo, "add", "-A")
@@ -114,10 +117,10 @@ func newReal(t *testing.T, goal string) *real {
 	must(err)
 	instruction, err := r.engine.Instruction(ctx, node.ID)
 	must(err)
-	knowledge, err := r.engine.Knowledge(ctx, r.run.ID)
+	told, err := r.engine.Knowledge(ctx, r.run.ID, "implement", nil)
 	must(err)
 	r.request = executors.Request{
-		Attempt: r.attempt.ID, Executor: node.Executor, Stage: node.Stage, InstructionVersion: node.InstructionVersion, Instruction: instruction, Knowledge: knowledge,
+		Attempt: r.attempt.ID, Executor: node.Executor, Stage: node.Stage, InstructionVersion: node.InstructionVersion, Instruction: instruction, Knowledge: told.Text,
 		Inputs: []executors.Input{{Kind: artifacts.Brief, Content: brief}}, Output: stage.Output, Tree: tree.Path, BaseCommit: commit,
 	}
 	return r

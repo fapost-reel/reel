@@ -1,6 +1,7 @@
 package artifacts
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -41,5 +42,55 @@ func TestChangeForm(t *testing.T) {
 		if _, err := EncodeChange(c); err == nil {
 			t.Errorf("%s: written", name)
 		}
+	}
+}
+
+func TestTheFilesOfAPatchAreTakenFromItsHeadersOnly(t *testing.T) {
+	t.Parallel()
+	patch := strings.Join([]string{
+		"diff --git a/src/a.go b/src/a.go",
+		"index 1111..2222 100644",
+		"--- a/src/a.go",
+		"+++ b/src/a.go",
+		"@@ -1,3 +1,4 @@",
+		" diff --git a/context/line b/context/line",
+		"-rename to gone/line",
+		"+diff --git a/added/line b/added/line",
+		"+++ b/added/header",
+		"diff --git a/with space/b c.go b/with space/b c.go",
+		"new file mode 100644",
+		"--- /dev/null",
+		"+++ b/with space/b c.go\t",
+		"@@ -0,0 +1 @@",
+		"+x",
+		`diff --git "a/\320\277.md" "b/\320\277.md"`,
+		"deleted file mode 100644",
+		"diff --git a/old name.go b/new name.go",
+		"similarity index 100%",
+		"rename from old name.go",
+		"rename to new name.go",
+		`diff --git a/plain "b/tab\there"`,
+		"similarity index 90%",
+		"rename from plain",
+		`rename to "tab\there"`,
+		"diff --git a/img.png b/img.png",
+		"index 1111..2222",
+		"GIT binary patch",
+		"literal 10",
+		"zcmZ?wbhEHbrename to nowhere",
+		"",
+		"diff --git a/mode b/mode",
+		"old mode 100644",
+		"new mode 100755",
+		"diff --git a/x b/y b/x b/y",
+		"index 1111..2222 100644",
+		"",
+	}, "\n")
+	want := []string{"src/a.go", "with space/b c.go", "п.md", "new name.go", "tab\there", "img.png", "mode", "x b/y"}
+	if got := ChangedPaths(patch); !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+	if got := ChangedPaths(""); got != nil {
+		t.Errorf("%q", got)
 	}
 }

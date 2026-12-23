@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 )
@@ -89,7 +90,8 @@ func TestTheWorkingTreeIsNotRead(t *testing.T) {
 	if attempts(after) != 2 || after.Routes[process.T1].Version != before.Routes[process.T1].Version {
 		t.Errorf("an uncommitted edit counts: %+v", after.Routes)
 	}
-	files, err := Source{}.Knowledge(context.Background(), r.root, commit)
+	base, err := Source{}.Knowledge(context.Background(), r.root, commit)
+	files := base.Docs
 	if err != nil || len(files) != 1 || string(files[".ai/knowledge/RULES.md"]) != "committed\n" {
 		t.Errorf("%q, %v", files, err)
 	}
@@ -158,7 +160,8 @@ func TestOnlyMarkdownOfTheKnowledgeIsGiven(t *testing.T) {
 		".ai/knowledge/RULES.md": "r\n", ".ai/knowledge/adr/a b.md": "a\n", ".ai/knowledge/adr/пример.md": "p\n",
 		".ai/knowledge/notes.txt": "t\n", ".ai/config.yaml": "c\n", "README.md": "x\n",
 	})
-	files, err := Source{}.Knowledge(context.Background(), r.root, commit)
+	base, err := Source{}.Knowledge(context.Background(), r.root, commit)
+	files := base.Docs
 	var got []string
 	for path := range files {
 		got = append(got, path)
@@ -169,8 +172,8 @@ func TestOnlyMarkdownOfTheKnowledgeIsGiven(t *testing.T) {
 		t.Errorf("%q, %v", got, err)
 	}
 	empty, commit := newRepo(t, nil)
-	if files, err := (Source{}).Knowledge(context.Background(), empty.root, commit); err != nil || len(files) != 0 {
-		t.Errorf("%q, %v", files, err)
+	if files, err := (Source{}).Knowledge(context.Background(), empty.root, commit); err != nil || len(files.Docs) != 0 {
+		t.Errorf("%q, %v", files.Docs, err)
 	}
 }
 
@@ -179,7 +182,7 @@ func TestAFileInPlaceOfTheKnowledgeIsRefused(t *testing.T) {
 	t.Parallel()
 	for _, path := range []string{".ai", ".ai/knowledge"} {
 		r, commit := newRepo(t, map[string]string{path: "x\n"})
-		if _, err := (Source{}).Knowledge(context.Background(), r.root, commit); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), path) {
+		if _, err := (Source{}).Knowledge(context.Background(), r.root, commit); !errors.Is(err, nodes.ErrRefused) || !errors.Is(err, knowledge.ErrInvalid) || !strings.Contains(err.Error(), path) {
 			t.Errorf("%s: %v", path, err)
 		}
 	}
@@ -210,7 +213,8 @@ func TestOnlyTheFullHashOfACommitIsRead(t *testing.T) {
 		if _, err := (Source{}).Process(context.Background(), r.root, name); !errors.Is(err, nodes.ErrRefused) {
 			t.Errorf("%q: %v", name, err)
 		}
-		if _, err := (Source{}).Knowledge(context.Background(), r.root, name); !errors.Is(err, nodes.ErrRefused) {
+		// A run's fault, not the knowledge's.
+		if _, err := (Source{}).Knowledge(context.Background(), r.root, name); !errors.Is(err, nodes.ErrRefused) || errors.Is(err, knowledge.ErrInvalid) {
 			t.Errorf("%q: %v", name, err)
 		}
 	}
@@ -282,5 +286,30 @@ func TestBaseIsTheDefaultBranchOfOrigin(t *testing.T) {
 	empty.git("init", "-q")
 	if _, err := Base(ctx, empty.root); !errors.Is(err, nodes.ErrNotFound) {
 		t.Errorf("with no commit: %v", err)
+	}
+}
+
+// A stage that is told it was given a document has to have its text.
+func TestALinkedDocumentIsGivenWithItsText(t *testing.T) {
+	t.Parallel()
+	r, commit := newRepo(t, map[string]string{
+		".ai/knowledge/GLOSSARY.md": "g\n", ".ai/knowledge/ARCHITECTURE.md": "a\n", ".ai/knowledge/RULES.md": "r\n",
+		".ai/knowledge/sources/style.md": "---\nid: convention-style\ntype: convention\nstatus: active\nload: always\nsource: docs/style.md\n---\nSTUB\n",
+		"docs/style.md":                  "Tabs, not blanks.\n",
+	})
+	base, err := Source{}.Knowledge(context.Background(), r.root, commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chosen, err := knowledge.Resolve(base, knowledge.Selectors{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, given := knowledge.Request(base, chosen)
+	if !strings.Contains(string(text), "## File: docs/style.md\n\nTabs, not blanks.\n") || strings.Contains(string(text), "STUB") {
+		t.Errorf("%s", text)
+	}
+	if last := given[len(given)-1]; last.Path != "docs/style.md" || last.Object != r.git("rev-parse", commit+":docs/style.md") {
+		t.Errorf("%+v", last)
 	}
 }

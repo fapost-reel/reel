@@ -150,7 +150,8 @@ type Content interface {
 // refuse unknown and repeated fields, and name the file and the field in an error. It must not
 // read the working tree, reach the network, run hooks or filters, or lay layers over each other
 // and decide which process is allowed: that is domain/process. An error about the content of a
-// process wraps process.ErrInvalid.
+// process wraps process.ErrInvalid. Knowledge the commit holds in a form that is not read, such as a
+// link in place of a folder, wraps knowledge.ErrInvalid.
 //
 // Team is read from the commit alone too: a commit without the file sets nothing, a link or another
 // thing than a file in its place is refused, and what cannot be read names its key and wraps
@@ -159,7 +160,7 @@ type Content interface {
 // settings.ErrInvalid for a name git takes for no branch.
 type Source interface {
 	Process(ctx context.Context, root, commit string) (process.Process, error)
-	Knowledge(ctx context.Context, root, commit string) (knowledge.Files, error)
+	Knowledge(ctx context.Context, root, commit string) (knowledge.Base, error)
 	Team(ctx context.Context, root, commit string) (settings.Team, error)
 	BranchTaken(ctx context.Context, root, name string) (bool, error)
 }
@@ -183,6 +184,8 @@ type TaskFiles struct {
 	Brief  []byte
 	Class  process.Class
 	Status string
+	// Domains are the areas of the project the task names.
+	Domains []string
 	// StateDigest names the state file as read, for a later write.
 	StateDigest string
 }

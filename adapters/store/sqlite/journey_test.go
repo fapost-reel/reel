@@ -305,6 +305,8 @@ func TestARunFollowsTheProjectsProcess(t *testing.T) {
 		".reel/process.yaml":                    "schema: 1\nstages:\n  implement:\n    executor: {runtime: claude-code, provider: subscription, model: opus}\n",
 		".reel/instructions/verify.sections.md": "## Project checks\n\nRun make check.\n",
 		".ai/knowledge/RULES.md":                "Never guess.\n",
+		".ai/knowledge/GLOSSARY.md":             "# Glossary\n",
+		".ai/knowledge/ARCHITECTURE.md":         "# Architecture\n",
 		".gitignore":                            ".ai/workspace\n.ai/runtime\n",
 	} {
 		path = filepath.Join(j.root, path)
@@ -335,10 +337,10 @@ func TestARunFollowsTheProjectsProcess(t *testing.T) {
 			t.Errorf("%s: %s", n.Stage, n.Executor.Model)
 		}
 	}
-	knowledge, err := j.engine.Knowledge(j.ctx, run.ID)
+	told, err := j.engine.Knowledge(j.ctx, run.ID, "implement", nil)
 	j.must(err)
-	if !strings.Contains(string(knowledge), "Never guess.") {
-		t.Errorf("%q", knowledge)
+	if !strings.Contains(string(told.Text), "Never guess.") {
+		t.Errorf("%q", told.Text)
 	}
 }
 

@@ -39,3 +39,25 @@ func TestList(t *testing.T) {
 		t.Errorf("%+v %v, want %+v", got, err, want)
 	}
 }
+
+func TestTheDomainsOfATaskAreReadAsWords(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, ".ai", "workspace", "tasks", "a")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for state, want := range map[string][]string{
+		"class: T1\ndomains: pay, ship  knowledge\n": {"pay", "ship", "knowledge"},
+		"class: T1\n":           nil,
+		"class: T1\ndomains:\n": nil,
+	} {
+		for path, content := range map[string]string{"task.md": "# a\n", "state": state} {
+			if err := os.WriteFile(filepath.Join(dir, path), []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got, err := tasks.Read(root, "a"); err != nil || !slices.Equal(got.Domains, want) {
+			t.Errorf("%q: %q, %v", state, got.Domains, err)
+		}
+	}
+}

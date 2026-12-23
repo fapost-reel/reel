@@ -12,8 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -175,6 +178,19 @@ func wholeChain(t *testing.T, where func(data string) (workspace.Sandbox, worksp
 		}
 		return r.Status == "completed"
 	})
+	// What each agent was given is in the journal on disk.
+	store, err := sqlite.Open(context.Background(), data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	var given []journal.Event
+	if err := store.Read(context.Background(), func(tx nodes.Tx) (err error) {
+		given, err = tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{"knowledge.given"}})
+		return err
+	}); err != nil || len(given) != 4 || !strings.Contains(given[0].Reason, "\t.ai/knowledge/RULES.md\tglobal") {
+		t.Errorf("%+v, %v", given, err)
+	}
 
 	var stages []string
 	for _, s := range run.Stages {

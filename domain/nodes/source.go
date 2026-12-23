@@ -1,12 +1,18 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/process"
 )
@@ -27,8 +33,19 @@ func (e *Engine) Instruction(ctx context.Context, node string) ([]byte, error) {
 	return e.Content.Get(ctx, n.InstructionVersion)
 }
 
-// Knowledge is what a stage of a run is told about the project, as of the run's base commit.
-func (e *Engine) Knowledge(ctx context.Context, run string) ([]byte, error) {
+// Told is what a stage of a run is told about the project, and what the choice of it went by.
+type Told struct {
+	Text           []byte
+	Stage          string
+	Files, Domains []string
+	Given          []knowledge.Given
+}
+
+// Knowledge is what a stage of a run is told about the project: the documents of the run's base
+// commit that Jig would have it read, for the files its inputs speak of and the domains its task
+// names now. Knowledge that cannot be chosen from is knowledge.ErrInvalid.
+func (e *Engine) Knowledge(ctx context.Context, run, stage string, inputs []executors.Input) (Told, error) {
+	told := Told{Stage: stage}
 	var r Run
 	var p Project
 	if err := e.Store.Read(ctx, func(tx Tx) (err error) {
@@ -38,13 +55,89 @@ func (e *Engine) Knowledge(ctx context.Context, run string) ([]byte, error) {
 		p, err = tx.Project(r.Project)
 		return err
 	}); err != nil {
-		return nil, err
+		return told, err
 	}
-	files, err := e.Source.Knowledge(ctx, p.Path, r.BaseCommit)
+	base, err := e.Source.Knowledge(ctx, p.Path, r.BaseCommit)
 	if err != nil {
-		return nil, err
+		return told, err
 	}
-	return knowledge.Build(files), nil
+	// The files of a task whose folder is gone name no domain.
+	task, err := e.Tasks.Read(p.Path, r.Task)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return told, err
+	}
+	told.Domains = task.Domains
+	s, _ := r.Route.Stage(stage)
+	told.Files = touched(base.Tree, s.Output, inputs)
+	chosen, err := knowledge.Resolve(base, knowledge.Selectors{Stage: stage, Files: told.Files, Domains: told.Domains})
+	if err != nil {
+		return told, err
+	}
+	told.Text, told.Given = knowledge.Request(base, chosen)
+	return told, nil
+}
+
+// touched are the files a stage is about: those of the change it is given. Without one, and for a
+// stage that writes the change, also those its brief and specification name.
+func touched(tree map[string]knowledge.File, output artifacts.Kind, inputs []executors.Input) []string {
+	var files []string
+	changed := false
+	for _, in := range inputs {
+		if in.Kind != artifacts.Change {
+			continue
+		}
+		if c, err := artifacts.ParseChange(in.Content); err == nil {
+			changed = true
+			files = append(files, artifacts.ChangedPaths(c.Patch)...)
+		}
+	}
+	if !changed || output == artifacts.Change {
+		for _, in := range inputs {
+			if in.Kind == artifacts.Brief || in.Kind == artifacts.Specification {
+				files = append(files, knowledge.Named(tree, string(in.Content))...)
+			}
+		}
+	}
+	slices.Sort(files)
+	return slices.Compact(files)
+}
+
+// Gave records what an attempt was given: what the choice went by, then one line for each document
+// handed to it whole, with its hash and the reason.
+func (e *Engine) Gave(ctx context.Context, attempt string, told Told) error {
+	// A name with a line break would read as a line of the record.
+	written := func(name string) string {
+		if strings.ContainsFunc(name, unicode.IsControl) {
+			return strconv.Quote(name)
+		}
+		return name
+	}
+	list := func(items []string) string {
+		names := make([]string, len(items))
+		for i, item := range items {
+			names[i] = written(item)
+		}
+		return cmp.Or(strings.Join(names, ", "), "none")
+	}
+	said := []string{fmt.Sprintf("stage: %s; files: %s; domains: %s", told.Stage, list(told.Files), list(told.Domains))}
+	for _, g := range told.Given {
+		said = append(said, g.Object+"\t"+written(g.Path)+"\t"+written(g.Reason))
+	}
+	return e.write(ctx, journal.Reel, func(c *change) error {
+		a, err := c.Attempt(attempt)
+		if err != nil {
+			return err
+		}
+		n, err := c.Node(a.Node)
+		if err != nil {
+			return err
+		}
+		r, err := c.Run(n.Run)
+		if err != nil {
+			return err
+		}
+		return c.event(attemptScope(&r, &n, &a), "knowledge.given", strings.Join(said, "\n"))
+	})
 }
 
 // Process is a project's process at a commit.
