@@ -62,6 +62,8 @@ func (a *fakeAgent) Validate(context.Context, executors.Request) error { return 
 func (a *fakeAgent) Start(_ context.Context, req executors.Request) (executors.Execution, error) {
 	res := executors.Result{Status: executors.Completed, Kind: req.Output, Model: "fake", RuntimeVersion: "test", TreeHash: "tree"}
 	switch req.Stage {
+	case "classify":
+		res.Artifact = []byte("---\nclass: T1\nclass_reason: one word\n---\nA word is changed.\n")
 	case "analyze":
 		res.Artifact = []byte("Change the word in code.txt.\n")
 	case "implement":

@@ -45,6 +45,8 @@ func content(kind artifacts.Kind) []byte {
 		return []byte("---\nresult: passed\n---\n" + text)
 	case artifacts.Review:
 		return []byte("---\nresult: passed\nfindings: 0\n---\n" + text + "## Findings\nNone\n")
+	case artifacts.Classification:
+		return []byte("---\nclass: T1\nclass_reason: one component\n---\n" + text)
 	case artifacts.Change, artifacts.Knowledge:
 		out, err = artifacts.EncodeChange(artifacts.ChangeContent{Summary: text, Base: hash, Tree: hash, Patch: "patch of " + string(kind)})
 	case artifacts.PullRequest:

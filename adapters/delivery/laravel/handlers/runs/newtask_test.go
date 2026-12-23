@@ -45,19 +45,17 @@ func (m *machine) StartNew(ctx context.Context, project string, task nodes.NewTa
 }
 
 type form struct {
-	ID       string   `json:"id"`
-	Title    string   `json:"title"`
-	Goal     string   `json:"goal"`
-	Criteria []string `json:"criteria"`
-	Class    string   `json:"class"`
-	Priority *int     `json:"priority,omitempty"`
-	Depth    string   `json:"depth,omitempty"`
-	Start    bool     `json:"start"`
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Goal     string `json:"goal"`
+	Priority *int   `json:"priority,omitempty"`
+	Depth    string `json:"depth,omitempty"`
+	Start    bool   `json:"start"`
 }
 
 func filled(id string, start bool) form {
 	priority := 4
-	return form{ID: id, Title: "A change", Goal: "It changes.", Criteria: []string{"It is done"}, Class: "T1", Priority: &priority, Start: start}
+	return form{ID: id, Title: "A change", Goal: "It changes.", Priority: &priority, Start: start}
 }
 
 // submit presses a button of the form.
@@ -142,8 +140,7 @@ func TestANewTaskIsStarted(t *testing.T) {
 	e := reeltest.New(t)
 	serveWith(e, &machine{e: e})
 	f := filled("a", true)
-	// The form sends the row that is still open as it is, blank.
-	f.ID, f.Title, f.Criteria = " a ", "  A\n  change ", []string{" It  is\ndone ", "", "  "}
+	f.ID, f.Title = " a ", "  A\n  change "
 	page := submit(e, f)
 	runs := allRuns(e)
 	if len(runs) != 1 || runs[0].Task != "a" || runs[0].Mode != nodes.Manual || page.URL != "/projects/"+e.Project.ID+"/runs/"+runs[0].ID {
@@ -151,8 +148,8 @@ func TestANewTaskIsStarted(t *testing.T) {
 	}
 	files, err := e.Engine.Tasks.Read(e.Project.Path, "a")
 	e.Must(err)
-	want := "# A change\n\n## Goal\n\nIt changes.\n\n## Acceptance criteria\n\n- It is done\n"
-	if string(files.Brief) != want || files.Class != process.T1 || files.Status != "active" {
+	want := "# A change\n\n## Goal\n\nIt changes.\n"
+	if string(files.Brief) != want || files.Class != "" || files.Status != "active" {
 		t.Errorf("%q %+v", files.Brief, files)
 	}
 	if got := queue(e); len(got) != 0 {
@@ -171,7 +168,7 @@ func TestANewTaskIsFiled(t *testing.T) {
 	if page.URL != at+"/tasks/new?queued=a" || len(allRuns(e)) != 0 {
 		t.Fatalf("%q %s", page.URL, page.Props["errors"])
 	}
-	if q := queuedProp(e, page); q == nil || *q != (shownQueued{ID: "a", Class: "T1"}) {
+	if q := queuedProp(e, page); q == nil || *q != (shownQueued{ID: "a"}) {
 		t.Errorf("%s", page.Props["queued"])
 	}
 	text, err := os.ReadFile(filepath.Join(e.Project.Path, ".ai", "runtime", "queue"))
@@ -262,13 +259,11 @@ func TestEveryWrongFieldIsTold(t *testing.T) {
 	task(e, "a", process.T1)
 	serveWith(e, &machine{e: e})
 	bad := 9
-	errs := fields(e, submit(e, form{ID: "a", Title: " ", Goal: " ", Criteria: []string{" "}, Class: "T9", Priority: &bad, Start: true}))
+	errs := fields(e, submit(e, form{ID: "a", Title: " ", Goal: " ", Priority: &bad, Start: true}))
 	for field, says := range map[string]string{
 		"id":       "a is taken. Give the task another id.",
 		"title":    "Give the task a title. It names the run and the pull request.",
 		"goal":     "Say what to do and why. The agents work from it.",
-		"criteria": "Give at least one acceptance criterion. The work is verified against them.",
-		"class":    "class",
 		"priority": "priority",
 	} {
 		if !strings.Contains(errs[field], says) {
@@ -328,7 +323,7 @@ func TestALongBriefKeepsItsErrors(t *testing.T) {
 	serveWith(e, &machine{e: e})
 	long := strings.Repeat("It changes, and here is why. ", 1800)
 	f := filled("a", false)
-	f.Goal, f.Criteria, f.Title = long, []string{long}, ""
+	f.Goal, f.Title = long, ""
 	page := submit(e, f)
 	if got := refusal(e, page, "title"); got == "" {
 		t.Fatalf("the errors are lost: %d %s", page.Status, page.Props["errors"])
@@ -339,7 +334,7 @@ func TestALongBriefKeepsItsErrors(t *testing.T) {
 	}
 	files, err := e.Engine.Tasks.Read(e.Project.Path, "a")
 	e.Must(err)
-	if len(files.Brief) < 100_000 {
+	if len(files.Brief) < 50_000 {
 		t.Errorf("%d bytes", len(files.Brief))
 	}
 }
@@ -533,7 +528,7 @@ func TestANewTaskHasItsDepth(t *testing.T) {
 	e.Engine.Source = &processtest.Source{Proc: processtest.Classes()}
 	serveWith(e, &machine{e: e})
 	f := filled("quick", false)
-	f.Depth, f.Class = "hotfix", "T2"
+	f.Depth = "hotfix"
 	zero := 0
 	f.Priority = &zero
 	page := submit(e, f)
@@ -549,15 +544,13 @@ func TestANewTaskHasItsDepth(t *testing.T) {
 	}
 }
 
-func TestAHotfixIsRefusedAtItsField(t *testing.T) {
+func TestADepthThatIsNoneIsRefusedAtItsField(t *testing.T) {
 	e := reeltest.New(t)
 	serveWith(e, &machine{e: e})
-	for _, c := range []struct{ depth, class string }{{"hotfix", "T3"}, {"hotfix", "T4"}, {"nonsense", "T1"}} {
-		f := filled("a", false)
-		f.Depth, f.Class = c.depth, c.class
-		errs := fields(e, submit(e, f))
-		if errs["depth"] == "" || errs["start"] != "" || made(e, "a") {
-			t.Errorf("%+v: %q, made %v", c, errs, made(e, "a"))
-		}
+	f := filled("a", false)
+	f.Depth = "nonsense"
+	errs := fields(e, submit(e, f))
+	if errs["depth"] == "" || errs["start"] != "" || made(e, "a") {
+		t.Errorf("%q, made %v", errs, made(e, "a"))
 	}
 }

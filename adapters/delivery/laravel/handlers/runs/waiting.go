@@ -26,6 +26,8 @@ type Waiting struct {
 	// Lower says that the class asked for is below the run's, Why the reason given for it.
 	Lower bool   `json:"lower"`
 	Why   string `json:"why"`
+	// Classes are those a run with no class can be started as, each having a route.
+	Classes []string `json:"classes"`
 	// ReReview says that the run records findings and reads a repair again.
 	ReReview  bool       `json:"reReview"`
 	Questions []Question `json:"questions"`
@@ -37,6 +39,7 @@ type Waiting struct {
 	asked, project, base string
 	askedKind            artifacts.Kind
 	class                process.Class
+	depth                process.Depth
 }
 
 type Question struct {
@@ -51,7 +54,7 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 	if run.Status != nodes.RunWaiting {
 		return nil, nil
 	}
-	w := &Waiting{Need: string(run.Need), Reason: run.Reason, Questions: []Question{}, project: run.Project, base: run.BaseCommit, class: run.Class, ReReview: run.Route.HasReReview()}
+	w := &Waiting{Need: string(run.Need), Reason: run.Reason, Questions: []Question{}, project: run.Project, base: run.BaseCommit, class: run.Class, depth: run.Route.Depth, Classes: []string{}, ReReview: run.Route.HasReReview()}
 	at, err := stopOf(tx, run)
 	if err != nil {
 		return nil, err
@@ -71,7 +74,7 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 	}
 	want := []artifacts.Kind{artifacts.Questions}
 	if run.Need == nodes.NeedClass {
-		want = []artifacts.Kind{artifacts.Specification, artifacts.Plan, artifacts.Change}
+		want = []artifacts.Kind{artifacts.Specification, artifacts.Plan, artifacts.Change, artifacts.Classification}
 	}
 	if slices.Contains(want, out.Kind) {
 		w.asked, w.askedKind = out.Digest, out.Kind
@@ -91,6 +94,9 @@ func (h *Handler) withContent(ctx context.Context, w *Waiting) *Waiting {
 	if err != nil {
 		h.Log.Warn("the document that asked for another class cannot be read", "digest", w.asked, "error", err)
 		w.Error = "The document that asked for another class cannot be read."
+		if w.class == "" {
+			w.Error = "The class the agent judged cannot be read. Close the run and start the task again."
+		}
 		return w
 	}
 	w.Raised, w.Why = artifacts.AskedClass(w.askedKind, content)
@@ -98,9 +104,19 @@ func (h *Handler) withContent(ctx context.Context, w *Waiting) *Waiting {
 	proc, err := h.Engine.Process(ctx, w.project, w.base)
 	if err != nil {
 		w.Error = "The process of the project cannot be read, so no run of another class can be started."
+		if w.class == "" {
+			w.Error = "The process of the project cannot be read at the commit of this run, so it cannot go on. Close the run and start the task again from the current commit."
+		}
 		return w
 	}
-	_, w.Higher = proc.Route(process.Class(w.Raised), process.Full)
+	_, w.Higher = proc.Route(process.Class(w.Raised), w.depth)
+	if w.class == "" {
+		for _, class := range []process.Class{process.T0, process.T1, process.T2, process.T3, process.T4} {
+			if _, ok := proc.Route(class, w.depth); ok {
+				w.Classes = append(w.Classes, string(class))
+			}
+		}
+	}
 	return w
 }
 

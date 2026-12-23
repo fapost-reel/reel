@@ -141,9 +141,6 @@ type newTaskForm struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	Goal  string `json:"goal"`
-	// A blank row arrives as null: the framework makes one of an empty string.
-	Criteria []*string `json:"criteria"`
-	Class    string    `json:"class"`
 	// Depth is "" for the person's setting.
 	Depth string `json:"depth"`
 	// Priority is a pointer: one that is left out is not 0, the most urgent.
@@ -151,17 +148,13 @@ type newTaskForm struct {
 	Start    bool `json:"start"`
 }
 
-// task is what the form asks to create. A title and a criterion are one line of task.md each.
+// task is what the form asks to create. A title is one line of task.md. The class and the criteria
+// are not the person's to fill in: the run finds them.
 func (f newTaskForm) task() nodes.NewTask {
 	oneLine := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	t := nodes.NewTask{
 		ID: strings.TrimSpace(f.ID), Title: oneLine(f.Title), Goal: strings.TrimSpace(f.Goal),
-		Class: process.Class(f.Class), Depth: process.Depth(f.Depth),
-	}
-	for _, c := range f.Criteria {
-		if c != nil && oneLine(*c) != "" {
-			t.Criteria = append(t.Criteria, oneLine(*c))
-		}
+		Depth: process.Depth(f.Depth),
 	}
 	return t
 }
@@ -190,7 +183,7 @@ func short(message string) string {
 // response sends the reasons back in the order of the form.
 func (w wrong) response() *web.Response {
 	var out validation.Errors
-	for _, field := range []string{"id", "title", "goal", "criteria", "class", "depth", "priority", "start"} {
+	for _, field := range []string{"id", "title", "goal", "depth", "priority", "start"} {
 		if w[field] != "" {
 			out = append(out, validation.FieldError{Field: field, Messages: []string{w[field]}})
 		}
@@ -210,17 +203,8 @@ func (f newTaskForm) fields(t nodes.NewTask) wrong {
 	if t.Goal == "" {
 		w.add("goal", "Say what to do and why. The agents work from it.")
 	}
-	if len(t.Criteria) == 0 {
-		w.add("criteria", "Give at least one acceptance criterion. The work is verified against them.")
-	}
-	if !t.Class.Valid() {
-		w.add("class", "Choose a class from T0 to T4. It picks the route.")
-	}
-	switch {
-	case t.Depth != "" && t.Depth != process.Full && t.Depth != process.Lean && t.Depth != process.Hotfix:
+	if t.Depth != "" && t.Depth != process.Full && t.Depth != process.Lean && t.Depth != process.Hotfix {
 		w.add("depth", "Choose My setting, Full, Lean or Hotfix. It picks how much of the route the task takes.")
-	case t.Depth == process.Hotfix && (t.Class == process.T3 || t.Class == process.T4):
-		w.add("depth", "The hotfix route stops at T2. Choose another route, or a class from T0 to T2.")
 	}
 	if f.Priority == nil || *f.Priority < 0 || *f.Priority > 5 {
 		w.add("priority", "Choose a priority from 0 to 5. It orders the queue.")
@@ -248,8 +232,8 @@ func (w wrong) sort(err error, t nodes.NewTask) (other error) {
 	case errors.Is(err, nodes.ErrNoGoal):
 		w.add("goal", "Start the goal with plain text. Jig reads a goal that starts with a heading or a comment as none.")
 	case errors.Is(err, nodes.ErrInvalidTask):
-		// The title's, the class's and the depth's own reasons say it better.
-		if w["title"] == "" && w["class"] == "" && w["depth"] == "" {
+		// The title's and the depth's own reasons say it better.
+		if w["title"] == "" && w["depth"] == "" {
 			w.add("start", said(err))
 		}
 	case errors.Is(err, nodes.ErrUnreadable):

@@ -115,9 +115,9 @@ func TestTheTextsOfTheDefaultProcess(t *testing.T) {
 	if len(p.Routes) != 3 || !slices.Equal(names, []string{"analyze", "implement", "verify", "consolidate", "ship"}) {
 		t.Errorf("routes %+v", p.Routes)
 	}
-	// One of each stage and the reader of a repair, the analysis of a lean T1, and the four stages of a
-	// hotfix with that reader.
-	if len(p.Instructions) != len(defaultStages)+1+1+5 {
+	// One of each stage, the one that judges a class and the reader of a repair, the analysis of a
+	// lean T1, and the four stages of a hotfix with that reader.
+	if len(p.Instructions) != len(defaultStages)+1+1+1+5 {
 		t.Errorf("%d texts", len(p.Instructions))
 	}
 }

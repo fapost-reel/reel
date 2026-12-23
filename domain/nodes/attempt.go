@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -165,9 +166,19 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 	// Whether the run waits or goes on is decided in the transaction, by the mode it has then, so
 	// the route of a higher class is read whatever the mode is now.
 	var next higher
-	if out.asked != "" && out.asked != run.Class {
+	// A class a person wrote while it was judged wins. A file that cannot be read gave none.
+	var written process.Class
+	depth := run.Route.Depth
+	if out.kind == artifacts.Classification {
+		files, err := e.Tasks.Read(project.Path, run.Task)
+		if err == nil && files.Class.Valid() {
+			written = files.Class
+		}
+		depth = depthAfter(run, cmp.Or(written, out.asked), files, err)
+	}
+	if target := cmp.Or(written, out.asked); target != "" && target != run.Class {
 		var err error
-		if next, err = e.loadRoute(ctx, project.Path, run.BaseCommit, out.asked, run.Route.Depth); err != nil {
+		if next, err = e.loadRoute(ctx, project.Path, run.BaseCommit, target, depth); err != nil {
 			return err
 		}
 	}
@@ -213,7 +224,7 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 		}
 		switch status {
 		case AttemptCompleted:
-			classToWrite, err = e.complete(c, &r, &n, &a, stage, out, next)
+			classToWrite, err = e.complete(c, &r, &n, &a, stage, out, written, next)
 			return err
 		case AttemptUnknown:
 			return e.lost(c, &r, &n, Situation{})
@@ -224,6 +235,9 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 		return err
 	}
 	if classToWrite == "" {
+		if out.kind == artifacts.Classification {
+			return e.keepClass(ctx, run.ID)
+		}
 		return nil
 	}
 	return e.writeClass(ctx, run.ID)
@@ -414,7 +428,7 @@ func (c *change) deliver(r *Run, n *Node, a *Attempt, out output) error {
 
 // complete publishes what the stage wrote and moves the run on. It returns the class to write
 // into the task's state when the run was replaced for another one.
-func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.Stage, out output, next higher) (process.Class, error) {
+func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.Stage, out output, given process.Class, next higher) (process.Class, error) {
 	if err := c.deliver(r, n, a, out); err != nil {
 		return "", err
 	}
@@ -428,6 +442,18 @@ func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.
 			need = NeedCircling
 		}
 		_, err = e.settle(c, r, n, Situation{Need: need}, pending{questions: out.questions, answers: out.answers})
+		return "", err
+	}
+	// The class of a run with none: it never goes on along its own route.
+	if out.kind == artifacts.Classification {
+		p := pending{asked: out.asked, reason: out.reason, from: out.kind, higher: next, judged: out.asked}
+		if given != "" {
+			p.asked, p.reason, p.given = given, "it was set in the task's file while the class was judged", true
+		}
+		action, err := e.settle(c, r, n, Situation{Need: NeedClass}, p)
+		if action == StartNewRun {
+			return p.asked, err
+		}
 		return "", err
 	}
 	// In a run that repairs, what a review found goes into the ledger and advance acts on it.

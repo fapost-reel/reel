@@ -15,8 +15,19 @@ func Lowered(tx Tx, r Run) (from process.Class, reason string, err error) {
 	}
 	highest := r.Class
 	for i, x := range chain[:len(chain)-1] {
-		highest = max(highest, x.Class)
-		if next := chain[i+1].Class; next < x.Class {
+		was := x.Class
+		// A run with no class had the one its classification named: a person may have chosen lower.
+		if was == "" {
+			d, _, err := classOf(tx, x.ID)
+			if err != nil {
+				return "", "", err
+			}
+			if len(d.Options) > 0 {
+				was = process.Class(d.Options[0])
+			}
+		}
+		highest = max(highest, was)
+		if next := chain[i+1].Class; next < was {
 			said, err := tx.Decisions(x.ID)
 			if err != nil {
 				return "", "", err

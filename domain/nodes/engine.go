@@ -293,7 +293,7 @@ func (e *Engine) CheckTask(ctx context.Context, project string, task NewTask) er
 		return err
 	}
 	// No key goes into a file, and the refusal names its kind only.
-	text := strings.Join(append([]string{task.ID, task.Title, task.Goal}, task.Criteria...), "\n")
+	text := strings.Join([]string{task.ID, task.Title, task.Goal}, "\n")
 	if kinds := artifacts.FindSecrets([]byte(text)); len(kinds) > 0 {
 		refused = append(refused, fmt.Errorf("%w: the task holds what looks like a secret (%s): take it out, then try again",
 			ErrRefused, strings.Join(kinds, ", ")))
@@ -495,7 +495,8 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 	// Beyond the level Commit the forge is asked before anything is spent, so it is asked here too: a
 	// branch nobody fetched would refuse the push at the end.
 	var forge *Project
-	if _, at := route.Stage(process.Ship); at >= 0 {
+	// Without a class any of the routes may be the one that sends.
+	if proc.Ships(files.Class) {
 		if level, _ := reach.Effective(p.Reach, p.Reach); level != reach.Commit {
 			forge = &p
 		}

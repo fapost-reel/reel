@@ -180,8 +180,8 @@ type Branches interface {
 // NewTask is what a task is created from.
 type NewTask struct {
 	ID, Title, Goal string
-	Criteria        []string
-	Class           process.Class
+	// Class is "" for a task the first step of its run judges.
+	Class process.Class
 	// Depth is the task's own, "" for the person's setting.
 	Depth process.Depth
 }

@@ -49,6 +49,9 @@ func (t tasks) Check(_ string, n nodes.NewTask) error {
 	if _, ok := t[n.ID]; ok {
 		return nodes.ErrTaskExists
 	}
+	if n.Class != "" && !n.Class.Valid() {
+		return nodes.ErrInvalidTask
+	}
 	return nil
 }
 
@@ -182,6 +185,9 @@ func content(kind artifacts.Kind) []byte {
 	text := fmt.Sprintf("# %s\n", kind)
 	if kind == artifacts.PlanCheck {
 		text = "---\nfindings: 0\n---\n" + text
+	}
+	if kind == artifacts.Classification {
+		text = "---\nclass: T1\nclass_reason: one component\n---\n" + text
 	}
 	if kind == artifacts.Verification {
 		text = "---\nresult: passed\n---\n" + text

@@ -40,10 +40,21 @@ type Situation struct {
 	Lower, Unfounded, Raised, BelowGate, Declined bool
 	// RepairsLeft says that Reel may still send a change with a P0 or a P1 back itself.
 	RepairsLeft bool
+	// First says that the run has no class yet, Given that a person wrote one into the task's file
+	// while it was judged.
+	First, Given bool
 }
 
 // Decide is the one place that says whether a run waits for a person or goes on.
 func Decide(mode Mode, s Situation) Action {
+	// A first class raises and lowers nothing: the autopilot goes on with it in either of its modes,
+	// and a person's own word needs no other.
+	if s.Need == NeedClass && s.First {
+		if mode.Autopilot() || s.Given {
+			return StartNewRun
+		}
+		return Wait
+	}
 	// What needs nobody, in any mode.
 	switch {
 	case s.Need == NeedClass && (s.Declined || s.Lower && (s.Unfounded || s.Raised)):

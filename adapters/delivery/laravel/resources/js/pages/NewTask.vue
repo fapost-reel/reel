@@ -8,7 +8,7 @@ import Icon from '../components/Icon.vue'
 import TaskForm from '../components/TaskForm.vue'
 import TaskRoute from '../components/TaskRoute.vue'
 import { useDraft } from '../draft'
-import { afterQueue, manualRun, stagesOf } from '../queued'
+import { afterQueue, manualRun, runnable } from '../queued'
 import { frameProps, useLive } from '../socket'
 import { taskId } from '../taskId'
 import type { Frame, Queued, Routes } from '../types'
@@ -30,23 +30,21 @@ const starting = ref(false)
 // What the last creation asked for, kept while the account is chosen, however often that is refused.
 let asked = false
 
-// The refusal of a depth speaks of the class too.
 function edited(field: string) {
     delete errors.value[field]
-    if (field === 'class') delete errors.value.depth
 }
 
-const startPossible = computed(() => !props.startable && stagesOf(props.routes, draft.class).length > 0)
+const startPossible = computed(() => !props.startable && !props.routes.error && runnable(props.routes, ''))
 // The route itself stands far below on a narrow screen, so the button says why it is off.
 const unstartable = computed(() => {
     if (props.startable || startPossible.value) return props.startable
-    return (props.routes.error ? 'The routes cannot be read' : 'There is no route for ' + draft.class) + ', so this task can only go to the queue.'
+    return (props.routes.error ? 'The routes cannot be read' : 'There is no route in this project yet') + ', so this task can only go to the queue.'
 })
 // Said only while the button it speaks of can be pressed.
 const manual = computed(() => (startPossible.value ? manualRun(props.runs) : undefined))
 
 const work = ref<HTMLElement>()
-const fields = ['id', 'title', 'goal', 'criteria', 'class', 'depth', 'priority']
+const fields = ['id', 'title', 'goal', 'depth', 'priority']
 
 /** The first field with an error gets the focus; of a row of buttons, the chosen one. */
 async function focusError() {
@@ -64,8 +62,6 @@ function create(start: boolean) {
         id: draft.id || taskId(draft.title),
         title: draft.title,
         goal: draft.goal,
-        criteria: draft.criteria.filter((c) => c.trim()),
-        class: draft.class,
         depth: draft.depth,
         priority: draft.depth === 'hotfix' ? 0 : draft.priority,
         start,
@@ -110,7 +106,7 @@ function choose(login: string) {
                 <div class="new-main">
                     <TaskForm :draft="draft" :errors="errors" :my-setting="routes.depth" @edited="edited" />
                 </div>
-                <TaskRoute :routes="routes" :cls="draft.class" :depth="draft.depth || routes.depth" />
+                <TaskRoute :routes="routes" :depth="draft.depth || routes.depth" />
             </div>
         </div>
 

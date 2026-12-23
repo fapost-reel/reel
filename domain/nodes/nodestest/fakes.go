@@ -84,12 +84,15 @@ type queued struct {
 	priority int
 }
 
-// Check refuses an id that has a task already.
+// Check refuses an id that has a task already, and a class Jig does not have.
 func (t *Tasks) Check(_ string, n nodes.NewTask) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if _, ok := t.all[n.ID]; ok {
 		return nodes.ErrTaskExists
+	}
+	if n.Class != "" && !n.Class.Valid() {
+		return nodes.ErrInvalidTask
 	}
 	if n.Depth == process.Hotfix && (n.Class == process.T3 || n.Class == process.T4) {
 		return nodes.ErrInvalidTask

@@ -222,11 +222,11 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 
 	// The first with a route: the others wait for a process that has one for their class.
 	var task string
-	var route process.Route
+	var class process.Class
 	for _, id := range open {
 		at := slices.IndexFunc(queue, func(q nodes.Queued) bool { return q.ID == id })
-		if r, ok := proc.Route(queue[at].Class, process.Full); ok {
-			task, route = id, r
+		if _, ok := proc.Route(queue[at].Class, process.Full); ok {
+			task, class = id, queue[at].Class
 			break
 		}
 		held = append(held, id+": there is no route for its class "+string(queue[at].Class))
@@ -244,7 +244,8 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 		return nil
 	}
 	// Before the first token: whether the work could be sent as far as it is to go.
-	if _, at := route.Stage(process.Ship); at >= 0 {
+	// Without a class it is not known which route the work takes, so any that sends counts.
+	if proc.Ships(class) {
 		level := p.Reach
 		if err := team.Permits(level, ""); err != nil {
 			return l.suspend(ctx, p, "The work could not be sent", err, "Put that right")

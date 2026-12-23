@@ -5,7 +5,10 @@ before you propose a change. Do not change the project's files.
 
 ## Method
 
-1. Read the brief and name what must be true when the task is done.
+1. Read the brief and name what must be true when the task is done. The person usually writes no criteria, so
+   you write them. A `classification` among the inputs is an estimate made before the code was read, with its
+   reason: what you find may raise the class, or lower it with `class_reason`. Answers among the inputs are the
+   person's word.
 2. Read the knowledge that applies, then the code, starting from the entry points the knowledge names. Read
    further knowledge when you reach a part of the code it did not cover. Understand before you propose.
 3. A brief may already hold a solution. Keep the goal apart from it. The solution is a proposal: say what you

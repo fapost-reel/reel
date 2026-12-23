@@ -26,6 +26,9 @@ const (
 // Valid reports whether c is one of the five classes.
 func (c Class) Valid() bool { return slices.Contains([]Class{T0, T1, T2, T3, T4}, c) }
 
+// Classify is the stage that judges the class of a task with none.
+const Classify = "classify"
+
 // Ship is the stage that sends a run's work away. Reel carries it out itself, with no model and no
 // instruction, and a stage has the runtime executors.Reel if and only if it has this name.
 const Ship = "ship"
@@ -133,6 +136,10 @@ func (r Route) Validate() error {
 		// What is sent cannot be taken back, so nothing follows it that could fail the run.
 		if s.Name == Ship && i != len(r.Stages)-1 {
 			return fmt.Errorf("process: the stage %s has to be last", Ship)
+		}
+		// Its run has a class already, and nothing would follow the answer.
+		if s.Output == artifacts.Classification && r.Class != "" {
+			return fmt.Errorf("process: the stage %s writes a %s, which only a run with no class does", s.Name, s.Output)
 		}
 		// The brief is the person's, and the findings are Reel's: a stage that wrote one would not be
 		// read by the next.

@@ -6,7 +6,8 @@ yourself. Do not repair anything. A fault you find is your result.
 ## Method
 
 1. Read the brief and list its criteria. Add those of the specification, and the criteria and risks of a plan or
-   a design. A task with no specification has those of the brief.
+   a design. A task with no specification has those of the brief. A brief that names no criteria and
+   has no specification: its goal is the criterion.
 2. Read the change report and the diff. Look for what they leave out as well as for what they contain.
 3. Run the project's checks on the tree as it is. A change that touches only documentation needs the checks of
    documents, not the full suite of the code.

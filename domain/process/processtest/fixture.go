@@ -37,9 +37,15 @@ func Shipping(class process.Class) process.Route {
 	return r
 }
 
+// Unclassed is the route of a task with no class, shaped as Reel's own.
+func Unclassed() process.Route {
+	return process.Route{Version: "unclassed/fixture", Stages: []process.Stage{stage(process.Classify, a.Classification, a.Brief)}}
+}
+
 // Process has one route for each of the classes.
 func Process(classes ...process.Class) process.Process {
-	p := process.Process{Routes: process.Routes{}, Instructions: map[string][]byte{}}
+	p := process.Process{Routes: process.Routes{}, Unclassed: Unclassed(), Instructions: map[string][]byte{}}
+	p.Instructions[p.Unclassed.Stages[0].InstructionVersion] = Instruction(process.Classify)
 	for _, class := range classes {
 		p.Routes[class] = Route(class)
 		for _, s := range p.Routes[class].Stages {

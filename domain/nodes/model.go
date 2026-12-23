@@ -153,7 +153,7 @@ const (
 	NeedNothing  Need = ""
 	NeedAnswer   Need = "question"
 	NeedCircling Need = "circling" // a stage asks questions for the third time
-	NeedClass    Need = "class"    // the analysis raised the class
+	NeedClass    Need = "class"    // another class was named, or the first one needs a person's word
 	NeedAttempts Need = "attempts" // no attempt is left
 	NeedUnknown  Need = "unknown"  // nobody knows how an attempt ended
 	NeedAccess   Need = "access"   // the executor cannot be reached as it is set up

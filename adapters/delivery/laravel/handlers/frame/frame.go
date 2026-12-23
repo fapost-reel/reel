@@ -127,6 +127,11 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 		if f.Newest == "" {
 			f.Newest = r.ID
 		}
+		// The run that only judged the class would show its task twice; the run that followed
+		// links to it.
+		if r.Status == nodes.RunSuperseded && r.Class == "" {
+			continue
+		}
 		if len(f.Runs) >= runsShown && r.Status != nodes.RunWaiting {
 			asks, err := asksMerge(tx, r)
 			if err != nil {

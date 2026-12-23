@@ -9,6 +9,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 )
 
 // Named says what an action answers: the node the run waited at and the number of the event by
@@ -29,6 +30,8 @@ type answerForm struct {
 type classForm struct {
 	Named
 	Raise bool `json:"raise"`
+	// Class is the one chosen for a run that has none.
+	Class string `json:"class"`
 }
 
 const movedOn = "The run has moved on since this was shown, so nothing was done. This is how it stands now."
@@ -48,7 +51,7 @@ func (h *Handler) Answer(r *web.Request) *web.Response {
 	return h.act(r, &form.Named, "", func(ctx context.Context, run string) error { return h.Engine.Answer(ctx, run, list) })
 }
 
-// Class is the person's word on a raised class.
+// Class is the person's word on a class: a raised one, or that of a run that has none.
 func (h *Handler) Class(r *web.Request) *web.Response {
 	form, err := r.Bind[classForm]()
 	if err != nil {
@@ -56,6 +59,11 @@ func (h *Handler) Class(r *web.Request) *web.Response {
 	}
 	// A run started again is another run: the project's address leads to it, the newest.
 	to := ""
+	if form.Class != "" {
+		return h.act(r, &form.Named, "/projects/"+r.PathValue("project"), func(ctx context.Context, run string) error {
+			return h.Engine.ChooseClass(ctx, run, process.Class(form.Class))
+		})
+	}
 	if form.Raise {
 		to = "/projects/" + r.PathValue("project")
 	}

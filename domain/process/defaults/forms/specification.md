@@ -1,5 +1,12 @@
 # Form of the result
 
+## Acceptance criteria
+
+State the criteria of the task under the exact heading `## Acceptance`, whatever the language of the rest: a table
+whose first column is the criterion. Reel shows it to the person, and the work is verified against it. Criteria the
+brief states, in whatever place and words, are taken as they stand, and none is dropped. What is missing you write
+yourself.
+
 ## Risk class
 
 When the class of the work is T2 or higher, start the result file with front matter that names it, and still write

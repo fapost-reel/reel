@@ -42,7 +42,6 @@ func TestAnIdCannotLeaveTheTasksFolder(t *testing.T) {
 
 func TestCreateRefusesWhatStateCouldNotHold(t *testing.T) {
 	for name, change := range map[string]func(*nodes.NewTask){
-		"no class":             func(n *nodes.NewTask) { n.Class = "" },
 		"a class Jig has not":  func(n *nodes.NewTask) { n.Class = "T7" },
 		"no title":             func(n *nodes.NewTask) { n.Title = " " },
 		"a title of two lines": func(n *nodes.NewTask) { n.Title = "a\nb" },

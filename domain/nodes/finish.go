@@ -28,6 +28,12 @@ func Judge(stage process.Stage, r executors.Result) (AttemptStatus, executors.Fa
 		if err := artifacts.Check(r.Kind, r.Artifact); err != nil {
 			return AttemptFailed, executors.Failure{Kind: executors.Validation, Message: err.Error()}
 		}
+		// Judging a class asks one thing: the task's readings, each with its class.
+		if stage.Output == artifacts.Classification && r.Kind == artifacts.Questions {
+			if asked, _ := artifacts.ParseQuestions(r.Artifact); len(asked) > 1 {
+				return AttemptFailed, executors.Failure{Kind: executors.Validation, Message: fmt.Sprintf("the stage %s asks one question, not %d", stage.Name, len(asked))}
+			}
+		}
 		return AttemptCompleted, executors.Failure{}
 	case executors.Failed:
 		if f.Kind == "" {

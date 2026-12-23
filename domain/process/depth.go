@@ -35,10 +35,13 @@ func DepthFor(task, person Depth, class Class) Depth {
 }
 
 // Route is the route of a class at a depth: the one place a route is chosen. A run without a
-// class has none.
+// class has the route that finds one, which keeps the depth for the run that follows.
 func (p Process) Route(class Class, depth Depth) (Route, bool) {
 	depth = DepthFor(depth, "", class)
 	r, ok := p.Routes[class]
+	if class == "" {
+		r, ok = p.Unclassed, len(p.Unclassed.Stages) > 0
+	}
 	if !ok || depth == Full {
 		return r, ok
 	}

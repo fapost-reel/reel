@@ -51,6 +51,23 @@ func TestDecide(t *testing.T) {
 			}
 		}
 	}
+	// A first class raises nothing: the autopilot goes on with it, and a person's own word needs no other.
+	for name, c := range map[string]struct {
+		s      nodes.Situation
+		manual nodes.Action
+	}{
+		"first":                  {nodes.Situation{Need: nodes.NeedClass, First: true}, nodes.Wait},
+		"first, set in the file": {nodes.Situation{Need: nodes.NeedClass, First: true, Given: true}, nodes.StartNewRun},
+	} {
+		if got := nodes.Decide(nodes.Manual, c.s); got != c.manual {
+			t.Errorf("manual, %s: %s, want %s", name, got, c.manual)
+		}
+		for _, mode := range []nodes.Mode{nodes.AutopilotStop, nodes.AutopilotFree} {
+			if got := nodes.Decide(mode, c.s); got != nodes.StartNewRun {
+				t.Errorf("%s, %s: %s, want a new run", mode, name, got)
+			}
+		}
+	}
 	// A P0 or a P1 with a repair left is repaired in every mode.
 	for _, mode := range []nodes.Mode{nodes.Manual, nodes.AutopilotStop, nodes.AutopilotFree} {
 		if got := nodes.Decide(mode, nodes.Situation{Need: nodes.NeedReview, RepairsLeft: true, OwnTreeOnly: true}); got != nodes.Repair {
