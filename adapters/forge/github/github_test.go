@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/fapost-reel/reel/domain/executors"
@@ -40,7 +41,12 @@ func fakeGH(t *testing.T) (program string, seen func() string) {
 		"token) [ \"$6\" = nobody ] && { echo 'no oauth token found' >&2; exit 1; }; echo " + token + " ;;\n" +
 		`status) echo '{"hosts":{"github.com":[{"state":"success","login":"second","active":false},{"state":"error","login":"first","active":true},{"state":"error","login":"-bad;rm"}]}}' ;;` + "\n" +
 		"esac\n"
-	if err := os.WriteFile(program, []byte(script), 0o755); err != nil {
+	// No other test may fork meanwhile: its child would hold the file open for writing, and Linux
+	// refuses to run such a file.
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(program, []byte(script), 0o755)
+	syscall.ForkLock.RUnlock()
+	if err != nil {
 		t.Fatal(err)
 	}
 	return program, func() string {
