@@ -142,6 +142,10 @@ Product and the boundary with Jig
 - Reel is written from scratch and shares no code with Jig or Jig UI; Jig UI stays Jig's alone, Reel has
   its own interface. Jig's process ideas (classes, routes, a fresh reviewer, findings that block only at
   P0/P1, consolidation into knowledge) are reused as methodology, not as code.
+- What Jig already does is ported, not designed again: the same behaviour, names and defaults, with Jig's test
+  cases carried over to Go; the program leads what an agent led by a skill. The owner is shown only the
+  differences (2026-12-23) — rejected: a design of its own for every feature Jig has, which made the owner recall
+  Jig to judge each one; Reel calling Jig's commands, which would make it a layer over Jig.
 - Knowledge, specs, tasks and the queue live in files in Jig's format. Everything Jig does not know —
   nodes, forks, attempts, the journal, metrics, experiments — lives in Reel's database, keyed by the id
   of a task or a document. Reel never removes a field it does not understand from a Jig file.
