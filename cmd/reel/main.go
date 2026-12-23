@@ -59,6 +59,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			// A path that begins with "~/" is the person's own.
 			home, _ := os.UserHomeDir()
 			deps := laravel.Deps{Store: store, Engine: made, Content: content, Assets: assets, Log: log, Home: home,
+				Folders:    folders,
 				Repository: git.Source{Copies: copies(o.data)}, Data: o.data}
 			var carry *machine
 			if _, err := os.Stat(filepath.Join(o.data, daemon.DemoMark)); err == nil {

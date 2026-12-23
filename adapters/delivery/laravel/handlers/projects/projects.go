@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,7 +23,14 @@ type Handler struct {
 	Engine *nodes.Engine
 	// Home is the person's home directory.
 	Home string
+	// Folders opens the window that chooses a folder; nil where there is none.
+	Folders Folders
+	// Stop ends when the daemon stops, and the window with it.
+	Stop context.Context
+	Log  *slog.Logger
 
+	// choosing holds while a window is open.
+	choosing sync.Mutex
 	// One at a time, so that two requests cannot both find a project missing.
 	adding sync.Mutex
 }

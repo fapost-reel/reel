@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -452,5 +453,66 @@ func TestTheApplicationNeedsTheToken(t *testing.T) {
 		if res.StatusCode != http.StatusOK {
 			t.Errorf("%s with the token: %d", path, res.StatusCode)
 		}
+	}
+}
+
+// folderWindow counts how often the window for a folder would have been opened.
+type folderWindow struct{ opened atomic.Int32 }
+
+func (w *folderWindow) Choose(context.Context) (string, error) {
+	w.opened.Add(1)
+	return "", nil
+}
+
+// A window on the person's screen is opened by their own page and by nothing else.
+func TestOnlyThePageOpensTheFolderWindow(t *testing.T) {
+	env := reeltest.New(t)
+	w := &folderWindow{}
+	d := start(t, Options{Build: func(ctx context.Context, origin string) (http.Handler, func() error, error) {
+		deps := env.Deps()
+		deps.Folders = w
+		return delivery.Build(ctx, deps, origin)
+	}})
+	r := real{daemon: d, env: env}
+	client := r.browse()
+	const path = "/projects/folder"
+	token := strings.TrimPrefix(r.cookies(client), "reel_"+d.port+"=")
+	token, _, _ = strings.Cut(token, ";")
+	for name, test := range map[string]struct {
+		q    request
+		want int
+	}{
+		"another origin":    {request{method: "POST", path: path, token: token, origin: str("http://evil.test")}, http.StatusForbidden},
+		"without a cookie":  {request{method: "POST", path: path, origin: str(r.origin)}, http.StatusUnauthorized},
+		"without its token": {request{method: "POST", path: path, token: token, origin: str(r.origin)}, http.StatusForbidden},
+	} {
+		if got := d.do(test.q); got.status != test.want {
+			t.Errorf("%s: %d, want %d", name, got.status, test.want)
+		}
+	}
+	if n := w.opened.Load(); n != 0 {
+		t.Fatalf("%d windows were opened", n)
+	}
+
+	// The same request from the page gets there, so the refusals above say something.
+	res, err := client.Get(r.origin + "/")
+	env.Must(err)
+	html, err := io.ReadAll(res.Body)
+	env.Must(err)
+	_ = res.Body.Close()
+	found := regexp.MustCompile(`name="csrf-token" content="([^"]*)"`).FindSubmatch(html)
+	if found == nil {
+		t.Fatalf("no token on the page: %s", html)
+	}
+	req, err := http.NewRequest(http.MethodPost, r.origin+path, nil)
+	env.Must(err)
+	req.Header.Set("Origin", r.origin)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("X-CSRF-TOKEN", string(found[1]))
+	res, err = client.Do(req)
+	env.Must(err)
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusOK || w.opened.Load() != 1 {
+		t.Errorf("from the page: %d, %d windows", res.StatusCode, w.opened.Load())
 	}
 }

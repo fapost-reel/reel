@@ -16,10 +16,17 @@ import (
 	"time"
 )
 
-// TestMain keeps every test away from the person's own browser.
+// TestMain keeps every test away from the person's own browser and screen.
 func TestMain(m *testing.M) {
 	browser = func(string) error { return errors.New("a test opens no browser") }
+	folders = noFolders{}
 	os.Exit(m.Run())
+}
+
+type noFolders struct{}
+
+func (noFolders) Choose(context.Context) (string, error) {
+	return "", errors.New("a test opens no window")
 }
 
 type output struct {

@@ -29,7 +29,7 @@ onBeforeUnmount(() => {
         <main class="main">
             <div class="empty">
                 <h1>No projects yet</h1>
-                <p>Reel works on the git repositories you add. Paste the path of one.</p>
+                <p>Reel works on the git repositories you add. Choose the folder of one.</p>
                 <AddProject />
             </div>
         </main>

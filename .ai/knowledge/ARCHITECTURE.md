@@ -40,6 +40,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - `cmd/reel` — the program, and where the product's adapters are wired: the one command `serve`
     (adr-20261222-everything-is-done-on-the-page); running a task needs macOS, elsewhere the page only shows;
   - `adapters/delivery/daemon` — the door, the way in, the socket on which `reel serve` asks for a link, start and stop; no framework;
+  - `adapters/desktop/macos` — the system's window that chooses a project's folder, for the interface's `Folders`, macOS only;
   - `adapters/delivery/laravel` — the framework application: pages, actions, Reverb and the Vue interface; `live`
     tells the pages of new events. It shows runs, adds projects, creates tasks (feature-new-task-page), starts, answers,
     repeats and cancels runs, moves the autopilot's switch, and has the settings of a project and of the machine;
@@ -103,6 +104,7 @@ Adapters live under `adapters/<port>/<name>/`.
 | channel | slack |
 | sandbox | seatbelt |
 | trees | apfs |
+| desktop | macos: the window that chooses a folder |
 | secrets | keychain |
 | store | sqlite, files |
 | tasks | jig |

@@ -8,7 +8,7 @@ paths:
   - "cmd/reel/**"
   - "cmd/reel-demo/**"
 summary: What the door, the live messages and a page may, must and must not do; how to add a screen and how the page is built.
-reviewed_at: 2026-12-22
+reviewed_at: 2026-12-23
 ---
 # What the daemon, the live messages and a page promise
 
@@ -42,6 +42,9 @@ reviewed_at: 2026-12-22
 - MUST name the stop it answers, or the commit when the question is about a merge, be refused when the run has moved on, and show the refusal in place.
 - MUST be sent once, however often it is pressed.
 - MUST get what it needs of the machine through an interface that `cmd/reel` fills.
+- That waits for the person (`handlers/projects/folder.go`) MUST lift the framework's limit of 30 s on its route and bring one
+  of its own, below the 5 minutes after which a browser gives up; MUST end with the request and with the daemon; and its page
+  MUST end the request on `pagehide` too, since a browser keeps a page it left, with its requests, for the way back.
 
 **Adding a screen**: a route, a handler and a Vue page. The door, `cmd/reel` and `live` stay as they are.
 
