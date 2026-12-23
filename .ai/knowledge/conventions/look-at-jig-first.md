@@ -5,9 +5,9 @@ status: active
 domains: []
 paths:
   - "**"
-summary: Before a task and before a question to the owner, check how Jig solves the same thing, and say what Reel takes over or does differently.
+summary: What Jig already does is ported with its sources, tests and defaults, not designed again; the owner is shown only the differences.
 ---
-# Before designing something, look at how Jig does it
+# What Jig already does is ported, not designed again
 
 ## Practice
 
@@ -16,6 +16,12 @@ summary: Before a task and before a question to the owner, check how Jig solves 
 - Say in the analysis or the design what Jig does there, and what Reel takes over or does differently, and why.
 - Offer the owner Jig's solution as one of the choices when a question remains. Where Jig has none, say so.
 - Take over the idea and what practice taught, not the code (adr-20261221-reel-is-a-separate-successor-of-jig).
+- What Jig already does is ported, not designed: same behaviour, same names, same defaults. The task names the Jig
+  sources and tests it ports, and Jig's test cases are carried over to Go. No code is copied.
+- A port differs from Jig only where the program now does what an agent did by a skill. The order, conditions and limits
+  of a skill become code; its guidance on how to think and write stays in the stage's instruction.
+- The owner is shown the differences from Jig, not the whole behaviour. With no differences there is no question.
+- What Jig does not have is a task of its own, with its own design.
 
 ## Example
 
@@ -26,3 +32,7 @@ far the agent takes a finished task (`agent.git`: none, commit, push, pr, merge)
 
 Jig has been used on real projects, and its rules are what that use taught. A question asked without looking there costs the
 owner time and may miss a better answer. Stated by the owner, 2026-12-22.
+
+Looking was not enough: tasks described a goal, each agent designed its own answer, and the owner had to recall what Jig
+does to judge it. So a task now names what it ports, and only the differences reach the owner. Reel stays independent and
+never runs Jig: the program leads the flow, not an agent with a skill. Accepted by the owner, 2026-12-23.
