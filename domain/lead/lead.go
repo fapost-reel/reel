@@ -669,15 +669,28 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 	}
 	// Reel's own stage is told nothing: no model reads it. What it sends says what the route left out.
 	if node.Executor.Runtime == executors.Reel {
-		req.Run.Notes, err = l.Engine.Notes(ctx, run.ID)
+		if req.Run.Notes, err = l.Engine.Notes(ctx, run.ID); err == nil {
+			req.Run.Deferred, req.Run.Dismissed, err = l.Engine.ReviewNotes(ctx, run.ID)
+		}
 		return req, told, err
 	}
 	if req.Instruction, err = l.Engine.Instruction(ctx, node.ID); err != nil {
 		return req, told, err
 	}
-	told, err = l.Engine.Knowledge(ctx, run.ID, node.Stage, req.Inputs)
+	if told, err = l.Engine.Knowledge(ctx, run.ID, node.Stage, req.Inputs); err != nil {
+		return req, told, err
+	}
 	req.Knowledge = told.Text
-	return req, told, err
+	// A reader is not led by the author's story. What it is told of the project was chosen from all
+	// of the change. A run begun before repairs goes on as it did.
+	for i, in := range req.Inputs {
+		if run.Route.HasReReview() && stage.Output == artifacts.Review && in.Kind == artifacts.Change {
+			if req.Inputs[i].Content, err = artifacts.ForReader(in.Content); err != nil {
+				return req, told, err
+			}
+		}
+	}
+	return req, told, nil
 }
 
 // observe records what an execution says until it has its result. It reports false when a

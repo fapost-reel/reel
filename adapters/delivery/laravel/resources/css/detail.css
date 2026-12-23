@@ -58,3 +58,8 @@
 .dock .actions.stay { position: sticky; bottom: -12px; margin-bottom: -12px; padding: 12px 0; background: inherit; }
 .send-preview { display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }
 .send-title { font-weight: 600; }
+
+/* The findings a stop may dismiss, each with its reason. */
+.dismissals { display: flex; flex-direction: column; gap: 12px; overflow-wrap: anywhere; }
+.dismissals li { display: flex; flex-direction: column; gap: 4px; }
+.dismissal { display: flex; gap: 8px; max-width: 68ch; }

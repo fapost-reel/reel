@@ -4,6 +4,7 @@
 package process
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 
@@ -29,6 +30,10 @@ func (c Class) Valid() bool { return slices.Contains([]Class{T0, T1, T2, T3, T4}
 // instruction, and a stage has the runtime executors.Reel if and only if it has this name.
 const Ship = "ship"
 
+// ReReview is the stage that reads a repair. No route lists it: Reel adds it to every route that
+// writes a change.
+const ReReview = "re-review"
+
 // Stage is one step of a route.
 type Stage struct {
 	Name string
@@ -51,20 +56,57 @@ type Route struct {
 	Depth   Depth
 	Version string
 	Stages  []Stage
+	// ReReview is the zero stage in a route without one, such as that of a run begun before there
+	// were any repairs.
+	ReReview Stage
 }
 
 // Routes are the routes of a project by class.
 type Routes map[Class]Route
 
-// Stage returns the stage of that name and its place in the route, or -1.
+// Stage returns the stage of that name and its place in the route, or -1. The reader of a repair
+// stands behind the last review, or else behind the last change.
 func (r Route) Stage(name string) (Stage, int) {
 	for i, s := range r.Stages {
 		if s.Name == name {
 			return s, i
 		}
 	}
-	return Stage{}, -1
+	if name != ReReview || !r.HasReReview() {
+		return Stage{}, -1
+	}
+	at := r.last(artifacts.Review)
+	if at < 0 {
+		at = r.last(artifacts.Change)
+	}
+	return r.ReReview, at
 }
+
+// last is the place of the last stage that writes the kind, or -1.
+func (r Route) last(kind artifacts.Kind) int {
+	for i, s := range slices.Backward(r.Stages) {
+		if s.Output == kind {
+			return i
+		}
+	}
+	return -1
+}
+
+// madeByChange are the kinds there are once the first change is written. A repair may be read right
+// then, so its reader is promised no more.
+func (r Route) madeByChange() []artifacts.Kind {
+	made := []artifacts.Kind{artifacts.Brief}
+	for _, s := range r.Stages {
+		made = append(made, s.Output)
+		if s.Output == artifacts.Change {
+			break
+		}
+	}
+	return made
+}
+
+// HasReReview reports whether a repair made on this route is read again.
+func (r Route) HasReReview() bool { return r.ReReview.Name != "" }
 
 // Validate refuses a route a run could not follow to its end.
 func (r Route) Validate() error {
@@ -78,11 +120,11 @@ func (r Route) Validate() error {
 	}
 	made := []artifacts.Kind{artifacts.Brief}
 	for i, s := range r.Stages {
-		if _, first := r.Stage(s.Name); s.Name == "" || first != i {
+		if _, first := r.Stage(s.Name); s.Name == "" || first != i || s.Name == ReReview && r.HasReReview() {
 			return fmt.Errorf("process: the stage name %q is empty or repeated", s.Name)
 		}
-		if (s.Name == Ship) != (s.Executor.Runtime == executors.Reel) {
-			return fmt.Errorf("process: the stage %s: the runtime %q is the stage %s's and no other's", s.Name, executors.Reel, Ship)
+		if err := s.runs(); err != nil {
+			return err
 		}
 		// Its address becomes a link, which no agent may choose.
 		if s.Output == artifacts.PullRequest && s.Name != Ship {
@@ -92,21 +134,49 @@ func (r Route) Validate() error {
 		if s.Name == Ship && i != len(r.Stages)-1 {
 			return fmt.Errorf("process: the stage %s has to be last", Ship)
 		}
-		if s.MaxAttempts < 1 {
-			return fmt.Errorf("process: the stage %s allows no attempt", s.Name)
-		}
-		// The brief is the person's: a stage that wrote one would not be read by the next.
-		if slices.Contains([]artifacts.Kind{"", artifacts.Brief, artifacts.Questions, artifacts.Answers}, s.Output) {
+		// The brief is the person's, and the findings are Reel's: a stage that wrote one would not be
+		// read by the next.
+		if slices.Contains([]artifacts.Kind{"", artifacts.Brief, artifacts.Questions, artifacts.Answers, artifacts.Findings}, s.Output) {
 			return fmt.Errorf("process: the stage %s cannot have the output %q", s.Name, s.Output)
 		}
-		for _, in := range s.Inputs {
-			if !slices.Contains(made, in) {
-				return fmt.Errorf("process: the stage %s reads a %s that no earlier stage writes", s.Name, in)
-			}
+		if err := s.reads(made); err != nil {
+			return err
 		}
 		made = append(made, s.Output)
 	}
+	if s := r.ReReview; r.HasReReview() {
+		if s.Name != ReReview || s.Output != artifacts.Review {
+			return fmt.Errorf("process: the stage %s writes a %s, got the stage %q with the output %q", ReReview, artifacts.Review, s.Name, s.Output)
+		}
+		if !slices.Contains(s.Inputs, artifacts.Change) {
+			return fmt.Errorf("process: the stage %s has to read a %s", ReReview, artifacts.Change)
+		}
+		if err := errors.Join(s.runs(), s.reads(r.madeByChange())); err != nil {
+			return err
+		}
+	}
 	return r.sendsWhatWasVerified()
+}
+
+// runs refuses a stage that nothing could run.
+func (s Stage) runs() error {
+	if (s.Name == Ship) != (s.Executor.Runtime == executors.Reel) {
+		return fmt.Errorf("process: the stage %s: the runtime %q is the stage %s's and no other's", s.Name, executors.Reel, Ship)
+	}
+	if s.MaxAttempts < 1 {
+		return fmt.Errorf("process: the stage %s allows no attempt", s.Name)
+	}
+	return nil
+}
+
+// reads refuses a stage with an input that is not among those made.
+func (s Stage) reads(made []artifacts.Kind) error {
+	for _, in := range s.Inputs {
+		if !slices.Contains(made, in) {
+			return fmt.Errorf("process: the stage %s reads a %s that no earlier stage writes", s.Name, in)
+		}
+	}
+	return nil
 }
 
 // sendsWhatWasVerified refuses a route whose last stage sends work and could not send it, or would

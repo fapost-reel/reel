@@ -93,6 +93,8 @@ func TestEveryFieldOfARouteIsStored(t *testing.T) {
 	route.Stages = route.Stages[1:2]
 	route.Stages[0].ActsOutside = true
 	route.Depth = process.Lean
+	route.ReReview = route.Stages[0]
+	route.ReReview.Name = process.ReReview
 	for _, v := range []any{route, route.Stages[0], route.Stages[0].Executor} {
 		value := reflect.ValueOf(v)
 		for i := range value.NumField() {

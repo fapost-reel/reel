@@ -43,6 +43,11 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   project's own names too.
 - An agent is given one text and no parameter, and a route repeats no stage. So Jig's one review is three stages:
   `review-behaviour`, `review-standards` and `re-review`, and its check of a plan or a design is the stage `plan-check`.
+- `re-review` is described like any stage and stands in no route: Reel adds it to each route that writes a change and refuses a route that
+  lists it. A repair may be read right after the first change, so of its inputs it keeps those written by then, and `change` has
+  to be among them: a verification asked for there would stop the run for good.
+- The severities and the lines Reel reads of a review and of a change stand in `defaults/forms/`. A project that replaced the section `Severity`
+  of a review text has to take that section out, or its process does not build.
 - An agent is not told the class of its task. What Jig asks at T4 only, such as undoing a repair to see its test
   fail, the texts ask always.
 - The title and the goal of a brief cannot be sent as they are when it is in another language, so consolidation, the
@@ -61,7 +66,7 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
 - Every default text has an empty `## Project notes`, and those that run checks have `## Project checks`, so that a
   project can add its own without copying the rest.
 - A project's process that describes a stage with the name of one of Reel's texts gets that text unless it writes its own.
-- Several texts hold the same section, such as `## Severity` or `## A new state`. They stay word for word the same,
+- Several texts hold the same section, such as `## Findings` or `## A new state`. They stay word for word the same,
   because two agents have to judge alike. Checked by `TestSharedSectionsAreOne`.
 - Instructions name no path for the result and give no order the sandbox refuses: a commit, a listening port, a
   download. The runtime adapter tells the agent where to write.

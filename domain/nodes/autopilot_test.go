@@ -51,6 +51,12 @@ func TestDecide(t *testing.T) {
 			}
 		}
 	}
+	// A P0 or a P1 with a repair left is repaired in every mode.
+	for _, mode := range []nodes.Mode{nodes.Manual, nodes.AutopilotStop, nodes.AutopilotFree} {
+		if got := nodes.Decide(mode, nodes.Situation{Need: nodes.NeedReview, RepairsLeft: true, OwnTreeOnly: true}); got != nodes.Repair {
+			t.Errorf("%s: %s, want a repair", mode, got)
+		}
+	}
 	// A lower class with its reason is a person's to say, and under the gate nobody's without one.
 	for name, c := range map[string]struct {
 		s    nodes.Situation

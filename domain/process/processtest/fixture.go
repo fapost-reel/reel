@@ -50,7 +50,8 @@ func Process(classes ...process.Class) process.Process {
 }
 
 // Classes is a process with the routes of T0 to T3 and the other depths, shaped as Reel's own. Its
-// T3 is the four stages of T1.
+// T3 is the four stages of T1. Each route has its reader of a repair; those of Process and Route have
+// none, as the route of a run begun before there were repairs.
 func Classes() process.Process {
 	p := Process(process.T1, process.T3)
 	p.Depths = map[process.Depth]process.Routes{process.Lean: {}, process.Hotfix: {}}
@@ -87,7 +88,28 @@ func Classes() process.Process {
 			p.Depths[r.depth][r.class] = route
 		}
 	}
+	p.Instructions[a.Digest(Instruction(process.ReReview))] = Instruction(process.ReReview)
+	for class, route := range p.Routes {
+		p.Routes[class] = withReReview(route)
+	}
+	for _, routes := range p.Depths {
+		for class, route := range routes {
+			routes[class] = withReReview(route)
+		}
+	}
 	return p
+}
+
+// withReReview adds the reader of a repair as Build does: with those inputs the route writes.
+func withReReview(r process.Route) process.Route {
+	in := []a.Kind{a.Brief}
+	for _, kind := range []a.Kind{a.Specification, a.Plan, a.Change} {
+		if slices.ContainsFunc(r.Stages, func(s process.Stage) bool { return s.Output == kind }) {
+			in = append(in, kind)
+		}
+	}
+	r.ReReview = stage(process.ReReview, a.Review, in...)
+	return r
 }
 
 var shapes = map[string]struct {

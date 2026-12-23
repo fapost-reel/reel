@@ -34,6 +34,7 @@ type records struct {
 	accepted     map[string]nodes.Acceptance
 	machine      nodes.Machine
 	team         []nodes.TeamChange
+	findings     []nodes.Finding
 }
 
 func (m *Memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
@@ -42,7 +43,7 @@ func (m *Memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
 	next := m.records
 	next.projects, next.tasks, next.runs = slices.Clone(m.projects), slices.Clone(m.tasks), slices.Clone(m.runs)
 	next.nodes, next.attempts, next.artifacts = slices.Clone(m.nodes), slices.Clone(m.attempts), slices.Clone(m.artifacts)
-	next.team = slices.Clone(m.team)
+	next.team, next.findings = slices.Clone(m.team), slices.Clone(m.findings)
 	next.events, next.observations, next.decisions = slices.Clone(m.events), slices.Clone(m.observations), slices.Clone(m.decisions)
 	next.accepted = map[string]nodes.Acceptance{}
 	for k, v := range m.accepted {
@@ -202,6 +203,17 @@ func (r *records) AutopilotDecisions(project string, limit int) ([]nodes.Decisio
 		out = out[:limit]
 	}
 	return out, nil
+}
+func (r *records) AppendFinding(f nodes.Finding) error {
+	if err := f.Validate(); err != nil {
+		return err
+	}
+	f.Seq = int64(len(r.findings) + 1)
+	r.findings = append(r.findings, f)
+	return nil
+}
+func (r *records) Findings(project, task string) ([]nodes.Finding, error) {
+	return keep(r.findings, func(f nodes.Finding) bool { return f.Project == project && f.Task == task }), nil
 }
 func (r *records) Accept(run string, a nodes.Acceptance) error {
 	if _, done := r.accepted[run]; done {

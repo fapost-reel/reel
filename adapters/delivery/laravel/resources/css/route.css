@@ -35,3 +35,21 @@
     .row.head { height: auto; }
     .row > .track { grid-column: 1 / -1; height: 30px; }
 }
+
+/* What review found: rows like the route's, as tall as their words. */
+.findings { border-bottom: 1px solid var(--line); }
+.findings h2 { padding: 8px 18px; }
+.findings-row {
+    display: grid; grid-template-columns: 56px 56px 96px minmax(0, 1fr) minmax(0, 2fr); gap: 4px 12px;
+    align-items: start; min-height: 30px; padding: 5px 18px; border-top: 1px solid var(--line);
+}
+.findings-row.head { background: var(--sunk); color: var(--ink3); }
+.findings-row > * { min-width: 0; overflow-wrap: anywhere; }
+.finding-words { display: flex; flex-direction: column; }
+.finding-round { margin-left: 8px; white-space: nowrap; }
+
+@media (max-width: 719px) {
+    .findings-row { grid-template-columns: 40px 40px minmax(0, 1fr); }
+    .findings-row > :nth-child(n+4) { grid-column: 1 / -1; }
+    .findings-row.head { display: none; }
+}

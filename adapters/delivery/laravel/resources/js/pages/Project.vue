@@ -5,6 +5,7 @@ import { useAction } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
 import CancelRun from '../components/CancelRun.vue'
 import Dock from '../components/Dock.vue'
+import Findings from '../components/Findings.vue'
 import Icon from '../components/Icon.vue'
 import Journal from '../components/Journal.vue'
 import MergeAsk from '../components/MergeAsk.vue'
@@ -104,6 +105,7 @@ function loadOlder() {
             <p v-if="unshipped" class="banner quiet"><Icon name="pending" /><span class="banner-text">This route has no ship stage; nothing was sent.</span></p>
             <p v-if="run.left" class="banner quiet"><Icon name="pending" /><span class="banner-text">In the checkout: {{ run.left }}</span></p>
             <RouteTable :stages="run.stages" :clock="clock" :node="node?.id" :stage="stage?.name" @node="showNode" @stage="chosen = $event" />
+            <Findings v-if="run.findings?.length" :findings="run.findings" :waits="run.status === 'waiting' && run.need === 'review'" />
             <div class="detail">
                 <NodePanel :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" />
                 <Journal :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" @older="loadOlder" />
@@ -112,7 +114,7 @@ function loadOlder() {
 
         <template #dock>
             <p v-if="refusal" class="banner fails" role="alert"><Icon name="failed" class="tone-fail" /><span class="banner-text">{{ refusal }}</span></p>
-            <Dock v-if="run && waiting" :waiting="waiting" :run-class="run.class" :busy="busy" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
+            <Dock v-if="run && waiting" :waiting="waiting" :run-class="run.class" :busy="busy" :findings="run.findings" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
             <MergeAsk v-else-if="run?.asked" :asked="run.asked" :busy="busy" @answer="act('merge', $event)" />
         </template>
     </AppLayout>

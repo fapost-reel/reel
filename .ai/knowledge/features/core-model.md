@@ -29,8 +29,8 @@ together. A run is an entity of its own because one task may pass a route more t
 
 ## Constraints
 
-- History is guarded twice, by the domain and by the schema's triggers. A new table needs its triggers in
-  `guards()`. `insert or replace` is caught only while `recursive_triggers` is on, which the adapter sets.
+- History is guarded twice, by the domain and by the schema's triggers. A new table brings its own
+  triggers in its migration, as `findings` does; `guards()` is part of the first one. `insert or replace` is caught only while `recursive_triggers` is on, which the adapter sets.
 - The first migration may be edited only until a Reel with a database is released; after that a change is a new
   migration.
 - The content file is written before the transaction that names it. A file nobody names is harmless.
@@ -48,6 +48,11 @@ together. A run is an entity of its own because one task may pass a route more t
   When a person changed it meanwhile, or the file cannot be written, the file stays and the journal gets a warning. An event says that this was done, so recovery finishes it after a crash.
 - A change sent back after a failed verification or review is a new node of its stage, given the change and the reports of
   that round, never those of an earlier one.
+- Where a run goes after a review is decided in one place, `Engine.move`, and it asks the ledger. A stage a project puts
+  between the readers, or a second one that writes a change, passes there too: `placement_test.go` drives such routes to their end.
+- A re-review gets two changes, the one read before and the present one, because the tree of an earlier attempt is gone. The
+  `findings` artifact says which is which, and is written by Reel alone.
+- A route without `ReReview` belongs to a run begun before the ledger: it writes no findings and stops at the first P0 or P1.
 - A run that replaced another does not repeat its specification and plan, so it may start in the middle of its route. A
   document that argued for a lower class than the new run has is written again, and so is the short specification of a `lean`
   T1 when the new route has no plan. Every reader of a route has to know that stages before the first node were done earlier.
@@ -55,7 +60,7 @@ together. A run is an entity of its own because one task may pass a route more t
   the history is.
 - A run's process is read before the write transaction, never inside it: reading runs git, and the transaction locks
   the database of every project.
-- Every event names the version of Reel that wrote it, or the migration. Evaluators, findings and trust boundaries have no records
+- Every event names the version of Reel that wrote it, or the migration. Evaluators and trust boundaries have no records
   yet; they come with the tasks that produce them.
 
 ## Known limits
@@ -70,7 +75,8 @@ together. A run is an entity of its own because one task may pass a route more t
 ## Decisions and rejected alternatives
 
 - Autopilot, slots and who decides: adr-20261222-a-project-autopilot-has-two-modes.
-- Class, depth, the check of a plan and a failed review: adr-20261223-a-route-follows-the-class-and-the-depth-of-a-task.
+- Class, depth and the check of a plan: adr-20261223-a-route-follows-the-class-and-the-depth-of-a-task.
+- Findings, repairs and the stop at their limit: adr-20261223-a-review-is-repaired-twice-before-a-person-is-asked.
 - What the ports promise: convention-core-ports.
 - One table of JSON records — rejected: the database could not refuse a second attempt or a change of a finished
   record.

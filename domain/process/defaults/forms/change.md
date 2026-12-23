@@ -11,3 +11,28 @@ notices until the harm is done.
 class: T3
 ---
 ```
+
+## Findings to repair
+
+When the inputs hold `findings`, repair each P0 and P1 listed there as `open` or `fixed`, at its cause. Reel
+reads the report by its headings, so write its sections as `## Repairs`, `## Evidence`, `## Noticed` and so on.
+
+Under `## Repairs`, give one line for each P2 or P3 of the list that you repaired or found wrong:
+
+```
+## Repairs
+- F3 | fixed | what shows it
+- F4 | dismissed | why
+```
+
+Dismiss one only when it is wrong, or when its repair needs a person's decision, is riskier than this task or
+is about as large as the task.
+
+## Problems left alone
+
+Under `## Noticed`, give one line for each problem of severity P2 or P3 that you leave alone, with its file:
+
+```
+## Noticed
+- P3 | src/cart.go:12 | the name says another thing than the value holds
+```

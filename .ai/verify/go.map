@@ -33,7 +33,7 @@ adapters/store/sqlite/**  ./adapters/store/sqlite/ ./adapters/runtime/claude-cod
 adapters/tasks/jig/**  ./adapters/tasks/jig/ ./adapters/runtime/claude-code/ ./adapters/store/sqlite/ ./internal/verifymap/
 adapters/trees/apfs/**  ./adapters/trees/apfs/ ./adapters/runtime/claude-code/ ./internal/verifymap/
 domain/executors/executorstest/**  ./domain/executors/executorstest/ ./adapters/store/sqlite/ ./internal/verifymap/
-domain/nodes/nodestest/**  ./domain/nodes/nodestest/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
+domain/nodes/nodestest/**  ./domain/nodes/nodestest/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
 domain/process/processtest/**  ./domain/process/processtest/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/runtime/claude-code/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./domain/process/ ./internal/verifymap/
 adapters/runtime/**  ./adapters/runtime/ ./domain/artifacts/ ./internal/verifymap/
 cmd/reel/**  ./cmd/reel/ ./internal/verifymap/

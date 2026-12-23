@@ -179,6 +179,36 @@ func TestDemoShowsEveryState(t *testing.T) {
 				texts++
 			}
 		}
+		// The run that two repairs did not settle shows every way a finding stands.
+		var history []string
+		for _, r := range runs {
+			if r.Task != "price-history" {
+				continue
+			}
+			findings, err := nodes.CurrentFindings(tx, r)
+			if err != nil {
+				return err
+			}
+			for _, f := range findings {
+				history = append(history, f.ID+" "+f.Severity+" "+string(f.Status))
+			}
+			made, err := tx.Decisions(r.ID)
+			if err != nil {
+				return err
+			}
+			repairs := 0
+			for _, d := range made {
+				if d.Kind == "repair" {
+					repairs++
+				}
+			}
+			if repairs != 2 {
+				t.Errorf("%d repairs", repairs)
+			}
+		}
+		if want := []string{"F1 P3 deferred", "F2 P1 open", "F3 P2 closed", "F4 P1 closed"}; !slices.Equal(history, want) {
+			t.Errorf("findings %q, want %q", history, want)
+		}
 		if !seen[nodes.PullReady] {
 			t.Error("no run waits for the answer about its merge")
 		}

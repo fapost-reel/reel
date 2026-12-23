@@ -436,3 +436,16 @@ func TestANameWithControlCharactersMakesNoLineOfTheRecord(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+// The reader of a repair is in no route's list, and its text is kept with the others.
+func TestTheTextOfTheReReviewIsKept(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	h.source.Proc = processtest.Classes()
+	run := h.manual("a")
+	if !run.Route.HasReReview() {
+		t.Fatal("the route has no re-review")
+	}
+	if _, err := h.engine.Content.Get(h.ctx, run.Route.ReReview.InstructionVersion); err != nil {
+		t.Error(err)
+	}
+}

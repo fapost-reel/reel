@@ -28,6 +28,21 @@ output artifact schemas and its stage instructions.
 Informal synonyms: phase, step.
 Use in: source code, schema, API, documentation.
 
+## Finding
+
+One thing a review found wrong, numbered `F<n>` in its task: a severity from P0 to P3, a place and a status (open, fixed,
+closed, deferred, dismissed). A P0 or a P1 that is open or fixed blocks the run.
+
+Informal synonyms: remark, issue.
+Use in: source code, schema, API, documentation.
+
+## Repair
+
+A change sent back by Reel for a P0 or a P1, and the new reading of it. A person sending a change back is a rework.
+
+Informal synonyms: fix round.
+Use in: source code, schema, documentation.
+
 ## Stage instructions
 
 The versioned text Reel gives the agent of one stage: the stage contract, the form of its output and the stage's

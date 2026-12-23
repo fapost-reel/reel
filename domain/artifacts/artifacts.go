@@ -29,6 +29,8 @@ const (
 	// is the decision.
 	Questions Kind = "questions"
 	Answers   Kind = "answers"
+	// Findings is what review found so far. Reel writes it, and no stage does.
+	Findings Kind = "findings"
 )
 
 // SchemaVersion is the version of the forms Check knows.
@@ -66,5 +68,5 @@ func Digest(content []byte) string {
 
 // Known reports whether k is one of the kinds.
 func (k Kind) Known() bool {
-	return slices.Contains([]Kind{Brief, Specification, Plan, PlanCheck, Change, Review, Verification, Knowledge, PullRequest, Questions, Answers}, k)
+	return slices.Contains([]Kind{Brief, Specification, Plan, PlanCheck, Change, Review, Verification, Knowledge, PullRequest, Questions, Answers, Findings}, k)
 }

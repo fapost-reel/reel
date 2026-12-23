@@ -84,6 +84,8 @@ type RunInfo struct {
 	Shown string
 	// Notes are what a person who reads the sent work should know of the run's route.
 	Notes []string
+	// Deferred and Dismissed are the findings of review that were left, one line each.
+	Deferred, Dismissed []string
 }
 
 // Event is something a runtime saw while it worked. It is not the CLI's raw stream.

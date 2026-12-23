@@ -57,6 +57,9 @@ func Check(kind Kind, content []byte) error {
 	case PullRequest:
 		_, err := ParsePullRequest(content)
 		return err
+	case Findings:
+		_, err := ParseFindings(content)
+		return err
 	case Brief, Specification, Plan, Verification, Review, PlanCheck:
 		if !utf8.Valid(content) || len(bytes.TrimSpace(content)) == 0 {
 			return fmt.Errorf("artifacts: the %s is empty or not text", kind)
@@ -65,7 +68,7 @@ func Check(kind Kind, content []byte) error {
 		if result, _ := front.Get("result"); (kind == Verification || kind == Review) && result != "passed" && result != "failed" {
 			return fmt.Errorf("artifacts: the %s names no result, passed or failed, in its front matter", kind)
 		}
-		if _, ok := Findings(content); kind == PlanCheck && !ok {
+		if _, ok := PlanFindings(content); kind == PlanCheck && !ok {
 			return fmt.Errorf("artifacts: the plan_check names no number of findings, 0 to %d, in its front matter", findingsLimit)
 		}
 		return checkClass(kind, content)
@@ -76,8 +79,8 @@ func Check(kind Kind, content []byte) error {
 // findingsLimit is how many findings a check of a plan reports at most, as in Jig.
 const findingsLimit = 8
 
-// Findings is the number of findings a plan_check names, and whether it names one it may.
-func Findings(content []byte) (int, bool) {
+// PlanFindings is the number of findings a plan_check names, and whether it names one it may.
+func PlanFindings(content []byte) (int, bool) {
 	value, _ := jigformat.ParseDocument(content).Get("findings")
 	n, err := strconv.Atoi(value)
 	return n, err == nil && n >= 0 && n <= findingsLimit

@@ -76,6 +76,19 @@ export interface Sum {
     estimated: boolean
 }
 
+export interface Finding {
+    id: string
+    severity: string
+    status: string
+    /** The file with its line, "-" when there is none. */
+    where: string
+    summary: string
+    reason: string
+    round: number
+    /** The work is not sent while it stands so. */
+    blocks: boolean
+}
+
 export interface Times {
     workMs: number
     waitingMs: number
@@ -92,6 +105,8 @@ export interface Run extends RunEntry {
     /** When the run's figures were read, by the server's clock. */
     readAt: string
     stages: Stage[]
+    /** What review found, what blocks first. */
+    findings?: Finding[]
     sums: Sum[]
     times: Times
     cancelling: boolean
@@ -274,6 +289,8 @@ export interface Waiting {
     /** It is below the run's class, and why the stage asked. */
     lower?: boolean
     why?: string
+    /** The run records findings and reads a repair again. */
+    reReview?: boolean
     questions: Question[]
     error: string
 }

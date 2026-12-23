@@ -24,8 +24,10 @@ type Waiting struct {
 	Raised string `json:"raised"`
 	Higher bool   `json:"higher"`
 	// Lower says that the class asked for is below the run's, Why the reason given for it.
-	Lower     bool       `json:"lower"`
-	Why       string     `json:"why"`
+	Lower bool   `json:"lower"`
+	Why   string `json:"why"`
+	// ReReview says that the run records findings and reads a repair again.
+	ReReview  bool       `json:"reReview"`
 	Questions []Question `json:"questions"`
 	// Error says why the questions cannot be shown.
 	Error string `json:"error"`
@@ -49,7 +51,7 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 	if run.Status != nodes.RunWaiting {
 		return nil, nil
 	}
-	w := &Waiting{Need: string(run.Need), Reason: run.Reason, Questions: []Question{}, project: run.Project, base: run.BaseCommit, class: run.Class}
+	w := &Waiting{Need: string(run.Need), Reason: run.Reason, Questions: []Question{}, project: run.Project, base: run.BaseCommit, class: run.Class, ReReview: run.Route.HasReReview()}
 	at, err := stopOf(tx, run)
 	if err != nil {
 		return nil, err

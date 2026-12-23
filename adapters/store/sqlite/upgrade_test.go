@@ -231,3 +231,50 @@ func copyRows(t *testing.T, d *db.DB, from string) {
 	run("detach database now")
 	run("pragma foreign_keys = on")
 }
+
+// A run begun before there were repairs has no reader of one, and goes on; its task can have
+// findings from now on.
+func TestARunFromBeforeTheFindingsGoesOn(t *testing.T) {
+	now := newFixture(t)
+	source := now.engine.Source.(*processtest.Source)
+	source.Proc = processtest.Classes()
+	route := source.Proc.Routes[process.T2]
+	route.ReReview = process.Stage{}
+	source.Proc.Routes[process.T1] = route
+	run := now.manual("a")
+
+	dir := dataDir(t)
+	now.must(os.MkdirAll(dir, 0o700))
+	d, err := db.Open(db.Config{URL: "sqlite://" + filepath.Join(dir, File)}, driver.Driver)
+	now.must(err)
+	_, err = (db.Migrator{DB: d, Migrations: migrations()[:5]}).Migrate(d.Context(now.ctx))
+	now.must(err)
+	copyRows(t, d, filepath.Join(now.dir, File))
+	if stored := ""; d.Pool().QueryRowContext(now.ctx, "select route from runs").Scan(&stored) != nil || strings.Contains(stored, "re_review") {
+		t.Fatalf("the old route: %s", stored)
+	}
+	now.must(d.Close())
+
+	s, e := engineOn(t, dir)
+	upgraded := &fixture{T: t, ctx: now.ctx, dir: dir, store: s, engine: e, project: now.project}
+	got := upgraded.node(run.ID)
+	a := upgraded.claim(run.ID)
+	upgraded.must(e.Started(now.ctx, a.ID))
+	upgraded.must(e.Finish(now.ctx, a.ID, output(artifacts.Specification)))
+	row := finding(func(x *nodes.Finding) { x.Project, x.Task, x.Run, x.Node = run.Project, run.Task, run.ID, got.ID })
+	upgraded.must(s.Write(now.ctx, func(tx nodes.Tx) error { return tx.AppendFinding(row) }))
+	upgraded.read(func(tx nodes.Tx) error {
+		r, err := tx.Run(run.ID)
+		if err != nil {
+			return err
+		}
+		if r.Status != nodes.RunRunning || r.Route.HasReReview() || len(r.Route.Stages) != len(route.Stages) {
+			t.Errorf("%+v", r)
+		}
+		rows, err := tx.Findings(run.Project, run.Task)
+		if len(rows) != 1 || rows[0].ID != "F1" {
+			t.Errorf("findings: %+v", rows)
+		}
+		return err
+	})
+}

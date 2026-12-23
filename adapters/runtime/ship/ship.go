@@ -472,7 +472,8 @@ func (s *shipping) prepare(ctx context.Context, dir string) (sending, error) {
 	if opensPull(level) {
 		out.shown.Title, out.shown.Base = title, out.base
 		out.shown.Body = pullBody(bodyParts{brief: in.brief, verification: in.verification, changes: in.change.Summary,
-			knowledge: in.knowledge.Summary, run: run.ID, leftOut: left, notes: run.Notes})
+			knowledge: in.knowledge.Summary, run: run.ID, leftOut: left, notes: run.Notes,
+			deferred: run.Deferred, dismissed: run.Dismissed})
 	}
 	out.shown.Digest = digest(level, out.base, out.shown)
 	return out, nil
@@ -1213,6 +1214,10 @@ func identity(ctx context.Context, git, root string) (string, string, error) {
 // so that a repeated ship finds what it pushed. who is the committer, as git's variables.
 func (s *shipping) commit(ctx context.Context, bare repo, tree, title string) (commit string, who []string, err error) {
 	message := title + "\n\nReel run " + s.request.Run.ID + ", task " + s.request.Run.Task + "\n"
+	// The forge acts on a commit message as on a body.
+	if left := block("Deferred findings", s.request.Run.Deferred); left != "" {
+		message += "\n" + cut(neutral(string(artifacts.Redact([]byte(left)))), bodyLimit) + "\n"
+	}
 	return commitOn(ctx, s.program, bare, s.request.Run.Repository, tree, s.request.BaseCommit, message, s.request.Run.StartedAt)
 }
 

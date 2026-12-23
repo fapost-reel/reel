@@ -36,6 +36,8 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST, under a limit, give the oldest events after the cursor from `Events`, which a follower reads on from, and the
   newest ones from `RunEvents`, which a page shows. Both come oldest first.
 - MUST refuse a second change of the team's file that is under way for a project.
+- MUST give the rows of a task's findings in the order they were added, and refuse an unknown severity or status and a
+  deferred P0 or P1; it changes and removes none of them.
 - MUST NOT decide which move is allowed, change what is finished, or put 0 for missing data.
 
 **Source** (`domain/nodes`)

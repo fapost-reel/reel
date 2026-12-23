@@ -16,7 +16,8 @@ const (
 	StartNewRun     Action = "new_run"
 	Fail            Action = "fail"
 	Retry           Action = "retry"
-	GoOn            Action = "go_on" // the run goes on as if nothing had stopped it
+	GoOn            Action = "go_on"  // the run goes on as if nothing had stopped it
+	Repair          Action = "repair" // the change goes back to be repaired
 )
 
 // Situation is what a decision depends on. The facts about a lost process come from whoever can
@@ -37,6 +38,8 @@ type Situation struct {
 	// or from the report of a change, Raised a run whose class was raised before, BelowGate a T3 or a
 	// T4 asked to go under T3, Declined one a person said no to in this run.
 	Lower, Unfounded, Raised, BelowGate, Declined bool
+	// RepairsLeft says that Reel may still send a change with a P0 or a P1 back itself.
+	RepairsLeft bool
 }
 
 // Decide is the one place that says whether a run waits for a person or goes on.
@@ -47,13 +50,15 @@ func Decide(mode Mode, s Situation) Action {
 		return GoOn
 	case s.Need == NeedAttempts && s.Reader && !s.Interrupted:
 		return GoOn
+	case s.Need == NeedReview && s.RepairsLeft:
+		return Repair
 	}
 	if mode != AutopilotFree {
 		return Wait
 	}
 	switch s.Need {
 	case NeedReview:
-		return Wait // the repairs are a person's to send: a closed run could not be sent back
+		return Wait // the repairs are spent, and a closed run could not be sent back
 	case NeedSend:
 		return Wait // a yes to acting in the person's name is the person's alone
 	case NeedAnswer:

@@ -2,6 +2,7 @@ package process_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,6 +32,7 @@ func base() process.File {
 			"review-standards": stage("review", "brief", "specification", "plan", "change"),
 			"verify":           stage("verification", "brief", "specification", "plan", "change"),
 			"consolidate":      stage("knowledge", "brief", "specification", "plan", "change", "verification"),
+			"re-review":        stage("review", "brief", "specification", "plan", "change"),
 			"ship": {
 				Inputs: []string{"brief", "specification", "change", "verification", "knowledge"}, Output: ptr("pull_request"),
 				Executor: &process.ExecutorFile{Runtime: "reel"}, MaxAttempts: ptr(1), ActsOutside: ptr(true),
@@ -276,5 +278,126 @@ func TestAProjectsOwnPlanStageStillBuilds(t *testing.T) {
 	}, nil)
 	if s, _ := p.Routes[process.T1].Stage("implement"); len(s.Inputs) != 2 {
 		t.Errorf("implement reads %v", s.Inputs)
+	}
+}
+
+// Reel reads a repair on every route that changes something, with the inputs that route writes.
+func TestEveryRouteHasItsReReview(t *testing.T) {
+	p := build(t, nil, nil)
+	brief, spec, plan, change := artifacts.Brief, artifacts.Specification, artifacts.Plan, artifacts.Change
+	for _, c := range []struct {
+		class  process.Class
+		depth  process.Depth
+		inputs []artifacts.Kind
+		last   string
+	}{
+		{process.T0, process.Full, []artifacts.Kind{brief, change}, "implement"},
+		{process.T0, process.Hotfix, []artifacts.Kind{brief, change}, "implement"},
+		{process.T1, process.Full, []artifacts.Kind{brief, spec, change}, "implement"},
+		{process.T1, process.Lean, []artifacts.Kind{brief, spec, change}, "implement"},
+		{process.T1, process.Hotfix, []artifacts.Kind{brief, spec, change}, "implement"},
+		{process.T2, process.Full, []artifacts.Kind{brief, spec, plan, change}, "review-standards"},
+		{process.T2, process.Lean, []artifacts.Kind{brief, spec, change}, "review-standards"},
+		{process.T2, process.Hotfix, []artifacts.Kind{brief, spec, change}, "implement"},
+	} {
+		r, _ := p.Route(c.class, c.depth)
+		s := r.ReReview
+		if !r.HasReReview() || s.Name != "re-review" || s.Output != artifacts.Review || !slices.Equal(s.Inputs, c.inputs) || s.MaxAttempts != 2 {
+			t.Errorf("%s %s: %+v", c.class, c.depth, s)
+		}
+		if _, ok := p.Instructions[s.InstructionVersion]; !ok {
+			t.Errorf("%s %s: no text", c.class, c.depth)
+		}
+		// The page places it after the last review, or else after the last change.
+		got, at := r.Stage(process.ReReview)
+		if at < 0 || got.Name != s.Name || r.Stages[at].Name != c.last {
+			t.Errorf("%s %s: %d", c.class, c.depth, at)
+		}
+		for _, listed := range r.Stages {
+			if listed.Name == process.ReReview {
+				t.Errorf("%s %s lists it", c.class, c.depth)
+			}
+		}
+	}
+	// A route that changes nothing has no repair to read.
+	reads := build(t, &process.File{Schema: ptr(1), Routes: map[string][]string{"T1": {"analyze"}}}, nil)
+	if reads.Routes[process.T1].HasReReview() {
+		t.Error("a route with no change reads a repair")
+	}
+	if _, at := reads.Routes[process.T1].Stage(process.ReReview); at >= 0 {
+		t.Error("and finds the stage")
+	}
+}
+
+// A repair is read before the route goes on, so its reader is given only what the first change was
+// written after: another input would stop the run for good.
+func TestAReReviewWaitsForNothingLater(t *testing.T) {
+	inputs := func(kinds ...string) map[string]process.StageFile {
+		return map[string]process.StageFile{"re-review": {Inputs: kinds}}
+	}
+	got := build(t, &process.File{Schema: ptr(1), Stages: inputs("brief", "change", "verification")}, nil).Routes[process.T2].ReReview.Inputs
+	if !slices.Equal(got, []artifacts.Kind{artifacts.Brief, artifacts.Change}) {
+		t.Errorf("%v", got)
+	}
+	if _, err := process.Build(base(), &process.File{Schema: ptr(1), Stages: inputs("brief")}, nil); !errors.Is(err, process.ErrInvalid) {
+		t.Errorf("a reader of a repair without the change: %v", err)
+	}
+	// The plan of a route that plans after its first change is not there for it either.
+	late := &process.File{Schema: ptr(1), Stages: map[string]process.StageFile{"implement": {Inputs: []string{"brief", "specification"}}},
+		Routes: map[string][]string{"T1": {"analyze", "implement", "plan", "verify"}}}
+	if got := build(t, late, nil).Routes[process.T1].ReReview.Inputs; slices.Contains(got, artifacts.Plan) {
+		t.Errorf("%v", got)
+	}
+}
+
+func TestAProjectDoesNotListReReview(t *testing.T) {
+	f := &process.File{Schema: ptr(1), Routes: map[string][]string{"T1": {"analyze", "implement", "re-review", "verify"}}}
+	_, err := process.Build(base(), f, nil)
+	if !errors.Is(err, process.ErrInvalid) || !strings.Contains(err.Error(), "Reel adds") {
+		t.Error(err)
+	}
+}
+
+// What a run would follow is in the version, the reader of a repair too.
+func TestTheVersionCountsTheReReview(t *testing.T) {
+	plain := build(t, nil, nil).Routes[process.T1].Version
+	for name, change := range map[string]process.StageFile{
+		"attempts": {MaxAttempts: ptr(3)},
+		"inputs":   {Inputs: []string{"brief", "change"}},
+	} {
+		f := &process.File{Schema: ptr(1), Stages: map[string]process.StageFile{"re-review": change}}
+		if got := build(t, f, nil).Routes[process.T1].Version; got == plain {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+	if got := build(t, nil, map[string]string{"re-review.md": "# Mine\n"}).Routes[process.T1].Version; got == plain {
+		t.Errorf("another text: %s", got)
+	}
+}
+
+func TestAReReviewNoRunCouldFollowIsRefused(t *testing.T) {
+	route := func() process.Route { return build(t, nil, nil).Routes[process.T1] }
+	for name, break_ := range map[string]func(*process.Route){
+		"no attempt":        func(r *process.Route) { r.ReReview.MaxAttempts = 0 },
+		"another output":    func(r *process.Route) { r.ReReview.Output = artifacts.Change },
+		"Reel's runtime":    func(r *process.Route) { r.ReReview.Executor.Runtime = executors.Reel },
+		"an input unmade":   func(r *process.Route) { r.ReReview.Inputs = append(r.ReReview.Inputs, artifacts.Plan) },
+		"no change":         func(r *process.Route) { r.ReReview.Inputs = []artifacts.Kind{artifacts.Brief} },
+		"what comes later":  func(r *process.Route) { r.ReReview.Inputs = append(r.ReReview.Inputs, artifacts.Verification) },
+		"another name":      func(r *process.Route) { r.ReReview.Name = "again" },
+		"findings by stage": func(r *process.Route) { r.Stages[0].Output = artifacts.Findings },
+	} {
+		r := route()
+		break_(&r)
+		if r.Validate() == nil {
+			t.Errorf("%s: Validate accepted it", name)
+		}
+	}
+	if err := route().Validate(); err != nil {
+		t.Error(err)
+	}
+	f := &process.File{Schema: ptr(1), Stages: map[string]process.StageFile{"re-review": {Output: ptr("change")}}}
+	if _, err := process.Build(base(), f, nil); !errors.Is(err, process.ErrInvalid) {
+		t.Error(err)
 	}
 }

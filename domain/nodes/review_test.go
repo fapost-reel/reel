@@ -12,6 +12,7 @@ import (
 // toReview leads a lean T2 run to its second review and lets it find a P0 or a P1.
 func (h *harness) toReview(mode nodes.Switch) nodes.Run {
 	h.Helper()
+	h.older = true
 	r := h.classed(mode, process.T2, process.Lean)
 	h.done("")
 	h.done("")

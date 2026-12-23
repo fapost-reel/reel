@@ -1,6 +1,7 @@
 package runs
 
 import (
+	"slices"
 	"time"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
@@ -22,8 +23,10 @@ type Run struct {
 	ReadAt time.Time `json:"readAt"`
 	// Stages are all of the route, those not started included.
 	Stages []Stage `json:"stages"`
-	Sums   []Sum   `json:"sums"`
-	Times  Times   `json:"times"`
+	// Findings are what review found, what blocks first.
+	Findings []Finding `json:"findings"`
+	Sums     []Sum     `json:"sums"`
+	Times    Times     `json:"times"`
 	// Cancelling says that a cancel is recorded and the run has not ended yet.
 	Cancelling bool `json:"cancelling"`
 	// Left says what a manual run left in the main checkout, and why; "" when nothing.
@@ -254,11 +257,16 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		waits[at] = append(waits[at], out)
 	}
 
-	l.Stages = make([]Stage, len(run.Route.Stages))
-	for i, stage := range run.Route.Stages {
+	if l.Findings, err = loadFindings(tx, run); err != nil {
+		return l, err
+	}
+
+	l.Stages = []Stage{}
+	taken := frame.Taken(run, l.nodes)
+	for i, stage := range shown(run.Route, l.nodes) {
 		s := Stage{
 			Name: stage.Name, Reads: []string{}, Writes: string(stage.Output), Executor: Executor(stage.Executor),
-			Nodes: []NodeBrief{}, Before: i < frame.Taken(run, l.nodes),
+			Nodes: []NodeBrief{}, Before: i < taken,
 		}
 		for _, kind := range stage.Inputs {
 			s.Reads = append(s.Reads, string(kind))
@@ -287,9 +295,19 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 			}
 			s.Nodes = append(s.Nodes, brief)
 		}
-		l.Stages[i] = s
+		l.Stages = append(l.Stages, s)
 	}
 	return l, nil
+}
+
+// shown are the stages of the route, and the reader of a repair behind the last review once a node
+// was made for it.
+func shown(route process.Route, made []nodes.Node) []process.Stage {
+	stage, at := route.Stage(process.ReReview)
+	if !slices.ContainsFunc(made, func(n nodes.Node) bool { return n.Stage == process.ReReview }) {
+		return route.Stages
+	}
+	return slices.Insert(slices.Clone(route.Stages), at+1, stage)
 }
 
 // sums adds up each metric over the finished attempts: one still at work has not reported yet, and
