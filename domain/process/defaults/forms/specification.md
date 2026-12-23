@@ -45,4 +45,5 @@ name. The name is not the test.
 
 When unsure how much code it touches, take the lower class. When unsure what a mistake costs, take the higher:
 a wasted review is cheaper than an unreviewed migration. Work that is trivial to write and hard to undo is not
-trivial. A lower class than the task has changes nothing.
+trivial. A class lower than the task's counts only with `class_reason:`, one line of the same front matter that says
+why; without a reason it changes nothing.

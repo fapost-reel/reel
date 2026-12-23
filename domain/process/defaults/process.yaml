@@ -7,18 +7,31 @@ executor: {runtime: claude-code, provider: subscription, model: sonnet}
 max_attempts: 2
 
 stages:
-  # Analysis and plan are one stage of T1.
+  # In T1, and in a lean T2, analysis and plan are one stage.
   analyze:
     inputs: [brief]
     output: specification
-  implement:
+  plan:
     inputs: [brief, specification]
+    output: plan
+  plan-check:
+    inputs: [brief, specification, plan]
+    output: plan_check
+  # A route that writes no plan leaves it out of the inputs of its stages.
+  implement:
+    inputs: [brief, specification, plan]
     output: change
+  review-behaviour:
+    inputs: [brief, specification, plan, change]
+    output: review
+  review-standards:
+    inputs: [brief, specification, plan, change]
+    output: review
   verify:
-    inputs: [brief, specification, change]
+    inputs: [brief, specification, plan, change]
     output: verification
   consolidate:
-    inputs: [brief, specification, change, verification]
+    inputs: [brief, specification, plan, change, verification]
     output: knowledge
   # Reel sends the verified work itself: a commit, a push and a pull request. A project may leave
   # it out of a route; of the stage itself it may only change the inputs, and what is sent stays among them.
@@ -30,4 +43,6 @@ stages:
     acts_outside: true
 
 routes:
+  T0: [implement, verify, consolidate, ship]
   T1: [analyze, implement, verify, consolidate, ship]
+  T2: [analyze, plan, plan-check, implement, review-behaviour, review-standards, verify, consolidate, ship]

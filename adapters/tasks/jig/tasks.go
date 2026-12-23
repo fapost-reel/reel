@@ -16,6 +16,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 )
 
 const (
@@ -104,6 +105,15 @@ func (a Tasks) Check(root string, t nodes.NewTask) error {
 			refused = append(refused, err)
 		}
 	}
+	switch t.Depth {
+	case "", process.Full, process.Lean:
+	case process.Hotfix:
+		if t.Class == process.T3 || t.Class == process.T4 {
+			refused = append(refused, fmt.Errorf("%w: the hotfix route stops at T2: a %s fix runs its full route", nodes.ErrInvalidTask, t.Class))
+		}
+	default:
+		refused = append(refused, fmt.Errorf("%w: a depth is full, lean or hotfix, not %q", nodes.ErrInvalidTask, t.Depth))
+	}
 	title := strings.TrimSpace(t.Title)
 	if title == "" || strings.ContainsAny(title, "\n\r") || !t.Class.Valid() {
 		refused = append(refused, fmt.Errorf("%w: a task needs a title of one line and a class from T0 to T4", nodes.ErrInvalidTask))
@@ -137,6 +147,10 @@ func (a Tasks) Create(root string, t nodes.NewTask) error {
 	// Jig's own, in its order: the last three have its checks ask for their records of the task.
 	fields := [][2]string{{"task_id", t.ID}, {"class", string(t.Class)}, {"status", "active"}, {"knowledge_consolidated", "false"},
 		{"route_evidence", "required"}, {"red_first", "required"}, {"context_guard", "required"}}
+	// Without one the person's setting holds.
+	if t.Depth != "" {
+		fields = append(fields, [2]string{"route_depth", string(t.Depth)})
+	}
 	for _, f := range fields {
 		if err := state.Set(f[0], f[1]); err != nil {
 			return err
@@ -184,10 +198,10 @@ func (a Tasks) Read(root, id string) (nodes.TaskFiles, error) {
 	class, _ := state.Get("class")
 	out.Class, out.StateDigest = classOf(class), digest(b)
 	out.Status, _ = state.Get("status")
+	out.Depth = process.Depth(value(state, "route_depth"))
 	// As Jig reads them: words with commas or blanks between.
 	domains, _ := state.Get("domains")
 	out.Domains = strings.FieldsFunc(domains, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' })
-	out.Hotfix = hotfix(state)
 	return out, nil
 }
 
@@ -207,7 +221,7 @@ func (a Tasks) List(root string) ([]nodes.TaskInfo, error) {
 		if err != nil {
 			continue
 		}
-		out = append(out, nodes.TaskInfo{ID: e.Name(), Title: title(files.Brief, e.Name()), Class: files.Class, Status: files.Status})
+		out = append(out, nodes.TaskInfo{ID: e.Name(), Title: title(files.Brief, e.Name()), Class: files.Class, Status: files.Status, NoGoal: !hasGoal(files.Brief)})
 	}
 	return out, nil
 }
@@ -222,15 +236,13 @@ func title(brief []byte, id string) string {
 	return id
 }
 
-// SetState changes one field Jig knows in a task's state, and its date. It refuses when the file
-// is not the one that was read, and keeps every other line.
-func (a Tasks) SetState(root, id, key, value, expected string) error {
+// SetClass writes a class as Jig's "task set class" does: a lower one keeps the highest class the
+// task came from and why, a way back up to that takes both out, and T3 or T4 ends a hotfix. It
+// refuses when the file is not the one that was read, replaces it once and keeps every other line.
+func (a Tasks) SetClass(root, id string, class process.Class, reason, expected string) error {
 	dir, err := filed(root, id)
 	if err != nil {
 		return err
-	}
-	if key != "class" && key != "status" {
-		return fmt.Errorf("%w: Reel does not write %q into state", nodes.ErrRefused, key)
 	}
 	path := filepath.Join(dir, stateFile)
 	b, err := os.ReadFile(path)
@@ -241,8 +253,28 @@ func (a Tasks) SetState(root, id, key, value, expected string) error {
 		return fmt.Errorf("%w: %s", nodes.ErrFileChanged, path)
 	}
 	state := jigformat.ParseFlat(b)
-	if err := errors.Join(state.Set(key, value), state.Set("updated_at", a.Now().Format(time.DateOnly))); err != nil {
-		return err
+	old, from := classOf(value(state, "class")), classOf(value(state, "class_lowered_from"))
+	reason = strings.Join(strings.Fields(reason), " ")
+	var set [][2]string
+	switch {
+	case !class.Valid():
+		return fmt.Errorf("%w: %q is no class", nodes.ErrRefused, class)
+	case class < old && reason == "":
+		return fmt.Errorf("%w: lowering %s from %s to %s needs its reason", nodes.ErrRefused, id, old, class)
+	case class < old:
+		set = [][2]string{{"class_lowered_from", string(max(from, old))}, {"class_lowered_reason", reason}}
+	case from != "" && class >= from:
+		state.Delete("class_lowered_from")
+		state.Delete("class_lowered_reason")
+	}
+	if (class == process.T3 || class == process.T4) && value(state, "route_depth") == string(process.Hotfix) {
+		set = append(set, [2]string{"route_depth", string(process.Full)})
+	}
+	set = append(set, [2]string{"class", string(class)}, [2]string{"updated_at", a.Now().Format(time.DateOnly)})
+	for _, f := range set {
+		if err := state.Set(f[0], f[1]); err != nil {
+			return err
+		}
 	}
 	return replace(path, state.Bytes())
 }

@@ -7,7 +7,10 @@ const unfinished = ['running', 'waiting', 'ready']
 /** The manual run in the checkout, if one is not finished. */
 export const manualRun = (runs: RunEntry[]) => runs.find((run) => run.mode === 'manual' && unfinished.includes(run.status))
 
-export const stagesOf = (routes: Routes, name: string) => routes.classes.find((c) => c.class === name)?.stages ?? []
+export function stagesOf(routes: Routes, name: string, depth = '') {
+    const route = routes.classes.find((c) => c.class === name)
+    return (depth === 'lean' || depth === 'hotfix' ? route?.[depth] : undefined) ?? route?.stages ?? []
+}
 
 /** Why the task went to the queue, and the one thing that says what becomes of it. */
 export function afterQueue(queued: Queued, routes: Routes, autopilot: Autopilot): string {

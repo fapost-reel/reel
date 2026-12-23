@@ -43,6 +43,9 @@ type change struct {
 	now     time.Time
 	by      journal.Actor
 	version string
+	// ctx and content are for the few moves that read what a document said. Contents never change.
+	ctx     context.Context
+	content Content
 }
 
 // AppendEvent is the one way an event is written, so that each says which Reel wrote it.
@@ -56,7 +59,7 @@ func (e *Engine) write(ctx context.Context, by journal.Actor, fn func(*change) e
 		return fmt.Errorf("%w: the engine has no version to write into the journal", ErrRefused)
 	}
 	return e.Store.Write(ctx, func(tx Tx) error {
-		return fn(&change{Tx: tx, now: e.Now().UTC(), by: by, version: e.Version})
+		return fn(&change{Tx: tx, now: e.Now().UTC(), by: by, version: e.Version, ctx: ctx, content: e.Content})
 	})
 }
 
@@ -170,7 +173,7 @@ func (e *Engine) AddProject(ctx context.Context, path string) (Project, error) {
 		return Project{}, fmt.Errorf("%w: the project path %q is not absolute", ErrRefused, path)
 	}
 	p := Project{ID: newID(), Path: filepath.Clean(path), Autopilot: Off, Reach: reach.Default,
-		Parallel: settings.DefaultParallel, ChecksWait: settings.DefaultChecksWait}
+		Parallel: settings.DefaultParallel, ChecksWait: settings.DefaultChecksWait, Depth: process.Full}
 	return p, e.write(ctx, journal.Person, func(c *change) error {
 		if err := c.InsertProject(p); err != nil {
 			return err
@@ -299,6 +302,10 @@ func (e *Engine) FileTask(ctx context.Context, project string, task NewTask, pri
 	p, err := e.project(ctx, project)
 	if err != nil {
 		return err
+	}
+	// As Jig files it: an urgent fix goes first.
+	if task.Depth == process.Hotfix {
+		priority = 0
 	}
 	// A queue that cannot be read takes nothing, and a task made and not filed would be forgotten.
 	if _, err := e.Tasks.Queue(p.Path); err != nil {
@@ -464,7 +471,7 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 	if err != nil {
 		return Run{}, err
 	}
-	route, ok := proc.Routes[files.Class]
+	route, ok := proc.Route(files.Class, process.DepthFor(files.Depth, p.Depth, files.Class))
 	if !ok {
 		return Run{}, fmt.Errorf("%w: there is no route for the class %q of %s", ErrRefused, files.Class, task)
 	}

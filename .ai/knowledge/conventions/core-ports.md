@@ -146,6 +146,8 @@ An implementation of a port keeps these promises, and its tests show it.
 
 - MAY create a task folder, change the fields it knows, and give an empty queue where there is no file.
 - MUST list a damaged folder without failing the others.
+- MUST write in `SetClass` what `jig task set <id> class` writes, in one replacement of the file: a lower class with where
+  it was lowered from and why, a return to that class without both, and the depth `full` for a hotfix raised to T3 or T4.
 - MUST say in `Check` what `Create` of the task would refuse now, and write nothing: an id a new task may not have
   (`ErrInvalidID`), one that is taken (`ErrTaskExists`), a brief Jig would read as without a goal (`ErrNoGoal`), one the
   queue could not file, and a project whose git would take a task's files or the queue into a commit; several come

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -49,36 +50,70 @@ func Check(kind Kind, content []byte) error {
 		return err
 	// Consolidation may change the project's knowledge, so its report comes with the patch, as a change does.
 	case Change, Knowledge:
-		_, err := ParseChange(content)
-		return err
+		if _, err := ParseChange(content); err != nil {
+			return err
+		}
+		return checkClass(kind, content)
 	case PullRequest:
 		_, err := ParsePullRequest(content)
 		return err
-	case Brief, Specification, Verification:
+	case Brief, Specification, Plan, Verification, Review, PlanCheck:
 		if !utf8.Valid(content) || len(bytes.TrimSpace(content)) == 0 {
 			return fmt.Errorf("artifacts: the %s is empty or not text", kind)
 		}
-		if result, _ := jigformat.ParseDocument(content).Get("result"); kind == Verification && result != "passed" && result != "failed" {
-			return fmt.Errorf("artifacts: the verification names no result, passed or failed, in its front matter")
+		front := jigformat.ParseDocument(content)
+		if result, _ := front.Get("result"); (kind == Verification || kind == Review) && result != "passed" && result != "failed" {
+			return fmt.Errorf("artifacts: the %s names no result, passed or failed, in its front matter", kind)
 		}
-		if class := RaisedClass(content); kind == Specification && class != "" && !slices.Contains([]string{"T0", "T1", "T2", "T3", "T4"}, class) {
-			return fmt.Errorf("artifacts: the specification names the class %q", class)
+		if _, ok := Findings(content); kind == PlanCheck && !ok {
+			return fmt.Errorf("artifacts: the plan_check names no number of findings, 0 to %d, in its front matter", findingsLimit)
 		}
-		return nil
+		return checkClass(kind, content)
 	}
 	return fmt.Errorf("artifacts: unknown kind %q", kind)
 }
 
-// RaisedClass is the risk class a specification asks for in its front matter, or "".
-func RaisedClass(specification []byte) string {
-	class, _ := jigformat.ParseDocument(specification).Get("class")
-	return class
+// findingsLimit is how many findings a check of a plan reports at most, as in Jig.
+const findingsLimit = 8
+
+// Findings is the number of findings a plan_check names, and whether it names one it may.
+func Findings(content []byte) (int, bool) {
+	value, _ := jigformat.ParseDocument(content).Get("findings")
+	n, err := strconv.Atoi(value)
+	return n, err == nil && n >= 0 && n <= findingsLimit
 }
 
-// VerificationFailed reports whether a verification says that the work did not pass.
-func VerificationFailed(verification []byte) bool {
-	result, _ := jigformat.ParseDocument(verification).Get("result")
-	return result == "failed"
+func checkClass(kind Kind, content []byte) error {
+	if class, _ := AskedClass(kind, content); class != "" && !slices.Contains([]string{"T0", "T1", "T2", "T3", "T4"}, class) {
+		return fmt.Errorf("artifacts: the %s names the class %q", kind, class)
+	}
+	return nil
+}
+
+// AskedClass is the risk class a specification, a plan or the report of a change names in its front
+// matter, with the reason given for it, or "".
+func AskedClass(kind Kind, content []byte) (class, reason string) {
+	switch kind {
+	case Specification, Plan:
+	case Change:
+		c, err := ParseChange(content)
+		if err != nil {
+			return "", ""
+		}
+		content = []byte(c.Summary)
+	default:
+		return "", ""
+	}
+	front := jigformat.ParseDocument(content)
+	class, _ = front.Get("class")
+	reason, _ = front.Get("class_reason")
+	return class, reason
+}
+
+// DidNotPass reports whether a verification or a review says that the work did not pass.
+func DidNotPass(kind Kind, content []byte) bool {
+	result, _ := jigformat.ParseDocument(content).Get("result")
+	return (kind == Verification || kind == Review) && result == "failed"
 }
 
 // ParseQuestions reads a questions artifact and refuses one that leaves nothing to choose.

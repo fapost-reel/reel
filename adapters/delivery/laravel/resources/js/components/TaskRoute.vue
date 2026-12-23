@@ -6,14 +6,14 @@ import type { Routes } from '../types'
 import Icon from './Icon.vue'
 
 /** What a run of the chosen class would go through. */
-const props = defineProps<{ routes: Routes; cls: string }>()
+const props = defineProps<{ routes: Routes; cls: string; depth?: string }>()
 
-const stages = computed(() => stagesOf(props.routes, props.cls))
+const stages = computed(() => stagesOf(props.routes, props.cls, props.depth))
 </script>
 
 <template>
     <aside class="task-route" aria-label="Route">
-        <h2>Route {{ cls }}</h2>
+        <h2>Route {{ cls }}<template v-if="depth && depth !== 'full'">, {{ depth }}</template></h2>
         <p v-if="routes.error" class="tone-fail">{{ routes.error }}</p>
         <p v-else-if="!stages.length">No route for {{ cls }} in this project yet. The task can wait in the queue, but Reel cannot run it.</p>
         <ol v-else>

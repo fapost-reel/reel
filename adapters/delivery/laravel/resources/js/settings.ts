@@ -7,6 +7,7 @@ export interface Own {
     parallel: number
     checksWait: number
     account: string
+    depth?: string
 }
 
 export interface TeamSetting {

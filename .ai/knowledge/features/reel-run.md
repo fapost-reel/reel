@@ -43,6 +43,10 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   token, instead of leaving it out: a tracked one is a mistake of the project that a person has to see.
 - A node's shell is a login shell, and macOS puts the directories of `/etc/paths` first there. The runtime puts
   its own search path before them again; without it an old Go in `/usr/local/go` won over the one in Homebrew.
+- A failed review waits in every mode, holds no slot and counts as no failure
+  (adr-20261223-a-route-follows-the-class-and-the-depth-of-a-task). What the route left out, a hotfix, a lowered class or a plan
+  nobody checked, is told in the `Route` section of the pull request, from pinned records alone, so a repeat of ship sends the
+  same text. A failure is named there by its kind only: its message may hold a path of the person's.
 - An action of the page names the stop it answers by node and by the number of its `run.waiting` event: a repeat may
   wait at the same node again. The check and the action hold one lock, and nothing but an action moves a waiting run. The
   answer about a merge names the commit that was shown: a run that has ended has no stop.

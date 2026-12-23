@@ -15,7 +15,8 @@ const sentence = computed(() => {
     const sentences: Record<string, string> = {
         question: 'A question was asked at ' + stage + '.',
         circling: stage + ' has asked questions for the third time.',
-        class: 'The analysis raised the class of the task' + (props.waiting.raised ? ' to ' + props.waiting.raised : '') + '.',
+        class: stage + (props.waiting.lower ? ' asks to lower' : ' raised') + ' the class of the task' + (props.waiting.raised ? ' to ' + props.waiting.raised : '') + '.',
+        review: 'A review found a P0 or a P1.',
         attempts: 'No attempt is left at ' + stage + '.',
         unknown: 'Nobody knows how the last attempt of ' + stage + ' ended.',
         access: 'The executor of ' + stage + ' cannot be reached as it is set up.',
@@ -101,6 +102,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
         <p v-if="waiting.error" class="tone-fail">{{ waiting.error }}</p>
         <p v-if="said"><b>{{ said }}</b></p>
         <p v-if="more" class="c2">{{ more }}</p>
+        <p v-if="waiting.why" class="c2">{{ waiting.why }}</p>
 
         <template v-if="waiting.questions.length">
             <div v-for="(q, n) in waiting.questions" :key="waiting.stop + q.id" class="question" :class="{ active: waiting.questions.length > 1 && n === active }">
@@ -148,9 +150,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             <button type="button" class="btn" :class="{ primary: !waiting.higher }" :disabled="busy" @click="send('class', { raise: false })">Continue as {{ runClass }}</button>
             <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
         </div>
-        <div v-else-if="waiting.need === 'verification'" class="actions">
+        <div v-else-if="waiting.need === 'verification' || waiting.need === 'review'" class="actions">
             <button type="button" class="btn primary" :disabled="busy" @click="send('rework')">Send back to implement</button>
-            <button type="button" class="btn" :disabled="busy" @click="send('repeat')">Verify again</button>
+            <button type="button" class="btn" :disabled="busy" @click="send('repeat')">{{ waiting.need === 'review' ? 'Review again' : 'Verify again' }}</button>
             <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
         </div>
         <div v-else-if="['attempts', 'unknown', 'access'].includes(waiting.need)" class="actions">

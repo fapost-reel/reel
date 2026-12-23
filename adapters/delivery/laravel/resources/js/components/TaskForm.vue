@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId } from 'vue'
-import { classes, priorities, type Draft } from '../draft'
+import { classes, depths, hotfixRefused, priorities, type Draft } from '../draft'
 import { taskId } from '../taskId'
 
 /**
  * The fields of a new task, written into the draft it is given. There is no form element and no
  * submit button: Enter must never create or start anything, which spends tokens.
  */
-const props = defineProps<{ draft: Draft; errors: Record<string, string> }>()
+const props = defineProps<{ draft: Draft; errors: Record<string, string>; mySetting?: string }>()
 const emit = defineEmits<{ edited: [field: string] }>()
 
 const uid = useId()
@@ -29,7 +29,7 @@ function write(name: 'title' | 'id' | 'goal', value: string) {
     props.draft[name] = value
     emit('edited', name)
 }
-function pick(name: 'class' | 'priority', value: string | number) {
+function pick(name: 'class' | 'depth' | 'priority', value: string | number) {
     Object.assign(props.draft, { [name]: value })
     emit('edited', name)
 }
@@ -60,6 +60,11 @@ function remove(index: number) {
     emit('edited', 'criteria')
     focus(Math.min(index, props.draft.criteria.length - 1))
 }
+
+const hotfix = computed(() => props.draft.depth === 'hotfix')
+// A hotfix goes first whatever the person had chosen, which comes back with another route.
+const priority = computed(() => (hotfix.value ? 0 : props.draft.priority))
+const refused = computed(() => props.errors.depth || hotfixRefused(props.draft))
 
 const value = (event: Event) => (event.target as HTMLInputElement).value
 </script>
@@ -103,16 +108,28 @@ const value = (event: Event) => (event.target as HTMLInputElement).value
             <div class="seg" role="group" :aria-labelledby="at('class')" v-bind="marks('class', true)">
                 <button v-for="c in classes" :key="c" type="button" :aria-pressed="draft.class === c" @click="pick('class', c)">{{ c }}</button>
             </div>
-            <p :id="at('class-hint')" class="c3">Analysis may raise it, never lower it.</p>
+            <p :id="at('class-hint')" class="c3">A stage may ask to raise it, or to lower it with a reason.</p>
             <p v-if="errors.class" :id="at('class-error')" class="field-error">{{ errors.class }}</p>
+        </div>
+
+        <div class="form-field" data-field="depth">
+            <span :id="at('depth')">Route</span>
+            <div class="seg" role="group" :aria-labelledby="at('depth')" :aria-invalid="refused ? 'true' : undefined" :aria-describedby="refused ? at('depth-error') : undefined">
+                <button v-for="d in depths" :key="d.value" type="button" :aria-pressed="draft.depth === d.value" @click="pick('depth', d.value)">{{ d.name }}</button>
+            </div>
+            <p v-if="!draft.depth && mySetting" class="c3">My setting is {{ mySetting }} for this project now.</p>
+            <p v-if="refused" :id="at('depth-error')" class="field-error">{{ refused }}</p>
         </div>
 
         <div class="form-field" data-field="priority">
             <span :id="at('priority')">Priority</span>
             <div class="seg" role="group" :aria-labelledby="at('priority')" v-bind="marks('priority', true)">
-                <button v-for="(meaning, n) in priorities" :key="n" type="button" :aria-pressed="draft.priority === n" :title="meaning" @click="pick('priority', n)">{{ n }}</button>
+                <button v-for="(meaning, n) in priorities" :key="n" type="button" :aria-pressed="priority === n" :disabled="hotfix" :title="meaning" @click="pick('priority', n)">{{ n }}</button>
             </div>
-            <p :id="at('priority-hint')" class="c3">{{ draft.priority }}: {{ priorities[draft.priority] }}. 0 goes first; the priority counts in the queue.</p>
+            <p :id="at('priority-hint')" class="c3">
+                <template v-if="hotfix">A hotfix goes first, at priority 0. It drops the plan and the review and needs one test of the bug.</template>
+                <template v-else>{{ draft.priority }}: {{ priorities[draft.priority] }}. 0 goes first; the priority counts in the queue.</template>
+            </p>
             <p v-if="errors.priority" :id="at('priority-error')" class="field-error">{{ errors.priority }}</p>
         </div>
     </div>

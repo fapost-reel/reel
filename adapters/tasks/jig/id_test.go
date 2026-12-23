@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 )
 
 func TestAnIdCannotLeaveTheTasksFolder(t *testing.T) {
@@ -23,8 +24,8 @@ func TestAnIdCannotLeaveTheTasksFolder(t *testing.T) {
 		if _, err := tasks.Read(root, id); !errors.Is(err, nodes.ErrInvalidTask) {
 			t.Errorf("Read(%q) = %v", id, err)
 		}
-		if err := tasks.SetState(root, id, "class", "T1", ""); !errors.Is(err, nodes.ErrInvalidTask) {
-			t.Errorf("SetState(%q) = %v", id, err)
+		if err := tasks.SetClass(root, id, process.T1, "", ""); !errors.Is(err, nodes.ErrInvalidTask) {
+			t.Errorf("SetClass(%q) = %v", id, err)
 		}
 	}
 	// Nothing was written anywhere.

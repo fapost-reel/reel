@@ -15,24 +15,43 @@ var jigStages = []string{
 	"review-behaviour", "review-standards", "re-review", "architecture-review", "verify", "consolidate",
 }
 
-var defaultStages = []string{"analyze", "implement", "verify", "consolidate"}
+var defaultStages = []string{"analyze", "plan", "plan-check", "implement", "review-behaviour", "review-standards", "verify", "consolidate"}
+
+// writes is the kind a stage of everyStage writes: the form of it stands before the stage's text.
+func writes(stage string) string {
+	switch stage {
+	case "analyze":
+		return "specification"
+	case "plan":
+		return "plan"
+	case "plan-check":
+		return "plan_check"
+	case "review-behaviour", "review-standards":
+		return "review"
+	case "verify":
+		return "verification"
+	case "consolidate":
+		return "knowledge"
+	}
+	return "change"
+}
 
 var reviewTexts = []string{"review-behaviour", "review-standards", "re-review", "architecture-review"}
 
-// everyStage is the text of each stage of Jig's routes as an agent would get it, when a project
-// describes the stages Reel's own process does not. None of those writes a kind with a form.
+// everyStage is the text of each stage of Jig's routes as an agent would get it: those of Reel's
+// routes, and those it does not have as a project describes them, writing a change.
 func everyStage(t *testing.T) map[string]string {
 	t.Helper()
 	f := &process.File{Schema: ptr(1), Stages: map[string]process.StageFile{}, Routes: map[string][]string{}}
 	for _, name := range jigStages {
 		if !slices.Contains(defaultStages, name) {
 			f.Stages[name] = process.StageFile{Inputs: []string{"brief"}, Output: ptr("change")}
-			f.Routes["T2"] = append(f.Routes["T2"], name)
+			f.Routes["T3"] = append(f.Routes["T3"], name)
 		}
 	}
 	p := build(t, f, nil)
 	out := map[string]string{}
-	for _, class := range []process.Class{process.T1, process.T2} {
+	for _, class := range []process.Class{process.T1, process.T2, process.T3} {
 		for _, s := range p.Routes[class].Stages {
 			if s.Name != process.Ship {
 				out[s.Name] = string(p.Instructions[s.InstructionVersion])
@@ -77,25 +96,27 @@ func TestEveryStageOfJigsRoutesHasItsText(t *testing.T) {
 	got, contract := everyStage(t), stageText(t, "contract")
 	for _, stage := range jigStages {
 		own := stageText(t, stage)
-		if own == "" || slices.Contains(defaultStages, stage) {
+		if own == "" {
 			continue
 		}
-		if got[stage] != contract+"\n"+own {
+		form := embedded(t)["forms/"+writes(stage)+".md"]
+		if got[stage] != contract+"\n"+form+"\n"+own {
 			t.Errorf("%s is not the contract and Reel's text:\n%s", stage, got[stage])
 		}
 	}
 }
 
-func TestTheDefaultProcessGivesNoNewText(t *testing.T) {
+func TestTheTextsOfTheDefaultProcess(t *testing.T) {
 	p := build(t, nil, nil)
 	var names []string
 	for _, s := range p.Routes[process.T1].Stages {
 		names = append(names, s.Name)
 	}
-	if len(p.Routes) != 1 || !slices.Equal(names, []string{"analyze", "implement", "verify", "consolidate", "ship"}) {
+	if len(p.Routes) != 3 || !slices.Equal(names, []string{"analyze", "implement", "verify", "consolidate", "ship"}) {
 		t.Errorf("routes %+v", p.Routes)
 	}
-	if len(p.Instructions) != len(defaultStages) {
+	// One of each stage, the analysis of a lean T1, and the four stages of a hotfix.
+	if len(p.Instructions) != len(defaultStages)+1+4 {
 		t.Errorf("%d texts", len(p.Instructions))
 	}
 }

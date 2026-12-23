@@ -57,6 +57,8 @@ type startable struct {
 	Title string `json:"title"`
 	Class string `json:"class"`
 	Why   string `json:"why"`
+	// Warning is what a task that can be started lacks, or "".
+	Warning string `json:"warning"`
 }
 
 type taskList struct {
@@ -135,6 +137,9 @@ func (h *Handler) Tasks(r *web.Request) *web.Response {
 			if err := h.Engine.Tasks.MayStart(project.Path, t.ID); err != nil {
 				s.Why = said(err)
 			}
+		}
+		if s.Why == "" && t.NoGoal {
+			s.Warning = "It has no goal. Write it under ## Goal in its task.md."
 		}
 		out.Tasks = append(out.Tasks, s)
 	}

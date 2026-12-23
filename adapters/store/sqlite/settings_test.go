@@ -12,6 +12,7 @@ import (
 	driver "go.laravel.com/db/sqlite"
 
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 )
 
@@ -43,7 +44,7 @@ func TestSettingsSurviveTheUpdate(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		want := nodes.Project{ID: "p", Path: "/work/p", Autopilot: nodes.Stops, Account: "ada", Reach: reach.Branch, Parallel: 1, ChecksWait: 30}
+		want := nodes.Project{ID: "p", Path: "/work/p", Autopilot: nodes.Stops, Account: "ada", Reach: reach.Branch, Parallel: 1, ChecksWait: 30, Depth: process.Full}
 		if p != want {
 			t.Errorf("%+v", p)
 		}

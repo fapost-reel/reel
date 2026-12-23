@@ -320,7 +320,7 @@ func TestAPersonChangesTheQueue(t *testing.T) {
 	if _, err := h.engine.PruneQueue(ctx, h.project, false, &stale); !errors.Is(err, nodes.ErrFileChanged) {
 		t.Errorf("a stale prune: %v", err)
 	}
-	h.must(files.SetState("", "b", "status", "consolidated", ""))
+	files.SetStatus("b", "consolidated")
 	for _, dry := range []bool{true, false} {
 		got, err := h.engine.PruneQueue(ctx, h.project, dry, &q.Revision)
 		h.must(err)

@@ -53,24 +53,24 @@ func (t tasks) Check(_ string, n nodes.NewTask) error {
 }
 
 func (t tasks) Create(_ string, n nodes.NewTask) error {
-	t[n.ID] = nodes.TaskFiles{Brief: []byte("# " + n.Title + "\n"), Class: n.Class, Status: "active"}
+	t[n.ID] = nodes.TaskFiles{Brief: []byte("# " + n.Title + "\n"), Class: n.Class, Status: "active", Depth: n.Depth}
 	return nil
 }
 
 func (t tasks) Read(_, id string) (nodes.TaskFiles, error) {
 	if f, ok := t[id]; ok {
+		f.StateDigest = nodestest.Digest(f)
 		return f, nil
 	}
 	return nodes.TaskFiles{}, nodes.ErrNotFound
 }
 
-func (t tasks) SetState(_, id, key, value, _ string) error {
-	f := t[id]
-	if key == "class" {
-		f.Class = process.Class(value)
+func (t tasks) SetClass(_, id string, class process.Class, reason, expected string) error {
+	f, err := nodestest.Lower(t[id], class, reason, expected)
+	if err == nil {
+		t[id] = f
 	}
-	t[id] = f
-	return nil
+	return err
 }
 
 type harness struct {
@@ -178,7 +178,10 @@ func output(kind artifacts.Kind) executors.Result {
 // content is text in the form its kind asks for.
 func content(kind artifacts.Kind) []byte {
 	text := fmt.Sprintf("# %s\n", kind)
-	if kind == artifacts.Verification {
+	if kind == artifacts.PlanCheck {
+		text = "---\nfindings: 0\n---\n" + text
+	}
+	if kind == artifacts.Verification || kind == artifacts.Review {
 		text = "---\nresult: passed\n---\n" + text
 	}
 	if kind == artifacts.Change || kind == artifacts.Knowledge {

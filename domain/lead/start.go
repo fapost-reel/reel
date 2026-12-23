@@ -54,7 +54,7 @@ func (l *Leader) StartNew(ctx context.Context, project string, task nodes.NewTas
 	if err != nil {
 		return none, err
 	}
-	if _, ok := proc.Routes[task.Class]; !ok {
+	if _, ok := proc.Route(task.Class, task.Depth); !ok {
 		return none, fmt.Errorf("%w: there is no route for the class %s at the checkout's commit: add the task to the queue, where it waits for one, or choose another class", nodes.ErrRefused, task.Class)
 	}
 	if err := l.Engine.CreateTask(ctx, project, task); err != nil {
@@ -147,6 +147,8 @@ func (l *Leader) ships(ctx context.Context, p nodes.Project, class process.Class
 	if err != nil {
 		return false
 	}
-	_, at := proc.Routes[class].Stage(process.Ship)
+	// No depth takes the sending out of a route.
+	route, _ := proc.Route(class, process.Full)
+	_, at := route.Stage(process.Ship)
 	return at >= 0
 }

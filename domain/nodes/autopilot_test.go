@@ -25,6 +25,7 @@ func TestDecide(t *testing.T) {
 		{nodes.NeedAccess, nodes.Wait},
 		{nodes.NeedVerification, nodes.Fail},
 		{nodes.NeedSend, nodes.Wait},
+		{nodes.NeedReview, nodes.Wait},
 	} {
 		s := nodes.Situation{Need: c.need, OwnTreeOnly: true}
 		for _, mode := range []nodes.Mode{nodes.Manual, nodes.AutopilotStop} {
@@ -34,6 +35,41 @@ func TestDecide(t *testing.T) {
 		}
 		if got := nodes.Decide(nodes.AutopilotFree, s); got != c.free {
 			t.Errorf("free, %s: %s, want %s", c.need, got, c.free)
+		}
+	}
+	// What needs no person in any mode: a reader that is out of attempts, and a class that is not obeyed.
+	for name, s := range map[string]nodes.Situation{
+		"a reader":            {Need: nodes.NeedAttempts, Reader: true, OwnTreeOnly: true},
+		"no grounds":          {Need: nodes.NeedClass, Lower: true, Unfounded: true},
+		"raised before":       {Need: nodes.NeedClass, Lower: true, Raised: true},
+		"declined":            {Need: nodes.NeedClass, Declined: true},
+		"declined and higher": {Need: nodes.NeedClass, Declined: true, Raised: true},
+	} {
+		for _, mode := range []nodes.Mode{nodes.Manual, nodes.AutopilotStop, nodes.AutopilotFree} {
+			if got := nodes.Decide(mode, s); got != nodes.GoOn {
+				t.Errorf("%s, %s: %s, want go on", mode, name, got)
+			}
+		}
+	}
+	// A lower class with its reason is a person's to say, and under the gate nobody's without one.
+	for name, c := range map[string]struct {
+		s    nodes.Situation
+		free nodes.Action
+	}{
+		"lower":             {nodes.Situation{Need: nodes.NeedClass, Lower: true}, nodes.StartNewRun},
+		"under the gate":    {nodes.Situation{Need: nodes.NeedClass, Lower: true, BelowGate: true}, nodes.GoOn},
+		"raised after all":  {nodes.Situation{Need: nodes.NeedClass, Raised: true}, nodes.StartNewRun},
+		"a reader stopped":  {nodes.Situation{Need: nodes.NeedAttempts, Reader: true, Interrupted: true, OwnTreeOnly: true}, nodes.Wait},
+		"a reader unknown":  {nodes.Situation{Need: nodes.NeedUnknown, Reader: true, OwnTreeOnly: true}, nodes.Wait},
+		"a reader's access": {nodes.Situation{Need: nodes.NeedAccess, Reader: true}, nodes.Wait},
+	} {
+		for _, mode := range []nodes.Mode{nodes.Manual, nodes.AutopilotStop} {
+			if got := nodes.Decide(mode, c.s); got != nodes.Wait {
+				t.Errorf("%s, %s: %s, want a person", mode, name, got)
+			}
+		}
+		if got := nodes.Decide(nodes.AutopilotFree, c.s); got != c.free {
+			t.Errorf("free, %s: %s, want %s", name, got, c.free)
 		}
 	}
 	// A stage that acts outside, and one stopped with the daemon, are not given up without a person.

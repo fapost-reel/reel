@@ -158,12 +158,14 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 	if err != nil {
 		return Process{}, err
 	}
-	p := Process{Routes: Routes{}, Instructions: map[string][]byte{}}
+	p := Process{Routes: Routes{}, Depths: map[Depth]Routes{Lean: {}, Hotfix: {}}, Instructions: map[string][]byte{}}
 	versions := map[string]string{}
 	for name, text := range texts {
 		versions[name] = artifacts.Digest(text)
 		p.Instructions[versions[name]] = text
 	}
+	// The routes as written, which also say what a route may do without.
+	written, blame := Routes{}, map[Class]string{}
 	for _, class := range slices.Sorted(maps.Keys(l.routes)) {
 		from := l.routeFrom[class]
 		route := Route{Class: Class(class)}
@@ -183,11 +185,49 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 			}
 			route.Stages = append(route.Stages, stage)
 		}
-		route.Version = version(route)
-		if err := route.Validate(); err != nil {
-			return Process{}, invalid(from, "routes.%s: %v", class, err)
+		written[route.Class], blame[route.Class] = route, from
+	}
+	// Reel's own routes count too, as shipped: a project that replaced one, or that has another use
+	// for a stage's name, still gets by without what Reel's stages would read there.
+	known := slices.Collect(maps.Values(written))
+	for _, names := range base.Routes {
+		var route Route
+		for _, name := range names {
+			s := base.Stages[name]
+			stage := Stage{Name: name}
+			if s.Output != nil {
+				stage.Output = artifacts.Kind(*s.Output)
+			}
+			route.Stages = append(route.Stages, stage)
 		}
-		p.Routes[route.Class] = route
+		known = append(known, route)
+	}
+	for _, class := range slices.Sorted(maps.Keys(written)) {
+		for _, depth := range []Depth{Full, Lean, Hotfix} {
+			if DepthFor(depth, "", class) != depth {
+				continue
+			}
+			route := Route{Class: class, Stages: readable(trimmed(class, depth, written[class].Stages), known)}
+			if depth != Full {
+				route.Depth = depth
+			}
+			for i, s := range route.Stages {
+				if add := words(class, depth, s); add != "" {
+					text := []byte(string(texts[s.Name]) + "\n" + add)
+					route.Stages[i].InstructionVersion = artifacts.Digest(text)
+					p.Instructions[route.Stages[i].InstructionVersion] = text
+				}
+			}
+			route.Version = version(route)
+			if err := route.Validate(); err != nil {
+				return Process{}, invalid(blame[class], "routes.%s: %v", class, err)
+			}
+			if depth == Full {
+				p.Routes[class] = route
+			} else {
+				p.Depths[depth][class] = route
+			}
+		}
 	}
 	return p, nil
 }

@@ -86,8 +86,8 @@ func TestAnEditFromOutsideIsNotOverwritten(t *testing.T) {
 	edited := "task_id: add-login\nclass: T1\nstatus: paused\nx-owner: me\ncreated_at: 2026-12-23\nupdated_at: 2026-12-23\n"
 	write(t, root, "state", edited)
 	write(t, root, "task.md", "# Changed by hand\n")
-	if err := tasks.SetState(root, task.ID, "class", "T2", read.StateDigest); !errors.Is(err, nodes.ErrFileChanged) {
-		t.Errorf("SetState on a changed file = %v", err)
+	if err := tasks.SetClass(root, task.ID, process.T2, "", read.StateDigest); !errors.Is(err, nodes.ErrFileChanged) {
+		t.Errorf("SetClass on a changed file = %v", err)
 	}
 	if content(t, root, "state") != edited || content(t, root, "task.md") != "# Changed by hand\n" {
 		t.Fatal("the edit was overwritten")
@@ -100,19 +100,12 @@ func TestAnEditFromOutsideIsNotOverwritten(t *testing.T) {
 	if read.Class != process.T1 || read.Status != "paused" || string(read.Brief) != "# Changed by hand\n" {
 		t.Errorf("Read = %+v", read)
 	}
-	if err := tasks.SetState(root, task.ID, "class", "T2", read.StateDigest); err != nil {
+	if err := tasks.SetClass(root, task.ID, process.T2, "", read.StateDigest); err != nil {
 		t.Fatal(err)
 	}
 	want := "task_id: add-login\nclass: T2\nstatus: paused\nx-owner: me\ncreated_at: 2026-12-23\nupdated_at: 2026-12-23\n"
 	if got := content(t, root, "state"); got != want {
 		t.Errorf("state:\n%s", got)
-	}
-	after, err := tasks.Read(root, task.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := tasks.SetState(root, task.ID, "route_evidence", "required", after.StateDigest); err == nil {
-		t.Error("a field Reel does not write was written")
 	}
 }
 
@@ -131,8 +124,8 @@ func TestATaskIsNamedExactly(t *testing.T) {
 	if _, err := tasks.Read(root, "Add-Login"); !errors.Is(err, nodes.ErrNotFound) {
 		t.Errorf("Read under another spelling = %v", err)
 	}
-	if err := tasks.SetState(root, "ADD-LOGIN", "class", "T2", read.StateDigest); !errors.Is(err, nodes.ErrNotFound) {
-		t.Errorf("SetState under another spelling = %v", err)
+	if err := tasks.SetClass(root, "ADD-LOGIN", process.T2, "", read.StateDigest); !errors.Is(err, nodes.ErrNotFound) {
+		t.Errorf("SetClass under another spelling = %v", err)
 	}
 	if content(t, root, "state") != state {
 		t.Error("the state was written")

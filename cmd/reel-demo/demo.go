@@ -83,6 +83,7 @@ func play(ctx context.Context, dir string, delay time.Duration, out io.Writer) e
 		func() error { return d.decidedByItself(shop) },
 		func() error { return d.lost(shop) },
 		func() error { return d.waitingToSend(shop) },
+		func() error { return d.failedReview(shop) },
 		func() error { return d.suspended(notes) },
 	} {
 		if err := scene(); err != nil {
@@ -153,17 +154,21 @@ func (d *demo) repository(name string) (repository, error) {
 	return repository{p, commit}, err
 }
 
-func (d *demo) task(r repository, id, title string) error {
+func (d *demo) task(r repository, id, title string, class process.Class) error {
 	fmt.Fprintf(d.out, "%s: %s\n", filepath.Base(r.Path), title)
 	if err := d.pause(); err != nil {
 		return err
 	}
-	return d.engine.CreateTask(d.ctx, r.ID, nodes.NewTask{ID: id, Title: title, Goal: title + ".", Class: process.T1})
+	return d.engine.CreateTask(d.ctx, r.ID, nodes.NewTask{ID: id, Title: title, Goal: title + ".", Class: class})
 }
 
 // auto starts an autopilot run with the switch in the given position.
 func (d *demo) auto(r repository, mode nodes.Switch, id, title string) (nodes.Run, error) {
-	if err := d.task(r, id, title); err != nil {
+	return d.autoClass(r, mode, id, title, process.T1)
+}
+
+func (d *demo) autoClass(r repository, mode nodes.Switch, id, title string, class process.Class) (nodes.Run, error) {
+	if err := d.task(r, id, title, class); err != nil {
 		return nodes.Run{}, err
 	}
 	if err := d.engine.SetAutopilot(d.ctx, r.ID, mode); err != nil {

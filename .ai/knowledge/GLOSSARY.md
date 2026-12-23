@@ -5,10 +5,19 @@ term in source code, database schema, APIs, documentation and commit messages.
 
 ## Route
 
-The ordered stages a task goes through, chosen by its risk class (T0–T4), defined in the project's process
+The ordered stages a task goes through, chosen by its risk class (T0–T4) and its depth, defined in the project's process
 file.
 
 Informal synonyms: workflow, pipeline.
+Use in: source code, schema, API, documentation.
+
+## Depth
+
+How much of its class's route a task takes: `full`, `lean` (T2 without a plan) or `hotfix` (T2 without a plan and a review,
+for one urgent fix, which runs alone). It also adds words to instructions: `lean` asks for a short analysis in T1, `hotfix`
+for one test of the bug. The task's own, or else the person's setting.
+
+Informal synonyms: short route, fast track.
 Use in: source code, schema, API, documentation.
 
 ## Stage

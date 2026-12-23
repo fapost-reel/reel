@@ -177,6 +177,8 @@ type NewTask struct {
 	ID, Title, Goal string
 	Criteria        []string
 	Class           process.Class
+	// Depth is the task's own, "" for the person's setting.
+	Depth process.Depth
 }
 
 // TaskFiles is what a task's files said when they were read.
@@ -186,8 +188,8 @@ type TaskFiles struct {
 	Status string
 	// Domains are the areas of the project the task names.
 	Domains []string
-	// Hotfix says that Jig runs the task on its hotfix route, which runs alone.
-	Hotfix bool
+	// Depth is the task's own word on the depth of its route, "" when it has none.
+	Depth process.Depth
 	// StateDigest names the state file as read, for a later write.
 	StateDigest string
 }
@@ -197,6 +199,8 @@ type TaskInfo struct {
 	ID, Title string
 	Class     process.Class
 	Status    string
+	// NoGoal says that the brief says nothing of what the task is for.
+	NoGoal bool
 }
 
 // Tasks are the task folders of a project at root and the queue they stand in.
@@ -226,7 +230,10 @@ type Tasks interface {
 	Create(root string, task NewTask) error
 	Read(root, id string) (TaskFiles, error)
 	List(root string) ([]TaskInfo, error)
-	SetState(root, id, key, value, expectedDigest string) error
+	// SetClass writes a task's class as `jig task set <id> class` does, a lower one with its reason,
+	// in one replacement of the file, and refuses (ErrFileChanged) a file that changed since it was
+	// read.
+	SetClass(root, id string, class process.Class, reason, expectedDigest string) error
 	Queue(root string) (Queue, error)
 	// Enqueue files a task in the queue at a priority, 0 to 5 or NoPriority.
 	Enqueue(root, id string, priority int) error

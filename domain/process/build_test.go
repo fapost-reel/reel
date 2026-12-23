@@ -23,16 +23,24 @@ func base() process.File {
 		Executor:    &process.ExecutorFile{Runtime: "claude-code", Provider: "subscription", Model: "sonnet"},
 		MaxAttempts: ptr(2),
 		Stages: map[string]process.StageFile{
-			"analyze":     stage("specification", "brief"),
-			"implement":   stage("change", "brief", "specification"),
-			"verify":      stage("verification", "brief", "specification", "change"),
-			"consolidate": stage("knowledge", "brief", "specification", "change", "verification"),
+			"analyze":          stage("specification", "brief"),
+			"plan":             stage("plan", "brief", "specification"),
+			"plan-check":       stage("plan_check", "brief", "specification", "plan"),
+			"implement":        stage("change", "brief", "specification", "plan"),
+			"review-behaviour": stage("review", "brief", "specification", "plan", "change"),
+			"review-standards": stage("review", "brief", "specification", "plan", "change"),
+			"verify":           stage("verification", "brief", "specification", "plan", "change"),
+			"consolidate":      stage("knowledge", "brief", "specification", "plan", "change", "verification"),
 			"ship": {
 				Inputs: []string{"brief", "specification", "change", "verification", "knowledge"}, Output: ptr("pull_request"),
 				Executor: &process.ExecutorFile{Runtime: "reel"}, MaxAttempts: ptr(1), ActsOutside: ptr(true),
 			},
 		},
-		Routes: map[string][]string{"T1": {"analyze", "implement", "verify", "consolidate", "ship"}},
+		Routes: map[string][]string{
+			"T0": {"implement", "verify", "consolidate", "ship"},
+			"T1": {"analyze", "implement", "verify", "consolidate", "ship"},
+			"T2": {"analyze", "plan", "plan-check", "implement", "review-behaviour", "review-standards", "verify", "consolidate", "ship"},
+		},
 	}
 	return f
 }
@@ -143,7 +151,7 @@ func TestAProcessNoRunCouldFollowIsRefused(t *testing.T) {
 		"an unknown class":           {file: route("T9", "analyze"), names: []string{"routes.T9"}},
 		"an empty route":             {file: route("T1"), names: []string{"T1"}},
 		"a repeated stage":           {file: route("T1", "analyze", "analyze"), names: []string{"analyze"}},
-		"a stage not described":      {file: route("T1", "analyze", "plan"), names: []string{"routes.T1", "plan"}},
+		"a stage not described":      {file: route("T1", "analyze", "lint"), names: []string{"routes.T1", "lint"}},
 		"no instruction":             {file: stage("lint", added), names: []string{"lint"}},
 		"an instruction of no stage": {instructions: map[string]string{"lnit.md": "x\n"}, names: []string{"lnit.md"}},
 		"both kinds of file":         {instructions: map[string]string{"verify.md": "x\n", "verify.sections.md": "## Project notes\n\nx\n"}, names: []string{"verify.md", "verify.sections.md"}},
@@ -228,5 +236,45 @@ func TestShipIsReels(t *testing.T) {
 				t.Errorf("%s: %q does not name %q", name, err, want)
 			}
 		}
+	}
+}
+
+// Leaving an input out is for a route nothing writes it in, never for a wrong order.
+func TestAWrongOrderOfStagesIsStillRefused(t *testing.T) {
+	for name, stages := range map[string][]string{
+		"a writer that stands later": {"implement", "analyze", "verify", "consolidate", "ship"},
+		"an input nobody writes":     {"analyze", "implement", "verify", "consolidate", "audit"},
+	} {
+		f := &process.File{Schema: ptr(1), Routes: map[string][]string{"T1": stages},
+			Stages: map[string]process.StageFile{"audit": {Inputs: []string{"brief", "pull_request"}, Output: ptr("verification")}}}
+		_, err := process.Build(base(), f, byName(map[string]string{"audit.md": "# Audit\n"}))
+		if !errors.Is(err, process.ErrInvalid) || !strings.Contains(err.Error(), "no earlier stage writes") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// A route a project made without an analysis works from the brief, as T0 does.
+	p := build(t, &process.File{Schema: ptr(1), Routes: map[string][]string{"T1": {"implement", "verify", "consolidate", "ship"}}}, nil)
+	if s, _ := p.Routes[process.T1].Stage("implement"); len(s.Inputs) != 1 {
+		t.Errorf("implement reads %v", s.Inputs)
+	}
+}
+
+// A route of a project's own in the place of one of Reel's does not take away the writer the
+// other routes may do without.
+func TestAReplacedRouteLeavesTheOthersBuilding(t *testing.T) {
+	p := build(t, &process.File{Schema: ptr(1), Routes: map[string][]string{"T2": {"analyze", "implement", "verify", "consolidate", "ship"}}}, nil)
+	if s, _ := p.Routes[process.T1].Stage("implement"); len(s.Inputs) != 2 {
+		t.Errorf("implement reads %v", s.Inputs)
+	}
+}
+
+// A project that wrote its specification in a stage it named plan, before Reel had one, still builds.
+func TestAProjectsOwnPlanStageStillBuilds(t *testing.T) {
+	p := build(t, &process.File{Schema: ptr(1),
+		Stages: map[string]process.StageFile{"plan": {Inputs: []string{"brief"}, Output: ptr("specification")}},
+		Routes: map[string][]string{"T1": {"plan", "implement", "verify", "consolidate", "ship"}},
+	}, nil)
+	if s, _ := p.Routes[process.T1].Stage("implement"); len(s.Inputs) != 2 {
+		t.Errorf("implement reads %v", s.Inputs)
 	}
 }

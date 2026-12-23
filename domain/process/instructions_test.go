@@ -115,12 +115,12 @@ func TestTheContractStaysInAReplacedInstruction(t *testing.T) {
 			t.Errorf("%s is not asked of consolidate alone:\n%s", field, text(t, p, "consolidate"))
 		}
 	}
-	for stage, form := range map[string]string{"analyze": "class: T2", "verify": "result: passed", "audit": "result: passed", "implement": ""} {
+	for stage, form := range map[string]string{"analyze": "class: T2", "verify": "result: passed", "audit": "result: passed", "implement": "class: T3"} {
 		got := text(t, p, stage)
 		if !strings.HasPrefix(got, "# Stage contract\n") || !strings.Contains(got, "## Questions") || !strings.HasSuffix(got, "\n\n# Only this\n") {
 			t.Errorf("%s", got)
 		}
-		if !strings.Contains(got, form) || form == "" && strings.Contains(got, "front matter") {
+		if !strings.Contains(got, form) {
 			t.Errorf("%s asks for another form than %q:\n%s", stage, form, got)
 		}
 	}

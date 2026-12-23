@@ -45,6 +45,8 @@ everything that can be known is asked first, and a refusal leaves the form as it
   A new form with long fields has to be added there.
 - That a task is in the queue is said by the address (`?queued=`) and checked against the queue file. A message in the
   session could be used up by a live refresh on its way.
+- A hotfix is filed at priority 0 whatever was chosen, by the engine and not only by the form, since it runs alone and holds
+  the queue. T3 and T4 refuse it at the field of the route, before the folder is made.
 - The page keeps an unsent draft in `sessionStorage`, because it reloads by itself when Reel restarts.
 - Enter starts nothing, since a start spends tokens.
 

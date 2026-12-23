@@ -592,3 +592,28 @@ func TestTheStripOfACancelledRun(t *testing.T) {
 		t.Errorf("%q", list[0].Strip)
 	}
 }
+
+// A run may have no class yet. It is shown, not taken for broken.
+func TestARunWithoutAClass(t *testing.T) {
+	e := reeltest.New(t)
+	r := e.Start("small-change")
+	e.Must(e.Store.Write(e.Ctx, func(tx nodes.Tx) error {
+		task, err := tx.Task(e.Project.ID, "small-change")
+		if err != nil {
+			return err
+		}
+		task.ID, r.ID, r.Task, r.Class, r.Status, r.Tree = "unclassed", "unclassed", "unclassed", "", nodes.RunReady, "/work/trees/unclassed"
+		r.Route = process.Route{}
+		if err := tx.InsertTask(task); err != nil {
+			return err
+		}
+		return tx.InsertRun(r)
+	}))
+	e.Serve(e.Deps())
+	var got struct{ ID, Class string }
+	page := e.Get(path(e, r))
+	page.Prop(t, "run", &got)
+	if page.Status != 200 || got.ID != "unclassed" || got.Class != "" {
+		t.Errorf("%d %+v", page.Status, got)
+	}
+}

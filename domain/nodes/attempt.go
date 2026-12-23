@@ -144,9 +144,9 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 	// Whether the run waits or goes on is decided in the transaction, by the mode it has then, so
 	// the route of a higher class is read whatever the mode is now.
 	var next higher
-	if stage.Output == artifacts.Specification && out.raised > run.Class {
+	if out.asked != "" && out.asked != run.Class {
 		var err error
-		if next, err = e.loadHigher(ctx, project.Path, run.BaseCommit, out.raised); err != nil {
+		if next, err = e.loadRoute(ctx, project.Path, run.BaseCommit, out.asked, run.Route.Depth); err != nil {
 			return err
 		}
 	}
@@ -214,9 +214,13 @@ type output struct {
 	kind   artifacts.Kind
 	digest string
 	size   int
-	raised process.Class
-	// notPassed says that the output is a verification of work that did not pass.
+	// asked is the class the output names, with the reason it gives.
+	asked  process.Class
+	reason string
+	// notPassed says that the output is a verification or a review of work that did not pass.
 	notPassed bool
+	// findings is how many a check of a plan reports.
+	findings  int
 	questions []artifacts.Question
 	answers   answers
 }
@@ -232,11 +236,13 @@ func (e *Engine) keep(ctx context.Context, kind artifacts.Kind, content []byte) 
 	if out.digest, err = e.Content.Put(ctx, content); err != nil {
 		return out, err
 	}
+	class, reason := artifacts.AskedClass(kind, content)
+	out.asked, out.reason = process.Class(class), oneLine(reason)
 	switch kind {
-	case artifacts.Specification:
-		out.raised = process.Class(artifacts.RaisedClass(content))
-	case artifacts.Verification:
-		out.notPassed = artifacts.VerificationFailed(content)
+	case artifacts.Verification, artifacts.Review:
+		out.notPassed = artifacts.DidNotPass(kind, content)
+	case artifacts.PlanCheck:
+		out.findings, _ = artifacts.Findings(content)
 	case artifacts.Questions:
 		if out.questions, err = artifacts.ParseQuestions(content); err != nil {
 			return out, err
@@ -287,7 +293,8 @@ func (e *Engine) failed(c *change, r *Run, n *Node, failure executors.Failure) e
 			return err
 		}
 	}
-	_, err := e.settle(c, r, n, Situation{Need: NeedAttempts, Interrupted: failure.Kind == executors.Cancelled}, pending{})
+	_, err := e.settle(c, r, n, Situation{Need: NeedAttempts, Interrupted: failure.Kind == executors.Cancelled},
+		pending{reason: string(failure.Kind)})
 	return err
 }
 
@@ -376,7 +383,7 @@ func (c *change) deliver(r *Run, n *Node, a *Attempt, out output) error {
 }
 
 // complete publishes what the stage wrote and moves the run on. It returns the class to write
-// into the task's state when the run was replaced for a higher one.
+// into the task's state when the run was replaced for another one.
 func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.Stage, out output, next higher) (process.Class, error) {
 	if err := c.deliver(r, n, a, out); err != nil {
 		return "", err
@@ -393,15 +400,24 @@ func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.
 		_, err = e.settle(c, r, n, Situation{Need: need}, pending{questions: out.questions, answers: out.answers})
 		return "", err
 	}
-	// Whatever the stage is called, one that verifies says whether the run may go on.
+	// Whatever the stage is called, one that verifies or reviews says whether the run may go on.
 	if out.notPassed {
-		_, err := e.settle(c, r, n, Situation{Need: NeedVerification}, pending{})
+		need := NeedVerification
+		if out.kind == artifacts.Review {
+			need = NeedReview
+		}
+		_, err := e.settle(c, r, n, Situation{Need: need}, pending{})
 		return "", err
 	}
-	if stage.Output == artifacts.Specification && out.raised > r.Class {
-		action, err := e.settle(c, r, n, Situation{Need: NeedClass}, pending{raised: out.raised, higher: next})
+	if out.findings > 0 {
+		if sent, err := c.replan(r, n); sent || err != nil {
+			return "", err
+		}
+	}
+	if out.asked != "" && out.asked != r.Class {
+		action, err := e.settle(c, r, n, Situation{Need: NeedClass}, pending{asked: out.asked, reason: out.reason, from: out.kind, higher: next})
 		if action == StartNewRun {
-			return out.raised, err
+			return out.asked, err
 		}
 		return "", err
 	}

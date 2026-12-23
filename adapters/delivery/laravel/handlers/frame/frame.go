@@ -197,6 +197,9 @@ func asksMerge(tx nodes.Tx, r nodes.Run) (bool, error) {
 // though it may have finished with its question.
 func strip(r nodes.Run, made []nodes.Node) []string {
 	out := make([]string, len(r.Route.Stages))
+	for i := range Taken(r, made) {
+		out[i] = "done"
+	}
 	for i, stage := range r.Route.Stages {
 		for j, n := range made {
 			if n.Stage != stage.Name {
@@ -219,6 +222,16 @@ func strip(r nodes.Run, made []nodes.Node) []string {
 		}
 	}
 	return out
+}
+
+// Taken is how many stages at the start of a route a run took as done from the run it replaced:
+// those before its first node.
+func Taken(r nodes.Run, made []nodes.Node) int {
+	if r.Previous == "" || len(made) == 0 {
+		return 0
+	}
+	_, at := r.Route.Stage(made[0].Stage)
+	return max(at, 0)
 }
 
 // Fail answers for an error of the store: what is not there is a page that is not there.

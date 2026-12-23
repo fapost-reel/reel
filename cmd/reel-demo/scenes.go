@@ -7,6 +7,7 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 )
 
@@ -113,7 +114,7 @@ func rest() []*executors.Result {
 // askedAndAnswered is a person's own run: a question, the answer, on to the end, and then the
 // question whether to merge what it sent, its checks having passed.
 func (d *demo) askedAndAnswered(r repository) error {
-	if err := d.task(r, "add-currency", "Show prices in more than one currency"); err != nil {
+	if err := d.task(r, "add-currency", "Show prices in more than one currency", process.T1); err != nil {
 		return err
 	}
 	run, err := d.engine.StartManual(d.ctx, r.ID, "add-currency", r.commit)
@@ -224,4 +225,15 @@ func (d *demo) suspended(r repository) error {
 		return err
 	}
 	return d.attempt(run.ID, failed(executors.Authentication, "the login has expired"))
+}
+
+// failedReview is a T2 run that waits because a review found a P0 or a P1.
+func (d *demo) failedReview(r repository) error {
+	run, err := d.autoClass(r, nodes.Stops, "price-history", "Keep a history of prices", process.T2)
+	if err != nil {
+		return err
+	}
+	return d.stages(run.ID, done(artifacts.Specification, specification), done(artifacts.Plan, "# Plan\n\n1. Add the table.\n"),
+		done(artifacts.PlanCheck, "---\nfindings: 0\n---\n# Plan check\n"), change(),
+		done(artifacts.Review, "---\nresult: failed\n---\n# Review\n\nP1: a price changed twice in a second keeps one of them.\n"))
 }

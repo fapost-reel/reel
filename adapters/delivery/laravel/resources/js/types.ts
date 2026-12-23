@@ -57,6 +57,8 @@ export interface RouteAttempt {
 }
 
 export interface Stage {
+    /** The run before made what the stage makes, so this run does not. */
+    before?: boolean
     name: string
     reads: string[]
     writes: string
@@ -82,6 +84,10 @@ export interface Times {
 }
 
 export interface Run extends RunEntry {
+    /** "" for the full route. */
+    depth?: string
+    /** The highest class of the runs before, when the work came down from it. */
+    lowered?: { from: string; reason: string } | null
     baseCommit: string
     /** When the run's figures were read, by the server's clock. */
     readAt: string
@@ -214,6 +220,8 @@ export interface Startable {
     class: string
     /** Why the task cannot be started, or "". */
     why: string
+    /** What a task that can be started lacks, or "". */
+    warning?: string
 }
 
 export interface TaskList {
@@ -250,20 +258,30 @@ export interface Waiting {
     /** The stop the page shows: an action names it, and is refused once the run has moved on. */
     node: string
     stop: number
-    /** The class the analysis asked for, and whether there is a route to start along it. */
+    /** The class a stage asked for, and whether there is a route to start along it. */
     raised: string
     higher: boolean
+    /** It is below the run's class, and why the stage asked. */
+    lower?: boolean
+    why?: string
     questions: Question[]
     error: string
 }
 
+type RouteStages = { name: string; writes: string; executor: Executor }[]
+
 export interface ClassRoute {
     class: string
-    stages: { name: string; writes: string; executor: Executor }[]
+    /** The full route; lean and hotfix are what those depths leave of it. */
+    stages: RouteStages
+    lean?: RouteStages
+    hotfix?: RouteStages
 }
 
 /** The route of each class at the checkout's commit, or why they cannot be read. */
 export interface Routes {
+    /** What "My setting" is now for the project. */
+    depth?: string
     error: string
     classes: ClassRoute[]
 }

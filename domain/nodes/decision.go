@@ -1,8 +1,10 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -14,8 +16,12 @@ import (
 type pending struct {
 	questions []artifacts.Question
 	answers   answers
-	raised    process.Class
-	higher    higher
+	// asked is another class, from the kind of document that asked for it and with its reason.
+	asked process.Class
+	from  artifacts.Kind
+	// reason also says why a stage with no attempt left failed.
+	reason string
+	higher higher
 }
 
 // onward is the status of a run that goes on: a waiting autopilot run queues for a slot again,
@@ -31,26 +37,31 @@ func (r *Run) onward() RunStatus {
 // says. It returns what was done.
 func (e *Engine) settle(c *change, r *Run, n *Node, s Situation, p pending) (Action, error) {
 	stage, _ := r.Route.Stage(n.Stage)
-	s.OwnTreeOnly = !stage.ActsOutside
+	s.OwnTreeOnly, s.Reader = !stage.ActsOutside, stage.Output == artifacts.PlanCheck
+	if s.Need == NeedClass {
+		if err := c.classFacts(r, p, &s); err != nil {
+			return "", err
+		}
+	}
 	action := Decide(r.Mode, s)
 	// A run that stops with no attempt left, with an outcome nobody knows or with a verification
 	// that did not pass is a failure even while it waits, or the autopilot would go through the whole
 	// queue. It is counted as it stops, so a later change of mode does not count it again, and a run
 	// counts once however often it stops: count refuses a second failure of the same run. A run going
 	// in circles counts when it is closed.
-	stops := r.Status == RunRunning && action != Retry && (s.Need == NeedAttempts || s.Need == NeedUnknown || s.Need == NeedVerification)
+	stops := r.Status == RunRunning && action != Retry && action != GoOn && (s.Need == NeedAttempts || s.Need == NeedUnknown || s.Need == NeedVerification)
 	if stops || s.Need == NeedCircling && action == Fail {
 		if err := c.count(r, true); err != nil {
 			return action, err
 		}
 	}
-	if p.higher.err != nil {
+	if p.higher.err != nil && action != GoOn {
 		if err := c.event(runScope(r), "run.route_unreadable", p.higher.err.Error()); err != nil {
 			return action, err
 		}
 	}
-	if s.Need == NeedClass && p.higher.err == nil && !p.higher.found {
-		if err := c.event(runScope(r), "run.route_missing", "the process has no route for the class "+string(p.raised)); err != nil {
+	if s.Need == NeedClass && action != GoOn && p.higher.err == nil && !p.higher.found {
+		if err := c.event(runScope(r), "run.route_missing", "the process has no route for the class "+string(p.asked)); err != nil {
 			return action, err
 		}
 	}
@@ -69,7 +80,9 @@ func (e *Engine) apply(c *change, r *Run, n *Node, s Situation, p pending, actio
 		return e.answer(c, r, n, p.questions, p.answers)
 	case StartNewRun:
 		c.by = journal.Autopilot
-		return e.supersede(c, r, n, p.raised, p.higher.route)
+		return e.supersede(c, r, n, p)
+	case GoOn:
+		return e.passBy(c, r, n, s, p)
 	case Fail:
 		c.by = journal.Autopilot
 		reason, other := "no attempt is left", "retry"
@@ -94,6 +107,39 @@ func (e *Engine) apply(c *change, r *Run, n *Node, s Situation, p pending, actio
 	}
 	return fmt.Errorf("%w: unknown action %q", ErrRefused, action)
 }
+
+// passBy goes on past what needs nobody: a check of a plan that could not be made, and a class
+// that is not obeyed. The journal says which.
+func (e *Engine) passBy(c *change, r *Run, n *Node, s Situation, p pending) error {
+	if s.Need == NeedClass {
+		why := "a run without stops does not lower under T3"
+		switch {
+		case s.Declined:
+			why = "a person declined it"
+		case s.Unfounded && p.from == artifacts.Change:
+			why = "the report of a change does not lower the class"
+		case s.Unfounded:
+			why = "it gives no reason"
+		case s.Raised:
+			why = "the class was raised before in these runs"
+		}
+		if err := c.event(runScope(r), "class.kept", fmt.Sprintf("%s was asked for and the class stays %s: %s", p.asked, r.Class, why)); err != nil {
+			return err
+		}
+		return e.advance(c, r, n)
+	}
+	why := cmp.Or(p.reason, "no attempt is left")
+	if err := c.moveNode(r, n, NodeFailed, why); err != nil {
+		return err
+	}
+	if err := c.event(runScope(r), planUnchecked, why); err != nil {
+		return err
+	}
+	return e.advance(c, r, n)
+}
+
+// planUnchecked says that a plan went on without its reader.
+const planUnchecked = "plan.unchecked"
 
 func (c *change) wait(r *Run, n *Node, need Need) error {
 	if (need == NeedAttempts || need == NeedUnknown || need == NeedAccess) && n.Status == NodeRunning {
@@ -139,6 +185,15 @@ func (c *change) goOn(r *Run) error {
 // advance creates the node of the next stage, or completes the run after the last one.
 func (e *Engine) advance(c *change, r *Run, n *Node) error {
 	_, at := r.Route.Stage(n.Stage)
+	list, err := c.Nodes(r.ID)
+	if err != nil {
+		return err
+	}
+	// A plan is read once.
+	for at+1 < len(r.Route.Stages) && r.Route.Stages[at+1].Output == artifacts.PlanCheck &&
+		slices.ContainsFunc(list, func(x Node) bool { return x.Stage == r.Route.Stages[at+1].Name }) {
+		at++
+	}
 	if at+1 >= len(r.Route.Stages) {
 		if err := c.count(r, false); err != nil {
 			return err
@@ -146,11 +201,12 @@ func (e *Engine) advance(c *change, r *Run, n *Node) error {
 		return c.moveRun(r, RunCompleted, "")
 	}
 	next := r.Route.Stages[at+1]
-	list, err := c.Nodes(r.ID)
+	have, _, err := c.atHand(r)
 	if err != nil {
 		return err
 	}
-	var made []artifacts.Envelope
+	// What the run made itself comes later, so it is what is read.
+	made := slices.Collect(maps.Values(have))
 	for _, node := range list {
 		if node.Output == "" {
 			continue
@@ -168,6 +224,9 @@ func (e *Engine) advance(c *change, r *Run, n *Node) error {
 			continue
 		}
 		a, ok := outputOf(made, kind)
+		if !ok && kind == artifacts.PlanCheck {
+			continue // a plan goes on without its reader
+		}
 		if !ok {
 			return fmt.Errorf("%w: the stage %s has no %s to read", ErrRefused, next.Name, kind)
 		}
@@ -177,83 +236,6 @@ func (e *Engine) advance(c *change, r *Run, n *Node) error {
 		return err
 	}
 	return c.goOn(r)
-}
-
-// supersede replaces a run by one along the route of the higher class. The new run gets the
-// analysis that raised the class beside the brief.
-func (e *Engine) supersede(c *change, r *Run, n *Node, class process.Class, route process.Route) error {
-	status := r.onward()
-	if err := c.decide(Decision{Scope: nodeScope(r, n), Kind: "class", Question: "The analysis raised the class. Start again along its route?", Options: []string{string(class), string(r.Class)}, Choice: string(class), Reason: "a higher class has another route"}); err != nil {
-		return err
-	}
-	if err := c.moveRun(r, RunSuperseded, "class "+string(class)); err != nil {
-		return err
-	}
-	next := *r
-	next.ID, next.Status, next.Reason, next.Class, next.Route = newID(), status, "", class, route
-	next.Previous, next.CreatedAt = r.ID, c.now
-	if err := c.InsertRun(next); err != nil {
-		return err
-	}
-	if err := c.event(runScope(&next), "run.started", string(next.Mode)); err != nil {
-		return err
-	}
-	inputs := []string{next.Brief}
-	if n.Output != "" {
-		inputs = append(inputs, n.Output)
-	}
-	return c.newNode(&next, route.Stages[0], inputs, n.ID)
-}
-
-// writeClass puts the class of the run that replaced previous into the task's state, if the file
-// still holds the class previous was pinned to: any other is somebody's edit and stays. The run is
-// already replaced, so a class that is not written is a warning in the journal and not an error.
-// Either way an event of the new run says that this is done, so that a recovery after a crash knows
-// what is not.
-func (e *Engine) writeClass(ctx context.Context, previous string) error {
-	const written, notWritten = "task.class_written", "task.class_not_written"
-	var old, next Run
-	var p Project
-	var done bool
-	err := e.Store.Read(ctx, func(tx Tx) (err error) {
-		if old, err = tx.Run(previous); err != nil {
-			return err
-		}
-		runs, err := tx.Runs(RunFilter{Project: old.Project, Task: old.Task})
-		if err != nil {
-			return err
-		}
-		i := slices.IndexFunc(runs, func(r Run) bool { return r.Previous == previous })
-		if i < 0 {
-			return fmt.Errorf("%w: no run replaced %s", ErrNotFound, previous)
-		}
-		next = runs[i]
-		events, err := tx.RunEvents(EventFilter{Run: next.ID, Types: []string{written, notWritten}, Limit: 1})
-		if done = len(events) > 0; err != nil || done {
-			return err
-		}
-		p, err = tx.Project(old.Project)
-		return err
-	})
-	if err != nil || done {
-		return err
-	}
-	files, err := e.Tasks.Read(p.Path, next.Task)
-	switch {
-	case err != nil:
-	case files.Class == next.Class:
-	case files.Class != old.Class:
-		err = fmt.Errorf("%w: state holds the class %q, not the run's %q, so %q is not written", ErrFileChanged, files.Class, old.Class, next.Class)
-	default:
-		err = e.Tasks.SetState(p.Path, next.Task, "class", string(next.Class), files.StateDigest)
-	}
-	kind, reason := written, string(next.Class)
-	if err != nil {
-		kind, reason = notWritten, err.Error()
-	}
-	return e.write(ctx, journal.Reel, func(c *change) error {
-		return c.event(runScope(&next), kind, reason)
-	})
 }
 
 // waiting loads a run that waits for one of the needs, with the node it stopped at.
@@ -314,13 +296,16 @@ func (e *Engine) questions(ctx context.Context, s seen) ([]artifacts.Question, e
 	return artifacts.ParseQuestions(content)
 }
 
-// raisedBy is the class asked for by the specification the seen node ended with.
-func (e *Engine) raisedBy(ctx context.Context, s seen) (process.Class, error) {
-	if s.output.Kind != artifacts.Specification {
-		return "", nil
+// asked is the class the seen node's output asks for, when it is another than the run's.
+func (e *Engine) asked(ctx context.Context, s seen) (p pending, err error) {
+	switch s.output.Kind {
+	case artifacts.Specification, artifacts.Plan, artifacts.Change:
+	default:
+		return p, nil
 	}
 	content, err := e.Content.Get(ctx, s.output.Digest)
-	return process.Class(artifacts.RaisedClass(content)), err
+	class, reason := artifacts.AskedClass(s.output.Kind, content)
+	return pending{asked: process.Class(class), reason: oneLine(reason), from: s.output.Kind}, err
 }
 
 // Answer is a person's answer to every question a run waits on.
@@ -354,20 +339,19 @@ func (e *Engine) Answer(ctx context.Context, run string, list []artifacts.Answer
 	})
 }
 
-// ConfirmClass is a person's word on a raised class: a new run along its route, or on with this one.
-func (e *Engine) ConfirmClass(ctx context.Context, run string, raise bool) error {
+// ConfirmClass is a person's word on another class: a new run along its route, or on with this one.
+func (e *Engine) ConfirmClass(ctx context.Context, run string, take bool) error {
 	before, err := e.look(ctx, run)
 	if err != nil {
 		return err
 	}
-	raised, err := e.raisedBy(ctx, before)
+	p, err := e.asked(ctx, before)
 	if err != nil {
 		return err
 	}
 	// Declining needs no route, so a process that cannot be read does not stand in its way.
-	var next higher
-	if raise {
-		if next, err = e.higherFor(ctx, before, raised); err != nil {
+	if take {
+		if p.higher, err = e.routeFor(ctx, before, p.asked); err != nil {
 			return err
 		}
 	}
@@ -379,29 +363,29 @@ func (e *Engine) ConfirmClass(ctx context.Context, run string, raise bool) error
 		if err := before.still(r, n); err != nil {
 			return err
 		}
-		if !raise {
-			if err := c.decide(Decision{Scope: nodeScope(&r, &n), Kind: "class", Question: "The analysis raised the class. Start again along its route?", Options: []string{string(raised), string(r.Class)}, Choice: string(r.Class)}); err != nil {
+		if !take {
+			if err := c.decide(Decision{Scope: nodeScope(&r, &n), Kind: classDecision, Question: "The work is of another class. Start again along its route?", Options: []string{string(p.asked), string(r.Class)}, Choice: string(r.Class)}); err != nil {
 				return err
 			}
 			return e.advance(c, &r, &n)
 		}
-		if next.err != nil {
-			return fmt.Errorf("%w: the route of the class %s cannot be read: %w", ErrRefused, raised, next.err)
+		if p.higher.err != nil {
+			return fmt.Errorf("%w: the route of the class %s cannot be read: %w", ErrRefused, p.asked, p.higher.err)
 		}
-		if !next.found {
-			return fmt.Errorf("%w: there is no route for the class %s", ErrRefused, raised)
+		if !p.higher.found {
+			return fmt.Errorf("%w: there is no route for the class %s", ErrRefused, p.asked)
 		}
-		return e.supersede(c, &r, &n, raised, next.route)
+		return e.supersede(c, &r, &n, p)
 	})
-	if err != nil || !raise {
+	if err != nil || !take {
 		return err
 	}
 	return e.writeClass(ctx, run)
 }
 
-// higherFor loads the route of a raised class for a run that was seen waiting on it. Any other
-// run is refused by the transaction that follows.
-func (e *Engine) higherFor(ctx context.Context, s seen, class process.Class) (higher, error) {
+// routeFor loads the route of another class for a run that was seen waiting on it. Any other run is
+// refused by the transaction that follows.
+func (e *Engine) routeFor(ctx context.Context, s seen, class process.Class) (higher, error) {
 	if class == "" || s.run.Status != RunWaiting || s.run.Need != NeedClass {
 		return higher{}, nil
 	}
@@ -409,15 +393,15 @@ func (e *Engine) higherFor(ctx context.Context, s seen, class process.Class) (hi
 	if err != nil {
 		return higher{}, err
 	}
-	return e.loadHigher(ctx, p.Path, s.run.BaseCommit, class)
+	return e.loadRoute(ctx, p.Path, s.run.BaseCommit, class, s.run.Route.Depth)
 }
 
 // Repeat tries the stage of a waiting run again, after its attempts ran out, an outcome is
-// unknown, the access was mended or its verification did not pass. A node with attempts left takes
+// unknown, the access was mended or its verification or review did not pass. A node with attempts left takes
 // another; otherwise a new node grows from it.
 func (e *Engine) Repeat(ctx context.Context, run string) error {
 	return e.write(ctx, journal.Person, func(c *change) error {
-		r, n, err := c.waiting(run, NeedAttempts, NeedUnknown, NeedAccess, NeedVerification)
+		r, n, err := c.waiting(run, NeedAttempts, NeedUnknown, NeedAccess, NeedVerification, NeedReview)
 		if err != nil {
 			return err
 		}
@@ -431,7 +415,7 @@ func (e *Engine) Repeat(ctx context.Context, run string) error {
 		stage, _ := r.Route.Stage(n.Stage)
 		switch {
 		// The node did its work and is finished: the stage is judged again by a new one.
-		case r.Need == NeedVerification:
+		case r.Need == NeedVerification || r.Need == NeedReview:
 			err = c.newNode(&r, stage, n.Inputs, n.ID)
 		case len(list) < n.MaxAttempts:
 			err = c.moveNode(&r, &n, NodeRunning, "repeat")
@@ -447,12 +431,12 @@ func (e *Engine) Repeat(ctx context.Context, run string) error {
 	})
 }
 
-// Rework sends a run whose verification did not pass back to the stage that wrote the change: a
-// new node of it, given what that stage was given, the change and the verification of it. The run
-// then goes on as before, so the new change is verified again.
+// Rework sends a run whose verification or review did not pass back to the stage that wrote the
+// change: a new node of it, given what that stage was given, the change and every verification and
+// review of it. The run then goes on as before, so the new change is read and verified again.
 func (e *Engine) Rework(ctx context.Context, run string) error {
 	return e.write(ctx, journal.Person, func(c *change) error {
-		r, n, err := c.waiting(run, NeedVerification)
+		r, n, err := c.waiting(run, NeedVerification, NeedReview)
 		if err != nil {
 			return err
 		}
@@ -480,15 +464,37 @@ func (e *Engine) Rework(ctx context.Context, run string) error {
 				return err
 			}
 			// Those of an earlier rework are out of date.
-			if a.Kind != artifacts.Change && a.Kind != artifacts.Verification {
+			if a.Kind != artifacts.Change && a.Kind != artifacts.Verification && a.Kind != artifacts.Review {
 				inputs = append(inputs, id)
 			}
 		}
-		if err := c.decide(Decision{Scope: nodeScope(&r, &n), Kind: "rework", Question: "The verification did not pass. Send the change back?", Options: []string{"rework", "close"}, Choice: "rework"}); err != nil {
+		inputs = append(inputs, changed.ID)
+		list, err := c.Nodes(r.ID)
+		if err != nil {
+			return err
+		}
+		// This round is what followed the node that wrote the change.
+		for _, x := range list[slices.IndexFunc(list, func(x Node) bool { return x.ID == wrote.ID })+1:] {
+			if x.Output == "" {
+				continue
+			}
+			a, err := c.Artifact(x.Output)
+			if err != nil {
+				return err
+			}
+			if a.Kind == artifacts.Verification || a.Kind == artifacts.Review {
+				inputs = append(inputs, a.ID)
+			}
+		}
+		question := "The verification did not pass. Send the change back?"
+		if r.Need == NeedReview {
+			question = "The review found a P0 or a P1. Send the change back?"
+		}
+		if err := c.decide(Decision{Scope: nodeScope(&r, &n), Kind: "rework", Question: question, Options: []string{"rework", "close"}, Choice: "rework"}); err != nil {
 			return err
 		}
 		stage, _ := r.Route.Stage(wrote.Stage)
-		if err := c.newNode(&r, stage, append(inputs, changed.ID, n.Output), n.ID); err != nil {
+		if err := c.newNode(&r, stage, inputs, n.ID); err != nil {
 			return err
 		}
 		return c.goOn(&r)
@@ -512,16 +518,16 @@ func (e *Engine) SetRunMode(ctx context.Context, run string, mode Mode) error {
 			return err
 		}
 	}
-	raised, err := e.raisedBy(ctx, before)
+	p, err := e.asked(ctx, before)
 	if err != nil {
 		return err
 	}
-	var next higher
 	if mode == AutopilotFree {
-		if next, err = e.higherFor(ctx, before, raised); err != nil {
+		if p.higher, err = e.routeFor(ctx, before, p.asked); err != nil {
 			return err
 		}
 	}
+	p.questions, p.answers = questions, a
 	replaced := false
 	err = e.write(ctx, journal.Person, func(c *change) error {
 		r, err := c.Run(run)
@@ -556,7 +562,7 @@ func (e *Engine) SetRunMode(ctx context.Context, run string, mode Mode) error {
 		if r.Need == NeedUnknown || r.Need == NeedSend {
 			return nil
 		}
-		action, err := e.settle(c, &r, &n, Situation{Need: r.Need}, pending{questions: questions, answers: a, raised: raised, higher: next})
+		action, err := e.settle(c, &r, &n, Situation{Need: r.Need}, p)
 		replaced = action == StartNewRun
 		return err
 	})

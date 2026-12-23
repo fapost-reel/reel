@@ -391,6 +391,31 @@ func TestAProjectWithoutKnowledgeIsToldNothing(t *testing.T) {
 	}
 }
 
+// Documents know Jig's names of the stages: each of Reel's readers gets those of the one Jig has.
+func TestTheStagesAreToldWhatJigsNamesBind(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	h.source.Knows = commitKnows()
+	h.source.Knows.Docs[".ai/knowledge/conventions/reviews.md"] = []byte("---\nid: reviews\ntype: convention\nstatus: active\nsummary: s\ndomains: []\npaths: []\nstages: [review]\nload: stage\n---\nBODY-review\n")
+	h.source.Knows.Docs[".ai/knowledge/conventions/plans.md"] = []byte("---\nid: plans\ntype: convention\nstatus: active\nsummary: s\ndomains: []\npaths: []\nstages: [plan]\nload: stage\n---\nBODY-plan\n")
+	run := h.manual("a")
+	for stage, want := range map[string]string{
+		"review-behaviour": "BODY-review", "review-standards": "BODY-review", "re-review": "BODY-review",
+		"plan-check": "BODY-plan", "plan": "BODY-plan",
+	} {
+		told, err := h.engine.Knowledge(h.ctx, run.ID, stage, nil)
+		h.must(err)
+		if !strings.Contains(string(told.Text), want) || told.Stage != stage {
+			t.Errorf("%s: %s", stage, told.Text)
+		}
+	}
+	// A plan names the files of the work too.
+	told, err := h.engine.Knowledge(h.ctx, run.ID, "implement", []executors.Input{{Kind: artifacts.Plan, Content: []byte("Change src/spec.go.\n")}})
+	h.must(err)
+	if !slices.Equal(told.Files, []string{"src/spec.go"}) {
+		t.Errorf("files %q", told.Files)
+	}
+}
+
 // A file is named by an agent's patch, so its name may try to read as a line of the record.
 func TestANameWithControlCharactersMakesNoLineOfTheRecord(t *testing.T) {
 	h := newHarness(t, nodes.Off)

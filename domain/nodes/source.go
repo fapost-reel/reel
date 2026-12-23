@@ -69,7 +69,7 @@ func (e *Engine) Knowledge(ctx context.Context, run, stage string, inputs []exec
 	told.Domains = task.Domains
 	s, _ := r.Route.Stage(stage)
 	told.Files = touched(base.Tree, s.Output, inputs)
-	chosen, err := knowledge.Resolve(base, knowledge.Selectors{Stage: stage, Files: told.Files, Domains: told.Domains})
+	chosen, err := knowledge.Resolve(base, knowledge.Selectors{Stage: jigStage(stage), Files: told.Files, Domains: told.Domains})
 	if err != nil {
 		return told, err
 	}
@@ -77,8 +77,20 @@ func (e *Engine) Knowledge(ctx context.Context, run, stage string, inputs []exec
 	return told, nil
 }
 
+// jigStage is the name documents know a stage by: Jig has one review and one plan where Reel has
+// a stage for each reader.
+func jigStage(stage string) string {
+	switch stage {
+	case "plan-check":
+		return "plan"
+	case "review-behaviour", "review-standards", "re-review":
+		return "review"
+	}
+	return stage
+}
+
 // touched are the files a stage is about: those of the change it is given. Without one, and for a
-// stage that writes the change, also those its brief and specification name.
+// stage that writes the change, also those its brief, specification and plan name.
 func touched(tree map[string]knowledge.File, output artifacts.Kind, inputs []executors.Input) []string {
 	var files []string
 	changed := false
@@ -93,7 +105,7 @@ func touched(tree map[string]knowledge.File, output artifacts.Kind, inputs []exe
 	}
 	if !changed || output == artifacts.Change {
 		for _, in := range inputs {
-			if in.Kind == artifacts.Brief || in.Kind == artifacts.Specification {
+			if in.Kind == artifacts.Brief || in.Kind == artifacts.Specification || in.Kind == artifacts.Plan {
 				files = append(files, knowledge.Named(tree, string(in.Content))...)
 			}
 		}
@@ -171,38 +183,4 @@ func (e *Engine) keepInstructions(ctx context.Context, p process.Process, route 
 		}
 	}
 	return nil
-}
-
-// higher is the route of a raised class, loaded before the transaction that may follow it: the
-// source runs git, and a write transaction locks the database of every project. Neither field is
-// set when the process has no route for the class.
-type higher struct {
-	route process.Route
-	found bool
-	// err is why the process could not be read.
-	err error
-}
-
-// loadHigher reads the route of a raised class from the commit the run started from. A process
-// that cannot be read is in the result and not an error, so that what the caller records is not
-// lost with it.
-func (e *Engine) loadHigher(ctx context.Context, root, commit string, class process.Class) (higher, error) {
-	p, err := e.Source.Process(ctx, root, commit)
-	if err != nil {
-		return higher{err: err}, nil
-	}
-	route, ok := p.Routes[class]
-	if !ok {
-		return higher{}, nil
-	}
-	if err := route.Validate(); err != nil {
-		return higher{err: err}, nil
-	}
-	switch err := e.keepInstructions(ctx, p, route); {
-	case errors.Is(err, process.ErrInvalid):
-		return higher{err: err}, nil
-	case err != nil:
-		return higher{}, err
-	}
-	return higher{route: route, found: true}, nil
 }

@@ -97,8 +97,8 @@ var (
 	commitHash = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
 	// An input's kind becomes part of a file name, and the output's the name of the result.
-	inputKinds  = []artifacts.Kind{artifacts.Brief, artifacts.Specification, artifacts.Change, artifacts.Verification, artifacts.Knowledge, artifacts.Questions, artifacts.Answers}
-	outputKinds = []artifacts.Kind{artifacts.Specification, artifacts.Change, artifacts.Verification, artifacts.Knowledge}
+	inputKinds  = []artifacts.Kind{artifacts.Brief, artifacts.Specification, artifacts.Change, artifacts.Verification, artifacts.Knowledge, artifacts.Plan, artifacts.PlanCheck, artifacts.Review, artifacts.Questions, artifacts.Answers}
+	outputKinds = []artifacts.Kind{artifacts.Specification, artifacts.Change, artifacts.Verification, artifacts.Knowledge, artifacts.Plan, artifacts.PlanCheck, artifacts.Review}
 )
 
 // Validate refuses an attempt that could not run to its end. Its error is an *Error.

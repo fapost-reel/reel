@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 )
 
 // The files Reel writes are read by Jig itself, the one this repository is developed with. It needs
@@ -111,5 +112,42 @@ func TestJigClosesATaskReelMade(t *testing.T) {
 	jig("task", "set", task.ID, "status", "consolidated")
 	if state := stateOf(t, root); !strings.Contains(state, "status: consolidated\n") {
 		t.Errorf("state:\n%s", state)
+	}
+}
+
+// Jig reads the class Reel lowered, the depth it filed and the reason, and takes a raise back.
+func TestJigReadsTheClassReelWrites(t *testing.T) {
+	t.Parallel()
+	root, jig := project(t)
+	made := task
+	made.Class, made.Depth = process.T2, process.Lean
+	if err := tasks.Create(root, made); err != nil {
+		t.Fatal(err)
+	}
+	set := func(class process.Class, reason string) {
+		t.Helper()
+		files, err := tasks.Read(root, made.ID)
+		if err == nil {
+			err = tasks.SetClass(root, made.ID, class, reason, files.StateDigest)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	says := func(wants ...string) {
+		t.Helper()
+		got := jig("task", "route", made.ID)
+		for _, want := range wants {
+			if !strings.Contains(got, want) {
+				t.Errorf("jig task route lacks %q:\n%s", want, got)
+			}
+		}
+	}
+	says("depth: lean", "class: T2")
+	set(process.T1, "one file: \"only\" # one")
+	says("class: T1", "lowered: from T2: one file: \"only\" # one")
+	set(process.T2, "")
+	if got := jig("task", "route", made.ID); strings.Contains(got, "lowered:") {
+		t.Errorf("raised back:\n%s", got)
 	}
 }

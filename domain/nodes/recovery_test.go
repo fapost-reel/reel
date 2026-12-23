@@ -112,9 +112,9 @@ type crashing struct {
 
 var died = errors.New("the daemon died")
 
-func (c crashing) SetState(root, id, key, value, digest string) error {
+func (c crashing) SetClass(root, id string, class process.Class, reason, digest string) error {
 	if c.wrote {
-		if err := c.tasks.SetState(root, id, key, value, digest); err != nil {
+		if err := c.tasks.SetClass(root, id, class, reason, digest); err != nil {
 			return err
 		}
 	}

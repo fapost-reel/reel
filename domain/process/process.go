@@ -46,7 +46,9 @@ type Stage struct {
 // Route is the ordered stages of a class. A run keeps a copy of it, so a later change of the
 // process does not reach a run that has started.
 type Route struct {
-	Class   Class
+	Class Class
+	// Depth is "" for a route taken in full.
+	Depth   Depth
 	Version string
 	Stages  []Stage
 }
@@ -66,7 +68,8 @@ func (r Route) Stage(name string) (Stage, int) {
 
 // Validate refuses a route a run could not follow to its end.
 func (r Route) Validate() error {
-	if !r.Class.Valid() || r.Version == "" || len(r.Stages) == 0 {
+	// A run may have no class yet; an unknown one is a mistake.
+	if r.Class != "" && !r.Class.Valid() || r.Version == "" || len(r.Stages) == 0 {
 		return fmt.Errorf("process: a route needs a class, a version and stages, got class %q", r.Class)
 	}
 	// A run hands the brief to its first stage whatever the stage says it reads.

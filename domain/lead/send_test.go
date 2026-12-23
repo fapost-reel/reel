@@ -2,6 +2,7 @@ package lead_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -13,6 +14,7 @@ import (
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/process/processtest"
 	"github.com/fapost-reel/reel/domain/reach"
 )
 
@@ -358,6 +360,33 @@ func TestAStopThatCouldNotBeWrittenIsTriedAgain(t *testing.T) {
 		w.waitsToSend(r.ID)
 		if len(w.shipped()) != 0 || store.writes.Load() > 0 {
 			t.Fatal(w.state(r.ID))
+		}
+	})
+}
+
+// What the route left out reaches ship, in the preview and in what is sent.
+func TestShipIsToldWhatTheRouteLeftOut(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.reach(reach.Ask)
+		route := processtest.Shipping(process.T1)
+		route.Depth = process.Hotfix
+		w.source.Proc.Depths = map[process.Depth]process.Routes{process.Hotfix: {process.T1: route}}
+		w.task("a")
+		w.tasks.MarkHotfix("a")
+		r, err := w.engine(w.store).StartManual(w.ctx, w.project, "a", head)
+		w.must(err)
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		if _, err := w.leader(w.store).Preview(w.ctx, r.ID); err != nil {
+			t.Fatal(err)
+		}
+		w.send(r.ID, digest)
+		settle()
+		last, sent := w.outbox.previews[len(w.outbox.previews)-1], w.shipped()
+		if len(sent) != 1 || len(sent[0].Run.Notes) != 1 || !slices.Equal(last.Run.Notes, sent[0].Run.Notes) {
+			t.Errorf("%q, %+v", last.Run.Notes, sent)
 		}
 	})
 }

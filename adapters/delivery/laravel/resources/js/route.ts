@@ -77,9 +77,11 @@ export function rows(stages: Stage[], now: number, chosen: string): { scale: Sca
     const out: Row[] = []
     for (const stage of stages) {
         if (stage.nodes.length === 0) {
+            const made = stage.before
             out.push({
-                key: stage.name, stage: stage.name, node: '', status: 'pending', note: '', tokens: null,
-                ms: null, unknown: 0, bars: [], label: '', words: 'not started',
+                key: stage.name, stage: stage.name, node: '', status: made ? 'completed' : 'pending',
+                note: made ? 'from the run before' : '', tokens: null,
+                ms: null, unknown: 0, bars: [], label: '', words: made ? 'done in the run before' : 'not started',
             })
             continue
         }

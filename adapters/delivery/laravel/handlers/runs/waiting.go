@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"slices"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -19,16 +20,21 @@ type Waiting struct {
 	// Node and Stop name the stop, for an action to say what it answers.
 	Node string `json:"node"`
 	Stop int64  `json:"stop"`
-	// Raised is the class the analysis asked for, Higher whether there is a route to start it along.
-	Raised    string     `json:"raised"`
-	Higher    bool       `json:"higher"`
+	// Raised is the class a stage asked for, Higher whether there is a route to start it along.
+	Raised string `json:"raised"`
+	Higher bool   `json:"higher"`
+	// Lower says that the class asked for is below the run's, Why the reason given for it.
+	Lower     bool       `json:"lower"`
+	Why       string     `json:"why"`
 	Questions []Question `json:"questions"`
 	// Error says why the questions cannot be shown.
 	Error string `json:"error"`
 
-	// asked is the digest of the questions or of the specification that raised the class, read
-	// after the snapshot; project and base say where a route for it is looked for.
+	// asked is the digest of the questions or of the document that asked for another class, of the
+	// kind askedKind, read after the snapshot; project and base say where a route for it is looked for.
 	asked, project, base string
+	askedKind            artifacts.Kind
+	class                process.Class
 }
 
 type Question struct {
@@ -43,7 +49,7 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 	if run.Status != nodes.RunWaiting {
 		return nil, nil
 	}
-	w := &Waiting{Need: string(run.Need), Reason: run.Reason, Questions: []Question{}, project: run.Project, base: run.BaseCommit}
+	w := &Waiting{Need: string(run.Need), Reason: run.Reason, Questions: []Question{}, project: run.Project, base: run.BaseCommit, class: run.Class}
 	at, err := stopOf(tx, run)
 	if err != nil {
 		return nil, err
@@ -61,12 +67,12 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 	if err != nil {
 		return nil, err
 	}
-	want := artifacts.Questions
+	want := []artifacts.Kind{artifacts.Questions}
 	if run.Need == nodes.NeedClass {
-		want = artifacts.Specification
+		want = []artifacts.Kind{artifacts.Specification, artifacts.Plan, artifacts.Change}
 	}
-	if out.Kind == want {
-		w.asked = out.Digest
+	if slices.Contains(want, out.Kind) {
+		w.asked, w.askedKind = out.Digest, out.Kind
 	}
 	return w, nil
 }
@@ -81,17 +87,18 @@ func (h *Handler) withContent(ctx context.Context, w *Waiting) *Waiting {
 	}
 	content, err := h.Content.Get(ctx, w.asked)
 	if err != nil {
-		h.Log.Warn("the specification of a run cannot be read", "digest", w.asked, "error", err)
-		w.Error = "The specification that raised the class cannot be read."
+		h.Log.Warn("the document that asked for another class cannot be read", "digest", w.asked, "error", err)
+		w.Error = "The document that asked for another class cannot be read."
 		return w
 	}
-	w.Raised = artifacts.RaisedClass(content)
+	w.Raised, w.Why = artifacts.AskedClass(w.askedKind, content)
+	w.Lower = w.Raised != "" && process.Class(w.Raised) < w.class
 	proc, err := h.Engine.Process(ctx, w.project, w.base)
 	if err != nil {
-		w.Error = "The process of the project cannot be read, so no run of a higher class can be started."
+		w.Error = "The process of the project cannot be read, so no run of another class can be started."
 		return w
 	}
-	_, w.Higher = proc.Routes[process.Class(w.Raised)]
+	_, w.Higher = proc.Route(process.Class(w.Raised), process.Full)
 	return w
 }
 

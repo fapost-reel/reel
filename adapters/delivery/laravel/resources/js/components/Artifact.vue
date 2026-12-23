@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { words } from '../format'
 import type { Artifact } from '../types'
 
 defineProps<{ artifact: Artifact }>()
@@ -7,7 +8,7 @@ defineProps<{ artifact: Artifact }>()
 <!-- An artifact is untrusted data: its text is only ever interpolated, never used as markup. -->
 <template>
     <article class="artifact">
-        <h3>{{ artifact.kind }} <code :title="artifact.digest">{{ artifact.digest.slice(0, 8) }}</code></h3>
+        <h3>{{ words(artifact.kind) }} <code :title="artifact.digest">{{ artifact.digest.slice(0, 8) }}</code></h3>
         <div v-if="artifact.error">
             <h4 class="tone-fail">{{ artifact.gone ? 'This file is gone' : 'This file no longer matches its digest' }}</h4>
             <p class="c2">{{ artifact.error }}</p>

@@ -144,18 +144,24 @@ type bodyParts struct {
 	brief, verification     []byte
 	changes, knowledge, run string
 	leftOut                 []string
+	// notes are what the engine says about the route the run took.
+	notes []string
 }
 
 // pullBody is the description of the pull request.
 func pullBody(p bodyParts) string {
-	var left []string
+	var left, route []string
+	for _, note := range p.notes {
+		route = append(route, "- "+strings.Join(strings.Fields(note), " "))
+	}
 	for _, path := range p.leftOut {
 		left = append(left, "- "+strings.Join(strings.Fields(path), " "))
 	}
 	var sections []string
 	for _, s := range []struct{ title, text string }{
 		{"What", cmp.Or(named(p.knowledge, "goal"), goal(p.brief))},
-		{"Changes", p.changes},
+		{"Route", strings.Join(route, "\n")},
+		{"Changes", document([]byte(p.changes))},
 		{"Verification", document(p.verification)},
 		{"Knowledge", document([]byte(p.knowledge))},
 		{"Left out", strings.Join(left, "\n")},

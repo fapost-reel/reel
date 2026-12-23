@@ -85,7 +85,9 @@ function loadOlder() {
         <template #title>
             <template v-if="run">
                 <h1>{{ run.task }}</h1>
-                <span class="tag">{{ run.class }}</span>
+                <span class="tag">{{ run.class || 'no class yet' }}</span>
+                <span v-if="run.depth" class="tag">{{ run.depth }}</span>
+                <span v-if="run.lowered" class="c2">lowered from {{ run.lowered.from }}: {{ run.lowered.reason }}</span>
                 <span class="tag">{{ run.mode }}</span>
                 <CancelRun :run="run" :busy="busy" @cancel="act('cancel')" />
             </template>

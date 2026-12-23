@@ -14,9 +14,10 @@ reviewed_at: 2026-12-23
 
 ## What
 
-Reel ships a default process file, whose one route is T1, and a default instruction for every stage of Jig's routes T0 to
-T4 but ship, which Reel carries out itself. The texts of the stages T1 does not have lie unused until a process file
-describes those stages. A project overrides them in
+Reel ships a default process file with the routes T0, T1 and T2, and a default instruction for every stage of Jig's routes
+T0 to T4 but ship, which Reel carries out itself. The texts of the stages T3 and T4 alone have lie unused until a process
+file describes those stages. A depth takes stages of T2 away and may add a few words to an instruction
+(`defaults/depths/`). A project overrides them in
 `.reel/`: `process.yaml` holds only the fields that differ, `instructions/<stage>.md` replaces a stage's text whole
 and `instructions/<stage>.sections.md` replaces single `## ` sections. An instruction is the stage contract, the
 form of the stage's output where Reel checks one, and the stage's text. Its version is the SHA-256 of the whole.
@@ -38,6 +39,8 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   agent of Reel is given.
 - The texts are ported from Jig's skills: they keep how to think, check and write. The order of the stages, conditions,
   limits and the states of findings are the program's and stand in no text (convention-look-at-jig-first).
+- A route written by a project loses stages by the kind of what they write, not by their name, so a depth works for a
+  project's own names too.
 - An agent is given one text and no parameter, and a route repeats no stage. So Jig's one review is three stages:
   `review-behaviour`, `review-standards` and `re-review`, and its check of a plan or a design is the stage `plan-check`.
 - An agent is not told the class of its task. What Jig asks at T4 only, such as undoing a repair to see its test
@@ -53,6 +56,8 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   `README.md`. A person would otherwise believe that their setting works.
 - The headings of the default texts and the fields of the process file are an interface: projects refer to them.
   Renaming one breaks their overrides, with an error.
+- A stage is given only those of its inputs that a stage of the same route writes before it. An input is left out only when
+  another route has a writer of it before that stage; anything else is still an error, so a typing error is not lost.
 - Every default text has an empty `## Project notes`, and those that run checks have `## Project checks`, so that a
   project can add its own without copying the rest.
 - A project's process that describes a stage with the name of one of Reel's texts gets that text unless it writes its own.
@@ -68,8 +73,8 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
 
 ## Known limits
 
-- Knowledge bound to Jig's stage `review` does not reach the three review stages, nor that of `plan` or `design` the
-  `plan-check`: their names are unknown to Jig, and nothing maps them yet.
+- Knowledge is chosen by Jig's name of a stage: `plan-check` counts as `plan`, the three review stages as `review`. What is
+  bound to `design` does not reach a `plan-check`.
 - When Reel improves a section that a project has replaced, nothing tells the project.
 - How well agents follow the texts is not tested. Nothing checks which language a report is in.
 
