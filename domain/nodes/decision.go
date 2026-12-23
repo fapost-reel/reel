@@ -46,9 +46,24 @@ func (r *Run) onward() RunStatus {
 func (e *Engine) settle(c *change, r *Run, n *Node, s Situation, p pending) (Action, error) {
 	stage, _ := r.Route.Stage(n.Stage)
 	s.OwnTreeOnly, s.Reader = !stage.ActsOutside, stage.Output == artifacts.PlanCheck
-	if s.Need == NeedClass {
+	switch s.Need {
+	case NeedClass:
 		if err := c.classFacts(r, p, &s); err != nil {
 			return "", err
+		}
+	case NeedVerification:
+		if err := c.checkFacts(r, n, &s); err != nil {
+			return "", err
+		}
+		// Asked again about a run that waits, there is nothing new to tell.
+		if s.Repairable && r.Status == RunRunning {
+			var err error
+			if p.signs, err = c.checkSigns(r, n); err != nil {
+				return "", err
+			}
+			if len(p.signs) > 0 {
+				p.stuck = p.signs[0]
+			}
 		}
 	}
 	action := Decide(r.Mode, s)
@@ -56,8 +71,8 @@ func (e *Engine) settle(c *change, r *Run, n *Node, s Situation, p pending) (Act
 	// that did not pass is a failure even while it waits, or the autopilot would go through the whole
 	// queue. It is counted as it stops, so a later change of mode does not count it again, and a run
 	// counts once however often it stops: count refuses a second failure of the same run. A run going
-	// in circles counts when it is closed.
-	stops := r.Status == RunRunning && action != Retry && action != GoOn && (s.Need == NeedAttempts || s.Need == NeedUnknown || s.Need == NeedVerification)
+	// in circles counts when it is closed. A repair is no failure.
+	stops := r.Status == RunRunning && action != Retry && action != GoOn && action != Repair && (s.Need == NeedAttempts || s.Need == NeedUnknown || s.Need == NeedVerification)
 	if stops || s.Need == NeedCircling && action == Fail {
 		if err := c.count(r, true); err != nil {
 			return action, err
@@ -84,7 +99,7 @@ func (e *Engine) apply(c *change, r *Run, n *Node, s Situation, p pending, actio
 	case Wait:
 		return c.wait(r, n, s.Need, p.stuck)
 	case Repair:
-		return e.repair(c, r, n, p.signs)
+		return e.repair(c, r, n, s.Need, p.signs)
 	case TakeRecommended:
 		c.by = journal.Autopilot
 		return e.answer(c, r, n, p.questions, p.answers)

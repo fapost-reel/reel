@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -192,48 +193,174 @@ func (e *Engine) hold(c *change, r *Run, n *Node, steps history) error {
 	if err != nil {
 		return err
 	}
-	signs, err := c.signs(r, steps, repairs)
+	signs, err := c.stuckSigns(r, n, steps, repairs)
 	if err != nil {
 		return err
-	}
-	for _, sign := range signs {
-		if err := c.event(runScope(r), "run.stuck", sign); err != nil {
-			return err
-		}
 	}
 	p := pending{signs: signs}
 	if len(signs) > 0 {
 		p.stuck = signs[0]
 	}
-	left := steps.wrote(r.ID) >= 0 && len(repairs) < repairLimit
-	_, err = e.settle(c, r, n, Situation{Need: NeedReview, RepairsLeft: left}, p)
+	_, err = e.settle(c, r, n, Situation{Need: NeedReview, RepairsLeft: repairable(r, steps, repairs)}, p)
 	return err
 }
 
-// repair sends the change back for the P0 and P1 that stand.
-func (e *Engine) repair(c *change, r *Run, n *Node, signs []string) error {
-	list, err := ledger(c, *r, nil)
+// repairable reports whether there is a change of the run to repair and a repair left for it.
+func repairable(r *Run, steps history, repairs []Decision) bool {
+	return steps.wrote(r.ID) >= 0 && len(repairs) < repairLimit
+}
+
+// checkFacts says whether a verification that did not pass is repaired: one Reel ran the checks for,
+// on a route whose repairs are read again. Checks that were blocked are not the change's to mend.
+func (c *change) checkFacts(r *Run, n *Node, s *Situation) error {
+	stage, _ := r.Route.Stage(n.Stage)
+	if !stage.Checks || !r.Route.HasReReview() || n.Output == "" {
+		return nil
+	}
+	a, err := c.Artifact(n.Output)
+	if err != nil || a.Kind != artifacts.Verification {
+		return err
+	}
+	content, err := c.content.Get(c.ctx, a.Digest)
 	if err != nil {
 		return err
 	}
-	var ids []string
-	for _, f := range list {
-		if f.Blocks() {
-			ids = append(ids, f.ID)
-		}
+	checks := artifacts.ChecksOf(content)
+	if checks == "" {
+		return nil
 	}
-	c.by = journal.Reel
-	if err := c.decide(Decision{Scope: nodeScope(r, n), Kind: "repair", Question: "The review found a P0 or a P1. Repair it?", Options: []string{"repair", "wait"}, Choice: "repair", Reason: strings.Join(ids, ", ")}); err != nil {
-		return err
-	}
-	if err := c.event(runScope(r), "run.repair", strings.Join(ids, ", ")); err != nil {
-		return err
-	}
-	c.repeats = signs
 	steps, err := c.history(r)
 	if err != nil {
 		return err
 	}
+	repairs, err := c.repairs(r)
+	s.Repairable, s.RepairsLeft = true, checks != "blocked" && repairable(r, steps, repairs)
+	return err
+}
+
+// checkSigns are the signs at a verification that did not pass.
+func (c *change) checkSigns(r *Run, n *Node) ([]string, error) {
+	steps, err := c.history(r)
+	if err != nil {
+		return nil, err
+	}
+	repairs, err := c.repairs(r)
+	if err != nil {
+		return nil, err
+	}
+	return c.stuckSigns(r, n, steps, repairs)
+}
+
+// stuckSigns journals what shows that the repairs go round in circles and returns it.
+func (c *change) stuckSigns(r *Run, n *Node, steps history, repairs []Decision) ([]string, error) {
+	signs, err := c.signs(r, steps, repairs)
+	if err != nil {
+		return nil, err
+	}
+	again, err := c.redAgain(n, steps, repairs)
+	if err != nil {
+		return nil, err
+	}
+	if again != "" {
+		signs = append(signs, again)
+	}
+	for _, sign := range signs {
+		if err := c.event(runScope(r), "run.stuck", sign); err != nil {
+			return nil, err
+		}
+	}
+	return signs, nil
+}
+
+// redLines are the failed checks of a step that is a verification, none for any other.
+func (c *change) redLines(a artifacts.Envelope) ([]string, error) {
+	if a.Kind != artifacts.Verification {
+		return nil, nil
+	}
+	content, err := c.content.Get(c.ctx, a.Digest)
+	return artifacts.RedChecks(content), err
+}
+
+// redSignature names the failed checks as Jig does: each once, in order, without what follows "fail"
+// and with numbers taken out.
+func redSignature(lines []string) string {
+	var out []string
+	for _, line := range lines {
+		name, _, _ := strings.Cut(line, ": fail")
+		out = append(out, digitRun.ReplaceAllString(name+": fail", "#"))
+	}
+	slices.Sort(out)
+	return strings.Join(slices.Compact(out), "; ")
+}
+
+// redAgain is Jig's sign that the checks of the verification at n are red as they were before the
+// last repair, or "".
+func (c *change) redAgain(n *Node, steps history, repairs []Decision) (string, error) {
+	k := len(repairs)
+	now := slices.IndexFunc(steps, func(s step) bool { return s.ID == n.ID })
+	if k == 0 || now < 0 {
+		return "", nil
+	}
+	lines, err := c.redLines(steps[now].made)
+	red := redSignature(lines)
+	if err != nil || red == "" {
+		return "", err
+	}
+	for i := slices.IndexFunc(steps, func(s step) bool { return s.ID == repairs[k-1].Node }); i >= 0; i-- {
+		before, err := c.redLines(steps[i].made)
+		if err != nil || len(before) == 0 {
+			if err != nil {
+				return "", err
+			}
+			continue
+		}
+		if redSignature(before) != red {
+			break
+		}
+		return fmt.Sprintf("%s is red again after repair %d. If the failing test is outside your change and asserts what your change altered on purpose, update that expectation in this repair; otherwise the fix missed the cause — read the failure again from its first line.", red, k), nil
+	}
+	return "", nil
+}
+
+// repair sends the change back for the P0 and P1 that stand, or for a verification that did not
+// pass.
+func (e *Engine) repair(c *change, r *Run, n *Node, need Need, signs []string) error {
+	steps, err := c.history(r)
+	if err != nil {
+		return err
+	}
+	question, what := "The review found a P0 or a P1. Repair it?", ""
+	if need == NeedVerification {
+		a, err := c.Artifact(n.Output)
+		if err != nil {
+			return err
+		}
+		red, err := c.redLines(a)
+		if err != nil {
+			return err
+		}
+		question, what = "The verification did not pass. Repair it?", cmp.Or(strings.Join(red, "; "), "the verification did not pass")
+	} else {
+		list, err := ledger(c, *r, nil)
+		if err != nil {
+			return err
+		}
+		var ids []string
+		for _, f := range list {
+			if f.Blocks() {
+				ids = append(ids, f.ID)
+			}
+		}
+		what = strings.Join(ids, ", ")
+	}
+	c.by = journal.Reel
+	if err := c.decide(Decision{Scope: nodeScope(r, n), Kind: "repair", Question: question, Options: []string{"repair", "wait"}, Choice: "repair", Reason: what}); err != nil {
+		return err
+	}
+	if err := c.event(runScope(r), "run.repair", what); err != nil {
+		return err
+	}
+	c.repeats = signs
 	wrote := steps.wrote(r.ID)
 	if wrote < 0 {
 		return fmt.Errorf("%w: the run has written no change to repair", ErrRefused)
@@ -529,8 +656,8 @@ func (c *change) recordChange(r *Run, n *Node) error {
 }
 
 // inform adds what review found to the inputs of a node that is to be told it: a writer of the
-// change while a P0 or a P1 stands, a reader when there is something or it reads a repair, and the
-// consolidation when there is something to keep.
+// change while a P0 or a P1 stands or something repeats, a reader when there is something or it reads
+// a repair, and the consolidation when there is something to keep.
 func (c *change) inform(r *Run, stage process.Stage, inputs []string) ([]string, error) {
 	told := Node{Inputs: inputs}
 	if given, err := c.inputsOf(told, artifacts.Findings); err != nil || len(given) > 0 {
@@ -561,7 +688,7 @@ func (c *change) inform(r *Run, stage process.Stage, inputs []string) ([]string,
 	}
 	switch stage.Output {
 	case artifacts.Change:
-		if !blocking(list) {
+		if !blocking(list) && len(c.repeats) == 0 {
 			return inputs, nil
 		}
 	case artifacts.Review:

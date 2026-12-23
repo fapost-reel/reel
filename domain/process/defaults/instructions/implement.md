@@ -93,6 +93,9 @@ Reel adds the diff to your report, so do not copy code into it. Write these sect
 
 ## Project checks
 
+When an input holds a verification with checks that Reel ran, read their output there and do not run them
+again to learn what failed. Repair what it names, and run the smallest check that covers the repair.
+
 Take the commands from the project's knowledge. If it names none, take them from the build files, and say
 which ones you chose.
 

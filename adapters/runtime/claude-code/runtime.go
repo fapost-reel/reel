@@ -43,6 +43,8 @@ type Runtime struct {
 	streamCap int
 	// atLeast is the least time git has to take a result, a minute when zero.
 	atLeast time.Duration
+	// checksLimit bounds the checks of an attempt, checksTime when zero.
+	checksLimit time.Duration
 }
 
 var (

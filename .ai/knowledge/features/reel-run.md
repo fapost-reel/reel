@@ -101,12 +101,22 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   waiting. Only two fetches that succeeded, a pause apart, and did not bring the base back count as proof; a failure of any
   kind leaves the run as it is.
 
+## Project checks
+
+- Before the agent of a verification Reel runs the project's checks in the same attempt (`adapters/runtime/claude-code/checks.go`);
+  what runs and what it comes to is decided in `domain/verify`. The route's stage says so (`Checks`), so a run begun before
+  goes on as it did.
+- After a red one the agent does not run, and the change goes back within the repairs of review.
+- The leader's loop of merges also closes tasks: a run with `pull.merged` and neither `task.closed` nor `task.left_open` is asked
+  about at each turn, so a restart loses none.
+
 ## Known limits
 
 - Where Reel still does less than Jig:
-  - it writes no branch and no closing into a task's `state`, so a merged task stays `active` in Jig
-    until a person closes it there: `status ready`, `knowledge_consolidated true`, `status consolidated`. For T2 and above Jig
-    also asks for the receipt of a review, which Reel does not write: the person first lowers the class to T1 with a reason;
+  - it writes no branch into a task's `state`, and closes there only what its autopilot merged, a T0 or a T1. For T2 and above, unless filed before `route_evidence`, Jig
+    asks for the receipt of a review, which Reel does not write: a person closes such a task, after lowering its class to T1
+    with a reason. A task of a manual run a person closes too;
+  - of Jig's profiles it runs `go` and those with a `verify.sh` of the project's; no layer, no container, no green result reused;
   - a pull request that conflicts with the main branch, or is behind it where the branch must be up to date, stays open for
     the person;
   - it cannot send work into an epic, and refuses a manual run of such a task.
@@ -131,7 +141,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   and a repeat finds the branch.
 - A changed git name or e-mail between two tries of ship gives another commit, and the second is refused.
 - Proxies and certificates that stand only in the person's git settings are not used for the push.
-- Inside the sandbox no port can be opened, so tests that start a server fail there. In Reel itself those are
+- Inside the sandbox no port can be opened and the Go module cache cannot be read, so such project checks are blocked and the
+  run waits for a person, whose ways on are a rework, another try or closing the run. Tests that start a server fail there. In Reel itself those are
   `cmd/reel`, `adapters/delivery` and the adapters that start a sandbox of their own.
 - A file a person makes in the checkout before the implementation ends counts as part of the change and is sent.
 

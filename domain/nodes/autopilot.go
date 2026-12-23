@@ -38,11 +38,15 @@ type Situation struct {
 	// or from the report of a change, Raised a run whose class was raised before, BelowGate a T3 or a
 	// T4 asked to go under T3, Declined one a person said no to in this run.
 	Lower, Unfounded, Raised, BelowGate, Declined bool
-	// RepairsLeft says that Reel may still send a change with a P0 or a P1 back itself.
+	// RepairsLeft says that Reel may still send back itself a change with a P0 or a P1, or one whose
+	// verification can be repaired.
 	RepairsLeft bool
 	// First says that the run has no class yet, Given that a person wrote one into the task's file
 	// while it was judged.
 	First, Given bool
+	// Repairable says that a verification that did not pass is one Reel ran the checks for, on a route
+	// whose repairs are read again.
+	Repairable bool
 }
 
 // Decide is the one place that says whether a run waits for a person or goes on.
@@ -61,8 +65,10 @@ func Decide(mode Mode, s Situation) Action {
 		return GoOn
 	case s.Need == NeedAttempts && s.Reader && !s.Interrupted:
 		return GoOn
-	case s.Need == NeedReview && s.RepairsLeft:
+	case (s.Need == NeedReview || s.Need == NeedVerification && s.Repairable) && s.RepairsLeft:
 		return Repair
+	case s.Need == NeedVerification && s.Repairable:
+		return Wait // as with a review: a closed run could not be sent back
 	}
 	if mode != AutopilotFree {
 		return Wait

@@ -71,7 +71,15 @@ func (p *process) over() bool {
 
 func (p *process) Interrupt() error { return p.cmd.Process.Signal(os.Interrupt) }
 
-// Wait does not tell how the command exited: that proves nothing.
+// Code is -1 until the command is over.
+func (p *process) Code() int {
+	if !p.over() || p.cmd.ProcessState == nil {
+		return -1
+	}
+	return p.cmd.ProcessState.ExitCode()
+}
+
+// Wait reports no exit status as an error.
 func (p *process) Wait() error {
 	<-p.done
 	var exit *exec.ExitError

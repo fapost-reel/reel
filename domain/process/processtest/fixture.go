@@ -115,6 +115,9 @@ func withReReview(r process.Route) process.Route {
 		}
 	}
 	r.ReReview = stage(process.ReReview, a.Review, in...)
+	for i := range r.Stages {
+		r.Stages[i].Checks = r.Stages[i].Output == a.Verification
+	}
 	return r
 }
 

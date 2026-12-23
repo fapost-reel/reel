@@ -61,6 +61,8 @@ func All() []Setting {
 		{Name: "hooks_ready", Owner: OfTeam, Keys: []string{"hooks.ready"}},
 		{Name: "hooks_consolidate", Owner: OfTeam, Keys: []string{"hooks.consolidate"}},
 		{Name: "hooks_ship", Owner: OfTeam, Keys: []string{"hooks.ship"}},
+		{Name: "profiles", Owner: OfTeam, Keys: []string{"profiles"}, Default: "generic"},
+		{Name: "full_run", Owner: OfTeam, Keys: []string{"verify.full_run"}, Default: "local"},
 		// Read from the checkout, where Jig's sessions read it, and not from a commit.
 		{Name: "busy_ttl", Owner: OfTeam, Keys: []string{"checkout.busy_ttl"}, Default: "12h"},
 		{Name: "level", Owner: OfProject, Keys: []string{"agent.git", "autopilot.git"}, Default: "merge"},

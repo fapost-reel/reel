@@ -59,6 +59,21 @@ func Lower(f nodes.TaskFiles, class process.Class, reason, expected string) (nod
 	return f, nil
 }
 
+// Close closes a task as the adapter does, every one taken for one whose route Jig asks evidence
+// of: a T2 or above and one without a class is a person's to close.
+func Close(f nodes.TaskFiles) (nodes.TaskFiles, error) {
+	switch {
+	case f.Status == "":
+		return f, nodes.ErrNotFound
+	case f.Status == "consolidated":
+		return f, nil
+	case f.Status == "abandoned" || f.Status == "archived" || !f.Class.Valid() || f.Class >= process.T2:
+		return f, nodes.ErrRefused
+	}
+	f.Status = "consolidated"
+	return f, nil
+}
+
 // Tasks are task folders in memory, the same for every root.
 type Tasks struct {
 	// Writing is called before a state is written.
@@ -297,6 +312,17 @@ func (t *Tasks) ChangeQueue(_ string, c nodes.QueueChange) error {
 // reaches reports whether to is from itself or something from waits for. The lock is held.
 func (t *Tasks) reaches(from, to string) bool {
 	return from == to || slices.ContainsFunc(t.waits[from], func(on string) bool { return t.reaches(on, to) })
+}
+
+// Close closes a task, see Close.
+func (t *Tasks) Close(_, id string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	f, err := Close(t.all[id])
+	if err == nil {
+		t.all[id] = f
+	}
+	return err
 }
 
 // Prune takes out the queued tasks that are consolidated.

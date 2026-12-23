@@ -41,7 +41,7 @@ cmd/reel-demo/**  ./cmd/reel-demo/ ./internal/verifymap/
 domain/artifacts/**  ./domain/artifacts/ ./adapters/delivery/laravel/handlers/decisions/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/forge/github/ ./adapters/runtime/claude-code/ ./adapters/runtime/ship/ ./adapters/store/files/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./domain/process/ ./internal/verifymap/
 domain/executors/**  ./domain/executors/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/forge/github/ ./adapters/project/git/ ./adapters/runtime/claude-code/ ./adapters/runtime/ship/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./domain/process/ ./internal/verifymap/
 domain/forge/**  ./domain/forge/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/forge/github/ ./adapters/runtime/ship/ ./domain/lead/ ./internal/verifymap/
-domain/jigformat/**  ./domain/jigformat/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/project/git/ ./adapters/runtime/ship/ ./adapters/tasks/jig/ ./domain/artifacts/ ./domain/knowledge/ ./domain/settings/ ./internal/verifymap/
+domain/jigformat/**  ./domain/jigformat/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/project/git/ ./adapters/runtime/ship/ ./adapters/tasks/jig/ ./domain/artifacts/ ./domain/knowledge/ ./domain/settings/ ./domain/verify/ ./internal/verifymap/
 domain/journal/**  ./domain/journal/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/live/ ./adapters/runtime/claude-code/ ./adapters/store/sqlite/ ./domain/artifacts/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
 domain/knowledge/**  ./domain/knowledge/ ./adapters/project/git/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
 domain/lead/**  ./domain/lead/ ./adapters/delivery/laravel/handlers/settings/ ./internal/verifymap/
@@ -51,6 +51,7 @@ domain/reach/**  ./domain/reach/ ./adapters/delivery/laravel/handlers/autopilot/
 domain/release/**  ./domain/release/ ./adapters/runtime/ship/ ./internal/verifymap/
 domain/secrets/**  ./domain/secrets/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/runtime/claude-code/ ./adapters/secrets/keychain/ ./internal/verifymap/
 domain/settings/**  ./domain/settings/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/project/git/ ./adapters/runtime/ship/ ./adapters/trees/apfs/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
+domain/verify/**  ./domain/verify/ ./adapters/runtime/claude-code/ ./internal/verifymap/
 domain/workspace/**  ./domain/workspace/ ./adapters/runtime/claude-code/ ./adapters/trees/apfs/ ./domain/lead/ ./internal/verifymap/
 internal/buildinfo/**  ./internal/buildinfo/ ./internal/verifymap/
 internal/verifymap/**  ./internal/verifymap/

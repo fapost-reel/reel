@@ -112,8 +112,9 @@ func (r *Runtime) limits(attempt, program, home, tree, state string) workspace.L
 }
 
 // prompt is the stage's instruction, then what only this request knows, then the project's
-// knowledge. The instruction and the knowledge go in as they are.
-func prompt(req executors.Request, state string, inputs []string) []byte {
+// knowledge. The instruction and the knowledge go in as they are. checks is the file with the output
+// of the checks Reel ran, "" when it ran none.
+func prompt(req executors.Request, state string, inputs []string, checks string) []byte {
 	var p bytes.Buffer
 	endLine := func() {
 		if !bytes.HasSuffix(p.Bytes(), []byte("\n")) {
@@ -128,6 +129,9 @@ func prompt(req executors.Request, state string, inputs []string) []byte {
 		for i, path := range inputs {
 			fmt.Fprintf(&p, "- %s: %s\n", req.Inputs[i].Kind, path)
 		}
+	}
+	if checks != "" {
+		fmt.Fprintf(&p, "\nReel ran the project's checks on this tree. Their output: %s\n", checks)
 	}
 	out := filepath.Join(state, "out")
 	fmt.Fprintf(&p, "\nResult file: %s\nQuestions file: %s\n", filepath.Join(out, resultFile(req.Output)), filepath.Join(out, questionsFile))

@@ -100,7 +100,7 @@ func TestJigStartsATaskReelMade(t *testing.T) {
 	}
 }
 
-// A task Reel carried out is left open in Jig's files, and a person closes it with these.
+// A task Reel leaves open in Jig's files a person closes with these.
 func TestJigClosesATaskReelMade(t *testing.T) {
 	t.Parallel()
 	root, jig := project(t)
@@ -112,6 +112,42 @@ func TestJigClosesATaskReelMade(t *testing.T) {
 	jig("task", "set", task.ID, "status", "consolidated")
 	if state := stateOf(t, root); !strings.Contains(state, "status: consolidated\n") {
 		t.Errorf("state:\n%s", state)
+	}
+}
+
+// What Reel closes, Jig lists as closed and its queue lets go; a T2 it may not close stays open.
+func TestJigReadsWhatReelCloses(t *testing.T) {
+	t.Parallel()
+	root, jig := project(t)
+	bigger := task
+	bigger.ID, bigger.Class = "bigger", process.T2
+	for _, made := range []nodes.NewTask{task, bigger} {
+		if err := errors.Join(tasks.Create(root, made), tasks.Enqueue(root, made.ID, 2)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tasks.Close(root, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tasks.Close(root, bigger.ID); !errors.Is(err, nodes.ErrRefused) {
+		t.Fatalf("a T2: %v", err)
+	}
+	listed := jig("task", "list", "--all")
+	for line := range strings.Lines(listed) {
+		if strings.Contains(line, task.ID) && !strings.Contains(line, "consolidated") ||
+			strings.Contains(line, bigger.ID) && !strings.Contains(line, "active") {
+			t.Errorf("jig task list --all:\n%s", listed)
+		}
+	}
+	if !strings.Contains(listed, task.ID) || !strings.Contains(listed, bigger.ID) {
+		t.Errorf("jig task list --all:\n%s", listed)
+	}
+	pruned, err := tasks.Prune(root, false, nil)
+	if err != nil || len(pruned.Removed) != 1 || pruned.Removed[0].Ref != "task:"+task.ID {
+		t.Fatalf("%+v %v", pruned, err)
+	}
+	if queue := jig("queue", "list"); strings.Contains(queue, "task:"+task.ID) || !strings.Contains(queue, bigger.ID) {
+		t.Errorf("jig queue list:\n%s", queue)
 	}
 }
 

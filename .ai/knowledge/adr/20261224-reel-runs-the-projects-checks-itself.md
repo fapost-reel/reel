@@ -1,0 +1,66 @@
+---
+id: adr-20261224-reel-runs-the-projects-checks-itself
+type: adr
+status: accepted
+date: 2026-12-24
+domains: []
+paths:
+  - "domain/verify/**"
+  - "adapters/runtime/claude-code/**"
+  - "domain/nodes/**"
+  - "adapters/tasks/jig/**"
+  - "domain/process/**"
+reviewed_at: 2026-12-24
+summary: Reel runs the project's checks in the stage's sandbox before the agent of a verification, repairs a red one within the limit of review, waits for a person at a blocked one, and closes T0 and T1 in Jig after the merge.
+---
+# Reel runs the project's checks itself, repairs a red one and closes the task after the merge
+
+## Context
+
+The agent of the verification ran the checks and its word was the result. A red check stopped or closed the run, and a merged
+task stayed open in Jig's files. In Jig a script runs the checks, a red one is repaired by the agent within the limit of two,
+and the agent closes the task. In Reel a program leads the route, so the program does all three.
+
+## Decision
+
+- **The checks run inside the attempt that writes the verification, before its agent.** They are Jig's profiles, its map and
+  `verify.full_run`. The mark of the attempt covers a cancel, a lost daemon and the processes left. An attempt that is lost
+  has an unknown outcome and is never green.
+- **They run in the sandbox of the stage, with its environment, without network and without the token**, one after another, and
+  every process is stopped before the next one and before the agent. 30 minutes bound them all.
+- **The exit code is believed for these commands alone.** Of an agent it still proves nothing.
+- **The document is Reel's.** Its front matter says `result` and `checks`. The agent runs only after checks that did not fail, and its
+  "passed" never overrides them.
+- **Three things are told apart.** `failed` is the change's to mend. `blocked` is a check that the sandbox, the closed network or
+  the set-up refused: no repair mends that, so the run waits for a person in every mode. A check that was killed or ran out
+  of time judges nothing, and the attempt is repeated.
+- **Files that the checks change fail them.** What is sent is what was checked, so the change has to hold what they write. A tree
+  that differs from the change before the checks, as after an attempt that was broken off, is `blocked`: a person looks.
+- **What one check leaves in the state directory is gone before the next**, but for Go's build cache.
+- **The list of profiles and `verify.full_run` are the base commit's; profiles, maps and scripts are the tree's**, since a task may
+  mend the checks. The document names a change of them.
+- **A verification that did not pass is repaired as a P0 or a P1 is**: the same count, the same limit of two, the same sign when the
+  same checks are red again. After that the run waits for a person in every mode. It still counts as a failed run.
+- **After a proven merge of an autopilot run Reel closes the task** with the knowledge decision, in one write under Jig's
+  revision, and prunes the queue. A T4 task, and a T2 or a T3 filed with `route_evidence: required`, as every new one is, asks
+  for records Reel does not write: it stays open and the journal says why.
+- A run begun before this goes on as it did, and so does a project whose only profile is `generic`.
+
+It replaces, in adr-20261222-reel-ships-the-work-itself, that a run without stops is closed when its verification did not pass,
+where Reel ran the checks.
+
+## Alternatives
+
+- A stage of its own with the runtime `reel` — rejected: that runtime has no process to find after a restart.
+- Running the checks outside the sandbox, as Jig does — rejected: they are the code an agent has just written.
+- Taking a check the sandbox refused for a failed one — rejected: an agent would "repair" it by skipping the test.
+- Taking it for "not checked" and going on — left to the owner (task `checks-the-sandbox-refuses`).
+- Refusing a project with a profile Reel cannot run yet — rejected: the document names it, and its checks are the agent's
+  as before.
+- Writing a receipt of review to close T2 — rejected: it would claim a review Jig did not see.
+
+## Consequences
+
+- A Go project whose modules lie in the home folder's cache, or whose tests open a port, is blocked: a node reads neither.
+  `verify.full_run: ci` with a `-` line in the map leaves such a check to CI.
+- Nothing green is reused: a repeated verification runs the checks again.

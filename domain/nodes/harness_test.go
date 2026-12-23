@@ -68,6 +68,14 @@ func (t tasks) Read(_, id string) (nodes.TaskFiles, error) {
 	return nodes.TaskFiles{}, nodes.ErrNotFound
 }
 
+func (t tasks) Close(_, id string) error {
+	f, err := nodestest.Close(t[id])
+	if err == nil {
+		t[id] = f
+	}
+	return err
+}
+
 func (t tasks) SetClass(_, id string, class process.Class, reason, expected string) error {
 	f, err := nodestest.Lower(t[id], class, reason, expected)
 	if err == nil {
