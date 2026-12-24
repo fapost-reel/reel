@@ -58,6 +58,9 @@ type Stage struct {
 	// Hooks has the project's scripts guard such a stage, one that writes a verification, the
 	// knowledge or a pull request. A run begun before Reel ran them has it false.
 	Hooks bool
+	// Settles has Reel judge the knowledge the stage wrote and fill in its own fields, before it is
+	// published. A run begun before Reel did has it false.
+	Settles bool
 	// Knowledge has such a stage refuse work whose change binds a document that no stage was given. A
 	// run begun before has it false.
 	Knowledge bool

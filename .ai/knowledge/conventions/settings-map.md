@@ -79,7 +79,7 @@ A decision is one of:
 | `notify.telegram.chat_id` | Later | — | With "Notifications", a setting of the machine |
 | `notify.autopilot` | Later | — | With "Notifications" |
 | `notify.interactive` | Later | — | With "Notifications" |
-| `knowledge.require_frontmatter` | Later | — | With the check of what consolidation wrote (feature-knowledge) |
+| `knowledge.require_frontmatter` | Reads | `require_frontmatter` | Required unless turned off, read at the run's base commit: consolidation writes no document without front matter |
 | `profiles` | Reads | `profiles` | Which of Jig's profiles Reel runs before a verification, read at the run's base commit; `generic` alone checks nothing |
 | `adapters` | Not needed | — | Jig's own installation |
 | `upgrade.merge` | Not needed | — | Jig's own upgrade |
@@ -117,7 +117,8 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/process/defaults/process.yaml` | `max_attempts` 2, and 1 for ship. A project changes it in `.reel/process.yaml`, ship's excepted |
 | `domain/artifacts/check.go` | `findingsLimit` 8 findings in the check of a plan |
 | `domain/nodes/past.go` | Jig's limits on past findings: `pastPerFile` 3 for one file, `pastPerStage` 10 in a request, `pastDays` 90 days of age, `pastSummary` 160 characters of a summary |
-| `domain/nodes/receipt.go` | `readingLimit` 1 min to read what a review read from git, within ship's 10 |
+| `domain/nodes/receipt.go` | `readingLimit` 1 min to read what a review read from git, within ship's 10; the same bounds the judging of what consolidation wrote |
+| `domain/nodes/consolidation.go` | `refusedLines` 20 reasons of a refused consolidation, the rest counted |
 | `adapters/tasks/jig/review.go` | `reviewTries` 3 writings of a task's review files when somebody writes in between |
 | `domain/nodes/suspend.go` | `failuresToSuspend` 3 failed autopilot runs in a row |
 | `domain/nodes/findings.go`, `circles.go`, `rounds.go` | `repairLimit` 2 repairs before a person is asked; `minorLimit` 5 P2 and P3 of a report, or of the first report's Noticed; `circleLimit` 3 refusals the same way, told apart by 200 characters; `ignoredLimit` 300 characters of an ignored line |

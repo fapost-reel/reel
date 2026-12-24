@@ -331,3 +331,21 @@ type Reading struct {
 type ChangeReader interface {
 	Reading(ctx context.Context, root, base, tree, patch string) (Reading, error)
 }
+
+// KnowledgeKeeper reads and writes the knowledge of what a stage left, in a repository of Reel's own.
+//
+// An implementation MAY refuse, with a reason, a patch or a tree it cannot put together. It MUST take
+// the change and the knowledge from their patches alone and leave nothing behind, give judge the tree
+// that would be sent and the files outside the knowledge changed or removed after the change, give a
+// patch from the base that gives its tree, and give back what it was given when there are no edits,
+// and judge's error as it is. In the run's tree it MUST write the edited documents alone, none where one differs,
+// only over the bytes that were judged, through no link and with no git. It MUST NOT write anything
+// else in the project or a node's tree, or decide what may be written.
+type KnowledgeKeeper interface {
+	// Left is the knowledge and the tree as the change left them.
+	Left(ctx context.Context, root string, change artifacts.ChangeContent) (knowledge.Base, error)
+	// Settle returns written with the edits judge asks for in its tree and patch, and writes them
+	// into the run's tree; inTree is false when a file there was not the judged one.
+	Settle(ctx context.Context, root, tree string, change, written artifacts.ChangeContent,
+		judge func(after knowledge.Base, outside []string) (knowledge.Edits, error)) (finished artifacts.ChangeContent, inTree bool, err error)
+}

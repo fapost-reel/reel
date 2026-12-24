@@ -20,7 +20,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - **verify** (`domain/verify`) — which project checks and scripts of a gate run, what they came to and which risk tests are proven, over a
     tree and a runner it is given;
   - **knowledge** (`domain/knowledge`) — which documents a stage is given, their check and the decisions about
-    them, as in Jig (feature-knowledge);
+    them, as in Jig, and what the program judges and writes in what consolidation left (feature-knowledge);
   - **artifacts** (`domain/artifacts`) — the envelope, the digest, form checks, questions and answers, acceptance criteria, the change with
     its patch, and the search for secrets;
   - **journal** (`domain/journal`) — events and observations with unit, source, availability and method version;
@@ -63,7 +63,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   merges after the run. The same adapter fetches the default branch into Reel's copy for the runs of the autopilot
   (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps), and sends a person's change of the team's
   file (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel), and reads a change from its patch
-  for the receipt of a review.
+  for the receipt of a review. It also puts the knowledge of a consolidation together for judging and writes the
+  finished documents into the run's tree, in a manual run the person's checkout (feature-knowledge).
 - **Secrets** (`domain/secrets`) — the port that gives a secret the person saved, and its adapter
   `adapters/secrets/keychain`, macOS only, through `/usr/bin/security`. Reel reads; only the person saves.
 - **Recorded runtime streams** (`adapters/runtime/<name>/testdata`, recorder in `adapters/runtime/testdata/tools`)
@@ -84,7 +85,7 @@ Plain Go packages under `domain/<module>/`; none imports the framework
 
 - **process** — still to come: the route of T4, whose instructions are there, and a variant of an instruction
   per executor or model.
-- **knowledge** — still to come: the page where a person decides about proposals, and the check of what consolidation wrote.
+- **knowledge** — still to come: the page where a person decides about proposals.
 - **nodes** — still to come: pause, forks and picks
   (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes).
 - **artifacts** — still to come: the pointer to the accepted version.

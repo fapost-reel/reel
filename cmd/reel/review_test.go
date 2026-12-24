@@ -55,7 +55,7 @@ func (a reviewedAgent) Start(_ context.Context, req executors.Request) (executor
 	case "verify":
 		res.Artifact = []byte("---\nresult: passed\n---\nIt is.\n")
 	case "consolidate":
-		put(a.t, filepath.Join(req.Tree, ".ai", "knowledge", "word.md"), "# The word\n")
+		put(a.t, filepath.Join(req.Tree, ".ai", "knowledge", "word.md"), knowledgeDoc("word", "paths: [code.txt]\nsummary: The word.\n"))
 		res.Artifact = a.change(req, "The word is written down.")
 	}
 	return done{res}, nil

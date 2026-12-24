@@ -18,7 +18,7 @@ paths:
   - "domain/forge/**"
   - "adapters/forge/**"
   - domain/lead/lead.go
-summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Tasks, ChangeReader, Sandbox, Trees, Forge and Secrets may, must and must not do.
+summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Trees, Forge and Secrets may, must and must not do.
 reviewed_at: 2026-12-24
 ---
 # What the core's ports promise
@@ -190,6 +190,20 @@ An implementation of a port keeps these promises, and its tests show it.
   the receipt left in the folder is one Jig signed.
 - MUST skip in `Ledgers` a task whose ledger cannot be read.
 - MUST NOT put Reel's own data into Jig's files, or change the queue while reading it.
+
+**KnowledgeKeeper** (`domain/nodes`)
+
+- MAY refuse a patch or a tree it cannot put together, with a reason of its own.
+- MUST take the change and the knowledge from their patches alone, in a repository of its own, and leave nothing behind.
+- MUST give `judge` the tree that would be sent, and the files outside the knowledge that were changed or removed after
+  the change; write its edits into the knowledge's own tree with each document's mode, and give a patch from the base
+  that applies and gives that tree.
+- MUST give what it was given back when there are no edits, and the error of `judge` as it is.
+- MUST write the edited documents into the run's tree as well, and nothing else there or in the project, with no git:
+  each a regular file reached through no link that holds the judged bytes or the edit already, its line ends and its
+  mode kept. When any of them differs, nothing is written; that is said (`inTree` false) and is no error. A failure of
+  the disk in the middle is an error and may leave some of them written.
+- MUST NOT decide what may be written, or change anything outside the edited documents.
 
 **ChangeReader** (`domain/nodes`)
 

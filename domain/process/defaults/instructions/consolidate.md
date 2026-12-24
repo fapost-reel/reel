@@ -56,6 +56,12 @@ Leave every field you do not understand as it is.
 claim. A document you edit that has no `summary` gets one, a sentence that says what it is for and does not repeat
 its title.
 
+`reviewed_at`, `status` and `supersedes` of a document that already exists are not yours to write, nor are
+`source`, `source_hash` and `reviewed_at` of a document with a `source`. A new document gets its first `status`
+from you. To replace a decision, write the new one and name both in the report; the old one is marked superseded
+for you. The one `source` you may change is one whose file the change removed or moved: point it at where the text
+went. A new document with a `source` is a proposal: give it `status: proposed`.
+
 A document that names a `source` outside `.ai/knowledge/` is owned there: do not edit it, and report the section
 and the new text. A record of decisions that a team keeps is never edited: a changed decision is a new one.
 When the project keeps its decision records outside `.ai/knowledge/`, do not write the new one there: put its
@@ -65,9 +71,16 @@ whole text in the report.
 
 Reel adds the diff to your report, so do not copy documents into it.
 
+- Name each decision you replaced, and each finding your documents settle, in the lines the form asks for.
 - If you changed knowledge, list each document with what you wrote there and why it deserves a place.
 - If not, write `NO_DURABLE_KNOWLEDGE` on a line of its own, and the reason under it.
 - In both cases, list what a person should decide or do next, if anything.
+
+## What comes with the request
+
+`uncovered` names a folder of the change that no document's `paths` match: look there for knowledge a document
+should claim. `unmatched` names a glob that matches nothing: correct or remove it. The result is checked before
+it is taken. If it is refused, the next attempt is told why; mend exactly that.
 
 ## Project notes
 
