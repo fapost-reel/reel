@@ -114,7 +114,10 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | Where | Numbers |
 |---|---|
 | `domain/settings/settings.go` | The defaults and ranges of the settings above |
-| `domain/lead/decisions.go` | `titleWidth` 72 characters, up to which the title of a set of decisions names the documents |
+| `domain/lead/decisions.go` | `titleWidth` 72 characters, up to which the title of a set of decisions names the documents; `forgeWithin` 1 min for all that a reading of the knowledge asks of the forge |
+| `handlers/knowledge/knowledge.go` | `filesShown` 200 files of one glob go to the page; `within` 2 min for a request over all |
+| `resources/js/pages/Knowledge.vue` | `freshFor` 30 s between two readings the window's focus asks for; `endedFor` 1 day that a merged or failed set stands on the page |
+| `resources/js/components/KnowledgeDocument.vue` | `few` 4 files of a glob stand open, the others behind "more"; `compared` 4 million, lines of the one text times lines of the other, above which no difference is shown |
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `spareProxies` 32 listeners held back, so that a proxy opened after a check began is still closed to it |
 | `domain/verify/access.go` | `packagesNamed` 30 packages a line of a check left to CI names |
 | `adapters/store/sqlite/schema.go` | `personalSettings` repeats the defaults 1, 30 and 16 and the ranges in the database; they change with `settings.go`, by a new migration |

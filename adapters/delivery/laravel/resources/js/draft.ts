@@ -1,5 +1,5 @@
-// A task not yet created. It is the one thing a page keeps itself: the page reloads by itself when
-// Reel restarts, and a long text would be lost.
+// A task not yet created. The page keeps it itself, as it does the marks on knowledge: it reloads by
+// itself when Reel restarts, and a long text would be lost.
 import { reactive, watch } from 'vue'
 
 /** How much of the route a task takes; "" is the person's own setting. */

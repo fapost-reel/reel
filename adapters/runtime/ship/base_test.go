@@ -538,3 +538,30 @@ func TestAKilledGitKeepsTheCopy(t *testing.T) {
 		t.Errorf("mended %t, %v", mended, err)
 	}
 }
+
+// A fetch waits for another one of the same copy no longer than its own context: a first download
+// takes minutes, and a page that reads the default branch has a minute for it.
+func TestAFetchWaitsForAnotherNoLongerThanItsContext(t *testing.T) {
+	t.Parallel()
+	w, copies := copying(t)
+	release, err := w.ship.hold(context.Background(), copies.Of(w.person))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := w.ship.Fresh(ctx, w.person, "ada")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Error(err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Error("the fetch waits past its context")
+	}
+}

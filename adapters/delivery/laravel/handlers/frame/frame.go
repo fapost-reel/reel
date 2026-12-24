@@ -256,7 +256,21 @@ func Fail(err error) *web.Response {
 	return web.Fail(err)
 }
 
-// Said is an error as the page shows it: a sentence, without the kind the domain marks it with.
+// messageShown is how much of a message is kept, in bytes. The errors are flashed into a cookie of
+// 4096 bytes: with one that does not fit, such as a list of changed files, all of them would be lost.
+const messageShown = 900
+
+// Short cuts a message to what reaches the page as a refusal.
+func Short(message string) string {
+	if len(message) <= messageShown {
+		return message
+	}
+	// Never in the middle of a character.
+	return strings.ToValidUTF8(message[:messageShown], "") + "…"
+}
+
+// Said is an error as the page shows it: a sentence, without the kind the domain marks it with, cut
+// to what a refusal may take.
 func Said(err error) string {
 	text := strings.ReplaceAll(err.Error(), nodes.ErrRefused.Error()+": ", "")
 	first, size := utf8.DecodeRuneInString(text)
@@ -264,5 +278,5 @@ func Said(err error) string {
 	if !strings.HasSuffix(text, ".") {
 		text += "."
 	}
-	return text
+	return Short(text)
 }

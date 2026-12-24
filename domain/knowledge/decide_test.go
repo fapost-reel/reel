@@ -272,6 +272,29 @@ func TestASetIsJudgedWhole(t *testing.T) {
 	}
 }
 
+// A link that the stages follow and the line reader does not see is not approved: nobody would have
+// recorded its text, and a page would not show it.
+func TestALinkReadInTwoWaysIsNotApproved(t *testing.T) {
+	b := base(project(files{"a.md": proposal("a", "feature", "source : docs/x.md"),
+		"s.md": feature("s", "source: docs/y.md", "source_hash: 0000000000000000000000000000000000000000")}, files{"docs/x.md": "x\n", "docs/y.md": "y\n"}))
+	b.YAML = func(block []byte) knowledge.YAML {
+		out := knowledge.YAML{Scalars: map[string]string{}}
+		for line := range strings.SplitSeq(string(block), "\n") {
+			key, value, _ := strings.Cut(line, ":")
+			out.Scalars[strings.TrimSpace(key)] = strings.ReplaceAll(strings.TrimSpace(value), "docs/y.md", "docs/x.md")
+		}
+		return out
+	}
+	const words = " names the file it links in a way that is read differently by Jig and by a stage; write it as \"source: docs/x.md\" first"
+	for _, d := range []knowledge.Decision{shown(b, knowledge.Accepted, "a", "a.md"), shown(b, knowledge.Looked, "s", "s.md")} {
+		got, err := knowledge.Decide(b, today, d)
+		refused(t, d.ID, got, err, "knowledge decide: "+d.ID+words)
+	}
+	if _, err := knowledge.Decide(b, today, shown(b, knowledge.Rejected, "a", "a.md")); err != nil {
+		t.Error(err)
+	}
+}
+
 // What a person was shown is the document and the file it links, and either one changes its name.
 func TestShownNamesTheDocumentAndItsFile(t *testing.T) {
 	all := project(files{"s.md": proposal("s", "convention", "source: docs/x.md")}, files{"docs/x.md": "x\n", "docs/other.md": "o\n"})

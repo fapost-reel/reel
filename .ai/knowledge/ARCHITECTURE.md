@@ -48,8 +48,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - `adapters/desktop/macos` — the system's window that chooses a project's folder, for the interface's `Folders`, macOS only;
   - `adapters/delivery/laravel` — the framework application: pages, actions, Reverb and the Vue interface; `live`
     tells the pages of new events. It shows runs, adds projects, creates tasks (feature-new-task-page), starts, answers,
-    repeats and cancels runs, moves the autopilot's switch, shows and arranges the queue (feature-queue-page), and has the settings of a
-    project and of the machine;
+    repeats and cancels runs, moves the autopilot's switch, shows and arranges the queue (feature-queue-page), takes a person's
+    decisions on knowledge (feature-knowledge-page), and has the settings of a project and of the machine;
   - `cmd/reel-demo` — for development: runs of a fake executor in a data directory of its own.
 - **Where a node works** (`domain/workspace`) — the ports of the sandbox and of the trees, with their adapters
   `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox).
@@ -93,7 +93,6 @@ Plain Go packages under `domain/<module>/`; none imports the framework
 (adr-20261221-the-core-is-go-with-laravel-for-go-at-the-edges).
 
 - **process** — still to come: a variant of an instruction per executor or model.
-- **knowledge** — still to come: the page where a person decides about proposals.
 - **nodes** — still to come: pause, forks and picks
   (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes).
 - **artifacts** — still to come: the pointer to the accepted version.
@@ -140,8 +139,8 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
 - `cmd/reel` depends on both and is the only place that wires them for the product; `cmd/reel-demo` wires what its fake
   runs need.
 - The interface (Inertia + Vue) receives server props and journal events; it never owns state
-  (adr-20261221-one-repository-with-an-inertia-vue-interface). The one exception is the unsent draft of a new task,
-  which the browser tab keeps (feature-new-task-page).
+  (adr-20261221-one-repository-with-an-inertia-vue-interface). The exceptions are the unsent draft of a new task
+  (feature-new-task-page) and the marks on knowledge that are not sent yet (feature-knowledge-page), which the browser tab keeps.
 
 ### Runtime flows
 
