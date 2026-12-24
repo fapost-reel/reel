@@ -110,6 +110,7 @@ func migrations() []db.Migration {
 		statements("0004_settings", personalSettings...),
 		statements("0005_route_depth", "alter table projects add column depth text not null default 'full' check (depth in ('full', 'lean'))"),
 		statements("0006_findings", findingRecords...),
+		statements("0007_tracker", trackerRecords...),
 	}
 }
 
@@ -185,6 +186,14 @@ var findingRecords = []string{
 	"create index findings_of_task on findings (project_id, task_id, seq)",
 	"create trigger findings_kept before delete on findings begin select raise(abort, 'nothing is deleted'); end",
 	"create trigger findings_frozen before update on findings begin select raise(abort, 'the record is only appended'); end",
+}
+
+// trackerRecords are what a person allows of a project's tracker, and the issue of a run, written
+// once: a repeated send has to give the same commit.
+var trackerRecords = []string{
+	"alter table projects add column tracker_consent text not null default ''",
+	"alter table runs add column issue text not null default ''",
+	"create trigger runs_issue_identity before update on runs when new.issue is not old.issue begin select raise(abort, 'written once'); end",
 }
 
 func statements(name string, all ...string) db.Migration {

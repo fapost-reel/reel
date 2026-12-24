@@ -7,7 +7,7 @@ paths:
   - "adapters/runtime/**"
   - "domain/executors/**"
 summary: What Claude Code, Codex CLI and OpenCode do headless (events, usage, cancel, permissions, provider, isolation), per recorded stream, with versions.
-reviewed_at: 2026-12-22
+reviewed_at: 2026-12-24
 ---
 # CLI capabilities: Claude Code, Codex CLI, OpenCode
 
@@ -171,6 +171,19 @@ it on the OpenAI ones, as each protocol counts. It sends a cache-write count onl
   (`bare-no-key`) and `default` in the one on a fresh home (`bare-api-key`), with no permission flag in
   either. Pass `--permission-mode` explicitly.
 
+**An MCP server for one headless step** (Claude Code 2.1.345, `mock`, 2026-12-24, inside the sandbox; held by
+`adapters/runtime/claude-code/issue_darwin_test.go`)
+- `--tools "" --strict-mcp-config --mcp-config <file> --permission-mode dontAsk --allowedTools mcp__<server>__<tool>` leaves the
+  named tools alone callable. The server's other tools are still shown to the model; a call of one is refused by the CLI and
+  never reaches the server.
+- A server that fails or hangs has `status: failed` in `mcp_servers` of the init event, and the run goes on without it.
+- With `CLAUDE_CODE_MCP_ALLOWLIST_ENV=1` the server gets a short environment and what `env` of its setting names; `${NAME}` is
+  expanded there. It gets neither the CLI's token nor its descriptor.
+- A process the server detached outlives the CLI, so the whole process tree has to be stopped.
+- An answer over about 25,000 tokens does not reach the model (95,000 characters came whole, 101,000 did not). A text says instead
+  `exceeds maximum allowed tokens`, or `[OUTPUT TRUNCATED` where there is a picture beside it.
+- With `--json-schema` the answer is `structured_output` of `result`.
+
 ## Constraints
 
 - Fixtures are never edited by hand: `adapters/runtime/testdata/tools/record.sh` rebuilds them, and
@@ -201,7 +214,7 @@ from them.
   what reached the model.
 - Removing user instructions by a separate config home (`CODEX_HOME`, `XDG_CONFIG_HOME`) while keeping a
   subscription login.
-- MCP servers, plugins installed from a marketplace, organization-managed settings, auto-memory.
+- MCP servers over HTTP and with OAuth, plugins installed from a marketplace, organization-managed settings, auto-memory.
 - Cancel while the model is streaming rather than during a tool call; process trees deeper than one level.
 - Codex hooks run from recorded hook trust (only the bypass flag was tried).
 - Resume, budgets and turn limits.

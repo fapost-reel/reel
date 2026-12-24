@@ -348,3 +348,27 @@ export interface Queued {
     /** It was to be started, and a manual run had the checkout. */
     taken: boolean
 }
+
+/** The project's tracker file as the New task page shows it. */
+export interface Tracker {
+    state: 'none' | 'invalid' | 'off' | 'consent' | 'ready'
+    /** Why nothing can be read, "" for consent and ready. */
+    why: string
+    command: string[]
+    tools: string[]
+    hosts: string[]
+    reads: string[]
+    /** Names what a yes allows; the yes sends it back. */
+    digest: string
+    pattern: string
+}
+
+/** What came of reading an issue. */
+export interface IssueAnswer {
+    state: 'found' | 'consent' | 'refused'
+    message: string
+    number: string
+    title: string
+    goal: string
+    notes: string[]
+}

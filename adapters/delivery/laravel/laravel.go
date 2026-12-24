@@ -24,6 +24,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/live"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/routes"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/tracker"
 )
 
 // Deps is what the application works with. It opens nothing of its own.
@@ -35,6 +36,8 @@ type Deps struct {
 	Machine runs.Machine
 	// NoRuns says why there is no Machine.
 	NoRuns string
+	// Issues reads an issue of a project's tracker; nil leaves that out.
+	Issues tracker.Reader
 	// Home is the person's home directory, for a path that begins with "~/".
 	Home string
 	// Folders opens the window that chooses a project's folder; nil where there is none.
@@ -90,7 +93,8 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 	// It ends with the context Build was given and when the application is closed.
 	ctx, cancel := context.WithCancel(ctx)
 	handlers := routes.Handlers{
-		Runs:      &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns},
+		Runs: &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns,
+			Issues: d.Issues, Stop: ctx},
 		Projects:  &projects.Handler{Store: d.Store, Engine: d.Engine, Home: d.Home, Folders: d.Folders, Stop: ctx, Log: d.Log},
 		Decisions: &decisions.Handler{Store: d.Store, Now: time.Now},
 		Autopilot: &autopilot.Handler{Engine: d.Engine},
@@ -119,6 +123,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 	stop := sync.OnceValue(func() error {
 		cancel()
 		running.Wait()
+		handlers.Runs.Close()
 		return app.Close()
 	})
 

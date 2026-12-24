@@ -52,11 +52,12 @@ export async function ask<T>(path: string): Promise<T> {
  * Asks the daemon to do something and answer in JSON, outside Inertia: the answer may be minutes
  * away, and a visit would hold the page's refreshes until then.
  */
-export async function tell<T>(path: string, signal: AbortSignal): Promise<T> {
+export async function tell<T>(path: string, signal: AbortSignal, body?: Record<string, unknown>): Promise<T> {
     const token = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''
     const answer = await fetch(path, {
         method: 'POST', credentials: 'same-origin', cache: 'no-store', signal,
-        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': token },
+        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': token, ...(body && { 'Content-Type': 'application/json' }) },
+        body: body && JSON.stringify(body),
     })
     if (!answer.ok) throw new Error('Reel answered ' + answer.status + '.')
     return (await answer.json()) as T

@@ -5,44 +5,62 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"path"
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/settings"
+	"github.com/fapost-reel/reel/domain/tracker"
 )
 
 // Team is what the team's file sets at a commit. A commit without the file sets nothing.
 func (s Source) Team(ctx context.Context, root, commit string) (settings.Team, error) {
-	var none settings.Team
-	root, err := s.Copies.Holding(ctx, root, commit)
+	content, found, err := s.committed(ctx, root, commit, settings.TeamFile, settings.ErrInvalid)
+	if err != nil || !found {
+		return settings.Team{}, err
+	}
+	return settings.ParseTeam(content)
+}
+
+// Tracker is the project's tracker.File at a commit.
+func (s Source) Tracker(ctx context.Context, root, commit string) (tracker.Config, bool, error) {
+	content, found, err := s.committed(ctx, root, commit, tracker.File, tracker.ErrInvalid)
+	if err != nil || !found {
+		return tracker.Config{}, false, err
+	}
+	c, err := tracker.Parse(content)
+	return c, err == nil, err
+}
+
+// committed is a file of a folder of the repository as the commit holds it. What is no regular
+// file, or stands in what is no folder, is refused with invalid.
+func (s Source) committed(ctx context.Context, root, commit, name string, invalid error) (content []byte, found bool, err error) {
+	root, err = s.Copies.Holding(ctx, root, commit)
 	if err != nil {
-		return none, err
+		return nil, false, err
 	}
 	sha, err := resolve(ctx, root, commit)
 	if err != nil {
-		return none, err
+		return nil, false, err
 	}
 	// A link in place of the folder above would otherwise leave nothing to list, and say nothing.
-	above, err := list(ctx, root, sha, "--", ".ai")
+	above, err := list(ctx, root, sha, "--", path.Dir(name))
 	if err != nil {
-		return none, err
+		return nil, false, err
 	}
 	for _, e := range above {
 		if e.mode != "040000" {
-			return none, fmt.Errorf("%w: %s is not a folder", settings.ErrInvalid, e.path)
+			return nil, false, fmt.Errorf("%w: %s is not a folder", invalid, e.path)
 		}
 	}
-	entries, err := list(ctx, root, sha, "--", settings.TeamFile)
+	entries, err := list(ctx, root, sha, "--", name)
 	if err != nil || len(entries) == 0 {
-		return none, err
+		return nil, false, err
 	}
 	if !entries[0].regular() {
-		return none, fmt.Errorf("%w: %s is not a regular file", settings.ErrInvalid, settings.TeamFile)
+		return nil, false, fmt.Errorf("%w: %s is not a regular file", invalid, name)
 	}
 	contents, err := read(ctx, root, entries)
-	if err != nil {
-		return none, err
-	}
-	return settings.ParseTeam(contents[settings.TeamFile])
+	return contents[name], err == nil, err
 }
 
 // BranchTaken reports whether the repository has a branch of that name, its own or one fetched

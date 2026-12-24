@@ -76,10 +76,15 @@ func TestFindAndRedact(t *testing.T) {
 func TestNoSecretInRecordings(t *testing.T) {
 	t.Parallel()
 	files, _ := filepath.Glob("../../adapters/runtime/*/testdata/*")
+	deeper, _ := filepath.Glob("../../adapters/runtime/*/testdata/*/*")
+	files = append(files, deeper...)
 	if len(files) == 0 {
 		t.Fatal("no recordings")
 	}
 	for _, file := range files {
+		if info, err := os.Stat(file); err == nil && info.IsDir() {
+			continue
+		}
 		data, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)

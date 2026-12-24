@@ -638,7 +638,7 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 	req := executors.Request{
 		Attempt: attempt, Executor: node.Executor, Stage: node.Stage, InstructionVersion: node.InstructionVersion,
 		Output: stage.Output, Tree: run.Tree, BaseCommit: run.BaseCommit,
-		Run: executors.RunInfo{ID: run.ID, Task: run.Task, Branch: run.Branch, StartedAt: run.CreatedAt},
+		Run: executors.RunInfo{ID: run.ID, Task: run.Task, Branch: run.Branch, Issue: run.Issue, StartedAt: run.CreatedAt},
 	}
 	var inputs []artifacts.Envelope
 	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {

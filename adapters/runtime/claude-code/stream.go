@@ -44,25 +44,35 @@ type ending struct {
 	} `json:"usage"`
 }
 
-// read drains the stream to its end whatever its lines are: a CLI whose output nobody takes
-// stands still.
-func (t *transcript) read(from io.Reader) {
+// eachLine drains a stream to its end whatever its lines are: a CLI whose output nobody takes
+// stands still. A line is cleared of secrets before anything sees it; one over the limit is only
+// reported.
+func eachLine(from io.Reader, see func(clean []byte, long bool)) {
 	lines := bufio.NewReaderSize(from, 64<<10)
 	for {
 		line, long, err := nextLine(lines)
 		switch {
 		case long:
-			t.junk = true
-			t.keep([]byte(longLine))
+			see(nil, true)
 		case len(bytes.TrimSpace(line)) > 0:
-			clean := artifacts.Redact(line)
-			t.keep(clean)
-			t.understand(clean)
+			see(artifacts.Redact(line), false)
 		}
 		if err != nil {
 			return
 		}
 	}
+}
+
+func (t *transcript) read(from io.Reader) {
+	eachLine(from, func(line []byte, long bool) {
+		if long {
+			t.junk = true
+			t.keep([]byte(longLine))
+			return
+		}
+		t.keep(line)
+		t.understand(line)
+	})
 }
 
 // nextLine reads one line. One over the limit is passed over and only reported.

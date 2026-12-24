@@ -19,6 +19,7 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/secrets"
 	rules "github.com/fapost-reel/reel/domain/settings"
+	"github.com/fapost-reel/reel/domain/tracker"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -31,6 +32,8 @@ type machine struct {
 	forge    forge.Forge
 	// secrets is what the nodes take their token from; the page asks it only when it was saved.
 	secrets secrets.Store
+	// issues reads an issue of a project's tracker; nil leaves that out.
+	issues issueReader
 	// poll, grace and outsideGrace are the leader's; zero takes its own.
 	poll, grace, outsideGrace time.Duration
 	// mergeNoChecks is how long no check is waited for; zero takes the leader's.
@@ -41,6 +44,13 @@ type machine struct {
 	queuePoll time.Duration
 	// now is the clock the engine reads, for tests; nil takes the computer's.
 	now func() time.Time
+}
+
+// issueReader is the reader with what the daemon asks of it when it starts and stops.
+type issueReader interface {
+	tracker.Reader
+	SweepIssues(context.Context) error
+	CloseIssues()
 }
 
 // forgeHost is the one forge Reel sends work to.

@@ -89,8 +89,8 @@ func override(env []string, set ...string) []string {
 	return append(env, set...)
 }
 
-// limits are what the CLI and everything it starts may touch.
-func (r *Runtime) limits(attempt, program, home, tree, state string) workspace.Limits {
+// ownDir is what the CLI needs of its own installation.
+func ownDir(program, home string) string {
 	// An installed CLI lies in <its directory>/versions/<version>.
 	own := filepath.Dir(program)
 	if filepath.Base(own) == "versions" {
@@ -100,13 +100,22 @@ func (r *Runtime) limits(attempt, program, home, tree, state string) workspace.L
 	if own == home || own == string(filepath.Separator) {
 		own = program
 	}
-	hosts := r.Hosts
-	if len(hosts) == 0 {
-		hosts = []string{"api.anthropic.com"}
+	return own
+}
+
+// hosts are what the CLI reaches.
+func (r *Runtime) hosts() []string {
+	if len(r.Hosts) == 0 {
+		return []string{"api.anthropic.com"}
 	}
+	return r.Hosts
+}
+
+// limits are what the CLI and everything it starts may touch.
+func (r *Runtime) limits(attempt, program, home, tree, state string) workspace.Limits {
 	return workspace.Limits{
-		Attempt: attempt, Tree: tree, State: state, Hosts: hosts,
-		Read:   append([]string{own}, r.Read...),
+		Attempt: attempt, Tree: tree, State: state, Hosts: r.hosts(),
+		Read:   append([]string{ownDir(program, home)}, r.Read...),
 		Hidden: []string{".ai/config.local.yaml"}, Frozen: []string{".ai/workspace", ".reel"},
 	}
 }

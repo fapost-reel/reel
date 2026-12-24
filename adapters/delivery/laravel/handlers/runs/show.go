@@ -16,6 +16,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/tracker"
 )
 
 // afterHeader carries the cursor of a page that asks what came since.
@@ -30,11 +31,21 @@ type Handler struct {
 	// Machine starts runs; nil when this Reel starts none, and NoRuns says why.
 	NoRuns  string
 	Machine Machine
+	// Issues reads an issue of the project's tracker into the form of a new task; nil leaves that
+	// out. Stop ends when the daemon stops, and a reading with it.
+	Issues tracker.Reader
+	Stop   context.Context
 
+	// One reading of an issue at a time.
+	reading sync.Mutex
 	// One start at a time, so that of two presses the second is told of the run the first made,
 	// and one action on a run at a time.
 	starting, acting sync.Mutex
 }
+
+// Close waits for the reading of an issue in flight to write its end, and lets no further one start:
+// the store is closed next.
+func (h *Handler) Close() { h.reading.Lock() }
 
 // Home leads to the first project, or says how to add one.
 func (h *Handler) Home(r *web.Request) *web.Response {

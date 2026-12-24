@@ -127,6 +127,9 @@ func (a Tasks) Check(root string, t nodes.NewTask) error {
 	if _, err := levelOf(root, text); err != nil {
 		refused = append(refused, err)
 	}
+	if err := a.sharedIssue(root, t.ID, text); err != nil {
+		refused = append(refused, err)
+	}
 	return errors.Join(refused...)
 }
 
@@ -147,6 +150,10 @@ func (a Tasks) Create(root string, t nodes.NewTask) error {
 	// Jig's own, in its order: the last three have its checks ask for their records of the task.
 	// Without a class Jig writes no line of it.
 	fields := [][2]string{{"task_id", t.ID}}
+	// As Jig: a pattern that cannot be read files the task without an issue.
+	if pattern, err := a.IssuePattern(root); err == nil && pattern.Of(t.ID) != "" {
+		fields = append(fields, [2]string{"issue", pattern.Of(t.ID)})
+	}
 	if t.Class != "" {
 		fields = append(fields, [2]string{"class", string(t.Class)})
 	}
@@ -203,6 +210,7 @@ func (a Tasks) Read(root, id string) (nodes.TaskFiles, error) {
 	class, _ := state.Get("class")
 	out.Class, out.StateDigest = classOf(class), digest(b)
 	out.Status, _ = state.Get("status")
+	out.Issue = value(state, "issue")
 	out.Depth = process.Depth(value(state, "route_depth"))
 	// As Jig reads them: words with commas or blanks between.
 	domains, _ := state.Get("domains")
@@ -303,4 +311,35 @@ func notFound(err error) error {
 		return fmt.Errorf("%w: %w", nodes.ErrNotFound, err)
 	}
 	return err
+}
+
+// IssuePattern is the project's task.issue_pattern, read from the checkout as `jig task new` reads it:
+// another one would give a task another issue than Jig's.
+func (a Tasks) IssuePattern(root string) (jigformat.IssuePattern, error) {
+	config, err := readConfig(root)
+	if err != nil {
+		return jigformat.IssuePattern{}, err
+	}
+	return jigformat.IssuePatternOf(config)
+}
+
+// sharedIssue refuses an id that does not carry the issue the items of the task's specification
+// share. A link to two specifications and a roadmap that is not there are another check's.
+func (a Tasks) sharedIssue(root, id string, brief []byte) error {
+	spec, conflict := jigformat.SpecLink(brief)
+	if conflict || spec == "" {
+		return nil
+	}
+	roadmap, err := os.ReadFile(roadmapPath(root, spec))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	pattern, unreadable := a.IssuePattern(root)
+	if err := jigformat.RefuseSharedIssue(pattern, unreadable != nil, spec, id, roadmap); err != nil {
+		return fmt.Errorf("%w: %w", nodes.ErrRefused, err)
+	}
+	return nil
 }

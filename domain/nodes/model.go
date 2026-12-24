@@ -39,6 +39,9 @@ type Project struct {
 	Parallel, ChecksWait int
 	// Depth is how much of a route the person's tasks take unless one says so itself, full or lean.
 	Depth process.Depth
+	// TrackerConsent is the digest of what the person allowed of the project's tracker.File, "" for
+	// nothing.
+	TrackerConsent string
 }
 
 // Machine is what holds for every project of the machine.
@@ -187,6 +190,9 @@ type Run struct {
 	// Branch is the name the run's work is sent under, chosen when the run starts; "" for a run
 	// that started before Reel chose one.
 	Branch string
+	// Issue is the tracker's issue the run's work is sent with, written when the run starts so that a
+	// repeated send gives the same commit; "" where the task's id begins with none.
+	Issue string
 	// Previous is the superseded run this one replaced.
 	Previous  string
 	CreatedAt time.Time

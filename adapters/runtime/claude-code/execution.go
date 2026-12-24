@@ -326,9 +326,13 @@ func (a *attempt) interrupt(process workspace.Process, ended <-chan struct{}) {
 }
 
 func (a *attempt) stop() error {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	return a.runtime.stop(context.Background(), a.request.Attempt)
+}
+
+func (r *Runtime) stop(ctx context.Context, attempt string) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	return a.runtime.Sandbox.Stop(ctx, a.request.Attempt)
+	return r.Sandbox.Stop(ctx, attempt)
 }
 
 // Observe is closed when the attempt has ended.
