@@ -65,5 +65,7 @@ adr-20261224-the-agent-judges-the-class-and-writes-the-criteria, that a task jud
   its inputs. Its readers see the findings of the run before, as in Jig, but not the reports.
 - The pull request says when Reel gave the yes and when a review ran on the model of the implementation.
 - An older Reel cannot read a T4 run that waits at its gate: such a run is cancelled before going back.
+- A T4 route that a project wrote before, without one of the three texts, started then and no longer does.
 - Whoever adds a stage to the default file for one class checks that a file of a project that builds without it still builds, with
-  the same versions of its other routes and the same answer of `Ships`.
+  the same versions of its other routes and the same answer of `Ships`. A project that uses Reel's text of `specify` or
+  `alternatives` in another route gets the new text, and so another version of that route, as with any change of a default text.
