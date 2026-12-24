@@ -220,7 +220,7 @@ func TestAReceiptPinsTheApprovedDesign(t *testing.T) {
 	if err := tasks.Create(root, task); err != nil {
 		t.Fatal(err)
 	}
-	line := func(approved []byte, at string) string {
+	line := func(approved map[string][]byte, at string) string {
 		t.Helper()
 		r := signed()
 		r.Approved, r.SignedAt = approved, at
@@ -231,15 +231,15 @@ func TestAReceiptPinsTheApprovedDesign(t *testing.T) {
 		design, _, _ := strings.Cut(rest, "\n")
 		return design
 	}
-	want := designHash("sha1", "", "", []byte("approved\n"))
-	if got := line([]byte("approved\n"), "2026-12-23T10:00:00Z"); got != want {
+	want := designHash("sha1", "", "", designOf("approved\n"))
+	if got := line(designOf("approved\n"), "2026-12-23T10:00:00Z"); got != want {
 		t.Errorf("without design.md: %s, want %s", got, want)
 	}
 	put(t, root, "workspace/tasks/"+task.ID+"/design.md", "another\n")
-	if got := line([]byte("approved\n"), "2026-12-23T11:00:00Z"); got != want {
+	if got := line(designOf("approved\n"), "2026-12-23T11:00:00Z"); got != want {
 		t.Errorf("beside another design.md: %s, want %s", got, want)
 	}
-	if got := line(nil, "2026-12-23T12:00:00Z"); got != designHash("sha1", "", "", []byte("another\n")) {
+	if got := line(nil, "2026-12-23T12:00:00Z"); got != designHash("sha1", "", "", designOf("another\n")) {
 		t.Errorf("of the file: %s", got)
 	}
 }

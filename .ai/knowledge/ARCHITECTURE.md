@@ -89,8 +89,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 Plain Go packages under `domain/<module>/`; none imports the framework
 (adr-20261221-the-core-is-go-with-laravel-for-go-at-the-edges).
 
-- **process** — still to come: the route of T4, whose instructions are there, and a variant of an instruction
-  per executor or model.
+- **process** — still to come: a variant of an instruction per executor or model.
 - **knowledge** — still to come: the page where a person decides about proposals.
 - **nodes** — still to come: pause, forks and picks
   (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes).
@@ -148,7 +147,7 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
    workspace tree inside the sandbox, with the stage instructions and the project's knowledge in the stage
    request
    → the artifact is checked and published → the journal records every step and the interface shows it
-   live → ship takes the work as far as the level says, and a merge follows the run. On the route of T3 the run stops at its design for a person's yes before anything is changed
+   live → ship takes the work as far as the level says, and a merge follows the run. On the routes of T3 and T4 the run stops at its design, at T4 with the specification and the alternatives, for a yes before anything is changed
    (adr-20261224-a-design-waits-for-a-yes-to-the-text-that-was-shown). Still to come: a macOS notification of a stop.
 2. **A fork.** From any node the person forks onto another executor or route → the new node reuses its
    parents' outputs → both branches run side by side → the person picks a result → the other trees are

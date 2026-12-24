@@ -28,7 +28,7 @@ implement [brief specification]->change x2 {claude-code subscription sonnet} fal
 verify [brief specification change]->verification x2 {claude-code subscription sonnet} false
 consolidate [brief specification change verification]->knowledge x2 {claude-code subscription sonnet} false
 ship [brief specification change verification knowledge]->pull_request x1 {reel  } true`
-	if strings.Join(got, "\n") != want || len(p.Routes) != 4 {
+	if strings.Join(got, "\n") != want || len(p.Routes) != 5 {
 		t.Errorf("%d routes:\n%s", len(p.Routes), strings.Join(got, "\n"))
 	}
 	if err := route.Validate(); err != nil {
@@ -43,6 +43,7 @@ ship [brief specification change verification knowledge]->pull_request x1 {reel 
 		{process.T2, process.Full, "analyze plan plan-check implement review-behaviour review-standards verify consolidate ship"},
 		{process.T2, process.Lean, "analyze implement review-behaviour review-standards verify consolidate ship"},
 		{process.T2, process.Hotfix, "analyze implement verify consolidate ship"},
+		{process.T4, process.Full, "discover specify alternatives design plan-check implement review-behaviour review-standards verify consolidate ship"},
 	} {
 		r, ok := p.Route(c.class, c.depth)
 		var names []string

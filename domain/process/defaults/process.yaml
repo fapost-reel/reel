@@ -12,11 +12,19 @@ stages:
   classify:
     inputs: [brief]
     output: classification
-  # In T3 the task is understood, then designed. Reel stops at the design for a person's yes before the
-  # first stage that writes a change: the gate is no stage and no project takes it out.
+  # In T3 the task is understood, then designed. T4 writes what must be true and what the ways there
+  # are first. Reel stops after the design for a person's yes before the first stage that writes a
+  # change, at T4 to all three documents: the gate is no stage and no project takes it out. At T4 the
+  # design, its check and the two reviews also read those of the three that stand before them.
   discover:
     inputs: [brief]
     output: discovery
+  specify:
+    inputs: [brief, discovery]
+    output: specification
+  alternatives:
+    inputs: [brief, discovery, specification]
+    output: alternatives
   design:
     inputs: [brief, discovery]
     output: design
@@ -67,3 +75,4 @@ routes:
   T1: [analyze, implement, verify, consolidate, ship]
   T2: [analyze, plan, plan-check, implement, review-behaviour, review-standards, verify, consolidate, ship]
   T3: [discover, design, plan-check, implement, architecture-review, verify, consolidate, ship]
+  T4: [discover, specify, alternatives, design, plan-check, implement, review-behaviour, review-standards, verify, consolidate, ship]

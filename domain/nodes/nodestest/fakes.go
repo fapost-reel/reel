@@ -3,6 +3,7 @@ package nodestest
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -134,7 +135,7 @@ type Tasks struct {
 
 // gate are the files of a task's gate.
 type gate struct {
-	design       []byte
+	files        map[string][]byte
 	answers      []string
 	decision, by string
 }
@@ -152,12 +153,22 @@ func (t *Tasks) SetGate(_, id string, g nodes.GateRecord) error {
 		t.gates = map[string]gate{}
 	}
 	was := t.gates[id]
-	if was.design != nil && !slices.Equal(was.design, g.Text) && !slices.Contains(g.Shown, artifacts.Digest(was.design)) {
-		return fmt.Errorf("%w: design.md of %s", nodes.ErrFileChanged, id)
+	// Every file is looked at before one is written.
+	for name, text := range g.Texts {
+		if old := was.files[name]; old != nil && !slices.Equal(old, text) && !slices.Contains(g.Shown[name], artifacts.Digest(old)) {
+			return fmt.Errorf("%w: %s of %s", nodes.ErrFileChanged, name, id)
+		}
 	}
-	was.design = slices.Clone(g.Text)
+	files := maps.Clone(was.files)
+	if files == nil {
+		files = map[string][]byte{}
+	}
+	for name, text := range g.Texts {
+		files[name] = slices.Clone(text)
+	}
+	was.files = files
 	for _, a := range g.Answers {
-		line := a.At.UTC().Format(time.RFC3339) + " " + artifacts.Digest(a.Design) + " " + a.Words
+		line := a.At.UTC().Format(time.RFC3339) + " " + artifacts.Digest(a.Texts["design.md"]) + " " + a.Words
 		if !slices.Contains(was.answers, line) {
 			was.answers = append(was.answers, line)
 		}
@@ -179,18 +190,32 @@ func (t *Tasks) Gate(id string) (design []byte, answers []string, decision, by s
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	g := t.gates[id]
-	return g.design, g.answers, g.decision, g.by
+	return g.files["design.md"], g.answers, g.decision, g.by
+}
+
+// GateFile is a document of a task's gate, nil while there is none.
+func (t *Tasks) GateFile(id, name string) []byte {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.gates[id].files[name]
 }
 
 // SetDesign is a design.md somebody wrote.
-func (t *Tasks) SetDesign(id string, design []byte) {
+func (t *Tasks) SetDesign(id string, design []byte) { t.SetGateFile(id, "design.md", design) }
+
+// SetGateFile is a document of the gate somebody wrote.
+func (t *Tasks) SetGateFile(id, name string, content []byte) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.gates == nil {
 		t.gates = map[string]gate{}
 	}
 	g := t.gates[id]
-	g.design = design
+	g.files = maps.Clone(g.files)
+	if g.files == nil {
+		g.files = map[string][]byte{}
+	}
+	g.files[name] = content
 	t.gates[id] = g
 }
 
@@ -435,11 +460,11 @@ func (t *Tasks) closed(id string) (nodes.TaskFiles, error) {
 			return held, fmt.Errorf("%w: the %s %s of the task is %s", nodes.ErrRefused, row.Severity, row.ID, row.Status)
 		}
 	}
-	// A T2 or a T3 whose receipt names the review Jig asks of it closes as a lower class does.
-	if held.Class == process.T3 && t.gates[id].decision != "approved" {
+	// A T2, a T3 or a T4 whose receipt names the review Jig asks of it closes as a lower class does.
+	if (held.Class == process.T3 || held.Class == process.T4) && t.gates[id].decision != "approved" {
 		return held, nodes.ErrRefused
 	}
-	as, reviews := held, map[process.Class]string{process.T2: "review", process.T3: "architecture-review"}
+	as, reviews := held, map[process.Class]string{process.T2: "review", process.T3: "architecture-review", process.T4: "review"}
 	if slices.Contains(jigformat.ReceiptStages(t.review.receipts[id]), reviews[held.Class]) {
 		as.Class = process.T1
 	}
@@ -579,7 +604,7 @@ func (t *Tasks) WriteReview(_, id string, findings []jigformat.LedgerFinding, re
 		}
 		signed.Design, signed.Findings = "-", after
 		if signed.Approved != nil {
-			signed.Design = jigformat.BlobHash(signed.Tree, signed.Approved)
+			signed.Design = pinned(signed.Tree, signed.Approved)
 		}
 		if t.review.receipts == nil {
 			t.review.receipts = map[string][]byte{}
@@ -596,6 +621,15 @@ func (t *Tasks) WriteReview(_, id string, findings []jigformat.LedgerFinding, re
 		t.review.ledgers[id] = merged
 	}
 	return kept, another
+}
+
+// pinned names the approved texts in a receipt: the design alone by its own hash.
+func pinned(like string, texts map[string][]byte) string {
+	all := []byte{}
+	for _, name := range []string{"design.md", "spec.md", "alternatives.md"} {
+		all = append(all, texts[name]...)
+	}
+	return jigformat.BlobHash(like, all)
 }
 
 func (t *Tasks) LastFinding(_, id string) (int, error) {

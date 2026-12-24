@@ -148,8 +148,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Where Reel still does less than Jig:
   - it writes no branch into a task's `state`, and closes there only what its autopilot merged: a T0, a T1, and a T2 or a
     T3 whose receipt names the review its class asks for, unless filed before `route_evidence` or a hotfix of T2, which ask
-    for none; a T3 also with a yes to its `design.md` as it is, unless a P0 or a P1 is open or fixed in its `findings`. A T4 a
-    person closes, and a task of a manual run too. The receipt is current on the branch Reel sent, unless consolidation
+    for none; a T3 also with a yes to its `design.md` as it is, unless a P0 or a P1 is open or fixed in its `findings`. A T4
+    closes with a receipt of its review and a yes, both of its three texts as they are. A task of a manual run a person closes. The receipt is current on the branch Reel sent, unless consolidation
     added to a document a path or a domain the change matches: Jig calls it stale then, as it would its own. After the merge
     it is stale too, so a person who closes a merged task by hand signs it first: `jig task receipt <id> --stage review` (`architecture-review` for a T3),
     `jig context acknowledge`, then `status ready`, `knowledge_consolidated true` and `status consolidated`. Reel signs

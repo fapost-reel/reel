@@ -121,7 +121,8 @@ func jigStage(route process.Route, stage string) string {
 }
 
 // touched are the files a stage is about: those of the change it is given. Without one, and for a
-// stage that writes the change, also those its brief, discovery, design, specification and plan name.
+// stage that writes the change, also those its brief, discovery, design, specification, alternatives
+// and plan name.
 func touched(tree map[string]knowledge.File, output artifacts.Kind, inputs []executors.Input) []string {
 	var files []string
 	changed := false
@@ -136,7 +137,7 @@ func touched(tree map[string]knowledge.File, output artifacts.Kind, inputs []exe
 	}
 	if !changed || output == artifacts.Change {
 		for _, in := range inputs {
-			if slices.Contains([]artifacts.Kind{artifacts.Brief, artifacts.Discovery, artifacts.Design, artifacts.Specification, artifacts.Plan}, in.Kind) {
+			if slices.Contains([]artifacts.Kind{artifacts.Brief, artifacts.Discovery, artifacts.Design, artifacts.Specification, artifacts.Alternatives, artifacts.Plan}, in.Kind) {
 				files = append(files, knowledge.Named(tree, string(in.Content))...)
 			}
 		}
