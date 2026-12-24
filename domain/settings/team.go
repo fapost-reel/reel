@@ -39,6 +39,8 @@ type Team struct {
 	BaseBranch, Flow, Forge string
 	// The project's scripts at Jig's completion gates.
 	HooksReady, HooksConsolidate, HooksShip []string
+	// HooksTimeout is hooks.timeout as the file writes it.
+	HooksTimeout string
 	// Profiles are Jig's profiles of the project, generic first and each once; FullRun is
 	// verify.full_run, "local" or "ci", where "" is local.
 	Profiles []string
@@ -77,7 +79,8 @@ func ParseTeam(config []byte) (Team, error) {
 		BranchTemplate: file.Value("git.branch_template"), Carry: list("worktree.carry"),
 		BaseBranch: file.Value("git.base_branch"), Flow: file.Value("git.flow"), Forge: file.Value("forge"),
 		HooksReady: list("hooks.ready"), HooksConsolidate: list("hooks.consolidate"), HooksShip: list("hooks.ship"),
-		FullRun: file.Value("verify.full_run"),
+		HooksTimeout: file.Value("hooks.timeout"),
+		FullRun:      file.Value("verify.full_run"),
 	}
 	if t.Profiles, err = profiles(file.Value("profiles")); err != nil {
 		return Team{}, err
@@ -122,20 +125,26 @@ func (t Team) Permits(level reach.Level, defaultBranch string) error {
 		return nil
 	}
 	const choose = "choose the level Commit or Branch"
-	for _, hooks := range []struct {
-		key string
-		set []string
-	}{{"hooks.ready", t.HooksReady}, {"hooks.consolidate", t.HooksConsolidate}, {"hooks.ship", t.HooksShip}} {
-		if len(hooks.set) > 0 {
-			return fmt.Errorf("%s is set in %s and Reel runs no project hooks yet, so it opens no pull request: %s", hooks.key, TeamFile, choose)
-		}
-	}
 	if t.Forge == "none" {
 		return fmt.Errorf("forge: none in %s says that the project has no pull requests: %s", TeamFile, choose)
 	}
 	if t.BaseBranch != "" && defaultBranch != "" && t.BaseBranch != defaultBranch {
 		return fmt.Errorf("git.base_branch is %q in %s and the default branch on GitHub is %q, so a pull request would go into another branch: %s",
 			t.BaseBranch, TeamFile, defaultBranch, choose)
+	}
+	return nil
+}
+
+// Ungated refuses to open a pull request where the project's scripts would be passed by: in a run
+// begun before Reel ran them, and for a change of the team's file, which passes no gate.
+func (t Team) Ungated(level reach.Level) error {
+	if level == reach.Commit || level == reach.Branch {
+		return nil
+	}
+	for _, gate := range Gates {
+		if len(t.Scripts(gate)) > 0 {
+			return fmt.Errorf("hooks.%s is set in %s and the project's scripts did not run over this work, so Reel opens no pull request for it: choose the level Commit or Branch", gate, TeamFile)
+		}
 	}
 	return nil
 }

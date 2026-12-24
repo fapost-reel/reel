@@ -1,8 +1,7 @@
 package nodes
 
 import (
-	"slices"
-
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 )
@@ -66,9 +65,9 @@ func Decide(mode Mode, s Situation) Action {
 		return GoOn
 	case s.Need == NeedAttempts && s.Reader && !s.Interrupted:
 		return GoOn
-	case (s.Need == NeedReview || s.Need == NeedVerification && s.Repairable) && s.RepairsLeft:
+	case (s.Need == NeedReview || s.Need == NeedHooks || s.Need == NeedVerification && s.Repairable) && s.RepairsLeft:
 		return Repair
-	case s.Need == NeedVerification && s.Repairable:
+	case s.Need == NeedHooks || s.Need == NeedVerification && s.Repairable:
 		return Wait // as with a review: a closed run could not be sent back
 	}
 	if mode != AutopilotFree {
@@ -131,8 +130,19 @@ func PlacesTaken(tx Tx, project string) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		if slices.ContainsFunc(made, func(n Node) bool { return n.Stage == process.Ship && n.Output != "" }) {
-			taken++
+		for _, n := range made {
+			if n.Stage != process.Ship || n.Output == "" {
+				continue
+			}
+			// A refusal of the project's scripts sent nothing.
+			a, err := tx.Artifact(n.Output)
+			if err != nil {
+				return 0, err
+			}
+			if a.Kind == artifacts.PullRequest {
+				taken++
+				break
+			}
 		}
 	}
 	return taken, nil

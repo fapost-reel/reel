@@ -72,7 +72,10 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST answer "unknown", not "cancelled", when it cannot prove that every process stopped.
 - MUST, when the request names checks, run them before the agent with its limits, no network and no token, and stop each one's
   processes before the next.
-- MUST NOT publish artifacts, change statuses, or judge success by an exit code, but for that of a project check.
+- MUST, when the request names scripts of a gate, let nothing go out of the attempt before they passed, give a `refusal` or a
+  verification that did not pass when they did not, and end as unknown when a process of theirs cannot be stopped.
+- MUST, as `Gates`, run only the scripts of the request, over a tree that is what is to be sent, and send nothing itself.
+- MUST NOT publish artifacts, change statuses, or judge success by an exit code, but for that of a project's check or script.
 - MUST NOT run git in a node's tree outside the sandbox.
 
 **Sandbox** (`domain/workspace`)

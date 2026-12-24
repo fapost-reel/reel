@@ -127,6 +127,10 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   what runs and what it comes to is decided in `domain/verify`. The route's stage says so (`Checks`), so a run begun before
   goes on as it did.
 - After a red one the agent does not run, and the change goes back within the repairs of review.
+- The project's scripts of `hooks.ready` run after green checks in the same attempt, those of `hooks.consolidate` after its agent, and those
+  of `hooks.ship` before anything is sent (`hooks.go` beside each; adr-20261224-the-projects-scripts-guard-three-gates). The stage's mark
+  `Hooks` says so. The leader tells the request the lists, the limit, what was set aside and the task's documents.
+- The time of ship starts anew after its scripts, and what would be sent is held to the yes and the level again after them.
 - The leader's loop of merges also closes tasks: a run with `pull.merged` and neither `task.closed` nor `task.left_open` is asked
   about at each turn, so a restart loses none.
 

@@ -18,7 +18,9 @@ func Judge(stage process.Stage, r executors.Result) (AttemptStatus, executors.Fa
 		switch {
 		case len(r.Artifact) == 0:
 			return AttemptFailed, executors.Failure{Kind: executors.MissingArtifact, Message: "the runtime reported success and wrote no artifact"}
-		case r.Kind != stage.Output && r.Kind != artifacts.Questions:
+		// What Reel writes when a script of the project refused stands for the knowledge or the
+		// sending, and only at a stage the scripts guard.
+		case r.Kind != stage.Output && r.Kind != artifacts.Questions && !(r.Kind == artifacts.Refusal && refusable(stage)):
 			return AttemptFailed, executors.Failure{Kind: executors.Validation, Message: fmt.Sprintf("the stage %s writes a %s, not a %q", stage.Name, stage.Output, r.Kind)}
 		}
 		// Before the form check, whose message may quote the content, and before anything is stored.
@@ -47,3 +49,7 @@ func Judge(stage process.Stage, r executors.Result) (AttemptStatus, executors.Fa
 	f.Kind = executors.Unknown
 	return AttemptUnknown, f
 }
+
+// refusable reports whether a refusal of the project's scripts can stand for the stage's output. A
+// verification says so itself.
+func refusable(s process.Stage) bool { return s.Gate() == "consolidate" || s.Gate() == "ship" }

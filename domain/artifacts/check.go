@@ -72,13 +72,16 @@ func Check(kind Kind, content []byte) error {
 			return err
 		}
 		return checkClass(kind, content)
-	case Brief, Discovery, Specification, Plan, Verification, Review, PlanCheck:
+	case Brief, Discovery, Specification, Plan, Verification, Review, PlanCheck, Refusal:
 		if !utf8.Valid(content) || len(bytes.TrimSpace(content)) == 0 {
 			return fmt.Errorf("artifacts: the %s is empty or not text", kind)
 		}
 		front := jigformat.ParseDocument(content)
 		if result, _ := front.Get("result"); (kind == Verification || kind == Review) && result != "passed" && result != "failed" {
 			return fmt.Errorf("artifacts: the %s names no result, passed or failed, in its front matter", kind)
+		}
+		if checks := ChecksOf(content); kind == Refusal && checks != "failed" && checks != "blocked" {
+			return fmt.Errorf("artifacts: the %s does not say in its front matter what the scripts came to, failed or blocked", kind)
 		}
 		if _, ok := PlanFindings(content); kind == PlanCheck && !ok {
 			return fmt.Errorf("artifacts: the plan_check names no number of findings, 0 to %d, in its front matter", findingsLimit)
@@ -125,10 +128,11 @@ func AskedClass(kind Kind, content []byte) (class, reason string) {
 	return class, reason
 }
 
-// DidNotPass reports whether a verification or a review says that the work did not pass.
+// DidNotPass reports whether a verification or a review says that the work did not pass. A refusal
+// never passed.
 func DidNotPass(kind Kind, content []byte) bool {
 	result, _ := jigformat.ParseDocument(content).Get("result")
-	return (kind == Verification || kind == Review) && result == "failed"
+	return kind == Refusal || (kind == Verification || kind == Review) && result == "failed"
 }
 
 // ParseQuestions reads a questions artifact and refuses one that leaves nothing to choose.

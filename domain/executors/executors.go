@@ -71,6 +71,23 @@ type Request struct {
 	// Checks has the runtime run the project's checks before the agent, and write their verdict
 	// itself; nil leaves them to the agent.
 	Checks *Checks
+	// Hooks has the runtime run the project's scripts of the stage's gate, nil where there are none.
+	Hooks *Hooks
+}
+
+// Hooks are the project's scripts at one gate, as the team's file at the run's base commit has them.
+type Hooks struct {
+	// Gate is "ready", "consolidate" or "ship", Paths its scripts and All those of every gate.
+	Gate       string
+	Paths, All []string
+	// Limit bounds each script, 0 for none. Shown is how it is written, Note says that what was
+	// written is not read.
+	Limit       time.Duration
+	Shown, Note string
+	// Waived are the reasons a person set aside a script of the gate with, by its path.
+	Waived map[string]string
+	// Documents are the task's documents under Jig's names, for a script to read.
+	Documents map[string][]byte
 }
 
 // Checks is what the team's file says of the checks, at the run's base commit.
@@ -96,6 +113,8 @@ type RunInfo struct {
 	Notes []string
 	// Deferred and Dismissed are the findings of review that were left, one line each.
 	Deferred, Dismissed []string
+	// Waived are the refusals of the project's scripts a person set aside, one line each.
+	Waived []string
 }
 
 // Event is something a runtime saw while it worked. It is not the CLI's raw stream.
@@ -145,6 +164,16 @@ type Execution interface {
 	Observe() <-chan Event
 	Cancel(context.Context) error
 	Result(context.Context) (Result, error)
+}
+
+// Gates is what the runtime of a stage without an agent asks to run the project's scripts.
+type Gates interface {
+	// Gate runs the scripts of the request's gate over its tree, in the sandbox, and returns when
+	// every process of it is gone. ctx ends it at a cancel. Completed with no kind lets the gate go,
+	// completed with a refusal says that it did not; emit is told what a person may want to see.
+	Gate(ctx context.Context, req Request, emit func(kind, message string)) Result
+	// Discard removes what a lost attempt left outside its tree.
+	Discard(ctx context.Context, attempt string) error
 }
 
 // Salvager is what a runtime with trees offers a recovery. Nothing of the attempt runs any more.

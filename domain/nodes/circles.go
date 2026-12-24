@@ -80,6 +80,17 @@ func (c *change) signs(r *Run, steps history, repairs []Decision) (out []string,
 	if k == 0 || now < 0 {
 		return nil, nil
 	}
+	// A refused consolidation that tried itself wrote no change, so the change tells nothing of it.
+	var changing []Decision
+	for _, d := range repairs {
+		self, err := c.triedItself(r, d)
+		if err != nil {
+			return nil, err
+		}
+		if !self {
+			changing = append(changing, d)
+		}
+	}
 	// treeAt is the tree of the change there was when the step at i was decided on.
 	treeAt := func(i int) (string, error) {
 		for ; i >= 0; i-- {
@@ -94,16 +105,16 @@ func (c *change) signs(r *Run, steps history, repairs []Decision) (out []string,
 	if err != nil {
 		return nil, err
 	}
-	for j := k; j > 0; j-- {
-		was, err := treeAt(slices.IndexFunc(steps, func(s step) bool { return s.ID == repairs[j-1].Node }))
+	for j := len(changing); j > 0; j-- {
+		was, err := treeAt(slices.IndexFunc(steps, func(s step) bool { return s.ID == changing[j-1].Node }))
 		if err != nil {
 			return nil, err
 		}
 		if was != tree {
 			continue
 		}
-		if j == k {
-			out = append(out, fmt.Sprintf("Nothing in the task's own files changed since repair %d: the last fix was undone or never written.", k))
+		if j == len(changing) {
+			out = append(out, fmt.Sprintf("Nothing in the task's own files changed since repair %d: the last fix was undone or never written.", j))
 		} else {
 			out = append(out, fmt.Sprintf("The task's files are back to what they were at repair %d: an edit is going back and forth.", j))
 		}
@@ -139,4 +150,21 @@ func (c *change) signs(r *Run, steps history, repairs []Decision) (out []string,
 		}
 	}
 	return out, nil
+}
+
+// triedItself reports whether a repair was the consolidation's own next try.
+func (c *change) triedItself(r *Run, d Decision) (bool, error) {
+	n, err := c.Node(d.Node)
+	if err != nil {
+		return false, err
+	}
+	run, err := c.Run(n.Run)
+	if err != nil {
+		return false, err
+	}
+	if stage, _ := run.Route.Stage(n.Stage); stage.Output != artifacts.Knowledge {
+		return false, nil
+	}
+	given, err := c.inputsOf(n, artifacts.Refusal)
+	return len(given) == 0, err
 }

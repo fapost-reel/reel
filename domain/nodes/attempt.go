@@ -479,6 +479,10 @@ func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.
 		}
 		return "", err
 	}
+	if out.kind == artifacts.Refusal {
+		_, err := e.settle(c, r, n, Situation{Need: NeedHooks}, pending{})
+		return "", err
+	}
 	// In a run that repairs, what a review found goes into the ledger and advance acts on it.
 	if r.Route.HasReReview() {
 		if err := c.record(r, n, out.kind); err != nil {

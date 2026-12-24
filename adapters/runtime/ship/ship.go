@@ -79,6 +79,8 @@ type Runtime struct {
 	// first, and the digest of the person's yes. It is asked right before anything leaves or is
 	// written; nil holds to what the request says.
 	Sending func(ctx context.Context, run string) (to reach.Level, show bool, yes string, err error)
+	// Gates runs the project's scripts before anything is written or sent.
+	Gates executors.Gates
 
 	// fetching keeps one fetch at a time on each copy.
 	fetching sync.Map
@@ -235,17 +237,16 @@ func (r *Runtime) Start(ctx context.Context, req executors.Request) (executors.E
 	if bound == 0 {
 		bound = limit
 	}
-	whole, stop := context.WithTimeout(context.WithoutCancel(ctx), bound)
-	before, cancel := context.WithCancel(whole)
+	asked, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	s := &shipping{
-		runtime: r, request: req, program: git, cancelBefore: cancel,
+		runtime: r, request: req, program: git, asked: asked, cancelBefore: cancel, bound: bound,
 		events: make(chan executors.Event, 16), done: make(chan struct{}),
 	}
 	go func() {
 		defer close(s.done)
 		defer close(s.events)
-		defer stop()
-		s.result = s.run(before, whole)
+		defer cancel()
+		s.result = s.run()
 	}()
 	return s, nil
 }
@@ -262,6 +263,9 @@ type shipping struct {
 	cancelled    bool
 	pushing      bool
 	cancelBefore context.CancelFunc
+	// asked ends at a cancel alone; bound is how long the ship may take beside the project's scripts.
+	asked context.Context
+	bound time.Duration
 
 	// events is never waited on: what does not fit while nobody reads is dropped.
 	events chan executors.Event
@@ -473,7 +477,7 @@ func (s *shipping) prepare(ctx context.Context, dir string) (sending, error) {
 		out.shown.Title, out.shown.Base = title, out.base
 		out.shown.Body = pullBody(bodyParts{brief: in.brief, verification: in.verification, changes: in.change.Summary,
 			knowledge: in.knowledge.Summary, run: run.ID, leftOut: left, notes: run.Notes,
-			deferred: run.Deferred, dismissed: run.Dismissed})
+			deferred: run.Deferred, dismissed: run.Dismissed, waived: run.Waived})
 	}
 	out.shown.Digest = digest(level, out.base, out.shown)
 	return out, nil
@@ -533,8 +537,23 @@ func (r *Runtime) Preview(ctx context.Context, req executors.Request) (forge.Pre
 	return out.shown, nil
 }
 
-// run ships. before ends at a cancel, whole only when the ship took too long.
-func (s *shipping) run(before, whole context.Context) executors.Result {
+// bounded are the contexts of a stretch of the ship: before ends at a cancel, whole only when the
+// ship took too long.
+func (s *shipping) bounded() (before, whole context.Context, stop context.CancelFunc) {
+	whole, end := context.WithTimeout(context.WithoutCancel(s.asked), s.bound)
+	before, cancel := context.WithCancel(whole)
+	release := context.AfterFunc(s.asked, cancel)
+	return before, whole, func() {
+		release()
+		cancel()
+		end()
+	}
+}
+
+// run ships.
+func (s *shipping) run() executors.Result {
+	before, whole, stop := s.bounded()
+	defer func() { stop() }()
 	dir, err := s.runtime.scratch(s.request.Attempt)
 	if err != nil {
 		return s.stopped(whole, refuse(executors.Configuration, "%w", err))
@@ -553,6 +572,14 @@ func (s *shipping) run(before, whole context.Context) executors.Result {
 	}
 	if yes := s.request.Run.Shown; yes != "" && yes != out.shown.Digest {
 		return s.stopped(whole, refuse(executors.Validation, "what would be sent is no longer what was shown; nothing was sent"))
+	}
+	if s.request.Hooks != nil {
+		if res, ended := s.gate(before, whole, dir, out); ended {
+			return res
+		}
+		// The scripts have limits of their own, and what follows has the whole of the ship's again.
+		stop()
+		before, whole, stop = s.bounded()
 	}
 	out.version = versionOf(before, out.bare, s.request.BaseCommit, out.shown.Commit)
 	if out.level == reach.Commit {
@@ -1220,6 +1247,9 @@ func (s *shipping) commit(ctx context.Context, bare repo, tree, title string) (c
 	// The forge acts on a commit message as on a body.
 	if left := block("Deferred findings", s.request.Run.Deferred); left != "" {
 		message += "\n" + cut(neutral(string(artifacts.Redact([]byte(left)))), bodyLimit) + "\n"
+	}
+	if waived := block("Hook waivers", s.request.Run.Waived); waived != "" {
+		message += "\n" + cut(neutral(string(artifacts.Redact([]byte(waived)))), bodyLimit) + "\n"
 	}
 	return commitOn(ctx, s.program, bare, s.request.Run.Repository, tree, s.request.BaseCommit, message, s.request.Run.StartedAt)
 }

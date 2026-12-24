@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/reach"
 )
@@ -63,12 +64,11 @@ func TestHowFarTheTeamLetsARunGo(t *testing.T) {
 		refused []reach.Level
 		says    string
 	}{
-		"nothing":            {config: "", base: "main"},
-		"the same base":      {config: "git.base_branch: main\n", base: "main"},
-		"staging":            {config: "git.flow: staging\n", refused: reach.Levels(), says: "git.flow"},
-		"a hook at ready":    {config: "hooks.ready: [a]\n", says: "hooks.ready"},
-		"a hook at the end":  {config: "hooks.consolidate: [a]\n", says: "hooks.consolidate"},
-		"a hook at ship":     {config: "hooks.ship: a\n", says: "hooks.ship"},
+		"nothing":       {config: "", base: "main"},
+		"the same base": {config: "git.base_branch: main\n", base: "main"},
+		"staging":       {config: "git.flow: staging\n", refused: reach.Levels(), says: "git.flow"},
+		// The project's scripts hold no run: their gates answer them.
+		"hooks":              {config: "hooks.ready: [a]\nhooks.consolidate: [a]\nhooks.ship: a\n"},
 		"no forge":           {config: "forge: none\n", says: "forge: none"},
 		"another base":       {config: "git.base_branch: develop\n", base: "main", says: "develop"},
 		"a base not yet had": {config: "git.base_branch: develop\n"},
@@ -127,6 +127,60 @@ func TestTheChecksOfTheTeam(t *testing.T) {
 	} {
 		if _, err := ParseTeam([]byte(config)); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), key) {
 			t.Errorf("%q: %v", config, err)
+		}
+	}
+}
+
+// Where no gate is passed, the scripts hold back what would open a pull request.
+func TestWhereNoGateIsPassedScriptsHold(t *testing.T) {
+	t.Parallel()
+	if err := team(t, "forge: auto\nhooks.ready: []\n").Ungated(reach.Merge); err != nil {
+		t.Errorf("no scripts: %v", err)
+	}
+	for _, key := range []string{"hooks.ready", "hooks.consolidate", "hooks.ship"} {
+		got := team(t, key+": [a.sh]\n")
+		for _, level := range reach.Levels() {
+			err := got.Ungated(level)
+			held := level != reach.Commit && level != reach.Branch
+			if (err != nil) != held || held && !strings.Contains(err.Error(), key+" is set") {
+				t.Errorf("%s at %s: %v", key, level, err)
+			}
+		}
+	}
+}
+
+// One script's limit is read as Jig reads a duration.
+func TestTheLimitOfAScript(t *testing.T) {
+	t.Parallel()
+	for value, want := range map[string]struct {
+		limit time.Duration
+		shown string
+		note  bool
+	}{
+		"":    {5 * time.Minute, "5m", false},
+		"30s": {30 * time.Second, "30s", false},
+		"2h":  {2 * time.Hour, "2h", false},
+		"2":   {48 * time.Hour, "2", false},
+		"0":   {0, "0", false},
+		"abc": {5 * time.Minute, "5m", true},
+		"5 m": {5 * time.Minute, "5m", true},
+	} {
+		limit, shown, note := team(t, "hooks.timeout: "+value+"\n").HookTimeout()
+		if limit != want.limit || shown != want.shown || (note != "") != want.note || want.note && !strings.Contains(note, value+" is not a duration") {
+			t.Errorf("%q: %v %q %q", value, limit, shown, note)
+		}
+	}
+}
+
+func TestThePathOfAScript(t *testing.T) {
+	t.Parallel()
+	for path, want := range map[string]string{
+		"a.sh": "", "./a/b.sh": "", "a..b/c": "",
+		"/a.sh": "is absolute", "c:/a.sh": "is absolute",
+		"..": "leaves the project", "../a": "leaves the project", "a/..": "leaves the project", "a/../../b": "leaves the project",
+	} {
+		if got := HookProblem(path); got != want {
+			t.Errorf("%q: %q, want %q", path, got, want)
 		}
 	}
 }

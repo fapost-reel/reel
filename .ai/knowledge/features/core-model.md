@@ -56,6 +56,8 @@ together. A run is an entity of its own because one task may pass a route more t
   after a crash.
 - A change sent back after a failed verification or review is a new node of its stage, given the change and the reports of
   that round, never those of an earlier one.
+- A stage that is refused by the project's scripts ends with the artifact `refusal`, so a node with an output need not have done what its
+  stage is for: who looks for what ship sent asks for the kind `pull_request`.
 - Where a run goes after a review is decided in one place, `Engine.move`, and it asks the ledger. A stage a project puts
   between the readers, or a second one that writes a change, passes there too: `placement_test.go` drives such routes to their end.
 - A re-review gets two changes, the one read before and the present one, because the tree of an earlier attempt is gone. The
@@ -85,6 +87,7 @@ together. A run is an entity of its own because one task may pass a route more t
 - Class, depth and the check of a plan: adr-20261223-a-route-follows-the-class-and-the-depth-of-a-task.
 - Findings, repairs and the stop at their limit: adr-20261223-a-review-is-repaired-twice-before-a-person-is-asked.
 - The gate of a design: adr-20261224-a-design-waits-for-a-yes-to-the-text-that-was-shown.
+- The project's scripts at the gates and who sets a refusal aside: adr-20261224-the-projects-scripts-guard-three-gates.
 - What the ports promise: convention-core-ports.
 - One table of JSON records — rejected: the database could not refuse a second attempt or a change of a finished
   record.

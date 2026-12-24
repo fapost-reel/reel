@@ -36,3 +36,9 @@ Under `## Noticed`, give one line for each problem of severity P2 or P3 that you
 ## Noticed
 - P3 | src/cart.go:12 | the name says another thing than the value holds
 ```
+
+## When a script of the project refused
+
+An input `refusal`, or a `verification`, may name a script of the project with its output: a line that
+begins `hooks.` and names it. Do what the output asks for. The script is the project's rule, so do not change it
+to make it pass unless the task is about it.

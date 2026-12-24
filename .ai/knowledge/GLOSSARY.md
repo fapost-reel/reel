@@ -33,6 +33,8 @@ Use in: source code, schema, API, documentation.
 The stop of a run at its design: nothing is changed before a yes to the text that was shown. It is no stage. It stands `waiting`,
 `answered`, `approved`, or `changed` when the yes was to another text.
 
+A gate of the project's scripts is another thing: the moment `ready`, `consolidate` or `ship`, which the scripts of `hooks.<gate>` have to let pass.
+
 Informal synonyms: human gate, approval.
 Use in: source code, schema, API, documentation.
 
@@ -46,7 +48,8 @@ Use in: source code, schema, API, documentation.
 
 ## Repair
 
-A change sent back by Reel for a P0, a P1 or a verification that did not pass, and the new reading of it. A person
+A change sent back by Reel for a P0, a P1, a verification that did not pass or a script of the project that refused, and the new
+reading of it. A refused consolidation is first repaired by itself. A person
 sending a change back is a rework.
 
 Informal synonyms: fix round.
@@ -88,7 +91,7 @@ Use in: API, documentation.
 ## Stage request
 
 Everything the agent of a stage is given: its instruction, the project's knowledge, what reviews of other tasks found in
-its files, the input artifacts and, for a verification, the output of the project checks.
+its files, the input artifacts and, for a verification, the output of the project's checks and scripts.
 
 Informal synonyms: stage brief (avoid: a brief is the task's `task.md`), prompt.
 Use in: source code, documentation.

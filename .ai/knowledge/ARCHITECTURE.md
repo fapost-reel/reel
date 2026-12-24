@@ -17,7 +17,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **The core** (feature-core-model) — plain Go packages; `nodes` depends on the others, never the reverse:
   - **process** (`domain/process`) — a project's process: routes and stages, Reel's default process file and stage
     instructions, a project's override of them, and the versions of both (feature-process-file);
-  - **verify** (`domain/verify`) — which project checks run and what they came to, over a tree and a runner it is given;
+  - **verify** (`domain/verify`) — which project checks and scripts of a gate run and what they came to, over a tree and a runner it is given;
   - **knowledge** (`domain/knowledge`) — which documents a stage is given, their check and the decisions about
     them, as in Jig (feature-knowledge);
   - **artifacts** (`domain/artifacts`) — the envelope, the digest, form checks, questions and answers, acceptance criteria, the change with
@@ -52,7 +52,9 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **Claude Code** (`adapters/runtime/claude-code`) — the first runtime: one attempt in the sandbox, from the inputs to
   an artifact, events, usage and an outcome. It knows the sandbox as a port only, so its tests on recorded streams run
   on Linux too. Its raw stream, cleared of known secrets, is kept in Reel's data directory and is no artifact. It runs
-  on a token of its own, read through the secrets port when an attempt starts, never on the person's login
+  the project's checks and its scripts at the gates too, for ship through the port `Gates`
+  (adr-20261224-the-projects-scripts-guard-three-gates). An
+  agent runs on a token of its own, read through the secrets port when an attempt starts, never on the person's login
   (adr-20261222-a-node-runs-on-a-token-of-its-own).
 - **Ship** (`adapters/runtime/ship`, `adapters/forge/github`) — the last stage: Reel builds the commit from the
   artifacts and takes it as far as the level says (adr-20261222-reel-ships-the-work-itself,

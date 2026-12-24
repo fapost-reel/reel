@@ -68,6 +68,11 @@ func (a *attempt) checked() (node cli, end *executors.Result) {
 	limit := cmp.Or(a.runtime.checksLimit, checksTime)
 	until := time.Now().Add(limit)
 	report, err := a.runChecks(ctx, until)
+	// The scripts of the gate run on the very change the checks passed, before an agent could leave
+	// anything there.
+	if err == nil && a.stopErr == nil && report.Verdict == verify.Passed && a.request.Hooks != nil && len(a.request.Hooks.Paths) > 0 {
+		err = a.gate(ctx, &report, nil)
+	}
 	outcome := func(res executors.Result) (cli, *executors.Result) { return cli{}, &res }
 	// broken is why the checks, or the start after them, were broken off.
 	broken := func(err error) (cli, *executors.Result) {
@@ -90,9 +95,7 @@ func (a *attempt) checked() (node cli, end *executors.Result) {
 	case ctx.Err() != nil || err != nil:
 		return broken(err)
 	}
-	for _, line := range report.Lines() {
-		a.emit("checks", short(line))
-	}
+	tell(report, a.emit)
 	unfinished := strings.Join(slices.DeleteFunc(report.Lines(), func(l string) bool { return !strings.Contains(l, ": incomplete") }), "; ")
 	switch report.Verdict {
 	case verify.Failed, verify.Blocked:
@@ -171,6 +174,9 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time) (verify.Report
 		Profiles: a.request.Checks.Profiles, FullRun: cmp.Or(a.request.Checks.FullRun, "local"),
 		Root: a.limits.Tree, Base: a.request.BaseCommit, Changed: splitZero(changed),
 	}
+	if a.request.Hooks != nil {
+		req.Scripts = a.request.Hooks.All
+	}
 	report, err := verify.Run(ctx, req, tree, &checkRunner{a, until, a.paths()})
 	if err != nil {
 		return none, err
@@ -186,19 +192,7 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time) (verify.Report
 		if err != nil {
 			return none, err
 		}
-		var paths []string
-		for name, was := range files {
-			if left[name] != was {
-				paths = append(paths, name)
-			}
-		}
-		for name := range left {
-			if _, ok := files[name]; !ok {
-				paths = append(paths, name)
-			}
-		}
-		slices.Sort(paths)
-		report.Changed(paths)
+		report.Changed(differing(files, left))
 	}
 	a.stopErr = a.stop()
 	return report, a.stopErr
@@ -228,10 +222,15 @@ func listTree(git gitRun, tree string) (map[string]blob, error) {
 
 // besideChange compares the tree with the one of the change that is verified, and names the files that
 // differ. An earlier attempt may have left something there, which would be checked and never sent. What
-// lies under the project's knowledge is the consolidation's and is sent.
-func (a *attempt) besideChange(git gitRun, tree string) (paths []string, differs bool, err error) {
+// lies under the project's knowledge is the consolidation's and is sent, but for a script of a gate.
+// of stands for that change where the tree has to be another one, knowledge included.
+func (a *attempt) besideChange(git gitRun, tree string, of ...executors.Input) (paths []string, differs bool, err error) {
 	var change artifacts.ChangeContent
-	for _, in := range a.request.Inputs {
+	inputs := a.request.Inputs
+	if len(of) > 0 {
+		inputs = of
+	}
+	for _, in := range inputs {
 		if in.Kind == artifacts.Change {
 			if change, err = artifacts.ParseChange(in.Content); err != nil {
 				return nil, false, err
@@ -259,7 +258,9 @@ func (a *attempt) besideChange(git gitRun, tree string) (paths []string, differs
 	if err != nil {
 		return nil, false, err
 	}
-	paths = slices.DeleteFunc(splitZero(out), func(name string) bool { return strings.HasPrefix(name, ".ai/knowledge/") })
+	paths = slices.DeleteFunc(splitZero(out), func(name string) bool {
+		return len(of) == 0 && strings.HasPrefix(name, ".ai/knowledge/") && !a.judged(name)
+	})
 	return paths, len(paths) > 0, nil
 }
 
@@ -313,7 +314,8 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 	switch {
 	case ctx.Err() != nil:
 		return none, ctx.Err()
-	case !time.Now().Before(r.until):
+	// A script of the project has a limit of its own, and the time of the checks is none of it.
+	case !c.Own && !time.Now().Before(r.until):
 		return verify.Done{Code: -1, Late: true}, nil
 	}
 	a := r.a
@@ -374,13 +376,25 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 		_ = process.Wait()
 	}()
 	late := false
-	limit := time.NewTimer(time.Until(r.until))
-	defer limit.Stop()
+	until := r.until
+	if c.Own {
+		until = time.Time{}
+		if c.Limit > 0 {
+			until = time.Now().Add(c.Limit)
+		}
+	}
+	// Without a limit it waits for the command or a cancel.
+	var expired <-chan time.Time
+	if !until.IsZero() {
+		limit := time.NewTimer(time.Until(until))
+		defer limit.Stop()
+		expired = limit.C
+	}
 	select {
 	case <-ended:
 	case <-ctx.Done():
 		a.interrupt(process, ended)
-	case <-limit.C:
+	case <-expired:
 		late = true
 		a.interrupt(process, ended)
 	}
@@ -418,6 +432,17 @@ func (r *checkRunner) files(c verify.Command) ([]string, error) {
 	for name, content := range c.Files {
 		if err := r.a.root.WriteFile("checks/"+name, content, 0o600); err != nil {
 			return nil, err
+		}
+		env = append(env, name+"="+filepath.Join(r.a.limits.State, "checks", name))
+	}
+	for name, files := range c.Dirs {
+		if err := r.a.root.Mkdir("checks/"+name, 0o700); err != nil {
+			return nil, err
+		}
+		for file, content := range files {
+			if err := r.a.root.WriteFile("checks/"+name+"/"+file, content, 0o600); err != nil {
+				return nil, err
+			}
 		}
 		env = append(env, name+"="+filepath.Join(r.a.limits.State, "checks", name))
 	}

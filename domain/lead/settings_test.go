@@ -197,7 +197,6 @@ func TestATeamRuleStopsThePullRequest(t *testing.T) {
 		always bool
 	}{
 		"staging":      {team: settings.Team{Flow: "staging"}, says: "git.flow", always: true},
-		"a hook":       {team: settings.Team{HooksShip: []string{"a.sh"}}, says: "hooks.ship"},
 		"no forge":     {team: settings.Team{Forge: "none"}, says: "forge: none"},
 		"another base": {team: settings.Team{BaseBranch: "develop"}, says: "develop"},
 	} {

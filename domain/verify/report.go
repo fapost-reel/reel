@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/jigformat"
@@ -42,6 +43,9 @@ type result struct {
 	// covers says that the profile checks something, needsTool that a tool it needs for that is
 	// not there.
 	covers, needsTool bool
+	// hook says that the lines are a script's of the project and no profile's, of names the script.
+	hook bool
+	of   string
 }
 
 func (r *result) line(check, state, note string) {
@@ -163,7 +167,10 @@ func (r *Report) judge() {
 	count := map[string]int{}
 	needsTool := false
 	for _, p := range r.results {
-		count[p.state()]++
+		// A script that passed checks nothing for a profile whose tool is missing.
+		if !p.hook || p.state() != "pass" {
+			count[p.state()]++
+		}
 		needsTool = needsTool || p.needsTool
 	}
 	switch {
@@ -193,14 +200,21 @@ func (r Report) Lines() (out []string) {
 	return out
 }
 
-// summary counts the profiles as `jig verify` does.
+// summary counts the profiles as `jig verify` does, "" for a report of scripts alone.
 func (r Report) summary() string {
 	count := map[string]int{}
+	profiles := 0
 	for _, p := range r.results {
-		count[p.state()]++
+		if !p.hook {
+			count[p.state()]++
+			profiles++
+		}
+	}
+	if profiles == 0 && len(r.results) > 0 {
+		return ""
 	}
 	out := fmt.Sprintf("verify: %d profiles, %d pass, %d fail, %d skip, %d incomplete",
-		len(r.results), count["pass"], count["fail"], count["skip"], count["incomplete"])
+		profiles, count["pass"], count["fail"], count["skip"], count["incomplete"])
 	if count["blocked"] > 0 {
 		out += fmt.Sprintf(", %d blocked", count["blocked"])
 	}
@@ -218,16 +232,24 @@ func (r Report) text(show func(*result) bool) string {
 		if len(bytes.TrimSpace(p.output)) == 0 || !show(p) {
 			continue
 		}
-		fmt.Fprintf(&out, "\nOutput of %s:\n\n", p.profile)
+		name := p.profile
+		if p.of != "" {
+			name += ": " + p.of
+		}
+		fmt.Fprintf(&out, "\nOutput of %s:\n\n", name)
 		for _, l := range strings.Split(strings.TrimRight(string(p.output), "\n"), "\n") {
 			out.WriteString("    " + l + "\n")
 		}
 	}
-	out.WriteString("\n" + r.summary() + "\n")
+	if summary := r.summary(); summary != "" {
+		out.WriteString("\n" + summary + "\n")
+	}
 	for _, note := range r.notes {
 		out.WriteString("\n" + note + "\n")
 	}
-	if r.Verdict == Blocked && r.results[0].profile != "tree" {
+	// The advice is of a check that was refused, and no script's.
+	refusedScript := func(p *result) bool { return p.hook && p.state() == "blocked" }
+	if r.Verdict == Blocked && r.results[0].profile != "tree" && !slices.ContainsFunc(r.results, refusedScript) {
 		out.WriteString("\nWhat the sandbox refuses a repair does not mend. For later runs, `verify.full_run: ci` and a line with `-` in " +
 			".ai/verify/<profile>.map leave such a check to CI.\n")
 	}

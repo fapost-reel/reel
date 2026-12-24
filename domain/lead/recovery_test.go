@@ -196,7 +196,8 @@ func TestUnprovenStopWaits(t *testing.T) {
 		})
 	}
 
-	// Reel's own stage is no process of the sandbox, so nothing there is proved by it.
+	// The scripts of Reel's own stage are stopped as any process of the sandbox, but that none is
+	// left proves nothing of what it sent.
 	t.Run("ship", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			w := newWorld(t)
@@ -214,7 +215,7 @@ func TestUnprovenStopWaits(t *testing.T) {
 				t.Error(w.state(r.ID))
 			}
 			ship := w.attempts(r.ID)[4].ID
-			if slices.Contains(w.box.stopped, ship) || slices.Contains(w.agent.discarded, ship) {
+			if !slices.Contains(w.box.stopped, ship) || !slices.Contains(w.agent.discarded, ship) {
 				t.Errorf("stopped %v, discarded %v", w.box.stopped, w.agent.discarded)
 			}
 		})
