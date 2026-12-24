@@ -77,6 +77,37 @@ func Close(f nodes.TaskFiles) (nodes.TaskFiles, error) {
 	return f, nil
 }
 
+// Ready marks a task ready as the adapter does, and refuses what it refuses.
+func Ready(f nodes.TaskFiles) (nodes.TaskFiles, error) {
+	switch {
+	case f.Status == "":
+		return f, nodes.ErrNotFound
+	case f.Status == "ready":
+		return f, nil
+	case f.Status != "active":
+		return f, nodes.ErrRefused
+	}
+	if _, err := Close(f); err != nil {
+		return f, err
+	}
+	f.Status = "ready"
+	return f, nil
+}
+
+// Reopen takes a ready task back to active as the adapter does.
+func Reopen(f nodes.TaskFiles) (nodes.TaskFiles, error) {
+	switch f.Status {
+	case "":
+		return f, nodes.ErrNotFound
+	case "active":
+		return f, nil
+	case "ready":
+		f.Status = "active"
+		return f, nil
+	}
+	return f, nodes.ErrRefused
+}
+
 // Tasks are task folders in memory, the same for every root.
 type Tasks struct {
 	// Writing is called before a state is written.
@@ -385,23 +416,56 @@ func (t *Tasks) reaches(from, to string) bool {
 func (t *Tasks) Close(_, id string) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	f, err := t.closed(id)
+	if err == nil {
+		t.all[id] = f
+	}
+	return err
+}
+
+// closed is the task as Close leaves it, or why it is a person's to close.
+func (t *Tasks) closed(id string) (nodes.TaskFiles, error) {
 	held := t.all[id]
 	for _, row := range jigformat.ParseLedger(t.review.ledgers[id]) {
 		if held.Status != "consolidated" && (row.Severity == "P0" || row.Severity == "P1") && (row.Status == "open" || row.Status == "fixed") {
-			return fmt.Errorf("%w: the %s %s of the task is %s", nodes.ErrRefused, row.Severity, row.ID, row.Status)
+			return held, fmt.Errorf("%w: the %s %s of the task is %s", nodes.ErrRefused, row.Severity, row.ID, row.Status)
 		}
 	}
 	// A T2 or a T3 whose receipt names the review Jig asks of it closes as a lower class does.
 	if held.Class == process.T3 && t.gates[id].decision != "approved" {
-		return nodes.ErrRefused
+		return held, nodes.ErrRefused
 	}
 	as, reviews := held, map[process.Class]string{process.T2: "review", process.T3: "architecture-review"}
 	if slices.Contains(jigformat.ReceiptStages(t.review.receipts[id]), reviews[held.Class]) {
 		as.Class = process.T1
 	}
 	f, err := Close(as)
+	f.Class = held.Class
+	return f, err
+}
+
+// Ready marks a task ready, see Ready: one that Close would take.
+func (t *Tasks) Ready(_, id string) error {
+	return t.write(id, func(f nodes.TaskFiles) (nodes.TaskFiles, error) {
+		if f.Status == "active" {
+			if _, err := t.closed(id); err != nil {
+				return f, err
+			}
+			f.Status = "ready"
+			return f, nil
+		}
+		return Ready(f)
+	})
+}
+
+// Reopen takes a task back to active, see Reopen.
+func (t *Tasks) Reopen(_, id string) error { return t.write(id, Reopen) }
+
+func (t *Tasks) write(id string, as func(nodes.TaskFiles) (nodes.TaskFiles, error)) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	f, err := as(t.all[id])
 	if err == nil {
-		f.Class = held.Class
 		t.all[id] = f
 	}
 	return err

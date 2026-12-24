@@ -16,7 +16,8 @@ Make the change that the inputs describe, in the project's tree, and prove that 
 3. Every change carries its evidence: a test for new behaviour, a test that failed and now passes for a defect,
    and a check that the build still runs. For each risk under What can break, write its test first, run it and
    see it fail for that reason. Then write the code that makes it pass. For a defect, the first test reproduces
-   the defect.
+   the defect. Before a structural change is verified, Reel runs each test of the table without the change's code; one that
+   cannot fail so is named with its reason under `## Tests not seen red first`.
 4. Write like the surrounding code: its style, its names, the terms of the glossary. Prefer the plain solution
    that fits the existing shape. Where you must introduce a new pattern, say why.
 5. While you work, run the smallest check that covers the edit. At the end run the project's checks once, and

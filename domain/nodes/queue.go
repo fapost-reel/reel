@@ -309,7 +309,8 @@ func (q *Queued) overlay(live map[string]Run, kept, merged map[string]bool) {
 	if free {
 		q.Hold, q.Why = Waiting(q.Waits)
 	}
-	if q.Hold == HoldClosed || q.Hold == HoldGone {
+	// A task Reel marked ready reads as closed, and its run is still under way.
+	if q.Hold == HoldGone || q.Hold == HoldClosed && live[q.ID].Status == "" {
 		return
 	}
 	switch run := live[q.ID]; {

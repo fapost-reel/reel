@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
 )
 
 // Request is what the checks of one attempt are run by.
@@ -21,6 +23,10 @@ type Request struct {
 	// that differ from it, deleted ones included.
 	Root, Base string
 	Changed    []string
+	// Evidence is what is asked of the tests once the checks passed, nil for nothing. Before is
+	// where the copy of the tree lies that a test is run in.
+	Evidence *artifacts.Evidence
+	Before   string
 	// Scripts are those the project's scripts at any gate name: a change of one is named.
 	Scripts []string
 }
@@ -42,6 +48,11 @@ type Command struct {
 	Files map[string][]byte
 	// Question asks a tool of the project something: its standard output is all that is wanted.
 	Question bool
+	// Without are paths that are put back to the base in a copy of the tree, in which the command
+	// then runs; nil means the tree itself, an empty slice still the copy.
+	Without []string
+	// Keep are lines of the output that are all kept, however long it is.
+	Keep *regexp.Regexp
 	// Dirs are folders of files made as Files are, each with its path in the variable.
 	Dirs map[string]map[string][]byte
 	// Own says that the command has a limit of its own, Limit, and not the time of the checks; 0 is
@@ -59,6 +70,9 @@ type Done struct {
 	Refused bool
 	// Late says that the time of the checks ran out, so that no further command is run.
 	Late bool
+	// Kept are the lines Keep asked for, Uncopied why the copy could not be made: nothing ran then.
+	Kept     []byte
+	Uncopied string
 }
 
 // Runner runs commands. An error ends the whole run of the checks: nothing is judged then.
@@ -101,6 +115,13 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 	}
 	report.late = c.late
 	report.judge()
+	// A test proves something only of a change whose checks pass.
+	if req.Evidence != nil && !c.late && report.Verdict == Passed {
+		if err := c.evidence(ctx, &report); err != nil {
+			return Report{}, err
+		}
+		report.judge()
+	}
 	if req.FullRun == "ci" {
 		report.notes = append(report.notes, fmt.Sprintf("Reel ran only what changed since %.12s; the full set is left to CI (verify.full_run: ci).", req.Base))
 	}
@@ -231,16 +252,16 @@ func (s *scope) selected(builtin func(string) []string) (filters []string, note 
 	return []string{all}, ""
 }
 
-// script runs a project's verify.sh with the variables Jig hands it.
-func (c *checks) script(ctx context.Context, r *result, p profile, rows []row, s *scope, script string) error {
+// scriptCommand is a project's verify.sh with the variables Jig hands it, in the tree at root.
+func (c *checks) scriptCommand(root string, p profile, rows []row, s *scope, script string) Command {
 	cmd := Command{
-		Args:  []string{"bash", path.Join(c.req.Root, script)},
-		Env:   []string{"JIG_PROJECT=" + c.req.Root, "JIG_AI_DIR=.ai"},
+		Args:  []string{"bash", path.Join(root, script)},
+		Env:   []string{"JIG_PROJECT=" + root, "JIG_AI_DIR=.ai"},
 		Files: map[string][]byte{},
 	}
 	for name := range c.files {
 		if strings.HasPrefix(name, ".ai/scripts/lib/") {
-			cmd.Env = append(cmd.Env, "JIG_LIB="+path.Join(c.req.Root, ".ai/scripts/lib"))
+			cmd.Env = append(cmd.Env, "JIG_LIB="+path.Join(root, ".ai/scripts/lib"))
 			break
 		}
 	}
@@ -262,7 +283,12 @@ func (c *checks) script(ctx context.Context, r *result, p profile, rows []row, s
 			cmd.Files["JIG_VERIFY_MAPPED_ALL"] = lines(decide(s.text, everything))
 		}
 	}
-	done, err := c.run.Run(ctx, cmd)
+	return cmd
+}
+
+// script runs a project's verify.sh.
+func (c *checks) script(ctx context.Context, r *result, p profile, rows []row, s *scope, script string) error {
+	done, err := c.run.Run(ctx, c.scriptCommand(c.req.Root, p, rows, s, script))
 	if err != nil {
 		return err
 	}

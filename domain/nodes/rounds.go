@@ -129,7 +129,7 @@ func (e *Engine) move(c *change, r *Run, n *Node) error {
 	if wrote >= 0 && steps[wrote].ID == n.ID {
 		before := slices.ContainsFunc(steps[:wrote], func(s step) bool { return s.Run == r.ID && s.made.Kind == artifacts.Review })
 		if before || blocking(list) && !slices.ContainsFunc(stages, reader) {
-			last, moved, err := c.unread(steps, steps[wrote].made)
+			last, moved, err := c.unread(steps, steps[wrote].made, asksEvidence(r.Route))
 			if err != nil {
 				return err
 			}
@@ -173,8 +173,8 @@ func (e *Engine) move(c *change, r *Run, n *Node) error {
 }
 
 // unread reports whether the tree of a change is another than the one read last, whose artifact it
-// names.
-func (c *change) unread(steps history, now artifacts.Envelope) (last string, moved bool, err error) {
+// names. With skips, so is one that says of other tests, or otherwise, why they were not seen red.
+func (c *change) unread(steps history, now artifacts.Envelope, skips bool) (last string, moved bool, err error) {
 	reads, err := c.reads(steps)
 	if err != nil || len(reads) == 0 {
 		return "", true, err
@@ -184,7 +184,8 @@ func (c *change) unread(steps history, now artifacts.Envelope) (last string, mov
 		return "", false, err
 	}
 	is, err := c.changeOf(now)
-	return reads[len(reads)-1].ID, was.Tree != is.Tree, err
+	moved = was.Tree != is.Tree || skips && artifacts.SkipsText(was.Summary) != artifacts.SkipsText(is.Summary)
+	return reads[len(reads)-1].ID, moved, err
 }
 
 // hold is the stop at a P0 or a P1: Decide says whether Reel repairs it itself.
@@ -215,6 +216,9 @@ func repairable(r *Run, steps history, repairs []Decision) bool {
 // the change's to mend, and what a stage that acts outside was refused may only be "not now".
 func (c *change) checkFacts(r *Run, n *Node, s *Situation) error {
 	stage, _ := r.Route.Stage(n.Stage)
+	if unready, err := c.waitsUnready(stage, n, s); unready || err != nil {
+		return err
+	}
 	if !stage.Checks && !stage.Hooks || !r.Route.HasReReview() || n.Output == "" {
 		return nil
 	}
@@ -304,8 +308,7 @@ func (c *change) redAgain(n *Node, steps history, repairs []Decision) (string, e
 		return "", nil
 	}
 	lines, err := c.redLines(steps[now].made)
-	red := redSignature(lines)
-	if err != nil || red == "" {
+	if err != nil || len(lines) == 0 {
 		return "", err
 	}
 	for i := slices.IndexFunc(steps, func(s step) bool { return s.ID == repairs[k-1].Node }); i >= 0; i-- {
@@ -316,10 +319,7 @@ func (c *change) redAgain(n *Node, steps history, repairs []Decision) (string, e
 			}
 			continue
 		}
-		if redSignature(before) != red {
-			break
-		}
-		return fmt.Sprintf("%s is red again after repair %d. If the failing test is outside your change and asserts what your change altered on purpose, update that expectation in this repair; otherwise the fix missed the cause — read the failure again from its first line.", red, k), nil
+		return stillRed(lines, before, k), nil
 	}
 	return "", nil
 }

@@ -74,8 +74,8 @@ func (l *Leader) merging(ctx context.Context) {
 	}
 }
 
-// closing closes the tasks of the runs that were merged. What could not be closed now is asked
-// about again at the next turn.
+// closing closes the tasks of the runs that were merged and takes back from ready those of runs that
+// will not be. What could not be written now is asked about again at the next turn.
 func (l *Leader) closing(ctx context.Context) {
 	runs, err := l.Engine.Unclosed(ctx)
 	if err != nil && ctx.Err() == nil {
@@ -88,6 +88,17 @@ func (l *Leader) closing(ctx context.Context) {
 		// A task closed is said so, though the daemon stops in between.
 		if err := l.Engine.CloseTask(context.WithoutCancel(ctx), run); err != nil {
 			l.log().Warn("the task could not be closed yet", "run", run, "error", err)
+		}
+	}
+	if runs, err = l.Engine.Unready(ctx); err != nil && ctx.Err() == nil {
+		l.log().Error("which tasks are to be taken back cannot be read", "error", err)
+	}
+	for _, run := range runs {
+		if ctx.Err() != nil {
+			return
+		}
+		if err := l.Engine.ReopenTask(context.WithoutCancel(ctx), run); err != nil {
+			l.log().Warn("the task could not be taken back yet", "run", run, "error", err)
 		}
 	}
 }

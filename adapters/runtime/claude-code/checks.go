@@ -166,6 +166,10 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time) (verify.Report
 	if err != nil {
 		return none, err
 	}
+	base, err := a.readEvidence(git, tree, splitZero(changed))
+	if err != nil {
+		return none, err
+	}
 	// What git started under the attempt's mark does not outlive it.
 	if a.stopErr = a.stop(); a.stopErr != nil {
 		return none, a.stopErr
@@ -173,11 +177,12 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time) (verify.Report
 	req := verify.Request{
 		Profiles: a.request.Checks.Profiles, FullRun: cmp.Or(a.request.Checks.FullRun, "local"),
 		Root: a.limits.Tree, Base: a.request.BaseCommit, Changed: splitZero(changed),
+		Evidence: a.request.Checks.Evidence, Before: filepath.Join(a.limits.State, copyDir),
 	}
 	if a.request.Hooks != nil {
 		req.Scripts = a.request.Hooks.All
 	}
-	report, err := verify.Run(ctx, req, tree, &checkRunner{a, until, a.paths()})
+	report, err := verify.Run(ctx, req, tree, &checkRunner{a: a, until: until, paths: a.paths(), base: base})
 	if err != nil {
 		return none, err
 	}
@@ -307,6 +312,8 @@ type checkRunner struct {
 	a     *attempt
 	until time.Time
 	paths *strings.Replacer
+	// base are the changed files as the base commit has them, for the copy without the change.
+	base map[string]baseFile
 }
 
 func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, error) {
@@ -322,6 +329,26 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 	// Go's build cache stays: without it every command would build the project anew.
 	if err := a.afresh("gocache"); err != nil {
 		return none, err
+	}
+	limits := a.limits
+	limits.Hosts = nil
+	if c.Without != nil {
+		copying, done := context.WithDeadline(ctx, r.until)
+		err := r.copyBefore(copying, c.Without)
+		late := errors.Is(copying.Err(), context.DeadlineExceeded)
+		done()
+		a.stopErr = a.stop()
+		switch {
+		case a.stopErr != nil:
+			return none, a.stopErr
+		case ctx.Err() != nil:
+			return none, ctx.Err()
+		case late:
+			return verify.Done{Code: -1, Late: true}, nil
+		case err != nil:
+			return verify.Done{Code: -1, Uncopied: a.clear(err.Error())}, nil
+		}
+		limits.Tree = filepath.Join(a.limits.State, copyDir)
 	}
 	env, err := r.files(c)
 	if err != nil {
@@ -347,8 +374,6 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 	if c.Question {
 		stderr = null
 	}
-	limits := a.limits
-	limits.Hosts = nil
 	process, err := a.runtime.Sandbox.Start(ctx, limits, workspace.Command{
 		// The login shell of the agent's own commands, so that a check finds the tools they find.
 		Path: "/bin/zsh", Args: append([]string{"-lc", `exec "$@"`, "zsh"}, c.Args...),
@@ -359,7 +384,7 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 		return none, fmt.Errorf("a check cannot be started: %w", err)
 	}
 	var answer []byte
-	out := &capture{}
+	out := &capture{keep: c.Keep}
 	read := make(chan struct{})
 	go func() {
 		defer close(read)
@@ -415,7 +440,7 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 		return none, ctx.Err()
 	}
 	<-ended
-	done := verify.Done{Code: process.Code(), Late: late, Refused: out.refused, Output: out.kept()}
+	done := verify.Done{Code: process.Code(), Late: late, Refused: out.refused, Output: out.kept(), Kept: out.matched}
 	if c.Question {
 		done.Output = answer
 	}
@@ -461,6 +486,7 @@ func (a *attempt) paths() *strings.Replacer {
 	for path, word := range map[string]string{
 		a.home: "~", os.Getenv("HOME"): "~", a.runtime.Data: "<data>",
 		a.request.Tree: "<tree>", a.limits.Tree: "<tree>", a.limits.State: "<state>",
+		filepath.Join(a.limits.State, copyDir): "<tree>",
 	} {
 		if len(path) > 1 {
 			words[path] = word
@@ -485,13 +511,15 @@ func (a *attempt) clear(message string) string {
 }
 
 // capture keeps the start and the end of an output, and looks at every line of it for what the
-// sandbox refused.
+// sandbox refused. matched are the lines that keep asks for, the oldest of them given up first.
 type capture struct {
 	head, tail []byte
 	left       int
 	refused    bool
 	// key counts the lines that may still belong to a private key that began.
-	key int
+	key     int
+	keep    *regexp.Regexp
+	matched []byte
 }
 
 var keyLine = regexp.MustCompile(`^[+\s]*[A-Za-z0-9+/=]+\s*$|-----END `)
@@ -505,7 +533,9 @@ func (c *capture) read(from io.Reader, clean func([]byte) []byte) {
 			c.add([]byte(longOutput))
 		case len(line) > 0:
 			c.refused = c.refused || verify.Refusal(line)
-			c.add(clean(c.withoutKey(line)))
+			cleaned := clean(c.withoutKey(line))
+			c.add(cleaned)
+			c.match(cleaned)
 		}
 		if err != nil {
 			return
@@ -538,6 +568,17 @@ func (c *capture) add(line []byte) {
 	if over := len(c.tail) - keptOutput; over > 0 {
 		c.left += over
 		c.tail = c.tail[:copy(c.tail, c.tail[over:])]
+	}
+}
+
+func (c *capture) match(line []byte) {
+	if c.keep == nil || !c.keep.Match(line) {
+		return
+	}
+	c.matched = append(c.matched, line...)
+	if over := len(c.matched) - keptLines; over > 0 {
+		next := bytes.IndexByte(c.matched[over:], '\n') + 1
+		c.matched = c.matched[:copy(c.matched, c.matched[over+next:])]
 	}
 }
 

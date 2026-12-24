@@ -34,6 +34,7 @@ type storedStage struct {
 	InstructionVersion string         `json:"instruction_version"`
 	ActsOutside        bool           `json:"acts_outside"`
 	Checks             bool           `json:"checks,omitempty"`
+	Evidence           bool           `json:"evidence,omitempty"`
 	Hooks              bool           `json:"hooks,omitempty"`
 }
 
@@ -95,7 +96,7 @@ func stageStored(s process.Stage) storedStage {
 	return storedStage{
 		Name: s.Name, Inputs: inputs, Output: string(s.Output), MaxAttempts: s.MaxAttempts,
 		Executor:           storedExecutor{s.Executor.Runtime, s.Executor.Provider, s.Executor.Model},
-		InstructionVersion: s.InstructionVersion, ActsOutside: s.ActsOutside, Checks: s.Checks, Hooks: s.Hooks,
+		InstructionVersion: s.InstructionVersion, ActsOutside: s.ActsOutside, Checks: s.Checks, Evidence: s.Evidence, Hooks: s.Hooks,
 	}
 }
 
@@ -122,6 +123,6 @@ func (s storedStage) stage() process.Stage {
 	return process.Stage{
 		Name: s.Name, Inputs: inputs, Output: artifacts.Kind(s.Output), MaxAttempts: s.MaxAttempts,
 		Executor:           executors.Executor{Runtime: s.Executor.Runtime, Provider: s.Executor.Provider, Model: s.Executor.Model},
-		InstructionVersion: s.InstructionVersion, ActsOutside: s.ActsOutside, Checks: s.Checks, Hooks: s.Hooks,
+		InstructionVersion: s.InstructionVersion, ActsOutside: s.ActsOutside, Checks: s.Checks, Evidence: s.Evidence, Hooks: s.Hooks,
 	}
 }

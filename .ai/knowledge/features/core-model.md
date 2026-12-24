@@ -60,6 +60,13 @@ together. A run is an entity of its own because one task may pass a route more t
   stage is for: who looks for what ship sent asks for the kind `pull_request`.
 - Where a run goes after a review is decided in one place, `Engine.move`, and it asks the ledger. A stage a project puts
   between the readers, or a second one that writes a change, passes there too: `placement_test.go` drives such routes to their end.
+- A change is unread when its tree differs from the one read last, or its `## Tests not seen red first` does: a reason given after the
+  reviews goes to a reader once.
+- A verification that passed while a record is lacking (`missing` in `ready.go`) waits as `verification` with `run.not_ready` and has no
+  repair. `run.proven` says that nothing is lacking; `run.ready` is another thing, an answered run that waits for a place.
+- `ready` is written into Jig's file after `run.proven`, outside the transaction, and taken back by the leader's loop. Each has its event
+  (`task.ready`, `task.not_ready`, `task.reopened`), so a restart finishes it. A `ready` task cannot be started: whoever adds a way
+  for a run to end without a merge asks `takenBack` whether it is covered.
 - A re-review gets two changes, the one read before and the present one, because the tree of an earlier attempt is gone. The
   `findings` artifact says which is which, and is written by Reel alone.
 - A route without `ReReview` belongs to a run begun before the ledger: it writes no findings and stops at the first P0 or P1.
@@ -86,6 +93,7 @@ together. A run is an entity of its own because one task may pass a route more t
 - Autopilot, slots and who decides: adr-20261222-a-project-autopilot-has-two-modes.
 - Class, depth and the check of a plan: adr-20261223-a-route-follows-the-class-and-the-depth-of-a-task.
 - Findings, repairs and the stop at their limit: adr-20261223-a-review-is-repaired-twice-before-a-person-is-asked.
+- The proof of a risk test, and `ready`: adr-20261224-reel-sees-a-risk-test-fail-without-the-change.
 - The gate of a design: adr-20261224-a-design-waits-for-a-yes-to-the-text-that-was-shown.
 - The project's scripts at the gates and who sets a refusal aside: adr-20261224-the-projects-scripts-guard-three-gates.
 - What the ports promise: convention-core-ports.

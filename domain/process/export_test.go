@@ -16,3 +16,6 @@ func EmbeddedTexts() (map[string]string, error) {
 	}
 	return out, nil
 }
+
+// VersionOf names a route as Build does.
+var VersionOf = version

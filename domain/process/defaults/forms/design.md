@@ -5,6 +5,19 @@ whose first column is the criterion. Reel shows it to the person, and the work i
 brief states, in whatever place and words, are taken as they stand, and none is dropped. What is missing you write
 yourself.
 
+## What can break
+
+Name what can go wrong with this change in a table headed exactly `What can break`, in English whatever the language
+of the rest: one row for each real risk, with the test that shows it by its path in backticks. In the table only test
+files stand in backticks; other names stand without. Reel reads it: at T2 and above it runs each named test the change
+adds or edits by itself, on the change and in a copy without its code, where the test has to fail.
+
+```
+| What can break | Test that shows it |
+| --- | --- |
+| A total is rounded twice | `cart/total_test.go` |
+```
+
 ## Gate questions
 
 End the design with this section. Put here every question that only the person can answer, however many there

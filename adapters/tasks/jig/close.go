@@ -13,12 +13,19 @@ import (
 	"github.com/fapost-reel/reel/domain/process"
 )
 
-// closeTries is how often a close is made again when somebody wrote in the meantime.
+// closeTries is how often a status is written again when somebody wrote in the meantime.
 const closeTries = 3
 
 // Close marks a task consolidated, with the knowledge decision, as Jig does for a change that was
-// merged. It rewrites the state file once, under the claim of Jig's revision.
+// merged.
 func (a Tasks) Close(root, id string) error {
+	return a.restate(root, id, "consolidated", closable, [2]string{"knowledge_consolidated", "true"})
+}
+
+// restate writes a status into a task's state, with what goes beside it: the file is rewritten once,
+// under the claim of Jig's revision. A task in that status is left as it is; refuse says why one may
+// not be written.
+func (a Tasks) restate(root, id, status string, refuse func(dir string, state *jigformat.Flat) error, beside ...[2]string) error {
 	dir, err := filed(root, id)
 	if err != nil {
 		return err
@@ -39,17 +46,17 @@ func (a Tasks) Close(root, id string) error {
 			return notFound(err)
 		}
 		state := jigformat.ParseFlat(before)
-		if value(state, "status") == "consolidated" {
+		if value(state, "status") == status {
 			return nil
 		}
-		if err := closable(dir, state); err != nil {
+		if err := refuse(dir, state); err != nil {
 			return err
 		}
-		// Not a refusal: the session ends, and the close is tried again.
+		// Not a refusal: the session ends, and the write is tried again.
 		if a.holder(root, id, ttl) != nil {
 			return fmt.Errorf("a session of Jig works on %s", id)
 		}
-		for _, f := range [][2]string{{"knowledge_consolidated", "true"}, {"status", "consolidated"}, {"updated_at", a.Now().Format(time.DateOnly)}} {
+		for _, f := range append(beside, [2]string{"status", status}, [2]string{"updated_at", a.Now().Format(time.DateOnly)}) {
 			if err := state.Set(f[0], f[1]); err != nil {
 				return err
 			}

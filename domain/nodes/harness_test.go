@@ -78,6 +78,22 @@ func (t tasks) Close(_, id string) error {
 	return err
 }
 
+func (t tasks) Ready(_, id string) error {
+	f, err := nodestest.Ready(t[id])
+	if err == nil {
+		t[id] = f
+	}
+	return err
+}
+
+func (t tasks) Reopen(_, id string) error {
+	f, err := nodestest.Reopen(t[id])
+	if err == nil {
+		t[id] = f
+	}
+	return err
+}
+
 func (t tasks) SetClass(_, id string, class process.Class, reason, expected string) error {
 	f, err := nodestest.Lower(t[id], class, reason, expected)
 	if err == nil {

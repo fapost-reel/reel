@@ -50,6 +50,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   has begun. What the route left out, a hotfix, a lowered class or a plan
   nobody checked, is told in the `Route` section of the pull request, from pinned records alone, so a repeat of ship sends the
   same text. A failure is named there by its kind only: its message may hold a path of the person's.
+- A risk test that was not seen red, with its reason, and the test of a hotfix's bug are told there too.
 - A yes given by Reel to a design, and a design nobody else read, are told in the `Route` section too.
 - An action of the page names the stop it answers by node and by the number of its `run.waiting` event: a repeat may
   wait at the same node again. The check and the action hold one lock, and nothing but an action moves a waiting run. The
@@ -126,13 +127,16 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Before the agent of a verification Reel runs the project's checks in the same attempt (`adapters/runtime/claude-code/checks.go`);
   what runs and what it comes to is decided in `domain/verify`. The route's stage says so (`Checks`), so a run begun before
   goes on as it did.
+- When they passed, the risk tests are proven in the same place (`domain/verify/evidence.go`, the copy in `evidence.go` of the adapter;
+  adr-20261224-reel-sees-a-risk-test-fail-without-the-change).
 - After a red one the agent does not run, and the change goes back within the repairs of review.
 - The project's scripts of `hooks.ready` run after green checks in the same attempt, those of `hooks.consolidate` after its agent, and those
   of `hooks.ship` before anything is sent (`hooks.go` beside each; adr-20261224-the-projects-scripts-guard-three-gates). The stage's mark
   `Hooks` says so. The leader tells the request the lists, the limit, what was set aside and the task's documents.
 - The time of ship starts anew after its scripts, and what would be sent is held to the yes and the level again after them.
 - The leader's loop of merges also closes tasks: a run with `pull.merged` and neither `task.closed` nor `task.left_open` is asked
-  about at each turn, so a restart loses none.
+  about at each turn, so a restart loses none. It also takes a task back from `ready` when its run ended without a merge, so for up to 30
+  seconds after a cancel such a task cannot be started.
 
 ## Known limits
 

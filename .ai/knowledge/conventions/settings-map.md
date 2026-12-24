@@ -125,7 +125,9 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/lead/queue.go` | Queues looked at every 5 s; 30 s pause after a failure; a task whose start was refused is left 10 min |
 | `domain/lead/merge.go` | A pull request looked at every 30 s; no check at all after 2 min means none runs |
 | `domain/lead/tidy.go` | A reason names at most 100 paths |
-| `adapters/runtime/claude-code/checks.go` | The checks of an attempt get 30 min together, beside the agent's 45; 32 KB of the start and of the end of a command's output are kept |
+| `adapters/runtime/claude-code/checks.go` | The checks of an attempt, the runs of the evidence among them, get 30 min together, beside the agent's 45; 32 KB of the start and of the end of a command's output are kept |
+| `adapters/runtime/claude-code/evidence.go` | `keptLines` 64 KB of the lines of a test's output that are kept wherever they stand |
+| `domain/verify/evidence.go` | `copyTimeout` 3 min for a run of a Go test in a copy of the tree; `noteLimit` 300 characters of a note |
 | `adapters/runtime/claude-code/runtime.go` | An attempt ends after 45 min; `lineLimit` 16 MiB, `resultLimit` 1 MiB, `patchLimit` 10 MiB, `streamLimit` 100 MiB |
 | `adapters/runtime/claude-code/execution.go` | 5 s grace at cancel or time limit; 10 s for the output to be read out; 30 s to stop the sandbox |
 | `adapters/runtime/claude-code/output.go` | Taking the change gets at least 1 min |
