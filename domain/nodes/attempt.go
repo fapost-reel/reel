@@ -116,8 +116,10 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 	var run Run
 	var stage process.Stage
 	var project Project
-	// given are the digests of the findings the node was told.
+	// given are the digests of the findings the node was told, checked that of the check it was
+	// given.
 	var given []string
+	var checked string
 	if err := e.Store.Read(ctx, func(tx Tx) error {
 		a, err := tx.Attempt(attempt)
 		if err != nil {
@@ -136,8 +138,11 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			if err != nil {
 				return err
 			}
-			if in.Kind == artifacts.Findings {
+			switch in.Kind {
+			case artifacts.Findings:
 				given = append(given, in.Digest)
+			case artifacts.PlanCheck:
+				checked = in.Digest
 			}
 		}
 		project, err = tx.Project(run.Project)
@@ -153,6 +158,17 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			return err
 		}
 		if err := answered(listed, res.Artifact); err != nil {
+			status, failure = AttemptFailed, executors.Failure{Kind: executors.Validation, Message: err.Error()}
+		}
+	}
+	// A design that was checked answers each finding of the check.
+	if status == AttemptCompleted && checked != "" && res.Kind == artifacts.Design {
+		report, err := e.Content.Get(ctx, checked)
+		if err != nil {
+			return err
+		}
+		findings, _ := artifacts.PlanFindings(report)
+		if err := artifacts.CheckSettled(res.Artifact, findings); err != nil {
 			status, failure = AttemptFailed, executors.Failure{Kind: executors.Validation, Message: err.Error()}
 		}
 	}

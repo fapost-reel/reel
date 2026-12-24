@@ -30,6 +30,12 @@
     max-width: 68ch; max-height: 30rem; margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
     font: 400 15px/1.6 var(--font-ui);
 }
+/* The design at its gate is read whole, in the body of the page. */
+.design { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.design-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.artifact-text.whole { max-height: none; overflow: visible; }
+.design .artifact-text + .artifact-text { padding-top: 12px; border-top: 1px solid var(--line); }
+.remark { flex: none; max-width: 68ch; }
 .attempts { display: flex; flex-direction: column; gap: 12px; }
 .attempts p { display: flex; flex-wrap: wrap; gap: 8px; }
 
@@ -62,6 +68,7 @@
 .own { max-width: 68ch; }
 .own.chosen { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
 .why { display: block; }
+.option .c3 { flex: none; }
 /* The answer stays in sight under a long text. */
 .dock .actions.stay { position: sticky; bottom: -12px; margin-bottom: -12px; padding: 12px 0; background: inherit; }
 .send-preview { display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }

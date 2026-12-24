@@ -33,10 +33,11 @@ func (c contents) Get(_ context.Context, d string) ([]byte, error) {
 
 type tasks map[string]nodes.TaskFiles
 
-func (t tasks) List(string) ([]nodes.TaskInfo, error) { return nil, nil }
-func (t tasks) Queue(string) (nodes.Queue, error)     { return nodes.Queue{}, nil }
-func (t tasks) Enqueue(string, string, int) error     { return nil }
-func (t tasks) MayStart(string, string) error         { return nil }
+func (t tasks) SetGate(string, string, nodes.GateRecord) error { return nil }
+func (t tasks) List(string) ([]nodes.TaskInfo, error)          { return nil, nil }
+func (t tasks) Queue(string) (nodes.Queue, error)              { return nodes.Queue{}, nil }
+func (t tasks) Enqueue(string, string, int) error              { return nil }
+func (t tasks) MayStart(string, string) error                  { return nil }
 func (t tasks) MayStartNew(string, nodes.NewTask) error {
 	return nil
 }
@@ -196,6 +197,9 @@ func content(kind artifacts.Kind) []byte {
 	}
 	if kind == artifacts.Classification {
 		text = "---\nclass: T1\nclass_reason: one component\n---\n" + text
+	}
+	if kind == artifacts.Design {
+		text += "\n## Gate questions\n\nNone.\n"
 	}
 	if kind == artifacts.Verification {
 		text = "---\nresult: passed\n---\n" + text

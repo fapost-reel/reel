@@ -26,8 +26,9 @@ const classWritten, classNotWritten = "task.class_written", "task.class_not_writ
 type higher struct {
 	route process.Route
 	found bool
-	// err is why the process could not be read.
-	err error
+	// err is why the process could not be read, or why its route may not be started.
+	err         error
+	unstartable bool
 }
 
 // depthAfter is the depth of the run that follows r, by the task's files as they are: what they
@@ -57,6 +58,9 @@ func (e *Engine) loadRoute(ctx context.Context, root, commit string, class proce
 	}
 	if err := route.Validate(); err != nil {
 		return higher{err: err}, nil
+	}
+	if err := route.Startable(); err != nil {
+		return higher{err: err, unstartable: true}, nil
 	}
 	switch err := e.keepInstructions(ctx, p, route); {
 	case errors.Is(err, process.ErrInvalid):
@@ -108,8 +112,10 @@ func chain(tx Tx, r Run) ([]Run, error) {
 	return chain, nil
 }
 
-// atHand are the results the runs before r left that r does not make again: the specification, the
-// plan and its check. aside is a specification too short to plan from, kept beside.
+// atHand are the results the runs before r left that r does not make again: the discovery, the
+// specification, the plan and its check. A design is always written again, for its yes is a run's.
+// aside is what no stage of r is given and its first one reads beside: a specification too short to
+// plan from, and on a gated route any specification and plan, which hold the person's answers.
 func (c *change) atHand(r *Run) (have map[artifacts.Kind]artifacts.Envelope, aside []string, err error) {
 	have = map[artifacts.Kind]artifacts.Envelope{}
 	if r.Previous == "" {
@@ -135,6 +141,8 @@ func (c *change) atHand(r *Run) (have map[artifacts.Kind]artifacts.Envelope, asi
 				return nil, nil, err
 			}
 			switch a.Kind {
+			case artifacts.Discovery:
+				have[a.Kind] = a
 			case artifacts.Specification:
 				have[a.Kind] = a
 				// The analysis of a lean T1 is a few lines.
@@ -143,6 +151,14 @@ func (c *change) atHand(r *Run) (have map[artifacts.Kind]artifacts.Envelope, asi
 				have[a.Kind] = a
 			case artifacts.PlanCheck:
 				checked = a
+			}
+		}
+	}
+	if r.Route.Gated() {
+		for _, kind := range []artifacts.Kind{artifacts.Specification, artifacts.Plan} {
+			if a, ok := have[kind]; ok {
+				delete(have, kind)
+				aside = append(aside, a.ID)
 			}
 		}
 	}

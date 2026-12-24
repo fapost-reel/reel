@@ -8,8 +8,13 @@ const props = defineProps<{ routes: Routes; depth?: string }>()
 
 const classes = computed(() =>
     props.routes.classes
-        .map((c) => ({ class: c.class, stages: stagesOf(props.routes, c.class, props.depth).map((s) => s.name) }))
-        .filter((c) => c.stages.length),
+        .map((c) => ({
+            class: c.class,
+            why: c.why,
+            // The gate is no stage of an agent: it is where the person is asked.
+            stages: stagesOf(props.routes, c.class, props.depth).map((s) => (s.executor.runtime === 'person' ? 'your yes to the design' : s.name)),
+        }))
+        .filter((c) => c.stages.length || c.why),
 )
 </script>
 
@@ -23,7 +28,8 @@ const classes = computed(() =>
             <ul>
                 <li v-for="c in classes" :key="c.class">
                     <b>{{ c.class }}</b>{{ ' ' }}
-                    <span class="c2">{{ c.stages.join(', ') }}</span>
+                    <span v-if="c.why" class="tone-fail">{{ c.why }}</span>
+                    <span v-else class="c2">{{ c.stages.join(', ') }}</span>
                 </li>
             </ul>
         </template>

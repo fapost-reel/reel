@@ -134,6 +134,7 @@ func press(e *reeltest.Env, url, from, path, body string) func() (int, string, e
 
 type shownStop struct {
 	Need, Stage, Node, Raised string
+	Why                       string
 	Stop                      int64
 	Higher                    bool
 	Questions                 []struct{ ID string }

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"go.laravel.com/inertia"
@@ -161,9 +162,14 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 func Decisions(list []nodes.Decision) []Decision {
 	out := make([]Decision, len(list))
 	for i, d := range list {
+		reason := d.Reason
+		// A word at the gate keeps the digest of its text before what it says, which is no reading.
+		if d.Kind == "gate" {
+			_, reason, _ = strings.Cut(reason, " ")
+		}
 		out[i] = Decision{
 			Seq: d.Seq, Run: d.Run, Task: d.Task, Kind: d.Kind, Question: d.Question,
-			Options: append([]string{}, d.Options...), Choice: d.Choice, Reason: d.Reason, At: d.At,
+			Options: append([]string{}, d.Options...), Choice: d.Choice, Reason: reason, At: d.At,
 		}
 	}
 	return out

@@ -75,9 +75,11 @@ describe('the criteria of a run', () => {
     })
 
     it('say why there are none', () => {
-        const none = (source: 'specification' | '', stages = [stage('analyze', 'specification')]) => said({ stages, criteria: { items: [], source, error: '' } })
+        const none = (source: 'specification' | 'design' | '', stages = [stage('analyze', 'specification')]) => said({ stages, criteria: { items: [], source, error: '' } })
         expect(none('')).toContain('The analysis writes the criteria.')
         expect(none('specification')).toContain('The specification names no criteria.')
+        expect(none('', [stage('design', 'design')])).toContain('The design writes the criteria.')
+        expect(none('design')).toContain('The design names no criteria.')
         expect(none('', [stage('implement', 'change')])).toContain('The brief names no criteria: its goal is what the work is verified against.')
     })
 

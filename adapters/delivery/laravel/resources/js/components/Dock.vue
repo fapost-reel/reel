@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Finding, Question, Waiting } from '../types'
+import GateAsk from './GateAsk.vue'
 import Icon from './Icon.vue'
 import SendPreview from './SendPreview.vue'
 
@@ -26,6 +27,7 @@ const sentence = computed(() => {
         attempts: 'No attempt is left at ' + stage + '.',
         unknown: 'Nobody knows how the last attempt of ' + stage + ' ended.',
         access: 'The executor of ' + stage + ' cannot be reached as it is set up.',
+        gate: props.waiting.gate ? 'Read the design above, then approve it or send it back.' : '',
         send: 'Look at what goes out before it is sent.',
         verification: 'The verification did not pass.',
     }
@@ -157,6 +159,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             </div>
         </template>
 
+        <GateAsk
+            v-else-if="waiting.need === 'gate' && waiting.gate"
+            :key="[waiting.node, waiting.stop, waiting.gate.digest].join()"
+            :gate="waiting.gate"
+            :busy="busy"
+            @approve="(digest) => send('approve', { digest })"
+            @answer="send('design-answer', $event)"
+            @close="send('cancel')"
+        />
         <!-- Another stop asks anew; a refresh of the same one keeps what was read. -->
         <SendPreview
             v-else-if="waiting.need === 'send'"

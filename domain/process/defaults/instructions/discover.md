@@ -5,7 +5,9 @@ steps. You are done when you can state the cause and what the change would reach
 
 ## Method
 
-1. Read the brief and name what must be true when the task is done. Read the knowledge that applies before
+1. Read the brief and name what must be true when the task is done. A `classification` among the inputs is an
+   estimate made before the code was read, with its reason: what you find may raise the class, or lower it with
+   `class_reason`. Answers among the inputs are the person's word. Read the knowledge that applies before
    the code: it already names the decisions and constraints. Then read the code, from the entry points the
    knowledge names, and read further knowledge when you reach a part it did not cover.
 2. A brief may already hold a solution. Keep the goal, the problem and the scope apart from it. The solution

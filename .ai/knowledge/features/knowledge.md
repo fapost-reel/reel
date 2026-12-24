@@ -28,7 +28,7 @@ In Jig the agent names the files, runs `resolve` again when it reaches another o
 agent has no such command, so the program does these steps:
 
 - The files are those of the change a stage is given. When there is none yet, and for a stage that writes the change, they
-  are also the paths that the brief and the specification name.
+  are also the paths that the brief, the specification, the discovery, the design and the plan name.
 - The list of other documents stands for the second `resolve`: the agent reads from the tree what matches a file it reaches.
 - `knowledge.given` stands for Jig's `acknowledge` and `guard`. It is in Reel's journal, not in Jig's files
   (adr-20261221-jig-files-are-the-truth-reel-keeps-the-rest).

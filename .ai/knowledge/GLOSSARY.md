@@ -22,10 +22,18 @@ Use in: source code, schema, API, documentation.
 
 ## Stage
 
-One step of a route — the judging of a class, analysis, plan, implement, review, verify, consolidate, a gate — with its input and
+One step of a route — the judging of a class, analysis, plan, implement, review, verify, consolidate — with its input and
 output artifact schemas and its stage instructions.
 
 Informal synonyms: phase, step.
+Use in: source code, schema, API, documentation.
+
+## Gate
+
+The stop of a run at its design: nothing is changed before a yes to the text that was shown. It is no stage. It stands `waiting`,
+`answered`, `approved`, or `changed` when the yes was to another text.
+
+Informal synonyms: human gate, approval.
 Use in: source code, schema, API, documentation.
 
 ## Finding

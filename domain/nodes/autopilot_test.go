@@ -25,6 +25,7 @@ func TestDecide(t *testing.T) {
 		{nodes.NeedAccess, nodes.Wait},
 		{nodes.NeedVerification, nodes.Fail},
 		{nodes.NeedSend, nodes.Wait},
+		{nodes.NeedGate, nodes.Approve},
 		{nodes.NeedReview, nodes.Wait},
 	} {
 		s := nodes.Situation{Need: c.need, OwnTreeOnly: true}

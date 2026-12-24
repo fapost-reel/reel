@@ -28,7 +28,7 @@ implement [brief specification]->change x2 {claude-code subscription sonnet} fal
 verify [brief specification change]->verification x2 {claude-code subscription sonnet} false
 consolidate [brief specification change verification]->knowledge x2 {claude-code subscription sonnet} false
 ship [brief specification change verification knowledge]->pull_request x1 {reel  } true`
-	if strings.Join(got, "\n") != want || len(p.Routes) != 3 {
+	if strings.Join(got, "\n") != want || len(p.Routes) != 4 {
 		t.Errorf("%d routes:\n%s", len(p.Routes), strings.Join(got, "\n"))
 	}
 	if err := route.Validate(); err != nil {

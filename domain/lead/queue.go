@@ -225,11 +225,16 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 	var class process.Class
 	for _, id := range open {
 		at := slices.IndexFunc(queue, func(q nodes.Queued) bool { return q.ID == id })
-		if _, ok := proc.Route(queue[at].Class, process.Full); ok {
-			task, class = id, queue[at].Class
+		class = queue[at].Class
+		r, ok := proc.Route(class, process.Full)
+		if !ok {
+			held = append(held, id+": there is no route for its class "+string(class))
+		} else if err := r.Startable(); err != nil {
+			held = append(held, id+": "+err.Error())
+		} else {
+			task = id
 			break
 		}
-		held = append(held, id+": there is no route for its class "+string(queue[at].Class))
 	}
 	if task == "" {
 		t.unrouted, t.again = asked, time.Now().Add(time.Minute)

@@ -150,7 +150,7 @@ func (e *Engine) move(c *change, r *Run, n *Node) error {
 	end := at+1 >= len(stages)
 	// The next reader reads also after a P0 or a P1.
 	if !end && reader(stages[at+1]) {
-		return c.enter(r, stages[at+1], "")
+		return e.next(c, r, n, stages[at+1], "")
 	}
 	// The one guard: nothing goes past a P0 or a P1, unless a reader of a new run is still to come.
 	if blocking(list) && (wrote >= 0 || end) && (reviewed || !slices.ContainsFunc(stages[at+1:], reader)) {
@@ -169,7 +169,7 @@ func (e *Engine) move(c *change, r *Run, n *Node) error {
 	if end {
 		return c.completed(r)
 	}
-	return c.enter(r, stages[at+1], "")
+	return e.next(c, r, n, stages[at+1], "")
 }
 
 // unread reports whether the tree of a change is another than the one read last, whose artifact it

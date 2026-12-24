@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 )
@@ -30,6 +31,8 @@ type classRoutes struct {
 
 type classRoute struct {
 	Class string `json:"class"`
+	// Why says why no run can start along the route, which then has no stages; "" when one may.
+	Why string `json:"why"`
 	// Stages are the full route, Lean and Hotfix what those depths leave of it.
 	Stages []routeStage `json:"stages"`
 	Lean   []routeStage `json:"lean"`
@@ -88,8 +91,12 @@ func (h *Handler) routes(ctx context.Context, project nodes.Project) classRoutes
 	proc, why := h.checkoutProcess(ctx, project)
 	out.Error = why
 	for _, class := range slices.Sorted(maps.Keys(proc.Routes)) {
+		blocked := cannotStart(proc, class)
+		if blocked != "" {
+			blocked = said(errors.New(blocked))
+		}
 		out.Classes = append(out.Classes, classRoute{
-			Class: string(class), Stages: stagesAt(proc, class, process.Full),
+			Class: string(class), Why: blocked, Stages: stagesAt(proc, class, process.Full),
 			Lean: stagesAt(proc, class, process.Lean), Hotfix: stagesAt(proc, class, process.Hotfix),
 		})
 	}
@@ -99,7 +106,15 @@ func (h *Handler) routes(ctx context.Context, project nodes.Project) classRoutes
 func stagesAt(proc process.Process, class process.Class, depth process.Depth) []routeStage {
 	route, _ := proc.Route(class, depth)
 	out := []routeStage{}
+	if route.Startable() != nil {
+		return out
+	}
+	gate := route.Gated()
 	for _, s := range route.Stages {
+		// The gate is no stage of the route; it is shown where a run stops at it.
+		if gate && s.Output == artifacts.Change {
+			out, gate = append(out, routeStage{Name: "gate", Executor: Executor{Runtime: "person"}}), false
+		}
 		out = append(out, routeStage{
 			Name: s.Name, Writes: string(s.Output),
 			Executor: Executor{Runtime: s.Executor.Runtime, Provider: s.Executor.Provider, Model: s.Executor.Model},

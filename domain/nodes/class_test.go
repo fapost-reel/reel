@@ -17,7 +17,7 @@ import (
 // With the switch off a person starts it.
 func (h *harness) classed(position nodes.Switch, class process.Class, depth process.Depth) nodes.Run {
 	h.Helper()
-	h.source.Proc = processtest.Classes()
+	h.source.Proc = processtest.Gated()
 	if h.older {
 		withoutRepairs(h.source.Proc)
 	}
@@ -158,7 +158,7 @@ func TestARaisedHotfixRunsInFull(t *testing.T) {
 	h := newHarness(t, nodes.Free)
 	h.classed(nodes.Free, process.T2, process.Hotfix)
 	h.done("class: T3")
-	h.expect("T3 implement")
+	h.expect("T3 discover")
 	if got := h.files["a"]; got.Class != process.T3 || got.Depth != process.Full {
 		t.Errorf("state says %s %s", got.Class, got.Depth)
 	}
@@ -211,7 +211,7 @@ func TestAT3IsNotLoweredUnderItWithoutAPerson(t *testing.T) {
 	h := newHarness(t, nodes.Free)
 	h.classed(nodes.Free, process.T3, "")
 	h.done("class: T2\nclass_reason: smaller")
-	h.expect("T3 implement")
+	h.expect("T3 design")
 	if h.reason("class.kept") == "" {
 		t.Error("nothing says the class stayed")
 	}
@@ -223,7 +223,8 @@ func TestAT3IsNotLoweredUnderItWithoutAPerson(t *testing.T) {
 		t.Fatalf("%s %s", got.Status, got.Need)
 	}
 	h.must(h.engine.ConfirmClass(h.ctx, r.ID, true))
-	h.expect("T2 plan", brief, spec)
+	// The discovery is no document of a T2 route, so it starts at its beginning.
+	h.expect("T2 analyze", brief, artifacts.Discovery)
 	if f := h.files["a"]; f.Class != process.T2 {
 		t.Errorf("state says %s", f.Class)
 	}

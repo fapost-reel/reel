@@ -30,6 +30,7 @@ func (stubTasks) Prune(string, bool, *int64) (nodes.Pruned, error) {
 func (stubTasks) MayStart(string, string) error                                { return nil }
 func (stubTasks) Close(string, string) error                                   { return nil }
 func (stubTasks) MayStartNew(string, nodes.NewTask) error                      { return nil }
+func (stubTasks) SetGate(string, string, nodes.GateRecord) error               { return nil }
 func (stubTasks) SetClass(string, string, process.Class, string, string) error { return nil }
 func (stubTasks) Read(_, id string) (nodes.TaskFiles, error) {
 	return nodes.TaskFiles{Brief: []byte("# " + id + "\n"), Class: process.T1}, nil
