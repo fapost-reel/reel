@@ -70,7 +70,8 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   adr-20261224-a-person-opens-this-macs-ports-to-the-checks). Its profile denies all but the loopback in one rule, `(deny network*
   (require-not (remote ip "localhost:*")))`, and closes Reel's ports after it. The plain order, `(deny network*)`, an allowance of
   `localhost:*`, then a denial of a port, left some of the denied ports open and closed others, the same ones each time (macOS 27).
-  The cause is not known, so **no allowance of the network may stand before a denial that has to hold**, and a command with the
+  The cause is not known, so **no allowance of connections may stand before a denial that has to hold**; the one of listening does, and the test
+  holds it port by port. A command with the
   loopback gets no hosts, whose proxy would be such an allowance. `TestTheLoopbackIsOpenedWithoutReelsPorts` holds it.
 - **An agent CLI's own sandbox or permission checks are switched off, and only under this profile.** Codex cannot
   start its sandbox inside another; Claude Code, unable to read `~/.claude`, refuses every write and exits 0.
@@ -94,6 +95,8 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   (adr-20261221-macos-only-with-a-launchd-daemon) come with a task of their own.
 - Only known ways out are tested. Which one of the overlapping service rules refuses is not shown.
 - A partial clone (`--filter`) is refused: a tree is never completed from the network.
+- Who reaches the loopback is kept in memory. After a crash of the daemon whose recovery cannot prove that an open check has
+  stopped, a new proxy may take a port that check's old profile leaves open, until its processes end.
 - `/dev/ptmx` is closed, so a tool that opens a pseudo-terminal fails in a node.
 - A sandbox does not start inside another, so Reel's own tests of it are refused in a node.
 - Each tree holds its own pack of the whole history. The price on a large repository is not measured.

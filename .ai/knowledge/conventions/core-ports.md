@@ -113,7 +113,7 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST let a node write only in its tree and state directory and never in the tree's `.git`, reach only the named
   hosts, find every process of an attempt by its id, after a restart of Reel too, and report a stop only when none is
   left.
-- MUST, with `Loopback`, let a command listen and connect on this machine alone, close to it every port of `Closed` and of
+- MUST, with `Loopback`, let a command listen, and connect to this machine alone, close to it every port of `Closed` and of
   its own proxies, those that start later included, and refuse it when `Closed` is empty.
 - MUST NOT, as the runtime, ask for `Loopback` for anything but a project's check and a risk test: never for the agent, git or a script.
 - MUST give in `Code` the exit code of a command that ended, and -1 when a signal ended it or nobody knows.

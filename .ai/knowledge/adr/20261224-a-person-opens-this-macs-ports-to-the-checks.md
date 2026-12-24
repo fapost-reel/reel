@@ -66,6 +66,7 @@ adr-20261224-reel-sees-a-risk-test-fail-without-the-change, where such a refusal
 
 - With Open, the code of a task reads and changes whatever listens on this Mac without a password, such as a local database, and through a
   local service with a way out it may reach the internet. The setting says so beside itself.
+- A second Reel on this Mac is not closed: its ports are not this one's to know.
 - A test that listens on every address answers in the local network: Seatbelt has no rule that lets a node listen and forbids that.
 - The checks of a second open project wait, up to 30 minutes for each one before them.
 - A refusal is known by what a check prints. A test that prints such words when it fails is left to CI; the person is asked before the merge.
