@@ -41,7 +41,7 @@ tabs or a stale page may answer too.
   `gate_by` of `state`, so that Jig computes the same standing. The copy is written after the decision and repeated after a
   crash. A copy that cannot be written is a warning in the journal and takes no yes back.
 - A design that is empty, has no `## Gate questions` or a malformed question there is a failed attempt, never an empty gate.
-- The route of T4 is a task of its own, `port-t4-route`.
+- At T4 the text is three: adr-20261224-the-gate-of-a-critical-task-holds-three-texts.
 
 It changes, and leaves the rest standing: of adr-20261221-jig-files-are-the-truth-reel-keeps-the-rest, that a status Jig's files
 define is owned by them. The standing of the gate of a run of Reel is Reel's, and `state` holds a copy.

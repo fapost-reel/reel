@@ -67,4 +67,4 @@ adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks, that a task of 
 
 - A new task spends one short stage more, and has two runs. The first is reached by a link and not listed.
 - What fills the form later, a dialog with an agent or an issue, fills the same short form.
-- Until `port-t4-route` a task judged T4 stops there.
+- A task judged T4 goes on along the route of T4 (adr-20261224-the-gate-of-a-critical-task-holds-three-texts).

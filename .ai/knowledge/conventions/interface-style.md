@@ -118,8 +118,9 @@ The values, for both themes, are in `adapters/delivery/laravel/resources/css/tok
 
 - A screen has one main button, the blue one.
 - A decision looks the same everywhere: the question, numbered options, the recommended one already chosen, a line for
-  an answer of one's own. Digits choose, Enter answers. At the gate of a design Enter
-  does neither: a yes is pressed on its button.
+  an answer of one's own. Digits choose, Enter answers. At a gate Enter does
+  neither: a yes is pressed on its button. There the decision stands after the texts, one line at the bottom leads to it, and
+  digits choose only while the focus is in it.
 - A button names its action: "Add to queue", not "OK".
 - An error says what happened, then what to do: "Give the task a title. It names the run and the pull request."
 - English, terms of `GLOSSARY.md`, sentence case.
