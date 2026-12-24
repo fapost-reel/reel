@@ -174,8 +174,13 @@ type bodyParts struct {
 	defuse func(string) string
 }
 
+// command is a line a forge may take for a command, and no path.
+var command = regexp.MustCompile(`^/[A-Za-z_]+(\s|$)`)
+
 // defused is a text that goes to the repository, with what its forge acts on broken too, outside
-// fenced code: there nothing is acted on, and a broken path or shell line would not run.
+// fenced code: there nothing is acted on, and a broken path or shell line would not run. Only a line
+// that looks like a command is broken there as well, since a forge may see the block end earlier, as
+// one in a list does.
 func (r *Runtime) defused(repository forge.Repository, text string) string {
 	// At the level commit there may be no forge and no repository of one.
 	if r.Forge == nil || repository.Host == "" {
@@ -193,6 +198,9 @@ func (r *Runtime) defused(repository forge.Repository, text string) string {
 			return
 		}
 		flush()
+		if command.MatchString(line) {
+			line = r.Forge.Defuse(repository, line)
+		}
 		parts = append(parts, line)
 	})
 	flush()

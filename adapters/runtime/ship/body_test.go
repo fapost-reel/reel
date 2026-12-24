@@ -236,9 +236,13 @@ func TestTheTextForGitLabActsOnNothing(t *testing.T) {
 			t.Errorf("%s: %q in\n%s", act, found, outside)
 		}
 	}
-	for _, line := range []string{"/usr/bin/x 2>&1 $1 !2", "/merge"} {
-		if !slices.Contains(fenced, line) {
-			t.Errorf("fenced code changed: %q", fenced)
+	if !slices.Contains(fenced, "/usr/bin/x 2>&1 $1 !2") {
+		t.Errorf("fenced code changed: %q", fenced)
+	}
+	// A block in a list ends where the list does, so that GitLab reads the last line here as text.
+	for _, text := range []string{"~~~\n/merge\n~~~", "- x\n  ```\n  code\n/merge", "- x\n  ```\n  code\n/assign @ada\n  ```"} {
+		if got := defuse(text); regexp.MustCompile(`(?m)^/[a-z]`).MatchString(got) {
+			t.Errorf("an action stands in %q", got)
 		}
 	}
 	// What is read is what was written, and a second time changes nothing.

@@ -34,7 +34,7 @@ settings before that login, and cannot tell a request that failed from one whose
 - **Personal tokens only.** A login through the browser is refused with the command to sign in: its renewal ends the token before it, and Reel, git, Jig and the
   person start `glab` independently of each other.
 - **What GitLab would act on is broken in the texts Reel sends**, by a character nobody sees, outside blocks of code: quick actions, references, words that close issues,
-  and a title that would make a draft. What is sent to GitHub stays as it was, byte for byte.
+  and a title that would make a draft. A line that looks like a quick action is broken inside a block too: GitLab may see the block end earlier than Reel does. What is sent to GitHub stays as it was, byte for byte.
 - **The adapter gives the words**, the name of the service, of its pull request and the command that signs in, so that the domain names no service.
 - **What the adapter does not know is no answer.** A state of a merge request it has no word for is asked about again and never taken for closed.
 - **Reel does not merge on GitLab yet**: at the level Merge the merge request stays open with that reason. Its pipelines and the merge are the task `gitlab-merge`.
