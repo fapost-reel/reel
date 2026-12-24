@@ -104,6 +104,7 @@ A decision is one of:
 | `node_token` | machine | The token of the nodes, in the Keychain. The page shows whether and when it was saved, never its value |
 | `address` | machine | Where the page is served. Shown only; `reel serve --port` changes the port |
 | `data_dir` | machine | Reel's data directory. Shown only; `reel serve --data` changes it |
+| `check_access` | project | What the checks of a task reach on this machine: `closed`, the default, no port; `open`, every port but Reel's own, by checks that then run one at a time on the machine. Kept in Reel's database, changed by a person alone |
 
 ## Numbers that stay in code
 
@@ -113,6 +114,9 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | Where | Numbers |
 |---|---|
 | `domain/settings/settings.go` | The defaults and ranges of the settings above |
+| `domain/lead/decisions.go` | `titleWidth` 72 characters, up to which the title of a set of decisions names the documents |
+| `adapters/sandbox/seatbelt/sandbox_darwin.go` | `spareProxies` 32 listeners held back, so that a proxy opened after a check began is still closed to it |
+| `domain/verify/access.go` | `packagesNamed` 30 packages a line of a check left to CI names |
 | `adapters/store/sqlite/schema.go` | `personalSettings` repeats the defaults 1, 30 and 16 and the ranges in the database; they change with `settings.go`, by a new migration |
 | `domain/jigformat/taken.go` | `checkout.busy_ttl` when the file sets none: 12 hours |
 | `domain/jigformat/issue.go` | `maxIssue` 40 characters of an issue's number |
@@ -138,10 +142,11 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `terminal/socket.go` | A frame of the page is at most 64 KiB, 1 MiB may wait to be typed; 30 s to send a frame, 5 s to read out an ended agent; at most 500 columns and 300 rows |
 | `resources/js/terminal.ts` | Input is sent in pieces of 16 KiB; the same bounds of the size |
 | `domain/lead/tidy.go` | A reason names at most 100 paths |
-| `adapters/runtime/claude-code/checks.go` | The checks of an attempt, the runs of the evidence among them, get 30 min together, beside the agent's 45; 32 KB of the start and of the end of a command's output are kept |
+| `adapters/runtime/claude-code/checks.go` | The checks of an attempt, the runs of the evidence among them, get 30 min together, beside the agent's 45; 32 KB of the start and of the end of a command's output are kept; `reportLimit` 16 MiB for the report a runner writes of one test |
 | `adapters/trees/apfs/fill_darwin.go` | 5 min for all that is copied into a tree for the profiles |
 | `adapters/runtime/claude-code/evidence.go` | `keptLines` 64 KB of the lines of a test's output that are kept wherever they stand |
 | `domain/verify/evidence.go` | `copyTimeout` 3 min for a run of a Go test in a copy of the tree; `noteLimit` 300 characters of a note |
+| `domain/verify/witness.go` | `runLimit` 3 min for a run of one test of node, php or shell, the same as `copyTimeout` |
 | `adapters/runtime/claude-code/runtime.go` | An attempt ends after 45 min; `lineLimit` 16 MiB, `resultLimit` 1 MiB, `patchLimit` 10 MiB, `streamLimit` 100 MiB |
 | `adapters/runtime/claude-code/execution.go` | 5 s grace at cancel or time limit; 10 s for the output to be read out; 30 s to stop the sandbox |
 | `adapters/runtime/claude-code/output.go` | Taking the change gets at least 1 min |

@@ -290,7 +290,7 @@ func TestOlderChangesOfTheTeamsFileStayTheirKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (db.Migrator{DB: d, Migrations: migrations()[:7]}).Migrate(d.Context(ctx)); err != nil {
+	if _, err := (db.Migrator{DB: d, Migrations: migrations()[:8]}).Migrate(d.Context(ctx)); err != nil {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{
@@ -330,4 +330,46 @@ func TestOlderChangesOfTheTeamsFileStayTheirKind(t *testing.T) {
 	if err := e.MoveFileChange(ctx, nodes.FileChange{ID: "going", Project: "p", Kind: nodes.TeamSettings, State: nodes.ChangeOpened}); err != nil {
 		t.Error(err)
 	}
+}
+
+// Nothing of what was there before a project had an access of its checks is open: a project is
+// closed, and a run pinned before goes on with no access at all.
+func TestAnOlderDatabaseOpensNothing(t *testing.T) {
+	now := newFixture(t)
+	run := now.manual("a")
+
+	dir := dataDir(t)
+	now.must(os.MkdirAll(dir, 0o700))
+	d, err := db.Open(db.Config{URL: "sqlite://" + filepath.Join(dir, File)}, driver.Driver)
+	now.must(err)
+	_, err = (db.Migrator{DB: d, Migrations: migrations()[:7]}).Migrate(d.Context(now.ctx))
+	now.must(err)
+	copyRows(t, d, filepath.Join(now.dir, File))
+	// The route as a Reel of before wrote it.
+	if stored := ""; d.Pool().QueryRowContext(now.ctx, "select route from runs").Scan(&stored) != nil || strings.Contains(stored, `"access"`) {
+		t.Fatalf("the old route: %s", stored)
+	}
+	now.must(d.Close())
+
+	s, _ := engineOn(t, dir)
+	upgraded := &fixture{T: t, ctx: now.ctx, dir: dir, store: s, project: now.project}
+	upgraded.read(func(tx nodes.Tx) error {
+		p, err := tx.Project(now.project.ID)
+		if err != nil {
+			return err
+		}
+		if p.Access != nodes.Closed {
+			t.Errorf("the project is %q", p.Access)
+		}
+		r, err := tx.Run(run.ID)
+		if err != nil {
+			return err
+		}
+		for _, stage := range r.Route.Stages {
+			if stage.Access {
+				t.Errorf("%s of a run begun before has the access", stage.Name)
+			}
+		}
+		return nil
+	})
 }

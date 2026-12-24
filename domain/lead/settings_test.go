@@ -691,3 +691,61 @@ func TestARunThatWaitsToBeShownIsHeldByTheRules(t *testing.T) {
 		})
 	}
 }
+
+// The access of the checks is the project's at the start of each attempt: a change leaves the one
+// under way alone. Only a person sets it, a project begins closed, and whether somebody waits for CI
+// goes with it.
+func TestTheAccessOfTheChecksIsReadAtEachAttempt(t *testing.T) {
+	for level, ci := range map[reach.Level]bool{reach.Commit: false, reach.Branch: false, reach.PullRequest: true, reach.Merge: true} {
+		t.Run(string(level), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.accessed()
+				w.source.Settings = settings.Team{Profiles: []string{"go"}}
+				w.reach(level)
+				e := w.engine(w.store)
+				var told []executors.Checks
+				w.agent.do = func(req executors.Request) turn {
+					if req.Stage != "verify" {
+						return turn{}
+					}
+					told = append(told, *req.Checks)
+					if len(told) == 1 {
+						w.must(e.SetCheckAccess(w.ctx, w.project, nodes.Closed))
+						return turn{result: &executors.Result{Status: executors.Failed, Failure: executors.Failure{Kind: executors.Crash, Message: "no"}}}
+					}
+					return turn{}
+				}
+				var p nodes.Project
+				w.read(func(tx nodes.Tx) (err error) { p, err = tx.Project(w.project); return err })
+				if p.Access != nodes.Closed {
+					t.Fatalf("a new project is %q", p.Access)
+				}
+				if err := e.SetCheckAccess(w.ctx, w.project, "wide"); !errors.Is(err, nodes.ErrRefused) {
+					t.Errorf("wide: %v", err)
+				}
+				w.must(e.SetCheckAccess(w.ctx, w.project, nodes.Open))
+				w.auto("a", nodes.Free)
+				stop := w.daemon(w.store)
+				defer stop()
+				settle()
+				if len(told) != 2 || told[0].Access != "open" || told[1].Access != "closed" || told[0].ToCI != ci || told[1].ToCI != ci {
+					t.Fatalf("told %+v", told)
+				}
+				var said []string
+				w.read(func(tx nodes.Tx) error {
+					events, err := tx.Events(0, 0)
+					for _, ev := range events {
+						if ev.Type == "project.check_access" {
+							said = append(said, string(ev.Actor)+" "+ev.Reason)
+						}
+					}
+					return err
+				})
+				if !slices.Equal(said, []string{"person open", "person closed"}) {
+					t.Errorf("the journal says %q", said)
+				}
+			})
+		})
+	}
+}

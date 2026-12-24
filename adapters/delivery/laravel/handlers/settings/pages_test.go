@@ -246,3 +246,27 @@ func TestTheRouteDepthIsSavedAndRefused(t *testing.T) {
 		t.Errorf("kept %q, shown %q", p.Depth, shown.Depth)
 	}
 }
+
+func TestTheAccessOfTheChecksIsSavedAndRefused(t *testing.T) {
+	e := reeltest.New(t)
+	e.Serve(e.Deps())
+	at := "/projects/" + e.Project.ID + "/settings"
+	var shown struct{ Access string }
+	e.Get(at).Prop(t, "own", &shown)
+	if shown.Access != "closed" {
+		t.Errorf("unless set: %q", shown.Access)
+	}
+	if page := e.Post(at, at+"/check_access", `{"value":"open"}`); page.Status != 200 || refusal(e, page, "check_access") != "" {
+		t.Errorf("%d %q", page.Status, refusal(e, page, "check_access"))
+	}
+	for _, value := range []string{"", "wide"} {
+		page := e.Post(at, at+"/check_access", `{"value":"`+value+`"}`)
+		if said := refusal(e, page, "check_access"); !strings.Contains(said, "closed or open") {
+			t.Errorf("%q: %q", value, said)
+		}
+	}
+	e.Get(at).Prop(t, "own", &shown)
+	if p, _ := kept(e); p.Access != nodes.Open || shown.Access != "open" {
+		t.Errorf("kept %q, shown %q", p.Access, shown.Access)
+	}
+}

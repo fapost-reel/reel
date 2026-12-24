@@ -19,17 +19,22 @@ var newMachine = func(data string) (*machine, string) {
 		data = real
 	}
 	box := seatbelt.New()
-	claude := &claudecode.Runtime{Sandbox: box, Secrets: keychain.Store{}, Data: data}
+	ports := &ownPorts{}
+	claude := &claudecode.Runtime{Sandbox: box, Secrets: keychain.Store{}, Data: data, OwnPorts: ports.list}
 	// Go's modules, so that a node can build and test without the network.
 	if home, err := os.UserHomeDir(); err == nil {
 		modules := filepath.Join(home, "go", "pkg", "mod")
 		if info, err := os.Lstat(modules); err == nil && info.IsDir() {
 			claude.Read = []string{modules}
 		}
+		// The last tree of the public sums, which a newer toolchain is checked against. It is written
+		// with the first one, so it is left out of an attempt while it is not there.
+		claude.Read = append(claude.Read, filepath.Join(home, "go", "pkg", "sumdb", "sum.golang.org", "latest"))
 	}
 	return &machine{
 		runtimes: map[string]executors.Runtime{"claude-code": claude},
 		sandbox:  box,
+		ports:    ports,
 		trees:    apfs.New(filepath.Join(data, "trees"), box),
 		forge:    &github.Forge{},
 		secrets:  keychain.Store{},

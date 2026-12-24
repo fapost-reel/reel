@@ -152,6 +152,14 @@ func (e *Engine) Notes(ctx context.Context, run string) (notes []string, err err
 		if len(settled) > 0 {
 			notes = append(notes, strings.Split(settled[len(settled)-1].Reason, "\n")[1:]...)
 		}
+		left, err := LeftOf(tx, run)
+		if err != nil {
+			return err
+		}
+		// Names alone: what the checks wrote stays on this machine.
+		if len(left) > 0 {
+			notes = append(notes, "Left to CI, not checked here: "+strings.Join(left, "; ")+".")
+		}
 		proven, err := (&change{Tx: tx, ctx: ctx, content: e.Content}).evidenceNotes(&r)
 		notes = append(notes, proven...)
 		return err

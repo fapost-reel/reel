@@ -35,9 +35,11 @@ one attempt in which test and code appear together, and what an agent writes abo
   data and packages whose folder ends in `test`. A missing dependency or fixture is therefore no red.
 - **Red is the test itself**: its own failure, its process that ended or hung in it, or a build of its own file that fails for the code that was put
   back, which the line says. Code of the base that does not build with what stays, such as a dependency the change raised, is no red. A set-up that failed for another reason, a process killed from outside, a test that did not run and a refusal of the sandbox
-  are no proof; the last one is `blocked` and waits for a person. When what does not build stands outside the test's own file, the test is run
+  are no proof; the last one is `blocked` and waits for a person, or is left to CI as
+  "not proved" where somebody waits for CI (adr-20261224-a-person-opens-this-macs-ports-to-the-checks). When what does not build stands outside the test's own file, the test is run
   once more with every other changed Go file put back too, helpers included, and that run decides.
-- **A path of a document is data.** It is run only when it is the name of a regular file of the tree, and it is never an argument.
+- **A path of a document is data.** It is run only when it is the name of a regular file of the tree, and for Go it is never an argument. The
+  runners of node, php and shell get it as one word, and never as an option, after its name was checked.
 - **What is not proved fails the verification** with a line of the usual form, `risk test: <path>: fail (…)`. The change goes back to the
   stage that writes it, within the two repairs of review; then a person is asked. The author may give a reason under
   `## Tests not seen red first`. The reason goes to a reader, also when it came after the reviews, and into the pull request.
@@ -58,7 +60,7 @@ closing after the merge.
 - An agent's own record of the red run — rejected: nothing can check it.
 - Putting the run's own tree back and forth — rejected: a daemon that stops in between leaves the change undone.
 - Counting any failed check as red, as Jig does — rejected: a test that never ran would be a proof.
-- Refusing a test Reel cannot run by itself (a profile it does not run, one of node, php or shell, a line of the map left to CI) — rejected: such a project would
+- Refusing a test Reel cannot run by itself (a profile it does not run, a line of the map left to CI) — rejected: such a project would
   pass no T2. It is named in the pull request as not proved.
 - Warning at T1, as Jig does — rejected: the warning would cost two runs for each test.
 
@@ -79,6 +81,6 @@ closing after the merge.
 - Where a profile covers the tests of another, it proves the test first, and the other is asked only when nobody did
   (adr-20261224-a-covered-check-runs-once). That may double the runs of a test.
 - Each risk test costs two runs, or three, within the 30 minutes of the checks. When they run out the run waits for a person.
-- Of `node`, `php` and `shell` no test is proven yet: a test that fails and a set-up that is broken look alike in what their runners
-  print, and a false red would be a false proof (task `prove-tests-of-other-stacks`).
+- What is red, what stays and what fails the verification is told here for Go and a project's script. For `node`, `php` and `shell`
+  adr-20261224-a-test-of-another-stack-is-red-by-its-runners-report says it.
 - Jig's gate of the knowledge a change binds is not here: task `port-knowledge-gate`.

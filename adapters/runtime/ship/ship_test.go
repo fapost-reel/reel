@@ -715,6 +715,16 @@ type fault struct{ kind executors.ErrorKind }
 func (fault) Error() string              { return "fault" }
 func (f fault) Fault() executors.Failure { return executors.Failure{Kind: f.kind, Message: "fault"} }
 
+// await waits until a ship is where the test holds it: one that failed before would never get there.
+func await(t *testing.T, entered <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-entered:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the ship did not get there")
+	}
+}
+
 // hold makes a call of the forge wait until the test lets it go, or its context ends.
 func hold() (call func(context.Context) error, entered, release chan struct{}) {
 	entered, release = make(chan struct{}), make(chan struct{})
@@ -738,7 +748,7 @@ func TestCancelBeforeThePush(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	<-entered
+	await(t, entered)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := execution.Cancel(ctx); err != nil {
@@ -762,7 +772,7 @@ func TestCancelDuringThePushLetsItFinish(t *testing.T) {
 	}
 	// The context of the start bounds the start alone.
 	stop()
-	<-entered
+	await(t, entered)
 	short, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	if err := execution.Cancel(short); !errors.Is(err, context.DeadlineExceeded) {

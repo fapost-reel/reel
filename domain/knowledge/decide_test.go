@@ -321,7 +321,7 @@ func TestOnlyWhatTheSetBreaksRefusesIt(t *testing.T) {
 		decide []knowledge.Decision
 		says   string
 	}{
-		"two linked proposals":            {[]knowledge.Decision{of(knowledge.Accepted, "base"), of(knowledge.Accepted, "on")}, ""},
+		"two linked proposals": {[]knowledge.Decision{of(knowledge.Accepted, "base"), of(knowledge.Accepted, "on")}, ""},
 		// "waits" was broken before: another status of what it lacks breaks nothing more.
 		"one a proposal requires":         {[]knowledge.Decision{of(knowledge.Rejected, "base")}, ""},
 		"requires what is not accepted":   {[]knowledge.Decision{of(knowledge.Accepted, "on")}, "on.md: requires inactive document: base"},

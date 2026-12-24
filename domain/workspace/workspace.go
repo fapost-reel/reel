@@ -31,6 +31,12 @@ type Limits struct {
 	Hidden, Frozen []string
 	// Hosts are the names reached on port 443, through the sandbox's own proxy. None means no network.
 	Hosts []string
+	// Loopback lets a command listen on this machine's ports and reach whatever listens there, but for
+	// Closed, which are Reel's own and are never empty then, and the sandbox's proxies. It gives no way
+	// off the machine by itself. A server that listens on every address answers at this Mac's address
+	// in the network too.
+	Loopback bool
+	Closed   []int
 }
 
 // Command is what to run. Its files are handed to the process as they are, so waiting for it never

@@ -57,7 +57,8 @@ func TestCommandIsTheRecordedOne(t *testing.T) {
 func TestWhatANodeGets(t *testing.T) {
 	t.Parallel()
 	f := newRun(t, recording(t, "success"), artifacts.Specification)
-	f.runtime.Read = []string{"/opt/tools"}
+	tools := t.TempDir()
+	f.runtime.Read = []string{tools}
 	execution := f.start(t)
 	result(t, execution)
 
@@ -74,7 +75,7 @@ func TestWhatANodeGets(t *testing.T) {
 	if node.Attempt != "attempt-1" || node.Tree != f.request.Tree || node.State != state {
 		t.Errorf("limits %+v", node)
 	}
-	if want := []string{filepath.Dir(f.runtime.Program), "/opt/tools"}; !slices.Equal(node.Read, want) {
+	if want := []string{filepath.Dir(f.runtime.Program), tools}; !slices.Equal(node.Read, want) {
 		t.Errorf("readable %v, want %v", node.Read, want)
 	}
 	if !slices.Equal(node.Hidden, []string{".ai/config.local.yaml"}) || !slices.Equal(node.Frozen, []string{".ai/workspace", ".reel"}) {

@@ -111,7 +111,9 @@ func migrations() []db.Migration {
 		statements("0005_route_depth", "alter table projects add column depth text not null default 'full' check (depth in ('full', 'lean'))"),
 		statements("0006_findings", findingRecords...),
 		statements("0007_tracker", trackerRecords...),
-		statements("0008_decisions", decisionRecords...),
+		// Closed for every project there is: what reaches this machine is opened by a person.
+		statements("0008_check_access", "alter table projects add column access text not null default 'closed' check (access in ('closed', 'open'))"),
+		statements("0009_decisions", decisionRecords...),
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1433,3 +1434,283 @@ func within(d time.Duration, done func() bool) bool {
 
 // alive is false for a zombie too: it runs nothing.
 func alive(pid int) bool { return !ended(pid) }
+
+// reaches is a probe of the loopback: it connects to each "host port" line it is told and tries to
+// listen on each "listen host port" one.
+const reaches = `while [ ! -e "$1" ]; do sleep 0.05; done
+while read -r what host port; do
+  case $what in
+  connect) /usr/bin/nc -z -G 2 -w 2 "$host" "$port" >/dev/null 2>&1 ;;
+  # To the socket of a service, where Docker's is one.
+  unix) /usr/bin/nc -z -U "$host" >/dev/null 2>&1 ;;
+  udp) /usr/bin/perl -MIO::Socket::IP -e '$s=IO::Socket::IP->new(PeerHost=>$ARGV[0],PeerPort=>$ARGV[1],Proto=>"udp") or exit 1; defined $s->send("x") or exit 1' "$host" "$port" 2>/dev/null ;;
+  *) /usr/bin/perl -MIO::Socket::IP -e 'IO::Socket::IP->new(LocalHost=>$ARGV[0],LocalPort=>$ARGV[1],Listen=>1) or exit 1' "$host" "$port" 2>/dev/null ;;
+  esac
+  if [ $? = 0 ]; then echo "$what $host $port open"; else echo "$what $host $port shut"; fi
+done < "$1"`
+
+// probe starts the probe under l and returns what asks it, once: it tells the probe what to try and
+// gives the lines of what it found.
+func (f *fixture) probe(t *testing.T, l workspace.Limits) func(asked ...string) []string {
+	t.Helper()
+	gate := filepath.Join(f.state, "ask-"+random())
+	out, err := os.Create(filepath.Join(f.outside, "probe-"+random()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := f.box.Start(context.Background(), l, workspace.Command{Path: "/bin/sh", Env: env(f.state),
+		Args: []string{"-c", reaches, "sh", gate}, Stdout: out})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.box.Stop(context.Background(), l.Attempt); out.Close() })
+	return func(asked ...string) []string {
+		t.Helper()
+		write(t, gate+".part", strings.Join(asked, "\n")+"\n")
+		if err := os.Rename(gate+".part", gate); err != nil {
+			t.Fatal(err)
+		}
+		if err := p.Wait(); err != nil {
+			t.Fatal(err)
+		}
+		return strings.Split(strings.TrimSpace(read(t, out.Name())), "\n")
+	}
+}
+
+// listening is a server of this machine on both loopback addresses, as Reel's and a dev server's.
+func listening(t *testing.T) string {
+	t.Helper()
+	for range 20 {
+		four, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, port, _ := net.SplitHostPort(four.Addr().String())
+		six, err := net.Listen("tcp6", "[::1]:"+port)
+		if err != nil {
+			four.Close()
+			continue
+		}
+		t.Cleanup(func() { four.Close(); six.Close() })
+		return port
+	}
+	t.Fatal("no port is free on both loopbacks")
+	return ""
+}
+
+func unused(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	_, port, _ := net.SplitHostPort(l.Addr().String())
+	return port
+}
+
+func number(t *testing.T, port string) int {
+	t.Helper()
+	n, err := strconv.Atoi(port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// expect reads each line of asked as "<what> <host> <port> <open|shut>".
+func expect(t *testing.T, ask func(...string) []string, want ...string) {
+	t.Helper()
+	asked := make([]string, len(want))
+	for i, line := range want {
+		asked[i] = line[:strings.LastIndex(line, " ")]
+	}
+	if got := ask(asked...); !slices.Equal(got, want) {
+		t.Errorf("the node found\n%q\nwant\n%q", got, want)
+	}
+}
+
+// opened is a proxy of another attempt, and its port.
+func (f *fixture) opened(t *testing.T, ctx context.Context) (string, error) {
+	t.Helper()
+	l := f.limits()
+	l.Attempt, l.Hosts = "other-"+random(), []string{"example.com"}
+	p, err := f.box.Start(ctx, l, workspace.Command{Path: "/usr/bin/true", Env: env(f.state)})
+	if err != nil {
+		return "", err
+	}
+	t.Cleanup(func() { f.box.Stop(context.Background(), l.Attempt) })
+	if err := p.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	f.box.mu.Lock()
+	defer f.box.mu.Unlock()
+	_, port, _ := net.SplitHostPort(f.box.proxies[l.Attempt][0].addr())
+	return port, nil
+}
+
+func TestTheLoopbackIsOpenedWithoutReelsPorts(t *testing.T) {
+	t.Parallel()
+
+	t.Run("closed", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		other := listening(t)
+		expect(t, f.probe(t, f.limits()), "connect 127.0.0.1 "+other+" shut", "listen 127.0.0.1 0 shut")
+	})
+
+	t.Run("open", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		page, reverb, other, free := listening(t), unused(t), listening(t), unused(t)
+		before, err := f.opened(t, context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		l := f.limits()
+		l.Loopback, l.Closed = true, []int{number(t, page), number(t, reverb)}
+		ask := f.probe(t, l)
+		later, err := f.opened(t, context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		expect(t, ask,
+			"connect 127.0.0.1 "+other+" open", "connect ::1 "+other+" open", "listen 127.0.0.1 "+free+" open", "listen 0.0.0.0 0 open",
+			"connect 127.0.0.1 "+page+" shut", "connect ::1 "+page+" shut", "connect 0.0.0.0 "+page+" shut",
+			"listen 127.0.0.1 "+reverb+" shut", "listen ::1 "+reverb+" shut", "listen 0.0.0.0 "+reverb+" shut", "listen :: "+reverb+" shut",
+			"connect 127.0.0.1 "+before+" shut", "connect 127.0.0.1 "+later+" shut",
+			"connect 1.1.1.1 443 shut", "udp 1.1.1.1 53 shut", "unix /var/run/mDNSResponder 0 shut")
+	})
+
+	// A rule that closes a port can close some and miss others, by their numbers: many are asked.
+	t.Run("every closed port", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		l := f.limits()
+		l.Loopback = true
+		var want []string
+		for range 24 {
+			port := listening(t)
+			l.Closed = append(l.Closed, number(t, port))
+			want = append(want, "connect 127.0.0.1 "+port+" shut", "connect ::1 "+port+" shut")
+			free := unused(t)
+			l.Closed = append(l.Closed, number(t, free))
+			want = append(want, "listen 127.0.0.1 "+free+" shut", "listen 0.0.0.0 "+free+" shut")
+		}
+		expect(t, f.probe(t, l), want...)
+	})
+
+	t.Run("beyond the reserve", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		f.box.spare = 1
+		l := f.limits()
+		l.Loopback, l.Closed = true, []int{number(t, unused(t))}
+		ask := f.probe(t, l)
+		held, err := f.opened(t, context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		short, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+		defer cancel()
+		if port, err := f.opened(t, short); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("a proxy beyond the reserve opened on %s while the loopback was open: %v", port, err)
+		}
+		expect(t, ask, "connect 127.0.0.1 "+held+" shut")
+		got := make(chan error, 1)
+		go func() {
+			_, err := f.opened(t, context.Background())
+			got <- err
+		}()
+		select {
+		case err := <-got:
+			t.Fatalf("a proxy did not wait for the stop of the command: %v", err)
+		case <-time.After(300 * time.Millisecond):
+		}
+		if err := f.box.Stop(context.Background(), l.Attempt); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-got:
+			if err != nil {
+				t.Error(err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Error("the proxy went on waiting")
+		}
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		l := f.limits()
+		l.Loopback = true
+		if _, err := f.box.Start(context.Background(), l, workspace.Command{Path: "/usr/bin/true", Env: env(f.state)}); err == nil {
+			t.Error("the loopback was opened with Reel's ports unknown")
+		}
+		l.Closed, l.Hosts = []int{4747}, []string{"example.com"}
+		if _, err := f.box.Start(context.Background(), l, workspace.Command{Path: "/usr/bin/true", Env: env(f.state)}); err == nil {
+			t.Error("a command got both a way off the machine and the loopback")
+		}
+		l.Hosts = nil
+		if _, err := f.box.Run(context.Background(), l, workspace.Command{Path: "/usr/bin/true", Env: env(f.state)}); err == nil {
+			t.Error("a short command got the loopback")
+		}
+	})
+}
+
+// A Stop that cannot prove the end leaves the attempt among those that reach the loopback. Proxies
+// beyond the reserve then wait only as long as a process of it is left, not until Reel restarts.
+func TestAFailedStopDoesNotHoldTheProxiesForEver(t *testing.T) {
+	t.Parallel()
+	for name, leaves := range map[string]bool{"nothing left": false, "a process left": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			f.box.spare = 1
+			l := f.limits()
+			l.Loopback, l.Closed = true, []int{number(t, unused(t))}
+			script := `: > "$TMPDIR/up"; exec sleep 60`
+			if leaves {
+				// The child outlives the command that the sandbox holds by its handle.
+				script = `sleep 60 & : > "$TMPDIR/up"; wait`
+			}
+			environment := env(f.state)
+			p, err := f.box.Start(context.Background(), l, workspace.Command{Path: "/bin/sh", Env: append(environment, "TMPDIR="+f.state), Args: []string{"-c", script}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { f.box.Stop(context.Background(), l.Attempt) })
+			for end := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+				if _, err := os.Stat(filepath.Join(f.state, "up")); err == nil {
+					break
+				}
+				if time.Now().After(end) {
+					t.Fatal("the command did not come up", p.Code())
+				}
+			}
+			if _, err := f.opened(t, context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			mark := f.box.mark
+			f.box.mark = func(int, string) (bool, error) { return false, errors.New("the mark cannot be read now") }
+			if err := f.box.Stop(context.Background(), l.Attempt); err == nil {
+				t.Fatal("the Stop did not fail")
+			}
+			f.box.mark = mark
+			wait := 20 * time.Second
+			if leaves {
+				wait = 3 * time.Second
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), wait)
+			defer cancel()
+			port, err := f.opened(t, ctx)
+			switch {
+			case leaves && !errors.Is(err, context.DeadlineExceeded):
+				t.Errorf("a proxy opened on %q beside a process that is left: %v", port, err)
+			case !leaves && err != nil:
+				t.Error("no proxy opens with nothing left of the attempt:", err)
+			}
+		})
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -206,4 +207,58 @@ func TestAScriptThatSourcesJigsLibrary(t *testing.T) {
 		`,
 	}, "")
 	verdict(t, f, "own: check: pass\nown: other: skip (scope: nothing of it)\n", "passed")
+}
+
+// An open project's checks reach the ports of this machine but Reel's. The agent and the scripts of
+// the project reach none, whatever the project says of its checks.
+func TestOnlyTheChecksReachTheLoopback(t *testing.T) {
+	t.Parallel()
+	serving := func() (string, int) {
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Skip("this machine lets nobody listen, so nothing would be proved")
+		}
+		t.Cleanup(func() { listener.Close() })
+		_, port, _ := net.SplitHostPort(listener.Addr().String())
+		n, _ := strconv.Atoi(port)
+		return port, n
+	}
+	other, _ := serving()
+	page, pageNumber := serving()
+	connect := func(port string) string { return "/usr/bin/nc -z -G 2 -w 2 127.0.0.1 " + port + " >/dev/null 2>&1" }
+	listen := `/usr/bin/perl -MIO::Socket::IP -e 'IO::Socket::IP->new(LocalHost=>"127.0.0.1",LocalPort=>0,Listen=>1) or exit 1' 2>/dev/null`
+	for access, c := range map[string]struct{ check, checks string }{
+		"open":   {connect(other) + " && " + listen + " && ! " + connect(page), "passed"},
+		"closed": {"! " + connect(other) + " && ! " + listen + " && ! " + connect(page), "passed"},
+	} {
+		t.Run(access, func(t *testing.T) {
+			t.Parallel()
+			shut := "if " + connect(other) + " || " + listen + "; then echo reached; exit 1; fi\n"
+			f := checking(t, "own", map[string]string{
+				".ai/profiles/own/verify.sh": c.check + ` || { echo "own: loopback: fail"; exit 1; }` + "\necho 'own: loopback: pass'\n",
+				"gate.sh":                    shut,
+			}, shut)
+			f.runtime.OwnPorts = func() []int { return []int{pageNumber} }
+			f.request.Checks.Access = access
+			f.request.Hooks = &executors.Hooks{Gate: "ready", Paths: []string{"gate.sh"}, All: []string{"gate.sh"}}
+			f.request.Inputs = append(f.request.Inputs, executors.Input{Kind: artifacts.Change, Content: changedTree(t, f, nil)})
+			verdict(t, f, "hooks.ready: gate.sh: pass", c.checks)
+		})
+	}
+}
+
+// The chain to the question before a merge begins here: what the real sandbox refuses a check is
+// written as left to CI, under the names the engine reads back from the document.
+func TestWhatTheSandboxRefusesACheckIsLeftToCI(t *testing.T) {
+	t.Parallel()
+	f := checking(t, "own", map[string]string{".ai/profiles/own/verify.sh": `
+		/usr/bin/perl -MIO::Socket::IP -e 'IO::Socket::IP->new(LocalHost=>"127.0.0.1",LocalPort=>0,Listen=>1) or die "listen: $!\n"' ||
+			{ echo 'own: loopback: fail'; exit 1; }
+		echo 'own: loopback: pass'
+	`}, "")
+	f.request.Checks.Access, f.request.Checks.ToCI = "closed", true
+	res := verdict(t, f, "left to CI", "none")
+	if got := artifacts.LeftToCI(res.Artifact); !slices.Equal(got, []string{"own: loopback"}) {
+		t.Errorf("read back %q:\n%s", got, res.Artifact)
+	}
 }

@@ -69,8 +69,8 @@ outcome stays unknown.
 
 - The scripts of `consolidate` run before Reel writes `reviewed_at`, `status` and `supersedes`, so what they judge
   differs from what is sent in these fields alone.
-- A script that needs the network, a port or the home folder is blocked in Reel though it passes in Jig (task
-  `checks-the-sandbox-refuses`). A person sets it aside for each task.
+- A script that needs the network, a port or the home folder is blocked in Reel though it passes in Jig (the
+  setting of adr-20261224-a-person-opens-this-macs-ports-to-the-checks is for the checks alone). A person sets it aside for each task.
 - A file of a person's in the main checkout blocks `consolidate` and `ship` of a manual run in a project with such scripts.
 - What git ignores is in no comparison: a script of any gate, as a check, may be green by an ignored file, such as a build, that is never sent.
 - A changed `hooks.timeout` or list holds for the runs that start after it.

@@ -83,6 +83,11 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			}
 			// Without a machine to carry runs out, no Keychain is asked either.
 			deps.NoTokens, deps.NoChanges = deps.NoRuns, deps.NoRuns
+			// Told before any run is led: an open project's checks close these.
+			if carry != nil && carry.ports != nil {
+				carry.ports.serving(origin)
+				deps.Inner = carry.ports.inner
+			}
 			handler, closer, err := laravel.Build(ctx, deps, origin)
 			if err != nil {
 				return nil, nil, errors.Join(err, store.Close())

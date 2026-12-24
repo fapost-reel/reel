@@ -104,12 +104,17 @@ func (a *attempt) readResult(name string) ([]byte, error) {
 	if dir, err := a.root.Lstat("out"); err != nil || !dir.IsDir() {
 		return nil, errors.New("the output directory was replaced")
 	}
-	refused := errors.New("not a plain file of at most 1 MiB")
+	return a.readPlain(name, resultLimit, errors.New("not a plain file of at most 1 MiB"))
+}
+
+// readPlain reads a regular file of the state directory of at most limit bytes of text, with no
+// other name; refused is the error for any other thing.
+func (a *attempt) readPlain(name string, limit int64, refused error) ([]byte, error) {
 	info, err := a.root.Lstat(name)
 	if err != nil {
 		return nil, err
 	}
-	if !plain(info) {
+	if !plain(info, limit) {
 		return nil, refused
 	}
 	file, err := a.root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
@@ -117,14 +122,14 @@ func (a *attempt) readResult(name string) ([]byte, error) {
 		return nil, err
 	}
 	defer file.Close()
-	if info, err = file.Stat(); err != nil || !plain(info) {
+	if info, err = file.Stat(); err != nil || !plain(info, limit) {
 		return nil, refused
 	}
-	content, err := io.ReadAll(io.LimitReader(file, resultLimit+1))
+	content, err := io.ReadAll(io.LimitReader(file, limit+1))
 	switch {
 	case err != nil:
 		return nil, err
-	case len(content) > resultLimit:
+	case int64(len(content)) > limit:
 		return nil, refused
 	case !utf8.Valid(content):
 		return nil, errors.New("not text")
@@ -132,7 +137,7 @@ func (a *attempt) readResult(name string) ([]byte, error) {
 	return content, nil
 }
 
-func plain(info fs.FileInfo) bool {
+func plain(info fs.FileInfo, limit int64) bool {
 	stat, ok := info.Sys().(*syscall.Stat_t)
-	return info.Mode().IsRegular() && info.Size() <= resultLimit && ok && stat.Nlink == 1
+	return info.Mode().IsRegular() && info.Size() <= limit && ok && stat.Nlink == 1
 }

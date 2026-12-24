@@ -28,8 +28,10 @@ import (
 type machine struct {
 	runtimes map[string]executors.Runtime
 	sandbox  workspace.Sandbox
-	trees    workspace.Trees
-	forge    forge.Forge
+	// ports are told what the daemon listens on; nil where no check runs.
+	ports *ownPorts
+	trees workspace.Trees
+	forge forge.Forge
 	// secrets is what the nodes take their token from; the page asks it only when it was saved.
 	secrets secrets.Store
 	// issues reads an issue of a project's tracker; nil leaves that out.

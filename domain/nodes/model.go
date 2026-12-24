@@ -22,6 +22,16 @@ const (
 	Free  Switch = "free"
 )
 
+// Access is what the checks of a project reach on this machine, a person's setting.
+type Access string
+
+const (
+	// Closed reaches no port, which is what every check did before there was a setting.
+	Closed Access = "closed"
+	// Open reaches every port of this machine but Reel's own.
+	Open Access = "open"
+)
+
 // Project is a repository on this machine.
 type Project struct {
 	ID, Path  string
@@ -39,6 +49,8 @@ type Project struct {
 	Parallel, ChecksWait int
 	// Depth is how much of a route the person's tasks take unless one says so itself, full or lean.
 	Depth process.Depth
+	// Access is what the project's checks reach on this machine beside their tree.
+	Access Access
 	// TrackerConsent is the digest of what the person allowed of the project's tracker.File, "" for
 	// nothing.
 	TrackerConsent string

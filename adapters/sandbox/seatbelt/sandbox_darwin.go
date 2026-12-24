@@ -19,8 +19,9 @@ import (
 )
 
 const (
-	outputLimit = 64 << 20
-	tailLimit   = 2 << 10
+	spareProxies = 32
+	outputLimit  = 64 << 20
+	tailLimit    = 2 << 10
 )
 
 // Sandbox runs the processes of nodes under Seatbelt. It implements workspace.Sandbox.
@@ -30,9 +31,23 @@ type Sandbox struct {
 	kill  func(pid int) error
 	bound time.Duration
 
+	// spare is how many ports for proxies are taken and closed before a command reaches the loopback.
+	spare int
+
 	mu       sync.Mutex
 	proxies  map[string][]*proxy
 	commands map[string][]*process // started here, for Stop
+	// reaching are the attempts with a command that reaches the loopback and was not stopped, reserve
+	// the ports taken for proxies and live the proxies there are. freed is closed when one of
+	// reaching is stopped.
+	reaching map[string]bool
+	// unended marks those of them whose last Stop failed, looking says that somebody is asking
+	// whether a process of one is left.
+	unended map[string]*int
+	looking bool
+	reserve []net.Listener
+	live    []*proxy
+	freed   chan struct{}
 }
 
 var _ workspace.Sandbox = (*Sandbox)(nil)
@@ -47,10 +62,10 @@ func New() *Sandbox {
 		signal.Notify(interrupts, os.Interrupt)
 	}
 	return &Sandbox{
-		mark:    sandboxCheck,
-		kill:    func(pid int) error { return syscall.Kill(pid, syscall.SIGKILL) },
-		bound:   5 * time.Second,
-		proxies: map[string][]*proxy{}, commands: map[string][]*process{},
+		mark:  sandboxCheck,
+		kill:  func(pid int) error { return syscall.Kill(pid, syscall.SIGKILL) },
+		bound: 5 * time.Second, spare: spareProxies,
+		proxies: map[string][]*proxy{}, commands: map[string][]*process{}, reaching: map[string]bool{}, unended: map[string]*int{}, freed: make(chan struct{}),
 	}
 }
 
@@ -119,6 +134,21 @@ func (s *Sandbox) start(ctx context.Context, l workspace.Limits, c workspace.Com
 	if c.Terminal && c.Stdin == nil {
 		return nil, nil, errors.New("seatbelt: the terminal is missing")
 	}
+	if l.Loopback {
+		if len(l.Closed) == 0 {
+			return nil, nil, errors.New("seatbelt: the loopback is not opened while Reel's own ports are not closed")
+		}
+		// A proxy is allowed after the denials of the ports, which a rule of that order does not hold
+		// for every port.
+		if len(l.Hosts) > 0 {
+			return nil, nil, errors.New("seatbelt: a command that reaches the loopback gets no hosts")
+		}
+		ports, err := s.reach(l.Attempt)
+		if err != nil {
+			return nil, nil, err
+		}
+		l.Closed = slices.Concat(l.Closed, ports)
+	}
 	text, params, err := profile(l)
 	if err != nil {
 		return nil, nil, err
@@ -126,7 +156,7 @@ func (s *Sandbox) start(ctx context.Context, l workspace.Limits, c workspace.Com
 	env := append([]string{}, c.Env...) // never nil, which would hand over Reel's own environment
 	var out *proxy
 	if len(l.Hosts) > 0 {
-		if out, err = startProxy(l.Hosts, nil); err != nil {
+		if out, err = s.wayOut(ctx, l.Hosts); err != nil {
 			return nil, nil, fmt.Errorf("seatbelt: the proxy: %w", err)
 		}
 		_, port, _ := net.SplitHostPort(out.addr())
@@ -168,6 +198,10 @@ func (s *Sandbox) start(ctx context.Context, l workspace.Limits, c workspace.Com
 // Run runs a command to its end and returns its standard output; its way out closes with it. A
 // cancelled one stops the whole attempt.
 func (s *Sandbox) Run(ctx context.Context, l workspace.Limits, c workspace.Command) ([]byte, error) {
+	// Nothing stops the attempt after it, so the ports taken for it would stay.
+	if l.Loopback {
+		return nil, errors.New("seatbelt: a short command gets no loopback")
+	}
 	stdout, err := scratch()
 	if err != nil {
 		return nil, err

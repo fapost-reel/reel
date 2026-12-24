@@ -197,9 +197,20 @@ func (c *checks) goModule(ctx context.Context, r *result, rows []row, s *scope) 
 				}
 				return nil
 			}
-			done, err := c.run.Run(ctx, Command{Args: args})
+			cmd := Command{Args: args}
+			var seen *goRun
+			// The tests of go are judged by package: a fault is not to hide behind a refusal beside it.
+			if check.role == "tests" && c.req.Access != "" {
+				seen = &goRun{}
+				cmd.See = seen.see
+			}
+			done, err := c.run.Run(ctx, cmd)
 			if err != nil {
 				return err
+			}
+			// Above that it did not end by itself.
+			if seen != nil && !done.Late && done.Code > 0 && done.Code < 126 && seen.judge(c, r, check.label, why, done) {
+				return nil
 			}
 			c.judge(r, check.label, why, done)
 			return nil

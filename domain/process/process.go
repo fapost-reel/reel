@@ -61,9 +61,15 @@ type Stage struct {
 	// Inert has the checks of such a stage pass a change that no check reads with one line, and tell
 	// what will run before it does. A run begun before Reel did has it false.
 	Inert bool
+	// Access has the commands of such a stage's checks reach what the project's access lets them, and
+	// a check the sandbox refused left to CI. A run begun before Reel did has it false.
+	Access bool
 	// Covers has the checks of such a stage hand a covered check to the profile that covers it, warn
 	// of requires and narrow a shell library by its functions. A run begun before Reel did has it false.
 	Covers bool
+	// Proves has the checks of such a stage prove the risk tests of node, php and shell. A run begun
+	// before Reel did has it false.
+	Proves bool
 	// Hooks has the project's scripts guard such a stage, one that writes a verification, the
 	// knowledge or a pull request. A run begun before Reel ran them has it false.
 	Hooks bool

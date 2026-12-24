@@ -59,6 +59,8 @@ type Deps struct {
 	Tokens        settings.Tokens
 	NoTokens      string
 	Data          string
+	// Inner is told the port Reverb listens on inside, when it is chosen; nil for nobody.
+	Inner func(port int)
 }
 
 // sendWithin bounds one message to Reverb, so that a Reverb that hangs does not stop the follower.
@@ -95,6 +97,9 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 	in, port, err := newInner()
 	if err != nil {
 		return nil, err
+	}
+	if d.Inner != nil {
+		d.Inner(port)
 	}
 	// It ends with the context Build was given and when the application is closed.
 	ctx, cancel := context.WithCancel(ctx)

@@ -64,6 +64,8 @@ type Asked struct {
 	URL    string `json:"url"`
 	// Version is not known either then.
 	Version Version `json:"version"`
+	// Left are the names of what its verification left to CI, none when everything ran here.
+	Left []string `json:"left"`
 	// Updated says that the commit is not the one that was sent: Reel brought the branch up to date.
 	// held is that the new one raises the version or may.
 	Updated bool `json:"updated"`
@@ -279,6 +281,9 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		l.Asked = &Asked{Commit: standing.Commit}
 		if n := len(standing.Updates); n > 0 {
 			l.Asked.Updated, l.Asked.held = true, standing.Updates[n-1].Held
+		}
+		if l.Asked.Left, err = nodes.LeftOf(tx, run.ID); err != nil {
+			return l, err
 		}
 	}
 	// A yes to a commit that was updated since is still where the wait counts from.

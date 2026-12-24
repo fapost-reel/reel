@@ -16,10 +16,18 @@ import (
 	"time"
 )
 
-// dataDir is short: a path of a unix socket is limited, and t.TempDir on macOS is past it.
+// dataDir is short: a path of a unix socket is limited, and t.TempDir on macOS is past it. Where even
+// the folder for temporary files is too long, as in a node, it is /tmp: a sandbox that closes it
+// refuses the test, which says more than a path that does not fit.
 func dataDir(t *testing.T) string {
 	t.Helper()
-	d, err := os.MkdirTemp("/tmp", "reel")
+	d, err := os.MkdirTemp("", "reel")
+	if err == nil {
+		if _, long := socketPath(filepath.Join(d, "data")); long != nil {
+			_ = os.Remove(d)
+			d, err = os.MkdirTemp("/tmp", "reel")
+		}
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

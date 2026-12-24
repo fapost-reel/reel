@@ -61,8 +61,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Whether a run is shown first is decided in one place, `change.sending`, from the level and the run's mode.
 - In a manual run Reel writes its own fields of the consolidation into the documents of the person's checkout
   (feature-knowledge).
-- The merge of a manual run, and of any change that raises the version
-  (adr-20261223-a-raised-version-waits-for-a-person), waits for a person after `pull.ready`, with no look at the forge meanwhile; the limit of the wait
+- The merge of a manual run, of any change that raises the version
+  (adr-20261223-a-raised-version-waits-for-a-person) and of a run that left a check to CI
+  (adr-20261224-a-person-opens-this-macs-ports-to-the-checks) waits for a person after `pull.ready`, with no look at the forge meanwhile; the limit of the wait
   counts from ship until they are asked, and from their yes or "Check again" after it. It ends a wait for checks, never one whose checks
   have passed: a Mac that slept all night still asks, or merges what was allowed.
 - A file named `demo` in the data directory keeps the daemon from leading runs: `reel-demo` fills such a directory with
@@ -141,7 +142,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   (`domain/verify/explain.go`, `inert.go`; adr-20261224-a-change-of-documents-no-check-reads-passes). `Request.Search` is asked before any command: the first one empties
   the folder git works in.
 - When they passed, the risk tests are proven in the same place (`domain/verify/evidence.go`, the copy in `evidence.go` of the adapter;
-  adr-20261224-reel-sees-a-risk-test-fail-without-the-change).
+  adr-20261224-reel-sees-a-risk-test-fail-without-the-change). Those of node, php and shell are read from the runner's report (`witness*.go`;
+  adr-20261224-a-test-of-another-stack-is-red-by-its-runners-report).
 - After a red one the agent does not run, and the change goes back within the repairs of review.
 - The project's scripts of `hooks.ready` run after green checks in the same attempt, those of `hooks.consolidate` after its agent, and those
   of `hooks.ship` before anything is sent (`hooks.go` beside each; adr-20261224-the-projects-scripts-guard-three-gates). The stage's mark
@@ -196,9 +198,10 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - A changed git name or e-mail between two tries of ship gives another commit, and the second is refused.
 - Proxies and certificates that stand only in the person's git settings are not used for the push.
 - A program installed in the home folder, node from nvm among them, is not seen by a check; `/opt/homebrew/bin` and the system's are.
-- Inside the sandbox no port can be opened and the Go module cache cannot be read, so such project checks are blocked and the
-  run waits for a person, whose ways on are a rework, another try or closing the run. Tests that start a server fail there. In Reel itself those are
-  `cmd/reel`, `adapters/delivery` and the adapters that start a sandbox of their own.
+- A check that needs a port runs only in a project a person opened. What the sandbox refuses is left to CI at the levels Pull request and
+  Merge; at the others the run waits for a person, whose ways on are a rework, another try or closing the run. Of Reel itself
+  `cmd/reel`, `adapters/delivery/daemon` and the adapters that start a sandbox of their own are always left: they need a sandbox in a sandbox or
+  `/tmp`. Its tests that start Jig are red where the only Node new enough for Jig is in the home folder.
 - A file a person makes in the checkout before the implementation ends counts as part of the change and is sent.
 
 ## Decisions and rejected alternatives
