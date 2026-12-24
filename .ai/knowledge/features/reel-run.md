@@ -141,6 +141,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Before them the journal tells what will run (`plan: …`), and a change of documents that nothing reads runs none and has one line
   (`domain/verify/explain.go`, `inert.go`; adr-20261224-a-change-of-documents-no-check-reads-passes). `Request.Search` is asked before any command: the first one empties
   the folder git works in.
+- A green result is recorded in `green/` of Reel's data folder, and a repeat over the same tree but for documents no check reads says
+  so in one line and runs none (`domain/verify/carry.go`, `carry.go` of the adapter; adr-20261224-a-green-result-is-carried-over-documents).
 - When they passed, the risk tests are proven in the same place (`domain/verify/evidence.go`, the copy in `evidence.go` of the adapter;
   adr-20261224-reel-sees-a-risk-test-fail-without-the-change). Those of node, php and shell are read from the runner's report (`witness*.go`;
   adr-20261224-a-test-of-another-stack-is-red-by-its-runners-report).
@@ -169,7 +171,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
     (adr-20261223-a-review-is-repaired-twice-before-a-person-is-asked). A person closes such a task after
     `jig task finding set <id> <F-id> dismissed --reason <text>`; Reel leaves a row changed so as it is;
   - of Jig's profiles it runs `go`, `node`, `php`, `shell`, the layers over them and those with a `verify.sh` of the project's; no
-    container, no green result reused. Under `verify.full_run: ci` a script with no test named after it leaves
+    container; a green result is carried over an edit of documents alone, not of comment lines. Under `verify.full_run: ci` a script with no test named after it leaves
     `tests/run.sh` to CI, unless the functions it edits tell who calls them (adr-20261224-a-covered-check-runs-once);
   - a pull request that conflicts with the main branch stays open for the person;
   - it cannot send work into an epic, and refuses a manual run of such a task.

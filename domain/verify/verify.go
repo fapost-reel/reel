@@ -49,6 +49,8 @@ type Request struct {
 	Main Tree
 	// Proves has the tests of node, php and shell proven; a run begun before Reel did has it false.
 	Proves bool
+	// Carried is what differs since Reel saw these checks pass on this tree, nil for nothing to carry.
+	Carried *Carried
 	// Clean clears a text that is quoted from a report of secrets and places of this machine; nil
 	// leaves it.
 	Clean func(string) string
@@ -167,11 +169,24 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 			return Report{}, err
 		}
 	}
-	// A change that no check reads runs none, and the layers have nothing to say of it.
-	unread, whole, err := c.unread(ctx, names)
-	switch {
-	case err != nil:
+	// Checks that passed on all but documents do not run again, and a change that no check reads runs
+	// none, of which the layers have nothing to say.
+	reused, tried, err := c.carry(ctx, names)
+	if err != nil {
 		return Report{}, err
+	}
+	var (
+		unread *result
+		whole  []*result
+	)
+	if !tried {
+		if unread, whole, err = c.unread(ctx, names); err != nil {
+			return Report{}, err
+		}
+	}
+	switch {
+	case reused != nil:
+		report.results, names = []*result{reused}, nil
 	case unread != nil:
 		report.results, report.notes, names = []*result{unread}, nil, nil
 	default:
@@ -185,7 +200,7 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 	}
 	report.results, report.notes = append(report.results, results...), append(report.notes, notes...)
 	report.late = c.late
-	if unread == nil && !c.late {
+	if unread == nil && reused == nil && !c.late {
 		c.ranNothing(&report)
 	}
 	report.judge()
@@ -203,7 +218,11 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 		report.notes = append(report.notes, note)
 	}
 	if req.FullRun == "ci" && unread == nil {
-		report.notes = append(report.notes, fmt.Sprintf("Reel ran only what changed since %.12s; the full set is left to CI (verify.full_run: ci).", req.Base))
+		of := "Reel ran only what changed since %.12s"
+		if reused != nil {
+			of = "What is carried is of what changed since %.12s alone"
+		}
+		report.notes = append(report.notes, fmt.Sprintf(of+"; the full set is left to CI (verify.full_run: ci).", req.Base))
 	}
 	var rules []string
 	for _, name := range req.Changed {
@@ -394,6 +413,7 @@ func (c *checks) allDropped(r *result) string {
 	if len(roles) == 0 {
 		return ""
 	}
+	r.dropped = true
 	r.needsTool = r.needsTool || c.req.FullRun != "ci"
 	return fmt.Sprintf("every check of %s was dropped by %s; nothing verified it", r.profile, strings.Join(by, ", "))
 }

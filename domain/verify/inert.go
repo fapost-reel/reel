@@ -30,7 +30,8 @@ var (
 // embedPattern finds the directive by which go puts files into the program.
 const embedPattern = "^[[:space:]]*//go:embed[[:space:]]"
 
-func isDocument(name string) bool {
+// IsDocument says whether a file is a document by its name.
+func IsDocument(name string) bool {
 	return slices.Contains(documentExtensions, strings.ToLower(path.Ext(name)))
 }
 
@@ -38,7 +39,7 @@ func isDocument(name string) bool {
 // plan of the full set, when one was made.
 func (c *checks) unread(ctx context.Context, names []string) (out *result, whole []*result, err error) {
 	if c.req.Search == nil || c.stack == nil || len(c.req.Changed) == 0 || slices.ContainsFunc(c.req.Changed, c.judges) ||
-		slices.ContainsFunc(c.req.Changed, func(name string) bool { return !isDocument(name) || c.files[name] }) {
+		slices.ContainsFunc(c.req.Changed, func(name string) bool { return !IsDocument(name) || c.files[name] }) {
 		return nil, nil, nil
 	}
 	// Before any command: the first one empties the folder the search works in.
@@ -66,11 +67,7 @@ func (c *checks) unread(ctx context.Context, names []string) (out *result, whole
 	if whole, err = c.plan(ctx, names, false, false); err != nil || !inert(narrowed, whole) {
 		return nil, whole, err
 	}
-	var paths []string
-	for _, name := range c.req.Changed {
-		paths = append(paths, "`"+quoted(name)+"`")
-	}
-	text := "verify: no check reads what changed: " + strings.Join(paths, ", ")
+	text := "verify: no check reads what changed: " + listed(c.req.Changed)
 	return &result{profile: "verify", unread: true, lines: []line{{state: "pass", text: text}}}, nil, nil
 }
 
@@ -148,7 +145,7 @@ func (c *checks) reader(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if i := slices.IndexFunc(found, func(name string) bool { return !isDocument(name) && notATools(name) }); i >= 0 {
+	if i := slices.IndexFunc(found, func(name string) bool { return !IsDocument(name) && notATools(name) }); i >= 0 {
 		return "`" + quoted(found[i]) + "` names a changed document", nil
 	}
 	return "", nil

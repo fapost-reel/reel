@@ -28,7 +28,8 @@ one attempt in which test and code appear together, and what an agent writes abo
 - **Reel is the witness, at the verification.** When the project's checks have passed, each risk test the change adds or edits is run
   by itself twice, each time in a copy of the tree: one with the whole change, where it has to pass, and one with the change's code put
   back to the base commit, where it has to fail. The code is the only difference between the two. It is the same proof as Jig's, one content of the test over two states of the
-  code, and it is made anew at every verification, so an old proof of a test that was edited since cannot count.
+  code, and it is made anew at every verification, so an old proof of a test that was edited since cannot count. So also where
+  the checks are not run again (adr-20261224-a-green-result-is-carried-over-documents).
 - **The run's tree is never touched.** The copy lies in the attempt's state directory, is made by a command in the sandbox and
   is made anew for each run. The other tree cannot be read from it.
 - **What surrounds the test stays as in the change**: `.ai/`, the module's own files, the changed tests of its package, folders of test
