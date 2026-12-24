@@ -54,7 +54,9 @@ func (l *Leader) merging(ctx context.Context) {
 			if ctx.Err() != nil {
 				return
 			}
-			seen[d.run.ID] = l.merge(ctx, d, before[d.run.ID])
+			// A yes and a "Check again" begin a wait, and a look of the one before says nothing in it.
+			key := d.run.ID + " " + d.pull.Answered.String()
+			seen[key] = l.merge(ctx, d, before[key])
 		}
 		// Asked anew each turn: what waits to be merged passes over a run that has been.
 		l.closing(ctx)
@@ -190,6 +192,10 @@ const (
 	// silent is a look the forge did not answer.
 	silent look = "silent"
 )
+
+// told reports whether the forge answered with something that would settle the pull request at a
+// second look.
+func (k look) told() bool { return k != "" && k != silent }
 
 // merge is one look at one pull request of a run: it writes how the wait ended, merges, or leaves it
 // for the next look.
@@ -401,7 +407,7 @@ func judge(w wait, state forge.State, err error, before look) verdict {
 	// waiting for them could leave too little time for the next one's.
 	case state.Behind:
 		// One look may be of a forge that has not caught up with an update.
-		if before != behind && !(w.over() && (before == green || before == tried)) {
+		if before != behind && !(w.over() && before.told()) {
 			return verdict{next: behind}
 		}
 		switch {
@@ -422,10 +428,10 @@ func judge(w wait, state forge.State, err error, before look) verdict {
 			return over(tooLate)
 		}
 	case state.Blocked:
-		// One look may be of a forge that has not made up its mind. Past the limit a green one before it
-		// will do, or a pull request that flips between blocked and green would never end; a look the
+		// One look may be of a forge that has not made up its mind. Past the limit another answer before
+		// it will do, or a pull request that flips between two of them would never end; a look the
 		// forge did not answer says nothing of it.
-		if before == blocked || w.over() && (before == green || before == tried) {
+		if before == blocked || w.over() && before.told() {
 			return verdict{act: end, reason: "the repository asks for a review or another rule", next: blocked}
 		}
 		return verdict{next: blocked}

@@ -63,7 +63,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   (feature-knowledge).
 - The merge of a manual run, and of any change that raises the version
   (adr-20261223-a-raised-version-waits-for-a-person), waits for a person after `pull.ready`, with no look at the forge meanwhile; the limit of the wait
-  counts from ship until they are asked, and from their yes after it. It ends a wait for checks, never one whose checks
+  counts from ship until they are asked, and from their yes or "Check again" after it. It ends a wait for checks, never one whose checks
   have passed: a Mac that slept all night still asks, or merges what was allowed.
 - A file named `demo` in the data directory keeps the daemon from leading runs: `reel-demo` fills such a directory with
   runs of a fake executor, and a real agent would carry them on.
@@ -188,7 +188,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   it open" then records it as left open, and "Merge" as merged. Tasks that wait for it wait until one of them is pressed.
 - The merge was tried against a server that answers as GitHub is documented to, not against GitHub.
 - An autopilot's waiting merge is stopped by lowering the project's level; there is no button for one run. A pull request that was
-  left is not tried again.
+  left is tried again only after "Check again".
 - When the daemon is killed during a push, git may finish it. It ends by its own limit of 120 seconds without progress,
   and a repeat finds the branch.
 - A changed git name or e-mail between two tries of ship gives another commit, and the second is refused.

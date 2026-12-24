@@ -1,11 +1,13 @@
 package lead_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
@@ -137,6 +139,43 @@ func TestAnotherCommitIsLeftAgain(t *testing.T) {
 		w.again(r.ID)
 		settle()
 		if got := w.events(r.ID, lead.PullLeft); len(got) != 2 || got[1].Reason != "the branch holds another commit than the one that was verified" || len(w.outbox.merged) != 0 {
+			t.Errorf("%v, merged %v", w.events(r.ID, "pull."), w.outbox.merged)
+		}
+	})
+}
+
+// The looks before the press count for nothing, also when it came before the leader's next turn.
+func TestThePressForgetsTheLooksBefore(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.outbox.state.Passed = 1
+		w.outbox.mergeErrs = []error{fmt.Errorf("%w: a check failed", forge.ErrRefused)}
+		r := w.auto("a", nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		w.until("asked to merge", func(o *outbox) bool { return len(o.merged) == 1 })
+		w.again(r.ID)
+		looks := w.outbox.looked()
+		w.until("merged", func(o *outbox) bool { return len(o.merged) == 2 })
+		if got := w.outbox.looked() - looks; got < 2 {
+			t.Errorf("merged after %d look", got)
+		}
+	})
+}
+
+// A forge that says now behind and now blocked does not hold the wait past its limit.
+func TestAFlippingAnswerEndsAtTheLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		for i := range 1000 {
+			w.outbox.states = append(w.outbox.states, forge.State{Head: sent, Passed: 1, Behind: i%2 == 0, Blocked: i%2 == 1})
+		}
+		r := w.auto("a", nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		time.Sleep(40 * time.Minute)
+		synctest.Wait()
+		if got := w.events(r.ID, lead.PullLeft); len(got) != 1 || len(w.outbox.merged) != 0 {
 			t.Errorf("%v, merged %v", w.events(r.ID, "pull."), w.outbox.merged)
 		}
 	})
