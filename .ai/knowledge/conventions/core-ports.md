@@ -87,6 +87,8 @@ An implementation of a port keeps these promises, and its tests show it.
   read only its files beside what the CLI needs; the limits are the program's and not the prompt's.
 - MUST give an issue only after a named tool answered and every process of the reading is proved stopped, also when the caller
   has gone; and name every text that is not word for word in the answers to calls that name the issue.
+- MUST give a digest of all the server answered to the named tools, and none when an answer failed, is missing or was no text: only an
+  equal one lets a later reading be called the same.
 - MUST refuse a server whose program lies in a project, in Reel's data or among the logins of Claude Code: an agent that works
   there could put another in its place under the same consent.
 - MUST report what was spent for every end, and as unavailable what it does not know.

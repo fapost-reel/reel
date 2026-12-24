@@ -130,12 +130,114 @@ type issueAnswer struct {
 	Title   string   `json:"title"`
 	Goal    string   `json:"goal"`
 	Notes   []string `json:"notes"`
+	// Card names what was kept of the issue, "" when nothing was. The form sends it back.
+	Card string `json:"card"`
 }
 
 const (
 	busyMessage   = "An issue is being read already. Wait for it to end, then read this one."
 	deniedMessage = "The agent asked for tools " + tracker.File + " does not name, and was refused."
 )
+
+// oneReading is what readOne gives: the issue, or why there is none.
+type oneReading struct {
+	// state is "" for an issue that was read, else "consent", "number" (the text names no issue) or
+	// "refused". message says why, for "refused" alone.
+	state, message string
+	number         string
+	pattern        string
+	got            tracker.Reading
+	// failed answers a request Reel could not carry out.
+	failed *web.Response
+}
+
+// readOne reads the issue a text names, as a person asked: one reading at a time, under their yes to
+// the tracker's file, and journalled before anything is spent.
+func (h *Handler) readOne(r *web.Request, text string) (out oneReading) {
+	refuse := func(message string) oneReading {
+		out.state, out.message = "refused", message
+		return out
+	}
+	// Before anything is written, so that a second press leaves no trace. Close holds it for good.
+	if !h.reading.TryLock() {
+		return refuse(busyMessage)
+	}
+	defer h.reading.Unlock()
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	if h.Stop != nil {
+		defer context.AfterFunc(h.Stop, cancel)()
+		if h.Stop.Err() != nil {
+			return refuse("Reel is stopping. Read the issue once it runs again.")
+		}
+	}
+	project, all, err := h.projectOf(ctx, r.PathValue("project"))
+	if err != nil {
+		out.failed = frame.Fail(err)
+		return out
+	}
+	now := h.trackerOf(ctx, project)
+	switch now.State {
+	case "ready":
+	case "consent":
+		out.state = "consent"
+		return out
+	default:
+		return refuse(now.Why)
+	}
+	number := now.pattern.In(text)
+	if number == "" {
+		out.state, out.pattern = "number", now.Pattern
+		return out
+	}
+	out.number = number
+	proc, err := h.Engine.Process(ctx, project.ID, now.commit)
+	if err != nil {
+		return refuse("The process of the project cannot be read: " + said(err))
+	}
+	// A task with no class has the route that judges it, and the issue is read by who judges.
+	route, _ := proc.Route("", "")
+	stage, at := route.Stage(process.Classify)
+	if at < 0 {
+		return refuse("The project's process has no classify stage, which names the agent that reads an issue. Add one.")
+	}
+	req := tracker.Request{Config: now.config, Number: number, Executor: stage.Executor}
+	if link, err := url.Parse(strings.TrimSpace(text)); err == nil && link.Host != "" {
+		req.Link = link.String()
+	}
+	for _, p := range all {
+		req.Closed = append(req.Closed, p.Path)
+	}
+
+	id, err := h.Engine.ReadingStarted(ctx, project.ID, number)
+	if err != nil {
+		out.failed = frame.Fail(err)
+		return out
+	}
+	got, err := h.Issues.ReadIssue(ctx, req)
+	// The reader's only error is that it is busy: it started nothing and spent nothing.
+	if err != nil {
+		got = tracker.Reading{Outcome: tracker.Refused}
+	}
+	if ended := h.Engine.ReadingEnded(ctx, project.ID, id, got.Outcome, got.Usage); ended != nil {
+		h.Log.Error("the end of a reading cannot be written", "project", project.ID, "issue", number, "error", ended)
+	}
+	h.Log.Info("an issue was read", "project", project.ID, "issue", number, "outcome", got.Outcome)
+	out.got = got
+	switch {
+	case errors.Is(err, tracker.ErrBusy):
+		return refuse(busyMessage)
+	case err != nil:
+		return refuse("The issue could not be read. Read it again.")
+	case got.Outcome != tracker.Found:
+		message := unread(got, number)
+		if got.Denied {
+			message += " " + deniedMessage
+		}
+		return refuse(message)
+	}
+	return out
+}
 
 // ReadIssue reads one issue into the form. It starts no run.
 func (h *Handler) ReadIssue(r *web.Request) *web.Response {
@@ -154,78 +256,18 @@ func (h *Handler) ReadIssue(r *web.Request) *web.Response {
 	refuse := func(message string) *web.Response {
 		return answer(issueAnswer{State: "refused", Message: short(message)})
 	}
-	// Before anything is written, so that a second press leaves no trace. Close holds it for good.
-	if !h.reading.TryLock() {
-		return refuse(busyMessage)
-	}
-	defer h.reading.Unlock()
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
-	if h.Stop != nil {
-		defer context.AfterFunc(h.Stop, cancel)()
-		if h.Stop.Err() != nil {
-			return refuse("Reel is stopping. Read the issue once it runs again.")
-		}
-	}
-	project, all, err := h.projectOf(ctx, r.PathValue("project"))
-	if err != nil {
-		return frame.Fail(err)
-	}
-	now := h.trackerOf(ctx, project)
-	switch now.State {
-	case "ready":
-	case "consent":
-		return answer(issueAnswer{State: "consent", Message: "Allow what " + tracker.File + " starts, then read the issue."})
-	default:
-		return refuse(now.Why)
-	}
-	number := now.pattern.In(form.Issue)
-	if number == "" {
-		return refuse(fmt.Sprintf("That is not an issue of this project. Give its number, which looks like %s, or a link to it.", now.Pattern))
-	}
-	proc, err := h.Engine.Process(ctx, project.ID, now.commit)
-	if err != nil {
-		return refuse("The process of the project cannot be read: " + said(err))
-	}
-	// A task with no class has the route that judges it, and the issue is read by who judges.
-	route, _ := proc.Route("", "")
-	stage, at := route.Stage(process.Classify)
-	if at < 0 {
-		return refuse("The project's process has no classify stage, which names the agent that reads an issue. Add one.")
-	}
-	req := tracker.Request{Config: now.config, Number: number, Executor: stage.Executor}
-	if link, err := url.Parse(strings.TrimSpace(form.Issue)); err == nil && link.Host != "" {
-		req.Link = link.String()
-	}
-	for _, p := range all {
-		req.Closed = append(req.Closed, p.Path)
-	}
-
-	id, err := h.Engine.ReadingStarted(ctx, project.ID, number)
-	if err != nil {
-		return frame.Fail(err)
-	}
-	got, err := h.Issues.ReadIssue(ctx, req)
-	// The reader's only error is that it is busy: it started nothing and spent nothing.
-	if err != nil {
-		got = tracker.Reading{Outcome: tracker.Refused}
-	}
-	if ended := h.Engine.ReadingEnded(ctx, project.ID, id, got.Outcome, got.Usage); ended != nil {
-		h.Log.Error("the end of a reading cannot be written", "project", project.ID, "issue", number, "error", ended)
-	}
-	h.Log.Info("an issue was read", "project", project.ID, "issue", number, "outcome", got.Outcome)
+	read := h.readOne(r, form.Issue)
 	switch {
-	case errors.Is(err, tracker.ErrBusy):
-		return refuse(busyMessage)
-	case err != nil:
-		return refuse("The issue could not be read. Read it again.")
-	case got.Outcome != tracker.Found:
-		message := unread(got, number)
-		if got.Denied {
-			message += " " + deniedMessage
-		}
-		return refuse(message)
+	case read.failed != nil:
+		return read.failed
+	case read.state == "consent":
+		return answer(issueAnswer{State: "consent", Message: "Allow what " + tracker.File + " starts, then read the issue."})
+	case read.state == "number":
+		return refuse(fmt.Sprintf("That is not an issue of this project. Give its number, which looks like %s, or a link to it.", read.pattern))
+	case read.state != "":
+		return refuse(read.message)
 	}
+	got, number := read.got, read.number
 	goal, notes := tracker.Draft(got.Issue)
 	taken := 0
 	for _, c := range got.Issue.Comments {
@@ -241,7 +283,11 @@ func (h *Handler) ReadIssue(r *web.Request) *web.Response {
 	if got.Denied {
 		notes = append(notes, deniedMessage)
 	}
-	return answer(issueAnswer{State: "found", Number: number, Title: got.Issue.Title, Goal: goal, Notes: notes})
+	card, lost := h.keepCard(r, got.Issue)
+	if lost != "" {
+		notes = append(notes, lost)
+	}
+	return answer(issueAnswer{State: "found", Number: number, Title: got.Issue.Title, Goal: goal, Notes: notes, Card: card})
 }
 
 // unread says what happened to a reading that gave no issue, and what to do. It holds no text of the

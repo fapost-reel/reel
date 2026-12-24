@@ -122,6 +122,15 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 	props["run"] = inertia.Lazy(func(ctx context.Context) (*Run, error) { return h.withCriteria(ctx, s.run, s.criteria), nil })
 	props["node"] = inertia.Lazy(func(ctx context.Context) (*Node, error) { return h.withTexts(ctx, s.node), nil })
 	props["waiting"] = inertia.Lazy(func(ctx context.Context) (*Waiting, error) { return h.withContent(ctx, s.waiting), nil })
+	props["issue"] = inertia.Lazy(func(ctx context.Context) (*issueProp, error) { return h.issueOf(ctx, s.issue, s.card), nil })
+	// The block that asks for the yes, only when a check of the issue says it is missing.
+	props["tracker"] = inertia.Optional(func(ctx context.Context) (trackerProp, error) {
+		project, _, err := h.projectOf(ctx, ask.project)
+		if err != nil {
+			return trackerProp{}, err
+		}
+		return h.trackerOf(ctx, project).trackerProp, nil
+	})
 	return inertia.Render("Project", props)
 }
 

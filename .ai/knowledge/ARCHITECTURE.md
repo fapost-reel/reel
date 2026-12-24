@@ -32,8 +32,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - **reach** (`domain/reach`) — the levels of how far Reel takes a run's work, and which one holds;
   - **settings** (`domain/settings`) — the list of Reel's settings and whose each is, the team's file as types, what its
     rules let a run do, and the edit of it (convention-settings-map);
-  - **tracker** (`domain/tracker`) — the project's tracker file, the port that reads one issue, the check of what came back and the
-    draft of a task made of it (adr-20261224-an-issue-is-read-by-a-short-step);
+  - **tracker** (`domain/tracker`) — the project's tracker file, the port that reads one issue, the check of what came back, the
+    draft of a task made of it and the comparison with a later reading (adr-20261224-an-issue-is-read-by-a-short-step);
   - **release** (`domain/release`) — whether a change raises the version the project declares;
   - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks and its merge.
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL),

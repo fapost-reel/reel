@@ -31,9 +31,9 @@ Use in: source code, schema, API, documentation.
 ## Issue
 
 A piece of work in the team's own tracker, named by its number (`SRD-12`). A task may carry one, read off the beginning of its id.
-Reel reads it and never writes it.
+Reel reads it and never writes it. What it read when the task was created is kept as the issue's *card*, to compare a later reading with.
 
-Informal synonyms: card, ticket.
+Informal synonyms: ticket.
 Use in: source code, schema, API, documentation.
 
 ## Gate

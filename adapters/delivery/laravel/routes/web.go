@@ -44,6 +44,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/tracker", h.Runs.AllowTracker)
 	// The reading has a limit of its own, and the framework's 30 s would cut it.
 	r.Post("/projects/{project}/tasks/issue", h.Runs.ReadIssue).Timeout(0)
+	r.Post("/projects/{project}/tasks/{task}/issue", h.Runs.IssueNow).Timeout(0)
 	r.Post("/projects/{project}/runs", h.Runs.Start)
 	r.Post("/projects/{project}/reach", h.Autopilot.Level)
 	r.Get("/projects/{project}/runs/{run}/preview", h.Runs.Preview)
