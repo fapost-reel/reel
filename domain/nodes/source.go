@@ -74,6 +74,13 @@ func (e *Engine) Knowledge(ctx context.Context, run, stage string, inputs []exec
 		return told, err
 	}
 	told.Text, told.Given = knowledge.Request(base, chosen)
+	if s.Settles && e.Keeper != nil && len(base.Docs) > 0 {
+		more, err := e.settlingText(ctx, r, p, stage)
+		if err != nil {
+			return told, err
+		}
+		told.Text = append(told.Text, more...)
+	}
 	if !slices.Contains(checksPast, stage) {
 		return told, nil
 	}

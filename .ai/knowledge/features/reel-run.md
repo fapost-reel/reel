@@ -59,6 +59,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   between the making of a tree and the start of its run. The queue is read again after the tree is made, and `StartAutopilot`
   asks what the database knows once more in one transaction; a refusal removes the tree.
 - Whether a run is shown first is decided in one place, `change.sending`, from the level and the run's mode.
+- In a manual run Reel writes its own fields of the consolidation into the documents of the person's checkout
+  (feature-knowledge).
 - The merge of a manual run, and of any change that raises the version
   (adr-20261223-a-raised-version-waits-for-a-person), waits for a person after `pull.ready`, with no look at the forge meanwhile; the limit of the wait
   counts from ship until they are asked, and from their yes after it. It ends a wait for checks, never one whose checks

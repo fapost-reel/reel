@@ -117,7 +117,14 @@ func (s Source) Knowledge(ctx context.Context, root, commit string) (knowledge.B
 	if err != nil {
 		return none, err
 	}
-	entries, err := list(ctx, root, "-r", sha)
+	return KnowledgeOf(ctx, root, sha)
+}
+
+// KnowledgeOf is Knowledge of a tree, or a commit, of the repository at root, which may be a bare
+// one of Reel's own.
+func KnowledgeOf(ctx context.Context, root, tree string) (knowledge.Base, error) {
+	var none knowledge.Base
+	entries, err := list(ctx, root, "-r", tree)
 	if err != nil {
 		return none, err
 	}

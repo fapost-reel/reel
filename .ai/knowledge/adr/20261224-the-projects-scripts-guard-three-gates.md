@@ -67,6 +67,8 @@ outcome stays unknown.
 
 ## Consequences
 
+- The scripts of `consolidate` run before Reel writes `reviewed_at`, `status` and `supersedes`, so what they judge
+  differs from what is sent in these fields alone.
 - A script that needs the network, a port or the home folder is blocked in Reel though it passes in Jig (task
   `checks-the-sandbox-refuses`). A person sets it aside for each task.
 - A file of a person's in the main checkout blocks `consolidate` and `ship` of a manual run in a project with such scripts.

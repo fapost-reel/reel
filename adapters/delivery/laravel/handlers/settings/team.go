@@ -135,6 +135,11 @@ func (h *Handler) team(ctx context.Context, p nodes.Project) team {
 
 // rows are the settings of the team that are read from a commit, in the order of the domain's list.
 func rows(t rules.Team) []row {
+	// Only what the file turns off is told as set.
+	optional := ""
+	if t.FrontmatterOptional {
+		optional = "false"
+	}
 	said := map[string]struct{ value, unset, means string }{
 		"branch_template": {t.BranchTemplate, "", "The name of a run's branch."},
 		"carry":           {strings.Join(t.Carry, ", "), "nothing", "Ignored paths copied into the tree of an autopilot run."},
@@ -147,7 +152,8 @@ func rows(t rules.Team) []row {
 			"Scripts Reel runs after the consolidation. One that refuses is repaired or waits for you.")},
 		"hooks_ship": {strings.Join(t.HooksShip, ", "), "none", scripts(t.HooksShip,
 			"Scripts Reel runs before it commits or sends. One that refuses waits for you.")},
-		"hooks_timeout": {t.HooksTimeout, "", "The limit of each script, 0 for none."},
+		"hooks_timeout":       {t.HooksTimeout, "", "The limit of each script, 0 for none."},
+		"require_frontmatter": {optional, "", "Whether every knowledge document that consolidation writes needs front matter."},
 	}
 	out := []row{}
 	for _, s := range rules.All() {

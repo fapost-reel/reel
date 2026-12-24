@@ -33,6 +33,8 @@ type Engine struct {
 	Forge Branches
 	// Reader reads what a review read; nil signs no receipt.
 	Reader ChangeReader
+	// Keeper judges the knowledge a stage wrote; nil judges nothing.
+	Keeper KnowledgeKeeper
 
 	// stuck are the ready runs that cannot go on, see Stuck.
 	stuck map[string]bool

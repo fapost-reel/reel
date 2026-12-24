@@ -68,8 +68,8 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 	if real, err := filepath.EvalSymlinks(data); err == nil {
 		data = real
 	}
-	shipping := &ship.Runtime{Forge: m.forge, Data: data, Copies: copies(data), Sending: engine.Sending}
-	engine.Forge, engine.Reader = shipping, shipping
+	shipping := &ship.Runtime{Forge: m.forge, Data: data, Copies: copies(data), Sending: engine.Sending, Knows: git.KnowledgeOf}
+	engine.Forge, engine.Reader, engine.Keeper = shipping, shipping, shipping
 	runtimes := map[string]executors.Runtime{executors.Reel: shipping}
 	maps.Copy(runtimes, m.runtimes)
 	// The scripts before a send run in the sandbox of an agent's attempt, with no agent.

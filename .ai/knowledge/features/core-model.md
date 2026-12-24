@@ -54,6 +54,10 @@ together. A run is an entity of its own because one task may pass a route more t
   recovery and a repair pass there as well. The text at the gate is built from artifacts, so its digest is the same after a restart.
 - The gate is written into Jig's files after the decision, outside the transaction, from what the journal says was shown. An event says that it was done, so recovery finishes it
   after a crash.
+- A stage whose knowledge is judged publishes the artifact with what Reel filled in, and the run's tree gets the same
+  documents (feature-knowledge). The judging happens before the transaction and takes none of the time the result has to
+  be written in. `knowledge.settled` says what was marked and what a person decides; the pull request's notes take the
+  latter from the run's last such event.
 - A change sent back after a failed verification or review is a new node of its stage, given the change and the reports of
   that round, never those of an earlier one. A verification that passed is not among them: it would read as one that did not.
 - A stage that is refused by the project's scripts ends with the artifact `refusal`, so a node with an output need not have done what its

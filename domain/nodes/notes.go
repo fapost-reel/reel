@@ -98,6 +98,14 @@ func (e *Engine) Notes(ctx context.Context, run string) (notes []string, err err
 			_, why, _ := strings.Cut(g.Last.Reason, " ")
 			notes = append(notes, "The design was approved by Reel, not by a person: "+why+".")
 		}
+		// What the last judging of the knowledge left for a person.
+		settled, err := tx.RunEvents(EventFilter{Run: run, Types: []string{knowledgeSettled}})
+		if err != nil {
+			return err
+		}
+		if len(settled) > 0 {
+			notes = append(notes, strings.Split(settled[len(settled)-1].Reason, "\n")[1:]...)
+		}
 		proven, err := (&change{Tx: tx, ctx: ctx, content: e.Content}).evidenceNotes(&r)
 		notes = append(notes, proven...)
 		return err
