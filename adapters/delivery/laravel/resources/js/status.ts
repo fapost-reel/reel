@@ -18,14 +18,22 @@ const executions: Record<string, Said> = {
     completed: said('completed', 'Completed', 'plain'),
     failed: said('failed', 'Failed', 'fail'),
     unknown: said('unknown', 'Unknown', 'unknown'),
+    paused: said('paused', 'Paused', 'quiet'),
     cancelled: said('cancelled', 'Cancelled', 'quiet'),
     superseded: said('superseded', 'Superseded', 'quiet'),
 }
 export const execution = (status: string) => executions[status] ?? said('unknown', status, 'unknown')
 
 /** A run waits for the person; a node only waits. */
-export const runExecution = (status: string) =>
-    status === 'waiting' ? said('waiting', 'Waiting for you', 'wait') : execution(status)
+export const runExecution = (status: string, need = '') => {
+    // A paused run waits for nothing of the person, so it is not said in the colour of waiting.
+    if (status === 'waiting' && need === 'paused') return execution('paused')
+    return status === 'waiting' ? said('waiting', 'Waiting for you', 'wait') : execution(status)
+}
+
+/** Who asked, when and why, on one line; a reason that was not named is said to be missing. */
+export const saidBy = (word: { by: string; why: string }, at: string) =>
+    (word.by === 'reel' ? 'Reel, ' : 'You, ') + at + ': ' + (word.why || 'no reason named')
 
 export function evaluation(value: string): Said {
     if (value === 'passed') return said('passed', 'Checker passed', 'ok')

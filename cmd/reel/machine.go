@@ -178,6 +178,10 @@ func (s *starter) Preview(ctx context.Context, run string) (forge.Preview, error
 	return s.leader.Preview(ctx, run)
 }
 
+func (s *starter) Stands(ctx context.Context, run string) error {
+	return s.leader.Stands(ctx, run)
+}
+
 func (s *starter) Accounts(ctx context.Context) ([]string, error) {
 	return s.forge.Accounts(ctx, forgeHost)
 }

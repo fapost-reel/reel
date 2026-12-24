@@ -36,7 +36,7 @@ together. A run is an entity of its own because one task may pass a route more t
 - The content file is written before the transaction that names it. A file nobody names is harmless.
 - Reads take a read-only transaction on the pool, because the framework's transaction always takes the write lock.
   Do not write inside `Read`: it is thrown away without an error.
-- Repeating a switch, a mode, a cancel, a lifted suspension or a verdict that already took effect does nothing and
+- Repeating a switch, a mode, a cancel, a pause, a resume, a stop, a held merge, a lifted suspension or a verdict that already took effect does nothing and
   writes no event; a contradicting verdict is refused. An answer, a class confirmation, a repeat, or the start or end
   of an attempt sent twice is refused, because the run has moved on.
 - A person's cancel is a request first: whoever runs the process records `Cancel` before stopping it, then the

@@ -41,6 +41,14 @@ type Run struct {
 	Times    Times     `json:"times"`
 	// Cancelling says that a cancel is recorded and the run has not ended yet.
 	Cancelling bool `json:"cancelling"`
+	// Pause is the pause that stands, null when none was asked.
+	Pause *Pause `json:"pause"`
+	// Stoppable is the attempt a stop can name, null when none works.
+	Stoppable *Stoppable `json:"stoppable"`
+	// Stopped is who stopped the stage the run waits at, null at any other stop.
+	Stopped *Said `json:"stopped"`
+	// Held says that a person asked not to merge and the wait has not ended yet.
+	Held bool `json:"held"`
 	// Left says what a manual run left in the main checkout, and why; "" when nothing.
 	Left string `json:"left"`
 	// Reach is the level the run was started under.
@@ -54,6 +62,28 @@ type Run struct {
 	Asked *Asked `json:"asked"`
 	// Merge says how the wait for a merge ended; null while it has not.
 	Merge *Merge `json:"merge"`
+}
+
+// Said is a person's word on a run, or Reel's own.
+type Said struct {
+	// By is "you" or "reel".
+	By  string    `json:"by"`
+	At  time.Time `json:"at"`
+	Why string    `json:"why"`
+}
+
+// Pause is a request to begin nothing more. Honoured says that the run waits for it now.
+type Pause struct {
+	Said
+	Honoured bool `json:"honoured"`
+	// Since is when the run began to wait for it, null before.
+	Since *time.Time `json:"since"`
+}
+
+type Stoppable struct {
+	Attempt string `json:"attempt"`
+	Node    string `json:"node"`
+	Asked   bool   `json:"asked"`
 }
 
 // Asked is the pull request a person is asked whether to merge, at the commit they are asked about.
@@ -233,6 +263,9 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		return l, err
 	}
 	l.Sums = sums(all, l.observations)
+	if err := l.loadControl(tx, run); err != nil {
+		return l, err
+	}
 
 	left, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{nodes.CheckoutLeft}, Limit: 1})
 	if err != nil {
@@ -291,6 +324,7 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		l.MergeSince = &standing.Answered
 	}
 	l.Allowed = !standing.Yes.IsZero()
+	l.Held = standing.Held && !standing.Ended
 
 	events, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{"run.", "attempt."}})
 	if err != nil {
@@ -303,6 +337,13 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		out := Span{From: s.From, To: s.To, Open: s.Open, Outcome: string(s.Outcome)}
 		if s.Attempt != "" {
 			spans[s.Attempt] = &out
+			continue
+		}
+		// A pause is no wait for the person, and draws no bar.
+		if s.Paused {
+			if s.Open && l.Pause != nil {
+				l.Pause.Since = &s.From
+			}
 			continue
 		}
 		at := s.Node
@@ -335,7 +376,7 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 				continue
 			}
 			brief := NodeBrief{
-				ID: n.ID, Status: string(n.Status), From: l.grewFrom(n),
+				ID: n.ID, Status: l.shown(n), From: l.grewFrom(n),
 				Attempts: []RouteAttempt{}, Waits: append([]Span{}, waits[n.ID]...),
 				Sums: sums(l.attempts[n.ID], l.observations), MaxAttempts: n.MaxAttempts,
 			}
@@ -357,6 +398,57 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		l.Stages = append(l.Stages, s)
 	}
 	return l, nil
+}
+
+// loadControl reads what a person asked of the run: to pause it, or to stop its stage.
+func (l *loaded) loadControl(tx nodes.Tx, run nodes.Run) error {
+	if run.Status.Finished() {
+		return nil
+	}
+	asked, stands, err := nodes.PauseOf(tx, run)
+	if err != nil {
+		return err
+	}
+	if stands {
+		l.Pause = &Pause{Said: word(asked), Honoured: run.Status == nodes.RunWaiting && run.Need == nodes.NeedPaused}
+	}
+	if len(l.nodes) == 0 {
+		return nil
+	}
+	last := l.nodes[len(l.nodes)-1]
+	attempts := l.attempts[last.ID]
+	if len(attempts) == 0 {
+		return nil
+	}
+	a := attempts[len(attempts)-1]
+	asked, stop, err := nodes.StopOf(tx, run.ID, a.ID)
+	switch {
+	case err != nil:
+		return err
+	case run.Status == nodes.RunRunning && !a.Status.Finished():
+		l.Stoppable = &Stoppable{Attempt: a.ID, Node: last.ID, Asked: stop}
+	case run.Status == nodes.RunWaiting && run.Need == nodes.NeedStopped && stop:
+		stopped := word(asked)
+		l.Stopped = &stopped
+	}
+	return nil
+}
+
+// shown is the status of a node as the page says it. Between two attempts of a paused run its node is
+// under way, and nothing of it runs.
+func (l *loaded) shown(n nodes.Node) string {
+	if l.Pause != nil && l.Pause.Honoured && n.Status == nodes.NodeRunning {
+		return string(nodes.NeedPaused)
+	}
+	return string(n.Status)
+}
+
+func word(d nodes.Decision) Said {
+	by := "you"
+	if d.By == journal.Reel {
+		by = "reel"
+	}
+	return Said{By: by, At: d.At, Why: d.Reason}
 }
 
 // loadJudged reads who gave the run its class, the runs around it and where its criteria stand.

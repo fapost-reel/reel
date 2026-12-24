@@ -166,7 +166,7 @@ func TestAPauseAWaitAndTheirRefusals(t *testing.T) {
 			t.Errorf("busy: %+v", i)
 		}
 	}
-	if refusal := change(map[string]any{"op": "request", "task": "busy"}); !strings.Contains(refusal, "cancel the run instead") {
+	if refusal := change(map[string]any{"op": "request", "task": "busy"}); !strings.Contains(refusal, "pause the run on its page") {
 		t.Errorf("a pause of a run: %q", refusal)
 	}
 	if refusal := change(map[string]any{"op": "depend", "task": "b", "on": "a", "reason": " "}); !strings.Contains(refusal, "why it waits") {

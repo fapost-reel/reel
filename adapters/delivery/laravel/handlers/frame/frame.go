@@ -220,7 +220,8 @@ func strip(r nodes.Run, made []nodes.Node) []string {
 				continue
 			}
 			switch {
-			case r.Status == nodes.RunWaiting && j == len(made)-1:
+			// A paused run asks for nothing, so no segment of its strip does.
+			case r.Status == nodes.RunWaiting && r.Need != nodes.NeedPaused && j == len(made)-1:
 				out[i] = "waiting"
 			case n.Status == nodes.NodeCompleted:
 				out[i] = "done"
@@ -228,6 +229,8 @@ func strip(r nodes.Run, made []nodes.Node) []string {
 				out[i] = "failed"
 			case n.Status == nodes.NodeCancelled:
 				out[i] = "cancelled"
+			case r.Need == nodes.NeedPaused:
+				out[i] = ""
 			case n.Status == nodes.NodeRunning, n.Status == nodes.NodeWaiting:
 				out[i] = "running"
 			default:

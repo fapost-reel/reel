@@ -29,6 +29,8 @@ type Span struct {
 	// which is not when the attempt ended.
 	From, To time.Time
 	Open     bool
+	// Paused says that a wait is a pause, which nobody is asked to answer.
+	Paused bool
 	// Outcome is how the attempt ended, "" for a wait and while it is Open.
 	Outcome AttemptStatus
 }
@@ -72,9 +74,15 @@ func TimesOf(events []journal.Event, now time.Time) Times {
 				t.Unknown++
 			}
 		case "run." + string(RunWaiting):
+			// A wait for an answer that turns into a pause is two spans: nobody is asked in the second.
+			paused := e.Reason == string(NeedPaused)
+			if waiting >= 0 && t.Spans[waiting].Paused != paused {
+				until(&t.Spans[waiting], e.OccurredAt)
+				t.Spans[waiting].Open, waiting = false, -1
+			}
 			if waiting < 0 {
 				waiting = len(t.Spans)
-				t.Spans = append(t.Spans, Span{Node: node, From: e.OccurredAt, Open: true})
+				t.Spans = append(t.Spans, Span{Node: node, From: e.OccurredAt, Open: true, Paused: paused})
 			}
 		// Only a move of the status ends a wait: other notes of the run come while it waits.
 		case "run." + string(RunRunning), "run." + string(RunReady), "run." + string(RunCompleted),
@@ -92,6 +100,7 @@ func TimesOf(events []journal.Event, now time.Time) Times {
 			until(s, now)
 		}
 		switch {
+		case s.Paused:
 		case s.Attempt == "":
 			t.Waiting += s.To.Sub(s.From)
 		// When it ended is not known, only when Reel learned of it.

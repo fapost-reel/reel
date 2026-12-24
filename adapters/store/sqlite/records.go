@@ -150,6 +150,10 @@ func (t *tx) ActiveAttempts() ([]nodes.Attempt, error) {
 	return list(t, scanAttempt, "select "+attemptColumns+" from attempts where status in ('scheduled','running') order by rowid")
 }
 
+func (t *tx) UnknownAttempts(project, tree string) ([]nodes.Attempt, error) {
+	return list(t, scanAttempt, "select "+attemptColumns+" from attempts where status = 'unknown' and node_id in (select n.id from nodes n join runs r on r.id = n.run_id where r.project_id = ? and r.tree = ?) order by rowid", project, tree)
+}
+
 func (t *tx) InsertAttempt(a nodes.Attempt) error {
 	e := a.Requested
 	return t.exec("insert into attempts ("+attemptColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?)",

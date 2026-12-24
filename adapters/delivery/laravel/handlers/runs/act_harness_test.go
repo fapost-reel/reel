@@ -34,7 +34,9 @@ type machine struct {
 	// startNew is what a start of a new task is refused with.
 	startNew error
 
-	preview   forge.Preview
+	preview forge.Preview
+	// noStand is why a manual run cannot go on in the checkout.
+	noStand   error
 	noPreview error
 	previewed []string
 }
@@ -73,6 +75,12 @@ func (m *machine) Preview(_ context.Context, run string) (forge.Preview, error) 
 	defer m.mu.Unlock()
 	m.previewed = append(m.previewed, run)
 	return m.preview, m.noPreview
+}
+
+func (m *machine) Stands(context.Context, string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.noStand
 }
 
 func serveWith(e *reeltest.Env, m *machine) {

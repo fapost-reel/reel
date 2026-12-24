@@ -146,6 +146,16 @@ func (r *records) Attempts(node string) ([]nodes.Attempt, error) {
 func (r *records) ActiveAttempts() ([]nodes.Attempt, error) {
 	return keep(r.attempts, func(a nodes.Attempt) bool { return !a.Status.Finished() }), nil
 }
+func (r *records) UnknownAttempts(project, tree string) ([]nodes.Attempt, error) {
+	return keep(r.attempts, func(a nodes.Attempt) bool {
+		n, err := r.Node(a.Node)
+		if err != nil || a.Status != nodes.AttemptUnknown {
+			return false
+		}
+		of, err := r.Run(n.Run)
+		return err == nil && of.Project == project && of.Tree == tree
+	}), nil
+}
 func (r *records) InsertAttempt(a nodes.Attempt) error {
 	r.attempts = append(r.attempts, a)
 	return nil

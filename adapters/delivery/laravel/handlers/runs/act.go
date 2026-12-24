@@ -3,6 +3,9 @@ package runs
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
+	"unicode/utf8"
 
 	"go.laravel.com/web"
 
@@ -70,8 +73,16 @@ func (h *Handler) Class(r *web.Request) *web.Response {
 	return h.act(r, &form.Named, to, func(ctx context.Context, run string) error { return h.Engine.ConfirmClass(ctx, run, form.Raise) })
 }
 
-// Repeat tries the stage of a waiting run again.
-func (h *Handler) Repeat(r *web.Request) *web.Response { return h.onStop(r, h.Engine.Repeat) }
+// Repeat tries the stage of a waiting run again. A stopped stage, whose outcome may be unknown, is run
+// again only where a manual run still stands.
+func (h *Handler) Repeat(r *web.Request) *web.Response {
+	return h.onStop(r, func(ctx context.Context, run string) error {
+		if err := h.stands(ctx, run, nodes.NeedStopped, nodes.NeedUnknown); err != nil {
+			return err
+		}
+		return h.Engine.Repeat(ctx, run)
+	})
+}
 
 // Rework sends a change that did not pass back to the stage that wrote it.
 func (h *Handler) Rework(r *web.Request) *web.Response { return h.onStop(r, h.Engine.Rework) }
@@ -84,18 +95,103 @@ func (h *Handler) onStop(r *web.Request, do func(context.Context, string) error)
 	return h.act(r, &form, "", do)
 }
 
+// control is what holds a run or lets it go: the stop it answers where the run waits, the attempt a
+// stop is of, and the reason, which a person may leave out.
+type control struct {
+	Named
+	Attempt string `json:"attempt"`
+	Why     string `json:"why"`
+}
+
+// told reads a control, its reason on one line.
+func (h *Handler) told(r *web.Request) (form control, refused *web.Response) {
+	form, err := r.Bind[control]()
+	if err != nil {
+		return form, web.Fail(err)
+	}
+	if form.Why = strings.Join(strings.Fields(form.Why), " "); utf8.RuneCountInString(form.Why) > reasonLimit {
+		return form, web.Invalid("action", "Shorten the reason to 1000 characters.")
+	}
+	return form, nil
+}
+
+// at is the stop an action names, nil for one that fits any state.
+func (c control) at() *Named {
+	if c.Named == (Named{}) {
+		return nil
+	}
+	return &c.Named
+}
+
+// Pause asks a run to begin nothing more.
+func (h *Handler) Pause(r *web.Request) *web.Response {
+	form, refused := h.told(r)
+	if refused != nil {
+		return refused
+	}
+	return h.act(r, nil, "", func(ctx context.Context, run string) error { return h.Engine.Pause(ctx, run, form.Why) })
+}
+
+// Resume goes on from the pause the page showed, or takes back one that was only asked for.
+func (h *Handler) Resume(r *web.Request) *web.Response {
+	form, refused := h.told(r)
+	if refused != nil {
+		return refused
+	}
+	at := form.at()
+	return h.act(r, at, "", func(ctx context.Context, run string) error {
+		if at == nil {
+			return h.Engine.TakeBack(ctx, run, form.Why)
+		}
+		if err := h.stands(ctx, run, nodes.NeedPaused); err != nil {
+			return err
+		}
+		return h.Engine.Resume(ctx, run, form.Why)
+	})
+}
+
+// StopStage ends the attempt the page showed, and no other.
+func (h *Handler) StopStage(r *web.Request) *web.Response {
+	form, refused := h.told(r)
+	if refused != nil {
+		return refused
+	}
+	return h.act(r, nil, "", func(ctx context.Context, run string) error { return h.Engine.Stop(ctx, run, form.Attempt, form.Why) })
+}
+
+// HoldMerge asks for the pull request of a finished run not to be merged.
+func (h *Handler) HoldMerge(r *web.Request) *web.Response {
+	form, refused := h.told(r)
+	if refused != nil {
+		return refused
+	}
+	return h.act(r, nil, "", func(ctx context.Context, run string) error { return h.Engine.HoldMerge(ctx, run, form.Why) })
+}
+
+// stands asks, before a run that waits for one of the needs goes on, whether its checkout is still where the
+// run began. A Reel that leads no runs has nothing to ask.
+func (h *Handler) stands(ctx context.Context, run string, needs ...nodes.Need) error {
+	if h.Machine == nil {
+		return nil
+	}
+	var r nodes.Run
+	if err := h.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		r, err = tx.Run(run)
+		return err
+	}); err != nil || r.Status != nodes.RunWaiting || !slices.Contains(needs, r.Need) {
+		return err
+	}
+	return h.Machine.Stands(ctx, run)
+}
+
 // Cancel asks for a run to be closed: the one of the header, whatever it does, or the "Close" of a
 // stop, which closes only a run that still waits there.
 func (h *Handler) Cancel(r *web.Request) *web.Response {
-	form, err := r.Bind[Named]()
-	if err != nil {
-		return web.Fail(err)
+	form, refused := h.told(r)
+	if refused != nil {
+		return refused
 	}
-	at := &form
-	if form == (Named{}) {
-		at = nil
-	}
-	return h.act(r, at, "", func(ctx context.Context, run string) error { return h.Engine.Cancel(ctx, run, "cancelled on the page") })
+	return h.act(r, form.at(), "", func(ctx context.Context, run string) error { return h.Engine.Cancel(ctx, run, form.Why) })
 }
 
 // act does one thing to a run of the project, after seeing that the run still stands where the page

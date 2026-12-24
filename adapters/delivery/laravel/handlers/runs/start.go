@@ -30,6 +30,8 @@ type Machine interface {
 	Accounts(ctx context.Context) ([]string, error)
 	// Preview is what a run that waits to be seen would send.
 	Preview(ctx context.Context, run string) (forge.Preview, error)
+	// Stands refuses a manual run whose checkout stands on another commit than the one it began from.
+	Stands(ctx context.Context, run string) error
 }
 
 // ChooseAccount is a start that needs the person to say which account the project's work is sent as.

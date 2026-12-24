@@ -33,6 +33,8 @@ const tones: Record<string, string> = {
     'run.waiting': 'tone-wait',
     'attempt.failed': 'tone-fail',
 }
+/** A pause asks nobody for anything, so it is not in the colour of waiting. */
+const tone = (event: JournalEvent) => (event.type === 'run.waiting' && event.reason === 'paused' ? 'c2' : (tones[event.type] ?? 'c2'))
 </script>
 
 <template>
@@ -42,7 +44,7 @@ const tones: Record<string, string> = {
         <ul v-else>
             <li v-for="event in newestFirst" :key="event.seq">
                 <time class="c3" :datetime="event.at">{{ time(event.at) }}</time>
-                <code class="event-type" :class="tones[event.type] ?? 'c2'">{{ event.type }}</code>
+                <code class="event-type" :class="tone(event)">{{ event.type }}</code>
                 <span class="c2 event-detail" :title="detail(event)">{{ detail(event) }}</span>
             </li>
         </ul>

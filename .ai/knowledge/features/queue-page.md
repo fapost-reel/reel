@@ -43,7 +43,7 @@ the commands or the numbers behind the order.
 ## Known limits
 
 - The page may call a task next whose class has no route in the project; the autopilot passes it over.
-- A task cannot be taken out of the queue here, or a run under way be paused; a run can be cancelled on its page.
+- A task cannot be taken out of the queue here, or a run under way be paused; both a pause and a cancel of a run are on its page.
 - Reel takes no tasks of an epic yet, and the group says so.
 - With an unreadable `state` anywhere in the project nothing can be cleared.
 

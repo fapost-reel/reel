@@ -264,7 +264,15 @@ func (e *Engine) supersede(c *change, r *Run, n *Node, p pending) error {
 			inputs = append(inputs, id)
 		}
 	}
-	return c.newNode(&next, first, inputs, n.ID)
+	if err := c.newNode(&next, first, inputs, n.ID); err != nil {
+		return err
+	}
+	at, err := c.lastNode(next.ID)
+	if err != nil {
+		return err
+	}
+	_, err = e.holdIfAsked(c, &next, &at)
+	return err
 }
 
 // oneLine is a reason as Jig's state takes it: one line with no tab.

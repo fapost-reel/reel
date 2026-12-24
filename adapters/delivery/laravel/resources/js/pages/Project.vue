@@ -14,7 +14,9 @@ import Journal from '../components/Journal.vue'
 import Judged from '../components/Judged.vue'
 import MergeAsk from '../components/MergeAsk.vue'
 import NodePanel from '../components/NodePanel.vue'
+import Paused from '../components/Paused.vue'
 import RouteTable from '../components/RouteTable.vue'
+import RunControl from '../components/RunControl.vue'
 import RunStatus from '../components/RunStatus.vue'
 import { useClock } from '../clock'
 import { holdsThree } from '../gate'
@@ -43,6 +45,9 @@ const texts = computed(() => (props.run && holdsThree(props.run.class, props.run
 // A gate that can be read is decided in the page, after its documents; any other stop at the bottom.
 const gate = computed(() => (props.run && props.waiting?.need === 'gate' ? props.waiting.gate : null))
 const unshipped = computed(() => props.run?.status === 'completed' && !props.run.stages.some((s) => s.name === 'ship'))
+
+/** A pause that was asked for and waits behind the question the run stops at. */
+const pauseAsked = computed(() => !!props.run?.pause && !props.run.pause.honoured)
 
 // A page open on the run that only judged the class goes on to the run that does the work. One the
 // person opened after it was replaced stays.
@@ -109,7 +114,10 @@ function loadOlder() {
                 <span v-if="run.depth" class="tag">{{ run.depth }}</span>
                 <span v-if="run.lowered" class="c2">lowered from {{ run.lowered.from }}: {{ run.lowered.reason }}</span>
                 <span class="tag">{{ run.mode }}</span>
-                <CancelRun :run="run" :busy="busy" @cancel="act('cancel')" />
+                <span class="run-controls">
+                    <RunControl :run="run" :busy="busy" @act="act" />
+                    <CancelRun :run="run" :busy="busy" @cancel="act('cancel', $event)" />
+                </span>
             </template>
             <h1 v-else>{{ project.name }}</h1>
         </template>
@@ -136,13 +144,13 @@ function loadOlder() {
             </p>
             <!-- First, so that it is what the person sees above the question. -->
             <Design v-if="waiting?.gate" :key="[waiting.node, waiting.stop, waiting.gate.digest].join()" :gate="waiting.gate" />
-            <Dock v-if="gate && waiting" inline :waiting="waiting" :run-class="run.class" :busy="busy" @act="act" />
+            <Dock v-if="gate && waiting" inline :waiting="waiting" :run-class="run.class" :busy="busy" :pause="pauseAsked" @act="act" />
             <RouteTable :stages="run.stages" :clock="clock" :node="node?.id" :stage="stage?.name" @node="showNode" @stage="chosen = $event" />
             <Findings v-if="run.findings?.length" :findings="run.findings" :waits="run.status === 'waiting' && run.need === 'review'" />
             <!-- Keyed by the task: an answer about one issue never stands under another. -->
             <IssueChange v-if="issue" :key="project.id + '/' + run.task" :project="project.id" :task="run.task" :issue="issue" :tracker="tracker" />
             <div class="detail">
-                <NodePanel :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" :busy="busy" @again="act('check-again', { left: $event })" />
+                <NodePanel :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" :busy="busy" @again="act('check-again', { left: $event })" @stop="act('stop', $event)" @hold="act('hold-merge', $event)" />
                 <Journal :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" @older="loadOlder" />
             </div>
         </template>
@@ -150,7 +158,8 @@ function loadOlder() {
         <template #dock>
             <p v-if="refusal" class="banner fails" role="alert"><Icon name="failed" class="tone-fail" /><span class="banner-text">{{ refusal }}</span></p>
             <GateLine v-if="gate" :documents="gate.documents.length" />
-            <Dock v-else-if="run && waiting" :waiting="waiting" :run-class="run.class" :busy="busy" :findings="run.findings" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
+            <Paused v-else-if="run && waiting?.need === 'paused'" :run="run" :waiting="waiting" :busy="busy" :clock="clock" @act="act" />
+            <Dock v-else-if="run && waiting" :pause="pauseAsked" :stopped="run.stopped" :waiting="waiting" :run-class="run.class" :busy="busy" :findings="run.findings" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
             <MergeAsk v-else-if="run?.asked" :asked="run.asked" :busy="busy" @answer="act('merge', $event)" />
         </template>
     </AppLayout>

@@ -56,6 +56,11 @@ func (e *Engine) Recover(ctx context.Context, probe func(Run, Attempt) Proof) er
 				return err
 			}
 			p := proofs[a.ID]
+			if p.ProcessStopped {
+				if err := c.gone(&r, &n, &a); err != nil {
+					return err
+				}
+			}
 			if err := e.lost(c, &r, &n, Situation{ProcessStopped: p.ProcessStopped, CleanTree: p.CleanTree}); err != nil {
 				return err
 			}

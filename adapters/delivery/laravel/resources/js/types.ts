@@ -96,6 +96,13 @@ export interface Times {
     unknown: number
 }
 
+/** A person's word on a run, or Reel's own: who, when and why, "" when no reason was named. */
+export interface Said {
+    by: 'you' | 'reel'
+    at: string
+    why: string
+}
+
 export interface Run extends RunEntry {
     /** The first class of a task that had none, and who chose it; null for any other. */
     judged: { class: string; reason: string; by: 'agent' | 'person' | 'file' } | null
@@ -117,6 +124,14 @@ export interface Run extends RunEntry {
     sums: Sum[]
     times: Times
     cancelling: boolean
+    /** The pause that stands; null when none was asked. Asked and not honoured, the run goes on. */
+    pause?: (Said & { honoured: boolean; since?: string | null }) | null
+    /** The attempt that can be stopped, and whether a stop of it is asked; null when none works. */
+    stoppable?: { attempt: string; node: string; asked: boolean } | null
+    /** Who stopped the stage the run waits at, and why; null at any other stop. */
+    stopped?: Said | null
+    /** A person asked not to merge and the forge has not been asked yet how the pull request stands. */
+    held?: boolean
     /** What a manual run left in the main checkout, and why; "" when nothing. */
     left: string
     /** How far the run was started to go. */
@@ -289,6 +304,8 @@ export interface Waiting {
     need: string
     reason: string
     stage: string
+    /** The outcome is unknown and the old process may still run. */
+    stillRuns?: boolean
     /** The stop the page shows: an action names it, and is refused once the run has moved on. */
     node: string
     stop: number

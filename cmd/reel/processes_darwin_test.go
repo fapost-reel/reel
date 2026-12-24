@@ -158,7 +158,25 @@ func TestNothingIsLeftRunning(t *testing.T) {
 	none("after the stages before", shownRun{}, first, second)
 	started = run.attempts()
 
+	// A stage a person stopped is gone while the run waits, and runs again beside nothing.
+	v.post(runAt, runAt+"/stop", map[string]any{"attempt": started[2]})
+	page, run = v.until(runAt, "stopped", func(r shownRun) bool { return r.Status == "waiting" })
+	if run.Need != "stopped" {
+		t.Fatalf("the run is %s %s: %s", run.Status, run.Need, page.Props["journal"])
+	}
+	none("after the stop", run, first, second, third)
+	if err := os.Remove(filepath.Join(repo.path, "implement-answered.pid")); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(page.Props["waiting"], &waits); err != nil {
+		t.Fatal(err)
+	}
+	v.post(runAt, runAt+"/repeat", map[string]any{"node": waits.Node, "stop": waits.Stop})
+	fourth := left(t, repo, "implement-answered")
+	_, run = v.until(runAt, "at work once more", func(r shownRun) bool { return len(r.attempts()) == 4 })
+	started = run.attempts()
+
 	v.post(runAt, runAt+"/cancel", map[string]any{})
 	_, run = v.until(runAt, "cancelled", func(r shownRun) bool { return r.Status == "cancelled" })
-	none("after the cancel", run, first, second, third)
+	none("after the cancel", run, first, second, third, fourth)
 }

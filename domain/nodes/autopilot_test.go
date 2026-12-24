@@ -95,6 +95,8 @@ func TestDecide(t *testing.T) {
 		"a reader stopped":  {nodes.Situation{Need: nodes.NeedAttempts, Reader: true, Interrupted: true, OwnTreeOnly: true}, nodes.Wait},
 		"a reader unknown":  {nodes.Situation{Need: nodes.NeedUnknown, Reader: true, OwnTreeOnly: true}, nodes.Wait},
 		"a reader's access": {nodes.Situation{Need: nodes.NeedAccess, Reader: true}, nodes.Wait},
+		"a paused run":      {nodes.Situation{Need: nodes.NeedPaused, OwnTreeOnly: true}, nodes.Wait},
+		"a stopped stage":   {nodes.Situation{Need: nodes.NeedStopped, OwnTreeOnly: true}, nodes.Wait},
 	} {
 		for _, mode := range []nodes.Mode{nodes.Manual, nodes.AutopilotStop} {
 			if got := nodes.Decide(mode, c.s); got != nodes.Wait {
@@ -567,4 +569,21 @@ func TestEnqueueWritesTheQueueAndSaysSo(t *testing.T) {
 	if len(said) != 1 || said[0].Actor != journal.Person || said[0].Task != "a" || said[0].Reason != "2" {
 		t.Errorf("%+v", said)
 	}
+}
+
+// A pause and a stop are a person's: the autopilot lifts neither, in no mode and after no restart.
+func TestAutopilotDoesNotGoOnFromAPauseOrAStop(t *testing.T) {
+	h := newHarness(t, nodes.Stops)
+	paused, stopped := h.auto("a"), h.auto("b")
+	h.must(h.engine.Pause(h.ctx, paused.ID, ""))
+	h.must(h.engine.Finish(h.ctx, h.stop(stopped.ID).ID, stoppedBy))
+	for _, r := range []nodes.Run{paused, stopped} {
+		h.must(h.engine.SetRunMode(h.ctx, r.ID, nodes.AutopilotFree))
+	}
+	h.must(h.engine.Recover(h.ctx, proven))
+	if _, again, err := h.engine.Activate(h.ctx, h.project); err != nil || again {
+		t.Errorf("activated: %v %v", again, err)
+	}
+	h.paused(paused.ID)
+	h.isStopped(stopped.ID)
 }
