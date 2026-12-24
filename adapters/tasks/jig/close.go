@@ -1,11 +1,11 @@
 package jig
 
 import (
-	"errors"
+	"crypto/sha256"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/jigformat"
@@ -61,8 +61,10 @@ func (a Tasks) Close(root, id string) error {
 	return fmt.Errorf("%w: %s", nodes.ErrFileChanged, path)
 }
 
-// closable refuses what a person has to close: a task given up, one of a class whose records Jig
-// asks for and Reel does not write, and one that has a ledger or a receipt of Jig's own.
+// closable refuses what a person has to close: a task given up, one without a class or of T4, one
+// whose route Jig asks evidence of and whose receipt names no review of it, a hotfix of T2 apart,
+// such a T3 also without a yes to its design.md as it is, and one with a P0 or a P1 still open or
+// fixed in its ledger.
 func closable(dir string, state *jigformat.Flat) error {
 	status, class := value(state, "status"), classOf(value(state, "class"))
 	switch {
@@ -70,16 +72,52 @@ func closable(dir string, state *jigformat.Flat) error {
 		return fmt.Errorf("%w: the task is %s", nodes.ErrRefused, status)
 	case class == "":
 		return fmt.Errorf("%w: the task has no class", nodes.ErrRefused)
-	case class == process.T4 || class >= process.T2 && value(state, "route_evidence") == "required":
+	case class == process.T4:
 		return fmt.Errorf("%w: Jig closes a %s with the records of its route, which Reel does not write", nodes.ErrRefused, class)
-	}
-	for _, name := range []string{"findings", "receipt"} {
-		switch _, err := os.Lstat(filepath.Join(dir, name)); {
-		case err == nil:
-			return fmt.Errorf("%w: the task has a %s file of Jig", nodes.ErrRefused, name)
-		case !errors.Is(err, fs.ErrNotExist):
+	// Jig's route of a hotfix has no review to ask a receipt of.
+	case class >= process.T2 && value(state, "route_evidence") == "required" &&
+		!(class == process.T2 && value(state, "route_depth") == "hotfix"):
+		review := "review"
+		if class == process.T3 {
+			review = "architecture-review"
+		}
+		receipt, _, err := readThere(filepath.Join(dir, receiptFile))
+		if err != nil {
 			return err
 		}
+		if !slices.Contains(jigformat.ReceiptStages(receipt), review) {
+			return fmt.Errorf("%w: the task has no receipt of its %s, which Jig asks of a %s", nodes.ErrRefused, review, class)
+		}
+		if class == process.T3 {
+			if err := approved(dir, state); err != nil {
+				return err
+			}
+		}
+	}
+	ledger, _, err := readThere(filepath.Join(dir, findingsFile))
+	if err != nil {
+		return err
+	}
+	for _, f := range jigformat.ParseLedger(ledger) {
+		if (f.Severity == "P0" || f.Severity == "P1") && (f.Status == "open" || f.Status == "fixed") {
+			return fmt.Errorf("%w: the %s %s of the task is %s", nodes.ErrRefused, f.Severity, f.ID, f.Status)
+		}
+	}
+	return nil
+}
+
+// approved refuses a T3 without a yes to its design.md as it is, as Jig does.
+func approved(dir string, state *jigformat.Flat) error {
+	design, there, err := readThere(filepath.Join(dir, designFile))
+	if err != nil {
+		return err
+	}
+	pinned, format := value(state, "gate_design"), "sha1"
+	if len(pinned) == sha256.Size*2 {
+		format = "sha256"
+	}
+	if value(state, "gate") != "approved" || !there || pinned != designHash(format, dir, string(process.T3), design) {
+		return fmt.Errorf("%w: the task has no yes to its design.md as it is, which Jig asks of a T3", nodes.ErrRefused)
 	}
 	return nil
 }

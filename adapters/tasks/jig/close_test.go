@@ -53,19 +53,21 @@ func TestCloseWritesWhatJigWrites(t *testing.T) {
 func TestCloseRefuses(t *testing.T) {
 	t.Parallel()
 	with := func(old, new string) string { return strings.Replace(openState, old, new, 1) }
-	for name, c := range map[string]struct{ state, file string }{
-		"abandoned":            {state: with("status: active", "status: abandoned")},
-		"archived":             {state: with("status: active", "status: archived")},
-		"T2 asked evidence of": {state: with("class: T1", "class: T2")},
-		"T3 asked evidence of": {state: with("class: T1", "class: T3")},
-		"T4 whatever it says":  {state: strings.Replace(with("class: T1", "class: T4"), "route_evidence: required\n", "", 1)},
-		"no class":             {state: with("class: T1\n", "")},
-		"Jig's findings":       {state: openState, file: "findings"},
-		"Jig's receipt":        {state: openState, file: "receipt"},
+	for name, c := range map[string]struct{ state, file, content string }{
+		"abandoned":               {state: with("status: active", "status: abandoned")},
+		"archived":                {state: with("status: active", "status: archived")},
+		"T2 asked evidence of":    {state: with("class: T1", "class: T2")},
+		"T3 asked evidence of":    {state: with("class: T1", "class: T3")},
+		"T4 whatever it says":     {state: strings.Replace(with("class: T1", "class: T4"), "route_evidence: required\n", "", 1)},
+		"no class":                {state: with("class: T1\n", "")},
+		"an open P0":              {state: openState, file: "findings", content: "F1\tP0\topen\t-\tone\n"},
+		"a fixed P1":              {state: openState, file: "findings", content: "F1\tP1\tfixed\t-\tone\n"},
+		"T2 with another receipt": {state: with("class: T1", "class: T2"), file: "receipt", content: "stages: architecture-review\n"},
+		"T3 with a review alone":  {state: with("class: T1", "class: T3"), file: "receipt", content: "stages: review\n"},
 	} {
 		root, a := closing(t, c.state)
 		if c.file != "" {
-			put(t, root, "workspace/tasks/a/"+c.file, "F1\n")
+			put(t, root, "workspace/tasks/a/"+c.file, c.content)
 		}
 		if err := a.Close(root, "a"); !errors.Is(err, nodes.ErrRefused) || stateOfTask(t, root, "a") != c.state {
 			t.Errorf("%s: %v", name, err)
@@ -75,6 +77,21 @@ func TestCloseRefuses(t *testing.T) {
 	root, a := closing(t, strings.Replace(with("class: T1", "class: T2"), "route_evidence: required\n", "", 1))
 	if err := a.Close(root, "a"); err != nil {
 		t.Errorf("T2 without route_evidence: %v", err)
+	}
+	// With the review Jig asks for in its receipt, and with findings that block nothing.
+	yes := "gate: approved\ngate_design: " + designHash("sha1", "", "", []byte("shape\n")) + "\n"
+	for class, review := range map[string]string{"T2": "review", "T3": "architecture-review"} {
+		state := with("class: T1", "class: "+class)
+		if class == "T3" {
+			state += yes
+		}
+		root, a := closing(t, state)
+		put(t, root, "workspace/tasks/a/design.md", "shape\n")
+		put(t, root, "workspace/tasks/a/receipt", "stage: "+review+"\nstages: "+review+"\n")
+		put(t, root, "workspace/tasks/a/findings", "F1\tP1\tclosed\t-\tone\nF2\tP2\topen\t-\ttwo\n")
+		if err := a.Close(root, "a"); err != nil {
+			t.Errorf("%s: %v", class, err)
+		}
 	}
 }
 
@@ -123,5 +140,38 @@ func TestCloseKeepsAWriteThatClaimedNothing(t *testing.T) {
 	err := a.Close(root, "a")
 	if !errors.Is(err, nodes.ErrFileChanged) || writes != 3 || strings.Contains(stateOfTask(t, root, "a"), "consolidated\n") {
 		t.Errorf("%d writes, %v", writes, err)
+	}
+}
+
+// A T3 closes only with a yes to its design.md as it is, as in Jig.
+func TestAT3IsNotClosedWithoutAYesToItsDesign(t *testing.T) {
+	yes := "gate: approved\ngate_design: " + designHash("sha1", "", "", []byte("shape\n")) + "\n"
+	for name, c := range map[string]struct{ gate, design string }{
+		"no gate":                {"", "shape\n"},
+		"an answer":              {strings.Replace(yes, "approved", "answered", 1), "shape\n"},
+		"a design changed since": {yes, "shape\nmore\n"},
+		"a yes and no design.md": {yes, ""},
+	} {
+		root, a := closing(t, strings.Replace(openState, "class: T1", "class: T3", 1)+c.gate)
+		put(t, root, "workspace/tasks/a/receipt", "stages: architecture-review\n")
+		if c.design != "" {
+			put(t, root, "workspace/tasks/a/design.md", c.design)
+		}
+		if err := a.Close(root, "a"); !errors.Is(err, nodes.ErrRefused) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// Jig's route of a hotfix has no review, so a hotfix of T2 closes without a receipt, as in Jig.
+func TestAHotfixOfT2ClosesWithoutAReceipt(t *testing.T) {
+	root, a := closing(t, strings.Replace(openState, "class: T1", "class: T2", 1)+"route_depth: hotfix\n")
+	if err := a.Close(root, "a"); err != nil {
+		t.Error(err)
+	}
+	// A T3 has no hotfix.
+	root, a = closing(t, strings.Replace(openState, "class: T1", "class: T3", 1)+"route_depth: hotfix\n")
+	if err := a.Close(root, "a"); !errors.Is(err, nodes.ErrRefused) {
+		t.Errorf("T3: %v", err)
 	}
 }

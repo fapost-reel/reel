@@ -11,7 +11,7 @@ paths:
   - "adapters/tasks/jig/**"
   - "domain/process/**"
 reviewed_at: 2026-12-24
-summary: Reel runs the project's checks in the stage's sandbox before the agent of a verification, repairs a red one within the limit of review, waits for a person at a blocked one, and closes T0 and T1 in Jig after the merge.
+summary: "Reel runs the project's checks in the stage's sandbox before the agent of a verification, repairs a red one within the limit of review, waits for a person at a blocked one, and closes in Jig what it merged: T0, T1, and T2 and T3 with the receipt their class asks for."
 ---
 # Reel runs the project's checks itself, repairs a red one and closes the task after the merge
 
@@ -42,8 +42,10 @@ and the agent closes the task. In Reel a program leads the route, so the program
 - **A verification that did not pass is repaired as a P0 or a P1 is**: the same count, the same limit of two, the same sign when the
   same checks are red again. After that the run waits for a person in every mode. It still counts as a failed run.
 - **After a proven merge of an autopilot run Reel closes the task** with the knowledge decision, in one write under Jig's
-  revision, and prunes the queue. A T4 task, and a T2 or a T3 filed with `route_evidence: required`, as every new one is, asks
-  for records Reel does not write: it stays open and the journal says why.
+  revision, and prunes the queue. A T4 task asks for records Reel does not write: it stays open and the journal says why.
+  So does a T2 or a T3 filed with `route_evidence: required`, as every new one is, whose receipt does not name the review of
+  its class, but for a hotfix of T2, whose route has no review, a T3 without a yes to its `design.md` as it is, and any task with a P0 or a P1 open or fixed in its `findings`. Until 2026-12-24 Reel wrote no receipt, and
+  every such T2 and T3 stayed open (feature-reel-run).
 - A run begun before this goes on as it did, and so does a project whose only profile is `generic`.
 
 It replaces, in adr-20261222-reel-ships-the-work-itself, that a run without stops is closed when its verification did not pass,
@@ -57,7 +59,8 @@ where Reel ran the checks.
 - Taking it for "not checked" and going on — left to the owner (task `checks-the-sandbox-refuses`).
 - Refusing a project with a profile Reel cannot run yet — rejected: the document names it, and its checks are the agent's
   as before.
-- Writing a receipt of review to close T2 — rejected: it would claim a review Jig did not see.
+- Writing a receipt of review to close T2 — rejected: it would claim a review Jig did not see. Since 2026-12-24 Reel writes
+  the receipt of the review its own route ran (feature-reel-run), and of nothing else.
 
 ## Consequences
 

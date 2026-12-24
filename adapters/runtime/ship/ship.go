@@ -1076,31 +1076,34 @@ func (r *Runtime) bareAt(ctx context.Context, program, dir, root, base string) (
 	return bare, nil
 }
 
+// rebuild applies the patch of a change to the base in the index of the bare repository, and refuses
+// one that does not give the tree it was taken from.
+func rebuild(ctx context.Context, bare repo, base, what string, c artifacts.ChangeContent) error {
+	if _, err := bare.run(ctx, nil, "read-tree", base); err != nil {
+		return refuse(executors.Configuration, "%w", err)
+	}
+	if _, err := bare.run(ctx, strings.NewReader(c.Patch), "apply", "--cached", "--whitespace=nowarn"); err != nil {
+		return refuse(executors.Validation, "the patch of the %s does not apply: %w", what, err)
+	}
+	got, err := bare.text(ctx, "write-tree")
+	switch {
+	case err != nil:
+		return refuse(executors.Validation, "%w", err)
+	case got != c.Tree:
+		return refuse(executors.Validation, "the patch of the %s does not give its tree", what)
+	}
+	return nil
+}
+
 // assemble builds the tree to send and names what of the knowledge's tree is left out of it.
 //
 // Both patches are applied anew, and each has to give the tree it was taken from. What is sent is
 // the verified change plus what consolidation did under .ai/knowledge/.
 func assemble(ctx context.Context, bare repo, base string, in inputs) (tree string, left []string, err error) {
-	rebuild := func(what string, c artifacts.ChangeContent) error {
-		if _, err := bare.run(ctx, nil, "read-tree", base); err != nil {
-			return refuse(executors.Configuration, "%w", err)
-		}
-		if _, err := bare.run(ctx, strings.NewReader(c.Patch), "apply", "--cached", "--whitespace=nowarn"); err != nil {
-			return refuse(executors.Validation, "the patch of the %s does not apply: %w", what, err)
-		}
-		got, err := bare.text(ctx, "write-tree")
-		switch {
-		case err != nil:
-			return refuse(executors.Validation, "%w", err)
-		case got != c.Tree:
-			return refuse(executors.Validation, "the patch of the %s does not give its tree", what)
-		}
-		return nil
-	}
-	if err := rebuild("change", in.change); err != nil {
+	if err := rebuild(ctx, bare, base, "change", in.change); err != nil {
 		return "", nil, err
 	}
-	if err := rebuild("knowledge", in.knowledge); err != nil {
+	if err := rebuild(ctx, bare, base, "knowledge", in.knowledge); err != nil {
 		return "", nil, err
 	}
 

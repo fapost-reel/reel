@@ -10,6 +10,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/store/files"
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
@@ -150,3 +151,9 @@ func artifact(kind artifacts.Kind, title string) []byte {
 	}
 	return []byte(text)
 }
+
+func (stubTasks) WriteReview(string, string, []jigformat.LedgerFinding, *jigformat.Receipt) ([]string, error) {
+	return nil, nil
+}
+func (stubTasks) LastFinding(string, string) (int, error)                  { return 0, nil }
+func (stubTasks) Ledgers(string) (map[string][]jigformat.LedgerRow, error) { return nil, nil }

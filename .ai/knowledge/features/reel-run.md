@@ -102,6 +102,25 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   waiting. Only two fetches that succeeded, a pause apart, and did not bring the base back count as proof; a failure of any
   kind leaves the run as it is.
 
+## Review files
+
+- What review finds reaches Jig as two files of the task's folder, `findings` and `receipt`, for a run whose route has
+  `re-review`. Reel's ledger is the truth and the files mirror it (`domain/nodes/receipt.go`): written after the
+  transaction that moved the run, never inside one, and again by `Recover`. A row is Reel's when its place, text, finder
+  and round are those of a finding; every other row, and one whose status or reason was set through Jig, is left as it
+  is. The receipt is signed once no reader can follow, and is written first, naming the ledger to be, so that a crash
+  between the two reads as stale.
+- On a gated route the receipt pins the hash of the design the yes was given to, taken from Reel's records and not from
+  `design.md`. So the order of the two writes does not matter, and a file that is missing or was changed since reads as
+  stale.
+- After a merge a run that read its change closes its task only when the journal says that the receipt of that reading
+  stands in the folder: the writing is tried once more, and then the task stays open with the reason, so that no receipt
+  of another review closes it. A hotfix has no review in Jig's route, so none is asked of it.
+- A receipt Jig signed later, or over a fix (`fixes`, `evidence`), stays: only its `findings:` line moves.
+- A writing that fails stops no run: the journal says `task.review_not_written`, with no path in it, or
+  `task.review_written`. Jig's own commands claim no revision, so a write of theirs in the very moment Reel replaces the
+  file can be lost.
+
 ## Project checks
 
 - Before the agent of a verification Reel runs the project's checks in the same attempt (`adapters/runtime/claude-code/checks.go`);
@@ -114,9 +133,18 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 ## Known limits
 
 - Where Reel still does less than Jig:
-  - it writes no branch into a task's `state`, and closes there only what its autopilot merged, a T0 or a T1. For T2 and above, unless filed before `route_evidence`, Jig
-    asks for the receipt of a review, which Reel does not write: a person closes such a task, after lowering its class to T1
-    with a reason. A task of a manual run a person closes too;
+  - it writes no branch into a task's `state`, and closes there only what its autopilot merged: a T0, a T1, and a T2 or a
+    T3 whose receipt names the review its class asks for, unless filed before `route_evidence` or a hotfix of T2, which ask
+    for none; a T3 also with a yes to its `design.md` as it is, unless a P0 or a P1 is open or fixed in its `findings`. A T4 a
+    person closes, and a task of a manual run too. The receipt is current on the branch Reel sent, unless consolidation
+    added to a document a path or a domain the change matches: Jig calls it stale then, as it would its own. After the merge
+    it is stale too, so a person who closes a merged task by hand signs it first: `jig task receipt <id> --stage review` (`architecture-review` for a T3),
+    `jig context acknowledge`, then `status ready`, `knowledge_consolidated true` and `status consolidated`. Reel signs
+    no receipt for an empty change to spare them that;
+  - a P0 or a P1 of a run that was cancelled or failed stays open in `findings` after a later run of the task is read
+    clean: only a reader of its repair or a person ends one
+    (adr-20261223-a-review-is-repaired-twice-before-a-person-is-asked). A person closes such a task after
+    `jig task finding set <id> <F-id> dismissed --reason <text>`; Reel leaves a row changed so as it is;
   - of Jig's profiles it runs `go` and those with a `verify.sh` of the project's; no layer, no container, no green result reused;
   - a pull request that conflicts with the main branch, or is behind it where the branch must be up to date, stays open for
     the person;

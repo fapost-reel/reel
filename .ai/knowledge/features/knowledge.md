@@ -7,7 +7,7 @@ paths:
   - "domain/knowledge/**"
   - "adapters/project/git/**"
 summary: How the documents of a stage are chosen, checked and decided as in Jig, what the program does in the agent's place, and where Reel differs.
-reviewed_at: 2026-12-23
+reviewed_at: 2026-12-24
 ---
 # Which knowledge a stage is given, and how it is decided
 
@@ -32,6 +32,11 @@ agent has no such command, so the program does these steps:
 - The list of other documents stands for the second `resolve`: the agent reads from the tree what matches a file it reaches.
 - `knowledge.given` stands for Jig's `acknowledge` and `guard`. It is in Reel's journal, not in Jig's files
   (adr-20261221-jig-files-are-the-truth-reel-keeps-the-rest).
+
+The stages that are to check them, `analyze`, `discover`, `plan` and `implement`, are also told what reviews of other
+tasks found in their files (`domain/nodes/past.go`), chosen as Jig chooses its `finding:` lines: P0 to P2, not dismissed,
+up to 90 days old, worst and newest first, with limits for a file and for a request. They come from Reel's ledger and
+from the `findings` files of the task folders, a finding in both as its file says it, and `knowledge.given` names them.
 
 ## Constraints
 
@@ -61,5 +66,4 @@ agent has no such command, so the program does these steps:
 
 - Topics and ids can be selected by, but nothing in Reel names them yet.
 - `Check` and the decisions have no caller yet: the page of proposals and the consolidation stage come later.
-- Past review findings, which Jig prints with the context, are not given.
 - A path with a blank in it is not found in a brief or a specification.

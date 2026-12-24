@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"errors"
 
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
@@ -13,7 +14,7 @@ type Proof struct{ ProcessStopped, CleanTree bool }
 // Recover is run when the daemon starts, before anything else claims an attempt. Every attempt
 // still active was lost, a scheduled one included: its process may have started before anybody
 // wrote that down. probe says what is known about each; nil means nothing is. Then a raised class
-// and a gate that a crash kept from the task's files are written.
+// and a gate that a crash kept from the task's files are written, and the review files that are behind.
 func (e *Engine) Recover(ctx context.Context, probe func(Run, Attempt) Proof) error {
 	var lost []Attempt
 	runs := map[string]Run{}
@@ -66,7 +67,8 @@ func (e *Engine) Recover(ctx context.Context, probe func(Run, Attempt) Proof) er
 	if err := e.writeClasses(ctx); err != nil {
 		return err
 	}
-	return e.writeGates(ctx)
+	// A gate that cannot be written holds no review file back.
+	return errors.Join(e.writeGates(ctx), e.writeReviews(ctx))
 }
 
 // writeClasses finishes the writing of the class for every unfinished run that replaced another, or
