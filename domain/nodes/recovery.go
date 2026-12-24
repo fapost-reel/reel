@@ -14,7 +14,8 @@ type Proof struct{ ProcessStopped, CleanTree bool }
 // Recover is run when the daemon starts, before anything else claims an attempt. Every attempt
 // still active was lost, a scheduled one included: its process may have started before anybody
 // wrote that down. probe says what is known about each; nil means nothing is. Then a raised class
-// and a gate that a crash kept from the task's files are written, and the review files that are behind.
+// and a gate that a crash kept from the task's files are written, the review files that are behind, and
+// a task that was to be marked ready.
 func (e *Engine) Recover(ctx context.Context, probe func(Run, Attempt) Proof) error {
 	var lost []Attempt
 	runs := map[string]Run{}
@@ -67,8 +68,8 @@ func (e *Engine) Recover(ctx context.Context, probe func(Run, Attempt) Proof) er
 	if err := e.writeClasses(ctx); err != nil {
 		return err
 	}
-	// A gate that cannot be written holds no review file back.
-	return errors.Join(e.writeGates(ctx), e.writeReviews(ctx))
+	// A gate that cannot be written holds nothing else back. Ready comes last: it asks for the receipt.
+	return errors.Join(e.writeGates(ctx), e.writeReviews(ctx), e.signUnfinished(ctx))
 }
 
 // writeClasses finishes the writing of the class for every unfinished run that replaced another, or

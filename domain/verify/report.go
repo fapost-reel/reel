@@ -249,11 +249,19 @@ func (r Report) text(show func(*result) bool) string {
 	}
 	// The advice is of a check that was refused, and no script's.
 	refusedScript := func(p *result) bool { return p.hook && p.state() == "blocked" }
-	if r.Verdict == Blocked && r.results[0].profile != "tree" && !slices.ContainsFunc(r.results, refusedScript) {
+	if r.Verdict == Blocked && r.results[0].profile != "tree" && !r.unproved() && !slices.ContainsFunc(r.results, refusedScript) {
 		out.WriteString("\nWhat the sandbox refuses a repair does not mend. For later runs, `verify.full_run: ci` and a line with `-` in " +
 			".ai/verify/<profile>.map leave such a check to CI.\n")
 	}
 	return out.String()
+}
+
+// unproved says that what a person is asked about is a test that was not proved: the hint about
+// what the sandbox refuses a check would not mend it.
+func (r Report) unproved() bool {
+	return slices.ContainsFunc(r.results, func(p *result) bool {
+		return (p.profile == riskProfile || p.profile == bugProfile) && p.state() == "blocked"
+	})
 }
 
 // Section is what stands under "## Checks run by Reel".

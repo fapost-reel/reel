@@ -257,6 +257,9 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 	if err != nil {
 		return err
 	}
+	if out.kind == artifacts.Verification {
+		return e.signReady(ctx, run.ID)
+	}
 	if classToWrite == "" {
 		if out.kind == artifacts.Classification {
 			return e.keepClass(ctx, run.ID)
@@ -509,6 +512,9 @@ func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.
 		if action == StartNewRun {
 			return out.asked, err
 		}
+		return "", err
+	}
+	if waits, err := c.notReady(r, n, stage, out); waits || err != nil {
 		return "", err
 	}
 	return "", e.advance(c, r, n)

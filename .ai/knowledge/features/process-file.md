@@ -44,7 +44,8 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
 - An agent is given one text and no parameter, and a route repeats no stage. So Jig's one review is three stages:
   `review-behaviour`, `review-standards` and `re-review`, and its check of a plan or a design is the stage `plan-check`.
 - Reel marks every stage that writes a verification (`Checks`): there it runs the project's checks before the agent
-  (adr-20261224-reel-runs-the-projects-checks-itself). No file sets the mark, and a run begun before it has none.
+  (adr-20261224-reel-runs-the-projects-checks-itself). `Evidence` beside it has the risk tests proven and the records asked
+  (adr-20261224-reel-sees-a-risk-test-fail-without-the-change). No file sets a mark, and a run begun before one has none.
 - It marks the stages that write a verification, the knowledge or the pull request with `Hooks` in the same way: the project's scripts guard
   them (adr-20261224-the-projects-scripts-guard-three-gates).
 - `re-review` is described like any stage and stands in no route: Reel adds it to each route that writes a change and refuses a route that
@@ -76,6 +77,8 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   give `classify` another executor or text. One that uses the name for a stage with another output keeps its stage, and Reel judges with its own.
 - What a class is stands in two forms, `classification` and `specification`, word for word the same from T2 up, checked by a test.
 - The criteria of a specification or a design are found by the heading `## Acceptance`, so both forms ask for it in these words in every language.
+  The tests of the risks are found by a table whose first header cell is `What can break`, in a brief, discovery, design, specification,
+  plan or change report, and the reasons for one not seen red by `## Tests not seen red first`.
   The questions of a design are found by `## Gate questions` and `Recommended:` in the same way. A brief's
   are found under the same words, in a heading or in a line of their own that is bold or ends in a colon.
 - Several texts hold the same section, such as `## Findings` or `## A new state`. They stay word for word the same,

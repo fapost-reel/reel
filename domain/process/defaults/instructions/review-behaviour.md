@@ -30,7 +30,7 @@ opinion with no rule behind it is noise. Do not repair anything.
   exist or passes without the change, a failure that was seen for the wrong reason such as a missing import,
   and a case shown only on a fake that allows what the real side refuses: ask for a test on the real adapter, a
   recorded answer of the real side, or a fake that refuses the same way. Weigh the reason given for a risk
-  whose test was never seen to fail.
+  whose test was never seen to fail, under `## Tests not seen red first` of the change report.
 - **Scope creep.** Changes unrelated to the task. A defect reported as found and fixed on the way is not
   creep, but read it like the rest.
 

@@ -71,7 +71,7 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST clear known secrets before anything reaches the disk or the journal.
 - MUST answer "unknown", not "cancelled", when it cannot prove that every process stopped.
 - MUST, when the request names checks, run them before the agent with its limits, no network and no token, and stop each one's
-  processes before the next.
+  processes before the next. A test that is run without the change runs in a copy: the run's tree is never put back.
 - MUST, when the request names scripts of a gate, let nothing go out of the attempt before they passed, give a `refusal` or a
   verification that did not pass when they did not, and end as unknown when a process of theirs cannot be stopped.
 - MUST, as `Gates`, run only the scripts of the request, over a tree that is what is to be sent, and send nothing itself.
@@ -161,6 +161,9 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST write in `Close` the knowledge decision and the closing in one replacement of the file under the claim of a revision, with the
   bytes compared again after the claim; write nothing for a closed task; and refuse (`ErrRefused`) one that a person has to
   close.
+- MUST write in `Ready` and `Reopen` the status alone, in one replacement under the claim of a revision as in `Close`: `ready` only over
+  `active` and only for a task `Close` would take, `active` only over `ready`. Any other status is somebody's own and is refused
+  (`ErrRefused`); a live session of Jig is an error that passes; a task that is so already is not written.
 - MUST write in `SetGate` the design as it was shown, the answers and the standing so that `jig task gate` computes the same, each
   step doing nothing when it is there already; and refuse (`ErrFileChanged`) to write over a `design.md` that Reel did not show.
 - MUST say in `Check` what `Create` of the task would refuse now, and write nothing: an id a new task may not have

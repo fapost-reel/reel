@@ -52,6 +52,9 @@ type Stage struct {
 	// Checks has Reel run the project's checks before the agent of such a stage, one that writes a
 	// verification. A run begun before Reel ran them has it false.
 	Checks bool
+	// Evidence has such a stage asked for evidence that the work is ready: the tests of what can break,
+	// and the records of the stages before it. A run begun before Reel asked it has it false.
+	Evidence bool
 	// Hooks has the project's scripts guard such a stage, one that writes a verification, the
 	// knowledge or a pull request. A run begun before Reel ran them has it false.
 	Hooks bool

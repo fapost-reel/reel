@@ -46,6 +46,14 @@ closed, deferred, dismissed). A P0 or a P1 that is open or fixed blocks the run.
 Informal synonyms: remark, issue.
 Use in: source code, schema, API, documentation.
 
+## Risk test
+
+A test named in a table `What can break`. It is proven when Reel saw it pass on the change and fail in a copy without the
+change's code. A hotfix has a bug test instead, which only has to pass.
+
+Informal synonyms: red first.
+Use in: source code, documentation.
+
 ## Repair
 
 A change sent back by Reel for a P0, a P1, a verification that did not pass or a script of the project that refused, and the new

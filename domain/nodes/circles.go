@@ -96,7 +96,7 @@ func (c *change) signs(r *Run, steps history, repairs []Decision) (out []string,
 		for ; i >= 0; i-- {
 			if steps[i].made.Kind == artifacts.Change {
 				content, err := c.changeOf(steps[i].made)
-				return content.Tree, err
+				return content.Tree + artifacts.SkipsText(content.Summary), err
 			}
 		}
 		return "", nil

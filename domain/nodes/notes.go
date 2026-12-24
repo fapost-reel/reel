@@ -98,7 +98,9 @@ func (e *Engine) Notes(ctx context.Context, run string) (notes []string, err err
 			_, why, _ := strings.Cut(g.Last.Reason, " ")
 			notes = append(notes, "The design was approved by Reel, not by a person: "+why+".")
 		}
-		return nil
+		proven, err := (&change{Tx: tx, ctx: ctx, content: e.Content}).evidenceNotes(&r)
+		notes = append(notes, proven...)
+		return err
 	})
 	return notes, err
 }

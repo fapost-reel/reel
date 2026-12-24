@@ -284,6 +284,12 @@ type Tasks interface {
 	// has to close (ErrRefused) and says when the task is not there (ErrNotFound); any other error says
 	// to try again.
 	Close(root, id string) error
+	// Ready marks an active task ready, as Jig does for work that is proven, and Reopen takes a ready one
+	// back to active: each in one replacement of the state file that keeps every other line, and nothing
+	// is written for a task that is so already. Ready refuses (ErrRefused) what Close refuses and any
+	// status but active, Reopen any status but ready. ErrNotFound and the rest are as for Close.
+	Ready(root, id string) error
+	Reopen(root, id string) error
 	Queue(root string) (Queue, error)
 	// Enqueue files a task in the queue at a priority, 0 to 5 or NoPriority.
 	Enqueue(root, id string, priority int) error

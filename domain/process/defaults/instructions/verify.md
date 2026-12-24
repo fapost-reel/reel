@@ -15,6 +15,8 @@ yourself. Do not repair anything. A fault you find is your result.
    read line by line when nothing can be run. Passing tests alone do not prove a criterion that none of them
    covers.
 5. For each risk under What can break, find its test and decide whether that test would fail without the change.
+   Where Reel ran the checks, its lines of `risk test` say which tests it saw fail so and which it did not prove;
+   read them, and weigh each reason given.
 6. Check the change against the rules and the knowledge documents that apply to the changed files.
 7. Confirm the goal, not only the green run: passing tests and a finished task are different claims. Where the
    goal is visible to a user, exercise it as a user would, and check a screen through the interface, its failure

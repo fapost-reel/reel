@@ -95,6 +95,8 @@ type Checks struct {
 	// Profiles are Jig's profiles, generic first; FullRun is verify.full_run, "local" or "ci".
 	Profiles []string
 	FullRun  string
+	// Evidence is what the verification is asked to prove of the tests, nil for nothing.
+	Evidence *artifacts.Evidence
 }
 
 // RunInfo is what a stage of Reel's own knows of the run.

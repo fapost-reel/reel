@@ -11,3 +11,16 @@ notices until the harm is done.
 class: T3
 ---
 ```
+
+## What can break
+
+Name what can go wrong with this change in a table headed exactly `What can break`, in English whatever the language
+of the rest: one row for each real risk, with the test that shows it by its path in backticks. In the table only test
+files stand in backticks; other names stand without. Reel reads it: at T2 and above it runs each named test the change
+adds or edits by itself, on the change and in a copy without its code, where the test has to fail.
+
+```
+| What can break | Test that shows it |
+| --- | --- |
+| A total is rounded twice | `cart/total_test.go` |
+```
