@@ -137,13 +137,15 @@ func (p *proofs) risks(ctx context.Context, r *result, tests []string, skips []a
 			return err
 		}
 		// What the others could not prove, a profile whose tests are covered may: its answer is taken when
-		// it proves, or when nobody else ran the test. A failure stands.
+		// it proves, when the test fails there on the change, or when nobody else ran the test. A failure
+		// of either stands.
 		if green.kind == endUnrun || green.kind == endPassed && slices.Contains([]kind{endSilent, endUnrun, endPassed}, red.kind) {
 			other, without, err := p.proof(ctx, test, true)
 			if err != nil {
 				return err
 			}
-			if other.kind == endPassed && without.kind == endFailed || green.kind == endUnrun && other.kind != endUnrun {
+			if other.kind == endPassed && without.kind == endFailed || other.kind == endFailed ||
+				green.kind == endUnrun && other.kind != endUnrun {
 				green, red = other, without
 			}
 		}
