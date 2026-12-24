@@ -48,7 +48,8 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   (adr-20261224-work-is-ready-when-its-knowledge-was-given). `Stacks` has those checks run the profiles beyond `go` and the layers, and `Inert` has their plan told and a change of documents
   no check reads passed (adr-20261224-a-change-of-documents-no-check-reads-passes). `Access` has them run with the project's access and leaves
   what the sandbox refused to CI (adr-20261224-a-person-opens-this-macs-ports-to-the-checks). `Covers` has them follow `covers` and `requires`
-  (adr-20261224-a-covered-check-runs-once). `Settles` marks the stages that write the knowledge:
+  (adr-20261224-a-covered-check-runs-once). `Proves` has the risk tests of node, php and shell proven too
+  (adr-20261224-a-test-of-another-stack-is-red-by-its-runners-report). `Settles` marks the stages that write the knowledge:
   the program judges what they wrote, and the form of the knowledge report holds lines Reel reads (feature-knowledge).
   No file sets a mark, and a run begun before one has none.
 - It marks the stages that write a verification, the knowledge or the pull request with `Hooks` in the same way: the project's scripts guard

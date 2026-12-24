@@ -31,6 +31,8 @@ const (
 	keptOutput = 32 << 10
 	// answerLimit bounds what a tool of the project answers when it is asked something.
 	answerLimit = 16 << 20
+	// reportLimit bounds the report a runner writes of one test.
+	reportLimit = 16 << 20
 )
 
 // checkThenRun runs the project's checks and then, when they passed, the CLI. Nothing of the
@@ -200,7 +202,8 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 		Profiles: a.request.Checks.Profiles, FullRun: cmp.Or(a.request.Checks.FullRun, "local"),
 		Root: a.limits.Tree, Base: a.request.BaseCommit, Changed: splitZero(changed),
 		Evidence: a.request.Checks.Evidence, Before: filepath.Join(a.limits.State, copyDir), Stacks: a.request.Checks.Stacks,
-		Main: main,
+		Main:   main,
+		Proves: a.request.Checks.Proves, Clean: a.clear,
 	}
 	if a.request.Hooks != nil {
 		req.Scripts = a.request.Hooks.All
@@ -484,6 +487,15 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 	// Go's build cache stays between the checks and holds results of tests, which a command before
 	// could have put there: every test is run.
 	env = append([]string{"GOFLAGS=-count=1"}, env...)
+	args := slices.Clone(c.Args)
+	if c.Report {
+		to := strings.NewReplacer(verify.ReportFile, filepath.Join(limits.State, "checks", reportName))
+		for _, list := range [][]string{args, env} {
+			for i := range list {
+				list[i] = to.Replace(list[i])
+			}
+		}
+	}
 	stdin, err := os.Open(os.DevNull)
 	if err != nil {
 		return none, err
@@ -506,7 +518,7 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 	}
 	process, err := a.runtime.Sandbox.Start(ctx, limits, workspace.Command{
 		// The login shell of the agent's own commands, so that a check finds the tools they find.
-		Path: "/bin/zsh", Args: append([]string{"-lc", `exec "$@"`, "zsh"}, c.Args...),
+		Path: "/bin/zsh", Args: append([]string{"-lc", `exec "$@"`, "zsh"}, args...),
 		Env: override(nodeEnv(a.program, a.home, a.limits.State), env...), Stdin: stdin, Stdout: toStdout, Stderr: stderr,
 	})
 	_ = toStdout.Close()
@@ -530,14 +542,8 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 		defer close(ended)
 		_ = process.Wait()
 	}()
-	late := false
-	until := r.until
-	if c.Own {
-		until = time.Time{}
-		if c.Limit > 0 {
-			until = time.Now().Add(c.Limit)
-		}
-	}
+	late, over := false, false
+	until, own := r.deadline(c)
 	// Without a limit it waits for the command or a cancel.
 	var expired <-chan time.Time
 	if !until.IsZero() {
@@ -550,7 +556,9 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 	case <-ctx.Done():
 		a.interrupt(process, ended)
 	case <-expired:
-		late = true
+		// With both reached the time of the checks ran out.
+		over = own && time.Now().Before(r.until)
+		late = !over
 		a.interrupt(process, ended)
 	}
 	// A child the check left would run beside the next check, or beside the agent.
@@ -574,7 +582,29 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 	if c.Question {
 		done.Output = answer
 	}
+	done.Over = over
+	if c.Report {
+		done.Report = a.readReport()
+	}
 	return done, nil
+}
+
+// reportName is the file of a command's report among those of the checks.
+const reportName = "report"
+
+// deadline is when a command is broken off, the zero time for never; own says that a limit of the
+// command's own, within the time of the checks, is what comes first.
+func (r *checkRunner) deadline(c verify.Command) (until time.Time, own bool) {
+	switch {
+	// A script of the project has a limit of its own, which is its lateness.
+	case c.Own && c.Limit > 0:
+		return time.Now().Add(c.Limit), false
+	case c.Own:
+		return time.Time{}, false
+	case c.Limit > 0 && time.Now().Add(c.Limit).Before(r.until):
+		return time.Now().Add(c.Limit), true
+	}
+	return r.until, false
 }
 
 // files writes the files of a command where the state directory keeps them and returns its
@@ -727,4 +757,17 @@ func (c *capture) kept() []byte {
 		out = fmt.Appendf(out, "[%d bytes left out]\n", c.left)
 	}
 	return bytes.ToValidUTF8(append(out, c.tail...), []byte("\uFFFD"))
+}
+
+// readReport is what a runner wrote for programs, nil for nothing that can be taken: it is the
+// test's to write as much as the runner's, so it is read as a result of the agent is.
+func (a *attempt) readReport() []byte {
+	if dir, err := a.root.Lstat("checks"); err != nil || !dir.IsDir() {
+		return nil
+	}
+	content, err := a.readPlain("checks/"+reportName, reportLimit, errors.New("not a report"))
+	if err != nil {
+		return nil
+	}
+	return content
 }

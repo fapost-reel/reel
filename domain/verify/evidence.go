@@ -298,7 +298,7 @@ func (p *proofs) red(ctx context.Context, test string, ways []way) (ending, erro
 	without, others := []string{}, []string{}
 	for _, name := range p.req.Changed {
 		switch {
-		case !stays(test, name):
+		case !stays(test, name, p.req.Proves):
 			without = append(without, name)
 		case name != test && helps(name):
 			others = append(others, name)
@@ -338,10 +338,21 @@ func (p *proofs) red(ctx context.Context, test string, ways []way) (ending, erro
 // wasLeft says that the sandbox refused the run and it is left to CI, whatever else is said of it.
 func wasLeft(e ending) bool { return e.kind == endUnrun && strings.HasPrefix(e.note, leftNote) }
 
+// otherSetUp are the manifests, locks and set-up files of node and php.
+var otherSetUp = slices.Concat(nodeLocks, composerFiles, []string{"package.json", "npm-shrinkwrap.json", "tsconfig*.json",
+	"jsconfig.json", "jest.*", "vitest.*", "vite.config.*", "babel.config.*", ".babelrc*", ".swcrc", ".npmrc", ".yarnrc.yml",
+	"phpunit.xml*", "phpunit.dist.xml", ".env.testing"})
+
 // stays says whether a changed path is left as in the change in the copy a test fails in: it is no
-// code of the product but what the test is run by and helped by.
-func stays(test, name string) bool {
+// code of the product but what the test is run by and helped by. proves is the mark of the stage,
+// without which only what Reel kept before stays.
+func stays(test, name string, proves bool) bool {
 	if name == test || strings.HasPrefix(name, ".ai/") || slices.Contains(wholeModule, path.Base(name)) {
+		return true
+	}
+	// Without its manifest or its set-up a runner of another stack cannot run at all.
+	other := proves && !strings.HasSuffix(test, "_test.go")
+	if other && matches(path.Base(name), otherSetUp...) {
 		return true
 	}
 	isGo := strings.HasSuffix(name, ".go")
@@ -352,6 +363,10 @@ func stays(test, name string) bool {
 			return true
 		case "spec":
 			if !isGo {
+				return true
+			}
+		case "__mocks__", "__fixtures__", "__snapshots__":
+			if other {
 				return true
 			}
 		}
@@ -433,7 +448,7 @@ func (p *proofs) ways(test string, covered bool) (ways []way, whys []string, err
 		case p.stack != nil && p.stack.pure(name):
 		case of.linked || p.stack == nil && of.get("extends") != "" || !has && name != "go" && (p.stack == nil || modules[name] == nil):
 			why = "Reel does not run the profile " + name + " yet"
-		case !has && name != "go":
+		case !has && name != "go" && !(p.req.Proves && witnessed[name] != nil):
 			why = "Reel cannot run one test of the profile " + name + " by itself yet"
 		case has && !slices.Contains(of.list("scope"), "changed"):
 			why = "the profile " + name + " has no scope: changed, so it does not run one test"
@@ -444,6 +459,8 @@ func (p *proofs) ways(test string, covered bool) (ways []way, whys []string, err
 				why = "profile.yaml:" + bad
 			case has:
 				run, why, err = p.scriptWay(of.profile, rows, script, name, test)
+			case name != "go":
+				run, why, err = witnessed[name](p, name, rows, test)
 			default:
 				run, why, err = p.goWay(rows, test)
 			}
@@ -499,27 +516,28 @@ func (p *proofs) start(ctx context.Context, cmd Command, read func(Done) ending)
 			return ending{}, err
 		}
 		if p.spent = done.Late; !p.spent {
-			if e, ok := p.shut(done); ok {
-				return e, nil
+			if cmd.Report {
+				return p.shut(done, reported(done, path.Base(cmd.Args[0]), read)), nil
 			}
-			return stopped(done, read), nil
+			return p.shut(done, stopped(done, read)), nil
 		}
 	}
 	// The project's checks passed, so this is no failed check: a person decides.
 	return ending{kind: endHeld, note: outOfTimeNote}, nil
 }
 
-// shut reads a run that the access of the checks ended: a port that is taken waits for a person,
-// and a refusal is left to CI where somebody waits for CI.
-func (p *proofs) shut(done Done) (ending, bool) {
+// shut gives a run that the access of the checks ended its own ending, and any other the one it has: a
+// port that is taken waits for a person, and a refusal is left to CI where somebody waits for CI. A run
+// that was over its limit is judged too, since what is refused may hang.
+func (p *proofs) shut(done Done, e ending) ending {
+	ended := done.Uncopied == "" && (done.Over || done.Code > 0 && done.Code < 128)
 	switch {
-	case done.Uncopied != "" || done.Code <= 0 || done.Code >= 128:
-	case p.portBusy(done):
-		return ending{kind: endHeld, note: busyNote}, true
-	case done.Refused && p.left():
-		return ending{kind: endUnrun, note: leftNote}, true
+	case ended && p.portBusy(done):
+		return ending{kind: endHeld, note: busyNote}
+	case p.left() && (ended && done.Refused || e.kind == endHeld && e.note == refusedNote):
+		return ending{kind: endUnrun, note: leftNote}
 	}
-	return ending{}, false
+	return e
 }
 
 // first puts the note of what was left to CI before the others, which clipping may cut.

@@ -106,6 +106,8 @@ type Checks struct {
 	ToCI   bool
 	// Covers is the stage's mark: covers and requires count, and a shell library narrows by function.
 	Covers bool
+	// Proves is the stage's mark: the tests of node, php and shell are proven too.
+	Proves bool
 	// Evidence is what the verification is asked to prove of the tests, nil for nothing.
 	Evidence *artifacts.Evidence
 }

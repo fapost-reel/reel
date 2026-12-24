@@ -47,6 +47,11 @@ type Request struct {
 	// Main is the base commit's tree, nil for a run begun before Reel read covers and requires. It
 	// counts only with Stacks.
 	Main Tree
+	// Proves has the tests of node, php and shell proven; a run begun before Reel did has it false.
+	Proves bool
+	// Clean clears a text that is quoted from a report of secrets and places of this machine; nil
+	// leaves it.
+	Clean func(string) string
 }
 
 // Tree is the files of the tree that is checked.
@@ -76,14 +81,20 @@ type Command struct {
 	// Dirs are folders of files made as Files are, each with its path in the variable.
 	Dirs map[string]map[string][]byte
 	// Own says that the command has a limit of its own, Limit, and not the time of the checks; 0 is
-	// no limit.
+	// no limit. Without Own, a Limit bounds the command within the time of the checks.
 	Own   bool
 	Limit time.Duration
 	// See is called with every line of the output, however much of it is kept: cleaned of what may
 	// not be named, with what the line as the command wrote it showed of a refusal and a busy port.
 	// The line is not to be judged again: cleaning changes what a refusal is told by.
 	See func(line []byte, refused, busy bool)
+	// Report says that the command writes a report for programs to a file, whose path stands for
+	// ReportFile in Args and Env.
+	Report bool
 }
+
+// ReportFile stands for the path of a command's report.
+const ReportFile = "{report}"
 
 // Done is how a command ended.
 type Done struct {
@@ -99,6 +110,10 @@ type Done struct {
 	// Kept are the lines Keep asked for, Uncopied why the copy could not be made: nothing ran then.
 	Kept     []byte
 	Uncopied string
+	// Report is what the command wrote into its report, nil for none that can be read. Over says
+	// that its own Limit ended it, and not the time of the checks.
+	Report []byte
+	Over   bool
 }
 
 // Runner runs commands. An error ends the whole run of the checks: nothing is judged then.
