@@ -92,6 +92,7 @@ func TestEveryFieldOfARouteIsStored(t *testing.T) {
 	route := processtest.Route(process.T1)
 	route.Stages = route.Stages[1:2]
 	route.Stages[0].ActsOutside, route.Stages[0].Checks, route.Stages[0].Evidence, route.Stages[0].Hooks = true, true, true, true
+	route.Stages[0].Knowledge = true
 	route.Depth = process.Lean
 	route.ReReview = route.Stages[0]
 	route.ReReview.Name = process.ReReview

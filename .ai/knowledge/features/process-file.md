@@ -45,7 +45,8 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   `review-behaviour`, `review-standards` and `re-review`, and its check of a plan or a design is the stage `plan-check`.
 - Reel marks every stage that writes a verification (`Checks`): there it runs the project's checks before the agent
   (adr-20261224-reel-runs-the-projects-checks-itself). `Evidence` beside it has the risk tests proven and the records asked
-  (adr-20261224-reel-sees-a-risk-test-fail-without-the-change). No file sets a mark, and a run begun before one has none.
+  (adr-20261224-reel-sees-a-risk-test-fail-without-the-change), and `Knowledge` asks that the documents the change binds were given
+  (adr-20261224-work-is-ready-when-its-knowledge-was-given). No file sets a mark, and a run begun before one has none.
 - It marks the stages that write a verification, the knowledge or the pull request with `Hooks` in the same way: the project's scripts guard
   them (adr-20261224-the-projects-scripts-guard-three-gates).
 - `re-review` is described like any stage and stands in no route: Reel adds it to each route that writes a change and refuses a route that
@@ -94,7 +95,7 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
 ## Known limits
 
 - Knowledge is chosen by Jig's name of a stage: `plan-check` counts as `plan`, or as `design` on a gated route; the three review
-  stages count as `review`, and `re-review` on a route of an architecture review as that.
+  stages count as `review`, a stage that writes a change as `implement` whatever its name, and `re-review` on a route of an architecture review as that.
 - When Reel improves a section that a project has replaced, nothing tells the project.
 - How well agents follow the texts is not tested. Nothing checks which language a report is in.
 

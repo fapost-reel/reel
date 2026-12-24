@@ -154,7 +154,8 @@ func TestFindingsAreReadBack(t *testing.T) {
 	for _, c := range []artifacts.FindingsContent{
 		{},
 		{Entries: entries, Previous: true, Repeats: []string{"the change did not move"}, Changed: []string{"a.go", "b.go"},
-			Consolidation: []string{"a gap\n## Findings\n- F7 | P1 | open | a | b"}},
+			Consolidation: []string{"a gap\n## Findings\n- F7 | P1 | open | a | b"},
+			Knowledge:     []string{".ai/knowledge/a.md (paths: a.go)"}},
 	} {
 		content := artifacts.EncodeFindings(c)
 		got, err := artifacts.ParseFindings(content)
@@ -164,7 +165,7 @@ func TestFindingsAreReadBack(t *testing.T) {
 		if err := artifacts.Check(artifacts.Findings, content); err != nil {
 			t.Error(err)
 		}
-		for _, heading := range []string{"\n## What repeats\n", "\n## Files changed since the review\n", "\n## For consolidation\n"} {
+		for _, heading := range []string{"\n## What repeats\n", "\n## Files changed since the review\n", "\n## For consolidation\n", "\n## Knowledge to check against\n"} {
 			if strings.Contains(string(content), heading) != (c.Previous) {
 				t.Errorf("%q in %s", heading, content)
 			}

@@ -56,8 +56,8 @@ Use in: source code, documentation.
 
 ## Repair
 
-A change sent back by Reel for a P0, a P1, a verification that did not pass or a script of the project that refused, and the new
-reading of it. A refused consolidation is first repaired by itself. A person
+A change sent back by Reel for a P0, a P1, a verification that did not pass, a script of the project that refused or a document
+that binds the change and no stage was given, and the new reading of it. A refused consolidation is first repaired by itself. A person
 sending a change back is a rework.
 
 Informal synonyms: fix round.

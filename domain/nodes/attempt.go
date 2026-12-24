@@ -185,6 +185,10 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			return err
 		}
 	}
+	// What the change binds takes git and the task's files, so it is read before the transaction.
+	if stage.Knowledge && out.kind == artifacts.Verification && !out.notPassed {
+		out.binding = e.binds(ctx, project, run)
+	}
 	// Whether the run waits or goes on is decided in the transaction, by the mode it has then, so
 	// the route of a higher class is read whatever the mode is now.
 	var next higher
@@ -284,6 +288,8 @@ type output struct {
 	findings  int
 	questions []artifacts.Question
 	answers   answers
+	// binding is what the change of a run binds, at a verification that passed.
+	binding binding
 }
 
 type answers struct {
@@ -514,7 +520,7 @@ func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.
 		}
 		return "", err
 	}
-	if waits, err := c.notReady(r, n, stage, out); waits || err != nil {
+	if waits, err := e.notReady(c, r, n, stage, out); waits || err != nil {
 		return "", err
 	}
 	return "", e.advance(c, r, n)

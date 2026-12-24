@@ -285,6 +285,7 @@ func (l *layered) stage(name string, s StageFile) (Stage, error) {
 	}
 	out.Checks = out.Output == artifacts.Verification
 	out.Evidence = out.Checks
+	out.Knowledge = out.Checks
 	out.Hooks = slices.Contains([]artifacts.Kind{artifacts.Verification, artifacts.Knowledge, artifacts.PullRequest}, out.Output)
 	if s.ActsOutside != nil {
 		out.ActsOutside = *s.ActsOutside
@@ -306,6 +307,7 @@ func version(r Route) string {
 		Checks                   bool `json:",omitempty"`
 		Evidence                 bool `json:",omitempty"`
 		Hooks                    bool `json:",omitempty"`
+		Knowledge                bool `json:",omitempty"`
 	}
 	var stages []stage
 	all := r.Stages
@@ -314,7 +316,7 @@ func version(r Route) string {
 	}
 	for _, s := range all {
 		stages = append(stages, stage{s.Name, s.Inputs, s.Output, s.MaxAttempts,
-			s.Executor.Runtime, s.Executor.Provider, s.Executor.Model, s.InstructionVersion, s.ActsOutside, s.Checks, s.Evidence, s.Hooks})
+			s.Executor.Runtime, s.Executor.Provider, s.Executor.Model, s.InstructionVersion, s.ActsOutside, s.Checks, s.Evidence, s.Hooks, s.Knowledge})
 	}
 	encoded, err := json.Marshal(stages)
 	if err != nil {

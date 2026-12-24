@@ -51,6 +51,8 @@ type change struct {
 	content Content
 	// repeats is what a repair is told repeated itself.
 	repeats []string
+	// unreadKnowledge is what a change sent back is told to check itself against.
+	unreadKnowledge []string
 	// gated are the runs whose task files are brought to their gate once this is committed.
 	gated []string
 	// moved are the runs whose findings or nodes this transaction moved.
