@@ -58,7 +58,7 @@ closing after the merge.
 - An agent's own record of the red run — rejected: nothing can check it.
 - Putting the run's own tree back and forth — rejected: a daemon that stops in between leaves the change undone.
 - Counting any failed check as red, as Jig does — rejected: a test that never ran would be a proof.
-- Refusing a test Reel cannot run by itself (a profile it does not run, one of node, php or shell, a line of the map left to CI) — rejected: such a project would
+- Refusing a test Reel cannot run by itself (a profile it does not run, a line of the map left to CI) — rejected: such a project would
   pass no T2. It is named in the pull request as not proved.
 - Warning at T1, as Jig does — rejected: the warning would cost two runs for each test.
 
@@ -77,6 +77,6 @@ closing after the merge.
   back, is therefore taken for the change's own, and a build that misses it counts as red.
 - What a risk test writes is written into a copy and is not told as a file the checks changed.
 - Each risk test costs two runs, or three, within the 30 minutes of the checks. When they run out the run waits for a person.
-- Of `node`, `php` and `shell` no test is proven yet: a test that fails and a set-up that is broken look alike in what their runners
-  print, and a false red would be a false proof (task `prove-tests-of-other-stacks`).
+- What is red, what stays and what fails the verification is told here for Go and a project's script. For `node`, `php` and `shell`
+  adr-20261224-a-test-of-another-stack-is-red-by-its-runners-report says it.
 - Jig's gate of the knowledge a change binds is not here: task `port-knowledge-gate`.

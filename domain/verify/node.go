@@ -25,6 +25,10 @@ var (
 		"vite.config.*", "vitest.config.*", "jest.config.*"}
 	nodeWide = slices.Concat(nodeConfig, nodeLocks)
 	nodeDocs = []string{"*.md", "*.mdx", "docs/*", ".ai/*"}
+	// nodeEnvironment keeps a check from installing a package or a manager, or looking for a newer one.
+	nodeEnvironment = []string{
+		"npm_config_update_notifier=false", "npm_config_verify_deps_before_run=false", "pnpm_config_verify_deps_before_run=false",
+		"npm_config_manage_package_manager_versions=false", "pnpm_config_pm_on_fail=ignore", "COREPACK_ENABLE_NETWORK=0"}
 
 	managerField = regexp.MustCompile(`"packageManager"\s*:\s*"[a-zA-Z0-9._-]+@[^"]+"`)
 	eslintScript = regexp.MustCompile(`"lint"\s*:\s*"[^"]*eslint`)
@@ -33,6 +37,16 @@ var (
 
 func declares(manifest, name string) bool {
 	return regexp.MustCompile(`"` + regexp.QuoteMeta(name) + `"\s*:`).MatchString(manifest)
+}
+
+// testRunner is the runner of tests package.json names, "" for none that Reel knows.
+func testRunner(manifest string) string {
+	for _, name := range []string{"vitest", "jest"} {
+		if declares(manifest, name) {
+			return name
+		}
+	}
+	return ""
 }
 
 // manager is the one package.json names, else the one whose lock file is there, else npm.
@@ -116,10 +130,7 @@ func (c *checks) nodeModule(ctx context.Context, r *result, rows []row, s *scope
 	if !ok {
 		return err
 	}
-	// No check installs a package or a manager, or looks for a newer one.
-	m := &module{checks: c, ctx: ctx, r: r, rows: rows, s: s, keep: noPackage, env: []string{
-		"npm_config_update_notifier=false", "npm_config_verify_deps_before_run=false", "pnpm_config_verify_deps_before_run=false",
-		"npm_config_manage_package_manager_versions=false", "pnpm_config_pm_on_fail=ignore", "COREPACK_ENABLE_NETWORK=0"}}
+	m := &module{checks: c, ctx: ctx, r: r, rows: rows, s: s, keep: noPackage, env: nodeEnvironment}
 	packages := required(manifest, "dependencies", "devDependencies", "optionalDependencies")
 	m.cause = func(output string) string { return m.lacks(packages, output) }
 	manager := c.manager(manifest)
@@ -170,12 +181,9 @@ func (c *checks) nodeModule(ctx context.Context, r *result, rows []row, s *scope
 			m.check("tests", label, of(), full, nil)
 			return
 		}
-		runner, bin := "", ""
-		for _, name := range []string{"vitest", "jest"} {
-			if declares(manifest, name) {
-				runner, bin = name, local(name)
-				break
-			}
+		runner, bin := testRunner(manifest), ""
+		if runner != "" {
+			bin = local(runner)
 		}
 		if runner != "" && m.unmet != "" {
 			bin = "node_modules/.bin/" + runner
