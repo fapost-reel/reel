@@ -16,6 +16,7 @@ import (
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
 	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/settings"
 )
 
 var other = strings.Repeat("b", 64)
@@ -387,6 +388,84 @@ func TestShipIsToldWhatTheRouteLeftOut(t *testing.T) {
 		last, sent := w.outbox.previews[len(w.outbox.previews)-1], w.shipped()
 		if len(sent) != 1 || len(sent[0].Run.Notes) != 1 || !slices.Equal(last.Run.Notes, sent[0].Run.Notes) {
 			t.Errorf("%q, %+v", last.Run.Notes, sent)
+		}
+	})
+}
+
+// A green CI does not say that it ran what was left to it: the autopilot asks a person before the
+// merge of such a run, and before no other.
+func TestARunWithALeftCheckIsNotMergedUnasked(t *testing.T) {
+	for name, left := range map[string]bool{"a check left": true, "none left": false} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.accessed()
+				w.source.Settings = settings.Team{Profiles: []string{"go"}}
+				if left {
+					w.leaves()
+				}
+				w.reach(reach.Merge)
+				w.outbox.set(func(o *outbox) { o.state.Passed = 1 })
+				r := w.auto("a", nodes.Free)
+				stop := w.daemon(w.store)
+				defer stop()
+				settle()
+				time.Sleep(2 * time.Minute)
+				synctest.Wait()
+				if !left {
+					if len(w.outbox.merged) != 1 {
+						t.Fatalf("not merged: %s", w.state(r.ID))
+					}
+					return
+				}
+				w.asks(r.ID)
+				w.allow(r.ID)
+				settle()
+				time.Sleep(2 * time.Minute)
+				synctest.Wait()
+				if len(w.outbox.merged) != 1 {
+					t.Fatalf("not merged after the yes: %s", w.state(r.ID))
+				}
+			})
+		})
+	}
+}
+
+// The last verification of a run says what is left: one that left nothing after one that did asks
+// nobody before the merge.
+func TestALaterVerificationThatLeftNothingAsksNobody(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		// The route with repairs, ending in the stage that sends.
+		w.source.Proc = processtest.Classes()
+		route := w.source.Proc.Routes[process.T1]
+		ship := processtest.Shipping(process.T1).Stages
+		route.Stages = append(route.Stages, ship[len(ship)-1])
+		w.source.Proc.Routes[process.T1] = route
+		w.source.Settings = settings.Team{Profiles: []string{"go"}}
+		turns := 0
+		w.agent.do = func(req executors.Request) turn {
+			if req.Stage != "verify" {
+				return turn{}
+			}
+			if turns++; turns == 1 {
+				first := leaving()
+				first.result.Artifact = []byte(strings.Replace(string(first.result.Artifact), "result: passed", "result: failed", 1))
+				return first
+			}
+			return turn{}
+		}
+		w.reach(reach.Merge)
+		w.outbox.set(func(o *outbox) { o.state.Passed = 1 })
+		r := w.auto("a", nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		time.Sleep(2 * time.Minute)
+		synctest.Wait()
+		said := w.events(r.ID, "checks.left")
+		if turns != 2 || len(said) != 2 || said[1].Reason != "" || len(w.leftBy(r.ID)) != 0 || len(w.outbox.merged) != 1 {
+			t.Fatalf("%d turns, said %+v, merged %d: %s", turns, said, len(w.outbox.merged), w.state(r.ID))
 		}
 	})
 }

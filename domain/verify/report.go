@@ -69,7 +69,7 @@ func (r *result) skip(check, why string) { r.line(check, "skip", why) }
 
 // state is the worst of the states of the profile's lines, by the order of a verdict.
 func (r *result) state() string {
-	for _, state := range []string{"fail", "blocked", "incomplete", "pass"} {
+	for _, state := range []string{"fail", "blocked", "incomplete", "pass", "left"} {
 		for _, l := range r.lines {
 			if l.state == state {
 				return state
@@ -85,6 +85,10 @@ const refusedNote = "the sandbox or the closed network refused it"
 func (c *checks) judge(r *result, check, note string, done Done) {
 	r.output = append(r.output, done.Output...)
 	switch {
+	// What was refused and then hung would hang again.
+	case c.req.Access != "" && done.Late && done.Refused:
+		c.late = true
+		r.line(check, "blocked", lateNote)
 	// First: a command that traps the interrupt may exit as if it had passed.
 	case done.Late:
 		c.outOfTime(r, check)
@@ -94,8 +98,10 @@ func (c *checks) judge(r *result, check, note string, done Done) {
 		r.line(check, "incomplete", "killed by a signal, "+note)
 	case done.Code >= 128:
 		r.line(check, "incomplete", fmt.Sprintf("killed by signal %d, %s", done.Code-128, note))
+	case c.portBusy(done):
+		r.line(check, "blocked", busyNote)
 	case done.Refused:
-		r.line(check, "blocked", refusedNote)
+		c.refuse(r, check, refusedNote)
 	case done.Code == 126 || done.Code == 127:
 		r.line(check, "blocked", fmt.Sprintf("it could not start, exit %d", done.Code))
 	default:
@@ -129,10 +135,31 @@ func (c *checks) scripted(r *result, done Done) {
 		}
 		r.line("verify.sh", state, note)
 	}
+	// shut turns the script's failed checks, or else the script, into what set says of them.
+	shut := func(set func(res *result, check, note string), note string) {
+		found := false
+		for i, l := range r.lines {
+			if l.state == "fail" {
+				head, _, _ := strings.Cut(l.text, ": fail")
+				said := &result{profile: r.profile}
+				set(said, strings.TrimPrefix(head, r.profile+": "), note)
+				r.lines[i] = line{said.lines[0].state, said.lines[0].text, l.check}
+				found = true
+			}
+		}
+		if !found {
+			set(r, "verify.sh", note)
+		}
+	}
+	blocked := func(res *result, check, note string) { res.line(check, "blocked", note) }
 	switch code := done.Code; {
 	case done.Late:
 		c.late = true
-		own("incomplete", "out of time")
+		if c.req.Access != "" && done.Refused {
+			own("blocked", lateNote)
+		} else {
+			own("incomplete", "out of time")
+		}
 	case code == 0:
 		if len(r.lines) == 0 {
 			own("pass", "")
@@ -152,19 +179,11 @@ func (c *checks) scripted(r *result, done Done) {
 		own("incomplete", "it says it did not finish")
 	case code >= 128:
 		own("incomplete", fmt.Sprintf("killed by signal %d", code-128))
+	case c.portBusy(done):
+		shut(blocked, busyNote)
+	// Which of its checks was refused is not told, so none of them is taken for a fault.
 	case done.Refused:
-		// Which of its checks was refused is not told, so none of them is taken for a fault.
-		refused := false
-		for i, l := range r.lines {
-			if l.state == "fail" {
-				head, _, _ := strings.Cut(l.text, ": fail")
-				r.lines[i] = line{"blocked", head + ": blocked (" + refusedNote + ")", l.check}
-				refused = true
-			}
-		}
-		if !refused {
-			own("blocked", refusedNote)
-		}
+		shut(c.refuse, refusedNote)
 	case code == 126 || code == 127:
 		own("blocked", fmt.Sprintf("it could not start, exit %d", code))
 	default:
@@ -258,6 +277,9 @@ func (r Report) summary() string {
 	if count["blocked"] > 0 {
 		out += fmt.Sprintf(", %d blocked", count["blocked"])
 	}
+	if count["left"] > 0 {
+		out += fmt.Sprintf(", %d left to CI", count["left"])
+	}
 	return out
 }
 
@@ -343,8 +365,14 @@ var refusals = []*regexp.Regexp{
 	regexp.MustCompile(`Network access disabled by the environment`),
 }
 
+// noise is what Apple's tools say in a node beside a build that goes on all the same.
+var noise = []byte("xcrun_db")
+
 // Refusal reports whether a line of output shows the sandbox or the closed network saying no.
 func Refusal(line []byte) bool {
+	if bytes.Contains(line, noise) {
+		return false
+	}
 	for _, shape := range refusals {
 		if shape.Match(line) {
 			return true
@@ -370,9 +398,13 @@ func Document(r Report, agent []byte) []byte {
 		}
 		said = bytes.TrimSpace(doc.Body())
 	}
-	checks := string(r.Verdict)
-	if r.unchecked && r.Verdict == Passed {
+	checks, left := string(r.Verdict), r.Left()
+	// Nothing passed is no pass, whether Reel does not know a profile or left all of it to CI.
+	if r.Verdict == Passed && (r.unchecked || len(left) > 0 && !r.passedAny()) {
 		checks = "none"
+	}
+	if len(left) > 0 {
+		checks += fmt.Sprintf("\nleft_to_ci: %d", len(left))
 	}
 	var out bytes.Buffer
 	fmt.Fprintf(&out, "---\nresult: %s\nchecks: %s\n---\n\n## Checks run by Reel\n\n%s", result, checks, r.Section())

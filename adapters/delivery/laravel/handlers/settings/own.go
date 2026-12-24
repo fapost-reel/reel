@@ -22,6 +22,7 @@ type own struct {
 	ChecksWait int    `json:"checksWait"`
 	Account    string `json:"account"`
 	Depth      string `json:"depth"`
+	Access     string `json:"access"`
 }
 
 // Show is the page "Settings" of a project.
@@ -42,7 +43,7 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		return frame.Fail(err)
 	}
 	props := f.Props()
-	props["own"] = own{Parallel: p.Parallel, ChecksWait: p.ChecksWait, Account: p.Account, Depth: string(p.Depth)}
+	props["own"] = own{Parallel: p.Parallel, ChecksWait: p.ChecksWait, Account: p.Account, Depth: string(p.Depth), Access: string(p.Access)}
 	// Read from the database alone, so that a live refresh can ask for it.
 	props["teamChange"] = shown(changes)
 	// Lazy, so that a live refresh of the frame asks git nothing.
@@ -97,6 +98,23 @@ func (h *Handler) Depth(r *web.Request) *web.Response {
 	switch err := h.Engine.SetDepth(r, r.PathValue("project"), process.Depth(form.Value)); {
 	case errors.Is(err, nodes.ErrRefused):
 		return web.Invalid("route_depth", sentence(err))
+	case err != nil:
+		return frame.Fail(err)
+	}
+	return web.Back()
+}
+
+// Access moves what the project's checks reach on this machine.
+func (h *Handler) Access(r *web.Request) *web.Response {
+	form, err := r.Bind[struct {
+		Value string `json:"value"`
+	}]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	switch err := h.Engine.SetCheckAccess(r, r.PathValue("project"), nodes.Access(form.Value)); {
+	case errors.Is(err, nodes.ErrRefused):
+		return web.Invalid("check_access", sentence(err))
 	case err != nil:
 		return frame.Fail(err)
 	}

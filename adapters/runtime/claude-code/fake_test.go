@@ -62,6 +62,9 @@ type fakeSandbox struct {
 	// stopped are the attempts Stop was asked about.
 	stopped []string
 	proc    *fakeProcess
+	// procs are the last process of each attempt, checkLimits the limits of each command of a check.
+	procs       map[string]*fakeProcess
+	checkLimits []workspace.Limits
 }
 
 type fakeProcess struct {
@@ -103,7 +106,25 @@ func (p *fakeProcess) Wait() error {
 
 func (s *fakeSandbox) Check(context.Context) error { return s.checkErr }
 
+// refuses is what the real sandbox refuses of the loopback.
+func refuses(limits workspace.Limits) error {
+	if limits.Loopback && len(limits.Closed) == 0 {
+		return errors.New("the loopback without Reel's ports closed")
+	}
+	return nil
+}
+
+func (s *fakeSandbox) started(attempt string, p *fakeProcess) {
+	if s.procs == nil {
+		s.procs = map[string]*fakeProcess{}
+	}
+	s.proc, s.procs[attempt] = p, p
+}
+
 func (s *fakeSandbox) Start(_ context.Context, limits workspace.Limits, command workspace.Command) (workspace.Process, error) {
+	if err := refuses(limits); err != nil {
+		return nil, err
+	}
 	if s.startErr != nil {
 		s.mu.Lock()
 		s.command = command
@@ -135,7 +156,8 @@ func (s *fakeSandbox) Start(_ context.Context, limits workspace.Limits, command 
 	}
 	p := &fakeProcess{sandbox: s, ended: make(chan struct{}), written: make(chan struct{}), out: os.NewFile(uintptr(fd), "stdout")}
 	s.mu.Lock()
-	s.limits, s.command, s.prompt, s.proc = append(s.limits, limits), command, prompt.Bytes(), p
+	s.limits, s.command, s.prompt = append(s.limits, limits), command, prompt.Bytes()
+	s.started(limits.Attempt, p)
 	s.handed = string(handed)
 	stream := s.stream
 	if s.echo != nil {
@@ -165,7 +187,8 @@ func (s *fakeSandbox) startCheck(limits workspace.Limits, command workspace.Comm
 	}
 	p := &fakeProcess{sandbox: s, ended: make(chan struct{}), written: make(chan struct{}), out: os.NewFile(uintptr(fd), "stdout")}
 	s.mu.Lock()
-	s.limits, s.proc = append(s.limits, limits), p
+	s.limits, s.checkLimits = append(s.limits, limits), append(s.checkLimits, limits)
+	s.started(limits.Attempt, p)
 	s.checkedCalls, s.checkEnv = append(s.checkedCalls, line), command.Env
 	s.mu.Unlock()
 	var c checked
@@ -187,6 +210,9 @@ func (s *fakeSandbox) startCheck(limits workspace.Limits, command workspace.Comm
 }
 
 func (s *fakeSandbox) Run(ctx context.Context, limits workspace.Limits, command workspace.Command) ([]byte, error) {
+	if limits.Loopback {
+		return nil, errors.New("a short command gets no loopback")
+	}
 	s.mu.Lock()
 	s.limits, s.runEnv = append(s.limits, limits), command.Env
 	s.handedToGit += len(command.Extra)
@@ -217,7 +243,7 @@ func (s *fakeSandbox) Stop(_ context.Context, attempt string) error {
 	s.mu.Lock()
 	s.stops++
 	s.stopped = append(s.stopped, attempt)
-	p, failure := s.proc, s.stopErr
+	p, failure := s.procs[attempt], s.stopErr
 	s.mu.Unlock()
 	if failure != nil || p == nil {
 		return failure

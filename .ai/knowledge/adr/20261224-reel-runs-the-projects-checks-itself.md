@@ -26,7 +26,8 @@ and the agent closes the task. In Reel a program leads the route, so the program
 - **The checks run inside the attempt that writes the verification, before its agent.** They are Jig's profiles, its map and
   `verify.full_run`. The mark of the attempt covers a cancel, a lost daemon and the processes left. An attempt that is lost
   has an unknown outcome and is never green.
-- **They run in the sandbox of the stage, with its environment, without network and without the token**, one after another, and
+- **They run in the sandbox of the stage, with its environment, without network and without the token**, but for this
+  machine's ports where a person opened them (adr-20261224-a-person-opens-this-macs-ports-to-the-checks), one after another, and
   every process is stopped before the next one and before the agent. 30 minutes bound them all.
 - **The exit code is believed for these commands alone.** Of an agent it still proves nothing.
 - **The document is Reel's.** Its front matter says `result` and `checks`. The agent runs only after checks that did not fail, and its
@@ -72,7 +73,8 @@ where Reel ran the checks.
 - A stage of its own with the runtime `reel` — rejected: that runtime has no process to find after a restart.
 - Running the checks outside the sandbox, as Jig does — rejected: they are the code an agent has just written.
 - Taking a check the sandbox refused for a failed one — rejected: an agent would "repair" it by skipping the test.
-- Taking it for "not checked" and going on — left to the owner (task `checks-the-sandbox-refuses`).
+- Taking it for "not checked" and going on — left to the owner then. Since adr-20261224-a-person-opens-this-macs-ports-to-the-checks
+  it is left to CI, where somebody waits for CI, and a person is asked before the merge.
 - Refusing a project with a profile Reel cannot run yet — rejected: the document names it, and its checks are the agent's
   as before.
 - Writing a receipt of review to close T2 — rejected: it would claim a review Jig did not see. Since 2026-12-24 Reel writes
@@ -80,8 +82,8 @@ where Reel ran the checks.
 
 ## Consequences
 
-- A Go project whose modules lie in the home folder's cache, or whose tests open a port, is blocked: a node reads neither.
-  `verify.full_run: ci` with a `-` line in the map leaves such a check to CI.
+- A Go project finds its modules in the home folder's cache, which a node reads. One whose tests open a port needs Open, or its check is
+  left to CI or blocked (adr-20261224-a-person-opens-this-macs-ports-to-the-checks).
 - Nothing green is reused: a repeated verification runs the checks again.
 - A project on node or php whose packages are not installed in its folder waits for a person.
 - A project's own `verify.sh` keeps the person's closed home folder: a red test of pnpm in it may be told as `blocked`.

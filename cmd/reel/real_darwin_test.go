@@ -20,11 +20,7 @@ func TestARealAgentTakesATaskToAPullRequest(t *testing.T) {
 	// The home is the person's: the agent's program and the saved token are found by it. The data
 	// directory is the test's own.
 	t.Setenv("HOME", personHome)
-	data, err := os.MkdirTemp("/tmp", "reel")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(data) })
+	data := shortDir(t)
 	repo := newRepository(t)
 	put(t, filepath.Join(repo.path, "go.mod"), "module example.invalid/greet\n\ngo 1.27\n")
 	put(t, filepath.Join(repo.path, "greet.go"), "// Package greet greets people.\npackage greet\n\n// Greet greets a person by name.\nfunc Greet(name string) string { return \"Hello, \" + name }\n")

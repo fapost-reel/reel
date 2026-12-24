@@ -107,3 +107,91 @@ func TestWithoutGo(t *testing.T) {
 		t.Errorf("%s %q", report.Verdict, report.Lines())
 	}
 }
+
+const (
+	refusedBind = "    x_test.go:9: listen tcp 127.0.0.1:0: bind: operation not permitted"
+	goVet       = "go: static (go vet): pass (go version go9)"
+	goTest      = "go: tests (go test): "
+	notJudged   = ": not judged here, and may hold real faults; the sandbox or the closed network refused them)"
+)
+
+// failedIn is what go test prints of a package that failed, with what its tests said.
+func failedIn(pkg string, said ...string) string {
+	out := "--- FAIL: TestX (0.00s)\n"
+	for _, line := range said {
+		out += line + "\n"
+	}
+	return out + "FAIL\nFAIL\texample.com/x/" + pkg + "\t0.1s\n"
+}
+
+func okIn(pkg string) string { return "ok  \texample.com/x/" + pkg + "\t0.1s\n" }
+
+// A package with a refusal says nothing of its code, one without keeps what it says.
+func TestGoTestIsJudgedByPackage(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		// kept is the output that is kept, saw all of it where that differs.
+		kept, saw      string
+		access         string
+		ci, busy, late bool
+		refused        bool
+		verdict        verify.Verdict
+		lines          []string
+		left           []string
+	}{
+		"a fault beside a refusal": {kept: failedIn("cmd/bar", refusedBind) + failedIn("internal/foo", "    foo_test.go:9: got 1") + okIn("other") + "FAIL\n",
+			access: "closed", ci: true, refused: true, verdict: verify.Failed,
+			lines: []string{goVet, goTest + "fail (go version go9)", goTest + "left to CI (packages example.com/x/cmd/bar" + notJudged},
+			left:  []string{"go: tests (go test), packages example.com/x/cmd/bar"}},
+		"a refusal alone": {kept: failedIn("cmd/bar", refusedBind) + okIn("other") + "FAIL\n",
+			access: "closed", ci: true, refused: true, verdict: verify.Passed,
+			lines: []string{goVet, goTest + "left to CI (packages example.com/x/cmd/bar" + notJudged, goTest + "pass (go version go9, the other packages)"},
+			left:  []string{"go: tests (go test), packages example.com/x/cmd/bar"}},
+		"nobody waits for CI": {kept: failedIn("cmd/bar", refusedBind) + "FAIL\n", access: "closed", refused: true, verdict: verify.Blocked,
+			lines: []string{goVet, goTest + "blocked (packages example.com/x/cmd/bar" + notJudged}},
+		// The line of the refusal is long gone from what is kept.
+		"a long output": {kept: "[40000 bytes left out]\nFAIL\nFAIL\texample.com/x/cmd/bar\t0.1s\n", saw: failedIn("cmd/bar", refusedBind),
+			access: "closed", ci: true, refused: true, verdict: verify.Passed,
+			lines: []string{goVet, goTest + "left to CI (packages example.com/x/cmd/bar" + notJudged},
+			left:  []string{"go: tests (go test), packages example.com/x/cmd/bar"}},
+		// What lies in the block of a build belongs to its package, and what did not build for it has no block.
+		"a refused build": {kept: "# example.com/x/internal/foo\ninternal/foo/foo.go:3:8: open /Users/a/go/pkg/x: operation not permitted\n" +
+			"FAIL\texample.com/x/internal/foo [build failed]\nFAIL\texample.com/x/cmd/bar [build failed]\n" + okIn("other") + "FAIL\n",
+			access: "closed", ci: true, refused: true, verdict: verify.Passed,
+			lines: []string{goVet, goTest + "left to CI (packages example.com/x/cmd/bar example.com/x/internal/foo" + notJudged,
+				goTest + "pass (go version go9, the other packages)"},
+			left: []string{"go: tests (go test), packages example.com/x/cmd/bar example.com/x/internal/foo"}},
+		"no package failed": {kept: "go: open /Users/a/go/x: operation not permitted\n", access: "closed", ci: true, refused: true,
+			verdict: verify.Passed, lines: []string{goVet, goTest + "left to CI (the sandbox or the closed network refused it)"},
+			left: []string{"go: tests (go test)"}},
+		"a busy port": {kept: failedIn("cmd/bar", "    x_test.go:9: listen tcp 127.0.0.1:80: bind: address already in use") +
+			failedIn("other", refusedBind), access: "open", ci: true, busy: true, refused: true, verdict: verify.Blocked,
+			lines: []string{goVet, goTest + "blocked (a port it needs is busy: packages example.com/x/cmd/bar)",
+				goTest + "left to CI (packages example.com/x/other" + notJudged},
+			left: []string{"go: tests (go test), packages example.com/x/other"}},
+		// A run begun before a project said what its checks reach is judged as it was.
+		"a run begun before": {kept: failedIn("cmd/bar", refusedBind), refused: true, verdict: verify.Blocked,
+			lines: []string{goVet, goTest + "blocked (the sandbox or the closed network refused it)"}},
+	} {
+		p := goProject(nil)
+		p.answer = func(line string) verify.Done {
+			switch line {
+			case "go version":
+				return verify.Done{Output: []byte("go version go9\n")}
+			case "go test ./...":
+				return verify.Done{Code: 1, Output: []byte(c.kept), Refused: c.refused, Busy: c.busy, Late: c.late}
+			}
+			return verify.Done{}
+		}
+		if c.saw != "" {
+			p.saw = map[string]string{"go test ./...": c.saw}
+		}
+		report := p.run(t, verify.Request{Profiles: []string{"generic", "go"}, FullRun: "local", Access: c.access, ToCI: c.ci})
+		if got := report.Lines(); !slices.Equal(got, c.lines) {
+			t.Errorf("%s: said\n%q\nwant\n%q", name, got, c.lines)
+		}
+		if report.Verdict != c.verdict || !slices.Equal(report.Left(), c.left) {
+			t.Errorf("%s: %s, left %q, want %s %q", name, report.Verdict, report.Left(), c.verdict, c.left)
+		}
+	}
+}

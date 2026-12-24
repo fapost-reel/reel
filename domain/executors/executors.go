@@ -99,6 +99,11 @@ type Checks struct {
 	Stacks bool
 	// Inert is the stage's mark: the plan of the checks is told, and a change no check reads passes.
 	Inert bool
+	// Access is what the project lets the checks reach beside their tree, "closed" or "open", as it
+	// stood when the attempt began; "" for a run begun before a project said so. ToCI says that
+	// somebody waits for CI before the work is merged.
+	Access string
+	ToCI   bool
 	// Covers is the stage's mark: covers and requires count, and a shell library narrows by function.
 	Covers bool
 	// Proves is the stage's mark: the tests of node, php and shell are proven too.

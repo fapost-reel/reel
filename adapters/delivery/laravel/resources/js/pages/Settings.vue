@@ -27,7 +27,8 @@ const parallel = useSetting({ path: () => address('/settings/parallel'), body: (
 const wait = useSetting({ path: () => address('/settings/checks_wait'), body: (value) => ({ value }), error: 'checks_wait', stored: () => String(props.own.checksWait) })
 const account = useSetting({ path: () => address('/account'), body: (value) => ({ login: value }), error: 'start', stored: () => props.own.account })
 const depth = useSetting({ path: () => address('/settings/route_depth'), body: (value) => ({ value }), error: 'route_depth', stored: () => props.own.depth ?? 'full' })
-const fields = { level: level.value, depth: depth.value, parallel: parallel.value, wait: wait.value, account: account.value }
+const access = useSetting({ path: () => address('/settings/check_access'), body: (value) => ({ value }), error: 'check_access', stored: () => props.own.access ?? 'closed' })
+const fields = { level: level.value, access: access.value, depth: depth.value, parallel: parallel.value, wait: wait.value, account: account.value }
 
 /** The logins gh knows here; null while they are asked. */
 const logins = ref<string[] | null>(null)
@@ -86,6 +87,19 @@ watch(
                                 <option value="lean">Lean</option>
                             </select>
                             <template #means>How much of its route a task takes unless it says so itself. Lean leaves out the plan of a T2 task.</template>
+                        </SettingRow>
+                        <SettingRow name="Access of checks" field="set-access" :refusal="access.refusal()">
+                            <select id="set-access" v-model="fields.access.value" class="field" :disabled="access.busy.value" @change="access.save()">
+                                <option value="closed">Closed</option>
+                                <option value="open">Open</option>
+                            </select>
+                            <template #means>
+                                What the checks of a task reach on this Mac. Closed: no port. Open: every port but Reel's own, so code of a task
+                                can read and change what listens there without a password, such as a local database, and a port its test opens
+                                answers on your local network too. Through a service on this Mac that has a way out, that code may reach the
+                                internet. A second Reel on this Mac is not closed to it. Open checks run one at a time, and the agent's rights
+                                stay as they are. A check the sandbox refuses is left to CI, and Reel asks you before it merges such a run.
+                            </template>
                         </SettingRow>
                         <SettingRow name="Tasks at a time" field="set-parallel" :refusal="parallel.refusal()">
                             <input id="set-parallel" v-model="fields.parallel.value" type="text" inputmode="numeric" class="field set-number" autocomplete="off" :disabled="parallel.busy.value" @change="parallel.save()" />

@@ -74,7 +74,8 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST stop every process of the attempt before reading what it wrote, and take that for untrusted data.
 - MUST clear known secrets before anything reaches the disk or the journal.
 - MUST answer "unknown", not "cancelled", when it cannot prove that every process stopped.
-- MUST, when the request names checks, run them before the agent with its limits, no network and no token, and stop each one's
+- MUST, when the request names checks, run them before the agent with its limits, no network but this machine's ports where the
+  request opens them, and no token, and stop each one's
   processes before the next. A test that is run without the change runs in a copy: the run's tree is never put back.
 - MUST, when the request names scripts of a gate, let nothing go out of the attempt before they passed, give a `refusal` or a
   verification that did not pass when they did not, and end as unknown when a process of theirs cannot be stopped.
@@ -112,6 +113,9 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST let a node write only in its tree and state directory and never in the tree's `.git`, reach only the named
   hosts, find every process of an attempt by its id, after a restart of Reel too, and report a stop only when none is
   left.
+- MUST, with `Loopback`, let a command listen, and connect to this machine alone, close to it every port of `Closed` and of
+  its own proxies, those that start later included, and refuse it when `Closed` is empty.
+- MUST NOT, as the runtime, ask for `Loopback` for anything but a project's check and a risk test: never for the agent, git or a script.
 - MUST give in `Code` the exit code of a command that ended, and -1 when a signal ended it or nobody knows.
 - MUST hand a command only the files the command names (`Extra`), and no other command any of them; a terminal (`Terminal`) opens nothing in the limits.
 - MUST NOT run anything without the limits in force, stop a process of anybody else, or give a process the Keychain,

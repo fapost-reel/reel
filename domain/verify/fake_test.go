@@ -24,6 +24,8 @@ type project struct {
 	// the tree: "x" an executable file, "f" a file, "d" a directory.
 	missing []string
 	there   map[string]string
+	// saw is what a command that is looked at line by line wrote, where that is more than is kept.
+	saw map[string]string
 	// absent are the packages vendor lacks.
 	absent []string
 }
@@ -101,6 +103,15 @@ func (p *project) Run(_ context.Context, c verify.Command) (verify.Done, error) 
 	var done verify.Done
 	if p.answer != nil {
 		done = p.answer(line)
+	}
+	if c.See != nil {
+		said, ok := p.saw[line]
+		if !ok {
+			said = string(done.Output)
+		}
+		for l := range strings.Lines(said) {
+			c.See([]byte(l), verify.Refusal([]byte(l)), verify.Busy([]byte(l)))
+		}
 	}
 	if c.Question && done.Code == 0 && done.Output == nil && !done.Late {
 		return p.probe(c), nil

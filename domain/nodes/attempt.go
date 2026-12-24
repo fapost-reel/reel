@@ -311,6 +311,8 @@ type output struct {
 	reason string
 	// notPassed says that the output is a verification or a review of work that did not pass.
 	notPassed bool
+	// left are the names of what a verification says was left to CI.
+	left []string
 	// findings is how many a check of a plan reports.
 	findings  int
 	questions []artifacts.Question
@@ -337,6 +339,9 @@ func (e *Engine) keep(ctx context.Context, kind artifacts.Kind, content []byte) 
 	switch kind {
 	case artifacts.Verification, artifacts.Review:
 		out.notPassed = artifacts.DidNotPass(kind, content)
+		if kind == artifacts.Verification {
+			out.left = artifacts.LeftToCI(content)
+		}
 	case artifacts.PlanCheck:
 		out.findings, _ = artifacts.PlanFindings(content)
 	case artifacts.Questions:
@@ -487,6 +492,11 @@ func (c *change) deliver(r *Run, n *Node, a *Attempt, out output) error {
 	id, err := c.publish(nodeScope(r, n), out.kind, producer, n.Inputs, out.digest, out.size)
 	if err != nil {
 		return err
+	}
+	if out.kind == artifacts.Verification {
+		if err := c.keepLeft(r, out.left); err != nil {
+			return err
+		}
 	}
 	n.Output = id
 	return c.moveNode(r, n, NodeCompleted, "")

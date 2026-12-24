@@ -763,3 +763,41 @@ func TestAHotfixOfOtherStacks(t *testing.T) {
 		one(t, name+" red", r, verify.Failed, "bug test: "+s.test+": fail (it does not pass run by itself: ")
 	}
 }
+
+// What the sandbox refuses a test of any stack is left to CI by name where somebody waits for CI,
+// whether the exit, the report or the limit of the run shows it, and waits for a person elsewhere.
+func TestARefusedTestOfAnotherStackIsLeftToCI(t *testing.T) {
+	t.Parallel()
+	done := func(d verify.Done) runEnd { return func(string) verify.Done { return d } }
+	listen := jest(1, false, "failed", "AssertionError: a\nError: listen EPERM: operation not permitted")
+	for name, s := range map[string]struct {
+		stack
+		end runEnd
+	}{
+		"by the exit":      {node("jest"), done(verify.Done{Code: 1, Refused: true})},
+		"at 255":           {php("phpunit", `{}`), done(verify.Done{Code: 255, Refused: true})},
+		"by the report":    {node("jest"), listen},
+		"and then it hung": {node("jest"), done(verify.Done{Code: -1, Refused: true, Over: true})},
+	} {
+		for _, without := range []bool{false, true} {
+			was := s.stack
+			if s.green = s.end; without {
+				s.green, s.red = was.green, s.end
+			}
+			_, r := s.prove(t, func(_ *project, req *verify.Request) { req.Access, req.ToCI = "closed", true })
+			s.line(t, name, r, "skip", "not proved: the sandbox refused it, left to CI")
+			if left := r.Left(); len(left) != 1 || left[0] != "risk test: "+s.test {
+				t.Errorf("%s: left %q", name, left)
+			}
+			if _, r = s.prove(t, func(_ *project, req *verify.Request) { req.Access = "closed" }); len(r.Left()) != 0 {
+				t.Errorf("%s: left with nobody waiting for CI: %q", name, r.Left())
+			}
+			s.stack = was
+		}
+	}
+	// A port somebody holds waits for a person at any level.
+	s := node("jest")
+	s.green = done(verify.Done{Code: 1, Busy: true})
+	_, r := s.prove(t, func(_ *project, req *verify.Request) { req.Access, req.ToCI = "open", true })
+	s.line(t, "a busy port", r, "blocked", "a port it needs is busy")
+}

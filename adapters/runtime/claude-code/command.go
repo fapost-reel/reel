@@ -3,7 +3,9 @@ package claudecode
 import (
 	"bytes"
 	"cmp"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -121,9 +123,16 @@ func (r *Runtime) hosts() []string {
 
 // limits are what the CLI and everything it starts may touch.
 func (r *Runtime) limits(attempt, program, home, tree, state string) workspace.Limits {
+	read := []string{ownDir(program, home)}
+	for _, place := range r.Read {
+		// One that is not there is left out: the sandbox refuses an attempt that names it.
+		if _, err := os.Lstat(place); !errors.Is(err, fs.ErrNotExist) {
+			read = append(read, place)
+		}
+	}
 	return workspace.Limits{
 		Attempt: attempt, Tree: tree, State: state, Hosts: r.hosts(),
-		Read:   append([]string{ownDir(program, home)}, r.Read...),
+		Read:   read,
 		Hidden: []string{".ai/config.local.yaml"}, Frozen: []string{".ai/workspace", ".reel"},
 	}
 }

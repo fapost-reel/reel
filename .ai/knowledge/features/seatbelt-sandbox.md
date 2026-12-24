@@ -66,6 +66,13 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   enough: zsh, the shell of a node, names the file of a here-document from `TMPPREFIX` and by default puts it in `/tmp`.
 - **Seatbelt filters the network by port, not by name**, so a node reaches only its own proxy, which lets through
   exact host names on port 443.
+- **A check of an open project reaches this machine's ports** (`Limits.Loopback`,
+  adr-20261224-a-person-opens-this-macs-ports-to-the-checks). Its profile denies all but the loopback in one rule, `(deny network*
+  (require-not (remote ip "localhost:*")))`, and closes Reel's ports after it. The plain order, `(deny network*)`, an allowance of
+  `localhost:*`, then a denial of a port, left some of the denied ports open and closed others, the same ones each time (macOS 27).
+  The cause is not known, so **no allowance of connections may stand before a denial that has to hold**; the one of listening does, and the test
+  holds it port by port. A command with the
+  loopback gets no hosts, whose proxy would be such an allowance. `TestTheLoopbackIsOpenedWithoutReelsPorts` holds it.
 - **An agent CLI's own sandbox or permission checks are switched off, and only under this profile.** Codex cannot
   start its sandbox inside another; Claude Code, unable to read `~/.claude`, refuses every write and exits 0.
 - **A tree is a new repository with the history of the base commit.** A linked worktree keeps its index in the shared
@@ -83,11 +90,16 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   runtime. Reel does not check that signature.
 - `trustd` is closed: a tool that checks certificates through the system's services rather than its own may fail in a
   node. The CLI, Go and git do not.
-- A node cannot listen on a port, so a project's tests that start a server fail in it. Port offsets
+- An agent cannot listen on a port, so the tests it runs itself that start a server fail. The checks of an open project can, one
+  attempt at a time; a server of theirs on every address answers in the local network. Port offsets
   (adr-20261221-macos-only-with-a-launchd-daemon) come with a task of their own.
 - Only known ways out are tested. Which one of the overlapping service rules refuses is not shown.
 - A partial clone (`--filter`) is refused: a tree is never completed from the network.
-- `/dev/ptmx` is closed, so a tool that opens a pseudo-terminal should fail in a node. Not tried.
+- Who reaches the loopback is kept in memory. After a crash of the daemon whose recovery cannot prove that an open check has
+  stopped, a new proxy may take a port that check's old profile leaves open, until its processes end.
+- A proxy that waits because an open check cannot be stopped tells nobody that it waits.
+- `/dev/ptmx` is closed, so a tool that opens a pseudo-terminal fails in a node.
+- A sandbox does not start inside another, so Reel's own tests of it are refused in a node.
 - Each tree holds its own pack of the whole history. The price on a large repository is not measured.
 - Submodules and Git LFS files are pointers in a tree.
 - A manual run refuses a checkout with any change, a file ignored only by the person's global gitignore included.

@@ -137,15 +137,16 @@ func (p *proofs) risks(ctx context.Context, r *result, tests []string, skips []a
 			return err
 		}
 		// What the others could not prove, a profile whose tests are covered may: its answer is taken when
-		// it proves, when the test fails there on the change, or when nobody else ran the test. A failure
-		// of either stands.
+		// it proves, when the test fails there on the change, or when nobody else ran the test or met the
+		// refusal it did. What the others were refused is otherwise left to CI, and their failure stands.
 		if green.kind == endUnrun || green.kind == endPassed && slices.Contains([]kind{endSilent, endUnrun, endPassed}, red.kind) {
 			other, without, err := p.proof(ctx, test, true)
 			if err != nil {
 				return err
 			}
 			if other.kind == endPassed && without.kind == endFailed || other.kind == endFailed ||
-				green.kind == endUnrun && other.kind != endUnrun {
+				!wasLeft(green) && !wasLeft(red) && (green.kind == endUnrun && other.kind != endUnrun ||
+					(green.kind == endUnrun || red.kind == endUnrun) && (wasLeft(other) || wasLeft(without))) {
 				green, red = other, without
 			}
 		}
@@ -175,7 +176,12 @@ func (p *proofs) proof(ctx context.Context, test string, covered bool) (green, r
 	// In a copy too: what depends on the place of the tree is no red of the change.
 	green, ways, err := p.green(ctx, test, []string{}, covered)
 	if err == nil && green.kind == endPassed {
+		refused := green.note == leftNote
 		red, err = p.red(ctx, test, ways)
+		// What one profile was refused is not lost where another passed the test and then skips it.
+		if refused && red.kind == endUnrun && !wasLeft(red) {
+			red.note = leftNote + "; " + red.note
+		}
 	}
 	return green, red, err
 }
@@ -216,7 +222,9 @@ func (p *proofs) bug(ctx context.Context, r *result, tests []string) error {
 			if err != nil {
 				return err
 			}
-			if other.kind != endUnrun {
+			// What was refused is left to CI unless the test passed or failed here.
+			if other.kind == endPassed || other.kind == endFailed ||
+				!wasLeft(ends[i]) && (other.kind != endUnrun || wasLeft(other)) {
 				ends[i] = other
 			}
 		}
@@ -246,6 +254,7 @@ func (p *proofs) green(ctx context.Context, test string, copied []string, covere
 		return out, nil, err
 	}
 	var bad, stuck []ending
+	refused := false
 	for _, run := range all {
 		e, err := run(ctx, copied, false)
 		if err != nil {
@@ -257,7 +266,8 @@ func (p *proofs) green(ctx context.Context, test string, copied []string, covere
 		case endFailed, endSilent:
 			bad = append(bad, e)
 		case endUnrun:
-			whys = append(whys, e.note)
+			refused = refused || wasLeft(e)
+			whys = first(whys, e.note)
 		default:
 			stuck = append(stuck, e)
 		}
@@ -265,6 +275,8 @@ func (p *proofs) green(ctx context.Context, test string, copied []string, covere
 	switch {
 	case len(bad) > 0:
 		return bad[0], nil, nil
+	case len(ways) > 0 && refused:
+		return ending{kind: endPassed, note: leftNote}, ways, nil
 	case len(ways) > 0:
 		return ending{kind: endPassed}, ways, nil
 	case len(stuck) > 0:
@@ -319,8 +331,14 @@ func (p *proofs) red(ctx context.Context, test string, ways []way) (ending, erro
 	case len(rest) > 0:
 		return rest[0], nil
 	}
+	if i := slices.IndexFunc(unrun, wasLeft); i >= 0 {
+		return unrun[i], nil
+	}
 	return unrun[0], nil
 }
+
+// wasLeft says that the sandbox refused the run and it is left to CI, whatever else is said of it.
+func wasLeft(e ending) bool { return e.kind == endUnrun && strings.HasPrefix(e.note, leftNote) }
 
 // otherSetUp are the manifests, locks and set-up files of node and php.
 var otherSetUp = slices.Concat(nodeLocks, composerFiles, []string{"package.json", "npm-shrinkwrap.json", "tsconfig*.json",
@@ -501,13 +519,35 @@ func (p *proofs) start(ctx context.Context, cmd Command, read func(Done) ending)
 		}
 		if p.spent = done.Late; !p.spent {
 			if cmd.Report {
-				return reported(done, path.Base(cmd.Args[0]), read), nil
+				return p.shut(done, reported(done, path.Base(cmd.Args[0]), read)), nil
 			}
-			return stopped(done, read), nil
+			return p.shut(done, stopped(done, read)), nil
 		}
 	}
 	// The project's checks passed, so this is no failed check: a person decides.
 	return ending{kind: endHeld, note: outOfTimeNote}, nil
+}
+
+// shut gives a run that the access of the checks ended its own ending, and any other the one it has: a
+// port that is taken waits for a person, and a refusal is left to CI where somebody waits for CI. A run
+// that was over its limit is judged too, since what is refused may hang.
+func (p *proofs) shut(done Done, e ending) ending {
+	ended := done.Uncopied == "" && (done.Over || done.Code > 0 && done.Code < 128)
+	switch {
+	case ended && p.portBusy(done):
+		return ending{kind: endHeld, note: busyNote}
+	case p.left() && (ended && done.Refused || e.kind == endHeld && e.note == refusedNote):
+		return ending{kind: endUnrun, note: leftNote}
+	}
+	return e
+}
+
+// first puts the note of what was left to CI before the others, which clipping may cut.
+func first(whys []string, note string) []string {
+	if note == leftNote {
+		return slices.Insert(whys, 0, note)
+	}
+	return append(whys, note)
 }
 
 // stopped reads what every command may end with, and leaves the rest to read.

@@ -69,9 +69,21 @@ func (a *attempt) checked() (node cli, end *executors.Result) {
 		case <-ctx.Done():
 		}
 	}()
+	var open checkAccess
+	open.access, open.note, open.ports = a.access()
+	release := func() {}
+	// Waited for before the time of the checks is counted.
+	if len(open.ports) > 0 {
+		held, err := a.alone(ctx)
+		if err != nil {
+			return cli{}, &executors.Result{Status: executors.Stopped}
+		}
+		release = held
+	}
 	limit := cmp.Or(a.runtime.checksLimit, checksTime)
 	until := time.Now().Add(limit)
-	report, err := a.runChecks(ctx, until)
+	report, err := a.runChecks(ctx, until, open)
+	release()
 	// The scripts of the gate run on the very change the checks passed, before an agent could leave
 	// anything there.
 	if err == nil && a.stopErr == nil && report.Verdict == verify.Passed && a.request.Hooks != nil && len(a.request.Hooks.Paths) > 0 {
@@ -143,7 +155,7 @@ func (a *attempt) afresh(keep ...string) error {
 
 // runChecks runs the checks over the snapshot of the tree, and takes another one after them: what
 // they changed is not what was checked.
-func (a *attempt) runChecks(ctx context.Context, until time.Time) (verify.Report, error) {
+func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAccess) (verify.Report, error) {
 	none := verify.Report{}
 	program, err := gitProgram(ctx)
 	if err != nil {
@@ -200,7 +212,8 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time) (verify.Report
 		req.Tell = func(line string) { a.emit("checks", short(line)) }
 		req.Search = a.searcher(git, before)
 	}
-	report, err := verify.Run(ctx, req, tree, &checkRunner{a: a, until: until, paths: a.paths(), base: base})
+	open.set(&req, a.request.Checks.ToCI)
+	report, err := verify.Run(ctx, req, tree, &checkRunner{a: a, until: until, paths: a.paths(), base: base, ports: open.ports})
 	if err != nil {
 		return none, err
 	}
@@ -425,6 +438,8 @@ type checkRunner struct {
 	paths *strings.Replacer
 	// base are the changed files as the base commit has them, for the copy without the change.
 	base map[string]baseFile
+	// ports are Reel's own when the checks reach the loopback, nil when they do not.
+	ports []int
 }
 
 func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, error) {
@@ -443,6 +458,10 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 	}
 	limits := a.limits
 	limits.Hosts = nil
+	// A script of the project is no check: it reaches what it did.
+	if len(r.ports) > 0 && !c.Own {
+		limits.Loopback, limits.Closed = true, r.ports
+	}
 	if c.Without != nil {
 		copying, done := context.WithDeadline(ctx, r.until)
 		err := r.copyBefore(copying, c.Without)
@@ -507,7 +526,7 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 		return none, fmt.Errorf("a check cannot be started: %w", err)
 	}
 	var answer []byte
-	out := &capture{keep: c.Keep}
+	out := &capture{keep: c.Keep, see: c.See}
 	read := make(chan struct{})
 	go func() {
 		defer close(read)
@@ -559,7 +578,7 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 		return none, ctx.Err()
 	}
 	<-ended
-	done := verify.Done{Code: process.Code(), Late: late, Refused: out.refused, Output: out.kept(), Kept: out.matched}
+	done := verify.Done{Code: process.Code(), Late: late, Refused: out.refused, Busy: out.busy, Output: out.kept(), Kept: out.matched}
 	if c.Question {
 		done.Output = answer
 	}
@@ -657,6 +676,9 @@ type capture struct {
 	head, tail []byte
 	left       int
 	refused    bool
+	busy       bool
+	// see is told every line, cleaned, with what the line showed before that; nil for nobody.
+	see func(line []byte, refused, busy bool)
 	// key counts the lines that may still belong to a private key that began.
 	key     int
 	keep    *regexp.Regexp
@@ -673,8 +695,14 @@ func (c *capture) read(from io.Reader, clean func([]byte) []byte) {
 		case long:
 			c.add([]byte(longOutput))
 		case len(line) > 0:
-			c.refused = c.refused || verify.Refusal(line)
+			// Judged as written: cleaning turns a home into "~", which no refusal is told by.
+			refused, busy := verify.Refusal(line), verify.Busy(line)
+			c.refused, c.busy = c.refused || refused, c.busy || busy
 			cleaned := clean(c.withoutKey(line))
+			// What it is told may be named where the output never goes.
+			if c.see != nil {
+				c.see(cleaned, refused, busy)
+			}
 			c.add(cleaned)
 			c.match(cleaned)
 		}

@@ -654,11 +654,13 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 		Run: executors.RunInfo{ID: run.ID, Task: run.Task, Branch: run.Branch, Issue: run.Issue, StartedAt: run.CreatedAt},
 	}
 	var inputs []artifacts.Envelope
+	var access nodes.Access
 	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
 		p, err := tx.Project(run.Project)
 		if err != nil {
 			return err
 		}
+		access = p.Access
 		req.Run.Repository, req.Run.Account = p.Path, p.Account
 		req.Run.Reach, _ = reach.Effective(run.Reach, p.Reach)
 		for _, id := range node.Inputs {
@@ -708,6 +710,11 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 			if req.Checks, err = l.scripted(ctx, run); err != nil {
 				return req, told, err
 			}
+		}
+		// Read at each attempt. Only where a pull request is opened does anybody wait for CI.
+		if req.Checks != nil && stage.Access {
+			req.Checks.Access = string(cmp.Or(access, nodes.Closed))
+			req.Checks.ToCI = req.Run.Reach == reach.PullRequest || req.Run.Reach == reach.Merge
 		}
 	}
 	if req.Instruction, err = l.Engine.Instruction(ctx, node.ID); err != nil {

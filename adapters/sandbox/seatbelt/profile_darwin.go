@@ -70,7 +70,22 @@ const head = `(version 1)
 ; ptrace(PT_ATTACHEXC) attaches to and kills others' processes; mach-priv-task-port does not cover it.
 (deny system-debug)
 (allow system-debug (target same-sandbox))
-(deny network*)
+`
+
+// network closes all of it; the proxy of a command that has one is allowed after it.
+const network = "(deny network*)\n"
+
+// loopback stands in its place for a command that reaches this machine's ports, to listen and to
+// connect. It is one denial of all else rather than an allowance after network: a port denied after
+// such an allowance stays open for some ports and not others. A node can only listen under a rule
+// this wide, so a server on every address answers in the network.
+const loopback = `(deny network* (require-not (remote ip "localhost:*")))
+(allow network-bind network-inbound (local ip "localhost:*"))
+`
+
+// shut closes one port after loopback, both ways.
+const shut = `(deny network-bind network-inbound (local ip "*:%[1]d"))
+(deny network-outbound (remote ip "*:%[1]d"))
 `
 
 // profile is the text of the limits' profile and the -D arguments it reads. A path is never part of
@@ -93,6 +108,17 @@ func profile(l workspace.Limits) (string, []string, error) {
 	var params []string
 	text.WriteString(head)
 	text.WriteString(devices)
+	if !l.Loopback {
+		text.WriteString(network)
+	} else {
+		text.WriteString(loopback)
+		for _, port := range l.Closed {
+			if port < 1 || port > 65535 {
+				return "", nil, fmt.Errorf("seatbelt: %d is not a port", port)
+			}
+			fmt.Fprintf(&text, shut, port)
+		}
+	}
 	define := func(name, value string) string {
 		params = append(params, "-D", name+"="+value)
 		return `(param "` + name + `")`

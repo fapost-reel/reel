@@ -250,3 +250,18 @@ func TestBuiltFilesAreServed(t *testing.T) {
 		}
 	}
 }
+
+// The checks of an open project close the port Reverb was given, so whoever builds is told it.
+func TestBuildTellsTheInnerPort(t *testing.T) {
+	e := reeltest.New(t)
+	d := e.Deps()
+	told := 0
+	d.Inner = func(port int) { told = port }
+	_, stop, err := delivery.Build(e.Ctx, d, "http://reel.localhost:4747")
+	if stop != nil {
+		t.Cleanup(func() { _ = stop() })
+	}
+	if err != nil || told == 0 {
+		t.Errorf("told %d, %v", told, err)
+	}
+}

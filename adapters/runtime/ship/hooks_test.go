@@ -177,7 +177,7 @@ func TestCancelDuringAScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	<-entered
+	await(t, entered)
 	if err := execution.Cancel(context.Background()); err != nil {
 		t.Fatal(err)
 	}

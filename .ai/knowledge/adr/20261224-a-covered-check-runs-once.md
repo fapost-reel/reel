@@ -35,7 +35,8 @@ fear is a check that nobody ran.
   suite by its role, `tests` or `tests (…)`.
 - **A risk test is proven by the runner first.** The covered profile is asked when no other proved it. A failure on the change
   stands, whichever of the two finds it. Where the runner saw the test pass, a covered profile that ran nothing, was refused or was killed leaves
-  the runner's answer.
+  the runner's answer. What the sandbox refused either of them is left to CI by name where somebody waits for CI and the test was
+  neither proved nor failed (adr-20261224-a-person-opens-this-macs-ports-to-the-checks).
 - **A shell library narrows by function.** An edit inside top-level functions of a script with no test of its own asks for the tests of
   the scripts that name those functions, one through another. When it cannot be told what was edited, the full set is asked, which a narrowed
   run leaves to CI. When a caller may be out of sight, the tests found run and the line says that the full set is left to CI: a command that is a

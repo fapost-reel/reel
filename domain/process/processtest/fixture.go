@@ -156,6 +156,7 @@ func withReReview(r process.Route) process.Route {
 		r.Stages[i].Evidence = r.Stages[i].Checks
 		r.Stages[i].Stacks = r.Stages[i].Checks
 		r.Stages[i].Inert = r.Stages[i].Checks
+		r.Stages[i].Access = r.Stages[i].Checks
 		r.Stages[i].Covers = r.Stages[i].Checks
 		r.Stages[i].Proves = r.Stages[i].Checks
 		r.Stages[i].Knowledge = r.Stages[i].Checks

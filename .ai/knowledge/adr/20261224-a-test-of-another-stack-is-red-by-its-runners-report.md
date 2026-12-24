@@ -36,8 +36,8 @@ what the test asserts.
   the code before the change. Data, snapshots and other tests do not count.
   These files stay for a test a project's own script runs too; its red is still the script's line.
 - **Doubt is "not proved"**, a line with the reason that fails nothing and goes into the pull request. So are a file that did not load, no test, all tests
-  skipped, no report, an unknown status, and a run over its 3 minutes. A refusal of the sandbox is `blocked` and a killed test
-  `incomplete`, as for Go.
+  skipped, no report, an unknown status, and a run over its 3 minutes. A refusal of the sandbox is `blocked`, or left to CI where
+  somebody waits for CI (adr-20261224-a-person-opens-this-macs-ports-to-the-checks), and a killed test `incomplete`, as for Go.
 - With the change, an assertion that fails fails the verification, whatever it asserts, unless it is about an error or shows an absent set-up;
   any other failure is "not proved". A test that passes without the change
   too fails it, as for Go.

@@ -271,3 +271,41 @@ func TestARefusalIsNotTakenForWhatWasSent(t *testing.T) {
 		}
 	})
 }
+
+// A verification with a check left to CI is a passed one: the records are asked, the task is marked
+// ready and the run goes on. What was left is written down and told with the sent work.
+func TestAVerificationThatLeftAChecKGoesOn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.guarded()
+		w.accessed()
+		route := w.source.Proc.Routes[process.T1]
+		route.Stages[2].Evidence = true
+		w.source.Proc.Routes[process.T1] = route
+		w.source.Settings = settings.Team{Profiles: []string{"go"}, HooksReady: []string{"ready.sh"}}
+		w.leaves()
+		w.reach(reach.Merge)
+		w.outbox.set(func(o *outbox) { o.state.Pending = 1 })
+		r := w.auto("a", nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		for _, req := range w.agent.requests() {
+			if req.Stage == "verify" && (req.Hooks == nil || !slices.Equal(req.Hooks.Paths, []string{"ready.sh"})) {
+				t.Errorf("the verification is told no script: %+v", req.Hooks)
+			}
+		}
+		if got := w.leftBy(r.ID); !slices.Equal(got, leftOut) {
+			t.Errorf("written down %q, %s", got, w.state(r.ID))
+		}
+		files, err := w.tasks.Read(root, "a")
+		w.must(err)
+		if files.Status != "ready" {
+			t.Errorf("the task is %s, %s", files.Status, w.state(r.ID))
+		}
+		sent := w.shipped()
+		if len(sent) != 1 || !strings.Contains(strings.Join(sent[0].Run.Notes, "\n"), "Left to CI, not checked here: "+leftOut[0]+".") {
+			t.Fatalf("the notes of the sent work: %+v, %s", sent, w.state(r.ID))
+		}
+	})
+}
