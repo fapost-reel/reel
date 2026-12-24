@@ -404,6 +404,8 @@ func TestACovererThatRanNothingBlocks(t *testing.T) {
 			lower: honours, blocked: true},
 		"it dropped a check": {upper: prints(0, "upper: lint: pass", "upper: suite: skip (scope: dropped by top, upper:suite)"), lower: honours,
 			note: "upper covers lower:tests and names no check of it; it skipped: upper: suite: skip (scope: dropped by top, upper:suite)"},
+		"nothing but a dropped check beside the scope": {upper: prints(2, "upper: lint: skip (scope: nothing)", "upper: suite: skip (scope: dropped by top, upper:suite)"),
+			lower: honours, note: "it skipped: upper: suite: skip (scope: dropped by top, upper:suite)"},
 		"it passed":                     {upper: prints(0, "upper: tests: pass"), lower: honours},
 		"one of two passed":             {upper: prints(0, "upper: tests (a): pass", "upper: tests (b): skip (no b)"), lower: honours},
 		"the scope skipped it":          {upper: prints(2, "upper: tests: skip (scope: nothing)"), lower: honours},

@@ -18,15 +18,19 @@ var (
 	shellLooks   = regexp.MustCompile(`^[ \t]*(?:function[ \t]+\S|[^\s=#$"'()]+[ \t]*\(\))`)
 	shellOneLine = regexp.MustCompile(`\{.*\}[ \t\r]*(?:#.*)?$`)
 
-	// What runs or finds a function without naming it: a list of the functions, a command from a
-	// variable, in the library, and a name put together on the way.
+	// What runs or finds a function without naming it: a list of the functions, a command that is a
+	// variable, and a word put together of texts and variables.
 	shellListing  = regexp.MustCompile(`\bcompgen\b|\b(?:declare|typeset)[ \t]+-[A-Za-z]*[fF]\b`)
-	shellVariable = regexp.MustCompile(`\beval\b|(?:^|[;&|({)!]|\b(?:then|do|else|elif|exec|command|builtin|if|while|until|time|nohup|xargs|env|sudo)\b)[ \t]*(?:\w+=\S*[ \t]+)*"?\$\{?[!\w@*]`)
-	shellStart    = regexp.MustCompile(`([\w:.-]+)\$[\w@*{(]`)
-	shellEnd      = regexp.MustCompile(`(?:\$\{[^}]*\}|\$\([^)]*\)|\$[0-9@*])([\w:.-]+)`)
-	shellGlued    = regexp.MustCompile(`\$(\w+)"`)
-	shellSource   = regexp.MustCompile(`(?:\bsource|(?:^|[\s;&|({!])\.)[ \t]+([^;&|]*)`)
-	shellFirst    = regexp.MustCompile(`^#!.*sh\b`)
+	shellVariable = regexp.MustCompile("\\beval\\b|\\b(?:ba|da|z|k)?sh[ \\t]+-\\w*c\\b|(?:^|[;&|({)!`]|\\b(?:then|do|else|elif|exec|command|builtin|if|while|until|time|nohup|xargs|env|sudo|trap)\\b)" +
+		`[ \t]*(?:\w+=(?:"[^"]*"|'[^']*'|[^\s"'])*[ \t]+|\d*[<>]+&?[ \t]*\S+[ \t]+)*"?\$[{(!\w@*]`)
+	shellWord      = regexp.MustCompile(`(?:\$\{[^}]*\}|\$\([^()]*\)|\$(?:\d|[A-Za-z_]\w*|[@*#?!-])|[\w:.-])+`)
+	shellExpansion = regexp.MustCompile(`\$\{[^}]*\}|\$\([^()]*\)|\$(?:\d|[A-Za-z_]\w*|[@*#?!-])`)
+	shellDefault   = regexp.MustCompile(`^\w+:?[-+=?]`)
+	shellGlued     = regexp.MustCompile(`\$(\w+)"`)
+	// shellSource is a file read into a script, shellNamed one whose name stands there.
+	shellSource = regexp.MustCompile(`(?:\bsource|(?:^|[\s;&|({!])\.)[ \t]+(.*)`)
+	shellNamed  = regexp.MustCompile(`^(?:"(?:[^"]|\$\([^)]*\))*/[\w.+-]+"|(?:(?:[^\s"'<>;&|]|"[^"]*")*/)?[\w.+-]+|["'][\w.+-]+["'])(?:[\s;&|)]|$)`)
+	shellFirst  = regexp.MustCompile(`^#!.*sh\b`)
 )
 
 // function is a function of a script, by its first and last line from 0.
@@ -125,40 +129,32 @@ func editedFunctions(was, is string) (out []string, ok bool) {
 	return out, true
 }
 
-// sourcesUnnamed says that the line reads a file whose name a variable gives.
+// sourcesUnnamed says that the line reads a file whose name does not stand there.
 func sourcesUnnamed(line string) bool {
-	for _, m := range shellSource.FindAllStringSubmatch(line, -1) {
-		arg, _, _ := strings.Cut(m[1], " #")
-		arg = strings.NewReplacer(`"`, "", "'", "").Replace(arg)
-		words := strings.Fields(arg[strings.LastIndex(arg, "/")+1:])
-		if len(words) > 0 && strings.ContainsAny(words[0], "$`") {
-			return true
-		}
-	}
-	return false
+	m := shellSource.FindStringSubmatch(line)
+	return m != nil && (!shellNamed.MatchString(m[1]) || sourcesUnnamed(m[1]))
 }
 
-func inWord(b byte) bool {
-	return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
-}
-
-// buildsName says that the line puts a name together that may be this one.
+// buildsName says that the line puts a word together that may be the name.
 func buildsName(line, name string) bool {
-	line = shellGlued.ReplaceAllString(line, "$${$1}")
-	line = strings.NewReplacer(`"`, "", "'", "").Replace(line)
-	for _, m := range shellStart.FindAllStringSubmatch(line, -1) {
-		// The start may stand behind something else, as in ${a:-cmd_$x}.
-		for i := 1; i <= len(name); i++ {
-			if before, ok := strings.CutSuffix(m[1], name[:i]); ok && (before == "" || !inWord(before[len(before)-1])) {
+	line = strings.NewReplacer(`"`, "", "'", "").Replace(shellGlued.ReplaceAllString(line, "$${$1}"))
+	for _, word := range shellWord.FindAllString(line, -1) {
+		var shape strings.Builder
+		text, next := "", 0
+		for _, at := range shellExpansion.FindAllStringIndex(word, -1) {
+			shape.WriteString(regexp.QuoteMeta(word[next:at[0]]) + ".*")
+			text += word[next:at[0]]
+			next = at[1]
+			// What stands within ${…} and $(…) is put together too.
+			inner := strings.TrimRight(strings.TrimLeft(word[at[0]:at[1]], "${("), "})")
+			if strings.Contains(inner, "$") && buildsName(shellDefault.ReplaceAllString(inner, ""), name) {
 				return true
 			}
 		}
-	}
-	for _, m := range shellEnd.FindAllStringSubmatch(line, -1) {
-		for i := range name {
-			if after, ok := strings.CutPrefix(m[1], name[i:]); ok && (after == "" || !inWord(after[0])) {
-				return true
-			}
+		text += word[next:]
+		// A variable alone says nothing of any name.
+		if next > 0 && strings.Trim(text, ":.-") != "" && regexp.MustCompile("^"+shape.String()+regexp.QuoteMeta(word[next:])+"$").MatchString(name) {
+			return true
 		}
 	}
 	return false
@@ -205,7 +201,7 @@ func (c *checks) callers(s *scope, library string) []string {
 		}
 		texts[file] = lines
 		unseen = unseen || slices.ContainsFunc(code, func(l string) bool {
-			return shellListing.MatchString(l) || sourcesUnnamed(l) || file == library && shellVariable.MatchString(l)
+			return shellListing.MatchString(l) || shellVariable.MatchString(l) || sourcesUnnamed(l)
 		})
 	}
 

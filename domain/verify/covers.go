@@ -362,11 +362,8 @@ func ofRole(l line, role string) bool {
 	return l.check == role || strings.HasPrefix(l.check, role+" (")
 }
 
-// unran says that a line is of a check nobody ran though the change may need it: skipped for something
-// else than the scope, or dropped by a layer.
-func unran(l line) bool {
-	return l.state == "skip" && (!strings.Contains(l.text, ": skip (scope:") || strings.Contains(l.text, ": skip (scope: dropped by "))
-}
+// byTool says that a line is of a check skipped for something else than the scope.
+func byTool(l line) bool { return l.state == "skip" && !strings.Contains(l.text, ": skip (scope:") }
 
 // ranNothing blocks a covered check that neither its owner nor the profile covering it ran.
 func (c *checks) ranNothing(report *Report) {
@@ -386,13 +383,14 @@ func (c *checks) ranNothing(report *Report) {
 		var nothing bool
 		switch {
 		case len(named) > 0:
-			nothing = !slices.ContainsFunc(named, ran) && slices.ContainsFunc(named, unran)
-		case !slices.ContainsFunc(lines, ran):
-			nothing = len(lines) == 0 || slices.ContainsFunc(lines, unran)
+			nothing = !slices.ContainsFunc(named, ran) && slices.ContainsFunc(named, byTool)
+		case len(lines) == 0 || !slices.ContainsFunc(lines, ran) && slices.ContainsFunc(lines, byTool):
+			nothing = true
 		default:
 			var skipped []string
 			for _, l := range lines {
-				if unran(l) {
+				// One that a layer dropped may be the check that was handed over.
+				if byTool(l) || strings.Contains(l.text, ": skip (scope: dropped by ") {
 					skipped = append(skipped, l.text)
 				}
 			}
