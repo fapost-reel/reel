@@ -35,7 +35,8 @@ one attempt in which test and code appear together, and what an agent writes abo
   data and packages whose folder ends in `test`. A missing dependency or fixture is therefore no red.
 - **Red is the test itself**: its own failure, its process that ended or hung in it, or a build of its own file that fails for the code that was put
   back, which the line says. Code of the base that does not build with what stays, such as a dependency the change raised, is no red. A set-up that failed for another reason, a process killed from outside, a test that did not run and a refusal of the sandbox
-  are no proof; the last one is `blocked` and waits for a person. When what does not build stands outside the test's own file, the test is run
+  are no proof; the last one is `blocked` and waits for a person, or is left to CI as
+  "not proved" where somebody waits for CI (adr-20261224-a-person-opens-this-macs-ports-to-the-checks). When what does not build stands outside the test's own file, the test is run
   once more with every other changed Go file put back too, helpers included, and that run decides.
 - **A path of a document is data.** It is run only when it is the name of a regular file of the tree, and it is never an argument.
 - **What is not proved fails the verification** with a line of the usual form, `risk test: <path>: fail (…)`. The change goes back to the

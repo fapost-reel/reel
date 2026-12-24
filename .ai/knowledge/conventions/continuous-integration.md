@@ -14,7 +14,7 @@ paths:
   - ".ai/verify/**"
   - "internal/verifymap/**"
 summary: What CI runs on Linux and what a short check of an edit runs by .ai/verify/go.map, why macOS-only code is verified on a developer's Mac before a merge, and why a new check belongs to a Jig profile.
-reviewed_at: 2026-12-23
+reviewed_at: 2026-12-24
 ---
 # Continuous integration
 
@@ -27,7 +27,8 @@ reviewed_at: 2026-12-23
   Linux run skips it.
 - **A change that touches such a file, or code it uses, is merged only after a full `.ai/scripts/jig verify` on a
   Mac, on the code being merged.** The pull request says so and names the macOS version. CI does not check this:
-  a green Linux run says nothing about the sandbox.
+  a green Linux run says nothing about the sandbox. Reel's own checks of such a change leave these tests to CI and name them, since a
+  sandbox does not start in another: the person who is asked before the merge runs them.
 - `.github/workflows/darwin.yml` runs the tests on GitHub's macOS and is started by hand only.
 - **While working, `.ai/scripts/jig verify --files <files>` is quick on purpose.** `.ai/verify/go.map` gives it the
   package of the change and the direct importers that have tests, without `cmd/*` and the sandbox; an edit inside one of
