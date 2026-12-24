@@ -2,6 +2,7 @@ package gitlab
 
 import (
 	"regexp"
+	"strings"
 
 	"github.com/fapost-reel/reel/domain/forge"
 )
@@ -44,6 +45,8 @@ func broken(text string, shape *regexp.Regexp) string {
 
 // Defuse breaks what GitLab would act on. It holds on its own, for a text that no other rule saw.
 func (*Forge) Defuse(_ forge.Repository, text string) string {
+	// GitLab takes carriage returns out before it looks for actions, so one could hide an action here.
+	text = strings.ReplaceAll(text, "\r", "")
 	for _, shape := range acts {
 		text = broken(text, shape)
 	}

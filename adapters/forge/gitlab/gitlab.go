@@ -189,7 +189,10 @@ func (f *Forge) standsFor(ctx context.Context, alias string) (string, error) {
 	cmd := exec.CommandContext(asking, cmp.Or(f.SSH, "ssh"), "-G", alias)
 	cmd.Env, cmd.WaitDelay = own("HOME", "PATH", "USER", "LANG"), time.Second
 	out, err := cmd.Output()
-	if err != nil {
+	switch {
+	case asking.Err() != nil:
+		return "", failed(executors.Network, "what "+alias+" stands for could not be told: ssh did not answer", asking.Err())
+	case err != nil:
 		return "", nil
 	}
 	for line := range strings.Lines(string(out)) {

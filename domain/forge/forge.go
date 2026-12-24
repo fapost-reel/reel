@@ -59,7 +59,8 @@ type Forge interface {
 	// Defuse breaks what the forge would act on in a text that is sent to it, unseen. It leaves a text
 	// as it is where the forge needs no more than what every forge does.
 	Defuse(r Repository, text string) string
-	// Check proves that the account may write and returns the repository's default branch.
+	// Check proves that the account may write, as far as the forge shows it, and returns the
+	// repository's default branch.
 	Check(ctx context.Context, r Repository, account string) (defaultBranch string, err error)
 	// Remote is the address to push to, with no name in it, and the git settings ("-c", "name=value",
 	// ...) by which git itself asks for the account's token. Neither holds a secret.

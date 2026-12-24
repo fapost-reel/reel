@@ -54,5 +54,6 @@ logins ask for a choice only on GitHub, since `glab` holds one for a server.
 - The person signs in once, with a token of the scopes `api` and `write_repository`; an expired one is told with the command.
 - A GitLab under a path of a site, or with its API or ssh on another name, is not supported; `origin` over https helps with the last.
 - Each call to a GitLab makes one more request, for the login.
-- Whether an account may write is not always shown, for access that comes through a group above: then the push is refused, after the work was done.
+- Whether an account may write is not asked: the role GitLab shows leaves out access through a group the project is shared with, and a refusal by it would stop people who may.
+  An account that may not is refused at the push, after the work was done.
 - All of it was tried against a server and a `glab` that answer as they are documented to, not against GitLab.

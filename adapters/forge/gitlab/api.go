@@ -30,8 +30,6 @@ const (
 	// A list is read to its end, in this many pages of this size at the most.
 	pageSize = 100
 	maxPages = 10
-	// Developer is the lowest role that may push a branch.
-	developer = 30
 )
 
 var fullHash = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
@@ -206,43 +204,29 @@ func (s *session) refused(method string, res reply) error {
 	return failed(executors.Validation, "GitLab refused: "+said)
 }
 
-// Check proves that the account may write and returns the default branch.
+// Check proves that the account sees a repository that takes changes and returns the default branch.
+// Whether it may write, the push tells: the role GitLab shows leaves out access that comes through a
+// group the project is shared with, so a low one proves nothing.
 func (f *Forge) Check(ctx context.Context, r forge.Repository, account string) (string, error) {
 	s, err := f.as(ctx, r, account)
 	if err != nil {
 		return "", err
 	}
 	defer s.done()
-	type access struct {
-		Level int `json:"access_level"`
-	}
 	var found struct {
 		DefaultBranch string `json:"default_branch"`
 		Archived      bool   `json:"archived"`
 		Requests      string `json:"merge_requests_access_level"`
-		Permissions   struct {
-			Project *access `json:"project_access"`
-			Group   *access `json:"group_access"`
-		} `json:"permissions"`
 	}
 	if _, err := s.get(ctx, s.project(), &found); err != nil {
 		return "", err
 	}
 	name := r.Owner + "/" + r.Name
-	level, told := 0, false
-	for _, a := range []*access{found.Permissions.Project, found.Permissions.Group} {
-		if a != nil {
-			level, told = max(level, a.Level), true
-		}
-	}
 	switch {
 	case found.Archived:
 		return "", noAccount(name + " is archived and takes no changes")
 	case found.Requests == "disabled":
 		return "", noAccount(name + " has merge requests turned off")
-	// Access through a group above may not be shown: what cannot be told is let through.
-	case told && level < developer:
-		return "", noAccount(account + " may not write to " + name + "; ask for the role Developer or higher")
 	case found.DefaultBranch == "":
 		return "", noAccount("GitLab names no default branch of " + name)
 	}

@@ -198,7 +198,7 @@ func (r *Runtime) defused(repository forge.Repository, text string) string {
 			return
 		}
 		flush()
-		if command.MatchString(line) {
+		if command.MatchString(strings.ReplaceAll(line, "\r", "")) {
 			line = r.Forge.Defuse(repository, line)
 		}
 		parts = append(parts, line)

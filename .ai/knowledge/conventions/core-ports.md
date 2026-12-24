@@ -150,6 +150,7 @@ An implementation of a port keeps these promises, and its tests show it.
 
 - MAY know only the code hosts it was made for, and say so of any other remote. One that could not tell gives an error, which may pass by itself, never
   "not mine".
+- MAY let through in `Check` an account whose right to write the forge does not show in full; the push then tells.
 - MUST act as the login it is given, whichever is active on the machine, and tell an account that may not (`ErrAccount`)
   from an outcome nobody knows (`ErrUnknown`).
 - MUST find a pull request by its own branch before another is opened, and give in `All` every one of the branch, open or

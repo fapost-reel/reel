@@ -297,6 +297,16 @@ func TestAGlabThatDoesNotAnswerIsNoNo(t *testing.T) {
 	}
 }
 
+func TestAnSSHThatDoesNotAnswerIsNoNo(t *testing.T) {
+	t.Parallel()
+	f, _, _ := client(t)
+	f.SSH, f.limit = filepath.Join(t.TempDir(), "ssh"), 2*time.Second
+	writeProgram(t, f.SSH, "#!/bin/sh\nexec sleep 30\n")
+	if _, ok, err := f.Parse(ctx, "git@work:g/p.git"); ok || err == nil || executors.FailureOf(err).Kind != executors.Network {
+		t.Errorf("%v %v", ok, err)
+	}
+}
+
 func TestCheck(t *testing.T) {
 	t.Parallel()
 	access := func(level int) map[string]any { return map[string]any{"access_level": level} }
@@ -307,10 +317,11 @@ func TestCheck(t *testing.T) {
 		"may write":       {},
 		"through a group": {set: map[string]any{"permissions": map[string]any{"project_access": access(10), "group_access": access(30)}}},
 		"cannot be told":  {set: map[string]any{"permissions": map[string]any{"project_access": nil, "group_access": nil}}},
-		"reporter":        {set: map[string]any{"permissions": map[string]any{"project_access": access(20), "group_access": nil}}, says: "may not write"},
-		"archived":        {set: map[string]any{"archived": true}, says: "archived"},
-		"no branch":       {set: map[string]any{"default_branch": nil}, says: "default branch"},
-		"no requests":     {set: map[string]any{"merge_requests_access_level": "disabled"}, says: "merge requests"},
+		// Access through a group the project is shared with is not shown beside a lower one.
+		"less is shown": {set: map[string]any{"permissions": map[string]any{"project_access": nil, "group_access": access(10)}}},
+		"archived":      {set: map[string]any{"archived": true}, says: "archived"},
+		"no branch":     {set: map[string]any{"default_branch": nil}, says: "default branch"},
+		"no requests":   {set: map[string]any{"merge_requests_access_level": "disabled"}, says: "merge requests"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, s, _ := client(t)
