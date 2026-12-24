@@ -34,18 +34,8 @@ Write these sections:
 - **Boundaries** and **Screens**: as below, when the change has any.
 - **Cost of undoing**: what it takes to go back, and what cannot be taken back.
 - **Steps**: in order, each with its files, its criteria and the check that shows it is done.
-- **Check findings**: each finding of an earlier check of the design and what you did with it, when the inputs
-  hold one.
 
 A large change says how it is split into tasks that each work on their own, or why it cannot be.
-
-## Questions for the person
-
-End the design with this section. Put here every question that only the person can answer, however many there
-are, and only those: what you can decide, you decide in the design. For each give the question in one line, the
-context needed to decide it, the options, and your recommendation with its reason. Write the design as if every
-recommendation were taken, and never leave a question in the body. With none, say that the design only needs a
-yes.
 
 Write the questions file instead of the design only when no design can be written at all.
 

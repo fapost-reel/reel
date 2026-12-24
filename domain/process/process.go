@@ -111,6 +111,44 @@ func (r Route) madeByChange() []artifacts.Kind {
 	return made
 }
 
+// Gated reports whether a design of this route waits for a person's yes before anything is
+// changed: a route of T3 or T4 with a design before its first change.
+func (r Route) Gated() bool {
+	if r.Class != T3 && r.Class != T4 {
+		return false
+	}
+	for _, s := range r.Stages {
+		switch s.Output {
+		case artifacts.Design:
+			return true
+		case artifacts.Change:
+			return false
+		}
+	}
+	return false
+}
+
+// Startable refuses a route of T3 or T4 that would write a change nobody said yes to: one with no
+// design before its first change, or with a change written by a stage that does not read it. It is
+// no part of Validate, for a project keeps its other classes and the runs it has started.
+func (r Route) Startable() error {
+	if r.Class != T3 && r.Class != T4 {
+		return nil
+	}
+	for _, s := range r.Stages {
+		if s.Output != artifacts.Change {
+			continue
+		}
+		if !r.Gated() {
+			return fmt.Errorf("process: the route of %s writes a change and has no design before it: a person says yes to a design first", r.Class)
+		}
+		if !slices.Contains(s.Inputs, artifacts.Design) {
+			return fmt.Errorf("process: in the route of %s the stage %s does not read the design that a person said yes to", r.Class, s.Name)
+		}
+	}
+	return nil
+}
+
 // HasReReview reports whether a repair made on this route is read again.
 func (r Route) HasReReview() bool { return r.ReReview.Name != "" }
 

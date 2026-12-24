@@ -93,8 +93,8 @@ func TestTheRoutesOfTheClasses(t *testing.T) {
 			}
 		}
 	}
-	if _, ok := p.Route(process.T3, process.Full); ok {
-		t.Error("there is a route for T3")
+	if _, ok := p.Route(process.T4, process.Full); ok {
+		t.Error("there is a route for T4")
 	}
 
 	// An input no stage of the route writes is left out of it, as in Jig.

@@ -157,6 +157,8 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST write in `Close` the knowledge decision and the closing in one replacement of the file under the claim of a revision, with the
   bytes compared again after the claim; write nothing for a closed task; and refuse (`ErrRefused`) one that a person has to
   close.
+- MUST write in `SetGate` the design as it was shown, the answers and the standing so that `jig task gate` computes the same, each
+  step doing nothing when it is there already; and refuse (`ErrFileChanged`) to write over a `design.md` that Reel did not show.
 - MUST say in `Check` what `Create` of the task would refuse now, and write nothing: an id a new task may not have
   (`ErrInvalidID`), one that is taken (`ErrTaskExists`), a brief Jig would read as without a goal (`ErrNoGoal`), one the
   queue could not file, and a project whose git would take a task's files or the queue into a commit; several come

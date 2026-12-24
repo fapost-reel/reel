@@ -66,7 +66,7 @@ func chooseBody(w *classWaiting, class string) string {
 
 // AC-03: the class a person chooses before any code picks the route.
 func TestAPersonChoosesTheClass(t *testing.T) {
-	e, r := unclassed(t, processtest.Classes(), "T1")
+	e, r := unclassed(t, processtest.Gated(), "T1")
 	e.Serve(e.Deps())
 	at := "/projects/" + e.Project.ID
 

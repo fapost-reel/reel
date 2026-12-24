@@ -67,7 +67,12 @@ func Check(kind Kind, content []byte) error {
 			return errors.New("artifacts: the classification does not name its class and class_reason in front matter")
 		}
 		return checkClass(kind, content)
-	case Brief, Specification, Plan, Verification, Review, PlanCheck:
+	case Design:
+		if _, err := ParseDesign(content); err != nil {
+			return err
+		}
+		return checkClass(kind, content)
+	case Brief, Discovery, Specification, Plan, Verification, Review, PlanCheck:
 		if !utf8.Valid(content) || len(bytes.TrimSpace(content)) == 0 {
 			return fmt.Errorf("artifacts: the %s is empty or not text", kind)
 		}
@@ -100,11 +105,11 @@ func checkClass(kind Kind, content []byte) error {
 	return nil
 }
 
-// AskedClass is the risk class a classification, a specification, a plan or the report of a change
-// names in its front matter, with the reason given for it, or "".
+// AskedClass is the risk class a classification, a discovery, a design, a specification, a plan or
+// the report of a change names in its front matter, with the reason given for it, or "".
 func AskedClass(kind Kind, content []byte) (class, reason string) {
 	switch kind {
-	case Specification, Plan, Classification:
+	case Discovery, Design, Specification, Plan, Classification:
 	case Change:
 		c, err := ParseChange(content)
 		if err != nil {

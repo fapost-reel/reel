@@ -16,8 +16,9 @@ const (
 	StartNewRun     Action = "new_run"
 	Fail            Action = "fail"
 	Retry           Action = "retry"
-	GoOn            Action = "go_on"  // the run goes on as if nothing had stopped it
-	Repair          Action = "repair" // the change goes back to be repaired
+	GoOn            Action = "go_on"   // the run goes on as if nothing had stopped it
+	Repair          Action = "repair"  // the change goes back to be repaired
+	Approve         Action = "approve" // Reel says yes to the design at the gate
 )
 
 // Situation is what a decision depends on. The facts about a lost process come from whoever can
@@ -78,6 +79,8 @@ func Decide(mode Mode, s Situation) Action {
 		return Wait // the repairs are spent, and a closed run could not be sent back
 	case NeedSend:
 		return Wait // a yes to acting in the person's name is the person's alone
+	case NeedGate:
+		return Approve
 	case NeedAnswer:
 		return TakeRecommended
 	case NeedClass:

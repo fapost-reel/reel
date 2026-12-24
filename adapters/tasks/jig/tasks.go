@@ -27,6 +27,8 @@ const (
 // Tasks implements nodes.Tasks. Now dates what it writes.
 type Tasks struct {
 	Now func() time.Time
+	// written lets a test fail after a file of the gate.
+	written func(file string) error
 	// beforeClaim lets a test write between the reading of the queue and the claim of its revision.
 	beforeClaim func()
 }

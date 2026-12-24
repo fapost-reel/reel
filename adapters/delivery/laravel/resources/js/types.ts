@@ -100,7 +100,7 @@ export interface Run extends RunEntry {
     /** The first class of a task that had none, and who chose it; null for any other. */
     judged: { class: string; reason: string; by: 'agent' | 'person' | 'file' } | null
     /** From the specification, or from the brief while there is none. */
-    criteria: { items: string[]; source: '' | 'specification' | 'brief'; error: string }
+    criteria: { items: string[]; source: '' | 'specification' | 'design' | 'brief'; error: string }
     /** The run that replaced this one, and the run with no class this one followed; "" when none. */
     next: string
     previous: string
@@ -125,6 +125,8 @@ export interface Run extends RunEntry {
     mergeSince: string | null
     /** The person said yes to the merge. */
     allowed: boolean
+    /** Who said yes to the design; null while nobody did. */
+    approved?: { by: 'person' | 'reel'; at: string } | null
     /** What the person is asked about merging; null while they are not. */
     asked: { commit: string; number: number; url: string; version: Version } | null
     /** How the wait for a merge ended; null while it has not. */
@@ -302,12 +304,25 @@ export interface Waiting {
     reReview?: boolean
     questions: Question[]
     error: string
+    /** The design that waits, null at any other stop and when it cannot be read. */
+    gate?: Gate | null
+}
+
+/** The design at its gate: the text a yes is given to, whole, and its digest. */
+export interface Gate {
+    digest: string
+    text: string
+    questions: { text: string; context: string; options: string[]; recommended: string }[]
+    /** Against the text of the last answer, null before one. */
+    changes: { changed: { title: string; text: string }[]; same: string[]; gone: string[] } | null
 }
 
 type RouteStages = { name: string; writes: string; executor: Executor }[]
 
 export interface ClassRoute {
     class: string
+    /** Why no run can start along it, or "". */
+    why?: string
     /** The full route; lean and hotfix are what those depths leave of it. */
     stages: RouteStages
     lean?: RouteStages

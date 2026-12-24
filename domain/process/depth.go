@@ -77,6 +77,11 @@ func readable(stages []Stage, known []Route) []Stage {
 	}
 	for i, s := range stages {
 		stages[i].Inputs = slices.DeleteFunc(slices.Clone(s.Inputs), func(in artifacts.Kind) bool {
+			// A change written ahead of the design is no fault of the whole file: no run starts
+			// along such a route, see Startable.
+			if in == artifacts.Design && s.Output == artifacts.Change && !writes(stages[:i], in) && writes(stages[i:], in) {
+				return true
+			}
 			if in == artifacts.Brief || writes(stages, in) {
 				return false
 			}

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -92,6 +93,69 @@ type Tasks struct {
 	revision    int64
 	asked       map[string]bool
 	alter       func(string, *nodes.Queue)
+	gates       map[string]gate
+}
+
+// gate are the files of a task's gate.
+type gate struct {
+	design       []byte
+	answers      []string
+	decision, by string
+}
+
+// SetGate refuses what the adapter refuses: a task that is not there, a design.md Reel did not
+// show and a state that changed.
+func (t *Tasks) SetGate(_, id string, g nodes.GateRecord) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	f, ok := t.all[id]
+	if !ok {
+		return nodes.ErrNotFound
+	}
+	if t.gates == nil {
+		t.gates = map[string]gate{}
+	}
+	was := t.gates[id]
+	if was.design != nil && !slices.Equal(was.design, g.Text) && !slices.Contains(g.Shown, artifacts.Digest(was.design)) {
+		return fmt.Errorf("%w: design.md of %s", nodes.ErrFileChanged, id)
+	}
+	was.design = slices.Clone(g.Text)
+	for _, a := range g.Answers {
+		line := a.At.UTC().Format(time.RFC3339) + " " + artifacts.Digest(a.Design) + " " + a.Words
+		if !slices.Contains(was.answers, line) {
+			was.answers = append(was.answers, line)
+		}
+	}
+	if g.Decision != nil {
+		if Digest(f) != g.StateDigest {
+			t.gates[id] = was
+			return fmt.Errorf("%w: the state of %s", nodes.ErrFileChanged, id)
+		}
+		was.decision, was.by = g.Decision.State, g.Decision.By
+	}
+	t.gates[id] = was
+	return nil
+}
+
+// Gate is what the files of a task's gate say: design.md, the lines of the answers, the decision
+// and who made it.
+func (t *Tasks) Gate(id string) (design []byte, answers []string, decision, by string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	g := t.gates[id]
+	return g.design, g.answers, g.decision, g.by
+}
+
+// SetDesign is a design.md somebody wrote.
+func (t *Tasks) SetDesign(id string, design []byte) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.gates == nil {
+		t.gates = map[string]gate{}
+	}
+	g := t.gates[id]
+	g.design = design
+	t.gates[id] = g
 }
 
 type queued struct {

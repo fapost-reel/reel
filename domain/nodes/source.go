@@ -69,7 +69,7 @@ func (e *Engine) Knowledge(ctx context.Context, run, stage string, inputs []exec
 	told.Domains = task.Domains
 	s, _ := r.Route.Stage(stage)
 	told.Files = touched(base.Tree, s.Output, inputs)
-	chosen, err := knowledge.Resolve(base, knowledge.Selectors{Stage: jigStage(stage), Files: told.Files, Domains: told.Domains})
+	chosen, err := knowledge.Resolve(base, knowledge.Selectors{Stage: jigStage(r.Route, stage), Files: told.Files, Domains: told.Domains})
 	if err != nil {
 		return told, err
 	}
@@ -78,19 +78,28 @@ func (e *Engine) Knowledge(ctx context.Context, run, stage string, inputs []exec
 }
 
 // jigStage is the name documents know a stage by: Jig has one review and one plan where Reel has
-// a stage for each reader.
-func jigStage(stage string) string {
+// a stage for each reader. A gated route checks a design, and reads a repair after the review of
+// its architecture.
+func jigStage(route process.Route, stage string) string {
 	switch stage {
 	case "plan-check":
+		if route.Gated() {
+			return "design"
+		}
 		return "plan"
-	case "review-behaviour", "review-standards", "re-review":
+	case "review-behaviour", "review-standards":
+		return "review"
+	case process.ReReview:
+		if _, at := route.Stage(stage); at >= 0 && route.Stages[at].Name == "architecture-review" {
+			return "architecture-review"
+		}
 		return "review"
 	}
 	return stage
 }
 
 // touched are the files a stage is about: those of the change it is given. Without one, and for a
-// stage that writes the change, also those its brief, specification and plan name.
+// stage that writes the change, also those its brief, discovery, design, specification and plan name.
 func touched(tree map[string]knowledge.File, output artifacts.Kind, inputs []executors.Input) []string {
 	var files []string
 	changed := false
@@ -105,7 +114,7 @@ func touched(tree map[string]knowledge.File, output artifacts.Kind, inputs []exe
 	}
 	if !changed || output == artifacts.Change {
 		for _, in := range inputs {
-			if in.Kind == artifacts.Brief || in.Kind == artifacts.Specification || in.Kind == artifacts.Plan {
+			if slices.Contains([]artifacts.Kind{artifacts.Brief, artifacts.Discovery, artifacts.Design, artifacts.Specification, artifacts.Plan}, in.Kind) {
 				files = append(files, knowledge.Named(tree, string(in.Content))...)
 			}
 		}

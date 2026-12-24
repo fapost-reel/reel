@@ -48,6 +48,8 @@ type change struct {
 	content Content
 	// repeats is what a repair is told repeated itself.
 	repeats []string
+	// gated are the runs whose task files are brought to their gate once this is committed.
+	gated []string
 }
 
 // AppendEvent is the one way an event is written, so that each says which Reel wrote it.
@@ -60,9 +62,23 @@ func (e *Engine) write(ctx context.Context, by journal.Actor, fn func(*change) e
 	if e.Version == "" {
 		return fmt.Errorf("%w: the engine has no version to write into the journal", ErrRefused)
 	}
-	return e.Store.Write(ctx, func(tx Tx) error {
-		return fn(&change{Tx: tx, now: e.Now().UTC(), by: by, version: e.Version, ctx: ctx, content: e.Content})
-	})
+	var gated []string
+	if err := e.Store.Write(ctx, func(tx Tx) error {
+		c := &change{Tx: tx, now: e.Now().UTC(), by: by, version: e.Version, ctx: ctx, content: e.Content}
+		err := fn(c)
+		gated = c.gated
+		return err
+	}); err != nil {
+		return err
+	}
+	slices.Sort(gated)
+	for _, run := range slices.Compact(gated) {
+		// What was decided stands, also when the page that asked for it is gone.
+		if err := e.writeGate(context.WithoutCancel(ctx), run); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (c *change) event(scope journal.Scope, kind, reason string) error {
@@ -146,6 +162,16 @@ func (c *change) publish(scope journal.Scope, kind artifacts.Kind, producer arti
 }
 
 func (c *change) newNode(r *Run, stage process.Stage, inputs []string, from string) error {
+	// The one guard of a gated route: every way to a change makes its node here.
+	if r.Route.Gated() && stage.Output == artifacts.Change {
+		yes, err := c.approved(r)
+		if err != nil {
+			return err
+		}
+		if !yes {
+			return fmt.Errorf("%w: nobody said yes to the design as it is now, so the stage %s does not start", ErrRefused, stage.Name)
+		}
+	}
 	if r.Route.HasReReview() {
 		var err error
 		if inputs, err = c.inform(r, stage, inputs); err != nil {
@@ -485,6 +511,9 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 	}
 	if err := route.Validate(); err != nil {
 		return Run{}, err
+	}
+	if err := route.Startable(); err != nil {
+		return Run{}, fmt.Errorf("%w: %w", ErrRefused, err)
 	}
 	if err := e.keepInstructions(ctx, proc, route); errors.Is(err, process.ErrInvalid) {
 		return Run{}, fmt.Errorf("%w: %w", ErrRefused, err)

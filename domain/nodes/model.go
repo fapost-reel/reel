@@ -163,6 +163,8 @@ const (
 	NeedReview Need = "review"
 	// NeedSend: what would be sent has to be seen, and the person has not said yes to it.
 	NeedSend Need = "send"
+	// NeedGate: the design waits for a person's yes to the text that is shown.
+	NeedGate Need = "gate"
 )
 
 // Run is one passage of a task through a route.

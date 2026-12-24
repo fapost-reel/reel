@@ -50,6 +50,10 @@ together. A run is an entity of its own because one task may pass a route more t
   what the judging node read, or a person's answer would be lost, and the classification unless another class was taken: it would argue
   for the one that was overruled. Its depth follows the task's file, where T3 or T4 has ended a hotfix. While such a run waits, the class it found is in `state` already, marked by
   `task.class_written` on that run, so the next run may write over it. A step from no class counts as no raise.
+- Nothing on a gated route is changed before the yes: `newNode` asks for it in the transaction that makes the node, so a repeat, a
+  recovery and a repair pass there as well. The text at the gate is built from artifacts, so its digest is the same after a restart.
+- The gate is written into Jig's files after the decision, outside the transaction, from what the journal says was shown. An event says that it was done, so recovery finishes it
+  after a crash.
 - A change sent back after a failed verification or review is a new node of its stage, given the change and the reports of
   that round, never those of an earlier one.
 - Where a run goes after a review is decided in one place, `Engine.move`, and it asks the ledger. A stage a project puts
@@ -57,7 +61,7 @@ together. A run is an entity of its own because one task may pass a route more t
 - A re-review gets two changes, the one read before and the present one, because the tree of an earlier attempt is gone. The
   `findings` artifact says which is which, and is written by Reel alone.
 - A route without `ReReview` belongs to a run begun before the ledger: it writes no findings and stops at the first P0 or P1.
-- A run that replaced another does not repeat its specification and plan, so it may start in the middle of its route. A
+- A run that replaced another does not repeat its discovery, specification and plan, so it may start in the middle of its route. A
   document that argued for a lower class than the new run has is written again, and so is the short specification of a `lean`
   T1 when the new route has no plan. Every reader of a route has to know that stages before the first node were done earlier.
 - What is stored as JSON has explicit field names and a schema version, because pinned routes are read for as long as
@@ -72,14 +76,15 @@ together. A run is an entity of its own because one task may pass a route more t
 - The autopilot does not see a task somebody takes up in Jig after its run began, and Jig does not see Reel's run.
 - Trees and projects are compared by cleaned path: a symlink or another letter case gets past the guard. Task ids are
   matched exactly.
-- Reel's default process has no route for T3 and T4, so unless a project adds one a class raised to them can only wait, be
-  declined or be cancelled.
+- Reel's default process has no route for T4, so unless a project adds one a class raised to it can only wait, be declined or be
+  cancelled.
 
 ## Decisions and rejected alternatives
 
 - Autopilot, slots and who decides: adr-20261222-a-project-autopilot-has-two-modes.
 - Class, depth and the check of a plan: adr-20261223-a-route-follows-the-class-and-the-depth-of-a-task.
 - Findings, repairs and the stop at their limit: adr-20261223-a-review-is-repaired-twice-before-a-person-is-asked.
+- The gate of a design: adr-20261224-a-design-waits-for-a-yes-to-the-text-that-was-shown.
 - What the ports promise: convention-core-ports.
 - One table of JSON records — rejected: the database could not refuse a second attempt or a change of a finished
   record.

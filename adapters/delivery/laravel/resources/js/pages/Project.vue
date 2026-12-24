@@ -4,6 +4,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { useAction } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
 import CancelRun from '../components/CancelRun.vue'
+import Design from '../components/Design.vue'
 import Dock from '../components/Dock.vue'
 import Findings from '../components/Findings.vue'
 import Icon from '../components/Icon.vue'
@@ -123,6 +124,11 @@ function loadOlder() {
             <Judged :run="run" :address="'/projects/' + project.id + '/runs/'" />
             <p v-if="unshipped" class="banner quiet"><Icon name="pending" /><span class="banner-text">This route has no ship stage; nothing was sent.</span></p>
             <p v-if="run.left" class="banner quiet"><Icon name="pending" /><span class="banner-text">In the checkout: {{ run.left }}</span></p>
+            <p v-if="run.approved" class="banner quiet">
+                <Icon name="pending" /><span class="banner-text">{{ run.approved.by === 'reel' ? 'Reel approved the design itself: this run goes without stops.' : 'You approved the design.' }}</span>
+            </p>
+            <!-- First, so that it is what the person sees above the question. -->
+            <Design v-if="waiting?.gate" :key="[waiting.node, waiting.stop, waiting.gate.digest].join()" :gate="waiting.gate" />
             <RouteTable :stages="run.stages" :clock="clock" :node="node?.id" :stage="stage?.name" @node="showNode" @stage="chosen = $event" />
             <Findings v-if="run.findings?.length" :findings="run.findings" :waits="run.status === 'waiting' && run.need === 'review'" />
             <div class="detail">

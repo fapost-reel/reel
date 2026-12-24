@@ -14,8 +14,8 @@ reviewed_at: 2026-12-24
 
 ## What
 
-Reel ships a default process file with the routes T0, T1 and T2, and a default instruction for every stage of Jig's routes
-T0 to T4 but ship, which Reel carries out itself. The texts of the stages T3 and T4 alone have lie unused until a process
+Reel ships a default process file with the routes T0 to T3, and a default instruction for every stage of Jig's routes
+T0 to T4 but ship, which Reel carries out itself. The texts of the stages T4 alone has lie unused until a process
 file describes those stages. A depth takes stages of T2 away and may add a few words to an instruction
 (`defaults/depths/`). A project overrides them in
 `.reel/`: `process.yaml` holds only the fields that differ, `instructions/<stage>.md` replaces a stage's text whole
@@ -50,6 +50,8 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   to be among them: a verification asked for there would stop the run for good.
 - The severities and the lines Reel reads of a review and of a change stand in `defaults/forms/`. A project that replaced the section `Severity`
   of a review text has to take that section out, or its process does not build.
+- The gate stands in no process file: Reel puts it before the first stage of a T3 or T4 route that writes a change. A route of
+  such a class with no design before that still builds, so that it does not take the other routes with it, and is refused at every start.
 - An agent is not told the class of its task, but for the first stage after a classification, which is given that. What Jig asks at T4 only, such as undoing a repair to see its test
   fail, the texts ask always.
 - The title and the goal of a brief cannot be sent as they are when it is in another language, so consolidation, the
@@ -71,7 +73,8 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
 - The route of a task with no class is `Process.Unclassed` and stands in no list of routes: pages go through those as classes. A project may
   give `classify` another executor or text. One that uses the name for a stage with another output keeps its stage, and Reel judges with its own.
 - What a class is stands in two forms, `classification` and `specification`, word for word the same from T2 up, checked by a test.
-- The specification's criteria are found by the heading `## Acceptance`, so the form asks for it in these words in every language. A brief's
+- The criteria of a specification or a design are found by the heading `## Acceptance`, so both forms ask for it in these words in every language.
+  The questions of a design are found by `## Gate questions` and `Recommended:` in the same way. A brief's
   are found under the same words, in a heading or in a line of their own that is bold or ends in a colon.
 - Several texts hold the same section, such as `## Findings` or `## A new state`. They stay word for word the same,
   because two agents have to judge alike. Checked by `TestSharedSectionsAreOne`.
@@ -85,8 +88,8 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
 
 ## Known limits
 
-- Knowledge is chosen by Jig's name of a stage: `plan-check` counts as `plan`, the three review stages as `review`. What is
-  bound to `design` does not reach a `plan-check`.
+- Knowledge is chosen by Jig's name of a stage: `plan-check` counts as `plan`, or as `design` on a gated route; the three review
+  stages count as `review`, and `re-review` on a route of an architecture review as that.
 - When Reel improves a section that a project has replaced, nothing tells the project.
 - How well agents follow the texts is not tested. Nothing checks which language a report is in.
 

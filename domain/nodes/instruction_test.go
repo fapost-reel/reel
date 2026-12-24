@@ -416,6 +416,32 @@ func TestTheStagesAreToldWhatJigsNamesBind(t *testing.T) {
 	}
 }
 
+// On a gated route the check is of a design, and the reader of a repair comes after the
+// architecture review.
+func TestAGatedRouteIsToldOfDesignAndArchitecture(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	h.source.Knows = commitKnows()
+	for name, stage := range map[string]string{"designs": "design", "architecture": "architecture-review", "plans": "plan", "reviews": "review"} {
+		h.source.Knows.Docs[".ai/knowledge/conventions/"+name+".md"] = []byte("---\nid: " + name + "\ntype: convention\nstatus: active\nsummary: s\ndomains: []\npaths: []\nstages: [" + stage + "]\nload: stage\n---\nBODY-" + stage + ".\n")
+	}
+	h.source.Proc = processtest.Gated()
+	h.must(h.engine.CreateTask(h.ctx, h.project, nodes.NewTask{ID: "a", Title: "a", Class: process.T3}))
+	run, err := h.engine.StartManual(h.ctx, h.project, "a", "abc")
+	h.must(err)
+	for stage, want := range map[string]string{"plan-check": "BODY-design.", "re-review": "BODY-architecture-review.", "design": "BODY-design."} {
+		told, err := h.engine.Knowledge(h.ctx, run.ID, stage, nil)
+		h.must(err)
+		if !strings.Contains(string(told.Text), want) {
+			t.Errorf("%s: %s", stage, told.Text)
+		}
+	}
+	told, err := h.engine.Knowledge(h.ctx, run.ID, "implement", []executors.Input{{Kind: artifacts.Design, Content: []byte("Change src/spec.go.\n")}})
+	h.must(err)
+	if !slices.Equal(told.Files, []string{"src/spec.go"}) {
+		t.Errorf("files %q", told.Files)
+	}
+}
+
 // A file is named by an agent's patch, so its name may try to read as a line of the record.
 func TestANameWithControlCharactersMakesNoLineOfTheRecord(t *testing.T) {
 	h := newHarness(t, nodes.Off)

@@ -31,6 +31,8 @@ type Waiting struct {
 	// ReReview says that the run records findings and reads a repair again.
 	ReReview  bool       `json:"reReview"`
 	Questions []Question `json:"questions"`
+	// Gate is the design that waits, null for any other need and when it cannot be read.
+	Gate *DesignGate `json:"gate"`
 	// Error says why the questions cannot be shown.
 	Error string `json:"error"`
 
@@ -40,6 +42,7 @@ type Waiting struct {
 	askedKind            artifacts.Kind
 	class                process.Class
 	depth                process.Depth
+	gate                 nodes.Gate
 }
 
 type Question struct {
@@ -65,6 +68,12 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 	}
 	last := made[len(made)-1]
 	w.Stage = last.Stage
+	if run.Need == nodes.NeedGate {
+		// The gate is no stage: the last node is of the check of the design, not where the run waits.
+		w.Stage = ""
+		w.gate, err = nodes.GateOf(tx, run.ID)
+		return w, err
+	}
 	if run.Need != nodes.NeedAnswer && run.Need != nodes.NeedCircling && run.Need != nodes.NeedClass || last.Output == "" {
 		return w, nil
 	}
@@ -74,7 +83,7 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 	}
 	want := []artifacts.Kind{artifacts.Questions}
 	if run.Need == nodes.NeedClass {
-		want = []artifacts.Kind{artifacts.Specification, artifacts.Plan, artifacts.Change, artifacts.Classification}
+		want = []artifacts.Kind{artifacts.Discovery, artifacts.Design, artifacts.Specification, artifacts.Plan, artifacts.Change, artifacts.Classification}
 	}
 	if slices.Contains(want, out.Kind) {
 		w.asked, w.askedKind = out.Digest, out.Kind
@@ -84,6 +93,9 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 
 // withContent reads what the stop is about.
 func (h *Handler) withContent(ctx context.Context, w *Waiting) *Waiting {
+	if w != nil && w.Need == string(nodes.NeedGate) {
+		return h.withDesign(ctx, w)
+	}
 	if w == nil || w.Need != string(nodes.NeedClass) {
 		return h.withQuestions(ctx, w)
 	}
@@ -110,9 +122,12 @@ func (h *Handler) withContent(ctx context.Context, w *Waiting) *Waiting {
 		return w
 	}
 	_, w.Higher = proc.Route(process.Class(w.Raised), w.depth)
+	if why := cannotStart(proc, process.Class(w.Raised)); why != "" {
+		w.Higher, w.Error = false, "No run of "+w.Raised+" can start: "+why+"."
+	}
 	if w.class == "" {
 		for _, class := range []process.Class{process.T0, process.T1, process.T2, process.T3, process.T4} {
-			if _, ok := proc.Route(class, w.depth); ok {
+			if _, ok := proc.Route(class, w.depth); ok && cannotStart(proc, class) == "" {
 				w.Classes = append(w.Classes, string(class))
 			}
 		}

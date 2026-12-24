@@ -51,8 +51,8 @@ func Judged(tx Tx, r Run) (Decision, bool, error) {
 	return Decision{}, false, nil
 }
 
-// CriteriaFrom are the documents the criteria of a run are read from: the newest specification
-// made for it, zero when there is none, and its brief.
+// CriteriaFrom are the documents the criteria of a run are read from: the newest specification or
+// design made for it, zero when there is none, and its brief.
 func CriteriaFrom(tx Tx, r Run) (spec, brief artifacts.Envelope, err error) {
 	if brief, err = tx.Artifact(r.Brief); err != nil {
 		return spec, brief, err
@@ -74,7 +74,7 @@ func CriteriaFrom(tx Tx, r Run) (spec, brief artifacts.Envelope, err error) {
 			if err != nil {
 				return spec, brief, err
 			}
-			if a.Kind == artifacts.Specification {
+			if a.Kind == artifacts.Specification || a.Kind == artifacts.Design {
 				spec = a
 			}
 		}

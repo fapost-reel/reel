@@ -106,10 +106,32 @@ func Classes() process.Process {
 	return p
 }
 
+// Gated is Classes with the T3 route shaped as Reel's own: a design that is read once and a gate
+// before the change.
+func Gated() process.Process {
+	p := Classes()
+	made := map[a.Kind]bool{a.Brief: true}
+	route := process.Route{Class: process.T3, Version: "T3/gated-fixture"}
+	for _, name := range []string{"discover", "design", "plan-check", "implement", "architecture-review", "verify", "consolidate"} {
+		shape := shapes[name]
+		var in []a.Kind
+		for _, kind := range shape.in {
+			if made[kind] {
+				in = append(in, kind)
+			}
+		}
+		made[shape.out] = true
+		route.Stages = append(route.Stages, stage(name, shape.out, in...))
+		p.Instructions[a.Digest(Instruction(name))] = Instruction(name)
+	}
+	p.Routes[process.T3] = withReReview(route)
+	return p
+}
+
 // withReReview adds the reader of a repair as Build does: with those inputs the route writes.
 func withReReview(r process.Route) process.Route {
 	in := []a.Kind{a.Brief}
-	for _, kind := range []a.Kind{a.Specification, a.Plan, a.Change} {
+	for _, kind := range []a.Kind{a.Specification, a.Plan, a.Design, a.Change} {
 		if slices.ContainsFunc(r.Stages, func(s process.Stage) bool { return s.Output == kind }) {
 			in = append(in, kind)
 		}
@@ -125,14 +147,17 @@ var shapes = map[string]struct {
 	out a.Kind
 	in  []a.Kind
 }{
-	"analyze":          {a.Specification, []a.Kind{a.Brief}},
-	"plan":             {a.Plan, []a.Kind{a.Brief, a.Specification}},
-	"plan-check":       {a.PlanCheck, []a.Kind{a.Brief, a.Specification, a.Plan}},
-	"implement":        {a.Change, []a.Kind{a.Brief, a.Specification, a.Plan}},
-	"review-behaviour": {a.Review, []a.Kind{a.Brief, a.Specification, a.Plan, a.Change}},
-	"review-standards": {a.Review, []a.Kind{a.Brief, a.Specification, a.Plan, a.Change}},
-	"verify":           {a.Verification, []a.Kind{a.Brief, a.Specification, a.Plan, a.Change}},
-	"consolidate":      {a.Knowledge, []a.Kind{a.Brief, a.Specification, a.Plan, a.Change, a.Verification}},
+	"discover":            {a.Discovery, []a.Kind{a.Brief}},
+	"design":              {a.Design, []a.Kind{a.Brief, a.Discovery}},
+	"architecture-review": {a.Review, []a.Kind{a.Brief, a.Design, a.Change}},
+	"analyze":             {a.Specification, []a.Kind{a.Brief}},
+	"plan":                {a.Plan, []a.Kind{a.Brief, a.Specification}},
+	"plan-check":          {a.PlanCheck, []a.Kind{a.Brief, a.Specification, a.Plan, a.Discovery, a.Design}},
+	"implement":           {a.Change, []a.Kind{a.Brief, a.Specification, a.Plan, a.Design}},
+	"review-behaviour":    {a.Review, []a.Kind{a.Brief, a.Specification, a.Plan, a.Change}},
+	"review-standards":    {a.Review, []a.Kind{a.Brief, a.Specification, a.Plan, a.Change}},
+	"verify":              {a.Verification, []a.Kind{a.Brief, a.Specification, a.Plan, a.Design, a.Change}},
+	"consolidate":         {a.Knowledge, []a.Kind{a.Brief, a.Specification, a.Plan, a.Design, a.Change, a.Verification}},
 }
 
 func stage(name string, out a.Kind, in ...a.Kind) process.Stage {

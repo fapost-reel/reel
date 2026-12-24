@@ -88,6 +88,8 @@ func play(ctx context.Context, dir string, delay time.Duration, out io.Writer) e
 		func() error { return d.lost(shop) },
 		func() error { return d.waitingToSend(shop) },
 		func() error { return d.failedReview(shop) },
+		func() error { return d.atGate(shop) },
+		func() error { return d.atGateAgain(shop) },
 		func() error { return d.suspended(notes) },
 		func() error { return d.classAsked(bookshelf) },
 		func() error { return d.classJudged(bookshelf) },

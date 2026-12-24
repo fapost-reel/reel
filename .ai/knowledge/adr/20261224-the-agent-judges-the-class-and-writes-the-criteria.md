@@ -42,7 +42,7 @@ class").
 - **A person's class wins.** One written into the task's file while the class is judged is taken instead of the agent's, and one
   written while the run waits is never overwritten without a word.
 - **A class with no route stops the run before any work**, in every mode, with the class in `state` and its reason on the page.
-- **The specification states the criteria** under `## Acceptance`, whatever its language. The page reads them there, the
+- **The specification states the criteria** under `## Acceptance`, whatever its language, and on the route of T3 the design does. The page reads them there, the
   verification proves each, and the pull request carries that proof. A run without an analysis is verified against the
   brief, and against its goal when it names no criteria.
 - Whether the work could be sent is asked before the class is judged, as if its route sent it.
@@ -67,4 +67,4 @@ adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks, that a task of 
 
 - A new task spends one short stage more, and has two runs. The first is reached by a link and not listed.
 - What fills the form later, a dialog with an agent or an issue, fills the same short form.
-- Until `port-design-gate` a task judged T3 or T4 stops there.
+- Until `port-t4-route` a task judged T4 stops there.

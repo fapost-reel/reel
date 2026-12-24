@@ -16,8 +16,10 @@ const from = computed(() => 'from the ' + props.run.criteria.source)
 // A run with no class has not got as far as the criteria: only what its brief states is shown.
 const criteria = computed(() => !!props.run.class || items.value.length > 0 || !!props.run.criteria.error)
 const none = computed(() => {
-    if (props.run.criteria.source === 'specification') return 'The specification names no criteria.'
+    const { source } = props.run.criteria
+    if (source === 'specification' || source === 'design') return 'The ' + source + ' names no criteria.'
     if (props.run.stages.some((s) => s.writes === 'specification')) return 'The analysis writes the criteria.'
+    if (props.run.stages.some((s) => s.writes === 'design')) return 'The design writes the criteria.'
     return 'The brief names no criteria: its goal is what the work is verified against.'
 })
 </script>

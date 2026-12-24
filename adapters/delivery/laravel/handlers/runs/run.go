@@ -34,6 +34,8 @@ type Run struct {
 	Stages []Stage `json:"stages"`
 	// Findings are what review found, what blocks first.
 	Findings []Finding `json:"findings"`
+	// Approved is the yes to the design, null while there is none.
+	Approved *Approved `json:"approved"`
 	Sums     []Sum     `json:"sums"`
 	Times    Times     `json:"times"`
 	// Cancelling says that a cancel is recorded and the run has not ended yet.
@@ -293,6 +295,10 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		return l, err
 	}
 
+	if l.Approved, err = loadApproved(tx, run); err != nil {
+		return l, err
+	}
+
 	l.Stages = []Stage{}
 	taken := frame.Taken(run, l.nodes)
 	for i, stage := range shown(run.Route, l.nodes) {
@@ -370,7 +376,7 @@ func (l *loaded) loadJudged(tx nodes.Tx, run nodes.Run) error {
 	l.Run.Criteria = Criteria{Items: []string{}, Source: "brief"}
 	l.criteria = brief.Digest
 	if spec.ID != "" {
-		l.Run.Criteria.Source, l.criteria = "specification", spec.Digest
+		l.Run.Criteria.Source, l.criteria = string(spec.Kind), spec.Digest
 	}
 	return nil
 }

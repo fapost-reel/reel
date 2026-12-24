@@ -122,6 +122,7 @@ func (h *Handler) Tasks(r *web.Request) *web.Response {
 		}
 		// A task with no class has the route that judges it.
 		_, routed := proc.Route(t.Class, process.Full)
+		blocked := cannotStart(proc, t.Class)
 		switch {
 		case s.Why != "" || h.Machine == nil:
 		case unread != "":
@@ -130,6 +131,8 @@ func (h *Handler) Tasks(r *web.Request) *web.Response {
 			s.Why = "The task has no class."
 		case !routed:
 			s.Why = "No route for class " + s.Class + " at the checkout's commit."
+		case blocked != "":
+			s.Why = said(errors.New(blocked))
 		}
 		// What Jig's files hold against it, as the start itself asks.
 		if s.Why == "" && h.Machine != nil {
@@ -143,6 +146,16 @@ func (h *Handler) Tasks(r *web.Request) *web.Response {
 		out.Tasks = append(out.Tasks, s)
 	}
 	return web.JSON(out)
+}
+
+// cannotStart is why no run starts along the route of a class that the process has, "" when one may.
+// A depth takes no stage of a route that needs a yes, so the full route answers for all.
+func cannotStart(proc process.Process, class process.Class) string {
+	route, _ := proc.Route(class, process.Full)
+	if err := route.Startable(); err != nil {
+		return strings.TrimPrefix(err.Error(), "process: ")
+	}
+	return ""
 }
 
 // checkoutProcess is the process a manual run would follow, the one of the commit the checkout

@@ -341,5 +341,5 @@ func (d *demo) classWithoutRoute(r repository) error {
 	if err != nil {
 		return err
 	}
-	return d.attempt(run.ID, classified("T3", "it brings in a payment provider and changes how subscriptions are stored"), "Weighing what a mistake would cost.")
+	return d.attempt(run.ID, classified("T4", "money moves: a wrong charge is not taken back by a revert"), "Weighing what a mistake would cost.")
 }

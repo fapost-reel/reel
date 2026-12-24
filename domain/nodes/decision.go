@@ -100,6 +100,9 @@ func (e *Engine) apply(c *change, r *Run, n *Node, s Situation, p pending, actio
 		return c.wait(r, n, s.Need, p.stuck)
 	case Repair:
 		return e.repair(c, r, n, s.Need, p.signs)
+	case Approve:
+		c.by = journal.Autopilot
+		return e.selfApprove(c, r, n)
 	case TakeRecommended:
 		c.by = journal.Autopilot
 		return e.answer(c, r, n, p.questions, p.answers)
@@ -239,7 +242,7 @@ func (e *Engine) advance(c *change, r *Run, n *Node) error {
 	if at+1 >= len(r.Route.Stages) {
 		return c.completed(r)
 	}
-	return c.enter(r, r.Route.Stages[at+1], "")
+	return e.next(c, r, n, r.Route.Stages[at+1], "")
 }
 
 func (c *change) completed(r *Run) error {
@@ -357,7 +360,7 @@ func (e *Engine) questions(ctx context.Context, s seen) ([]artifacts.Question, e
 // asked is the class the seen node's output asks for, when it is another than the run's.
 func (e *Engine) asked(ctx context.Context, s seen) (p pending, err error) {
 	switch s.output.Kind {
-	case artifacts.Specification, artifacts.Plan, artifacts.Change, artifacts.Classification:
+	case artifacts.Discovery, artifacts.Design, artifacts.Specification, artifacts.Plan, artifacts.Change, artifacts.Classification:
 	default:
 		return p, nil
 	}
@@ -445,6 +448,10 @@ func (e *Engine) takeClass(ctx context.Context, before seen, p pending) error {
 		}
 		if err := before.still(r, n); err != nil {
 			return err
+		}
+		if p.higher.unstartable {
+			why := strings.TrimPrefix(p.higher.err.Error(), "process: ")
+			return fmt.Errorf("%w: no run can start along the route of %s: %s", ErrRefused, p.asked, why)
 		}
 		if p.higher.err != nil {
 			return fmt.Errorf("%w: the route of the class %s cannot be read: %w", ErrRefused, p.asked, p.higher.err)

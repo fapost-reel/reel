@@ -22,9 +22,12 @@ const (
 	Knowledge     Kind = "knowledge"
 	// PullRequest is where the ship stage sent the work.
 	PullRequest Kind = "pull_request"
-	Plan        Kind = "plan"
-	PlanCheck   Kind = "plan_check"
-	Review      Kind = "review"
+	// Discovery is what a task of T3 found out, Design what is built once a person said yes to it.
+	Discovery Kind = "discovery"
+	Design    Kind = "design"
+	Plan      Kind = "plan"
+	PlanCheck Kind = "plan_check"
+	Review    Kind = "review"
 	// Questions is what a stage writes instead of its output when it needs a decision, and Answers
 	// is the decision.
 	Questions Kind = "questions"
@@ -70,5 +73,5 @@ func Digest(content []byte) string {
 
 // Known reports whether k is one of the kinds.
 func (k Kind) Known() bool {
-	return slices.Contains([]Kind{Brief, Specification, Plan, PlanCheck, Change, Review, Verification, Knowledge, PullRequest, Questions, Answers, Findings, Classification}, k)
+	return slices.Contains([]Kind{Brief, Discovery, Design, Specification, Plan, PlanCheck, Change, Review, Verification, Knowledge, PullRequest, Questions, Answers, Findings, Classification}, k)
 }
