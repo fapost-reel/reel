@@ -23,15 +23,22 @@ type fakeIssues struct {
 	// hold keeps a reading going until its context ends, and ending is how long it takes to end then.
 	hold   bool
 	ending time.Duration
+	// after is how many readings are answered at once before one is held.
+	after int
 
 	mu             sync.Mutex
+	readings       int
 	asked, ended   bool
 	swept, closing bool
 }
 
 func (f *fakeIssues) ReadIssue(ctx context.Context, req tracker.Request) (tracker.Reading, error) {
-	f.note(&f.asked)
-	if !f.hold {
+	f.mu.Lock()
+	f.readings++
+	held := f.hold && f.readings > f.after
+	f.asked = f.asked || f.readings > f.after
+	f.mu.Unlock()
+	if !held {
 		return tracker.Reading{Outcome: tracker.Found, Issue: tracker.Issue{Number: req.Number, Title: "Fix the login"}}, nil
 	}
 	<-ctx.Done()
@@ -148,6 +155,65 @@ func TestStoppingTheDaemonWaitsForAReading(t *testing.T) {
 	}
 	if !slices.Contains(said, "issue.read stopped") {
 		t.Errorf("%q", said)
+	}
+}
+
+// The daemon's stop ends a check of a task's issue as it ends a reading of the form.
+func TestStoppingTheDaemonWaitsForACheck(t *testing.T) {
+	t.Parallel()
+	reader := &fakeIssues{hold: true, after: 1, ending: 6 * time.Second}
+	s, data, ask := readingDaemon(t, reader)
+	said, err := ask(context.Background())
+	var read struct{ Card string }
+	if err != nil || json.Unmarshal([]byte(said), &read) != nil || read.Card == "" {
+		t.Fatalf("%s %v", said, err)
+	}
+	v := visit(t, data)
+	at := v.get("/").url
+	at = at[:strings.Index(at+"/runs", "/runs")]
+	v.post(at+"/tasks/new", at+"/tasks", map[string]any{
+		"id": "SRD-12-login", "title": "Fix the login", "goal": "It changes.", "priority": 4, "card": read.Card,
+	})
+	token := v.get(at + "/tasks/new").token
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		req, err := http.NewRequest(http.MethodPost, v.origin+at+"/tasks/SRD-12-login/issue", nil)
+		if err != nil {
+			return
+		}
+		req.Header.Set("Accept", "application/json")
+		req.Header.Set("Origin", v.origin)
+		req.Header.Set("X-CSRF-TOKEN", token)
+		if res, err := v.client.Do(req); err == nil {
+			_ = res.Body.Close()
+		}
+	}()
+	comes(t, "no check", func() bool { return reader.is(&reader.asked) })
+	s.stop()
+	<-done
+	if !reader.is(&reader.ended) {
+		t.Error("the check goes on after the daemon")
+	}
+	store, err := sqlite.Open(context.Background(), data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	var stopped int
+	if err := store.Read(context.Background(), func(tx nodes.Tx) error {
+		events, err := tx.Events(0, 0)
+		for _, e := range events {
+			if e.Type == "issue.read" && e.Reason == "stopped" {
+				stopped++
+			}
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if stopped != 1 {
+		t.Errorf("%d ends of the check", stopped)
 	}
 }
 

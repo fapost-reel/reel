@@ -372,7 +372,10 @@ type issueStream struct {
 	// calls are those of the named tools by their id: whether each asked for the issue by its number.
 	calls   map[string]bool
 	results []tracker.Result
-	end     *issueEnding
+	// open are the calls with no answer yet; lost says that an answer failed or was no text.
+	open map[string]bool
+	lost bool
+	end  *issueEnding
 }
 
 type issueEnding struct {
@@ -381,7 +384,7 @@ type issueEnding struct {
 }
 
 func newIssueStream(tools []string, number string) *issueStream {
-	s := &issueStream{tools: tools, number: number, halt: make(chan struct{}), calls: map[string]bool{}}
+	s := &issueStream{tools: tools, number: number, halt: make(chan struct{}), calls: map[string]bool{}, open: map[string]bool{}}
 	for _, tool := range tools {
 		s.allowed = append(s.allowed, "mcp__"+trackerServer+"__"+tool)
 	}
@@ -479,12 +482,16 @@ func (s *issueStream) message(line []byte) {
 		switch {
 		case b.Type == "tool_use" && slices.Contains(s.allowed, b.Name):
 			s.calls[b.ID] = tracker.Names(b.Input, s.number)
+			s.open[b.ID] = true
 		case b.Type == "tool_result":
 			named, ours := s.calls[b.UseID]
 			if !ours {
 				continue
 			}
-			for _, text := range texts(b.Content) {
+			delete(s.open, b.UseID)
+			given, whole := texts(b.Content)
+			s.lost = s.lost || b.Failed || !whole
+			for _, text := range given {
 				switch {
 				case tooBig(text):
 					s.tooLong = true
@@ -496,21 +503,22 @@ func (s *issueStream) message(line []byte) {
 	}
 }
 
-// texts are those of a tool result, which is a string or a list of blocks.
-func texts(content json.RawMessage) []string {
+// texts are those of a tool result, which is a string or a list of blocks, and whether they are all of it.
+func texts(content json.RawMessage) (all []string, whole bool) {
 	var one string
 	if json.Unmarshal(content, &one) == nil {
-		return []string{one}
+		return []string{one}, true
 	}
 	var blocks []struct{ Type, Text string }
-	_ = json.Unmarshal(content, &blocks)
-	var all []string
+	whole = json.Unmarshal(content, &blocks) == nil
 	for _, b := range blocks {
 		if b.Type == "text" {
 			all = append(all, b.Text)
+		} else {
+			whole = false
 		}
 	}
-	return all
+	return all, whole
 }
 
 // tooBig reports a result the CLI did not give the model whole. It puts a notice in place of the
@@ -556,6 +564,9 @@ func (s *issueStream) outcome(req tracker.Request, cancelled, late bool) tracker
 		reading = tracker.Reading{Outcome: tracker.Malformed}
 	default:
 		reading = tracker.Check(s.end.Answer, req, s.results)
+		if s.lost || s.junk || len(s.open) > 0 {
+			reading.Issue.Answers = ""
+		}
 	}
 	var end *ending
 	if s.end != nil {

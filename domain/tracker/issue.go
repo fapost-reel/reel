@@ -13,6 +13,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
 )
 
 // The most an issue may hold, in characters but for the comments.
@@ -103,7 +105,8 @@ func Check(answer []byte, req Request, results []Result) Reading {
 	if size(i.Title) > MaxTitle || len(i.Comments) > MaxComments || total > MaxText {
 		return Reading{Outcome: TooLong}
 	}
-	i.Reworded = reworded(i, req, results)
+	i.Reworded, i.Doubts = checked(i, req, results)
+	i.Answers, i.leaves = answersOf(results)
 	return Reading{Outcome: Found, Issue: i}
 }
 
@@ -184,9 +187,10 @@ func (h *heard) goesOn(text string) bool {
 	return !slices.Contains(h.values, text) && slices.ContainsFunc(h.values, func(value string) bool { return strings.HasPrefix(value, text) })
 }
 
-// reworded names the parts of the issue that a person has to compare with it, and why: those that
-// stand word for word, blanks aside, in no result of a call for this issue.
-func reworded(i Issue, req Request, results []Result) []string {
+// checked names the parts of the issue that a person has to compare with it, and why: those that
+// stand word for word, blanks aside, in no result of a call for this issue. The doubts are those of a
+// later comparison, which is stricter about the title.
+func checked(i Issue, req Request, results []Result) (reworded []string, doubts map[string]string) {
 	var own, others heard
 	for _, r := range results {
 		if r.Named {
@@ -196,33 +200,82 @@ func reworded(i Issue, req Request, results []Result) []string {
 		}
 	}
 	var out []string
-	part := func(name, text string) {
+	doubts = map[string]string{}
+	part := func(key, name, text string) {
 		text = oneLine(text)
 		switch {
 		case text == "":
 		// A title may begin a longer text.
-		case own.holds(text) && (name == "title" || !own.goesOn(text)):
+		case own.holds(text) && (key == "title" || !own.goesOn(text)):
+			if key == "title" && own.goesOn(text) {
+				doubts[key] = "may be cut short"
+			}
 		case own.holds(text):
-			out = append(out, name+" (cut short)")
+			out, doubts[key] = append(out, name+" (cut short)"), "is cut short"
 		case others.holds(text):
-			out = append(out, name+" (from a call that does not name "+i.Number+")")
+			from := "from a call that does not name " + i.Number
+			out, doubts[key] = append(out, name+" ("+from+")"), "comes "+from
 		default:
-			out = append(out, name+" (not word for word)")
+			out, doubts[key] = append(out, name+" (not word for word)"), "is not word for word the tracker's"
 		}
 	}
-	part("title", i.Title)
+	part("title", "title", i.Title)
 	if i.Link != req.Link {
-		part("link", i.Link)
+		part("link", "link", i.Link)
 	}
-	part("description", i.Text)
+	part("description", "description", i.Text)
 	for n, c := range i.Comments {
-		name := fmt.Sprintf("comment %d", n+1)
+		key := fmt.Sprintf("comment %d", n+1)
+		name := key
 		if c.Author != "" {
 			name += " by " + c.Author
 		}
-		part(name, c.Text)
+		part(key, name, c.Text)
 	}
-	return out
+	return out, doubts
+}
+
+// answersOf is a digest of all the tracker answered, whatever the agent made of it, and the texts in
+// it that are no JSON. A call that does not name the issue counts too: it may be the one of its
+// comments. The order of the calls does not. Two equal answers are two: each may be a comment of its own.
+func answersOf(results []Result) (digest string, leaves []string) {
+	var all []string
+	for _, r := range results {
+		all = append(all, artifacts.Digest([]byte(r.Text)))
+		leaves = append(leaves, leavesOf(r.Text, 0)...)
+	}
+	slices.Sort(all)
+	return artifacts.Digest([]byte(strings.Join(all, "\n"))), leaves
+}
+
+// leavesOf are the texts of an answer that hold no further JSON, each on one line.
+func leavesOf(text string, depth int) (out []string) {
+	var value any
+	if depth > 4 || json.Unmarshal([]byte(text), &value) != nil {
+		return []string{oneLine(text)}
+	}
+	var walk func(any)
+	walk = func(value any) {
+		switch v := value.(type) {
+		case string:
+			out = append(out, leavesOf(v, depth+1)...)
+		case []any:
+			for _, item := range v {
+				walk(item)
+			}
+		case map[string]any:
+			for _, item := range v {
+				walk(item)
+			}
+		}
+	}
+	switch value.(type) {
+	case string, []any, map[string]any:
+		walk(value)
+		return out
+	}
+	// A text such as "12" or "null" reads as JSON too.
+	return []string{oneLine(text)}
 }
 
 var fence = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})(.*)$")

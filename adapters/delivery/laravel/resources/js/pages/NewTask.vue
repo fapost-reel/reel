@@ -70,6 +70,7 @@ function create(start: boolean) {
         depth: draft.depth,
         priority: draft.depth === 'hotfix' ? 0 : draft.priority,
         start,
+        ...(draft.card && { card: draft.card }),
     }
     post(address('/tasks'), data, {
         fields: 'Nothing was created. Correct the marked fields.',

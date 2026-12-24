@@ -244,6 +244,47 @@ func TestTheStartEndsTheReading(t *testing.T) {
 	}
 }
 
+// What the tracker answered is known only when every call of a named tool gave a text: else a later
+// reading could be called the same though a part of it was never seen.
+func TestTheTrackersAnswersAreKnownWhole(t *testing.T) {
+	success := issueRecording(t, "success")
+	call := func(id string) string {
+		return `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"` + id + `","name":"mcp__tracker__get_issue","input":{"id":"inner-7"}}]}}` + "\n"
+	}
+	gave := func(id, content string) string {
+		return `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"` + id + `",` + content + `}]}}` + "\n"
+	}
+	// more puts lines before the last one, which ends the reading.
+	more := func(lines string) string {
+		head := bytes.TrimSuffix(success, []byte("\n"))
+		at := bytes.LastIndexByte(head, '\n') + 1
+		f := newIssue(t, slices.Concat(head[:at], []byte(lines), head[at:], []byte("\n")))
+		reading := f.read(t, context.Background())
+		if reading.Outcome != tracker.Found {
+			t.Fatalf("%q: %+v", lines, reading)
+		}
+		return reading.Issue.Answers
+	}
+	plain := more("")
+	if plain == "" || plain != more("") {
+		t.Errorf("%q", plain)
+	}
+	// An answer to a call that does not name the issue counts as any other.
+	one, two := more(call("x")+gave("x", `"content":"[]"`)), more(call("x")+gave("x", `"content":"[{\"text\":\"No.\"}]"`))
+	if one == "" || one == plain || one == two {
+		t.Errorf("%q %q %q", plain, one, two)
+	}
+	for name, lines := range map[string]string{
+		"a failed call":       call("x") + gave("x", `"is_error":true,"content":"no rights"`),
+		"a call not answered": call("x"),
+		"a picture":           call("x") + gave("x", `"content":[{"type":"text","text":"[]"},{"type":"image"}]`),
+	} {
+		if got := more(lines); got != "" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
 func TestHowAReadingEnds(t *testing.T) {
 	success := issueRecording(t, "success")
 	// The same answer with no call of the server: the agent made the issue up.

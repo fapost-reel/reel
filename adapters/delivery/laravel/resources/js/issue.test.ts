@@ -251,3 +251,52 @@ describe('the id of a task made of an issue', () => {
         expect(issueTaskId('SRD-12', 'a'.repeat(80))).toBe('SRD-12')
     })
 })
+
+describe('the card of what was read', () => {
+    const read1 = { ...found, card: 'c1' }
+    const create = (page: Page) => button(page, 'Add to queue')!.trigger('click')
+    const sent = () => vi.mocked(router.post).mock.calls.at(-1)![1] as Record<string, unknown>
+
+    it('goes with the draft it filled, and over a reload of the page', async () => {
+        const page = show()
+        await (await read(page)).answer(read1)
+        page.unmount()
+        await create(show())
+        expect(sent().card).toBe('c1')
+    })
+
+    it('is not sent for a reading the person did not take', async () => {
+        const page = show()
+        await page.find('[name="title"]').setValue('Mine')
+        await (await read(page)).answer(read1)
+        await button(page, 'Keep mine')!.trigger('click')
+        await create(page)
+        expect(sent()).not.toHaveProperty('card')
+    })
+
+    it('goes with one that replaces the form, and not past an emptied one', async () => {
+        const page = show()
+        await page.find('[name="title"]').setValue('Mine')
+        await (await read(page)).answer(read1)
+        await button(page, 'Replace the form')!.trigger('click')
+        await create(page)
+        expect(sent().card).toBe('c1')
+        page.unmount()
+        const again = show()
+        for (const name of ['title', 'id', 'goal']) await again.find('[name="' + name + '"]').setValue('')
+        await again.find('[name="title"]').setValue('Another')
+        await again.find('[name="goal"]').setValue('Else.')
+        await create(again)
+        expect(sent()).not.toHaveProperty('card')
+    })
+
+    it('brings the issue with its comments to the agent of the dialog', async () => {
+        const page = show()
+        const goal = 'Issue SRD-12\n\nPeople cannot sign in.\n\nComments:\n\nAnn:\nOn the phone too.'
+        await (await read(page)).answer({ ...read1, goal })
+        await button(page, 'Discuss with the agent')!.trigger('click')
+        await flushPromises()
+        expect(asked.at(-1)!.path).toBe('/projects/p/tasks/dialog')
+        expect(asked.at(-1)!.body).toMatchObject({ goal })
+    })
+})

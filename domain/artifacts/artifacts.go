@@ -38,6 +38,9 @@ const (
 	Classification Kind = "classification"
 	// Refusal is what Reel writes instead of a stage's output when a script of the project refused.
 	Refusal Kind = "refusal"
+	// Issue is the card of the tracker's issue as it was read for a task. Reel writes it. It is not
+	// Known on purpose: no process can name it, so it never reaches a stage.
+	Issue Kind = "issue"
 )
 
 // SchemaVersion is the version of the forms Check knows.

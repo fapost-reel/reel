@@ -194,6 +194,8 @@ type NewTask struct {
 	Class process.Class
 	// Depth is the task's own, "" for the person's setting.
 	Depth process.Depth
+	// Card is what was read of the task's issue for the form, kept beside the brief; nil without one.
+	Card *tracker.Card
 }
 
 // TaskFiles is what a task's files said when they were read.
