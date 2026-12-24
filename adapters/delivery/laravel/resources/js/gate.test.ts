@@ -28,7 +28,7 @@ const run: Run = {
 }
 const text = '# Design\n\n<img src=x onerror=alert(1)> **bold**\n' + 'one more line\n'.repeat(4000) + 'the very end\n'
 const gate: Gate = {
-    digest: 'd1', text, changes: null,
+    digest: 'd1', documents: [{ kind: 'design', text, changes: null }],
     questions: [
         { text: 'Which store?', context: 'Both <b>work</b>.', options: ['sqlite', 'files'], recommended: 'sqlite, it is there' },
         { text: 'A page?', context: '', options: [], recommended: 'yes, a small one' },
@@ -52,6 +52,18 @@ const off = (page: Page, name: string) => button(page, name).attributes('disable
 const primary = (page: Page) => page.findAll('.dock .btn.primary').map((b) => b.text())
 const own = (page: Page, question: string) => page.find('input[aria-label="Your own answer to: ' + question + '"]')
 const remark = (page: Page) => page.find('.dock textarea')
+const specText = '# Specification\n\n<script>alert(1)</script> as written\n' + 'a long line\n'.repeat(500) + 'its end\n'
+const altsText = '# Alternatives\n\n**Delete** the row.\n'
+const three: Gate = {
+    ...gate,
+    documents: [
+        { kind: 'specification', text: specText, changes: null },
+        { kind: 'alternatives', text: altsText, changes: null },
+        { kind: 'design', text, changes: null },
+    ],
+}
+const critical = (part: Partial<Waiting> = {}) => show({ gate: three, ...part }, { class: 'T4' })
+const line = (page: Page) => page.find('.gate-line')
 
 describe('a design that waits', () => {
     it('is shown whole in the body, as text and never as markup', () => {
@@ -61,7 +73,34 @@ describe('a design that waits', () => {
         expect(shown.find('pre.artifact-text.whole').element.textContent).toBe(text)
         expect(page.find('img').exists()).toBe(false)
         expect(page.find('.dock .design').exists()).toBe(false)
-        expect(page.text()).toContain('Read the design above, then approve it or send it back.')
+        expect(page.find('.dock').text()).toContain('Read the design above, then approve it or send it back.')
+        expect(line(page).text()).toContain('Read the design, then decide.')
+        // One document needs no way between them.
+        expect(page.find('.gate-jumps').exists()).toBe(false)
+        expect(page.find('.dock .seg').exists()).toBe(false)
+    })
+
+    it('is decided after the text, in the body, and the bottom only leads there', async () => {
+        const page = show()
+        const decision = page.find('.content .dock')
+        expect(decision.exists()).toBe(true)
+        expect(page.findAll('.dock')).toHaveLength(1)
+        const follows = page.find('.design').element.compareDocumentPosition(decision.element) & Node.DOCUMENT_POSITION_FOLLOWING
+        expect(follows).toBeTruthy()
+        expect(page.find('.content .gate-line').exists()).toBe(false)
+        expect(line(page).text()).toContain('Waiting for you')
+        expect(line(page).findAll('button').map((b) => b.text())).toEqual(['Go to the decision'])
+        expect(line(page).find('textarea, input').exists()).toBe(false)
+        const scrolled = vi.fn()
+        decision.element.scrollIntoView = scrolled
+        await line(page).find('button').trigger('click')
+        expect(scrolled).toHaveBeenCalled()
+        expect(document.activeElement).toBe(decision.element)
+        expect(sent()).toEqual([])
+        // From there a digit chooses.
+        press('2', document.activeElement!)
+        await page.vm.$nextTick()
+        expect(off(page, 'Approve the design')).toBe(true)
     })
 
     it('takes no option for the recommendation that only begins like it', async () => {
@@ -85,7 +124,6 @@ describe('a design that waits', () => {
         expect(primary(page)).toEqual(['Approve the design'])
         expect(off(page, 'Approve the design')).toBe(false)
         expect(off(page, 'Send back to design')).toBe(true)
-        expect(page.find('.dock .actions.stay').exists()).toBe(true)
         await button(page, 'Approve the design').trigger('click')
         expect(sent()).toEqual([['/projects/p/runs/r1/approve', { node: 'n4', stop: 30, digest: 'd1' }]])
     })
@@ -113,7 +151,7 @@ describe('a design that waits', () => {
         await remark(page).setValue('say what it costs')
         await button(page, 'Send back to design').trigger('click')
         expect(sent()).toEqual([['/projects/p/runs/r1/design-answer', {
-            node: 'n4', stop: 30, digest: 'd1', choices: [{ id: 'Which store?', choice: 'files' }], remark: 'say what it costs',
+            node: 'n4', stop: 30, digest: 'd1', choices: [{ id: 'Which store?', choice: 'files' }], remark: 'say what it costs', about: '',
         }]])
     })
 
@@ -125,7 +163,13 @@ describe('a design that waits', () => {
         press('1', remark(page).element)
         expect(sent()).toEqual([])
         expect(off(page, 'Approve the design')).toBe(false)
+        // The decision may be out of sight: a digit pressed outside it changes nothing.
         press('2')
+        press('2', page.find('.design').element)
+        press('2', line(page).find('button').element)
+        await page.vm.$nextTick()
+        expect(off(page, 'Approve the design')).toBe(false)
+        press('2', page.find('.dock .option').element)
         await page.vm.$nextTick()
         expect(off(page, 'Approve the design')).toBe(true)
         press('Enter')
@@ -149,12 +193,12 @@ describe('a design that waits', () => {
         expect(page.find('.dock').text()).toContain('The design asks nothing: it only needs your yes.')
         await remark(page).setValue('one thing')
         await button(page, 'Send back to design').trigger('click')
-        expect(sent()).toEqual([['/projects/p/runs/r1/design-answer', { node: 'n4', stop: 30, digest: 'd1', choices: [], remark: 'one thing' }]])
+        expect(sent()).toEqual([['/projects/p/runs/r1/design-answer', { node: 'n4', stop: 30, digest: 'd1', choices: [], remark: 'one thing', about: '' }]])
     })
 
     it('shows what changed since the answer, and the whole on a press', async () => {
         const page = show({
-            gate: { ...gate, changes: { changed: [{ title: 'Storage', text: '## Storage\n\n<i>Files.</i>' }], same: ['the opening', 'Cost'], gone: ['Cache'] } },
+            gate: { ...gate, documents: [{ kind: 'design', text, changes: { changed: [{ title: 'Storage', text: '## Storage\n\n<i>Files.</i>' }], same: ['the opening', 'Cost'], gone: ['Cache'] } }] },
         })
         const shown = page.find('.design')
         expect(shown.find('h2').text()).toBe('Design, changed since your answer')
@@ -174,6 +218,8 @@ describe('a design that waits', () => {
         expect(page.find('.design').exists()).toBe(false)
         expect(page.find('.dock').text()).toContain('its file was removed outside Reel')
         expect(page.find('.dock').text()).not.toContain('Read the design above')
+        expect(line(page).exists()).toBe(false)
+        expect(page.find('.content .dock').exists()).toBe(false)
         expect(page.findAll('.dock button').map((b) => b.text())).toEqual(['Close'])
         await page.find('.dock button').trigger('click')
         expect(sent()).toEqual([['/projects/p/runs/r1/cancel', { node: 'n4', stop: 30 }]])
@@ -183,6 +229,109 @@ describe('a design that waits', () => {
         const page = show()
         await page.findAll('.dock button').find((b) => b.text() === 'Close')!.trigger('click')
         expect(sent()).toEqual([['/projects/p/runs/r1/cancel', { node: 'n4', stop: 30 }]])
+    })
+})
+
+describe('three texts that wait', () => {
+    it('are all shown whole in order, as text and never as markup, with a way to each', async () => {
+        const page = critical()
+        const shown = page.findAll('.design')
+        expect(shown.map((s) => s.find('h2').text())).toEqual(['Specification', 'Alternatives', 'Design'])
+        expect(shown.map((s) => s.find('pre.artifact-text.whole').element.textContent)).toEqual([specText, altsText, text])
+        expect(page.find('script').exists()).toBe(false)
+        expect(new Set(shown.map((s) => s.attributes('aria-labelledby'))).size).toBe(3)
+        const jumps = page.findAll('.gate-jumps button')
+        expect(jumps.map((b) => b.text())).toEqual(['Specification', 'Alternatives', 'Design', 'Decision'])
+        const scrolled = vi.fn()
+        shown[1].element.scrollIntoView = scrolled
+        await jumps[1].trigger('click')
+        expect(scrolled).toHaveBeenCalled()
+        expect(page.find('a[href^="#"]').exists()).toBe(false)
+        const decision = page.find('.content .dock').element
+        expect(shown[2].element.compareDocumentPosition(decision) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(line(page).text()).toContain('Read the three documents, then decide.')
+        expect(page.find('.dock').text()).toContain('the specification, the alternatives and the design')
+    })
+
+    it('are approved together, under one digest', async () => {
+        const page = critical()
+        expect(primary(page)).toEqual(['Approve all three'])
+        await button(page, 'Approve all three').trigger('click')
+        expect(sent()).toEqual([['/projects/p/runs/r1/approve', { node: 'n4', stop: 30, digest: 'd1' }]])
+    })
+
+    it('are sent back to the one the remark is on', async () => {
+        const sentBack = async (on: number, said: string, button_: string) => {
+            const page = critical()
+            const about = page.find('.dock .seg')
+            expect(about.findAll('button').map((b) => [b.text(), b.attributes('aria-pressed')])).toEqual([['Design', 'true'], ['Specification', 'false'], ['Alternatives', 'false']])
+            await about.findAll('button')[on].trigger('click')
+            // A text chosen with no remark is no change.
+            expect(off(page, 'Approve all three')).toBe(false)
+            await page.findAll('.dock .option')[1].trigger('click')
+            await remark(page).setValue(said)
+            await button(page, button_).trigger('click')
+            page.unmount()
+        }
+        // Without a remark nothing is on a text, and the answers are the design's.
+        await sentBack(1, '', 'Send back to design')
+        await sentBack(1, 'who may ask', 'Send back to specify')
+        await sentBack(2, 'one more way', 'Send back to alternatives')
+        await sentBack(0, 'cheaper', 'Send back to design')
+        const answer = (text: string, on: string) => ['/projects/p/runs/r1/design-answer', {
+            node: 'n4', stop: 30, digest: 'd1', choices: [{ id: 'Which store?', choice: 'files' }], remark: text, about: on,
+        }]
+        expect(sent()).toEqual([answer('', ''), answer('who may ask', 'specification'), answer('one more way', 'alternatives'), answer('cheaper', 'design')])
+    })
+
+    it('says which changed since the answer, and opens an unchanged one whole on a press', async () => {
+        const same = { changed: [], same: ['the opening'], gone: [] }
+        const page = critical({
+            gate: {
+                ...three,
+                documents: [
+                    { kind: 'specification', text: specText, changes: { changed: [{ title: 'Behaviour', text: '## Behaviour\n\nNew.' }], same: [], gone: [] } },
+                    { kind: 'alternatives', text: altsText, changes: same },
+                    { kind: 'design', text, changes: { changed: [], same: [], gone: ['Cache'] } },
+                ],
+            },
+        })
+        const shown = page.findAll('.design')
+        expect(shown.map((s) => s.find('h2').text())).toEqual([
+            'Specification, changed since your answer', 'Alternatives, not changed since your answer', 'Design, changed since your answer',
+        ])
+        expect(shown[1].find('pre').exists()).toBe(false)
+        expect(shown[1].text()).not.toContain('the opening')
+        await button(page, 'Show the whole alternatives').trigger('click')
+        expect(shown[1].findAll('pre').map((p) => p.element.textContent)).toEqual([altsText])
+        expect(shown[0].findAll('pre').map((p) => p.element.textContent)).toEqual(['## Behaviour\n\nNew.'])
+    })
+})
+
+describe('what names the three texts', () => {
+    const stages = ['specification', 'alternatives', 'design'].map((writes) => ({ name: writes, writes, nodes: [] })) as unknown as Run['stages']
+
+    it('is the line after the yes', () => {
+        const said = (by: 'person' | 'reel') => show({ need: 'attempts', gate: null }, { class: 'T4', stages, approved: { by, at } }).text()
+        expect(said('person')).toContain('You approved the specification, the alternatives and the design.')
+        expect(said('reel')).toContain('Reel approved the specification, the alternatives and the design itself: this run goes without stops.')
+    })
+
+    it('is the sentence for criteria that are not written yet', () => {
+        expect(show({ need: 'attempts', gate: null }, { class: 'T4', stages }).find('.judged').text()).toContain('The specification writes the criteria.')
+    })
+
+    it('is the person’s step of the route', () => {
+        const person = { runtime: 'person', provider: '', model: '' }
+        const agent = { runtime: 'claude-code', provider: 'subscription', model: 'sonnet' }
+        const route = [
+            { name: 'specify', writes: 'specification', executor: agent },
+            { name: 'alternatives', writes: 'alternatives', executor: agent },
+            { name: 'design', writes: 'design', executor: agent },
+            { name: 'gate', writes: '', executor: person },
+        ]
+        const page = mount(TaskRoute, { props: { routes: { error: '', classes: [{ class: 'T4', why: '', stages: route }] } } })
+        expect(page.find('li').text()).toContain('your yes to the specification, the alternatives and the design')
     })
 })
 

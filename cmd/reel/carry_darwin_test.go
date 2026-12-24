@@ -35,6 +35,18 @@ func (l looking) Start(ctx context.Context, req executors.Request) (executors.Ex
 // sends. The base is one that only Reel's copy of the default branch has, which holds no such folder.
 func TestAnAutopilotRunHasTheCarriedFolder(t *testing.T) {
 	t.Parallel()
+	carries(t, map[string]string{".ai/config.yaml": "worktree.carry: [node_modules]\n"})
+}
+
+// AC-01: a project that names no worktree.carry gets the folder its profile names.
+func TestAnAutopilotRunHasTheFolderOfItsProfile(t *testing.T) {
+	t.Parallel()
+	carries(t, map[string]string{".ai/config.yaml": "profiles: [node]\n", ".ai/profiles/node/profile.yaml": "name: node\ncarry: [node_modules]\n"})
+}
+
+// carries takes a task of a project with the team's files to a merge and looks what its tree held.
+func carries(t *testing.T, team map[string]string) {
+	t.Helper()
 	data := sandbox(t)
 	repo := newRepository(t)
 	as := []string{"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@example.invalid", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@example.invalid"}
@@ -42,7 +54,9 @@ func TestAnAutopilotRunHasTheCarriedFolder(t *testing.T) {
 	other := filepath.Join(t.TempDir(), "other")
 	gitOut(t, filepath.Dir(other), nil, "clone", "-q", repo.bare, other)
 	put(t, filepath.Join(other, ".gitignore"), ".ai/workspace\n.ai/runtime\n*.pid\nnode_modules/\n")
-	put(t, filepath.Join(other, ".ai", "config.yaml"), "worktree.carry: [node_modules]\n")
+	for name, text := range team {
+		put(t, filepath.Join(other, name), text)
+	}
 	gitOut(t, other, nil, "add", "-A")
 	gitOut(t, other, as, "commit", "-qm", "carry node_modules")
 	gitOut(t, other, nil, "push", "-q", "origin", "main")

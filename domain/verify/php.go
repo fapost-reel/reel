@@ -6,12 +6,14 @@ package verify
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"path"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 )
 
 var (
@@ -59,6 +61,41 @@ func (c *checks) phpTests(name string) []string {
 	return []string{all}
 }
 
+// packageName is a package of composer, which stands as a folder of vendor. php and its extensions
+// have no slash and are none.
+var packageName = regexp.MustCompile(`^[a-z0-9._-]+/[a-z0-9._-]+$`)
+
+// packagesScript prints the packages of its arguments that have no folder in vendor and that
+// composer's record of what is installed does not name: a replaced or virtual one stands there alone.
+const packagesScript = `for p; do [ -d "vendor/$p" ] && continue; grep -qF "'$p' => array(" vendor/composer/installed.php 2>/dev/null && continue; echo "$p"; done`
+
+// packages are those composer.json and composer.lock ask for. A lock that is a link is not read.
+func (c *checks) packages(manifest string) []string {
+	asked := required(manifest, "require", "require-dev")
+	if !c.files["composer.lock"] {
+		var lock map[string]json.RawMessage
+		text, _ := c.read("composer.lock")
+		_ = json.Unmarshal([]byte(text), &lock)
+		for _, block := range []string{"packages", "packages-dev"} {
+			var packages []struct{ Name string }
+			_ = json.Unmarshal(lock[block], &packages)
+			for _, p := range packages {
+				asked[p.Name] = true
+			}
+		}
+	}
+	var out []string
+	for name := range asked {
+		name = strings.ToLower(name)
+		parts := strings.Split(name, "/")
+		if packageName.MatchString(name) && strings.Trim(parts[0], ".") != "" && strings.Trim(parts[1], ".") != "" {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 func phpWhy(name string) string {
 	switch {
 	case name == "":
@@ -100,6 +137,17 @@ func (c *checks) phpModule(ctx context.Context, r *result, rows []row, s *scope)
 	}
 	// php and its extensions are no packages of vendor, and have no vendor before a slash.
 	bare := there["vendor"] == "" && slices.ContainsFunc(slices.Collect(maps.Keys(asked)), func(p string) bool { return strings.Contains(p, "/") })
+	// older names a package the project asks for that vendor lacks, asked only when a tool that no file
+	// names is not there: it may come with that package, and vendor be older than the files.
+	older := sync.OnceValues(func() (missing string, ok bool) {
+		wanted := c.packages(manifest)
+		if there["vendor"] == "" || len(wanted) == 0 {
+			return "", true
+		}
+		done, ok := m.ask(append([]string{"/bin/sh", "-c", packagesScript, "sh"}, wanted...)...)
+		missing, _, _ = strings.Cut(string(done.Output), "\n")
+		return missing, ok
+	})
 	// tool runs a check by a program of vendor/bin. One that composer.json names and is not there
 	// blocks the check where it would start.
 	tool := func(role, name string, run func(label, bin string, version func() string), packages ...string) {
@@ -110,12 +158,22 @@ func (c *checks) phpModule(ctx context.Context, r *result, rows []row, s *scope)
 			return
 		case there[bin] != "":
 		case names(packages...):
-			m.unmet = "composer.json names it, but it is not in vendor/bin and a check installs nothing; list vendor under worktree.carry"
+			m.unmet = "composer.json names it, but it is not in vendor/bin and a check installs nothing; a run takes vendor from the project's folder as it was when it started, by the profile's carry or worktree.carry"
 		case bare:
-			m.unmet = "vendor is not in the tree and a check installs nothing; list it under worktree.carry"
+			m.unmet = "vendor is not in the tree and a check installs nothing; a run takes it from the project's folder as it was when it started, by the profile's carry or worktree.carry"
 		default:
-			m.absent(label, "not found in vendor/bin")
-			return
+			switch missing, ok := older(); {
+			case !ok:
+				m.unanswered(label, "the question which packages are there")
+				return
+			case missing == "":
+				m.absent(label, "not found in vendor/bin")
+				return
+			// Blocked where the check would start, as one composer.json names: the scope comes first.
+			default:
+				m.unmet = "vendor has no " + missing + ", which composer.json or composer.lock asks for, so it is older than them; " +
+					"a check installs nothing, and a run takes vendor from the project's folder as it was when it started: run composer install there"
+			}
 		}
 		run(label, bin, func() string {
 			if m.unmet != "" {

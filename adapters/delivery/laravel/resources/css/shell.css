@@ -44,7 +44,9 @@
 .reaches { white-space: nowrap; }
 .list-button { display: none; }
 .content { flex: 1; min-height: 0; overflow: auto; }
-.stale .content, .stale .runs, .stale .decided, .stale .dock { opacity: .5; }
+.stale .content, .stale .runs, .stale .decided, .stale .dock, .stale .gate-line { opacity: .5; }
+/* The decision in the page is dimmed with the page, not twice. */
+.stale .dock.inline { opacity: 1; }
 
 @media (max-width: 1099px) {
     .list-button { display: inline-flex; }

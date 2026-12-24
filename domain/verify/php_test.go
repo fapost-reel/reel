@@ -1,6 +1,9 @@
 package verify_test
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -70,7 +73,7 @@ func TestPHPRunsItsToolsFromVendor(t *testing.T) {
 func TestPHPAToolThatIsNotInstalled(t *testing.T) {
 	t.Parallel()
 	const manifest = `{"require-dev": {"phpunit/phpunit": "^11", "larastan/larastan": "^3", "laravel/pint": "^1"}}`
-	why := "blocked (composer.json names it, but it is not in vendor/bin and a check installs nothing; list vendor under worktree.carry)"
+	why := "blocked (composer.json names it, but it is not in vendor/bin and a check installs nothing; a run takes vendor from the project's folder as it was when it started, by the profile's carry or worktree.carry)"
 	p := phpProject(map[string]string{"composer.json": manifest})
 	expect(t, "named", p, p.stacked(t, "local", nil, "php"), verify.Blocked, []string{
 		"php: tests (phpunit): " + why, "php: static (phpstan): " + why, "php: style (pint): " + why,
@@ -85,7 +88,7 @@ func TestPHPAToolThatIsNotInstalled(t *testing.T) {
 	}, nil)
 
 	// A tool may come with a package of another name: without vendor nobody knows which are there.
-	gone := "blocked (vendor is not in the tree and a check installs nothing; list it under worktree.carry)"
+	gone := "blocked (vendor is not in the tree and a check installs nothing; a run takes it from the project's folder as it was when it started, by the profile's carry or worktree.carry)"
 	p = phpProject(map[string]string{"composer.json": `{"require": {"php": "^8", "ext-json": "*"}, "require-dev": {"pestphp/pest-plugin-laravel": "^3"}}`})
 	expect(t, "no vendor", p, p.stacked(t, "local", nil, "php"), verify.Blocked, []string{
 		"php: tests (phpunit): " + gone, "php: static (phpstan): " + gone, "php: style (pint): " + gone,
@@ -159,7 +162,7 @@ func TestPHPNarrowsAsJigDoes(t *testing.T) {
 	}, []string{"composer validate --no-check-publish"})
 }
 
-// What the set-up lacks is not the change's to mend.
+// A warning of PHP's is not the version of a tool.
 func TestAVersionIsNoWarning(t *testing.T) {
 	t.Parallel()
 	p := phpProject(nil, "phpunit")
@@ -170,6 +173,7 @@ func TestAVersionIsNoWarning(t *testing.T) {
 	}
 }
 
+// What the set-up lacks is not the change's to mend.
 func TestPHPWhatTheSetUpLacks(t *testing.T) {
 	t.Parallel()
 	const failed = "php: tests (phpunit): fail (1.2.3)"
@@ -202,5 +206,92 @@ func TestPHPNamesWhatDecidesItsChecks(t *testing.T) {
 	report := p.stacked(t, "local", []string{"composer.json", "phpunit.xml.dist", "pint.json", "phpstan.neon", "src/Foo.php"}, "php")
 	if want := "The change touches what decides the checks: composer.json, phpunit.xml.dist, pint.json, phpstan.neon"; !strings.Contains(report.Section(), want) {
 		t.Errorf("%s", report.Section())
+	}
+}
+
+// A vendor older than what composer.json or composer.lock asks may lack a tool that comes with another
+// package: a skip would leave the run passed with the check never run.
+func TestPHPAVendorOlderThanWhatIsAsked(t *testing.T) {
+	t.Parallel()
+	const manifest = `{"require": {"php": "^8.4", "ext-json": "*", "acme/kit": "^1"}, "require-dev": {"acme/tools": "^2", "../x/..": "1", "a b/c": "1"}}`
+	why := func(name string) string {
+		return "blocked (vendor has no " + name + ", which composer.json or composer.lock asks for, so it is older than them; a check installs nothing, " +
+			"and a run takes vendor from the project's folder as it was when it started: run composer install there)"
+	}
+	const skip = "skip (not found in vendor/bin)"
+	checks := func(static, style string) []string {
+		return []string{"php: tests (phpunit): pass (1.2.3)", "php: static (phpstan): " + static, "php: style (pint): " + style,
+			"php: manifest (composer validate): skip (composer not found in $PATH)"}
+	}
+	for name, c := range map[string]struct {
+		lock    string
+		links   []string
+		absent  []string
+		verdict verify.Verdict
+		lines   []string
+		asked   []string
+	}{
+		"all there": {"", nil, nil, verify.Passed, checks(skip, skip), []string{"acme/kit", "acme/tools"}},
+		"one of composer.json lacks": {"", nil, []string{"acme/tools"}, verify.Blocked,
+			checks(why("acme/tools"), why("acme/tools")), []string{"acme/kit", "acme/tools"}},
+		"one of composer.lock lacks": {`{"packages": [{"name": "acme/deep"}], "packages-dev": [{"name": "Acme/Stan"}]}`, nil, []string{"acme/stan"},
+			verify.Blocked, checks(why("acme/stan"), why("acme/stan")), []string{"acme/deep", "acme/kit", "acme/stan", "acme/tools"}},
+		"a lock that is a link": {`{"packages": [{"name": "acme/deep"}]}`, []string{"composer.lock"}, []string{"acme/deep"},
+			verify.Passed, checks(skip, skip), []string{"acme/kit", "acme/tools"}},
+	} {
+		files := map[string]string{"composer.json": manifest}
+		if c.lock != "" {
+			files["composer.lock"] = c.lock
+		}
+		p := phpProject(files, "phpunit")
+		p.missing, p.there["vendor"], p.links, p.absent = []string{"composer"}, "d", c.links, c.absent
+		report := p.stacked(t, "local", nil, "php")
+		if got := report.Lines(); !slices.Equal(got, c.lines) || report.Verdict != c.verdict {
+			t.Errorf("%s: %s %q", name, report.Verdict, got)
+		}
+		var asked [][]string
+		for _, command := range p.got {
+			if len(command.Args) > 4 && strings.Contains(command.Args[2], "installed.php") {
+				asked = append(asked, command.Args[4:])
+			}
+		}
+		// Asked once, however many tools are not there, and the names stand in no script.
+		if len(asked) != 1 || !slices.Equal(asked[0], c.asked) {
+			t.Errorf("%s: asked %q", name, asked)
+		}
+	}
+	// The scope comes first, as for a tool composer.json names: a change that reaches no check asks a person nothing.
+	stale := phpProject(map[string]string{"composer.json": manifest}, "phpunit")
+	stale.missing, stale.there["vendor"], stale.absent = []string{"composer"}, "d", []string{"acme/tools"}
+	expect(t, "documents alone", stale, stale.stacked(t, "ci", []string{"README.md"}, "php"), verify.Passed, []string{
+		"php: tests (phpunit): skip (scope: no changed file maps to a test)", "php: static (phpstan): skip (scope: no changed .php files)",
+		"php: style (pint): skip (scope: no changed .php files)", "php: manifest (composer validate): skip (scope: composer.json/composer.lock not changed)",
+	}, nil)
+	// A replaced or virtual package has no folder: composer's record of what is installed names it.
+	script := ""
+	p := phpProject(map[string]string{"composer.json": manifest}, "phpunit")
+	p.there["vendor"] = "d"
+	p.stacked(t, "local", nil, "php")
+	for _, command := range p.got {
+		if len(command.Args) > 4 && strings.Contains(command.Args[2], "installed.php") {
+			script = command.Args[2]
+		}
+	}
+	dir := t.TempDir()
+	for file, text := range map[string]string{
+		"vendor/composer/installed.php": "<?php return array(\n 'versions' => array(\n  'acme/virtual' => array(\n",
+		"vendor/acme/here/x":            "",
+	} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, file)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	command := exec.Command("/bin/sh", "-c", script, "sh", "acme/here", "acme/virtual", "acme/gone")
+	command.Dir = dir
+	if out, err := command.Output(); err != nil || string(out) != "acme/gone\n" {
+		t.Errorf("the question answers %q, %v", out, err)
 	}
 }

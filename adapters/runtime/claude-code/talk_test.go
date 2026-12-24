@@ -229,7 +229,8 @@ func TestATalkIsBoundAsAStage(t *testing.T) {
 		t.Fatal(err)
 	}
 	stage := newRun(t, stream, artifacts.Specification)
-	stage.request.Tree = k.talk.Tree
+	// The commits of two trees are one only when they were made in the same second.
+	stage.request.Tree, stage.request.BaseCommit = k.talk.Tree, git(t, k.talk.Tree, "rev-parse", "HEAD")
 	stage.runtime.Data, stage.runtime.Program = k.runtime.Data, k.runtime.Program
 	starts := &startsOnly{Sandbox: stage.sandbox}
 	stage.runtime.Sandbox = starts

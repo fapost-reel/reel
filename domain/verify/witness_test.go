@@ -57,7 +57,7 @@ func node(runner string) stack {
 			p.there["node_modules"] = "d"
 			return p
 		},
-		green: jest(0, true, "passed"), red: jest(1, false, "failed", "AssertionError: expected 1 to be 2\n    at a.test.js:1")}
+		green: jest(0, true, "passed"), red: jest(1, false, "failed", "AssertionError: expected 1 to be 2 // Object.is equality\n    at a.test.js:1")}
 }
 
 func php(tool, composer string) stack {
@@ -172,7 +172,7 @@ func TestEachRunnerIsSeenRedThenGreen(t *testing.T) {
 		"artisan": "php artisan test " + phpTest + " --log-junit {report}",
 		"run.sh":  "tests/run.sh a::",
 	}
-	words := map[string]string{"jest": "AssertionError: expected 1 to be 2; green with it", "run.sh": "a::test_one",
+	words := map[string]string{"jest": "AssertionError: expected 1 to be 2 // Object.is equality; green with it", "run.sh": "a::test_one",
 		"phpunit": "Failed asserting that 1 matches expected 2.; green with it"}
 	for name, s := range all {
 		w, r := s.prove(t)
@@ -269,6 +269,102 @@ func TestAnAssertionAboutAnErrorIsNoRed(t *testing.T) {
 	s.red = jest(1, false, "failed", "Error: expect(received).toBe(expected)\n    at Object.throwingMatcher [as toBe] (node_modules/expect/index.js:1:1)")
 	_, r := s.prove(t)
 	s.line(t, "a stack", r, "pass", "red without the change")
+}
+
+// Without the change only a comparison of values Reel knows is a red: in any other failure, an answer
+// 5xx too, code that broke cannot be told from the behaviour that is asked for.
+func TestOnlyAComparisonOfValuesIsRed(t *testing.T) {
+	t.Parallel()
+	script := func(message string) stack {
+		s := node("jest")
+		s.red = jest(1, false, "failed", message)
+		return s
+	}
+	unit := func(message string) stack {
+		s := php("phpunit", `{}`)
+		s.red = junit(1, `<failure>Tests\Exception\FooTest::testItThrowsATypeErrorFor500
+`+strings.ReplaceAll(message, "<", "&lt;")+"\n\n/w/before/tests/unit/FooTest.php:500</failure>")
+		return s
+	}
+	for _, message := range []string{
+		"AssertionError: expected 404 to be 200 // Object.is equality", "AssertionError: expected 'a' to equal 'b'",
+		"AssertionError: expected { a: 1 } to deeply equal { a: 2, …(3) }", "AssertionError: expected [ 1, 2 ] to strictly equal [ 1 ]",
+		"AssertionError: expected false to be true", "AssertionError: expected null to be truthy",
+		"AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n1 !== 2\n",
+		"Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 2\nReceived: 1\n    at a.test.js:500:3",
+		"Error: expect(received).resolves.toEqual(expected) // deep equality\n\nExpected: 2\nReceived: 1",
+		"Error: expect(received).toBeTruthy()\n\nReceived: false",
+		"assert.deepStrictEqual(received, expected)\n\nExpected value to deeply and strictly equal to:\n  1",
+	} {
+		s := script(message)
+		_, r := s.prove(t)
+		s.line(t, message, r, "pass", "red without the change")
+	}
+	for _, message := range []string{
+		"Failed asserting that 404 is identical to 200.", "Failed asserting that 1.5 matches expected 2.", "Failed asserting that false is true.",
+		"Failed asserting that two strings are identical.\n--- Expected\n+++ Actual\n@@ @@\n-'a'\n+'b'",
+		"the sum\nFailed asserting that two arrays are equal.", "Failed asserting that actual size 1 matches expected size 2.",
+		"Expected response status code [200] but received 404.\nFailed asserting that 404 is identical to 200.",
+	} {
+		s := unit(message)
+		_, r := s.prove(t)
+		s.line(t, message, r, "pass", "red without the change")
+	}
+
+	const other, server = "not proved: it is no comparison of values", "not proved: it shows an answer 5xx"
+	for message, why := range map[string]string{
+		"AssertionError: expected 500 to be 200 // Object.is equality":                                   server,
+		"AssertionError: expected 500 to deeply equal 200":                                               server,
+		"AssertionError: expected 503 to equal 200":                                                      server,
+		"AssertionError: expected { status: 502 } to deeply equal { status: 200 }":                       server,
+		"AssertionError: expected 'Internal Server Error' to be 'ok' // Object.is equality":              server,
+		"Error: expect(received).toEqual(expected) // deep equality\n\n-   \"s\": 200,\n+   \"s\": 500,": server,
+		"AssertionError: expected { status: 1, …(2) } to deeply equal { status: 200 }":                   other,
+		"AssertionError: expected [ Array(3) ] to deeply equal [ 1 ]":                                    other,
+		"AssertionError: expected undefined to be a function":                                            other,
+		"AssertionError: expected undefined to be defined":                                               other,
+		"AssertionError: expected [ 1 ] to include 2":                                                    other,
+		"AssertionError: expected 'it is expected 1 to equal 2' to include 'x'":                          other,
+		"AssertionError: expected \"spy\" to be called with arguments: [ 1 ]":                            other,
+		"AssertionError: a word of the test's own":                                                       other,
+		"Error: expect(received).not.toBe(expected) // Object.is equality":                               other,
+		"Error: expect(received).toHaveProperty(path, value)":                                            other,
+		"TestingLibraryElementError: Unable to find an element with the text: a":                         other,
+		"Error: expect(received).toBeNull()\n\nReceived: [Error: boom]":                                  "not proved: it is about an error",
+	} {
+		s := script(message)
+		_, r := s.prove(t)
+		s.line(t, message, r, "skip", why)
+	}
+	for message, why := range map[string]string{
+		"Failed asserting that 500 is identical to 200.":                                          server,
+		"Failed asserting that 500 matches expected 200.":                                         server,
+		"Expected response status code [200] but received 503.":                                   server,
+		"Failed asserting that two arrays are equal.\n-    'status' => 200\n+    'status' => 500": server,
+		"Failed asserting that an array contains 1.":                                              other,
+		"Failed asserting that '1 is identical to 2' contains \"x\".":                             other,
+		"Failed asserting that 1 is not identical to 1.":                                          other,
+		"Failed asserting that file \"x\" does not exist.":                                        other,
+		"Failed asserting that a row in the table [users] matches the attributes.":                other,
+		"a word of the test's own":                                                                other,
+	} {
+		s := unit(message)
+		_, r := s.prove(t)
+		s.line(t, message, r, "skip", why)
+	}
+	// One of two messages of a test is no comparison.
+	s := node("jest")
+	s.red = jest(1, false, "failed", "AssertionError: expected 1 to equal 2", "AssertionError: a")
+	_, r := s.prove(t)
+	s.line(t, "two messages", r, "skip", other)
+
+	// With the change any assertion that fails fails the test: the rule is of the red alone.
+	for _, message := range []string{"AssertionError: expected [ 1 ] to include 2", "AssertionError: expected 500 to be 200 // Object.is equality"} {
+		s := script(message)
+		s.green = s.red
+		_, r := s.prove(t)
+		s.line(t, message+" with the change", r, "fail", "it does not pass run by itself")
+	}
 }
 
 // An error that is no assertion may be a helper that misses what was put back.
@@ -414,7 +510,7 @@ func TestOnlyTheResultsOfTheFileCount(t *testing.T) {
 	s = node("jest")
 	s.green = func(at string) verify.Done { return jestOf(0, true, "/private"+at+"/"+jsTest, "", "passed") }
 	s.red = func(at string) verify.Done {
-		return jestOf(1, false, "/private"+at+"/"+jsTest, "", "failed", "AssertionError: a")
+		return jestOf(1, false, "/private"+at+"/"+jsTest, "", "failed", "AssertionError: expected 1 to equal 2")
 	}
 	_, r = s.prove(t)
 	s.line(t, "private", r, "pass", "red without the change")
@@ -456,7 +552,7 @@ func TestWhatStaysBesideATestMakesItsRedDoubtful(t *testing.T) {
 			s.line(t, name+" "+stays, r, "skip", "not proved: ", "the change edits "+stays)
 		}
 		// Data, a snapshot, other tests and what is put back leave the red as it is.
-		s.changed = append(slices.Clone(plain), "tests/b.test.js", "tests/BTest.php", "tests/b.t.sh", "tests/fixtures/in.json", "src/__snapshots__/a.snap",
+		s.changed = append(slices.Clone(plain), "tests/b.test.js", "tests/BTest.php", "tests/Base64Test.php", "tests/b.t.sh", "tests/fixtures/in.json", "src/__snapshots__/a.snap",
 			"README.md", ".ai/verify/node.map", "src/helper.js")
 		_, r := s.prove(t)
 		s.line(t, name+" beside other tests", r, "pass", "red without the change")

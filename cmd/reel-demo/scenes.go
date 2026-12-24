@@ -331,7 +331,8 @@ func (d *demo) classJudged(r repository) error {
 	return d.attempt(run, nil, "Adding the column for the last page.")
 }
 
-// classWithoutRoute judges a task that the project has no route for, so nothing is started.
+// classWithoutRoute judges a task T4 in a project whose own route of T4 cannot start, so nothing is
+// started.
 func (d *demo) classWithoutRoute(r repository) error {
 	if err := d.unjudged(r, "card-payments", "Take card payments for subscriptions",
 		"Readers pay a monthly subscription by card instead of by bank transfer."); err != nil {

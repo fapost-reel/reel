@@ -47,6 +47,8 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST read `Team` from the commit alone, as the process: a commit without the file sets nothing, a link or another
   thing than a file in its place is refused, and what cannot be read names its key.
 - MUST read `Tracker` under the same rules, and say when there is none.
+- MUST read `Derived` from the profiles of the commit alone, give nothing for one that is a link, and give the lists of the named
+  profiles where their stack cannot be built.
 - MUST have `BranchTaken` read branch names and no commit: the repository's own branches and those fetched from origin,
   with those below the name. It asks no forge; `Branches` does.
 
@@ -129,10 +131,12 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST give the named commit of the repository it is given with its history, and the carried paths of the project's
   folder, which may be another one: Reel's copy of a default branch holds nothing that git ignores. It gives no other
   branch or stash, no personal file that is not named to be carried and no remote, refuse a manual run in a checkout with changes, and remove only a directory it made.
+- MUST, in `Fill`, only fill empty places of a tree no node has been in, bring no `.env` but those packages published in a named `node_modules` or `vendor`, no half of a folder and nothing git would take for the
+  run's change, start no copy after its limit of time, and say of each path it did not take why, with no path of this machine.
 - MUST, in `Restore`, take back a whole patch but for the files it is told to keep, or change nothing when a file of it is not as the
   patch left it.
 - MUST NOT put into a tree a person's own settings of Jig, or a folder that holds them, however the path to them is
-  written or reached: it leaves such a path out and makes the tree. A link to the root of the repository it refuses, and
+  written or reached, nor a copy under any name of those that an `.ai` of the tree leads to; what only an `.ai` outside the tree leads to it cannot know. It leaves them out and makes the tree. A link to the root of the repository it refuses, and
   makes no tree.
 - MUST NOT change the main checkout in any other way, write its `.git`, remove it, or share a git file with the person's
   repository.
@@ -190,8 +194,9 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST write in `Ready` and `Reopen` the status alone, in one replacement under the claim of a revision as in `Close`: `ready` only over
   `active` and only for a task `Close` would take, `active` only over `ready`. Any other status is somebody's own and is refused
   (`ErrRefused`); a live session of Jig is an error that passes; a task that is so already is not written.
-- MUST write in `SetGate` the design as it was shown, the answers and the standing so that `jig task gate` computes the same, each
-  step doing nothing when it is there already; and refuse (`ErrFileChanged`) to write over a `design.md` that Reel did not show.
+- MUST write in `SetGate` the documents of the gate as they were shown, the answers and the standing so that `jig task gate` computes
+  the same, each step doing nothing when it is there already, with the hash of each answer and decision taken of its own texts; and
+  refuse (`ErrFileChanged`), writing none, when Reel did not show one of the files that are there: Jig would see a yes to another text.
 - MUST say in `Check` what `Create` of the task would refuse now, and write nothing: an id a new task may not have
   (`ErrInvalidID`), one that is taken (`ErrTaskExists`), a brief Jig would read as without a goal (`ErrNoGoal`), one the
   queue could not file, and a project whose git would take a task's files or the queue into a commit; several come

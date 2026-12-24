@@ -164,6 +164,12 @@ func TestAPHPProjectInTheRealSandbox(t *testing.T) {
 		f := phpFiles(t, 0, map[string]string{".ai/profiles/laravel/profile.yaml": laravelProfile, "artisan": "<?php exit(1);\n"}, "laravel")
 		verdict(t, f, "php: tests (phpunit): fail (PHPUnit 11.0.0)", "failed")
 	})
+	// composer.lock is read from the snapshot: what it asks and vendor lacks blocks a tool that is not there.
+	t.Run("an older vendor", func(t *testing.T) {
+		t.Parallel()
+		f := phpFiles(t, 0, map[string]string{"composer.lock": `{"packages-dev": [{"name": "acme/stan"}]}`}, "php")
+		verdict(t, f, "php: static (phpstan): blocked (vendor has no acme/stan", "blocked")
+	})
 	t.Run("composer", func(t *testing.T) {
 		t.Parallel()
 		installed(t, "composer")

@@ -38,7 +38,7 @@ A decision is one of:
 | Jig key | Decision | Setting | What Reel does |
 |---|---|---|---|
 | `git.branch_template` | Changes | `branch_template` | The name of a run's branch, `task/{id}` unless set; a taken name gets the run's number |
-| `worktree.carry` | Changes | `carry` | Copies the paths into a run's tree; a path git does not ignore is not taken |
+| `worktree.carry` | Changes | `carry` | Copies the paths into a run's tree, before those the profiles name in `carry`; a path git does not ignore stops the start |
 | `git.base_branch` | Reads | `base_branch` | Written when Reel creates the file. Not the default branch on GitHub: no pull request is opened. Says where the epic of a removed specification must be merged; read from the commit of the forge's default branch |
 | `git.flow` | Reads | `flow` | `staging`: no run starts, by hand or by the autopilot, until Reel can work through that flow |
 | `forge` | Reads | `forge` | `none`: no pull request is opened. GitLab is the task `gitlab-forge` |
@@ -82,7 +82,7 @@ A decision is one of:
 | `notify.autopilot` | Later | — | With "Notifications" |
 | `notify.interactive` | Later | — | With "Notifications" |
 | `knowledge.require_frontmatter` | Reads | `require_frontmatter` | Required unless turned off, read at the run's base commit: consolidation writes no document without front matter |
-| `profiles` | Reads | `profiles` | Which of Jig's profiles Reel runs before a verification, read at the run's base commit; `generic` alone checks nothing. Run without a script: `go`, `node`, `php`, `shell` and layers over them; of another one the document says that Reel does not run it |
+| `profiles` | Reads | `profiles` | Which of Jig's profiles Reel runs before a verification, read at the run's base commit; `generic` alone checks nothing. Run without a script: `go`, `node`, `php`, `shell` and layers over them; of another one the document says that Reel does not run it. Their `carry`, `lock` and `install` say what a run's tree is given |
 | `adapters` | Not needed | — | Jig's own installation |
 | `upgrade.merge` | Not needed | — | Jig's own upgrade |
 | `run.exec` | Not needed | — | Where Jig runs its checks |
@@ -138,6 +138,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `resources/js/terminal.ts` | Input is sent in pieces of 16 KiB; the same bounds of the size |
 | `domain/lead/tidy.go` | A reason names at most 100 paths |
 | `adapters/runtime/claude-code/checks.go` | The checks of an attempt, the runs of the evidence among them, get 30 min together, beside the agent's 45; 32 KB of the start and of the end of a command's output are kept; `reportLimit` 16 MiB for the report a runner writes of one test |
+| `adapters/trees/apfs/fill_darwin.go` | 5 min for all that is copied into a tree for the profiles |
 | `adapters/runtime/claude-code/evidence.go` | `keptLines` 64 KB of the lines of a test's output that are kept wherever they stand |
 | `domain/verify/evidence.go` | `copyTimeout` 3 min for a run of a Go test in a copy of the tree; `noteLimit` 300 characters of a note |
 | `domain/verify/witness.go` | `runLimit` 3 min for a run of one test of node, php or shell, the same as `copyTimeout` |

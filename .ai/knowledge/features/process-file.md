@@ -14,9 +14,8 @@ reviewed_at: 2026-12-24
 
 ## What
 
-Reel ships a default process file with the routes T0 to T3, and a default instruction for every stage of Jig's routes
-T0 to T4 but ship, which Reel carries out itself. The texts of the stages T4 alone has lie unused until a process
-file describes those stages. A depth takes stages of T2 away and may add a few words to an instruction
+Reel ships a default process file with the routes T0 to T4, and a default instruction for every stage of them
+but ship, which Reel carries out itself. A depth takes stages of T2 away and may add a few words to an instruction
 (`defaults/depths/`). A project overrides them in
 `.reel/`: `process.yaml` holds only the fields that differ, `instructions/<stage>.md` replaces a stage's text whole
 and `instructions/<stage>.sections.md` replaces single `## ` sections. An instruction is the stage contract, the
@@ -68,6 +67,9 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
 
 ## Constraints
 
+- Reel's own T4 gives way to a project's file: no T4 where the project's stages do not fit it, none that ships where the project's
+  routes do not, and Reel's inputs of `specify` and `alternatives` are not laid under a project's stage of that name that gives an
+  output (adr-20261224-the-gate-of-a-critical-task-holds-three-texts).
 - Anything Reel would not act on is an error, never a fallback to the default: an unknown field, a null, a section
   that Reel's text no longer has, an instruction for no stage, any other file in `.reel/` but a
   `README.md` and `tracker.md`, which is no part of the process and is read when an issue is

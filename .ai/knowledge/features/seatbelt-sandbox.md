@@ -70,7 +70,8 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   start its sandbox inside another; Claude Code, unable to read `~/.claude`, refuses every write and exits 0.
 - **A tree is a new repository with the history of the base commit.** A linked worktree keeps its index in the shared
   `.git`; a copy of the folder would bring `.env`, `.ai/config.local.yaml` and the remotes; a clone of all objects
-  would bring stashes and other branches. Ignored directories a project needs are carried by name.
+  would bring stashes and other branches. Ignored directories a project needs are carried by name, which
+  the team or a profile gives.
 
 ## Known limits
 

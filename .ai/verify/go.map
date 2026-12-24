@@ -52,7 +52,7 @@ domain/reach/**  ./domain/reach/ ./adapters/delivery/laravel/handlers/autopilot/
 domain/release/**  ./domain/release/ ./adapters/runtime/ship/ ./internal/verifymap/
 domain/secrets/**  ./domain/secrets/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/runtime/claude-code/ ./adapters/secrets/keychain/ ./internal/verifymap/
 domain/settings/**  ./domain/settings/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/project/git/ ./adapters/runtime/ship/ ./adapters/trees/apfs/ ./domain/lead/ ./domain/nodes/ ./domain/verify/ ./internal/verifymap/
-domain/verify/**  ./domain/verify/ ./adapters/runtime/claude-code/ ./internal/verifymap/
+domain/verify/**  ./domain/verify/ ./adapters/project/git/ ./adapters/runtime/claude-code/ ./internal/verifymap/
 domain/workspace/**  ./domain/workspace/ ./adapters/runtime/claude-code/ ./adapters/trees/apfs/ ./domain/lead/ ./internal/verifymap/
 internal/buildinfo/**  ./internal/buildinfo/ ./internal/verifymap/
 internal/verifymap/**  ./internal/verifymap/

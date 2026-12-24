@@ -17,6 +17,7 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -113,6 +114,10 @@ func (p plainTrees) Create(_ context.Context, run, repo, _, commit string, _ []s
 	gitOut(p.t, repo, nil, "clone", "-q", "--no-hardlinks", repo, dir)
 	gitOut(p.t, dir, nil, "checkout", "-q", "--detach", commit)
 	return workspace.Tree{Run: run, Path: dir}, nil
+}
+
+func (p plainTrees) Fill(context.Context, workspace.Tree, string, settings.Derived) ([]workspace.Left, error) {
+	return nil, nil
 }
 
 func (p plainTrees) Main(ctx context.Context, run, repo, commit string) (workspace.Tree, error) {

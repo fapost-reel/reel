@@ -310,11 +310,19 @@ export interface Waiting {
     hooks?: { gate: string; path: string }[]
 }
 
-/** The design at its gate: the text a yes is given to, whole, and its digest. */
+/** What stands at a gate: the texts a yes is given to, whole, and the one digest of them all. */
 export interface Gate {
     digest: string
-    text: string
+    /** The design alone, or the specification, the alternatives and the design. */
+    documents: GateDocument[]
     questions: { text: string; context: string; options: string[]; recommended: string }[]
+}
+
+export type DocumentKind = 'specification' | 'alternatives' | 'design'
+
+export interface GateDocument {
+    kind: DocumentKind
+    text: string
     /** Against the text of the last answer, null before one. */
     changes: { changed: { title: string; text: string }[]; same: string[]; gone: string[] } | null
 }
