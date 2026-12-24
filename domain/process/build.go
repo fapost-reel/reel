@@ -103,6 +103,18 @@ func (l *layered) lay(name string, f File) error {
 	return nil
 }
 
+// sends reports whether a route of one of the classes, as written, has the stage ship.
+func (l *layered) sends(classes ...Class) bool {
+	return slices.ContainsFunc(classes, func(c Class) bool { return slices.Contains(l.routes[string(c)], Ship) })
+}
+
+// ownBeforeT4 reports whether the file describes a stage of its own under a name that Reel took for
+// T4 alone, and names no inputs: in the project's routes it reads nothing, as it did before.
+func (f *File) ownBeforeT4(name string) bool {
+	s, described := f.Stages[name]
+	return described && (name == "specify" || name == "alternatives") && s.Output != nil && s.Inputs == nil
+}
+
 // fixed names the first field of the ship stage that a file sets and a project may not.
 func fixed(s StageFile) string {
 	switch {
@@ -147,6 +159,12 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 			return Process{}, err
 		}
 	}
+	// Reel's own T4 beside routes that send nothing sends nothing either: the project makes no pull
+	// requests, and one route that does would have the forge asked for every task without a class.
+	reels := l.routeFrom[string(T4)] == DefaultPath && project != nil
+	if reels && !l.sends(T0, T1, T2, T3) {
+		l.routes[string(T4)] = slices.DeleteFunc(slices.Clone(l.routes[string(T4)]), func(name string) bool { return name == Ship })
+	}
 	// Every name a route or a description gives needs a text, used or not.
 	outputs := map[string]artifacts.Kind{}
 	for name, s := range l.stages {
@@ -177,6 +195,9 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 			s, ok := l.stages[name]
 			if !ok {
 				return Process{}, invalid(from, "routes.%s: the stage %q is not described", class, name)
+			}
+			if l.routeFrom[class] == ProjectPath && project.ownBeforeT4(name) {
+				s.Inputs = nil
 			}
 			stage, err := l.stage(name, s)
 			if err != nil {
@@ -236,7 +257,7 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 			if err := route.Validate(); err != nil {
 				// A project that wrote no route for T4 did not ask for Reel's. Where its stages do not
 				// fit that one, it has none, and its other classes go on.
-				if class == T4 && l.routeFrom[string(T4)] == DefaultPath && project != nil {
+				if class == T4 && reels {
 					delete(p.Routes, T4)
 					for _, trimmed := range p.Depths {
 						delete(trimmed, T4)

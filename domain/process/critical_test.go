@@ -140,6 +140,10 @@ func TestAProjectsRoutesStandBesideT4(t *testing.T) {
 			map[string]process.StageFile{"specify": stage("specification", "brief", "design")}, true},
 		"its own alternatives": {map[string][]string{"T2": {"analyze", "alternatives", "implement", "verify", "consolidate"}},
 			map[string]process.StageFile{"alternatives": stage("plan", "brief", "specification")}, false},
+		"its own alternatives that read nothing": {map[string][]string{"T3": {"discover", "alternatives", "analyze", "plan", "verify", "consolidate"}},
+			map[string]process.StageFile{"alternatives": stage("plan")}, false},
+		"its own specify that reads nothing": {map[string][]string{"T2": {"discover", "specify", "implement", "verify", "consolidate"}},
+			map[string]process.StageFile{"specify": stage("specification")}, false},
 	} {
 		file := &process.File{Schema: ptr(1), Routes: c.routes, Stages: c.stages}
 		texts := map[string][]byte{}
