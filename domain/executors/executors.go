@@ -108,6 +108,8 @@ type Checks struct {
 	Covers bool
 	// Proves is the stage's mark: the tests of node, php and shell are proven too.
 	Proves bool
+	// Carries is the stage's mark: a green result is recorded and carried over an edit of documents.
+	Carries bool
 	// Evidence is what the verification is asked to prove of the tests, nil for nothing.
 	Evidence *artifacts.Evidence
 }

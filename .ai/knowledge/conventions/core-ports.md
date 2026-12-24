@@ -76,7 +76,8 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST answer "unknown", not "cancelled", when it cannot prove that every process stopped.
 - MUST, when the request names checks, run them before the agent with its limits, no network but this machine's ports where the
   request opens them, and no token, and stop each one's
-  processes before the next. A test that is run without the change runs in a copy: the run's tree is never put back.
+  processes before the next. A test that is run without the change runs in a copy: the run's tree is never put back. No check
+  runs for a change no check reads, nor where a green run is carried.
 - MUST, when the request names scripts of a gate, let nothing go out of the attempt before they passed, give a `refusal` or a
   verification that did not pass when they did not, and end as unknown when a process of theirs cannot be stopped.
 - MUST, as `Gates`, run only the scripts of the request, over a tree that is what is to be sent, and send nothing itself.

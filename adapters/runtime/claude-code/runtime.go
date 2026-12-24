@@ -26,7 +26,8 @@ type Runtime struct {
 	Sandbox workspace.Sandbox
 	// Secrets hold the token the CLI runs on.
 	Secrets secrets.Store
-	// Data is Reel's directory: an attempt's state and stream are kept under it.
+	// Data is Reel's directory: an attempt's state and stream are kept under it, and the records of
+	// green runs.
 	Data string
 	// Program is the CLI's name or path; "claude" when empty.
 	Program string
@@ -51,6 +52,8 @@ type Runtime struct {
 	reading readings
 
 	// Set only by tests.
+	// build stands for the running Reel in the key of a green run.
+	build     string
 	grace     time.Duration
 	streamCap int
 	// atLeast is the least time git has to take a result, a minute when zero.

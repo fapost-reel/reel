@@ -161,6 +161,13 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 	if err != nil {
 		return none, err
 	}
+	// Taken before anything else, so that no check that breaks off leaves an older green.
+	var kept *greenRun
+	if a.request.Checks.Carries {
+		if kept, err = a.takeGreen(); err != nil {
+			return none, err
+		}
+	}
 	reading, done := a.forGit(until)
 	defer done()
 	git, before := a.git(reading, program), a.result.TreeHash
@@ -194,6 +201,11 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 			return none, err
 		}
 	}
+	if kept != nil {
+		if err := kept.identify(ctx, reading, until, open); err != nil {
+			return none, err
+		}
+	}
 	// What git started under the attempt's mark does not outlive it.
 	if a.stopErr = a.stop(); a.stopErr != nil {
 		return none, a.stopErr
@@ -213,6 +225,11 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 		req.Search = a.searcher(git, before)
 	}
 	open.set(&req, a.request.Checks.ToCI)
+	if kept != nil {
+		if req.Carried, err = kept.carried(ctx, until, files); err != nil {
+			return none, err
+		}
+	}
 	report, err := verify.Run(ctx, req, tree, &checkRunner{a: a, until: until, paths: a.paths(), base: base, ports: open.ports})
 	if err != nil {
 		return none, err
@@ -231,6 +248,11 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 		report.Changed(differing(files, left))
 	}
 	a.stopErr = a.stop()
+	if a.stopErr == nil && kept != nil && after == before && ctx.Err() == nil {
+		if err := kept.keep(ctx, until, report, files); err != nil {
+			return none, err
+		}
+	}
 	return report, a.stopErr
 }
 

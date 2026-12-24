@@ -74,7 +74,8 @@ Use in: source code, schema, documentation.
 ## Project check
 
 A command of a Jig profile that Reel runs before the agent of a verification. It passes, fails, is skipped, is blocked by the
-sandbox or the set-up, is left to CI where the sandbox refused it and somebody waits for CI, or does not finish.
+sandbox or the set-up, is left to CI where the sandbox refused it and somebody waits for CI, or does not finish. A green
+run of the checks can be carried: they are then not run again.
 
 Informal synonyms: verify, test run.
 Use in: source code, documentation.

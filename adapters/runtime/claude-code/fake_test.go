@@ -43,6 +43,8 @@ type fakeSandbox struct {
 	checkEnv     []string
 	// git, when set, comes before each short command; an error from it is the command's.
 	git func(ctx context.Context, args []string) error
+	// path is the PATH a login shell of a check gives.
+	path string
 	// echo, when set, makes the stream from what the CLI was handed.
 	echo func(handed string) []byte
 
@@ -224,6 +226,10 @@ func (s *fakeSandbox) Run(ctx context.Context, limits workspace.Limits, command 
 		if err := s.git(ctx, command.Args); err != nil {
 			return nil, err
 		}
+	}
+	// The one short command that is not git's asks for the PATH; no machine of CI has to have zsh.
+	if command.Path == "/bin/zsh" {
+		return []byte(s.path + "\n"), nil
 	}
 	cmd := exec.CommandContext(ctx, command.Path, command.Args...)
 	cmd.Dir, cmd.Env = limits.Tree, command.Env

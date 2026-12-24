@@ -49,7 +49,7 @@ It extends adr-20261224-reel-runs-the-projects-checks-itself.
   the owner asked for no false green.
 - Letting a map's `-` lift a document — rejected after a review: one profile's map spoke for another, and `-` has two meanings.
 - Taking a plain `eslint` for no reader of documents — rejected: a plugin brings its own pattern for markdown, and no file of the project says so.
-- Carrying a green result over an edit, as Jig does beside this — a task of its own, `port-verify-green-carry`: Jig keeps the record where Reel's agent can write.
+- Carrying a green result over an edit, as Jig does beside this — not here: adr-20261224-a-green-result-is-carried-over-documents, with its record where no node writes.
 
 ## Consequences
 

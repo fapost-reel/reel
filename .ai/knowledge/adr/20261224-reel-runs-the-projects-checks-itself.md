@@ -84,7 +84,8 @@ where Reel ran the checks.
 
 - A Go project finds its modules in the home folder's cache, which a node reads. One whose tests open a port needs Open, or its check is
   left to CI or blocked (adr-20261224-a-person-opens-this-macs-ports-to-the-checks).
-- Nothing green is reused: a repeated verification runs the checks again.
+- A repeated verification runs the checks again, unless only documents none of them reads differ from a green run Reel saw
+  (adr-20261224-a-green-result-is-carried-over-documents, which changes what stood here: nothing green was reused).
 - A project on node or php whose packages are not installed in its folder waits for a person.
 - A project's own `verify.sh` keeps the person's closed home folder: a red test of pnpm in it may be told as `blocked`.
 - `.env` comes into an autopilot's tree only when `worktree.carry` names it, never by a profile, and then an agent can read it. Without it a Laravel test

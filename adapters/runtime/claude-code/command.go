@@ -157,7 +157,7 @@ func prompt(req executors.Request, state string, inputs []string, checks string)
 		}
 	}
 	if checks != "" {
-		fmt.Fprintf(&p, "\nReel ran the project's checks on this tree. Their output: %s\n", checks)
+		fmt.Fprintf(&p, "\nReel ran the project's checks on this tree, now or, where their output says that it is carried, before. Their output: %s\n", checks)
 	}
 	out := filepath.Join(state, "out")
 	fmt.Fprintf(&p, "\nResult file: %s\nQuestions file: %s\n", filepath.Join(out, resultFile(req.Output)), filepath.Join(out, questionsFile))

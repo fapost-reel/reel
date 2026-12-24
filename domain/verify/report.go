@@ -53,8 +53,11 @@ type result struct {
 	// hook says that the lines are a script's of the project and no profile's, of names the script.
 	hook bool
 	of   string
-	// unread says that the line is of a change no check reads, and of no profile.
-	unread bool
+	// unread says that the line is of a change no check reads, carried that it is of checks passed
+	// before: neither is of a profile.
+	unread, carried bool
+	// dropped says that the layers left none of its checks.
+	dropped bool
 }
 
 func (r *result) line(check, state, note string) {
@@ -264,7 +267,7 @@ func (r Report) summary() string {
 	count := map[string]int{}
 	profiles := 0
 	for _, p := range r.results {
-		if !p.hook && !p.unread {
+		if !p.hook && !p.unread && !p.carried {
 			count[p.state()]++
 			profiles++
 		}
