@@ -34,7 +34,10 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - A result is written on a context that outlives the daemon's stop. A stop waits up to 15 seconds for an agent and 30
   for ship. After an ordinary stop the run takes its next attempt at the next start; with none left it waits, in
   every mode.
-- At a start every lost attempt is proved stopped before anything is claimed. Not knowing means waiting.
+- At a start, and before every claim, each lost attempt in the run's tree is proved stopped, once (`attempt.gone`). Not knowing means waiting
+  (adr-20261225-a-person-pauses-a-run-and-stops-a-stage).
+- Each attempt has a context of its own under that of its run, so a stop of a stage ends it alone. A stop recorded between the claim and
+  that context is found by asking once more right after it is made.
 - Reel's own fault in an attempt is written as an unknown outcome: a repeat would spend tokens and meet it again.
 - A task with no class is taken like any other, and what could stop its work from being sent is asked first, as if its route sent it.
 - Before a token is spent, a manual start asks everything that is known to stop it: the checkout is clean and,
@@ -74,8 +77,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - A run that began at the level merge and was sent under a nearer one gets its `pull.left` in the claim: a level that
   is raised later is no yes to that pull request.
 - What waits to be merged is every completed run of that level whose last of `pull.merged`, `pull.left` and `pull.again` is not one of the first two, so a
-  restart loses nothing. The forge is asked how the pull request stands before every merge: an answer that was lost
-  may have merged it. A look comes every 30 seconds and starts `gh` twice, four times when it merges. A merge needs
+  restart loses nothing. One that a person holds (`pull.hold`) ends as merged or left once the forge has said how it stands; a fault that
+  does not go by itself or a lowered level ends it too, with a reason that says it may have been merged. The forge is asked how the pull
+  request stands before every merge: an answer that was lost may have merged it. A look comes every 30 seconds and starts `gh` twice, four times when it merges. A merge needs
   two green looks in a row, since GitHub lists a check that waits for another one only after that has ended, and the
   checks are read once more right before it.
 
@@ -195,7 +199,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - The merge was tried against a server that answers as GitHub is documented to, not against GitHub.
 - On a GitLab a run ends with an open merge request at the level Merge too, with the reason. Nothing there was tried against a real GitLab
   (adr-20261224-reel-asks-a-gitlab-itself-with-the-token-glab-holds).
-- An autopilot's waiting merge is stopped by lowering the project's level; there is no button for one run. A pull request that was
+- A waiting merge is stopped by "Do not merge" for one run, or by lowering the project's level. A pull request that was
   left is tried again only after "Check again".
 - When the daemon is killed during a push, git may finish it. It ends by its own limit of 120 seconds without progress,
   and a repeat finds the branch.

@@ -797,6 +797,49 @@ func TestCancelDuringThePushLetsItFinish(t *testing.T) {
 	completed(t, result)
 }
 
+// A person stops the sending and runs it again: stopped before the push it sent nothing, and stopped
+// after it the repeat finds what was sent. Either way there is one pull request.
+func TestAStoppedSendingIsSentOnce(t *testing.T) {
+	t.Parallel()
+	for _, after := range []bool{false, true} {
+		t.Run(fmt.Sprintf("after the push %v", after), func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			call, entered, release := hold()
+			if after {
+				w.forge.open = call
+			} else {
+				w.forge.check = call
+			}
+			execution, err := w.ship.Start(context.Background(), w.simple())
+			if err != nil {
+				t.Fatal(err)
+			}
+			await(t, entered)
+			stopped := make(chan error, 1)
+			go func() { stopped <- execution.Cancel(context.Background()) }()
+			if after {
+				close(release)
+			}
+			if err := <-stopped; err != nil {
+				t.Fatal(err)
+			}
+			result, _ := end(t, execution)
+			if after {
+				completed(t, result)
+			} else if result.Status != executors.Stopped || w.onOrigin() != "" || len(w.forge.opened) != 0 {
+				t.Fatalf("%s %s, origin %q", result.Status, result.Failure.Message, w.onOrigin())
+			}
+			w.forge.open, w.forge.check = nil, nil
+			again, _ := run(t, w.ship, w.simple())
+			completed(t, again)
+			if len(w.forge.opened) != 1 {
+				t.Errorf("%d pull requests", len(w.forge.opened))
+			}
+		})
+	}
+}
+
 func TestAShipOverItsTimeIsUnknown(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

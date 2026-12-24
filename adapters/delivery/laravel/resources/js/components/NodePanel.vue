@@ -5,19 +5,30 @@ import { execution } from '../status'
 import type { Node, Run, Stage } from '../types'
 import Artifact from './Artifact.vue'
 import NodeAttempts from './NodeAttempts.vue'
+import HoldMerge from './HoldMerge.vue'
 import NodeInputs from './NodeInputs.vue'
 import Status from './Status.vue'
+import StopStage from './StopStage.vue'
 
 /** A node, or a stage that was not started. */
 const props = defineProps<{ node: Node | null; stage?: Stage; baseCommit: string; run?: Run; clock?: number; busy?: boolean }>()
-const emit = defineEmits<{ again: [left: number] }>()
+const emit = defineEmits<{ again: [left: number]; stop: [data: Record<string, unknown>]; hold: [data: Record<string, unknown>] }>()
+
+/** The stop this node can be given: that of the attempt at work on it. */
+const stoppable = computed(() => (props.run?.stoppable && props.run.stoppable.node === props.node?.id ? props.run.stoppable : null))
+
+// A merge can be held while it is waited for, and not while the person is asked about it.
+const holdable = computed(() => merge.value !== '' && props.run?.status === 'completed' && !props.run.merge && !props.run.held && !props.run.asked && !!props.run.mergeSince)
 
 // Where the wait for a merge stands, on the node that opened the pull request. Merged is not
 // accepted, so nothing here has the colour of that.
 const merge = computed(() => {
     const run = props.run
     if (run?.reach !== 'merge' || props.node?.stage !== 'ship' || !props.node.output?.pull?.number) return ''
+    // An end nobody could ask about is not said as a certain one.
+    if (run.merge?.reason.startsWith('it may have been merged: ')) return 'I' + run.merge.reason.slice(1)
     if (run.merge) return run.merge.merged ? 'Merged' : 'Not merged: ' + run.merge.reason
+    if (run.held) return 'You asked not to merge. Asking GitHub how the pull request stands.'
     // While it is the person who is waited for, no time runs.
     if (run.asked) return 'The checks passed. It waits for your answer before the merge.'
     if (run.status !== 'completed' || !run.mergeSince) return ''
@@ -63,7 +74,9 @@ const tab = computed<Tab>(() => chosen.value ?? (props.node?.output ? 'Output' :
                     <button v-for="t in tabs" :key="t" type="button" :aria-pressed="tab === t" @click="chosen = t">{{ t }}</button>
                 </div>
             </div>
+            <StopStage v-if="stoppable" :stage="node.stage" :attempt="stoppable.attempt" :asked="stoppable.asked" :busy="!!busy" @stop="emit('stop', $event)" />
             <p v-if="merge" class="merge" role="status">{{ merge }}</p>
+            <HoldMerge v-if="holdable" :key="run!.id" :busy="!!busy" @hold="emit('hold', $event)" />
             <template v-if="merge && run?.merge?.left">
                 <p class="c2">Reel can look at it again and merge it by the same rules, as long as the branch holds the commit Reel sent or made.</p>
                 <div class="actions">

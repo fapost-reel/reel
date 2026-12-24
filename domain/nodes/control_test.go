@@ -188,13 +188,39 @@ func TestARepeatedCommandDoesNothingMore(t *testing.T) {
 	h.follow(done.ID)
 	h.must(h.engine.Accept(h.ctx, done.ID, true, "good"))
 
+	// A merge that is held already.
+	sent := newHarness(t, nodes.Off)
+	held := sent.sent("e")
+	sent.must(sent.engine.HoldMerge(sent.ctx, held.ID, "not yet"))
+	if !sent.pullOf(held.ID).Held {
+		t.Fatal("not held")
+	}
+	paused := h.manual("d")
+	a := h.claim(paused.ID)
+	h.must(h.engine.Pause(h.ctx, paused.ID, "later"))
+	h.must(h.engine.Stop(h.ctx, paused.ID, a.ID, "now"))
+
 	before, decided := len(h.events()), len(h.decisions(led.ID))+len(h.decisions(done.ID))
+	if len(h.decisions(paused.ID)) != 2 {
+		t.Errorf("%d decisions of a pause and a stop", len(h.decisions(paused.ID)))
+	}
 	for name, repeat := range map[string]func() error{
 		"Cancel":          func() error { return h.engine.Cancel(h.ctx, cancelled.ID, "no") },
 		"SetAutopilot":    func() error { return h.engine.SetAutopilot(h.ctx, h.project, nodes.Stops) },
 		"SetRunMode":      func() error { return h.engine.SetRunMode(h.ctx, led.ID, nodes.AutopilotFree) },
 		"ResumeAutopilot": func() error { return h.engine.ResumeAutopilot(h.ctx, h.project) },
 		"Accept":          func() error { return h.engine.Accept(h.ctx, done.ID, true, "good") },
+		"Pause":           func() error { return h.engine.Pause(h.ctx, paused.ID, "again") },
+		"Stop":            func() error { return h.engine.Stop(h.ctx, paused.ID, a.ID, "again") },
+		"Resume":          func() error { return h.engine.Resume(h.ctx, led.ID, "") },
+		"HoldMerge": func() error {
+			before := len(sent.events())
+			err := sent.engine.HoldMerge(sent.ctx, held.ID, "")
+			if len(sent.events()) != before {
+				t.Error("the second hold was written")
+			}
+			return err
+		},
 	} {
 		if err := repeat(); err != nil {
 			t.Errorf("%s again: %v", name, err)

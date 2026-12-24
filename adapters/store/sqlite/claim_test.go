@@ -68,3 +68,20 @@ func TestOneDataDirectoryForTheMachine(t *testing.T) {
 		t.Errorf("DefaultDir = %q", dir)
 	}
 }
+
+func TestUnknownAttemptsAreThoseOfTheTree(t *testing.T) {
+	f := newFixture(t)
+	r := f.manual("a")
+	lost := f.claim(r.ID)
+	other, err := f.auto("b", 1)
+	f.must(err)
+	f.claim(other.ID)
+	f.must(f.engine.Recover(f.ctx, func(nodes.Run, nodes.Attempt) nodes.Proof { return nodes.Proof{} }))
+	f.read(func(tx nodes.Tx) error {
+		list, err := tx.UnknownAttempts(r.Project, r.Tree)
+		if err == nil && (len(list) != 1 || list[0].ID != lost.ID) {
+			t.Errorf("%+v", list)
+		}
+		return err
+	})
+}

@@ -95,7 +95,7 @@ Plain Go packages under `domain/<module>/`; none imports the framework
 (adr-20261221-the-core-is-go-with-laravel-for-go-at-the-edges).
 
 - **process** — still to come: a variant of an instruction per executor or model.
-- **nodes** — still to come: pause, forks and picks
+- **nodes** — still to come: forks and picks
   (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes).
 - **artifacts** — still to come: the pointer to the accepted version.
 - **executors** — still to come: budgets, provider limits and the live executor switch

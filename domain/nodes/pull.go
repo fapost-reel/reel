@@ -68,6 +68,8 @@ func (e *Engine) UpdatePull(ctx context.Context, run, from, commit, base string,
 		switch {
 		case p.Ended:
 			return refused("the wait for the merge has ended")
+		case p.Held:
+			return refused("the merge is held")
 		case n > 0 && p.Updates[n-1].Commit == commit && p.Updates[n-1].Base == base:
 			return nil
 		case n > 0 && p.Updates[n-1].Commit != from:
@@ -156,7 +158,7 @@ func (e *Engine) AskMerge(ctx context.Context, run, commit string) error {
 		if err != nil {
 			return err
 		}
-		if n := len(p.Updates); p.Ended || p.Commit != "" || n > 0 && p.Updates[n-1].Commit != commit {
+		if n := len(p.Updates); p.Ended || p.Held || p.Commit != "" || n > 0 && p.Updates[n-1].Commit != commit {
 			return nil
 		}
 		return c.event(runScope(&r), PullReady, commit)
@@ -214,6 +216,8 @@ type PullStanding struct {
 	Updates  []PullUpdate
 	Tries    int
 	Answered time.Time
+	// Held says that a person holds the merge: the forge is asked only how the pull request stands.
+	Held bool
 	// Ended says that the run has said how the wait ended.
 	Ended bool
 	// Left says that it ended with the pull request left open, End is the number of that event.
@@ -229,7 +233,7 @@ func (p PullStanding) Waits() bool { return p.Commit != "" && p.Yes.IsZero() && 
 // time and the updates anew; the commits that were made for the branch stay known.
 func PullOf(tx Tx, run string) (p PullStanding, err error) {
 	const answered = "decision." + mergeDecision
-	events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{PullReady, PullUpdated, PullAgain, PullMerged, PullLeft, answered}})
+	events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{PullReady, PullUpdated, PullAgain, pullHeld, PullMerged, PullLeft, answered}})
 	if err != nil {
 		return p, err
 	}
@@ -245,6 +249,8 @@ func PullOf(tx Tx, run string) (p PullStanding, err error) {
 			p.Updates = append(p.Updates, PullUpdate{Commit: words[0], Base: words[1], Held: len(words) > 2, At: e.RecordedAt})
 			p.Tries++
 			p.Commit, p.Yes = "", time.Time{}
+		case pullHeld:
+			p.Held = true
 		case PullAgain:
 			p = PullStanding{Updates: p.Updates, Answered: e.RecordedAt}
 		case answered:
@@ -257,4 +263,28 @@ func PullOf(tx Tx, run string) (p PullStanding, err error) {
 		}
 	}
 	return p, nil
+}
+
+// holdForPause holds the merge of a run that finished while a pause was asked of it: the merge comes
+// after the run, so this is where it is held.
+func (c *change) holdForPause(r *Run) error {
+	if r.Reach != reach.Merge {
+		return nil
+	}
+	if _, stands, err := PauseOf(c, *r); err != nil || !stands {
+		return err
+	}
+	said, err := c.RunEvents(EventFilter{Run: r.ID, Types: []string{PullLeft}, Limit: 1})
+	if err != nil || len(said) > 0 {
+		return err
+	}
+	return c.AppendEvent(journal.Event{Scope: runScope(r), Type: pullHeld, Actor: journal.Reel, OccurredAt: c.now, RecordedAt: c.now})
+}
+
+// pauseForStop asks for a pause in Reel's name when a stop came too late to stop anything.
+func (c *change) pauseForStop(r *Run, n *Node) error {
+	if _, stands, err := PauseOf(c, *r); err != nil || stands {
+		return err
+	}
+	return c.askPause(r, n, pauseDecision, "the stage finished before it could be stopped")
 }

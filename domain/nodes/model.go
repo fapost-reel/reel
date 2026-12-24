@@ -122,7 +122,7 @@ var (
 	runMoves = map[RunStatus][]RunStatus{
 		RunRunning: {RunWaiting, RunCompleted, RunFailed, RunCancelled, RunSuperseded},
 		RunWaiting: {RunRunning, RunReady, RunCompleted, RunFailed, RunCancelled, RunSuperseded},
-		RunReady:   {RunRunning, RunCancelled},
+		RunReady:   {RunRunning, RunWaiting, RunCancelled},
 	}
 	nodeMoves = map[NodeStatus][]NodeStatus{
 		NodePending: {NodeRunning, NodeFailed, NodeCancelled},
@@ -182,6 +182,10 @@ const (
 	NeedGate Need = "gate"
 	// NeedHooks: a script of the project refused the knowledge or the sending of the work.
 	NeedHooks Need = "hooks"
+	// NeedPaused: a person asked for a pause, so nothing begins until they resume the run.
+	NeedPaused Need = "paused"
+	// NeedStopped: a person stopped the stage, so it is theirs to run again.
+	NeedStopped Need = "stopped"
 )
 
 // Run is one passage of a task through a route.

@@ -84,6 +84,10 @@ func (e *Engine) ClaimShip(ctx context.Context, node string, seen Previewed) (a 
 		if err != nil {
 			return err
 		}
+		// A pause comes before the question whether to send.
+		if held, err = e.holdIfAsked(c, &r, &n); held || err != nil {
+			return err
+		}
 		to, show, yes, err := c.sending(r)
 		if err != nil {
 			return err

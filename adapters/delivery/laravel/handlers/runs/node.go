@@ -96,7 +96,7 @@ func loadNode(tx nodes.Tx, run loaded, id string) (*Node, error) {
 		return nil, fmt.Errorf("%w: the run has no such node", nodes.ErrNotFound)
 	}
 	out := &Node{
-		ID: n.ID, Stage: n.Stage, Status: string(n.Status), From: n.From, Inputs: []Artifact{},
+		ID: n.ID, Stage: n.Stage, Status: run.shown(*n), From: n.From, Inputs: []Artifact{},
 		Executor: Executor(n.Executor), InstructionVersion: n.InstructionVersion, MaxAttempts: n.MaxAttempts,
 		Attempts: []Attempt{}, Sums: sums(run.attempts[n.ID], run.observations),
 	}

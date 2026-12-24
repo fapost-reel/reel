@@ -206,6 +206,9 @@ func (k look) told() bool { return k != "" && k != silent }
 // merge is one look at one pull request of a run: it writes how the wait ended, merges, or leaves it
 // for the next look.
 func (l *Leader) merge(ctx context.Context, d due, before look) look {
+	if d.pull.Held {
+		return l.heldBack(ctx, d, before)
+	}
 	// While it is a person who is waited for, the forge is not asked about.
 	if d.pull.Waits() {
 		if d.now != reach.Merge {
@@ -281,6 +284,47 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 	return v.next
 }
 
+// heldBack ends the wait of a pull request a person held. The forge is asked first, however long it is
+// silent: a merge whose answer was lost may have gone through. What does not go by itself, a fault of
+// the setup or a level that was lowered, ends the wait too, or the run would keep its place for good.
+func (l *Leader) heldBack(ctx context.Context, d due, before look) look {
+	content, err := l.Engine.Content.Get(ctx, d.output)
+	var pull artifacts.PullRequestContent
+	if err == nil {
+		pull, err = artifacts.ParsePullRequest(content)
+	}
+	switch {
+	case err != nil:
+		l.log().Error("what a run sent cannot be read", "run", d.run.ID, "error", err)
+		l.ended(ctx, d.run.ID, false, youHeld)
+		return ""
+	case pull.Number == 0:
+		l.ended(ctx, d.run.ID, false, "no "+l.Outbox.Words(ctx, d.root).Request+" was opened")
+		return ""
+	}
+	state, err := l.Outbox.State(ctx, d.root, d.account, pull)
+	switch {
+	case ctx.Err() != nil:
+		return ""
+	// A forge that will not merge it has not.
+	case errors.Is(err, forge.ErrRefused):
+		l.ended(ctx, d.run.ID, false, youHeld)
+	case err != nil:
+		l.log().Warn("the pull request cannot be asked about", "run", d.run.ID, "error", err)
+		var fault interface{ Fault() executors.Failure }
+		lasting := errors.As(err, &fault) && !passes(fault.Fault().Kind)
+		if before == silent && (lasting || d.now != reach.Merge) {
+			l.ended(ctx, d.run.ID, false, fmt.Sprintf(unasked, l.Outbox.Words(ctx, d.root).Service))
+		}
+		return silent
+	case state.Merged:
+		l.ended(ctx, d.run.ID, true, "")
+	default:
+		l.ended(ctx, d.run.ID, false, youHeld)
+	}
+	return ""
+}
+
 // update brings the branch of a run's pull request, which holds pull.Commit, up to date with into.
 // base and recorded are those of an update that is done again, "" of a new one. What it does not
 // settle is for the next look.
@@ -321,6 +365,9 @@ const (
 	lowered   = "the level of the project is no longer Merge"
 	conflicts = "it conflicts with its base branch"
 	isBehind  = "it is behind its base branch"
+	youHeld   = "you held it"
+	// The page tells an end by these first words from one that is certain.
+	unasked = "it may have been merged: you held it, and %s could not be asked"
 )
 
 // wait is what a look judges a pull request by.
@@ -467,6 +514,14 @@ func (l *Leader) mergeNow(ctx context.Context, d due, pull artifacts.PullRequest
 		return
 	}
 	if to != reach.Merge {
+		return
+	}
+	// Asked right before the merge, as the level is.
+	var standing nodes.PullStanding
+	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		standing, err = nodes.PullOf(tx, d.run.ID)
+		return err
+	}); err != nil || standing.Held {
 		return
 	}
 	switch err := l.Outbox.Merge(ctx, d.root, d.account, pull); {

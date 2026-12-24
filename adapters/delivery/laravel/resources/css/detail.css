@@ -64,6 +64,8 @@
     animation: rise 160ms ease-out;
 }
 @keyframes rise { from { transform: translateY(100%); } }
+/* A pause asks for nothing, so it is not in the colour of waiting. */
+.dock.quiet { background: var(--pane); border-top-color: var(--line2); }
 .dock-kicker { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .question { display: flex; flex-direction: column; gap: 8px; }
 .question h2 { font-size: 15px; }

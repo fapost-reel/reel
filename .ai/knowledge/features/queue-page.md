@@ -12,7 +12,7 @@ paths:
   - adapters/delivery/laravel/resources/css/queue.css
   - domain/nodes/queue.go
 summary: What the queue page lets a person arrange, why a move over a group's edge changes the priority, and what it leaves to Jig.
-reviewed_at: 2026-12-24
+reviewed_at: 2026-12-25
 ---
 # The queue page
 
@@ -43,7 +43,7 @@ the commands or the numbers behind the order.
 ## Known limits
 
 - The page may call a task next whose class has no route in the project; the autopilot passes it over.
-- A task cannot be taken out of the queue here, or a run under way be paused; a run can be cancelled on its page.
+- A task cannot be taken out of the queue here, or a run under way be paused; both a pause and a cancel of a run are on its page.
 - Reel takes no tasks of an epic yet, and the group says so.
 - With an unreadable `state` anywhere in the project nothing can be cleared.
 

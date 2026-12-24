@@ -110,6 +110,8 @@ type Leader struct {
 	mu sync.Mutex
 	// led are the runs a goroutine leads now, each with what stops its execution.
 	led map[string]context.CancelFunc
+	// stops are the attempts at work, each with what stops it alone.
+	stops map[string]context.CancelFunc
 	// broken are runs where not even a failure could be written. This process leaves them alone.
 	broken map[string]bool
 	// again asks for a look although nothing new may be seen: a run was let go after events that
@@ -144,6 +146,7 @@ func orElse(d, fallback time.Duration) time.Duration {
 // what it runs and keeps the results.
 func (l *Leader) Run(ctx context.Context) error {
 	l.led, l.broken = map[string]context.CancelFunc{}, map[string]bool{}
+	l.stops = map[string]context.CancelFunc{}
 	cursor, err := l.lastEvent(ctx)
 	if err == nil {
 		err = l.recover(ctx)
@@ -210,10 +213,19 @@ func (l *Leader) look(ctx context.Context, cursor *int64, first bool) {
 		*cursor = events[len(events)-1].Seq
 	}
 	l.stopCancelled(ctx)
+	l.stopAsked(ctx)
 	for _, e := range events {
 		switch e.Type {
 		case "run." + string(nodes.RunCompleted), "run." + string(nodes.RunFailed), "run." + string(nodes.RunCancelled):
-			l.wg.Go(func() { l.tidy(ctx, e.Run) })
+			l.wg.Go(func() {
+				// A closed run is tried once more; the next attempt in its tree asks again.
+				if e.Type == "run."+string(nodes.RunCancelled) {
+					if gone, err := l.stopLost(ctx, e.Run); !gone || err != nil {
+						l.log().Warn("a lost process of a closed run may still run", "run", e.Run, "error", err)
+					}
+				}
+				l.tidy(ctx, e.Run)
+			})
 		}
 	}
 	l.activate(ctx)
@@ -252,6 +264,98 @@ func (l *Leader) stopCancelled(ctx context.Context) {
 			stop()
 		}
 	}
+}
+
+// stopAsked stops every attempt at work that a person asked to stop. As a cancel, the request is in
+// the database and is not forgotten.
+func (l *Leader) stopAsked(ctx context.Context) {
+	l.mu.Lock()
+	stops := make(map[string]context.CancelFunc, len(l.stops))
+	for attempt, stop := range l.stops {
+		stops[attempt] = stop
+	}
+	l.mu.Unlock()
+	for attempt, stop := range stops {
+		l.stopIfAsked(ctx, attempt, stop)
+	}
+}
+
+func (l *Leader) stopIfAsked(ctx context.Context, attempt string, stop context.CancelFunc) {
+	requested, err := l.Engine.StopRequested(ctx, attempt)
+	if err != nil {
+		l.log().Error("a stop request cannot be read", "attempt", attempt, "error", err)
+		l.lookAgain()
+		return
+	}
+	if requested {
+		stop()
+	}
+}
+
+// own gives an attempt a context of its own under that of its run, so that a stop ends it and no
+// other. The returned function lets it go.
+func (l *Leader) own(stop context.Context, attempt string) (context.Context, func()) {
+	one, cancel := context.WithCancel(stop)
+	l.mu.Lock()
+	l.stops[attempt] = cancel
+	l.mu.Unlock()
+	// Asked between the claim and here, a look may have passed it already.
+	l.stopIfAsked(context.WithoutCancel(stop), attempt, cancel)
+	return one, func() {
+		l.mu.Lock()
+		delete(l.stops, attempt)
+		l.mu.Unlock()
+		cancel()
+	}
+}
+
+// errStore says that the database did not answer, which tells nothing of a process.
+var errStore = errors.New("the database did not answer")
+
+// stopLost proves stopped what may be left of attempts of unknown outcome in the tree of a run. gone
+// is false when a process may still work there, err then says why.
+func (l *Leader) stopLost(ctx context.Context, run string) (gone bool, err error) {
+	lost, err := l.Engine.Lost(ctx, run)
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", errStore, err)
+	}
+	if len(lost) == 0 {
+		return true, nil
+	}
+	// A sandbox that cannot show what it finds proves nothing about what is gone.
+	if err := l.Sandbox.Check(ctx); err != nil {
+		return false, err
+	}
+	for _, a := range lost {
+		if err := l.Sandbox.Stop(ctx, a.ID); err != nil {
+			return false, err
+		}
+		if err := l.Engine.Gone(ctx, a.ID); err != nil {
+			return false, fmt.Errorf("%w: %w", errStore, err)
+		}
+	}
+	return true, nil
+}
+
+// clear reports whether the next attempt of a run may be taken: nothing is started beside a process
+// that may still work in the same tree, and the run waits for the person instead.
+func (l *Leader) clear(ctx context.Context, run string) (clear, goOn bool) {
+	gone, err := l.stopLost(ctx, run)
+	switch {
+	case gone:
+		return true, true
+	case errors.Is(err, errStore):
+		l.log().Error("what may be left of a lost process cannot be read", "run", run, "error", err)
+		l.lookAgain()
+		return false, false
+	}
+	l.log().Error("a lost process may still run, so nothing is started", "run", run, "error", err)
+	if err := l.Engine.MayRun(ctx, run); err != nil {
+		l.log().Error("that could not be written", "run", run, "error", err)
+		l.lookAgain()
+		return false, false
+	}
+	return false, true
 }
 
 // activate gives the ready runs the places their projects and the machine have: those of one
@@ -483,7 +587,14 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	// What is written stays true whether or not the daemon is stopping.
 	live := context.WithoutCancel(ctx)
 	stage, _ := run.Route.Stage(node.Stage)
+	if clear, goOn := l.clear(live, run.ID); !clear {
+		return "", goOn
+	}
 	a, sent, held, refused, err := l.claim(live, stop, run, node, stage)
+	// A pause was honoured instead, so the run waits.
+	if errors.Is(err, nodes.ErrHeld) {
+		return "", true
+	}
 	if err != nil {
 		// Refused means that somebody else moved the run in the meantime.
 		if !errors.Is(err, nodes.ErrRefused) && stop.Err() == nil {
@@ -508,6 +619,8 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 			Kind: kind, Message: string(artifacts.Redact([]byte("nothing was sent: " + why))),
 		}})
 	}
+	stop, done := l.own(stop, a.ID)
+	defer done()
 	req, told, err := l.request(live, run, node, stage, a.ID)
 	if sent.To != "" {
 		req.Run.Reach, req.Run.Shown = sent.To, sent.Shown

@@ -17,14 +17,22 @@ import (
 // that a crash in between leaves a trace.
 func (e *Engine) Claim(ctx context.Context, node string) (Attempt, error) {
 	var a Attempt
+	held := false
 	err := e.write(ctx, journal.Reel, func(c *change) error {
 		r, n, before, err := c.claimable(node)
 		if err != nil {
 			return err
 		}
+		// The wait is committed, so the refusal comes after the transaction.
+		if held, err = e.holdIfAsked(c, &r, &n); held || err != nil {
+			return err
+		}
 		a, err = c.claim(&r, &n, before)
 		return err
 	})
+	if err == nil && held {
+		err = ErrHeld
+	}
 	return a, err
 }
 
@@ -276,6 +284,21 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			}
 			return c.close(&r, &n, reason)
 		}
+		_, stop, err := StopOf(c, r.ID, a.ID)
+		if err != nil {
+			return err
+		}
+		if stop {
+			switch status {
+			case AttemptFailed, AttemptCancelled:
+				return e.stopped(c, &r, &n)
+			case AttemptCompleted:
+				// The result was faster: it is kept, and nothing more is begun.
+				if err := c.pauseForStop(&r, &n); err != nil {
+					return err
+				}
+			}
+		}
 		switch status {
 		case AttemptCompleted:
 			classToWrite, err = e.complete(c, &r, &n, &a, stage, out, written, next)
@@ -476,6 +499,19 @@ func (e *Engine) lost(c *change, r *Run, n *Node, s Situation) error {
 		return c.close(r, n, reason)
 	case cancelled:
 		return c.wait(r, n, NeedUnknown)
+	}
+	// Nor is a stage a person stopped: proved gone it is stopped, otherwise the outcome stays unknown
+	// and no mode repeats it.
+	if len(list) > 0 {
+		_, stop, err := StopOf(c, r.ID, list[len(list)-1].ID)
+		switch {
+		case err != nil:
+			return err
+		case stop && s.ProcessStopped:
+			return e.stopped(c, r, n)
+		case stop:
+			return c.wait(r, n, NeedUnknown)
+		}
 	}
 	_, err = e.settle(c, r, n, s, pending{})
 	return err

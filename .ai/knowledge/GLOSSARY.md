@@ -306,6 +306,29 @@ result or either of them ends it. The dialog about a new task is one and is no n
 Informal synonyms: dialog, chat, session.
 Use in: source code, documentation.
 
+## Pause
+
+A person's request that a run begins nothing more. The stage under way finishes, and the run then waits as paused until the
+person resumes it.
+
+Informal synonyms: hold, freeze.
+Use in: source code, schema, documentation.
+
+## Stop of a stage
+
+A person's request to end the attempt at work now. The run then waits for them to run the stage again or to close it. A cancel ends the whole
+run.
+
+Informal synonyms: abort, kill.
+Use in: source code, schema, documentation.
+
+## Held merge
+
+A pull request of a finished run that a person asked Reel not to merge. It stays open.
+
+Informal synonyms: merge on hold.
+Use in: source code, documentation.
+
 ## Attach
 
 Moving a Jig project to Reel: Jig's machinery removed, its data kept. Its reverse is detach.

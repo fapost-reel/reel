@@ -13,7 +13,9 @@ const props = defineProps<{ run: Run; clock: number }>()
 // Time that has passed since the answer counts for what still runs or waits.
 const since = computed(() => Math.max(0, props.clock - Date.parse(props.run.readAt)))
 const work = computed(() => props.run.times.workMs + (props.run.times.running ? since.value : 0))
-const waited = computed(() => props.run.times.waitingMs + (props.run.status === 'waiting' ? since.value : 0))
+// A pause is no wait for the person.
+const waits = computed(() => props.run.status === 'waiting' && props.run.need !== 'paused')
+const waited = computed(() => props.run.times.waitingMs + (waits.value ? since.value : 0))
 // Zero is "none" unless something ran long enough to be measured, however short.
 const measured = computed(() =>
     props.run.stages.some((s) => s.nodes.some((n) => n.attempts.some((a) => a.span && a.span.outcome !== 'unknown'))),
@@ -23,7 +25,7 @@ const sum = (metric: string) => props.run.sums.find((s) => s.metric === metric)
 
 <template>
     <div class="run-status">
-        <Status :said="runExecution(run.status)" />
+        <Status :said="runExecution(run.status, run.need)" />
         <Status :said="evaluation(run.evaluation)" />
         <Status :said="acceptance(run.acceptance)" />
         <dl class="metrics">
@@ -41,7 +43,7 @@ const sum = (metric: string) => props.run.sums.find((s) => s.metric === metric)
             </div>
             <div>
                 <dt>Waiting</dt>
-                <dd :class="{ 'tone-wait': run.status === 'waiting' }">{{ waited ? duration(waited) : 'none' }}</dd>
+                <dd :class="{ 'tone-wait': waits }">{{ waited ? duration(waited) : 'none' }}</dd>
             </div>
             <div v-if="sum('cost')">
                 <dt>Cost</dt>

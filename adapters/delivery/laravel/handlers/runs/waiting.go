@@ -20,6 +20,8 @@ type Waiting struct {
 	// Node and Stop name the stop, for an action to say what it answers.
 	Node string `json:"node"`
 	Stop int64  `json:"stop"`
+	// StillRuns says that the outcome is unknown because a lost process could not be proved stopped.
+	StillRuns bool `json:"stillRuns"`
 	// Raised is the class a stage asked for, Higher whether there is a route to start it along.
 	Raised string `json:"raised"`
 	Higher bool   `json:"higher"`
@@ -63,6 +65,7 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 		return nil, nil
 	}
 	w := &Waiting{Need: string(run.Need), Reason: run.Reason, Questions: []Question{}, project: run.Project, base: run.BaseCommit, class: run.Class, depth: run.Route.Depth, Classes: []string{}, Hooks: []Hook{}, ReReview: run.Route.HasReReview()}
+	w.StillRuns = run.Need == nodes.NeedUnknown && run.Reason == nodes.StillRuns
 	at, err := stopOf(tx, run)
 	if err != nil {
 		return nil, err

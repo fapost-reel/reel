@@ -59,6 +59,10 @@ func Decide(mode Mode, s Situation) Action {
 		}
 		return Wait
 	}
+	// A pause and a stop are a person's, whatever the mode.
+	if s.Need == NeedPaused || s.Need == NeedStopped {
+		return Wait
+	}
 	// What needs nobody, in any mode.
 	switch {
 	case s.Need == NeedClass && (s.Declined || s.Lower && (s.Unfounded || s.Raised)):

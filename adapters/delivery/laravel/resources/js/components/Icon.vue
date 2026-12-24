@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** The icons of the design. Each takes the colour of the text around it. */
 export type IconName =
-    | 'logo' | 'knowledge' | 'queue' | 'up' | 'down' | 'grip' | 'link' | 'runs' | 'settings' | 'machine' | 'chevron' | 'pause'
+    | 'logo' | 'knowledge' | 'queue' | 'up' | 'down' | 'grip' | 'link' | 'runs' | 'settings' | 'machine' | 'chevron' | 'pause' | 'paused'
     | 'pending' | 'ready' | 'running' | 'waiting' | 'completed' | 'failed' | 'unknown' | 'cancelled' | 'superseded'
     | 'not_verified' | 'passed' | 'check_failed'
     | 'not_accepted' | 'accepted' | 'rejected'
@@ -29,6 +29,10 @@ const flag = 'M3 13V1.6h8.2L9.4 4.7l1.8 3.1H3'
         <path v-else-if="name === 'machine'" d="M2 2.8h10v6.6H2zM5 12h4M7 9.4V12" />
         <path v-else-if="name === 'chevron'" d="M4 5.5L7 8.5l3-3" />
         <path v-else-if="name === 'pause'" d="M5 3v8M9 3v8" />
+        <template v-else-if="name === 'paused'">
+            <circle cx="7" cy="7" r="5.2" />
+            <path d="M5.6 5v4M8.4 5v4" />
+        </template>
         <circle v-else-if="name === 'pending'" cx="7" cy="7" r="5.2" stroke-dasharray="2 2.1" />
         <template v-else-if="name === 'ready'">
             <circle cx="7" cy="7" r="5.2" />
