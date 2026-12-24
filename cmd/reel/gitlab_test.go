@@ -24,8 +24,12 @@ import (
 // stand-in GitLab takes the account's token alone, over its API and over git, and glab gives it.
 func TestTheChainOnGitLab(t *testing.T) {
 	t.Parallel()
-	for _, level := range []string{"branch", "pull_request", "merge"} {
+	for _, level := range []string{"branch", "pull_request", "merge", "held"} {
 		t.Run(level, func(t *testing.T) {
+			held := level == "held"
+			if held {
+				level = "merge"
+			}
 			data := sandbox(t)
 			repo := newRepository(t)
 			server := gitlabtest.New(t, "gitlab.example", "g/s/p")
@@ -75,21 +79,64 @@ func TestTheChainOnGitLab(t *testing.T) {
 			}
 			defer func() { _ = store.Close() }()
 			if level == "merge" {
-				// The merge request stays open, with the reason.
-				var left []journal.Event
-				for deadline := time.Now().Add(30 * time.Second); len(left) == 0; time.Sleep(50 * time.Millisecond) {
+				ended := func(kind string) (found []journal.Event) {
+					t.Helper()
 					if err := store.Read(context.Background(), func(tx nodes.Tx) (err error) {
-						left, err = tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{lead.PullLeft}})
+						found, err = tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{kind}})
 						return err
-					}); err != nil || time.Now().After(deadline) {
-						t.Fatal("the wait did not end", err)
+					}); err != nil {
+						t.Fatal(err)
+					}
+					return found
+				}
+				pipe := func(status string) (merges int) {
+					server.Lock()
+					defer server.Unlock()
+					if len(server.Pipelines) == 0 {
+						m := server.Merges[0]
+						server.AddPipeline(gitlabtest.Pipeline{SHA: m.SHA, Ref: m.Source, Source: "push", Jobs: []gitlabtest.Job{{Status: "success"}}})
+					}
+					server.Pipelines[0].Status = status
+					return server.MergeCalls
+				}
+				commit := strings.TrimSpace(gitOut(t, there, nil, "rev-parse", pushed[0]))
+				// Several looks find it running, though GitLab itself would merge.
+				pipe("running")
+				time.Sleep(500 * time.Millisecond)
+				if n := pipe("running"); n != 0 {
+					t.Fatalf("asked to merge %d times past a running pipeline", n)
+				}
+				want := lead.PullMerged
+				if held {
+					v.post(runAt, runAt+"/hold-merge", map[string]string{"reason": "not today"})
+					want = lead.PullLeft
+				}
+				pipe("success")
+				if !held {
+					// The run is a person's own, so they are asked, for the very commit, once it is green.
+					for deadline := time.Now().Add(30 * time.Second); len(ended(nodes.PullReady)) == 0; time.Sleep(50 * time.Millisecond) {
+						if time.Now().After(deadline) {
+							t.Fatal("nobody was asked about the merge")
+						}
+					}
+					v.post(runAt, runAt+"/merge", map[string]any{"commit": commit, "merge": true})
+				}
+				for deadline := time.Now().Add(30 * time.Second); len(ended(want)) == 0; time.Sleep(50 * time.Millisecond) {
+					if time.Now().After(deadline) {
+						t.Fatalf("the wait did not end: %+v", ended("pull.left"))
 					}
 				}
 				server.Lock()
-				asked, state := server.MergeCalls, server.Merges[0].State
+				state, bodies := server.Merges[0].State, server.Asked
+				asked = 0
 				server.Unlock()
-				if left[0].Reason != "Reel does not merge on GitLab yet" || asked != 0 || state != "opened" {
-					t.Errorf("%q, asked %d, %s", left[0].Reason, asked, state)
+				switch {
+				case held:
+					if reason := ended(lead.PullLeft)[0].Reason; reason != "you held it" || len(bodies) != 0 || state != "opened" {
+						t.Errorf("%q, asked %v, %s", reason, bodies, state)
+					}
+				case len(bodies) != 1 || bodies[0]["sha"] != commit || state != "merged" || len(ended(lead.PullLeft)) != 0:
+					t.Errorf("asked %v for %s, %s", bodies, commit, state)
 				}
 			}
 			if asked != 0 {

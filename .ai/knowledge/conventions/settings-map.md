@@ -144,7 +144,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/nodes/findings.go`, `circles.go`, `rounds.go` | `repairLimit` 2 repairs before a person is asked; `minorLimit` 5 P2 and P3 of a report, or of the first report's Noticed; `circleLimit` 3 refusals the same way, told apart by 200 characters; `ignoredLimit` 300 characters of an ignored line |
 | `domain/lead/lead.go` | Store looked at every 250 ms; 30 s pause after a network or provider failure; grace at stop 15 s, 30 s for a stage that acts outside; `finishing` 30 s to write a result |
 | `domain/lead/queue.go` | Queues looked at every 5 s; 30 s pause after a failure; a task whose start was refused is left 10 min |
-| `domain/lead/merge.go` | A pull request looked at every 30 s; no check at all after 2 min means none runs |
+| `domain/lead/merge.go` | A pull request looked at every 30 s; no check at all after 2 min means none runs; `mergesFor` 10 min past the limit for a forge that is still merging |
 | `domain/executors/talk.go` | `ConversationLimit` 4 hours, the longest a conversation in a terminal lasts |
 | `domain/nodes/draft.go` | The agent's brief is at most 64 KiB and its title 200 characters |
 | `adapters/runtime/claude-code/talk.go` | The result of a conversation is looked for every 500 ms; its terminal starts with 100 columns and 30 rows |
@@ -178,6 +178,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/runtime/ship/body.go` | `bodyLimit` 60,000, `titleLimit` 200 |
 | `adapters/forge/github/github.go` | `ghLimit` and `httpLimit` 30 s; `replyLimit` 4 MiB; `quoted` 300; `sshLimit` 5 s to ask ssh about an alias of a host |
 | `adapters/forge/github/merge.go` | `pageSize` 100, `maxPages` 10 |
+| `adapters/forge/gitlab/merge.go` | `lookLimit` 2 min for one look at a merge request, and for the reading before one merge |
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `outputLimit` 64 MiB, `tailLimit` 2 KiB, `bound` 5 s that a stop is given |
 | `adapters/sandbox/seatbelt/proxy.go` | `headerLimit` 16 KiB, `headerWait` 30 s, `dialWait` 20 s |
 | `adapters/secrets/keychain/keychain_darwin.go` | An answer within 10 s, `answerLimit` 4 KiB |

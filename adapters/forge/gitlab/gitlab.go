@@ -11,7 +11,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"net/url"
 	"os"
@@ -58,6 +57,8 @@ type Forge struct {
 	SSH string
 	// limit is glabLimit and sshLimit but in a test.
 	limit time.Duration
+	// looking is lookLimit but in a test.
+	looking time.Duration
 }
 
 var _ forge.Forge = (*Forge)(nil)
@@ -362,15 +363,4 @@ func (f *Forge) Remote(r forge.Repository, account string) (string, []string) {
 		settings = append(settings, "-c", key+helper)
 	}
 	return base + "/" + r.Owner + "/" + r.Name + ".git", settings
-}
-
-// notYet is the answer to whatever would merge.
-var notYet = fmt.Errorf("%w: Reel does not merge on GitLab yet", forge.ErrRefused)
-
-// Merge sends nothing: a later change brings the checks of a merge.
-func (*Forge) Merge(context.Context, forge.Repository, string, int, string) error { return notYet }
-
-// MergeUnchecked refuses as Merge does.
-func (*Forge) MergeUnchecked(context.Context, forge.Repository, string, int, string) error {
-	return notYet
 }

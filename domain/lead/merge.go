@@ -197,6 +197,8 @@ const (
 	behind look = "behind"
 	// silent is a look the forge did not answer.
 	silent look = "silent"
+	// underway is a look that found the forge merging.
+	underway look = "underway"
 )
 
 // told reports whether the forge answered with something that would settle the pull request at a
@@ -221,13 +223,7 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 	if err == nil {
 		pull, err = artifacts.ParsePullRequest(content)
 	}
-	// What a person took to answer, or to have it looked at again, is no part of the wait for the merge.
-	since := d.shipped
-	if !d.pull.Answered.IsZero() {
-		since = d.pull.Answered
-	}
-	w := l.waiting(d.within, since, d.now)
-	w.words = func() forge.Words { return l.Outbox.Words(ctx, d.root) }
+	w := l.waitFor(ctx, d)
 	// After an update the branch holds its commit and no longer the one that was sent.
 	var last nodes.PullUpdate
 	if n := len(d.pull.Updates); n > 0 {
@@ -284,6 +280,18 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 	return v.next
 }
 
+// waitFor is the wait for the pull request of a run. What a person took to answer, or to have it
+// looked at again, is no part of it.
+func (l *Leader) waitFor(ctx context.Context, d due) wait {
+	since := d.shipped
+	if !d.pull.Answered.IsZero() {
+		since = d.pull.Answered
+	}
+	w := l.waiting(d.within, since, d.now)
+	w.words = func() forge.Words { return l.Outbox.Words(ctx, d.root) }
+	return w
+}
+
 // heldBack ends the wait of a pull request a person held. The forge is asked first, however long it is
 // silent: a merge whose answer was lost may have gone through. What does not go by itself, a fault of
 // the setup or a level that was lowered, ends the wait too, or the run would keep its place for good.
@@ -306,6 +314,12 @@ func (l *Leader) heldBack(ctx context.Context, d due, before look) look {
 	switch {
 	case ctx.Err() != nil:
 		return ""
+	case errors.Is(err, forge.ErrMerging):
+		v := l.waitFor(ctx, d).underway(before)
+		if v.act == end {
+			l.ended(ctx, d.run.ID, false, v.reason)
+		}
+		return v.next
 	// A forge that will not merge it has not.
 	case errors.Is(err, forge.ErrRefused):
 		l.ended(ctx, d.run.ID, false, youHeld)
@@ -393,6 +407,17 @@ type wait struct {
 
 func (w wait) over() bool { return w.waited >= w.within }
 
+// mergesFor is how long past the limit a forge that is merging is asked how it ended.
+const mergesFor = 10 * time.Minute
+
+// underway is what a look comes to that found the forge merging.
+func (w wait) underway(before look) verdict {
+	if before == underway && w.waited >= w.within+mergesFor {
+		return over(w.words().Service + " was still merging it when Reel stopped waiting: look there")
+	}
+	return verdict{next: underway}
+}
+
 func (l *Leader) waiting(within time.Duration, since time.Time, level reach.Level) wait {
 	waited := l.Engine.Now().Sub(since)
 	return wait{level: level, waited: waited, quiet: waited,
@@ -429,6 +454,9 @@ func over(reason string) verdict { return verdict{act: end, reason: reason} }
 func judge(w wait, state forge.State, err error, before look) verdict {
 	tooLate := "it could not be merged within " + span(w.within)
 	switch {
+	// Reel's own request may be what it carries out: neither the level nor the limit makes that undone.
+	case errors.Is(err, forge.ErrMerging):
+		return w.underway(before)
 	case err != nil && w.level != reach.Merge:
 		return over(lowered)
 	// A forge that says it will not is not asked again.

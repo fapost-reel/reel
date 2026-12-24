@@ -30,6 +30,15 @@ func TestContract(t *testing.T) {
 			defer s.Unlock()
 			change()
 		}
+		head := strings.Repeat("ab", 20)
+		// The merge cases start from a merge request with a passed pipeline, the others from none.
+		if strings.Contains(t.Name(), "merge") {
+			do(func() {
+				s.Add("work", "main", "opened", head, gitlabtest.ProjectID)
+				s.AddPipeline(gitlabtest.Pipeline{SHA: head, Ref: "work", Status: "success", Source: "push",
+					Jobs: []gitlabtest.Job{{Status: "success"}}})
+			})
+		}
 		return forgetest.Stand{
 			Forge: f, Repository: repo, Account: "ada",
 			Put: func(branch string, fork, open bool) {
@@ -40,12 +49,17 @@ func TestContract(t *testing.T) {
 				if open {
 					state = "opened"
 				}
-				do(func() { s.Add(branch, "main", state, strings.Repeat("ab", 20), from) })
+				do(func() { s.Add(branch, "main", state, head, from) })
 			},
 			Opened:   func() (n int) { do(func() { n = s.Opened }); return },
 			Merges:   func() (n int) { do(func() { n = s.MergeCalls }); return },
 			Lose:     func() { do(func() { s.Lose = true }) },
 			Redirect: func(to string) { do(func() { s.Away = to }) },
+			Merging: &forgetest.Merging{Head: head,
+				Move:        func(sha string) { do(func() { s.Push(1, sha) }) },
+				MoveOnMerge: func(sha string) { do(func() { s.OnMerge = sha }) },
+				Underway:    func() { do(func() { s.Underway = true }) },
+			},
 		}
 	})
 }

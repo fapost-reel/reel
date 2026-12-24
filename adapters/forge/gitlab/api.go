@@ -242,6 +242,15 @@ type request struct {
 	Target  string `json:"target_branch"`
 	From    int    `json:"source_project_id"`
 	Project int    `json:"target_project_id"`
+	Draft   bool   `json:"draft"`
+	// Conflicts stands beside Status, which may name something else first. Status is not there on a
+	// GitLab older than 15.6.
+	Conflicts bool   `json:"has_conflicts"`
+	Status    string `json:"detailed_merge_status"`
+	// Head is the pipeline GitLab keeps as the latest, which after a push may still be an earlier one.
+	Head *struct {
+		ID int `json:"id"`
+	} `json:"head_pipeline"`
 }
 
 // checked takes a merge request only with an address on the server it was asked of.
@@ -273,33 +282,45 @@ func (f *Forge) list(ctx context.Context, r forge.Repository, account, head, sta
 		return nil, err
 	}
 	defer s.done()
-	query := url.Values{"state": {state}, "source_branch": {head}, "per_page": {strconv.Itoa(pageSize)}}
+	found, err := pages[request](ctx, s, s.project()+"/merge_requests",
+		url.Values{"state": {state}, "source_branch": {head}}, "merge requests of the branch")
+	if err != nil {
+		return nil, err
+	}
 	var all []forge.PullRequest
+	for _, m := range found {
+		// A fork's branch of the same name is listed too.
+		if m.Source != head || m.From != m.Project {
+			continue
+		}
+		pr, err := m.checked(r.Host)
+		if err != nil {
+			return nil, failed(executors.Validation, "GitLab named a merge request: "+err.Error())
+		}
+		all = append(all, pr)
+	}
+	return all, nil
+}
+
+// pages reads a list to its end: a part of it must never pass for all of it.
+func pages[T any](ctx context.Context, s *session, path string, query url.Values, what string) ([]T, error) {
+	query.Set("per_page", strconv.Itoa(pageSize))
+	var all []T
 	for page := 1; ; page++ {
 		query.Set("page", strconv.Itoa(page))
-		var found []request
-		header, err := s.get(ctx, s.project()+"/merge_requests?"+query.Encode(), &found)
+		var found []T
+		header, err := s.get(ctx, path+"?"+query.Encode(), &found)
 		if err != nil {
 			return nil, err
 		}
-		for _, m := range found {
-			// A fork's branch of the same name is listed too.
-			if m.Source != head || m.From != m.Project {
-				continue
-			}
-			pr, err := m.checked(r.Host)
-			if err != nil {
-				return nil, failed(executors.Validation, "GitLab named a merge request: "+err.Error())
-			}
-			all = append(all, pr)
-		}
+		all = append(all, found...)
 		// GitLab names the next page, or a full page without the header may not be the last.
 		_, told := header["X-Next-Page"]
 		if header.Get("X-Next-Page") == "" && (told || len(found) < pageSize) {
 			return all, nil
 		}
 		if page == maxPages {
-			return nil, failed(executors.Validation, "the merge requests of the branch cannot all be read: there are too many")
+			return nil, failed(executors.Validation, "the "+what+" cannot all be read: there are too many")
 		}
 	}
 }
@@ -328,31 +349,4 @@ func (f *Forge) Open(ctx context.Context, r forge.Repository, account string, p 
 	}
 	// It was made; which one it is, nobody has read.
 	return none, failed(executors.Unknown, "GitLab opened a merge request and its answer cannot be read", forge.ErrUnknown)
-}
-
-// State says of a merge request that is over how it ended. An open one is refused until Reel reads
-// the pipelines of a GitLab, and every other word is asked about again, never taken for closed.
-func (f *Forge) State(ctx context.Context, r forge.Repository, account string, number int) (forge.State, error) {
-	var none forge.State
-	if number < 1 {
-		return none, failed(executors.Configuration, "there is no merge request with this number")
-	}
-	s, err := f.as(ctx, r, account)
-	if err != nil {
-		return none, err
-	}
-	defer s.done()
-	var m request
-	if _, err := s.get(ctx, s.project()+"/merge_requests/"+strconv.Itoa(number), &m); err != nil {
-		return none, err
-	}
-	switch {
-	case m.State == "opened":
-		return none, notYet
-	case m.State != "merged" && m.State != "closed":
-		return none, failed(executors.Network, "GitLab has not finished with the merge request: it is "+safe([]byte(m.State), s.token))
-	case !fullHash.MatchString(m.SHA):
-		return none, failed(executors.Network, "GitLab shows the merge request without its last commit")
-	}
-	return forge.State{Merged: m.State == "merged", Closed: m.State == "closed", Head: m.SHA, Base: m.Target}, nil
 }

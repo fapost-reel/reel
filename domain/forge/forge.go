@@ -70,10 +70,14 @@ type Forge interface {
 	// All returns every pull request of a branch, open or not.
 	All(ctx context.Context, r Repository, account, head string) ([]PullRequest, error)
 	Open(ctx context.Context, r Repository, account string, p NewPullRequest) (PullRequest, error)
-	// State is how a pull request stands now, with the checks of its last commit.
+	// State is how a pull request stands now, with the checks of its last commit. It may refuse
+	// (ErrRefused) an open one that Reel can never merge there, and fails with ErrMerging while the forge
+	// is merging it.
 	State(ctx context.Context, r Repository, account string, number int) (State, error)
-	// Merge merges a pull request as the commit and as no other, with a merge commit when the
-	// repository allows one, else squashed, else rebased. It passes by no protection of the branch.
+	// Merge merges a pull request as the commit and as no other, in the way the repository sets, or
+	// where it leaves the choice with a merge commit, else squashed, else rebased. It passes by no
+	// protection of the branch. It returns nil only when the forge says that the commit is merged; any
+	// other success is ErrUnknown.
 	// A refusal of the forge is ErrRefused and says why, but one that passes by itself, such as a main
 	// branch that moved a moment before or a branch that is behind its base, which is a failure to be
 	// tried again.
@@ -102,6 +106,10 @@ type Preview struct {
 
 // ErrRefused says that the forge did not merge and will not as things stand.
 var ErrRefused = errors.New("the forge refused")
+
+// ErrMerging says that the forge is merging the pull request at this moment: how that ends is not
+// known yet, so it is neither open nor merged.
+var ErrMerging = errors.New("the forge is merging it now")
 
 // ErrConflict says that a branch cannot be joined with its base without a person.
 var ErrConflict = errors.New("the branch conflicts with its base")

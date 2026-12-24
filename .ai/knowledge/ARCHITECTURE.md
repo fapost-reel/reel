@@ -69,7 +69,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   page: the port `Talker` (`domain/executors`), which Claude Code fills; `domain/lead` gives the agent a copy of the project and
   cleans up; `adapters/delivery/laravel/terminal` is the ticket and the WebSocket. The first is the dialog about a new task, no node:
   no task exists yet. Those at stages and gates are not built.
-- **Ship** (`adapters/runtime/ship`, `adapters/forge`) — the last stage, to GitHub or, as far as an open merge request, to a GitLab
+- **Ship** (`adapters/runtime/ship`, `adapters/forge`) — the last stage, to GitHub or a GitLab
   (adr-20261224-reel-asks-a-gitlab-itself-with-the-token-glab-holds): Reel builds the commit from the
   artifacts and takes it as far as the level says (adr-20261222-reel-ships-the-work-itself,
   adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks). `domain/lead`
@@ -121,7 +121,7 @@ Adapters live under `adapters/<port>/<name>/`.
 |---|---|
 | runtime | claude-code, ship (Reel itself), codex, opencode, script |
 | provider | subscriptions, openrouter, ollama |
-| forge | github (its API, the token from `gh`): pull requests, checks, merge; gitlab (its API, the token from `glab`): merge requests, later pipelines and merge; the address of `origin` chooses. Later requested reviewers, reviews, commits |
+| forge | github (its API, the token from `gh`): pull requests, checks, merge; gitlab (its API, the token from `glab`): merge requests, pipelines, merge; the address of `origin` chooses. Later requested reviewers, reviews, commits |
 | board | youtrack |
 | channel | slack |
 | sandbox | seatbelt |

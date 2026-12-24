@@ -27,8 +27,7 @@ type Stand struct {
 	Lose func()
 	// Redirect has the API send every request elsewhere.
 	Redirect func(to string)
-	// Merging is nil while the adapter does not merge: it then has to refuse and send nothing.
-	Merging *Merging
+	Merging  *Merging
 	// Merges are how many merges were asked of the stand-in.
 	Merges func() int
 }
@@ -41,9 +40,10 @@ type Merging struct {
 	Move func(commit string)
 	// MoveOnMerge has the branch move between the last look and the merge.
 	MoveOnMerge func(commit string)
+	// Underway has the forge still be merging when it answers the next merge. It is nil for a forge
+	// that merges at once.
+	Underway func()
 }
-
-var commit = strings.Repeat("ab", 20)
 
 // Run holds the adapter to the port. stand is asked for a new one for each case.
 func Run(t *testing.T, stand func(*testing.T) Stand) {
@@ -131,23 +131,6 @@ func Run(t *testing.T, stand func(*testing.T) Stand) {
 			t.Error("the redirect was followed")
 		}
 	})
-	if stand(t).Merging == nil {
-		with("it does not merge yet, and sends nothing", func(t *testing.T, s Stand) {
-			s.Put("work", false, true)
-			for _, err := range []error{
-				s.Forge.Merge(ctx, s.Repository, s.Account, 1, commit),
-				s.Forge.MergeUnchecked(ctx, s.Repository, s.Account, 1, commit),
-			} {
-				if !errors.Is(err, forge.ErrRefused) {
-					t.Errorf("%v", err)
-				}
-			}
-			if s.Merges() != 0 {
-				t.Errorf("%d merges were asked", s.Merges())
-			}
-		})
-		return
-	}
 	for name, move := range map[string]func(Stand) func(string){
 		"a branch that moved before the merge":  func(s Stand) func(string) { return s.Merging.Move },
 		"a branch that moved while it was sent": func(s Stand) func(string) { return s.Merging.MoveOnMerge },
@@ -171,6 +154,23 @@ func Run(t *testing.T, stand func(*testing.T) Stand) {
 			t.Errorf("%+v %v", state, err)
 		}
 		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head); err != nil || s.Merges() != 1 {
+			t.Errorf("again: %v, %d merges", err, s.Merges())
+		}
+	})
+	with("a lost answer of a merge that is under way is not taken for closed, nor asked twice", func(t *testing.T, s Stand) {
+		if s.Merging.Underway == nil {
+			t.Skip("this forge merges at once")
+		}
+		s.Merging.Underway()
+		s.Lose()
+		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head); !errors.Is(err, forge.ErrUnknown) {
+			t.Errorf("%v", err)
+		}
+		if state, err := s.Forge.State(ctx, s.Repository, s.Account, 1); !errors.Is(err, forge.ErrMerging) || state.Closed || state.Merged {
+			t.Errorf("%+v %v", state, err)
+		}
+		err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head)
+		if !errors.Is(err, forge.ErrMerging) || errors.Is(err, forge.ErrRefused) || errors.Is(err, forge.ErrUnknown) || s.Merges() != 1 {
 			t.Errorf("again: %v, %d merges", err, s.Merges())
 		}
 	})
