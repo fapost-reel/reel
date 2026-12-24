@@ -40,9 +40,9 @@ A decision is one of:
 | `git.base_branch` | Reads | `base_branch` | Written when Reel creates the file. Not the default branch on GitHub: no pull request is opened. Says where the epic of a removed specification must be merged; read from the commit of the forge's default branch |
 | `git.flow` | Reads | `flow` | `staging`: no run starts, by hand or by the autopilot, until Reel can work through that flow |
 | `forge` | Reads | `forge` | `none`: no pull request is opened. GitLab is the task `gitlab-forge` |
-| `hooks.ready` | Reads | `hooks_ready` | Set: no pull request is opened. Reel runs no project hooks before the task `project-hooks` |
-| `hooks.consolidate` | Reads | `hooks_consolidate` | As `hooks.ready` |
-| `hooks.ship` | Reads | `hooks_ship` | As `hooks.ready` |
+| `hooks.ready` | Reads | `hooks_ready` | The project's scripts Reel runs in the verification, after its checks and before the agent, in the sandbox. Read at the run's base commit. A refusal is repaired or waits for a person |
+| `hooks.consolidate` | Reads | `hooks_consolidate` | As `hooks.ready`, after the consolidation and before its report is published |
+| `hooks.ship` | Reads | `hooks_ship` | As `hooks.ready`, at ship before anything is committed or sent; a refusal waits for a person. A change of the team's file, and a run begun before Reel ran the scripts, open no pull request where any of the three is set |
 | `checkout.busy_ttl` | Reads | `busy_ttl` | So as not to take the task of a live Jig session, or start by hand in a checkout one works in. Read from the checkout, as Jig does, not from a commit |
 | `git.staging_branch` | Later | — | With the staging flow |
 | `git.staging_land` | Later | — | With the staging flow |
@@ -57,7 +57,7 @@ A decision is one of:
 | `worktree.share` | Not needed | — | An agent writes only in its own tree, and a shared directory would break that |
 | `worktree.setup` | Later | — | The command needs the network, which the sandbox does not give |
 | `worktree.setup_timeout` | Later | — | With `worktree.setup` |
-| `hooks.timeout` | Later | — | With the hooks, the task `project-hooks` |
+| `hooks.timeout` | Reads | `hooks_timeout` | What bounds each script, 5m unless set, 0 for none; read as Jig reads a duration, anything else is 5m |
 | `agent.git` | Own | `level` | The project's level |
 | `autopilot.git` | Own | `level` | The same level: Reel has one |
 | `autopilot.unattended` | Own | `autopilot` | The "Without stops" position of the switch |
@@ -131,6 +131,8 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/runtime/claude-code/output.go` | Taking the change gets at least 1 min |
 | `adapters/runtime/claude-code/snapshot.go` | `scanLimit` 50 MiB |
 | `adapters/runtime/claude-code/stream.go` | `short` cuts a message for the journal at 300 characters |
+| `adapters/runtime/claude-code/hooks.go` | 1000 characters of what a passed or set aside script said go into the journal; git over the tree of a gate gets 10 min |
+| `domain/settings/hooks.go` | `hooks.timeout` when the file sets none: 5 minutes |
 | `adapters/runtime/claude-code/token.go` | A token dated up to 1 hour ahead is let pass; `tokenShortest` 90, `tokenLimit` 512 |
 | `domain/secrets/claudecode.go` | `ClaudeCodeLife`, how long a saved token is taken for valid: 360 days |
 | `adapters/runtime/ship/ship.go` | A whole ship is bounded by `limit`, 10 min; 1 min to ask whether the ref was written; git's `WaitDelay` 5 s |

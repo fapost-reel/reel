@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
 )
@@ -35,6 +36,12 @@ func (l *Leader) sendable(ctx context.Context, run nodes.Run, to reach.Level) er
 	}
 	if err := team.Permits(to, ""); err != nil {
 		return err
+	}
+	// A run begun before Reel ran the scripts would send its work past them.
+	if ship, at := run.Route.Stage(process.Ship); at >= 0 && !ship.Hooks {
+		if err := team.Ungated(to); err != nil {
+			return err
+		}
 	}
 	var p nodes.Project
 	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {

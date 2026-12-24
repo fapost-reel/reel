@@ -30,6 +30,7 @@ const sentence = computed(() => {
         gate: props.waiting.gate ? 'Read the design above, then approve it or send it back.' : '',
         send: 'Look at what goes out before it is sent.',
         verification: 'The verification did not pass.',
+        hooks: 'A script of the project refused at ' + stage + '.',
     }
     // A stage that goes round in circles has attempts left, and its reason says so.
     if (props.waiting.need === 'attempts' && props.waiting.reason.startsWith('going in circles: ')) return ''
@@ -38,6 +39,8 @@ const sentence = computed(() => {
 
 // What a person may dismiss at this stop, and the reason typed for each.
 const blocking = computed(() => (props.waiting.need === 'review' && props.waiting.reReview ? (props.findings ?? []).filter((f) => f.blocks) : []))
+// The scripts of the project a person may set aside, at this stop.
+const scripts = computed(() => (props.waiting.need === 'verification' || props.waiting.need === 'hooks' ? (props.waiting.hooks ?? []) : []))
 const reasons = ref<Record<string, string>>({})
 const given = (id: string) => (reasons.value[id] ?? '').trim()
 // The questions say it themselves when they are shown.
@@ -75,6 +78,11 @@ function send(path: string, data: Record<string, unknown> = {}) {
 
 function dismiss(finding: string) {
     if (given(finding)) send('dismiss', { finding, reason: given(finding) })
+}
+
+function setAside(script: { gate: string; path: string }) {
+    const reason = given(script.gate + ' ' + script.path)
+    if (reason) send('waive', { gate: script.gate, path: script.path, reason })
 }
 
 function answer() {
@@ -211,11 +219,31 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                 <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
             </div>
         </template>
-        <div v-else-if="waiting.need === 'verification' || waiting.need === 'review'" class="actions">
-            <button type="button" class="btn primary" :disabled="busy" @click="send('rework')">Send back to implement</button>
-            <button type="button" class="btn" :disabled="busy" @click="send('repeat')">{{ waiting.need === 'review' ? 'Review again' : 'Verify again' }}</button>
-            <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
-        </div>
+        <template v-else-if="['verification', 'review', 'hooks'].includes(waiting.need)">
+            <ul v-if="scripts.length" class="dismissals">
+                <li v-for="s in scripts" :key="s.gate + ' ' + s.path">
+                    <p><code>{{ s.path }}</code> <span class="tag">{{ s.gate }}</span></p>
+                    <div class="dismissal">
+                        <input
+                            v-model="reasons[s.gate + ' ' + s.path]"
+                            type="text"
+                            class="field"
+                            maxlength="1000"
+                            :aria-label="'Why ' + s.path + ' is set aside'"
+                            placeholder="Why it does not hold for this task"
+                            :disabled="busy"
+                            @keydown.enter.prevent="!$event.isComposing && !$event.repeat && setAside(s)"
+                        />
+                        <button type="button" class="btn" :disabled="busy || !given(s.gate + ' ' + s.path)" @click="setAside(s)">Set aside</button>
+                    </div>
+                </li>
+            </ul>
+            <div class="actions">
+                <button type="button" class="btn primary" :disabled="busy" @click="send('rework')">Send back to implement</button>
+                <button type="button" class="btn" :disabled="busy" @click="send('repeat')">{{ { review: 'Review again', verification: 'Verify again', hooks: 'Run again' }[waiting.need] }}</button>
+                <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
+            </div>
+        </template>
         <div v-else-if="['attempts', 'unknown', 'access'].includes(waiting.need)" class="actions">
             <button type="button" class="btn primary" :disabled="busy" @click="send('repeat')">Repeat</button>
             <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>

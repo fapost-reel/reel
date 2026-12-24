@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -138,13 +137,12 @@ func (l *Leader) due(ctx context.Context) (out []due, err error) {
 			if err != nil {
 				return err
 			}
-			at := slices.IndexFunc(made, func(n nodes.Node) bool { return n.Stage == process.Ship && n.Output != "" })
-			if at < 0 {
-				continue
-			}
-			output, err := tx.Artifact(made[at].Output)
+			at, output, err := sentBy(tx, made)
 			if err != nil {
 				return err
+			}
+			if at < 0 {
+				continue
 			}
 			events, err := tx.RunEvents(nodes.EventFilter{Run: r.ID, Types: []string{"node." + string(nodes.NodeCompleted)}})
 			if err != nil {
@@ -380,4 +378,19 @@ func span(d time.Duration) string {
 		return fmt.Sprintf("%d minutes", int(d/time.Minute))
 	}
 	return d.String()
+}
+
+// sentBy is the node of ship among those of a run that sent its work, -1 when none did, with what it
+// wrote. A refusal of the project's scripts sent nothing.
+func sentBy(tx nodes.Tx, made []nodes.Node) (int, artifacts.Envelope, error) {
+	for i, n := range made {
+		if n.Stage != process.Ship || n.Output == "" {
+			continue
+		}
+		output, err := tx.Artifact(n.Output)
+		if err != nil || output.Kind == artifacts.PullRequest {
+			return i, output, err
+		}
+	}
+	return -1, artifacts.Envelope{}, nil
 }

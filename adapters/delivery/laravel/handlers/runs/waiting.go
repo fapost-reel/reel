@@ -33,6 +33,8 @@ type Waiting struct {
 	Questions []Question `json:"questions"`
 	// Gate is the design that waits, null for any other need and when it cannot be read.
 	Gate *DesignGate `json:"gate"`
+	// Hooks are the scripts of the project whose refusal waits and may be set aside.
+	Hooks []Hook `json:"hooks"`
 	// Error says why the questions cannot be shown.
 	Error string `json:"error"`
 
@@ -43,6 +45,9 @@ type Waiting struct {
 	class                process.Class
 	depth                process.Depth
 	gate                 nodes.Gate
+	// refused is the digest of the document that names the scripts, waived those set aside already.
+	refused string
+	waived  []nodes.Waiver
 }
 
 type Question struct {
@@ -57,7 +62,7 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 	if run.Status != nodes.RunWaiting {
 		return nil, nil
 	}
-	w := &Waiting{Need: string(run.Need), Reason: run.Reason, Questions: []Question{}, project: run.Project, base: run.BaseCommit, class: run.Class, depth: run.Route.Depth, Classes: []string{}, ReReview: run.Route.HasReReview()}
+	w := &Waiting{Need: string(run.Need), Reason: run.Reason, Questions: []Question{}, project: run.Project, base: run.BaseCommit, class: run.Class, depth: run.Route.Depth, Classes: []string{}, Hooks: []Hook{}, ReReview: run.Route.HasReReview()}
 	at, err := stopOf(tx, run)
 	if err != nil {
 		return nil, err
@@ -72,6 +77,15 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 		// The gate is no stage: the last node is of the check of the design, not where the run waits.
 		w.Stage = ""
 		w.gate, err = nodes.GateOf(tx, run.ID)
+		return w, err
+	}
+	if (run.Need == nodes.NeedVerification || run.Need == nodes.NeedHooks) && last.Output != "" {
+		out, err := tx.Artifact(last.Output)
+		if err != nil {
+			return nil, err
+		}
+		w.refused = out.Digest
+		w.waived, err = nodes.Waivers(tx, run)
 		return w, err
 	}
 	if run.Need != nodes.NeedAnswer && run.Need != nodes.NeedCircling && run.Need != nodes.NeedClass || last.Output == "" {
@@ -95,6 +109,9 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 func (h *Handler) withContent(ctx context.Context, w *Waiting) *Waiting {
 	if w != nil && w.Need == string(nodes.NeedGate) {
 		return h.withDesign(ctx, w)
+	}
+	if w != nil && w.refused != "" {
+		return h.withRefused(ctx, w)
 	}
 	if w == nil || w.Need != string(nodes.NeedClass) {
 		return h.withQuestions(ctx, w)

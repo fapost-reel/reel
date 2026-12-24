@@ -165,6 +165,8 @@ const (
 	NeedSend Need = "send"
 	// NeedGate: the design waits for a person's yes to the text that is shown.
 	NeedGate Need = "gate"
+	// NeedHooks: a script of the project refused the knowledge or the sending of the work.
+	NeedHooks Need = "hooks"
 )
 
 // Run is one passage of a task through a route.

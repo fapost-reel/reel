@@ -1,0 +1,63 @@
+package runs
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"go.laravel.com/web"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/nodes"
+)
+
+// Hook is a script of the project that refused at a gate.
+type Hook struct {
+	Gate string `json:"gate"`
+	Path string `json:"path"`
+}
+
+// withRefused reads which scripts the stop is about, those set aside already left out. A document
+// that cannot be read says so where the stop is at a script's refusal; at a verification it only offers
+// nothing to set aside, as before.
+func (h *Handler) withRefused(ctx context.Context, w *Waiting) *Waiting {
+	content, err := h.Content.Get(ctx, w.refused)
+	if err != nil {
+		h.Log.Warn("what a script of a run refused cannot be read", "digest", w.refused, "error", err)
+		if w.Need == string(nodes.NeedHooks) {
+			w.Error = "What refused cannot be read: its file was changed on disk or cannot be opened."
+		}
+		return w
+	}
+	for _, r := range artifacts.RefusedHooks(content) {
+		if !slices.ContainsFunc(w.waived, func(x nodes.Waiver) bool { return x.Gate == r.Gate && x.Path == r.Path }) {
+			w.Hooks = append(w.Hooks, Hook{r.Gate, r.Path})
+		}
+	}
+	return w
+}
+
+type waiveForm struct {
+	Named
+	Gate   string `json:"gate"`
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+}
+
+// Waive is a person's word that a script's refusal does not hold for this task.
+func (h *Handler) Waive(r *web.Request) *web.Response {
+	form, err := r.Bind[waiveForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	switch reason := strings.TrimSpace(form.Reason); {
+	case reason == "":
+		return web.Invalid("action", "Give a reason: it goes with the script into the pull request.")
+	case utf8.RuneCountInString(reason) > reasonLimit:
+		return web.Invalid("action", "Shorten the reason to 1000 characters.")
+	}
+	return h.act(r, &form.Named, "", func(ctx context.Context, run string) error {
+		return h.Engine.Waive(ctx, run, form.Gate, form.Path, form.Reason)
+	})
+}

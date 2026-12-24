@@ -1,6 +1,7 @@
 package lead
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -140,7 +141,8 @@ func (l *Leader) prepare(ctx context.Context, c changing, want settings.Values) 
 		// What cannot be read holds nothing back here: Edit says why it cannot be changed.
 		c.team, _ = settings.ParseTeam(c.before)
 	}
-	if err := c.team.Permits(c.to, ""); err != nil {
+	// A change of the team's file passes no gate, so it may not leave the project's scripts behind.
+	if err := cmp.Or(c.team.Permits(c.to, ""), c.team.Ungated(c.to)); err != nil {
 		return c, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 	}
 	if !c.had {

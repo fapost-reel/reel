@@ -48,6 +48,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/runs/{run}/repeat", h.Runs.Repeat)
 	r.Post("/projects/{project}/runs/{run}/rework", h.Runs.Rework)
 	r.Post("/projects/{project}/runs/{run}/dismiss", h.Runs.Dismiss)
+	r.Post("/projects/{project}/runs/{run}/waive", h.Runs.Waive)
 	r.Post("/projects/{project}/runs/{run}/approve", h.Runs.Approve)
 	r.Post("/projects/{project}/runs/{run}/design-answer", h.Runs.DesignAnswer)
 	r.Post("/projects/{project}/runs/{run}/cancel", h.Runs.Cancel)

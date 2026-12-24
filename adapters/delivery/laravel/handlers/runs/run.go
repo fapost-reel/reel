@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -246,15 +247,16 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	}
 	for _, e := range done {
 		for _, n := range l.nodes {
-			if n.ID == e.Node && n.Stage == process.Ship {
-				l.MergeSince = &e.RecordedAt
-				if n.Output == "" {
-					continue
-				}
+			if n.ID == e.Node && n.Stage == process.Ship && n.Output != "" {
 				out, err := tx.Artifact(n.Output)
 				if err != nil {
 					return l, err
 				}
+				// A refusal of the project's scripts sent nothing.
+				if out.Kind != artifacts.PullRequest {
+					continue
+				}
+				l.MergeSince = &e.RecordedAt
 				l.sent = out.Digest
 			}
 		}

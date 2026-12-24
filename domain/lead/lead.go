@@ -667,6 +667,9 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 		}
 		req.Inputs = append(req.Inputs, executors.Input{Kind: in.Kind, Content: content})
 	}
+	if err = l.hooks(ctx, run, stage, &req); err != nil {
+		return req, told, err
+	}
 	// Reel's own stage is told nothing: no model reads it. What it sends says what the route left out.
 	if node.Executor.Runtime == executors.Reel {
 		if req.Run.Notes, err = l.Engine.Notes(ctx, run.ID); err == nil {
@@ -677,6 +680,13 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 	if stage.Checks {
 		if req.Checks, err = l.checks(ctx, run); err != nil {
 			return req, told, err
+		}
+		// Reel writes its own section of the verification where the project has any script, so that
+		// a change of one is named there.
+		if req.Checks == nil && stage.Hooks {
+			if req.Checks, err = l.scripted(ctx, run); err != nil {
+				return req, told, err
+			}
 		}
 	}
 	if req.Instruction, err = l.Engine.Instruction(ctx, node.ID); err != nil {

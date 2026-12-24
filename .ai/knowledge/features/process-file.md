@@ -45,6 +45,8 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   `review-behaviour`, `review-standards` and `re-review`, and its check of a plan or a design is the stage `plan-check`.
 - Reel marks every stage that writes a verification (`Checks`): there it runs the project's checks before the agent
   (adr-20261224-reel-runs-the-projects-checks-itself). No file sets the mark, and a run begun before it has none.
+- It marks the stages that write a verification, the knowledge or the pull request with `Hooks` in the same way: the project's scripts guard
+  them (adr-20261224-the-projects-scripts-guard-three-gates).
 - `re-review` is described like any stage and stands in no route: Reel adds it to each route that writes a change and refuses a route that
   lists it. A repair may be read right after the first change, so of its inputs it keeps those written by then, and `change` has
   to be among them: a verification asked for there would stop the run for good.

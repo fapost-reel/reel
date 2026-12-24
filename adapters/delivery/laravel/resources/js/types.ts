@@ -306,6 +306,8 @@ export interface Waiting {
     error: string
     /** The design that waits, null at any other stop and when it cannot be read. */
     gate?: Gate | null
+    /** The project's scripts whose refusal waits and may be set aside. */
+    hooks?: { gate: string; path: string }[]
 }
 
 /** The design at its gate: the text a yes is given to, whole, and its digest. */

@@ -36,6 +36,8 @@ const (
 	Findings Kind = "findings"
 	// Classification is the risk class of a task and why, the first thing done for one without.
 	Classification Kind = "classification"
+	// Refusal is what Reel writes instead of a stage's output when a script of the project refused.
+	Refusal Kind = "refusal"
 )
 
 // SchemaVersion is the version of the forms Check knows.
@@ -73,5 +75,5 @@ func Digest(content []byte) string {
 
 // Known reports whether k is one of the kinds.
 func (k Kind) Known() bool {
-	return slices.Contains([]Kind{Brief, Discovery, Design, Specification, Plan, PlanCheck, Change, Review, Verification, Knowledge, PullRequest, Questions, Answers, Findings, Classification}, k)
+	return slices.Contains([]Kind{Brief, Discovery, Design, Specification, Plan, PlanCheck, Change, Review, Verification, Knowledge, PullRequest, Questions, Answers, Findings, Classification, Refusal}, k)
 }

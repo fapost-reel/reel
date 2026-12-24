@@ -72,6 +72,8 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 	engine.Forge, engine.Reader = shipping, shipping
 	runtimes := map[string]executors.Runtime{executors.Reel: shipping}
 	maps.Copy(runtimes, m.runtimes)
+	// The scripts before a send run in the sandbox of an agent's attempt, with no agent.
+	shipping.Gates, _ = m.runtimes["claude-code"].(executors.Gates)
 	return &starter{forge: m.forge, leader: &lead.Leader{
 		Publisher: shipping,
 		Engine:    engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Outbox: shipping,

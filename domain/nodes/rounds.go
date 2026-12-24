@@ -210,15 +210,16 @@ func repairable(r *Run, steps history, repairs []Decision) bool {
 	return steps.wrote(r.ID) >= 0 && len(repairs) < repairLimit
 }
 
-// checkFacts says whether a verification that did not pass is repaired: one Reel ran the checks for,
-// on a route whose repairs are read again. Checks that were blocked are not the change's to mend.
+// checkFacts says whether a verification that did not pass, or a refusal of the project's scripts,
+// is repaired: what Reel ran itself, on a route whose repairs are read again. What was blocked is not
+// the change's to mend, and what a stage that acts outside was refused may only be "not now".
 func (c *change) checkFacts(r *Run, n *Node, s *Situation) error {
 	stage, _ := r.Route.Stage(n.Stage)
-	if !stage.Checks || !r.Route.HasReReview() || n.Output == "" {
+	if !stage.Checks && !stage.Hooks || !r.Route.HasReReview() || n.Output == "" {
 		return nil
 	}
 	a, err := c.Artifact(n.Output)
-	if err != nil || a.Kind != artifacts.Verification {
+	if err != nil || !(stage.Checks && a.Kind == artifacts.Verification || stage.Hooks && a.Kind == artifacts.Refusal) {
 		return err
 	}
 	content, err := c.content.Get(c.ctx, a.Digest)
@@ -234,7 +235,7 @@ func (c *change) checkFacts(r *Run, n *Node, s *Situation) error {
 		return err
 	}
 	repairs, err := c.repairs(r)
-	s.Repairable, s.RepairsLeft = true, checks != "blocked" && repairable(r, steps, repairs)
+	s.Repairable, s.RepairsLeft = true, checks != "blocked" && !stage.ActsOutside && repairable(r, steps, repairs)
 	return err
 }
 
@@ -272,9 +273,10 @@ func (c *change) stuckSigns(r *Run, n *Node, steps history, repairs []Decision) 
 	return signs, nil
 }
 
-// redLines are the failed checks of a step that is a verification, none for any other.
+// redLines are the failed checks and scripts of a step that is a verification or a refusal, none for
+// any other.
 func (c *change) redLines(a artifacts.Envelope) ([]string, error) {
-	if a.Kind != artifacts.Verification {
+	if a.Kind != artifacts.Verification && a.Kind != artifacts.Refusal {
 		return nil, nil
 	}
 	content, err := c.content.Get(c.ctx, a.Digest)
@@ -322,15 +324,17 @@ func (c *change) redAgain(n *Node, steps history, repairs []Decision) (string, e
 	return "", nil
 }
 
-// repair sends the change back for the P0 and P1 that stand, or for a verification that did not
-// pass.
+// repair sends the change back for the P0 and P1 that stand, for a verification that did not pass
+// or for a script that refused. A refused consolidation first tries itself, since a record in the
+// knowledge is what is most often missing.
 func (e *Engine) repair(c *change, r *Run, n *Node, need Need, signs []string) error {
 	steps, err := c.history(r)
 	if err != nil {
 		return err
 	}
 	question, what := "The review found a P0 or a P1. Repair it?", ""
-	if need == NeedVerification {
+	var refusal artifacts.Envelope
+	if need == NeedVerification || need == NeedHooks {
 		a, err := c.Artifact(n.Output)
 		if err != nil {
 			return err
@@ -340,6 +344,10 @@ func (e *Engine) repair(c *change, r *Run, n *Node, need Need, signs []string) e
 			return err
 		}
 		question, what = "The verification did not pass. Repair it?", cmp.Or(strings.Join(red, "; "), "the verification did not pass")
+		if need == NeedHooks {
+			refusal = a
+			question, what = "A script of the project refused. Repair it?", cmp.Or(strings.Join(red, "; "), "a script of the project refused")
+		}
 	} else {
 		list, err := ledger(c, *r, nil)
 		if err != nil {
@@ -361,6 +369,20 @@ func (e *Engine) repair(c *change, r *Run, n *Node, need Need, signs []string) e
 		return err
 	}
 	c.repeats = signs
+	if need == NeedHooks {
+		if stage, _ := r.Route.Stage(n.Stage); stage.Output == artifacts.Knowledge {
+			given, err := c.inputsOf(*n, artifacts.Refusal)
+			if err != nil {
+				return err
+			}
+			if len(given) == 0 {
+				if err := c.newNode(r, stage, append(slices.Clone(n.Inputs), refusal.ID), n.ID); err != nil {
+					return err
+				}
+				return c.goOn(r)
+			}
+		}
+	}
 	wrote := steps.wrote(r.ID)
 	if wrote < 0 {
 		return fmt.Errorf("%w: the run has written no change to repair", ErrRefused)
@@ -385,7 +407,7 @@ func (e *Engine) sendBack(c *change, r *Run, from *Node, changed artifacts.Envel
 		switch a.Kind {
 		case artifacts.Review:
 			readBefore = append(readBefore, id)
-		case artifacts.Change, artifacts.Verification, artifacts.Findings:
+		case artifacts.Change, artifacts.Verification, artifacts.Findings, artifacts.Refusal:
 		default:
 			inputs = append(inputs, id)
 		}
@@ -412,6 +434,16 @@ func (e *Engine) sendBack(c *change, r *Run, from *Node, changed artifacts.Envel
 	}
 	if r.Route.HasReReview() && !reviewed {
 		inputs = append(inputs, readBefore...)
+	}
+	// What refused is told to who is sent back, and no older refusal is.
+	if from.Output != "" {
+		a, err := c.Artifact(from.Output)
+		if err != nil {
+			return err
+		}
+		if a.Kind == artifacts.Refusal {
+			inputs = append(inputs, a.ID)
+		}
 	}
 	stage, _ := r.Route.Stage(wrote.Stage)
 	if err := c.newNode(r, stage, inputs, from.ID); err != nil {

@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Request is what the checks of one attempt are run by.
@@ -20,6 +21,8 @@ type Request struct {
 	// that differ from it, deleted ones included.
 	Root, Base string
 	Changed    []string
+	// Scripts are those the project's scripts at any gate name: a change of one is named.
+	Scripts []string
 }
 
 // Tree is the files of the tree that is checked.
@@ -39,6 +42,12 @@ type Command struct {
 	Files map[string][]byte
 	// Question asks a tool of the project something: its standard output is all that is wanted.
 	Question bool
+	// Dirs are folders of files made as Files are, each with its path in the variable.
+	Dirs map[string]map[string][]byte
+	// Own says that the command has a limit of its own, Limit, and not the time of the checks; 0 is
+	// no limit.
+	Own   bool
+	Limit time.Duration
 }
 
 // Done is how a command ended.
@@ -97,7 +106,8 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 	}
 	var rules []string
 	for _, name := range req.Changed {
-		if strings.HasPrefix(name, ".ai/profiles/") || strings.HasPrefix(name, ".ai/verify/") || name == ".ai/config.yaml" {
+		if strings.HasPrefix(name, ".ai/profiles/") || strings.HasPrefix(name, ".ai/verify/") || name == ".ai/config.yaml" ||
+			slices.ContainsFunc(req.Scripts, func(s string) bool { return path.Clean(s) == name }) {
 			rules = append(rules, name)
 		}
 	}

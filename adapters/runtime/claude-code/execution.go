@@ -307,6 +307,9 @@ func (a *attempt) supervise(node cli) {
 	_ = a.stream.file.Close()
 
 	a.result = a.outcome(cancelled, late, until, string(complaint))
+	if a.stopErr == nil {
+		a.guard()
+	}
 	// What may still be running may still be writing there.
 	if a.stopErr == nil {
 		a.clean()

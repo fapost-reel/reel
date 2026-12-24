@@ -47,7 +47,8 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   state directory beside it, and never push. Checked by
   `adapters/sandbox/seatbelt/run_darwin_test.go`. (adr-20261222-a-node-runs-on-a-token-of-its-own)
 - Reel commits and pushes at ship, outside the sandbox: only what was verified and the knowledge, built from artifacts.
-  It runs nothing of the tree, never forces a push and never goes further than the project's level. A manual run sends and merges only after the person's yes,
+  The project's scripts of `hooks.ship` run in the sandbox before anything is written or sent, and nothing else of the tree is run
+  (adr-20261224-the-projects-scripts-guard-three-gates, checked by `adapters/runtime/ship/hooks_test.go`). It never forces a push and never goes further than the project's level. A manual run sends and merges only after the person's yes,
   and a change that raises the version is merged only after it in every mode (adr-20261223-a-raised-version-waits-for-a-person, checked by
   `domain/lead/release_test.go`). Checked by `adapters/runtime/ship/ship_test.go` and
   `domain/lead/reach_test.go`. (adr-20261222-reel-ships-the-work-itself, adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks)
