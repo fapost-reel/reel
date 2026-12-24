@@ -295,8 +295,8 @@ func dropper(changes []change, role string) string {
 	return ""
 }
 
-// notes say what the layers of the stack do, and which check a covers: names that runs all the same.
-func (s *stack) notes() (out []string) {
+// layered says what the layers of the stack do.
+func (s *stack) layered() (out []string) {
 	for _, name := range s.order {
 		if s.pure(name) {
 			out = append(out, fmt.Sprintf("%s is a layer over %s; its checks run in its bases", name, s.base[name]))
@@ -328,6 +328,12 @@ func (s *stack) notes() (out []string) {
 			out = append(out, name+":"+role+": "+strings.Join(layers, "; "))
 		}
 	}
+	return out
+}
+
+// notes are those of a run begun before Reel read covers: a check a covers: names runs all the same.
+func (s *stack) notes() []string {
+	out := s.layered()
 	for _, name := range s.order {
 		for _, covered := range s.of[name].list("covers") {
 			low, role, _ := strings.Cut(covered, ":")

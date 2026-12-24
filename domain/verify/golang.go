@@ -144,10 +144,14 @@ func (c *checks) goModule(ctx context.Context, r *result, rows []row, s *scope) 
 		r.line(vetLabel, "incomplete", "the search for go was killed")
 		return nil
 	}
+	of := &module{checks: c, r: r, rows: rows}
 	if found.Code != 0 {
-		r.skip(vetLabel, "go not found in $PATH")
-		r.skip(testLabel, "go not found in $PATH")
-		r.needsTool = true
+		for _, check := range [][2]string{{"static", vetLabel}, {"tests", testLabel}} {
+			if !of.dropped(check[0], check[1]) {
+				r.skip(check[1], "go not found in $PATH")
+				r.needsTool = true
+			}
+		}
 		return nil
 	}
 	// A plan asks no tool, so it names no version.
@@ -170,7 +174,7 @@ func (c *checks) goModule(ctx context.Context, r *result, rows []row, s *scope) 
 		role, label string
 		importers   bool
 	}{{"static", vetLabel, false}, {"tests", testLabel, true}} {
-		if (&module{r: r, rows: rows}).dropped(check.role, check.label) {
+		if of.dropped(check.role, check.label) {
 			continue
 		}
 		// run starts the check on the selected packages, the full set for none.
