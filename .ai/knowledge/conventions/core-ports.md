@@ -132,11 +132,11 @@ An implementation of a port keeps these promises, and its tests show it.
   folder, which may be another one: Reel's copy of a default branch holds nothing that git ignores. It gives no other
   branch or stash, no personal file that is not named to be carried and no remote, refuse a manual run in a checkout with changes, and remove only a directory it made.
 - MUST, in `Fill`, only fill empty places of a tree no node has been in, bring no `.env` but those packages published in a named `node_modules` or `vendor`, no half of a folder and nothing git would take for the
-  run's change, end within its limit of time, and say of each path it did not take why, with no path of this machine.
+  run's change, start no copy after its limit of time, and say of each path it did not take why, with no path of this machine.
 - MUST, in `Restore`, take back a whole patch but for the files it is told to keep, or change nothing when a file of it is not as the
   patch left it.
 - MUST NOT put into a tree a person's own settings of Jig, or a folder that holds them, however the path to them is
-  written or reached, nor those that an `.ai` of the tree leads to: it leaves them out and makes the tree. A link to the root of the repository it refuses, and
+  written or reached, nor a copy under any name of those that an `.ai` of the tree leads to; what only an `.ai` outside the tree leads to it cannot know. It leaves them out and makes the tree. A link to the root of the repository it refuses, and
   makes no tree.
 - MUST NOT change the main checkout in any other way, write its `.git`, remove it, or share a git file with the person's
   repository.

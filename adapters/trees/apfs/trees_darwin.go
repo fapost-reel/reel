@@ -23,6 +23,8 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
@@ -200,47 +202,70 @@ func (t *Trees) Create(ctx context.Context, run, repo, project, commit string, c
 	return workspace.Tree{Run: run, Path: path}, nil
 }
 
-// dropOwn removes from a tree no node has been in a person's own settings of Jig that were copied into
-// it, and names them: what every .ai of the tree leads to, and what the project's own leads to. Only
-// the finished tree shows that, as a link and what it leads to may come from two paths.
+// dropOwn removes from a tree no node has been in the copies of a person's own settings of Jig, and
+// names them. The settings are the files that an .ai of the tree leads to, there or in the project's
+// folder, and the project's own. A copy is known by the file it was made from and not by its name or
+// by a link's text: one file has many names. What the commit holds is no person's.
 func dropOwn(ctx context.Context, git, project, tree string) (dropped []string, err error) {
-	drop := func(at string) error {
-		name, err := filepath.Rel(tree, at)
-		if err != nil || !filepath.IsLocal(name) || holdsGit(name) {
-			return err
-		}
-		if _, err := os.Lstat(at); errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
-		// What the commit holds is no person's.
-		held, err := command(ctx, git, tree, "--literal-pathspecs", "ls-files", "-z", "--", name).Output()
-		if err != nil || len(held) > 0 {
-			return err
-		}
-		dropped = append(dropped, filepath.ToSlash(name))
-		return os.RemoveAll(at)
+	walk := func(do func(at, name string, d fs.DirEntry) error) error {
+		return filepath.WalkDir(tree, func(at string, d fs.DirEntry, err error) error {
+			if err = errors.Join(err, ctx.Err()); err != nil {
+				return err
+			}
+			if at == filepath.Join(tree, ".git") {
+				return fs.SkipDir
+			}
+			name, err := filepath.Rel(tree, at)
+			if err != nil {
+				return err
+			}
+			return do(at, name, d)
+		})
 	}
-	file := filepath.Base(settings.OwnFile)
-	err = filepath.WalkDir(tree, func(at string, d fs.DirEntry, err error) error {
-		if err = errors.Join(err, ctx.Err()); err != nil {
-			return err
+	var own []fs.FileInfo
+	// What leads nowhere leads an agent nowhere.
+	add := func(dir string) {
+		if info, err := os.Stat(filepath.Join(dir, filepath.Base(settings.OwnFile))); err == nil {
+			own = append(own, info)
 		}
-		if at == filepath.Join(tree, ".git") {
-			return fs.SkipDir
-		}
-		if !strings.EqualFold(d.Name(), filepath.Dir(settings.OwnFile)) {
-			return nil
-		}
-		// A link that leads nowhere in the tree leads an agent nowhere: outside the tree it is closed.
-		if real, err := filepath.EvalSymlinks(filepath.Join(at, file)); err == nil {
-			return drop(real)
+	}
+	add(filepath.Join(project, filepath.Dir(settings.OwnFile)))
+	err = walk(func(at, name string, d fs.DirEntry) error {
+		if strings.EqualFold(d.Name(), filepath.Dir(settings.OwnFile)) {
+			add(at)
+			add(filepath.Join(project, name))
 		}
 		return nil
 	})
-	if real, own := filepath.EvalSymlinks(filepath.Join(project, settings.OwnFile)); err == nil && own == nil {
-		if name, outside := filepath.Rel(project, real); outside == nil && filepath.IsLocal(name) {
-			err = drop(filepath.Join(tree, name))
-		}
+	if err == nil && len(own) > 0 {
+		err = walk(func(at, name string, d fs.DirEntry) error {
+			if !d.Type().IsRegular() {
+				return nil
+			}
+			// The copy itself, and what it was copied from.
+			if !slices.ContainsFunc([]string{at, filepath.Join(project, name)}, func(path string) bool {
+				info, err := os.Stat(path)
+				return err == nil && slices.ContainsFunc(own, func(o fs.FileInfo) bool { return os.SameFile(info, o) })
+			}) {
+				return nil
+			}
+			held, err := command(ctx, git, tree, "--literal-pathspecs", "ls-files", "-z", "--", name).Output()
+			if err != nil || len(held) > 0 {
+				return err
+			}
+			dropped = append(dropped, filepath.ToSlash(name))
+			// The copy of a folder that is closed to writing is closed too.
+			dir := filepath.Dir(at)
+			info, err := os.Lstat(dir)
+			if err != nil {
+				return err
+			}
+			syscall.Chflags(at, 0)
+			if err := os.Chmod(dir, info.Mode().Perm()|0o700); err != nil {
+				return err
+			}
+			return errors.Join(os.Remove(at), os.Chmod(dir, info.Mode().Perm()))
+		})
 	}
 	if err != nil {
 		return nil, fmt.Errorf("apfs: a person's own settings in a tree: %w", err)
@@ -248,8 +273,16 @@ func dropOwn(ctx context.Context, git, project, tree string) (dropped []string, 
 	return dropped, nil
 }
 
-// clone copies a path without following a link in it.
+// clone copies a path without following a link in it. The system clones a whole folder in one call,
+// many times faster than cp, which goes file by file. The call cannot be ended half way, and makes
+// nothing when it fails: then cp tries, which can copy to another disk too and says what is wrong.
 func clone(ctx context.Context, from, to string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if unix.Clonefile(from, to, unix.CLONE_NOFOLLOW) == nil {
+		return ctx.Err()
+	}
 	cp := exec.CommandContext(ctx, "/bin/cp", "-cR", from, to)
 	cp.Env = []string{}
 	if out, err := cp.CombinedOutput(); err != nil {

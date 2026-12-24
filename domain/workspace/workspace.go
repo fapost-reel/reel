@@ -108,7 +108,8 @@ type Trees interface {
 	// Fill adds to a tree of Create what the profiles name, from the project's folder. It only fills
 	// empty places, takes no .env, but for one in a folder of packages it was told to take, and nothing
 	// git would take for the run's change, and leaves the project's folder as it is. What it does not take it says in Left. The
-	// error is for a cancelled context and a tree that is not Reel's.
+	// error is for a cancelled context, a tree that is not Reel's, and one that may hold what it must
+	// not: a person's own settings, or a folder git would see that cannot be taken back.
 	Fill(ctx context.Context, tree Tree, project string, d settings.Derived) ([]Left, error)
 	// Main checks that the main checkout stands clean at the commit, or returns ErrBusy.
 	Main(ctx context.Context, run, repo, commit string) (Tree, error)

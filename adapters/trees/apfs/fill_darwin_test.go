@@ -195,12 +195,21 @@ func TestAPersonsNestedSettingsStayOutOfATree(t *testing.T) {
 		"two folders":     {[]string{"shared/config.local.yaml"}, map[string]string{"packages/lib/.ai": "../../shared"}, nil, []string{"packages", "shared"}},
 		"a committed one": {[]string{"shared/config.local.yaml"}, nil, map[string]string{"lib/.ai": "../shared"}, []string{"shared"}},
 		"the project's":   {[]string{"conf/config.local.yaml"}, map[string]string{".ai": "conf"}, nil, []string{"conf"}},
+		// <project> stands for the project's folder: a link may be written with its whole path.
+		"a whole path":              {[]string{"packages/settings/config.local.yaml"}, map[string]string{"packages/lib/.ai": "<project>/packages/settings"}, nil, []string{"packages"}},
+		"a whole path to the file":  {[]string{"packages/settings/mine.yaml"}, map[string]string{"packages/lib/.ai/config.local.yaml": "<project>/packages/settings/mine.yaml"}, nil, []string{"packages"}},
+		"a whole path, other case":  {[]string{"packages/settings/config.local.yaml"}, map[string]string{"packages/lib/.ai": "<PROJECT>/Packages/settings"}, nil, []string{"packages"}},
+		"a whole path, other alias": {[]string{"packages/settings/config.local.yaml"}, map[string]string{"packages/lib/.ai": "<alias>/packages/settings"}, nil, []string{"packages"}},
+		"a committed whole path":    {[]string{"shared/config.local.yaml"}, nil, map[string]string{"lib/.ai": "<project>/shared"}, []string{"shared"}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			for _, by := range []string{"the team", "a profile"} {
 				f := filling(t, rules, nil)
 				lay := func(links map[string]string) {
 					for at, to := range links {
+						to = strings.NewReplacer("<project>", f.project, "<PROJECT>", strings.ToUpper(f.project),
+							"<alias>", strings.TrimPrefix(f.project, "/private")).Replace(to)
 						if err := os.MkdirAll(filepath.Dir(filepath.Join(f.project, at)), 0o755); err != nil {
 							t.Fatal(err)
 						}
@@ -250,6 +259,68 @@ func TestAPersonsNestedSettingsStayOutOfATree(t *testing.T) {
 					if got := read(t, filepath.Join(f.project, file)); got != "token: lantern\n" {
 						t.Errorf("the project's %s: %q", file, got)
 					}
+				}
+			}
+		})
+	}
+}
+
+// A folder that nobody may write in gives its settings up too, and stays as closed as it was.
+func TestAPersonsSettingsLeaveAClosedFolder(t *testing.T) {
+	t.Parallel()
+	f := filling(t, "packages/\n", nil)
+	f.theirs("packages/lib/.ai/config.local.yaml", "token: lantern\n")
+	f.theirs("packages/lib/.ai/rest", "rest\n")
+	closed := filepath.Join(f.project, "packages/lib/.ai")
+	if err := os.Chmod(closed, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(closed, 0o755) })
+	said(t, f.fill("packages"), []string{"packages/lib/.ai/config.local.yaml", "own settings"})
+	if f.has("packages/lib/.ai/config.local.yaml") || !f.has("packages/lib/.ai/rest") {
+		t.Error("the settings are in the tree, or the rest is not")
+	}
+	copied := filepath.Join(f.tree.Path, "packages/lib/.ai")
+	if info, err := os.Stat(copied); err != nil || info.Mode().Perm() != 0o555 {
+		t.Errorf("the folder: %v, %v", info, err)
+	}
+	t.Cleanup(func() { os.Chmod(copied, 0o755) })
+}
+
+// One file may have two names in the project's folder: a folder that is carried by way of a link, and a
+// file with a second hard link. A copy of it is the person's under either.
+func TestAPersonsSettingsStayOutUnderAnotherName(t *testing.T) {
+	t.Parallel()
+	for name, lay := range map[string]func(f *filled){
+		"a folder": func(f *filled) {
+			f.theirs("shared/config.local.yaml", "token: lantern\n")
+			f.link("shared", "conf")
+			f.link("../../shared", "packages/lib/.ai")
+		},
+		"a file": func(f *filled) {
+			f.theirs("packages/lib/.ai/config.local.yaml", "token: lantern\n")
+			f.theirs("conf/rest", "rest\n")
+			if err := os.Link(filepath.Join(f.project, "packages/lib/.ai/config.local.yaml"), filepath.Join(f.project, "conf/mine.yaml")); err != nil {
+				f.t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := filling(t, "packages/\nconf\nshared\n", nil)
+			f.theirs("packages/lib/rest", "rest\n")
+			lay(f)
+			tree, err := f.trees.Create(context.Background(), "run-2", f.repo, f.project, f.commit, []string{"packages", "conf"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.tree = tree
+			if !f.has("conf") || !f.has("packages/lib/rest") {
+				t.Error("a folder is missing")
+			}
+			for _, file := range []string{"conf/config.local.yaml", "conf/mine.yaml", "packages/lib/.ai/config.local.yaml"} {
+				if _, err := os.Stat(filepath.Join(tree.Path, file)); err == nil {
+					t.Errorf("%s is in the tree", file)
 				}
 			}
 		})
