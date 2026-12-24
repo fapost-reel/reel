@@ -85,9 +85,8 @@ func TestAMergeRequestOfANestedGroup(t *testing.T) {
 	if err != nil || pull.URL != "https://gitlab.example/g/s/p/-/merge_requests/1" || pull.Commit != g.sent() {
 		t.Fatalf("%+v %v, sent %s", pull, err, g.sent())
 	}
-	// It is found as the run's own: an open one is refused by the forge, not by the address.
-	if _, err := g.ship.State(ctx, g.person, "ada", pull); !errors.Is(err, forge.ErrRefused) {
-		t.Errorf("state: %v", err)
+	if state, err := g.ship.State(ctx, g.person, "ada", pull); err != nil || state.Head != pull.Commit || state.Merged || state.Closed {
+		t.Errorf("state: %+v %v", state, err)
 	}
 	// g/s is not g/s/p, nor the other way round.
 	for _, other := range []string{"https://gitlab.example/g/s/-/merge_requests/1", "https://gitlab.example/g/s/p/q/-/merge_requests/1"} {

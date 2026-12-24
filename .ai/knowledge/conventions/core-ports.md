@@ -161,7 +161,10 @@ An implementation of a port keeps these promises, and its tests show it.
   else: a failed or pending check holds it too. It is for a change the person saw in full, of the team's file or of decisions on knowledge, never for a run's work.
 - MUST count a check that failed until a later success of the same check answers for it, never a skipped, cancelled or running
   one; read every attempt; wait for a workflow run that has not ended, whatever it has listed; and let what it cannot tell count as
-  failed, or fail itself (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch).
+  failed, or fail itself (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch). On GitLab the pipeline is what counts, and only its own jobs run again answer for it
+  (adr-20261225-a-gitlab-merge-waits-for-every-pipeline-of-the-commit).
+- MUST take for merged only an answer that says so of the commit, say `ErrUnknown` of any other success, and `ErrMerging` in `State` while the forge is merging.
+- MAY refuse in `State` (`ErrRefused`) a pull request it can never merge, but never one that is merged or closed.
 - MUST say `Behind` apart from `Blocked`, and refuse to merge such a branch with a failure that is tried again, not `ErrRefused`.
 - MUST tell a refusal that passes by itself, such as a main branch that moved a moment before, from `ErrRefused`: the merge
   is tried again.

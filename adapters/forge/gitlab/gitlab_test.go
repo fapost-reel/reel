@@ -32,7 +32,9 @@ func every(f *Forge, account string) []error {
 	_, _, find := f.Find(ctx, repo, account, "work")
 	_, open := f.Open(ctx, repo, account, forge.NewPullRequest{Title: "t", Head: "work", Base: "main"})
 	_, state := f.State(ctx, repo, account, 1)
-	return []error{check, find, open, state}
+	merge := f.Merge(ctx, repo, account, 1, strings.Repeat("ab", 20))
+	unchecked := f.MergeUnchecked(ctx, repo, account, 1, strings.Repeat("ab", 20))
+	return []error{check, find, open, state, merge, unchecked}
 }
 
 func TestTheTokenStaysInMemory(t *testing.T) {
@@ -354,9 +356,6 @@ func TestStateTellsOnlyWhatIsOver(t *testing.T) {
 	}
 	if got, err := f.State(ctx, repo, "ada", 2); err != nil || got.Merged || !got.Closed || got.Head != sha {
 		t.Errorf("closed: %+v %v", got, err)
-	}
-	if _, err := f.State(ctx, repo, "ada", 3); !errors.Is(err, forge.ErrRefused) || !strings.Contains(err.Error(), "does not merge on GitLab yet") {
-		t.Errorf("open: %v", err)
 	}
 	for _, n := range []int{4, 5} {
 		got, err := f.State(ctx, repo, "ada", n)

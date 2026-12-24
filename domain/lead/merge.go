@@ -197,6 +197,8 @@ const (
 	behind look = "behind"
 	// silent is a look the forge did not answer.
 	silent look = "silent"
+	// underway is a look that found the forge merging.
+	underway look = "underway"
 )
 
 // told reports whether the forge answered with something that would settle the pull request at a
@@ -393,6 +395,9 @@ type wait struct {
 
 func (w wait) over() bool { return w.waited >= w.within }
 
+// mergesFor is how long past the limit a forge that is merging is asked how it ended.
+const mergesFor = 10 * time.Minute
+
 func (l *Leader) waiting(within time.Duration, since time.Time, level reach.Level) wait {
 	waited := l.Engine.Now().Sub(since)
 	return wait{level: level, waited: waited, quiet: waited,
@@ -429,6 +434,12 @@ func over(reason string) verdict { return verdict{act: end, reason: reason} }
 func judge(w wait, state forge.State, err error, before look) verdict {
 	tooLate := "it could not be merged within " + span(w.within)
 	switch {
+	// Reel's own request may be what it carries out: neither the level nor the limit makes that undone.
+	case errors.Is(err, forge.ErrMerging):
+		if before == underway && w.waited >= w.within+mergesFor {
+			return over(w.words().Service + " was still merging it when Reel stopped waiting: look there")
+		}
+		return verdict{next: underway}
 	case err != nil && w.level != reach.Merge:
 		return over(lowered)
 	// A forge that says it will not is not asked again.

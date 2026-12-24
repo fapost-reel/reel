@@ -33,6 +33,15 @@ type Merge struct {
 	Source, Target, State, SHA   string
 	SourceProject, TargetProject int
 	Title, Description, WebURL   string
+	// HeadPipeline is the stored one: a push alone leaves that of the commit before.
+	HeadPipeline int
+	Versions     []Version
+	// Squash and RemoveSource are what the merge request itself asks for.
+	Squash, RemoveSource bool
+	// Set replaces fields of what is shown of it; a nil leaves a field out.
+	Set map[string]any
+	// Squashed and Deleted are what a merge did.
+	Squashed, Deleted bool
 }
 
 // Server is a GitLab at Host with one project. Its fields are changed under Lock.
@@ -47,8 +56,19 @@ type Server struct {
 	Merges       []Merge
 	Requests     []Request
 	Opened       int
-	// MergeCalls counts what asks to merge.
+	// MergeCalls counts what asks to merge, Asked holds what each asked for.
 	MergeCalls int
+	Asked      []map[string]any
+	Pipelines  []Pipeline
+	// Commits are the parents of the commits the API serves.
+	Commits map[string][]string
+	// OnMerge is what the branch holds by the time the merge arrives, AnotherCommit the status of
+	// that answer, 409 when 0. MayNotMerge is an account that may not. Underway leaves the next
+	// merge locked, as one that GitLab has not finished.
+	OnMerge               string
+	AnotherCommit         int
+	MayNotMerge, Underway bool
+	minutes               int
 	// Lose cuts the answer of the next change after it took effect, Away sends everything elsewhere.
 	Lose bool
 	Away string
@@ -63,8 +83,9 @@ const ProjectID = 71
 func New(t testing.TB, host, project string) *Server {
 	s := &Server{Host: host, Project: project, User: "ada", Info: map[string]any{
 		"id": ProjectID, "default_branch": "main", "archived": false, "merge_requests_access_level": "enabled",
-		"permissions": map[string]any{"project_access": map[string]any{"access_level": 40}, "group_access": nil},
-	}}
+		"permissions":         map[string]any{"project_access": map[string]any{"access_level": 40}, "group_access": nil},
+		"builds_access_level": "enabled", "squash_option": "default_off", "merge_trains_enabled": false,
+	}, Commits: map[string][]string{}}
 	server := httptest.NewServer(s)
 	t.Cleanup(server.Close)
 	s.URL = server.URL
@@ -75,15 +96,25 @@ func New(t testing.TB, host, project string) *Server {
 func (s *Server) Add(source, target, state, sha string, sourceProject int) Merge {
 	iid := len(s.Merges) + 1
 	m := Merge{IID: iid, Source: source, Target: target, State: state, SHA: sha, SourceProject: sourceProject,
-		TargetProject: ProjectID, WebURL: "https://" + s.Host + "/" + s.Project + "/-/merge_requests/" + strconv.Itoa(iid)}
+		TargetProject: ProjectID, WebURL: "https://" + s.Host + "/" + s.Project + "/-/merge_requests/" + strconv.Itoa(iid),
+		Versions: []Version{{sha, s.Now()}}}
 	s.Merges = append(s.Merges, m)
 	return m
 }
 
 func shown(m Merge) map[string]any {
-	return map[string]any{"id": 9000 + m.IID, "iid": m.IID, "project_id": m.TargetProject, "source_project_id": m.SourceProject,
+	out := map[string]any{"id": 9000 + m.IID, "iid": m.IID, "project_id": m.TargetProject, "source_project_id": m.SourceProject,
 		"target_project_id": m.TargetProject, "source_branch": m.Source, "target_branch": m.Target, "state": m.State,
-		"sha": m.SHA, "title": m.Title, "web_url": m.WebURL}
+		"sha": m.SHA, "title": m.Title, "web_url": m.WebURL, "detailed_merge_status": "mergeable",
+		"has_conflicts": false, "draft": false, "squash": m.Squash, "force_remove_source_branch": m.RemoveSource}
+	for name, value := range m.Set {
+		if value == nil {
+			delete(out, name)
+		} else {
+			out[name] = value
+		}
+	}
+	return out
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -137,19 +168,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				found = append(found, shown(m))
 			}
 		}
-		size, _ := strconv.Atoi(query.Get("per_page"))
-		if size <= 0 || size > 100 {
-			size = 20
-		}
-		page, _ := strconv.Atoi(query.Get("page"))
-		from := min((max(page, 1)-1)*size, len(found))
-		to := min(from+size, len(found))
-		next := ""
-		if to < len(found) {
-			next = strconv.Itoa(max(page, 1) + 1)
-		}
-		w.Header().Set("X-Next-Page", next)
-		reply(200, append([]map[string]any{}, found[from:to]...))
+		reply(200, paged(w, query, found))
 	case path == "/merge_requests" && r.Method == http.MethodPost:
 		var body struct {
 			Source      string `json:"source_branch"`
@@ -167,27 +186,79 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			reply(409, map[string]any{"message": []string{"Another open merge request already exists for this source branch"}})
 			return
 		}
-		s.Add(body.Source, body.Target, "opened", strings.Repeat("ab", 20), ProjectID)
+		s.Add(body.Source, body.Target, "opened", s.tip(body.Source), ProjectID)
 		made := &s.Merges[len(s.Merges)-1]
 		made.Title, made.Description = body.Title, body.Description
 		s.Opened++
 		reply(201, shown(*made))
 	case strings.HasPrefix(path, "/merge_requests/"):
-		rest := strings.TrimPrefix(path, "/merge_requests/")
-		if strings.HasSuffix(rest, "/merge") {
-			s.MergeCalls++
-			no(405, "405 Method Not Allowed")
-			return
-		}
+		rest, sub, _ := strings.Cut(strings.TrimPrefix(path, "/merge_requests/"), "/")
 		iid, _ := strconv.Atoi(rest)
-		if iid < 1 || iid > len(s.Merges) || r.Method != http.MethodGet {
+		if iid < 1 || iid > len(s.Merges) || (r.Method == http.MethodGet) == (sub == "merge") {
 			no(404, "404 Not found")
 			return
 		}
-		reply(200, shown(s.Merges[iid-1]))
+		m := &s.Merges[iid-1]
+		switch sub {
+		case "":
+			reply(200, s.one(*m))
+		case "pipelines":
+			if s.Info["builds_access_level"] == "disabled" {
+				no(403, "403 Forbidden")
+				return
+			}
+			reply(200, paged(w, query, s.ofMerge(*m)))
+		case "versions":
+			var found []map[string]any
+			for i, v := range slices.Backward(m.Versions) {
+				found = append(found, map[string]any{"id": i + 1, "head_commit_sha": v.SHA, "created_at": v.Created})
+			}
+			reply(200, paged(w, query, found))
+		case "merge":
+			s.merge(r, m, reply, no)
+		default:
+			no(404, "404 Not Found")
+		}
+	case strings.HasPrefix(path, "/pipelines") && r.Method == http.MethodGet:
+		if s.Info["builds_access_level"] == "disabled" {
+			no(403, "403 Forbidden")
+			return
+		}
+		if path == "/pipelines" {
+			reply(200, paged(w, query, s.ofCommit(query.Get("sha"), query.Get("source"))))
+			return
+		}
+		rest, ok := strings.CutSuffix(strings.TrimPrefix(path, "/pipelines/"), "/jobs")
+		id, _ := strconv.Atoi(rest)
+		at := slices.IndexFunc(s.Pipelines, func(p Pipeline) bool { return p.ID == id })
+		if !ok || at < 0 {
+			no(404, "404 Not found")
+			return
+		}
+		reply(200, paged(w, query, jobs(s.Pipelines[at], query["scope[]"])))
+	case strings.HasPrefix(path, "/repository/commits/") && r.Method == http.MethodGet:
+		sha := strings.TrimPrefix(path, "/repository/commits/")
+		parents, ok := s.Commits[sha]
+		if !ok {
+			no(404, "404 Commit Not Found")
+			return
+		}
+		reply(200, map[string]any{"id": sha, "parent_ids": parents})
 	default:
 		no(404, "404 Not Found")
 	}
+}
+
+// tip is the commit a branch of the served repository holds, a made-up one where none is served.
+func (s *Server) tip(branch string) string {
+	if s.Repositories != "" {
+		c := exec.Command("git", "--git-dir", filepath.Join(s.Repositories, s.Project+".git"), "rev-parse", "--verify", "refs/heads/"+branch)
+		c.Env = []string{"PATH=" + os.Getenv("PATH"), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}
+		if out, err := c.Output(); err == nil {
+			return strings.TrimSpace(string(out))
+		}
+	}
+	return strings.Repeat("ab", 20)
 }
 
 // git serves the project over https as GitLab does: a personal token is the password of any name.
