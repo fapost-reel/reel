@@ -56,4 +56,6 @@ passed: a set of decisions is the third. The rest of both stands.
 - A pull request that a person merges is not compared by Reel.
 - A decision that waits in Jig's branch `knowledge/decisions` is not seen, and the document is offered again. The same verdict twice
   changes nothing; two different ones conflict.
+- A closed pull request frees its documents when its head is the set's own commit. Where somebody added a commit, such as GitHub's
+  "Update branch", they stay held until the branch is removed or the person asks to decide again.
 - An older Reel would take a set for a change of the team's file, so none may be under way when going back to one.

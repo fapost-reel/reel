@@ -111,6 +111,8 @@ check, where a skill told the agent to.
 ## Known limits
 
 - Topics and ids can be selected by, but nothing in Reel names them yet.
+- When the forge does not answer, `ReadKnowledge` gives the default branch as the person's checkout has it, which may be older than Reel's
+  copy or hold commits that were not pushed. It is marked `Stale`, and nothing is sent from it.
 - The page where a person decides comes later: until then nothing calls `SendDecisions`.
 - A run that changed no file under `.ai/knowledge/` is judged too, and may be refused for what the change left there.
 - A path with a blank in it is not found in a brief or a specification.
