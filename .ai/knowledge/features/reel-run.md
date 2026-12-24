@@ -129,6 +129,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Before the agent of a verification Reel runs the project's checks in the same attempt (`adapters/runtime/claude-code/checks.go`);
   what runs and what it comes to is decided in `domain/verify`. The route's stage says so (`Checks`), so a run begun before
   goes on as it did.
+- Before them the journal tells what will run (`plan: …`), and a change of documents that nothing reads runs none and has one line
+  (`domain/verify/explain.go`, `inert.go`; adr-20261224-a-change-of-documents-no-check-reads-passes). `Request.Search` is asked before any command: the first one empties
+  the folder git works in.
 - When they passed, the risk tests are proven in the same place (`domain/verify/evidence.go`, the copy in `evidence.go` of the adapter;
   adr-20261224-reel-sees-a-risk-test-fail-without-the-change).
 - After a red one the agent does not run, and the change goes back within the repairs of review.

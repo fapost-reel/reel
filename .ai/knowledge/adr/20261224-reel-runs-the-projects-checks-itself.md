@@ -36,6 +36,8 @@ and the agent closes the task. In Reel a program leads the route, so the program
   of time judges nothing, and the attempt is repeated.
 - **Files that the checks change fail them.** What is sent is what was checked, so the change has to hold what they write. A tree
   that differs from the change before the checks, as after an attempt that was broken off, is `blocked`: a person looks.
+- **A change of documents that no check reads runs none**, and the plan of the checks is told before them
+  (adr-20261224-a-change-of-documents-no-check-reads-passes).
 - **What one check leaves in the state directory is gone before the next**, but for Go's build cache. No result of a test is taken
   from that cache (`GOFLAGS=-count=1`); a compiled package that a script planted there would be.
 - **Jig's `go`, `node`, `php` and `shell` run without a script of the project's, and layers (`extends`) are resolved as Jig does**, so

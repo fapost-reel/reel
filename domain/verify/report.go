@@ -34,7 +34,7 @@ type Report struct {
 }
 
 // line is one result line, "<profile>: <check>: <state> (<note>)".
-type line struct{ state, text string }
+type line struct{ state, text, check string }
 
 // result is what one profile came to.
 type result struct {
@@ -53,6 +53,8 @@ type result struct {
 	// hook says that the lines are a script's of the project and no profile's, of names the script.
 	hook bool
 	of   string
+	// unread says that the line is of a change no check reads, and of no profile.
+	unread bool
 }
 
 func (r *result) line(check, state, note string) {
@@ -60,7 +62,7 @@ func (r *result) line(check, state, note string) {
 	if note != "" {
 		text += " (" + note + ")"
 	}
-	r.lines = append(r.lines, line{state, text})
+	r.lines = append(r.lines, line{state, text, check})
 }
 
 func (r *result) skip(check, why string) { r.line(check, "skip", why) }
@@ -112,8 +114,10 @@ func (c *checks) scripted(r *result, done Done) {
 	r.output = append(r.output, done.Output...)
 	for text := range strings.SplitSeq(string(done.Output), "\n") {
 		text = strings.TrimRight(text, "\r")
-		if m := verdictLine.FindStringSubmatch(text); m != nil && strings.HasPrefix(text, r.profile+": ") {
-			r.lines = append(r.lines, line{m[1], text})
+		m := verdictLine.FindStringSubmatchIndex(text)
+		if check, ok := strings.CutPrefix(text, r.profile+": "); ok && m != nil {
+			check = check[:max(0, m[0]-len(r.profile)-2)]
+			r.lines = append(r.lines, line{text[m[2]:m[3]], text, check})
 		}
 	}
 	// own says what the script's lines do not.
@@ -154,7 +158,7 @@ func (c *checks) scripted(r *result, done Done) {
 		for i, l := range r.lines {
 			if l.state == "fail" {
 				head, _, _ := strings.Cut(l.text, ": fail")
-				r.lines[i] = line{"blocked", head + ": blocked (" + refusedNote + ")"}
+				r.lines[i] = line{"blocked", head + ": blocked (" + refusedNote + ")", l.check}
 				refused = true
 			}
 		}
@@ -211,7 +215,7 @@ func (r *Report) saysWhatWasNotChecked() {
 		switch {
 		case p.unknown:
 			unknown = append(unknown, p.profile)
-		case !p.hook && p.state() == "pass":
+		case !p.hook && !p.unread && p.state() == "pass":
 			return
 		}
 	}
@@ -241,7 +245,7 @@ func (r Report) summary() string {
 	count := map[string]int{}
 	profiles := 0
 	for _, p := range r.results {
-		if !p.hook {
+		if !p.hook && !p.unread {
 			count[p.state()]++
 			profiles++
 		}

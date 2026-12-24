@@ -103,6 +103,15 @@ func (m *module) each(role, label string, standard []string, selections []string
 			worst.Late = true
 			break
 		}
+		if m.explain {
+			// One line for the check, whatever the number of its commands.
+			planned := selections
+			if m.s == nil {
+				planned = nil
+			}
+			m.r.would(label, planned)
+			return worst, false
+		}
 		cmd := m.command(args)
 		if shape != nil {
 			shape(&cmd)
@@ -166,16 +175,18 @@ func (m *module) lint() {
 		return
 	}
 	version := "unknown"
-	// Every verdict names it: rules move between releases.
-	said, ok := m.ask("shellcheck", "--version")
-	if !ok {
-		m.unanswered(lintLabel, "shellcheck --version")
-		return
-	}
-	for line := range strings.SplitSeq(string(said.Output), "\n") {
-		if v, ok := strings.CutPrefix(line, "version: "); ok {
-			version = v
-			break
+	// Every verdict names it: rules move between releases. A plan gives none.
+	if !m.explain {
+		said, ok := m.ask("shellcheck", "--version")
+		if !ok {
+			m.unanswered(lintLabel, "shellcheck --version")
+			return
+		}
+		for line := range strings.SplitSeq(string(said.Output), "\n") {
+			if v, ok := strings.CutPrefix(line, "version: "); ok {
+				version = v
+				break
+			}
 		}
 	}
 	note := "shellcheck " + version
@@ -218,6 +229,8 @@ func (m *module) suite() error {
 			m.r.line(suiteLabel, "fail", why)
 		case m.late:
 			m.outOfTime(m.r, suiteLabel)
+		case m.explain:
+			m.r.would(suiteLabel, nil)
 		default:
 			done, err := m.run.Run(m.ctx, m.command(args))
 			if err != nil {

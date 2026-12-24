@@ -184,6 +184,10 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time) (verify.Report
 	if a.request.Hooks != nil {
 		req.Scripts = a.request.Hooks.All
 	}
+	if a.request.Checks.Inert {
+		req.Tell = func(line string) { a.emit("checks", short(line)) }
+		req.Search = a.searcher(git, before)
+	}
 	report, err := verify.Run(ctx, req, tree, &checkRunner{a: a, until: until, paths: a.paths(), base: base})
 	if err != nil {
 		return none, err
@@ -207,6 +211,28 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time) (verify.Report
 
 func splitZero(out []byte) []string {
 	return slices.DeleteFunc(strings.Split(string(out), "\x00"), func(s string) bool { return s == "" })
+}
+
+// searcher finds the files of the snapshot with a line that matches, by git, and leaves no process.
+// The disk may hold a name in letters of another case, so the case is no matter.
+// It works under git's own context, and before any check: the first one empties git's folder.
+func (a *attempt) searcher(git gitRun, tree string) func(context.Context, string) ([]string, error) {
+	return func(_ context.Context, pattern string) ([]string, error) {
+		out, err := git("grep", "-l", "-z", "-I", "-i", "-E", "-e", pattern, tree)
+		if a.stopErr = a.stop(); a.stopErr != nil {
+			return nil, a.stopErr
+		}
+		var exit *exec.ExitError
+		// 1 is git's answer that no line matched.
+		if errors.As(err, &exit) && exit.ExitCode() == 1 {
+			return nil, nil
+		}
+		var names []string
+		for _, name := range splitZero(out) {
+			names = append(names, strings.TrimPrefix(name, tree+":"))
+		}
+		return names, err
+	}
 }
 
 // blob is a file of a tree as git names it.
