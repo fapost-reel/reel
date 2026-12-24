@@ -58,10 +58,10 @@ type Store interface {
 
 // Tx is one transaction. Lists come in the order of insertion.
 type Tx interface {
-	// FileChanges are those of a project, of every project with "", in the order of insertion. A
-	// second change under way of a project is refused.
+	// FileChanges are those of the kind of a project, of every project with "", in the order of
+	// insertion. A second change of a kind under way of a project is refused.
 	FileChange(id string) (FileChange, error)
-	FileChanges(project string) ([]FileChange, error)
+	FileChanges(project string, kind ChangeKind) ([]FileChange, error)
 	InsertFileChange(FileChange) error
 	UpdateFileChange(FileChange) error
 

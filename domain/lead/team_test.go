@@ -26,14 +26,18 @@ import (
 type publisher struct {
 	mu sync.Mutex
 	// files is the team's file at each commit; a commit that is not there has none.
-	files  map[string]string
+	files map[string]string
+	// docs are the other files of a commit by path, blobs those git keeps by their hash.
+	docs   map[string]map[string]string
+	blobs  map[string]string
 	origin bool
 	// kept and pushed are the branches of the person's repository and of the forge.
 	kept, pushed map[string]string
 	pulls        map[string]forge.PullRequest
 	// ended are the branches whose pull request is over, with whether it was merged.
-	ended map[string]bool
-	built []settings.Commit
+	ended  map[string]bool
+	built  []nodes.Commit
+	opened []forge.NewPullRequest
 	// merge is the merge of the outbox that takes a commit with no check.
 	merge func(artifacts.PullRequestContent, bool) error
 	// did names each step that took effect.
@@ -46,7 +50,8 @@ type publisher struct {
 
 func newPublisher() *publisher {
 	return &publisher{files: map[string]string{}, origin: true, kept: map[string]string{}, pushed: map[string]string{},
-		pulls: map[string]forge.PullRequest{}, ended: map[string]bool{}, fails: map[string]error{}}
+		pulls: map[string]forge.PullRequest{}, ended: map[string]bool{}, fails: map[string]error{},
+		docs: map[string]map[string]string{}, blobs: map[string]string{}}
 }
 
 func (p *publisher) HasOrigin(context.Context, string) (bool, error) {
@@ -75,15 +80,44 @@ func (p *publisher) Carried(_ context.Context, _, _ string, paths []string) (out
 
 func (p *publisher) Found(context.Context, string, string) ([]string, error) { return nil, nil }
 
-func (p *publisher) Build(_ context.Context, _ string, c settings.Commit) (string, error) {
+// Build refuses what the real one refuses: a commit of other files, and a file that is another than
+// the one given.
+func (p *publisher) Build(_ context.Context, _ string, c nodes.Commit) (string, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if content, had := p.files[c.Parent]; had != c.Had || content != string(c.Before) {
-		return "", nodes.ErrFileChanged
+	if err := c.Allowed(); err != nil {
+		return "", err
+	}
+	said := fmt.Sprintf("%s %q %d", c.Parent, c.Message, c.At.Unix())
+	for _, f := range c.Files {
+		content, had := p.at(c.Parent, f.Path)
+		if had != f.Had || content != string(f.Before) {
+			return "", nodes.ErrFileChanged
+		}
+		said += fmt.Sprintf(" %s %q", f.Path, f.After)
 	}
 	p.built = append(p.built, c)
-	sum := sha256.Sum256(fmt.Appendf(nil, "%s %q %q %d", c.Parent, c.After, c.Message, c.At.Unix()))
+	sum := sha256.Sum256([]byte(said))
 	return hex.EncodeToString(sum[:20]), nil
+}
+
+func (p *publisher) at(commit, path string) (string, bool) {
+	all := p.docs[commit]
+	if path == settings.TeamFile {
+		all = map[string]string{}
+		if content, ok := p.files[commit]; ok {
+			all[path] = content
+		}
+	}
+	content, ok := all[path]
+	return content, ok
+}
+
+func (p *publisher) Approved(_ context.Context, _, _, hash string) ([]byte, bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	content, ok := p.blobs[hash]
+	return []byte(content), ok, nil
 }
 
 // step carries out one step as the port says: nothing when it took effect already.
@@ -113,11 +147,11 @@ func (p *publisher) step(name string, done func() bool, may func() error, effect
 	return nil
 }
 
-func (p *publisher) Keep(_ context.Context, _, branch string, _ settings.Commit, sha string, may func() error) error {
+func (p *publisher) Keep(_ context.Context, _, branch string, _ nodes.Commit, sha string, may func() error) error {
 	return p.step("keep", func() bool { return p.kept[branch] == sha }, may, func() { p.kept[branch] = sha })
 }
 
-func (p *publisher) Push(_ context.Context, _, _, branch string, _ settings.Commit, sha string, may func() error) error {
+func (p *publisher) Push(_ context.Context, _, _, branch string, _ nodes.Commit, sha string, may func() error) error {
 	return p.step("push", func() bool { return p.pushed[branch] == sha }, may, func() { p.pushed[branch] = sha })
 }
 
@@ -127,6 +161,7 @@ func (p *publisher) Open(_ context.Context, _, _ string, n forge.NewPullRequest,
 	})
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.opened = append(p.opened, n)
 	return p.pulls[n.Head], err
 }
 
@@ -611,7 +646,7 @@ func TestOneTeamChangeAtATime(t *testing.T) {
 		t.Errorf("%v / %v", errs[0], errs[1])
 	}
 	var all []nodes.FileChange
-	w.read(func(tx nodes.Tx) (err error) { all, err = tx.FileChanges(w.project); return err })
+	w.read(func(tx nodes.Tx) (err error) { all, err = tx.FileChanges(w.project, nodes.TeamSettings); return err })
 	if len(all) != 1 {
 		t.Errorf("%d changes", len(all))
 	}

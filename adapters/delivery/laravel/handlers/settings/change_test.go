@@ -175,9 +175,9 @@ func TestTheSettingsPageHasTheTeamsFormAndChange(t *testing.T) {
 	}
 
 	e.Must(e.Engine.RecordFileChange(e.Ctx, nodes.FileChange{
-		ID: "one", Project: e.Project.ID, Branch: "task/team-settings-1", Base: "abc", BaseBranch: "main", Level: reach.Commit,
+		ID: "one", Kind: nodes.TeamSettings, Project: e.Project.ID, Branch: "task/team-settings-1", Base: "abc", BaseBranch: "main", Level: reach.Commit,
 		Keys: []string{"worktree.carry"}, Text: "x", Commit: "sha", At: time.Unix(1_800_000_000, 0), State: nodes.ChangeSending,
-	}))
+	}, nodes.Anew{}))
 	type change struct {
 		State, Reason, URL, Branch, Level, Command string
 		Number                                     int
@@ -201,6 +201,15 @@ func TestTheSettingsPageHasTheTeamsFormAndChange(t *testing.T) {
 	e.Get(at).Prop(t, "teamChange", &got)
 	if got.State != "kept" || got.UnderWay || got.Command != "git merge task/team-settings-1" {
 		t.Errorf("%+v", got)
+	}
+	// A set of decisions on knowledge, sent later, is no change of the settings.
+	e.Must(e.Engine.RecordFileChange(e.Ctx, nodes.FileChange{
+		ID: "set", Kind: nodes.KnowledgeDecisions, Project: e.Project.ID, Branch: "task/knowledge-1", Base: "abc", BaseBranch: "main",
+		Level: reach.Merge, Commit: "sha", At: time.Unix(1_800_000_100, 0), State: nodes.ChangeSending,
+	}, nodes.Anew{}))
+	e.Get(at).Prop(t, "teamChange", &got)
+	if got.State != "kept" || got.Branch != "task/team-settings-1" {
+		t.Errorf("a set is shown as the last change: %+v", got)
 	}
 }
 
@@ -233,9 +242,9 @@ func TestThePageReadsTheseNames(t *testing.T) {
 	names("a path", first(shown["paths"]), "ignored path present why")
 
 	e.Must(e.Engine.RecordFileChange(e.Ctx, nodes.FileChange{
-		ID: "one", Project: e.Project.ID, Branch: "task/team-settings-1", Base: "abc", BaseBranch: "main", Level: reach.Commit,
+		ID: "one", Kind: nodes.TeamSettings, Project: e.Project.ID, Branch: "task/team-settings-1", Base: "abc", BaseBranch: "main", Level: reach.Commit,
 		Keys: []string{"worktree.carry"}, Text: "x", Commit: "sha", At: time.Unix(1_800_000_000, 0), State: nodes.ChangeSending,
-	}))
+	}, nodes.Anew{}))
 	page := e.Get(at)
 	var team, change map[string]any
 	page.Prop(t, "team", &team)

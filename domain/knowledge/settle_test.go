@@ -408,3 +408,11 @@ func TestADateNobodyCanWriteOverHoldsNothingBack(t *testing.T) {
 	sound := project(nil, files{dir + "a.md": ft("a")})
 	says(t, "of the stage", settle(sound, with(sound, files{dir + "a.md": odd})), "reviewed_at cannot be written")
 }
+
+// A fault the base had is counted: once more of the same is new.
+func TestAFaultThatWasThereOnceIsNewTheSecondTime(t *testing.T) {
+	link := "[x](gone.md)\n"
+	before := project(nil, files{dir + "a.md": ft("a") + link})
+	says(t, "the same one", settle(before, with(before, files{dir + "a.md": ft("a") + link + "more\n"})))
+	says(t, "a second one", settle(before, with(before, files{dir + "a.md": ft("a") + link + link})), dir+"a.md: broken link: gone.md")
+}

@@ -85,7 +85,7 @@ type Leader struct {
 	Base func(ctx context.Context, root string) (string, error)
 	// Bases may be nil.
 	Bases Bases
-	// Publisher takes changes of the team's file out; with nil none is made.
+	// Publisher takes changes of the team's file and decisions on knowledge out; with nil none is made.
 	Publisher Publisher
 	Log       *slog.Logger
 

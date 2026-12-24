@@ -278,3 +278,56 @@ func TestARunFromBeforeTheFindingsGoesOn(t *testing.T) {
 		return err
 	})
 }
+
+// A database from before there were sets keeps its changes of the team's file, the one under way
+// included, as changes of that kind.
+func TestOlderChangesOfTheTeamsFileStayTheirKind(t *testing.T) {
+	ctx, dir := context.Background(), dataDir(t)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	d, err := db.Open(db.Config{URL: "sqlite://" + filepath.Join(dir, File)}, driver.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (db.Migrator{DB: d, Migrations: migrations()[:7]}).Migrate(d.Context(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		"insert into projects (id, path, autopilot, suspended, failures, account, reach) values ('p', '/work/p', 'off', '', 0, '', 'merge')",
+		`insert into team_changes (id, project_id, branch, base, base_branch, level, keys, created, content, commit_hash, created_at, state, reason, pull_url, pull_number, opened_at, landed, updated_at)
+			values ('done', 'p', 'b', 'c', 'main', 'merge', '{"schema":1,"items":["forge"]}', 0, 'x', 'd', '2026-12-23T10:00:00Z', 'merged', '', '', 0, '0001-01-01T00:00:00Z', 'tip', '2026-12-23T10:00:00Z'),
+			('going', 'p', 'b2', 'c', 'main', 'merge', '{"schema":1,"items":["forge"]}', 0, 'y', 'e', '2026-12-23T11:00:00Z', 'waiting', '', 'u', 3, '2026-12-23T11:00:00Z', '', '2026-12-23T11:00:00Z')`,
+	} {
+		if _, err := d.Pool().ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, e := engineOn(t, dir)
+	if err := s.Read(ctx, func(tx nodes.Tx) error {
+		all, err := tx.FileChanges("p", nodes.TeamSettings)
+		if err != nil || len(all) != 2 || all[0].Text != "x" || all[0].Landed != "tip" || all[1].State != nodes.ChangeWaiting || all[1].PullNumber != 3 ||
+			!slices.Equal(all[1].Keys, []string{"forge"}) || len(all[1].Files) != 0 || len(all[1].Decisions) != 0 {
+			t.Errorf("%+v, %v", all, err)
+		}
+		sets, err := tx.FileChanges("p", nodes.KnowledgeDecisions)
+		if len(sets) != 0 {
+			t.Errorf("read as sets: %+v", sets)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// The one under way holds its kind as it did, and is moved as before.
+	second := nodes.FileChange{ID: "another", Kind: nodes.TeamSettings, Project: "p", Level: reach.Merge, State: nodes.ChangeSending}
+	if err := e.RecordFileChange(ctx, second, nodes.Anew{}); !errors.Is(err, nodes.ErrRefused) {
+		t.Errorf("a second under way: %v", err)
+	}
+	if err := e.MoveFileChange(ctx, nodes.FileChange{ID: "going", Project: "p", Kind: nodes.TeamSettings, State: nodes.ChangeOpened}); err != nil {
+		t.Error(err)
+	}
+}

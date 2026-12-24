@@ -20,9 +20,10 @@ import (
 	"github.com/fapost-reel/reel/domain/settings"
 )
 
-// A change of the team's file is sent the way a run's work is: built outside the tree, on a commit
-// the forge has, as the person, and pushed to a branch of its own. The commit changes that one file,
-// to the bytes the person was shown, and is built again the same after a restart.
+// A change of the team's file, and a set of decisions on knowledge, is sent the way a run's work is:
+// built outside the tree, on a commit the forge has, as the person, and pushed to a branch of its own.
+// The commit changes the files the person saw, to the bytes they were shown, and is built again the
+// same after a restart.
 
 // opened checks the folder and finds git, for a step of a change.
 func opened(root string) (string, error) {
@@ -169,26 +170,60 @@ func (r *Runtime) scratchDir(prefix string) (string, error) {
 	return dir, nil
 }
 
+// atParent is the mode of a file of a commit after the change, once the file at the parent is found to
+// be the one the change was worked out from.
+func (r *Runtime) atParent(ctx context.Context, g repo, root, parent string, f nodes.FileEdit) (string, error) {
+	moved := fmt.Errorf("%w: %s", nodes.ErrFileChanged, f.Path)
+	var found entry
+	var had bool
+	var err error
+	if f.Path == settings.TeamFile {
+		if found, had, err = teamEntry(ctx, g, parent); err != nil {
+			return "", err
+		}
+	} else {
+		// A link on the way lists nothing below it, and one in its place is no regular file.
+		all, err := entries(ctx, g, parent, "--", f.Path)
+		if err != nil {
+			return "", err
+		}
+		if had = len(all) == 1 && all[0].path == f.Path; had {
+			if found = all[0]; !found.regular() {
+				return "", refuse(executors.Validation, "%s is not a regular file", f.Path)
+			}
+		}
+	}
+	if had != f.Had {
+		return "", moved
+	}
+	if !had {
+		return "100644", nil
+	}
+	content, err := g.run(ctx, nil, "cat-file", "blob", found.object)
+	if err != nil {
+		return "", refuse(executors.Configuration, "%w", err)
+	}
+	if !bytes.Equal(content, f.Before) {
+		return "", moved
+	}
+	return found.mode, nil
+}
+
 // built is the commit of a change in a repository of Reel's under dir.
-func (r *Runtime) built(ctx context.Context, dir, root string, c settings.Commit) (bare repo, sha string, who []string, err error) {
+func (r *Runtime) built(ctx context.Context, dir, root string, c nodes.Commit) (bare repo, sha string, who []string, err error) {
+	// Whatever asks, a commit holds the team's file alone or documents of knowledge.
+	if err := c.Allowed(); err != nil {
+		return bare, "", nil, refuse(executors.Validation, "%w", err)
+	}
 	g, err := r.holding(ctx, root, c.Parent)
 	if err != nil {
 		return bare, "", nil, err
 	}
-	content, had, err := r.TeamFile(ctx, root, c.Parent)
-	if err != nil {
-		return bare, "", nil, err
-	}
-	if had != c.Had || !bytes.Equal(content, c.Before) {
-		return bare, "", nil, fmt.Errorf("%w: %s", nodes.ErrFileChanged, settings.TeamFile)
-	}
-	mode := "100644"
-	if had {
-		e, _, err := teamEntry(ctx, g, c.Parent)
-		if err != nil {
+	modes := make([]string, len(c.Files))
+	for i, f := range c.Files {
+		if modes[i], err = r.atParent(ctx, g, root, c.Parent, f); err != nil {
 			return bare, "", nil, err
 		}
-		mode = e.mode
 	}
 	if bare, err = r.bareAt(ctx, g.program, dir, root, c.Parent); err != nil {
 		return bare, "", nil, err
@@ -203,19 +238,23 @@ func (r *Runtime) built(ctx context.Context, dir, root string, c settings.Commit
 	if _, err := step(nil, "read-tree", c.Parent); err != nil {
 		return bare, "", nil, err
 	}
-	// No filter and no conversion: these are the bytes that were shown.
-	blob, err := step(c.After, "hash-object", "-w", "--no-filters", "--stdin")
-	if err != nil {
-		return bare, "", nil, err
-	}
-	if _, err := step(nil, "update-index", "--add", "--cacheinfo", mode+","+blob+","+settings.TeamFile); err != nil {
-		return bare, "", nil, err
+	var paths []string
+	for i, f := range c.Files {
+		// No filter and no conversion: these are the bytes that were shown.
+		blob, err := step(f.After, "hash-object", "-w", "--no-filters", "--stdin")
+		if err != nil {
+			return bare, "", nil, err
+		}
+		if _, err := step(nil, "update-index", "--add", "--cacheinfo", modes[i]+","+blob+","+f.Path); err != nil {
+			return bare, "", nil, err
+		}
+		paths = append(paths, f.Path)
 	}
 	tree, err := step(nil, "write-tree")
 	if err != nil {
 		return bare, "", nil, err
 	}
-	if err := oneCase(ctx, bare, tree, []string{settings.TeamFile}); err != nil {
+	if err := oneCase(ctx, bare, tree, paths); err != nil {
 		return bare, "", nil, err
 	}
 	sha, who, err = commitOn(ctx, g.program, bare, root, tree, c.Message, c.At, c.Parent)
@@ -223,7 +262,7 @@ func (r *Runtime) built(ctx context.Context, dir, root string, c settings.Commit
 }
 
 // Build is the hash of the commit of a change. Nothing of it stays or leaves.
-func (r *Runtime) Build(ctx context.Context, root string, c settings.Commit) (string, error) {
+func (r *Runtime) Build(ctx context.Context, root string, c nodes.Commit) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	dir, err := r.scratchDir("team-")
@@ -237,7 +276,7 @@ func (r *Runtime) Build(ctx context.Context, root string, c settings.Commit) (st
 
 // with builds the recorded commit again and hands it to a step. A commit that does not come out as
 // recorded, under another name or e-mail for one, is not sent.
-func (r *Runtime) with(ctx context.Context, root string, c settings.Commit, sha string, step func(context.Context, repo, []string) error) error {
+func (r *Runtime) with(ctx context.Context, root string, c nodes.Commit, sha string, step func(context.Context, repo, []string) error) error {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	dir, err := r.scratchDir("team-")
@@ -257,14 +296,47 @@ func (r *Runtime) with(ctx context.Context, root string, c settings.Commit, sha 
 
 // Keep makes the branch in the person's repository hold the commit. It moves no branch and writes no
 // working file.
-func (r *Runtime) Keep(ctx context.Context, root, branch string, c settings.Commit, sha string, may func() error) error {
+func (r *Runtime) Keep(ctx context.Context, root, branch string, c nodes.Commit, sha string, may func() error) error {
 	return r.with(ctx, root, c, sha, func(ctx context.Context, bare repo, who []string) error {
+		log := "reel: decisions on knowledge"
+		if len(c.Files) == 1 && c.Files[0].Path == settings.TeamFile {
+			log = "reel: the team's settings"
+		}
 		_, err := keepBranch(ctx, ctx, bare.program, newBranch{
 			bare: bare, who: who, root: root, base: c.Parent, commit: sha, name: branch,
-			log: "reel: the team's settings", begin: may,
+			log: log, begin: may,
 		})
 		return err
 	})
+}
+
+// Approved are the bytes of the file of the hash, as git has them in the repository that holds the
+// commit or in the project's own; had is false where it keeps them no more.
+func (r *Runtime) Approved(ctx context.Context, root, commit, hash string) ([]byte, bool, error) {
+	if !fullCommit.MatchString(hash) {
+		return nil, false, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	g, err := r.holding(ctx, root, commit)
+	if err != nil {
+		return nil, false, err
+	}
+	for _, from := range []repo{g, source(g.program, root)} {
+		out, err := from.run(ctx, strings.NewReader(hash+"\n"), "cat-file", "--batch-check=%(objecttype)")
+		if err != nil {
+			return nil, false, refuse(executors.Configuration, "%w", err)
+		}
+		if strings.TrimSpace(string(out)) != "blob" {
+			continue
+		}
+		content, err := from.run(ctx, nil, "cat-file", "blob", hash)
+		if err != nil {
+			return nil, false, refuse(executors.Configuration, "%w", err)
+		}
+		return content, true, nil
+	}
+	return nil, false, nil
 }
 
 // forgeOf is where the work of the checkout goes, and as whom.
@@ -281,7 +353,7 @@ func (r *Runtime) forgeOf(ctx context.Context, root, account string) (forge.Repo
 }
 
 // Push sends the commit to its branch on the forge, never by force. A branch that holds it is left.
-func (r *Runtime) Push(ctx context.Context, root, account, branch string, c settings.Commit, sha string, may func() error) error {
+func (r *Runtime) Push(ctx context.Context, root, account, branch string, c nodes.Commit, sha string, may func() error) error {
 	repository, account, err := r.forgeOf(ctx, root, account)
 	if err != nil {
 		return err
@@ -338,7 +410,7 @@ func (r *Runtime) BranchOnForge(ctx context.Context, root, account, name string)
 	return false, nil
 }
 
-// MergeUnchecked merges the pull request of a change of the team's file, also where no check runs.
+// MergeUnchecked merges the pull request of a change the person saw in full, also where no check runs.
 func (r *Runtime) MergeUnchecked(ctx context.Context, root, account string, pull artifacts.PullRequestContent) error {
 	repository, account, err := r.at(ctx, root, account, pull)
 	if err != nil {

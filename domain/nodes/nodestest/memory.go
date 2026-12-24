@@ -262,9 +262,9 @@ func (r *records) FileChange(id string) (nodes.FileChange, error) {
 	return find(r.team, func(c nodes.FileChange) bool { return c.ID == id })
 }
 
-func (r *records) FileChanges(project string) (out []nodes.FileChange, err error) {
+func (r *records) FileChanges(project string, kind nodes.ChangeKind) (out []nodes.FileChange, err error) {
 	for _, c := range r.team {
-		if project == "" || c.Project == project {
+		if (project == "" || c.Project == project) && c.Kind == kind {
 			out = append(out, c)
 		}
 	}
@@ -273,7 +273,7 @@ func (r *records) FileChanges(project string) (out []nodes.FileChange, err error
 
 func (r *records) InsertFileChange(c nodes.FileChange) error {
 	for _, o := range r.team {
-		if o.Project == c.Project && o.State.UnderWay() && c.State.UnderWay() {
+		if o.Project == c.Project && o.Kind == c.Kind && o.State.UnderWay() && c.State.UnderWay() {
 			return nodes.ErrRefused
 		}
 	}
@@ -282,5 +282,12 @@ func (r *records) InsertFileChange(c nodes.FileChange) error {
 }
 
 func (r *records) UpdateFileChange(c nodes.FileChange) error {
-	return replace(r.team, c, func(o nodes.FileChange) bool { return o.ID == c.ID })
+	// As the database: where it got is moved, the rest is written once.
+	was, err := r.FileChange(c.ID)
+	if err != nil {
+		return err
+	}
+	was.State, was.Reason, was.Landed, was.UpdatedAt = c.State, c.Reason, c.Landed, c.UpdatedAt
+	was.PullURL, was.PullNumber, was.OpenedAt = c.PullURL, c.PullNumber, c.OpenedAt
+	return replace(r.team, was, func(o nodes.FileChange) bool { return o.ID == c.ID })
 }

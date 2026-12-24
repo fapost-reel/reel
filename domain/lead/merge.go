@@ -71,7 +71,7 @@ func (l *Leader) merging(ctx context.Context) {
 				return
 			}
 			// A key of its own: no run is ever under it.
-			key := "team " + c.ID
+			key := "change " + c.ID
 			seen[key] = l.mergeChange(ctx, c, before[key])
 		}
 		select {

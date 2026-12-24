@@ -87,6 +87,18 @@ Where it differs from Jig:
 - The scripts of `hooks.consolidate` run before Reel has written its fields; in Jig they run after.
 - `paths add` and `remove`, `new`, `adr-convention` and `stale` are not ported: the agent writes, the check judges.
 
+## How a person's decisions are sent
+
+`Decide` judges a set of accept, reject and reviewed on one commit and gives the finished files; `domain/lead` sends them as one pull
+request (adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does). `Shown` names what a person saw of a document: its bytes and
+the hash of the file it links. `Broken` holds a set back for what it would break in documents in force; what was broken before does not
+count, but a document that comes into force by the set has to be whole. So a proposal another proposal requires can be rejected, and a
+document that one in force requires cannot.
+
+Where it differs from Jig's `decide`: each send is a pull request of its own; the document and its source are compared, not the revision
+of the whole project; `reviewed` is taken only for a link in force whose file changed or was never approved; and the program runs the
+check, where a skill told the agent to.
+
 ## Differences from Jig that are not a step taken over from the agent
 
 - A project with no knowledge document at all runs its stages without knowledge. With some, a missing global document
@@ -99,7 +111,6 @@ Where it differs from Jig:
 ## Known limits
 
 - Topics and ids can be selected by, but nothing in Reel names them yet.
-- `accept` and `reject` have no caller yet: the page of proposals comes later. Nor has `Reviewed`: `Settle` stamps
-  by itself.
+- The page where a person decides comes later: until then nothing calls `SendDecisions`.
 - A run that changed no file under `.ai/knowledge/` is judged too, and may be refused for what the change left there.
 - A path with a blank in it is not found in a brief or a specification.

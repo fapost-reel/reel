@@ -57,9 +57,11 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   and a change that raises the version is merged only after it in every mode (adr-20261223-a-raised-version-waits-for-a-person, checked by
   `domain/lead/release_test.go`). Checked by `adapters/runtime/ship/ship_test.go` and
   `domain/lead/reach_test.go`. (adr-20261222-reel-ships-the-work-itself, adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks)
-  Beside that it sends one thing: a change of `.ai/config.yaml` that the person made and saw on the page, alone in its
-  commit. Checked by `TestOnlyWhatWasShownIsSent` and `TestATeamChangeKeepsToTheLevel`.
-  (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel)
+  Beside that it sends two things, each made and seen by the person on the page and alone in its commit: a change of `.ai/config.yaml`, and a set of
+  decisions on proposed or linked knowledge, which changes documents under `.ai/knowledge/` only. Before it merges either, what the person saw has to
+  be what the default branch holds. Checked by `TestOnlyWhatWasShownIsSent`, `TestOnlyDecidedDocumentsAreSent`, `TestATeamChangeKeepsToTheLevel`,
+  `TestDecisionsKeepToTheLevel` and `TestWhatMovedIsNotMerged`.
+  (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel, adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does)
 - A new setting, or a number in code that a person might want to change, is first looked up in convention-settings-map,
   and its row is written in the same change. Checked for settings by `TestEverySettingHasARow`.
   (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel)

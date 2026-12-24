@@ -36,7 +36,7 @@ An implementation of a port keeps these promises, and its tests show it.
   unfinished runs in one tree.
 - MUST, under a limit, give the oldest events after the cursor from `Events`, which a follower reads on from, and the
   newest ones from `RunEvents`, which a page shows. Both come oldest first.
-- MUST refuse a second change of the team's file that is under way for a project.
+- MUST refuse a second change under way of the same kind for a project, and give the changes of the kind it is asked for alone.
 - MUST give the rows of a task's findings in the order they were added, and refuse an unknown severity or status and a
   deferred P0 or P1; it changes and removes none of them. Asked of the task `""`, `Findings` gives the rows of every task
   of the project, and of no other.
@@ -151,7 +151,7 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST merge only the commit it is given, and refuse (`ErrRefused`) when a rule of the branch still asks for something, also
   for an account that could pass it by; report checks it cannot read in full as an error, never as passed.
 - MUST refuse in `Merge` a commit on which no check ran. `MergeUnchecked` takes such a commit and differs in nothing
-  else: a failed or pending check holds it too. It is for a change the person saw in full, never for a run's work.
+  else: a failed or pending check holds it too. It is for a change the person saw in full, of the team's file or of decisions on knowledge, never for a run's work.
 - MUST count a check that failed until a later success of the same check answers for it, never a skipped, cancelled or running
   one; read every attempt; wait for a workflow run that has not ended, whatever it has listed; and let what it cannot tell count as
   failed, or fail itself (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch).
@@ -179,17 +179,20 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST NOT write into the person's repository, run anything of what it fetched, or put a token into a file, an argument,
   an environment or an error.
 
-**Publisher** (`domain/lead`), a change of the team's file
+**Publisher** (`domain/lead`), a change of the team's file or a set of decisions on knowledge
 
-- MAY refuse (`ErrFileChanged`) when the file on the commit is another than the one it is given.
-- MUST commit that one file with exactly the bytes it is given, on the commit it is given, as the person; give the same
+- MAY refuse (`ErrFileChanged`) when a file on the commit is another than the one it is given.
+- MUST commit exactly the files it is given with exactly their bytes, on the commit it is given, as the person: the team's file alone, or documents
+  that are regular files under `.ai/knowledge/` of that commit already.
+- MUST give the same
   hash for the same arguments and send no commit under another; ask `may` right before a step takes effect; and do
   nothing for a step that took effect already, so that a restart opens no second pull request.
 - MUST name in `Ended` only a merged or closed pull request whose head is the commit, and none while one of the branch is
   open, so that a pull request a person ended is not opened again.
 - MUST judge what git ignores by the rules of the commit alone, as a run's tree will.
 - MUST give from `LocalDefault` the tip of the default branch, whatever is checked out.
-- MUST NOT change another file, write a working file, move a branch, or force a push.
+- MUST give from `Approved` the bytes of a file by its hash, or say that git has them no more, and never other bytes.
+- MUST NOT mix the two, make or remove a document, write a working file, move a branch, or force a push.
 
 **Tasks** (`domain/nodes`)
 

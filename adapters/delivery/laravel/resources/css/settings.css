@@ -40,7 +40,8 @@
 
 /* Added and removed are told by their mark and their plane: green is kept for what passed. */
 .diff { align-self: stretch; margin: 0; padding: 4px 0; list-style: none; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.diff li { display: flex; gap: 8px; padding: 0 8px; }
+/* An empty line has no text to give its row a height. */
+.diff li { display: flex; gap: 8px; min-height: 1.4em; padding: 0 8px; }
 .diff code { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .diff-mark { flex: none; width: 1ch; font: 500 12.5px/1.4 var(--font-mono); }
 .diff .add { background: var(--sel); }

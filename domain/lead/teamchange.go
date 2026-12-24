@@ -20,8 +20,9 @@ import (
 	"github.com/fapost-reel/reel/domain/settings"
 )
 
-// Publisher takes a change of the team's file out of the daemon: into a branch of the person's
-// repository or to the forge. It changes no file but settings.TeamFile and never a working file.
+// Publisher takes a change of the team's file, or a set of decisions on knowledge, out of the daemon:
+// into a branch of the person's repository or to the forge. A commit of it holds what nodes.Commit
+// allows, and it never writes a working file.
 type Publisher interface {
 	// HasOrigin reports whether the checkout at root has a remote named origin.
 	HasOrigin(ctx context.Context, root string) (bool, error)
@@ -34,20 +35,23 @@ type Publisher interface {
 	// project's folder holds it. Found are the folders of packages there that git ignores.
 	Carried(ctx context.Context, root, commit string, paths []string) ([]settings.CarryPath, error)
 	Found(ctx context.Context, root, commit string) ([]string, error)
-	// Build is the hash of the commit. It refuses with nodes.ErrFileChanged when the file at the parent
-	// is not the one of c.Before, and nothing leaves.
-	Build(ctx context.Context, root string, c settings.Commit) (string, error)
+	// Build is the hash of the commit. It refuses with nodes.ErrFileChanged when a file at the parent
+	// is not the one it is given, and nothing leaves.
+	Build(ctx context.Context, root string, c nodes.Commit) (string, error)
 	// Keep, Push and Open carry out one step each, and a repeat of a step that took effect does
 	// nothing. may is asked right before the step takes effect.
-	Keep(ctx context.Context, root, branch string, c settings.Commit, sha string, may func() error) error
-	Push(ctx context.Context, root, account, branch string, c settings.Commit, sha string, may func() error) error
+	Keep(ctx context.Context, root, branch string, c nodes.Commit, sha string, may func() error) error
+	Push(ctx context.Context, root, account, branch string, c nodes.Commit, sha string, may func() error) error
 	Open(ctx context.Context, root, account string, p forge.NewPullRequest, may func() error) (forge.PullRequest, error)
-	// MergeUnchecked is Outbox.Merge for a change of the team's file, which the person saw in full:
-	// it merges also a commit on which no check ran. A run's work is never merged with it.
+	// MergeUnchecked is Outbox.Merge for a change the person saw in full: it merges also a commit on
+	// which no check ran. A run's work is never merged with it.
 	MergeUnchecked(ctx context.Context, root, account string, pull artifacts.PullRequestContent) error
 	// Ended is a pull request of the branch with the commit that is merged or closed already, and
 	// none while one of the branch is open. It only asks.
 	Ended(ctx context.Context, root, account, head, commit string) (pr forge.PullRequest, merged, found bool, err error)
+	// Approved are the bytes of a file by the hash git gave it, found in the repository that holds the
+	// commit or in the project's own; had is false where git keeps them no more.
+	Approved(ctx context.Context, root, commit, hash string) (content []byte, had bool, err error)
 }
 
 // TeamPreview is what a change would do, for a person to say yes to.
@@ -113,16 +117,46 @@ func (l *Leader) teamBase(ctx context.Context, project string) (c changing, err 
 	if !origin {
 		c.to = reach.Commit
 	}
-	switch {
-	case c.to == reach.Commit:
-		_, c.base, err = l.Publisher.LocalDefault(ctx, c.project.Path)
-	case l.Bases != nil:
-		c.base, err = l.Bases.Fresh(ctx, c.project.Path, c.project.Account)
-	default:
-		c.base, err = l.Base(ctx, c.project.Path)
-	}
-	if err != nil {
+	if c.base, err = l.tip(ctx, c.project, c.to); err != nil {
 		return c, fmt.Errorf("the default branch cannot be had: %w", err)
+	}
+	return c, nil
+}
+
+// tip is the commit of the default branch as a change that goes as far as to stands on it.
+func (l *Leader) tip(ctx context.Context, p nodes.Project, to reach.Level) (string, error) {
+	switch {
+	case to == reach.Commit:
+		_, tip, err := l.Publisher.LocalDefault(ctx, p.Path)
+		return tip, err
+	case l.Bases != nil:
+		return l.Bases.Fresh(ctx, p.Path, p.Account)
+	}
+	return l.Base(ctx, p.Path)
+}
+
+// permits asks the team's rules of a change that goes as far as to. A change that is no run passes
+// no gate, so it may not leave the project's scripts behind.
+func permits(team settings.Team, to reach.Level, baseBranch string) error {
+	if err := cmp.Or(team.Permits(to, baseBranch), team.Ungated(to)); err != nil {
+		return fmt.Errorf("%w: %w", nodes.ErrRefused, err)
+	}
+	return nil
+}
+
+// into names the branch the pull request of a change goes into, where one is opened.
+func (l *Leader) into(ctx context.Context, c changing) (changing, error) {
+	if !opensPull(c.to) {
+		return c, nil
+	}
+	err := l.baseAllows(ctx, c.project, c.team, c.to)
+	if err != nil {
+		return c, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
+	}
+	if c.baseBranch == "" {
+		if c.baseBranch, err = l.Outbox.DefaultBranch(ctx, c.project.Path, c.project.Account); err != nil {
+			return c, fmt.Errorf("the default branch on GitHub is not known: %w", err)
+		}
 	}
 	return c, nil
 }
@@ -141,9 +175,8 @@ func (l *Leader) prepare(ctx context.Context, c changing, want settings.Values) 
 		// What cannot be read holds nothing back here: Edit says why it cannot be changed.
 		c.team, _ = settings.ParseTeam(c.before)
 	}
-	// A change of the team's file passes no gate, so it may not leave the project's scripts behind.
-	if err := cmp.Or(c.team.Permits(c.to, ""), c.team.Ungated(c.to)); err != nil {
-		return c, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
+	if err := permits(c.team, c.to, ""); err != nil {
+		return c, err
 	}
 	if !c.had {
 		// The forge names the branch where something is asked of it.
@@ -156,15 +189,8 @@ func (l *Leader) prepare(ctx context.Context, c changing, want settings.Values) 
 			return c, fmt.Errorf("the default branch is not known: %w", err)
 		}
 	}
-	if opensPull(c.to) {
-		if err := l.baseAllows(ctx, c.project, c.team, c.to); err != nil {
-			return c, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
-		}
-		if c.baseBranch == "" {
-			if c.baseBranch, err = l.Outbox.DefaultBranch(ctx, root, c.project.Account); err != nil {
-				return c, fmt.Errorf("the default branch on GitHub is not known: %w", err)
-			}
-		}
+	if c, err = l.into(ctx, c); err != nil {
+		return c, err
 	}
 	if c.after, c.keys, err = settings.Edit(c.before, c.had, want, c.baseBranch); err != nil {
 		return c, err
@@ -245,12 +271,12 @@ func (l *Leader) SendTeam(ctx context.Context, project string, want settings.Val
 	if err != nil {
 		return none, err
 	}
-	out := nodes.FileChange{ID: id, Project: project, Branch: branch, Base: c.base, BaseBranch: c.baseBranch, Level: c.to,
+	out := nodes.FileChange{ID: id, Project: project, Kind: nodes.TeamSettings, Branch: branch, Base: c.base, BaseBranch: c.baseBranch, Level: c.to,
 		Keys: c.keys, Created: !c.had, Text: string(c.after), At: l.Engine.Now().UTC().Truncate(time.Second), State: nodes.ChangeSending}
-	if out.Commit, err = l.Publisher.Build(ctx, root, commitOf(out, c.before)); err != nil {
+	if out.Commit, err = l.Publisher.Build(ctx, root, teamCommit(out, c.before)); err != nil {
 		return none, err
 	}
-	if err := l.Engine.RecordFileChange(ctx, out); err != nil {
+	if err := l.Engine.RecordFileChange(ctx, out, nodes.Anew{}); err != nil {
 		return none, err
 	}
 	return out, nil
@@ -287,9 +313,27 @@ func teamBody(c nodes.FileChange) string {
 	return "This changes " + settings.TeamFile + ", the settings the team shares, and no other file.\n\nKeys: " + strings.Join(c.Keys, ", ") + "\n"
 }
 
-func commitOf(c nodes.FileChange, before []byte) settings.Commit {
-	return settings.Commit{Parent: c.Base, Had: !c.Created, Before: before, After: []byte(c.Text),
-		Message: teamTitle(c) + ": " + strings.Join(c.Keys, ", ") + "\n", At: c.At}
+func teamCommit(c nodes.FileChange, before []byte) nodes.Commit {
+	return nodes.Commit{Parent: c.Base, Message: teamTitle(c) + ": " + strings.Join(c.Keys, ", ") + "\n", At: c.At,
+		Files: []nodes.FileEdit{{Path: settings.TeamFile, Had: !c.Created, Before: before, After: []byte(c.Text)}}}
+}
+
+// commitOf is the commit of a recorded change. It comes from the record and the base alone, so that it
+// is the same after a restart.
+func (l *Leader) commitOf(ctx context.Context, root string, c nodes.FileChange) (nodes.Commit, error) {
+	if c.Kind == nodes.KnowledgeDecisions {
+		return decisionsCommit(c), nil
+	}
+	before, _, err := l.Publisher.TeamFile(ctx, root, c.Base)
+	return teamCommit(c, before), err
+}
+
+// pullText is the title and the body of a change's pull request.
+func pullText(c nodes.FileChange) (title, body string) {
+	if c.Kind == nodes.KnowledgeDecisions {
+		return decisionsText(c)
+	}
+	return teamTitle(c), teamBody(c)
 }
 
 // publishing carries out the recorded changes, at once and then every Poll, until ctx ends. All it
@@ -302,7 +346,7 @@ func (l *Leader) publishing(ctx context.Context) {
 	for ctx.Err() == nil {
 		changes, err := l.changes(ctx, nodes.ChangeSending)
 		if err != nil && ctx.Err() == nil {
-			l.log().Error("the changes of team settings cannot be read", "error", err)
+			l.log().Error("the changes to be sent cannot be read", "error", err)
 		}
 		for _, c := range changes {
 			if ctx.Err() != nil {
@@ -312,7 +356,7 @@ func (l *Leader) publishing(ctx context.Context) {
 				continue
 			}
 			if err := l.publish(ctx, c); err != nil && ctx.Err() == nil {
-				l.log().Warn("a change of the team's settings waits", "change", c.ID, "error", err)
+				l.log().Warn("a change waits to be sent", "change", c.ID, "error", err)
 				later[c.ID] = time.Now().Add(orElse(l.Pause, 30*time.Second))
 			}
 		}
@@ -326,13 +370,18 @@ func (l *Leader) publishing(ctx context.Context) {
 
 func (l *Leader) changes(ctx context.Context, state nodes.ChangeState) (out []nodes.FileChange, err error) {
 	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
-		all, err := tx.FileChanges("")
-		for _, c := range all {
-			if c.State == state {
-				out = append(out, c)
+		for _, kind := range []nodes.ChangeKind{nodes.TeamSettings, nodes.KnowledgeDecisions} {
+			all, err := tx.FileChanges("", kind)
+			if err != nil {
+				return err
+			}
+			for _, c := range all {
+				if c.State == state {
+					out = append(out, c)
+				}
 			}
 		}
-		return err
+		return nil
 	})
 	return out, err
 }
@@ -415,11 +464,10 @@ func (l *Leader) publish(ctx context.Context, c nodes.FileChange) error {
 	}
 	nothing := "nothing is known to have been sent to the branch " + c.Branch
 
-	before, _, err := l.Publisher.TeamFile(ctx, p.Path, c.Base)
+	commit, err := l.commitOf(ctx, p.Path, c)
 	if err != nil {
 		return failed(err, "nothing was sent", nothing)
 	}
-	commit := commitOf(c, before)
 	if c.Level == reach.Commit {
 		if err := l.Publisher.Keep(ctx, p.Path, c.Branch, commit, c.Commit, may(func(reach.Level) bool { return true })); err != nil {
 			return failed(err, "no branch was made", "no branch "+c.Branch+" is known to have been made")
@@ -446,8 +494,9 @@ func (l *Leader) publish(ctx context.Context, c nodes.FileChange) error {
 	if !opensPull(c.Level) {
 		return end(nodes.ChangePushed, "")
 	}
+	title, body := pullText(c)
 	pull, err := l.Publisher.Open(ctx, p.Path, p.Account,
-		forge.NewPullRequest{Title: teamTitle(c), Body: teamBody(c), Head: c.Branch, Base: c.BaseBranch}, may(opensPull))
+		forge.NewPullRequest{Title: title, Body: body, Head: c.Branch, Base: c.BaseBranch}, may(opensPull))
 	switch {
 	case errors.Is(err, errLowered):
 		return end(nodes.ChangePushed, "The level of the project was lowered meanwhile: the branch is pushed and no pull request was opened.")
@@ -494,6 +543,16 @@ func (l *Leader) mergeChange(ctx context.Context, c nodes.FileChange, before loo
 	case end:
 		ended(v.merged, v.reason)
 	case mergeIt:
+		// What was seen has to be on the default branch still: GitHub would join another text of
+		// another line without a word.
+		reason, later := l.unseen(ctx, p, c)
+		switch {
+		case ctx.Err() != nil || later:
+			return v.next
+		case reason != "":
+			ended(false, reason)
+			return v.next
+		}
 		// Read again right before, as for a run.
 		if _, to, err := l.levelNow(ctx, c); err != nil || to != reach.Merge || ctx.Err() != nil {
 			return v.next
@@ -508,6 +567,40 @@ func (l *Leader) mergeChange(ctx context.Context, c nodes.FileChange, before loo
 		}
 	}
 	return v.next
+}
+
+// unseen says why a change whose pull request is green is not merged: reason when the default branch
+// no longer holds what the person saw or the team's rules there forbid it, later when that cannot be
+// told yet, or the branch holds the change already and the next look will find it merged.
+func (l *Leader) unseen(ctx context.Context, p nodes.Project, c nodes.FileChange) (reason string, later bool) {
+	unread := func(err error) (string, bool) {
+		l.log().Warn("the default branch cannot be read before a merge", "change", c.ID, "error", err)
+		return "", true
+	}
+	tip, err := l.tip(ctx, p, reach.Merge)
+	if err != nil {
+		return unread(err)
+	}
+	if c.Kind == nodes.KnowledgeDecisions {
+		return l.unseenSet(ctx, p, c, tip)
+	}
+	changed := settings.TeamFile + " has changed on the default branch since you saw it, so it was not merged"
+	old, had, err := l.Publisher.TeamFile(ctx, p.Path, c.Base)
+	if err != nil {
+		return unread(err)
+	}
+	now, has, err := l.Publisher.TeamFile(ctx, p.Path, tip)
+	switch {
+	case errors.Is(err, settings.ErrInvalid):
+		return changed, false
+	case err != nil:
+		return unread(err)
+	case has && string(now) == c.Text:
+		return "", true
+	case has != had || string(now) != string(old):
+		return changed, false
+	}
+	return "", false
 }
 
 // changeEnded writes how the wait for a change's merge ended. After a merge the default branch is
@@ -542,7 +635,7 @@ func (l *Leader) TeamCommit(ctx context.Context, project, known string) string {
 		if p, err = tx.Project(project); err != nil {
 			return err
 		}
-		all, err := tx.FileChanges(project)
+		all, err := tx.FileChanges(project, nodes.TeamSettings)
 		for _, c := range all {
 			if c.State == nodes.ChangeMerged && c.Landed != "" {
 				last = c

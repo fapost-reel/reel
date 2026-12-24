@@ -44,7 +44,7 @@ A decision is one of:
 | `forge` | Reads | `forge` | `none`: no pull request is opened. GitLab is the task `gitlab-forge` |
 | `hooks.ready` | Reads | `hooks_ready` | The project's scripts Reel runs in the verification, after its checks and before the agent, in the sandbox. Read at the run's base commit. A refusal is repaired or waits for a person |
 | `hooks.consolidate` | Reads | `hooks_consolidate` | As `hooks.ready`, after the consolidation and before its report is published |
-| `hooks.ship` | Reads | `hooks_ship` | As `hooks.ready`, at ship before anything is committed or sent; a refusal waits for a person. A change of the team's file, and a run begun before Reel ran the scripts, open no pull request where any of the three is set |
+| `hooks.ship` | Reads | `hooks_ship` | As `hooks.ready`, at ship before anything is committed or sent; a refusal waits for a person. A change of the team's file, a set of decisions on knowledge, and a run begun before Reel ran the scripts, open no pull request where any of the three is set |
 | `checkout.busy_ttl` | Reads | `busy_ttl` | So as not to take the task of a live Jig session, or start by hand in a checkout one works in. Read from the checkout, as Jig does, not from a commit |
 | `git.staging_branch` | Later | — | With the staging flow |
 | `git.staging_land` | Later | — | With the staging flow |

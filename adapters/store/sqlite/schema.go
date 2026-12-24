@@ -111,6 +111,7 @@ func migrations() []db.Migration {
 		statements("0005_route_depth", "alter table projects add column depth text not null default 'full' check (depth in ('full', 'lean'))"),
 		statements("0006_findings", findingRecords...),
 		statements("0007_tracker", trackerRecords...),
+		statements("0008_decisions", decisionRecords...),
 	}
 }
 
@@ -170,6 +171,18 @@ var personalSettings = []string{
 	"create trigger team_changes_identity before update on team_changes when new.id is not old.id or new.project_id is not old.project_id or new.branch is not old.branch or new.base is not old.base or new.base_branch is not old.base_branch or new.level is not old.level or new.keys is not old.keys or new.created is not old.created or new.content is not old.content or new.commit_hash is not old.commit_hash or new.created_at is not old.created_at begin select raise(abort, 'written once'); end",
 	"create trigger team_changes_finished before update on team_changes when old.state not in ('sending', 'waiting') begin select raise(abort, 'the change has ended'); end",
 	"create trigger team_changes_forward before update on team_changes when new.state = 'sending' and old.state <> 'sending' begin select raise(abort, 'a status does not go back'); end",
+}
+
+// decisionRecords have a change of the team's table be of a kind: a set of decisions on knowledge
+// is sent as a change of the team's file is, and one of each may be under way. What a set is of is
+// written once.
+var decisionRecords = []string{
+	"alter table team_changes add column kind text not null default 'team' check (kind in ('team', 'knowledge'))",
+	"alter table team_changes add column files text not null default ''",
+	"alter table team_changes add column decisions text not null default ''",
+	"drop index one_team_change",
+	"create unique index one_team_change on team_changes (project_id, kind) where state in ('sending', 'waiting')",
+	"create trigger team_changes_kind_identity before update on team_changes when new.kind is not old.kind or new.files is not old.files or new.decisions is not old.decisions begin select raise(abort, 'written once'); end",
 }
 
 // findingRecords are the states of the findings of review, only appended. Its constraints are what

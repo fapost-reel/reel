@@ -36,7 +36,7 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		if p, err = tx.Project(f.Project.ID); err != nil {
 			return err
 		}
-		changes, err = tx.FileChanges(p.ID)
+		changes, err = tx.FileChanges(p.ID, nodes.TeamSettings)
 		return err
 	}); err != nil {
 		return frame.Fail(err)

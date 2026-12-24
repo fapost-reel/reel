@@ -195,3 +195,51 @@ func TestADecisionIsRefusedInJigsWords(t *testing.T) {
 		}
 	}
 }
+
+// A set decided whole writes what Jig's commands write, one after another, and Jig finds nothing
+// wrong with it.
+func TestJigTakesASetReelWrites(t *testing.T) {
+	t.Parallel()
+	jig := runJig(t)
+	ours, b := jigProject(t, decidable())
+	theirs, _ := jigProject(t, decidable())
+	var set []knowledge.Decision
+	for _, mark := range []string{
+		"accept features/a.md feature-a", "accept adr/20260101-d.md adr-20260101-d", "accept sources/style.md convention-style",
+		"reject features/no.md feature-no", "reviewed sources/api.md convention-api",
+	} {
+		f := strings.Fields(mark)
+		set = append(set, knowledge.Decision{Verdict: knowledge.Verdict(f[0]), Path: ".ai/knowledge/" + f[1], ID: f[2]})
+	}
+	edits, err := knowledge.Decide(b, "2026-01-02", set...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if broken := knowledge.Broken(b, b.With(edits), true); len(broken) != 0 {
+		t.Fatal(broken)
+	}
+	for path, content := range edits {
+		ours.write(path, string(content))
+	}
+	ours.commit()
+	for _, args := range [][]string{
+		{"accept", "feature-a", "adr-20260101-d", "convention-style"}, {"reject", "feature-no"},
+		{"reviewed", "convention-api", "--date", "2026-01-02"},
+	} {
+		if _, stderr, failed := jig(theirs.root, "", append([]string{"knowledge"}, args...)...); failed {
+			t.Fatalf("%q: %s", args, stderr)
+		}
+	}
+	for path, content := range under(t, filepath.Join(theirs.root, ".ai", "knowledge"), ".ai/knowledge/") {
+		// Jig's writer turns a CRLF line it replaces into a plain one, and this set touches none.
+		if got, err := os.ReadFile(filepath.Join(ours.root, path)); err != nil || string(got) != content {
+			t.Errorf("%s: %q, Jig writes %q", path, got, content)
+		}
+	}
+	if len(edits) != 5 {
+		t.Errorf("%d documents", len(edits))
+	}
+	if out, stderr, failed := jig(ours.root, "", "knowledge", "check"); failed {
+		t.Errorf("jig knowledge check: %s%s", out, stderr)
+	}
+}

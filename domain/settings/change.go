@@ -8,7 +8,6 @@ import (
 	"path"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/fapost-reel/reel/domain/jigformat"
 )
@@ -41,18 +40,6 @@ type CarryPath struct {
 	Ignored bool
 	Present bool
 	Why     string
-}
-
-// Commit is a commit of a change of the team's file. The same one, built again by the same person, has
-// the same hash.
-type Commit struct {
-	// Parent is the commit it stands on.
-	Parent string
-	// Had says that the file is there at the parent, Before what it holds, After what it is to hold.
-	Had           bool
-	Before, After []byte
-	Message       string
-	At            time.Time
 }
 
 // CarryPaths are the wanted paths in their short form, each once. One that is not a path inside the
