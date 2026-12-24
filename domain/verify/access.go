@@ -95,9 +95,9 @@ func (c *checks) refuse(r *result, check, note string) {
 // met is what the output of a package, or of its build, showed.
 type met struct{ refused, busy bool }
 
-func (m *met) see(line []byte) {
-	m.refused = m.refused || Refusal(line)
-	m.busy = m.busy || Busy(line)
+func (m *met) see(refused, busy bool) {
+	m.refused = m.refused || refused
+	m.busy = m.busy || busy
 }
 
 func (m met) with(o met) met { return met{m.refused || o.refused, m.busy || o.busy} }
@@ -119,8 +119,8 @@ type goRun struct {
 	block  string
 }
 
-func (g *goRun) see(raw []byte) {
-	text := strings.TrimRight(string(raw), "\r\n")
+func (g *goRun) see(line []byte, refused, busy bool) {
+	text := strings.TrimRight(string(line), "\r\n")
 	if m := goEnded.FindStringSubmatch(text); m != nil {
 		g.block = ""
 		if m[1] == "FAIL" {
@@ -148,11 +148,11 @@ func (g *goRun) see(raw []byte) {
 	switch {
 	case g.block != "":
 		said := g.blocks[g.block]
-		said.see(raw)
+		said.see(refused, busy)
 		g.blocks[g.block] = said
 	// What the go command says of itself is of no package.
 	case !strings.HasPrefix(text, "go: "):
-		g.now.see(raw)
+		g.now.see(refused, busy)
 	}
 }
 

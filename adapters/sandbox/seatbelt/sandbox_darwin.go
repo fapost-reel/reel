@@ -41,9 +41,13 @@ type Sandbox struct {
 	// the ports taken for proxies and live the proxies there are. freed is closed when one of
 	// reaching is stopped.
 	reaching map[string]bool
-	reserve  []net.Listener
-	live     []*proxy
-	freed    chan struct{}
+	// unended marks those of them whose last Stop failed, looking says that somebody is asking
+	// whether a process of one is left.
+	unended map[string]*int
+	looking bool
+	reserve []net.Listener
+	live    []*proxy
+	freed   chan struct{}
 }
 
 var _ workspace.Sandbox = (*Sandbox)(nil)
@@ -61,7 +65,7 @@ func New() *Sandbox {
 		mark:  sandboxCheck,
 		kill:  func(pid int) error { return syscall.Kill(pid, syscall.SIGKILL) },
 		bound: 5 * time.Second, spare: spareProxies,
-		proxies: map[string][]*proxy{}, commands: map[string][]*process{}, reaching: map[string]bool{}, freed: make(chan struct{}),
+		proxies: map[string][]*proxy{}, commands: map[string][]*process{}, reaching: map[string]bool{}, unended: map[string]*int{}, freed: make(chan struct{}),
 	}
 }
 

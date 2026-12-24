@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"slices"
+	"time"
 )
 
 func listen() (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") }
@@ -29,6 +30,8 @@ func (s *Sandbox) reach(attempt string) ([]int, error) {
 		s.reserve = append(s.reserve, l)
 	}
 	s.reaching[attempt] = true
+	// It runs again, so a Stop that failed before says nothing of it.
+	delete(s.unended, attempt)
 	var ports []int
 	for _, l := range s.reserve {
 		ports = append(ports, port(l))
@@ -44,10 +47,53 @@ func (s *Sandbox) reach(attempt string) ([]int, error) {
 func (s *Sandbox) left(attempt string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.forget(attempt)
+}
+
+// forget is left for one who holds s.mu.
+func (s *Sandbox) forget(attempt string) {
+	delete(s.unended, attempt)
 	if s.reaching[attempt] {
 		delete(s.reaching, attempt)
 		close(s.freed)
 		s.freed = make(chan struct{})
+	}
+}
+
+// lookAgain forgets the attempts whose Stop failed and of which no process is left by now, by the
+// proof of Stop: nobody else may ask again, and they would hold the proxies until Reel restarts. One
+// with a process left, or one that no Stop has failed, stays.
+func (s *Sandbox) lookAgain(ctx context.Context) {
+	s.mu.Lock()
+	if s.looking {
+		s.mu.Unlock()
+		return
+	}
+	s.looking = true
+	asked := map[string]*int{}
+	for attempt, failed := range s.unended {
+		// A command that was killed and has not ended is one that is left.
+		if !slices.ContainsFunc(s.commands[attempt], func(p *process) bool { return !p.over() }) {
+			asked[attempt] = failed
+		}
+	}
+	s.mu.Unlock()
+	// The kernel is asked with nothing held.
+	var gone []string
+	for attempt := range asked {
+		if alive, err := s.sweep(ctx, attempt, false); !alive && err == nil {
+			gone = append(gone, attempt)
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.looking = false
+	for _, attempt := range gone {
+		// Not one that ran or was stopped again in the meantime.
+		if s.unended[attempt] == asked[attempt] {
+			delete(s.commands, attempt)
+			s.forget(attempt)
+		}
 	}
 }
 
@@ -77,6 +123,8 @@ func (s *Sandbox) wayOut(ctx context.Context, hosts []string) (*proxy, error) {
 		}
 		select {
 		case <-freed:
+		case <-time.After(time.Second):
+			s.lookAgain(ctx)
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}

@@ -445,3 +445,35 @@ func (f *fixtureRun) limitsTree(t *testing.T) string {
 	}
 	return tree
 }
+
+// A refusal is judged on the line as the check wrote it: what goes on into the report has the
+// person's home as "~", which no longer reads as a place the sandbox closes.
+func TestAPackageRefusedOnTheHomeIsNotAFault(t *testing.T) {
+	t.Parallel()
+	home, err := os.UserHomeDir()
+	if err != nil || !strings.HasPrefix(home, "/Users/") {
+		t.Skip("the refusal of a home is told by the home of macOS")
+	}
+	table, err := os.ReadFile(filepath.Join("..", "..", "..", ".ai", "profiles", "go", "profile.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := "--- FAIL: TestX (0.00s)\n    x_test.go:5: unable to access '" + home + "/.gitconfig': Operation not permitted\n" +
+		"FAIL\nFAIL\texample.com/x\t0.1s\nFAIL\n"
+	for toCI, want := range map[bool]string{true: "go: tests (go test): left to CI", false: "go: tests (go test): blocked"} {
+		f := verifying(t, func(line, _, _ string) checked {
+			if strings.Contains(line, "go test") {
+				return checked{out: refused, code: 1}
+			}
+			return checked{}
+		})
+		f.request.Tree, f.request.BaseCommit = repository(t, map[string]string{
+			".ai/profiles/go/profile.yaml": string(table), "go.mod": "module example.com/x\n\ngo 1.22\n", "x.go": "package x\n",
+		})
+		f.request.Checks = &executors.Checks{Profiles: []string{"generic", "go"}, FullRun: "local", Access: "closed", ToCI: toCI}
+		res := result(t, f.start(t))
+		if res.Status != executors.Completed || !strings.Contains(string(res.Artifact), want) {
+			t.Errorf("to CI %v: %s %+v, want %q:\n%s", toCI, res.Status, res.Failure, want, res.Artifact)
+		}
+	}
+}

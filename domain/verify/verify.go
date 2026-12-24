@@ -76,8 +76,10 @@ type Command struct {
 	// no limit.
 	Own   bool
 	Limit time.Duration
-	// See is called with every line of the output as it was written, however much of it is kept.
-	See func(line []byte)
+	// See is called with every line of the output, however much of it is kept: cleaned of what may
+	// not be named, with what the line as the command wrote it showed of a refusal and a busy port.
+	// The line is not to be judged again: cleaning changes what a refusal is told by.
+	See func(line []byte, refused, busy bool)
 }
 
 // Done is how a command ended.

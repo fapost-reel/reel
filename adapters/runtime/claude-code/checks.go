@@ -599,8 +599,8 @@ type capture struct {
 	left       int
 	refused    bool
 	busy       bool
-	// see is told every line as it was written, nil for nobody.
-	see func([]byte)
+	// see is told every line, cleaned, with what the line showed before that; nil for nobody.
+	see func(line []byte, refused, busy bool)
 	// key counts the lines that may still belong to a private key that began.
 	key     int
 	keep    *regexp.Regexp
@@ -617,12 +617,13 @@ func (c *capture) read(from io.Reader, clean func([]byte) []byte) {
 		case long:
 			c.add([]byte(longOutput))
 		case len(line) > 0:
-			c.refused = c.refused || verify.Refusal(line)
-			c.busy = c.busy || verify.Busy(line)
+			// Judged as written: cleaning turns a home into "~", which no refusal is told by.
+			refused, busy := verify.Refusal(line), verify.Busy(line)
+			c.refused, c.busy = c.refused || refused, c.busy || busy
 			cleaned := clean(c.withoutKey(line))
 			// What it is told may be named where the output never goes.
 			if c.see != nil {
-				c.see(cleaned)
+				c.see(cleaned, refused, busy)
 			}
 			c.add(cleaned)
 			c.match(cleaned)

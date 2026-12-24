@@ -1658,3 +1658,59 @@ func TestTheLoopbackIsOpenedWithoutReelsPorts(t *testing.T) {
 		}
 	})
 }
+
+// A Stop that cannot prove the end leaves the attempt among those that reach the loopback. Proxies
+// beyond the reserve then wait only as long as a process of it is left, not until Reel restarts.
+func TestAFailedStopDoesNotHoldTheProxiesForEver(t *testing.T) {
+	t.Parallel()
+	for name, leaves := range map[string]bool{"nothing left": false, "a process left": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			f.box.spare = 1
+			l := f.limits()
+			l.Loopback, l.Closed = true, []int{number(t, unused(t))}
+			script := `: > "$TMPDIR/up"; exec sleep 60`
+			if leaves {
+				// The child outlives the command that the sandbox holds by its handle.
+				script = `sleep 60 & : > "$TMPDIR/up"; wait`
+			}
+			environment := env(f.state)
+			p, err := f.box.Start(context.Background(), l, workspace.Command{Path: "/bin/sh", Env: append(environment, "TMPDIR="+f.state), Args: []string{"-c", script}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { f.box.Stop(context.Background(), l.Attempt) })
+			for end := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+				if _, err := os.Stat(filepath.Join(f.state, "up")); err == nil {
+					break
+				}
+				if time.Now().After(end) {
+					t.Fatal("the command did not come up", p.Code())
+				}
+			}
+			if _, err := f.opened(t, context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			mark := f.box.mark
+			f.box.mark = func(int, string) (bool, error) { return false, errors.New("the mark cannot be read now") }
+			if err := f.box.Stop(context.Background(), l.Attempt); err == nil {
+				t.Fatal("the Stop did not fail")
+			}
+			f.box.mark = mark
+			wait := 20 * time.Second
+			if leaves {
+				wait = 3 * time.Second
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), wait)
+			defer cancel()
+			port, err := f.opened(t, ctx)
+			switch {
+			case leaves && !errors.Is(err, context.DeadlineExceeded):
+				t.Errorf("a proxy opened on %q beside a process that is left: %v", port, err)
+			case !leaves && err != nil:
+				t.Error("no proxy opens with nothing left of the attempt:", err)
+			}
+		})
+	}
+}

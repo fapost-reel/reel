@@ -97,6 +97,7 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
 - A partial clone (`--filter`) is refused: a tree is never completed from the network.
 - Who reaches the loopback is kept in memory. After a crash of the daemon whose recovery cannot prove that an open check has
   stopped, a new proxy may take a port that check's old profile leaves open, until its processes end.
+- A proxy that waits because an open check cannot be stopped tells nobody that it waits.
 - `/dev/ptmx` is closed, so a tool that opens a pseudo-terminal fails in a node.
 - A sandbox does not start inside another, so Reel's own tests of it are refused in a node.
 - Each tree holds its own pack of the whole history. The price on a large repository is not measured.

@@ -110,7 +110,7 @@ func (p *project) Run(_ context.Context, c verify.Command) (verify.Done, error) 
 			said = string(done.Output)
 		}
 		for l := range strings.Lines(said) {
-			c.See([]byte(l))
+			c.See([]byte(l), verify.Refusal([]byte(l)), verify.Busy([]byte(l)))
 		}
 	}
 	if c.Question && done.Code == 0 && done.Output == nil && !done.Late {

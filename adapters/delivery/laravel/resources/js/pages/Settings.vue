@@ -96,8 +96,9 @@ watch(
                             <template #means>
                                 What the checks of a task reach on this Mac. Closed: no port. Open: every port but Reel's own, so code of a task
                                 can read and change what listens there without a password, such as a local database, and a port its test opens
-                                answers on your local network too. Open checks run one at a time. The internet and the agent's rights stay
-                                closed either way. A check the sandbox refuses is left to CI, and Reel asks you before it merges such a run.
+                                answers on your local network too. Through a service on this Mac that has a way out, that code may reach the
+                                internet. A second Reel on this Mac is not closed to it. Open checks run one at a time, and the agent's rights
+                                stay as they are. A check the sandbox refuses is left to CI, and Reel asks you before it merges such a run.
                             </template>
                         </SettingRow>
                         <SettingRow name="Tasks at a time" field="set-parallel" :refusal="parallel.refusal()">

@@ -24,6 +24,7 @@ func (s *Sandbox) Stop(ctx context.Context, attempt string) error {
 	s.mu.Lock()
 	commands := s.commands[attempt]
 	delete(s.commands, attempt)
+	delete(s.unended, attempt)
 	s.mu.Unlock()
 	wait, cancel := context.WithTimeout(ctx, s.bound)
 	defer cancel()
@@ -51,6 +52,9 @@ func (s *Sandbox) Stop(ctx context.Context, attempt string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err != nil && s.reaching[attempt] {
+		s.unended[attempt] = new(int)
+	}
 	for _, p := range s.proxies[attempt] {
 		p.Close()
 	}

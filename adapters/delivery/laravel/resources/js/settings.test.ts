@@ -211,7 +211,7 @@ describe('the access of the checks', () => {
         const field = page.find<HTMLSelectElement>('#set-access')
         expect(field.findAll('option').map((o) => o.text())).toEqual(['Closed', 'Open'])
         expect(field.element.value).toBe('closed')
-        for (const word of ['local network', "Reel's own", 'one at a time']) expect(page.text()).toContain(word)
+        for (const word of ['local network', "Reel's own", 'one at a time', 'may reach the internet', 'A second Reel', "agent's rights stay as they are"]) expect(page.text()).toContain(word)
         await field.setValue('open')
         expect(sent()).toEqual([['/projects/p/settings/check_access', { value: 'open' }]])
     })
