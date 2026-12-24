@@ -92,6 +92,16 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST report what was spent for every end, and as unavailable what it does not know.
 - MUST NOT write what the server or the model said to the disk, or put it into a failure.
 
+**Talker** (`domain/executors`), a conversation in a terminal
+
+- MAY refuse where a stage would be refused, and end a conversation by itself when its result is taken.
+- MUST give the agent the limits, tools and token of a stage and nothing more, and no instruction of the project.
+- MUST stop every process before it reads the result it returns. The one exception: while the agent lives it may look at the
+  file, with the same guards, to learn whether it can be taken. Only a reason why not leaves such a look.
+- MUST refuse an opening text with a known secret; return nil from `Close` only when no process and no state directory is left,
+  remove that directory only after a proven stop, and name in `Left` every conversation whose directory is still there.
+- MUST NOT keep what was said, or put it or the token into a file.
+
 **Sandbox** (`domain/workspace`)
 
 - MAY refuse more than it was asked to.
@@ -99,7 +109,7 @@ An implementation of a port keeps these promises, and its tests show it.
   hosts, find every process of an attempt by its id, after a restart of Reel too, and report a stop only when none is
   left.
 - MUST give in `Code` the exit code of a command that ended, and -1 when a signal ended it or nobody knows.
-- MUST hand a command only the files the command names (`Extra`), and no other command any of them.
+- MUST hand a command only the files the command names (`Extra`), and no other command any of them; a terminal (`Terminal`) opens nothing in the limits.
 - MUST NOT run anything without the limits in force, stop a process of anybody else, or give a process the Keychain,
   the task port of anybody else's process or a debugger on it.
 

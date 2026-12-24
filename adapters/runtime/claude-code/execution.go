@@ -67,23 +67,27 @@ func (r *Runtime) Start(ctx context.Context, req executors.Request) (executors.E
 	if err != nil {
 		return nil, ended(ctx, misconfigured("%w", err))
 	}
-	err = a.launch(ctx, state)
-	if err == nil {
-		return a, nil
+	if err = a.launch(ctx, state); err != nil {
+		return nil, a.abandon(ctx, err)
 	}
+	return a, nil
+}
+
+// abandon ends an attempt that did not start and says why it did not.
+func (a *attempt) abandon(ctx context.Context, err error) error {
 	if stopErr := a.stop(); stopErr != nil {
 		_ = a.root.Close()
-		return nil, refused(executors.Unknown, "%w: %w, after the start failed: %w", workspace.ErrAlive, stopErr, err)
+		return refused(executors.Unknown, "%w: %w, after the start failed: %w", workspace.ErrAlive, stopErr, err)
 	}
 	a.clean()
 	var refusal *Error
 	if errors.As(err, &refusal) {
-		return nil, ended(ctx, refusal)
+		return ended(ctx, refusal)
 	}
 	if errors.Is(err, errTree) {
-		return nil, ended(ctx, refused(executors.Validation, "%w", err))
+		return ended(ctx, refused(executors.Validation, "%w", err))
 	}
-	return nil, ended(ctx, misconfigured("%w", err))
+	return ended(ctx, misconfigured("%w", err))
 }
 
 // prepare makes the state directory of the attempt. One that exists belongs to an attempt that

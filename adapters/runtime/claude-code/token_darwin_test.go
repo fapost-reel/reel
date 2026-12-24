@@ -54,7 +54,7 @@ func (s *local) Start(_ context.Context, l workspace.Limits, c workspace.Command
 	cmd := exec.Command("/usr/bin/sandbox-exec", append(append(params, "-p", text, c.Path), c.Args...)...)
 	cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr, cmd.ExtraFiles = l.Tree, c.Stdin, c.Stdout, c.Stderr, c.Extra
 	cmd.Env = append(append([]string{}, c.Env...), "ANTHROPIC_BASE_URL="+s.url, "CLAUDE_CODE_MAX_RETRIES=0")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: c.Terminal}
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}

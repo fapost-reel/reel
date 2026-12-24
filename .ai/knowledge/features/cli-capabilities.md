@@ -77,6 +77,12 @@ every CLI starts from: `env -i` with only `PATH` (the CLIs' directories, Homebre
   stands in the environment. The token is revoked at `claude.ai/settings/claude-code`, as the CLI itself says.
 - `claude auth status --json` proves nothing about such a token: `loggedIn: true` and `loginExpiresAt: null` for a
   made-up one. Only the API's 401 says it is bad.
+- In a terminal (no `-p`), as a conversation runs it, checked on 2.1.345 by `TestTheCLITalks`: the
+  token comes from the descriptor as well. A new configuration directory (`CLAUDE_CONFIG_DIR`) is greeted with questions, answered
+  beforehand by `hasCompletedOnboarding` (not documented) and `projects[<tree>].hasTrustDialogAccepted` in its `.claude.json`,
+  and by `skipDangerousModePermissionPrompt` in `--settings`. `--add-dir` brings another such question and stops the first line, so it
+  is left out. `--no-session-persistence` is for `-p` alone; `CLAUDE_CODE_SKIP_PROMPT_HISTORY=1` takes its place. Tokens used
+  are not reported.
 - `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` forces the permission mode back to `default`, so a headless write is refused.
 
 **Codex CLI**

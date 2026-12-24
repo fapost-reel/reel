@@ -74,6 +74,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			if carry != nil {
 				leading = newStarter(made, o.data, carry, log)
 				deps.Machine, deps.Changes = leading, leading
+				deps.Dialog = leading.Talk
 				deps.Tokens, deps.DefaultBranch = carry.secrets, leading.leader.Outbox.DefaultBranch
 			}
 			var issues issueReader

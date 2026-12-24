@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -110,6 +111,8 @@ type Leader struct {
 	wg    sync.WaitGroup
 	// tidying keeps one hand at a time on the checkouts and trees.
 	tidying sync.Mutex
+	// swept says that what an earlier daemon left is dealt with, so that a dialog may start.
+	swept atomic.Bool
 }
 
 func (l *Leader) log() *slog.Logger {
@@ -140,6 +143,8 @@ func (l *Leader) Run(ctx context.Context) error {
 		}
 		return fmt.Errorf("lead: what an earlier daemon left cannot be dealt with: %w", err)
 	}
+	// Not before: the sweep would take a new dialog for one that was left.
+	l.swept.Store(true)
 	// Their own goroutines: the forge takes its time, a tree is slow to make, and no run waits for
 	// either. The queue comes after recover, whose sweep removes a tree that has no run.
 	l.wg.Go(func() { l.merging(ctx) })

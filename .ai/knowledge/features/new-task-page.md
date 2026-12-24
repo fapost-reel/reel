@@ -19,8 +19,9 @@ reviewed_at: 2026-12-24
 ## What
 
 A person describes a task in a form and starts it, or adds it to the queue. Reel writes `task.md` and `state` as Jig
-reads them, and the queue file when the task waits. A later dialog with an agent fills the same form
-(`TaskForm.vue` takes a draft and does not know who wrote it), as an issue of the team's tracker does already.
+reads them, and the queue file when the task waits. "Discuss with the agent" opens a terminal beside the form, and the
+conversation ends in a brief that fills the same form (`TaskForm.vue` takes a draft and does not know who wrote it), as an issue
+of the team's tracker does.
 
 ## Why
 
@@ -58,10 +59,18 @@ everything that can be known is asked first, and a refusal leaves the form as it
   and leaving the page ends the reading. The daemon waits for that end before the database is closed.
 - Two lines of an issue's text are changed, because Jig would read them as its own: a heading `#` or `##` becomes `###`, and a
   line `Spec:` gets `> ` before it. The first line names the issue, since a goal may not begin with a heading.
+- The agent's brief is data: `nodes.ParseDraft` and the page both check it. It goes into the form at once only when title, id and
+  goal are empty; otherwise the person chooses. It never touches the route or the priority, and creates nothing.
+- What the agent reads before the talk is one text, `opening` in `laravel/terminal`: now what the form holds. So an issue
+  that fills the form reaches the agent with it, as data.
+- An id the agent chose may be taken or odd: that is told at saving, as for a typed one, and does not hold the conversation.
 
 ## Known limits
 
 - How a text cut short by the CLI is told apart rests on the CLI's words. Only a text left out is not seen at all.
+- A reload of the page ends the conversation (adr-20261224-one-terminal-is-one-socket-and-one-agent); the form keeps its text.
+- The agent of the dialog reads the project at the checkout's commit, on the executor of the stage `classify`. A project cannot
+  replace its instruction (`domain/process/defaults/dialog.md`).
 - The page shows the routes of the checkout's commit; the autopilot goes by origin's default branch as it stands on the forge.
 - A task that is saved and could not be queued has to be queued with `jig queue set`: the page has no button for it.
 

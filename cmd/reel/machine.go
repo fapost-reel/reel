@@ -122,6 +122,14 @@ func (s *starter) starting(start func() (nodes.Run, error)) (nodes.Run, error) {
 	return run, err
 }
 
+// Talk starts a conversation about a new task, while there is a leader that swept what was left.
+func (s *starter) Talk(ctx context.Context, project, opening string) (executors.Conversation, error) {
+	if s.lost.Load() {
+		return nil, errors.New("Reel could not take up its work when it started: stop it and run `reel serve` again")
+	}
+	return s.leader.Talk(ctx, project, opening)
+}
+
 // The team's file is changed through the same leader, which carries out what a person said yes to.
 func (s *starter) PreviewTeam(ctx context.Context, project string, want rules.Values) (lead.TeamPreview, error) {
 	return s.leader.PreviewTeam(ctx, project, want)
