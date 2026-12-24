@@ -166,13 +166,16 @@ func (c *checks) goModule(ctx context.Context, r *result, rows []row, s *scope) 
 		role, label string
 		importers   bool
 	}{{"static", vetLabel, false}, {"tests", testLabel, true}} {
+		if (&module{r: r, rows: rows}).dropped(check.role, check.label) {
+			continue
+		}
 		// run starts the check on the selected packages, the full set for none.
 		run := func(why string, packages []string) error {
 			if c.late {
 				c.outOfTime(r, check.label)
 				return nil
 			}
-			args, bad := command(rows, check.role, "go", packages)
+			args, bad := command(rows, check.role, []string{"go"}, packages)
 			if bad != "" {
 				r.line(check.label, "fail", bad)
 				return nil

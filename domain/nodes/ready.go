@@ -116,7 +116,9 @@ func (e *Engine) notReady(c *change, r *Run, n *Node, stage process.Stage, out o
 		if err != nil {
 			return false, err
 		}
-		if proven = artifacts.ChecksOf(content) == "passed"; proven {
+		// Where Reel checked nothing itself, the records are asked as after checks that passed.
+		if checks := artifacts.ChecksOf(content); checks == "passed" || checks == "none" {
+			proven = true
 			if lines, err = c.missing(r, stage); err != nil {
 				return false, err
 			}

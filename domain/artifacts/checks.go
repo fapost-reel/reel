@@ -8,11 +8,12 @@ import (
 )
 
 // ChecksOf is what the front matter of a verification says of the checks Reel ran for it: "passed",
-// "failed" or "blocked", and "" for one that Reel ran no checks for.
+// "failed", "blocked", or "none" where it knows no profile of the project and nothing passed, and ""
+// for one that Reel ran no checks for.
 func ChecksOf(content []byte) string {
 	checks, _ := jigformat.ParseDocument(content).Get("checks")
 	switch checks {
-	case "passed", "failed", "blocked":
+	case "passed", "failed", "blocked", "none":
 		return checks
 	}
 	return ""

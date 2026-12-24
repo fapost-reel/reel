@@ -155,7 +155,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
     clean: only a reader of its repair or a person ends one
     (adr-20261223-a-review-is-repaired-twice-before-a-person-is-asked). A person closes such a task after
     `jig task finding set <id> <F-id> dismissed --reason <text>`; Reel leaves a row changed so as it is;
-  - of Jig's profiles it runs `go` and those with a `verify.sh` of the project's; no layer, no container, no green result reused;
+  - of Jig's profiles it runs `go`, `node`, `php`, `shell`, the layers over them and those with a `verify.sh` of the project's; no
+    `covers`, no container, no green result reused. Under `verify.full_run: ci` a script with no test named after it leaves
+    `tests/run.sh` to CI;
   - a pull request that conflicts with the main branch, or is behind it where the branch must be up to date, stays open for
     the person;
   - it cannot send work into an epic, and refuses a manual run of such a task.
@@ -180,6 +182,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   and a repeat finds the branch.
 - A changed git name or e-mail between two tries of ship gives another commit, and the second is refused.
 - Proxies and certificates that stand only in the person's git settings are not used for the push.
+- A program installed in the home folder, node from nvm among them, is not seen by a check; `/opt/homebrew/bin` and the system's are.
 - Inside the sandbox no port can be opened and the Go module cache cannot be read, so such project checks are blocked and the
   run waits for a person, whose ways on are a rework, another try or closing the run. Tests that start a server fail there. In Reel itself those are
   `cmd/reel`, `adapters/delivery` and the adapters that start a sandbox of their own.

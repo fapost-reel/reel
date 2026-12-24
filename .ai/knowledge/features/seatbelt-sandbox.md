@@ -90,6 +90,8 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
 - Each tree holds its own pack of the whole history. The price on a large repository is not measured.
 - Submodules and Git LFS files are pointers in a tree.
 - A manual run refuses a checkout with any change, a file ignored only by the person's global gitignore included.
+- pnpm warns, and yarn 1 and composer stop, when the home folder is closed. Reel's own checks give them an empty one; an agent's
+  command and a project's script do not get it.
 
 ## Decisions and rejected alternatives
 

@@ -46,7 +46,7 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
 - Reel marks every stage that writes a verification (`Checks`): there it runs the project's checks before the agent
   (adr-20261224-reel-runs-the-projects-checks-itself). `Evidence` beside it has the risk tests proven and the records asked
   (adr-20261224-reel-sees-a-risk-test-fail-without-the-change), and `Knowledge` asks that the documents the change binds were given
-  (adr-20261224-work-is-ready-when-its-knowledge-was-given). `Settles` marks the stages that write the knowledge:
+  (adr-20261224-work-is-ready-when-its-knowledge-was-given). `Stacks` has those checks run the profiles beyond `go` and the layers. `Settles` marks the stages that write the knowledge:
   the program judges what they wrote, and the form of the knowledge report holds lines Reel reads (feature-knowledge).
   No file sets a mark, and a run begun before one has none.
 - It marks the stages that write a verification, the knowledge or the pull request with `Hooks` in the same way: the project's scripts guard
