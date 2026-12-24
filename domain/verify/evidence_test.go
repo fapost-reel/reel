@@ -2,6 +2,7 @@ package verify_test
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -793,6 +794,109 @@ func TestARefusedRiskTest(t *testing.T) {
 		report := p.prove(t, asked, changedFoo, func(r *verify.Request) { r.Access, r.ToCI = c.access, c.ci })
 		if got := said(report); report.Verdict != c.verdict || !slices.Equal(got, []string{c.line}) || !slices.Equal(report.Left(), c.left) {
 			t.Errorf("%s: %s %q left %q, want %s %q left %q", name, report.Verdict, got, report.Left(), c.verdict, c.line, c.left)
+		}
+	}
+}
+
+// Where a profile covers the tests of go, a test is asked of it first and of go after. A refusal met
+// on either side is left to CI by name, unless the other side proves the test: nothing that was left
+// is merged unasked. A test that fails on the change is a fault, which no refusal hides.
+func TestARefusedTestOfACoveredCheck(t *testing.T) {
+	t.Parallel()
+	refused := ends(verify.Done{Code: 1, Refused: true})
+	green, red := says(0, "upper: tests: pass"), says(1, "upper: tests: fail")
+	skips := says(2, "upper: tests: skip")
+	type side struct {
+		green, red func(verify.Command) verify.Done
+	}
+	proving, failing := side{passes, breaks}, side{breaks, breaks}
+	refusing, unproved := side{refused, breaks}, side{passes, passes}
+	const (
+		kept   = "skip (not proved: the sandbox refused it, left to CI"
+		stop   = "blocked (the sandbox or the closed network refused it"
+		ok     = "pass ("
+		faulty = "fail (it does not pass run by itself"
+	)
+	for name, c := range map[string]struct {
+		// upper is the runner, nil for one with no scope to run a single test; own is a second one.
+		upper, own *side
+		golang     side
+		access     string
+		ci         bool
+		// risk and bug are how the line of the test begins, after the test's name.
+		risk, bug string
+	}{
+		"the runner cannot run one, go refused":      {golang: refusing, access: "closed", ci: true, risk: kept, bug: kept},
+		"the runner refused, go failing":             {upper: &side{refused, red}, golang: failing, access: "closed", ci: true, risk: faulty, bug: faulty},
+		"the runner refused, go never red":           {upper: &side{refused, red}, golang: unproved, access: "closed", ci: true, risk: kept},
+		"the runner refused, go proving":             {upper: &side{refused, red}, golang: proving, access: "closed", ci: true, risk: ok, bug: ok},
+		"the runner refused without the change":      {upper: &side{green, refused}, golang: unproved, access: "closed", ci: true, risk: kept},
+		"refused without the change, go failing":     {upper: &side{green, refused}, golang: failing, access: "closed", ci: true, risk: faulty},
+		"the runner skips, go refused without":       {upper: &side{skips, red}, golang: side{passes, refused}, access: "closed", ci: true, risk: kept},
+		"the runner skips without, go refused":       {upper: &side{green, skips}, golang: refusing, access: "closed", ci: true, risk: kept},
+		"the runner skips, go refused":               {upper: &side{skips, red}, golang: refusing, access: "closed", ci: true, risk: kept, bug: kept},
+		"one runner refused, one skips the red":      {upper: &side{refused, red}, own: &side{green, skips}, golang: unproved, access: "closed", ci: true, risk: kept},
+		"the runner never red, go refused":           {upper: &side{green, green}, golang: refusing, access: "closed", ci: true, risk: "fail (never seen red"},
+		"before the access, go refused":              {golang: refusing, risk: stop, bug: stop},
+		"nobody waits for CI, go refused":            {golang: refusing, access: "closed", risk: stop, bug: stop},
+		"nobody waits, the runner refused, go fails": {upper: &side{refused, red}, golang: failing, access: "closed", risk: stop, bug: stop},
+		"nobody waits, the runner refused, go prove": {upper: &side{refused, red}, golang: proving, access: "closed", risk: stop, bug: stop},
+	} {
+		for _, hotfix := range []bool{false, true} {
+			want, head, asked := c.risk, "risk test: "+fooTest, risks(fooTest)
+			if hotfix {
+				want, head, asked = c.bug, "bug test: "+fooTest, bugs(fooTest)
+			}
+			if want == "" {
+				continue
+			}
+			scope := "scope: [changed]\n"
+			if c.upper == nil {
+				scope = ""
+			}
+			files := own("upper", "name: upper\n"+scope+"covers: [go:tests]\nchecks: [tests]\n")
+			profiles := []string{"generic", "upper", "go"}
+			if c.own != nil {
+				maps.Copy(files, own("own", "name: own\nscope: [changed]\nchecks: [tests]\n"))
+				profiles = []string{"generic", "upper", "own", "go"}
+			}
+			p := proof(files)
+			p.there, p.answer = map[string]string{}, versions(nil)
+			// The check of the whole profile passes, which the evidence asks for.
+			p.printing(map[string]verify.Done{scriptOf("upper"): prints(0, "upper: tests: pass"), scriptOf("own"): prints(0, "own: tests: pass")})
+			answer := func(without bool) func(verify.Command) verify.Done {
+				return func(cmd verify.Command) verify.Done {
+					by := c.golang
+					switch line := strings.Join(cmd.Args, " "); {
+					case strings.Contains(line, "profiles/upper/"):
+						by = *c.upper
+					case strings.Contains(line, "profiles/own/"):
+						// The lines of a script name its profile.
+						by = side{says(0, "own: tests: pass"), says(2, "own: tests: skip")}
+					}
+					if without {
+						return by.red(cmd)
+					}
+					return by.green(cmd)
+				}
+			}
+			p.green, p.red = answer(false), answer(true)
+			report := p.prove(t, asked, changedFoo, func(r *verify.Request) {
+				r.Profiles, r.Stacks, r.Main = profiles, true, p.project
+				r.Access, r.ToCI = c.access, c.ci
+			})
+			var left []string
+			if want == kept {
+				left = []string{head}
+			}
+			verdict := map[string]verify.Verdict{kept: verify.Passed, ok: verify.Passed, stop: verify.Blocked}[want]
+			if verdict == "" {
+				verdict = verify.Failed
+			}
+			got := said(report)
+			if len(got) != 1 || !strings.HasPrefix(got[0], head+": "+want) || report.Verdict != verdict || !slices.Equal(report.Left(), left) {
+				t.Errorf("%s: %s: %s %q left %q, want %s %q left %q\n%s", name, head, report.Verdict, got, report.Left(), verdict, want, left, report.Section())
+			}
 		}
 	}
 }

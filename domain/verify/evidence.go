@@ -137,13 +137,16 @@ func (p *proofs) risks(ctx context.Context, r *result, tests []string, skips []a
 			return err
 		}
 		// What the others could not prove, a profile whose tests are covered may: its answer is taken when
-		// it proves, or when nobody else ran the test. A failure stands.
+		// it proves, when the test fails there on the change, or when nobody else ran the test or met the
+		// refusal it did. What the others were refused is otherwise left to CI, and their failure stands.
 		if green.kind == endUnrun || green.kind == endPassed && slices.Contains([]kind{endSilent, endUnrun, endPassed}, red.kind) {
 			other, without, err := p.proof(ctx, test, true)
 			if err != nil {
 				return err
 			}
-			if other.kind == endPassed && without.kind == endFailed || green.kind == endUnrun && other.kind != endUnrun {
+			if other.kind == endPassed && without.kind == endFailed || other.kind == endFailed ||
+				!wasLeft(green) && !wasLeft(red) && (green.kind == endUnrun && other.kind != endUnrun ||
+					(green.kind == endUnrun || red.kind == endUnrun) && (wasLeft(other) || wasLeft(without))) {
 				green, red = other, without
 			}
 		}
@@ -173,7 +176,12 @@ func (p *proofs) proof(ctx context.Context, test string, covered bool) (green, r
 	// In a copy too: what depends on the place of the tree is no red of the change.
 	green, ways, err := p.green(ctx, test, []string{}, covered)
 	if err == nil && green.kind == endPassed {
+		refused := green.note == leftNote
 		red, err = p.red(ctx, test, ways)
+		// What one profile was refused is not lost where another passed the test and then skips it.
+		if refused && red.kind == endUnrun && !wasLeft(red) {
+			red.note = leftNote + "; " + red.note
+		}
 	}
 	return green, red, err
 }
@@ -214,7 +222,7 @@ func (p *proofs) bug(ctx context.Context, r *result, tests []string) error {
 			if err != nil {
 				return err
 			}
-			if other.kind != endUnrun {
+			if other.kind != endUnrun || !wasLeft(ends[i]) && wasLeft(other) {
 				ends[i] = other
 			}
 		}
@@ -244,6 +252,7 @@ func (p *proofs) green(ctx context.Context, test string, copied []string, covere
 		return out, nil, err
 	}
 	var bad, stuck []ending
+	refused := false
 	for _, run := range all {
 		e, err := run(ctx, copied, false)
 		if err != nil {
@@ -255,6 +264,7 @@ func (p *proofs) green(ctx context.Context, test string, copied []string, covere
 		case endFailed, endSilent:
 			bad = append(bad, e)
 		case endUnrun:
+			refused = refused || wasLeft(e)
 			whys = first(whys, e.note)
 		default:
 			stuck = append(stuck, e)
@@ -263,6 +273,8 @@ func (p *proofs) green(ctx context.Context, test string, copied []string, covere
 	switch {
 	case len(bad) > 0:
 		return bad[0], nil, nil
+	case len(ways) > 0 && refused:
+		return ending{kind: endPassed, note: leftNote}, ways, nil
 	case len(ways) > 0:
 		return ending{kind: endPassed}, ways, nil
 	case len(stuck) > 0:
@@ -317,11 +329,14 @@ func (p *proofs) red(ctx context.Context, test string, ways []way) (ending, erro
 	case len(rest) > 0:
 		return rest[0], nil
 	}
-	if i := slices.IndexFunc(unrun, func(e ending) bool { return e.note == leftNote }); i >= 0 {
+	if i := slices.IndexFunc(unrun, wasLeft); i >= 0 {
 		return unrun[i], nil
 	}
 	return unrun[0], nil
 }
+
+// wasLeft says that the sandbox refused the run and it is left to CI, whatever else is said of it.
+func wasLeft(e ending) bool { return e.kind == endUnrun && strings.HasPrefix(e.note, leftNote) }
 
 // stays says whether a changed path is left as in the change in the copy a test fails in: it is no
 // code of the product but what the test is run by and helped by.
