@@ -97,6 +97,8 @@ type Checks struct {
 	FullRun  string
 	// Stacks is the stage's mark: every module of Reel's and the layers of extends run.
 	Stacks bool
+	// Inert is the stage's mark: the plan of the checks is told, and a change no check reads passes.
+	Inert bool
 	// Evidence is what the verification is asked to prove of the tests, nil for nothing.
 	Evidence *artifacts.Evidence
 }
