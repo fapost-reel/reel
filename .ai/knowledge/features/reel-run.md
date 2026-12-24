@@ -140,7 +140,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   (`domain/verify/explain.go`, `inert.go`; adr-20261224-a-change-of-documents-no-check-reads-passes). `Request.Search` is asked before any command: the first one empties
   the folder git works in.
 - When they passed, the risk tests are proven in the same place (`domain/verify/evidence.go`, the copy in `evidence.go` of the adapter;
-  adr-20261224-reel-sees-a-risk-test-fail-without-the-change).
+  adr-20261224-reel-sees-a-risk-test-fail-without-the-change). Those of node, php and shell are read from the runner's report (`witness*.go`;
+  adr-20261224-a-test-of-another-stack-is-red-by-its-runners-report).
 - After a red one the agent does not run, and the change goes back within the repairs of review.
 - The project's scripts of `hooks.ready` run after green checks in the same attempt, those of `hooks.consolidate` after its agent, and those
   of `hooks.ship` before anything is sent (`hooks.go` beside each; adr-20261224-the-projects-scripts-guard-three-gates). The stage's mark

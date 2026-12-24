@@ -38,6 +38,7 @@ type storedStage struct {
 	Stacks             bool           `json:"stacks,omitempty"`
 	Inert              bool           `json:"inert,omitempty"`
 	Covers             bool           `json:"covers,omitempty"`
+	Proves             bool           `json:"proves,omitempty"`
 	Hooks              bool           `json:"hooks,omitempty"`
 	Settles            bool           `json:"settles,omitempty"`
 	Knowledge          bool           `json:"knowledge,omitempty"`
@@ -101,7 +102,7 @@ func stageStored(s process.Stage) storedStage {
 	return storedStage{
 		Name: s.Name, Inputs: inputs, Output: string(s.Output), MaxAttempts: s.MaxAttempts,
 		Executor:           storedExecutor{s.Executor.Runtime, s.Executor.Provider, s.Executor.Model},
-		InstructionVersion: s.InstructionVersion, ActsOutside: s.ActsOutside, Checks: s.Checks, Evidence: s.Evidence, Stacks: s.Stacks, Inert: s.Inert, Covers: s.Covers, Hooks: s.Hooks,
+		InstructionVersion: s.InstructionVersion, ActsOutside: s.ActsOutside, Checks: s.Checks, Evidence: s.Evidence, Stacks: s.Stacks, Inert: s.Inert, Covers: s.Covers, Proves: s.Proves, Hooks: s.Hooks,
 		Settles: s.Settles, Knowledge: s.Knowledge,
 	}
 }
@@ -129,7 +130,7 @@ func (s storedStage) stage() process.Stage {
 	return process.Stage{
 		Name: s.Name, Inputs: inputs, Output: artifacts.Kind(s.Output), MaxAttempts: s.MaxAttempts,
 		Executor:           executors.Executor{Runtime: s.Executor.Runtime, Provider: s.Executor.Provider, Model: s.Executor.Model},
-		InstructionVersion: s.InstructionVersion, ActsOutside: s.ActsOutside, Checks: s.Checks, Evidence: s.Evidence, Stacks: s.Stacks, Inert: s.Inert, Covers: s.Covers, Hooks: s.Hooks,
+		InstructionVersion: s.InstructionVersion, ActsOutside: s.ActsOutside, Checks: s.Checks, Evidence: s.Evidence, Stacks: s.Stacks, Inert: s.Inert, Covers: s.Covers, Proves: s.Proves, Hooks: s.Hooks,
 		Settles: s.Settles, Knowledge: s.Knowledge,
 	}
 }
