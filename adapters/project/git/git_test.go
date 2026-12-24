@@ -313,3 +313,10 @@ func TestALinkedDocumentIsGivenWithItsText(t *testing.T) {
 		t.Errorf("%+v", last)
 	}
 }
+
+// A project with scripts after a merge runs as any other.
+func TestTheHooksFilesAreNoPartOfTheProcess(t *testing.T) {
+	t.Parallel()
+	r, commit := newRepo(t, map[string]string{".reel/hooks.yaml": "not a list", ".reel/hooks/deploy.sh": "true\n"})
+	load(t, r.root, commit)
+}

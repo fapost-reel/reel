@@ -1714,3 +1714,86 @@ func TestAFailedStopDoesNotHoldTheProxiesForEver(t *testing.T) {
 		})
 	}
 }
+
+// script starts one that a person allowed, in the fixture's tree, whose own copy of it says other.
+func (f *fixture) script(t *testing.T, text string, keep int) (workspace.ScriptProcess, string) {
+	t.Helper()
+	const path = ".reel/hooks/run.sh"
+	write(t, filepath.Join(f.tree, path), "echo not what was allowed\n")
+	write(t, filepath.Join(f.tree, ".reel/hooks/extra"), "not allowed either\n")
+	id := workspace.ScriptPrefix + random()
+	s := NewScripts(f.box)
+	t.Cleanup(func() { s.Stop(context.Background(), id) })
+	p, err := s.StartScript(context.Background(), workspace.Script{
+		ID: id, Dir: f.tree, Folder: ".reel/hooks", Path: path, Keep: keep,
+		Files: []workspace.ScriptFile{{Path: path, Content: []byte(text)}},
+		Env:   []string{"REEL_TITLE=a \"title\" $(touch never)\nof two lines"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p, id
+}
+
+func ended1(t *testing.T, p workspace.ScriptProcess) {
+	t.Helper()
+	select {
+	case <-p.Done():
+	case <-time.After(20 * time.Second):
+		t.Fatal("the script did not end")
+	}
+}
+
+// A script a person allowed has their rights: it writes outside its tree. It gets its own variables and
+// a few of the person's, and nothing else of Reel's environment.
+func TestAnAllowedScriptRunsWithThePersonsRights(t *testing.T) {
+	t.Setenv("REEL_TEST_TOKEN", "a-token-of-reels")
+	f := newFixture(t)
+	p, id := f.script(t, `echo "$PWD"; ls .reel/hooks; echo "$REEL_TITLE"; echo "[$REEL_TEST_TOKEN][$HOME]"; echo done > "`+f.outside+`/written"; echo oops >&2; exit 3`, 64<<10)
+	ended1(t, p)
+	if err := NewScripts(f.box).Stop(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	out := string(p.Output())
+	home, _ := os.UserHomeDir()
+	for _, want := range []string{f.tree + "\n", "run.sh\n", "a \"title\" $(touch never)\nof two lines", "[][" + home + "]", "oops"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in %q", want, out)
+		}
+	}
+	if strings.Contains(out, "extra") || strings.Contains(out, "not what was allowed") || exists(filepath.Join(f.tree, "never")) {
+		t.Errorf("something else ran: %q", out)
+	}
+	if p.Code() != 3 || !exists(filepath.Join(f.outside, "written")) {
+		t.Errorf("code %d, written %v", p.Code(), exists(filepath.Join(f.outside, "written")))
+	}
+}
+
+// What a script leaves behind, also in a session of its own, carries its mark: Stop finds it, and
+// another start's Stop does not.
+func TestStopFindsWhatAScriptLeft(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f, g := newFixture(t), newFixture(t)
+	pid := filepath.Join(f.state, "pid")
+	p, id := f.script(t, "/usr/bin/perl -e '"+detach+"' '"+pid+"'\nhead -c 100000 /dev/zero | tr '\\0' x; echo last\n", 1<<10)
+	ended1(t, p)
+	child := pidFrom(t, pid)
+	s := NewScripts(f.box)
+	if running, err := s.Alive(ctx, id); err != nil || !running {
+		t.Fatalf("the child is not found: %v %v", running, err)
+	}
+	if err := NewScripts(g.box).Stop(ctx, workspace.ScriptPrefix+random()); err != nil || !alive(child) {
+		t.Fatalf("another start's stop reached it: %v", err)
+	}
+	// A daemon that starts again knows nothing but the id.
+	if err := NewScripts(New()).Stop(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if !within(5*time.Second, func() bool { return !alive(child) }) {
+		t.Error("the child outlived the stop")
+	}
+	if out := p.Output(); len(out) != 1<<10 || !strings.HasSuffix(string(out), "xxlast\n") {
+		t.Errorf("%d bytes kept: %q", len(out), out[max(0, len(out)-20):])
+	}
+}

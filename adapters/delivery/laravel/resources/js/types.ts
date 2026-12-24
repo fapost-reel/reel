@@ -1,5 +1,7 @@
 // The props the handlers send, by the same names.
 
+import type { MergeScripts } from './scripts'
+
 export interface Project {
     id: string
     name: string
@@ -27,6 +29,8 @@ export interface RunEntry {
     strip: string[]
     /** A person is asked whether to merge what the finished run sent. */
     asksMerge: boolean
+    /** A script of the run's merge wants the person: "failed", "unknown" or "waits". */
+    script?: '' | 'failed' | 'unknown' | 'waits'
 }
 
 export interface NodeBrief {
@@ -97,6 +101,8 @@ export interface Times {
 }
 
 export interface Run extends RunEntry {
+    /** The project's scripts of the run's merge; null when there are none. */
+    scripts?: MergeScripts | null
     /** The first class of a task that had none, and who chose it; null for any other. */
     judged: { class: string; reason: string; by: 'agent' | 'person' | 'file' } | null
     /** From the specification, or from the brief while there is none. */

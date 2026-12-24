@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
 import { age } from '../format'
+import { mark } from '../scripts'
 import { runExecution } from '../status'
 import type { Project, RunEntry } from '../types'
 import Status from './Status.vue'
@@ -28,6 +29,7 @@ const old = (run: RunEntry) => age(run.createdAt, Date.parse(props.now))
                     <span class="strip" role="img" :aria-label="strip(run)">
                         <i v-for="(state, i) in run.strip" :key="i" :class="state" />
                     </span>
+                    <Status v-if="mark(run.script)" class="run-script" :said="mark(run.script)!" />
                 </Link>
             </li>
         </ul>

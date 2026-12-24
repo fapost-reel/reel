@@ -373,3 +373,31 @@ func TestAnOlderDatabaseOpensNothing(t *testing.T) {
 		return nil
 	})
 }
+
+// A database from before the project's scripts opens: no project allows any, and no merge counts.
+func TestAnOlderDatabaseAllowsNoScripts(t *testing.T) {
+	now := newFixture(t)
+
+	dir := dataDir(t)
+	now.must(os.MkdirAll(dir, 0o700))
+	d, err := db.Open(db.Config{URL: "sqlite://" + filepath.Join(dir, File)}, driver.Driver)
+	now.must(err)
+	_, err = (db.Migrator{DB: d, Migrations: migrations()[:9]}).Migrate(d.Context(now.ctx))
+	now.must(err)
+	copyRows(t, d, filepath.Join(now.dir, File))
+	now.must(d.Close())
+
+	s, engine := engineOn(t, dir)
+	upgraded := &fixture{T: t, ctx: now.ctx, dir: dir, store: s, project: now.project}
+	read := func() (p nodes.Project) {
+		upgraded.read(func(tx nodes.Tx) (err error) { p, err = tx.Project(now.project.ID); return err })
+		return p
+	}
+	if p := read(); p.ScriptsDigest != "" || p.ScriptsSince != 0 {
+		t.Errorf("the project allows %+v", p)
+	}
+	upgraded.must(engine.AllowScripts(now.ctx, now.project.ID, "d1"))
+	if p := read(); p.ScriptsDigest != "d1" || p.ScriptsSince == 0 {
+		t.Errorf("the yes is not kept: %+v", p)
+	}
+}

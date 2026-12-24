@@ -75,6 +75,10 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   loopback gets no hosts, whose proxy would be such an allowance. `TestTheLoopbackIsOpenedWithoutReelsPorts` holds it.
 - **An agent CLI's own sandbox or permission checks are switched off, and only under this profile.** Codex cannot
   start its sandbox inside another; Claude Code, unable to read `~/.claude`, refuses every write and exits 0.
+- **A script after a merge runs under a profile that allows all but the marks** (`(allow default)`, no name of `reel.` but its
+  own). It is the one unconfined start (adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed), of a type of its own made beside the sandbox. `gh`, the Keychain, ssh,
+  docker and a sandbox of its own work under it (tried on macOS 27); a program that raises its rights does not: `ps` did
+  not start, and `sudo` is expected not to. What it hands to `open`, `launchctl` or docker carries no mark.
 - **A tree is a new repository with the history of the base commit.** A linked worktree keeps its index in the shared
   `.git`; a copy of the folder would bring `.env`, `.ai/config.local.yaml` and the remotes; a clone of all objects
   would bring stashes and other branches. Ignored directories a project needs are carried by name, which

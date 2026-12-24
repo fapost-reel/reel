@@ -114,6 +114,9 @@ func migrations() []db.Migration {
 		// Closed for every project there is: what reaches this machine is opened by a person.
 		statements("0008_check_access", "alter table projects add column access text not null default 'closed' check (access in ('closed', 'open'))"),
 		statements("0009_decisions", decisionRecords...),
+		statements("0010_scripts",
+			"alter table projects add column scripts_digest text not null default ''",
+			"alter table projects add column scripts_since integer not null default 0"),
 	}
 }
 

@@ -56,7 +56,8 @@ func (l *Leader) sweep(ctx context.Context) {
 
 // removeTrees removes the trees whose run completed. A run that failed or was cancelled leaves its
 // tree to be looked at. With orphans, at a start and before anything new is led, a tree of no run
-// goes too. A dialog's tree is never taken here: it goes only after its processes are proved gone.
+// goes too. The tree of a dialog or of a script is never taken here: it goes only after its processes are
+// proved gone.
 func (l *Leader) removeTrees(ctx context.Context, orphans bool) {
 	trees, err := l.Trees.List(ctx)
 	if err != nil {
@@ -73,7 +74,7 @@ func (l *Leader) removeTrees(ctx context.Context, orphans bool) {
 		return
 	}
 	for _, tree := range trees {
-		if !strings.HasPrefix(tree.Run, executors.ConversationPrefix) && l.unused(tree, runs, orphans) {
+		if !strings.HasPrefix(tree.Run, executors.ConversationPrefix) && !strings.HasPrefix(tree.Run, workspace.ScriptPrefix) && l.unused(tree, runs, orphans) {
 			if err := l.Trees.Remove(ctx, tree); err != nil {
 				l.log().Error("a tree could not be removed", "tree", tree.Path, "error", err)
 			}

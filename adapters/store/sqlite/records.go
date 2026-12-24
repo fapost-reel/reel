@@ -21,10 +21,10 @@ func moment(s string) time.Time {
 	return t
 }
 
-const projectColumns = "id, path, autopilot, suspended, failures, account, reach, parallel, checks_wait, depth, access, tracker_consent"
+const projectColumns = "id, path, autopilot, suspended, failures, account, reach, parallel, checks_wait, depth, access, tracker_consent, scripts_digest, scripts_since"
 
 func scanProject(s scanner) (p nodes.Project, err error) {
-	err = s.Scan(&p.ID, &p.Path, &p.Autopilot, &p.Suspended, &p.Failures, &p.Account, &p.Reach, &p.Parallel, &p.ChecksWait, &p.Depth, &p.Access, &p.TrackerConsent)
+	err = s.Scan(&p.ID, &p.Path, &p.Autopilot, &p.Suspended, &p.Failures, &p.Account, &p.Reach, &p.Parallel, &p.ChecksWait, &p.Depth, &p.Access, &p.TrackerConsent, &p.ScriptsDigest, &p.ScriptsSince)
 	return p, err
 }
 
@@ -37,12 +37,13 @@ func (t *tx) Projects() ([]nodes.Project, error) {
 }
 
 func (t *tx) InsertProject(p nodes.Project) error {
-	return t.exec("insert into projects ("+projectColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?)", p.ID, p.Path, p.Autopilot, p.Suspended, p.Failures, p.Account, p.Reach, p.Parallel, p.ChecksWait, p.Depth, p.Access, p.TrackerConsent)
+	return t.exec("insert into projects ("+projectColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", p.ID, p.Path, p.Autopilot, p.Suspended, p.Failures, p.Account, p.Reach, p.Parallel, p.ChecksWait, p.Depth, p.Access, p.TrackerConsent,
+		p.ScriptsDigest, p.ScriptsSince)
 }
 
 func (t *tx) UpdateProject(p nodes.Project) error {
-	return t.update("update projects set autopilot = ?, suspended = ?, failures = ?, account = ?, reach = ?, parallel = ?, checks_wait = ?, depth = ?, access = ?, tracker_consent = ? where id = ?",
-		p.Autopilot, p.Suspended, p.Failures, p.Account, p.Reach, p.Parallel, p.ChecksWait, p.Depth, p.Access, p.TrackerConsent, p.ID)
+	return t.update("update projects set autopilot = ?, suspended = ?, failures = ?, account = ?, reach = ?, parallel = ?, checks_wait = ?, depth = ?, access = ?, tracker_consent = ?, scripts_digest = ?, scripts_since = ? where id = ?",
+		p.Autopilot, p.Suspended, p.Failures, p.Account, p.Reach, p.Parallel, p.ChecksWait, p.Depth, p.Access, p.TrackerConsent, p.ScriptsDigest, p.ScriptsSince, p.ID)
 }
 
 func scanTask(s scanner) (v nodes.Task, err error) {

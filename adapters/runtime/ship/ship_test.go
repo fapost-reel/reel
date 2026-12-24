@@ -424,6 +424,10 @@ func TestShipsWhatWasVerified(t *testing.T) {
 	if opened.Head != branch || opened.Base != "main" || opened.Title != "Add the thing, closes #\u200b3 for @\u200bbob" {
 		t.Errorf("%+v", opened)
 	}
+	// The title is told on its own, for what runs after the merge.
+	if !slices.ContainsFunc(events, func(e executors.Event) bool { return e.Type == "titled" && e.Message == opened.Title }) {
+		t.Errorf("the title is not told: %v", events)
+	}
 	for _, part := range []string{"## What\n\nThe thing is there.", "## Changes\n\nDid the thing.", "## Verification\n\nThe tests pass.",
 		"## Knowledge\n\nNoted the rule.", "## Left out", "coverage.out", "\nReel run 01jrun0000abcdef12"} {
 		if !strings.Contains(opened.Body, part) {

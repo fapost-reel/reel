@@ -1,0 +1,26 @@
+/* The project's scripts: a section of the settings and a block of a run. Rows are divided by lines. */
+.run-script { grid-column: 2 / -1; font-size: 12.5px; }
+
+.scripts h2 { margin-bottom: 4px; }
+.scripts > p { margin-bottom: 8px; }
+.script-list, .after ul { border-top: 1px solid var(--line); }
+.script-list > li, .after li { border-bottom: 1px solid var(--line); }
+.script-row, .after-row { display: grid; align-items: center; gap: 4px 18px; min-height: 36px; padding: 4px 0; }
+.script-row { grid-template-columns: minmax(0, 3fr) minmax(0, 3fr) minmax(0, 1fr) 140px; }
+.script-row > span:last-child { justify-self: end; }
+.after-row { grid-template-columns: minmax(0, 3fr) 140px minmax(0, 3fr) auto; }
+.script-row code, .after-row code { overflow-wrap: anywhere; }
+.script-text {
+    max-height: 24rem; margin: 0 0 8px; padding: 8px 18px; overflow: auto;
+    background: var(--sunk); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.script-warning { max-width: 68ch; margin-top: 8px; }
+.scripts > ul + .btn, .script-warning + .btn { margin-top: 8px; }
+.after { padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.after h2 { margin-bottom: 4px; }
+.after-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+@media (max-width: 719px) {
+    .script-row, .after-row { grid-template-columns: minmax(0, 1fr); }
+    .script-row > span:last-child, .after-actions { justify-self: start; justify-content: flex-start; }
+}

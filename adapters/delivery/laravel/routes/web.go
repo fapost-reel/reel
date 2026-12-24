@@ -60,6 +60,10 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/reach", h.Autopilot.Level)
 	r.Get("/projects/{project}/runs/{run}/preview", h.Runs.Preview)
 	r.Post("/projects/{project}/runs/{run}/send", h.Runs.Send)
+	// Run fetches the default branch first.
+	r.Post("/projects/{project}/runs/{run}/scripts/run", h.Runs.RunScript).Timeout(0)
+	r.Post("/projects/{project}/runs/{run}/scripts/leave", h.Runs.LeaveScript)
+	r.Post("/projects/{project}/runs/{run}/scripts/stop", h.Runs.StopScript)
 	r.Post("/projects/{project}/runs/{run}/merge", h.Runs.Merge)
 	r.Post("/projects/{project}/runs/{run}/check-again", h.Runs.CheckAgain)
 	r.Post("/projects/{project}/runs/{run}/answer", h.Runs.Answer)
@@ -80,6 +84,10 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/settings/checks_wait", h.Settings.ChecksWait)
 	r.Post("/projects/{project}/settings/route_depth", h.Settings.Depth)
 	r.Post("/projects/{project}/settings/check_access", h.Settings.Access)
+	// Both ask the forge for the default branch, which may take longer than the framework's 30 s.
+	r.Get("/projects/{project}/settings/scripts", h.Settings.ReadScripts).Timeout(0)
+	r.Post("/projects/{project}/settings/scripts/allow", h.Settings.AllowScripts).Timeout(0)
+	r.Post("/projects/{project}/settings/scripts/off", h.Settings.ScriptsOff)
 	r.Post("/machine/parallel", h.Settings.MachineParallel)
 }
 
