@@ -27,15 +27,15 @@ func TestHistoryCannotBeChanged(t *testing.T) {
 	}
 	f.must(f.engine.Accept(f.ctx, run.ID, true, ""))
 	// One change of the team's file that has ended and one under way.
-	ended := nodes.TeamChange{ID: "t1", Project: f.project.ID, Branch: "b", Base: "c", BaseBranch: "main", Level: reach.Merge, Keys: []string{"forge"}, Text: "x", Commit: "d", At: time.Now(), State: nodes.TeamSending, UpdatedAt: time.Now()}
-	f.must(f.engine.RecordTeamChange(f.ctx, ended))
-	ended.State = nodes.TeamMerged
-	f.must(f.engine.MoveTeamChange(f.ctx, ended))
+	ended := nodes.FileChange{ID: "t1", Project: f.project.ID, Branch: "b", Base: "c", BaseBranch: "main", Level: reach.Merge, Keys: []string{"forge"}, Text: "x", Commit: "d", At: time.Now(), State: nodes.ChangeSending, UpdatedAt: time.Now()}
+	f.must(f.engine.RecordFileChange(f.ctx, ended))
+	ended.State = nodes.ChangeMerged
+	f.must(f.engine.MoveFileChange(f.ctx, ended))
 	going := ended
-	going.ID, going.State = "t2", nodes.TeamSending
-	f.must(f.engine.RecordTeamChange(f.ctx, going))
-	going.State = nodes.TeamWaiting
-	f.must(f.engine.MoveTeamChange(f.ctx, going))
+	going.ID, going.State = "t2", nodes.ChangeSending
+	f.must(f.engine.RecordFileChange(f.ctx, going))
+	going.State = nodes.ChangeWaiting
+	f.must(f.engine.MoveFileChange(f.ctx, going))
 	open, err := f.auto("b", 5)
 	f.must(err)
 	active := f.claim(open.ID)

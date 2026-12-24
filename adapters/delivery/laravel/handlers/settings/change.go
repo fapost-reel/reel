@@ -20,9 +20,9 @@ import (
 
 // change is the last change of the team's file, as the page shows it.
 type change struct {
-	State    nodes.TeamState `json:"state"`
-	UnderWay bool            `json:"underWay"`
-	Reason   string          `json:"reason"`
+	State    nodes.ChangeState `json:"state"`
+	UnderWay bool              `json:"underWay"`
+	Reason   string            `json:"reason"`
 	// URL and Number are of the pull request, "" and 0 where none was opened.
 	URL    string      `json:"url"`
 	Number int         `json:"number"`
@@ -34,14 +34,14 @@ type change struct {
 	At      time.Time `json:"at"`
 }
 
-func shown(all []nodes.TeamChange) *change {
+func shown(all []nodes.FileChange) *change {
 	if len(all) == 0 {
 		return nil
 	}
 	c := all[len(all)-1]
 	out := &change{State: c.State, UnderWay: c.State.UnderWay(), Reason: c.Reason, URL: c.PullURL, Number: c.PullNumber,
 		Branch: c.Branch, Level: c.Level, Keys: c.Keys, At: c.At}
-	if c.State == nodes.TeamKept {
+	if c.State == nodes.ChangeKept {
 		// The name is one git took, and holds no blank.
 		out.Command = "git merge " + c.Branch
 	}

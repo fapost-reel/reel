@@ -205,18 +205,18 @@ func (w *world) merges() []string {
 }
 
 // send is what a person does: looks at what would change and says yes to it.
-func (w *publishing) send() (nodes.TeamChange, error) {
+func (w *publishing) send() (nodes.FileChange, error) {
 	l := w.publisherLeader()
 	shown, err := l.PreviewTeam(w.ctx, w.project, want)
 	if err != nil {
-		return nodes.TeamChange{}, err
+		return nodes.FileChange{}, err
 	}
 	return l.SendTeam(w.ctx, w.project, want, shown.Base, shown.Digest)
 }
 
-func (w *publishing) change(id string) (c nodes.TeamChange) {
+func (w *publishing) change(id string) (c nodes.FileChange) {
 	w.t.Helper()
-	w.read(func(tx nodes.Tx) (err error) { c, err = tx.TeamChange(id); return err })
+	w.read(func(tx nodes.Tx) (err error) { c, err = tx.FileChange(id); return err })
 	return c
 }
 
@@ -227,15 +227,15 @@ func TestATeamChangeKeepsToTheLevel(t *testing.T) {
 		level  reach.Level
 		origin bool
 		steps  []string
-		state  nodes.TeamState
+		state  nodes.ChangeState
 		merged int
 	}{
-		{"commit", reach.Commit, true, []string{"keep"}, nodes.TeamKept, 0},
-		{"branch", reach.Branch, true, []string{"push"}, nodes.TeamPushed, 0},
-		{"shown first", reach.Ask, true, []string{"push", "open"}, nodes.TeamOpened, 0},
-		{"pull request", reach.PullRequest, true, []string{"push", "open"}, nodes.TeamOpened, 0},
-		{"merge", reach.Merge, true, []string{"push", "open"}, nodes.TeamMerged, 1},
-		{"no origin", reach.Merge, false, []string{"keep"}, nodes.TeamKept, 0},
+		{"commit", reach.Commit, true, []string{"keep"}, nodes.ChangeKept, 0},
+		{"branch", reach.Branch, true, []string{"push"}, nodes.ChangePushed, 0},
+		{"shown first", reach.Ask, true, []string{"push", "open"}, nodes.ChangeOpened, 0},
+		{"pull request", reach.PullRequest, true, []string{"push", "open"}, nodes.ChangeOpened, 0},
+		{"merge", reach.Merge, true, []string{"push", "open"}, nodes.ChangeMerged, 1},
+		{"no origin", reach.Merge, false, []string{"keep"}, nodes.ChangeKept, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -306,11 +306,11 @@ func TestATeamChangeIsMergedWithoutChecksARunIsNot(t *testing.T) {
 		w.must(err)
 		time.Sleep(90 * time.Second)
 		synctest.Wait()
-		if got := w.change(sent.ID); got.State != nodes.TeamWaiting || len(w.merges()) != 0 {
+		if got := w.change(sent.ID); got.State != nodes.ChangeWaiting || len(w.merges()) != 0 {
 			t.Fatalf("%s before a check could be listed", got.State)
 		}
 		settle()
-		if got := w.change(sent.ID); got.State != nodes.TeamMerged || len(w.merges()) != 1 {
+		if got := w.change(sent.ID); got.State != nodes.ChangeMerged || len(w.merges()) != 1 {
 			t.Errorf("%s: %q", got.State, got.Reason)
 		}
 	})
@@ -353,7 +353,7 @@ func TestATeamChangeIsLeftOpen(t *testing.T) {
 				time.Sleep(time.Hour)
 				synctest.Wait()
 				got := w.change(sent.ID)
-				if got.State != nodes.TeamOpened || !strings.Contains(got.Reason, c.says) || len(w.merges()) != 0 || got.PullNumber != 7 {
+				if got.State != nodes.ChangeOpened || !strings.Contains(got.Reason, c.says) || len(w.merges()) != 0 || got.PullNumber != 7 {
 					t.Errorf("%s: %q", got.State, got.Reason)
 				}
 			})
@@ -398,8 +398,8 @@ func TestATeamChangeGoesOnAfterARestart(t *testing.T) {
 				defer stop()
 				settle()
 				got := w.change(sent.ID)
-				want := map[string]nodes.TeamState{"keep": nodes.TeamKept}
-				if state, ok := want[at]; ok && got.State != state || at != "keep" && got.State != nodes.TeamMerged {
+				want := map[string]nodes.ChangeState{"keep": nodes.ChangeKept}
+				if state, ok := want[at]; ok && got.State != state || at != "keep" && got.State != nodes.ChangeMerged {
 					t.Errorf("%s: %q", got.State, got.Reason)
 				}
 				if got.Branch != sent.Branch || got.Commit != sent.Commit || len(w.pub.pulls) > 1 {
@@ -420,12 +420,12 @@ func TestALevelLoweredMidway(t *testing.T) {
 	for name, c := range map[string]struct {
 		at    string
 		to    reach.Level
-		state nodes.TeamState
+		state nodes.ChangeState
 		steps []string
 	}{
-		"before the push":           {"push", reach.Commit, nodes.TeamFailed, nil},
-		"before the pull request":   {"open", reach.Branch, nodes.TeamPushed, []string{"push"}},
-		"while the merge is waited": {"", reach.PullRequest, nodes.TeamOpened, []string{"push", "open"}},
+		"before the push":           {"push", reach.Commit, nodes.ChangeFailed, nil},
+		"before the pull request":   {"open", reach.Branch, nodes.ChangePushed, []string{"push"}},
+		"while the merge is waited": {"", reach.PullRequest, nodes.ChangeOpened, []string{"push", "open"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -467,14 +467,14 @@ func TestAStepThatFails(t *testing.T) {
 		sent, err := w.send()
 		w.must(err)
 		settle()
-		if got := w.change(sent.ID); got.State != nodes.TeamSending {
+		if got := w.change(sent.ID); got.State != nodes.ChangeSending {
 			t.Fatalf("%s: %q", got.State, got.Reason)
 		}
 		w.pub.mu.Lock()
 		delete(w.pub.fails, "push")
 		w.pub.mu.Unlock()
 		settle()
-		if got := w.change(sent.ID); got.State != nodes.TeamMerged {
+		if got := w.change(sent.ID); got.State != nodes.ChangeMerged {
 			t.Errorf("%s: %q", got.State, got.Reason)
 		}
 		w.pub.mu.Lock()
@@ -483,7 +483,7 @@ func TestAStepThatFails(t *testing.T) {
 		sent, err = w.send()
 		w.must(err)
 		settle()
-		if got := w.change(sent.ID); got.State != nodes.TeamFailed || !strings.Contains(got.Reason, "authentication") {
+		if got := w.change(sent.ID); got.State != nodes.ChangeFailed || !strings.Contains(got.Reason, "authentication") {
 			t.Errorf("%s: %q", got.State, got.Reason)
 		}
 	})
@@ -515,7 +515,7 @@ func TestATeamChangeGivesUpInTime(t *testing.T) {
 					settle()
 				}
 				got := w.change(sent.ID)
-				if got.State != nodes.TeamFailed || !strings.Contains(got.Reason, c.says) {
+				if got.State != nodes.ChangeFailed || !strings.Contains(got.Reason, c.says) {
 					t.Fatalf("%s: %q", got.State, got.Reason)
 				}
 				if _, err := w.send(); err != nil {
@@ -536,7 +536,7 @@ func TestATeamChangeIsTriedAfterALongSleep(t *testing.T) {
 		stop := w.daemon()
 		defer stop()
 		settle()
-		if got := w.change(sent.ID); got.State != nodes.TeamMerged {
+		if got := w.change(sent.ID); got.State != nodes.ChangeMerged {
 			t.Errorf("%s: %q", got.State, got.Reason)
 		}
 	})
@@ -548,11 +548,11 @@ func TestATeamChangeOpensNoSecondPullRequest(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		merged bool
-		state  nodes.TeamState
+		state  nodes.ChangeState
 		reason string
 	}{
-		{"closed", false, nodes.TeamOpened, "the pull request was closed"},
-		{"merged", true, nodes.TeamMerged, ""},
+		{"closed", false, nodes.ChangeOpened, "the pull request was closed"},
+		{"merged", true, nodes.ChangeMerged, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -610,8 +610,8 @@ func TestOneTeamChangeAtATime(t *testing.T) {
 	if (errs[0] == nil) == (errs[1] == nil) || !errors.Is(refused, nodes.ErrRefused) || !strings.Contains(refused.Error(), "still under way") {
 		t.Errorf("%v / %v", errs[0], errs[1])
 	}
-	var all []nodes.TeamChange
-	w.read(func(tx nodes.Tx) (err error) { all, err = tx.TeamChanges(w.project); return err })
+	var all []nodes.FileChange
+	w.read(func(tx nodes.Tx) (err error) { all, err = tx.FileChanges(w.project); return err })
 	if len(all) != 1 {
 		t.Errorf("%d changes", len(all))
 	}

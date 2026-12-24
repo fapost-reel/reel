@@ -15,29 +15,29 @@ import (
 func TestATeamChangeIsKept(t *testing.T) {
 	f := newFixture(t)
 	at := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
-	want := nodes.TeamChange{
+	want := nodes.FileChange{
 		ID: "one", Project: f.project.ID, Branch: "task/team-settings-1", Base: "base", BaseBranch: "main",
 		Level: reach.Merge, Keys: []string{"git.base_branch", "worktree.carry"}, Created: true, Text: "worktree.carry: [a]\n",
-		Commit: "sha", At: at, State: nodes.TeamSending, UpdatedAt: at,
+		Commit: "sha", At: at, State: nodes.ChangeSending, UpdatedAt: at,
 	}
-	f.must(f.engine.RecordTeamChange(f.ctx, want))
+	f.must(f.engine.RecordFileChange(f.ctx, want))
 	second := want
 	second.ID = "two"
-	if err := f.engine.RecordTeamChange(f.ctx, second); !errors.Is(err, nodes.ErrRefused) {
+	if err := f.engine.RecordFileChange(f.ctx, second); !errors.Is(err, nodes.ErrRefused) {
 		t.Errorf("a second under way: %v", err)
 	}
-	want.State, want.PullURL, want.PullNumber, want.OpenedAt = nodes.TeamWaiting, "https://example.invalid/1", 1, at.Add(time.Minute)
-	f.must(f.engine.MoveTeamChange(f.ctx, want))
-	want.State, want.Reason, want.Landed = nodes.TeamMerged, "", "tip"
-	f.must(f.engine.MoveTeamChange(f.ctx, want))
-	f.must(f.engine.RecordTeamChange(f.ctx, second))
+	want.State, want.PullURL, want.PullNumber, want.OpenedAt = nodes.ChangeWaiting, "https://example.invalid/1", 1, at.Add(time.Minute)
+	f.must(f.engine.MoveFileChange(f.ctx, want))
+	want.State, want.Reason, want.Landed = nodes.ChangeMerged, "", "tip"
+	f.must(f.engine.MoveFileChange(f.ctx, want))
+	f.must(f.engine.RecordFileChange(f.ctx, second))
 
 	f.must(f.store.Read(f.ctx, func(tx nodes.Tx) error {
-		all, err := tx.TeamChanges(f.project.ID)
+		all, err := tx.FileChanges(f.project.ID)
 		if err != nil || len(all) != 2 || all[1].ID != "two" {
 			t.Fatalf("%+v, %v", all, err)
 		}
-		got, err := tx.TeamChange("one")
+		got, err := tx.FileChange("one")
 		if err != nil {
 			return err
 		}

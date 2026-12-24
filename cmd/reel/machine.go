@@ -135,9 +135,9 @@ func (s *starter) PreviewTeam(ctx context.Context, project string, want rules.Va
 	return s.leader.PreviewTeam(ctx, project, want)
 }
 
-func (s *starter) SendTeam(ctx context.Context, project string, want rules.Values, base, digest string) (nodes.TeamChange, error) {
+func (s *starter) SendTeam(ctx context.Context, project string, want rules.Values, base, digest string) (nodes.FileChange, error) {
 	if s.lost.Load() {
-		return nodes.TeamChange{}, errors.New("Reel could not take up its work when it started: stop it and run `reel serve` again")
+		return nodes.FileChange{}, errors.New("Reel could not take up its work when it started: stop it and run `reel serve` again")
 	}
 	return s.leader.SendTeam(ctx, project, want, base, digest)
 }

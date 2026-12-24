@@ -28,7 +28,7 @@ type own struct {
 func (h *Handler) Show(r *web.Request) *web.Response {
 	var f frame.Frame
 	var p nodes.Project
-	var changes []nodes.TeamChange
+	var changes []nodes.FileChange
 	if err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
 		if f, err = frame.Load(tx, r.PathValue("project"), h.Now()); err != nil {
 			return err
@@ -36,7 +36,7 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		if p, err = tx.Project(f.Project.ID); err != nil {
 			return err
 		}
-		changes, err = tx.TeamChanges(p.ID)
+		changes, err = tx.FileChanges(p.ID)
 		return err
 	}); err != nil {
 		return frame.Fail(err)
