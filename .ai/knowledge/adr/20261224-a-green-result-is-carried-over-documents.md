@@ -9,6 +9,7 @@ paths:
   - "adapters/runtime/claude-code/**"
   - "domain/process/**"
 summary: Reel records a green run of the checks in its data folder and does not run them again while only documents no check reads differ, the tree is otherwise the same byte for byte and nothing that runs the checks changed.
+reviewed_at: 2026-12-24
 ---
 # A green result is carried over an edit of documents
 
@@ -56,7 +57,9 @@ the checks again.", and leaves the rest of it standing.
 - The record in the tree, as Jig does — rejected: the agent writes there.
 - Telling a file unchanged by its size and time — rejected: an agent can set both.
 - git's hashes of the files — rejected: with `text=auto` a file rewritten with CRLF has the same blob, and git sees no ignored file.
-- Carrying comment lines too, as Jig does — a task of its own, `port-verify-comment-carry`.
+- Carrying comment lines too, as Jig does — rejected after an analysis: a line that moves changes what a test of line numbers sees, tests
+  read sources as text, phpstan, pint and eslint read comments, and no list of the comments that are directives is complete. What is
+  left is almost nothing, and where Reel merges by itself a miss is a merge.
 - Carrying the proof of the risk tests — rejected: it costs two runs of a test, and an old proof could count for a test whose reason
   or table was edited since.
 
