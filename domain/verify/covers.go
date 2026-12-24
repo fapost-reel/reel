@@ -125,6 +125,8 @@ func (c *checks) written() (raw []cover, lifted []liftedCover, warned []string, 
 				warn("but Reel does not run '%s', so it still runs", by)
 			case c.edits(by):
 				warned = append(warned, fmt.Sprintf("profile '%s' is changed here, so '%s:%s' runs beside what it covers", by, owner, role))
+			case c.editedTo(chain, owner) != "":
+				warned = append(warned, fmt.Sprintf("profile '%s' is changed here, so '%s:%s' runs beside what '%s' covers", c.editedTo(chain, owner), owner, role, by))
 			case !c.applies(p.profile):
 				warn("but its detect matches nothing in the tree, so it still runs")
 			case !slices.Contains(s.of[owner].list("checks"), role):
@@ -152,15 +154,30 @@ func (s *stack) runs(name string) bool {
 // layer over it. The task's own tree may then not take a check away from another.
 func (c *checks) edits(name string) bool {
 	for _, layer := range c.stack.order {
-		if !slices.Contains(c.stack.chain(layer), name) {
-			continue
-		}
-		dir := ".ai/profiles/" + layer
-		if slices.ContainsFunc(c.req.Changed, func(f string) bool { return f == dir || strings.HasPrefix(f, dir+"/") }) {
+		if slices.Contains(c.stack.chain(layer), name) && c.editsFolder(layer) {
 			return true
 		}
 	}
 	return false
+}
+
+// editedTo is the first profile from the one covers: names to the owner of the check that the change
+// touches, "" for none: it may have led the cover to a check the base commit covers with nothing.
+func (c *checks) editedTo(chain []string, owner string) string {
+	for _, name := range chain {
+		if c.editsFolder(name) {
+			return name
+		}
+		if name == owner {
+			break
+		}
+	}
+	return ""
+}
+
+func (c *checks) editsFolder(name string) bool {
+	dir := ".ai/profiles/" + name
+	return slices.ContainsFunc(c.req.Changed, func(f string) bool { return f == dir || strings.HasPrefix(f, dir+"/") })
 }
 
 // outside are the folders in which no stack has its source.
@@ -345,8 +362,11 @@ func ofRole(l line, role string) bool {
 	return l.check == role || strings.HasPrefix(l.check, role+" (")
 }
 
-// byTool says that a line is of a check skipped for something else than the scope.
-func byTool(l line) bool { return l.state == "skip" && !strings.Contains(l.text, ": skip (scope:") }
+// unran says that a line is of a check nobody ran though the change may need it: skipped for something
+// else than the scope, or dropped by a layer.
+func unran(l line) bool {
+	return l.state == "skip" && (!strings.Contains(l.text, ": skip (scope:") || strings.Contains(l.text, ": skip (scope: dropped by "))
+}
 
 // ranNothing blocks a covered check that neither its owner nor the profile covering it ran.
 func (c *checks) ranNothing(report *Report) {
@@ -366,13 +386,13 @@ func (c *checks) ranNothing(report *Report) {
 		var nothing bool
 		switch {
 		case len(named) > 0:
-			nothing = !slices.ContainsFunc(named, func(l line) bool { return !byTool(l) })
+			nothing = !slices.ContainsFunc(named, ran) && slices.ContainsFunc(named, unran)
 		case !slices.ContainsFunc(lines, ran):
-			nothing = len(lines) == 0 || slices.ContainsFunc(lines, byTool)
+			nothing = len(lines) == 0 || slices.ContainsFunc(lines, unran)
 		default:
 			var skipped []string
 			for _, l := range lines {
-				if byTool(l) {
+				if unran(l) {
 					skipped = append(skipped, l.text)
 				}
 			}

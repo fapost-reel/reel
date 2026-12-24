@@ -21,11 +21,12 @@ var (
 	// What runs or finds a function without naming it: a list of the functions, a command from a
 	// variable, in the library, and a name put together on the way.
 	shellListing  = regexp.MustCompile(`\bcompgen\b|\b(?:declare|typeset)[ \t]+-[A-Za-z]*[fF]\b`)
-	shellVariable = regexp.MustCompile(`\beval\b|(?:^|[;&|({)!]|\b(?:then|do|else|exec|command|builtin|if|while|until|time|nohup|xargs)\b)[ \t]*"?\$\{?[\w@*]`)
-	shellStart    = regexp.MustCompile(`([A-Za-z_]\w*)\$[\w@*{(]`)
-	shellEnd      = regexp.MustCompile(`(?:\$\{[^}]*\}|\$\([^)]*\)|\$[0-9@*])(\w+)`)
+	shellVariable = regexp.MustCompile(`\beval\b|(?:^|[;&|({)!]|\b(?:then|do|else|elif|exec|command|builtin|if|while|until|time|nohup|xargs|env|sudo)\b)[ \t]*(?:\w+=\S*[ \t]+)*"?\$\{?[!\w@*]`)
+	shellStart    = regexp.MustCompile(`([\w:.-]+)\$[\w@*{(]`)
+	shellEnd      = regexp.MustCompile(`(?:\$\{[^}]*\}|\$\([^)]*\)|\$[0-9@*])([\w:.-]+)`)
 	shellGlued    = regexp.MustCompile(`\$(\w+)"`)
-	shellSource   = regexp.MustCompile(`(?:^|[;&|({]|\b(?:then|do|else)\b)[ \t]*(?:source|\.)[ \t]+([^;&|]*)`)
+	shellSource   = regexp.MustCompile(`(?:\bsource|(?:^|[\s;&|({!])\.)[ \t]+([^;&|]*)`)
+	shellFirst    = regexp.MustCompile(`^#!.*sh\b`)
 )
 
 // function is a function of a script, by its first and last line from 0.
@@ -137,18 +138,27 @@ func sourcesUnnamed(line string) bool {
 	return false
 }
 
+func inWord(b byte) bool {
+	return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
+}
+
 // buildsName says that the line puts a name together that may be this one.
 func buildsName(line, name string) bool {
 	line = shellGlued.ReplaceAllString(line, "$${$1}")
 	line = strings.NewReplacer(`"`, "", "'", "").Replace(line)
 	for _, m := range shellStart.FindAllStringSubmatch(line, -1) {
-		if strings.HasPrefix(name, m[1]) {
-			return true
+		// The start may stand behind something else, as in ${a:-cmd_$x}.
+		for i := 1; i <= len(name); i++ {
+			if before, ok := strings.CutSuffix(m[1], name[:i]); ok && (before == "" || !inWord(before[len(before)-1])) {
+				return true
+			}
 		}
 	}
 	for _, m := range shellEnd.FindAllStringSubmatch(line, -1) {
-		if strings.HasSuffix(name, m[1]) {
-			return true
+		for i := range name {
+			if after, ok := strings.CutPrefix(m[1], name[i:]); ok && (after == "" || !inWord(after[0])) {
+				return true
+			}
 		}
 	}
 	return false
@@ -177,7 +187,11 @@ func (c *checks) callers(s *scope, library string) []string {
 	}
 	unseen := false
 	texts, tests := map[string][]string{}, map[string][]string{}
-	for _, file := range c.scripts() {
+	for file, link := range c.files {
+		// More than what is linted: a caller may be of another shell, or be started with an option.
+		if link || !strings.HasSuffix(file, ".sh") && !strings.HasSuffix(file, ".bash") && !shellFirst.MatchString(c.tree.Shebang(file)) {
+			continue
+		}
 		text, err := c.tree.Read(file)
 		if err != nil {
 			unseen = true

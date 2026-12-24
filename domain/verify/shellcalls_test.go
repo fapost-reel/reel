@@ -58,6 +58,7 @@ func (u unloaded) Read(name string) ([]byte, error) {
 func TestALibraryNarrowsByFunction(t *testing.T) {
 	t.Parallel()
 	const suite = testsLine + "pass (scope: "
+	colons := strings.ReplaceAll(sharedLib, "fb()", "log::info()")
 	editFa, editFb := edited(sharedLib, "fa"), edited(sharedLib, "fb")
 	// with adds to both versions of the library.
 	type change struct {
@@ -109,13 +110,23 @@ func TestALibraryNarrowsByFunction(t *testing.T) {
 		"a name built from its start":       calls("go() {\n  f$1\n}\n"),
 		"a name built from its end":         calls("go() {\n  \"${x}b\"\n}\n"),
 		"a quoted variable and an end":      calls("go() {\n  \"$x\"b\n}\n"),
-		"a name built from another start":   {both: map[string]string{"lib/more.sh": "go() {\n  cmd_$1\n}\n"}, tree: in(editFb), ran: "two::"},
-		"a file sourced by a variable":      calls(". \"$LIB\"\n"),
-		"a file sourced by the name":        {both: map[string]string{"lib/more.sh": ". \"$(dirname \"$0\")/shared.sh\"\nsource ${0%/*}/one.sh || exit 1\n"}, tree: in(editFb), ran: "two::"},
-		"compgen":                           calls("compgen -A function\n"),
-		"declare":                           calls("declare -F\n"),
-		"typeset":                           calls("typeset -f\n"),
-		"a caller that does not parse":      {both: map[string]string{"lib/two.sh": "if true; then\n  use_b() {\n    fb\n  }\nfi\n"}, tree: in(editFb), kind: left, ran: "two::"},
+		"a name with a colon from its start": {both: map[string]string{libName: colons, "lib/two.sh": "log::info\n", "lib/more.sh": "go() {\n  log::$1\n}\n"},
+			tree: in(edited(colons, "log::info")), kind: left, ran: "two::"},
+		"a name with a colon from its end": {both: map[string]string{libName: colons, "lib/two.sh": "log::info\n", "lib/more.sh": "go() {\n  \"${x}::info\"\n}\n"},
+			tree: in(edited(colons, "log::info")), kind: left, ran: "two::"},
+		"the library runs a variable with a setting":  outer("run() {\n  LC_ALL=C \"$@\"\n}\n", "fb"),
+		"the library runs a variable after elif":      outer("run() {\n  if :; then :; elif \"$@\"; then :; fi\n}\n", "fb"),
+		"the library runs what a variable names":      outer("run() {\n  \"${!x}\"\n}\n", "fb"),
+		"a file sourced by a variable in a condition": calls("if ! . \"$LIB\"; then exit 1; fi\n"),
+		"a caller that sh runs with an option":        {both: map[string]string{"bin/entry": "#!/bin/sh -e\nfb\n"}, tree: in(editFb), kind: left, ran: "two::"},
+		"a caller of another shell":                   {both: map[string]string{"lib/entry.bash": "fb\n"}, tree: in(editFb), kind: left, ran: "two::"},
+		"a name built from another start":             {both: map[string]string{"lib/more.sh": "go() {\n  cmd_$1\n}\n"}, tree: in(editFb), ran: "two::"},
+		"a file sourced by a variable":                calls(". \"$LIB\"\n"),
+		"a file sourced by the name":                  {both: map[string]string{"lib/more.sh": ". \"$(dirname \"$0\")/shared.sh\"\nsource ${0%/*}/one.sh || exit 1\n"}, tree: in(editFb), ran: "two::"},
+		"compgen":                                     calls("compgen -A function\n"),
+		"declare":                                     calls("declare -F\n"),
+		"typeset":                                     calls("typeset -f\n"),
+		"a caller that does not parse":                {both: map[string]string{"lib/two.sh": "if true; then\n  use_b() {\n    fb\n  }\nfi\n"}, tree: in(editFb), kind: left, ran: "two::"},
 	} {
 		base := libraryFiles()
 		maps.Copy(base, c.both)

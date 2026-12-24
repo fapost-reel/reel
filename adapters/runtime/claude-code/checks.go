@@ -371,7 +371,9 @@ func readCovered(git gitRun, tree snapshotTree, commit string, changed []string,
 	if !narrowed || !slices.ContainsFunc(changed, library) {
 		return was, nil
 	}
-	return was, tree.load(git, func(name string) bool { return strings.HasSuffix(name, ".sh") || tree.heads[name] != "" })
+	return was, tree.load(git, func(name string) bool {
+		return strings.HasSuffix(name, ".sh") || strings.HasSuffix(name, ".bash") || tree.heads[name] != ""
+	})
 }
 
 // readShebangs finds the scripts that no name tells by one search of the snapshot.
