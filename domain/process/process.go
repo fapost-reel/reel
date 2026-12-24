@@ -61,6 +61,9 @@ type Stage struct {
 	// Inert has the checks of such a stage pass a change that no check reads with one line, and tell
 	// what will run before it does. A run begun before Reel did has it false.
 	Inert bool
+	// Covers has the checks of such a stage hand a covered check to the profile that covers it, warn
+	// of requires and narrow a shell library by its functions. A run begun before Reel did has it false.
+	Covers bool
 	// Proves has the checks of such a stage prove the risk tests of node, php and shell. A run begun
 	// before Reel did has it false.
 	Proves bool

@@ -54,6 +54,12 @@ func (c *checks) plan(ctx context.Context, names []string, narrowed, toCI bool) 
 	if narrowed {
 		p.req.FullRun = "ci"
 	}
+	// A plan narrows otherwise, so a map may hold a cover back in one and not in the other.
+	if p.stack != nil {
+		if _, err := p.cover(); err != nil {
+			return nil, err
+		}
+	}
 	results, _, err := p.results(ctx, names)
 	return results, err
 }
@@ -112,7 +118,7 @@ func (c *checks) explainScript(ctx context.Context, r *result, p installed, rows
 		return nil
 	}
 	cmd := c.scriptCommand(c.req.Root, p.profile, rows, s, script)
-	cmd.Env, cmd.Question = append(cmd.Env, explainEnv), true
+	cmd.Env, cmd.Question = append(append(cmd.Env, c.coveredWords(r.profile)...), explainEnv), true
 	done, err := c.run.Run(ctx, cmd)
 	switch {
 	case err != nil:

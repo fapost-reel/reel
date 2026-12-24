@@ -174,6 +174,14 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time) (verify.Report
 	if err != nil {
 		return none, err
 	}
+	// Read before any command: the first one empties git's folder.
+	var main verify.Tree
+	if a.request.Checks.Covers {
+		full := a.request.Checks.FullRun == "ci"
+		if main, err = readCovered(git, tree, a.request.BaseCommit, splitZero(changed), full); err != nil {
+			return none, err
+		}
+	}
 	// What git started under the attempt's mark does not outlive it.
 	if a.stopErr = a.stop(); a.stopErr != nil {
 		return none, a.stopErr
@@ -182,6 +190,7 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time) (verify.Report
 		Profiles: a.request.Checks.Profiles, FullRun: cmp.Or(a.request.Checks.FullRun, "local"),
 		Root: a.limits.Tree, Base: a.request.BaseCommit, Changed: splitZero(changed),
 		Evidence: a.request.Checks.Evidence, Before: filepath.Join(a.limits.State, copyDir), Stacks: a.request.Checks.Stacks,
+		Main:   main,
 		Proves: a.request.Checks.Proves, Clean: a.clear,
 	}
 	if a.request.Hooks != nil {
@@ -329,6 +338,45 @@ func readTree(git gitRun, tree string, files map[string]blob) (snapshotTree, err
 		return t, nil
 	}
 	return t, t.readShebangs(git, tree)
+}
+
+// load takes the texts of the files that pick names; a link has none.
+func (t snapshotTree) load(git gitRun, pick func(name string) bool) error {
+	for name, b := range t.files {
+		if _, ok := t.texts[name]; ok || b.mode == "120000" || !pick(name) {
+			continue
+		}
+		text, err := git("cat-file", "blob", b.hash)
+		if err != nil {
+			return err
+		}
+		t.texts[name] = text
+	}
+	return nil
+}
+
+// readCovered gives the base commit's tree with what covers and requires ask of it, the changed
+// scripts as they were among it. Under ci a changed library is narrowed by who calls its functions,
+// so the snapshot gets the text of every script too.
+func readCovered(git gitRun, tree snapshotTree, commit string, changed []string, narrowed bool) (verify.Tree, error) {
+	files, err := listTree(git, commit)
+	if err != nil {
+		return nil, err
+	}
+	was := snapshotTree{files, map[string][]byte{}, map[string]string{}}
+	if err := was.load(git, func(name string) bool {
+		return strings.HasPrefix(name, ".ai/profiles/") && strings.HasSuffix(name, "/profile.yaml") ||
+			strings.HasSuffix(name, ".sh") && slices.Contains(changed, name)
+	}); err != nil {
+		return nil, err
+	}
+	library := func(name string) bool { return strings.HasSuffix(name, ".sh") && !strings.HasPrefix(name, "tests/") }
+	if !narrowed || !slices.ContainsFunc(changed, library) {
+		return was, nil
+	}
+	return was, tree.load(git, func(name string) bool {
+		return strings.HasSuffix(name, ".sh") || strings.HasSuffix(name, ".bash") || tree.heads[name] != ""
+	})
 }
 
 // readShebangs finds the scripts that no name tells by one search of the snapshot.

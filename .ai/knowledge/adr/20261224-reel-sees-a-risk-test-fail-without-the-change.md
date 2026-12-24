@@ -77,6 +77,8 @@ closing after the merge.
 - A package is told by the end of its path. A dependency that the change drops, whose last folders are those of a package whose code was put
   back, is therefore taken for the change's own, and a build that misses it counts as red.
 - What a risk test writes is written into a copy and is not told as a file the checks changed.
+- Where a profile covers the tests of another, it proves the test first, and the other is asked only when nobody did
+  (adr-20261224-a-covered-check-runs-once). That may double the runs of a test.
 - Each risk test costs two runs, or three, within the 30 minutes of the checks. When they run out the run waits for a person.
 - What is red, what stays and what fails the verification is told here for Go and a project's script. For `node`, `php` and `shell`
   adr-20261224-a-test-of-another-stack-is-red-by-its-runners-report says it.

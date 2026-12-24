@@ -132,18 +132,24 @@ func (p *proofs) risks(ctx context.Context, r *result, tests []string, skips []a
 			r.skip(test, "not seen red first: "+clip(skips[i].Reason))
 			continue
 		}
-		// In a copy too: what depends on the place of the tree is no red of the change.
-		green, ways, err := p.green(ctx, test, []string{})
+		green, red, err := p.proof(ctx, test, false)
 		if err != nil {
 			return err
+		}
+		// What the others could not prove, a profile whose tests are covered may: its answer is taken when
+		// it proves, or when nobody else ran the test. A failure stands.
+		if green.kind == endUnrun || green.kind == endPassed && slices.Contains([]kind{endSilent, endUnrun, endPassed}, red.kind) {
+			other, without, err := p.proof(ctx, test, true)
+			if err != nil {
+				return err
+			}
+			if other.kind == endPassed && without.kind == endFailed || green.kind == endUnrun && other.kind != endUnrun {
+				green, red = other, without
+			}
 		}
 		if green.kind != endPassed {
 			p.report(r, test, green)
 			continue
-		}
-		red, err := p.red(ctx, test, ways)
-		if err != nil {
-			return err
 		}
 		switch red.kind {
 		case endFailed:
@@ -160,6 +166,16 @@ func (p *proofs) risks(ctx context.Context, r *result, tests []string, skips []a
 		}
 	}
 	return nil
+}
+
+// proof runs a test on the change and, when it passes, without it.
+func (p *proofs) proof(ctx context.Context, test string, covered bool) (green, red ending, err error) {
+	// In a copy too: what depends on the place of the tree is no red of the change.
+	green, ways, err := p.green(ctx, test, []string{}, covered)
+	if err == nil && green.kind == endPassed {
+		red, err = p.red(ctx, test, ways)
+	}
+	return green, red, err
 }
 
 // report says why a test was not seen passing by itself.
@@ -190,8 +206,17 @@ func (p *proofs) bug(ctx context.Context, r *result, tests []string) error {
 			continue
 		}
 		var err error
-		if ends[i], _, err = p.green(ctx, test, nil); err != nil {
+		if ends[i], _, err = p.green(ctx, test, nil, false); err != nil {
 			return err
+		}
+		if ends[i].kind == endUnrun {
+			other, _, err := p.green(ctx, test, nil, true)
+			if err != nil {
+				return err
+			}
+			if other.kind != endUnrun {
+				ends[i] = other
+			}
 		}
 		seen = seen || ends[i].kind == endPassed
 	}
@@ -213,8 +238,8 @@ func (p *proofs) bug(ctx context.Context, r *result, tests []string) error {
 
 // green runs a test on the change by every profile that can: one that fails it wins over one that
 // passes it. ways are those of the profiles that passed it.
-func (p *proofs) green(ctx context.Context, test string, copied []string) (out ending, ways []way, err error) {
-	all, whys, err := p.ways(test)
+func (p *proofs) green(ctx context.Context, test string, copied []string, covered bool) (out ending, ways []way, err error) {
+	all, whys, err := p.ways(test, covered)
 	if err != nil {
 		return out, nil, err
 	}
@@ -381,13 +406,17 @@ func clip(s string) string {
 	return s[:end] + "…"
 }
 
-// ways are the profiles that can run one test, and why the others cannot.
-func (p *proofs) ways(test string) (ways []way, whys []string, err error) {
+// ways are the profiles that can run one test, and why the others cannot: those whose tests another
+// covers, or the others.
+func (p *proofs) ways(test string, covered bool) (ways []way, whys []string, err error) {
 	names := p.req.Profiles
 	if p.stack != nil {
 		names = p.stack.order
 	}
 	for _, name := range names {
+		if (p.coveredBy(name, "tests") != "") != covered {
+			continue
+		}
 		script := ".ai/profiles/" + name + "/verify.sh"
 		of, err := p.installed(name)
 		if err != nil {
@@ -431,15 +460,29 @@ func (p *proofs) ways(test string) (ways []way, whys []string, err error) {
 	return ways, whys, nil
 }
 
-// decided is the map's word on one file, read only when the full set is left to CI.
+// decided is the word of the maps on one file, read only when the full set is left to CI.
 func (p *proofs) decided(profile, test string) (text string, mapped []decision, why string, err error) {
-	name := ".ai/verify/" + profile + ".map"
-	if _, ok := p.files[name]; !ok || p.req.FullRun != "ci" {
+	owners := []string{profile}
+	// A run begun before Reel read covers asks the profile's own map alone.
+	if p.req.Main != nil && p.stack != nil {
+		owners = p.mapOwners(profile)
+	}
+	var texts []string
+	for _, owner := range owners {
+		name := ".ai/verify/" + owner + ".map"
+		if _, ok := p.files[name]; !ok || p.req.FullRun != "ci" {
+			continue
+		}
+		of, err := p.read(name)
+		if err != nil {
+			return "", nil, "", err
+		}
+		texts = append(texts, of)
+	}
+	if texts == nil {
 		return "", nil, "", nil
 	}
-	if text, err = p.read(name); err != nil {
-		return "", nil, "", err
-	}
+	text = strings.Join(texts, "\n")
 	mapped = decide(text, []string{test})
 	if len(mapped) == 1 && mapped[0].words == "-" {
 		why = "the map leaves it to CI"

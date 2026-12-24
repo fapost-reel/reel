@@ -660,6 +660,18 @@ func TestTheMapLeavesATestOfOtherStacksToCI(t *testing.T) {
 	if len(w.runs) != 0 {
 		t.Errorf("layer: %d runs", len(w.runs))
 	}
+	// So does the map of a profile whose tests this one covers.
+	s = node("jest")
+	w, r = s.prove(t, func(p *project, req *verify.Request) {
+		req.FullRun, req.Main, req.Profiles = "ci", p, []string{"generic", "node", "shell"}
+		p.files[".ai/profiles/node/profile.yaml"] = nodeTable + "covers: [shell:tests]\n"
+		p.files[".ai/profiles/shell/profile.yaml"] = shellTable
+		p.files[".ai/verify/shell.map"] = s.test + " -\n"
+	})
+	s.line(t, "covered", r, "skip", "the map leaves it to CI")
+	if len(w.runs) != 0 {
+		t.Errorf("covered: %d runs", len(w.runs))
+	}
 }
 
 // What no runner of Reel's can run by itself is said so, and nothing is run.

@@ -144,8 +144,13 @@ func (m *module) version(args ...string) string {
 	return "unknown"
 }
 
-// dropped says that a layer dropped the check, with its line.
+// dropped says that the check is not the module's to run, with its line: another profile covers it,
+// or a layer dropped it.
 func (m *module) dropped(role, label string) bool {
+	if by := m.coveredBy(m.r.profile, role); by != "" {
+		m.r.skip(label, fmt.Sprintf("scope: covered by %s, %s:%s", by, m.r.profile, role))
+		return true
+	}
 	for _, r := range m.rows {
 		if r.role == role && r.field == "drop" {
 			m.r.skip(label, fmt.Sprintf("scope: dropped by %s, %s:%s", r.value, m.r.profile, role))

@@ -251,8 +251,8 @@ func plain(text string) string {
 	}, ansi.ReplaceAllString(text, ""))
 }
 
-// notAsked is why a test of a profile is not run: the profile's checks were dropped, or the map, a
-// layer's over it too, leaves it to CI.
+// notAsked is why a test of a profile is not run: the profile's checks were dropped, or a map leaves it
+// to CI: its own, a layer's over it, or that of a profile whose tests it covers.
 func (p *proofs) notAsked(profile string, rows []row, test string) (why string, err error) {
 	if slices.ContainsFunc(rows, func(r row) bool { return r.role == "tests" && r.field == "drop" }) {
 		return "the tests of " + profile + " were dropped by a layer", nil
@@ -261,7 +261,7 @@ func (p *proofs) notAsked(profile string, rows []row, test string) (why string, 
 		return "", nil
 	}
 	var texts []string
-	for _, owner := range append(p.layerMaps(profile), profile) {
+	for _, owner := range p.mapOwners(profile) {
 		text, err := p.read(".ai/verify/" + owner + ".map")
 		if err != nil {
 			return "", err
