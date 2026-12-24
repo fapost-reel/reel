@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
@@ -30,6 +31,11 @@ const (
 // that raises the version or cannot be told not to. Once its checks have passed they are asked, the
 // forge is left alone until they answer, and after a yes the checks are looked at anew, for as long
 // as after ship.
+//
+// A branch that fell behind its base, where the base's rules want it up to date, is brought up to
+// date and its checks are waited for again. From then on the pull request is waited for by the new
+// commit: a yes, a green look and a check that passed were about the one before. Neither an update
+// nor the wait that follows it makes the limit longer.
 
 // merging looks at what waits to be merged, at once and then every MergePoll, until ctx ends.
 func (l *Leader) merging(ctx context.Context) {
@@ -48,7 +54,9 @@ func (l *Leader) merging(ctx context.Context) {
 			if ctx.Err() != nil {
 				return
 			}
-			seen[d.run.ID] = l.merge(ctx, d, before[d.run.ID])
+			// A yes and a "Check again" begin a wait, and a look of the one before says nothing in it.
+			key := d.run.ID + " " + d.pull.Answered.String()
+			seen[key] = l.merge(ctx, d, before[key])
 		}
 		// Asked anew each turn: what waits to be merged passes over a run that has been.
 		l.closing(ctx)
@@ -179,10 +187,15 @@ const (
 	green   look = "green"
 	blocked look = "blocked"
 	// tried is a green look whose merge did not settle.
-	tried look = "tried"
+	tried  look = "tried"
+	behind look = "behind"
 	// silent is a look the forge did not answer.
 	silent look = "silent"
 )
+
+// told reports whether the forge answered with something that would settle the pull request at a
+// second look.
+func (k look) told() bool { return k != "" && k != silent }
 
 // merge is one look at one pull request of a run: it writes how the wait ended, merges, or leaves it
 // for the next look.
@@ -199,12 +212,24 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 	if err == nil {
 		pull, err = artifacts.ParsePullRequest(content)
 	}
-	// What a person took to answer is no part of the wait for the merge.
+	// What a person took to answer, or to have it looked at again, is no part of the wait for the merge.
 	since := d.shipped
-	if !d.pull.Yes.IsZero() {
-		since = d.pull.Yes
+	if !d.pull.Answered.IsZero() {
+		since = d.pull.Answered
 	}
 	w := l.waiting(d.within, since, d.now)
+	// After an update the branch holds its commit and no longer the one that was sent.
+	var last nodes.PullUpdate
+	if n := len(d.pull.Updates); n > 0 {
+		last = d.pull.Updates[n-1]
+		w.previous, w.updates = pull.Commit, d.pull.Tries
+		if n > 1 {
+			w.previous = d.pull.Updates[n-2].Commit
+		}
+		pull.Commit = last.Commit
+		w.quiet = min(w.quiet, l.Engine.Now().Sub(last.At))
+	}
+	w.renews = true
 	if err != nil {
 		l.log().Error("what a run sent cannot be read", "run", d.run.ID, "error", err)
 		if w.over() {
@@ -232,23 +257,76 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 		l.ended(ctx, d.run.ID, v.merged, v.reason)
 	case mergeIt:
 		// A release is the person's in every mode.
-		if (d.manual || pull.Version.Holds()) && d.pull.Yes.IsZero() {
+		if (d.manual || pull.Version.Holds() || last.Held) && d.pull.Yes.IsZero() {
 			l.ask(ctx, d.run.ID, pull.Commit)
 			// The looks after the yes are counted anew.
 			return ""
 		}
 		l.mergeNow(ctx, d, pull)
+	case renew:
+		base, recorded := "", ""
+		// The update is recorded and the branch does not hold it: it is done again as it was.
+		if state.Head != pull.Commit {
+			base, recorded, pull.Commit = last.Base, pull.Commit, w.previous
+		}
+		l.update(ctx, d, pull, state.Base, base, recorded)
 	}
 	return v.next
 }
 
-const lowered = "the level of the project is no longer Merge"
+// update brings the branch of a run's pull request, which holds pull.Commit, up to date with into.
+// base and recorded are those of an update that is done again, "" of a new one. What it does not
+// settle is for the next look.
+func (l *Leader) update(ctx context.Context, d due, pull artifacts.PullRequestContent, into, base, recorded string) {
+	record := func(commit, base string, held bool) error {
+		// Asked right before the push, as before a merge.
+		to, _, _, err := l.Engine.Sending(ctx, d.run.ID)
+		switch {
+		case err != nil:
+			return err
+		case to != reach.Merge:
+			return errors.New(lowered)
+		case recorded != "" && commit != recorded:
+			return fmt.Errorf("%w: the commit cannot be built again as it was recorded: has the name or e-mail git commits under changed?", forge.ErrRefused)
+		}
+		return l.Engine.UpdatePull(ctx, d.run.ID, pull.Commit, commit, base, held)
+	}
+	err := l.Outbox.Update(ctx, d.root, d.account, pull, into, base, record)
+	// A fault of the setup or a push that a rule of the forge refuses would meet the same again.
+	var fault interface{ Fault() executors.Failure }
+	lasting := func() bool {
+		return !errors.Is(err, forge.ErrUnknown) && errors.As(err, &fault) &&
+			(fault.Fault().Kind == executors.Validation || fault.Fault().Kind == executors.Configuration)
+	}
+	switch {
+	case err == nil || ctx.Err() != nil:
+	case errors.Is(err, forge.ErrConflict):
+		l.ended(ctx, d.run.ID, false, conflicts)
+	case errors.Is(err, forge.ErrRefused), lasting():
+		why := string(artifacts.Redact([]byte(strings.TrimPrefix(strings.TrimPrefix(err.Error(), forge.ErrRefused.Error()+": "), "ship: "))))
+		l.ended(ctx, d.run.ID, false, "its branch could not be brought up to date: "+why)
+	default:
+		l.log().Warn("the branch could not be brought up to date", "run", d.run.ID, "error", err)
+	}
+}
+
+const (
+	lowered   = "the level of the project is no longer Merge"
+	conflicts = "it conflicts with its base branch"
+	isBehind  = "it is behind its base branch"
+)
 
 // wait is what a look judges a pull request by.
 type wait struct {
-	// commit is the one that was sent, level the project's level when the look began.
-	commit string
-	level  reach.Level
+	// commit is the one the branch is to hold, previous the one it held before the last update, "" when
+	// there was none, level the project's level when the look began.
+	commit, previous string
+	level            reach.Level
+	// renews says that a branch that fell behind is brought up to date, updates how often it was.
+	renews  bool
+	updates int
+	// quiet is since commit has been waited for.
+	quiet time.Duration
 	// waited is since the pull request is waited for, within how long it may be, noChecks after how
 	// long with no check at all it is taken that none runs.
 	waited, within, noChecks time.Duration
@@ -260,12 +338,13 @@ type wait struct {
 func (w wait) over() bool { return w.waited >= w.within }
 
 func (l *Leader) waiting(within time.Duration, since time.Time, level reach.Level) wait {
-	return wait{level: level, waited: l.Engine.Now().Sub(since),
+	waited := l.Engine.Now().Sub(since)
+	return wait{level: level, waited: waited, quiet: waited,
 		within:   orElse(l.MergeWithin, orElse(within, settings.DefaultChecksWait*time.Minute)),
 		noChecks: orElse(l.MergeNoChecks, 2*time.Minute)}
 }
 
-// verdict is what a look comes to: nothing yet, the end of the wait, or the merge.
+// verdict is what a look comes to: nothing yet, the end of the wait, the merge, or an update of the branch.
 type verdict struct {
 	act    action
 	merged bool
@@ -280,12 +359,14 @@ const (
 	leave action = iota
 	end
 	mergeIt
+	// renew brings the branch up to date with its base.
+	renew
 )
 
 func over(reason string) verdict { return verdict{act: end, reason: reason} }
 
 // judge is the one decision about a pull request that is to be merged, whatever opened it. That it is
-// green or blocked counts at the second look in a row: a check that waits for another one is listed
+// green, behind or blocked counts at the second look in a row: a check that waits for another one is listed
 // only after that one has ended. The limit ends a wait for what does not come. It never beats a pull
 // request that is green: a daemon that was stopped or a machine that slept past it looks as at any
 // other time.
@@ -307,15 +388,39 @@ func judge(w wait, state forge.State, err error, before look) verdict {
 	case state.Draft:
 		return over("the pull request is a draft")
 	case state.Head != w.commit:
-		return over("the branch holds another commit than the one that was verified")
+		switch {
+		case w.previous == "" || state.Head != w.previous:
+			return over("the branch holds another commit than the one that was verified")
+		case w.level != reach.Merge:
+			return over(lowered)
+		case w.over():
+			return over(tooLate)
+		}
+		return verdict{act: renew}
 	case w.level != reach.Merge:
 		return over(lowered)
 	case state.Conflict:
-		return over("it conflicts with its base branch")
+		return over(conflicts)
 	case state.Failed > 0:
 		return over("a check failed")
-	case state.Passed == 0 && state.Pending == 0 && (!w.unchecked || w.waited < w.noChecks):
-		if !w.unchecked && w.waited >= w.noChecks {
+	// Before the checks are waited for: those of a commit that cannot be merged need not end, and
+	// waiting for them could leave too little time for the next one's.
+	case state.Behind:
+		// One look may be of a forge that has not caught up with an update.
+		if before != behind && !(w.over() && before.told()) {
+			return verdict{next: behind}
+		}
+		switch {
+		case !w.renews:
+			return over(isBehind)
+		case w.updates >= nodes.MaxPullUpdates:
+			return over(fmt.Sprintf("%s again after it was brought up to date %d times", isBehind, w.updates))
+		case w.over():
+			return over(tooLate)
+		}
+		return verdict{act: renew}
+	case state.Passed == 0 && state.Pending == 0 && (!w.unchecked || w.quiet < w.noChecks):
+		if !w.unchecked && w.quiet >= w.noChecks {
 			return over("no check ran")
 		}
 	case state.Pending > 0:
@@ -323,10 +428,10 @@ func judge(w wait, state forge.State, err error, before look) verdict {
 			return over(tooLate)
 		}
 	case state.Blocked:
-		// One look may be of a forge that has not made up its mind. Past the limit a green one before it
-		// will do, or a pull request that flips between blocked and green would never end; a look the
+		// One look may be of a forge that has not made up its mind. Past the limit another answer before
+		// it will do, or a pull request that flips between two of them would never end; a look the
 		// forge did not answer says nothing of it.
-		if before == blocked || w.over() && (before == green || before == tried) {
+		if before == blocked || w.over() && before.told() {
 			return verdict{act: end, reason: "the repository asks for a review or another rule", next: blocked}
 		}
 		return verdict{next: blocked}

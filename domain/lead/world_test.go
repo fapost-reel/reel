@@ -3,6 +3,8 @@ package lead_test
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -331,6 +333,74 @@ type outbox struct {
 	flips bool
 	// merging runs as a merge takes effect.
 	merging func()
+	// updates are the updates asked for, as "<commit of the pull request> <recorded base>". tip is
+	// the default branch's commit, identity what else goes into a new commit's hash.
+	updates       []string
+	tip, identity string
+	conflict      bool
+	raises        bool
+	// based are the bases each commit of an update holds.
+	based map[string][]string
+	// updateErr is how every update fails.
+	updateErr error
+	// lose is how many pushes of an update are lost after they were recorded.
+	lose int
+	// beforeRecord runs before an update is recorded.
+	beforeRecord func()
+}
+
+// joined is the commit that joins a commit with a base, the same for the same two.
+func joined(commit, base, identity string) string {
+	sum := sha256.Sum256([]byte(commit + base + identity))
+	return hex.EncodeToString(sum[:])[:40]
+}
+
+// Update refuses what the adapter of git refuses: another head, a conflict, and what the record
+// refuses. The new commit has no check yet.
+func (o *outbox) Update(_ context.Context, _, _ string, pull artifacts.PullRequestContent, into, base string,
+	record func(commit, base string, held bool) error) error {
+	o.mu.Lock()
+	o.updates = append(o.updates, pull.Commit+" "+base)
+	if base == "" {
+		base = cmp.Or(o.tip, strings.Repeat("7", 40))
+	}
+	commit := joined(pull.Commit, base, o.identity)
+	held, conflict, raises, before, fails := o.state.Head, o.conflict, o.raises, o.beforeRecord, o.updateErr
+	bases := o.based[pull.Commit]
+	o.mu.Unlock()
+	switch {
+	case fails != nil:
+		return fails
+	case into != "main":
+		return fmt.Errorf("%w: it no longer goes into the default branch", forge.ErrRefused)
+	case slices.Contains(bases, base):
+		// The adapter joins no base twice: the forge has not caught up, and nothing is recorded.
+		return fault{executors.Network}
+	case conflict:
+		return forge.ErrConflict
+	case held != pull.Commit && held != commit:
+		return fmt.Errorf("%w: the branch holds another commit", forge.ErrRefused)
+	}
+	if before != nil {
+		before()
+	}
+	if err := record(commit, base, raises); err != nil {
+		return err
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.lose > 0 {
+		o.lose--
+		return fault{executors.Network}
+	}
+	if o.based == nil {
+		o.based = map[string][]string{}
+	}
+	o.based[commit] = append(slices.Clone(bases), base)
+	if o.state.Head != commit {
+		o.state.Head, o.state.Behind, o.state.Passed, o.state.Pending, o.state.Failed = commit, false, 0, 0, 0
+	}
+	return nil
 }
 
 func (o *outbox) DefaultBranch(context.Context, string, string) (string, error) {
@@ -371,6 +441,7 @@ func (o *outbox) State(ctx context.Context, _, _ string, _ artifacts.PullRequest
 		state, o.states = o.states[0], o.states[1:]
 	}
 	state.Blocked = state.Blocked || o.flips && o.looks%2 == 1
+	state.Base = cmp.Or(state.Base, "main")
 	return state, ctx.Err()
 }
 
@@ -391,6 +462,10 @@ func (o *outbox) merge(pull artifacts.PullRequestContent, unchecked bool) error 
 		}
 	}
 	switch {
+	case o.state.Head != "" && pull.Commit != o.state.Head:
+		return fmt.Errorf("%w: the branch holds another commit", forge.ErrRefused)
+	case o.state.Behind:
+		return fault{executors.Network}
 	case o.state.Failed > 0:
 		return fmt.Errorf("%w: a check failed", forge.ErrRefused)
 	case o.state.Pending > 0:

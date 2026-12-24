@@ -142,7 +142,7 @@ function loadOlder() {
             <!-- Keyed by the task: an answer about one issue never stands under another. -->
             <IssueChange v-if="issue" :key="project.id + '/' + run.task" :project="project.id" :task="run.task" :issue="issue" :tracker="tracker" />
             <div class="detail">
-                <NodePanel :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" />
+                <NodePanel :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" :busy="busy" @again="act('check-again', { left: $event })" />
                 <Journal :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" @older="loadOlder" />
             </div>
         </template>

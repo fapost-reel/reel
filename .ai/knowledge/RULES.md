@@ -49,7 +49,11 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   `adapters/sandbox/seatbelt/run_darwin_test.go`. (adr-20261222-a-node-runs-on-a-token-of-its-own)
 - Reel commits and pushes at ship, outside the sandbox: only what was verified and the knowledge, built from artifacts.
   The project's scripts of `hooks.ship` run in the sandbox before anything is written or sent, and nothing else of the tree is run
-  (adr-20261224-the-projects-scripts-guard-three-gates, checked by `adapters/runtime/ship/hooks_test.go`). It never forces a push and never goes further than the project's level. A manual run sends and merges only after the person's yes,
+  (adr-20261224-the-projects-scripts-guard-three-gates, checked by `adapters/runtime/ship/hooks_test.go`). It never forces a push and never goes further than the project's level.
+  A branch that fell behind gets one
+  thing more, a merge of the default branch, whose checks are waited for anew; it is pushed without a
+  question, also in a manual run, and merged only after a yes to that commit where one is asked for. It runs no script of the project (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch,
+  checked by `adapters/runtime/ship/update_test.go` and `domain/lead/update_test.go`). A manual run sends and merges only after the person's yes,
   and a change that raises the version is merged only after it in every mode (adr-20261223-a-raised-version-waits-for-a-person, checked by
   `domain/lead/release_test.go`). Checked by `adapters/runtime/ship/ship_test.go` and
   `domain/lead/reach_test.go`. (adr-20261222-reel-ships-the-work-itself, adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks)
@@ -59,8 +63,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - A new setting, or a number in code that a person might want to change, is first looked up in convention-settings-map,
   and its row is written in the same change. Checked for settings by `TestEverySettingHasARow`.
   (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel)
-- Reel fetches only into its own copy of the default branch, never into the person's repository, and no autopilot run
-  that sends anything starts from an older commit than the forge gave for it. Checked by `adapters/runtime/ship/base_test.go` and
+- Reel fetches only into repositories of its own, the copy of the default branch and one that lives as long as an update of a pull
+  request, never into the person's repository, and no autopilot run
+  that sends anything starts from an older commit than the forge gave for it. Checked by `adapters/runtime/ship/base_test.go`, `adapters/runtime/ship/update_test.go` and
   `domain/lead/queue_test.go`. (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps)
 - No process of a run is left after a stage, after a cancel or while the run waits. Checked by
   `TestNothingIsLeftRunning` in `cmd/reel`. (adr-20261222-everything-is-done-on-the-page)

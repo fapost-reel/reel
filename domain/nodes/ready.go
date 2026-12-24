@@ -354,7 +354,7 @@ func takenBack(tx Tx, r Run) (open bool, last Run, err error) {
 		}
 	}
 	said := func(run string) (func(string) bool, error) {
-		events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{taskReady, taskReopened, TaskClosed, TaskLeftOpen, PullLeft}})
+		events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{taskReady, taskReopened, TaskClosed, TaskLeftOpen}})
 		return func(kind string) bool {
 			return slices.ContainsFunc(events, func(ev journal.Event) bool { return ev.Type == kind })
 		}, err
@@ -368,7 +368,9 @@ func takenBack(tx Tx, r Run) (open bool, last Run, err error) {
 	if err != nil || last.ID != r.ID && end(taskReady) || end(TaskClosed) || end(TaskLeftOpen) {
 		return false, last, err
 	}
-	return last.Status == RunFailed || last.Status == RunCancelled || last.Status.Finished() && end(PullLeft), last, nil
+	// One that is looked at again waits to be merged once more.
+	pull, err := PullOf(tx, last.ID)
+	return last.Status == RunFailed || last.Status == RunCancelled || last.Status.Finished() && pull.Left, last, err
 }
 
 // Unready are the runs whose task is to be taken back from ready.
