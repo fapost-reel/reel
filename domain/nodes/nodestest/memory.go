@@ -110,10 +110,18 @@ func (r *records) Run(id string) (nodes.Run, error) {
 func (r *records) Runs(f nodes.RunFilter) ([]nodes.Run, error) {
 	return keep(r.runs, func(x nodes.Run) bool {
 		return (f.Project == "" || x.Project == f.Project) && (f.Task == "" || x.Task == f.Task) && (f.Status == "" || x.Status == f.Status) && (f.Reach == "" || x.Reach == f.Reach) &&
-			(!f.Unsettled || !slices.ContainsFunc(r.events, func(e journal.Event) bool {
-				return e.Run == x.ID && (e.Type == nodes.PullMerged || e.Type == nodes.PullLeft)
-			}))
+			(!f.Unsettled || !r.settled(x.ID))
 	}), nil
+}
+
+// settled reports whether the wait for the merge of a run has ended.
+func (r *records) settled(run string) bool {
+	for _, e := range slices.Backward(r.events) {
+		if e.Run == run && (e.Type == nodes.PullMerged || e.Type == nodes.PullLeft || e.Type == nodes.PullAgain) {
+			return e.Type != nodes.PullAgain
+		}
+	}
+	return false
 }
 func (r *records) InsertRun(x nodes.Run) error { r.runs = append(r.runs, x); return nil }
 func (r *records) UpdateRun(x nodes.Run) error {

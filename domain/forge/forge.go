@@ -54,7 +54,8 @@ type Forge interface {
 	// Merge merges a pull request as the commit and as no other, with a merge commit when the
 	// repository allows one, else squashed, else rebased. It passes by no protection of the branch.
 	// A refusal of the forge is ErrRefused and says why, but one that passes by itself, such as a main
-	// branch that moved a moment before, which is a failure to be tried again.
+	// branch that moved a moment before or a branch that is behind its base, which is a failure to be
+	// tried again.
 	Merge(ctx context.Context, r Repository, account string, number int, commit string) error
 	// MergeUnchecked is Merge for a change the person saw in full before they said yes to it, which
 	// is a change of the team's file and never the work of a run: a commit on which no check ran at
@@ -81,15 +82,19 @@ type Preview struct {
 // ErrRefused says that the forge did not merge and will not as things stand.
 var ErrRefused = errors.New("the forge refused")
 
+// ErrConflict says that a branch cannot be joined with its base without a person.
+var ErrConflict = errors.New("the branch conflicts with its base")
+
 // State is a pull request as the forge shows it.
 type State struct {
 	Merged, Closed, Draft bool
-	// Head is the full hash of its last commit.
-	Head string
+	// Head is the full hash of its last commit, Base the branch it goes into.
+	Head, Base string
 	// Passed, Failed and Pending count the checks of Head. One that was skipped or says neither yes
 	// nor no is in none of them.
 	Passed, Failed, Pending int
-	// Conflict says that it cannot be merged into its base as it is, Blocked that a rule of the base
-	// still asks for something, such as a review. Both are false while the forge does not know.
-	Conflict, Blocked bool
+	// Conflict says that it cannot be merged into its base as it is, Behind that a rule of the base
+	// wants the branch to hold the base's latest commits, Blocked that a rule still asks for something
+	// else, such as a review. All are false while the forge does not know.
+	Conflict, Behind, Blocked bool
 }
