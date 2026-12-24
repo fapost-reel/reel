@@ -205,7 +205,7 @@ func (s *Server) git(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	(&cgi.Handler{Path: filepath.Join(strings.TrimSpace(string(backend)), "git-http-backend"), Env: []string{
-		"GIT_PROJECT_ROOT=" + s.Repositories, "GIT_HTTP_EXPORT_ALL=1", "REMOTE_USER=" + s.User,
+		"GIT_PROJECT_ROOT=" + s.Repositories, "GIT_HTTP_EXPORT_ALL=1", "REMOTE_USER=" + s.User, "PATH=" + os.Getenv("PATH"),
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
 	}}).ServeHTTP(w, r)
 }
@@ -240,6 +240,8 @@ case "$1 $2 $3" in
 "config get user") [ "$4 $5" = "--host $(read_ host)" ] && echo "$user"; exit 0 ;;
 "config get is_oauth2") [ "$4 $5" = "--host $(read_ host)" ] && read_ oauth; exit 0 ;;
 "auth git-credential get")
+	# A glab that fails may say anything, the token among it.
+	[ -n "$(read_ broken)" ] && { echo "glab: failed with $token" >&2; exit 1; }
 	input=$(cat)
 	echo "$input" | grep -qx "protocol=https" || exit 1
 	echo "$input" | grep -qx "host=$(read_ host)" || exit 1

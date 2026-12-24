@@ -113,14 +113,19 @@ func (h *Handler) team(ctx context.Context, p nodes.Project) team {
 	case !present:
 		out.State = "absent"
 	}
-	if held := t.Permits(level(p), ""); held != nil {
+	if held := t.Permits(level(p), "", ""); held != nil {
 		out.Holds = sentence(held)
 	} else if _, held := t.Branch("task"); held != nil {
 		out.Holds = sentence(held)
 	} else {
 		out.AskBase = t.BaseBranch != "" && sends(level(p)) && h.DefaultBranch != nil
 	}
-	out.Rows = rows(t)
+	// The forge is asked for its name only where the row of the base branch says it.
+	service := ""
+	if t.BaseBranch == "" {
+		service = h.service(ctx, p.Path)
+	}
+	out.Rows = rows(t, service)
 	out.Template = cmp.Or(t.BranchTemplate, rules.DefaultBranchTemplate)
 	out.Carry = append(out.Carry, t.Carry...)
 	if h.Changes != nil {
@@ -134,7 +139,7 @@ func (h *Handler) team(ctx context.Context, p nodes.Project) team {
 }
 
 // rows are the settings of the team that are read from a commit, in the order of the domain's list.
-func rows(t rules.Team) []row {
+func rows(t rules.Team, service string) []row {
 	// Only what the file turns off is told as set.
 	optional := ""
 	if t.FrontmatterOptional {
@@ -143,7 +148,7 @@ func rows(t rules.Team) []row {
 	said := map[string]struct{ value, unset, means string }{
 		"branch_template": {t.BranchTemplate, "", "The name of a run's branch."},
 		"carry":           {strings.Join(t.Carry, ", "), "nothing", "Ignored paths copied into the tree of an autopilot run, beside what the profiles name."},
-		"base_branch":     {t.BaseBranch, "the default branch on GitHub", "Where a pull request goes."},
+		"base_branch":     {t.BaseBranch, "the default branch on " + service, "Where a pull request goes."},
 		"flow":            {t.Flow, "", "With staging Reel starts no run here yet."},
 		"forge":           {t.Forge, "", "With none Reel opens no pull request."},
 		"hooks_ready": {strings.Join(t.HooksReady, ", "), "none", scripts(t.HooksReady,
@@ -192,11 +197,21 @@ func (h *Handler) Base(r *web.Request) *web.Response {
 	}
 	base, err := h.DefaultBranch(r, p.Path, p.Account)
 	if err != nil {
-		out.Holds = "The default branch on GitHub is not known, so git.base_branch cannot be compared with it and no run that sends work starts: " + sentence(err)
-	} else if held := t.Permits(level(p), base); held != nil {
-		out.Holds = sentence(held)
+		out.Holds = "The default branch on " + h.service(r, p.Path) + " is not known, so git.base_branch cannot be compared with it and no run that sends work starts: " + sentence(err)
+	} else if base != t.BaseBranch {
+		if held := t.Permits(level(p), base, h.service(r, p.Path)); held != nil {
+			out.Holds = sentence(held)
+		}
 	}
 	return web.JSON(out)
+}
+
+// service is what the forge of the checkout's origin is called.
+func (h *Handler) service(ctx context.Context, root string) string {
+	if h.Words == nil {
+		return "origin"
+	}
+	return h.Words(ctx, root).Service
 }
 
 // scripts is what a list of scripts means, with those named that no script can be run by. That a

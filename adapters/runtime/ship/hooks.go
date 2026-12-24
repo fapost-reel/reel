@@ -43,8 +43,7 @@ func (s *shipping) held(ctx context.Context, out sending) (string, error) {
 		}
 		return commit, nil
 	}
-	address, settings := s.runtime.Forge.Remote(out.repository, out.account)
-	return remote{program: s.program, dir: out.bare.dir, address: address, settings: settings}.head(ctx, out.shown.Branch)
+	return s.runtime.remote(s.program, out.bare.dir, out.repository, out.account).head(ctx, out.shown.Branch)
 }
 
 // keepFresh touches the directory of an attempt while its scripts run, which may be longer than

@@ -245,7 +245,7 @@ func TestARefusedStartFilesNothing(t *testing.T) {
 
 func TestAnAccountToChooseFilesNothing(t *testing.T) {
 	e := reeltest.New(t)
-	serveWith(e, &machine{e: e, startNew: &runs.ChooseAccount{Logins: []string{"ada", "bob"}, Err: errors.New("several")}})
+	serveWith(e, &machine{e: e, startNew: &runs.ChooseAccount{Logins: []string{"ada", "bob"}, Service: "GitHub", Err: errors.New("several")}})
 	page := submit(e, filled("a", true))
 	errs := fields(e, page)
 	if errs["accounts"] != "ada,bob" || !strings.Contains(errs["start"], "Choose the GitHub account") || made(e, "a") {

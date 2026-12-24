@@ -257,7 +257,17 @@ func (r *Runtime) built(ctx context.Context, dir, root string, c nodes.Commit) (
 	if err := oneCase(ctx, bare, tree, paths); err != nil {
 		return bare, "", nil, err
 	}
-	sha, who, err = commitOn(ctx, g.program, bare, root, tree, c.Message, c.At, c.Parent)
+	message := c.Message
+	// Where it goes decides what is broken in it. A project with no forge keeps it as it is.
+	if r.Forge != nil {
+		switch repository, err := r.origin(ctx, g.program, root); {
+		case err == nil:
+			message = r.defused(repository, message)
+		case !errors.Is(err, ErrNoRepository):
+			return bare, "", nil, err
+		}
+	}
+	sha, who, err = commitOn(ctx, g.program, bare, root, tree, message, c.At, c.Parent)
 	return bare, sha, who, err
 }
 
@@ -352,6 +362,36 @@ func (r *Runtime) forgeOf(ctx context.Context, root, account string) (forge.Repo
 	return repository, account, err
 }
 
+// Words are those of the forge of the checkout's origin, for a sentence a person reads. Where they
+// cannot be told, the forge is called "origin".
+func (r *Runtime) Words(ctx context.Context, root string) forge.Words {
+	unknown := forge.Words{Service: "origin", Request: "pull request"}
+	git, err := opened(root)
+	if err != nil || r.Forge == nil {
+		return unknown
+	}
+	repository, err := r.origin(ctx, git, root)
+	if err != nil {
+		return unknown
+	}
+	return r.Forge.Words(repository)
+}
+
+// Accounts are the logins known on this machine for the forge of the checkout's origin, and that
+// forge's words.
+func (r *Runtime) Accounts(ctx context.Context, root string) ([]string, forge.Words, error) {
+	git, err := opened(root)
+	if err != nil {
+		return nil, forge.Words{}, err
+	}
+	repository, err := r.origin(ctx, git, root)
+	if err != nil {
+		return nil, forge.Words{}, err
+	}
+	logins, err := r.Forge.Accounts(ctx, repository)
+	return logins, r.Forge.Words(repository), err
+}
+
 // Push sends the commit to its branch on the forge, never by force. A branch that holds it is left.
 func (r *Runtime) Push(ctx context.Context, root, account, branch string, c nodes.Commit, sha string, may func() error) error {
 	repository, account, err := r.forgeOf(ctx, root, account)
@@ -359,8 +399,7 @@ func (r *Runtime) Push(ctx context.Context, root, account, branch string, c node
 		return err
 	}
 	return r.with(ctx, root, c, sha, func(ctx context.Context, bare repo, _ []string) error {
-		address, config := r.Forge.Remote(repository, account)
-		there := remote{program: bare.program, dir: bare.dir, address: address, settings: config}
+		there := r.remote(bare.program, bare.dir, repository, account)
 		held, err := there.head(ctx, branch)
 		if err != nil || held == sha {
 			return err
@@ -378,6 +417,7 @@ func (r *Runtime) Open(ctx context.Context, root, account string, p forge.NewPul
 	if err != nil {
 		return forge.PullRequest{}, err
 	}
+	p.Title, p.Body = r.defused(repository, p.Title), r.defused(repository, p.Body)
 	return r.openPull(ctx, repository, account, p, may)
 }
 
@@ -394,12 +434,12 @@ func (r *Runtime) BranchOnForge(ctx context.Context, root, account, name string)
 	if err != nil {
 		return false, err
 	}
-	address, config := r.Forge.Remote(repository, account)
+	there := r.remote(git, "/", repository, account)
 	wanted := "refs/heads/" + name
-	listing, args := remote{program: git, dir: "/", address: address, settings: config}.git("ls-remote", address, wanted, wanted+"/*")
+	listing, args := there.git("ls-remote", there.address, wanted, wanted+"/*")
 	out, err := listing.run(ctx, nil, args...)
 	if err != nil {
-		return false, explained(err)
+		return false, there.explained(err)
 	}
 	for line := range strings.SplitSeq(string(out), "\n") {
 		// A pattern matches the ends of longer names too.
@@ -441,6 +481,9 @@ func (r *Runtime) Ended(ctx context.Context, root, account, head, commit string)
 	for _, pr := range all {
 		state, err := r.Forge.State(ctx, repository, account, pr.Number)
 		switch {
+		// A forge that answers for none that is open: it opened again after the look above.
+		case errors.Is(err, forge.ErrRefused):
+			return none, false, false, nil
 		case err != nil:
 			return none, false, false, err
 		case !state.Merged && !state.Closed:

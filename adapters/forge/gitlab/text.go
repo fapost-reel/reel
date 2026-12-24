@@ -12,8 +12,8 @@ const zeroWidth = "\u200b"
 // acts are what GitLab acts on in a description, a title or a commit message. Each match is broken
 // after its first group. A broken one matches no more.
 var acts = []*regexp.Regexp{
-	// A quick action, such as /merge or /approve, at the start of a line: GitLab carries it out.
-	regexp.MustCompile(`(?m)^([ \t]*/)[A-Za-z]`),
+	// A quick action, such as /merge or /approve, at the first column of a line: GitLab carries it out.
+	regexp.MustCompile(`(?m)^(/)[A-Za-z]`),
 	// Mentions and references: @name, #1, !1, &1, %1, $1, ~label.
 	regexp.MustCompile(`(?m)((?:^|[^A-Za-z0-9])@)[A-Za-z0-9_]`),
 	regexp.MustCompile(`([#!&$])[0-9]`),

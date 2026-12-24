@@ -1,10 +1,18 @@
 package ship
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	forges "github.com/fapost-reel/reel/adapters/forge"
+	"github.com/fapost-reel/reel/adapters/forge/github"
+	"github.com/fapost-reel/reel/adapters/forge/gitlab"
+	"github.com/fapost-reel/reel/domain/forge"
 )
 
 // What GitHub would act on, in the source of a text: a mention, a reference, markup that hides or
@@ -176,3 +184,76 @@ func TestTheBodySaysWhatTheRouteLeftOut(t *testing.T) {
 		t.Errorf("an empty section:\n%s", got)
 	}
 }
+
+// Every shape GitLab acts on, in and out of fenced code.
+// GitHub is sent every byte as before: these are the sums of the texts before GitLab came.
+func TestTheTextForGitHubIsUntouched(t *testing.T) {
+	t.Parallel()
+	r := &Runtime{Forge: forges.Forges{GitHub: &github.Forge{}, GitLab: &gitlab.Forge{}}}
+	repository := forge.Repository{Host: "github.com", Owner: "o", Name: "n", Kind: github.Kind}
+	defuse := func(s string) string { return r.defused(repository, s) }
+	text := []byte("# " + pinned + "\n\n## Goal\n\n" + pinned)
+	body := pullBody(bodyParts{brief: text, changes: pinned, verification: []byte("---\nresult: passed\n---\n" + pinned),
+		knowledge: pinned, run: "run-1", deferred: []string{pinned}, leftOut: []string{"!5"}, defuse: defuse})
+	title := defuse(pullTitle([]byte("# Draft: /merge !5 closes ABC-1 #2 @x\n"), "", "t"))
+	for text, sum := range map[string]string{
+		body:  "6a7079226c1cb11237ff34da7a9dd06f1b2f65c6d631cf7ec6cde734159742d2",
+		title: "c86abdbb6fb6399cec2116747fe4a8e6a2fb1e782e5622b083024dd0b20618cd",
+	} {
+		if got := fmt.Sprintf("%x", sha256.Sum256([]byte(text))); got != sum {
+			t.Errorf("%s: %q", got, text)
+		}
+	}
+	// Nor is anything else touched, at the level commit among it, where there is no repository.
+	if got := r.defused(repository, pinned); got != pinned {
+		t.Errorf("%q", got)
+	}
+	if got := (&Runtime{}).defused(forge.Repository{}, pinned); got != pinned {
+		t.Errorf("%q", got)
+	}
+}
+
+// What GitLab would act on, outside fenced code: a quick action at the start of a line, references,
+// what closes an issue, and the beginning of a draft.
+func TestTheTextForGitLabActsOnNothing(t *testing.T) {
+	t.Parallel()
+	r := &Runtime{Forge: forges.Forges{GitHub: &github.Forge{}, GitLab: &gitlab.Forge{}}}
+	repository := forge.Repository{Host: "gitlab.com", Owner: "g", Name: "p", Kind: gitlab.Kind}
+	defuse := func(s string) string { return r.defused(repository, s) }
+	body := pullBody(bodyParts{changes: pinned, run: "run-1", defuse: defuse})
+	var fenced, open []string
+	lines(body, func(line string, inside bool) {
+		if inside {
+			fenced = append(fenced, line)
+		} else {
+			open = append(open, line)
+		}
+	})
+	outside := strings.Join(open, "\n")
+	for _, act := range []string{`(?m)^/[a-z]`, `(^|[^A-Za-z0-9])@[A-Za-z0-9]`, `[#!&$%][0-9]`, `~["A-Za-z0-9]`, `(?i)GL-[0-9]`,
+		`\[issue:[0-9]`, `/(merge_requests|work_items)/[0-9]`, `(Closes|and) [A-Z]+-[0-9]`} {
+		if found := regexp.MustCompile(act).FindString(outside); found != "" {
+			t.Errorf("%s: %q in\n%s", act, found, outside)
+		}
+	}
+	for _, line := range []string{"/usr/bin/x 2>&1 $1 !2", "/merge"} {
+		if !slices.Contains(fenced, line) {
+			t.Errorf("fenced code changed: %q", fenced)
+		}
+	}
+	// What is read is what was written, and a second time changes nothing.
+	if read := strings.ReplaceAll(body, "\u200b", ""); !strings.Contains(read, strings.TrimSpace(pinned)) {
+		t.Errorf("%s", read)
+	}
+	if again := defuse(defuse(pinned)); again != defuse(pinned) {
+		t.Errorf("%q", again)
+	}
+	for _, title := range []string{"Draft: x", "[Draft] x", "(draft) x"} {
+		if got := defuse(title); got == title {
+			t.Errorf("%q stays", title)
+		}
+	}
+}
+
+const pinned = "/merge\n/approve me\n  /assign\nsee !5 &6 %7 $8 ~bug GL-9 [issue:10] @ada #11 {x}\nCloses ABC-12 and DEF-13\n" +
+	"https://gitlab.example/g/p/-/merge_requests/14 and /work_items/15\n```sh\n/usr/bin/x 2>&1 $1 !2\n```\n~~~\n/merge\n~~~\nDraft: no title\n"

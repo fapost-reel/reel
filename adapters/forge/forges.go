@@ -30,7 +30,12 @@ func (f Forges) Parse(ctx context.Context, remote string) (forge.Repository, boo
 	if r, ok, err := f.GitHub.Parse(ctx, remote); ok || err != nil {
 		return r, ok, err
 	}
-	return f.GitLab.Parse(ctx, remote)
+	r, ok, err := f.GitLab.Parse(ctx, remote)
+	// An address of GitHub that names no repository is no GitLab to sign in to.
+	if !ok && (r.Host == "github.com" || r.Host == "ssh.github.com") {
+		r = forge.Repository{}
+	}
+	return r, ok, err
 }
 
 // Words of a repository that nobody read say how to sign in to its host, should it be a GitLab.

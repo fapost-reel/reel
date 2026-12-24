@@ -235,12 +235,14 @@ func (l *Leader) settle(ctx context.Context, run nodes.Run, root string) (restor
 	}
 	unsent := sent.LeftOut
 	// Where the work is now, which how far the run went decides.
-	where := "they are in the pull request"
+	var where string
 	switch {
 	case sent.Local:
 		where = "they are in the local branch " + sent.Branch
 	case sent.Number == 0:
-		where = "they are in the branch " + sent.Branch + " on GitHub"
+		where = "they are in the branch " + sent.Branch + " on " + l.Outbox.Words(ctx, root).Service
+	default:
+		where = "they are in the " + l.Outbox.Words(ctx, root).Request
 	}
 	switch err := l.Trees.Restore(ctx, root, patch, unsent); {
 	case errors.Is(err, workspace.ErrBusy):

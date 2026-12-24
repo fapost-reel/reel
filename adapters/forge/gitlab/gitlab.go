@@ -101,7 +101,8 @@ func named(host string) bool {
 
 // Parse reads the https and ssh addresses of a GitLab: a host that is GitLab's by its name, one glab
 // is signed in to, or an alias of the person's ssh that stands for one of them. Groups may be nested.
-// Any name and password in the address are dropped.
+// Any name and password in the address are dropped. Of an https or ssh address it does not claim,
+// it returns the host alone, so that a refusal can name it.
 func (f *Forge) Parse(ctx context.Context, remote string) (forge.Repository, bool, error) {
 	var none forge.Repository
 	// name is the host as the address has it, ssh whether an alias may stand there, user who ssh is.
@@ -137,6 +138,9 @@ func (f *Forge) Parse(ctx context.Context, remote string) (forge.Repository, boo
 		name, path, ssh = at, rest, true
 	}
 	name = strings.ToLower(name)
+	if plainHost.MatchString(name) {
+		none.Host = name
+	}
 	parts := strings.Split(strings.TrimSuffix(strings.Trim(path, "/"), ".git"), "/")
 	r := forge.Repository{Host: name, Owner: strings.Join(parts[:len(parts)-1], "/"), Name: parts[len(parts)-1], Kind: Kind}
 	// Asked first: no program is started for what would be no repository.

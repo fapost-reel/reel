@@ -62,8 +62,7 @@ func (r *Runtime) Update(ctx context.Context, root, account string, pull artifac
 	if err != nil {
 		return err
 	}
-	address, settings := r.Forge.Remote(repository, account)
-	there := remote{program: git, dir: bare.dir, address: address, settings: settings}
+	there := r.remote(git, bare.dir, repository, account)
 	held, err := there.head(ctx, pull.Branch)
 	switch {
 	case err != nil:
@@ -76,10 +75,10 @@ func (r *Runtime) Update(ctx context.Context, root, account string, pull artifac
 		return refuse(executors.Configuration, "%w", err)
 	}
 	fetching, args := there.git("fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head",
-		address, "+refs/heads/"+pull.Branch+":refs/heads/pull")
+		there.address, "+refs/heads/"+pull.Branch+":refs/heads/pull")
 	fetching.args = append(slices.Clip(fetching.args), bare.args...)
 	if _, err := fetching.run(ctx, nil, args...); err != nil {
-		return explained(err)
+		return there.explained(err)
 	}
 	if _, err := bare.run(ctx, nil, "cat-file", "-e", pull.Commit+"^{commit}"); err != nil {
 		return stop("the branch holds another commit, " + held)

@@ -77,7 +77,7 @@ func TestHowFarTheTeamLetsARunGo(t *testing.T) {
 			c.refused = []reach.Level{reach.Ask, reach.PullRequest, reach.Merge}
 		}
 		for _, level := range reach.Levels() {
-			err := team(t, c.config).Permits(level, c.base)
+			err := team(t, c.config).Permits(level, c.base, "GitHub")
 			if want := slices.Contains(c.refused, level); (err != nil) != want {
 				t.Errorf("%s at %s: %v", name, level, err)
 			} else if want && !strings.Contains(err.Error(), c.says) {
