@@ -11,13 +11,18 @@ const placeholder: Plugin = {
     },
 }
 
-// The fonts' licence (OFL) asks to go wherever they go.
+// The fonts' licence (OFL) and the terminal's (MIT) ask to go wherever they go.
 const licences: Plugin = {
-    name: 'reel-font-licences',
+    name: 'reel-licences',
     generateBundle() {
-        for (const font of ['roboto-condensed', 'roboto-mono']) {
-            const source = readFileSync(new URL(`./node_modules/@fontsource-variable/${font}/LICENSE`, import.meta.url), 'utf8')
-            this.emitFile({ type: 'asset', fileName: `assets/${font}-LICENSE.txt`, source })
+        for (const [name, from] of [
+            ['roboto-condensed', '@fontsource-variable/roboto-condensed'],
+            ['roboto-mono', '@fontsource-variable/roboto-mono'],
+            ['xterm', '@xterm/xterm'],
+            ['xterm-addon-fit', '@xterm/addon-fit'],
+        ]) {
+            const source = readFileSync(new URL(`./node_modules/${from}/LICENSE`, import.meta.url), 'utf8')
+            this.emitFile({ type: 'asset', fileName: `assets/${name}-LICENSE.txt`, source })
         }
     },
 }

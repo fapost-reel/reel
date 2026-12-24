@@ -11,6 +11,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
 )
 
 // Handlers answer the requests of the page.
@@ -20,6 +21,7 @@ type Handlers struct {
 	Autopilot *autopilot.Handler
 	Projects  *projects.Handler
 	Settings  *settings.Handler
+	Terminals *terminal.Terminals
 }
 
 // Web are the pages and their actions.
@@ -37,6 +39,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}/accounts", h.Runs.Accounts)
 	r.Get("/projects/{project}/tasks/new", h.Runs.New)
 	r.Post("/projects/{project}/tasks", h.Runs.Create)
+	r.Post("/projects/{project}/tasks/dialog", h.Terminals.Dialog)
 	r.Post("/projects/{project}/account", h.Runs.SetAccount)
 	r.Post("/projects/{project}/tracker", h.Runs.AllowTracker)
 	// The reading has a limit of its own, and the framework's 30 s would cut it.

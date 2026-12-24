@@ -39,6 +39,9 @@ type Command struct {
 	// Env is the whole environment, to which the sandbox adds only the address of its proxy.
 	Env                   []string
 	Stdin, Stdout, Stderr *os.File
+	// Terminal says that Stdin is a terminal: make it the command's controlling terminal, so that
+	// a change of its size reaches the command. Reel opens the terminal; the command opens none.
+	Terminal bool
 	// Extra are further files the command gets, as descriptors from 3 on. No other command gets
 	// them.
 	Extra []*os.File

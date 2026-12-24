@@ -8,7 +8,7 @@ paths:
   - "cmd/reel/**"
   - "cmd/reel-demo/**"
 summary: What the door, the live messages and a page may, must and must not do; how to add a screen and how the page is built.
-reviewed_at: 2026-12-23
+reviewed_at: 2026-12-24
 ---
 # What the daemon, the live messages and a page promise
 
@@ -27,6 +27,14 @@ reviewed_at: 2026-12-23
 - MAY join several events into one message, and send one twice.
 - MUST tell of every run that has new events, and go on after a failure without passing over what was not sent.
 - MUST NOT carry contents of artifacts, texts of events or amounts, or change data.
+
+**A terminal** (`adapters/delivery/laravel/terminal`, adr-20261224-one-terminal-is-one-socket-and-one-agent)
+
+- MUST start an agent only for a ticket that was never used, and stop it with its socket, however that ends; the daemon's stop
+  waits for the cleaning.
+- MUST read the socket all the time, so that a page that goes is seen while a copy is made or the agent hangs.
+- MUST NOT take from the page anything but typed bytes and a size, or let two sockets reach one agent.
+- On the page the output is drawn as text: links (OSC 8) and the clipboard (OSC 52) are swallowed, the title is not taken.
 
 **A page** (`adapters/delivery/laravel/handlers`, `resources/js`)
 

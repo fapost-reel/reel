@@ -19,10 +19,18 @@ import (
 // person reach it. Its permission checks are off: with reading closed it would refuse to write
 // and still exit 0. That is only ever said to a CLI started by the sandbox.
 func arguments(model, out string) []string {
+	return append(append([]string{"-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence"},
+		confined(model)...), "--tools", tools, "--add-dir", out)
+}
+
+// tools are what an agent is offered, in a stage and in a conversation alike.
+const tools = "Bash,Read,Edit,Write,Glob,Grep"
+
+// confined are the flags of every start of the CLI.
+func confined(model string) []string {
 	return []string{
-		"-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--model", model,
-		"--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",
-		"--permission-mode", "bypassPermissions", "--tools", "Bash,Read,Edit,Write,Glob,Grep", "--add-dir", out,
+		"--model", model, "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",
+		"--permission-mode", "bypassPermissions",
 	}
 }
 

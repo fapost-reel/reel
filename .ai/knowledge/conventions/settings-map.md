@@ -130,6 +130,12 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/lead/lead.go` | Store looked at every 250 ms; 30 s pause after a network or provider failure; grace at stop 15 s, 30 s for a stage that acts outside; `finishing` 30 s to write a result |
 | `domain/lead/queue.go` | Queues looked at every 5 s; 30 s pause after a failure; a task whose start was refused is left 10 min |
 | `domain/lead/merge.go` | A pull request looked at every 30 s; no check at all after 2 min means none runs |
+| `domain/executors/talk.go` | `ConversationLimit` 4 hours, the longest a conversation in a terminal lasts |
+| `domain/nodes/draft.go` | The agent's brief is at most 64 KiB and its title 200 characters |
+| `adapters/runtime/claude-code/talk.go` | The result of a conversation is looked for every 500 ms; its terminal starts with 100 columns and 30 rows |
+| `terminal/ticket.go` | 4 terminals at once on the machine; a ticket for one lives 30 s |
+| `terminal/socket.go` | A frame of the page is at most 64 KiB, 1 MiB may wait to be typed; 30 s to send a frame, 5 s to read out an ended agent; at most 500 columns and 300 rows |
+| `resources/js/terminal.ts` | Input is sent in pieces of 16 KiB; the same bounds of the size |
 | `domain/lead/tidy.go` | A reason names at most 100 paths |
 | `adapters/runtime/claude-code/checks.go` | The checks of an attempt, the runs of the evidence among them, get 30 min together, beside the agent's 45; 32 KB of the start and of the end of a command's output are kept |
 | `adapters/runtime/claude-code/evidence.go` | `keptLines` 64 KB of the lines of a test's output that are kept wherever they stand |

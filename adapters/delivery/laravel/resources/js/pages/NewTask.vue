@@ -2,6 +2,7 @@
 import { Link } from '@inertiajs/vue3'
 import { computed, nextTick, ref } from 'vue'
 import { useAction } from '../actions'
+import AgentDialog from '../components/AgentDialog.vue'
 import AppLayout from '../components/AppLayout.vue'
 import ChooseAccount from '../components/ChooseAccount.vue'
 import Icon from '../components/Icon.vue'
@@ -54,6 +55,9 @@ async function focusError() {
     ;(wrong?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? wrong)?.focus()
 }
 
+// A task that exists ends the conversation that was about it.
+const dialog = ref<InstanceType<typeof AgentDialog>>()
+
 function create(start: boolean) {
     if (busy.value) return
     errors.value = {}
@@ -71,13 +75,17 @@ function create(start: boolean) {
         fields: 'Nothing was created. Correct the marked fields.',
         onSuccess: async () => {
             clear()
+            dialog.value?.done()
             // The message of the queue stands above the form.
             await nextTick()
             work.value?.scrollIntoView?.()
         },
         onError: (refused) => {
             // The task exists: sending the form again would only say that its id is taken.
-            if (refused.saved) return clear()
+            if (refused.saved) {
+                dialog.value?.done()
+                return clear()
+            }
             errors.value = Object.fromEntries(fields.filter((f) => refused[f]).map((f) => [f, refused[f]]))
             if (refused.accounts) logins.value = refused.accounts.split(',')
             focusError()
@@ -104,6 +112,7 @@ function choose(login: string) {
         <div ref="work" class="new-task">
             <p v-if="queued && !refusal" class="banner quiet queued" role="status">{{ afterQueue(queued, routes, autopilot) }}</p>
             <div class="new-grid">
+                <AgentDialog ref="dialog" :project="project.id" :draft="draft" :unavailable="startable" @edited="edited" />
                 <div class="new-main">
                     <IssueField v-if="tracker" :project="project.id" :tracker="tracker" :draft="draft" @filled="['title', 'id', 'goal'].forEach(edited)" />
                     <TaskForm :draft="draft" :errors="errors" :my-setting="routes.depth" @edited="edited" />

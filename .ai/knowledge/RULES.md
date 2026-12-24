@@ -73,5 +73,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - The daemon accepts HTTP and WebSocket requests only from localhost with its token and an allowed origin. A second
   `reel serve` reaches it on a unix socket, and the data directory, open to its owner only, is what lets them in. Checked by
   the tests of `adapters/delivery/daemon`. (adr-20261222-one-door-in-front-of-the-daemon)
+- A terminal on the page runs one agent, in the sandbox and with the limits of a stage, and nothing the page sends can name a
+  program or a folder. No process of it is left when its page is gone. Checked by the tests of
+  `adapters/delivery/laravel/terminal`, `adapters/delivery/daemon/terminal_test.go`, `TestATalkIsBoundAsAStage` and
+  `TestAClosedDialogLeavesNothing`. (adr-20261224-one-terminal-is-one-socket-and-one-agent)
 - The Laravel for Go version is pinned; an upgrade is a task of its own.
 - Code targets macOS only; no Linux or Windows branches until a decision says otherwise.

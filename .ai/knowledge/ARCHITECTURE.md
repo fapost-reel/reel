@@ -59,6 +59,10 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   (adr-20261224-the-projects-scripts-guard-three-gates), and the short step that reads an issue, outside any run. An
   agent runs on a token of its own, read through the secrets port when an attempt starts, never on the person's login
   (adr-20261222-a-node-runs-on-a-token-of-its-own).
+- **Conversations** (adr-20261224-one-terminal-is-one-socket-and-one-agent) — a person talks with an agent in a terminal on the
+  page: the port `Talker` (`domain/executors`), which Claude Code fills; `domain/lead` gives the agent a copy of the project and
+  cleans up; `adapters/delivery/laravel/terminal` is the ticket and the WebSocket. The first is the dialog about a new task, no node:
+  no task exists yet. Those at stages and gates are not built.
 - **Ship** (`adapters/runtime/ship`, `adapters/forge/github`) — the last stage: Reel builds the commit from the
   artifacts and takes it as far as the level says (adr-20261222-reel-ships-the-work-itself,
   adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks). `domain/lead`

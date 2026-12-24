@@ -1,0 +1,163 @@
+// The channel to one agent's terminal: a socket, and what has become of it. Nothing here knows the
+// form, so a conversation at a stage can use the same
+// (adr-20261222-interactive-nodes-run-in-a-terminal-inside-reel). One socket is one agent: there is
+// no reconnect, and closing it stops the agent.
+import { ref } from 'vue'
+
+export type TerminalState = 'none' | 'opening' | 'working' | 'lost' | 'ended' | 'failed' | 'broken-off'
+
+/** What the daemon gave for one terminal, or why it gave none. */
+export interface Ticket {
+    id: string
+    error: string
+}
+
+/** A frame of input is at most this, so that a big paste stays under the daemon's limit of a frame. */
+const chunkLimit = 16 * 1024
+
+function pieces(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer>[] {
+    const out = []
+    for (let from = 0; from < bytes.length; ) {
+        let to = Math.min(from + chunkLimit, bytes.length)
+        // Not inside a character: the bytes that continue one in UTF-8 begin with the bits 10.
+        while (to < bytes.length && (bytes[to] & 0xc0) === 0x80) to--
+        out.push(bytes.subarray(from, to))
+        from = to
+    }
+    return out
+}
+
+const within = (value: number, most: number) => Math.min(Math.max(Math.floor(value), 1), most)
+
+export function useTerminal(ticket: (signal: AbortSignal) => Promise<Ticket>, result: (result: unknown) => void) {
+    const state = ref<TerminalState>('none')
+    const why = ref('')
+    const notice = ref('')
+    /** A number for each conversation: the screen starts anew with it. */
+    const session = ref(0)
+
+    // What is held is the one conversation there is: a late answer or frame of another is dropped.
+    let asking: AbortController | undefined
+    let socket: WebSocket | undefined
+    let size: { cols: number; rows: number } | undefined
+    // Output that came before the screen was there to read it.
+    let early: Uint8Array[] = []
+    let screen: ((bytes: Uint8Array) => void) | undefined
+
+    const busy = () => state.value === 'opening' || state.value === 'working'
+
+    function drop() {
+        asking?.abort()
+        asking = undefined
+        const old = socket
+        socket = undefined
+        old?.close()
+    }
+
+    function end(reason: string) {
+        why.value = reason
+        state.value = !reason ? 'ended' : state.value === 'working' ? 'broken-off' : 'failed'
+        drop()
+    }
+
+    async function open() {
+        if (busy()) return
+        drop()
+        early = []
+        screen = undefined
+        why.value = notice.value = ''
+        session.value++
+        state.value = 'opening'
+        const mine = (asking = new AbortController())
+        let given: Ticket
+        try {
+            given = await ticket(mine.signal)
+        } catch (error) {
+            // A request that never got an answer says nothing a person can read.
+            if (asking === mine) end(error instanceof TypeError ? 'Reel does not answer.' : (error as Error).message)
+            return
+        }
+        if (asking !== mine) return
+        asking = undefined
+        if (given.error || !given.id) end(given.error || 'Reel gave no terminal.')
+        else connect(given.id)
+    }
+
+    function connect(id: string) {
+        const mine = new WebSocket('ws://' + location.host + '/terminals/' + encodeURIComponent(id))
+        socket = mine
+        mine.binaryType = 'arraybuffer'
+        mine.onopen = () => socket === mine && report()
+        mine.onmessage = ({ data }) => {
+            if (socket !== mine) return
+            if (typeof data === 'string') return frame(data)
+            const bytes = new Uint8Array(data as ArrayBuffer)
+            if (screen) screen(bytes)
+            else early.push(bytes)
+        }
+        mine.onclose = () => {
+            if (socket !== mine) return
+            socket = undefined
+            state.value = 'lost'
+        }
+    }
+
+    function frame(data: string) {
+        let told: { type?: unknown; text?: unknown; why?: unknown; result?: unknown }
+        try {
+            told = JSON.parse(data) ?? {}
+        } catch {
+            return
+        }
+        if (told.type === 'started') state.value = 'working'
+        else if (told.type === 'notice') notice.value = String(told.text ?? '')
+        else if (told.type === 'result') {
+            notice.value = ''
+            result(told.result)
+        } else if (told.type === 'ended') end(String(told.why ?? ''))
+    }
+
+    function report() {
+        if (size && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(size))
+    }
+
+    /** What the person typed or pasted. */
+    function send(input: string | Uint8Array<ArrayBuffer>) {
+        if (socket?.readyState !== WebSocket.OPEN) return
+        const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : input
+        for (const piece of pieces(bytes)) socket.send(piece)
+    }
+
+    function resize(cols: number, rows: number) {
+        if (!Number.isFinite(cols) || !Number.isFinite(rows)) return
+        size = { cols: within(cols, 500), rows: within(rows, 300) }
+        report()
+    }
+
+    /** Takes the output from here on, and what came before; returns how to stop. */
+    function read(take: (bytes: Uint8Array) => void) {
+        screen = take
+        early.forEach(take)
+        early = []
+        return () => {
+            if (screen === take) screen = undefined
+        }
+    }
+
+    /** The person's own end of it: nothing is left to say. */
+    function close() {
+        drop()
+        early = []
+        why.value = notice.value = ''
+        state.value = 'none'
+    }
+
+    /** The page is going: a browser may keep it for the way back, where it says the agent is gone. */
+    function leave() {
+        if (!busy()) return
+        drop()
+        state.value = 'lost'
+    }
+
+    return { state, why, notice, session, busy, open, close, leave, fail: end, send, resize, read }
+}

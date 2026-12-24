@@ -297,6 +297,14 @@ written.
 Informal synonyms: chat step.
 Use in: source code, documentation.
 
+## Conversation
+
+A person talking with an agent in a terminal on the page, from the opening of the terminal until the agent has written its
+result or either of them ends it. The dialog about a new task is one and is no node, for no task exists yet.
+
+Informal synonyms: dialog, chat, session.
+Use in: source code, documentation.
+
 ## Attach
 
 Moving a Jig project to Reel: Jig's machinery removed, its data kept. Its reverse is detach.

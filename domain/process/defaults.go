@@ -12,6 +12,10 @@ var defaults embed.FS
 // decodes this one with the same code.
 func DefaultFile() []byte { return slices.Clone(defaultText("process.yaml")) }
 
+// Dialog is what the agent of a conversation about a new task is told. No stage has it, and a
+// project cannot replace it: Reel reads the result it asks for.
+func Dialog() []byte { return slices.Clone(defaultText("dialog.md")) }
+
 // defaultText is an embedded default by its name under defaults/, or nil when there is none.
 func defaultText(name string) []byte {
 	b, err := defaults.ReadFile("defaults/" + name)
