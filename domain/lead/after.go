@@ -424,6 +424,16 @@ func plain(value string) string {
 	}, value)
 }
 
+// repositoryOf is the repository in the path of the address of a pull request, or of a merge request.
+func repositoryOf(path string) string {
+	for _, mark := range []string{"/-/merge_requests/", "/pull/"} {
+		if before, _, found := strings.Cut(path, mark); found {
+			return strings.TrimPrefix(before, "/")
+		}
+	}
+	return ""
+}
+
 // scriptEnv are the variables a script is told of its merge. None is a secret.
 func (l *Leader) scriptEnv(ctx context.Context, r records, s nodes.Script) ([]string, error) {
 	_, sent, _, err := l.sent(ctx, r.run)
@@ -445,7 +455,7 @@ func (l *Leader) scriptEnv(ctx context.Context, r records, s nodes.Script) ([]st
 		number = strconv.Itoa(sent.Number)
 	}
 	if at, err := url.Parse(sent.URL); err == nil {
-		repository, _, _ = strings.Cut(strings.TrimPrefix(at.Path, "/"), "/pull/")
+		repository = repositoryOf(at.Path)
 	}
 	var env []string
 	for _, v := range [][2]string{
@@ -464,14 +474,14 @@ func (l *Leader) scriptEnv(ctx context.Context, r records, s nodes.Script) ([]st
 // once none is left, and the outcome is unknown.
 func (l *Leader) lost(ctx context.Context, run string, s nodes.Script) error {
 	end := nodes.ScriptEnd{Outcome: nodes.ScriptUnknown}
-	if !l.clear(ctx, s.ID) {
+	if !l.clearScript(ctx, s.ID) {
 		end.Note = "Reel stopped while it ran, and a process of it may still run."
 	}
 	return l.endScript(ctx, run, s, end)
 }
 
-// clear stops what is left of a start and removes its tree, false when a process may still run.
-func (l *Leader) clear(ctx context.Context, id string) bool {
+// clearScript stops what is left of a start and removes its tree, false when a process may still run.
+func (l *Leader) clearScript(ctx context.Context, id string) bool {
 	if err := l.Scripts.Stop(ctx, id); err != nil {
 		l.log().Error("a process of a script may still run", "id", id, "error", err)
 		return false
@@ -522,7 +532,7 @@ func (l *Leader) recoverScripts(ctx context.Context) {
 	}
 	for _, tree := range trees {
 		if strings.HasPrefix(tree.Run, workspace.ScriptPrefix) {
-			l.clear(ctx, tree.Run)
+			l.clearScript(ctx, tree.Run)
 		}
 	}
 }

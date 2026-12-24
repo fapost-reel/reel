@@ -42,7 +42,7 @@ A decision is one of:
 | `worktree.carry` | Changes | `carry` | Copies the paths into a run's tree, before those the profiles name in `carry`; a path git does not ignore stops the start |
 | `git.base_branch` | Reads | `base_branch` | Written when Reel creates the file. Not the default branch on GitHub: no pull request is opened. Says where the epic of a removed specification must be merged; read from the commit of the forge's default branch |
 | `git.flow` | Reads | `flow` | `staging`: no run starts, by hand or by the autopilot, until Reel can work through that flow |
-| `forge` | Reads | `forge` | `none`: no pull request is opened. GitLab is the task `gitlab-forge` |
+| `forge` | Reads | `forge` | `none`: no pull request is opened. `github` and `gitlab` choose nothing: the address of `origin` does (adr-20261224-reel-asks-a-gitlab-itself-with-the-token-glab-holds) |
 | `hooks.ready` | Reads | `hooks_ready` | The project's scripts Reel runs in the verification, after its checks and before the agent, in the sandbox. Read at the run's base commit. A refusal is repaired or waits for a person |
 | `hooks.consolidate` | Reads | `hooks_consolidate` | As `hooks.ready`, after the consolidation and before its report is published |
 | `hooks.ship` | Reads | `hooks_ship` | As `hooks.ready`, at ship before anything is committed or sent; a refusal waits for a person. A change of the team's file, a set of decisions on knowledge, and a run begun before Reel ran the scripts, open no pull request where any of the three is set |
@@ -67,7 +67,7 @@ A decision is one of:
 | `autopilot.parallel` | Own | `parallel` | "Tasks at a time" of the project, 1 to 64, 1 unless set; the machine's limit stands beside it |
 | `autopilot.runner` | Not needed | — | Reel carries a run itself |
 | `agent.ci_timeout` | Own | `checks_wait` | "Wait for checks" before a merge, 1 to 1440 minutes, 30 unless set |
-| `github.account` | Own | `account` | The project's account |
+| `github.account` | Own | `account` | The project's account, on GitHub or on its GitLab |
 | `release.merge` | Not needed | — | Every raise of the version waits for a person, a minor one too, where Jig may let the agent merge it: adr-20261223-a-raised-version-waits-for-a-person |
 | `route.depth` | Own | `route_depth` | "Route depth" of the project, `full` or `lean`, `full` unless set. A task's own `route_depth` in its `state` wins; `hotfix` is a task's alone and such a task runs alone |
 | `verify.full_run` | Reads | `full_run` | `local`, the default: the checks Reel runs before a verification are the full set, but for a change of documents no check reads, which runs none, and for a repeat of a green run, which is carried under both values. `ci`: what changed since the run's base, and the full set is left to CI. Read at the base commit |

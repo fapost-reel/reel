@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 
+	forges "github.com/fapost-reel/reel/adapters/forge"
 	"github.com/fapost-reel/reel/adapters/forge/github"
+	"github.com/fapost-reel/reel/adapters/forge/gitlab"
 	claudecode "github.com/fapost-reel/reel/adapters/runtime/claude-code"
 	"github.com/fapost-reel/reel/adapters/sandbox/seatbelt"
 	"github.com/fapost-reel/reel/adapters/secrets/keychain"
@@ -37,7 +39,7 @@ var newMachine = func(data string) (*machine, string) {
 		scripts:  seatbelt.NewScripts(box),
 		ports:    ports,
 		trees:    apfs.New(filepath.Join(data, "trees"), box),
-		forge:    &github.Forge{},
+		forge:    forges.Forges{GitHub: &github.Forge{}, GitLab: &gitlab.Forge{}},
 		secrets:  keychain.Store{},
 		issues:   claude,
 	}, ""

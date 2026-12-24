@@ -123,8 +123,7 @@ func (r *Runtime) fresh(ctx context.Context, git, root, account string) (string,
 	if err != nil {
 		return "", err
 	}
-	address, settings := r.Forge.Remote(repository, account)
-	there := remote{program: git, dir: "/", address: address, settings: settings}
+	there := r.remote(git, "/", repository, account)
 	tip, err := there.head(ctx, branch)
 	if err != nil {
 		return "", err
@@ -216,7 +215,7 @@ func fetch(ctx context.Context, there remote, dir, branch, from string) (string,
 		there.address, "+refs/heads/"+branch+":"+copyRef)
 	g.args = append(slices.Clip(g.args), "--git-dir="+filepath.Join(dir, ".git"))
 	if _, err := g.run(ctx, nil, args...); err != nil {
-		return "", explained(err)
+		return "", there.explained(err)
 	}
 	if err := record(from); err != nil {
 		return "", err

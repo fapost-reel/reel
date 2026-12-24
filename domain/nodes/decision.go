@@ -219,6 +219,21 @@ func (e *Engine) answer(c *change, r *Run, n *Node, questions []artifacts.Questi
 
 func (c *change) goOn(r *Run) error {
 	if to := r.onward(); to != r.Status {
+		// A run asked to pause does not stand ready in front of new tasks. One that runs is held where
+		// its attempt would be taken.
+		if to == RunReady {
+			_, stands, err := PauseOf(c, *r)
+			if err != nil {
+				return err
+			}
+			if stands {
+				n, err := c.lastNode(r.ID)
+				if err != nil {
+					return err
+				}
+				return c.wait(r, &n, NeedPaused)
+			}
+		}
 		return c.moveRun(r, to, "")
 	}
 	return nil
@@ -250,7 +265,10 @@ func (c *change) completed(r *Run) error {
 		return err
 	}
 	c.touch(r.ID)
-	return c.moveRun(r, RunCompleted, "")
+	if err := c.moveRun(r, RunCompleted, ""); err != nil {
+		return err
+	}
+	return c.holdForPause(r)
 }
 
 // enter creates the node of a stage from the results there are. before is the change a reader of a
@@ -504,7 +522,7 @@ func (e *Engine) routeFor(ctx context.Context, s seen, class process.Class) (hig
 // with attempts left takes another; otherwise a new node grows from it.
 func (e *Engine) Repeat(ctx context.Context, run string) error {
 	return e.write(ctx, journal.Person, func(c *change) error {
-		r, n, err := c.waiting(run, NeedAttempts, NeedUnknown, NeedAccess, NeedVerification, NeedReview, NeedHooks)
+		r, n, err := c.waiting(run, NeedAttempts, NeedUnknown, NeedAccess, NeedVerification, NeedReview, NeedHooks, NeedStopped)
 		if err != nil {
 			return err
 		}
@@ -521,7 +539,8 @@ func (e *Engine) Repeat(ctx context.Context, run string) error {
 		stage, _ := r.Route.Stage(n.Stage)
 		switch {
 		// The node did its work and is finished: the stage is judged again by a new one.
-		case r.Need == NeedVerification || r.Need == NeedReview || r.Need == NeedHooks:
+		// A stopped node is over too, and the new one has all its attempts.
+		case r.Need == NeedVerification || r.Need == NeedReview || r.Need == NeedHooks || r.Need == NeedStopped:
 			err = c.newNode(&r, stage, n.Inputs, n.ID)
 		case len(list) < n.MaxAttempts:
 			err = c.moveNode(&r, &n, NodeRunning, "repeat")
@@ -651,7 +670,8 @@ func (e *Engine) SetRunMode(ctx context.Context, run string, mode Mode) error {
 		}
 		// Nobody has checked the process here, and nobody but the person may say yes to sending:
 		// both stay for a person.
-		if r.Need == NeedUnknown || r.Need == NeedSend {
+		// Nor does a mode lift what a person asked for.
+		if r.Need == NeedUnknown || r.Need == NeedSend || r.Need == NeedPaused || r.Need == NeedStopped {
 			return nil
 		}
 		if strings.HasPrefix(r.Reason, circles) {

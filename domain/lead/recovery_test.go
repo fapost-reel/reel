@@ -399,3 +399,185 @@ func TestACheckoutOnAnotherCommitIsNotTouched(t *testing.T) {
 		}
 	})
 }
+
+// A daemon cut at any point after a stop was asked never starts the stopped stage by itself, though
+// without stops an unknown outcome would be repeated.
+func TestACrashDuringAStop(t *testing.T) {
+	died := true
+	for after := 1; died; after++ {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			w.unasked()
+			w.agent.do = holding("implement")
+			r := w.auto("a", nodes.Free)
+			first := &mortal{Store: w.store}
+			stop := w.daemon(first)
+			settle()
+			first.after.Store(first.writes.Load() + int64(after))
+			list := w.attempts(r.ID)
+			w.must(w.engine(first).Stop(w.ctx, r.ID, list[len(list)-1].ID, ""))
+			settle()
+			stop()
+			died = first.dead.Load()
+			stop = w.daemon(w.store)
+			defer stop()
+			settle()
+			if got := w.run(r.ID); got.Need != nodes.NeedStopped || !slices.Equal(w.agent.stages(), whole[:2]) {
+				t.Fatalf("after %d writes: %s", after, w.state(r.ID))
+			}
+		})
+	}
+}
+
+// A pause asked before a crash is neither lost nor lets a stage be started twice.
+func TestACrashDuringAPause(t *testing.T) {
+	died := true
+	for after := 1; died; after++ {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			w.unasked()
+			r := w.manual("a")
+			first := &mortal{Store: w.store}
+			w.agent.started = func(req executors.Request) {
+				if req.Stage == "implement" {
+					w.must(w.engine(first).Pause(w.ctx, req.Run.ID, ""))
+					first.after.Store(first.writes.Load() + int64(after))
+				}
+			}
+			stop := w.daemon(first)
+			settle()
+			stop()
+			died = first.dead.Load()
+			w.agent.started = nil
+			stop = w.daemon(w.store)
+			defer stop()
+			settle()
+			if w.run(r.ID).Need == nodes.NeedUnknown {
+				w.must(w.engine(w.store).Repeat(w.ctx, r.ID))
+				settle()
+			}
+			if got := w.run(r.ID); got.Need != nodes.NeedPaused || slices.Contains(w.agent.stages(), "verify") {
+				t.Fatalf("after %d writes: %s", after, w.state(r.ID))
+			}
+			w.must(w.engine(w.store).Resume(w.ctx, r.ID, ""))
+			settle()
+			if w.run(r.ID).Status != nodes.RunCompleted {
+				t.Fatalf("after %d writes, resumed: %s", after, w.state(r.ID))
+			}
+		})
+	}
+}
+
+// Nothing is started beside a lost process that cannot be proved gone, by a repeat or by a new run in
+// the folder of a closed one.
+func TestNothingStartsBesideALostProcess(t *testing.T) {
+	broken := map[string]func(*box){
+		"the stop fails":            func(b *box) { b.stop = workspace.ErrAlive },
+		"the sandbox does not work": func(b *box) { b.check = errors.New("no sandbox") },
+	}
+	mend := func(w *world) { w.box.mu.Lock(); defer w.box.mu.Unlock(); w.box.stop, w.box.check = nil, nil }
+	stillRuns := func(w *world, run string, started int) {
+		w.t.Helper()
+		if got := w.run(run); got.Need != nodes.NeedUnknown || got.Reason != nodes.StillRuns || len(w.agent.requests()) != started {
+			w.t.Fatal(w.state(run))
+		}
+	}
+	for name, damage := range broken {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.unasked()
+				damage(w.box)
+				r := w.manual("a")
+				w.lost(r.ID, "as-it-was")
+				stop := w.daemon(w.store)
+				defer stop()
+				settle()
+				w.must(w.engine(w.store).Repeat(w.ctx, r.ID))
+				settle()
+				stillRuns(w, r.ID, 0)
+				// Closing is never refused, or the folder would be locked for good.
+				w.must(w.engine(w.store).Cancel(w.ctx, r.ID, ""))
+				settle()
+				if w.run(r.ID).Status != nodes.RunCancelled {
+					t.Fatal(w.state(r.ID))
+				}
+				next := w.manual("b")
+				settle()
+				stillRuns(w, next.ID, 0)
+				mend(w)
+				w.must(w.engine(w.store).Repeat(w.ctx, next.ID))
+				settle()
+				if w.run(next.ID).Status != nodes.RunCompleted || len(w.events(r.ID, "attempt.gone")) != 1 {
+					t.Fatal(w.state(next.ID))
+				}
+			})
+		})
+	}
+	// The scripts of ship are stopped, which proves nothing of what it sent, and a repeat is safe by
+	// what ship finds: it starts once they are gone.
+	t.Run("ship", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			w.unasked()
+			w.agent.do = holding("ship")
+			r := w.auto("a", nodes.Free)
+			first := &mortal{Store: w.store}
+			stop := w.daemon(first)
+			settle()
+			first.kill()
+			stop()
+			w.box.stop = workspace.ErrAlive
+			stop = w.daemon(w.store)
+			defer stop()
+			settle()
+			w.must(w.engine(w.store).Repeat(w.ctx, r.ID))
+			settle()
+			stillRuns(w, r.ID, 5)
+			mend(w)
+			w.agent.do = nil
+			w.must(w.engine(w.store).Repeat(w.ctx, r.ID))
+			settle()
+			if w.run(r.ID).Status != nodes.RunCompleted {
+				t.Fatal(w.state(r.ID))
+			}
+		})
+	})
+}
+
+// blind is a store that cannot say once which processes are lost.
+type blind struct {
+	nodes.Store
+	asked atomic.Int32
+}
+
+type blindTx struct {
+	nodes.Tx
+	*blind
+}
+
+func (b *blind) Read(ctx context.Context, fn func(nodes.Tx) error) error {
+	return b.Store.Read(ctx, func(tx nodes.Tx) error { return fn(blindTx{tx, b}) })
+}
+
+func (b blindTx) UnknownAttempts(project, tree string) ([]nodes.Attempt, error) {
+	if b.asked.Add(1) == 1 {
+		return nil, errors.New("the database is locked")
+	}
+	return b.Tx.UnknownAttempts(project, tree)
+}
+
+// A database that does not answer says nothing of a process: Reel looks again and asks nobody.
+func TestABusyDatabaseIsNoLostProcess(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.unasked()
+		r := w.manual("a")
+		stop := w.daemon(&blind{Store: w.store})
+		defer stop()
+		settle()
+		if w.run(r.ID).Status != nodes.RunCompleted || len(w.events(r.ID, "run.waiting")) != 0 {
+			t.Fatal(w.state(r.ID))
+		}
+	})
+}

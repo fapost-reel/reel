@@ -122,7 +122,7 @@ func (l *Leader) ruledSet(ctx context.Context, c changing) (changing, error) {
 	if c.team, err = settings.ParseTeam(content); err != nil {
 		return c, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 	}
-	if err := permits(c.team, c.to, ""); err != nil {
+	if err := permits(c.team, c.to, "", ""); err != nil {
 		return c, err
 	}
 	return l.into(ctx, c)
@@ -281,7 +281,7 @@ func (l *Leader) unseenSet(ctx context.Context, p nodes.Project, c nodes.FileCha
 	}
 	team, err := settings.ParseTeam(content)
 	if err == nil {
-		err = permits(team, reach.Merge, c.BaseBranch)
+		err = permits(team, reach.Merge, c.BaseBranch, l.service(ctx, team, c.BaseBranch, p.Path))
 	}
 	if err != nil {
 		return "the team's rules on the default branch forbid the merge: " + string(artifacts.Redact([]byte(err.Error()))), false

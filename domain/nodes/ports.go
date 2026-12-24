@@ -94,6 +94,8 @@ type Tx interface {
 	Attempts(node string) ([]Attempt, error)
 	// ActiveAttempts are those scheduled or running, of every project.
 	ActiveAttempts() ([]Attempt, error)
+	// UnknownAttempts are those of unknown outcome of every run that works or worked in a tree of a project.
+	UnknownAttempts(project, tree string) ([]Attempt, error)
 	InsertAttempt(Attempt) error
 	UpdateAttempt(Attempt) error
 

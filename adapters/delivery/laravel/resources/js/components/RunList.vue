@@ -23,7 +23,7 @@ const old = (run: RunEntry) => age(run.createdAt, Date.parse(props.now))
                     :href="'/projects/' + project.id + '/runs/' + run.id"
                     :aria-current="run.id === current ? 'page' : undefined"
                 >
-                    <Status :said="runExecution(run.asksMerge ? 'waiting' : run.status)" wordless />
+                    <Status :said="runExecution(run.asksMerge ? 'waiting' : run.status, run.need)" wordless />
                     <b class="run-task">{{ run.task }}</b>
                     <span class="c3">{{ old(run) }}</span>
                     <span class="strip" role="img" :aria-label="strip(run)">

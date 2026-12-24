@@ -29,7 +29,7 @@ var _ forge.Forge = (*Forge)(nil)
 // A token of no kind that artifacts.Redact knows: only holding it back keeps it out.
 const token = "tok-LANTERN-held-in-memory-only"
 
-var repo = forge.Repository{Host: "github.com", Owner: "owner", Name: "name"}
+var repo = forge.Repository{Host: "github.com", Owner: "owner", Name: "name", Kind: Kind}
 
 // fakeGH writes down what it was told and answers as gh does.
 func fakeGH(t *testing.T) (program string, seen func() string) {
@@ -191,7 +191,7 @@ func TestParse(t *testing.T) {
 		"https://user:hunter2@github.com/owner/name.git", "https://token@github.com/owner/name",
 		"git@github.com:owner/name.git", "git@github.com:owner/name", "ssh://git@github.com/owner/name.git",
 	} {
-		if got, ok := f.Parse(address); !ok || got != repo {
+		if got, ok, _ := f.Parse(t.Context(), address); !ok || got != repo {
 			t.Errorf("%q: %+v %v", address, got, ok)
 		}
 	}
@@ -202,7 +202,7 @@ func TestParse(t *testing.T) {
 		"https://github.com:8443/owner/name", "https://github.com/owner/name?x=1", "git@github.com:owner/name/extra",
 		"other@github.com:owner/name", "ssh://other@github.com/owner/name", "github.com:owner/name", "https://github.com/ow ner/name",
 	} {
-		if got, ok := f.Parse(address); ok {
+		if got, ok, _ := f.Parse(t.Context(), address); ok {
 			t.Errorf("%q was taken for %+v", address, got)
 		}
 	}
@@ -211,14 +211,14 @@ func TestParse(t *testing.T) {
 func TestAccountsAreTheOnesGhHolds(t *testing.T) {
 	t.Parallel()
 	f, seen := client(t, answer(200, `{}`))
-	got, err := f.Accounts(context.Background(), "github.com")
+	got, err := f.Accounts(context.Background(), repo)
 	if err != nil || !slices.Equal(got, []string{"first", "second"}) {
 		t.Errorf("%q %v", got, err)
 	}
 	if strings.Contains(seen(), "show-token") || !strings.Contains(seen(), "args: auth status --hostname github.com --json hosts\n") {
 		t.Errorf("gh was told %s", seen())
 	}
-	if _, err := f.Accounts(context.Background(), "example.com"); err == nil {
+	if _, err := f.Accounts(context.Background(), forge.Repository{Host: "example.com"}); err == nil {
 		t.Error("another host was asked for")
 	}
 }
@@ -433,7 +433,7 @@ func TestAGhThatDoesNotAnswerIsTriedAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := &Forge{GH: program, limit: 200 * time.Millisecond}
-	_, listing := f.Accounts(context.Background(), "github.com")
+	_, listing := f.Accounts(context.Background(), repo)
 	_, asking := f.Check(context.Background(), repo, "ada")
 	for name, err := range map[string]error{"the accounts": listing, "a token": asking} {
 		if got := executors.FailureOf(err); err == nil || got.Kind != executors.Network {

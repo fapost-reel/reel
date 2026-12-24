@@ -71,6 +71,31 @@ func (l *Leader) StartNew(ctx context.Context, project string, task nodes.NewTas
 	return run, nil
 }
 
+// Stands refuses to take a manual run further while its checkout stands on another commit.
+func (l *Leader) Stands(ctx context.Context, run string) error {
+	var r nodes.Run
+	var p nodes.Project
+	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		if r, err = tx.Run(run); err != nil {
+			return err
+		}
+		p, err = tx.Project(r.Project)
+		return err
+	}); err != nil || r.Mode != nodes.Manual {
+		return err
+	}
+	head, err := l.Head(ctx, p.Path)
+	if err != nil {
+		return fmt.Errorf("%w: the commit of the project folder cannot be read (%w)", nodes.ErrRefused, err)
+	}
+	if head != r.BaseCommit {
+		short := func(hash string) string { return hash[:min(len(hash), 7)] }
+		return fmt.Errorf("%w: the project folder stands on %s, and this run began from %s: check out %s, then try again, or cancel the run",
+			nodes.ErrRefused, short(head), short(r.BaseCommit), short(r.BaseCommit))
+	}
+	return nil
+}
+
 // ready asks what would stop a manual run of the task in the project's checkout, and gives the
 // commit it would start from. may says what Jig's files hold against the start, and is asked before
 // git and the forge. class is the task's, read once the checkout has passed.
@@ -128,7 +153,7 @@ func (l *Leader) ready(ctx context.Context, project, task string, may func(root 
 	if ships {
 		level = p.Reach
 	}
-	if err := team.Permits(level, ""); err != nil {
+	if err := team.Permits(level, "", ""); err != nil {
 		return "", fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 	}
 	if ships {

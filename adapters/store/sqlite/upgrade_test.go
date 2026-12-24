@@ -167,6 +167,19 @@ func TestUnfinishedRunsGoOnAfterTheSettingsUpdate(t *testing.T) {
 				t.Errorf("%s: %s, branch %q", r.Task, r.Status, r.Branch)
 			}
 		}
+		// Records written before there were pauses and stops ask for neither.
+		for id := range status {
+			r, err := tx.Run(id)
+			if err != nil {
+				return err
+			}
+			if _, asked, err := nodes.PauseOf(tx, r); err != nil || asked {
+				t.Errorf("%s: a pause %v %v", r.Task, asked, err)
+			}
+			if p, err := nodes.PullOf(tx, id); err != nil || p.Held {
+				t.Errorf("%s: held %v %v", r.Task, p.Held, err)
+			}
+		}
 		// The waiting merge still holds its place.
 		if taken, err := nodes.PlacesTaken(tx, now.project.ID); err != nil || taken != 2 {
 			t.Errorf("%d places, %v", taken, err)
@@ -181,6 +194,19 @@ func TestUnfinishedRunsGoOnAfterTheSettingsUpdate(t *testing.T) {
 	upgraded.limit(now.project.ID, 8)
 	if r, ok, err := e.Activate(ctx, now.project.ID); err != nil || !ok || r.ID != ready {
 		t.Errorf("activated %s %v %v", r.Task, ok, err)
+	}
+	// An old run is paused and goes on as a new one does.
+	upgraded.must(e.Pause(ctx, running, "after the update"))
+	upgraded.read(func(tx nodes.Tx) error {
+		r, err := tx.Run(running)
+		if r.Status != nodes.RunWaiting || r.Need != nodes.NeedPaused {
+			t.Errorf("an old run under a pause: %s %s", r.Status, r.Need)
+		}
+		return err
+	})
+	upgraded.must(e.Resume(ctx, running, ""))
+	if _, ok, err := e.Activate(ctx, now.project.ID, running); err != nil || !ok {
+		t.Errorf("resumed: %v %v", ok, err)
 	}
 	upgraded.must(e.Repeat(ctx, waiting))
 	for _, run := range []string{ready, running, waiting} {

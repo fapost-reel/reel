@@ -20,7 +20,6 @@ import (
 	"io"
 	"io/fs"
 	"net"
-	"net/url"
 	"os"
 	"os/exec"
 	"path"
@@ -50,7 +49,11 @@ var (
 )
 
 // ChooseAccount carries the logins to choose from, for the page to offer them.
-type ChooseAccount struct{ Logins []string }
+type ChooseAccount struct {
+	Logins []string
+	// Service is what the forge of the accounts is called.
+	Service string
+}
 
 func (e *ChooseAccount) Error() string {
 	return "ship: several accounts are known (" + strings.Join(e.Logins, ", ") + "); choose the one of this project"
@@ -463,8 +466,11 @@ func (s *shipping) prepare(ctx context.Context, dir string) (sending, error) {
 	if len(private) > 0 {
 		return none, refuse(executors.Validation, "these files are the person's own and are never sent: %s: take them out of the change, or commit their removal by hand, then run again", strings.Join(private, ", "))
 	}
-	title := withIssue(pullTitle(in.brief, in.knowledge.Summary, run.Task), run.Issue)
-	if out.shown.Commit, out.who, err = s.commit(ctx, out.bare, tree, title); err != nil {
+	// At the level commit no repository is asked for, and the texts stay as they are written.
+	defuse := func(text string) string { return s.runtime.defused(out.repository, text) }
+	title := cut(defuse(pullTitle(in.brief, in.knowledge.Summary, run.Task)), titleLimit)
+	title = withIssue(title, run.Issue)
+	if out.shown.Commit, out.who, err = s.commit(ctx, out.bare, tree, title, defuse); err != nil {
 		return none, err
 	}
 	// A name of a file may hold a key too, and these names are shown and go into the artifact and
@@ -480,7 +486,7 @@ func (s *shipping) prepare(ctx context.Context, dir string) (sending, error) {
 		out.shown.Title, out.shown.Base = title, out.base
 		out.shown.Body = pullBody(bodyParts{brief: in.brief, verification: in.verification, changes: in.change.Summary,
 			knowledge: in.knowledge.Summary, run: run.ID, leftOut: left, notes: run.Notes,
-			deferred: run.Deferred, dismissed: run.Dismissed, waived: run.Waived})
+			deferred: run.Deferred, dismissed: run.Dismissed, waived: run.Waived, defuse: defuse})
 	}
 	out.shown.Digest = digest(level, out.base, out.shown)
 	return out, nil
@@ -765,8 +771,7 @@ func (r *Runtime) openPull(ctx context.Context, repository forge.Repository, acc
 func (s *shipping) send(before, whole context.Context, out sending) executors.Result {
 	commit, branch := out.shown.Commit, out.shown.Branch
 	repository, account := out.repository, out.account
-	address, settings := s.runtime.Forge.Remote(repository, account)
-	there := remote{program: s.program, dir: out.bare.dir, address: address, settings: settings}
+	there := s.runtime.remote(s.program, out.bare.dir, repository, account)
 	pushed, err := pushBranch(before, whole, there, commit, branch, "", func() error { return s.beginPush(before, out.level) })
 	switch {
 	case errors.Is(err, forge.ErrUnknown):
@@ -902,8 +907,7 @@ func (r *Runtime) Ready(ctx context.Context, root, account, commit string, to re
 	if err != nil {
 		return err
 	}
-	address, settings := r.Forge.Remote(repository, account)
-	tip, err := remote{program: git, dir: "/", address: address, settings: settings}.head(ctx, base)
+	tip, err := r.remote(git, "/", repository, account).head(ctx, base)
 	if err != nil {
 		return err
 	}
@@ -985,8 +989,16 @@ func (r *Runtime) origin(ctx context.Context, git, root string) (forge.Repositor
 		return none, refuse(executors.Configuration, "%w: %s has no remote named origin", ErrNoRepository, root)
 	}
 	// The address may hold a password, so it goes into no error.
-	repository, ok := r.Forge.Parse(strings.TrimSpace(string(address)))
+	repository, ok, err := r.Forge.Parse(ctx, strings.TrimSpace(string(address)))
+	if err != nil {
+		return none, &refusal{kindOf(err), err}
+	}
 	if !ok {
+		// Only the host is told of an address nobody read.
+		if repository.Host != "" {
+			return none, refuse(executors.Configuration, "%w: point origin of %s at a repository of %s or of a GitLab; if %s is a GitLab, sign in with: %s",
+				ErrNoRepository, root, host, repository.Host, r.Forge.Words(repository).SignIn)
+		}
 		return none, refuse(executors.Configuration, "%w: point origin of %s at a repository of %s", ErrNoRepository, root, host)
 	}
 	return repository, nil
@@ -996,14 +1008,15 @@ func (r *Runtime) origin(ctx context.Context, git, root string) (forge.Repositor
 // returns it with the default branch.
 func (r *Runtime) as(ctx context.Context, repository forge.Repository, account string) (string, string, error) {
 	if account == "" {
-		logins, err := r.Forge.Accounts(ctx, repository.Host)
+		logins, err := r.Forge.Accounts(ctx, repository)
 		switch {
 		case err != nil:
 			return "", "", &refusal{kindOf(err), err}
 		case len(logins) == 0:
-			return "", "", refuse(executors.Authentication, "%w: no account of %s is known here; sign in with: gh auth login", forge.ErrAccount, host)
+			return "", "", refuse(executors.Authentication, "%w: no account of %s is known here; sign in with: %s",
+				forge.ErrAccount, repository.Host, r.Forge.Words(repository).SignIn)
 		case len(logins) > 1:
-			return "", "", &refusal{executors.Configuration, &ChooseAccount{Logins: logins}}
+			return "", "", &refusal{executors.Configuration, &ChooseAccount{Logins: logins, Service: r.Forge.Words(repository).Service}}
 		}
 		account = logins[0]
 	}
@@ -1035,15 +1048,8 @@ func (r *Runtime) at(ctx context.Context, root, account string, pull artifacts.P
 	if err != nil {
 		return none, "", err
 	}
-	address, err := url.Parse(pull.URL)
-	if err != nil {
-		return none, "", refuse(executors.Configuration, "the pull request has no address")
-	}
-	owner, rest, _ := strings.Cut(strings.TrimPrefix(address.Path, "/"), "/")
-	name, _, _ := strings.Cut(rest, "/")
-	// The forge takes these for one whatever the case.
-	if !strings.EqualFold(address.Host, repository.Host) || !strings.EqualFold(owner, repository.Owner) ||
-		!strings.EqualFold(strings.TrimSuffix(name, ".git"), strings.TrimSuffix(repository.Name, ".git")) {
+	// What an address of the repository looks like, its forge knows.
+	if !r.Forge.Owns(repository, pull.URL) {
 		return none, "", refuse(executors.Configuration, "origin of %s is no longer the repository of the pull request", root)
 	}
 	account, _, err = r.as(ctx, repository, account)
@@ -1261,14 +1267,14 @@ func identity(ctx context.Context, git, root string) (string, string, error) {
 
 // commit commits the tree on the base in the person's name. The same inputs give the same commit,
 // so that a repeated ship finds what it pushed. who is the committer, as git's variables.
-func (s *shipping) commit(ctx context.Context, bare repo, tree, title string) (commit string, who []string, err error) {
+func (s *shipping) commit(ctx context.Context, bare repo, tree, title string, defuse func(string) string) (commit string, who []string, err error) {
 	message := title + "\n\nReel run " + s.request.Run.ID + ", task " + s.request.Run.Task + "\n"
 	// The forge acts on a commit message as on a body.
 	if left := block("Deferred findings", s.request.Run.Deferred); left != "" {
-		message += "\n" + cut(neutral(string(artifacts.Redact([]byte(left)))), bodyLimit) + "\n"
+		message += "\n" + cut(defuse(neutral(string(artifacts.Redact([]byte(left))))), bodyLimit) + "\n"
 	}
 	if waived := block("Hook waivers", s.request.Run.Waived); waived != "" {
-		message += "\n" + cut(neutral(string(artifacts.Redact([]byte(waived)))), bodyLimit) + "\n"
+		message += "\n" + cut(defuse(neutral(string(artifacts.Redact([]byte(waived))))), bodyLimit) + "\n"
 	}
 	return commitOn(ctx, s.program, bare, s.request.Run.Repository, tree, message, s.request.Run.StartedAt, s.request.BaseCommit)
 }
@@ -1403,12 +1409,20 @@ func transfer(ctx context.Context, from, to repo, commit string, excluded ...str
 type remote struct {
 	program, dir, address string
 	settings              []string
+	// signIn is the command that signs an account of the forge in.
+	signIn string
 }
 
-// git reaches the forge: the person's home is where gh keeps the accounts, and no setting of git's
-// is read, which could send the push, and the token with it, elsewhere.
+// remote is the forge's side of git for the repository, run from dir as the account.
+func (r *Runtime) remote(program, dir string, repository forge.Repository, account string) remote {
+	address, settings := r.Forge.Remote(repository, account)
+	return remote{program: program, dir: dir, address: address, settings: settings, signIn: r.Forge.Words(repository).SignIn}
+}
+
+// git reaches the forge: the person's home is where gh and glab keep the accounts, and no setting
+// of git's is read, which could send the push, and the token with it, elsewhere.
 func (r remote) git(args ...string) (repo, []string) {
-	env := inherited([]string{"HOME", "USER", "LANG", "GH_CONFIG_DIR", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR",
+	env := inherited([]string{"HOME", "USER", "LANG", "GH_CONFIG_DIR", "GLAB_CONFIG_DIR", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR",
 		"DBUS_SESSION_BUS_ADDRESS", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy"}, unconfigured...)
 	// A transfer that stands still ends by itself, also when Reel is gone.
 	config := []string{"-c", "http.followRedirects=false", "-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=120",
@@ -1419,12 +1433,12 @@ func (r remote) git(args ...string) (repo, []string) {
 }
 
 // explained is why git did not get through to the forge.
-func explained(err error) error {
+func (r remote) explained(err error) error {
 	said := err.Error()
 	for _, sign := range []string{"Authentication failed", "could not read Username", "could not read Password",
 		"Permission denied", "Repository not found", "returned error: 401", "returned error: 403"} {
 		if strings.Contains(said, sign) {
-			return refuse(executors.Authentication, "the forge did not let the account in; sign it in with: gh auth login: %w", err)
+			return refuse(executors.Authentication, "the forge did not let the account in; sign it in with: %s: %w", r.signIn, err)
 		}
 	}
 	return refuse(executors.Network, "the forge was not reached: %w", err)
@@ -1435,7 +1449,7 @@ func (r remote) head(ctx context.Context, branch string) (string, error) {
 	git, args := r.git("ls-remote", r.address, "refs/heads/"+branch)
 	out, err := git.run(ctx, nil, args...)
 	if err != nil {
-		return "", explained(err)
+		return "", r.explained(err)
 	}
 	for line := range strings.SplitSeq(string(out), "\n") {
 		// A pattern matches the ends of longer names too.
@@ -1460,5 +1474,5 @@ func (r remote) push(ctx context.Context, commit, branch string) error {
 			return refuse(executors.Validation, "the forge refused the branch %s: %s", branch, cut(why, 200))
 		}
 	}
-	return explained(err)
+	return r.explained(err)
 }

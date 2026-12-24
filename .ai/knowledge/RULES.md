@@ -28,8 +28,8 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - Missing data is never recorded as zero; every observation carries unit, source, availability and method
   version. Checked by journal tests.
 - An unknown outcome after a crash waits for a person. The one exception: autopilot without stops repeats the
-  attempt once, when the old process is known to be stopped, the tree is clean and the stage works only in its own
-  tree. Checked by `domain/nodes/recovery_test.go` and the recovery scenario (M4).
+  attempt once, when the old process is known to be stopped, the tree is clean, the stage works only in its own
+  tree and no person asked to stop it. Checked by `domain/nodes/recovery_test.go` and the recovery scenario (M4).
   (adr-20261222-a-project-autopilot-has-two-modes)
 - No secret appears in a file, an argument, a log, an artifact or a configuration snapshot; provider keys and the
   token of the nodes live in the Keychain, and the nodes' token reaches the CLI only on a descriptor, never in its

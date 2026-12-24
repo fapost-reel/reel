@@ -137,8 +137,8 @@ func (l *Leader) tip(ctx context.Context, p nodes.Project, to reach.Level) (stri
 
 // permits asks the team's rules of a change that goes as far as to. A change that is no run passes
 // no gate, so it may not leave the project's scripts behind.
-func permits(team settings.Team, to reach.Level, baseBranch string) error {
-	if err := cmp.Or(team.Permits(to, baseBranch), team.Ungated(to)); err != nil {
+func permits(team settings.Team, to reach.Level, baseBranch, service string) error {
+	if err := cmp.Or(team.Permits(to, baseBranch, service), team.Ungated(to)); err != nil {
 		return fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 	}
 	return nil
@@ -155,7 +155,7 @@ func (l *Leader) into(ctx context.Context, c changing) (changing, error) {
 	}
 	if c.baseBranch == "" {
 		if c.baseBranch, err = l.Outbox.DefaultBranch(ctx, c.project.Path, c.project.Account); err != nil {
-			return c, fmt.Errorf("the default branch on GitHub is not known: %w", err)
+			return c, fmt.Errorf("the default branch on %s is not known: %w", l.Outbox.Words(ctx, c.project.Path).Service, err)
 		}
 	}
 	return c, nil
@@ -175,7 +175,7 @@ func (l *Leader) prepare(ctx context.Context, c changing, want settings.Values) 
 		// What cannot be read holds nothing back here: Edit says why it cannot be changed.
 		c.team, _ = settings.ParseTeam(c.before)
 	}
-	if err := permits(c.team, c.to, ""); err != nil {
+	if err := permits(c.team, c.to, "", ""); err != nil {
 		return c, err
 	}
 	if !c.had {
@@ -427,6 +427,8 @@ func (l *Leader) publish(ctx context.Context, c nodes.FileChange) error {
 		c.State, c.Reason = state, reason
 		return l.Engine.MoveFileChange(context.WithoutCancel(ctx), c)
 	}
+	// words are those of the forge, for the sentences that name it.
+	words := func() forge.Words { return l.Outbox.Words(ctx, p.Path) }
 	// failed is a step that did not take effect. sent is what is so where the level was lowered, known
 	// is what can be said once a passing failure is given up.
 	failed := func(err error, sent, known string) error {
@@ -479,11 +481,11 @@ func (l *Leader) publish(ctx context.Context, c nodes.FileChange) error {
 	if opensPull(c.Level) {
 		pull, merged, found, err := l.Publisher.Ended(ctx, p.Path, p.Account, c.Branch, c.Commit)
 		if err != nil {
-			return failed(err, "nothing was sent", "what reached GitHub could not be asked")
+			return failed(err, "nothing was sent", "what reached "+words().Service+" could not be asked")
 		}
 		if found {
 			c.PullURL, c.PullNumber, c.OpenedAt = pull.URL, pull.Number, l.Engine.Now().UTC()
-			return l.changeEnded(ctx, c, p, merged, "the pull request was closed")
+			return l.changeEnded(ctx, c, p, merged, "the "+words().Request+" was closed")
 		}
 	}
 	// As for a run: a level lowered before anything left sends nothing.
@@ -499,11 +501,11 @@ func (l *Leader) publish(ctx context.Context, c nodes.FileChange) error {
 		forge.NewPullRequest{Title: title, Body: body, Head: c.Branch, Base: c.BaseBranch}, may(opensPull))
 	switch {
 	case errors.Is(err, errLowered):
-		return end(nodes.ChangePushed, "The level of the project was lowered meanwhile: the branch is pushed and no pull request was opened.")
+		return end(nodes.ChangePushed, "The level of the project was lowered meanwhile: the branch is pushed and no "+words().Request+" was opened.")
 	case err != nil:
-		pushed := "the branch " + c.Branch + " is pushed"
-		return failed(err, "no pull request was opened", unsure(err, pushed+" and no pull request is known to have been opened",
-			pushed+"; whether a pull request was opened is not known"))
+		pushed, request := "the branch "+c.Branch+" is pushed", words().Request
+		return failed(err, "no "+request+" was opened", unsure(err, pushed+" and no "+request+" is known to have been opened",
+			pushed+"; whether a "+request+" was opened is not known"))
 	}
 	c.PullURL, c.PullNumber, c.OpenedAt = pull.URL, pull.Number, l.Engine.Now().UTC()
 	if c.Level != reach.Merge {
@@ -533,6 +535,7 @@ func (l *Leader) mergeChange(ctx context.Context, c nodes.FileChange, before loo
 	// The person saw everything it changes, so a repository with no check merges it.
 	w := l.waiting(time.Duration(p.ChecksWait)*time.Minute, c.OpenedAt, to)
 	w.commit, w.unchecked = c.Commit, true
+	w.words = func() forge.Words { return l.Outbox.Words(ctx, p.Path) }
 	v := judge(w, state, err, before)
 	ended := func(merged bool, reason string) {
 		if err := l.changeEnded(ctx, c, p, merged, reason); err != nil {
@@ -561,7 +564,7 @@ func (l *Leader) mergeChange(ctx context.Context, c nodes.FileChange, before loo
 		case err == nil:
 			ended(true, "")
 		case errors.Is(err, forge.ErrRefused):
-			ended(false, "GitHub refused to merge it: "+strings.TrimPrefix(err.Error(), forge.ErrRefused.Error()+": "))
+			ended(false, w.words().Service+" refused to merge it: "+refusal(err))
 		default:
 			l.log().Warn("the merge did not answer", "change", c.ID, "error", err)
 		}

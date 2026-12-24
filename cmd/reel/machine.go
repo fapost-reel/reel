@@ -59,13 +59,11 @@ type issueReader interface {
 	CloseIssues()
 }
 
-// forgeHost is the one forge Reel sends work to.
-const forgeHost = "github.com"
-
 // starter is the leader as the interface asks it.
 type starter struct {
 	leader *lead.Leader
-	forge  forge.Forge
+	// shipping knows which forge the origin of a project is on.
+	shipping *ship.Runtime
 	// lost says that the leader gave up, so that a new run would be led by nobody.
 	lost atomic.Bool
 }
@@ -91,7 +89,7 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 	maps.Copy(runtimes, m.runtimes)
 	// The scripts before a send run in the sandbox of an agent's attempt, with no agent.
 	shipping.Gates, _ = m.runtimes["claude-code"].(executors.Gates)
-	return &starter{forge: m.forge, leader: &lead.Leader{
+	return &starter{shipping: shipping, leader: &lead.Leader{
 		Publisher: shipping,
 		Scripts:   m.scripts, HookFiles: git.Source{Copies: copies(data)},
 		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Outbox: shipping,
@@ -125,7 +123,7 @@ func (s *starter) starting(start func() (nodes.Run, error)) (nodes.Run, error) {
 	run, err := start()
 	var choose *ship.ChooseAccount
 	if errors.As(err, &choose) {
-		return run, &runs.ChooseAccount{Logins: choose.Logins, Err: err}
+		return run, &runs.ChooseAccount{Logins: choose.Logins, Service: choose.Service, Err: err}
 	}
 	return run, err
 }
@@ -181,6 +179,10 @@ func (s *starter) Preview(ctx context.Context, run string) (forge.Preview, error
 	return s.leader.Preview(ctx, run)
 }
 
-func (s *starter) Accounts(ctx context.Context) ([]string, error) {
-	return s.forge.Accounts(ctx, forgeHost)
+func (s *starter) Stands(ctx context.Context, run string) error {
+	return s.leader.Stands(ctx, run)
+}
+
+func (s *starter) Accounts(ctx context.Context, root string) ([]string, forge.Words, error) {
+	return s.shipping.Accounts(ctx, root)
 }

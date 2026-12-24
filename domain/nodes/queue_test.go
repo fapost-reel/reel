@@ -273,7 +273,7 @@ func TestAPersonChangesTheQueue(t *testing.T) {
 	h.must(err)
 	for _, ref := range []string{"a", "task:a"} {
 		err := h.engine.ChangeQueue(ctx, h.project, nodes.QueueChange{Op: "request", Ref: ref})
-		if !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "cancel the run instead") {
+		if !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "pause the run on its page") {
 			t.Errorf("a pause of a run of Reel: %v", err)
 		}
 	}

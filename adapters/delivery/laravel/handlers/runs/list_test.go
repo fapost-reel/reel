@@ -82,7 +82,7 @@ func TestTheTasksToStart(t *testing.T) {
 func TestAStartThatIsRefused(t *testing.T) {
 	e := reeltest.New(t)
 	task(e, "small", process.T1)
-	m := &machine{e: e, err: &runs.ChooseAccount{Logins: []string{"ada", "bob"}, Err: errors.New("choose")}}
+	m := &machine{e: e, err: &runs.ChooseAccount{Logins: []string{"ada", "bob"}, Service: "GitHub", Err: errors.New("choose")}}
 	serveWith(e, m)
 	at := "/projects/" + e.Project.ID
 	page := e.Post(at, at+"/runs", `{"task":"small"}`)

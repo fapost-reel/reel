@@ -336,6 +336,8 @@ func (q *Queued) overlay(live map[string]Run, kept, merged map[string]bool) {
 	switch run := live[q.ID]; {
 	case run.Status == RunRunning:
 		q.Hold, q.Why = HoldInProgress, "Reel works on it"
+	case run.Status == RunWaiting && run.Need == NeedPaused:
+		q.Hold, q.Why = HoldPaused, "its run is paused"
 	case run.Status == RunWaiting:
 		q.Hold, q.Why = HoldStopped, "its run waits for a person"
 	case run.Status == RunReady:
@@ -377,9 +379,9 @@ func (e *Engine) ChangeQueue(ctx context.Context, project string, edit QueueChan
 		}); err != nil {
 			return err
 		}
-		// Nothing of Reel's would honour a pause yet.
+		// A queue pause is Jig's, which does not reach a run of Reel.
 		if slices.ContainsFunc(runs, func(r Run) bool { return !r.Status.Finished() }) {
-			return fmt.Errorf("%w: Reel has a run of %s under way: cancel the run instead", ErrRefused, task)
+			return fmt.Errorf("%w: Reel has a run of %s under way: pause the run on its page", ErrRefused, task)
 		}
 	}
 	if err := e.Tasks.ChangeQueue(p.Path, edit); err != nil {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { ask, useAction } from '../actions'
-import type { Project, TaskList } from '../types'
+import type { Accounts, Project, TaskList } from '../types'
 import ChooseAccount from './ChooseAccount.vue'
 import Window from './Window.vue'
 
@@ -63,10 +63,10 @@ async function change() {
     refusal.value = ''
     waiting.value = ''
     try {
-        const got = await ask<{ logins: string[]; error: string }>(address('/accounts'))
+        const got = await ask<Accounts>(address('/accounts'))
         logins.value = got.logins
         if (got.error) refusal.value = got.error
-        else if (!got.logins.length) refusal.value = 'No GitHub account is known here. Sign in with: gh auth login'
+        else if (!got.logins.length) refusal.value = `No ${got.service} account is known here. Sign in with: ${got.signIn}`
     } catch {
         refusal.value = 'The accounts could not be read. Try again.'
     }

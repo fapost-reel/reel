@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/jigformat"
 )
 
@@ -169,6 +170,41 @@ type bodyParts struct {
 	deferred, dismissed []string
 	// waived are the refusals of the project's scripts a person set aside.
 	waived []string
+	// defuse breaks what the forge of the repository acts on beyond neutral; nil breaks nothing.
+	defuse func(string) string
+}
+
+// command is a line a forge may take for a command: whatever ends the name but what goes on a path.
+var command = regexp.MustCompile(`^/[A-Za-z_]+([^A-Za-z0-9_/.-]|$)`)
+
+// defused is a text that goes to the repository, with what its forge acts on broken too, outside
+// fenced code: there nothing is acted on, and a broken path or shell line would not run. Only a line
+// that looks like a command is broken there as well, since a forge may see the block end earlier, as
+// one in a list does.
+func (r *Runtime) defused(repository forge.Repository, text string) string {
+	// At the level commit there may be no forge and no repository of one.
+	if r.Forge == nil || repository.Host == "" {
+		return text
+	}
+	var parts, open []string
+	flush := func() {
+		if len(open) > 0 {
+			parts, open = append(parts, r.Forge.Defuse(repository, strings.Join(open, "\n"))), nil
+		}
+	}
+	lines(text, func(line string, fenced bool) {
+		if !fenced {
+			open = append(open, line)
+			return
+		}
+		flush()
+		if command.MatchString(strings.ReplaceAll(line, "\r", "")) {
+			line = r.Forge.Defuse(repository, line)
+		}
+		parts = append(parts, line)
+	})
+	flush()
+	return strings.Join(parts, "\n")
 }
 
 // block is a titled list of texts, one line each whatever stands in them, or "".
@@ -208,6 +244,9 @@ func pullBody(p bodyParts) string {
 			continue
 		}
 		text = neutral(string(artifacts.Redact([]byte(text))))
+		if p.defuse != nil {
+			text = p.defuse(text)
+		}
 		sections = append(sections, "## "+s.title+"\n\n"+closed(text))
 	}
 	text := strings.ToValidUTF8(strings.Join(sections, "\n\n"), "")

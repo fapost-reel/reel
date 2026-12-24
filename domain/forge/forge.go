@@ -14,8 +14,20 @@ var (
 	ErrUnknown = errors.New("the outcome of the request is unknown")
 )
 
-// Repository is a repository on a forge.
-type Repository struct{ Host, Owner, Name string }
+// Repository is a repository on a forge. Owner may hold slashes, where the forge nests groups.
+type Repository struct {
+	Host, Owner, Name string
+	// Kind tells the forge's adapters apart. The one that read the address sets it, and nothing else
+	// looks into it.
+	Kind string
+}
+
+// Words are what a forge calls its own things, for a sentence a person reads.
+type Words struct {
+	// Service is the forge's name, Request what it calls a pull request, SignIn the command that
+	// signs an account in.
+	Service, Request, SignIn string
+}
 
 // PullRequest is one that is on the forge.
 type PullRequest struct {
@@ -34,12 +46,21 @@ type NewPullRequest struct{ Title, Body, Head, Base string }
 // an environment or a file.
 type Forge interface {
 	// Parse reads a remote's address and drops any name and password in it. It reports false for an
-	// address that is not this forge's. It may ask the person's ssh, for some seconds, what an alias
-	// stands for.
-	Parse(remote string) (Repository, bool)
-	// Accounts are the logins known on this machine for a host.
-	Accounts(ctx context.Context, host string) ([]string, error)
-	// Check proves that the account may write and returns the repository's default branch.
+	// address that is not this forge's, and an error, which may pass by itself, where that could not be
+	// told. It may ask the person's programs, for some seconds, about the host or what an alias stands
+	// for.
+	Parse(ctx context.Context, remote string) (Repository, bool, error)
+	// Words are the forge's own for the repository. Of one that no forge read, only the host is set.
+	Words(r Repository) Words
+	// Accounts are the logins known on this machine for the repository's forge.
+	Accounts(ctx context.Context, r Repository) ([]string, error)
+	// Owns reports whether the address of a pull request is one of the repository's.
+	Owns(r Repository, address string) bool
+	// Defuse breaks what the forge would act on in a text that is sent to it, unseen. It leaves a text
+	// as it is where the forge needs no more than what every forge does.
+	Defuse(r Repository, text string) string
+	// Check proves that the account may write, as far as the forge shows it, and returns the
+	// repository's default branch.
 	Check(ctx context.Context, r Repository, account string) (defaultBranch string, err error)
 	// Remote is the address to push to, with no name in it, and the git settings ("-c", "name=value",
 	// ...) by which git itself asks for the account's token. Neither holds a secret.

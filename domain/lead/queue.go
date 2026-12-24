@@ -168,12 +168,13 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 	}
 	asked := strings.Join(open, " ")
 	var base string
-	mend := mendProcess
+	// Said only where a suspension names it, since the forge's name may take a program to tell.
+	mend := func() string { return mendProcess }
 	if fetching {
 		if asked == t.unrouted && time.Now().Before(t.again) {
 			return nil
 		}
-		mend = mendFetched
+		mend = func() string { return "Put the fix in the default branch on " + l.Outbox.Words(ctx, p.Path).Service }
 		base, err = l.Bases.Fresh(ctx, p.Path, p.Account)
 		switch {
 		case ctx.Err() != nil:
@@ -182,7 +183,7 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 		case passes(executors.FailureOf(err).Kind):
 			return fmt.Errorf("the default branch cannot be fetched: %w", err)
 		default:
-			return l.suspend(ctx, p, "The default branch on GitHub could not be fetched", err, "Put that right")
+			return l.suspend(ctx, p, "The default branch on "+l.Outbox.Words(ctx, p.Path).Service+" could not be fetched", err, "Put that right")
 		}
 	} else {
 		base, err = l.Base(ctx, p.Path)
@@ -198,7 +199,7 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 	}
 	proc, err := l.processAt(ctx, t, p, base)
 	if errors.Is(err, process.ErrInvalid) {
-		return l.suspend(ctx, p, "The process of this project cannot be used", err, mend)
+		return l.suspend(ctx, p, "The process of this project cannot be used", err, mend())
 	}
 	if err != nil {
 		if l.mend(ctx, t, p, base) {
@@ -208,7 +209,7 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 	}
 	team, err := l.Engine.Team(ctx, p.ID, base)
 	if errors.Is(err, settings.ErrInvalid) {
-		return l.suspend(ctx, p, "The team's settings of this project cannot be used", err, mend)
+		return l.suspend(ctx, p, "The team's settings of this project cannot be used", err, mend())
 	}
 	if err != nil {
 		if l.mend(ctx, t, p, base) {
@@ -217,8 +218,8 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 		return fmt.Errorf("the team's settings cannot be read: %w", err)
 	}
 	// What stops every run, whatever its level.
-	if err := team.Permits(reach.Commit, ""); err != nil {
-		return l.suspend(ctx, p, "The team's settings allow no run", err, mend)
+	if err := team.Permits(reach.Commit, "", ""); err != nil {
+		return l.suspend(ctx, p, "The team's settings allow no run", err, mend())
 	}
 
 	// The first with a route: the others wait for a process that has one for their class.
@@ -244,7 +245,7 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 	}
 	t.held, t.unrouted = "", ""
 	if _, err := team.Branch(task); err != nil {
-		return l.suspend(ctx, p, "A run cannot be given a branch", err, mend)
+		return l.suspend(ctx, p, "A run cannot be given a branch", err, mend())
 	}
 	if !granted {
 		return nil
@@ -253,7 +254,7 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 	// Without a class it is not known which route the work takes, so any that sends counts.
 	if proc.Ships(class) {
 		level := p.Reach
-		if err := team.Permits(level, ""); err != nil {
+		if err := team.Permits(level, "", ""); err != nil {
 			return l.suspend(ctx, p, "The work could not be sent", err, "Put that right")
 		}
 		to, _ := reach.Effective(level, level)
@@ -292,7 +293,7 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 // start makes a tree and the run in it. Making the tree takes a while, so Jig's files are read
 // once more, and StartAutopilot asks what the database knows once more in one transaction: whatever
 // changed since is refused, and the tree goes.
-func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, base, mend string, carry []string, derived settings.Derived) error {
+func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, base string, mend func() string, carry []string, derived settings.Derived) error {
 	// The tree is made from the repository that has the base.
 	from := p.Path
 	if l.Bases != nil {
@@ -362,9 +363,9 @@ func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, bas
 	case ctx.Err() != nil, errors.Is(err, nodes.ErrNoSlot), errors.Is(err, nodes.ErrLevelMoved):
 		return nil
 	case errors.Is(err, process.ErrInvalid):
-		return l.suspend(ctx, p, "The process of this project cannot be used", err, mend)
+		return l.suspend(ctx, p, "The process of this project cannot be used", err, mend())
 	case errors.Is(err, settings.ErrInvalid):
-		return l.suspend(ctx, p, "A run cannot be given a branch", err, mend)
+		return l.suspend(ctx, p, "A run cannot be given a branch", err, mend())
 	// The forge did not say which branches it has: that says nothing of the task.
 	case errors.As(err, &fault) && passes(fault.Fault().Kind):
 		return fmt.Errorf("%s cannot be started: %w", task, err)
@@ -533,13 +534,10 @@ func (l *Leader) sayHeld(t *taker, p nodes.Project, held []string) {
 	t.held = said
 }
 
-// mendProcess and mendFetched say where the fix of a process has to be: a run starts from what Reel
-// fetches from the forge, or, when it fetches nothing, from what was last fetched, and never from
-// what a person has checked out.
-const (
-	mendProcess = "Put the fix in the default branch of origin and fetch it into this clone (commit it here when there is no origin)"
-	mendFetched = "Put the fix in the default branch on GitHub"
-)
+// mendProcess says where the fix of a process has to be when nothing is fetched: a run starts from
+// what Reel fetches from the forge, or else from what was last fetched, and never from what a person
+// has checked out.
+const mendProcess = "Put the fix in the default branch of origin and fetch it into this clone (commit it here when there is no origin)"
 
 // passes reports a failure that goes by itself, so that the next try may succeed. Whatever else the
 // forge or the setup answers, a kind added later or none at all included, a repeat would meet

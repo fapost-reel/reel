@@ -76,7 +76,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 				deps.Machine, deps.Changes, deps.Decisions = leading, leading, leading
 				deps.Scripts = leading.leader
 				deps.Dialog = leading.Talk
-				deps.Tokens, deps.DefaultBranch = carry.secrets, leading.leader.Outbox.DefaultBranch
+				deps.Tokens, deps.DefaultBranch, deps.Words = carry.secrets, leading.leader.Outbox.DefaultBranch, leading.leader.Outbox.Words
 			}
 			var issues issueReader
 			if carry != nil && carry.issues != nil {

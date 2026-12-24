@@ -45,11 +45,22 @@ type fakeForge struct {
 	unread error
 }
 
-func (f *fakeForge) Parse(remote string) (forge.Repository, bool) {
-	return (&github.Forge{}).Parse(remote)
+func (f *fakeForge) Parse(ctx context.Context, remote string) (forge.Repository, bool, error) {
+	return (&github.Forge{}).Parse(ctx, remote)
 }
 
-func (f *fakeForge) Accounts(context.Context, string) ([]string, error) { return f.accounts, nil }
+// The words and the shapes of addresses are GitHub's, as its adapter has them.
+func (f *fakeForge) Words(r forge.Repository) forge.Words { return (&github.Forge{}).Words(r) }
+
+func (f *fakeForge) Owns(r forge.Repository, address string) bool {
+	return (&github.Forge{}).Owns(r, address)
+}
+
+func (f *fakeForge) Defuse(_ forge.Repository, text string) string { return text }
+
+func (f *fakeForge) Accounts(context.Context, forge.Repository) ([]string, error) {
+	return f.accounts, nil
+}
 
 func (f *fakeForge) call(ctx context.Context, what func(context.Context) error, account string) error {
 	f.mu.Lock()
@@ -788,6 +799,49 @@ func TestCancelDuringThePushLetsItFinish(t *testing.T) {
 	}
 	result, _ := end(t, execution)
 	completed(t, result)
+}
+
+// A person stops the sending and runs it again: stopped before the push it sent nothing, and stopped
+// after it the repeat finds what was sent. Either way there is one pull request.
+func TestAStoppedSendingIsSentOnce(t *testing.T) {
+	t.Parallel()
+	for _, after := range []bool{false, true} {
+		t.Run(fmt.Sprintf("after the push %v", after), func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			call, entered, release := hold()
+			if after {
+				w.forge.open = call
+			} else {
+				w.forge.check = call
+			}
+			execution, err := w.ship.Start(context.Background(), w.simple())
+			if err != nil {
+				t.Fatal(err)
+			}
+			await(t, entered)
+			stopped := make(chan error, 1)
+			go func() { stopped <- execution.Cancel(context.Background()) }()
+			if after {
+				close(release)
+			}
+			if err := <-stopped; err != nil {
+				t.Fatal(err)
+			}
+			result, _ := end(t, execution)
+			if after {
+				completed(t, result)
+			} else if result.Status != executors.Stopped || w.onOrigin() != "" || len(w.forge.opened) != 0 {
+				t.Fatalf("%s %s, origin %q", result.Status, result.Failure.Message, w.onOrigin())
+			}
+			w.forge.open, w.forge.check = nil, nil
+			again, _ := run(t, w.ship, w.simple())
+			completed(t, again)
+			if len(w.forge.opened) != 1 {
+				t.Errorf("%d pull requests", len(w.forge.opened))
+			}
+		})
+	}
 }
 
 func TestAShipOverItsTimeIsUnknown(t *testing.T) {

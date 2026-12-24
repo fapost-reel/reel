@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/secrets"
@@ -50,6 +51,8 @@ type Handler struct {
 	NoChanges string
 	// DefaultBranch asks the forge for the default branch of a checkout; nil where there is none.
 	DefaultBranch func(ctx context.Context, root, account string) (string, error)
+	// Words are those of the forge of a checkout's origin; nil where there is none.
+	Words func(ctx context.Context, root string) forge.Words
 	// Tokens is nil where no Keychain is read, and NoTokens says why.
 	Tokens   Tokens
 	NoTokens string

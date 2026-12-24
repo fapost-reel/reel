@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
+	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
 )
@@ -79,5 +81,28 @@ func TestATaskWithoutAGoalIsStartedWithAWarning(t *testing.T) {
 	}
 	if w := got["clear"]; w != [2]string{} {
 		t.Errorf("clear: %q", w)
+	}
+}
+
+// The accounts offered are those of the forge of the project's origin, with its name and the command
+// that signs one in.
+func TestTheAccountsAreThoseOfTheProjectsForge(t *testing.T) {
+	e := reeltest.New(t)
+	m := &machine{e: e, logins: []string{"ada"},
+		words: forge.Words{Service: "GitLab", Request: "merge request", SignIn: "glab auth login --hostname git.acme.test"}}
+	d := e.Deps()
+	d.Machine = m
+	url := e.Serve(d)
+
+	var got struct {
+		Logins          []string
+		Service, SignIn string
+	}
+	getJSON(e, url+"/projects/"+e.Project.ID+"/accounts", &got)
+	if got.Service != "GitLab" || got.SignIn != "glab auth login --hostname git.acme.test" || !slices.Equal(got.Logins, []string{"ada"}) {
+		t.Errorf("%+v", got)
+	}
+	if !slices.Equal(m.asked, []string{e.Project.Path}) {
+		t.Errorf("asked about %q, not the project's checkout %q", m.asked, e.Project.Path)
 	}
 }

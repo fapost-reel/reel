@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { Finding, Question, Waiting } from '../types'
+import { minutes } from '../format'
+import { saidBy } from '../status'
+import type { Finding, Question, Said, Waiting } from '../types'
 import GateAsk from './GateAsk.vue'
 import Icon from './Icon.vue'
 import SendPreview from './SendPreview.vue'
@@ -8,7 +10,8 @@ import SendPreview from './SendPreview.vue'
 /** What the run waits for the person to decide, and the ways to decide it. */
 // address is the run's, where what it would send is asked for.
 // inline: the decision of a gate stands in the page, after the documents it is about.
-const props = defineProps<{ waiting: Waiting; runClass: string; busy: boolean; address?: string; findings?: Finding[]; inline?: boolean }>()
+// pause: a pause that was asked for and is honoured after the answer. stopped: who stopped the stage.
+const props = defineProps<{ waiting: Waiting; runClass: string; busy: boolean; address?: string; findings?: Finding[]; inline?: boolean; pause?: boolean; stopped?: Said | null }>()
 const emit = defineEmits<{ act: [path: string, data: Record<string, unknown>] }>()
 
 /** The run waits for the word on the class the agent judged; it has none of its own yet. */
@@ -36,6 +39,7 @@ const sentence = computed(() => {
         send: 'Look at what goes out before it is sent.',
         verification: 'The verification did not pass.',
         hooks: 'A script of the project refused at ' + stage + '.',
+        stopped: (props.stopped?.by === 'reel' ? 'Reel' : 'You') + ' stopped ' + stage + '.',
     }
     // A stage that goes round in circles has attempts left, and its reason says so.
     if (props.waiting.need === 'attempts' && props.waiting.reason.startsWith('going in circles: ')) return ''
@@ -51,7 +55,7 @@ const given = (id: string) => (reasons.value[id] ?? '').trim()
 // The questions say it themselves when they are shown.
 const said = computed(() => (props.waiting.need === 'question' && props.waiting.questions.length ? '' : sentence.value))
 // The engine gives the need itself as the reason when it has no more to say.
-const more = computed(() => (props.waiting.reason === props.waiting.need ? '' : props.waiting.reason))
+const more = computed(() => (props.waiting.reason === props.waiting.need || props.waiting.stillRuns ? '' : props.waiting.reason))
 
 // The choice of each question: the number of an option, or the person's own words.
 const chosen = ref<Record<string, number | 'own'>>({})
@@ -142,6 +146,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
         <p v-if="said"><b>{{ said }}</b></p>
         <p v-if="more" class="c2">{{ more }}</p>
         <p v-if="waiting.why" class="c2">{{ waiting.why }}</p>
+        <p v-if="waiting.stillRuns" class="c2">
+            Its process may still be running, so nothing new was started in the same files. Reel tries to stop it again when you press Repeat. If this
+            comes back, restart your Mac.
+        </p>
+        <template v-if="waiting.need === 'stopped'">
+            <p v-if="stopped" class="c2">{{ saidBy(stopped, minutes(Date.parse(stopped.at))) }}</p>
+            <p class="c2">Its process has ended. The files it changed are still there.</p>
+        </template>
+        <p v-if="pause" class="c2">A pause is requested: after your answer the run pauses.</p>
         <p v-if="unjudged && waiting.raised && !waiting.higher && !waiting.error">
             There is no route for {{ waiting.raised }} in this project yet, so nothing was started. Choose another class or close the run.
         </p>
@@ -255,6 +268,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                 <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
             </div>
         </template>
+        <div v-else-if="waiting.need === 'stopped'" class="actions">
+            <button type="button" class="btn primary" :disabled="busy" @click="send('repeat')">Run it again</button>
+            <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
+        </div>
         <div v-else-if="['attempts', 'unknown', 'access'].includes(waiting.need)" class="actions">
             <button type="button" class="btn primary" :disabled="busy" @click="send('repeat')">Repeat</button>
             <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>

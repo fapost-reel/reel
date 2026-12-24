@@ -8,7 +8,8 @@
 .script-row, .after-row { display: grid; align-items: center; gap: 4px 18px; min-height: 36px; padding: 4px 0; }
 .script-row { grid-template-columns: minmax(0, 3fr) minmax(0, 3fr) minmax(0, 1fr) 140px; }
 .script-row > span:last-child { justify-self: end; }
-.after-row { grid-template-columns: minmax(0, 3fr) 140px minmax(0, 3fr) auto; }
+/* The buttons differ from row to row, so their column has a share of its own: with auto the others would not line up. */
+.after-row { grid-template-columns: minmax(0, 1fr) 140px minmax(0, 1fr) minmax(0, 1fr); }
 .script-row code, .after-row code { overflow-wrap: anywhere; }
 .script-text {
     max-height: 24rem; margin: 0 0 8px; padding: 8px 18px; overflow: auto;
