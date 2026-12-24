@@ -39,6 +39,8 @@ type Told struct {
 	Stage          string
 	Files, Domains []string
 	Given          []knowledge.Given
+	// Past are the findings of other tasks the text names, "<task> <id>" each.
+	Past []string
 }
 
 // Knowledge is what a stage of a run is told about the project: the documents of the run's base
@@ -74,6 +76,16 @@ func (e *Engine) Knowledge(ctx context.Context, run, stage string, inputs []exec
 		return told, err
 	}
 	told.Text, told.Given = knowledge.Request(base, chosen)
+	if !slices.Contains(checksPast, stage) {
+		return told, nil
+	}
+	lines, named, err := e.past(ctx, p, r.Task, told.Files)
+	if err != nil {
+		return told, err
+	}
+	if told.Past = named; len(lines) > 0 {
+		told.Text = fmt.Appendf(told.Text, pastSection, strings.Join(lines, "\n"))
+	}
 	return told, nil
 }
 
@@ -143,6 +155,9 @@ func (e *Engine) Gave(ctx context.Context, attempt string, told Told) error {
 	said := []string{fmt.Sprintf("stage: %s; files: %s; domains: %s", told.Stage, list(told.Files), list(told.Domains))}
 	for _, g := range told.Given {
 		said = append(said, g.Object+"\t"+written(g.Path)+"\t"+written(g.Reason))
+	}
+	if len(told.Past) > 0 {
+		said = append(said, "findings\t"+list(told.Past))
 	}
 	return e.write(ctx, journal.Reel, func(c *change) error {
 		a, err := c.Attempt(attempt)

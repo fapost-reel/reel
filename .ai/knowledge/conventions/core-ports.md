@@ -18,7 +18,7 @@ paths:
   - "domain/forge/**"
   - "adapters/forge/**"
   - domain/lead/lead.go
-summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Tasks, Sandbox, Trees, Forge and Secrets may, must and must not do.
+summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Tasks, ChangeReader, Sandbox, Trees, Forge and Secrets may, must and must not do.
 reviewed_at: 2026-12-24
 ---
 # What the core's ports promise
@@ -37,7 +37,8 @@ An implementation of a port keeps these promises, and its tests show it.
   newest ones from `RunEvents`, which a page shows. Both come oldest first.
 - MUST refuse a second change of the team's file that is under way for a project.
 - MUST give the rows of a task's findings in the order they were added, and refuse an unknown severity or status and a
-  deferred P0 or P1; it changes and removes none of them.
+  deferred P0 or P1; it changes and removes none of them. Asked of the task `""`, `Findings` gives the rows of every task
+  of the project, and of no other.
 - MUST NOT decide which move is allowed, change what is finished, or put 0 for missing data.
 
 **Source** (`domain/nodes`)
@@ -177,7 +178,21 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST leave the queue as it was when a change is refused: `ErrNotFound` for what is not there, `ErrRefused` for the rest.
 - MUST NOT take a task whose files are there and cannot be read for one that is gone: the queue lies outside git, and a line
   that `Prune` took out does not come back.
+- MUST in `WriteReview` leave every row of a ledger that is not the mirrored finding's byte for byte, and one changed
+  through Jig too; write the receipt first, naming the ledger to be, and in it the approved design where one is given; replace a file only while it holds what was read
+  (`ErrFileChanged`); make no task folder (`ErrNotFound`); and say with `ErrReceiptKept`, having written the rest, that
+  the receipt left in the folder is one Jig signed.
+- MUST skip in `Ledgers` a task whose ledger cannot be read.
 - MUST NOT put Reel's own data into Jig's files, or change the queue while reading it.
+
+**ChangeReader** (`domain/nodes`)
+
+- MAY read the project's repository for its objects and the person's settings of it.
+- MUST take the change from its patch, applied to the base, and refuse a patch that does not give its tree: the tree a
+  node wrote in may be gone or other.
+- MUST write nothing in the project and leave nothing behind, and stop when the context ends.
+- MUST count as Jig does, or the receipt reads as stale: its own tree without `.ai/knowledge` and `.ai/specs`, and the
+  hash of the difference as git prints it to the person.
 
 **Source** (`domain/nodes`)
 

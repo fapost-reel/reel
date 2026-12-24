@@ -172,6 +172,12 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			status, failure = AttemptFailed, executors.Failure{Kind: executors.Validation, Message: err.Error()}
 		}
 	}
+	// A number the ledger holds, a row written through Jig's too, is not given again. A file that
+	// cannot be read gives none.
+	taken := 0
+	if run.Route.HasReReview() && (stage.Output == artifacts.Review || stage.Output == artifacts.Change) {
+		taken, _ = e.Tasks.LastFinding(project.Path, run.Task)
+	}
 	var out output
 	if status == AttemptCompleted {
 		var err error
@@ -205,6 +211,7 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 		if err != nil {
 			return err
 		}
+		c.taken = taken
 		a.Model, a.RuntimeVersion, a.TreeHash, a.Failure = res.Model, res.RuntimeVersion, res.TreeHash, failure
 		if err := c.moveAttempt(&r, &n, &a, status, string(failure.Kind)); err != nil {
 			return err

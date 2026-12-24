@@ -69,7 +69,7 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 		data = real
 	}
 	shipping := &ship.Runtime{Forge: m.forge, Data: data, Copies: copies(data), Sending: engine.Sending}
-	engine.Forge = shipping
+	engine.Forge, engine.Reader = shipping, shipping
 	runtimes := map[string]executors.Runtime{executors.Reel: shipping}
 	maps.Copy(runtimes, m.runtimes)
 	return &starter{forge: m.forge, leader: &lead.Leader{

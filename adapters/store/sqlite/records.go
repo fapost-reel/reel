@@ -314,7 +314,8 @@ func (t *tx) AppendFinding(f nodes.Finding) error {
 }
 
 func (t *tx) Findings(project, task string) ([]nodes.Finding, error) {
-	return list(t, scanFinding, "select seq, "+findingColumns+" from findings where project_id = ? and task_id = ? order by seq", project, task)
+	return list(t, scanFinding, "select seq, "+findingColumns+" from findings where project_id = ? and (task_id = ? or ? = '') order by seq",
+		project, task, task)
 }
 
 func (t *tx) Accept(run string, a nodes.Acceptance) error {

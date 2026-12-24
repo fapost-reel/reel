@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/process"
@@ -26,6 +27,8 @@ var (
 	ErrLevelMoved  = errors.New("the level of the project was changed")
 	ErrTaskExists  = errors.New("the task already exists")
 	ErrFileChanged = errors.New("the file changed since it was read")
+	// ErrReceiptKept: a receipt that Jig signed stands in the place of the one to be written.
+	ErrReceiptKept = errors.New("nodes: the receipt of the task was signed in Jig")
 	ErrInvalidTask = errors.New("invalid task")
 	// ErrInvalidID reports an id a new task may not have, ErrNoGoal a brief Jig would read as one
 	// that says nothing. Both are an invalid task.
@@ -112,7 +115,8 @@ type Tx interface {
 	AutopilotDecisions(project string, limit int) ([]Decision, error)
 
 	// AppendFinding adds one state of a finding; Findings are every row of a task. A row is never
-	// changed. What Finding.Validate refuses is refused.
+	// changed. What Finding.Validate refuses is refused. Findings of the task "" are those of every
+	// task of the project.
 	AppendFinding(Finding) error
 	Findings(project, task string) ([]Finding, error)
 
@@ -288,4 +292,36 @@ type Tasks interface {
 	ChangeQueue(root string, change QueueChange) error
 	Prune(root string, dry bool, revision *int64) (Pruned, error)
 	SetGate(root, id string, gate GateRecord) error
+
+	// WriteReview mirrors the findings into the task's ledger, as jigformat.MergeLedger does, and with
+	// a receipt signs the task's, the receipt first: its Findings is taken from the folder, not from
+	// the argument, and its Design from the approved text where the receipt has one, else from the
+	// folder. A file is replaced only while it holds what was read
+	// (ErrFileChanged after three tries), no task folder is made (ErrNotFound), and nothing to write
+	// leaves the bytes as they are. It returns the findings edited through Jig, which it left, and
+	// ErrReceiptKept, with all else written, when the receipt left there is not of this reading.
+	WriteReview(root, id string, findings []jigformat.LedgerFinding, receipt *jigformat.Receipt) (kept []string, err error)
+	// LastFinding is the highest number the task's ledger holds, 0 without one. Ledgers are the rows
+	// of every task's ledger; a folder that cannot be read is left out.
+	LastFinding(root, id string) (int, error)
+	Ledgers(root string) (map[string][]jigformat.LedgerRow, error)
+}
+
+// Reading is what a review of a change read, as Jig's receipt pins it.
+type Reading struct {
+	// Tree is the change's own tree, without the knowledge and the specifications, and Diff the hash
+	// of what it changed of the base.
+	Tree, Diff string
+	// Files are the paths of that difference, Objects what each holds now, "" for a removed one.
+	Files   []string
+	Objects map[string]string
+	// Gone are the knowledge documents the change removed, and Edited the new content of those it
+	// edited.
+	Gone   []string
+	Edited map[string][]byte
+}
+
+// ChangeReader reads a change from its patch.
+type ChangeReader interface {
+	Reading(ctx context.Context, root, base, tree, patch string) (Reading, error)
 }

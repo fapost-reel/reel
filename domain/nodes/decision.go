@@ -249,6 +249,7 @@ func (c *change) completed(r *Run) error {
 	if err := c.count(r, false); err != nil {
 		return err
 	}
+	c.touch(r.ID)
 	return c.moveRun(r, RunCompleted, "")
 }
 

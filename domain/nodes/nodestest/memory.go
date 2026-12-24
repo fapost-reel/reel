@@ -213,7 +213,7 @@ func (r *records) AppendFinding(f nodes.Finding) error {
 	return nil
 }
 func (r *records) Findings(project, task string) ([]nodes.Finding, error) {
-	return keep(r.findings, func(f nodes.Finding) bool { return f.Project == project && f.Task == task }), nil
+	return keep(r.findings, func(f nodes.Finding) bool { return f.Project == project && (task == "" || f.Task == task) }), nil
 }
 func (r *records) Accept(run string, a nodes.Acceptance) error {
 	if _, done := r.accepted[run]; done {

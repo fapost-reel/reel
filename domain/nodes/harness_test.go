@@ -10,6 +10,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/nodes/nodestest"
 	"github.com/fapost-reel/reel/domain/process"
@@ -247,3 +248,9 @@ func (h *harness) follow(run string) {
 }
 
 func refused(err error) bool { return errors.Is(err, nodes.ErrRefused) }
+
+func (t tasks) WriteReview(string, string, []jigformat.LedgerFinding, *jigformat.Receipt) ([]string, error) {
+	return nil, nil
+}
+func (t tasks) LastFinding(string, string) (int, error)                  { return 0, nil }
+func (t tasks) Ledgers(string) (map[string][]jigformat.LedgerRow, error) { return nil, nil }

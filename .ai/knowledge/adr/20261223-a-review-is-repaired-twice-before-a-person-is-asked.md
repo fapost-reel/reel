@@ -9,6 +9,7 @@ paths:
   - "domain/process/**"
   - "domain/artifacts/**"
 summary: Reel keeps a ledger of what reviews find, repairs a P0 or P1 itself twice in every mode, lets only another reader close it, and then waits for a person with nothing sent.
+reviewed_at: 2026-12-24
 ---
 # A review is repaired twice before a person is asked
 
@@ -58,5 +59,5 @@ person at once.
 ## Consequences
 
 - A run of T2 can take six more nodes before a person sees it.
-- Jig does not see the ledger or a receipt yet: the task `port-review-receipts` writes both files.
+- Jig reads the ledger and a receipt from the task's folder, where Reel mirrors them after the fact (feature-reel-run).
 - A verification that did not pass shares these two repairs: adr-20261224-reel-runs-the-projects-checks-itself.

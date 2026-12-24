@@ -56,6 +56,8 @@ type closeFacts struct {
 	// later says that the task has had a run since.
 	later  bool
 	report artifacts.Envelope
+	// files is the run's last event of the writing of its review files.
+	files journal.Event
 }
 
 func (e *Engine) closeFacts(ctx context.Context, run string) (f closeFacts, err error) {
@@ -76,6 +78,9 @@ func (e *Engine) closeFacts(ctx context.Context, run string) (f closeFacts, err 
 			return err
 		}
 		f.later = runs[len(runs)-1].ID != run
+		if f.files, err = saidLast(tx, run); err != nil {
+			return err
+		}
 		made, err := tx.Nodes(run)
 		if err != nil {
 			return err
@@ -111,6 +116,11 @@ func (e *Engine) CloseTask(ctx context.Context, run string) error {
 	case f.report.ID == "":
 		left = "the run wrote no knowledge report"
 	}
+	if left == "" {
+		if left, err = e.unsigned(ctx, f); err != nil {
+			return err
+		}
+	}
 	decision := ""
 	if left == "" {
 		if decision, err = e.knowledgeDecision(ctx, f.report); err != nil {
@@ -133,6 +143,41 @@ func (e *Engine) CloseTask(ctx context.Context, run string) error {
 		return err
 	}
 	return e.pruneClosed(ctx, f)
+}
+
+// unsigned says why the merged run's task stays open for want of a review, "" when nothing does. A
+// receipt in the folder may be of an earlier review, so a run that read its change closes its task
+// only on the receipt of its own reading, written once more if need be. A hotfix has no review in
+// Jig's route; any other T2 or T3 whose run had no reader is a person's.
+func (e *Engine) unsigned(ctx context.Context, f closeFacts) (string, error) {
+	files, err := e.Tasks.Read(f.root, f.run.Task)
+	switch {
+	// Also a task whose brief alone is gone: without it nobody knows what its route asks.
+	case errors.Is(err, ErrNotFound):
+		return "the task is not there", nil
+	case err != nil:
+		return "", err
+	case files.Depth == process.Hotfix && files.Class != process.T3 && files.Class != process.T4:
+		return "", nil
+	}
+	if !slices.ContainsFunc(f.run.Route.Stages, func(s process.Stage) bool { return s.Output == artifacts.Review }) {
+		if files.Class == process.T2 || files.Class == process.T3 {
+			return "the run read the change with no reviewer, which Jig asks of a " + string(files.Class), nil
+		}
+		return "", nil
+	}
+	facts, err := e.reviewFacts(ctx, f.run.ID)
+	if err != nil || facts.signedOwn() {
+		return "", err
+	}
+	e.writeReview(ctx, f.run.ID, true)
+	switch facts, err = e.reviewFacts(ctx, f.run.ID); {
+	case err != nil || facts.signedOwn():
+		return "", err
+	case facts.said.Type == ReviewNotWritten:
+		return facts.said.Reason, nil
+	}
+	return "the receipt of this run's review is not in the task's folder", nil
 }
 
 // knowledgeDecision says what consolidation decided, as its report has it.

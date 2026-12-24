@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 )
@@ -60,15 +61,16 @@ func Lower(f nodes.TaskFiles, class process.Class, reason, expected string) (nod
 	return f, nil
 }
 
-// Close closes a task as the adapter does, every one taken for one whose route Jig asks evidence
-// of: a T2 or above and one without a class is a person's to close.
+// Close closes a task as the adapter does with no review to show: a T2 or above and one without a
+// class is a person's to close, a hotfix of T2 apart, whose route has no review.
 func Close(f nodes.TaskFiles) (nodes.TaskFiles, error) {
 	switch {
 	case f.Status == "":
 		return f, nodes.ErrNotFound
 	case f.Status == "consolidated":
 		return f, nil
-	case f.Status == "abandoned" || f.Status == "archived" || !f.Class.Valid() || f.Class >= process.T2:
+	case f.Status == "abandoned" || f.Status == "archived" || !f.Class.Valid() ||
+		f.Class >= process.T2 && !(f.Class == process.T2 && f.Depth == process.Hotfix):
 		return f, nodes.ErrRefused
 	}
 	f.Status = "consolidated"
@@ -94,6 +96,7 @@ type Tasks struct {
 	asked       map[string]bool
 	alter       func(string, *nodes.Queue)
 	gates       map[string]gate
+	review      reviewFiles
 }
 
 // gate are the files of a task's gate.
@@ -382,8 +385,23 @@ func (t *Tasks) reaches(from, to string) bool {
 func (t *Tasks) Close(_, id string) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	f, err := Close(t.all[id])
+	held := t.all[id]
+	for _, row := range jigformat.ParseLedger(t.review.ledgers[id]) {
+		if held.Status != "consolidated" && (row.Severity == "P0" || row.Severity == "P1") && (row.Status == "open" || row.Status == "fixed") {
+			return fmt.Errorf("%w: the %s %s of the task is %s", nodes.ErrRefused, row.Severity, row.ID, row.Status)
+		}
+	}
+	// A T2 or a T3 whose receipt names the review Jig asks of it closes as a lower class does.
+	if held.Class == process.T3 && t.gates[id].decision != "approved" {
+		return nodes.ErrRefused
+	}
+	as, reviews := held, map[process.Class]string{process.T2: "review", process.T3: "architecture-review"}
+	if slices.Contains(jigformat.ReceiptStages(t.review.receipts[id]), reviews[held.Class]) {
+		as.Class = process.T1
+	}
+	f, err := Close(as)
 	if err == nil {
+		f.Class = held.Class
 		t.all[id] = f
 	}
 	return err
@@ -460,4 +478,94 @@ func (t *Tasks) SetStatus(id, status string) {
 	f := t.all[id]
 	f.Status = status
 	t.all[id] = f
+}
+
+// reviewFiles are the ledger and the receipt of a task, and what a write of them fails with.
+type reviewFiles struct {
+	ledgers, receipts map[string][]byte
+	failure           error
+}
+
+// WriteReview mirrors the findings and signs the receipt as the adapter does, of a task that is
+// there, and makes no ledger where there is nothing to write.
+func (t *Tasks) WriteReview(_, id string, findings []jigformat.LedgerFinding, receipt *jigformat.Receipt) ([]string, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.review.failure != nil {
+		return nil, t.review.failure
+	}
+	if _, ok := t.all[id]; !ok {
+		return nil, nodes.ErrNotFound
+	}
+	before, had := t.review.ledgers[id]
+	merged, kept := jigformat.MergeLedger(before, findings)
+	var another error
+	if receipt != nil {
+		signed := *receipt
+		was, after := "-", "-"
+		if had {
+			was = jigformat.BlobHash(signed.Tree, before)
+		}
+		if had || len(merged) > 0 {
+			after = jigformat.BlobHash(signed.Tree, merged)
+		}
+		signed.Design, signed.Findings = "-", after
+		if signed.Approved != nil {
+			signed.Design = jigformat.BlobHash(signed.Tree, signed.Approved)
+		}
+		if t.review.receipts == nil {
+			t.review.receipts = map[string][]byte{}
+		}
+		t.review.receipts[id] = jigformat.SignReceipt(t.review.receipts[id], signed, was)
+		if !jigformat.Holds(t.review.receipts[id], signed) {
+			another = nodes.ErrReceiptKept
+		}
+	}
+	if had || len(merged) > 0 {
+		if t.review.ledgers == nil {
+			t.review.ledgers = map[string][]byte{}
+		}
+		t.review.ledgers[id] = merged
+	}
+	return kept, another
+}
+
+func (t *Tasks) LastFinding(_, id string) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return jigformat.LastFinding(t.review.ledgers[id]), nil
+}
+
+func (t *Tasks) Ledgers(string) (map[string][]jigformat.LedgerRow, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := map[string][]jigformat.LedgerRow{}
+	for id, file := range t.review.ledgers {
+		out[id] = jigformat.ParseLedger(file)
+	}
+	return out, nil
+}
+
+// Files are the ledger and the receipt of a task, nil where there is none.
+func (t *Tasks) Files(id string) (ledger, receipt []byte) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.review.ledgers[id]), slices.Clone(t.review.receipts[id])
+}
+
+// SetLedger is a ledger somebody else wrote.
+func (t *Tasks) SetLedger(id string, ledger []byte) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.review.ledgers == nil {
+		t.review.ledgers = map[string][]byte{}
+	}
+	t.review.ledgers[id] = slices.Clone(ledger)
+}
+
+// FailReview makes every writing of a ledger and a receipt fail with err, until it is nil again.
+func (t *Tasks) FailReview(err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.review.failure = err
 }

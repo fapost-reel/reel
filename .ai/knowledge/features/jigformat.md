@@ -6,7 +6,7 @@ domains: []
 paths:
   - "domain/jigformat/**"
 summary: Why Jig's files are held as lines and edited in place, what the package refuses, and what the corpus proves
-reviewed_at: 2026-12-23
+reviewed_at: 2026-12-24
 ---
 # Reading and writing Jig's files
 
@@ -26,6 +26,9 @@ add keys and record kinds, so the safe assumption is that a file always holds so
 - An edit touches one line, with these exceptions: a line added after a last line with no line ending gives that line
   one; `Queue.Put` and `Queue.Move` change the position cells of a whole level when there is no room between two neighbours;
   `Depend` rewrites its item too when that changes the level; `Move`, `Undepend`, `Remove`, `Cancel` and `Prune` touch every line that Jig would, repeated ones included.
+- `MergeLedger` mirrors Reel's findings into a task's `findings`: it rewrites each row that is a finding's and was not
+  changed through Jig, and appends the new ones; every other row, and fields after the ninth, stay. `SignReceipt` writes a
+  receipt anew in Jig's order, keeping the lines it does not know; over one Jig signed it moves the `findings:` line alone.
 - An edit whose value would not read back the same is refused, and a refused edit changes nothing.
 - Reel is stricter than Jig on writing. Jig re-sorts the queue and drops its comments, and normalises the line
   endings of `state`; copying that would break the invariant.

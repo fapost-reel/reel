@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -30,6 +31,8 @@ type Engine struct {
 	Now     func() time.Time
 	// Forge says which branch names are taken on the forge; nil asks nothing of it.
 	Forge Branches
+	// Reader reads what a review read; nil signs no receipt.
+	Reader ChangeReader
 
 	// stuck are the ready runs that cannot go on, see Stuck.
 	stuck map[string]bool
@@ -50,6 +53,18 @@ type change struct {
 	repeats []string
 	// gated are the runs whose task files are brought to their gate once this is committed.
 	gated []string
+	// moved are the runs whose findings or nodes this transaction moved.
+	moved map[string]bool
+	// taken is the highest number the task's ledger holds, which a new finding goes above.
+	taken int
+}
+
+// touch notes that the review files of a run's task may be behind once the transaction is in.
+func (c *change) touch(run string) {
+	if c.moved == nil {
+		c.moved = map[string]bool{}
+	}
+	c.moved[run] = true
 }
 
 // AppendEvent is the one way an event is written, so that each says which Reel wrote it.
@@ -63,22 +78,29 @@ func (e *Engine) write(ctx context.Context, by journal.Actor, fn func(*change) e
 		return fmt.Errorf("%w: the engine has no version to write into the journal", ErrRefused)
 	}
 	var gated []string
-	if err := e.Store.Write(ctx, func(tx Tx) error {
+	var moved map[string]bool
+	err := e.Store.Write(ctx, func(tx Tx) error {
 		c := &change{Tx: tx, now: e.Now().UTC(), by: by, version: e.Version, ctx: ctx, content: e.Content}
 		err := fn(c)
-		gated = c.gated
+		gated, moved = c.gated, c.moved
 		return err
-	}); err != nil {
+	})
+	if err != nil {
 		return err
 	}
 	slices.Sort(gated)
+	var unwritten error
 	for _, run := range slices.Compact(gated) {
 		// What was decided stands, also when the page that asked for it is gone.
-		if err := e.writeGate(context.WithoutCancel(ctx), run); err != nil {
-			return err
-		}
+		unwritten = errors.Join(unwritten, e.writeGate(context.WithoutCancel(ctx), run))
 	}
-	return nil
+	// Here, after every transaction, so that no way of moving a run leaves the task's files behind,
+	// and after the gate, whose design.md a receipt pins. A gate that was not written holds none back.
+	for _, run := range slices.Sorted(maps.Keys(moved)) {
+		// The move is in, so a request that has ended since does not keep it from the files.
+		e.writeReview(context.WithoutCancel(ctx), run, false)
+	}
+	return unwritten
 }
 
 func (c *change) event(scope journal.Scope, kind, reason string) error {
@@ -186,6 +208,7 @@ func (c *change) newNode(r *Run, stage process.Stage, inputs []string, from stri
 	if err := c.InsertNode(n); err != nil {
 		return err
 	}
+	c.touch(r.ID)
 	return c.event(nodeScope(r, &n), "node.created", stage.Name)
 }
 
