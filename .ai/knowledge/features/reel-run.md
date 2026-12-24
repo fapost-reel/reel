@@ -118,6 +118,21 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   waiting. Only two fetches that succeeded, a pause apart, and did not bring the base back count as proof; a failure of any
   kind leaves the run as it is.
 
+## Scripts after a merge
+
+- A loop of its own (`domain/lead/after.go`) looks when the journal tells of a merge, a script or the yes. For each project it fetches and writes what runs for
+  each merge, and runs one script at a time; projects do not wait for each other, and merges and the queue wait for none.
+- The records are events of the run (`script.*`), read by `nodes.ScriptsOf`. A state is named by the number of its event: a
+  press and a start are a compare-and-write on it, so a second press, or an old page, does nothing.
+- A start is written before the tree is made. Whatever dies after that leaves an unknown outcome; at the next start its
+  processes are stopped by the mark and its tree removed only then. The sweep of trees passes over those of scripts.
+- Right before the process starts the records are asked again: a Stop or a taken yes while the tree was made keeps it from starting.
+- A list that cannot be taken at a merge runs nothing for it, also once it is mended; the run and the list of runs say so until
+  the person leaves it.
+- When the daemon stops, a script gets 5 s and is then stopped; its outcome is unknown.
+- The fetch is the one of the autopilot (`Bases.Fresh`), so what runs may hold what was merged after. A network failure writes
+  nothing and is tried again after the pause.
+
 ## Review files
 
 - What review finds reaches Jig as two files of the task's folder, `findings` and `receipt`, for a run whose route has
@@ -160,6 +175,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   seconds after a cancel such a task cannot be started.
 
 ## Known limits
+
+- A pull request that Reel did not merge itself runs no script, and nor do the merges of the team's file and of decisions on
+  knowledge, which are no runs. The day after which no script starts by itself counts from Reel's record of the merge.
 
 - Where Reel still does less than Jig:
   - it writes no branch into a task's `state`, and closes there only what its autopilot merged: a T0, a T1, and a T2 or a

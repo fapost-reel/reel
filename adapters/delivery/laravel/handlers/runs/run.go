@@ -62,6 +62,8 @@ type Run struct {
 	Asked *Asked `json:"asked"`
 	// Merge says how the wait for a merge ended; null while it has not.
 	Merge *Merge `json:"merge"`
+	// Scripts are the project's scripts of the run's merge; null when there are none.
+	Scripts *mergeScripts `json:"scripts"`
 }
 
 // Said is a person's word on a run, or Reel's own.
@@ -324,6 +326,9 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		l.MergeSince = &standing.Answered
 	}
 	l.Allowed = !standing.Yes.IsZero()
+	if l.Scripts, err = loadScripts(tx, run); err != nil {
+		return l, err
+	}
 	l.Held = standing.Held && !standing.Ended
 
 	events, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{"run.", "attempt."}})

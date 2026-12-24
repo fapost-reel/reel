@@ -40,6 +40,7 @@ beforeEach(() => {
     answers.reload.mockReset()
     answers.ask.mockReset().mockImplementation(async (path: string) => {
         if (path.endsWith('/accounts')) return { logins: [], error: '' }
+        if (path.endsWith('/settings/scripts')) return { scripts: null, error: '' }
         asked.push(path)
         return answer
     })

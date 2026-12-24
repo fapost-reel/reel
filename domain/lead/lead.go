@@ -90,6 +90,10 @@ type Leader struct {
 	Bases Bases
 	// Publisher takes changes of the team's file and decisions on knowledge out; with nil none is made.
 	Publisher Publisher
+	// Scripts runs the scripts a project has after a merge, HookFiles reads them. With one of them or
+	// Bases nil, none runs. No runtime is given Scripts.
+	Scripts   workspace.Scripts
+	HookFiles ScriptFiles
 	Log       *slog.Logger
 
 	// Poll is how often the store is looked at, 250 ms when zero; Pause comes before the next
@@ -165,6 +169,9 @@ func (l *Leader) Run(ctx context.Context) error {
 	l.wg.Go(func() { l.taking(ctx) })
 	if l.Publisher != nil {
 		l.wg.Go(func() { l.publishing(ctx) })
+	}
+	if l.runsAfter() {
+		l.wg.Go(func() { l.afterMerges(ctx) })
 	}
 	ticker := time.NewTicker(orElse(l.Poll, 250*time.Millisecond))
 	defer ticker.Stop()

@@ -75,8 +75,9 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   output (adr-20261224-the-gate-of-a-critical-task-holds-three-texts).
 - Anything Reel would not act on is an error, never a fallback to the default: an unknown field, a null, a section
   that Reel's text no longer has, an instruction for no stage, any other file in `.reel/` but a
-  `README.md` and `tracker.md`, which is no part of the process and is read when an issue is
-  (adr-20261224-an-issue-is-read-by-a-short-step). A person would otherwise believe that their setting works.
+  `README.md`, `tracker.md`, which is no part of the process and is read when an issue is
+  (adr-20261224-an-issue-is-read-by-a-short-step), and `hooks.yaml` with `hooks/`, read after a merge
+  (adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed). A fault in either stops no run. A person would otherwise believe that their setting works.
 - The headings of the default texts and the fields of the process file are an interface: projects refer to them.
   Renaming one breaks their overrides, with an error.
 - A stage is given only those of its inputs that a stage of the same route writes before it. An input is left out only when

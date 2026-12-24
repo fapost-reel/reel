@@ -55,7 +55,7 @@ func loadJournal(tx nodes.Tx, a ask) (j Journal, err error) {
 	}
 	for _, e := range events {
 		j.Events = append(j.Events, Event{
-			Seq: e.Seq, Type: e.Type, Actor: string(e.Actor), Reason: e.Reason, At: e.OccurredAt, Node: e.Node, Attempt: e.Attempt,
+			Seq: e.Seq, Type: e.Type, Actor: string(e.Actor), Reason: nodes.ScriptSaid(e), At: e.OccurredAt, Node: e.Node, Attempt: e.Attempt,
 		})
 	}
 	return j, nil

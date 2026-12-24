@@ -34,7 +34,9 @@ type Handler struct {
 	// Issues reads an issue of the project's tracker into the form of a new task; nil leaves that
 	// out. Stop ends when the daemon stops, and a reading with it.
 	Issues tracker.Reader
-	Stop   context.Context
+	// Scripts runs a script of a merge when a person presses for it; nil where Reel runs none.
+	Scripts Scripts
+	Stop    context.Context
 
 	// One reading of an issue at a time.
 	reading sync.Mutex
@@ -123,7 +125,9 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 	props := s.frame.Props()
 	props["journal"] = s.journal
 	// The files are read only when the answer carries what is made of them.
-	props["run"] = inertia.Lazy(func(ctx context.Context) (*Run, error) { return h.withCriteria(ctx, s.run, s.criteria), nil })
+	props["run"] = inertia.Lazy(func(ctx context.Context) (*Run, error) {
+		return h.withOutputs(ctx, h.withCriteria(ctx, s.run, s.criteria)), nil
+	})
 	props["node"] = inertia.Lazy(func(ctx context.Context) (*Node, error) { return h.withTexts(ctx, s.node), nil })
 	props["waiting"] = inertia.Lazy(func(ctx context.Context) (*Waiting, error) { return h.withContent(ctx, s.waiting), nil })
 	props["issue"] = inertia.Lazy(func(ctx context.Context) (*issueProp, error) { return h.issueOf(ctx, s.issue, s.card), nil })

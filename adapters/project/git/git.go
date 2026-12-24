@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/fapost-reel/reel/domain/hooks"
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
@@ -62,6 +63,11 @@ func (s Source) Process(ctx context.Context, root, commit string) (process.Proce
 	for _, e := range entries {
 		refuse := func(why string) error {
 			return fmt.Errorf("%w: %s %s", process.ErrInvalid, e.path, why)
+		}
+		// The scripts after a merge and their list are read by Hooks alone, and a fault in them stops
+		// no run.
+		if e.path == hooks.File || e.path == hooks.Folder || strings.HasPrefix(e.path, hooks.Folder+"/") {
+			continue
 		}
 		if !e.regular() {
 			return none, refuse("is not a regular file")
