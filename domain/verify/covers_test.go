@@ -1,6 +1,7 @@
 package verify_test
 
 import (
+	"context"
 	"maps"
 	"slices"
 	"strings"
@@ -560,7 +561,69 @@ func TestACoveredTestIsStillProven(t *testing.T) {
 	r = p.prove(t, risks(test), changedFoo, with)
 	one(t, "go fails it", r, verify.Failed, "risk test: "+test+": fail (it does not pass run by itself: ", "got 1, want 2")
 
+	// Nor is it where the coverer saw the test pass and proved nothing.
+	for name, red := range map[string]func(verify.Command) verify.Done{
+		"it skips the red": script(2, "upper: tests: skip (scope: not mine)"),
+		"it is never red":  script(0, "upper: tests: pass"),
+	} {
+		p = covered(script(0, "upper: tests: pass"), red)
+		onGreen := p.green
+		p.green = func(c verify.Command) verify.Done {
+			if c.Args[0] == "bash" {
+				return onGreen(c)
+			}
+			return breaks(c)
+		}
+		r = p.prove(t, risks(test), changedFoo, with)
+		one(t, "go fails it, "+name, r, verify.Failed, "risk test: "+test+": fail (it does not pass run by itself: ", "got 1, want 2")
+		// A go that was killed says nothing of the test.
+		p.green = func(c verify.Command) verify.Done {
+			if c.Args[0] == "bash" {
+				return onGreen(c)
+			}
+			return verify.Done{Code: 137}
+		}
+		r = p.prove(t, risks(test), changedFoo, with)
+		if lines := said(r); len(lines) != 1 || strings.Contains(lines[0], "killed") {
+			t.Errorf("go is killed, %s: %q", name, lines)
+		}
+	}
+
 	p = covered(script(2, "upper: tests: skip (scope: not mine)"), script(0, ""))
 	r = p.prove(t, bugs(test), changedFoo, with)
 	one(t, "a hotfix", r, verify.Passed, "bug test: "+test+": pass (seen passing by itself")
+}
+
+// coveringScript answers a script of the project's beside the runs a report is read of.
+type coveringScript struct {
+	*witnessing
+	script func(verify.Command) verify.Done
+}
+
+func (c *coveringScript) Run(ctx context.Context, cmd verify.Command) (verify.Done, error) {
+	if !cmd.Report && !cmd.Question && cmd.Args[0] == "bash" {
+		return c.script(cmd), nil
+	}
+	return c.witnessing.Run(ctx, cmd)
+}
+
+// A failure that the report of a covered profile shows is not lost either.
+func TestACoveredTestOfNodeThatFailsIsTold(t *testing.T) {
+	t.Parallel()
+	s := node("jest")
+	p := s.project()
+	maps.Copy(p.files, own("upper", "covers: [node:tests]\nscope: [changed]\n"))
+	p.files[s.test], p.files[".ai/profiles/node/profile.yaml"] = "", nodeTable
+	w := &coveringScript{&witnessing{project: p, green: s.red, red: s.red}, func(c verify.Command) verify.Done {
+		if len(c.Without) > 0 {
+			return says(2, "upper: tests: skip (scope: not mine)")(c)
+		}
+		return says(0, "upper: tests: pass")(c)
+	}}
+	r, err := verify.Run(t.Context(), verify.Request{Profiles: []string{"generic", "upper", "node"}, FullRun: "local", Root: root, Before: before,
+		Base: strings.Repeat("a", 40), Changed: s.changed, Stacks: true, Proves: true, Main: p, Evidence: risks(s.test)}, p, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.line(t, "node fails it", r, "fail", "it does not pass run by itself: AssertionError: expected 1 to be 2")
 }
