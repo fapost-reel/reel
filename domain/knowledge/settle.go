@@ -306,32 +306,44 @@ func (s *settling) stamp(day string) {
 
 var lineNumber = regexp.MustCompile(`line \d+`)
 
-// judge refuses what the stage, or the change before it, broke. What was broken already holds no
-// stage back.
-func (s *settling) judge(requireFrontmatter bool) {
-	key := func(f Finding) string { return f.Path + ": " + f.Message }
+// arisen are the failures of now that before did not have. Each is counted, so a fault that was
+// there once and is there twice arose once; where it stands in its file is no part of it.
+func arisen(before, now []Finding) []Finding {
+	key := func(f Finding) string { return lineNumber.ReplaceAllString(f.Path+": "+f.Message, "line N") }
 	old := map[string]int{}
-	for _, f := range Check(s.before, requireFrontmatter) {
-		// A fault of a document that was renamed is looked for where it is now.
-		if id := load(s.before, f.Path).get("id"); id != "" && s.was[id].path == f.Path && s.now[id].path != "" {
-			f.Path = s.now[id].path
-		}
-		old[lineNumber.ReplaceAllString(key(f), "line N")]++
+	for _, f := range before {
+		old[key(f)]++
 	}
-	for _, f := range Check(s.work, requireFrontmatter) {
+	var out []Finding
+	for _, f := range now {
 		if f.Level != Failure {
 			continue
 		}
-		k := lineNumber.ReplaceAllString(key(f), "line N")
-		if old[k] > 0 {
+		if k := key(f); old[k] > 0 {
 			old[k]--
 			continue
 		}
+		out = append(out, f)
+	}
+	return out
+}
+
+// judge refuses what the stage, or the change before it, broke. What was broken already holds no
+// stage back.
+func (s *settling) judge(requireFrontmatter bool) {
+	old := Check(s.before, requireFrontmatter)
+	for i, f := range old {
+		// A fault of a document that was renamed is looked for where it is now.
+		if id := load(s.before, f.Path).get("id"); id != "" && s.was[id].path == f.Path && s.now[id].path != "" {
+			old[i].Path = s.now[id].path
+		}
+	}
+	for _, f := range arisen(old, Check(s.work, requireFrontmatter)) {
 		// A person decides where a stub leads whose source the change took away.
 		if strings.HasPrefix(f.Message, "source is missing") && s.taken(read(s.work, load(s.work, f.Path), "source")) {
 			continue
 		}
-		s.refuse("%s", key(f))
+		s.refuse("%s: %s", f.Path, f.Message)
 	}
 	// Such a stub is left out of what is tried, or its missing source would refuse the stage here.
 	tried := s.work

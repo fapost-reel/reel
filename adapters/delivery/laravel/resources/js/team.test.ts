@@ -3,6 +3,7 @@ import { router } from '@inertiajs/vue3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { diff } from './diff'
+import TeamDiff from './components/TeamDiff.vue'
 import Settings from './pages/Settings.vue'
 import type { Previewed, Team, TeamChange, TeamPreview } from './settings'
 
@@ -21,6 +22,8 @@ vi.mock('@inertiajs/vue3', () => ({
     router: { post: vi.fn(), visit: vi.fn() },
 }))
 enableAutoUnmount(afterEach)
+
+const sheet = import.meta.glob('../css/settings.css', { query: '?raw', import: 'default', eager: true })['../css/settings.css'] as string
 
 const preview = (more: Partial<TeamPreview> = {}): TeamPreview => ({
     old: '# ours\nworktree.carry: [node_modules]\n', new: '# ours\nworktree.carry: [node_modules, web/vendor]\n',
@@ -373,5 +376,17 @@ describe('where the last change got', () => {
         await button(page, 'Try again')!.trigger('click')
         await flushPromises()
         expect(asked).toHaveLength(1)
+    })
+})
+
+describe('the changed lines', () => {
+    // A row of an empty line holds no text, so only its own height keeps it in sight.
+    it('gives a row to an empty line too', () => {
+        const style = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: sheet }))
+        const lines = mount(TeamDiff, { props: { old: 'a\n\nb\n', new: 'a\n\nc\n' }, attachTo: document.body }).findAll('.diff li')
+        const empty = lines.filter((l) => l.find('code').text() === '')
+        expect(empty).toHaveLength(1)
+        expect(parseFloat(getComputedStyle(empty[0]!.element).minHeight)).toBeGreaterThan(0)
+        style.remove()
     })
 })

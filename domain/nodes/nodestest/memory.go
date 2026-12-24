@@ -33,7 +33,7 @@ type records struct {
 	decisions    []nodes.Decision
 	accepted     map[string]nodes.Acceptance
 	machine      nodes.Machine
-	team         []nodes.TeamChange
+	team         []nodes.FileChange
 	findings     []nodes.Finding
 }
 
@@ -258,22 +258,22 @@ func (r *records) LastStarted(project string) (int64, error) {
 	return 0, nil
 }
 
-func (r *records) TeamChange(id string) (nodes.TeamChange, error) {
-	return find(r.team, func(c nodes.TeamChange) bool { return c.ID == id })
+func (r *records) FileChange(id string) (nodes.FileChange, error) {
+	return find(r.team, func(c nodes.FileChange) bool { return c.ID == id })
 }
 
-func (r *records) TeamChanges(project string) (out []nodes.TeamChange, err error) {
+func (r *records) FileChanges(project string, kind nodes.ChangeKind) (out []nodes.FileChange, err error) {
 	for _, c := range r.team {
-		if project == "" || c.Project == project {
+		if (project == "" || c.Project == project) && c.Kind == kind {
 			out = append(out, c)
 		}
 	}
 	return out, nil
 }
 
-func (r *records) InsertTeamChange(c nodes.TeamChange) error {
+func (r *records) InsertFileChange(c nodes.FileChange) error {
 	for _, o := range r.team {
-		if o.Project == c.Project && o.State.UnderWay() && c.State.UnderWay() {
+		if o.Project == c.Project && o.Kind == c.Kind && o.State.UnderWay() && c.State.UnderWay() {
 			return nodes.ErrRefused
 		}
 	}
@@ -281,6 +281,13 @@ func (r *records) InsertTeamChange(c nodes.TeamChange) error {
 	return nil
 }
 
-func (r *records) UpdateTeamChange(c nodes.TeamChange) error {
-	return replace(r.team, c, func(o nodes.TeamChange) bool { return o.ID == c.ID })
+func (r *records) UpdateFileChange(c nodes.FileChange) error {
+	// As the database: where it got is moved, the rest is written once.
+	was, err := r.FileChange(c.ID)
+	if err != nil {
+		return err
+	}
+	was.State, was.Reason, was.Landed, was.UpdatedAt = c.State, c.Reason, c.Landed, c.UpdatedAt
+	was.PullURL, was.PullNumber, was.OpenedAt = c.PullURL, c.PullNumber, c.OpenedAt
+	return replace(r.team, was, func(o nodes.FileChange) bool { return o.ID == c.ID })
 }

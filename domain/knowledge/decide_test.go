@@ -227,3 +227,117 @@ func TestProposalsAndSourcesAreListed(t *testing.T) {
 		t.Errorf("%q", states)
 	}
 }
+
+// shown is a decision on a document as it stands in b.
+func shown(b knowledge.Base, verdict knowledge.Verdict, id, path string) knowledge.Decision {
+	return knowledge.Decision{Verdict: verdict, ID: id, Path: dir + path, Shown: knowledge.Shown(b, dir+path)}
+}
+
+// A set is judged whole: one refusal and nothing of it is written.
+func TestASetIsJudgedWhole(t *testing.T) {
+	b := base(project(files{
+		"a.md": proposal("a", "feature"), "r.md": proposal("r", "feature"), "on.md": feature("on"),
+		"ok.md":    feature("ok", "source: docs/x.md", "source_hash: "+blob("x\n")),
+		"stale.md": feature("stale", "source: docs/y.md", "source_hash: 0000000000000000000000000000000000000000"),
+		"new.md":   feature("new", "source: docs/z.md"),
+	}, files{"docs/x.md": "x\n", "docs/y.md": "y\n", "docs/z.md": "z\n"}))
+	got, err := knowledge.Decide(b, today, shown(b, knowledge.Accepted, "a", "a.md"), shown(b, knowledge.Rejected, "r", "r.md"),
+		shown(b, knowledge.Looked, "stale", "stale.md"), shown(b, knowledge.Looked, "new", "new.md"))
+	if err != nil || !slices.Equal(edited(got), []string{"a.md", "new.md", "r.md", "stale.md"}) {
+		t.Fatalf("%q, %v", edited(got), err)
+	}
+	for path, want := range map[string]string{"a.md": "status: active", "r.md": "status: rejected", "stale.md": "source_hash: " + blob("y\n"), "new.md": "reviewed_at: " + today} {
+		if !strings.Contains(string(got[dir+path]), want) {
+			t.Errorf("%s: %q", path, got[dir+path])
+		}
+	}
+	one := shown(b, knowledge.Accepted, "a", "a.md")
+	for name, c := range map[string]struct {
+		decisions []knowledge.Decision
+		message   string
+	}{
+		"nothing": {nil, "usage: jig knowledge decide: give at least one decision"},
+		"twice":   {[]knowledge.Decision{one, shown(b, knowledge.Rejected, "a", "a.md")}, "knowledge decide: a is given twice; decide each document once"},
+		"another file": {[]knowledge.Decision{shown(b, knowledge.Accepted, "a", "r.md")},
+			"knowledge decide: a is " + dir + "a.md now and no longer " + dir + "r.md"},
+		"one refused":    {[]knowledge.Decision{one, shown(b, knowledge.Accepted, "on", "on.md")}, "knowledge: not a proposed document: on (status: active)"},
+		"no link":        {[]knowledge.Decision{one, shown(b, knowledge.Looked, "on", "on.md")}, "knowledge decide: on is no linked document in force whose file waits for a look"},
+		"a current link": {[]knowledge.Decision{shown(b, knowledge.Looked, "ok", "ok.md")}, "knowledge decide: ok is no linked document in force whose file waits for a look"},
+		"a proposal":     {[]knowledge.Decision{shown(b, knowledge.Looked, "r", "r.md")}, "knowledge decide: r is no linked document in force whose file waits for a look"},
+		"no verdict":     {[]knowledge.Decision{{ID: "a", Path: dir + "a.md"}}, "knowledge decide: a has no verdict"},
+		"an unknown one": {[]knowledge.Decision{one, {Verdict: knowledge.Accepted, ID: "nope"}}, "knowledge: no document with id: nope"},
+	} {
+		got, err := knowledge.Decide(b, today, c.decisions...)
+		refused(t, name, got, err, c.message)
+	}
+}
+
+// What a person was shown is the document and the file it links, and either one changes its name.
+func TestShownNamesTheDocumentAndItsFile(t *testing.T) {
+	all := project(files{"s.md": proposal("s", "convention", "source: docs/x.md")}, files{"docs/x.md": "x\n", "docs/other.md": "o\n"})
+	was := knowledge.Shown(base(all), dir+"s.md")
+	if was == "" || was != knowledge.Shown(base(with(all, files{"docs/other.md": "p\n"})), dir+"s.md") {
+		t.Fatalf("%q", was)
+	}
+	for name, changes := range map[string]files{
+		"its text": {dir + "s.md": all[dir+"s.md"] + "more\n"},
+		"its file": {"docs/x.md": "y\n"},
+	} {
+		if knowledge.Shown(base(with(all, changes)), dir+"s.md") == was {
+			t.Errorf("%s changed unseen", name)
+		}
+	}
+	if got := knowledge.Shown(base(all), dir+"gone.md"); got != "" {
+		t.Errorf("a document that is not there: %q", got)
+	}
+}
+
+// Only what the set breaks in documents in force refuses it, and what comes into force is whole.
+func TestOnlyWhatTheSetBreaksRefusesIt(t *testing.T) {
+	doc := func(id, status string, more ...string) string {
+		return page(strings.Join(append([]string{"id: " + id, "type: feature", "status: " + status, "summary: S.", "domains: [x]"}, more...), "\n") + "\n")
+	}
+	broken := func(all files, decide ...knowledge.Decision) []string {
+		b := base(all)
+		edits, err := knowledge.Decide(b, today, decide...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return knowledge.Broken(b, b.With(edits), true)
+	}
+	of := func(verdict knowledge.Verdict, id string) knowledge.Decision {
+		return knowledge.Decision{Verdict: verdict, ID: id, Path: dir + id + ".md"}
+	}
+	all := project(nil, files{
+		dir + "base.md": doc("base", "proposed"), dir + "on.md": doc("on", "proposed", "requires: [base]"),
+		// A fault that was there before the set holds nothing back.
+		dir + "old.md": page("id: old\ntype: feature\nstatus: active\n"),
+		// A document in force that requires a proposal is broken already.
+		dir + "waits.md":  doc("waits", "active", "requires: [base]"),
+		dir + "needed.md": doc("needed", "active"), dir + "needs.md": doc("needs", "active", "requires: [needed]"),
+		dir + "faulty.md": doc("faulty", "proposed") + "[x](gone.md)\n",
+	})
+	for name, c := range map[string]struct {
+		decide []knowledge.Decision
+		says   string
+	}{
+		"two linked proposals": {[]knowledge.Decision{of(knowledge.Accepted, "base"), of(knowledge.Accepted, "on")}, ""},
+		// "waits" was broken before: another status of what it lacks breaks nothing more.
+		"one a proposal requires":         {[]knowledge.Decision{of(knowledge.Rejected, "base")}, ""},
+		"requires what is not accepted":   {[]knowledge.Decision{of(knowledge.Accepted, "on")}, "on.md: requires inactive document: base"},
+		"an incomplete one into force":    {[]knowledge.Decision{of(knowledge.Accepted, "faulty")}, "faulty.md: broken link: gone.md"},
+		"an incomplete one rejected":      {[]knowledge.Decision{of(knowledge.Rejected, "faulty")}, ""},
+		"a rejected one others never use": {[]knowledge.Decision{of(knowledge.Rejected, "on")}, ""},
+	} {
+		got := strings.Join(broken(all, c.decide...), "\n")
+		if c.says == "" && got != "" || c.says != "" && !strings.Contains(got, c.says) {
+			t.Errorf("%s: %q, want %q", name, got, c.says)
+		}
+	}
+	// What a document in force requires is not taken away, and the refusal names it.
+	b := base(all)
+	after := b.With(knowledge.Edits{dir + "needed.md": []byte(doc("needed", "rejected"))})
+	if got := strings.Join(knowledge.Broken(b, after, true), "\n"); !strings.Contains(got, "needs.md: requires inactive document: needed") {
+		t.Errorf("%q", got)
+	}
+}

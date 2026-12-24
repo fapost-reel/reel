@@ -27,15 +27,15 @@ func TestHistoryCannotBeChanged(t *testing.T) {
 	}
 	f.must(f.engine.Accept(f.ctx, run.ID, true, ""))
 	// One change of the team's file that has ended and one under way.
-	ended := nodes.TeamChange{ID: "t1", Project: f.project.ID, Branch: "b", Base: "c", BaseBranch: "main", Level: reach.Merge, Keys: []string{"forge"}, Text: "x", Commit: "d", At: time.Now(), State: nodes.TeamSending, UpdatedAt: time.Now()}
-	f.must(f.engine.RecordTeamChange(f.ctx, ended))
-	ended.State = nodes.TeamMerged
-	f.must(f.engine.MoveTeamChange(f.ctx, ended))
+	ended := nodes.FileChange{ID: "t1", Kind: nodes.TeamSettings, Project: f.project.ID, Branch: "b", Base: "c", BaseBranch: "main", Level: reach.Merge, Keys: []string{"forge"}, Text: "x", Commit: "d", At: time.Now(), State: nodes.ChangeSending, UpdatedAt: time.Now()}
+	f.must(f.engine.RecordFileChange(f.ctx, ended, nodes.Anew{}))
+	ended.State = nodes.ChangeMerged
+	f.must(f.engine.MoveFileChange(f.ctx, ended))
 	going := ended
-	going.ID, going.State = "t2", nodes.TeamSending
-	f.must(f.engine.RecordTeamChange(f.ctx, going))
-	going.State = nodes.TeamWaiting
-	f.must(f.engine.MoveTeamChange(f.ctx, going))
+	going.ID, going.State = "t2", nodes.ChangeSending
+	f.must(f.engine.RecordFileChange(f.ctx, going, nodes.Anew{}))
+	going.State = nodes.ChangeWaiting
+	f.must(f.engine.MoveFileChange(f.ctx, going))
 	open, err := f.auto("b", 5)
 	f.must(err)
 	active := f.claim(open.ID)
@@ -43,6 +43,8 @@ func TestHistoryCannotBeChanged(t *testing.T) {
 	newArtifact := func(digest string) string {
 		return "insert into artifacts select 'n" + digest + "', project_id, task_id, kind, schema_version, producer, producer_node, producer_attempt, inputs, '" + digest + "', size, created_at from artifacts limit 1"
 	}
+	columnsAfterID := strings.TrimPrefix(changeColumns, "id, ")
+
 	for name, statement := range map[string]string{
 		"a finished run":              "update runs set status = 'running' where id = '" + run.ID + "'",
 		"its reason":                  "update runs set reason = 'x' where id = '" + run.ID + "'",
@@ -78,7 +80,10 @@ func TestHistoryCannotBeChanged(t *testing.T) {
 		"a team change's text":        "update team_changes set content = 'y' where id = 't2'",
 		"a team change's commit":      "update team_changes set commit_hash = 'y' where id = 't2'",
 		"a team change back":          "update team_changes set state = 'sending' where id = 't2'",
-		"a second under way":          "insert into team_changes select 't3', project_id, branch, base, base_branch, level, keys, created, content, commit_hash, created_at, state, reason, pull_url, pull_number, opened_at, landed, updated_at from team_changes where id = 't2'",
+		"a second under way":          "insert into team_changes (" + changeColumns + ") select 't3', " + columnsAfterID + " from team_changes where id = 't2'",
+		"a change's kind":             "update team_changes set kind = 'knowledge' where id = 't2'",
+		"a set's files":               "update team_changes set files = 'y' where id = 't2'",
+		"a set's decisions":           "update team_changes set decisions = 'y' where id = 't2'",
 		"a deleted team change":       "delete from team_changes",
 		"a deleted project":           "delete from projects",
 		"a deleted task":              "delete from tasks",

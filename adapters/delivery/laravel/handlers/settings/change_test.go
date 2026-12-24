@@ -35,10 +35,10 @@ func (c *changes) PreviewTeam(_ context.Context, _ string, want rules.Values) (l
 		Paths: []rules.CarryPath{{Path: "node_modules", Ignored: true}}}, c.err
 }
 
-func (c *changes) SendTeam(_ context.Context, _ string, want rules.Values, base, digest string) (nodes.TeamChange, error) {
+func (c *changes) SendTeam(_ context.Context, _ string, want rules.Values, base, digest string) (nodes.FileChange, error) {
 	c.asked = append(c.asked, want)
 	c.sent = append(c.sent, base+" "+digest)
-	return nodes.TeamChange{}, c.err
+	return nodes.FileChange{}, c.err
 }
 
 func (c *changes) TeamCommit(_ context.Context, _, known string) string {
@@ -174,10 +174,10 @@ func TestTheSettingsPageHasTheTeamsFormAndChange(t *testing.T) {
 		t.Error("a change nobody made")
 	}
 
-	e.Must(e.Engine.RecordTeamChange(e.Ctx, nodes.TeamChange{
-		ID: "one", Project: e.Project.ID, Branch: "task/team-settings-1", Base: "abc", BaseBranch: "main", Level: reach.Commit,
-		Keys: []string{"worktree.carry"}, Text: "x", Commit: "sha", At: time.Unix(1_800_000_000, 0), State: nodes.TeamSending,
-	}))
+	e.Must(e.Engine.RecordFileChange(e.Ctx, nodes.FileChange{
+		ID: "one", Kind: nodes.TeamSettings, Project: e.Project.ID, Branch: "task/team-settings-1", Base: "abc", BaseBranch: "main", Level: reach.Commit,
+		Keys: []string{"worktree.carry"}, Text: "x", Commit: "sha", At: time.Unix(1_800_000_000, 0), State: nodes.ChangeSending,
+	}, nodes.Anew{}))
 	type change struct {
 		State, Reason, URL, Branch, Level, Command string
 		Number                                     int
@@ -191,16 +191,25 @@ func TestTheSettingsPageHasTheTeamsFormAndChange(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 	e.Must(e.Store.Write(e.Ctx, func(tx nodes.Tx) error {
-		c, err := tx.TeamChange("one")
+		c, err := tx.FileChange("one")
 		if err != nil {
 			return err
 		}
-		c.State = nodes.TeamKept
-		return tx.UpdateTeamChange(c)
+		c.State = nodes.ChangeKept
+		return tx.UpdateFileChange(c)
 	}))
 	e.Get(at).Prop(t, "teamChange", &got)
 	if got.State != "kept" || got.UnderWay || got.Command != "git merge task/team-settings-1" {
 		t.Errorf("%+v", got)
+	}
+	// A set of decisions on knowledge, sent later, is no change of the settings.
+	e.Must(e.Engine.RecordFileChange(e.Ctx, nodes.FileChange{
+		ID: "set", Kind: nodes.KnowledgeDecisions, Project: e.Project.ID, Branch: "task/knowledge-1", Base: "abc", BaseBranch: "main",
+		Level: reach.Merge, Commit: "sha", At: time.Unix(1_800_000_100, 0), State: nodes.ChangeSending,
+	}, nodes.Anew{}))
+	e.Get(at).Prop(t, "teamChange", &got)
+	if got.State != "kept" || got.Branch != "task/team-settings-1" {
+		t.Errorf("a set is shown as the last change: %+v", got)
 	}
 }
 
@@ -232,10 +241,10 @@ func TestThePageReadsTheseNames(t *testing.T) {
 	names("preview", shown, "base created digest keys level new old paths")
 	names("a path", first(shown["paths"]), "ignored path present why")
 
-	e.Must(e.Engine.RecordTeamChange(e.Ctx, nodes.TeamChange{
-		ID: "one", Project: e.Project.ID, Branch: "task/team-settings-1", Base: "abc", BaseBranch: "main", Level: reach.Commit,
-		Keys: []string{"worktree.carry"}, Text: "x", Commit: "sha", At: time.Unix(1_800_000_000, 0), State: nodes.TeamSending,
-	}))
+	e.Must(e.Engine.RecordFileChange(e.Ctx, nodes.FileChange{
+		ID: "one", Kind: nodes.TeamSettings, Project: e.Project.ID, Branch: "task/team-settings-1", Base: "abc", BaseBranch: "main", Level: reach.Commit,
+		Keys: []string{"worktree.carry"}, Text: "x", Commit: "sha", At: time.Unix(1_800_000_000, 0), State: nodes.ChangeSending,
+	}, nodes.Anew{}))
 	page := e.Get(at)
 	var team, change map[string]any
 	page.Prop(t, "team", &team)

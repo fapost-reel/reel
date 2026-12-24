@@ -61,9 +61,9 @@ func (l *Leader) merging(ctx context.Context) {
 		}
 		// Asked anew each turn: what waits to be merged passes over a run that has been.
 		l.closing(ctx)
-		var changes []nodes.TeamChange
+		var changes []nodes.FileChange
 		if l.Publisher != nil {
-			if changes, err = l.changes(ctx, nodes.TeamWaiting); err != nil && ctx.Err() == nil {
+			if changes, err = l.changes(ctx, nodes.ChangeWaiting); err != nil && ctx.Err() == nil {
 				l.log().Error("what waits to be merged cannot be read", "error", err)
 			}
 		}
@@ -72,8 +72,8 @@ func (l *Leader) merging(ctx context.Context) {
 				return
 			}
 			// A key of its own: no run is ever under it.
-			key := "team " + c.ID
-			seen[key] = l.mergeTeam(ctx, c, before[key])
+			key := "change " + c.ID
+			seen[key] = l.mergeChange(ctx, c, before[key])
 		}
 		select {
 		case <-ctx.Done():

@@ -28,7 +28,7 @@ type Repository interface {
 // Changes previews and sends a change of a project's team file; lead.Leader does.
 type Changes interface {
 	PreviewTeam(ctx context.Context, project string, want rules.Values) (lead.TeamPreview, error)
-	SendTeam(ctx context.Context, project string, want rules.Values, base, digest string) (nodes.TeamChange, error)
+	SendTeam(ctx context.Context, project string, want rules.Values, base, digest string) (nodes.FileChange, error)
 	// TeamCommit is the commit the team's file is shown from, given the one the checkout knows.
 	TeamCommit(ctx context.Context, project, known string) string
 	FoundCarried(ctx context.Context, project, commit string) ([]string, error)

@@ -23,22 +23,23 @@ const (
 )
 
 // teamWorld is a world whose forge holds a team file, with Reel's copy of its default branch.
-func teamWorld(t *testing.T) (*world, settings.Commit) {
+func teamWorld(t *testing.T) (*world, nodes.Commit) {
 	t.Helper()
 	w, _ := copying(t)
 	write(t, w.person, settings.TeamFile, teamBefore)
 	git(t, w.person, "add", settings.TeamFile)
 	git(t, w.person, "commit", "-qm", "settings")
 	git(t, w.person, "push", "-q", w.origin, "main")
-	return w, settings.Commit{
-		Parent: fetched(t, w), Had: true, Before: []byte(teamBefore), After: []byte(teamAfter),
+	return w, nodes.Commit{
+		Parent:  fetched(t, w),
+		Files:   []nodes.FileEdit{{Path: settings.TeamFile, Had: true, Before: []byte(teamBefore), After: []byte(teamAfter)}},
 		Message: "Change the team's settings: git.branch_template\n", At: time.Unix(1_800_000_000, 0),
 	}
 }
 
 func free() error { return nil }
 
-func built(t *testing.T, w *world, c settings.Commit) string {
+func built(t *testing.T, w *world, c nodes.Commit) string {
 	t.Helper()
 	sha, err := w.ship.Build(context.Background(), w.person, c)
 	if err != nil {
@@ -193,7 +194,7 @@ func TestAChangeIsNotBuiltOnAnotherFile(t *testing.T) {
 	ctx := context.Background()
 	w, c := teamWorld(t)
 	absent := c
-	absent.Had, absent.Before = false, nil
+	absent.Files = []nodes.FileEdit{{Path: settings.TeamFile, After: []byte(teamAfter)}}
 	if _, err := w.ship.Build(ctx, w.person, absent); !errors.Is(err, nodes.ErrFileChanged) {
 		t.Errorf("a file that was not there: %v", err)
 	}
