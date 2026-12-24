@@ -82,7 +82,7 @@ A decision is one of:
 | `notify.autopilot` | Later | — | With "Notifications" |
 | `notify.interactive` | Later | — | With "Notifications" |
 | `knowledge.require_frontmatter` | Reads | `require_frontmatter` | Required unless turned off, read at the run's base commit: consolidation writes no document without front matter |
-| `profiles` | Reads | `profiles` | Which of Jig's profiles Reel runs before a verification, read at the run's base commit; `generic` alone checks nothing. Run without a script: `go`, `node`, `php`, `shell` and layers over them; of another one the document says that Reel does not run it. Their `carry`, `lock` and `install` say what a run's tree is given |
+| `profiles` | Reads | `profiles` | Which of Jig's profiles Reel runs before a verification, read at the run's base commit; `generic` alone checks nothing. Run without a script: `go`, `node`, `php`, `shell` and layers over them; of another one the document says that Reel does not run it. Their `carry`, `lock` and `install` say what a run's tree is given; `covers` hands a check to another profile and `requires` only warns |
 | `adapters` | Not needed | — | Jig's own installation |
 | `upgrade.merge` | Not needed | — | Jig's own upgrade |
 | `run.exec` | Not needed | — | Where Jig runs its checks |

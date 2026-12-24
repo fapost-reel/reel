@@ -2,7 +2,7 @@ package verify
 
 // The shell profile without a script of the project's, as Jig's module runs it (profiles/shell.ts):
 // shellcheck over each script and the project's tests/run.sh. A script with no test named after it
-// asks for the full set: narrowing by the functions the change edited is not here.
+// asks for the full set, unless the functions the change edited tell who calls them (shellcalls.go).
 
 import (
 	"context"
@@ -240,7 +240,7 @@ func (m *module) suite() error {
 		}
 		return nil
 	}
-	filters, left := m.s.selected(m.shellTests)
+	filters, left := m.s.selected(m.shellReaches(m.s))
 	// A filter goes to the runner as an option would.
 	if slices.ContainsFunc(filters, func(f string) bool { return strings.HasPrefix(f, "-") }) {
 		filters = []string{all}

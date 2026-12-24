@@ -38,6 +38,9 @@ type Request struct {
 	// checks, nil for nobody. Search counts only with Stacks, and Tell only with Search.
 	Search func(ctx context.Context, pattern string) ([]string, error)
 	Tell   func(line string)
+	// Main is the base commit's tree, nil for a run begun before Reel read covers and requires. It
+	// counts only with Stacks.
+	Main Tree
 }
 
 // Tree is the files of the tree that is checked.
@@ -108,6 +111,8 @@ type checks struct {
 	asked map[string]Done
 	// stack is nil for a run begun before Reel ran the layers and the modules beyond go.
 	stack *stack
+	// held are the covers of the run or of the plan.
+	held []cover
 }
 
 // Run runs the checks of every profile of the request.
@@ -124,10 +129,17 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 		if len(broken) > 0 {
 			names, report.results = nil, broken
 		} else {
-			c.stack, names, report.notes = s, s.order, s.notes()
+			c.stack, names = s, s.order
 		}
 	}
 	c.toCI = req.FullRun == "ci"
+	// Before any plan: a covered check is a skip in it.
+	if c.stack != nil {
+		var err error
+		if report.notes, err = c.cover(); err != nil {
+			return Report{}, err
+		}
+	}
 	// A change that no check reads runs none, and the layers have nothing to say of it.
 	unread, whole, err := c.unread(ctx, names)
 	switch {
@@ -146,6 +158,9 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 	}
 	report.results, report.notes = append(report.results, results...), append(report.notes, notes...)
 	report.late = c.late
+	if unread == nil && !c.late {
+		c.ranNothing(&report)
+	}
 	report.judge()
 	// A test proves something only of a change whose checks pass.
 	if req.Evidence != nil && !c.late && report.Verdict == Passed {
@@ -273,7 +288,7 @@ func (c *checks) profile(ctx context.Context, r *result) error {
 		if !p.script || slices.Contains(p.list("scope"), "map") {
 			// The maps of the layers whose tests run here go first.
 			var texts []string
-			for _, owner := range append(c.layerMaps(r.profile), r.profile) {
+			for _, owner := range c.mapOwners(r.profile) {
 				name := ".ai/verify/" + owner + ".map"
 				text, err := c.read(name)
 				if err != nil {
@@ -338,7 +353,8 @@ func (c *checks) allDropped(r *result) string {
 	var by []string
 	for _, role := range roles {
 		layer := dropper(changes, role)
-		if layer == "" {
+		// A covered check runs in the profile that covers it.
+		if layer == "" || c.coveredBy(r.profile, role) != "" {
 			return ""
 		}
 		if !slices.Contains(by, layer) {
@@ -431,7 +447,9 @@ func (c *checks) scriptCommand(root string, p profile, rows []row, s *scope, scr
 
 // script runs a project's verify.sh.
 func (c *checks) script(ctx context.Context, r *result, p profile, rows []row, s *scope, script string) error {
-	done, err := c.run.Run(ctx, c.scriptCommand(c.req.Root, p, rows, s, script))
+	cmd := c.scriptCommand(c.req.Root, p, rows, s, script)
+	cmd.Env = append(cmd.Env, c.coveredWords(r.profile)...)
+	done, err := c.run.Run(ctx, cmd)
 	if err != nil {
 		return err
 	}
