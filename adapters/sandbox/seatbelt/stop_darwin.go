@@ -46,6 +46,9 @@ func (s *Sandbox) Stop(ctx context.Context, attempt string) error {
 		s.mu.Unlock()
 		err = errors.Join(err, ctx.Err(), fmt.Errorf("seatbelt: attempt %s: a killed command has not ended: %w", attempt, workspace.ErrAlive))
 	}
+	if err == nil {
+		s.left(attempt)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, p := range s.proxies[attempt] {

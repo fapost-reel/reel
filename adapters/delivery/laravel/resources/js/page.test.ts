@@ -249,6 +249,14 @@ describe('a run whose merge is for the person', () => {
         ])
     })
 
+    it('names what was left to CI, when something was', () => {
+        const ask = (left: string[] | null) => show({ run: { ...done, mode: 'free', asked: { ...done.asked!, left } }, waiting: null, runs: [entry({})] }).find('.dock')
+        const some = ask(['go: tests (go test), packages example.com/x/cmd/bar', 'risk test: a_test.go'])
+        expect(some.text()).toContain('The checks passed. Not all of them ran here. Merge it?')
+        expect(some.findAll('li').map((l) => l.text())).toEqual(['go: tests (go test), packages example.com/x/cmd/bar', 'risk test: a_test.go'])
+        expect(ask(null).findAll('li')).toEqual([])
+    })
+
     it('says that the version is raised, from what to what, or that Reel cannot tell', () => {
         const ask = (version: { known: boolean; file: string; old: string; new: string }) =>
             show({ run: { ...done, mode: 'free', asked: { ...done.asked!, version } }, waiting: null, runs: [entry({})] }).find('.dock')

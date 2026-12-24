@@ -128,7 +128,7 @@ export interface Run extends RunEntry {
     /** Who said yes to the design; null while nobody did. */
     approved?: { by: 'person' | 'reel'; at: string } | null
     /** What the person is asked about merging; null while they are not. */
-    asked: { commit: string; number: number; url: string; version: Version } | null
+    asked: { commit: string; number: number; url: string; version: Version; left?: string[] | null } | null
     /** How the wait for a merge ended; null while it has not. */
     merge: { merged: boolean; reason: string } | null
 }

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -29,14 +30,22 @@ type Runtime struct {
 	Data string
 	// Program is the CLI's name or path; "claude" when empty.
 	Program string
-	// Read are places a node may read besides those the CLI itself needs.
+	// Read are places a node may read besides those the CLI itself needs. One that is not there is
+	// left out of the attempt.
 	Read []string
+	// OwnPorts gives the ports of this machine that Reel listens on, none while they are not all
+	// known. An open project's checks run closed until then.
+	OwnPorts func() []int
 	// Timeout bounds an attempt, 45 minutes when zero.
 	Timeout time.Duration
 	// Hosts are what a node reaches, api.anthropic.com when empty.
 	Hosts []string
 	// Now is the clock of events and of the token's age.
 	Now func() time.Time
+
+	// openSlot holds the one attempt whose open checks run.
+	openOnce sync.Once
+	openSlot chan struct{}
 
 	// reading is the one reading of an issue that goes.
 	reading readings

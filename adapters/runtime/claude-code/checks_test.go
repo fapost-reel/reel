@@ -13,6 +13,7 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/secrets"
+	"github.com/fapost-reel/reel/domain/workspace"
 )
 
 // verifying is a run of a verification in a project with a profile of its own, whose script ends as
@@ -290,4 +291,157 @@ func TestATreeBesideTheChangeIsBlocked(t *testing.T) {
 			t.Errorf("%q is not named:\n%s", name, res.Artifact)
 		}
 	}
+}
+
+// reels are the ports a test says Reel listens on.
+func reels() []int { return []int{4747, 50001} }
+
+// The checks of an open project reach the loopback without Reel's ports, and nothing else of the
+// attempt does. While Reel does not know its ports, they run closed and the report says why.
+func TestTheAccessOfTheChecks(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		access string
+		ports  func() []int
+		open   bool
+		says   string
+	}{
+		"open":              {"open", reels, true, "Access of the checks: open, the ports of this Mac but Reel's own."},
+		"closed":            {"closed", reels, false, "Access of the checks: closed, no port of this Mac."},
+		"begun before":      {"", reels, false, ""},
+		"nobody told":       {"open", nil, false, "closed, no port of this Mac. The project asks for Open, but Reel does not know its own ports yet."},
+		"ports not yet set": {"open", func() []int { return nil }, false, "Reel does not know its own ports yet."},
+	} {
+		f := verifying(t, ends(checked{out: "own: tests: pass\n"}))
+		f.runtime.OwnPorts = c.ports
+		f.request.Checks.Access = c.access
+		res := result(t, f.start(t))
+		if res.Status != executors.Completed || !f.ran() {
+			t.Fatalf("%s: %s %+v\n%s", name, res.Status, res.Failure, res.Artifact)
+		}
+		doc := string(res.Artifact)
+		if c.says == "" && strings.Contains(doc, "Access of the checks") || !strings.Contains(doc, c.says) {
+			t.Errorf("%s: the report does not say %q:\n%s", name, c.says, doc)
+		}
+		if len(f.sandbox.checkLimits) == 0 {
+			t.Fatalf("%s: no check ran", name)
+		}
+		for _, l := range f.sandbox.checkLimits {
+			if l.Loopback != c.open || c.open && !slices.Equal(l.Closed, reels()) {
+				t.Errorf("%s: a check ran with loopback %v, closed %v", name, l.Loopback, l.Closed)
+			}
+		}
+		// git before and after, and the agent: the rest of the attempt is as it was.
+		open := 0
+		for _, l := range f.sandbox.limits {
+			if l.Loopback {
+				open++
+			}
+		}
+		if c.open && open != len(f.sandbox.checkLimits) || !c.open && open != 0 {
+			t.Errorf("%s: %d commands reached the loopback, %d of them checks", name, open, len(f.sandbox.checkLimits))
+		}
+	}
+}
+
+// A place a node may read that is not there, such as Go's file of the last tree of the sums, is left
+// out. Every attempt would be refused over it otherwise.
+func TestAPlaceThatIsNotThereIsLeftOut(t *testing.T) {
+	t.Parallel()
+	f := verifying(t, ends(checked{out: "own: tests: pass\n"}))
+	there := realDir(t)
+	absent := filepath.Join(there, "latest")
+	f.runtime.Read = []string{there, absent}
+	if res := result(t, f.start(t)); res.Status != executors.Completed {
+		t.Fatalf("%s %+v", res.Status, res.Failure)
+	}
+	for _, l := range f.sandbox.limits {
+		if slices.Contains(l.Read, absent) {
+			t.Fatalf("the limits name a place that is not there: %q", l.Read)
+		}
+	}
+	if !slices.ContainsFunc(f.sandbox.checkLimits, func(l workspace.Limits) bool { return slices.Contains(l.Read, there) }) {
+		t.Error("a place that is there was left out")
+	}
+}
+
+// Two open runs share one loopback, so their checks run one at a time on the machine. A wait ends at
+// a cancel; a closed run waits for nobody.
+func TestOpenChecksRunOneAtATime(t *testing.T) {
+	t.Parallel()
+	entered, release := make(chan string, 8), make(chan struct{})
+	var held string
+	f := verifying(t, func(_, tree, _ string) checked {
+		entered <- tree
+		if tree == held {
+			<-release
+		}
+		return checked{out: "own: tests: pass\n"}
+	})
+	held = f.limitsTree(t)
+	f.runtime.OwnPorts = reels
+	f.request.Checks.Access = "open"
+	// other starts one more attempt on the same machine.
+	other := func(attempt, access string) executors.Execution {
+		req := f.request
+		req.Attempt = attempt
+		req.Tree, req.BaseCommit = repository(t, map[string]string{".ai/profiles/own/verify.sh": "exit 0\n"})
+		checks := *req.Checks
+		checks.Access = access
+		req.Checks = &checks
+		execution, err := f.runtime.Start(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return execution
+	}
+	enters := func(who string) {
+		t.Helper()
+		select {
+		case <-entered:
+		case <-time.After(20 * time.Second):
+			t.Fatalf("%s: no check ran", who)
+		}
+	}
+	first := f.start(t)
+	enters("the first")
+	second, cancelled := other("second", "open"), other("cancelled", "open")
+	select {
+	case tree := <-entered:
+		t.Fatalf("a second open check ran beside the first, in %s", tree)
+	case <-time.After(500 * time.Millisecond):
+	}
+	if err := cancelled.Cancel(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if res := result(t, cancelled); res.Status != executors.Stopped || res.Artifact != nil {
+		t.Errorf("cancelled while it waited: %s %+v", res.Status, res.Failure)
+	}
+	closed := other("closed", "closed")
+	enters("the closed one")
+	if res := result(t, closed); res.Status != executors.Completed {
+		t.Errorf("closed: %s %+v", res.Status, res.Failure)
+	}
+	close(release)
+	enters("the second, after the first")
+	for name, execution := range map[string]executors.Execution{"first": first, "second": second} {
+		res := result(t, execution)
+		if res.Status != executors.Completed || artifacts.ChecksOf(res.Artifact) != "passed" {
+			t.Errorf("%s: %s %+v\n%s", name, res.Status, res.Failure, res.Artifact)
+		}
+		waited := slices.ContainsFunc(messages(observed(execution), "checks"), func(m string) bool { return strings.HasPrefix(m, "waiting for ") })
+		if waited != (name == "second") {
+			t.Errorf("%s: told that it waits: %v", name, waited)
+		}
+	}
+}
+
+// limitsTree is the tree of the request as the sandbox knows it.
+func (f *fixtureRun) limitsTree(t *testing.T) string {
+	t.Helper()
+	tree, err := filepath.EvalSymlinks(f.request.Tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tree
 }

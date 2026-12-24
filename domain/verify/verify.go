@@ -38,6 +38,12 @@ type Request struct {
 	// checks, nil for nobody. Search counts only with Stacks, and Tell only with Search.
 	Search func(ctx context.Context, pattern string) ([]string, error)
 	Tell   func(line string)
+	// Access is what the commands of the checks reach beside the tree, "closed" or "open"; "" for a run
+	// begun before a project said so, which is judged as then. AccessNote says why it is not what the
+	// project asks for. ToCI says that somebody waits for CI before the work is merged, so that a check
+	// the sandbox refused is left to it.
+	Access, AccessNote string
+	ToCI               bool
 }
 
 // Tree is the files of the tree that is checked.
@@ -70,6 +76,8 @@ type Command struct {
 	// no limit.
 	Own   bool
 	Limit time.Duration
+	// See is called with every line of the output as it was written, however much of it is kept.
+	See func(line []byte)
 }
 
 // Done is how a command ended.
@@ -79,6 +87,8 @@ type Done struct {
 	Output []byte
 	// Refused says that the whole output, not only what was kept, shows the sandbox saying no.
 	Refused bool
+	// Busy says that the whole output names a port that somebody else holds.
+	Busy bool
 	// Late says that the time of the checks ran out, so that no further command is run.
 	Late bool
 	// Kept are the lines Keep asked for, Uncopied why the copy could not be made: nothing ran then.
@@ -156,6 +166,9 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 	}
 	if req.Stacks {
 		report.saysWhatWasNotChecked()
+	}
+	if note := req.accessNote(); note != "" && unread == nil {
+		report.notes = append(report.notes, note)
 	}
 	if req.FullRun == "ci" && unread == nil {
 		report.notes = append(report.notes, fmt.Sprintf("Reel ran only what changed since %.12s; the full set is left to CI (verify.full_run: ci).", req.Base))

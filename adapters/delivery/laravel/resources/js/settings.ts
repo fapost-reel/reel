@@ -8,6 +8,7 @@ export interface Own {
     checksWait: number
     account: string
     depth?: string
+    access?: string
 }
 
 export interface TeamSetting {

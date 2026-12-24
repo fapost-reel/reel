@@ -47,6 +47,14 @@ func (c *change) sending(r Run) (to reach.Level, show bool, yes string, err erro
 	// A run a person started is theirs to send: it is shown before anything leaves the machine.
 	// An autopilot run goes to the level by itself, so only the level asks for it.
 	show = show || !r.Mode.Autopilot() && to != reach.Commit
+	// CI runs on a pull request. Work with a check left to it goes no other way without the person.
+	if to == reach.Commit || to == reach.Branch {
+		left, err := LeftOf(c, r.ID)
+		if err != nil {
+			return "", false, "", err
+		}
+		show = show || len(left) > 0
+	}
 	if show {
 		yes, err = c.yes(r.ID)
 	}

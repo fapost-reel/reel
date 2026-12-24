@@ -203,3 +203,16 @@ describe('the depth of the route', () => {
         expect(page.find('[role="alert"]').text()).toBe('not that one')
     })
 })
+
+describe('the access of the checks', () => {
+    it('is Closed or Open, says what Open gives away, and is saved at once', async () => {
+        const page = mount(Settings, { props: { ...frame, own: { parallel: 1, checksWait: 30, account: '', access: 'closed' }, team: team() } })
+        await flushPromises()
+        const field = page.find<HTMLSelectElement>('#set-access')
+        expect(field.findAll('option').map((o) => o.text())).toEqual(['Closed', 'Open'])
+        expect(field.element.value).toBe('closed')
+        for (const word of ['local network', "Reel's own", 'one at a time']) expect(page.text()).toContain(word)
+        await field.setValue('open')
+        expect(sent()).toEqual([['/projects/p/settings/check_access', { value: 'open' }]])
+    })
+})

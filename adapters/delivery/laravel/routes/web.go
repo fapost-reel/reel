@@ -67,6 +67,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/settings/parallel", h.Settings.Parallel)
 	r.Post("/projects/{project}/settings/checks_wait", h.Settings.ChecksWait)
 	r.Post("/projects/{project}/settings/route_depth", h.Settings.Depth)
+	r.Post("/projects/{project}/settings/check_access", h.Settings.Access)
 	r.Post("/machine/parallel", h.Settings.MachineParallel)
 }
 

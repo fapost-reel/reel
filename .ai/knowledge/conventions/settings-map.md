@@ -104,6 +104,7 @@ A decision is one of:
 | `node_token` | machine | The token of the nodes, in the Keychain. The page shows whether and when it was saved, never its value |
 | `address` | machine | Where the page is served. Shown only; `reel serve --port` changes the port |
 | `data_dir` | machine | Reel's data directory. Shown only; `reel serve --data` changes it |
+| `check_access` | project | What the checks of a task reach on this machine: `closed`, the default, no port; `open`, every port but Reel's own, by checks that then run one at a time on the machine. Kept in Reel's database, changed by a person alone |
 
 ## Numbers that stay in code
 
@@ -113,6 +114,8 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | Where | Numbers |
 |---|---|
 | `domain/settings/settings.go` | The defaults and ranges of the settings above |
+| `adapters/sandbox/seatbelt/sandbox_darwin.go` | `spareProxies` 32 listeners held back, so that a proxy opened after a check began is still closed to it |
+| `domain/verify/access.go` | `packagesNamed` 30 packages a line of a check left to CI names |
 | `adapters/store/sqlite/schema.go` | `personalSettings` repeats the defaults 1, 30 and 16 and the ranges in the database; they change with `settings.go`, by a new migration |
 | `domain/jigformat/taken.go` | `checkout.busy_ttl` when the file sets none: 12 hours |
 | `domain/jigformat/issue.go` | `maxIssue` 40 characters of an issue's number |

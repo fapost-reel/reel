@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/verify"
 )
 
@@ -29,6 +30,9 @@ func TestARefusalIsKnown(t *testing.T) {
 		`connection to server at "localhost" (::1), port 5432 failed: Operation not permitted`:          true,
 		"Internal Error: Error when performing the request: Network access disabled by the environment": true,
 		"PDOException: SQLSTATE[HY000] [2002] Connection refused":                                       false,
+		// What Apple's tools say beside every build in a node, which refuses nothing the build needs.
+		"clang: error: couldn't create cache file '/var/folders/x/T/xcrun_db-a1' (errno=Operation not permitted)": false,
+		"xcrun: error: couldn't create cache file '/var/folders/x/T/xcrun_db': Operation not permitted":           false,
 		"want bind to fail":    false,
 		"--- FAIL: TestListen": false,
 	} {
@@ -165,5 +169,69 @@ func TestTheDocumentIsReels(t *testing.T) {
 	// One that names no result is left as it is, and the check of its form refuses it.
 	if doc := string(verify.Document(green, []byte("text\n"))); doc != "text\n" {
 		t.Errorf("%q", doc)
+	}
+}
+
+// Time that ran out on a refused check is nothing a repeat mends, nor is a port somebody else holds.
+func TestWhatIsNotRunAgain(t *testing.T) {
+	t.Parallel()
+	const refused, busy = "the sandbox or the closed network refused it", "a port it needs is busy"
+	for name, c := range map[string]struct {
+		done    verify.Done
+		access  string
+		ci      bool
+		verdict verify.Verdict
+		line    string
+	}{
+		"late with a refusal":      {verify.Done{Code: -1, Late: true, Refused: true}, "closed", true, verify.Blocked, "blocked (out of time, and " + refused + ")"},
+		"late with none":           {verify.Done{Code: -1, Late: true}, "closed", true, verify.TimedOut, "incomplete (out of time)"},
+		"late, a run begun before": {verify.Done{Code: -1, Late: true, Refused: true}, "", true, verify.TimedOut, "incomplete (out of time)"},
+		"busy":                     {verify.Done{Code: 1, Busy: true}, "open", true, verify.Blocked, "blocked (" + busy + ")"},
+		"busy and refused":         {verify.Done{Code: 1, Busy: true, Refused: true}, "open", true, verify.Blocked, "blocked (" + busy + ")"},
+		"busy without a port":      {verify.Done{Code: 1, Busy: true}, "closed", true, verify.Failed, "fail (exit 1)"},
+		"refused, somebody waits":  {verify.Done{Code: 1, Refused: true}, "closed", true, verify.Passed, "left to CI (" + refused + ")"},
+		"refused, nobody waits":    {verify.Done{Code: 1, Refused: true}, "closed", false, verify.Blocked, "blocked (" + refused + ")"},
+		"refused, begun before":    {verify.Done{Code: 1, Refused: true}, "", true, verify.Blocked, "blocked (" + refused + ")"},
+	} {
+		p := &project{files: map[string]string{".ai/profiles/a/verify.sh": ""}}
+		p.answer = func(string) verify.Done { return c.done }
+		report := p.run(t, verify.Request{Profiles: []string{"a"}, FullRun: "local", Access: c.access, ToCI: c.ci})
+		if got, want := report.Lines(), []string{"a: verify.sh: " + c.line}; report.Verdict != c.verdict || !slices.Equal(got, want) {
+			t.Errorf("%s: %s %q, want %s %q", name, report.Verdict, got, c.verdict, want)
+		}
+	}
+}
+
+// What was left to CI is counted, named and no pass, and the report says with what access it was run.
+func TestTheDocumentSaysWhatWasLeft(t *testing.T) {
+	t.Parallel()
+	p := &project{files: map[string]string{".ai/profiles/a/verify.sh": ""}}
+	p.answer = func(string) verify.Done {
+		return verify.Done{Code: 1, Refused: true, Output: []byte("a: one: fail (x)\n")}
+	}
+	report := p.run(t, verify.Request{Profiles: []string{"a"}, FullRun: "local", Access: "closed", ToCI: true, AccessNote: "because"})
+	doc := string(verify.Document(report, nil))
+	for _, want := range []string{"checks: none\n", "left_to_ci: 1\n", "a: one: left to CI (", "0 pass", "1 left to CI",
+		"Access of the checks: closed", "because"} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("no %q in\n%s", want, doc)
+		}
+	}
+	if got := artifacts.LeftToCI([]byte(doc)); !slices.Equal(got, []string{"a: one"}) {
+		t.Errorf("read back %q", got)
+	}
+}
+
+func TestABusyPortIsKnown(t *testing.T) {
+	t.Parallel()
+	for line, want := range map[string]bool{
+		"listen tcp 127.0.0.1:80: bind: address already in use": true,
+		"Error: listen EADDRINUSE: address already in use":      true,
+		"code: 'EADDRINUSE',":  true,
+		"--- FAIL: TestListen": false,
+	} {
+		if verify.Busy([]byte(line)) != want {
+			t.Errorf("Busy(%q) = %v", line, !want)
+		}
 	}
 }

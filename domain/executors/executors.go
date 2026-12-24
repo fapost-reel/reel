@@ -99,6 +99,11 @@ type Checks struct {
 	Stacks bool
 	// Inert is the stage's mark: the plan of the checks is told, and a change no check reads passes.
 	Inert bool
+	// Access is what the project lets the checks reach beside their tree, "closed" or "open", as it
+	// stood when the attempt began; "" for a run begun before a project said so. ToCI says that
+	// somebody waits for CI before the work is merged.
+	Access string
+	ToCI   bool
 	// Evidence is what the verification is asked to prove of the tests, nil for nothing.
 	Evidence *artifacts.Evidence
 }

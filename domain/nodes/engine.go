@@ -234,7 +234,7 @@ func (e *Engine) AddProject(ctx context.Context, path string) (Project, error) {
 		return Project{}, fmt.Errorf("%w: the project path %q is not absolute", ErrRefused, path)
 	}
 	p := Project{ID: newID(), Path: filepath.Clean(path), Autopilot: Off, Reach: reach.Default,
-		Parallel: settings.DefaultParallel, ChecksWait: settings.DefaultChecksWait, Depth: process.Full}
+		Parallel: settings.DefaultParallel, ChecksWait: settings.DefaultChecksWait, Depth: process.Full, Access: Closed}
 	return p, e.write(ctx, journal.Person, func(c *change) error {
 		if err := c.InsertProject(p); err != nil {
 			return err

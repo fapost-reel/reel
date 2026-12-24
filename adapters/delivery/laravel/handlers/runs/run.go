@@ -64,6 +64,8 @@ type Asked struct {
 	URL    string `json:"url"`
 	// Version is not known either then.
 	Version Version `json:"version"`
+	// Left are the names of what its verification left to CI, none when everything ran here.
+	Left []string `json:"left"`
 }
 
 // Version is what a sent commit does to the version the project declares. File, Old and New are set
@@ -268,6 +270,9 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	}
 	if standing.Waits() && l.AsksMerge {
 		l.Asked = &Asked{Commit: standing.Commit}
+		if l.Asked.Left, err = nodes.LeftOf(tx, run.ID); err != nil {
+			return l, err
+		}
 	}
 	if !standing.Yes.IsZero() {
 		l.MergeSince, l.Allowed = &standing.Yes, true

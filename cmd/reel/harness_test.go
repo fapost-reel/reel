@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -45,6 +46,9 @@ func TestMain(m *testing.M) {
 	home, err := os.MkdirTemp("", "reel-home")
 	if err == nil {
 		err = os.Setenv("HOME", home)
+	}
+	if err == nil {
+		err = os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[user]\n\tname = Ada Person\n\temail = ada@example.invalid\n"), 0o600)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -94,12 +98,24 @@ func sandbox(t *testing.T) string {
 	places <- struct{}{}
 	// Registered first, so it runs last: after the daemon has stopped.
 	t.Cleanup(func() { <-places })
-	d, err := os.MkdirTemp("/tmp", "reel")
+	return filepath.Join(shortDir(t), "data")
+}
+
+// shortDir holds a data directory whose socket's path fits. Where even the folder for temporary files
+// is too long for it, as in a node, it is /tmp: a sandbox that closes it refuses the test, which says
+// more than a path that does not fit.
+func shortDir(t *testing.T) string {
+	t.Helper()
+	d, err := os.MkdirTemp("", "reel")
+	if err == nil && len(filepath.Join(d, "data", "reel.sock")) >= len(syscall.RawSockaddrUnix{}.Path) {
+		_ = os.Remove(d)
+		d, err = os.MkdirTemp("/tmp", "reel")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(d) })
-	return filepath.Join(d, "data")
+	return d
 }
 
 // page stands for a built page, so that no Node is needed.

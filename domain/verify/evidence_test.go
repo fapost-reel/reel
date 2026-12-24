@@ -754,3 +754,45 @@ func TestAHotfix(t *testing.T) {
 	one(t, "nobody runs it", p.prove(t, bugs("internal/foo/foo.go"), changedFoo), verify.Passed,
 		"bug test: internal/foo/foo.go: skip (not proved: ")
 }
+
+// A test the sandbox refused is proved nowhere else: it waits for a person, but where one is asked
+// before the merge it is left to CI and named.
+func TestARefusedRiskTest(t *testing.T) {
+	t.Parallel()
+	const left = "not proved: the sandbox refused it, left to CI"
+	refused := ends(verify.Done{Code: 1, Refused: true})
+	for name, c := range map[string]struct {
+		access     string
+		ci, hotfix bool
+		green, red func(verify.Command) verify.Done
+		verdict    verify.Verdict
+		line       string
+		left       []string
+	}{
+		"closed, nobody waits": {access: "closed", green: refused, red: breaks, verdict: verify.Blocked,
+			line: held + "the sandbox or the closed network refused it)"},
+		"closed, without the change": {access: "closed", green: passes, red: refused, verdict: verify.Blocked,
+			line: held + "the sandbox or the closed network refused it)"},
+		"left to CI": {access: "closed", ci: true, green: refused, red: breaks, verdict: verify.Passed,
+			line: "risk test: " + fooTest + ": skip (" + left + ")", left: []string{"risk test: " + fooTest}},
+		"left to CI without the change": {access: "open", ci: true, green: passes, red: refused, verdict: verify.Passed,
+			line: "risk test: " + fooTest + ": skip (" + left + ")", left: []string{"risk test: " + fooTest}},
+		"the bug test": {access: "closed", ci: true, hotfix: true, green: refused, red: breaks, verdict: verify.Passed,
+			line: "bug test: " + fooTest + ": skip (" + left + ")", left: []string{"bug test: " + fooTest}},
+		"a busy port": {access: "open", ci: true, green: ends(verify.Done{Code: 1, Busy: true}), red: breaks, verdict: verify.Blocked,
+			line: held + "a port it needs is busy)"},
+		"begun before": {ci: true, green: refused, red: breaks, verdict: verify.Blocked,
+			line: held + "the sandbox or the closed network refused it)"},
+	} {
+		p := proof(nil)
+		p.green, p.red = c.green, c.red
+		asked := risks(fooTest)
+		if c.hotfix {
+			asked = bugs(fooTest)
+		}
+		report := p.prove(t, asked, changedFoo, func(r *verify.Request) { r.Access, r.ToCI = c.access, c.ci })
+		if got := said(report); report.Verdict != c.verdict || !slices.Equal(got, []string{c.line}) || !slices.Equal(report.Left(), c.left) {
+			t.Errorf("%s: %s %q left %q, want %s %q left %q", name, report.Verdict, got, report.Left(), c.verdict, c.line, c.left)
+		}
+	}
+}

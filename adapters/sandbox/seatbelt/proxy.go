@@ -37,12 +37,24 @@ func startProxy(hosts []string, dial dialer) (*proxy, error) {
 	if err != nil {
 		return nil, err
 	}
+	return serveProxy(listener, hosts, dial), nil
+}
+
+// serveProxy is a proxy on a listener that is there.
+func serveProxy(listener net.Listener, hosts []string, dial dialer) *proxy {
 	if dial == nil {
 		dial = (&net.Dialer{Timeout: dialWait}).Dial
 	}
 	p := &proxy{listener: listener, hosts: slices.Clone(hosts), dial: dial, open: map[net.Conn]bool{}}
 	go p.serve()
-	return p, nil
+	return p
+}
+
+// gone says whether the proxy is closed.
+func (p *proxy) gone() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.closed
 }
 
 func (p *proxy) addr() string { return p.listener.Addr().String() }

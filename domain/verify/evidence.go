@@ -230,7 +230,7 @@ func (p *proofs) green(ctx context.Context, test string, copied []string) (out e
 		case endFailed, endSilent:
 			bad = append(bad, e)
 		case endUnrun:
-			whys = append(whys, e.note)
+			whys = first(whys, e.note)
 		default:
 			stuck = append(stuck, e)
 		}
@@ -291,6 +291,9 @@ func (p *proofs) red(ctx context.Context, test string, ways []way) (ending, erro
 		return worst(stuck), nil
 	case len(rest) > 0:
 		return rest[0], nil
+	}
+	if i := slices.IndexFunc(unrun, func(e ending) bool { return e.note == leftNote }); i >= 0 {
+		return unrun[i], nil
 	}
 	return unrun[0], nil
 }
@@ -438,11 +441,35 @@ func (p *proofs) start(ctx context.Context, cmd Command, read func(Done) ending)
 			return ending{}, err
 		}
 		if p.spent = done.Late; !p.spent {
+			if e, ok := p.shut(done); ok {
+				return e, nil
+			}
 			return stopped(done, read), nil
 		}
 	}
 	// The project's checks passed, so this is no failed check: a person decides.
 	return ending{kind: endHeld, note: outOfTimeNote}, nil
+}
+
+// shut reads a run that the access of the checks ended: a port that is taken waits for a person,
+// and a refusal is left to CI where somebody waits for CI.
+func (p *proofs) shut(done Done) (ending, bool) {
+	switch {
+	case done.Uncopied != "" || done.Code <= 0 || done.Code >= 128:
+	case p.portBusy(done):
+		return ending{kind: endHeld, note: busyNote}, true
+	case done.Refused && p.left():
+		return ending{kind: endUnrun, note: leftNote}, true
+	}
+	return ending{}, false
+}
+
+// first puts the note of what was left to CI before the others, which clipping may cut.
+func first(whys []string, note string) []string {
+	if note == leftNote {
+		return slices.Insert(whys, 0, note)
+	}
+	return append(whys, note)
 }
 
 // stopped reads what every command may end with, and leaves the rest to read.

@@ -17,6 +17,7 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/settings"
 )
 
 var digest = strings.Repeat("a", 64)
@@ -654,4 +655,45 @@ func TestOneBlockedLookAfterASilentOneEndsNothing(t *testing.T) {
 			t.Errorf("%+v", w.events(r.ID, "pull."))
 		}
 	})
+}
+
+// Where nobody waits for CI, work with a check left to it is not sent by itself: a level lowered
+// after the verification has the person asked first.
+func TestALeftCheckIsNotSentWithoutCI(t *testing.T) {
+	for _, lowered := range []reach.Level{reach.Commit, reach.Branch, reach.PullRequest} {
+		t.Run(string(lowered), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.accessed()
+				w.source.Settings = settings.Team{Profiles: []string{"go"}}
+				w.leaves()
+				w.reach(reach.Merge)
+				w.agent.started = func(req executors.Request) {
+					if req.Stage == "consolidate" {
+						w.reach(lowered)
+					}
+				}
+				r := w.auto("a", nodes.Free)
+				stop := w.daemon(w.store)
+				defer stop()
+				settle()
+				// CI runs on a pull request.
+				if lowered == reach.PullRequest {
+					if got := w.run(r.ID); got.Status != nodes.RunCompleted || len(w.shipped()) != 1 {
+						t.Fatal(w.state(r.ID))
+					}
+					return
+				}
+				w.waitsToSend(r.ID)
+				if n := len(w.shipped()); n != 0 {
+					t.Fatalf("sent %d times before the yes: %s", n, w.state(r.ID))
+				}
+				w.send(r.ID, digest)
+				settle()
+				if got := w.run(r.ID); got.Status != nodes.RunCompleted || len(w.shipped()) != 1 {
+					t.Fatal(w.state(r.ID))
+				}
+			})
+		})
+	}
 }
