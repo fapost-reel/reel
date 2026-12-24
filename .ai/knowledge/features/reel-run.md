@@ -102,7 +102,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   same function as a run's (`judge`).
 - "Check again" writes `pull.again`, and whoever asks whether a wait has ended has to read the newest of the three events, not whether
   one is there: `PullOf`, `RunFilter.Unsettled` in both stores, the page. A task taken back from `ready` meanwhile stays `active` until
-  the merge closes it.
+  the merge closes it. A pull request a person merged themself is found merged at the first look after the press.
 - Every finished run of the level merge must come to `pull.merged` or `pull.left`: until then one of the autopilot keeps
   new tasks waiting, also while a person is asked about a raise of the version.
 - A base is bound to the level it was chosen for: a level moved before the start refuses it. Whether a commit is in the

@@ -344,7 +344,7 @@ func (l *Leader) waiting(within time.Duration, since time.Time, level reach.Leve
 		noChecks: orElse(l.MergeNoChecks, 2*time.Minute)}
 }
 
-// verdict is what a look comes to: nothing yet, the end of the wait, or the merge.
+// verdict is what a look comes to: nothing yet, the end of the wait, the merge, or an update of the branch.
 type verdict struct {
 	act    action
 	merged bool
@@ -366,7 +366,7 @@ const (
 func over(reason string) verdict { return verdict{act: end, reason: reason} }
 
 // judge is the one decision about a pull request that is to be merged, whatever opened it. That it is
-// green or blocked counts at the second look in a row: a check that waits for another one is listed
+// green, behind or blocked counts at the second look in a row: a check that waits for another one is listed
 // only after that one has ended. The limit ends a wait for what does not come. It never beats a pull
 // request that is green: a daemon that was stopped or a machine that slept past it looks as at any
 // other time.

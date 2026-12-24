@@ -109,7 +109,7 @@ func TestWhatCheckAgainRefuses(t *testing.T) {
 	_, _, held, err := h.engine.ClaimShip(h.ctx, h.node(r.ID).ID, nodes.Previewed{})
 	h.must(err)
 	if held {
-		t.Skip("the level asks for a yes first")
+		t.Fatal("held for a yes")
 	}
 	h.must(h.engine.SetReach(h.ctx, h.project, reach.Merge))
 	refuses("sent under a nearer level", h, r.ID, h.lastLeft(), "level")

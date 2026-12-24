@@ -10,6 +10,9 @@ paths:
   - "domain/lead/**"
   - domain/nodes/pull.go
   - "adapters/runtime/ship/**"
+  - adapters/delivery/laravel/handlers/runs/send.go
+  - adapters/delivery/laravel/resources/js/components/NodePanel.vue
+  - adapters/delivery/laravel/resources/js/components/MergeAsk.vue
 summary: A red check holds until a later success of the same check answers for it; a branch GitHub calls behind gets a merge commit of Reel's own, recorded first, checked and asked about anew.
 ---
 # A merge follows the latest run of each check, and Reel brings a branch that fell behind up to date
@@ -59,6 +62,9 @@ of the pull request), and, for an update alone, that Reel never repeats an outsi
 It replaces, for an update alone, of adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks, that in a manual run nothing leaves the
 machine before the person has seen it and said yes. They said yes to sending the work; the update adds only what is in the default branch
 already, and it is merged after a yes of its own.
+
+It replaces, for an update alone, of adr-20261224-the-projects-scripts-guard-three-gates, that the scripts of `ship` run before anything is
+sent, at every level: they passed the work itself, and the checks of the pull request judge the joined commit.
 
 Differences from Jig: the program updates the branch, not an agent, and resolves no conflict; Jig tells the latest run by its start
 time and name, where a skipped re-run hides a failure; and a run in progress holds a check it has not listed yet. In Jig a person
