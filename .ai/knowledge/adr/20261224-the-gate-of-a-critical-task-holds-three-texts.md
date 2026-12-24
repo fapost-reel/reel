@@ -12,6 +12,7 @@ paths:
   - "adapters/tasks/**"
   - "adapters/delivery/laravel/handlers/runs/**"
 summary: At T4 one yes covers the specification, the alternatives and the design; a remark names the text to write again; Reel's own T4 never costs a project its other classes.
+reviewed_at: 2026-12-24
 ---
 # The gate of a critical task holds three texts
 

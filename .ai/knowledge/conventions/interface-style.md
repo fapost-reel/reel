@@ -6,7 +6,7 @@ domains: []
 paths:
   - "adapters/delivery/**"
 summary: "Rules and values for interface code: status shapes, meaning and values of colours in both themes, missing data, contrast, type, sizes, breakpoints, buttons and error texts."
-reviewed_at: 2026-12-23
+reviewed_at: 2026-12-24
 ---
 # How the interface looks
 

@@ -13,6 +13,7 @@ paths:
   - "domain/artifacts/**"
   - adapters/delivery/laravel/resources/js/components/TaskForm.vue
 summary: A person writes only what and why. A run of a task with no class first judges it, then another run follows its route; the analysis writes the acceptance criteria.
+reviewed_at: 2026-12-24
 ---
 # The agent judges the class and writes the criteria
 

@@ -12,6 +12,7 @@ paths:
   - "adapters/delivery/laravel/handlers/runs/**"
   - adapters/delivery/laravel/resources/js/components/GateAsk.vue
 summary: Nothing of a T3 or T4 task is changed before a yes to exactly the text on the page; an answer sends the design back and is never a yes; Reel's own yes is recorded as Reel's.
+reviewed_at: 2026-12-24
 ---
 # A design waits for a yes to the text that was shown
 
