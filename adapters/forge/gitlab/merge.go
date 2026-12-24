@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/executors"
@@ -284,7 +283,7 @@ func (s *session) readAgain(ctx context.Context, number int, commit, said string
 		return err
 	}
 	if err := s.held(m); err != nil {
-		return err
+		return fmt.Errorf("%w (GitLab said: %s)", err, said)
 	}
 	return later("GitLab refused: " + said)
 }
@@ -356,8 +355,9 @@ func (s *session) pipelines(ctx context.Context, m request) (ours map[int]pipeli
 	ours, unproven = map[int]pipeline{}, map[int]bool{}
 	take := func(list []pipeline, sha string) {
 		for _, p := range list {
-			// One of a merge train runs on what is to come.
-			if p.SHA == sha && !strings.HasSuffix(p.Ref, "/train") {
+			// One of a merge train runs on what is to come. The whole ref is compared: a branch may be
+			// named so.
+			if p.SHA == sha && p.Ref != "refs/merge-requests/"+strconv.Itoa(m.IID)+"/train" {
 				ours[p.ID] = p
 			}
 		}

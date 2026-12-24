@@ -218,6 +218,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Nothing on GitLab was tried against a real one. What holds a merge there and what does not is in
   adr-20261225-a-gitlab-merge-waits-for-every-pipeline-of-the-commit.
 - "Do not merge" or a lower level that comes while Reel reads the forge for the last time before a merge, up to two minutes on GitLab, comes too late.
+  So does a change of the default branch under a change of the team's file or of decisions on knowledge.
 - A waiting merge is stopped by "Do not merge" for one run, or by lowering the project's level. A pull request that was
   left is tried again only after "Check again".
 - When the daemon is killed during a push, git may finish it. It ends by its own limit of 120 seconds without progress,

@@ -120,6 +120,20 @@ func TestPipelinesDecideAMerge(t *testing.T) {
 			pipe(s, head, "success", func(p *gitlabtest.Pipeline) { p.Ref = "refs/merge-requests/1/train" })
 			shows(s, "head_pipeline", nil)
 		}, merge: "no no check ran"},
+		"a red one of a branch named train": {set: func(s *server) {
+			pipe(s, head, "failed", func(p *gitlabtest.Pipeline) { p.Ref = "task/train" })
+			pipe(s, head, "success", func(p *gitlabtest.Pipeline) { p.Ref = "refs/merge-requests/1/head" })
+		}, passed: 1, failed: 1, merge: "no a check failed"},
+		"a merged result whose commit is gone": {set: func(s *server) {
+			result(s, "failed", other, head)
+			delete(s.Commits, joined)
+			pipe(s, head, "success")
+		}, passed: 1, pending: 1, merge: "again has not ended"},
+		"a merged result of no known time": {set: func(s *server) {
+			result(s, "failed", other, head)
+			s.Pipelines[0].Created = "yesterday"
+			pipe(s, head, "success")
+		}, passed: 1, pending: 1, merge: "again has not ended"},
 		"the pipeline of the commit before":  {set: func(s *server) { pipe(s, other, "success"); shows(s, "head_pipeline", map[string]any{"id": 500}) }, pending: 1, merge: "again has not ended"},
 		"a head pipeline beside a green one": {set: func(s *server) { pipe(s, head, "success"); shows(s, "head_pipeline", map[string]any{"id": 999}) }, passed: 1, pending: 1, merge: "again has not ended"},
 		"skipped, as by ci skip":             {set: func(s *server) { pipe(s, head, "skipped") }, merge: "no no check ran"},
@@ -478,6 +492,8 @@ func TestARefusedMergeIsReadAgain(t *testing.T) {
 					t.Errorf("want %q: %v", c.merge, err)
 				case errors.Is(err, forge.ErrRefused) != (kind == "no"):
 					t.Errorf("want %q: %v", c.merge, err)
+				case slices.Contains([]string{"a draft", "a conflict", "a rule"}, name) && !strings.Contains(err.Error(), "Branch cannot be merged"):
+					t.Errorf("GitLab's words are lost: %v", err)
 				case name == "locked" && !errors.Is(err, forge.ErrMerging):
 					t.Errorf("%v", err)
 				}

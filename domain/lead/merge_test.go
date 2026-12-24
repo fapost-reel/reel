@@ -7,6 +7,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -18,7 +19,7 @@ import (
 func TestAForgeThatIsStillMerging(t *testing.T) {
 	still := fmt.Errorf("gitlab: it is locked: %w", forge.ErrMerging)
 	for name, c := range map[string]struct {
-		lower bool
+		lower, held bool
 		// lasts is how long the forge merges; the wait's limit is 30 minutes.
 		lasts time.Duration
 		want  string
@@ -27,6 +28,9 @@ func TestAForgeThatIsStillMerging(t *testing.T) {
 		"it ends past the limit":    {lasts: 35 * time.Minute},
 		"the level is lowered":      {lower: true, lasts: 5 * time.Minute},
 		"it does not end":           {lasts: 3 * time.Hour, want: "GitLab was still merging it when Reel stopped waiting: look there"},
+		"it is held":                {held: true, lasts: 35 * time.Minute},
+		"it is held and lowered":    {held: true, lower: true, lasts: 5 * time.Minute},
+		"held, it does not end":     {held: true, lower: true, lasts: 3 * time.Hour, want: "GitLab was still merging it when Reel stopped waiting: look there"},
 		"it does not end and lower": {lower: true, lasts: 3 * time.Hour, want: "GitLab was still merging it when Reel stopped waiting: look there"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -53,6 +57,9 @@ func TestAForgeThatIsStillMerging(t *testing.T) {
 					synctest.Wait()
 				}
 				w.outbox.set(func(o *outbox) { o.stateErr = still })
+				if c.held {
+					w.must(w.engine(w.store).HoldMerge(w.ctx, r.ID, ""))
+				}
 				if c.lower {
 					w.reach(reach.PullRequest)
 				}
@@ -81,7 +88,7 @@ func TestAHeldMergeNamesTheForge(t *testing.T) {
 		w.must(w.engine(w.store).HoldMerge(w.ctx, r.ID, ""))
 		w.outbox.set(func(o *outbox) {
 			o.words = forge.Words{Service: "GitLab", Request: "merge request"}
-			o.stateErr = fmt.Errorf("it is locked: %w", forge.ErrMerging)
+			o.stateErr = fault{executors.Network}
 		})
 		w.reach(reach.PullRequest)
 		stop := w.daemon(w.store)
