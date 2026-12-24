@@ -55,6 +55,20 @@ type junitSuite struct {
 	} `xml:"testcase"`
 }
 
+// unnamed is the text of a failure of the test name without that name, whose words say nothing of what
+// failed. PHPUnit writes the class and the name in a line of their own, Pest the name and then the message
+// with nothing between. A text that begins otherwise is all message. quoted has the name apart.
+func unnamed(name, text string) (message, quoted string) {
+	text = strings.TrimSpace(text)
+	if message, ok := strings.CutPrefix(text, name); ok && name != "" {
+		return message, name + "\n" + message
+	}
+	if first, message, more := strings.Cut(text, "\n"); more && name != "" && strings.Contains(first, "::"+name) {
+		return message, text
+	}
+	return text, text
+}
+
 // readJUnit takes the test cases of the report that are not of another file.
 func readJUnit(report []byte, root, test string) (found tested, readable bool) {
 	var read junitSuite
@@ -77,7 +91,8 @@ func readJUnit(report []byte, root, test string) (found tested, readable bool) {
 				switch kind := child.XMLName.Local; kind {
 				case "failure", "error":
 					failed = true
-					found.failures = append(found.failures, failure{name: c.Name, text: child.Text, asserted: kind == "failure"})
+					message, text := unnamed(c.Name, child.Text)
+					found.failures = append(found.failures, failure{name: c.Name, text: text, messages: []string{message}, asserted: kind == "failure"})
 				case "skipped":
 					skipped = true
 				case "system-out", "system-err":

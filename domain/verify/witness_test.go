@@ -113,6 +113,16 @@ func junit(code int, inner string) runEnd {
 	}
 }
 
+// pestOf is a failure as Pest writes it: the name of the test and its message with nothing between
+// them, and a stack of lines that are not set in.
+func pestOf(message string) runEnd {
+	const name = "it answers 500 on an Exception"
+	return func(string) verify.Done {
+		return verify.Done{Code: 1, Report: []byte(`<testsuites><testsuite name="s"><testcase name="` + name + `" file="` + phpTest + `::` + name + `"><failure>` +
+			name + strings.ReplaceAll(message, "<", "&lt;") + "\nat tests/Unit/Exception/FooTest.php:512\nat vendor/x/throw.php:500" + `</failure></testcase></testsuite></testsuites>`)}
+	}
+}
+
 func rows(code int, lines ...string) runEnd {
 	return func(string) verify.Done {
 		return verify.Done{Code: code, Report: []byte(strings.Join(lines, "\n") + "\n")}
@@ -154,6 +164,7 @@ func TestEachRunnerIsSeenRedThenGreen(t *testing.T) {
 	pest.green = func(string) verify.Done {
 		return verify.Done{Report: []byte(`<testsuites><testsuite name="s"><testcase name="it works" file="` + phpTest + `::it works"/></testsuite></testsuites>`)}
 	}
+	pest.red = pestOf("Failed asserting that 1 is identical to 2.")
 	artisan := php("phpunit", `{"require-dev": {"phpunit/phpunit": "1"}}`)
 	plain := artisan.project
 	artisan.profile, artisan.project = "laravel", func() *project {
@@ -173,7 +184,8 @@ func TestEachRunnerIsSeenRedThenGreen(t *testing.T) {
 		"run.sh":  "tests/run.sh a::",
 	}
 	words := map[string]string{"jest": "AssertionError: expected 1 to be 2 // Object.is equality; green with it", "run.sh": "a::test_one",
-		"phpunit": "Failed asserting that 1 matches expected 2.; green with it"}
+		"phpunit": "Failed asserting that 1 matches expected 2.; green with it",
+		"pest":    "it answers 500 on an Exception Failed asserting that 1 is identical to 2.; green with it"}
 	for name, s := range all {
 		w, r := s.prove(t)
 		s.line(t, name, r, "pass", "red without the change: ", words[name], "green with it)")
@@ -253,7 +265,7 @@ func TestAnAssertionAboutAnErrorIsNoRed(t *testing.T) {
 	for _, text := range []string{
 		"expected error to be instance of BadInput", "expected [Function] to throw an error", "Error: expect(received).toThrow(expected)",
 		`Failed asserting that exception of type "App\BadInput" was thrown.`, "Target class [App\\NewGateway] does not exist.",
-		"Matcher error: expected value must be a function", "Expected: 200\nReceived: 500", "Expected response status code [200] but received 500.",
+		"Matcher error: expected value must be a function",
 	} {
 		s := node("jest")
 		s.red = jest(1, false, "failed", "AssertionError: "+text)
@@ -317,7 +329,7 @@ func TestOnlyAComparisonOfValuesIsRed(t *testing.T) {
 		"AssertionError: expected 500 to deeply equal 200":                                               server,
 		"AssertionError: expected 503 to equal 200":                                                      server,
 		"AssertionError: expected { status: 502 } to deeply equal { status: 200 }":                       server,
-		"AssertionError: expected 'Internal Server Error' to be 'ok' // Object.is equality":              server,
+		"AssertionError: expected 'Bad Gateway' to be 'ok' // Object.is equality":                        server,
 		"Error: expect(received).toEqual(expected) // deep equality\n\n-   \"s\": 200,\n+   \"s\": 500,": server,
 		"AssertionError: expected { status: 1, …(2) } to deeply equal { status: 200 }":                   other,
 		"AssertionError: expected [ Array(3) ] to deeply equal [ 1 ]":                                    other,
@@ -352,19 +364,45 @@ func TestOnlyAComparisonOfValuesIsRed(t *testing.T) {
 		_, r := s.prove(t)
 		s.line(t, message, r, "skip", why)
 	}
+	// Pest: the name and the stack are no part of the message, and the first line is.
+	for message, want := range map[string][2]string{
+		"Failed asserting that 1 is identical to 2.":                                                          {"pass", "red without the change"},
+		"Failed asserting that two strings are identical.\n--- Expected\n+++ Actual\n@@ @@\n-'a'\n+'b'":       {"pass", "red without the change"},
+		"Call to undefined method App\\Foo::bar()\nFailed asserting that false is true.":                      {"skip", "absent"},
+		"Expected 200, got 500\nFailed asserting that false is true.":                                         {"skip", server},
+		"Expected response status code [>=200, <300] but received 500.\nFailed asserting that false is true.": {"skip", server},
+		"Failed asserting that 500 is identical to 200.":                                                      {"skip", server},
+		"a word of the test's own": {"skip", other},
+	} {
+		s := php("pest", `{"require-dev": {"pestphp/pest": "1"}}`)
+		s.red = pestOf(message)
+		_, r := s.prove(t)
+		s.line(t, "pest: "+message, r, want[0], want[1])
+	}
+	// A first line that names no test is the message's.
+	named := php("phpunit", `{}`)
+	named.red = junit(1, "<failure>Call to undefined method A::b()\nFailed asserting that false is true.</failure>")
+	_, r := named.prove(t)
+	named.line(t, "no name", r, "skip", "absent")
+
 	// One of two messages of a test is no comparison.
 	s := node("jest")
 	s.red = jest(1, false, "failed", "AssertionError: expected 1 to equal 2", "AssertionError: a")
-	_, r := s.prove(t)
+	_, r = s.prove(t)
 	s.line(t, "two messages", r, "skip", other)
 
 	// With the change any assertion that fails fails the test: the rule is of the red alone.
-	for _, message := range []string{"AssertionError: expected [ 1 ] to include 2", "AssertionError: expected 500 to be 200 // Object.is equality"} {
+	for _, message := range []string{"AssertionError: expected [ 1 ] to include 2", "AssertionError: expected 500 to be 200 // Object.is equality",
+		"Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 200\nReceived: 500"} {
 		s := script(message)
 		s.green = s.red
 		_, r := s.prove(t)
 		s.line(t, message+" with the change", r, "fail", "it does not pass run by itself")
 	}
+	s = unit("Expected response status code [200] but received 500.\nFailed asserting that false is true.")
+	s.green = s.red
+	_, r = s.prove(t)
+	s.line(t, "an answer 500 with the change", r, "fail", "it does not pass run by itself")
 }
 
 // An error that is no assertion may be a helper that misses what was put back.
@@ -552,7 +590,7 @@ func TestWhatStaysBesideATestMakesItsRedDoubtful(t *testing.T) {
 			s.line(t, name+" "+stays, r, "skip", "not proved: ", "the change edits "+stays)
 		}
 		// Data, a snapshot, other tests and what is put back leave the red as it is.
-		s.changed = append(slices.Clone(plain), "tests/b.test.js", "tests/BTest.php", "tests/Base64Test.php", "tests/b.t.sh", "tests/fixtures/in.json", "src/__snapshots__/a.snap",
+		s.changed = append(slices.Clone(plain), "tests/b.test.js", "tests/BTest.php", "tests/Base64Test.php", "tests/BaseButton.test.js", "tests/b.t.sh", "tests/fixtures/in.json", "src/__snapshots__/a.snap",
 			"README.md", ".ai/verify/node.map", "src/helper.js")
 		_, r := s.prove(t)
 		s.line(t, name+" beside other tests", r, "pass", "red without the change")

@@ -38,13 +38,36 @@ var absent = regexp.MustCompile(`(?im)Cannot find (module|package)|Could not loc
 	`exception occurred during the last request`)
 
 // thrown shows an assertion about an error, which does not say which one came: code that is not there
-// throws too, and a server answers it with 500. It is looked for in the message alone: a stack names
+// throws too. It is looked for in the message alone: a stack names
 // functions of the runner.
-var thrown = regexp.MustCompile(`(?i)throw|\bexception\b|instance of|instanceof|\brejects\b|does not exist|must be a (function|class|constructor)|Matcher error|` +
-	`received:?\s+500\b|Internal Server Error`)
+var thrown = regexp.MustCompile(`(?i)throw|\bexception\b|instance of|instanceof|\brejects\b|Target class \[[^\]\n]*\] does not exist|\[\w*Error: |must be a (function|class|constructor)|Matcher error`)
 
-// bases are test files that other tests may extend.
-var bases = []string{"Abstract*", "Base*"}
+// compares is a failed comparison of values, as each runner words it: the one kind of assertion that is
+// a red. A list of what is doubtful is never whole, so what is not known here is not proved. What is
+// received is a value that is shown whole, since a part left out could be an answer 5xx.
+var compares = regexp.MustCompile(`^AssertionError: expected ` + scriptValue + ` to (be .+ // Object\.is equality|be (true|false|null|undefined|truthy|falsy|NaN)|(deeply |strictly )?equal .+)(\n|$)|` +
+	`^AssertionError \[ERR_ASSERTION\]: Expected values to be (strictly|loosely|strictly deep-|loosely deep-)[ -]?equal:|` +
+	`^(Error: )?expect\(received\)(\.resolves)?\.(toBe|toEqual|toStrictEqual)\(expected\)|` +
+	`^(Error: )?expect\(received\)(\.resolves)?\.(toBeTruthy|toBeFalsy|toBeNull|toBeUndefined|toBeNaN)\(\)|` +
+	`^assert\.(equal|strictEqual|deepEqual|deepStrictEqual)\(received, expected\)(\n|$)|` +
+	`(?m:^Failed asserting that (` + phpValue + ` (is (identical to .+|true|false|null)|matches expected .+)|two (strings|arrays|objects) are (equal|identical)|` +
+	`actual size \d+ matches expected size \d+)\.$)|` +
+	`^Expected response status code \[\d+\] but received \d+\.`)
+
+const (
+	scriptValue = `(-?\d[\d.]*(e[+-]?\d+)?|-?Infinity|NaN|true|false|null|undefined|'[^'\n…]*'|\[[^\n…()]*\]|\{[^\n…()]*\})`
+	phpValue    = `(-?\d[\d.]*(E[+-]?\d+)?|-?INF|NAN|true|false|null|'[^'\n]*')`
+)
+
+// server shows an answer 5xx, which a server gives when the code before the change breaks in it. Any such
+// number counts, also one that is expected or is no status.
+var server = regexp.MustCompile(`(?i)\b5\d\d\b|Server Error|Service Unavailable|Bad Gateway|Gateway Time-?out`)
+
+// bases are test files of PHP that other tests may extend.
+var bases = []string{"Abstract*.php", "Base[A-Z]*.php"}
+
+// framed is a line of the stack as Pest writes it, which is not set in.
+var framed = regexp.MustCompile(`^at \S.*:\d+$`)
 
 // data are the files that stay in the copy and run nothing, and tests other than the one that is run.
 var data = []string{"*.json", "*.txt", "*.xml", "*.yml", "*.yaml", "*.csv", "*.html", "*.md", "*.snap", "*.sql",
@@ -66,6 +89,8 @@ type tested struct {
 
 type failure struct {
 	name, text string
+	// messages are what it says without the name of the test, nil where a report has only a code.
+	messages []string
 	// asserted says that it is an assertion of the test; doubt is why it is no proof whatever it says.
 	asserted bool
 	doubt    string
@@ -126,7 +151,7 @@ func (p *proofs) witness(test, program string, done Done, red bool, found tested
 			beside = p.beside(test)
 		}
 		for _, f := range found.failures {
-			doubt := cmp.Or(p.doubt(f), beside)
+			doubt := cmp.Or(p.doubt(f, red), beside)
 			if doubt == "" {
 				e.kind, e.note = endFailed, p.quote(f)
 				return e
@@ -146,17 +171,23 @@ func (p *proofs) witness(test, program string, done Done, red bool, found tested
 	return e
 }
 
-// doubt is why a failure is no proof, "" for one without doubt.
-func (p *proofs) doubt(f failure) string {
+// doubt is why a failure is no proof, "" for one without doubt. Without the change only a comparison of
+// values is one; with it any assertion that fails is a failure of the test.
+func (p *proofs) doubt(f failure, red bool) string {
+	said := strings.Join(f.messages, "\n")
 	switch {
 	case f.doubt != "":
 		return f.doubt
 	case !f.asserted:
 		return "it is an error and no assertion"
-	case absent.MatchString(plain(f.text)):
+	case absent.MatchString(plain(said)):
 		return "it shows code or a set-up that is absent"
-	case thrown.MatchString(p.head(f.text)):
+	case slices.ContainsFunc(f.messages, func(m string) bool { return thrown.MatchString(p.head(m)) }):
 		return "it is about an error, which code that is absent gives too"
+	case red && slices.ContainsFunc(f.messages, func(m string) bool { return server.MatchString(p.head(m)) }):
+		return "it shows an answer 5xx, which code that breaks gives too"
+	case red && slices.ContainsFunc(f.messages, func(m string) bool { return !compares.MatchString(p.head(m)) }):
+		return "it is no comparison of values, so it may be code that broke"
 	}
 	return ""
 }
@@ -196,7 +227,7 @@ func (p *proofs) head(text string) string {
 	var out []string
 	for line := range strings.SplitSeq(p.cleared(text), "\n") {
 		frame := strings.HasPrefix(line, "    ") && strings.HasPrefix(strings.TrimLeft(line, " "), "at ")
-		if frame || strings.HasPrefix(line, "/") || strings.HasPrefix(line, "<tree>/") {
+		if frame || framed.MatchString(line) || strings.HasPrefix(line, "/") || strings.HasPrefix(line, "<tree>/") {
 			break
 		}
 		out = append(out, line)

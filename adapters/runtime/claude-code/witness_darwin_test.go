@@ -30,19 +30,20 @@ fs.writeFileSync(to, JSON.stringify({success: ok, testResults: [{name: file, sta
 process.exit(ok ? 0 : 1)
 `
 
-// phpStub is phpunit and pest; with no file it is the check of the full set.
+// phpStub is phpunit and pest, which writes the name and the message with nothing between; with no file it is the check of the full set.
 const phpStub = `#!/usr/bin/env php
 <?php
 if ($argc < 4) exit(0);
 class AssertionFailedError extends Exception {}
 $file = realpath($argv[1]);
+[$name, $stack] = basename($argv[0]) === 'pest' ? ['t', "\nat tests/ATest.php:512"] : ["T::t\n", "\n\n$file:512\n"];
 [$in, $code] = ['', 0];
 try {
     require $file;
 } catch (AssertionFailedError $e) {
-    [$in, $code] = ['<failure>' . htmlspecialchars("T::t\n" . $e->getMessage()) . '</failure>', 1];
+    [$in, $code] = ['<failure>' . htmlspecialchars($name . $e->getMessage() . $stack) . '</failure>', 1];
 } catch (Throwable $e) {
-    [$in, $code] = ['<error>' . htmlspecialchars("T::t\n" . $e->getMessage()) . '</error>', 2];
+    [$in, $code] = ['<error>' . htmlspecialchars($name . $e->getMessage() . $stack) . '</error>', 2];
 }
 file_put_contents($argv[3], "<testsuites><testsuite><testcase name=\"t\" file=\"$file\">$in</testcase></testsuite></testsuites>");
 exit($code);
@@ -108,21 +109,22 @@ func TestOtherStacksInTheRealSandbox(t *testing.T) {
 		t.Run(runner, func(t *testing.T) {
 			t.Parallel()
 			installed(t, "php")
-			asked := `{"require-dev": {"phpunit/phpunit": "1"}}`
+			name, test := "phpunit/phpunit", "T::t"
 			if runner == "pest" {
-				asked = `{"require-dev": {"pestphp/pest": "1"}}`
+				name, test = "pestphp/pest", "t"
 			}
-			check := "if (value() !== 2) throw new AssertionFailedError('value is not 2');\n"
+			asked := `{"require-dev": {"` + name + `": "1"}}`
+			check := "if (value() !== 2) throw new AssertionFailedError('Failed asserting that ' . value() . ' is identical to 2.');\n"
 			f := witnessed(t, "php", phpProfile,
 				map[string]string{".gitignore": "vendor\n", "composer.json": asked, "A.php": "<?php function value() { return 1; }\n"},
-				map[string]string{"vendor/bin/" + runner: phpStub},
+				map[string]string{"vendor/bin/" + runner: phpStub, "vendor/" + name + "/composer.json": "{}"},
 				map[string]string{"A.php": "<?php function value() { return 2; }\n", "B.php": "<?php class B {}\n",
 					"tests/ATest.php": "<?php require __DIR__ . '/../A.php';\n" + check,
 					"tests/BTest.php": "<?php @include __DIR__ . '/../B.php';\nnew B();\n"},
 				"tests/ATest.php", "tests/BTest.php")
 			res := verdict(t, f, "risk test: ", "passed")
-			wantLines(t, res.Artifact, "tests/ATest.php: pass (red without the change: T::t value is not 2; green with it)",
-				`tests/BTest.php: skip (not proved: it is an error and no assertion: T::t Class "B" not found`)
+			wantLines(t, res.Artifact, "tests/ATest.php: pass (red without the change: "+test+" Failed asserting that 1 is identical to 2.; green with it)",
+				"tests/BTest.php: skip (not proved: it is an error and no assertion: "+test+` Class "B" not found`)
 		})
 	}
 	t.Run("tests/run.sh", func(t *testing.T) {

@@ -88,7 +88,7 @@ func readJest(report []byte, root, test string) (found tested, readable bool) {
 				for _, message := range a.FailureMessages {
 					asserted = asserted && assertion.MatchString(strings.TrimSpace(plain(message)))
 				}
-				found.failures = append(found.failures, failure{name: a.FullName, text: strings.Join(a.FailureMessages, "\n"), asserted: asserted})
+				found.failures = append(found.failures, failure{name: a.FullName, text: strings.Join(a.FailureMessages, "\n"), messages: a.FailureMessages, asserted: asserted})
 			default:
 				found.skipped++
 			}

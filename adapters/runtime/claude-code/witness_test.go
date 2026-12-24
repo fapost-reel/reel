@@ -73,13 +73,13 @@ func TestAQuotedFailureIsCleared(t *testing.T) {
 		if red {
 			tree = in
 			// Colors split what would else be found.
-			failure = "\x1b[31mAssertionError: got " + token[:8] + "\x1b[39m" + token[8:] + " in " + in + "/a.js\n    at x (" + in + "/a.test.js:1:1)"
+			failure = "\x1b[31mAssertionError: expected '" + token[:8] + "\x1b[39m" + token[8:] + "' to equal '" + in + "/a.js'\n    at x (" + in + "/a.test.js:1:1)"
 		}
 		write(t, path, jestReport(filepath.Join(in, "a.test.js"), failure))
 	})
 	res := result(t, f.start(t))
 	doc := string(res.Artifact)
-	if !strings.Contains(doc, "\nrisk test: a.test.js: pass (red without the change: AssertionError: got ") || !strings.Contains(doc, "<tree>/a.js; green with it)") {
+	if !strings.Contains(doc, "\nrisk test: a.test.js: pass (red without the change: AssertionError: expected '") || !strings.Contains(doc, "<tree>/a.js'; green with it)") {
 		t.Fatalf("%s %+v\n%s", res.Status, res.Failure, doc)
 	}
 	if strings.Contains(doc, token[8:40]) || tree == "" || strings.Contains(doc, tree) || strings.Contains(doc, "[31m") {
@@ -133,7 +133,7 @@ func TestALongReportIsRead(t *testing.T) {
 	f := jestRun(t, func(path, in string, red bool) {
 		failure := ""
 		if red {
-			failure = "AssertionError: a"
+			failure = "AssertionError: expected 1 to equal 2"
 		}
 		write(t, path, jestReport(filepath.Join(in, "a.test.js"), failure)+strings.Repeat(" ", 2*resultLimit))
 	})

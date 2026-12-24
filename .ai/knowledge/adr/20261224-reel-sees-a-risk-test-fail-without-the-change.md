@@ -37,7 +37,8 @@ one attempt in which test and code appear together, and what an agent writes abo
   back, which the line says. Code of the base that does not build with what stays, such as a dependency the change raised, is no red. A set-up that failed for another reason, a process killed from outside, a test that did not run and a refusal of the sandbox
   are no proof; the last one is `blocked` and waits for a person. When what does not build stands outside the test's own file, the test is run
   once more with every other changed Go file put back too, helpers included, and that run decides.
-- **A path of a document is data.** It is run only when it is the name of a regular file of the tree, and it is never an argument.
+- **A path of a document is data.** It is run only when it is the name of a regular file of the tree, and for Go it is never an argument. The
+  runners of node, php and shell get it as one word, and never as an option, after its name was checked.
 - **What is not proved fails the verification** with a line of the usual form, `risk test: <path>: fail (…)`. The change goes back to the
   stage that writes it, within the two repairs of review; then a person is asked. The author may give a reason under
   `## Tests not seen red first`. The reason goes to a reader, also when it came after the reviews, and into the pull request.
