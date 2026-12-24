@@ -32,7 +32,7 @@ GitHub counts checks by the name of an app, which GitLab does not have. The owne
 
 It replaces the last point of the decision of adr-20261224-reel-asks-a-gitlab-itself-with-the-token-glab-holds, that Reel does not merge on GitLab yet. For GitLab alone it replaces, of
 adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch, what a check is and what answers for a red one. It also replaces, of
-adr-20261225-a-person-pauses-a-run-and-stops-a-stage, that a lowered level ends the wait of a held merge, for the time the forge says it is merging: the end would be recorded wrongly. The updates of a branch, the two green looks and the one limit of the wait stand there too.
+adr-20261225-a-person-pauses-a-run-and-stops-a-stage, that a lowered level ends the wait of a held merge, for the time the forge says it is merging: the end would be recorded wrongly. For GitLab too, the updates of a branch, the two green looks and the one limit of the wait stand as in adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch.
 
 ## Alternatives
 

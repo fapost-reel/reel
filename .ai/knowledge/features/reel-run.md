@@ -78,7 +78,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   is raised later is no yes to that pull request.
 - What waits to be merged is every completed run of that level whose last of `pull.merged`, `pull.left` and `pull.again` is not one of the first two, so a
   restart loses nothing. One that a person holds (`pull.hold`) ends as merged or left once the forge has said how it stands; a fault that
-  does not go by itself or a lowered level ends it too, with a reason that says it may have been merged. The forge is asked how the pull
+  does not go by itself or a lowered level ends it too, with a reason that says it may have been merged, but not while the forge says it is merging. The forge is asked how the pull
   request stands before every merge: an answer that was lost may have merged it. A look comes every 30 seconds and starts `gh` twice, four times when it merges. A merge needs
   two green looks in a row, since GitHub lists a check that waits for another one only after that has ended, and the
   checks are read once more right before it.

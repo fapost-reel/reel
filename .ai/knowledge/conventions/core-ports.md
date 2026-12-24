@@ -20,7 +20,7 @@ paths:
   - domain/lead/lead.go
   - domain/tracker/tracker.go
 summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Trees, Forge and Secrets may, must and must not do.
-reviewed_at: 2026-12-24
+reviewed_at: 2026-12-25
 ---
 # What the core's ports promise
 
