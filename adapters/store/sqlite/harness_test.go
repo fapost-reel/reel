@@ -25,7 +25,7 @@ func (stubTasks) List(string) ([]nodes.TaskInfo, error)       { return nil, nil 
 func (stubTasks) Queue(string) (nodes.Queue, error)           { return nodes.Queue{}, nil }
 func (stubTasks) Enqueue(string, string, int) error           { return nil }
 func (stubTasks) ChangeQueue(string, nodes.QueueChange) error { return nil }
-func (stubTasks) Prune(string, bool, *int64) (nodes.Pruned, error) {
+func (stubTasks) Prune(string, bool, *int64, []string) (nodes.Pruned, error) {
 	return nodes.Pruned{}, nil
 }
 func (stubTasks) MayStart(string, string) error                                { return nil }

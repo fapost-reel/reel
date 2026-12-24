@@ -45,7 +45,9 @@ func (t tasks) MayStartNew(string, nodes.NewTask) error {
 func (t tasks) ChangeQueue(string, nodes.QueueChange) error {
 	return nil
 }
-func (t tasks) Prune(string, bool, *int64) (nodes.Pruned, error) { return nodes.Pruned{}, nil }
+func (t tasks) Prune(string, bool, *int64, []string) (nodes.Pruned, error) {
+	return nodes.Pruned{}, nil
+}
 
 func (t tasks) Check(_ string, n nodes.NewTask) error {
 	if _, ok := t[n.ID]; ok {

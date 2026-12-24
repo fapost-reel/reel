@@ -272,8 +272,10 @@ type GateDecision struct {
 // (ErrNoGoal), and whatever else; several of these come joined. Enqueue, ChangeQueue and Prune
 // must write the queue only under Jig's revision claim, so that neither writer loses what the other
 // wrote, and refuse (ErrFileChanged) a revision that is no longer the queue's. A change that is
-// refused leaves the file as it was: what is not there is ErrNotFound, the rest ErrRefused. Prune
-// with dry writes nothing.
+// refused leaves the file as it was: what is not there is ErrNotFound, the rest ErrRefused. A move
+// with a priority writes both or neither. Prune
+// with dry writes nothing. It takes out neither the line of a task in working, those Reel has an
+// unfinished run of, nor a wait on one, whatever the files say of it.
 //
 // SetGate brings a task's documents of the gate (spec.md, alternatives.md, design.md), gate-answers
 // and the gate keys of state to what the record says, in that order, and may be repeated. It writes
@@ -319,7 +321,7 @@ type Tasks interface {
 	MayStart(root, id string) error
 	MayStartNew(root string, task NewTask) error
 	ChangeQueue(root string, change QueueChange) error
-	Prune(root string, dry bool, revision *int64) (Pruned, error)
+	Prune(root string, dry bool, revision *int64, working []string) (Pruned, error)
 	SetGate(root, id string, gate GateRecord) error
 
 	// WriteReview mirrors the findings into the task's ledger, as jigformat.MergeLedger does, and with

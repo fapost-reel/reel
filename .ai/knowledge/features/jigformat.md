@@ -41,7 +41,9 @@ add keys and record kinds, so the safe assumption is that a file always holds so
   `.ai/config.yaml` only: a person's own settings file is not Reel's to read, so a longer time set there is not seen.
 - Each edit of the queue has the outcome of the same `jig queue` command, and Jig itself reads the result in
   `adapters/tasks/jig/parity_test.go`. Two differ: `Put`, and `Depend` on the same level, leave
-  repeated lines, which Jig drops. `Prune` is told by the caller which waits are met.
+  repeated lines, which Jig drops. `Prune` is told by the caller which waits are met; the adapter leaves out the tasks Reel works on,
+  which Jig does not see (adr-20261223-a-merge-releases-the-tasks-that-wait). A move with a priority is `queue set` and `queue move` in
+  one write.
 - The level of a queued item comes from the brief's `Spec:` line and the roadmap's `Epic:` line, as in Jig.
 - Jig 1.4.0 has no version of its format as a whole; only the queue names one (`# jig queue 1`), and another one
   is refused. The check of the format's major version that the ADR asks for needs that version from Jig first.

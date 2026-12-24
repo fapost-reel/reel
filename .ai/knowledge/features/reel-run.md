@@ -182,9 +182,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - A first download that takes longer than 10 minutes starts over at every try, and only the daemon's log says so.
 - Reel's copy of a default branch (`bases` in the data directory) is never cleaned, not even when its project is removed.
 - Runs of Jig's own autopilot take none of Reel's slots.
-- One task folder whose `state` is there and cannot be read makes the queue unreadable: nothing is taken and no hotfix holds an
-  answered run until it is mended, and only the daemon's log says so.
-- Why nothing of a queue can be taken, such as a class without a route, stands only in the daemon's log.
+- A task whose `state` is there and cannot be read holds itself and what waits for it. Whether it is a hotfix that Jig works on cannot
+  be known, so the others do not wait for it. A prune of the queue takes nothing out until the file is mended.
+- That a task is passed over because its class has no route stands only in the daemon's log; the queue page may call it next.
 - While a person is asked about a merge, Reel does not see that the pull request was merged or closed on the forge; "Leave
   it open" then records it as left open, and "Merge" as merged. Tasks that wait for it wait until one of them is pressed.
 - The merge was tried against a server that answers as GitHub is documented to, not against GitHub.

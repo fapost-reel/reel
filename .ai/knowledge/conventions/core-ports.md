@@ -226,7 +226,10 @@ An implementation of a port keeps these promises, and its tests show it.
   change; and refuse (`ErrFileChanged`) a change made for a revision that is no longer the queue's.
 - MUST leave the queue as it was when a change is refused: `ErrNotFound` for what is not there, `ErrRefused` for the rest.
 - MUST NOT take a task whose files are there and cannot be read for one that is gone: the queue lies outside git, and a line
-  that `Prune` took out does not come back.
+  that `Prune` took out does not come back. In `Queue` such a task holds itself and what waits for it (`HoldUnreadable`), with the file
+  and the system's answer in its words; `Prune` then takes out nothing.
+- MUST leave in `Prune` the lines of the tasks it is told Reel works on and the waits on them, and give with dry what the write would do.
+- MUST write a move and the priority given with it both or neither.
 - MUST in `WriteReview` leave every row of a ledger that is not the mirrored finding's byte for byte, and one changed
   through Jig too; write the receipt first, naming the ledger to be, and in it the approved design where one is given; replace a file only while it holds what was read
   (`ErrFileChanged`); make no task folder (`ErrNotFound`); and say with `ErrReceiptKept`, having written the rest, that

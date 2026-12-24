@@ -79,8 +79,8 @@ everything that can be known is asked first, and a refusal leaves the form as it
 
 ## Known limits
 
-- A task that only waits in the queue has no page of a run, so its issue cannot be checked yet; the address of the check goes by the
-  task, so a page of the queue can use it. A task made before cards were kept has nothing to compare with, and its page says so.
+- A task that only waits in the queue has no page of a run, and the queue page does not check its issue yet; the address of the check
+  goes by the task, so it can. A task made before cards were kept has nothing to compare with, and its page says so.
 - A tracker whose answer holds something that moves by itself, such as a count of views, never gets "has not changed": the page says that no
   change was found and why it cannot say more. So does a reading that asked the tracker in another way. What the agent asked for
   in neither reading, such as a second page of comments, is not seen.

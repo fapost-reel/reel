@@ -2,6 +2,7 @@ package nodes_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -63,10 +64,15 @@ type pruning struct {
 	tasks
 	asked *int
 	err   error
+	// working is what the last prune was given, when set.
+	working *[]string
 }
 
-func (p pruning) Prune(string, bool, *int64) (nodes.Pruned, error) {
+func (p pruning) Prune(_ string, _ bool, _ *int64, working []string) (nodes.Pruned, error) {
 	*p.asked++
+	if p.working != nil {
+		*p.working = working
+	}
 	return nodes.Pruned{Removed: []nodes.PrunedItem{{Ref: "task:a", Status: "consolidated"}}}, p.err
 }
 
@@ -106,6 +112,21 @@ func TestAFailedPruneLeavesTheTaskClosed(t *testing.T) {
 	h.closing()
 	if h.files["a"].Status != "consolidated" || len(h.said("queue.prune_failed")) != 1 || len(h.said(nodes.TaskClosed)) != 1 {
 		t.Errorf("status %s, %v", h.files["a"].Status, h.said("queue.prune_failed"))
+	}
+}
+
+// The prune after a close is told which tasks Reel still works on.
+func TestThePruneAfterACloseLeavesUnfinishedRuns(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nodes.Free)
+	asked, working := 0, []string(nil)
+	h.engine.Tasks = pruning{tasks: h.files, asked: &asked, working: &working}
+	r := h.completedRun()
+	h.manual("b")
+	h.merged(r.ID)
+	h.closing()
+	if asked != 1 || !slices.Equal(working, []string{"b"}) {
+		t.Errorf("%d prunes, working %v", asked, working)
 	}
 }
 

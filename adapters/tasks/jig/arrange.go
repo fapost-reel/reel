@@ -79,7 +79,10 @@ func known(root, text string) (kind, id, ref string, err error) {
 	if kind == "task" {
 		dir, err := filed(root, id)
 		if err == nil {
-			_, err = os.Stat(filepath.Join(dir, stateFile))
+			// A state that cannot be read is there all the same: its line is moved like any other.
+			if _, err = os.Stat(filepath.Join(dir, stateFile)); !errors.Is(err, fs.ErrNotExist) {
+				err = nil
+			}
 		}
 		return kind, id, ref, notFound(err)
 	}
@@ -117,6 +120,9 @@ func (a Tasks) ChangeQueue(root string, c nodes.QueueChange) error {
 	default:
 		return fmt.Errorf("%w: %q is no change of the queue", nodes.ErrRefused, c.Op)
 	}
+	if p := c.Priority; p != nil && (c.Op != "move" || *p < nodes.NoPriority || *p > 5) {
+		return fmt.Errorf("%w: a move alone takes a priority, 0 to 5 or none", nodes.ErrRefused)
+	}
 	kind, id, ref, err := find(root, c.Ref)
 	if err != nil {
 		return err
@@ -153,6 +159,12 @@ func (a Tasks) ChangeQueue(root string, c nodes.QueueChange) error {
 	return a.write(root, c.Revision, func(q *jigformat.Queue) error {
 		switch c.Op {
 		case "move":
+			// As `queue set` and then `queue move`, in one write.
+			if c.Priority != nil {
+				if err := q.Put(ref, level, priorityWord(*c.Priority)); err != nil {
+					return err
+				}
+			}
 			return q.Move(ref, level, c.Place, other)
 		case "depend":
 			return q.Depend(ref, level, other, reason)
@@ -184,13 +196,18 @@ func pausable(root, id string) error {
 }
 
 // Prune takes the finished tasks out of the queue, with the waits that are met, as `jig queue
-// prune` does. With dry it only says what would go.
-func (a Tasks) Prune(root string, dry bool, revision *int64) (nodes.Pruned, error) {
+// prune` does, but for the lines of the working tasks and the waits on them. With dry it only says
+// what would go.
+func (a Tasks) Prune(root string, dry bool, revision *int64, working []string) (nodes.Pruned, error) {
 	var out nodes.Pruned
 	prune := func(q *jigformat.Queue) error {
 		f, err := readFacts(root)
 		if err != nil {
 			return err
+		}
+		// What cannot be read may say anything, so nothing goes.
+		if f.unread != nil {
+			return f.unread
 		}
 		// Where the folder of the tasks cannot be seen, no task is known to be gone.
 		_, err = os.Stat(tasksDir(root))
@@ -201,21 +218,17 @@ func (a Tasks) Prune(root string, dry bool, revision *int64) (nodes.Pruned, erro
 		for _, item := range q.Items() {
 			queued[item.Ref] = true
 			id, task := strings.CutPrefix(item.Ref, "task:")
-			if !task || !taskID.MatchString(id) {
+			if !task || !taskID.MatchString(id) || slices.Contains(working, id) {
 				continue
 			}
-			status, leaves := "gone", seen
-			if f.states[id] != nil {
-				status = f.of(id, "status")
-				leaves = status == "consolidated" || status == "abandoned" || status == "archived"
-			}
-			if leaves {
+			if status, leaves := f.leaves(id, seen); leaves {
 				drop = append(drop, item.Ref)
 				out.Removed = append(out.Removed, nodes.PrunedItem{Ref: item.Ref, Status: status})
 			}
 		}
 		for _, d := range q.Deps() {
-			if queued[d.Ref] && strings.HasPrefix(d.On, "task:") && !slices.Contains(met, d.On) && f.dependency(d.On) == nodes.DepFinished {
+			id, task := strings.CutPrefix(d.On, "task:")
+			if queued[d.Ref] && task && !slices.Contains(working, id) && !slices.Contains(met, d.On) && f.dependency(d.On) == nodes.DepFinished {
 				met = append(met, d.On)
 			}
 		}

@@ -566,7 +566,25 @@ func TestTheQueueReadsAsJigReadsIt(t *testing.T) {
 // both is one change, as Reel makes it and as the command line says it.
 type both struct {
 	reel func(Tasks, string) error
-	jig  []string
+	// first is a command of Jig that comes before jig, for a change Reel makes in one write.
+	first, jig []string
+}
+
+// ask has Jig make the change.
+func (c both) ask(p jigAt) {
+	if c.first != nil {
+		p.jig(append([]string{"queue"}, c.first...)...)
+	}
+	p.jig(append([]string{"queue"}, c.jig...)...)
+}
+
+// moveTo is a move into another priority: Jig's set and its move.
+func moveTo(ref, place, anchor string, priority int) both {
+	out := move(ref, place, anchor)
+	c := nodes.QueueChange{Op: "move", Ref: ref, Place: place, Anchor: anchor, Priority: &priority}
+	out.reel = func(a Tasks, root string) error { return a.ChangeQueue(root, c) }
+	out.first = setPriority(strings.TrimPrefix(ref, "task:"), priority).jig
+	return out
 }
 
 func change(c nodes.QueueChange, args ...string) both {
@@ -609,7 +627,7 @@ func cancel(ref string) both {
 	return change(nodes.QueueChange{Op: "cancel", Ref: ref}, "cancel", ref, "pause")
 }
 
-var prune = both{reel: func(a Tasks, root string) error { _, err := a.Prune(root, false, nil); return err }, jig: []string{"prune"}}
+var prune = both{reel: func(a Tasks, root string) error { _, err := a.Prune(root, false, nil, nil); return err }, jig: []string{"prune"}}
 
 // requests are the request lines of a queue file as Jig reads them: the first one of a pair.
 func requests(t *testing.T, root string) string {
@@ -667,6 +685,12 @@ func TestWhatReelWritesJigReads(t *testing.T) {
 		"move a new item on top":  move("d", "top", ""),
 		"move an epic":            move("epic:s", "bottom", ""),
 		"move to the epic":        move("epic-top", "before", "epic-queued"),
+		"move to a priority":      moveTo("c", "before", "a", 1),
+		"move to an empty one":    moveTo("task:b", "bottom", "", 0),
+		"move to no priority":     moveTo("a", "top", "", nodes.NoPriority),
+		"move to the same one":    moveTo("c", "top", "", 3),
+		"move a new item to one":  moveTo("d", "bottom", "", 5),
+		"move to one on the epic": moveTo("epic-queued", "top", "", 4),
 		"depend":                  depend("d", "a", "it needs a"),
 		"depend again":            depend("b", "a", "another reason"),
 		"depend on several lines": depend("d", "a", "one\ttwo\r\nthree"),
@@ -690,7 +714,7 @@ func TestWhatReelWritesJigReads(t *testing.T) {
 				if err := c.reel(reel, ours.root); err != nil {
 					t.Fatal(err)
 				}
-				theirs.jig(append([]string{"queue"}, c.jig...)...)
+				c.ask(theirs)
 				// Jig reads both files.
 				if got, want := string(ours.jig("queue", "list")), string(theirs.jig("queue", "list")); got != want {
 					t.Errorf("the items:\n reel %s\n jig  %s", got, want)
@@ -712,7 +736,7 @@ func TestWhatReelWritesJigReads(t *testing.T) {
 			if err := c.reel(reel, ours.root); err != nil {
 				t.Fatal(err)
 			}
-			theirs.jig(append([]string{"queue"}, c.jig...)...)
+			c.ask(theirs)
 			got := read(t, ours.root)
 			if strings.Count(got, "\r\n") != strings.Count(got, "\n") {
 				t.Errorf("a line lost its ending: %q", got)
@@ -725,6 +749,25 @@ func TestWhatReelWritesJigReads(t *testing.T) {
 				t.Errorf("the requests:\n reel %q\n jig  %q", got, want)
 			}
 		})
+	}
+}
+
+// A priority out of range, or on anything but a move, is refused and nothing is written.
+func TestAPriorityThatIsNoneIsNotWritten(t *testing.T) {
+	for _, priority := range []int{-2, 6, 100} {
+		for _, c := range []nodes.QueueChange{{Op: "move", Ref: "a", Place: "bottom"}, {Op: "request", Ref: "b"}} {
+			root := queued(t)
+			before := snapshot(t, root)
+			c.Priority = &priority
+			if err := tasks.ChangeQueue(root, c); !errors.Is(err, nodes.ErrRefused) || !mapsEqual(before, snapshot(t, root)) {
+				t.Errorf("%s at %d: %v", c.Op, priority, err)
+			}
+		}
+	}
+	root, one := queued(t), 1
+	before := snapshot(t, root)
+	if err := tasks.ChangeQueue(root, nodes.QueueChange{Op: "depend", Ref: "b", On: "new", Reason: "r", Priority: &one}); !errors.Is(err, nodes.ErrRefused) || !mapsEqual(before, snapshot(t, root)) {
+		t.Errorf("a priority on a wait: %v", err)
 	}
 }
 
