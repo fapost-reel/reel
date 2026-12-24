@@ -3,10 +3,13 @@ package sqlite
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
 )
@@ -94,6 +97,26 @@ func TestUnsettledRunsAreThoseWithNoEndOfTheirPull(t *testing.T) {
 	}
 	f.must(f.engine.Pull(f.ctx, runs[0].ID, true, ""))
 	f.must(f.engine.Pull(f.ctx, runs[1].ID, false, "a check failed"))
+	// One that is looked at again waits again, until its next end.
+	unsettled := func(want ...string) {
+		t.Helper()
+		f.read(func(tx nodes.Tx) error {
+			got, err := tx.Runs(nodes.RunFilter{Project: f.project.ID, Unsettled: true})
+			var ids []string
+			for _, r := range got {
+				ids = append(ids, r.ID)
+			}
+			if !slices.Equal(ids, want) {
+				t.Errorf("unsettled %v, want %v", ids, want)
+			}
+			return err
+		})
+	}
+	again := journal.Event{Scope: journal.Scope{Project: f.project.ID, Task: "b", Run: runs[1].ID}, Type: nodes.PullAgain, Actor: journal.Person, Version: "test", OccurredAt: time.Now(), RecordedAt: time.Now()}
+	f.must(f.store.Write(f.ctx, func(tx nodes.Tx) error { return tx.AppendEvent(again) }))
+	unsettled(runs[1].ID, runs[2].ID)
+	f.must(f.engine.Pull(f.ctx, runs[1].ID, false, "a check failed"))
+	unsettled(runs[2].ID)
 	f.read(func(tx nodes.Tx) error {
 		got, err := tx.Runs(nodes.RunFilter{Project: f.project.ID, Unsettled: true})
 		if err != nil {

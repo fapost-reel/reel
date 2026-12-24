@@ -206,7 +206,7 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 	if err == nil {
 		pull, err = artifacts.ParsePullRequest(content)
 	}
-	// What a person took to answer is no part of the wait for the merge.
+	// What a person took to answer, or to have it looked at again, is no part of the wait for the merge.
 	since := d.shipped
 	if !d.pull.Answered.IsZero() {
 		since = d.pull.Answered
@@ -216,7 +216,7 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 	var last nodes.PullUpdate
 	if n := len(d.pull.Updates); n > 0 {
 		last = d.pull.Updates[n-1]
-		w.previous, w.updates = pull.Commit, n
+		w.previous, w.updates = pull.Commit, d.pull.Tries
 		if n > 1 {
 			w.previous = d.pull.Updates[n-2].Commit
 		}

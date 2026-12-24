@@ -131,7 +131,8 @@ type RunFilter struct {
 	Project, Task string
 	Status        RunStatus
 	Reach         reach.Level
-	// Unsettled leaves out every run that has a pull.merged or a pull.left.
+	// Unsettled leaves out every run whose last of pull.merged, pull.left and pull.again is one of the
+	// first two.
 	Unsettled bool
 }
 

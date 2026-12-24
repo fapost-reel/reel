@@ -121,7 +121,7 @@ export interface Run extends RunEntry {
     left: string
     /** How far the run was started to go. */
     reach: Level
-    /** What the wait for a merge counts from: the end of the ship stage, or the person's yes. */
+    /** What the wait for a merge counts from: the end of the ship stage, or the person's yes or "Check again". */
     mergeSince: string | null
     /** The person said yes to the merge. */
     allowed: boolean
@@ -129,8 +129,8 @@ export interface Run extends RunEntry {
     approved?: { by: 'person' | 'reel'; at: string } | null
     /** What the person is asked about merging; null while they are not. */
     asked: { commit: string; number: number; url: string; version: Version; updated: boolean } | null
-    /** How the wait for a merge ended; null while it has not. */
-    merge: { merged: boolean; reason: string } | null
+    /** How the wait for a merge ended; null while it has not. left names an end that left it open. */
+    merge: { merged: boolean; reason: string; left: number } | null
 }
 
 /** How far Reel takes the work of a run by itself. */

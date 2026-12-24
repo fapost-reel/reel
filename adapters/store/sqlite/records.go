@@ -81,8 +81,9 @@ func (t *tx) Runs(f nodes.RunFilter) ([]nodes.Run, error) {
 	return list(t, scanRun, "select "+runColumns+` from runs
 		where (?1 = '' or project_id = ?1) and (?2 = '' or task_id = ?2) and (?3 = '' or status = ?3)
 			and (?7 = '' or reach = ?7)
-			and (not ?4 or not exists (select 1 from events where events.run_id = runs.id and events.type in (?5, ?6)))
-		order by rowid`, f.Project, f.Task, f.Status, f.Unsettled, nodes.PullMerged, nodes.PullLeft, f.Reach)
+			and (not ?4 or coalesce((select type from events where events.run_id = runs.id and events.type in (?5, ?6, ?8)
+				order by seq desc limit 1), ?8) = ?8)
+		order by rowid`, f.Project, f.Task, f.Status, f.Unsettled, nodes.PullMerged, nodes.PullLeft, f.Reach, nodes.PullAgain)
 }
 
 func (t *tx) InsertRun(r nodes.Run) error {

@@ -92,12 +92,38 @@ func (h *Handler) Merge(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	// The run has ended, so no stop names the question: the commit does, and a page that shows
-	// another one, or a question that was answered, is refused like any stale page.
+	do := h.Engine.LeaveOpen
+	if form.Merge {
+		do = h.Engine.AllowMerge
+	}
+	// The commit names the question: a page that shows another one, or a question that was answered,
+	// is refused like any stale page.
+	return h.onPull(r, func(p nodes.PullStanding) bool { return p.Waits() && p.Commit == form.Commit },
+		func(ctx context.Context, run string) error { return do(ctx, run, form.Commit) })
+}
+
+type againForm struct {
+	// Left is the end of the wait the page showed.
+	Left int64 `json:"left"`
+}
+
+// CheckAgain has the pull request of a finished run that was left open looked at again.
+func (h *Handler) CheckAgain(r *web.Request) *web.Response {
+	form, err := r.Bind[againForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	return h.onPull(r, func(p nodes.PullStanding) bool { return p.Left && p.End == form.Left },
+		func(ctx context.Context, run string) error { return h.Engine.CheckAgain(ctx, run, form.Left) })
+}
+
+// onPull does one thing to the pull request of a finished run, if it still stands as the page showed
+// it. The run has ended, so no stop names what is answered.
+func (h *Handler) onPull(r *web.Request, shown func(nodes.PullStanding) bool, do func(context.Context, string) error) *web.Response {
 	h.acting.Lock()
 	defer h.acting.Unlock()
 	id := r.PathValue("run")
-	var asked nodes.PullStanding
+	var now nodes.PullStanding
 	if err := h.Store.Read(r, func(tx nodes.Tx) error {
 		run, err := tx.Run(id)
 		if err != nil {
@@ -106,19 +132,15 @@ func (h *Handler) Merge(r *web.Request) *web.Response {
 		if run.Project != r.PathValue("project") {
 			return nodes.ErrNotFound
 		}
-		asked, err = nodes.PullOf(tx, id)
+		now, err = nodes.PullOf(tx, id)
 		return err
 	}); err != nil {
 		return frame.Fail(err)
 	}
-	if !asked.Waits() || asked.Commit != form.Commit {
+	if !shown(now) {
 		return web.Invalid("action", movedOn)
 	}
-	do := h.Engine.LeaveOpen
-	if form.Merge {
-		do = h.Engine.AllowMerge
-	}
-	switch err := do(r, id, form.Commit); {
+	switch err := do(r, id); {
 	case errors.Is(err, nodes.ErrRefused):
 		return web.Invalid("action", "Nothing was done. "+said(err))
 	case err != nil:

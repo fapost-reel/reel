@@ -319,9 +319,7 @@ func (f *Forge) checkRuns(ctx context.Context, r forge.Repository, account, sha 
 		}
 		return checks[k]
 	}
-	// ran is, for a workflow run, whether every check it listed in its current attempt passed: a
-	// skipped one, or one of no known attempt, leaves it unproven. A run that listed none is not there.
-	ran := map[int64]bool{}
+	byRun := map[int64][]named{}
 	for _, c := range listed {
 		i := instance{id: c.ID, word: "pending", attempt: 1, run: c.ID}
 		if c.Status == "completed" {
@@ -340,9 +338,8 @@ func (f *Forge) checkRuns(ctx context.Context, r forge.Repository, account, sha 
 			default:
 				group, i.run = w.group(), w.ID
 			}
-			if known && (i.attempt == 0 || i.attempt == max(w.Attempt, 1)) {
-				all, seen := ran[w.ID]
-				ran[w.ID] = (all || !seen) && i.attempt != 0 && i.word == "success"
+			if known {
+				byRun[w.ID] = append(byRun[w.ID], named{c.Name, i})
 			}
 		}
 		k := of(key{c.App.ID, group, c.Name})
@@ -372,7 +369,33 @@ func (f *Forge) checkRuns(ctx context.Context, r forge.Repository, account, sha 
 			}
 		}
 	}
+	ran := map[int64]bool{}
+	for id, list := range byRun {
+		ran[id] = ranAll(list)
+	}
 	return append(words, unlisted(flows, said, explained, ran)...), nil
+}
+
+// named is an instance under the name of its check.
+type named struct {
+	name string
+	instance
+}
+
+// ranAll reports whether a workflow run ran every check it listed in any attempt: the latest
+// instance of each is a success. A re-run of the failed jobs alone may not list again what an
+// earlier attempt skipped. An instance of no known attempt has no place among the others, and of two
+// of one name in one attempt a later success answers for neither: which of them it is cannot be told.
+func ranAll(list []named) bool {
+	twin := func(i named) bool {
+		return slices.ContainsFunc(list, func(o named) bool { return o.id != i.id && o.name == i.name && o.attempt == i.attempt })
+	}
+	return !slices.ContainsFunc(list, func(i named) bool {
+		ranAgain := !twin(i) && slices.ContainsFunc(list, func(o named) bool {
+			return o.name == i.name && o.attempt > i.attempt
+		})
+		return i.attempt == 0 || i.word != "success" && !ranAgain
+	})
 }
 
 // unlisted are the words of the workflow runs themselves, one for a group of runs at the most: a run

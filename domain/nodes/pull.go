@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // The two ways a run that was to be merged ends.
@@ -22,6 +23,14 @@ const PullReady = "pull.ready"
 // PullUpdated is written before the branch of a pull request is brought up to date. Its reason is
 // "<commit> <base>", with " held" when a person has to say yes to merging the commit.
 const PullUpdated = "pull.update"
+
+// PullAgain is written when a person has a pull request that was left open looked at again: the wait
+// begins anew. Its actor is that person.
+const PullAgain = "pull.again"
+
+// sentNearer ends the wait of a run whose work was sent while the level of its project was nearer than
+// Merge. No later level and no press takes it back.
+const sentNearer = "the level of the project was no longer Merge when the work was sent"
 
 // MaxPullUpdates is how often the branch of one run's pull request is brought up to date: a default
 // branch that never rests must not keep a run updating for ever.
@@ -63,7 +72,7 @@ func (e *Engine) UpdatePull(ctx context.Context, run, from, commit, base string,
 			return nil
 		case n > 0 && p.Updates[n-1].Commit != from:
 			return refused("the branch was brought up to date since")
-		case n >= MaxPullUpdates:
+		case p.Tries >= MaxPullUpdates:
 			return refused("the branch was brought up to date as often as it may be")
 		}
 		reason := commit + " " + base
@@ -75,13 +84,63 @@ func (e *Engine) UpdatePull(ctx context.Context, run, from, commit, base string,
 }
 
 // Pull records how the pull request of a run that was to be merged ended: merged, or left open
-// with the reason. The first word stands.
+// with the reason. The first word stands, until a person has it looked at again.
 func (e *Engine) Pull(ctx context.Context, run string, merged bool, reason string) error {
 	kind := PullLeft
 	if merged {
 		kind = PullMerged
 	}
-	return e.once(ctx, run, kind, reason, PullMerged, PullLeft)
+	return e.write(ctx, journal.Reel, func(c *change) error {
+		r, err := c.Run(run)
+		if err != nil {
+			return err
+		}
+		if p, err := PullOf(c, run); err != nil || p.Ended {
+			return err
+		}
+		return c.event(runScope(&r), kind, reason)
+	})
+}
+
+// CheckAgain is a person's word to look again at the pull request of a run that was left open: the
+// wait begins anew, by the same rules. left is the number of the end they were shown.
+func (e *Engine) CheckAgain(ctx context.Context, run string, left int64) error {
+	refused := func(why string) error { return fmt.Errorf("%w: %s", ErrRefused, why) }
+	return e.write(ctx, journal.Person, func(c *change) error {
+		r, err := c.Run(run)
+		if err != nil {
+			return err
+		}
+		p, err := PullOf(c, run)
+		if err != nil {
+			return err
+		}
+		if !p.Left || p.End != left {
+			return refused("the pull request was not left open as it was shown")
+		}
+		ends, err := c.RunEvents(EventFilter{Run: run, Types: []string{PullLeft}, Limit: 1})
+		if err != nil {
+			return err
+		}
+		if ends[0].Reason == sentNearer {
+			return refused("the work was sent while the level of the project was not Merge, so Reel does not merge it")
+		}
+		project, err := c.Project(r.Project)
+		if err != nil {
+			return err
+		}
+		if to, _ := reach.Effective(r.Reach, project.Reach); to != reach.Merge {
+			return refused("the level of the project is not Merge")
+		}
+		runs, err := c.Runs(RunFilter{Project: r.Project, Task: r.Task})
+		if err != nil {
+			return err
+		}
+		if runs[len(runs)-1].ID != run {
+			return refused("the task has a later run")
+		}
+		return c.event(runScope(&r), PullAgain, "")
+	})
 }
 
 // AskMerge records that the checks passed and a person is asked whether to merge commit. It is
@@ -150,51 +209,52 @@ type PullStanding struct {
 	// Yes is when they said to merge it, zero before.
 	Yes time.Time
 	// Updates are the commits made since the run sent its pull request, the oldest first, and
-	// Answered when a person last said yes about whichever commit.
+	// Tries how many of them count towards MaxPullUpdates. Answered is when a person last said yes
+	// about whichever commit, or had the pull request looked at again: the wait counts from it.
 	Updates  []PullUpdate
+	Tries    int
 	Answered time.Time
 	// Ended says that the run has said how the wait ended.
 	Ended bool
+	// Left says that it ended with the pull request left open, End is the number of that event.
+	Left bool
+	End  int64
 }
 
 // Waits reports whether it is a person that is waited for.
 func (p PullStanding) Waits() bool { return p.Commit != "" && p.Yes.IsZero() && !p.Ended }
 
 // PullOf reads how the pull request of a run stands. An update takes back the question and the yes:
-// they were about the commit before.
+// they were about the commit before. "Check again" takes back the end of the wait too, and counts the
+// time and the updates anew; the commits that were made for the branch stay known.
 func PullOf(tx Tx, run string) (p PullStanding, err error) {
-	events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{PullReady, PullUpdated, PullMerged, PullLeft}})
+	const answered = "decision." + mergeDecision
+	events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{PullReady, PullUpdated, PullAgain, PullMerged, PullLeft, answered}})
 	if err != nil {
 		return p, err
 	}
-	asked := false
 	for _, e := range events {
 		switch e.Type {
 		case PullReady:
-			p.Commit, asked = e.Reason, true
+			p.Commit, p.Yes = e.Reason, time.Time{}
 		case PullUpdated:
 			words := strings.Fields(e.Reason)
 			if len(words) < 2 {
 				return p, fmt.Errorf("an update of a pull request cannot be read: %q", e.Reason)
 			}
 			p.Updates = append(p.Updates, PullUpdate{Commit: words[0], Base: words[1], Held: len(words) > 2, At: e.RecordedAt})
-			p.Commit = ""
+			p.Tries++
+			p.Commit, p.Yes = "", time.Time{}
+		case PullAgain:
+			p = PullStanding{Updates: p.Updates, Answered: e.RecordedAt}
+		case answered:
+			// An answer is taken only about the commit that was asked about last (answerMerge).
+			if e.Reason == mergeDecision {
+				p.Yes, p.Answered = e.RecordedAt, e.RecordedAt
+			}
 		default:
-			p.Ended = true
+			p.Ended, p.Left, p.End = true, e.Type == PullLeft, e.Seq
 		}
 	}
-	if !asked {
-		return p, nil
-	}
-	decisions, err := tx.Decisions(run)
-	for _, d := range decisions {
-		if d.Kind != mergeDecision || d.Choice != mergeDecision {
-			continue
-		}
-		p.Answered = d.At
-		if p.Commit != "" && d.Reason == p.Commit {
-			p.Yes = d.At
-		}
-	}
-	return p, err
+	return p, nil
 }

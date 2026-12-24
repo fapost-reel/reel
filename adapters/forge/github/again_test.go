@@ -291,6 +291,35 @@ func TestTheLatestRunOfACheckCounts(t *testing.T) {
 	cases["a re-run passed with a job that is always skipped"] = rerunBeside([3]int{2, 0, 0}, "success",
 		jobs(1, [2]int{1, 1}, [2]int{2, 2}, [2]int{3, 1}, [2]int{4, 2}),
 		action("test", "failure", 1, 1), action("test", "success", 2, 1), action("deploy", "skipped", 3, 1), action("deploy", "skipped", 4, 1))
+	// A re-run of the failed jobs alone may not list again what the first attempt skipped: a run proves
+	// itself by the latest instance of every check it listed in any attempt.
+	answered := func(want [3]int, attempts map[int][]object, checks ...object) c {
+		got := beside(want, checks, ended(1, "cancelled"), set(attempt(2, "completed"), "conclusion", "success"))
+		got.jobs = attempts
+		return got
+	}
+	cases["a run cancelled, then a newer one skipped the test and re-ran the rest"] = answered([3]int{2, 1, 0},
+		jobs(2, [2]int{1, 1}, [2]int{2, 1}, [2]int{3, 2}),
+		action("test", "skipped", 1, 2), action("label", "failure", 2, 2), action("label", "success", 3, 2))
+	cases["a run cancelled, then a newer one skipped the test in both attempts"] = answered([3]int{2, 1, 0},
+		jobs(2, [2]int{1, 1}, [2]int{2, 1}, [2]int{3, 2}, [2]int{4, 2}),
+		action("test", "skipped", 1, 2), action("label", "failure", 2, 2), action("test", "skipped", 3, 2), action("label", "success", 4, 2))
+	cases["a run cancelled, then a newer one passed the test first and re-ran the rest"] = answered([3]int{3, 0, 0},
+		jobs(2, [2]int{1, 1}, [2]int{2, 1}, [2]int{3, 2}),
+		action("test", "success", 1, 2), action("label", "failure", 2, 2), action("label", "success", 3, 2))
+	cases["a run cancelled, then a newer one ran the skipped test when run again"] = answered([3]int{2, 0, 0},
+		jobs(2, [2]int{1, 1}, [2]int{2, 2}),
+		action("test", "skipped", 1, 2), action("test", "success", 2, 2))
+	cases["a run cancelled, then a newer one skipped the test when run again"] = answered([3]int{1, 1, 0},
+		jobs(2, [2]int{1, 1}, [2]int{2, 2}),
+		action("test", "success", 1, 2), action("test", "skipped", 2, 2))
+	// Which of two jobs of one name was run again cannot be told, so the skipped one may never have run.
+	cases["a run cancelled, then a newer one with two jobs of one name, one skipped"] = answered([3]int{2, 1, 0},
+		jobs(2, [2]int{1, 1}, [2]int{2, 1}, [2]int{3, 2}),
+		action("test", "success", 1, 2), action("test", "skipped", 2, 2), action("test", "success", 3, 2))
+	cases["a run cancelled, then a newer one with a job of no known attempt"] = answered([3]int{3, 1, 0},
+		jobs(2, [2]int{2, 2}),
+		action("test", "success", 1, 2), action("label", "success", 2, 2))
 	cases["a run cancelled, then a newer one skipped"] = beside([3]int{1, 1, 0}, nil, ended(1, "cancelled"), ended(2, "skipped"))
 	cases["a run cancelled, then a newer one passed without its start"] = beside([3]int{1, 1, 0}, nil, ended(1, "cancelled"), set(one(2), "run_started_at", nil))
 	cases["an old run failed again after a newer one passed"] = beside([3]int{1, 1, 0}, nil, set(attempt(1, "completed"), "conclusion", "failure"), one(2))

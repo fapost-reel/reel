@@ -52,7 +52,7 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   (adr-20261224-the-projects-scripts-guard-three-gates, checked by `adapters/runtime/ship/hooks_test.go`). It never forces a push and never goes further than the project's level.
   A branch that fell behind gets one
   thing more, a merge of the default branch, whose checks are waited for anew; it is pushed without a
-  question, also in a manual run, and merged only after a yes to that commit where one is asked for (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch,
+  question, also in a manual run, and merged only after a yes to that commit where one is asked for. It runs no script of the project (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch,
   checked by `adapters/runtime/ship/update_test.go` and `domain/lead/update_test.go`). A manual run sends and merges only after the person's yes,
   and a change that raises the version is merged only after it in every mode (adr-20261223-a-raised-version-waits-for-a-person, checked by
   `domain/lead/release_test.go`). Checked by `adapters/runtime/ship/ship_test.go` and

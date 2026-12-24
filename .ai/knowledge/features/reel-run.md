@@ -72,7 +72,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   A yes to what was shown is used up when it would be something else now, and the person is asked anew.
 - A run that began at the level merge and was sent under a nearer one gets its `pull.left` in the claim: a level that
   is raised later is no yes to that pull request.
-- What waits to be merged is every completed run of that level with neither `pull.merged` nor `pull.left`, so a
+- What waits to be merged is every completed run of that level whose last of `pull.merged`, `pull.left` and `pull.again` is not one of the first two, so a
   restart loses nothing. The forge is asked how the pull request stands before every merge: an answer that was lost
   may have merged it. A look comes every 30 seconds and starts `gh` twice, four times when it merges. A merge needs
   two green looks in a row, since GitHub lists a check that waits for another one only after that has ended, and the
@@ -99,6 +99,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - A change of the team's file is no run. It is recorded with its commit and branch before the first outside step, and each
   step does nothing when it took effect already, so a restart goes on with it. How its pull request stands is judged by the
   same function as a run's (`judge`).
+- "Check again" writes `pull.again`, and whoever asks whether a wait has ended has to read the newest of the three events, not whether
+  one is there: `PullOf`, `RunFilter.Unsettled` in both stores, the page. A task taken back from `ready` meanwhile stays `active` until
+  the merge closes it.
 - Every finished run of the level merge must come to `pull.merged` or `pull.left`: until then one of the autopilot keeps
   new tasks waiting, also while a person is asked about a raise of the version.
 - A base is bound to the level it was chosen for: a level moved before the start refuses it. Whether a commit is in the
@@ -166,8 +169,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
     `tests/run.sh` to CI;
   - a pull request that conflicts with the main branch stays open for the person;
   - it cannot send work into an epic, and refuses a manual run of such a task.
-- A failed check ends the wait at once, and a pull request that was left is not looked at again: a re-run counts only when it has begun by
-  the next look.
+- A failed check ends the wait at once, and a re-run counts by itself only when it has begun by the next look;
+  later a person presses "Check again".
 - A branch that somebody deletes in the moment between the last look and the push of an update is made anew by that push.
 - How GitHub lists attempts, runs and jobs was read on GitHub on 2026-12-23. An update of a branch was tried against git and a
   server that answers so, not on GitHub.

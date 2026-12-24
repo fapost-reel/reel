@@ -31,8 +31,9 @@ place is where a red commit once could be merged, so what is not known holds.
   While a newer run or attempt of the workflow has not ended and has not listed the check, the check is waited for, even one that passed.
 - **Every attempt is read** (`filter=all`): GitHub's `latest` hides a failed attempt behind a skipped one.
 - **A workflow run counts by itself too**: one that has not ended is waited for though it has listed no check yet, and one that
-  ended badly without a red check that says why holds until a later run of the same workflow, event and branch answers for it. Only one in which every
-  check passed does: a job it skipped may be the one that never ran.
+  ended badly without a red check that says why holds until a later run of the same workflow, event and branch answers for it. Only one in which the latest
+  instance of every check, over all its attempts, passed does: a job it skipped may be the one that never ran, and a re-run of its failed
+  jobs alone need not list that job again.
 - **What cannot be told keeps the red**: two jobs of one name in one attempt, or a missing time. A list of runs or jobs that is closed to the
   account or cannot be read is an error, and nothing is merged.
 - **A failed check ends the wait at once**, as in Jig.
@@ -44,6 +45,12 @@ place is where a red commit once could be merged, so what is not known holds.
   that was shown: a manual run, and a change that raises the version, asks again.
 - **At most three updates for a run**, all within the one limit of the wait. A conflict, a commit of somebody else, a push the
   forge refuses or a fourth time leaves the pull request open with the reason, and the branch as it is.
+- **An update runs none of the project's `hooks.ship`**: they judged the work before it was sent, and the update adds only what is in the
+  default branch already.
+- **A person may have a pull request that was left open looked at again** ("Check again" on the page, the event `pull.again`). The wait begins
+  anew by the same rules: its limit and the count of updates start at the press, and a yes or a no from before answers nothing, so
+  who was to be asked is asked again. The commits Reel made for the branch stay known. It is shown only beside a
+  pull request, and refused when the page shows another end of the wait, when the level of the project is not Merge now or was not when the work was sent, and when the task has a later run.
 
 It replaces, of adr-20261222-reel-ships-the-work-itself, that a merge takes only the commit that was sent (now that one, or the last
 update Reel made of it), that what is pushed was all verified in the run (the default branch's part is proved by the checks
@@ -54,7 +61,8 @@ machine before the person has seen it and said yes. They said yes to sending the
 already, and it is merged after a yes of its own.
 
 Differences from Jig: the program updates the branch, not an agent, and resolves no conflict; Jig tells the latest run by its start
-time and name, where a skipped re-run hides a failure; and a run in progress holds a check it has not listed yet.
+time and name, where a skipped re-run hides a failure; and a run in progress holds a check it has not listed yet. In Jig a person
+tells the agent to try again; here it is a button.
 
 ## Alternatives
 
@@ -73,7 +81,11 @@ time and name, where a skipped re-run hides a failure; and a run in progress hol
   seen. The two looks in a row are all that guards against it, as before.
 - A job that was skipped is taken for one that need not run. When a job failed and the one that needs it was skipped for it, and a newer run passes
   the first and skips the second by a condition of its own, the commit is merged as after any run that skips it.
-- A re-run started by a person helps only when it has begun by Reel's next look, up to 30 seconds after the failure.
+- A re-run started by a person helps by itself only when it has begun by Reel's next look, up to 30 seconds after the failure. Later it
+  takes "Check again".
+- "Check again" helps while the branch holds the commit Reel sent or made. A fix or a merge that somebody pushed ends the wait again.
+- An autopilot run that is looked at again takes its place in the project again, also beyond the number of places, and no new
+  task starts until it has ended.
 - Each look asks for the workflow runs too, and for the jobs of a run that was run again.
 - git 2.38 or newer is needed for an update (`git merge-tree --write-tree`).
 - A change of the team's file is not updated: it stays open, with the reason.

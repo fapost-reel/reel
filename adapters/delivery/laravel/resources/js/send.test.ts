@@ -89,11 +89,22 @@ describe('the ship node of a run that merges', () => {
 
     it('says how long it has waited, and how it ended, with nothing green', () => {
         expect(show({}).text()).toContain('Waiting for the checks to merge, 1m 35s')
-        const merged = show({ merge: { merged: true, reason: '' } })
+        const merged = show({ merge: { merged: true, reason: '', left: 0 } })
         expect(merged.find('.merge').text()).toBe('Merged')
         expect(merged.html()).not.toContain('tone-ok')
-        expect(show({ merge: { merged: false, reason: 'a check failed' } }).text()).toContain('Not merged: a check failed')
+        expect(show({ merge: { merged: false, reason: 'a check failed', left: 41 } }).text()).toContain('Not merged: a check failed')
         expect(show({ reach: 'pull_request' }).find('.merge').exists()).toBe(false)
+    })
+
+    it('looks again at one that was left open, and names the end it shows', async () => {
+        const left = show({ merge: { merged: false, reason: 'a check failed', left: 41 } })
+        const button = left.findAll('button').find((b) => b.text() === 'Check again')!
+        expect(left.text()).toContain('as long as the branch holds the commit Reel sent or made')
+        await button.trigger('click')
+        expect(left.emitted('again')).toEqual([[41]])
+        await left.setProps({ busy: true })
+        expect(button.attributes('disabled')).toBeDefined()
+        for (const over of [{}, { merge: { merged: true, reason: '', left: 0 } }] as Partial<Run>[]) expect(show(over).text()).not.toContain('Check again')
     })
 
     it('promises the question to an autopilot run whose pull request holds the merge', () => {
