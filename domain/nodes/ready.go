@@ -184,7 +184,11 @@ func (c *change) missing(r *Run, at process.Stage) (out []string, err error) {
 			return nil, err
 		}
 		if !yes {
-			out = append(out, "nobody said yes to the design as it is now: the gate of the design gives this")
+			what := "design as it is"
+			if r.Class == process.T4 {
+				what = "specification, the alternatives and the design as they are"
+			}
+			out = append(out, "nobody said yes to the "+what+" now: the gate of the design gives this")
 		}
 	}
 	return out, nil

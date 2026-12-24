@@ -45,8 +45,8 @@ type signing struct {
 	at     time.Time
 	read   artifacts.ChangeContent
 	stages []string
-	// approved is the design a person or Reel said yes to, on a gated route.
-	approved []byte
+	// approved are the texts a person or Reel said yes to, on a gated route.
+	approved map[string][]byte
 }
 
 // reviewFacts is what the records say the files of a run's task are to hold.
@@ -308,17 +308,18 @@ func (c *change) signing(r *Run) (*signing, error) {
 			break
 		}
 	}
-	// The receipt pins the design that was approved, from Reel's records and not from design.md: so
-	// it does not matter when that file is written, and one that is missing or was changed since
-	// reads as stale.
+	// The receipt pins what was approved, from Reel's records and not from the files: so it does not
+	// matter when they are written, and one that is missing or was changed since reads as stale.
 	if r.Route.Gated() {
 		g, err := GateOf(c.Tx, r.ID)
 		if err != nil || g.Design.ID == "" {
 			return out, err
 		}
-		if out.approved, err = g.Text(c.ctx, c.content); err != nil {
+		texts, err := g.Texts(c.ctx, c.content)
+		if err != nil {
 			return nil, err
 		}
+		out.approved = gateFiles(texts)
 	}
 	return out, nil
 }

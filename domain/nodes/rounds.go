@@ -710,6 +710,14 @@ func (c *change) inform(r *Run, stage process.Stage, inputs []string) ([]string,
 			return f.By != journal.Person && slices.ContainsFunc(steps[wrote+1:], func(s step) bool { return s.ID == f.Node && s.made.Kind == artifacts.Review })
 		}
 	}
+	if stage.Output == artifacts.Review && r.Class == process.T4 {
+		// What the author noticed on the way is a part of the author's report, which an independent
+		// reader is not given.
+		round := skip
+		skip = func(f Finding) bool {
+			return round != nil && round(f) || slices.ContainsFunc(steps, func(s step) bool { return s.Stage == f.FoundBy && s.made.Kind == artifacts.Change })
+		}
+	}
 	list, err := ledger(c, *r, skip)
 	if err != nil {
 		return nil, err

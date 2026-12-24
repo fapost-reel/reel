@@ -16,6 +16,8 @@ Write what must be true when the task is done, not how to build it. Do not chang
 5. For each guarantee the task makes (a prohibition, an order of steps, an access limit), name every path to
    the thing it guards, so that the criterion covers all of them.
 6. Add no scope, and do not give a term of the glossary another meaning.
+7. When the inputs hold an earlier version of this document with an answer of the person, rework it: follow the
+   answer and keep what it does not touch.
 
 ## Specification
 

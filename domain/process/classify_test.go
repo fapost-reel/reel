@@ -35,7 +35,7 @@ func TestATaskWithNoClassHasARouteOfOneStage(t *testing.T) {
 		}
 	}
 	// The pages go through Routes as the classes there are.
-	if _, listed := p.Routes[""]; listed || len(p.Routes) != 4 {
+	if _, listed := p.Routes[""]; listed || len(p.Routes) != 5 {
 		t.Errorf("routes %v", p.Routes)
 	}
 	// The depth of a task is kept for the run that follows, and adds no words here.
@@ -45,14 +45,14 @@ func TestATaskWithNoClassHasARouteOfOneStage(t *testing.T) {
 			t.Errorf("%s: %+v", depth, r)
 		}
 	}
-	if !p.Ships("") || !p.Ships(process.T1) || p.Ships(process.T4) {
+	if !p.Ships("") || !p.Ships(process.T1) || !p.Ships(process.T4) {
 		t.Errorf("ships %t %t %t", p.Ships(""), p.Ships(process.T1), p.Ships(process.T4))
 	}
 }
 
 func TestAProcessThatSendsNothingShipsNothing(t *testing.T) {
 	stays := []string{"implement", "verify", "consolidate"}
-	p := build(t, &process.File{Schema: ptr(1), Routes: map[string][]string{"T0": stays, "T1": stays, "T2": stays, "T3": append([]string{"design"}, stays...)}}, nil)
+	p := build(t, &process.File{Schema: ptr(1), Routes: map[string][]string{"T0": stays, "T1": stays, "T2": stays, "T3": append([]string{"design"}, stays...), "T4": append([]string{"design"}, stays...)}}, nil)
 	if p.Ships("") || p.Ships(process.T0) {
 		t.Errorf("ships %t %t", p.Ships(""), p.Ships(process.T0))
 	}

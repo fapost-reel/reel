@@ -212,6 +212,9 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 				continue
 			}
 			route := Route{Class: class, Stages: readable(trimmed(class, depth, written[class].Stages), known)}
+			if class == T4 {
+				route.Stages = widened(route.Stages, func(name string) bool { return project != nil && project.Stages[name].Inputs != nil })
+			}
 			if depth != Full {
 				route.Depth = depth
 			}
@@ -231,6 +234,15 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 			}
 			route.Version = version(route)
 			if err := route.Validate(); err != nil {
+				// A project that wrote no route for T4 did not ask for Reel's. Where its stages do not
+				// fit that one, it has none, and its other classes go on.
+				if class == T4 && l.routeFrom[string(T4)] == DefaultPath && project != nil {
+					delete(p.Routes, T4)
+					for _, trimmed := range p.Depths {
+						delete(trimmed, T4)
+					}
+					break
+				}
 				return Process{}, invalid(blame[class], "routes.%s: %v", class, err)
 			}
 			if depth == Full {

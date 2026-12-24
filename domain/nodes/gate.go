@@ -12,8 +12,9 @@ import (
 )
 
 // The gate of a design (Jig's human gate). Nothing on a gated route is changed before a yes to the
-// text that was shown. The yes is a decision of the run with the digest of that text, so where the
-// gate stands is read from the decisions and the artifacts and is kept nowhere else.
+// text that was shown. At T4 that is the specification, the alternatives and the design together.
+// The yes is a decision of the run with the digest of that record, so where the gate stands is read
+// from the decisions and the artifacts and is kept nowhere else.
 
 const (
 	gateDecision  = "gate"
@@ -30,6 +31,9 @@ const (
 type Gate struct {
 	// Design is the last design of the run, zero while there is none.
 	Design artifacts.Envelope
+	// Specification and Alternatives are shown with it in a run of T4 that laid out alternatives,
+	// and are zero in any other.
+	Specification, Alternatives artifacts.Envelope
 	// Report is the digest of the report of its check, "" when there is none, and Unread why the
 	// design was not read by a second agent.
 	Report, Unread string
@@ -54,6 +58,11 @@ const (
 // GateOf reads the gate of a run.
 func GateOf(tx Tx, run string) (g Gate, err error) {
 	c := &change{Tx: tx}
+	r, err := tx.Run(run)
+	if err != nil {
+		return g, err
+	}
+	var spec, laid artifacts.Envelope
 	list, err := c.Nodes(run)
 	if err != nil {
 		return g, err
@@ -67,6 +76,10 @@ func GateOf(tx Tx, run string) (g Gate, err error) {
 			return g, err
 		}
 		switch a.Kind {
+		case artifacts.Specification:
+			spec = a
+		case artifacts.Alternatives:
+			laid = a
 		case artifacts.Design:
 			g.Design = a
 		case artifacts.PlanCheck:
@@ -79,6 +92,10 @@ func GateOf(tx Tx, run string) (g Gate, err error) {
 				g.Report = a.Digest
 			}
 		}
+	}
+	// Only what the run made itself: one begun before there were alternatives shows its design.
+	if r.Class == process.T4 && spec.ID != "" && laid.ID != "" {
+		g.Specification, g.Alternatives = spec, laid
 	}
 	if g.Design.ID != "" && g.Report == "" {
 		events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{planUnchecked}})
@@ -111,27 +128,50 @@ func decided(d Decision) string {
 	return digest
 }
 
-// Text is what is shown at the gate, nil while there is no design. Its digest names it.
+// Text is the record of what is shown at the gate, nil while there is no design. Its digest is what
+// a yes names.
 func (g Gate) Text(ctx context.Context, content Content) ([]byte, error) {
 	if g.Design.ID == "" {
 		return nil, nil
 	}
-	design, err := content.Get(ctx, g.Design.Digest)
+	texts, err := g.Texts(ctx, content)
 	if err != nil {
 		return nil, err
+	}
+	return texts.Encode(), nil
+}
+
+// Texts are the documents shown at the gate: the design with the report of its check and, at T4,
+// the specification and the alternatives. All are empty while there is no design.
+func (g Gate) Texts(ctx context.Context, content Content) (t artifacts.GateTexts, err error) {
+	if g.Design.ID == "" {
+		return t, nil
+	}
+	design, err := content.Get(ctx, g.Design.Digest)
+	if err != nil {
+		return t, err
 	}
 	var report []byte
 	if g.Report != "" {
 		if report, err = content.Get(ctx, g.Report); err != nil {
-			return nil, err
+			return t, err
 		}
 	}
-	return artifacts.GateText(design, report, g.Unread), nil
+	t.Design = artifacts.GateText(design, report, g.Unread)
+	if g.Alternatives.ID == "" {
+		return t, nil
+	}
+	if t.Specification, err = content.Get(ctx, g.Specification.Digest); err != nil {
+		return t, err
+	}
+	t.Alternatives, err = content.Get(ctx, g.Alternatives.Digest)
+	return t, err
 }
 
-// Yes is the yes that stands for the design the run has now, if there is one.
+// Yes is the yes that stands for the documents the run has now, if there is one.
 func (g Gate) Yes() (Decision, bool) {
-	return g.Last, g.Last.Choice == gateApproved && !g.Design.CreatedAt.After(g.Last.At)
+	newer := func(a artifacts.Envelope) bool { return a.CreatedAt.After(g.Last.At) }
+	return g.Last, g.Last.Choice == gateApproved && !newer(g.Design) && !newer(g.Specification) && !newer(g.Alternatives)
 }
 
 // Standing is where the gate stands for the text of that digest.
@@ -201,13 +241,17 @@ func (e *Engine) next(c *change, r *Run, n *Node, stage process.Stage, before st
 }
 
 // decideGate writes a decision at the gate and marks the task's files to be brought to it.
-func (c *change) decideGate(r *Run, n *Node, choice, digest, said string) error {
+func (c *change) decideGate(r *Run, n *Node, g Gate, choice, digest, said string) error {
 	reason := digest
 	if said != "" {
 		reason += " " + said
 	}
 	c.gated = append(c.gated, r.ID)
-	return c.decide(Decision{Scope: nodeScope(r, n), Kind: gateDecision, Question: "Is the design approved as it is shown?", Options: []string{gateApproved, gateAnswered}, Choice: choice, Reason: reason})
+	question := "Is the design approved as it is shown?"
+	if g.Alternatives.ID != "" {
+		question = "Are the specification, the alternatives and the design approved as they are shown?"
+	}
+	return c.decide(Decision{Scope: nodeScope(r, n), Kind: gateDecision, Question: question, Options: []string{gateApproved, gateAnswered}, Choice: choice, Reason: reason})
 }
 
 // selfApprove is Reel's yes of a run without stops: every recommendation is taken, and it and each
@@ -232,7 +276,7 @@ func (e *Engine) selfApprove(c *change, r *Run, n *Node) error {
 		}
 	}
 	why := counted(len(said.Questions), "recommendation") + " taken, " + counted(len(rejected), "finding") + " of its check rejected"
-	if err := c.decideGate(r, n, gateApproved, digest, why); err != nil {
+	if err := c.decideGate(r, n, g, gateApproved, digest, why); err != nil {
 		return err
 	}
 	for _, q := range said.Questions {
@@ -263,7 +307,11 @@ func (c *change) atGate(run, digest string) (r Run, n Node, g Gate, err error) {
 	}
 	g, _, present, err := c.gate(&r)
 	if err == nil && digest != present {
-		err = fmt.Errorf("%w: the design has changed since it was shown", ErrRefused)
+		changed := "the design has changed since it was shown"
+		if g.Alternatives.ID != "" {
+			changed = "the documents have changed since they were shown"
+		}
+		err = fmt.Errorf("%w: %s", ErrRefused, changed)
 	}
 	return r, n, g, err
 }
@@ -271,21 +319,29 @@ func (c *change) atGate(run, digest string) (r Run, n Node, g Gate, err error) {
 // ApproveDesign is a person's yes to the text of that digest, which takes every recommendation.
 func (e *Engine) ApproveDesign(ctx context.Context, run, digest string) error {
 	return e.write(ctx, journal.Person, func(c *change) error {
-		r, n, _, err := c.atGate(run, digest)
+		r, n, g, err := c.atGate(run, digest)
 		if err != nil {
 			return err
 		}
-		if err := c.decideGate(&r, &n, gateApproved, digest, ""); err != nil {
+		if err := c.decideGate(&r, &n, g, gateApproved, digest, ""); err != nil {
 			return err
 		}
 		return e.advance(c, &r, &n)
 	})
 }
 
-// AnswerDesign is a person's answer to the text of that digest: a choice for some of its questions,
-// named by their text, and a remark on the whole design. It is never a yes: the design is written
-// again with the answer beside, and waits at the gate again.
-func (e *Engine) AnswerDesign(ctx context.Context, run, digest string, choices []artifacts.Answer, remark string) error {
+// AnswerDesign is a person's answer to the text of that digest: a choice for some of the design's
+// questions, named by their text, and a remark. about names the document the remark is on, the
+// design when none is given. It is never a yes: that document is written again with the answer
+// beside, then those that stand on it, and the gate opens again.
+func (e *Engine) AnswerDesign(ctx context.Context, run, digest string, choices []artifacts.Answer, remark string, about ...artifacts.Kind) error {
+	kind := artifacts.Design
+	if len(about) == 1 {
+		kind = about[0]
+	}
+	if len(about) > 1 || !slices.Contains([]artifacts.Kind{artifacts.Specification, artifacts.Alternatives, artifacts.Design}, kind) {
+		return fmt.Errorf("%w: an answer is on the specification, the alternatives or the design", ErrRefused)
+	}
 	list := slices.Clone(choices)
 	var words []string
 	for _, a := range choices {
@@ -294,11 +350,19 @@ func (e *Engine) AnswerDesign(ctx context.Context, run, digest string, choices [
 		}
 		words = append(words, a.ID+": "+a.Choice)
 	}
+	said := artifacts.Answer{ID: artifacts.Remark, Choice: remark}
+	if kind != artifacts.Design {
+		if strings.TrimSpace(remark) == "" {
+			return fmt.Errorf("%w: say what is to change in the %s", ErrRefused, kind)
+		}
+		// Each document written after it is given the same answer, so it says which one it is on.
+		said.Reason = "said of the " + string(kind)
+		remark = "On the " + string(kind) + ": " + remark
+	}
 	if strings.TrimSpace(remark) != "" {
-		list = append(list, artifacts.Answer{ID: artifacts.Remark, Choice: remark})
+		list = append(list, said)
 		words = append(words, remark)
 	}
-	said := oneLine(strings.Join(words, "; "))
 	if kinds := artifacts.FindSecrets([]byte(strings.Join(words, "\n"))); len(kinds) > 0 {
 		return fmt.Errorf("%w: the answer holds what looks like a secret (%s): take it out", ErrRefused, strings.Join(kinds, ", "))
 	}
@@ -324,34 +388,101 @@ func (e *Engine) AnswerDesign(ctx context.Context, run, digest string, choices [
 				return fmt.Errorf("%w: the design has no question %q", ErrRefused, choice.ID)
 			}
 		}
-		if err := c.decideGate(&r, &n, gateAnswered, digest, said); err != nil {
+		document := map[artifacts.Kind]artifacts.Envelope{
+			artifacts.Specification: g.Specification, artifacts.Alternatives: g.Alternatives, artifacts.Design: g.Design,
+		}[kind]
+		if document.ID == "" {
+			return fmt.Errorf("%w: the gate shows no %s", ErrRefused, kind)
+		}
+		if err := c.decideGate(&r, &n, g, gateAnswered, digest, oneLine(strings.Join(words, "; "))); err != nil {
 			return err
 		}
-		id, err := c.publish(nodeScope(&r, &n), artifacts.Answers, artifacts.Producer{Actor: c.by}, []string{g.Design.ID}, a.digest, a.size)
+		if _, err := c.publish(nodeScope(&r, &n), artifacts.Answers, artifacts.Producer{Actor: c.by}, []string{g.Design.ID}, a.digest, a.size); err != nil {
+			return err
+		}
+		wrote, err := c.Node(document.Producer.Node)
 		if err != nil {
 			return err
-		}
-		// The new design is written from what the last one was, with that one for the earlier.
-		wrote, err := c.Node(g.Design.Producer.Node)
-		if err != nil {
-			return err
-		}
-		var inputs []string
-		for _, input := range wrote.Inputs {
-			in, err := c.Artifact(input)
-			if err != nil {
-				return err
-			}
-			if in.Kind != artifacts.Design {
-				inputs = append(inputs, input)
-			}
 		}
 		stage, _ := r.Route.Stage(wrote.Stage)
-		if err := c.newNode(&r, stage, append(inputs, g.Design.ID, id), n.ID); err != nil {
+		inputs, err := c.again(&r, stage)
+		if err != nil {
+			return err
+		}
+		if err := c.newNode(&r, stage, inputs, n.ID); err != nil {
 			return err
 		}
 		return c.goOn(&r)
 	})
+}
+
+// again is what a stage is given when it writes its document of a gate once more: what its last
+// node read, with the run's latest specification and alternatives in place of those, that document,
+// and every answer given at the run's gate. None while the stage has written none in the run.
+func (c *change) again(r *Run, stage process.Stage) ([]string, error) {
+	list, err := c.Nodes(r.ID)
+	if err != nil {
+		return nil, err
+	}
+	var wrote Node
+	var last artifacts.Envelope
+	latest, designs := map[artifacts.Kind]string{}, map[string]bool{}
+	for _, n := range list {
+		if n.Output == "" {
+			continue
+		}
+		a, err := c.Artifact(n.Output)
+		if err != nil {
+			return nil, err
+		}
+		switch a.Kind {
+		case artifacts.Specification, artifacts.Alternatives:
+			latest[a.Kind] = a.ID
+		case artifacts.Design:
+			designs[a.ID] = true
+		}
+		if n.Stage == stage.Name && a.Kind == stage.Output {
+			wrote, last = n, a
+		}
+	}
+	if last.ID == "" {
+		return nil, nil
+	}
+	var inputs []string
+	for _, id := range wrote.Inputs {
+		a, err := c.Artifact(id)
+		if err != nil {
+			return nil, err
+		}
+		if a.Kind == last.Kind {
+			continue
+		}
+		if now, made := latest[a.Kind]; made {
+			id = now
+		}
+		if !slices.Contains(inputs, id) {
+			inputs = append(inputs, id)
+		}
+	}
+	inputs = append(inputs, last.ID)
+	answers, err := c.gateAnswers(r, designs)
+	for _, id := range answers {
+		if !slices.Contains(inputs, id) {
+			inputs = append(inputs, id)
+		}
+	}
+	return inputs, err
+}
+
+// gateAnswers are the answers given at a gate to one of the designs, the oldest first.
+func (c *change) gateAnswers(r *Run, designs map[string]bool) (out []string, err error) {
+	list, err := c.Artifacts(r.Project, r.Task)
+	for _, a := range list {
+		if a.Kind == artifacts.Answers && len(a.Inputs) > 0 && designs[a.Inputs[0]] {
+			out = append(out, a.ID)
+		}
+	}
+	return out, err
 }
 
 // writeGate brings Jig's files of the task to what the run has at its gate. The decision is Reel's
@@ -403,7 +534,7 @@ func (e *Engine) writeGate(ctx context.Context, run string) error {
 	if err == nil {
 		var files TaskFiles
 		if files, err = e.Tasks.Read(p.Path, r.Task); err == nil {
-			record.Shown, record.StateDigest = shown, files.StateDigest
+			record.Shown, record.StateDigest = e.shownFiles(ctx, shown), files.StateDigest
 			err = e.Tasks.SetGate(p.Path, r.Task, record)
 		}
 	}
@@ -416,10 +547,43 @@ func (e *Engine) writeGate(ctx context.Context, run string) error {
 	})
 }
 
+// gateFiles are the texts of a gate under Jig's names of their files.
+func gateFiles(t artifacts.GateTexts) map[string][]byte {
+	out := map[string][]byte{documentNames[artifacts.Design]: t.Design}
+	if len(t.Alternatives) > 0 {
+		out[documentNames[artifacts.Specification]], out[documentNames[artifacts.Alternatives]] = t.Specification, t.Alternatives
+	}
+	return out
+}
+
+// shownFiles are, by file, the digests of the texts in the records that were shown. A record that is
+// gone counts as a design, which its own digest names, and holds no writing back.
+func (e *Engine) shownFiles(ctx context.Context, records []string) map[string][]string {
+	out := map[string][]string{}
+	for _, record := range records {
+		content, err := e.Content.Get(ctx, record)
+		if err != nil {
+			out[documentNames[artifacts.Design]] = append(out[documentNames[artifacts.Design]], record)
+			continue
+		}
+		for name, text := range gateFiles(artifacts.DecodeGate(content)) {
+			out[name] = append(out[name], artifacts.Digest(text))
+		}
+	}
+	return out
+}
+
 // gateRecord is what Jig's files are to say of a gate: the text of that digest, each answer with the
 // text it was given on, and the last word.
 func (e *Engine) gateRecord(ctx context.Context, g Gate, text string, said []Decision) (record GateRecord, err error) {
-	if record.Text, err = e.Content.Get(ctx, text); err != nil {
+	asFiles := func(digest string) (map[string][]byte, error) {
+		content, err := e.Content.Get(ctx, digest)
+		if err != nil {
+			return nil, err
+		}
+		return gateFiles(artifacts.DecodeGate(content)), nil
+	}
+	if record.Texts, err = asFiles(text); err != nil {
 		return record, err
 	}
 	for _, d := range said {
@@ -427,11 +591,11 @@ func (e *Engine) gateRecord(ctx context.Context, g Gate, text string, said []Dec
 			continue
 		}
 		digest, words, _ := strings.Cut(d.Reason, " ")
-		on, err := e.Content.Get(ctx, digest)
+		on, err := asFiles(digest)
 		if err != nil {
 			return record, err
 		}
-		record.Answers = append(record.Answers, GateAnswer{At: d.At, Design: on, Words: words})
+		record.Answers = append(record.Answers, GateAnswer{At: d.At, Texts: on, Words: words})
 	}
 	if g.Last.Kind == "" {
 		return record, nil
@@ -440,8 +604,8 @@ func (e *Engine) gateRecord(ctx context.Context, g Gate, text string, said []Dec
 	if g.Last.By == journal.Person {
 		by = "human"
 	}
-	on, err := e.Content.Get(ctx, decided(g.Last))
-	record.Decision = &GateDecision{State: g.Last.Choice, By: by, Design: on}
+	on, err := asFiles(decided(g.Last))
+	record.Decision = &GateDecision{State: g.Last.Choice, By: by, Texts: on}
 	return record, err
 }
 

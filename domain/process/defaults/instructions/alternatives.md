@@ -14,6 +14,8 @@ do not change the project's files.
    it that you would have to handle (each writer and reader, a failure midway, a retry, a cancel, a second
    run, a changed setting) and count them. Find them in the code, not from memory.
 5. Check the claims about the code on which an option stands.
+6. When the inputs hold an earlier version of this document with an answer of the person, rework it: follow the
+   answer and keep what it does not touch.
 
 ## Options
 

@@ -49,14 +49,17 @@ type gateShown struct {
 	Need, Stage, Node, Error string
 	Stop                     int64
 	Gate                     *struct {
-		Digest, Text string
-		Questions    []struct {
+		Digest    string
+		Documents []struct {
+			Kind, Text string
+			Changes    *struct {
+				Changed    []struct{ Title, Text string }
+				Same, Gone []string
+			}
+		}
+		Questions []struct {
 			Text, Context, Recommended string
 			Options                    []string
-		}
-		Changes *struct {
-			Changed    []struct{ Title, Text string }
-			Same, Gone []string
 		}
 	}
 }
@@ -104,8 +107,12 @@ func TestTheGateShowsTheWholeDesign(t *testing.T) {
 		t.Fatalf("%+v %+v", w, by)
 	}
 	g := w.Gate
-	if !strings.HasPrefix(g.Text, long) || g.Digest != artifacts.Digest([]byte(g.Text)) || g.Changes != nil {
-		t.Errorf("%d bytes of %d, %+v", len(g.Text), len(long), g.Changes)
+	if len(g.Documents) != 1 || g.Documents[0].Kind != "design" {
+		t.Fatalf("%d documents", len(g.Documents))
+	}
+	d := g.Documents[0]
+	if !strings.HasPrefix(d.Text, long) || g.Digest != artifacts.Digest([]byte(d.Text)) || d.Changes != nil {
+		t.Errorf("%d bytes of %d, %+v", len(d.Text), len(long), d.Changes)
 	}
 	q := g.Questions
 	if len(q) != 2 || q[0].Text != "Which store?" || q[0].Context != "Both work." || !slices.Equal(q[0].Options, []string{"sqlite", "files"}) ||
@@ -200,10 +207,10 @@ func TestAnAnswerAtTheGateSendsTheDesignBack(t *testing.T) {
 	again = strings.Replace(again, "# Design\n\nThe shape.\n\n", "# Design\n\nThe shape.\n\n## Cost\n\nSmall.\n\n", 1)
 	e.Finish(e.Claim(r.ID).ID, artifacts.Design, []byte(again))
 	w, by := gateOf(e, r)
-	if w == nil || w.Gate == nil || w.Gate.Changes == nil || by != nil {
+	if w == nil || w.Gate == nil || w.Gate.Documents[0].Changes == nil || by != nil {
 		t.Fatalf("%+v", w)
 	}
-	c := w.Gate.Changes
+	c := w.Gate.Documents[0].Changes
 	var changed []string
 	for _, s := range c.Changed {
 		changed = append(changed, s.Title)

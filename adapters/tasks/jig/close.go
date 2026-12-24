@@ -68,10 +68,10 @@ func (a Tasks) restate(root, id, status string, refuse func(dir string, state *j
 	return fmt.Errorf("%w: %s", nodes.ErrFileChanged, path)
 }
 
-// closable refuses what a person has to close: a task given up, one without a class or of T4, one
-// whose route Jig asks evidence of and whose receipt names no review of it, a hotfix of T2 apart,
-// such a T3 also without a yes to its design.md as it is, and one with a P0 or a P1 still open or
-// fixed in its ledger.
+// closable refuses what a person has to close: a task given up, one without a class, one whose route
+// Jig asks evidence of and whose receipt names no review of it, a hotfix of T2 apart, such a T3 also
+// without a yes to its design.md as it is, a T4 without the records of its route, and one with a P0
+// or a P1 still open or fixed in its ledger.
 func closable(dir string, state *jigformat.Flat) error {
 	status, class := value(state, "status"), classOf(value(state, "class"))
 	switch {
@@ -80,7 +80,9 @@ func closable(dir string, state *jigformat.Flat) error {
 	case class == "":
 		return fmt.Errorf("%w: the task has no class", nodes.ErrRefused)
 	case class == process.T4:
-		return fmt.Errorf("%w: Jig closes a %s with the records of its route, which Reel does not write", nodes.ErrRefused, class)
+		if err := recorded(dir, state); err != nil {
+			return err
+		}
 	// Jig's route of a hotfix has no review to ask a receipt of.
 	case class >= process.T2 && value(state, "route_evidence") == "required" &&
 		!(class == process.T2 && value(state, "route_depth") == "hotfix"):
@@ -96,7 +98,7 @@ func closable(dir string, state *jigformat.Flat) error {
 			return fmt.Errorf("%w: the task has no receipt of its %s, which Jig asks of a %s", nodes.ErrRefused, review, class)
 		}
 		if class == process.T3 {
-			if err := approved(dir, state); err != nil {
+			if err := approved(dir, state, class); err != nil {
 				return err
 			}
 		}
@@ -113,18 +115,63 @@ func closable(dir string, state *jigformat.Flat) error {
 	return nil
 }
 
-// approved refuses a T3 without a yes to its design.md as it is, as Jig does.
-func approved(dir string, state *jigformat.Flat) error {
-	design, there, err := readThere(filepath.Join(dir, designFile))
+// recorded refuses a T4 without what Jig asks of one: a receipt of its review over the design, the
+// specification and the alternatives as they are, always, and where Jig asks evidence of the route,
+// the two documents and a yes to the three.
+func recorded(dir string, state *jigformat.Flat) error {
+	receipt, _, err := readThere(filepath.Join(dir, receiptFile))
 	if err != nil {
 		return err
 	}
-	pinned, format := value(state, "gate_design"), "sha1"
-	if len(pinned) == sha256.Size*2 {
+	if !slices.Contains(jigformat.ReceiptStages(receipt), "review") {
+		return fmt.Errorf("%w: the task has no receipt of its review, which Jig asks of a T4", nodes.ErrRefused)
+	}
+	pinned, _ := jigformat.ParseFlat(receipt).Get("design")
+	now, err := designNow(dir, pinned, process.T4)
+	if err != nil {
+		return err
+	}
+	if now == "" || pinned != now {
+		return fmt.Errorf("%w: the design, the specification or the alternatives of the task changed since its review", nodes.ErrRefused)
+	}
+	if value(state, "route_evidence") != "required" {
+		return nil
+	}
+	for _, name := range []string{specFile, alternativesFile} {
+		text, _, err := readThere(filepath.Join(dir, name))
+		if err != nil {
+			return err
+		}
+		if len(text) == 0 {
+			return fmt.Errorf("%w: the task has no %s, which Jig asks of a T4", nodes.ErrRefused, name)
+		}
+	}
+	return approved(dir, state, process.T4)
+}
+
+// designNow is Jig's name of the design as the folder has it, in the kind of hash like is of, or ""
+// without a design.md.
+func designNow(dir, like string, class process.Class) (string, error) {
+	design, there, err := readThere(filepath.Join(dir, designFile))
+	if err != nil || !there {
+		return "", err
+	}
+	format := "sha1"
+	if len(like) == sha256.Size*2 {
 		format = "sha256"
 	}
-	if value(state, "gate") != "approved" || !there || pinned != designHash(format, dir, string(process.T3), design) {
-		return fmt.Errorf("%w: the task has no yes to its design.md as it is, which Jig asks of a T3", nodes.ErrRefused)
+	return designHash(format, dir, string(class), map[string][]byte{designFile: design}), nil
+}
+
+// approved refuses a T3 or a T4 without a yes to its design as it is, as Jig does.
+func approved(dir string, state *jigformat.Flat, class process.Class) error {
+	pinned := value(state, "gate_design")
+	now, err := designNow(dir, pinned, class)
+	if err != nil {
+		return err
+	}
+	if value(state, "gate") != "approved" || now == "" || pinned != now {
+		return fmt.Errorf("%w: the task has no yes to its design.md as it is, which Jig asks of a %s", nodes.ErrRefused, class)
 	}
 	return nil
 }

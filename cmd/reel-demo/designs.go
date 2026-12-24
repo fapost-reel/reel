@@ -8,7 +8,8 @@ import (
 	"github.com/fapost-reel/reel/domain/process"
 )
 
-// The two ways a design waits at its gate: the first time, and again after an answer.
+// The ways a run waits at its gate: a design for the first time, again after an answer, and the three
+// texts of a critical task.
 
 const discovery = "# Discovery\n\nOrders are found by number only. Support asks for them by the buyer's name, mail and product.\n"
 
@@ -213,4 +214,154 @@ func (d *demo) atGateAgain(r repository) error {
 		return err
 	}
 	return d.stages(run.ID, done(artifacts.Design, billingAgain))
+}
+
+const deletionDiscovery = "# Discovery\n\nAn account is closed by hand today: a support agent writes to a developer, who edits the database.\n"
+
+const deletionSpecification = `# Delete the account of a buyer who asks for it
+
+A buyer may ask the shop to forget them. Today that takes a developer and a week, and nobody can say afterwards what was removed. This specification says what the shop does when a buyer asks, and what it keeps.
+
+## Behaviour
+
+- A signed-in buyer asks for deletion on the page of their account, and confirms it by a link sent to their mail address.
+- The account is closed at once: nobody can sign in with it, and no mail of the shop goes to it any more.
+- The personal data is removed 14 days later. Until then the buyer may take the request back by the same link.
+- Orders and bills stay, because the law asks the shop to keep them. They no longer name the buyer on any page a person of the shop reads.
+- A buyer with an order that is not delivered, or with money still to be paid back, is told so and asked to wait.
+
+## What is removed and what stays
+
+| Data | After 14 days |
+|---|---|
+| Name, mail address, phone | removed |
+| Delivery and billing addresses | removed from the account, kept on bills already made |
+| Saved payment cards | removed at the payment provider and in the shop |
+| Orders and bills | kept, the buyer shown as "Deleted buyer" |
+| Reviews the buyer wrote | kept without a name |
+
+## Out of scope
+
+Accounts of companies, and data held by the carriers that delivered a parcel.
+
+## Acceptance
+
+| ID | Criterion |
+|---|---|
+| AC-01 | A request is acted on only after the link sent to the buyer's mail address was followed. |
+| AC-02 | A closed account cannot sign in and receives no mail of the shop. |
+| AC-03 | A request taken back within 14 days leaves the account as it was. |
+| AC-04 | After 14 days no table of the shop outside bills holds the buyer's name, mail address or phone. |
+| AC-05 | A bill made before the deletion reads the same after it. |
+| AC-06 | A buyer with an open order or a refund due is not deleted, and is told why. |
+| AC-07 | Every deletion leaves a record of when and what, with none of the removed data in it. |
+`
+
+const deletionAlternatives = `# Alternatives
+
+Three ways to forget a buyer. They differ in what can still be taken back and in what a mistake would cost.
+
+## Erase the rows
+
+Delete the buyer's row and everything that points at it.
+
+- Simple to explain, and nothing personal is left behind.
+- Orders and bills point at the buyer: they would have to be deleted too, which the law does not allow, or the database would refuse the delete.
+- A mistake cannot be taken back.
+
+## Overwrite the personal fields
+
+Keep every row and replace name, mail, phone and addresses with a fixed placeholder.
+
+- Orders and bills stay whole, and reports keep their numbers.
+- A field added later is forgotten only if somebody remembers to add it to the list.
+- A mistake cannot be taken back after the 14 days.
+
+## Keep the data in a locked table
+
+Move the personal fields into a table that only an administrator reads.
+
+- A mistake is easy to take back.
+- The shop still holds what the buyer asked it to forget, so it does not do what was asked.
+
+## Recommendation
+
+Overwrite the personal fields, 14 days after a confirmed request, from one list of fields that a test compares with the schema: a new column with personal data fails that test until it is put on the list or marked as not personal.
+`
+
+const deletionDesign = `# Forget a buyer 14 days after they confirm
+
+The fields are overwritten in place, as the alternatives recommend. A request is a row of its own, and a job carries it out once its time has come.
+
+## Approach
+
+` + "```" + `
+erasure_requests(
+  buyer_id      bigint  primary key references buyers,
+  asked_at      timestamp,
+  confirmed_at  timestamp null,
+  erase_after   timestamp null,
+  erased_at     timestamp null
+)
+` + "```" + `
+
+Confirming sets ` + "`erase_after`" + ` to 14 days later and closes the account in the same transaction. Taking the request back deletes the row and opens the account again.
+
+A job runs every hour. It takes one due request at a time, checks once more that the buyer has no open order and no refund due, overwrites the fields and sets ` + "`erased_at`" + `, all in one transaction. A buyer is therefore forgotten whole or not at all.
+
+## The list of personal fields
+
+One file names every column that holds personal data and what it becomes. A test reads the schema and fails for a column that is neither on the list nor marked as not personal.
+
+## The payment provider
+
+Saved cards are removed at the provider before the fields are overwritten. If the provider does not answer, the request stays due and is tried again in the next hour; nothing in the shop is changed until then.
+
+## Rollout
+
+The page shows the button only when the setting is on. The first week the job writes what it would overwrite and changes nothing, so that the list is read by a person before it is used.
+
+## Acceptance
+
+| | Criterion | Check |
+|---|---|---|
+| AC-01 | Nothing happens before the link is followed | a request without a confirmation stays untouched by the job |
+| AC-04 | No personal field is left outside bills | a test erases a buyer and searches every table for their mail address |
+| AC-05 | A bill reads the same | a bill rendered before and after is compared |
+| AC-06 | An open order holds the deletion | a test with an order under way |
+
+## Gate questions
+
+### What happens to the reviews the buyer wrote?
+A review can name its author in its own words, which no list of fields finds.
+- Keep them without a name
+- Remove them
+Recommended: Keep them without a name, and let support remove one that says who wrote it
+
+### How long is the record of a deletion kept?
+- One year
+- As long as the bills
+Recommended: As long as the bills, so that a question about a bill can still be answered
+`
+
+const deletionCheck = "---\nfindings: 1\n---\n# Design check\n\n## Findings\n\n" +
+	"1. A backup restored after a deletion brings the buyer's data back, and nothing erases it again.\n"
+
+const deletionSettled = deletionDesign + `
+## Design check
+
+- 1 | changed | the record of erased buyers is replayed after a restore, before the shop is opened
+`
+
+// atGateCritical is a T4 run that waits for the first time: three texts, and one yes to them all.
+func (d *demo) atGateCritical(r repository) error {
+	run, err := d.autoClass(r, nodes.Stops, "delete-accounts", "Delete the accounts of buyers who ask for it", process.T4)
+	if err != nil {
+		return err
+	}
+	return d.stages(run.ID,
+		done(artifacts.Discovery, deletionDiscovery), done(artifacts.Specification, deletionSpecification),
+		done(artifacts.Alternatives, deletionAlternatives), done(artifacts.Design, deletionDesign),
+		done(artifacts.PlanCheck, deletionCheck), done(artifacts.Design, deletionSettled),
+	)
 }

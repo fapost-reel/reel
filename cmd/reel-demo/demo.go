@@ -75,7 +75,8 @@ func play(ctx context.Context, dir string, delay time.Duration, out io.Writer) e
 	if err != nil {
 		return err
 	}
-	bookshelf, err := d.repository("bookshelf")
+	// Its own route of T4 has no design, so a task judged T4 cannot start there.
+	bookshelf, err := d.repository("bookshelf", file{".reel/process.yaml", "schema: 1\nroutes:\n  T4: [analyze, implement, verify, consolidate, ship]\n"})
 	if err != nil {
 		return err
 	}
@@ -90,6 +91,7 @@ func play(ctx context.Context, dir string, delay time.Duration, out io.Writer) e
 		func() error { return d.failedReview(shop) },
 		func() error { return d.atGate(shop) },
 		func() error { return d.atGateAgain(shop) },
+		func() error { return d.atGateCritical(shop) },
 		func() error { return d.suspended(notes) },
 		func() error { return d.classAsked(bookshelf) },
 		func() error { return d.classJudged(bookshelf) },
@@ -126,8 +128,11 @@ func (d *demo) pause() error {
 	}
 }
 
+// file is one a repository of the demo starts with.
+type file struct{ path, content string }
+
 // repository makes a git repository under the data directory and adds it as a project.
-func (d *demo) repository(name string) (repository, error) {
+func (d *demo) repository(name string, more ...file) (repository, error) {
 	root := filepath.Join(d.dir, "projects", name)
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return repository{}, err
@@ -140,9 +145,20 @@ func (d *demo) repository(name string) (repository, error) {
 	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte(".ai/workspace\n.ai/runtime\n"), 0o600); err != nil {
 		return repository{}, err
 	}
+	added := []string{"add", "README.md", ".gitignore"}
+	for _, f := range more {
+		path := filepath.Join(root, f.path)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return repository{}, err
+		}
+		if err := os.WriteFile(path, []byte(f.content), 0o600); err != nil {
+			return repository{}, err
+		}
+		added = append(added, f.path)
+	}
 	var commit string
 	for _, args := range [][]string{
-		{"init", "-q", "-b", "main"}, {"add", "README.md", ".gitignore"}, {"commit", "-q", "-m", "start"}, {"rev-parse", "HEAD"},
+		{"init", "-q", "-b", "main"}, added, {"commit", "-q", "-m", "start"}, {"rev-parse", "HEAD"},
 	} {
 		cmd := exec.CommandContext(d.ctx, "git", append([]string{"-C", root}, args...)...)
 		// Nothing of the person's: no name, no signing, no hooks.
