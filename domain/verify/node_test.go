@@ -142,7 +142,7 @@ func TestNodeWithoutInstalledPackages(t *testing.T) {
   "devDependencies": {
     "jest": "1"
   }}`
-	why := "blocked (node_modules is not in the tree and a check installs nothing; list it under worktree.carry)"
+	why := "blocked (node_modules is not in the tree and a check installs nothing; a run takes it from the project's folder as it was when it started, by the profile's carry or worktree.carry)"
 	skips := []string{"node: lint (npm run lint): skip (no lint script)", "node: typecheck (npm run typecheck): skip (no typecheck script)"}
 	p := nodeProject(manifest, nil)
 	expect(t, "none", p, p.stacked(t, "local", nil, "node"), verify.Blocked, append([]string{"node: tests (npm test): " + why}, skips...), nil)

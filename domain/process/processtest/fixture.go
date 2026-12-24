@@ -206,6 +206,10 @@ type Source struct {
 	// fails with.
 	Tracking   *tracker.Config
 	TrackerErr error
+	// Untracked is what the profiles of every commit ask a tree to be given, UntrackedErr what
+	// reading it fails with.
+	Untracked    settings.Derived
+	UntrackedErr error
 	// Err, when set, is what reading a process fails with.
 	Err error
 	// Loaded is called on each read of a process.
@@ -241,6 +245,10 @@ func (s *Source) Tracker(context.Context, string, string) (tracker.Config, bool,
 		return tracker.Config{}, false, s.TrackerErr
 	}
 	return *s.Tracking, true, nil
+}
+
+func (s *Source) Derived(context.Context, string, string, []string) (settings.Derived, error) {
+	return s.Untracked, s.UntrackedErr
 }
 
 func (s *Source) BranchTaken(_ context.Context, _, name string) (bool, error) {
