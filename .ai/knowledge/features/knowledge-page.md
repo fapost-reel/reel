@@ -1,0 +1,64 @@
+---
+id: feature-knowledge-page
+type: feature
+status: active
+domains: []
+paths:
+  - "adapters/delivery/laravel/handlers/knowledge/**"
+  - adapters/delivery/laravel/resources/js/pages/Knowledge.vue
+  - adapters/delivery/laravel/resources/js/components/KnowledgeDocument.vue
+  - adapters/delivery/laravel/resources/js/components/SentDecisions.vue
+  - adapters/delivery/laravel/resources/js/knowledge.ts
+  - adapters/delivery/laravel/resources/css/knowledge.css
+  - domain/knowledge/about.go
+summary: "What the knowledge page promises: a verdict goes out for the text that was read, how marks are kept and fall, and what the page does when GitHub is silent."
+reviewed_at: 2026-12-24
+---
+# The knowledge page
+
+## What
+
+`/projects/{project}/knowledge` shows what waits for a person's decision on the default branch: proposed documents by domain, and linked
+files that changed after they were approved. The person reads each whole, sees which files it binds, marks a verdict on each and
+sends all marks with one press. Jig has no such page: its skill `jig-accept` shows the documents in a conversation. How a set is judged,
+sent and merged is in feature-knowledge and adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does.
+
+## Why
+
+A document that comes into force steers every later run, so the person has to have read exactly the text that is approved. All else on
+the page follows from that.
+
+## Constraints
+
+- A mark carries `shown`, the fingerprint of the text that stood on the page. The page sends it back untouched, and nothing works it out anew.
+- One rule, `settle`, judges the marks after each reading: one falls when its document is gone, is another text, is held by an earlier set
+  or no longer takes that verdict, and the page says which fell and why. A refused sending, a live message and a reload have no rule of their own.
+- A verdict is offered only on the document and the text the person went to (`met`). A reading may change that text, or put another document in the
+  place of one that waits no more, while the person looks elsewhere. The bar, always in sight, says so and leads to the new text. A list of the ways a
+  text can change was tried first and missed one.
+- The marks are kept in the browser's tab, since the page reloads by itself when Reel restarts.
+- When GitHub is silent the page keeps the newer reading and the marks, and sends nothing. An older reading never takes a newer one's place.
+- `Shown` covers the linked file, so a proposal that links one shows it whole too. What is no UTF-8 text cannot be shown word for word,
+  and is offered no approval.
+- The verdicts on offer are those `Decide` takes for the document alone, so the page holds no second copy of the rules. `Decide` approves no link
+  that YAML and the line reader read differently: the page would not have shown the file a stage is given.
+- "Decide again" passes over the one set it was pressed on; a set made later holds the document again.
+- A document an earlier set holds has no buttons until "Decide again" is pressed; one of a set under way has none at all.
+- `knowledge.fixture.json` is the handler's answer, held to it by a Go test and read by the tests of the page: a renamed field turns one of them red.
+
+## Known limits
+
+- A change of the default branch that Reel is not told of, a merge of its own runs among them, is seen when the window gets the focus again
+  or the page is reloaded. The comparison at the sending holds either way.
+- A first copy of a repository that takes over a minute is not finished by a reading of the page, which then says that GitHub did not answer. A run of
+  the autopilot makes it.
+- Marks are one tab's: another tab does not see them.
+- A refusal of the whole set, such as knowledge that would break, comes only when it is sent.
+- A proposal cannot be edited here, and the decision it names in `supersedes` is not retired; the page says that both stay in force.
+- The page of a demo reads nothing, since a demo has no leader.
+
+## Decisions and rejected alternatives
+
+- Sending each verdict at once — rejected by the owner, 2026-12-24: one press, one pull request.
+- A question before the page is left with marks — rejected: they are kept, and a reload Reel makes itself could not ask.
+- The text drawn as Markdown — rejected: what is approved is the source, and a drawn text hides parts of it.

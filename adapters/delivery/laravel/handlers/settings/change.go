@@ -50,7 +50,8 @@ func shown(all []nodes.FileChange) *change {
 
 // plain is why nothing was done, without what names a part of the program.
 func plain(err error) string {
-	return string(artifacts.Redact([]byte(strings.ReplaceAll(sentence(err), "ship: ", ""))))
+	// Before the words are cut: half a key would not be known for one.
+	return sentence(errors.New(string(artifacts.Redact([]byte(strings.ReplaceAll(err.Error(), "ship: ", ""))))))
 }
 
 // teamPreview is what a change would do, as the page shows it to be said yes to.

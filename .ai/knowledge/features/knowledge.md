@@ -45,7 +45,7 @@ from the `findings` files of the task folders, a finding in both as its file say
 - Everything is read from the run's base commit, but the task's `domains` are read from `state` before each attempt, as
   Jig reads them. So the event, not the commit, says what an attempt was given.
 - `Resolve` reads front matter as YAML and falls back to Jig's line reader when YAML refuses it. The check and the decisions
-  use the line reader alone. YAML lives in the adapter, because the domain imports only the standard library.
+  use the line reader alone, but for a link: `Decide` compares both readings of it. YAML lives in the adapter, because the domain imports only the standard library.
 - Knowledge that Jig refuses to resolve ends the attempt as a configuration failure before the agent starts, and so suspends
   the autopilot of the project: the next task would read the same documents. At the gate of `ready` it only makes the run wait.
 - A text that Reel builds for a request names no Jig command, and gives no order to change a document but to a stage
@@ -89,14 +89,14 @@ Where it differs from Jig:
 
 ## How a person's decisions are sent
 
-`Decide` judges a set of accept, reject and reviewed on one commit and gives the finished files; `domain/lead` sends them as one pull
+A person decides on a page (feature-knowledge-page). `Decide` judges a set of accept, reject and reviewed on one commit and gives the finished files; `domain/lead` sends them as one pull
 request (adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does). `Shown` names what a person saw of a document: its bytes and
 the hash of the file it links. `Broken` holds a set back for what it would break in documents in force; what was broken before does not
 count, but a document that comes into force by the set has to be whole. So a proposal another proposal requires can be rejected, and a
 document that one in force requires cannot.
 
 Where it differs from Jig's `decide`: each send is a pull request of its own; the document and its source are compared, not the revision
-of the whole project; `reviewed` is taken only for a link in force whose file changed or was never approved; and the program runs the
+of the whole project; `reviewed` is taken only for a link in force whose file changed or was never approved; a link that YAML and the line reader read differently is not approved; and the program runs the
 check, where a skill told the agent to.
 
 ## Differences from Jig that are not a step taken over from the agent
@@ -113,6 +113,5 @@ check, where a skill told the agent to.
 - Topics and ids can be selected by, but nothing in Reel names them yet.
 - When the forge does not answer, `ReadKnowledge` gives the default branch as the person's checkout has it, which may be older than Reel's
   copy or hold commits that were not pushed. It is marked `Stale`, and nothing is sent from it.
-- The page where a person decides comes later: until then nothing calls `SendDecisions`.
 - A run that changed no file under `.ai/knowledge/` is judged too, and may be refused for what the change left there.
 - A path with a blank in it is not found in a brief or a specification.

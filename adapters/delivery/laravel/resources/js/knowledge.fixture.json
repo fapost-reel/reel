@@ -1,0 +1,144 @@
+{
+    "documents": {
+        "error": "",
+        "stale": false,
+        "why": "",
+        "underWay": false,
+        "level": "merge",
+        "holding": [
+            "s1"
+        ],
+        "docs": [
+            {
+                "path": ".ai/knowledge/adr/basket.md",
+                "id": "adr-basket",
+                "type": "adr",
+                "title": "A basket belongs to the visitor",
+                "domain": "",
+                "domains": [],
+                "link": false,
+                "source": "",
+                "state": "",
+                "text": "---\nid: adr-basket\ntype: adr\nstatus: proposed\nsummary: S.\npaths: [basket/**]\nsupersedes: adr-old\n---\n# A basket belongs to the visitor\n",
+                "linked": "",
+                "old": "",
+                "hadOld": false,
+                "binds": [
+                    {
+                        "glob": "basket/**",
+                        "count": 0,
+                        "files": []
+                    }
+                ],
+                "total": 0,
+                "replaces": "adr-old",
+                "shown": "c4237235ca30a05b14caabc29d98ba4ac280439d491eb85f0f1ff2b32998767f",
+                "verdicts": [
+                    "accept",
+                    "reject"
+                ],
+                "why": "",
+                "held": {
+                    "set": "s1",
+                    "verdict": "accept",
+                    "state": "opened",
+                    "underWay": false,
+                    "reason": "At this level you merge it yourself.",
+                    "url": "https://github.com/o/r/pull/7",
+                    "number": 7,
+                    "branch": "task/s1"
+                }
+            },
+            {
+                "path": ".ai/knowledge/domains/payments/RULES.md",
+                "id": "rule-payments",
+                "type": "rule",
+                "title": "Rules of payments",
+                "domain": "payments",
+                "domains": [
+                    "payments"
+                ],
+                "link": false,
+                "source": "",
+                "state": "",
+                "text": "---\nid: rule-payments\ntype: rule\nstatus: proposed\nsummary: S.\ndomains: [payments]\npaths:\n  - \"payments/**\"\n---\n# Rules of payments\n\n<script>document.title = 'run'</script>\n\n  <img src=\"x\">\n",
+                "linked": "",
+                "old": "",
+                "hadOld": false,
+                "binds": [
+                    {
+                        "glob": "payments/**",
+                        "count": 2,
+                        "files": [
+                            "payments/gateway.go",
+                            "payments/refund.go"
+                        ]
+                    }
+                ],
+                "total": 2,
+                "replaces": "",
+                "shown": "dfad5ca616e0b573c2df7f6a0ed9b79c72103b0394d8eeedea1187f05f15a57f",
+                "verdicts": [
+                    "accept",
+                    "reject"
+                ],
+                "why": "",
+                "held": null
+            },
+            {
+                "path": ".ai/knowledge/conventions/api.md",
+                "id": "convention-api",
+                "type": "convention",
+                "title": "API style",
+                "domain": "",
+                "domains": [],
+                "link": true,
+                "source": "docs/api.md",
+                "state": "changed",
+                "text": "---\nid: convention-api\ntype: convention\nstatus: active\nsummary: S.\npaths: [api/**]\nsource: docs/api.md\nsource_hash: 1111111111111111111111111111111111111111\n---\n# API style\n",
+                "linked": "# API\n\n- pages of 50\n",
+                "old": "# API\n\n- pages of 100\n",
+                "hadOld": true,
+                "binds": [
+                    {
+                        "glob": "api/**",
+                        "count": 1,
+                        "files": [
+                            "api/orders.go"
+                        ]
+                    }
+                ],
+                "total": 1,
+                "replaces": "",
+                "shown": "f24bace8c8ec38ed7a55dcabccc6ec3f91ce5a52df0def97bc9edf3fa0c32856",
+                "verdicts": [
+                    "reviewed",
+                    "reject"
+                ],
+                "why": "",
+                "held": null
+            }
+        ]
+    },
+    "set": {
+        "id": "s1",
+        "state": "opened",
+        "underWay": false,
+        "reason": "At this level you merge it yourself.",
+        "url": "https://github.com/o/r/pull/7",
+        "number": 7,
+        "branch": "task/s1",
+        "command": "",
+        "at": "2026-12-24T09:00:00Z",
+        "changedAt": "2026-12-24T09:01:00Z",
+        "decisions": [
+            {
+                "id": "adr-basket",
+                "path": ".ai/knowledge/adr/basket.md",
+                "verdict": "accept",
+                "shown": "c4237235ca30a05b14caabc29d98ba4ac280439d491eb85f0f1ff2b32998767f",
+                "again": false
+            }
+        ]
+    }
+}

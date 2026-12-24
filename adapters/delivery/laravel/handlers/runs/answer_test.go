@@ -36,6 +36,13 @@ func TestAStaleAnswerIsRefused(t *testing.T) {
 	if w := shownWaiting(e, page); w != nil {
 		t.Errorf("the page still waits: %+v", w)
 	}
+	// Long answers do not cost the refusal its way back.
+	e.CookiesFit()
+	page = e.Post(at, at+"/answer", body(map[string]any{"node": first.Node, "stop": first.Stop,
+		"answers": []map[string]string{{"id": "q1", "choice": strings.Repeat("a", 5000)}}}))
+	if said := refusal(e, page, "action"); !strings.Contains(said, "moved on") {
+		t.Errorf("a long second answer: %q", said)
+	}
 	// "Close" of the answered question must not cancel the run that works now.
 	page = e.Post(at, at+"/cancel", body(map[string]any{"node": first.Node, "stop": first.Stop}))
 	if said := refusal(e, page, "action"); !strings.Contains(said, "moved on") || allRuns(e)[0].Status != nodes.RunRunning {

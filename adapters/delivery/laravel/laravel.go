@@ -18,6 +18,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/bootstrap"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/autopilot"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/decisions"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/knowledge"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/queue"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
@@ -59,6 +60,9 @@ type Deps struct {
 	Tokens        settings.Tokens
 	NoTokens      string
 	Data          string
+	// What the knowledge page asks of the leader; see knowledge.Handler. Each may be left out.
+	Decisions   knowledge.Decisions
+	NoDecisions string
 	// Inner is told the port Reverb listens on inside, when it is chosen; nil for nobody.
 	Inner func(port int)
 }
@@ -118,6 +122,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Projects:  &projects.Handler{Store: d.Store, Engine: d.Engine, Home: d.Home, Folders: d.Folders, Stop: ctx, Log: d.Log},
 		Decisions: &decisions.Handler{Store: d.Store, Now: time.Now},
 		Autopilot: &autopilot.Handler{Engine: d.Engine},
+		Knowledge: &knowledge.Handler{Store: d.Store, Decisions: d.Decisions, NoDecisions: d.NoDecisions, Now: time.Now, Log: d.Log},
 		Queue:     &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
 			Changes: d.Changes, NoChanges: d.NoChanges,

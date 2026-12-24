@@ -59,7 +59,7 @@ func sentence(err error) string {
 	if !strings.HasSuffix(text, ".") {
 		text += "."
 	}
-	return text
+	return frame.Short(text)
 }
 
 // read is the team's file at the commit the page shows it from, as the engine understands it.

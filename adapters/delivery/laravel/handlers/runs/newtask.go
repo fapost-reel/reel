@@ -177,20 +177,8 @@ type wrong map[string]string
 
 func (w wrong) add(field, message string) {
 	if w[field] == "" {
-		w[field] = short(message)
+		w[field] = frame.Short(message)
 	}
-}
-
-// messageShown is how much of a message is kept, in bytes. The errors are flashed into a cookie of
-// 4096 bytes: with one that does not fit, such as a list of changed files, all of them would be lost.
-const messageShown = 900
-
-func short(message string) string {
-	if len(message) <= messageShown {
-		return message
-	}
-	// Never in the middle of a character.
-	return strings.ToValidUTF8(message[:messageShown], "") + "…"
 }
 
 // response sends the reasons back in the order of the form.
@@ -283,7 +271,7 @@ func joined(err error) []error {
 func saved(t nodes.NewTask, happened, todo string, err error) *web.Response {
 	cause := said(errors.New(strings.TrimPrefix(err.Error(), nodes.ErrTaskSaved.Error()+": ")))
 	// What to do comes after the cause, so the cause alone is cut.
-	return web.Invalid("saved", fmt.Sprintf("%s is saved, but %s: %s %s", t.ID, happened, short(cause), todo))
+	return web.Invalid("saved", fmt.Sprintf("%s is saved, but %s: %s %s", t.ID, happened, frame.Short(cause), todo))
 }
 
 // Create saves a new task, and starts it or files it in the queue. Everything that can be known to

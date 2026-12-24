@@ -283,6 +283,16 @@ func (v *visitor) get(path string) shown {
 // post sends what a button of the page at from would, and fails the test on a refusal.
 func (v *visitor) post(from, path string, body any) shown {
 	v.t.Helper()
+	page, refused := v.submit(from, path, body)
+	if len(refused) > 0 {
+		v.t.Fatalf("%s is refused: %v", path, refused)
+	}
+	return page
+}
+
+// submit is post for an answer that may be a refusal.
+func (v *visitor) submit(from, path string, body any) (shown, map[string]string) {
+	v.t.Helper()
 	b, err := json.Marshal(body)
 	if err != nil {
 		v.t.Fatal(err)
@@ -297,10 +307,8 @@ func (v *visitor) post(from, path string, body any) shown {
 	req.Header.Set("X-CSRF-TOKEN", v.get(from).token)
 	page := v.read(v.client.Do(req))
 	var refused map[string]string
-	if _ = json.Unmarshal(page.Props["errors"], &refused); len(refused) > 0 {
-		v.t.Fatalf("%s is refused: %v", path, refused)
-	}
-	return page
+	_ = json.Unmarshal(page.Props["errors"], &refused)
+	return page, refused
 }
 
 type shownRun struct {

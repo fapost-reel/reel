@@ -1,6 +1,7 @@
 package knowledge
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -76,6 +77,10 @@ func Decide(b Base, date string, decisions ...Decision) (Edits, error) {
 			}
 		default:
 			return nil, refusal("knowledge decide: " + d.ID + " has no verdict")
+		}
+		if f, _, _ := b.frontmatter(now.path); d.Verdict != Rejected && f.get("source") != now.get("source") {
+			return nil, refusal(fmt.Sprintf("knowledge decide: %s names the file it links in a way that is read differently by Jig and by a stage; write it as \"source: %s\" first",
+				d.ID, cmp.Or(f.get("source"), now.get("source"))))
 		}
 		ids[d.Verdict] = append(ids[d.Verdict], d.ID)
 	}
