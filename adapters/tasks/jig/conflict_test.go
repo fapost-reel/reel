@@ -13,7 +13,7 @@ import (
 
 var tasks = Tasks{Now: func() time.Time { return time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC) }}
 
-var task = nodes.NewTask{ID: "add-login", Title: "Add a login", Goal: "People sign in.", Criteria: []string{"a wrong password is refused"}, Class: process.T1}
+var task = nodes.NewTask{ID: "add-login", Title: "Add a login", Goal: "People sign in.", Class: process.T1}
 
 func content(t *testing.T, root, file string) string {
 	t.Helper()
@@ -36,7 +36,7 @@ func TestCreateWritesWhatJigReads(t *testing.T) {
 	if err := tasks.Create(root, task); err != nil {
 		t.Fatal(err)
 	}
-	wantBrief := "# Add a login\n\n## Goal\n\nPeople sign in.\n\n## Acceptance criteria\n\n- a wrong password is refused\n"
+	wantBrief := "# Add a login\n\n## Goal\n\nPeople sign in.\n"
 	wantState := "task_id: add-login\nclass: T1\nstatus: active\nknowledge_consolidated: false\nroute_evidence: required\nred_first: required\ncontext_guard: required\ncreated_at: 2026-12-23\nupdated_at: 2026-12-23\n"
 	if got := content(t, root, "task.md"); got != wantBrief {
 		t.Errorf("task.md:\n%s", got)

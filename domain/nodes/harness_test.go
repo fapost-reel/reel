@@ -10,6 +10,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/nodes/nodestest"
 	"github.com/fapost-reel/reel/domain/process"
@@ -33,10 +34,11 @@ func (c contents) Get(_ context.Context, d string) ([]byte, error) {
 
 type tasks map[string]nodes.TaskFiles
 
-func (t tasks) List(string) ([]nodes.TaskInfo, error) { return nil, nil }
-func (t tasks) Queue(string) (nodes.Queue, error)     { return nodes.Queue{}, nil }
-func (t tasks) Enqueue(string, string, int) error     { return nil }
-func (t tasks) MayStart(string, string) error         { return nil }
+func (t tasks) SetGate(string, string, nodes.GateRecord) error { return nil }
+func (t tasks) List(string) ([]nodes.TaskInfo, error)          { return nil, nil }
+func (t tasks) Queue(string) (nodes.Queue, error)              { return nodes.Queue{}, nil }
+func (t tasks) Enqueue(string, string, int) error              { return nil }
+func (t tasks) MayStart(string, string) error                  { return nil }
 func (t tasks) MayStartNew(string, nodes.NewTask) error {
 	return nil
 }
@@ -48,6 +50,9 @@ func (t tasks) Prune(string, bool, *int64) (nodes.Pruned, error) { return nodes.
 func (t tasks) Check(_ string, n nodes.NewTask) error {
 	if _, ok := t[n.ID]; ok {
 		return nodes.ErrTaskExists
+	}
+	if n.Class != "" && !n.Class.Valid() {
+		return nodes.ErrInvalidTask
 	}
 	return nil
 }
@@ -63,6 +68,30 @@ func (t tasks) Read(_, id string) (nodes.TaskFiles, error) {
 		return f, nil
 	}
 	return nodes.TaskFiles{}, nodes.ErrNotFound
+}
+
+func (t tasks) Close(_, id string) error {
+	f, err := nodestest.Close(t[id])
+	if err == nil {
+		t[id] = f
+	}
+	return err
+}
+
+func (t tasks) Ready(_, id string) error {
+	f, err := nodestest.Ready(t[id])
+	if err == nil {
+		t[id] = f
+	}
+	return err
+}
+
+func (t tasks) Reopen(_, id string) error {
+	f, err := nodestest.Reopen(t[id])
+	if err == nil {
+		t[id] = f
+	}
+	return err
 }
 
 func (t tasks) SetClass(_, id string, class process.Class, reason, expected string) error {
@@ -183,6 +212,12 @@ func content(kind artifacts.Kind) []byte {
 	if kind == artifacts.PlanCheck {
 		text = "---\nfindings: 0\n---\n" + text
 	}
+	if kind == artifacts.Classification {
+		text = "---\nclass: T1\nclass_reason: one component\n---\n" + text
+	}
+	if kind == artifacts.Design {
+		text += "\n## Gate questions\n\nNone.\n"
+	}
 	if kind == artifacts.Verification {
 		text = "---\nresult: passed\n---\n" + text
 	}
@@ -229,3 +264,13 @@ func (h *harness) follow(run string) {
 }
 
 func refused(err error) bool { return errors.Is(err, nodes.ErrRefused) }
+
+func (t tasks) WriteReview(string, string, []jigformat.LedgerFinding, *jigformat.Receipt) ([]string, error) {
+	return nil, nil
+}
+func (t tasks) LastFinding(string, string) (int, error)                  { return 0, nil }
+func (t tasks) Ledgers(string) (map[string][]jigformat.LedgerRow, error) { return nil, nil }
+
+func (t tasks) IssuePattern(string) (jigformat.IssuePattern, error) {
+	return jigformat.IssuePattern{}, nil
+}

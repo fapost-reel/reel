@@ -74,6 +74,13 @@ func TestFindingsAreOnlyAppended(t *testing.T) {
 		if !reflect.DeepEqual(got, rows) {
 			t.Errorf("%s: %+v", name, got)
 		}
+		// Those of no task in particular are every task's of the project, and no other project's.
+		if err := store.Read(f.ctx, func(tx nodes.Tx) (err error) { got, err = tx.Findings("p", ""); return err }); err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != len(rows)+1 || got[len(rows)].Task != "b" {
+			t.Errorf("%s: every task: %+v", name, got)
+		}
 	}
 	for _, statement := range []string{
 		"update findings set status = 'closed'",

@@ -27,6 +27,8 @@ const (
 // Tasks implements nodes.Tasks. Now dates what it writes.
 type Tasks struct {
 	Now func() time.Time
+	// written lets a test fail after a file of the gate.
+	written func(file string) error
 	// beforeClaim lets a test write between the reading of the queue and the claim of its revision.
 	beforeClaim func()
 }
@@ -70,12 +72,6 @@ func digest(b []byte) string {
 func brief(t nodes.NewTask) []byte {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n## Goal\n\n%s\n", t.Title, strings.TrimSpace(t.Goal))
-	if len(t.Criteria) > 0 {
-		b.WriteString("\n## Acceptance criteria\n\n")
-		for _, c := range t.Criteria {
-			fmt.Fprintf(&b, "- %s\n", c)
-		}
-	}
 	return []byte(b.String())
 }
 
@@ -115,8 +111,12 @@ func (a Tasks) Check(root string, t nodes.NewTask) error {
 		refused = append(refused, fmt.Errorf("%w: a depth is full, lean or hotfix, not %q", nodes.ErrInvalidTask, t.Depth))
 	}
 	title := strings.TrimSpace(t.Title)
-	if title == "" || strings.ContainsAny(title, "\n\r") || !t.Class.Valid() {
-		refused = append(refused, fmt.Errorf("%w: a task needs a title of one line and a class from T0 to T4", nodes.ErrInvalidTask))
+	if title == "" || strings.ContainsAny(title, "\n\r") {
+		refused = append(refused, fmt.Errorf("%w: a task needs a title of one line", nodes.ErrInvalidTask))
+	}
+	// Without one the first step of its run judges it.
+	if t.Class != "" && !t.Class.Valid() {
+		refused = append(refused, fmt.Errorf("%w: a class is T0 to T4, not %q", nodes.ErrInvalidTask, t.Class))
 	}
 	text := brief(t)
 	// Jig's queue passes over a task without a goal, for ever.
@@ -125,6 +125,9 @@ func (a Tasks) Check(root string, t nodes.NewTask) error {
 	}
 	// What the queue would refuse for this text, before there is a folder to file.
 	if _, err := levelOf(root, text); err != nil {
+		refused = append(refused, err)
+	}
+	if err := a.sharedIssue(root, t.ID, text); err != nil {
 		refused = append(refused, err)
 	}
 	return errors.Join(refused...)
@@ -145,8 +148,17 @@ func (a Tasks) Create(root string, t nodes.NewTask) error {
 	day := a.Now().Format(time.DateOnly)
 	state := jigformat.ParseFlat([]byte("created_at: " + day + "\nupdated_at: " + day + "\n"))
 	// Jig's own, in its order: the last three have its checks ask for their records of the task.
-	fields := [][2]string{{"task_id", t.ID}, {"class", string(t.Class)}, {"status", "active"}, {"knowledge_consolidated", "false"},
-		{"route_evidence", "required"}, {"red_first", "required"}, {"context_guard", "required"}}
+	// Without a class Jig writes no line of it.
+	fields := [][2]string{{"task_id", t.ID}}
+	// As Jig: a pattern that cannot be read files the task without an issue.
+	if pattern, err := a.IssuePattern(root); err == nil && pattern.Of(t.ID) != "" {
+		fields = append(fields, [2]string{"issue", pattern.Of(t.ID)})
+	}
+	if t.Class != "" {
+		fields = append(fields, [2]string{"class", string(t.Class)})
+	}
+	fields = append(fields, [][2]string{{"status", "active"}, {"knowledge_consolidated", "false"},
+		{"route_evidence", "required"}, {"red_first", "required"}, {"context_guard", "required"}}...)
 	// Without one the person's setting holds.
 	if t.Depth != "" {
 		fields = append(fields, [2]string{"route_depth", string(t.Depth)})
@@ -198,6 +210,7 @@ func (a Tasks) Read(root, id string) (nodes.TaskFiles, error) {
 	class, _ := state.Get("class")
 	out.Class, out.StateDigest = classOf(class), digest(b)
 	out.Status, _ = state.Get("status")
+	out.Issue = value(state, "issue")
 	out.Depth = process.Depth(value(state, "route_depth"))
 	// As Jig reads them: words with commas or blanks between.
 	domains, _ := state.Get("domains")
@@ -298,4 +311,35 @@ func notFound(err error) error {
 		return fmt.Errorf("%w: %w", nodes.ErrNotFound, err)
 	}
 	return err
+}
+
+// IssuePattern is the project's task.issue_pattern, read from the checkout as `jig task new` reads it:
+// another one would give a task another issue than Jig's.
+func (a Tasks) IssuePattern(root string) (jigformat.IssuePattern, error) {
+	config, err := readConfig(root)
+	if err != nil {
+		return jigformat.IssuePattern{}, err
+	}
+	return jigformat.IssuePatternOf(config)
+}
+
+// sharedIssue refuses an id that does not carry the issue the items of the task's specification
+// share. A link to two specifications and a roadmap that is not there are another check's.
+func (a Tasks) sharedIssue(root, id string, brief []byte) error {
+	spec, conflict := jigformat.SpecLink(brief)
+	if conflict || spec == "" {
+		return nil
+	}
+	roadmap, err := os.ReadFile(roadmapPath(root, spec))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	pattern, unreadable := a.IssuePattern(root)
+	if err := jigformat.RefuseSharedIssue(pattern, unreadable != nil, spec, id, roadmap); err != nil {
+		return fmt.Errorf("%w: %w", nodes.ErrRefused, err)
+	}
+	return nil
 }

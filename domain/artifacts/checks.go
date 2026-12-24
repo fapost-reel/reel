@@ -1,0 +1,48 @@
+package artifacts
+
+import (
+	"regexp"
+	"strings"
+
+	"github.com/fapost-reel/reel/domain/jigformat"
+)
+
+// ChecksOf is what the front matter of a verification says of the checks Reel ran for it: "passed",
+// "failed", "blocked", or "none" where it knows no profile of the project and nothing passed, and ""
+// for one that Reel ran no checks for.
+func ChecksOf(content []byte) string {
+	checks, _ := jigformat.ParseDocument(content).Get("checks")
+	switch checks {
+	case "passed", "failed", "blocked", "none":
+		return checks
+	}
+	return ""
+}
+
+// redCheck is a line of a failed check, "<profile>: <check>: fail".
+var redCheck = regexp.MustCompile(`^[^:\s][^:]*: [^:]+: fail\b`)
+
+// RedChecks are the lines of the failed checks in the section of a verification that Reel writes.
+func RedChecks(content []byte) (out []string) {
+	for _, line := range section(content) {
+		if redCheck.MatchString(line) {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// section are the lines of the section that Reel writes.
+func section(content []byte) (out []string) {
+	_, after, found := strings.Cut("\n"+string(content), "\n## Checks run by Reel\n")
+	if !found {
+		return nil
+	}
+	for line := range strings.SplitSeq(after, "\n") {
+		if strings.HasPrefix(line, "## ") {
+			break
+		}
+		out = append(out, line)
+	}
+	return out
+}

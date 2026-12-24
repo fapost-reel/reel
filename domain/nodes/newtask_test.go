@@ -13,7 +13,7 @@ import (
 )
 
 func newTask(id string) nodes.NewTask {
-	return nodes.NewTask{ID: id, Title: "A change", Goal: "It changes.", Criteria: []string{"It is done"}, Class: process.T1}
+	return nodes.NewTask{ID: id, Title: "A change", Goal: "It changes.", Class: process.T1}
 }
 
 // Reel keeps the runs of a task whose folder was deleted, so its id stays taken, in any letter case.
@@ -43,9 +43,8 @@ func TestAKeyInABriefIsRefusedBeforeAnythingIsWritten(t *testing.T) {
 	// Put together here, so that no file holds one.
 	key := "gh" + "p_" + strings.Repeat("aB3d", 10)
 	for name, damage := range map[string]func(*nodes.NewTask){
-		"title":     func(n *nodes.NewTask) { n.Title = "Use " + key },
-		"goal":      func(n *nodes.NewTask) { n.Goal = "Use " + key },
-		"criterion": func(n *nodes.NewTask) { n.Criteria = []string{"It works with " + key} },
+		"title": func(n *nodes.NewTask) { n.Title = "Use " + key },
+		"goal":  func(n *nodes.NewTask) { n.Goal = "Use " + key },
 	} {
 		h := newHarness(t, nodes.Off)
 		task := newTask("a")

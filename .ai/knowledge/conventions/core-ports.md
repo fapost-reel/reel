@@ -18,8 +18,9 @@ paths:
   - "domain/forge/**"
   - "adapters/forge/**"
   - domain/lead/lead.go
-summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Tasks, Sandbox, Trees, Forge and Secrets may, must and must not do.
-reviewed_at: 2026-12-23
+  - domain/tracker/tracker.go
+summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Trees, Forge and Secrets may, must and must not do.
+reviewed_at: 2026-12-24
 ---
 # What the core's ports promise
 
@@ -37,13 +38,15 @@ An implementation of a port keeps these promises, and its tests show it.
   newest ones from `RunEvents`, which a page shows. Both come oldest first.
 - MUST refuse a second change of the team's file that is under way for a project.
 - MUST give the rows of a task's findings in the order they were added, and refuse an unknown severity or status and a
-  deferred P0 or P1; it changes and removes none of them.
+  deferred P0 or P1; it changes and removes none of them. Asked of the task `""`, `Findings` gives the rows of every task
+  of the project, and of no other.
 - MUST NOT decide which move is allowed, change what is finished, or put 0 for missing data.
 
 **Source** (`domain/nodes`)
 
 - MUST read `Team` from the commit alone, as the process: a commit without the file sets nothing, a link or another
   thing than a file in its place is refused, and what cannot be read names its key.
+- MUST read `Tracker` under the same rules, and say when there is none.
 - MUST have `BranchTaken` read branch names and no commit: the repository's own branches and those fetched from origin,
   with those below the name. It asks no forge; `Branches` does.
 
@@ -69,8 +72,37 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST stop every process of the attempt before reading what it wrote, and take that for untrusted data.
 - MUST clear known secrets before anything reaches the disk or the journal.
 - MUST answer "unknown", not "cancelled", when it cannot prove that every process stopped.
-- MUST NOT publish artifacts, change statuses, or judge success by an exit code.
+- MUST, when the request names checks, run them before the agent with its limits, no network and no token, and stop each one's
+  processes before the next. A test that is run without the change runs in a copy: the run's tree is never put back.
+- MUST, when the request names scripts of a gate, let nothing go out of the attempt before they passed, give a `refusal` or a
+  verification that did not pass when they did not, and end as unknown when a process of theirs cannot be stopped.
+- MUST, as `Gates`, run only the scripts of the request, over a tree that is what is to be sent, and send nothing itself.
+- MUST NOT publish artifacts, change statuses, or judge success by an exit code, but for that of a project's check or script.
 - MUST NOT run git in a node's tree outside the sandbox.
+
+**Reader** (`domain/tracker`), of an issue
+
+- MAY read one issue at a time, and answer `ErrBusy`, its only error, having started and spent nothing.
+- MUST start only the request's command, let the agent call only its named tools and give it no other, reach only its hosts and
+  read only its files beside what the CLI needs; the limits are the program's and not the prompt's.
+- MUST give an issue only after a named tool answered and every process of the reading is proved stopped, also when the caller
+  has gone; and name every text that is not word for word in the answers to calls that name the issue.
+- MUST give a digest of all the server answered to the named tools, and none when an answer failed, is missing or was no text: only an
+  equal one lets a later reading be called the same.
+- MUST refuse a server whose program lies in a project, in Reel's data or among the logins of Claude Code: an agent that works
+  there could put another in its place under the same consent.
+- MUST report what was spent for every end, and as unavailable what it does not know.
+- MUST NOT write what the server or the model said to the disk, or put it into a failure.
+
+**Talker** (`domain/executors`), a conversation in a terminal
+
+- MAY refuse where a stage would be refused, and end a conversation by itself when its result is taken.
+- MUST give the agent the limits, tools and token of a stage and nothing more, and no instruction of the project.
+- MUST stop every process before it reads the result it returns. The one exception: while the agent lives it may look at the
+  file, with the same guards, to learn whether it can be taken. Only a reason why not leaves such a look.
+- MUST refuse an opening text with a known secret; return nil from `Close` only when no process and no state directory is left,
+  remove that directory only after a proven stop, and name in `Left` every conversation whose directory is still there.
+- MUST NOT keep what was said, or put it or the token into a file.
 
 **Sandbox** (`domain/workspace`)
 
@@ -78,7 +110,8 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST let a node write only in its tree and state directory and never in the tree's `.git`, reach only the named
   hosts, find every process of an attempt by its id, after a restart of Reel too, and report a stop only when none is
   left.
-- MUST hand a command only the files the command names (`Extra`), and no other command any of them.
+- MUST give in `Code` the exit code of a command that ended, and -1 when a signal ended it or nobody knows.
+- MUST hand a command only the files the command names (`Extra`), and no other command any of them; a terminal (`Terminal`) opens nothing in the limits.
 - MUST NOT run anything without the limits in force, stop a process of anybody else, or give a process the Keychain,
   the task port of anybody else's process or a debugger on it.
 
@@ -158,8 +191,17 @@ An implementation of a port keeps these promises, and its tests show it.
 
 - MAY create a task folder, change the fields it knows, and give an empty queue where there is no file.
 - MUST list a damaged folder without failing the others.
+- MUST take a new task without a class and write no class for it, and refuse a class Jig does not have.
 - MUST write in `SetClass` what `jig task set <id> class` writes, in one replacement of the file: a lower class with where
   it was lowered from and why, a return to that class without both, and the depth `full` for a hotfix raised to T3 or T4.
+- MUST write in `Close` the knowledge decision and the closing in one replacement of the file under the claim of a revision, with the
+  bytes compared again after the claim; write nothing for a closed task; and refuse (`ErrRefused`) one that a person has to
+  close.
+- MUST write in `Ready` and `Reopen` the status alone, in one replacement under the claim of a revision as in `Close`: `ready` only over
+  `active` and only for a task `Close` would take, `active` only over `ready`. Any other status is somebody's own and is refused
+  (`ErrRefused`); a live session of Jig is an error that passes; a task that is so already is not written.
+- MUST write in `SetGate` the design as it was shown, the answers and the standing so that `jig task gate` computes the same, each
+  step doing nothing when it is there already; and refuse (`ErrFileChanged`) to write over a `design.md` that Reel did not show.
 - MUST say in `Check` what `Create` of the task would refuse now, and write nothing: an id a new task may not have
   (`ErrInvalidID`), one that is taken (`ErrTaskExists`), a brief Jig would read as without a goal (`ErrNoGoal`), one the
   queue could not file, and a project whose git would take a task's files or the queue into a commit; several come
@@ -168,6 +210,8 @@ An implementation of a port keeps these promises, and its tests show it.
   write nothing: a task that is not active, is paused, was started in Jig or is held by a live session of it; a T3 or T4 task
   without a goal; a task whose specification builds on an epic, or whose `Spec:` line leads nowhere; and a checkout in which
   a live session of Jig works on another task.
+- MUST read `IssuePattern` from the checkout as `jig task new` does; write in `Create` the issue it finds in the id, none when the
+  pattern cannot be read; and refuse in `Check` an id without the issue that the task's specification says its items share.
 - MUST keep everything it does not know, refuse to write a file that changed after it was read, and match a task id
   exactly, on a case-insensitive disk too.
 - MUST give the queue in the order Jig advises, say of each task that may not be taken why, one held by a live session of
@@ -178,7 +222,35 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST leave the queue as it was when a change is refused: `ErrNotFound` for what is not there, `ErrRefused` for the rest.
 - MUST NOT take a task whose files are there and cannot be read for one that is gone: the queue lies outside git, and a line
   that `Prune` took out does not come back.
+- MUST in `WriteReview` leave every row of a ledger that is not the mirrored finding's byte for byte, and one changed
+  through Jig too; write the receipt first, naming the ledger to be, and in it the approved design where one is given; replace a file only while it holds what was read
+  (`ErrFileChanged`); make no task folder (`ErrNotFound`); and say with `ErrReceiptKept`, having written the rest, that
+  the receipt left in the folder is one Jig signed.
+- MUST skip in `Ledgers` a task whose ledger cannot be read.
 - MUST NOT put Reel's own data into Jig's files, or change the queue while reading it.
+
+**KnowledgeKeeper** (`domain/nodes`)
+
+- MAY refuse a patch or a tree it cannot put together, with a reason of its own.
+- MUST take the change and the knowledge from their patches alone, in a repository of its own, and leave nothing behind.
+- MUST give `judge` the tree that would be sent, and the files outside the knowledge that were changed or removed after
+  the change; write its edits into the knowledge's own tree with each document's mode, and give a patch from the base
+  that applies and gives that tree.
+- MUST give what it was given back when there are no edits, and the error of `judge` as it is.
+- MUST write the edited documents into the run's tree as well, and nothing else there or in the project, with no git:
+  each a regular file reached through no link that holds the judged bytes or the edit already, its line ends and its
+  mode kept. When any of them differs, nothing is written; that is said (`inTree` false) and is no error. A failure of
+  the disk in the middle is an error and may leave some of them written.
+- MUST NOT decide what may be written, or change anything outside the edited documents.
+
+**ChangeReader** (`domain/nodes`)
+
+- MAY read the project's repository for its objects and the person's settings of it.
+- MUST take the change from its patch, applied to the base, and refuse a patch that does not give its tree: the tree a
+  node wrote in may be gone or other.
+- MUST write nothing in the project and leave nothing behind, and stop when the context ends.
+- MUST count as Jig does, or the receipt reads as stale: its own tree without `.ai/knowledge` and `.ai/specs`, and the
+  hash of the difference as git prints it to the person.
 
 **Source** (`domain/nodes`)
 

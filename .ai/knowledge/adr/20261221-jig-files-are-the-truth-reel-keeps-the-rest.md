@@ -8,7 +8,7 @@ paths:
   - "domain/jigformat/**"
   - "adapters/store/**"
 summary: Jig's files stay the truth for what Jig knows; Reel's SQLite holds the rest by id; lossless round trip; a versioned format owned by Jig; no reading jig.db.
-reviewed_at: 2026-12-22
+reviewed_at: 2026-12-24
 ---
 # Knowledge, specs, tasks and the queue stay in Jig's files; everything Jig does not know lives in Reel's database by id
 
@@ -30,6 +30,8 @@ files would bind Reel to Jig's format and fill the files with what Jig never rea
 - The format is described by a versioned document with sample files, owned by Jig; Reel tests against the
   samples and refuses a project whose format major version it does not know.
 - Reel does not read Jig's own database (`.ai/runtime/jig.db`) and does not depend on Jig's metric history.
+- The ledger of the findings of a run is Reel's fact, and the task's `findings` and `receipt` files mirror it for Jig.
+  What somebody else wrote there, or changed through Jig, Reel leaves as it is (feature-reel-run).
 
 ## Alternatives
 

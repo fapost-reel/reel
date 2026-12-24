@@ -262,7 +262,11 @@ func TestANewClassKeepsTheFindingsAndTheCount(t *testing.T) {
 	h.classed(nodes.Free, process.T2, process.Lean)
 	// The route of the higher class sends its work.
 	higher := h.source.Proc.Routes[process.T3]
-	higher.Stages = append(higher.Stages, processtest.Shipping(process.T3).Stages[4])
+	// No reader of its own, so that the reader of the repair is what reads the change.
+	higher.Stages = slices.DeleteFunc(slices.Clone(higher.Stages), func(s process.Stage) bool { return s.Name == "architecture-review" })
+	ship := processtest.Shipping(process.T3).Stages[4]
+	ship.Inputs = []artifacts.Kind{artifacts.Brief, artifacts.Change, artifacts.Verification, artifacts.Knowledge}
+	higher.Stages = append(higher.Stages, ship)
 	h.source.Proc.Routes[process.T3] = higher
 	h.done("")
 	h.send(changing(1, ""))
@@ -273,7 +277,7 @@ func TestANewClassKeepsTheFindingsAndTheCount(t *testing.T) {
 	if h.last().Class != process.T3 {
 		t.Fatalf("%s", h.last().Class)
 	}
-	h.goTo("implement")
+	h.throughGate()
 	h.holds("F1 P1 open a.go:1 one")
 	if got := h.ledgerGiven(); !strings.Contains(got, "F1 | P1 | open") {
 		t.Fatal(got)
@@ -295,15 +299,17 @@ func TestANewClassKeepsTheFindingsAndTheCount(t *testing.T) {
 func TestRepairedIsRefusedForAnOpenP1(t *testing.T) {
 	h := newHarness(t, nodes.Free)
 	h.classed(nodes.Free, process.T2, process.Lean)
-	again := h.source.Proc.Depths[process.Lean][process.T2]
-	again.Class = process.T3
+	again := h.source.Proc.Routes[process.T3]
+	again.Stages = slices.Clone(again.Stages)
+	_, at := again.Stage("architecture-review")
+	again.Stages[at].Name = "review-behaviour"
 	h.source.Proc.Routes[process.T3] = again
 	h.done("")
 	h.send(changing(1, ""))
 	h.send(reviewed([]string{p1}))
 	h.send(clean())
 	h.send(changing(1, "---\nclass: T3\n---\n"))
-	h.goTo("implement")
+	h.throughGate()
 	h.send(changing(1, ""))
 	h.goTo("review-behaviour")
 	h.refusedReport(reviewed(nil, "F1 | repaired | a"))

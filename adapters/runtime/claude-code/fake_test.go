@@ -36,6 +36,11 @@ type fakeSandbox struct {
 	stopErr          error
 	checkErr, runErr error
 	startErr         error
+	// check says how a command of a check ends; the CLI is any other command that is started.
+	check func(line, tree, state string) checked
+	// checkedCalls are the commands of checks, checkEnv the environment of the last one.
+	checkedCalls []string
+	checkEnv     []string
 	// git, when set, comes before each short command; an error from it is the command's.
 	git func(ctx context.Context, args []string) error
 	// echo, when set, makes the stream from what the CLI was handed.
@@ -54,7 +59,9 @@ type fakeSandbox struct {
 	inputs      []string
 	interrupted bool
 	stops       int
-	proc        *fakeProcess
+	// stopped are the attempts Stop was asked about.
+	stopped []string
+	proc    *fakeProcess
 }
 
 type fakeProcess struct {
@@ -64,6 +71,15 @@ type fakeProcess struct {
 	// out is the copy of stdout a descendant still holds; it is closed by Stop.
 	out     *os.File
 	written chan struct{}
+	code    int
+}
+
+// checked is how a command of a check ends.
+type checked struct {
+	out  string
+	code int
+	// hang keeps it running until it is interrupted or stopped.
+	hang bool
 }
 
 func (p *fakeProcess) end() { p.once.Do(func() { close(p.ended) }) }
@@ -78,6 +94,8 @@ func (p *fakeProcess) Interrupt() error {
 	return nil
 }
 
+func (p *fakeProcess) Code() int { return p.code }
+
 func (p *fakeProcess) Wait() error {
 	<-p.ended
 	return errors.New("exit status 1")
@@ -91,6 +109,9 @@ func (s *fakeSandbox) Start(_ context.Context, limits workspace.Limits, command 
 		s.command = command
 		s.mu.Unlock()
 		return nil, s.startErr
+	}
+	if command.Path == "/bin/zsh" {
+		return s.startCheck(limits, command)
 	}
 	var handed []byte
 	if len(command.Extra) > 0 {
@@ -135,6 +156,36 @@ func (s *fakeSandbox) Start(_ context.Context, limits workspace.Limits, command 
 	return p, nil
 }
 
+// startCheck stands for a command of a check: "-lc", the script, "zsh" and the command itself.
+func (s *fakeSandbox) startCheck(limits workspace.Limits, command workspace.Command) (workspace.Process, error) {
+	line := strings.Join(command.Args[3:], " ")
+	fd, err := syscall.Dup(int(command.Stdout.Fd()))
+	if err != nil {
+		return nil, err
+	}
+	p := &fakeProcess{sandbox: s, ended: make(chan struct{}), written: make(chan struct{}), out: os.NewFile(uintptr(fd), "stdout")}
+	s.mu.Lock()
+	s.limits, s.proc = append(s.limits, limits), p
+	s.checkedCalls, s.checkEnv = append(s.checkedCalls, line), command.Env
+	s.mu.Unlock()
+	var c checked
+	if s.check != nil {
+		c = s.check(line, limits.Tree, limits.State)
+	}
+	p.code = c.code
+	if c.hang {
+		p.code = -1
+	}
+	go func() {
+		defer close(p.written)
+		_, _ = p.out.WriteString(c.out)
+		if !c.hang {
+			p.end()
+		}
+	}()
+	return p, nil
+}
+
 func (s *fakeSandbox) Run(ctx context.Context, limits workspace.Limits, command workspace.Command) ([]byte, error) {
 	s.mu.Lock()
 	s.limits, s.runEnv = append(s.limits, limits), command.Env
@@ -161,9 +212,11 @@ func (s *fakeSandbox) Run(ctx context.Context, limits workspace.Limits, command 
 
 func (s *fakeSandbox) Alive(context.Context, string) (bool, error) { return false, nil }
 
-func (s *fakeSandbox) Stop(context.Context, string) error {
+func (s *fakeSandbox) Stop(_ context.Context, attempt string) error {
+	// git's own commands are stopped too; only a started process is waited for.
 	s.mu.Lock()
 	s.stops++
+	s.stopped = append(s.stopped, attempt)
 	p, failure := s.proc, s.stopErr
 	s.mu.Unlock()
 	if failure != nil || p == nil {

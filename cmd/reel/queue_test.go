@@ -42,8 +42,8 @@ func (r *recording) worked() (tasks, trees []string) {
 }
 
 // AC-01 and AC-06: with the switch on and nobody starting anything, the queue's tasks are taken,
-// the more urgent first, each in a tree of its own, and merged without a confirmation. The queue
-// file and the person's checkout stay as they were.
+// the more urgent first, each in a tree of its own, and merged without a confirmation. Then Reel closes
+// them in Jig's files and takes them out of the queue. The person's checkout stays as it was.
 func TestTheAutopilotTakesATaskToAMerge(t *testing.T) {
 	t.Parallel()
 	data := sandbox(t)
@@ -67,11 +67,6 @@ func TestTheAutopilotTakesATaskToAMerge(t *testing.T) {
 		if err := tasks.Enqueue(repo.path, id, priority); err != nil {
 			t.Fatal(err)
 		}
-	}
-	queueFile := filepath.Join(repo.path, ".ai", "runtime", "queue")
-	queue, err := os.ReadFile(queueFile)
-	if err != nil {
-		t.Fatal(err)
 	}
 	before := repo.gitFiles(t)
 	status := gitOut(t, repo.path, nil, "status", "--porcelain", "--untracked-files=all")
@@ -112,8 +107,27 @@ func TestTheAutopilotTakesATaskToAMerge(t *testing.T) {
 			t.Errorf("worked in the checkout: %s", tree)
 		}
 	}
-	if got, err := os.ReadFile(queueFile); err != nil || string(got) != string(queue) {
-		t.Errorf("the queue changed: %q %v", got, err)
+	open := func() string {
+		queue, err := os.ReadFile(filepath.Join(repo.path, ".ai", "runtime", "queue"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		all := string(queue)
+		for _, id := range worked {
+			state, err := os.ReadFile(filepath.Join(repo.path, ".ai", "workspace", "tasks", id, "state"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(state), "\nstatus: consolidated\n") || !strings.Contains(string(state), "\nknowledge_consolidated: true\n") {
+				all += "task:" + id + " is open"
+			}
+		}
+		return all
+	}
+	for deadline := time.Now().Add(30 * time.Second); strings.Contains(open(), "task:"); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("not closed: %s", open())
+		}
 	}
 	if got := gitOut(t, repo.path, nil, "status", "--porcelain", "--untracked-files=all"); got != status {
 		t.Errorf("the checkout changed: %s", got)

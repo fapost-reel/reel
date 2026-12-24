@@ -71,7 +71,15 @@ func (p *process) over() bool {
 
 func (p *process) Interrupt() error { return p.cmd.Process.Signal(os.Interrupt) }
 
-// Wait does not tell how the command exited: that proves nothing.
+// Code is -1 until the command is over.
+func (p *process) Code() int {
+	if !p.over() || p.cmd.ProcessState == nil {
+		return -1
+	}
+	return p.cmd.ProcessState.ExitCode()
+}
+
+// Wait reports no exit status as an error.
 func (p *process) Wait() error {
 	<-p.done
 	var exit *exec.ExitError
@@ -108,6 +116,9 @@ func (s *Sandbox) start(ctx context.Context, l workspace.Limits, c workspace.Com
 	if slices.Contains(c.Extra, nil) {
 		return nil, nil, errors.New("seatbelt: a file to hand over is missing")
 	}
+	if c.Terminal && c.Stdin == nil {
+		return nil, nil, errors.New("seatbelt: the terminal is missing")
+	}
 	text, params, err := profile(l)
 	if err != nil {
 		return nil, nil, err
@@ -126,7 +137,9 @@ func (s *Sandbox) start(ctx context.Context, l workspace.Limits, c workspace.Com
 	args := append(params, "-p", text, c.Path)
 	cmd := exec.Command("/usr/bin/sandbox-exec", append(args, c.Args...)...)
 	cmd.Dir, cmd.Env, cmd.ExtraFiles = l.Tree, env, c.Extra
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	// The terminal is made the command's own before the profile is in force, by descriptor 0, its
+	// input: nothing of the profile is opened for it.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: c.Terminal}
 	// Only a file that is there: a nil *os.File in the interface is not a nil interface.
 	if c.Stdin != nil {
 		cmd.Stdin = c.Stdin

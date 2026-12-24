@@ -9,7 +9,7 @@ paths:
   - "adapters/runtime/ship/**"
   - "domain/reach/**"
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
-reviewed_at: 2026-12-23
+reviewed_at: 2026-12-24
 ---
 # How the daemon carries a run
 
@@ -36,6 +36,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   every mode.
 - At a start every lost attempt is proved stopped before anything is claimed. Not knowing means waiting.
 - Reel's own fault in an attempt is written as an unknown outcome: a repeat would spend tokens and meet it again.
+- A task with no class is taken like any other, and what could stop its work from being sent is asked first, as if its route sent it.
 - Before a token is spent, a manual start asks everything that is known to stop it: the checkout is clean and,
   unless the level is a commit, its commit is in the remote's main branch and the account can push. What Jig's files hold
   against it (`Tasks.MayStart`) is asked before git and the forge. The list of tasks on the page asks the same.
@@ -49,6 +50,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   has begun. What the route left out, a hotfix, a lowered class or a plan
   nobody checked, is told in the `Route` section of the pull request, from pinned records alone, so a repeat of ship sends the
   same text. A failure is named there by its kind only: its message may hold a path of the person's.
+- A risk test that was not seen red, with its reason, and the test of a hotfix's bug are told there too.
+- A yes given by Reel to a design, and a design nobody else read, are told in the `Route` section too.
 - An action of the page names the stop it answers by node and by the number of its `run.waiting` event: a repeat may
   wait at the same node again. The check and the action hold one lock, and nothing but an action moves a waiting run. The
   answer about a merge names the commit that was shown: a run that has ended has no stop.
@@ -56,6 +59,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   between the making of a tree and the start of its run. The queue is read again after the tree is made, and `StartAutopilot`
   asks what the database knows once more in one transaction; a refusal removes the tree.
 - Whether a run is shown first is decided in one place, `change.sending`, from the level and the run's mode.
+- In a manual run Reel writes its own fields of the consolidation into the documents of the person's checkout
+  (feature-knowledge).
 - The merge of a manual run, and of any change that raises the version
   (adr-20261223-a-raised-version-waits-for-a-person), waits for a person after `pull.ready`, with no look at the forge meanwhile; the limit of the wait
   counts from ship until they are asked, and from their yes after it. It ends a wait for checks, never one whose checks
@@ -103,12 +108,62 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   waiting. Only two fetches that succeeded, a pause apart, and did not bring the base back count as proof; a failure of any
   kind leaves the run as it is.
 
+## Review files
+
+- What review finds reaches Jig as two files of the task's folder, `findings` and `receipt`, for a run whose route has
+  `re-review`. Reel's ledger is the truth and the files mirror it (`domain/nodes/receipt.go`): written after the
+  transaction that moved the run, never inside one, and again by `Recover`. A row is Reel's when its place, text, finder
+  and round are those of a finding; every other row, and one whose status or reason was set through Jig, is left as it
+  is. The receipt is signed once no reader can follow, and is written first, naming the ledger to be, so that a crash
+  between the two reads as stale.
+- On a gated route the receipt pins the hash of the design the yes was given to, taken from Reel's records and not from
+  `design.md`. So the order of the two writes does not matter, and a file that is missing or was changed since reads as
+  stale.
+- After a merge a run that read its change closes its task only when the journal says that the receipt of that reading
+  stands in the folder: the writing is tried once more, and then the task stays open with the reason, so that no receipt
+  of another review closes it. A hotfix has no review in Jig's route, so none is asked of it.
+- A receipt Jig signed later, or over a fix (`fixes`, `evidence`), stays: only its `findings:` line moves.
+- A writing that fails stops no run: the journal says `task.review_not_written`, with no path in it, or
+  `task.review_written`. Jig's own commands claim no revision, so a write of theirs in the very moment Reel replaces the
+  file can be lost.
+
+## Project checks
+
+- Before the agent of a verification Reel runs the project's checks in the same attempt (`adapters/runtime/claude-code/checks.go`);
+  what runs and what it comes to is decided in `domain/verify`. The route's stage says so (`Checks`), so a run begun before
+  goes on as it did.
+- Before them the journal tells what will run (`plan: …`), and a change of documents that nothing reads runs none and has one line
+  (`domain/verify/explain.go`, `inert.go`; adr-20261224-a-change-of-documents-no-check-reads-passes). `Request.Search` is asked before any command: the first one empties
+  the folder git works in.
+- When they passed, the risk tests are proven in the same place (`domain/verify/evidence.go`, the copy in `evidence.go` of the adapter;
+  adr-20261224-reel-sees-a-risk-test-fail-without-the-change).
+- After a red one the agent does not run, and the change goes back within the repairs of review.
+- The project's scripts of `hooks.ready` run after green checks in the same attempt, those of `hooks.consolidate` after its agent, and those
+  of `hooks.ship` before anything is sent (`hooks.go` beside each; adr-20261224-the-projects-scripts-guard-three-gates). The stage's mark
+  `Hooks` says so. The leader tells the request the lists, the limit, what was set aside and the task's documents.
+- The time of ship starts anew after its scripts, and what would be sent is held to the yes and the level again after them.
+- The leader's loop of merges also closes tasks: a run with `pull.merged` and neither `task.closed` nor `task.left_open` is asked
+  about at each turn, so a restart loses none. It also takes a task back from `ready` when its run ended without a merge, so for up to 30
+  seconds after a cancel such a task cannot be started.
+
 ## Known limits
 
 - Where Reel still does less than Jig:
-  - it writes no branch and no closing into a task's `state`, so a merged task stays `active` in Jig
-    until a person closes it there: `status ready`, `knowledge_consolidated true`, `status consolidated`. For T2 and above Jig
-    also asks for the receipt of a review, which Reel does not write: the person first lowers the class to T1 with a reason;
+  - it writes no branch into a task's `state`, and closes there only what its autopilot merged: a T0, a T1, and a T2 or a
+    T3 whose receipt names the review its class asks for, unless filed before `route_evidence` or a hotfix of T2, which ask
+    for none; a T3 also with a yes to its `design.md` as it is, unless a P0 or a P1 is open or fixed in its `findings`. A T4 a
+    person closes, and a task of a manual run too. The receipt is current on the branch Reel sent, unless consolidation
+    added to a document a path or a domain the change matches: Jig calls it stale then, as it would its own. After the merge
+    it is stale too, so a person who closes a merged task by hand signs it first: `jig task receipt <id> --stage review` (`architecture-review` for a T3),
+    `jig context acknowledge`, then `status ready`, `knowledge_consolidated true` and `status consolidated`. Reel signs
+    no receipt for an empty change to spare them that;
+  - a P0 or a P1 of a run that was cancelled or failed stays open in `findings` after a later run of the task is read
+    clean: only a reader of its repair or a person ends one
+    (adr-20261223-a-review-is-repaired-twice-before-a-person-is-asked). A person closes such a task after
+    `jig task finding set <id> <F-id> dismissed --reason <text>`; Reel leaves a row changed so as it is;
+  - of Jig's profiles it runs `go`, `node`, `php`, `shell`, the layers over them and those with a `verify.sh` of the project's; no
+    `covers`, no container, no green result reused. Under `verify.full_run: ci` a script with no test named after it leaves
+    `tests/run.sh` to CI;
   - a pull request that conflicts with the main branch stays open for the person;
   - it cannot send work into an epic, and refuses a manual run of such a task.
 - A failed check ends the wait at once, and a pull request that was left is not looked at again: a re-run counts only when it has begun by
@@ -135,7 +190,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   and a repeat finds the branch.
 - A changed git name or e-mail between two tries of ship gives another commit, and the second is refused.
 - Proxies and certificates that stand only in the person's git settings are not used for the push.
-- Inside the sandbox no port can be opened, so tests that start a server fail there. In Reel itself those are
+- A program installed in the home folder, node from nvm among them, is not seen by a check; `/opt/homebrew/bin` and the system's are.
+- Inside the sandbox no port can be opened and the Go module cache cannot be read, so such project checks are blocked and the
+  run waits for a person, whose ways on are a rework, another try or closing the run. Tests that start a server fail there. In Reel itself those are
   `cmd/reel`, `adapters/delivery` and the adapters that start a sandbox of their own.
 - A file a person makes in the checkout before the implementation ends counts as part of the change and is sent.
 

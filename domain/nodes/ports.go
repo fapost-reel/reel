@@ -4,13 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
+	"github.com/fapost-reel/reel/domain/tracker"
 )
 
 var (
@@ -25,6 +28,8 @@ var (
 	ErrLevelMoved  = errors.New("the level of the project was changed")
 	ErrTaskExists  = errors.New("the task already exists")
 	ErrFileChanged = errors.New("the file changed since it was read")
+	// ErrReceiptKept: a receipt that Jig signed stands in the place of the one to be written.
+	ErrReceiptKept = errors.New("nodes: the receipt of the task was signed in Jig")
 	ErrInvalidTask = errors.New("invalid task")
 	// ErrInvalidID reports an id a new task may not have, ErrNoGoal a brief Jig would read as one
 	// that says nothing. Both are an invalid task.
@@ -111,7 +116,8 @@ type Tx interface {
 	AutopilotDecisions(project string, limit int) ([]Decision, error)
 
 	// AppendFinding adds one state of a finding; Findings are every row of a task. A row is never
-	// changed. What Finding.Validate refuses is refused.
+	// changed. What Finding.Validate refuses is refused. Findings of the task "" are those of every
+	// task of the project.
 	AppendFinding(Finding) error
 	Findings(project, task string) ([]Finding, error)
 
@@ -163,11 +169,15 @@ type Content interface {
 // settings.ErrInvalid. What is allowed is domain/settings'. BranchTaken reads the names of the
 // repository's own branches and of those fetched from origin, nothing else; it wraps
 // settings.ErrInvalid for a name git takes for no branch.
+//
+// Tracker is tracker.File at the commit, found false where there is none, under the rules of Team; what
+// cannot be read wraps tracker.ErrInvalid.
 type Source interface {
 	Process(ctx context.Context, root, commit string) (process.Process, error)
 	Knowledge(ctx context.Context, root, commit string) (knowledge.Base, error)
 	Team(ctx context.Context, root, commit string) (settings.Team, error)
 	BranchTaken(ctx context.Context, root, name string) (bool, error)
+	Tracker(ctx context.Context, root, commit string) (c tracker.Config, found bool, err error)
 }
 
 // Branches asks the forge about the branches of the repository a checkout's work goes to.
@@ -180,10 +190,12 @@ type Branches interface {
 // NewTask is what a task is created from.
 type NewTask struct {
 	ID, Title, Goal string
-	Criteria        []string
-	Class           process.Class
+	// Class is "" for a task the first step of its run judges.
+	Class process.Class
 	// Depth is the task's own, "" for the person's setting.
 	Depth process.Depth
+	// Card is what was read of the task's issue for the form, kept beside the brief; nil without one.
+	Card *tracker.Card
 }
 
 // TaskFiles is what a task's files said when they were read.
@@ -195,6 +207,8 @@ type TaskFiles struct {
 	Domains []string
 	// Depth is the task's own word on the depth of its route, "" when it has none.
 	Depth process.Depth
+	// Issue is the tracker's issue the task carries, "" when it names none.
+	Issue string
 	// StateDigest names the state file as read, for a later write.
 	StateDigest string
 }
@@ -206,6 +220,35 @@ type TaskInfo struct {
 	Status    string
 	// NoGoal says that the brief says nothing of what the task is for.
 	NoGoal bool
+}
+
+// GateRecord is what Jig's files of a task say about its design at the gate.
+type GateRecord struct {
+	// Text is design.md as it is shown.
+	Text []byte
+	// Shown are the digests of the texts Reel showed in any run of the task: a design.md that is one
+	// of them is Reel's own.
+	Shown []string
+	// Answers are the answers of the run, oldest first.
+	Answers []GateAnswer
+	// Decision is the last one of the run, nil while there is none.
+	Decision *GateDecision
+	// StateDigest names the state file as Read gave it.
+	StateDigest string
+}
+
+// GateAnswer is an answer at the gate, on the text it was given on.
+type GateAnswer struct {
+	At     time.Time
+	Design []byte
+	Words  string
+}
+
+// GateDecision is a yes or an answer to a text of the design. State is "approved" or "answered",
+// By is "human" or "agent".
+type GateDecision struct {
+	State, By string
+	Design    []byte
 }
 
 // Tasks are the task folders of a project at root and the queue they stand in.
@@ -226,11 +269,22 @@ type TaskInfo struct {
 // refused leaves the file as it was: what is not there is ErrNotFound, the rest ErrRefused. Prune
 // with dry writes nothing.
 //
+// SetGate brings a task's design.md, gate-answers and the gate keys of state to what the record
+// says, in that order, and may be repeated. It adds no answer line that is there, leaves state
+// alone without a decision, refuses (ErrFileChanged) a state that changed since it was read, and
+// writes nothing at all (ErrFileChanged) over a design.md that Reel did not show.
+//
 // MayStart and MayStartNew say why a person may not start a manual run of a task, of one that is
 // there or of one about to be made: what `jig task start` would refuse, and what a live session of
 // Jig holds. They wrap ErrRefused, say what to do and write nothing. The autopilot asks neither:
 // Queue says what it may take.
+//
+// IssuePattern is the project's task.issue_pattern as `jig task new` in the checkout reads it, the
+// zero value where none is set, and an error where it cannot be read. Create writes the issue the
+// pattern reads off the id, none where it cannot be read, and Check refuses what Jig refuses of the
+// "Issue:" line of the task's specification.
 type Tasks interface {
+	IssuePattern(root string) (jigformat.IssuePattern, error)
 	Check(root string, task NewTask) error
 	Create(root string, task NewTask) error
 	Read(root, id string) (TaskFiles, error)
@@ -239,6 +293,18 @@ type Tasks interface {
 	// in one replacement of the file, and refuses (ErrFileChanged) a file that changed since it was
 	// read.
 	SetClass(root, id string, class process.Class, reason, expectedDigest string) error
+	// Close marks a task whose change was merged as consolidated, as `jig task set <id> status
+	// consolidated` does after the knowledge decision: one replacement of the state file that keeps
+	// every other line. Closing a closed task writes nothing. It refuses a task a person
+	// has to close (ErrRefused) and says when the task is not there (ErrNotFound); any other error says
+	// to try again.
+	Close(root, id string) error
+	// Ready marks an active task ready, as Jig does for work that is proven, and Reopen takes a ready one
+	// back to active: each in one replacement of the state file that keeps every other line, and nothing
+	// is written for a task that is so already. Ready refuses (ErrRefused) what Close refuses and any
+	// status but active, Reopen any status but ready. ErrNotFound and the rest are as for Close.
+	Ready(root, id string) error
+	Reopen(root, id string) error
 	Queue(root string) (Queue, error)
 	// Enqueue files a task in the queue at a priority, 0 to 5 or NoPriority.
 	Enqueue(root, id string, priority int) error
@@ -246,4 +312,55 @@ type Tasks interface {
 	MayStartNew(root string, task NewTask) error
 	ChangeQueue(root string, change QueueChange) error
 	Prune(root string, dry bool, revision *int64) (Pruned, error)
+	SetGate(root, id string, gate GateRecord) error
+
+	// WriteReview mirrors the findings into the task's ledger, as jigformat.MergeLedger does, and with
+	// a receipt signs the task's, the receipt first: its Findings is taken from the folder, not from
+	// the argument, and its Design from the approved text where the receipt has one, else from the
+	// folder. A file is replaced only while it holds what was read
+	// (ErrFileChanged after three tries), no task folder is made (ErrNotFound), and nothing to write
+	// leaves the bytes as they are. It returns the findings edited through Jig, which it left, and
+	// ErrReceiptKept, with all else written, when the receipt left there is not of this reading.
+	WriteReview(root, id string, findings []jigformat.LedgerFinding, receipt *jigformat.Receipt) (kept []string, err error)
+	// LastFinding is the highest number the task's ledger holds, 0 without one. Ledgers are the rows
+	// of every task's ledger; a folder that cannot be read is left out.
+	LastFinding(root, id string) (int, error)
+	Ledgers(root string) (map[string][]jigformat.LedgerRow, error)
+}
+
+// Reading is what a review of a change read, as Jig's receipt pins it.
+type Reading struct {
+	// Tree is the change's own tree, without the knowledge and the specifications, and Diff the hash
+	// of what it changed of the base.
+	Tree, Diff string
+	// Files are the paths of that difference, Objects what each holds now, "" for a removed one.
+	Files   []string
+	Objects map[string]string
+	// Gone are the knowledge documents the change removed, and Edited the new content of those it
+	// edited.
+	Gone   []string
+	Edited map[string][]byte
+}
+
+// ChangeReader reads a change from its patch.
+type ChangeReader interface {
+	Reading(ctx context.Context, root, base, tree, patch string) (Reading, error)
+}
+
+// KnowledgeKeeper reads and writes the knowledge of what a stage left, in a repository of Reel's own.
+//
+// An implementation MAY refuse, with a reason, a patch or a tree it cannot put together. It MUST take
+// the change and the knowledge from their patches alone and leave nothing behind, give judge the tree
+// that would be sent and the files outside the knowledge changed or removed after the change, give a
+// patch from the base that gives its tree, and give back what it was given when there are no edits,
+// and judge's error as it is. In the run's tree it MUST write the edited documents alone, none where one differs,
+// only over the bytes that were judged, through no link and with no git. It MUST NOT write anything
+// else in the project or a node's tree, or decide what may be written.
+type KnowledgeKeeper interface {
+	// Left is the knowledge and the tree as the change left them.
+	Left(ctx context.Context, root string, change artifacts.ChangeContent) (knowledge.Base, error)
+	// Settle returns written with the edits judge asks for in its tree and patch, and writes them
+	// into the run's tree; inTree is false when a file there was not the judged one.
+	Settle(ctx context.Context, root, tree string, change, written artifacts.ChangeContent,
+		judge func(after knowledge.Base, outside []string) (knowledge.Edits, error)) (finished artifacts.ChangeContent, inTree bool, err error)
 }

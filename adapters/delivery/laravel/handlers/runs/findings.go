@@ -12,7 +12,8 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
-// reasonLimit is how many characters the reason for dismissing a finding takes.
+// reasonLimit is how many characters the reason for dismissing a finding, or setting a refusal aside,
+// takes.
 const reasonLimit = 1000
 
 // Finding is a finding of review as it stands.

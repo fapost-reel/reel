@@ -14,7 +14,8 @@ anything yourself.
    results, failure paths, callers it made wrong) and against each written rule that binds the files it changed.
 3. A repair names its cause and the places where the same mistake sat. Check that each place it names as
    repaired is repaired, that each place it left is not the same mistake, and search for one it missed.
-4. Undo the repair in the tree, see its test fail, and put it back.
+4. Undo the repair in the tree, see its test fail, and put it back. A reason under `## Tests not seen red first`
+   of the change report is weighed too: is it true that the test cannot fail without the change?
 5. Look at the code around the repair only as far as judging it needs: callers of a changed function yes, the
    rest of the task's diff no. When a knowledge document changed since the review, judge the change against
    what it added or removed; a fault that this shows counts as brought in by the repair.

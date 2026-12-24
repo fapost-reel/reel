@@ -54,7 +54,7 @@ func (s *local) Start(_ context.Context, l workspace.Limits, c workspace.Command
 	cmd := exec.Command("/usr/bin/sandbox-exec", append(append(params, "-p", text, c.Path), c.Args...)...)
 	cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr, cmd.ExtraFiles = l.Tree, c.Stdin, c.Stdout, c.Stderr, c.Extra
 	cmd.Env = append(append([]string{}, c.Env...), "ANTHROPIC_BASE_URL="+s.url, "CLAUDE_CODE_MAX_RETRIES=0")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: c.Terminal}
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
@@ -73,6 +73,7 @@ type started struct {
 
 func (p *started) Interrupt() error { return p.cmd.Process.Signal(os.Interrupt) }
 func (p *started) Wait() error      { <-p.done; return nil }
+func (p *started) Code() int        { <-p.done; return p.cmd.ProcessState.ExitCode() }
 
 // walk reads the arguments and environment of every process of this machine, as a neighbour node
 // can, and looks for two tokens by their hashes, so that it never holds them itself.

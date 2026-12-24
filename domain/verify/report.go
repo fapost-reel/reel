@@ -1,0 +1,383 @@
+package verify
+
+import (
+	"bytes"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/fapost-reel/reel/domain/jigformat"
+)
+
+// Verdict is what the checks came to.
+type Verdict string
+
+const (
+	Passed  Verdict = "passed"
+	Failed  Verdict = "failed"
+	Blocked Verdict = "blocked"
+	// TimedOut and Unfinished say that a check did not finish: nothing is judged, and it is run again.
+	TimedOut   Verdict = "timed out"
+	Unfinished Verdict = "unfinished"
+)
+
+// Report is what the checks said.
+type Report struct {
+	Verdict Verdict
+	results []*result
+	notes   []string
+	// late says that the time of the checks ran out, whatever their lines say.
+	late bool
+	// unchecked says that nothing passed and a profile is one Reel does not know.
+	unchecked bool
+}
+
+// line is one result line, "<profile>: <check>: <state> (<note>)".
+type line struct{ state, text, check string }
+
+// result is what one profile came to.
+type result struct {
+	profile string
+	lines   []line
+	// output is what its commands wrote.
+	output []byte
+	// covers says that the profile checks something, needsTool that a tool it needs for that is
+	// not there.
+	covers, needsTool bool
+	// empty says that the project has not every check of the profile, documents that a narrowed run
+	// has nothing but documents to check.
+	empty, documents bool
+	// unknown says that Reel does not run the profile.
+	unknown bool
+	// hook says that the lines are a script's of the project and no profile's, of names the script.
+	hook bool
+	of   string
+	// unread says that the line is of a change no check reads, and of no profile.
+	unread bool
+}
+
+func (r *result) line(check, state, note string) {
+	text := r.profile + ": " + check + ": " + state
+	if note != "" {
+		text += " (" + note + ")"
+	}
+	r.lines = append(r.lines, line{state, text, check})
+}
+
+func (r *result) skip(check, why string) { r.line(check, "skip", why) }
+
+// state is the worst of the states of the profile's lines, by the order of a verdict.
+func (r *result) state() string {
+	for _, state := range []string{"fail", "blocked", "incomplete", "pass"} {
+		for _, l := range r.lines {
+			if l.state == state {
+				return state
+			}
+		}
+	}
+	return "skip"
+}
+
+const refusedNote = "the sandbox or the closed network refused it"
+
+// judge is the verdict of one check of a module.
+func (c *checks) judge(r *result, check, note string, done Done) {
+	r.output = append(r.output, done.Output...)
+	switch {
+	// First: a command that traps the interrupt may exit as if it had passed.
+	case done.Late:
+		c.outOfTime(r, check)
+	case done.Code == 0:
+		r.line(check, "pass", note)
+	case done.Code < 0:
+		r.line(check, "incomplete", "killed by a signal, "+note)
+	case done.Code >= 128:
+		r.line(check, "incomplete", fmt.Sprintf("killed by signal %d, %s", done.Code-128, note))
+	case done.Refused:
+		r.line(check, "blocked", refusedNote)
+	case done.Code == 126 || done.Code == 127:
+		r.line(check, "blocked", fmt.Sprintf("it could not start, exit %d", done.Code))
+	default:
+		r.line(check, "fail", note)
+	}
+}
+
+// outOfTime says that a check did not run to its end, or at all, for want of time.
+func (c *checks) outOfTime(r *result, check string) {
+	c.late = true
+	r.line(check, "incomplete", "out of time")
+}
+
+// scripted takes the lines a script printed and judges it by its exit code, as Jig does.
+func (c *checks) scripted(r *result, done Done) {
+	r.output = append(r.output, done.Output...)
+	for text := range strings.SplitSeq(string(done.Output), "\n") {
+		text = strings.TrimRight(text, "\r")
+		m := verdictLine.FindStringSubmatchIndex(text)
+		if check, ok := strings.CutPrefix(text, r.profile+": "); ok && m != nil {
+			check = check[:max(0, m[0]-len(r.profile)-2)]
+			r.lines = append(r.lines, line{text[m[2]:m[3]], text, check})
+		}
+	}
+	// own says what the script's lines do not.
+	own := func(state, note string) {
+		for _, l := range r.lines {
+			if l.state == state {
+				return
+			}
+		}
+		r.line("verify.sh", state, note)
+	}
+	switch code := done.Code; {
+	case done.Late:
+		c.late = true
+		own("incomplete", "out of time")
+	case code == 0:
+		if len(r.lines) == 0 {
+			own("pass", "")
+		}
+	case code == 2:
+		if len(r.lines) == 0 {
+			own("skip", "")
+		}
+		// A skip by scope is no gap; any other is a tool that is not there.
+		for _, l := range r.lines {
+			r.needsTool = r.needsTool || !strings.Contains(l.text, ": skip (scope:")
+		}
+		r.needsTool = r.needsTool && r.covers
+	case code < 0:
+		own("incomplete", "killed by a signal")
+	case code == 3:
+		own("incomplete", "it says it did not finish")
+	case code >= 128:
+		own("incomplete", fmt.Sprintf("killed by signal %d", code-128))
+	case done.Refused:
+		// Which of its checks was refused is not told, so none of them is taken for a fault.
+		refused := false
+		for i, l := range r.lines {
+			if l.state == "fail" {
+				head, _, _ := strings.Cut(l.text, ": fail")
+				r.lines[i] = line{"blocked", head + ": blocked (" + refusedNote + ")", l.check}
+				refused = true
+			}
+		}
+		if !refused {
+			own("blocked", refusedNote)
+		}
+	case code == 126 || code == 127:
+		own("blocked", fmt.Sprintf("it could not start, exit %d", code))
+	default:
+		own("fail", fmt.Sprintf("exit %d", code))
+	}
+}
+
+// judge gives the verdict of all: a fail is repaired whatever else happened, then what only a
+// person can mend, then what is run again.
+func (r *Report) judge() {
+	count := map[string]int{}
+	needsTool := false
+	for _, p := range r.results {
+		// A script that passed checks nothing for a profile whose tool is missing.
+		if !p.hook || p.state() != "pass" {
+			count[p.state()]++
+		}
+		needsTool = needsTool || p.needsTool || p.empty && !slices.ContainsFunc(p.lines, func(l line) bool { return p.byScope(l) })
+	}
+	switch {
+	case count["fail"] > 0:
+		r.Verdict = Failed
+	case count["blocked"] > 0:
+		r.Verdict = Blocked
+	case r.late:
+		r.Verdict = TimedOut
+	case count["incomplete"] > 0:
+		r.Verdict = Unfinished
+	// Nothing was checked and a tool is missing: that is no pass.
+	case needsTool && count["pass"] == 0:
+		r.Verdict = Blocked
+	default:
+		r.Verdict = Passed
+	}
+}
+
+// byScope says that the change needs nothing of a check. One that a layer dropped is such a check
+// only for a change of documents: code that it would have read was not checked.
+func (r *result) byScope(l line) bool {
+	return strings.Contains(l.text, ": skip (scope:") && (r.documents || !strings.Contains(l.text, ": skip (scope: dropped by "))
+}
+
+// saysWhatWasNotChecked marks a report in which nothing passed and Reel does not know a profile: the
+// project goes on, and nothing says its work was checked.
+func (r *Report) saysWhatWasNotChecked() {
+	var unknown []string
+	for _, p := range r.results {
+		switch {
+		case p.unknown:
+			unknown = append(unknown, p.profile)
+		case !p.hook && !p.unread && p.state() == "pass":
+			return
+		}
+	}
+	if len(unknown) == 0 || r.Verdict != Passed {
+		return
+	}
+	r.unchecked = true
+	noun := "profile"
+	if len(unknown) > 1 {
+		noun = "profiles"
+	}
+	r.notes = append(r.notes, fmt.Sprintf("Reel checked nothing itself: it does not run the %s %s.", noun, strings.Join(unknown, ", ")))
+}
+
+// Lines are the result lines, one for each check.
+func (r Report) Lines() (out []string) {
+	for _, p := range r.results {
+		for _, l := range p.lines {
+			out = append(out, l.text)
+		}
+	}
+	return out
+}
+
+// summary counts the profiles as `jig verify` does, "" for a report of scripts alone.
+func (r Report) summary() string {
+	count := map[string]int{}
+	profiles := 0
+	for _, p := range r.results {
+		if !p.hook && !p.unread {
+			count[p.state()]++
+			profiles++
+		}
+	}
+	if profiles == 0 && len(r.results) > 0 {
+		return ""
+	}
+	out := fmt.Sprintf("verify: %d profiles, %d pass, %d fail, %d skip, %d incomplete",
+		profiles, count["pass"], count["fail"], count["skip"], count["incomplete"])
+	if count["blocked"] > 0 {
+		out += fmt.Sprintf(", %d blocked", count["blocked"])
+	}
+	return out
+}
+
+// text is the section: the lines, the output of the profiles that show says to quote, the summary and
+// the notes. Output is set in by four blanks: no line of it passes for a heading or a verdict.
+func (r Report) text(show func(*result) bool) string {
+	var out strings.Builder
+	for _, l := range r.Lines() {
+		out.WriteString(l + "\n")
+	}
+	for _, p := range r.results {
+		if len(bytes.TrimSpace(p.output)) == 0 || !show(p) {
+			continue
+		}
+		name := p.profile
+		if p.of != "" {
+			name += ": " + p.of
+		}
+		fmt.Fprintf(&out, "\nOutput of %s:\n\n", name)
+		for _, l := range strings.Split(strings.TrimRight(string(p.output), "\n"), "\n") {
+			out.WriteString("    " + l + "\n")
+		}
+	}
+	if summary := r.summary(); summary != "" {
+		out.WriteString("\n" + summary + "\n")
+	}
+	for _, note := range r.notes {
+		out.WriteString("\n" + note + "\n")
+	}
+	// The advice is of a check that was refused, and no script's.
+	refusedScript := func(p *result) bool { return p.hook && p.state() == "blocked" }
+	if r.Verdict == Blocked && r.results[0].profile != "tree" && !r.unproved() && !slices.ContainsFunc(r.results, refusedScript) {
+		out.WriteString("\nWhat the sandbox refuses a repair does not mend. For later runs, `verify.full_run: ci` and a line with `-` in " +
+			".ai/verify/<profile>.map leave such a check to CI.\n")
+	}
+	return out.String()
+}
+
+// unproved says that what a person is asked about is a test that was not proved: the hint about
+// what the sandbox refuses a check would not mend it.
+func (r Report) unproved() bool {
+	return slices.ContainsFunc(r.results, func(p *result) bool {
+		return (p.profile == riskProfile || p.profile == bugProfile) && p.state() == "blocked"
+	})
+}
+
+// Section is what stands under "## Checks run by Reel".
+func (r Report) Section() string {
+	return r.text(func(p *result) bool { return p.state() != "pass" && p.state() != "skip" })
+}
+
+// Log is the section with the output of every check.
+func (r Report) Log() string { return r.text(func(*result) bool { return true }) }
+
+// Differs is the report of a tree that is not the one of the change: something was left in it since, and
+// checks over it would say nothing of the change. A person looks: what lies there may be theirs.
+func Differs(paths []string) Report {
+	tree := &result{profile: "tree"}
+	tree.line("files differ from the change", "blocked", strings.Join(paths, ", "))
+	return Report{Verdict: Blocked, results: []*result{tree}}
+}
+
+// Changed adds that the checks changed files of the tree, which fails them: what is sent is what was
+// checked, so the change has to hold what they write.
+func (r *Report) Changed(paths []string) {
+	tree := &result{profile: "tree"}
+	tree.line("files changed by the checks", "fail", strings.Join(paths, ", "))
+	r.results = append(r.results, tree)
+	r.Verdict = Failed
+}
+
+var refusals = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)\b(bind|listen|connect)\b.*(operation not permitted|\bEPERM\b)`),
+	regexp.MustCompile(`(?i)(operation not permitted|\bEPERM\b).*\b(bind|listen|connect)\b`),
+	regexp.MustCompile(`/dev/ptmx.*(operation not permitted|\bEPERM\b)|(operation not permitted|\bEPERM\b).*/dev/ptmx`),
+	regexp.MustCompile(`sandbox_apply: Operation not permitted`),
+	// A place closed to the node, a module cache in the home folder among them.
+	regexp.MustCompile(`(?i)/(Users|Volumes|tmp|var/folders)/[^:'"]*['"]?: operation not permitted`),
+	regexp.MustCompile(`(?i)operation not permitted, \w+ '(/private)?/(Users|Volumes|tmp|var/folders)/`),
+	regexp.MustCompile(`dial (tcp|udp).*no such host|getaddrinfo ENOTFOUND|Could not resolve host`),
+	// A database of PHP, and a manager that may fetch nothing, say it their own way.
+	regexp.MustCompile(`SQLSTATE\[\w+\] \[2002\] Operation not permitted|connection to server .* failed: Operation not permitted`),
+	regexp.MustCompile(`Network access disabled by the environment`),
+}
+
+// Refusal reports whether a line of output shows the sandbox or the closed network saying no.
+func Refusal(line []byte) bool {
+	for _, shape := range refusals {
+		if shape.Match(line) {
+			return true
+		}
+	}
+	return false
+}
+
+// Document is the verification Reel writes: its own front matter and section, and then what the
+// agent wrote, when one ran. An agent's report that names no result is left as it is, for the check
+// of its form to refuse.
+func Document(r Report, agent []byte) []byte {
+	result := "failed"
+	var said []byte
+	if agent != nil {
+		doc := jigformat.ParseDocument(agent)
+		claimed, _ := doc.Get("result")
+		if claimed != "passed" && claimed != "failed" {
+			return agent
+		}
+		if r.Verdict == Passed {
+			result = claimed
+		}
+		said = bytes.TrimSpace(doc.Body())
+	}
+	checks := string(r.Verdict)
+	if r.unchecked && r.Verdict == Passed {
+		checks = "none"
+	}
+	var out bytes.Buffer
+	fmt.Fprintf(&out, "---\nresult: %s\nchecks: %s\n---\n\n## Checks run by Reel\n\n%s", result, checks, r.Section())
+	if len(said) > 0 {
+		fmt.Fprintf(&out, "\n## The agent's report\n\n%s\n", said)
+	}
+	return out.Bytes()
+}

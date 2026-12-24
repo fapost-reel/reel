@@ -103,6 +103,12 @@ func (j *journey) work(run string) {
 			j.must(err)
 			req.Inputs = append(req.Inputs, executors.Input{Kind: in.Kind, Content: content})
 		}
+		// What a stage is given is recorded before it starts, or the work is never ready.
+		told, err := j.engine.Knowledge(j.ctx, run, n.Stage, req.Inputs)
+		j.must(err)
+		if req.Knowledge = told.Text; len(told.Given) > 0 {
+			j.must(j.engine.Gave(j.ctx, a.ID, told))
+		}
 		j.must(j.runtime.Validate(j.ctx, req))
 		exec, err := j.runtime.Start(j.ctx, req)
 		j.must(err)

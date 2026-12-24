@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId } from 'vue'
-import { classes, depths, hotfixRefused, priorities, type Draft } from '../draft'
+import { computed, ref, useId } from 'vue'
+import { depths, priorities, type Draft } from '../draft'
 import { taskId } from '../taskId'
 
 /**
@@ -29,42 +29,17 @@ function write(name: 'title' | 'id' | 'goal', value: string) {
     props.draft[name] = value
     emit('edited', name)
 }
-function pick(name: 'class' | 'depth' | 'priority', value: string | number) {
+function pick(name: 'depth' | 'priority', value: string | number) {
     Object.assign(props.draft, { [name]: value })
     emit('edited', name)
-}
-
-const list = ref<HTMLElement>()
-async function focus(line: number) {
-    await nextTick()
-    list.value?.querySelectorAll('input')[line]?.focus()
-}
-function line(index: number, value: string) {
-    props.draft.criteria[index] = value
-    emit('edited', 'criteria')
-}
-function add(after: number) {
-    props.draft.criteria.splice(after + 1, 0, '')
-    emit('edited', 'criteria')
-    focus(after + 1)
-}
-function enter(event: KeyboardEvent, index: number) {
-    // Enter that ends a word being composed is not for the page.
-    if (event.isComposing) return
-    event.preventDefault()
-    add(index)
-}
-function remove(index: number) {
-    props.draft.criteria.splice(index, 1)
-    if (!props.draft.criteria.length) props.draft.criteria.push('')
-    emit('edited', 'criteria')
-    focus(Math.min(index, props.draft.criteria.length - 1))
 }
 
 const hotfix = computed(() => props.draft.depth === 'hotfix')
 // A hotfix goes first whatever the person had chosen, which comes back with another route.
 const priority = computed(() => (hotfix.value ? 0 : props.draft.priority))
-const refused = computed(() => props.errors.depth || hotfixRefused(props.draft))
+
+// A long line wraps, at about 80 characters in the width of the form.
+const rows = computed(() => Math.min(24, Math.max(5, props.draft.goal.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 80)), 0))))
 
 const value = (event: Event) => (event.target as HTMLInputElement).value
 </script>
@@ -85,40 +60,18 @@ const value = (event: Event) => (event.target as HTMLInputElement).value
 
         <div class="form-field">
             <label :for="at('goal')">What and why</label>
-            <textarea :id="at('goal')" name="goal" class="field" rows="5" v-bind="marks('goal')" :value="draft.goal" @input="write('goal', value($event))"></textarea>
+            <textarea :id="at('goal')" name="goal" class="field" :rows="rows" v-bind="marks('goal', true)" :value="draft.goal" @input="write('goal', value($event))"></textarea>
+            <p :id="at('goal-hint')" class="c3">Acceptance criteria may be written here: the agent takes them as they stand. It judges the risk class and writes the rest.</p>
             <p v-if="errors.goal" :id="at('goal-error')" class="field-error">{{ errors.goal }}</p>
-        </div>
-
-        <div class="form-field" role="group" :aria-labelledby="at('criteria')">
-            <span :id="at('criteria')">Acceptance criteria</span>
-            <ol ref="list" class="criteria">
-                <li v-for="(criterion, i) in draft.criteria" :key="i">
-                    <span class="c3" aria-hidden="true">{{ i + 1 }}</span>
-                    <label class="sr" :for="at('criterion-' + i)">Criterion {{ i + 1 }}</label>
-                    <input :id="at('criterion-' + i)" name="criterion" type="text" class="field" autocomplete="off" v-bind="marks('criteria')" :value="criterion" @input="line(i, value($event))" @keydown.enter="enter($event, i)" />
-                    <button type="button" class="btn ghost" :aria-label="'Remove criterion ' + (i + 1)" :disabled="draft.criteria.length === 1 && !criterion" @click="remove(i)">Remove</button>
-                </li>
-            </ol>
-            <button type="button" class="btn ghost add-criterion" @click="add(draft.criteria.length - 1)">Add a criterion</button>
-            <p v-if="errors.criteria" :id="at('criteria-error')" class="field-error">{{ errors.criteria }}</p>
-        </div>
-
-        <div class="form-field" data-field="class">
-            <span :id="at('class')">Risk class</span>
-            <div class="seg" role="group" :aria-labelledby="at('class')" v-bind="marks('class', true)">
-                <button v-for="c in classes" :key="c" type="button" :aria-pressed="draft.class === c" @click="pick('class', c)">{{ c }}</button>
-            </div>
-            <p :id="at('class-hint')" class="c3">A stage may ask to raise it, or to lower it with a reason.</p>
-            <p v-if="errors.class" :id="at('class-error')" class="field-error">{{ errors.class }}</p>
         </div>
 
         <div class="form-field" data-field="depth">
             <span :id="at('depth')">Route</span>
-            <div class="seg" role="group" :aria-labelledby="at('depth')" :aria-invalid="refused ? 'true' : undefined" :aria-describedby="refused ? at('depth-error') : undefined">
+            <div class="seg" role="group" :aria-labelledby="at('depth')" v-bind="marks('depth')">
                 <button v-for="d in depths" :key="d.value" type="button" :aria-pressed="draft.depth === d.value" @click="pick('depth', d.value)">{{ d.name }}</button>
             </div>
             <p v-if="!draft.depth && mySetting" class="c3">My setting is {{ mySetting }} for this project now.</p>
-            <p v-if="refused" :id="at('depth-error')" class="field-error">{{ refused }}</p>
+            <p v-if="errors.depth" :id="at('depth-error')" class="field-error">{{ errors.depth }}</p>
         </div>
 
         <div class="form-field" data-field="priority">

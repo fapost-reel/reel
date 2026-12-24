@@ -75,6 +75,10 @@ func play(ctx context.Context, dir string, delay time.Duration, out io.Writer) e
 	if err != nil {
 		return err
 	}
+	bookshelf, err := d.repository("bookshelf")
+	if err != nil {
+		return err
+	}
 	for _, scene := range []func() error{
 		func() error { return d.askedAndAnswered(shop) },
 		func() error { return d.leftRunning(shop) },
@@ -84,7 +88,12 @@ func play(ctx context.Context, dir string, delay time.Duration, out io.Writer) e
 		func() error { return d.lost(shop) },
 		func() error { return d.waitingToSend(shop) },
 		func() error { return d.failedReview(shop) },
+		func() error { return d.atGate(shop) },
+		func() error { return d.atGateAgain(shop) },
 		func() error { return d.suspended(notes) },
+		func() error { return d.classAsked(bookshelf) },
+		func() error { return d.classJudged(bookshelf) },
+		func() error { return d.classWithoutRoute(bookshelf) },
 	} {
 		if err := scene(); err != nil {
 			return err
@@ -162,6 +171,27 @@ func (d *demo) task(r repository, id, title string, class process.Class) error {
 	return d.engine.CreateTask(d.ctx, r.ID, nodes.NewTask{ID: id, Title: title, Goal: title + ".", Class: class})
 }
 
+// unjudged is a task as the form files it: with no class, which the run's first stage judges.
+func (d *demo) unjudged(r repository, id, title, goal string) error {
+	fmt.Fprintf(d.out, "%s: %s\n", filepath.Base(r.Path), title)
+	if err := d.pause(); err != nil {
+		return err
+	}
+	return d.engine.CreateTask(d.ctx, r.ID, nodes.NewTask{ID: id, Title: title, Goal: goal})
+}
+
+// successor is the run that replaced a run.
+func (d *demo) successor(run nodes.Run) (id string, err error) {
+	err = d.store.Read(d.ctx, func(tx nodes.Tx) (err error) {
+		id, err = nodes.Successor(tx, run)
+		return err
+	})
+	if err == nil && id == "" {
+		err = fmt.Errorf("the run of %s was not replaced", run.Task)
+	}
+	return id, err
+}
+
 // auto starts an autopilot run with the switch in the given position.
 func (d *demo) auto(r repository, mode nodes.Switch, id, title string) (nodes.Run, error) {
 	return d.autoClass(r, mode, id, title, process.T1)
@@ -171,6 +201,11 @@ func (d *demo) autoClass(r repository, mode nodes.Switch, id, title string, clas
 	if err := d.task(r, id, title, class); err != nil {
 		return nodes.Run{}, err
 	}
+	return d.start(r, mode, id)
+}
+
+// start starts an autopilot run of a task that is filed.
+func (d *demo) start(r repository, mode nodes.Switch, id string) (nodes.Run, error) {
 	if err := d.engine.SetAutopilot(d.ctx, r.ID, mode); err != nil {
 		return nodes.Run{}, err
 	}

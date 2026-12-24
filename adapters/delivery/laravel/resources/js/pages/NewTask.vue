@@ -2,18 +2,20 @@
 import { Link } from '@inertiajs/vue3'
 import { computed, nextTick, ref } from 'vue'
 import { useAction } from '../actions'
+import AgentDialog from '../components/AgentDialog.vue'
 import AppLayout from '../components/AppLayout.vue'
 import ChooseAccount from '../components/ChooseAccount.vue'
 import Icon from '../components/Icon.vue'
+import IssueField from '../components/IssueField.vue'
 import TaskForm from '../components/TaskForm.vue'
 import TaskRoute from '../components/TaskRoute.vue'
 import { useDraft } from '../draft'
-import { afterQueue, manualRun, stagesOf } from '../queued'
+import { afterQueue, manualRun, runnable } from '../queued'
 import { frameProps, useLive } from '../socket'
 import { taskId } from '../taskId'
-import type { Frame, Queued, Routes } from '../types'
+import type { Frame, Queued, Routes, Tracker } from '../types'
 
-const props = defineProps<Frame & { routes: Routes; queued: Queued | null; startable: string }>()
+const props = defineProps<Frame & { routes: Routes; queued: Queued | null; startable: string; tracker?: Tracker }>()
 
 const connection = useLive({ project: props.project.id, run: () => '', request: () => ({ only: frameProps }) })
 
@@ -30,23 +32,21 @@ const starting = ref(false)
 // What the last creation asked for, kept while the account is chosen, however often that is refused.
 let asked = false
 
-// The refusal of a depth speaks of the class too.
 function edited(field: string) {
     delete errors.value[field]
-    if (field === 'class') delete errors.value.depth
 }
 
-const startPossible = computed(() => !props.startable && stagesOf(props.routes, draft.class).length > 0)
+const startPossible = computed(() => !props.startable && !props.routes.error && runnable(props.routes, ''))
 // The route itself stands far below on a narrow screen, so the button says why it is off.
 const unstartable = computed(() => {
     if (props.startable || startPossible.value) return props.startable
-    return (props.routes.error ? 'The routes cannot be read' : 'There is no route for ' + draft.class) + ', so this task can only go to the queue.'
+    return (props.routes.error ? 'The routes cannot be read' : 'There is no route in this project yet') + ', so this task can only go to the queue.'
 })
 // Said only while the button it speaks of can be pressed.
 const manual = computed(() => (startPossible.value ? manualRun(props.runs) : undefined))
 
 const work = ref<HTMLElement>()
-const fields = ['id', 'title', 'goal', 'criteria', 'class', 'depth', 'priority']
+const fields = ['id', 'title', 'goal', 'depth', 'priority']
 
 /** The first field with an error gets the focus; of a row of buttons, the chosen one. */
 async function focusError() {
@@ -54,6 +54,9 @@ async function focusError() {
     const wrong = work.value?.querySelector<HTMLElement>('[aria-invalid="true"]')
     ;(wrong?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? wrong)?.focus()
 }
+
+// A task that exists ends the conversation that was about it.
+const dialog = ref<InstanceType<typeof AgentDialog>>()
 
 function create(start: boolean) {
     if (busy.value) return
@@ -64,23 +67,26 @@ function create(start: boolean) {
         id: draft.id || taskId(draft.title),
         title: draft.title,
         goal: draft.goal,
-        criteria: draft.criteria.filter((c) => c.trim()),
-        class: draft.class,
         depth: draft.depth,
         priority: draft.depth === 'hotfix' ? 0 : draft.priority,
         start,
+        ...(draft.card && { card: draft.card }),
     }
     post(address('/tasks'), data, {
         fields: 'Nothing was created. Correct the marked fields.',
         onSuccess: async () => {
             clear()
+            dialog.value?.done()
             // The message of the queue stands above the form.
             await nextTick()
             work.value?.scrollIntoView?.()
         },
         onError: (refused) => {
             // The task exists: sending the form again would only say that its id is taken.
-            if (refused.saved) return clear()
+            if (refused.saved) {
+                dialog.value?.done()
+                return clear()
+            }
             errors.value = Object.fromEntries(fields.filter((f) => refused[f]).map((f) => [f, refused[f]]))
             if (refused.accounts) logins.value = refused.accounts.split(',')
             focusError()
@@ -107,10 +113,12 @@ function choose(login: string) {
         <div ref="work" class="new-task">
             <p v-if="queued && !refusal" class="banner quiet queued" role="status">{{ afterQueue(queued, routes, autopilot) }}</p>
             <div class="new-grid">
+                <AgentDialog ref="dialog" :project="project.id" :draft="draft" :unavailable="startable" @edited="edited" />
                 <div class="new-main">
+                    <IssueField v-if="tracker" :project="project.id" :tracker="tracker" :draft="draft" @filled="['title', 'id', 'goal'].forEach(edited)" />
                     <TaskForm :draft="draft" :errors="errors" :my-setting="routes.depth" @edited="edited" />
                 </div>
-                <TaskRoute :routes="routes" :cls="draft.class" :depth="draft.depth || routes.depth" />
+                <TaskRoute :routes="routes" :depth="draft.depth || routes.depth" />
             </div>
         </div>
 

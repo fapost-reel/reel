@@ -204,7 +204,7 @@ func TestWhatTheCLIOpens(t *testing.T) {
 // The stages that plan, check a plan and review write and read kinds of their own.
 func TestThePlanAndTheReviewAreKindsOfTheRuntime(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []artifacts.Kind{artifacts.Plan, artifacts.PlanCheck, artifacts.Review} {
+	for _, kind := range []artifacts.Kind{artifacts.Plan, artifacts.PlanCheck, artifacts.Review, artifacts.Discovery, artifacts.Design} {
 		f := newRun(t, recording(t, "success"), artifacts.Specification)
 		f.request.Output = kind
 		f.request.Inputs = append(f.request.Inputs, executors.Input{Kind: kind, Content: []byte("# x\n")})
@@ -225,5 +225,22 @@ func TestTheFindingsAreAnInputAndNoOutput(t *testing.T) {
 	f.request.Output = artifacts.Findings
 	if f.runtime.Validate(context.Background(), f.request) == nil {
 		t.Error("a stage writes the findings")
+	}
+}
+
+// A node writes a classification, and the stages after it are given one.
+func TestAClassificationGoesInAndComesOut(t *testing.T) {
+	t.Parallel()
+	f := newRun(t, recording(t, "success"), artifacts.Classification)
+	f.request.Inputs = append(f.request.Inputs, executors.Input{Kind: artifacts.Classification, Content: []byte("---\nclass: T1\nclass_reason: r\n---\n")})
+	if err := f.runtime.Validate(context.Background(), f.request); err != nil {
+		t.Fatal(err)
+	}
+	result(t, f.start(t))
+	state := filepath.Join(f.runtime.Data, "state", "attempt-1")
+	for _, want := range []string{filepath.Join(state, "in", "2-classification.md"), filepath.Join(state, "out", "classification.md")} {
+		if !strings.Contains(string(f.sandbox.prompt), want) {
+			t.Errorf("the prompt names no %s:\n%s", want, f.sandbox.prompt)
+		}
 	}
 }

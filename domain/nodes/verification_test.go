@@ -133,3 +133,160 @@ func TestRepeatAFailedVerification(t *testing.T) {
 		t.Fatalf("%+v, run %s", n, h.run(r.ID).Status)
 	}
 }
+
+// checked is a verification Reel ran the checks for, with what Reel says of them and the agent's result.
+func checked(checks, result string, lines ...string) executors.Result {
+	res := output(artifacts.Verification)
+	res.Artifact = []byte("---\nresult: " + result + "\nchecks: " + checks + "\n---\n# Verification\n## Checks run by Reel\n" + strings.Join(lines, "\n") + "\n")
+	return res
+}
+
+// verifying leads a T1 run, whose verification Reel runs, to that stage.
+func (h *harness) verifying(mode nodes.Switch) nodes.Run {
+	h.Helper()
+	r := h.classed(mode, process.T1, "")
+	h.done("")
+	h.send(changing(1, ""))
+	h.goTo("verify")
+	return r
+}
+
+// waitsOnChecks says that the newest run waits at its verification after so many repairs, and that
+// a stop counts as one failed run of an autopilot.
+func (h *harness) waitsOnChecks(mode nodes.Switch, repairs int) {
+	h.Helper()
+	r, failures := h.last(), map[nodes.Switch]int{nodes.Off: 0, nodes.Stops: 1, nodes.Free: 1}[mode]
+	if r.Status != nodes.RunWaiting || r.Need != nodes.NeedVerification || h.decided("repair") != repairs || h.projectNow().Failures != failures {
+		h.Fatalf("%s: %s %s, %d repairs, %d failures", mode, r.Status, r.Need, h.decided("repair"), h.projectNow().Failures)
+	}
+}
+
+// A red verification goes back to be repaired twice in every mode, and neither repair is a failed
+// run. Then it waits in every mode, a run turned free too.
+func TestARedVerificationIsRepairedTwice(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []nodes.Switch{nodes.Off, nodes.Stops, nodes.Free} {
+		h := newHarness(t, mode)
+		r := h.verifying(mode)
+		for tree := 2; tree <= 3; tree++ {
+			h.send(checked("failed", "failed", "go: test: fail"))
+			h.goTo("implement")
+			if got := h.given(artifacts.Verification); len(got) != 1 || !strings.Contains(got[0], "go: test: fail") {
+				t.Fatalf("%s: the repair is given %v", mode, got)
+			}
+			if h.projectNow().Failures != 0 || h.reason("run.repair") != "go: test: fail" {
+				t.Fatalf("%s: %d failures, %q", mode, h.projectNow().Failures, h.reason("run.repair"))
+			}
+			h.send(changing(tree, ""))
+			h.goTo("verify")
+		}
+		h.send(checked("failed", "failed", "go: test: fail"))
+		h.waitsOnChecks(mode, 2)
+		// The person is told that the last repair changed nothing.
+		again := "go: test: fail is red again after repair 2."
+		if got := h.last().Reason; !strings.HasPrefix(got, again) {
+			t.Errorf("%s: %q", mode, got)
+		}
+		if mode == nodes.Stops {
+			h.must(h.engine.SetRunMode(h.ctx, r.ID, nodes.AutopilotFree))
+			h.waitsOnChecks(mode, 2)
+		}
+	}
+}
+
+// Checks that could not run are not the change's to mend: no repair is spent and a person decides.
+func TestABlockedVerificationWaits(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []nodes.Switch{nodes.Off, nodes.Stops, nodes.Free} {
+		h := newHarness(t, mode)
+		r := h.verifying(mode)
+		h.send(checked("blocked", "failed", "go: test: blocked"))
+		h.waitsOnChecks(mode, 0)
+		if mode == nodes.Stops {
+			h.must(h.engine.SetRunMode(h.ctx, r.ID, nodes.AutopilotFree))
+			h.waitsOnChecks(mode, 0)
+		}
+		h.must(h.engine.Rework(h.ctx, r.ID))
+		h.goTo("implement")
+	}
+}
+
+// Green checks and an agent that says no are repaired the same way.
+func TestAVerificationTheAgentFailedIsRepaired(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nodes.Free)
+	h.verifying(nodes.Free)
+	h.send(checked("passed", "failed", "go: test: pass"))
+	h.goTo("implement")
+	if got := h.reason("run.repair"); got != "the verification did not pass" {
+		t.Errorf("%q", got)
+	}
+}
+
+// Review and verification share the two repairs.
+func TestTheRepairsOfAReviewAndAVerificationAreCountedTogether(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nodes.Free)
+	h.repairing(nodes.Free, p1)
+	h.send(changing(2, ""))
+	h.send(reviewed(nil, "F1 | repaired | a test"))
+	h.goTo("verify")
+	h.send(checked("failed", "failed", "go: test: fail"))
+	h.goTo("implement")
+	h.send(changing(3, ""))
+	h.goTo("re-review")
+	h.send(clean())
+	h.send(checked("failed", "failed", "go: vet: fail"))
+	h.waitsOnChecks(nodes.Free, 2)
+}
+
+// The same checks red after a repair are told to the next one, with Jig's words, though no finding
+// is open; other checks are not.
+func TestTheRepairerIsToldThatTheSameIsRed(t *testing.T) {
+	t.Parallel()
+	for second, again := range map[string]bool{"go: test: fail (7 of 9)": true, "go: vet: fail": false} {
+		h := newHarness(t, nodes.Off)
+		h.verifying(nodes.Off)
+		h.send(checked("failed", "failed", "go: test: fail (1 of 3)"))
+		if got := h.given(artifacts.Findings); got != nil {
+			t.Fatalf("the first repair is told %s", got)
+		}
+		h.send(changing(2, ""))
+		h.send(checked("failed", "failed", second))
+		h.goTo("implement")
+		if !again {
+			if got := h.given(artifacts.Findings); got != nil || h.reason("run.stuck") != "" {
+				t.Errorf("another check: %s %q", got, h.reason("run.stuck"))
+			}
+			continue
+		}
+		want := "go: test: fail is red again after repair 1. If the failing test is outside your change"
+		if got := h.ledgerGiven(); !strings.Contains(got, want) || !strings.HasPrefix(h.reason("run.stuck"), want) {
+			t.Errorf("%s\njournal: %s", got, h.reason("run.stuck"))
+		}
+	}
+}
+
+// A verification that says nothing of checks goes as before on a route that repairs too.
+func TestAVerificationWithoutChecksIsNotRepaired(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nodes.Free)
+	h.verifying(nodes.Free)
+	h.send(notPassed)
+	if r := h.last(); r.Status != nodes.RunFailed || h.decided("repair") != 0 {
+		t.Errorf("%s %s", r.Status, r.Need)
+	}
+}
+
+// A route with no reader of repairs goes as before, whatever the document says.
+func TestARunWithoutAReReviewIsNotRepaired(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nodes.Free)
+	r := h.auto("a")
+	h.end(r.ID, output(artifacts.Specification))
+	h.end(r.ID, output(artifacts.Change))
+	h.end(r.ID, checked("failed", "failed", "go: test: fail"))
+	if got := h.run(r.ID); got.Status != nodes.RunFailed {
+		t.Errorf("%s %s", got.Status, got.Need)
+	}
+}

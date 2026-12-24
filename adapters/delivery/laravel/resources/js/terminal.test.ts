@@ -1,0 +1,286 @@
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { Terminal as Xterm } from '@xterm/xterm'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import AgentDialog from './components/AgentDialog.vue'
+import Terminal from './components/Terminal.vue'
+import { emptyDraft } from './draft'
+import { useTerminal, type Ticket } from './terminal'
+import { daemon, socket, Socket, until } from './testterminal'
+
+vi.mock('@inertiajs/vue3', () => ({ router: { post: vi.fn() } }))
+enableAutoUnmount(afterEach)
+afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+})
+
+const ticket = async (): Promise<Ticket> => ({ id: 't1', error: '' })
+
+async function connected(give = ticket) {
+    daemon()
+    const result = vi.fn()
+    const terminal = useTerminal(give, result)
+    await terminal.open()
+    socket().accept()
+    return { terminal, result }
+}
+
+describe('input', () => {
+    const decode = (frames: (string | Uint8Array)[]) => frames.map((f) => new TextDecoder('utf-8', { fatal: true }).decode(f as Uint8Array))
+
+    it('goes as UTF-8 in binary frames, Cyrillic included', async () => {
+        const { terminal } = await connected()
+        terminal.send('привет\r')
+        expect(decode(socket().typed)).toEqual(['привет\r'])
+    })
+
+    it('of a big paste goes in frames of at most 16 KB, none cutting a character', async () => {
+        const { terminal } = await connected()
+        const paste = 'я'.repeat(9000) + '€'.repeat(9000) + '😀'.repeat(9000)
+        terminal.send(paste)
+        const frames = socket().typed as Uint8Array[]
+        expect(Math.max(...frames.map((f) => f.byteLength))).toBeLessThanOrEqual(16 * 1024)
+        expect(decode(frames).join('')).toBe(paste)
+    })
+
+    it('is dropped while there is no open socket', async () => {
+        daemon()
+        const terminal = useTerminal(ticket, vi.fn())
+        terminal.send('a')
+        await terminal.open()
+        terminal.send('b')
+        expect(socket().sent).toEqual([])
+    })
+})
+
+describe('the size', () => {
+    it('is told once the socket opens, kept within what the daemon takes', async () => {
+        daemon()
+        const terminal = useTerminal(ticket, vi.fn())
+        terminal.resize(900, 0)
+        await terminal.open()
+        socket().accept()
+        terminal.resize(NaN, 40)
+        terminal.resize(100, 30)
+        expect(socket().sent).toEqual(['{"cols":500,"rows":1}', '{"cols":100,"rows":30}'])
+    })
+})
+
+describe('the states', () => {
+    it('open a socket at the address of the ticket, and work once the agent started', async () => {
+        const { terminal } = await connected()
+        expect(socket().url).toBe('ws://' + location.host + '/terminals/t1')
+        expect(socket().binaryType).toBe('arraybuffer')
+        expect(terminal.state.value).toBe('opening')
+        socket().tell({ type: 'started' })
+        expect(terminal.state.value).toBe('working')
+    })
+
+    it.each([
+        ['a close without "ended" is a broken connection', () => socket().drop(), 'lost', ''],
+        ['"ended" with no reason is the agent\'s own end', () => socket().tell({ type: 'ended', why: '' }), 'ended', ''],
+        ['"ended" with a reason before "started" never started', () => socket().tell({ type: 'ended', why: 'No token.' }), 'failed', 'No token.'],
+    ])('%s', async (_, act, state, why) => {
+        const { terminal } = await connected()
+        act()
+        expect([terminal.state.value, terminal.why.value]).toEqual([state, why])
+    })
+
+    it('say that an agent was broken off after it started', async () => {
+        const { terminal } = await connected()
+        socket().tell({ type: 'started' })
+        socket().tell({ type: 'ended', why: 'Four hours passed.' })
+        socket().drop()
+        expect([terminal.state.value, terminal.why.value]).toEqual(['broken-off', 'Four hours passed.'])
+        expect(socket().closed).toBe(true)
+    })
+
+    it('fail with what the ticket was refused with', async () => {
+        const { terminal } = await connected(ticket)
+        terminal.close()
+        daemon()
+        const refused = useTerminal(async () => ({ id: '', error: 'Four terminals are open.' }), vi.fn())
+        await refused.open()
+        expect([refused.state.value, refused.why.value, Socket.all.length]).toEqual(['failed', 'Four terminals are open.', 0])
+    })
+
+    it.each([
+        ['the answer of a refused request', new Error('Reel answered 500.'), 'Reel answered 500.'],
+        ['no answer at all', new TypeError('Failed to fetch'), 'Reel does not answer.'],
+    ])('fail with words for %s', async (_, thrown, why) => {
+        daemon()
+        const terminal = useTerminal(async () => Promise.reject(thrown), vi.fn())
+        await terminal.open()
+        expect([terminal.state.value, terminal.why.value]).toEqual(['failed', why])
+    })
+
+    it('open no socket when closed before the ticket came', async () => {
+        daemon()
+        let give = (_: Ticket) => {}
+        let signal: AbortSignal | undefined
+        const terminal = useTerminal((s) => {
+            signal = s
+            return new Promise((resolve) => (give = resolve))
+        }, vi.fn())
+        const opening = terminal.open()
+        terminal.close()
+        expect(signal!.aborted).toBe(true)
+        give({ id: 't1', error: '' })
+        await opening
+        expect([terminal.state.value, Socket.all.length]).toEqual(['none', 0])
+    })
+
+    it.each(['opening', 'working', 'ended', 'failed', 'broken-off', 'lost'])('go to none when the person closes while %s', async (state) => {
+        const { terminal } = await connected()
+        if (state === 'working' || state === 'broken-off') socket().tell({ type: 'started' })
+        if (state === 'ended') socket().tell({ type: 'ended', why: '' })
+        if (state === 'failed' || state === 'broken-off') socket().tell({ type: 'ended', why: 'x' })
+        if (state === 'lost') socket().drop()
+        expect(terminal.state.value).toBe(state)
+        terminal.close()
+        expect([terminal.state.value, terminal.why.value, socket().closed || state === 'lost']).toEqual(['none', '', true])
+    })
+
+    it('are not changed by late frames of an old connection', async () => {
+        const { terminal, result } = await connected()
+        const old = socket()
+        terminal.close()
+        await terminal.open()
+        old.tell({ type: 'started' })
+        old.tell({ type: 'result', result: {} })
+        old.tell({ type: 'ended', why: 'old' })
+        old.drop()
+        expect([terminal.state.value, terminal.why.value, result.mock.calls.length]).toEqual(['opening', '', 0])
+    })
+
+    it('keep output that came before the screen, in order', async () => {
+        const { terminal } = await connected()
+        socket().write('one ')
+        const got: string[] = []
+        terminal.read((bytes) => got.push(new TextDecoder().decode(bytes)))
+        socket().write('two')
+        expect(got.join('')).toBe('one two')
+    })
+})
+
+/** The real xterm, as the component makes it, with a terminal connected to it. */
+async function screen() {
+    const { terminal } = await connected()
+    const opened = vi.spyOn(Xterm.prototype, 'open')
+    const page = mount(Terminal, { props: { terminal }, attachTo: document.body })
+    await until(() => opened.mock.contexts.length > 0)
+    const xterm = opened.mock.contexts[0] as Xterm
+    const shown = async (text: string) => {
+        socket().write(text)
+        await new Promise<void>((done) => xterm.write('', done))
+    }
+    const line = (n: number) => xterm.buffer.active.getLine(n)!
+    return { terminal, page, xterm, shown, line }
+}
+
+describe('what the agent writes', () => {
+    it('makes no link of OSC 8', async () => {
+        const { shown, line } = await screen()
+        await shown('\x1b]8;;https://example.com\x07text\x1b]8;;\x07')
+        expect(line(0).translateToString(true)).toBe('text')
+        // xterm keeps the number of a cell's link there; without one there is nothing to press.
+        const cell = line(0).getCell(0) as unknown as { extended: { urlId: number } }
+        expect(cell.extended.urlId).toBeFalsy()
+    })
+
+    it('reaches no clipboard, window, question or markup', async () => {
+        const clipboard = { writeText: vi.fn(), write: vi.fn(), readText: vi.fn(), read: vi.fn() }
+        vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue(clipboard as unknown as Clipboard)
+        const open = vi.spyOn(window, 'open').mockReturnValue(null)
+        const confirm = vi.fn(() => true)
+        vi.stubGlobal('confirm', confirm)
+        const title = document.title
+        const { shown, line, page } = await screen()
+        await shown('\x1b]52;c;aGVsbG8=\x07\x1b]0;taken\x07<img src=x onerror=alert(1)>')
+        expect(line(0).translateToString(true)).toBe('<img src=x onerror=alert(1)>')
+        expect(document.querySelectorAll('img')).toHaveLength(0)
+        await until(() => !!page.element.parentElement!.querySelector('.xterm-rows')!.textContent!.includes('<img'))
+        expect([open.mock.calls.length, confirm.mock.calls.length, document.title]).toEqual([0, 0, title])
+        for (const call of Object.values(clipboard)) expect(call).not.toHaveBeenCalled()
+    })
+
+    it('is drawn with Cyrillic whole when a character is split between frames', async () => {
+        const { line, xterm } = await screen()
+        const bytes = new TextEncoder().encode('привет')
+        socket().onmessage!({ data: bytes.slice(0, 3).buffer })
+        socket().onmessage!({ data: bytes.slice(3).buffer })
+        await new Promise<void>((done) => xterm.write('', done))
+        expect(line(0).translateToString(true)).toBe('привет')
+    })
+})
+
+describe('the screen', () => {
+    it('tells its size to the daemon, at first and when it changes', async () => {
+        const { xterm } = await screen()
+        expect(socket().sent).toContain('{"cols":80,"rows":24}')
+        xterm.resize(100, 30)
+        expect(socket().sent.at(-1)).toBe('{"cols":100,"rows":30}')
+    })
+})
+
+describe('the keyboard', () => {
+    it('gives Tab and Escape to the agent and leaves by Control+Shift+M', async () => {
+        const { xterm, page } = await screen()
+        const press = (init: KeyboardEventInit) => xterm.textarea!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }))
+        press({ key: 'Tab', code: 'Tab', keyCode: 9 })
+        press({ key: 'Escape', code: 'Escape', keyCode: 27 })
+        expect(socket().typed.map((b) => new TextDecoder().decode(b as Uint8Array))).toEqual(['\t', '\x1b'])
+        expect(page.emitted('leave')).toBeUndefined()
+        press({ key: 'М', code: 'KeyM', keyCode: 77, ctrlKey: true, shiftKey: true })
+        expect(page.emitted('leave')).toHaveLength(1)
+        expect(socket().typed).toHaveLength(2)
+        expect(xterm.textarea!.getAttribute('aria-label')).toBe('Terminal of the agent')
+    })
+
+    it('has its keys back once there is no agent, so Tab moves on', async () => {
+        const { xterm } = await screen()
+        socket().tell({ type: 'ended', why: '' })
+        const tab = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', keyCode: 9, bubbles: true, cancelable: true })
+        xterm.textarea!.dispatchEvent(tab)
+        expect(tab.defaultPrevented).toBe(false)
+    })
+})
+
+describe('leaving the page', () => {
+    async function dialog() {
+        daemon()
+        const page = mount(AgentDialog, { props: { project: 'p', draft: emptyDraft(), unavailable: '' }, attachTo: document.body })
+        await page.find('button').trigger('click')
+        await flushPromises()
+        socket().accept()
+        return page
+    }
+
+    it('closes the channel on pagehide, and says so on the way back', async () => {
+        const page = await dialog()
+        window.dispatchEvent(new Event('pagehide'))
+        await flushPromises()
+        expect(socket().closed).toBe(true)
+        expect(page.text()).toContain('The connection broke, so Reel stopped the agent.')
+    })
+
+    it('closes the channel on unmount', async () => {
+        const page = await dialog()
+        page.unmount()
+        expect(socket().closed).toBe(true)
+    })
+
+    it('is asked about only while an agent works', async () => {
+        const asks = () => {
+            const event = new Event('beforeunload', { cancelable: true })
+            window.dispatchEvent(event)
+            return event.defaultPrevented
+        }
+        const page = await dialog()
+        socket().tell({ type: 'started' })
+        expect(asks()).toBe(true)
+        socket().tell({ type: 'ended', why: '' })
+        expect(asks()).toBe(false)
+        page.unmount()
+    })
+})

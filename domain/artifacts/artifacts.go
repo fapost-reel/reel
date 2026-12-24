@@ -22,15 +22,25 @@ const (
 	Knowledge     Kind = "knowledge"
 	// PullRequest is where the ship stage sent the work.
 	PullRequest Kind = "pull_request"
-	Plan        Kind = "plan"
-	PlanCheck   Kind = "plan_check"
-	Review      Kind = "review"
+	// Discovery is what a task of T3 found out, Design what is built once a person said yes to it.
+	Discovery Kind = "discovery"
+	Design    Kind = "design"
+	Plan      Kind = "plan"
+	PlanCheck Kind = "plan_check"
+	Review    Kind = "review"
 	// Questions is what a stage writes instead of its output when it needs a decision, and Answers
 	// is the decision.
 	Questions Kind = "questions"
 	Answers   Kind = "answers"
 	// Findings is what review found so far. Reel writes it, and no stage does.
 	Findings Kind = "findings"
+	// Classification is the risk class of a task and why, the first thing done for one without.
+	Classification Kind = "classification"
+	// Refusal is what Reel writes instead of a stage's output when a script of the project refused.
+	Refusal Kind = "refusal"
+	// Issue is the card of the tracker's issue as it was read for a task. Reel writes it. It is not
+	// Known on purpose: no process can name it, so it never reaches a stage.
+	Issue Kind = "issue"
 )
 
 // SchemaVersion is the version of the forms Check knows.
@@ -68,5 +78,5 @@ func Digest(content []byte) string {
 
 // Known reports whether k is one of the kinds.
 func (k Kind) Known() bool {
-	return slices.Contains([]Kind{Brief, Specification, Plan, PlanCheck, Change, Review, Verification, Knowledge, PullRequest, Questions, Answers, Findings}, k)
+	return slices.Contains([]Kind{Brief, Discovery, Design, Specification, Plan, PlanCheck, Change, Review, Verification, Knowledge, PullRequest, Questions, Answers, Findings, Classification, Refusal}, k)
 }

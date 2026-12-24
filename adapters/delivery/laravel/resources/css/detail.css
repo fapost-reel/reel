@@ -7,6 +7,23 @@
 .run-reason { flex-basis: 100%; }
 .sums { display: flex; flex-direction: column; gap: 4px; }
 
+/* The class with its reason, and the criteria, between the run's line and its route. */
+.judged { display: flex; flex-direction: column; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.judged > * { max-width: 100ch; }
+.judged h2, .judged summary { font-size: 14px; font-weight: 600; }
+.judged ul { display: flex; flex-direction: column; gap: 4px; padding-left: 18px; list-style: disc; }
+.judged details ul { margin-top: 8px; }
+.judged p > a { margin-left: 8px; }
+
+/* Whether the issue of the task has changed. Its texts are long and other people's. */
+.issue-change { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.issue-change > * { max-width: 100ch; }
+.issue-change .issue-row { align-items: center; }
+.issue-change h3 { font-size: 14px; font-weight: 600; }
+.issue-said { font-weight: 600; }
+.issue-one { display: flex; flex-direction: column; gap: 4px; align-self: stretch; }
+.issue-text { max-height: 12rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px; background: var(--sunk); }
+
 .detail { container-type: inline-size; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); }
 .node, .journal { display: flex; flex-direction: column; align-items: stretch; gap: 12px; min-width: 0; padding: 12px 18px; }
 .node { border-right: 1px solid var(--line); }
@@ -22,6 +39,12 @@
     max-width: 68ch; max-height: 30rem; margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
     font: 400 15px/1.6 var(--font-ui);
 }
+/* The design at its gate is read whole, in the body of the page. */
+.design { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.design-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.artifact-text.whole { max-height: none; overflow: visible; }
+.design .artifact-text + .artifact-text { padding-top: 12px; border-top: 1px solid var(--line); }
+.remark { flex: none; max-width: 68ch; }
 .attempts { display: flex; flex-direction: column; gap: 12px; }
 .attempts p { display: flex; flex-wrap: wrap; gap: 8px; }
 
@@ -54,6 +77,7 @@
 .own { max-width: 68ch; }
 .own.chosen { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
 .why { display: block; }
+.option .c3 { flex: none; }
 /* The answer stays in sight under a long text. */
 .dock .actions.stay { position: sticky; bottom: -12px; margin-bottom: -12px; padding: 12px 0; background: inherit; }
 .send-preview { display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }

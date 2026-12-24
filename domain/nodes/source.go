@@ -6,9 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
@@ -39,6 +37,8 @@ type Told struct {
 	Stage          string
 	Files, Domains []string
 	Given          []knowledge.Given
+	// Past are the findings of other tasks the text names, "<task> <id>" each.
+	Past []string
 }
 
 // Knowledge is what a stage of a run is told about the project: the documents of the run's base
@@ -69,28 +69,59 @@ func (e *Engine) Knowledge(ctx context.Context, run, stage string, inputs []exec
 	told.Domains = task.Domains
 	s, _ := r.Route.Stage(stage)
 	told.Files = touched(base.Tree, s.Output, inputs)
-	chosen, err := knowledge.Resolve(base, knowledge.Selectors{Stage: jigStage(stage), Files: told.Files, Domains: told.Domains})
+	chosen, err := knowledge.Resolve(base, knowledge.Selectors{Stage: jigStage(r.Route, stage), Files: told.Files, Domains: told.Domains})
 	if err != nil {
 		return told, err
 	}
 	told.Text, told.Given = knowledge.Request(base, chosen)
+	if s.Settles && e.Keeper != nil && len(base.Docs) > 0 {
+		more, err := e.settlingText(ctx, r, p, stage)
+		if err != nil {
+			return told, err
+		}
+		told.Text = append(told.Text, more...)
+	}
+	if !slices.Contains(checksPast, stage) {
+		return told, nil
+	}
+	lines, named, err := e.past(ctx, p, r.Task, told.Files)
+	if err != nil {
+		return told, err
+	}
+	if told.Past = named; len(lines) > 0 {
+		told.Text = fmt.Appendf(told.Text, pastSection, strings.Join(lines, "\n"))
+	}
 	return told, nil
 }
 
 // jigStage is the name documents know a stage by: Jig has one review and one plan where Reel has
-// a stage for each reader.
-func jigStage(stage string) string {
+// a stage for each reader. A gated route checks a design, and reads a repair after the review of
+// its architecture.
+func jigStage(route process.Route, stage string) string {
+	// Whatever a route calls the stage that writes the change, the gate of the knowledge asks by
+	// Jig's name, so the stage is given by it.
+	if s, _ := route.Stage(stage); s.Output == artifacts.Change {
+		return "implement"
+	}
 	switch stage {
 	case "plan-check":
+		if route.Gated() {
+			return "design"
+		}
 		return "plan"
-	case "review-behaviour", "review-standards", "re-review":
+	case "review-behaviour", "review-standards":
+		return "review"
+	case process.ReReview:
+		if _, at := route.Stage(stage); at >= 0 && route.Stages[at].Name == "architecture-review" {
+			return "architecture-review"
+		}
 		return "review"
 	}
 	return stage
 }
 
 // touched are the files a stage is about: those of the change it is given. Without one, and for a
-// stage that writes the change, also those its brief, specification and plan name.
+// stage that writes the change, also those its brief, discovery, design, specification and plan name.
 func touched(tree map[string]knowledge.File, output artifacts.Kind, inputs []executors.Input) []string {
 	var files []string
 	changed := false
@@ -105,7 +136,7 @@ func touched(tree map[string]knowledge.File, output artifacts.Kind, inputs []exe
 	}
 	if !changed || output == artifacts.Change {
 		for _, in := range inputs {
-			if in.Kind == artifacts.Brief || in.Kind == artifacts.Specification || in.Kind == artifacts.Plan {
+			if slices.Contains([]artifacts.Kind{artifacts.Brief, artifacts.Discovery, artifacts.Design, artifacts.Specification, artifacts.Plan}, in.Kind) {
 				files = append(files, knowledge.Named(tree, string(in.Content))...)
 			}
 		}
@@ -117,13 +148,6 @@ func touched(tree map[string]knowledge.File, output artifacts.Kind, inputs []exe
 // Gave records what an attempt was given: what the choice went by, then one line for each document
 // handed to it whole, with its hash and the reason.
 func (e *Engine) Gave(ctx context.Context, attempt string, told Told) error {
-	// A name with a line break would read as a line of the record.
-	written := func(name string) string {
-		if strings.ContainsFunc(name, unicode.IsControl) {
-			return strconv.Quote(name)
-		}
-		return name
-	}
 	list := func(items []string) string {
 		names := make([]string, len(items))
 		for i, item := range items {
@@ -133,7 +157,10 @@ func (e *Engine) Gave(ctx context.Context, attempt string, told Told) error {
 	}
 	said := []string{fmt.Sprintf("stage: %s; files: %s; domains: %s", told.Stage, list(told.Files), list(told.Domains))}
 	for _, g := range told.Given {
-		said = append(said, g.Object+"\t"+written(g.Path)+"\t"+written(g.Reason))
+		said = append(said, givenLine(g))
+	}
+	if len(told.Past) > 0 {
+		said = append(said, "findings\t"+list(told.Past))
 	}
 	return e.write(ctx, journal.Reel, func(c *change) error {
 		a, err := c.Attempt(attempt)
@@ -148,7 +175,7 @@ func (e *Engine) Gave(ctx context.Context, attempt string, told Told) error {
 		if err != nil {
 			return err
 		}
-		return c.event(attemptScope(&r, &n, &a), "knowledge.given", strings.Join(said, "\n"))
+		return c.event(attemptScope(&r, &n, &a), knowledgeGiven, strings.Join(said, "\n"))
 	})
 }
 

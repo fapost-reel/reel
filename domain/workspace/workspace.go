@@ -39,6 +39,9 @@ type Command struct {
 	// Env is the whole environment, to which the sandbox adds only the address of its proxy.
 	Env                   []string
 	Stdin, Stdout, Stderr *os.File
+	// Terminal says that Stdin is a terminal: make it the command's controlling terminal, so that
+	// a change of its size reaches the command. Reel opens the terminal; the command opens none.
+	Terminal bool
 	// Extra are further files the command gets, as descriptors from 3 on. No other command gets
 	// them.
 	Extra []*os.File
@@ -48,9 +51,11 @@ type Command struct {
 type Process interface {
 	// Interrupt asks the command itself to end, as Ctrl-C does.
 	Interrupt() error
-	// Wait returns when the command itself has ended. How it exited proves nothing, so it is not
-	// told; descendants may still run until Stop.
+	// Wait returns when the command itself has ended. Descendants may still run until Stop.
 	Wait() error
+	// Code is the exit code once Wait has returned, -1 when a signal ended the command or nothing
+	// says. It is believed only for a project's check commands: how an agent exited proves nothing.
+	Code() int
 }
 
 // Sandbox runs the processes of nodes.

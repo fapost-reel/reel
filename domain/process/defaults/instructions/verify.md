@@ -6,7 +6,8 @@ yourself. Do not repair anything. A fault you find is your result.
 ## Method
 
 1. Read the brief and list its criteria. Add those of the specification, and the criteria and risks of a plan or
-   a design. A task with no specification has those of the brief.
+   a design. A task with no specification has those of the brief. A brief that names no criteria and
+   has no specification: its goal is the criterion.
 2. Read the change report and the diff. Look for what they leave out as well as for what they contain.
 3. Run the project's checks on the tree as it is. A change that touches only documentation needs the checks of
    documents, not the full suite of the code.
@@ -14,6 +15,8 @@ yourself. Do not repair anything. A fault you find is your result.
    read line by line when nothing can be run. Passing tests alone do not prove a criterion that none of them
    covers.
 5. For each risk under What can break, find its test and decide whether that test would fail without the change.
+   Where Reel ran the checks, its lines of `risk test` say which tests it saw fail so and which it did not prove;
+   read them, and weigh each reason given.
 6. Check the change against the rules and the knowledge documents that apply to the changed files.
 7. Confirm the goal, not only the green run: passing tests and a finished task are different claims. Where the
    goal is visible to a user, exercise it as a user would, and check a screen through the interface, its failure
@@ -41,7 +44,11 @@ After the front matter, write these sections:
 
 ## Project checks
 
-Take the commands from the project's knowledge. If it names none, take them from the build files, and say
+When the request says that Reel ran the project's checks on this tree, read their output and do not run them
+again: they are the checks of step 3. A line of them that says skip was not checked, and a profile Reel does
+not run is yours to check as below. Your proof of each criterion is still your own.
+
+Otherwise take the commands from the project's knowledge. If it names none, take them from the build files, and say
 which ones you chose.
 
 You cannot install dependencies, and a check that needs the network or a listening port may fail here for that

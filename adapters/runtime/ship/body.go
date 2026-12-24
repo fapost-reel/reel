@@ -3,6 +3,7 @@ package ship
 import (
 	"cmp"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -140,6 +141,24 @@ func cut(s string, characters int) string {
 	return s
 }
 
+// withIssue puts the run's issue into the title, which is the first line of the commit too. It comes
+// after neutral, which would split the number's own "#": a number the title names already is split
+// there and is not said twice.
+func withIssue(title, issue string) string {
+	if issue == "" {
+		return title
+	}
+	room := titleLimit - utf8.RuneCountInString(issue) - len(" ")
+	if strings.Trim(issue, "0123456789") == "" {
+		room -= len("(#)")
+	}
+	title = cut(title, room)
+	if plain := strings.ReplaceAll(title, zeroWidth, ""); jigformat.IssueSubject(plain, issue) == plain {
+		return title
+	}
+	return jigformat.IssueSubject(title, issue)
+}
+
 type bodyParts struct {
 	brief, verification     []byte
 	changes, knowledge, run string
@@ -148,6 +167,8 @@ type bodyParts struct {
 	notes []string
 	// deferred and dismissed are the findings of review that were left.
 	deferred, dismissed []string
+	// waived are the refusals of the project's scripts a person set aside.
+	waived []string
 }
 
 // block is a titled list of texts, one line each whatever stands in them, or "".
@@ -175,7 +196,8 @@ func pullBody(p bodyParts) string {
 	for _, s := range []struct{ title, text string }{
 		{"What", cmp.Or(named(p.knowledge, "goal"), goal(p.brief))},
 		{"Route", strings.Join(route, "\n")},
-		{"Review", strings.TrimSpace(block("Deferred findings", p.deferred) + "\n\n" + block("Dismissed findings", p.dismissed))},
+		{"Review", strings.Join(slices.DeleteFunc([]string{block("Deferred findings", p.deferred), block("Dismissed findings", p.dismissed),
+			block("Hook waivers", p.waived)}, func(s string) bool { return s == "" }), "\n\n")},
 		{"Changes", document([]byte(p.changes))},
 		{"Verification", document(p.verification)},
 		{"Knowledge", document([]byte(p.knowledge))},

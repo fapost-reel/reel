@@ -25,6 +25,7 @@ func TestDecide(t *testing.T) {
 		{nodes.NeedAccess, nodes.Wait},
 		{nodes.NeedVerification, nodes.Fail},
 		{nodes.NeedSend, nodes.Wait},
+		{nodes.NeedGate, nodes.Approve},
 		{nodes.NeedReview, nodes.Wait},
 	} {
 		s := nodes.Situation{Need: c.need, OwnTreeOnly: true}
@@ -51,10 +52,36 @@ func TestDecide(t *testing.T) {
 			}
 		}
 	}
+	// A first class raises nothing: the autopilot goes on with it, and a person's own word needs no other.
+	for name, c := range map[string]struct {
+		s      nodes.Situation
+		manual nodes.Action
+	}{
+		"first":                  {nodes.Situation{Need: nodes.NeedClass, First: true}, nodes.Wait},
+		"first, set in the file": {nodes.Situation{Need: nodes.NeedClass, First: true, Given: true}, nodes.StartNewRun},
+	} {
+		if got := nodes.Decide(nodes.Manual, c.s); got != c.manual {
+			t.Errorf("manual, %s: %s, want %s", name, got, c.manual)
+		}
+		for _, mode := range []nodes.Mode{nodes.AutopilotStop, nodes.AutopilotFree} {
+			if got := nodes.Decide(mode, c.s); got != nodes.StartNewRun {
+				t.Errorf("%s, %s: %s, want a new run", mode, name, got)
+			}
+		}
+	}
 	// A P0 or a P1 with a repair left is repaired in every mode.
 	for _, mode := range []nodes.Mode{nodes.Manual, nodes.AutopilotStop, nodes.AutopilotFree} {
 		if got := nodes.Decide(mode, nodes.Situation{Need: nodes.NeedReview, RepairsLeft: true, OwnTreeOnly: true}); got != nodes.Repair {
 			t.Errorf("%s: %s, want a repair", mode, got)
+		}
+	}
+	// A verification Reel ran is repaired while repairs are left, and then waits in every mode.
+	for _, mode := range []nodes.Mode{nodes.Manual, nodes.AutopilotStop, nodes.AutopilotFree} {
+		for left, want := range map[bool]nodes.Action{true: nodes.Repair, false: nodes.Wait} {
+			s := nodes.Situation{Need: nodes.NeedVerification, Repairable: true, RepairsLeft: left, OwnTreeOnly: true}
+			if got := nodes.Decide(mode, s); got != want {
+				t.Errorf("%s, a red check with a repair left %v: %s, want %s", mode, left, got, want)
+			}
 		}
 	}
 	// A lower class with its reason is a person's to say, and under the gate nobody's without one.

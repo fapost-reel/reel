@@ -37,6 +37,7 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/jigformat"
+	know "github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
 )
@@ -73,12 +74,16 @@ type Runtime struct {
 	// Copies are Reel's own copies of the projects' default branches, which a run of the autopilot
 	// starts from. With nil there is none.
 	Copies Copies
+	// Knows reads the knowledge of a tree of a repository. Keeping knowledge needs it.
+	Knows func(ctx context.Context, dir, tree string) (know.Base, error)
 	// Now is the clock of events.
 	Now func() time.Time
 	// Sending says how far a run may be taken at this moment, whether what is sent has to be shown
 	// first, and the digest of the person's yes. It is asked right before anything leaves or is
 	// written; nil holds to what the request says.
 	Sending func(ctx context.Context, run string) (to reach.Level, show bool, yes string, err error)
+	// Gates runs the project's scripts before anything is written or sent.
+	Gates executors.Gates
 
 	// fetching keeps one fetch at a time on each copy.
 	fetching sync.Map
@@ -235,17 +240,16 @@ func (r *Runtime) Start(ctx context.Context, req executors.Request) (executors.E
 	if bound == 0 {
 		bound = limit
 	}
-	whole, stop := context.WithTimeout(context.WithoutCancel(ctx), bound)
-	before, cancel := context.WithCancel(whole)
+	asked, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	s := &shipping{
-		runtime: r, request: req, program: git, cancelBefore: cancel,
+		runtime: r, request: req, program: git, asked: asked, cancelBefore: cancel, bound: bound,
 		events: make(chan executors.Event, 16), done: make(chan struct{}),
 	}
 	go func() {
 		defer close(s.done)
 		defer close(s.events)
-		defer stop()
-		s.result = s.run(before, whole)
+		defer cancel()
+		s.result = s.run()
 	}()
 	return s, nil
 }
@@ -262,6 +266,9 @@ type shipping struct {
 	cancelled    bool
 	pushing      bool
 	cancelBefore context.CancelFunc
+	// asked ends at a cancel alone; bound is how long the ship may take beside the project's scripts.
+	asked context.Context
+	bound time.Duration
 
 	// events is never waited on: what does not fit while nobody reads is dropped.
 	events chan executors.Event
@@ -456,7 +463,7 @@ func (s *shipping) prepare(ctx context.Context, dir string) (sending, error) {
 	if len(private) > 0 {
 		return none, refuse(executors.Validation, "these files are the person's own and are never sent: %s: take them out of the change, or commit their removal by hand, then run again", strings.Join(private, ", "))
 	}
-	title := pullTitle(in.brief, in.knowledge.Summary, run.Task)
+	title := withIssue(pullTitle(in.brief, in.knowledge.Summary, run.Task), run.Issue)
 	if out.shown.Commit, out.who, err = s.commit(ctx, out.bare, tree, title); err != nil {
 		return none, err
 	}
@@ -473,7 +480,7 @@ func (s *shipping) prepare(ctx context.Context, dir string) (sending, error) {
 		out.shown.Title, out.shown.Base = title, out.base
 		out.shown.Body = pullBody(bodyParts{brief: in.brief, verification: in.verification, changes: in.change.Summary,
 			knowledge: in.knowledge.Summary, run: run.ID, leftOut: left, notes: run.Notes,
-			deferred: run.Deferred, dismissed: run.Dismissed})
+			deferred: run.Deferred, dismissed: run.Dismissed, waived: run.Waived})
 	}
 	out.shown.Digest = digest(level, out.base, out.shown)
 	return out, nil
@@ -533,8 +540,23 @@ func (r *Runtime) Preview(ctx context.Context, req executors.Request) (forge.Pre
 	return out.shown, nil
 }
 
-// run ships. before ends at a cancel, whole only when the ship took too long.
-func (s *shipping) run(before, whole context.Context) executors.Result {
+// bounded are the contexts of a stretch of the ship: before ends at a cancel, whole only when the
+// ship took too long.
+func (s *shipping) bounded() (before, whole context.Context, stop context.CancelFunc) {
+	whole, end := context.WithTimeout(context.WithoutCancel(s.asked), s.bound)
+	before, cancel := context.WithCancel(whole)
+	release := context.AfterFunc(s.asked, cancel)
+	return before, whole, func() {
+		release()
+		cancel()
+		end()
+	}
+}
+
+// run ships.
+func (s *shipping) run() executors.Result {
+	before, whole, stop := s.bounded()
+	defer func() { stop() }()
 	dir, err := s.runtime.scratch(s.request.Attempt)
 	if err != nil {
 		return s.stopped(whole, refuse(executors.Configuration, "%w", err))
@@ -553,6 +575,14 @@ func (s *shipping) run(before, whole context.Context) executors.Result {
 	}
 	if yes := s.request.Run.Shown; yes != "" && yes != out.shown.Digest {
 		return s.stopped(whole, refuse(executors.Validation, "what would be sent is no longer what was shown; nothing was sent"))
+	}
+	if s.request.Hooks != nil {
+		if res, ended := s.gate(before, whole, dir, out); ended {
+			return res
+		}
+		// The scripts have limits of their own, and what follows has the whole of the ship's again.
+		stop()
+		before, whole, stop = s.bounded()
 	}
 	out.version = versionOf(before, out.bare, s.request.BaseCommit, out.shown.Commit)
 	if out.level == reach.Commit {
@@ -1079,45 +1109,63 @@ func (r *Runtime) bareAt(ctx context.Context, program, dir, root, base string) (
 	return bare, nil
 }
 
+// rebuild applies the patch of a change to the base in the index of the bare repository, and refuses
+// one that does not give the tree it was taken from.
+func rebuild(ctx context.Context, bare repo, base, what string, c artifacts.ChangeContent) error {
+	if _, err := bare.run(ctx, nil, "read-tree", base); err != nil {
+		return refuse(executors.Configuration, "%w", err)
+	}
+	if _, err := bare.run(ctx, strings.NewReader(c.Patch), "apply", "--cached", "--whitespace=nowarn"); err != nil {
+		return refuse(executors.Validation, "the patch of the %s does not apply: %w", what, err)
+	}
+	got, err := bare.text(ctx, "write-tree")
+	switch {
+	case err != nil:
+		return refuse(executors.Validation, "%w", err)
+	case got != c.Tree:
+		return refuse(executors.Validation, "the patch of the %s does not give its tree", what)
+	}
+	return nil
+}
+
 // assemble builds the tree to send and names what of the knowledge's tree is left out of it.
 //
-// Both patches are applied anew, and each has to give the tree it was taken from. What is sent is
-// the verified change plus what consolidation did under .ai/knowledge/.
+// What is sent is the verified change plus what consolidation did under .ai/knowledge/.
 func assemble(ctx context.Context, bare repo, base string, in inputs) (tree string, left []string, err error) {
-	rebuild := func(what string, c artifacts.ChangeContent) error {
-		if _, err := bare.run(ctx, nil, "read-tree", base); err != nil {
-			return refuse(executors.Configuration, "%w", err)
-		}
-		if _, err := bare.run(ctx, strings.NewReader(c.Patch), "apply", "--cached", "--whitespace=nowarn"); err != nil {
-			return refuse(executors.Validation, "the patch of the %s does not apply: %w", what, err)
-		}
-		got, err := bare.text(ctx, "write-tree")
-		switch {
-		case err != nil:
-			return refuse(executors.Validation, "%w", err)
-		case got != c.Tree:
-			return refuse(executors.Validation, "the patch of the %s does not give its tree", what)
-		}
-		return nil
-	}
-	if err := rebuild("change", in.change); err != nil {
+	tree, left, changed, added, err := compose(ctx, bare, base, in.change, in.knowledge)
+	if err != nil {
 		return "", nil, err
 	}
-	if err := rebuild("knowledge", in.knowledge); err != nil {
-		return "", nil, err
+	if len(changed) > 0 {
+		return "", nil, refuse(executors.Validation, "what was verified is no longer what lies there, changed after the verification: %s",
+			strings.Join(changed[:min(len(changed), 20)], ", "))
+	}
+	return tree, left, oneCase(ctx, bare, tree, added)
+}
+
+// compose is the tree of the change with the knowledge that consolidation's own tree holds. left
+// and changed are the files outside the knowledge that only that tree has, and that it changed or
+// removed; added are the documents taken from it. Both patches are applied anew, and each has to
+// give the tree it was taken from.
+func compose(ctx context.Context, bare repo, base string, change, written artifacts.ChangeContent) (tree string, left, changed, added []string, err error) {
+	fail := func(err error) (string, []string, []string, []string, error) { return "", nil, nil, nil, err }
+	if err := rebuild(ctx, bare, base, "change", change); err != nil {
+		return fail(err)
+	}
+	if err := rebuild(ctx, bare, base, "knowledge", written); err != nil {
+		return fail(err)
 	}
 
-	raw, err := bare.run(ctx, nil, "diff-tree", "-r", "-z", "--no-renames", "--no-abbrev", in.change.Tree, in.knowledge.Tree)
+	raw, err := bare.run(ctx, nil, "diff-tree", "-r", "-z", "--no-renames", "--no-abbrev", change.Tree, written.Tree)
 	if err != nil {
-		return "", nil, refuse(executors.Validation, "%w", err)
+		return fail(refuse(executors.Validation, "%w", err))
 	}
 	var removed, set strings.Builder
-	var changed, added []string
 	fields := strings.Split(string(raw), "\x00")
 	for i := 0; i+1 < len(fields); i += 2 {
 		entry, path := strings.Fields(strings.TrimPrefix(fields[i], ":")), fields[i+1]
 		if len(entry) != 5 {
-			return "", nil, refuse(executors.Unknown, "git listed the difference in a form of its own")
+			return fail(refuse(executors.Unknown, "git listed the difference in a form of its own"))
 		}
 		mode, object, status := entry[1], entry[3], entry[4]
 		switch {
@@ -1131,26 +1179,22 @@ func assemble(ctx context.Context, bare repo, base string, in inputs) (tree stri
 		case status == "D":
 			fmt.Fprintf(&removed, "0 %s\t%s\x00", strings.Repeat("0", len(base)), path)
 		case mode != "100644" && mode != "100755":
-			return "", nil, refuse(executors.Validation, "the knowledge holds what is not a regular file: %s", path)
+			return fail(refuse(executors.Validation, "the knowledge holds what is not a regular file: %s", path))
 		default:
 			fmt.Fprintf(&set, "%s %s\t%s\x00", mode, object, path)
 			added = append(added, path)
 		}
 	}
-	if len(changed) > 0 {
-		return "", nil, refuse(executors.Validation, "what was verified is no longer what lies there, changed after the verification: %s",
-			strings.Join(changed[:min(len(changed), 20)], ", "))
-	}
-	if _, err := bare.run(ctx, nil, "read-tree", in.change.Tree); err != nil {
-		return "", nil, refuse(executors.Configuration, "%w", err)
+	if _, err := bare.run(ctx, nil, "read-tree", change.Tree); err != nil {
+		return fail(refuse(executors.Configuration, "%w", err))
 	}
 	if _, err := bare.run(ctx, strings.NewReader(removed.String()+set.String()), "update-index", "-z", "--index-info"); err != nil {
-		return "", nil, refuse(executors.Validation, "%w", err)
+		return fail(refuse(executors.Validation, "%w", err))
 	}
 	if tree, err = bare.text(ctx, "write-tree"); err != nil {
-		return "", nil, refuse(executors.Validation, "%w", err)
+		return fail(refuse(executors.Validation, "%w", err))
 	}
-	return tree, left, oneCase(ctx, bare, tree, added)
+	return tree, left, changed, added, nil
 }
 
 // oneCase refuses knowledge under a name that differs only in case from another of the tree: on
@@ -1220,6 +1264,9 @@ func (s *shipping) commit(ctx context.Context, bare repo, tree, title string) (c
 	// The forge acts on a commit message as on a body.
 	if left := block("Deferred findings", s.request.Run.Deferred); left != "" {
 		message += "\n" + cut(neutral(string(artifacts.Redact([]byte(left)))), bodyLimit) + "\n"
+	}
+	if waived := block("Hook waivers", s.request.Run.Waived); waived != "" {
+		message += "\n" + cut(neutral(string(artifacts.Redact([]byte(waived)))), bodyLimit) + "\n"
 	}
 	return commitOn(ctx, s.program, bare, s.request.Run.Repository, tree, message, s.request.Run.StartedAt, s.request.BaseCommit)
 }

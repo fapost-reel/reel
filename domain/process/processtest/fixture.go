@@ -11,6 +11,7 @@ import (
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/settings"
+	"github.com/fapost-reel/reel/domain/tracker"
 )
 
 // Instruction is the text of a stage in this fixture.
@@ -37,9 +38,15 @@ func Shipping(class process.Class) process.Route {
 	return r
 }
 
+// Unclassed is the route of a task with no class, shaped as Reel's own.
+func Unclassed() process.Route {
+	return process.Route{Version: "unclassed/fixture", Stages: []process.Stage{stage(process.Classify, a.Classification, a.Brief)}}
+}
+
 // Process has one route for each of the classes.
 func Process(classes ...process.Class) process.Process {
-	p := process.Process{Routes: process.Routes{}, Instructions: map[string][]byte{}}
+	p := process.Process{Routes: process.Routes{}, Unclassed: Unclassed(), Instructions: map[string][]byte{}}
+	p.Instructions[p.Unclassed.Stages[0].InstructionVersion] = Instruction(process.Classify)
 	for _, class := range classes {
 		p.Routes[class] = Route(class)
 		for _, s := range p.Routes[class].Stages {
@@ -100,15 +107,46 @@ func Classes() process.Process {
 	return p
 }
 
+// Gated is Classes with the T3 route shaped as Reel's own: a design that is read once and a gate
+// before the change.
+func Gated() process.Process {
+	p := Classes()
+	made := map[a.Kind]bool{a.Brief: true}
+	route := process.Route{Class: process.T3, Version: "T3/gated-fixture"}
+	for _, name := range []string{"discover", "design", "plan-check", "implement", "architecture-review", "verify", "consolidate"} {
+		shape := shapes[name]
+		var in []a.Kind
+		for _, kind := range shape.in {
+			if made[kind] {
+				in = append(in, kind)
+			}
+		}
+		made[shape.out] = true
+		route.Stages = append(route.Stages, stage(name, shape.out, in...))
+		p.Instructions[a.Digest(Instruction(name))] = Instruction(name)
+	}
+	p.Routes[process.T3] = withReReview(route)
+	return p
+}
+
 // withReReview adds the reader of a repair as Build does: with those inputs the route writes.
 func withReReview(r process.Route) process.Route {
 	in := []a.Kind{a.Brief}
-	for _, kind := range []a.Kind{a.Specification, a.Plan, a.Change} {
+	for _, kind := range []a.Kind{a.Specification, a.Plan, a.Design, a.Change} {
 		if slices.ContainsFunc(r.Stages, func(s process.Stage) bool { return s.Output == kind }) {
 			in = append(in, kind)
 		}
 	}
 	r.ReReview = stage(process.ReReview, a.Review, in...)
+	for i := range r.Stages {
+		r.Stages[i].Checks = r.Stages[i].Output == a.Verification
+		r.Stages[i].Evidence = r.Stages[i].Checks
+		r.Stages[i].Stacks = r.Stages[i].Checks
+		r.Stages[i].Inert = r.Stages[i].Checks
+		r.Stages[i].Knowledge = r.Stages[i].Checks
+		r.Stages[i].Hooks = slices.Contains([]a.Kind{a.Verification, a.Knowledge, a.PullRequest}, r.Stages[i].Output)
+		r.Stages[i].Settles = r.Stages[i].Output == a.Knowledge
+	}
 	return r
 }
 
@@ -116,14 +154,17 @@ var shapes = map[string]struct {
 	out a.Kind
 	in  []a.Kind
 }{
-	"analyze":          {a.Specification, []a.Kind{a.Brief}},
-	"plan":             {a.Plan, []a.Kind{a.Brief, a.Specification}},
-	"plan-check":       {a.PlanCheck, []a.Kind{a.Brief, a.Specification, a.Plan}},
-	"implement":        {a.Change, []a.Kind{a.Brief, a.Specification, a.Plan}},
-	"review-behaviour": {a.Review, []a.Kind{a.Brief, a.Specification, a.Plan, a.Change}},
-	"review-standards": {a.Review, []a.Kind{a.Brief, a.Specification, a.Plan, a.Change}},
-	"verify":           {a.Verification, []a.Kind{a.Brief, a.Specification, a.Plan, a.Change}},
-	"consolidate":      {a.Knowledge, []a.Kind{a.Brief, a.Specification, a.Plan, a.Change, a.Verification}},
+	"discover":            {a.Discovery, []a.Kind{a.Brief}},
+	"design":              {a.Design, []a.Kind{a.Brief, a.Discovery}},
+	"architecture-review": {a.Review, []a.Kind{a.Brief, a.Design, a.Change}},
+	"analyze":             {a.Specification, []a.Kind{a.Brief}},
+	"plan":                {a.Plan, []a.Kind{a.Brief, a.Specification}},
+	"plan-check":          {a.PlanCheck, []a.Kind{a.Brief, a.Specification, a.Plan, a.Discovery, a.Design}},
+	"implement":           {a.Change, []a.Kind{a.Brief, a.Specification, a.Plan, a.Design}},
+	"review-behaviour":    {a.Review, []a.Kind{a.Brief, a.Specification, a.Plan, a.Change}},
+	"review-standards":    {a.Review, []a.Kind{a.Brief, a.Specification, a.Plan, a.Change}},
+	"verify":              {a.Verification, []a.Kind{a.Brief, a.Specification, a.Plan, a.Design, a.Change}},
+	"consolidate":         {a.Knowledge, []a.Kind{a.Brief, a.Specification, a.Plan, a.Design, a.Change, a.Verification}},
 }
 
 func stage(name string, out a.Kind, in ...a.Kind) process.Stage {
@@ -146,6 +187,10 @@ type Source struct {
 	// Branches are the names every repository has a branch of, BranchErr what asking for one fails with.
 	Branches  []string
 	BranchErr error
+	// Tracking is every project's tracker.File, nil where there is none, TrackerErr what reading it
+	// fails with.
+	Tracking   *tracker.Config
+	TrackerErr error
 	// Err, when set, is what reading a process fails with.
 	Err error
 	// Loaded is called on each read of a process.
@@ -174,6 +219,13 @@ func (s *Source) Knowledge(context.Context, string, string) (knowledge.Base, err
 
 func (s *Source) Team(context.Context, string, string) (settings.Team, error) {
 	return s.Settings, s.TeamErr
+}
+
+func (s *Source) Tracker(context.Context, string, string) (tracker.Config, bool, error) {
+	if s.Tracking == nil || s.TrackerErr != nil {
+		return tracker.Config{}, false, s.TrackerErr
+	}
+	return *s.Tracking, true, nil
 }
 
 func (s *Source) BranchTaken(_ context.Context, _, name string) (bool, error) {

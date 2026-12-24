@@ -18,8 +18,7 @@ func (l *Leader) recover(ctx context.Context) error {
 	}
 	var gone []nodes.Attempt
 	err := l.Engine.Recover(ctx, func(run nodes.Run, a nodes.Attempt) nodes.Proof {
-		// Reel's own stage is no process of the sandbox: nothing there proves anything of it.
-		if !sandboxed || a.Requested.Runtime == executors.Reel {
+		if !sandboxed {
 			return nodes.Proof{}
 		}
 		if err := l.Sandbox.Stop(ctx, a.ID); err != nil {
@@ -27,19 +26,29 @@ func (l *Leader) recover(ctx context.Context) error {
 			return nodes.Proof{}
 		}
 		gone = append(gone, a)
+		// The scripts of Reel's own stage are processes of the sandbox and are stopped as any, but that
+		// none is left proves nothing of what it sent.
+		if a.Requested.Runtime == executors.Reel {
+			return nodes.Proof{}
+		}
 		return nodes.Proof{ProcessStopped: true, CleanTree: l.clean(ctx, run, a)}
 	})
 	if err != nil {
 		return err
 	}
 	for _, a := range gone {
-		if salvager, ok := l.Runtimes[a.Requested.Runtime].(executors.Salvager); ok {
+		if salvager, ok := l.Runtimes[a.Requested.Runtime].(interface {
+			Discard(context.Context, string) error
+		}); ok {
 			if err := salvager.Discard(ctx, a.ID); err != nil {
 				l.log().Error("what a lost attempt left could not be removed", "attempt", a.ID, "error", err)
 			}
 		}
 	}
 	l.sweep(ctx)
+	if sandboxed {
+		l.sweepDialogs(ctx)
+	}
 	return ctx.Err()
 }
 

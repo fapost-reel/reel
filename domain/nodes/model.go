@@ -39,6 +39,9 @@ type Project struct {
 	Parallel, ChecksWait int
 	// Depth is how much of a route the person's tasks take unless one says so itself, full or lean.
 	Depth process.Depth
+	// TrackerConsent is the digest of what the person allowed of the project's tracker.File, "" for
+	// nothing.
+	TrackerConsent string
 }
 
 // Machine is what holds for every project of the machine.
@@ -153,7 +156,7 @@ const (
 	NeedNothing  Need = ""
 	NeedAnswer   Need = "question"
 	NeedCircling Need = "circling" // a stage asks questions for the third time
-	NeedClass    Need = "class"    // the analysis raised the class
+	NeedClass    Need = "class"    // another class was named, or the first one needs a person's word
 	NeedAttempts Need = "attempts" // no attempt is left
 	NeedUnknown  Need = "unknown"  // nobody knows how an attempt ended
 	NeedAccess   Need = "access"   // the executor cannot be reached as it is set up
@@ -163,6 +166,10 @@ const (
 	NeedReview Need = "review"
 	// NeedSend: what would be sent has to be seen, and the person has not said yes to it.
 	NeedSend Need = "send"
+	// NeedGate: the design waits for a person's yes to the text that is shown.
+	NeedGate Need = "gate"
+	// NeedHooks: a script of the project refused the knowledge or the sending of the work.
+	NeedHooks Need = "hooks"
 )
 
 // Run is one passage of a task through a route.
@@ -183,6 +190,9 @@ type Run struct {
 	// Branch is the name the run's work is sent under, chosen when the run starts; "" for a run
 	// that started before Reel chose one.
 	Branch string
+	// Issue is the tracker's issue the run's work is sent with, written when the run starts so that a
+	// repeated send gives the same commit; "" where the task's id begins with none.
+	Issue string
 	// Previous is the superseded run this one replaced.
 	Previous  string
 	CreatedAt time.Time

@@ -1,8 +1,7 @@
 package nodes
 
 import (
-	"slices"
-
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 )
@@ -16,8 +15,9 @@ const (
 	StartNewRun     Action = "new_run"
 	Fail            Action = "fail"
 	Retry           Action = "retry"
-	GoOn            Action = "go_on"  // the run goes on as if nothing had stopped it
-	Repair          Action = "repair" // the change goes back to be repaired
+	GoOn            Action = "go_on"   // the run goes on as if nothing had stopped it
+	Repair          Action = "repair"  // the change goes back to be repaired
+	Approve         Action = "approve" // Reel says yes to the design at the gate
 )
 
 // Situation is what a decision depends on. The facts about a lost process come from whoever can
@@ -38,20 +38,37 @@ type Situation struct {
 	// or from the report of a change, Raised a run whose class was raised before, BelowGate a T3 or a
 	// T4 asked to go under T3, Declined one a person said no to in this run.
 	Lower, Unfounded, Raised, BelowGate, Declined bool
-	// RepairsLeft says that Reel may still send a change with a P0 or a P1 back itself.
+	// RepairsLeft says that Reel may still send back itself a change with a P0 or a P1, or one whose
+	// verification can be repaired.
 	RepairsLeft bool
+	// First says that the run has no class yet, Given that a person wrote one into the task's file
+	// while it was judged.
+	First, Given bool
+	// Repairable says that a verification that did not pass is one Reel ran the checks for, on a route
+	// whose repairs are read again.
+	Repairable bool
 }
 
 // Decide is the one place that says whether a run waits for a person or goes on.
 func Decide(mode Mode, s Situation) Action {
+	// A first class raises and lowers nothing: the autopilot goes on with it in either of its modes,
+	// and a person's own word needs no other.
+	if s.Need == NeedClass && s.First {
+		if mode.Autopilot() || s.Given {
+			return StartNewRun
+		}
+		return Wait
+	}
 	// What needs nobody, in any mode.
 	switch {
 	case s.Need == NeedClass && (s.Declined || s.Lower && (s.Unfounded || s.Raised)):
 		return GoOn
 	case s.Need == NeedAttempts && s.Reader && !s.Interrupted:
 		return GoOn
-	case s.Need == NeedReview && s.RepairsLeft:
+	case (s.Need == NeedReview || s.Need == NeedHooks || s.Need == NeedVerification && s.Repairable) && s.RepairsLeft:
 		return Repair
+	case s.Need == NeedHooks || s.Need == NeedVerification && s.Repairable:
+		return Wait // as with a review: a closed run could not be sent back
 	}
 	if mode != AutopilotFree {
 		return Wait
@@ -61,6 +78,8 @@ func Decide(mode Mode, s Situation) Action {
 		return Wait // the repairs are spent, and a closed run could not be sent back
 	case NeedSend:
 		return Wait // a yes to acting in the person's name is the person's alone
+	case NeedGate:
+		return Approve
 	case NeedAnswer:
 		return TakeRecommended
 	case NeedClass:
@@ -111,8 +130,19 @@ func PlacesTaken(tx Tx, project string) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		if slices.ContainsFunc(made, func(n Node) bool { return n.Stage == process.Ship && n.Output != "" }) {
-			taken++
+		for _, n := range made {
+			if n.Stage != process.Ship || n.Output == "" {
+				continue
+			}
+			// A refusal of the project's scripts sent nothing.
+			a, err := tx.Artifact(n.Output)
+			if err != nil {
+				return 0, err
+			}
+			if a.Kind == artifacts.PullRequest {
+				taken++
+				break
+			}
 		}
 	}
 	return taken, nil

@@ -55,6 +55,8 @@ type Process struct {
 	// Routes are the routes in full, Depths the same classes at the other depths.
 	Routes Routes
 	Depths map[Depth]Routes
+	// Unclassed is the route of a run whose task has no class yet. It is in no class of Routes.
+	Unclassed Route
 	// Instructions are the assembled texts of the stages, each under its version.
 	Instructions map[string][]byte
 }

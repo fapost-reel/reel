@@ -19,10 +19,18 @@ import (
 // person reach it. Its permission checks are off: with reading closed it would refuse to write
 // and still exit 0. That is only ever said to a CLI started by the sandbox.
 func arguments(model, out string) []string {
+	return append(append([]string{"-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence"},
+		confined(model)...), "--tools", tools, "--add-dir", out)
+}
+
+// tools are what an agent is offered, in a stage and in a conversation alike.
+const tools = "Bash,Read,Edit,Write,Glob,Grep"
+
+// confined are the flags of every start of the CLI.
+func confined(model string) []string {
 	return []string{
-		"-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--model", model,
-		"--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",
-		"--permission-mode", "bypassPermissions", "--tools", "Bash,Read,Edit,Write,Glob,Grep", "--add-dir", out,
+		"--model", model, "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",
+		"--permission-mode", "bypassPermissions",
 	}
 }
 
@@ -89,8 +97,8 @@ func override(env []string, set ...string) []string {
 	return append(env, set...)
 }
 
-// limits are what the CLI and everything it starts may touch.
-func (r *Runtime) limits(attempt, program, home, tree, state string) workspace.Limits {
+// ownDir is what the CLI needs of its own installation.
+func ownDir(program, home string) string {
 	// An installed CLI lies in <its directory>/versions/<version>.
 	own := filepath.Dir(program)
 	if filepath.Base(own) == "versions" {
@@ -100,20 +108,30 @@ func (r *Runtime) limits(attempt, program, home, tree, state string) workspace.L
 	if own == home || own == string(filepath.Separator) {
 		own = program
 	}
-	hosts := r.Hosts
-	if len(hosts) == 0 {
-		hosts = []string{"api.anthropic.com"}
+	return own
+}
+
+// hosts are what the CLI reaches.
+func (r *Runtime) hosts() []string {
+	if len(r.Hosts) == 0 {
+		return []string{"api.anthropic.com"}
 	}
+	return r.Hosts
+}
+
+// limits are what the CLI and everything it starts may touch.
+func (r *Runtime) limits(attempt, program, home, tree, state string) workspace.Limits {
 	return workspace.Limits{
-		Attempt: attempt, Tree: tree, State: state, Hosts: hosts,
-		Read:   append([]string{own}, r.Read...),
+		Attempt: attempt, Tree: tree, State: state, Hosts: r.hosts(),
+		Read:   append([]string{ownDir(program, home)}, r.Read...),
 		Hidden: []string{".ai/config.local.yaml"}, Frozen: []string{".ai/workspace", ".reel"},
 	}
 }
 
 // prompt is the stage's instruction, then what only this request knows, then the project's
-// knowledge. The instruction and the knowledge go in as they are.
-func prompt(req executors.Request, state string, inputs []string) []byte {
+// knowledge. The instruction and the knowledge go in as they are. checks is the file with the output
+// of the checks Reel ran, "" when it ran none.
+func prompt(req executors.Request, state string, inputs []string, checks string) []byte {
 	var p bytes.Buffer
 	endLine := func() {
 		if !bytes.HasSuffix(p.Bytes(), []byte("\n")) {
@@ -128,6 +146,9 @@ func prompt(req executors.Request, state string, inputs []string) []byte {
 		for i, path := range inputs {
 			fmt.Fprintf(&p, "- %s: %s\n", req.Inputs[i].Kind, path)
 		}
+	}
+	if checks != "" {
+		fmt.Fprintf(&p, "\nReel ran the project's checks on this tree. Their output: %s\n", checks)
 	}
 	out := filepath.Join(state, "out")
 	fmt.Fprintf(&p, "\nResult file: %s\nQuestions file: %s\n", filepath.Join(out, resultFile(req.Output)), filepath.Join(out, questionsFile))

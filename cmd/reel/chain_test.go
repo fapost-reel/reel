@@ -62,6 +62,8 @@ func (a *fakeAgent) Validate(context.Context, executors.Request) error { return 
 func (a *fakeAgent) Start(_ context.Context, req executors.Request) (executors.Execution, error) {
 	res := executors.Result{Status: executors.Completed, Kind: req.Output, Model: "fake", RuntimeVersion: "test", TreeHash: "tree"}
 	switch req.Stage {
+	case "classify":
+		res.Artifact = []byte("---\nclass: T1\nclass_reason: one word\n---\nA word is changed.\n")
 	case "analyze":
 		res.Artifact = []byte("Change the word in code.txt.\n")
 	case "implement":
@@ -72,7 +74,7 @@ func (a *fakeAgent) Start(_ context.Context, req executors.Request) (executors.E
 		put(a.t, filepath.Join(req.Tree, "notes.txt"), "mine\n")
 		res.Artifact = []byte("---\nresult: passed\n---\nIt is.\n")
 	case "consolidate":
-		put(a.t, filepath.Join(req.Tree, ".ai", "knowledge", "word.md"), "# The word\n")
+		put(a.t, filepath.Join(req.Tree, ".ai", "knowledge", "word.md"), knowledgeDoc("word", "paths: [code.txt]\nsummary: The word.\n"))
 		res.Artifact = a.change(req, "The word is written down.")
 	}
 	return done{res}, nil
@@ -214,6 +216,10 @@ func wholeChain(t *testing.T, where func(data string) (workspace.Sandbox, worksp
 	// What was pushed holds the change and the knowledge, on the base.
 	if got := strings.TrimSpace(gitOut(t, repo.bare, nil, "rev-parse", "refs/heads/"+pull.Branch)); got != pull.Commit {
 		t.Errorf("the branch holds %s", got)
+	}
+	// Reel marked the document, in what is sent and in the checkout, which the reverse patch then fits.
+	if word := gitOut(t, repo.bare, nil, "show", pull.Commit+":.ai/knowledge/word.md"); !strings.Contains(word, "\nreviewed_at: ") {
+		t.Errorf("not marked: %q", word)
 	}
 	changed := strings.Fields(gitOut(t, repo.bare, nil, "diff", "--name-only", repo.base, pull.Commit))
 	if strings.Join(changed, " ") != ".ai/knowledge/word.md code.txt" || gitOut(t, repo.bare, nil, "show", pull.Commit+":code.txt") != "after\n" {

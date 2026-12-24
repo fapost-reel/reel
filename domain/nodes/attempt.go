@@ -1,9 +1,11 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
@@ -115,8 +117,10 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 	var run Run
 	var stage process.Stage
 	var project Project
-	// given are the digests of the findings the node was told.
+	// given are the digests of the findings the node was told, checked that of the check it was
+	// given.
 	var given []string
+	var checked string
 	if err := e.Store.Read(ctx, func(tx Tx) error {
 		a, err := tx.Attempt(attempt)
 		if err != nil {
@@ -135,8 +139,11 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			if err != nil {
 				return err
 			}
-			if in.Kind == artifacts.Findings {
+			switch in.Kind {
+			case artifacts.Findings:
 				given = append(given, in.Digest)
+			case artifacts.PlanCheck:
+				checked = in.Digest
 			}
 		}
 		project, err = tx.Project(run.Project)
@@ -155,19 +162,69 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			status, failure = AttemptFailed, executors.Failure{Kind: executors.Validation, Message: err.Error()}
 		}
 	}
+	// A design that was checked answers each finding of the check.
+	if status == AttemptCompleted && checked != "" && res.Kind == artifacts.Design {
+		report, err := e.Content.Get(ctx, checked)
+		if err != nil {
+			return err
+		}
+		findings, _ := artifacts.PlanFindings(report)
+		if err := artifacts.CheckSettled(res.Artifact, findings); err != nil {
+			status, failure = AttemptFailed, executors.Failure{Kind: executors.Validation, Message: err.Error()}
+		}
+	}
+	// A number the ledger holds, a row written through Jig's too, is not given again. A file that
+	// cannot be read gives none.
+	taken := 0
+	if run.Route.HasReReview() && (stage.Output == artifacts.Review || stage.Output == artifacts.Change) {
+		taken, _ = e.Tasks.LastFinding(project.Path, run.Task)
+	}
+	var judged *consolidated
+	if status == AttemptCompleted && stage.Settles && res.Kind == artifacts.Knowledge && e.Keeper != nil {
+		var refused *executors.Failure
+		var done context.CancelFunc
+		var err error
+		ctx, done, judged, refused, err = e.judgeKnowledge(ctx, run, project, res.Artifact)
+		defer done()
+		if err != nil {
+			return err
+		}
+		if refused != nil {
+			status, failure = AttemptFailed, *refused
+		}
+	}
+	artifact := res.Artifact
+	if judged != nil && judged.finished != nil {
+		artifact = judged.finished
+	}
 	var out output
 	if status == AttemptCompleted {
 		var err error
-		if out, err = e.keep(ctx, res.Kind, res.Artifact); err != nil {
+		if out, err = e.keep(ctx, res.Kind, artifact); err != nil {
 			return err
 		}
+		out.judged = judged
+	}
+	// What the change binds takes git and the task's files, so it is read before the transaction.
+	if stage.Knowledge && out.kind == artifacts.Verification && !out.notPassed {
+		out.binding = e.binds(ctx, project, run)
 	}
 	// Whether the run waits or goes on is decided in the transaction, by the mode it has then, so
 	// the route of a higher class is read whatever the mode is now.
 	var next higher
-	if out.asked != "" && out.asked != run.Class {
+	// A class a person wrote while it was judged wins. A file that cannot be read gave none.
+	var written process.Class
+	depth := run.Route.Depth
+	if out.kind == artifacts.Classification {
+		files, err := e.Tasks.Read(project.Path, run.Task)
+		if err == nil && files.Class.Valid() {
+			written = files.Class
+		}
+		depth = depthAfter(run, cmp.Or(written, out.asked), files, err)
+	}
+	if target := cmp.Or(written, out.asked); target != "" && target != run.Class {
 		var err error
-		if next, err = e.loadRoute(ctx, project.Path, run.BaseCommit, out.asked, run.Route.Depth); err != nil {
+		if next, err = e.loadRoute(ctx, project.Path, run.BaseCommit, target, depth); err != nil {
 			return err
 		}
 	}
@@ -178,6 +235,7 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 		if err != nil {
 			return err
 		}
+		c.taken = taken
 		a.Model, a.RuntimeVersion, a.TreeHash, a.Failure = res.Model, res.RuntimeVersion, res.TreeHash, failure
 		if err := c.moveAttempt(&r, &n, &a, status, string(failure.Kind)); err != nil {
 			return err
@@ -213,7 +271,7 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 		}
 		switch status {
 		case AttemptCompleted:
-			classToWrite, err = e.complete(c, &r, &n, &a, stage, out, next)
+			classToWrite, err = e.complete(c, &r, &n, &a, stage, out, written, next)
 			return err
 		case AttemptUnknown:
 			return e.lost(c, &r, &n, Situation{})
@@ -223,7 +281,13 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 	if err != nil {
 		return err
 	}
+	if out.kind == artifacts.Verification {
+		return e.signReady(ctx, run.ID)
+	}
 	if classToWrite == "" {
+		if out.kind == artifacts.Classification {
+			return e.keepClass(ctx, run.ID)
+		}
 		return nil
 	}
 	return e.writeClass(ctx, run.ID)
@@ -244,6 +308,10 @@ type output struct {
 	findings  int
 	questions []artifacts.Question
 	answers   answers
+	// judged is what came of judging the knowledge a stage wrote.
+	judged *consolidated
+	// binding is what the change of a run binds, at a verification that passed.
+	binding binding
 }
 
 type answers struct {
@@ -404,6 +472,11 @@ func (e *Engine) lost(c *change, r *Run, n *Node, s Situation) error {
 // deliver publishes what the stage wrote and completes its node.
 func (c *change) deliver(r *Run, n *Node, a *Attempt, out output) error {
 	producer := artifacts.Producer{Actor: journal.Executor, Node: n.ID, Attempt: a.ID}
+	if out.judged != nil {
+		if err := c.event(attemptScope(r, n, a), knowledgeSettled, strings.Join(out.judged.said, "\n")); err != nil {
+			return err
+		}
+	}
 	id, err := c.publish(nodeScope(r, n), out.kind, producer, n.Inputs, out.digest, out.size)
 	if err != nil {
 		return err
@@ -414,7 +487,7 @@ func (c *change) deliver(r *Run, n *Node, a *Attempt, out output) error {
 
 // complete publishes what the stage wrote and moves the run on. It returns the class to write
 // into the task's state when the run was replaced for another one.
-func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.Stage, out output, next higher) (process.Class, error) {
+func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.Stage, out output, given process.Class, next higher) (process.Class, error) {
 	if err := c.deliver(r, n, a, out); err != nil {
 		return "", err
 	}
@@ -430,12 +503,33 @@ func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.
 		_, err = e.settle(c, r, n, Situation{Need: need}, pending{questions: out.questions, answers: out.answers})
 		return "", err
 	}
+	// The class of a run with none: it never goes on along its own route.
+	if out.kind == artifacts.Classification {
+		p := pending{asked: out.asked, reason: out.reason, from: out.kind, higher: next, judged: out.asked}
+		if given != "" {
+			p.asked, p.reason, p.given = given, "it was set in the task's file while the class was judged", true
+		}
+		action, err := e.settle(c, r, n, Situation{Need: NeedClass}, p)
+		if action == StartNewRun {
+			return p.asked, err
+		}
+		return "", err
+	}
+	if out.kind == artifacts.Refusal {
+		_, err := e.settle(c, r, n, Situation{Need: NeedHooks}, pending{})
+		return "", err
+	}
 	// In a run that repairs, what a review found goes into the ledger and advance acts on it.
 	if r.Route.HasReReview() {
 		if err := c.record(r, n, out.kind); err != nil {
 			return "", err
 		}
 		out.notPassed = out.notPassed && out.kind != artifacts.Review
+		if out.judged != nil {
+			if err := c.settleFindings(r, n, out.judged); err != nil {
+				return "", err
+			}
+		}
 	}
 	// Whatever the stage is called, one that verifies or reviews says whether the run may go on.
 	if out.notPassed {
@@ -456,6 +550,9 @@ func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.
 		if action == StartNewRun {
 			return out.asked, err
 		}
+		return "", err
+	}
+	if waits, err := e.notReady(c, r, n, stage, out); waits || err != nil {
 		return "", err
 	}
 	return "", e.advance(c, r, n)

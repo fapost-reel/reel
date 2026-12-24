@@ -139,7 +139,7 @@ func TestTheCheckoutAfterAShippedRun(t *testing.T) {
 }
 
 func fresh(id string) nodes.NewTask {
-	return nodes.NewTask{ID: id, Title: "A change", Goal: "It changes.", Criteria: []string{"It is done"}, Class: process.T1}
+	return nodes.NewTask{ID: id, Title: "A change", Goal: "It changes.", Class: process.T1}
 }
 
 func (w *world) exists(id string) bool {
@@ -180,7 +180,10 @@ func TestStartNewRefusesBeforeTheTaskIsMade(t *testing.T) {
 		"a checkout with changes": {damage: func(w *world) { w.trees.main = workspace.ErrBusy }, is: workspace.ErrBusy, says: "then run again"},
 		"an account":              {damage: func(w *world) { w.outbox.refuse = errors.New("no account") }, is: nodes.ErrRefused, says: "no account"},
 		"no route":                {damage: func(*world) {}, class: process.T2, is: nodes.ErrRefused, says: "queue"},
-		"a team rule":             {damage: func(w *world) { w.source.Settings = settings.Team{Flow: "staging"} }, is: nodes.ErrRefused, says: "git.flow"},
+		"a route that would write without a yes": {
+			damage: func(w *world) { w.source.Proc = processtest.Classes() }, class: process.T3, is: nodes.ErrRefused, says: "design",
+		},
+		"a team rule": {damage: func(w *world) { w.source.Settings = settings.Team{Flow: "staging"} }, is: nodes.ErrRefused, says: "git.flow"},
 		"a branch name git does not take": {
 			damage: func(w *world) {
 				w.source.BranchErr = fmt.Errorf("%w: git.branch_template makes no branch name", settings.ErrInvalid)

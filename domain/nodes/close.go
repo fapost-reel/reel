@@ -1,0 +1,215 @@
+package nodes
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/process"
+)
+
+// The two ways the closing of a task whose run was merged ends.
+const (
+	TaskClosed   = "task.closed"
+	TaskLeftOpen = "task.left_open"
+)
+
+// unclosed reports whether the task of a run may still be closed: an autopilot run whose
+// verification Reel ran, which was merged and has not said how its task ended.
+func unclosed(tx Tx, r Run) (bool, error) {
+	if !r.Mode.Autopilot() || !slices.ContainsFunc(r.Route.Stages, func(s process.Stage) bool { return s.Checks }) {
+		return false, nil
+	}
+	said, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{PullMerged, TaskClosed, TaskLeftOpen}})
+	return len(said) == 1 && said[0].Type == PullMerged, err
+}
+
+// Unclosed are the runs whose task may still be closed.
+func (e *Engine) Unclosed(ctx context.Context) (out []string, err error) {
+	err = e.Store.Read(ctx, func(tx Tx) error {
+		runs, err := tx.Runs(RunFilter{Status: RunCompleted})
+		if err != nil {
+			return err
+		}
+		for _, r := range runs {
+			open, err := unclosed(tx, r)
+			if err != nil {
+				return err
+			}
+			if open {
+				out = append(out, r.ID)
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+// closeFacts is what the records say before a task is closed.
+type closeFacts struct {
+	run  Run
+	root string
+	open bool
+	// later says that the task has had a run since.
+	later  bool
+	report artifacts.Envelope
+	// files is the run's last event of the writing of its review files.
+	files journal.Event
+}
+
+func (e *Engine) closeFacts(ctx context.Context, run string) (f closeFacts, err error) {
+	err = e.Store.Read(ctx, func(tx Tx) error {
+		if f.run, err = tx.Run(run); err != nil || f.run.Status != RunCompleted {
+			return err
+		}
+		if f.open, err = unclosed(tx, f.run); err != nil || !f.open {
+			return err
+		}
+		p, err := tx.Project(f.run.Project)
+		if err != nil {
+			return err
+		}
+		f.root = p.Path
+		runs, err := tx.Runs(RunFilter{Project: f.run.Project, Task: f.run.Task})
+		if err != nil {
+			return err
+		}
+		f.later = runs[len(runs)-1].ID != run
+		if f.files, err = saidLast(tx, run); err != nil {
+			return err
+		}
+		made, err := tx.Nodes(run)
+		if err != nil {
+			return err
+		}
+		for _, n := range made {
+			if n.Output == "" {
+				continue
+			}
+			a, err := tx.Artifact(n.Output)
+			if err != nil {
+				return err
+			}
+			if a.Kind == artifacts.Knowledge {
+				f.report = a
+			}
+		}
+		return nil
+	})
+	return f, err
+}
+
+// CloseTask closes the task of a run that was merged and takes it out of the queue, or says why it
+// stays open. It does so once; an error says that it is to be tried again, and nothing was written.
+func (e *Engine) CloseTask(ctx context.Context, run string) error {
+	f, err := e.closeFacts(ctx, run)
+	if err != nil || !f.open {
+		return err
+	}
+	left := ""
+	switch {
+	case f.later:
+		left = "the task has a later run"
+	case f.report.ID == "":
+		left = "the run wrote no knowledge report"
+	}
+	if left == "" {
+		if left, err = e.unsigned(ctx, f); err != nil {
+			return err
+		}
+	}
+	decision := ""
+	if left == "" {
+		if decision, err = e.knowledgeDecision(ctx, f.report); err != nil {
+			return err
+		}
+		switch err := e.Tasks.Close(f.root, f.run.Task); {
+		// A task that is gone stays gone. The error names a path, which the journal does not keep.
+		case errors.Is(err, ErrNotFound):
+			left = "the task is not there"
+		case errors.Is(err, ErrRefused):
+			left = err.Error()
+		case err != nil:
+			return err
+		}
+	}
+	if left != "" {
+		return e.once(ctx, run, TaskLeftOpen, left, TaskClosed, TaskLeftOpen)
+	}
+	if err := e.once(ctx, run, TaskClosed, decision, TaskClosed, TaskLeftOpen); err != nil {
+		return err
+	}
+	return e.pruneClosed(ctx, f)
+}
+
+// unsigned says why the merged run's task stays open for want of a review, "" when nothing does. A
+// receipt in the folder may be of an earlier review, so a run that read its change closes its task
+// only on the receipt of its own reading, written once more if need be. A hotfix has no review in
+// Jig's route; any other T2 or T3 whose run had no reader is a person's.
+func (e *Engine) unsigned(ctx context.Context, f closeFacts) (string, error) {
+	files, err := e.Tasks.Read(f.root, f.run.Task)
+	switch {
+	// Also a task whose brief alone is gone: without it nobody knows what its route asks.
+	case errors.Is(err, ErrNotFound):
+		return "the task is not there", nil
+	case err != nil:
+		return "", err
+	case files.Depth == process.Hotfix && files.Class != process.T3 && files.Class != process.T4:
+		return "", nil
+	}
+	if !slices.ContainsFunc(f.run.Route.Stages, func(s process.Stage) bool { return s.Output == artifacts.Review }) {
+		if files.Class == process.T2 || files.Class == process.T3 {
+			return "the run read the change with no reviewer, which Jig asks of a " + string(files.Class), nil
+		}
+		return "", nil
+	}
+	facts, err := e.reviewFacts(ctx, f.run.ID)
+	if err != nil || facts.signedOwn() {
+		return "", err
+	}
+	e.writeReview(ctx, f.run.ID, true)
+	switch facts, err = e.reviewFacts(ctx, f.run.ID); {
+	case err != nil || facts.signedOwn():
+		return "", err
+	case facts.said.Type == ReviewNotWritten:
+		return facts.said.Reason, nil
+	}
+	return "the receipt of this run's review is not in the task's folder", nil
+}
+
+// knowledgeDecision says what consolidation decided, as its report has it.
+func (e *Engine) knowledgeDecision(ctx context.Context, report artifacts.Envelope) (string, error) {
+	content, err := e.Content.Get(ctx, report.Digest)
+	if err != nil {
+		return "", err
+	}
+	made, err := artifacts.ParseChange(content)
+	if err != nil {
+		return "", err
+	}
+	what := "unchanged"
+	if made.Patch != "" {
+		what = "changed"
+	}
+	return fmt.Sprintf("knowledge %s, report %s", what, report.ID), nil
+}
+
+// pruneClosed takes the closed task out of the queue. A prune that fails undoes no close: the
+// journal warns, and the next prune takes the line.
+func (e *Engine) pruneClosed(ctx context.Context, f closeFacts) error {
+	pruned, err := e.Tasks.Prune(f.root, false, nil)
+	kind, reason := "queue.pruned", fmt.Sprintf("%d tasks, %d waits", len(pruned.Removed), len(pruned.Met))
+	switch {
+	case err != nil:
+		// The error may name a path of the person's, which the journal does not keep.
+		kind, reason = "queue.prune_failed", "the queue could not be written; the next prune takes the task out"
+	case len(pruned.Removed)+len(pruned.Met) == 0:
+		return nil
+	}
+	return e.write(ctx, journal.Reel, func(c *change) error {
+		return c.event(journal.Scope{Project: f.run.Project, Task: f.run.Task}, kind, reason)
+	})
+}

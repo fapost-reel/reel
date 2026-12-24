@@ -198,7 +198,7 @@ func (o headOfTheChange) State(ctx context.Context, root, account string, pull a
 var want = settings.Values{BranchTemplate: "reel/{id}"}
 
 // merges are the commits the forge was asked to merge.
-func (w *publishing) merges() []string {
+func (w *world) merges() []string {
 	w.outbox.mu.Lock()
 	defer w.outbox.mu.Unlock()
 	return slices.Clone(w.outbox.merged)

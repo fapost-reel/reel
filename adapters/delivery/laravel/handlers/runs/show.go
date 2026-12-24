@@ -16,6 +16,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/tracker"
 )
 
 // afterHeader carries the cursor of a page that asks what came since.
@@ -30,11 +31,21 @@ type Handler struct {
 	// Machine starts runs; nil when this Reel starts none, and NoRuns says why.
 	NoRuns  string
 	Machine Machine
+	// Issues reads an issue of the project's tracker into the form of a new task; nil leaves that
+	// out. Stop ends when the daemon stops, and a reading with it.
+	Issues tracker.Reader
+	Stop   context.Context
 
+	// One reading of an issue at a time.
+	reading sync.Mutex
 	// One start at a time, so that of two presses the second is told of the run the first made,
 	// and one action on a run at a time.
 	starting, acting sync.Mutex
 }
+
+// Close waits for the reading of an issue in flight to write its end, and lets no further one start:
+// the store is closed next.
+func (h *Handler) Close() { h.reading.Lock() }
 
 // Home leads to the first project, or says how to add one.
 func (h *Handler) Home(r *web.Request) *web.Response {
@@ -110,9 +121,38 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		}
 	}
 	props := s.frame.Props()
-	props["run"], props["journal"] = s.run, s.journal
+	props["journal"] = s.journal
 	// The files are read only when the answer carries what is made of them.
+	props["run"] = inertia.Lazy(func(ctx context.Context) (*Run, error) { return h.withCriteria(ctx, s.run, s.criteria), nil })
 	props["node"] = inertia.Lazy(func(ctx context.Context) (*Node, error) { return h.withTexts(ctx, s.node), nil })
 	props["waiting"] = inertia.Lazy(func(ctx context.Context) (*Waiting, error) { return h.withContent(ctx, s.waiting), nil })
+	props["issue"] = inertia.Lazy(func(ctx context.Context) (*issueProp, error) { return h.issueOf(ctx, s.issue, s.card), nil })
+	// The block that asks for the yes, only when a check of the issue says it is missing.
+	props["tracker"] = inertia.Optional(func(ctx context.Context) (trackerProp, error) {
+		project, _, err := h.projectOf(ctx, ask.project)
+		if err != nil {
+			return trackerProp{}, err
+		}
+		return h.trackerOf(ctx, project).trackerProp, nil
+	})
 	return inertia.Render("Project", props)
+}
+
+// withCriteria reads the criteria of the run. A file that cannot be read says so in their place.
+func (h *Handler) withCriteria(ctx context.Context, run *Run, digest string) *Run {
+	if run == nil || digest == "" {
+		return run
+	}
+	content, err := h.Content.Get(ctx, digest)
+	if err != nil {
+		h.Log.Warn("the criteria of a run cannot be read", "run", run.ID, "digest", digest, "error", err)
+		run.Criteria.Error = "The criteria cannot be read: their file was changed or removed outside Reel. Put Reel's data folder back as it was, then load the page again."
+		return run
+	}
+	run.Criteria.Items = append(run.Criteria.Items, artifacts.Criteria(content)...)
+	// A brief that states none is no source of any.
+	if run.Criteria.Source == "brief" && len(run.Criteria.Items) == 0 {
+		run.Criteria.Source = ""
+	}
+	return run
 }

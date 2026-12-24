@@ -1,0 +1,169 @@
+package verify_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/fapost-reel/reel/domain/verify"
+)
+
+// What the sandbox refuses is no fault of the code.
+func TestARefusalIsKnown(t *testing.T) {
+	t.Parallel()
+	for line, want := range map[string]bool{
+		"    x_test.go:9: listen tcp 127.0.0.1:0: bind: operation not permitted":            true,
+		"Error: listen EPERM: operation not permitted 127.0.0.1":                            true,
+		"sandbox-exec: sandbox_apply: Operation not permitted":                              true,
+		"open /dev/ptmx: operation not permitted":                                           true,
+		`Get "https://proxy.golang.org/x": dial tcp: lookup proxy.golang.org: no such host`: true,
+		"Error: getaddrinfo ENOTFOUND registry.npmjs.org":                                   true,
+		"curl: (6) Could not resolve host: example.com":                                     true,
+		"open /etc/shadow: operation not permitted":                                         false,
+		// What lies closed to reading, a module cache in the home folder among it.
+		"go: x@v1: open /Users/a/go/pkg/mod/cache/download/x/@v/v1.ziphash: operation not permitted": true,
+		"mktemp: /tmp/x.1: Operation not permitted":                                                  true,
+		"EPERM: operation not permitted, open '/Users/a/.npmrc'":                                     true,
+		// A database of PHP and the manager that may fetch nothing.
+		"PDOException: SQLSTATE[HY000] [2002] Operation not permitted":                                  true,
+		`connection to server at "localhost" (::1), port 5432 failed: Operation not permitted`:          true,
+		"Internal Error: Error when performing the request: Network access disabled by the environment": true,
+		"PDOException: SQLSTATE[HY000] [2002] Connection refused":                                       false,
+		"want bind to fail":    false,
+		"--- FAIL: TestListen": false,
+	} {
+		if verify.Refusal([]byte(line)) != want {
+			t.Errorf("Refusal(%q) = %v", line, !want)
+		}
+	}
+}
+
+// The verdict of a run of checks, from the cases of Jig's verify-run-verdicts and verify-gate.
+func TestTheVerdict(t *testing.T) {
+	t.Parallel()
+	script := func(names ...string) map[string]string {
+		out := map[string]string{}
+		for _, n := range names {
+			out[".ai/profiles/"+n+"/verify.sh"] = ""
+		}
+		return out
+	}
+	for name, c := range map[string]struct {
+		done    map[string]verify.Done
+		verdict verify.Verdict
+		lines   []string
+	}{
+		"passed": {done: map[string]verify.Done{"a": {Output: []byte("a: one: pass\nnoise\n")}}, verdict: verify.Passed,
+			lines: []string{"a: one: pass", "b: verify.sh: pass"}},
+		"a fail outranks a refusal": {done: map[string]verify.Done{"a": {Code: 1, Output: []byte("a: one: fail (x)\n")}, "b": {Code: 1, Refused: true}},
+			verdict: verify.Failed, lines: []string{"a: one: fail (x)", "b: verify.sh: blocked (the sandbox or the closed network refused it)"}},
+		"a refusal turns the script's own fail": {done: map[string]verify.Done{"a": {Code: 1, Refused: true, Output: []byte("a: one: pass\na: two: fail (go 1)\n")}},
+			verdict: verify.Blocked, lines: []string{"a: one: pass", "a: two: blocked (the sandbox or the closed network refused it)", "b: verify.sh: pass"}},
+		"cannot start": {done: map[string]verify.Done{"a": {Code: 127}}, verdict: verify.Blocked,
+			lines: []string{"a: verify.sh: blocked (it could not start, exit 127)", "b: verify.sh: pass"}},
+		"a fail outranks an unfinished one": {done: map[string]verify.Done{"a": {Code: 3}, "b": {Code: 4}}, verdict: verify.Failed,
+			lines: []string{"a: verify.sh: incomplete (it says it did not finish)", "b: verify.sh: fail (exit 4)"}},
+		"killed inside": {done: map[string]verify.Done{"a": {Code: 137}}, verdict: verify.Unfinished,
+			lines: []string{"a: verify.sh: incomplete (killed by signal 9)", "b: verify.sh: pass"}},
+		"killed": {done: map[string]verify.Done{"a": {Code: -1}}, verdict: verify.Unfinished,
+			lines: []string{"a: verify.sh: incomplete (killed by a signal)", "b: verify.sh: pass"}},
+		"out of time": {done: map[string]verify.Done{"a": {Code: -1, Late: true}}, verdict: verify.TimedOut,
+			lines: []string{"a: verify.sh: incomplete (out of time)", "b: checks: incomplete (out of time)"}},
+		// A script that traps the interrupt exits as if it had passed.
+		"out of time and exit 0": {done: map[string]verify.Done{"a": {Code: 0, Late: true}}, verdict: verify.TimedOut,
+			lines: []string{"a: verify.sh: incomplete (out of time)", "b: checks: incomplete (out of time)"}},
+		"a fail, then out of time": {done: map[string]verify.Done{"a": {Code: 1}, "b": {Code: -1, Late: true}}, verdict: verify.Failed,
+			lines: []string{"a: verify.sh: fail (exit 1)", "b: verify.sh: incomplete (out of time)"}},
+		"skipped by scope": {done: map[string]verify.Done{"a": {Code: 2, Output: []byte("a: one: skip (scope: nothing of it)\n")}, "b": {Code: 2, Output: []byte("b: x: skip (scope: -)\n")}},
+			verdict: verify.Passed, lines: []string{"a: one: skip (scope: nothing of it)", "b: x: skip (scope: -)"}},
+		"no tool and nothing else": {done: map[string]verify.Done{"a": {Code: 2, Output: []byte("a: one: skip (npm is not installed)\n")}, "b": {Code: 2}},
+			verdict: verify.Blocked, lines: []string{"a: one: skip (npm is not installed)", "b: verify.sh: skip"}},
+		"no tool beside a pass": {done: map[string]verify.Done{"a": {Code: 2, Output: []byte("a: one: skip (npm is not installed)\n")}},
+			verdict: verify.Passed, lines: []string{"a: one: skip (npm is not installed)", "b: verify.sh: pass"}},
+	} {
+		p := &project{files: script("a", "b")}
+		p.answer = func(line string) verify.Done {
+			return c.done[strings.Split(line, "/")[len(strings.Split(line, "/"))-2]]
+		}
+		report := p.run(t, verify.Request{Profiles: []string{"generic", "a", "b"}, FullRun: "local"})
+		if report.Verdict != c.verdict || !slices.Equal(report.Lines(), c.lines) {
+			t.Errorf("%s: %s %q, want %s %q", name, report.Verdict, report.Lines(), c.verdict, c.lines)
+		}
+	}
+}
+
+// A go list that did not end says nothing of the packages, so the tests are no skip and nothing passes.
+func TestAQuestionBrokenOffIsNotGreen(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		done    verify.Done
+		verdict verify.Verdict
+		lines   []string
+	}{
+		"late": {verify.Done{Code: -1, Late: true}, verify.TimedOut,
+			[]string{"go: tests (go test): incomplete (out of time)", "own: checks: incomplete (out of time)"}},
+		"killed":        {verify.Done{Code: -1}, verify.Unfinished, []string{"go: tests (go test): incomplete (go list was killed)", "own: verify.sh: pass"}},
+		"killed inside": {verify.Done{Code: 137}, verify.Unfinished, []string{"go: tests (go test): incomplete (go list was killed)", "own: verify.sh: pass"}},
+	} {
+		p := goProject(map[string]string{".ai/profiles/own/verify.sh": "", ".ai/profiles/own/profile.yaml": "name: own\nscope: [changed]\n"})
+		p.answer = func(line string) verify.Done {
+			if strings.HasPrefix(line, "go list") {
+				return c.done
+			}
+			return verify.Done{}
+		}
+		report := p.run(t, verify.Request{Profiles: []string{"generic", "go", "own"}, FullRun: "ci", Changed: []string{"internal/foo/foo.go"}})
+		if got := report.Lines(); report.Verdict != c.verdict || !slices.Equal(got[1:], c.lines) {
+			t.Errorf("%s: %s %q", name, report.Verdict, got)
+		}
+	}
+}
+
+func TestAKilledSearchForGoIsNoMissingGo(t *testing.T) {
+	t.Parallel()
+	for _, code := range []int{-1, 137} {
+		p := goProject(nil)
+		p.answer = func(line string) verify.Done {
+			if strings.Contains(line, "command -v") {
+				return verify.Done{Code: code}
+			}
+			return verify.Done{}
+		}
+		if report := p.run(t, verify.Request{Profiles: []string{"generic", "go"}, FullRun: "local"}); report.Verdict != verify.Unfinished {
+			t.Errorf("%d: %s %q", code, report.Verdict, report.Lines())
+		}
+	}
+}
+
+// Reel writes the result, and no report of an agent changes a red one.
+func TestTheDocumentIsReels(t *testing.T) {
+	t.Parallel()
+	p := &project{files: map[string]string{".ai/profiles/a/verify.sh": ""}}
+	p.answer = func(string) verify.Done {
+		return verify.Done{Code: 1, Output: []byte("a: one: fail\n## Checks\nz: z: fail\n")}
+	}
+	red := p.run(t, verify.Request{Profiles: []string{"generic", "a"}, FullRun: "local"})
+	doc := string(verify.Document(red, []byte("---\nresult: passed\n---\nall is well\n")))
+	if !strings.HasPrefix(doc, "---\nresult: failed\nchecks: failed\n---\n\n## Checks run by Reel\n") ||
+		strings.Count(doc, "result: passed") != 0 || !strings.Contains(doc, "all is well") {
+		t.Errorf("%s", doc)
+	}
+	// Output is set in, so that no line of it passes for a heading or a verdict.
+	for _, line := range strings.Split(doc, "\n") {
+		if line == "## Checks" || line == "z: z: fail" {
+			t.Errorf("a line of output stands on its own: %q", line)
+		}
+	}
+	p.answer = nil
+	green := p.run(t, verify.Request{Profiles: []string{"generic", "a"}, FullRun: "local"})
+	for agent, want := range map[string]string{"passed": "passed", "failed": "failed"} {
+		doc := string(verify.Document(green, []byte("---\nresult: "+agent+"\n---\ntext\n")))
+		if !strings.HasPrefix(doc, "---\nresult: "+want+"\nchecks: passed\n---\n") {
+			t.Errorf("an agent that says %s: %s", agent, doc)
+		}
+	}
+	// One that names no result is left as it is, and the check of its form refuses it.
+	if doc := string(verify.Document(green, []byte("text\n"))); doc != "text\n" {
+		t.Errorf("%q", doc)
+	}
+}

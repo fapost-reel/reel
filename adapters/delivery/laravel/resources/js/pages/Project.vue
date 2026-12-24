@@ -4,10 +4,13 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { useAction } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
 import CancelRun from '../components/CancelRun.vue'
+import Design from '../components/Design.vue'
 import Dock from '../components/Dock.vue'
 import Findings from '../components/Findings.vue'
 import Icon from '../components/Icon.vue'
+import IssueChange from '../components/IssueChange.vue'
 import Journal from '../components/Journal.vue'
+import Judged from '../components/Judged.vue'
 import MergeAsk from '../components/MergeAsk.vue'
 import NodePanel from '../components/NodePanel.vue'
 import RouteTable from '../components/RouteTable.vue'
@@ -15,9 +18,9 @@ import RunStatus from '../components/RunStatus.vue'
 import { useClock } from '../clock'
 import { merge } from '../live'
 import { choose, frameProps, useLive } from '../socket'
-import type { Frame, JournalPart, Node, Run, Waiting } from '../types'
+import type { Frame, IssueSeen, JournalPart, Node, Run, Tracker, Waiting } from '../types'
 
-const props = defineProps<Frame & { run: Run | null; node: Node | null; journal: JournalPart; waiting: Waiting | null }>()
+const props = defineProps<Frame & { run: Run | null; node: Node | null; journal: JournalPart; waiting: Waiting | null; issue?: IssueSeen | null; tracker?: Tracker }>()
 
 const held = shallowRef(merge(null, props.journal))
 watch(
@@ -35,6 +38,16 @@ function act(path: string, data: Record<string, unknown> = {}) {
 }
 const unshipped = computed(() => props.run?.status === 'completed' && !props.run.stages.some((s) => s.name === 'ship'))
 
+// A page open on the run that only judged the class goes on to the run that does the work. One the
+// person opened after it was replaced stays.
+watch(
+    () => props.run,
+    (run, before) => {
+        if (!run || !before || run.id !== before.id || run.class || !run.next) return
+        if (before.status !== 'superseded' && run.status === 'superseded') router.visit('/projects/' + props.project.id + '/runs/' + run.next)
+    },
+)
+
 /** A stage not started that the person looks at instead of a node. */
 const chosen = ref<string>()
 watch(
@@ -49,7 +62,7 @@ const connection = useLive({
     run: () => props.run?.id ?? '',
     request: (part) =>
         part === 'run'
-            ? { only: [...frameProps, 'run', 'node', 'journal', 'waiting'], headers: { 'X-Reel-After': String(held.value.cursor) } }
+            ? { only: [...frameProps, 'run', 'node', 'journal', 'waiting', 'issue'], headers: { 'X-Reel-After': String(held.value.cursor) } }
             : { only: frameProps },
 })
 
@@ -86,7 +99,7 @@ function loadOlder() {
         <template #title>
             <template v-if="run">
                 <h1>{{ run.task }}</h1>
-                <span class="tag">{{ run.class || 'no class yet' }}</span>
+                <span v-if="run.class || run.status !== 'superseded'" class="tag">{{ run.class || 'no class yet' }}</span>
                 <span v-if="run.depth" class="tag">{{ run.depth }}</span>
                 <span v-if="run.lowered" class="c2">lowered from {{ run.lowered.from }}: {{ run.lowered.reason }}</span>
                 <span class="tag">{{ run.mode }}</span>
@@ -102,10 +115,25 @@ function loadOlder() {
         </div>
         <template v-else>
             <RunStatus :run="run" :clock="clock" />
+            <p v-if="run.status === 'superseded' && run.next" class="banner quiet superseded">
+                <Icon name="pending" />
+                <span class="banner-text">
+                    {{ run.class ? 'Another run goes on with this work.' : 'This run judged the class. The work goes on in the next run.' }}
+                    <Link :href="'/projects/' + project.id + '/runs/' + run.next">Open the next run</Link>
+                </span>
+            </p>
+            <Judged :run="run" :address="'/projects/' + project.id + '/runs/'" />
             <p v-if="unshipped" class="banner quiet"><Icon name="pending" /><span class="banner-text">This route has no ship stage; nothing was sent.</span></p>
             <p v-if="run.left" class="banner quiet"><Icon name="pending" /><span class="banner-text">In the checkout: {{ run.left }}</span></p>
+            <p v-if="run.approved" class="banner quiet">
+                <Icon name="pending" /><span class="banner-text">{{ run.approved.by === 'reel' ? 'Reel approved the design itself: this run goes without stops.' : 'You approved the design.' }}</span>
+            </p>
+            <!-- First, so that it is what the person sees above the question. -->
+            <Design v-if="waiting?.gate" :key="[waiting.node, waiting.stop, waiting.gate.digest].join()" :gate="waiting.gate" />
             <RouteTable :stages="run.stages" :clock="clock" :node="node?.id" :stage="stage?.name" @node="showNode" @stage="chosen = $event" />
             <Findings v-if="run.findings?.length" :findings="run.findings" :waits="run.status === 'waiting' && run.need === 'review'" />
+            <!-- Keyed by the task: an answer about one issue never stands under another. -->
+            <IssueChange v-if="issue" :key="project.id + '/' + run.task" :project="project.id" :task="run.task" :issue="issue" :tracker="tracker" />
             <div class="detail">
                 <NodePanel :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" />
                 <Journal :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" @older="loadOlder" />

@@ -62,13 +62,22 @@ func TestAHotfixIsFiledFirst(t *testing.T) {
 	}
 }
 
-func TestATaskWithoutAClassStartsNoRun(t *testing.T) {
+func TestATaskWithoutAClassStartsWithJudgingIt(t *testing.T) {
 	h := newHarness(t, nodes.Off)
 	h.task("a")
 	f := h.files["a"]
 	f.Class = ""
 	h.files["a"] = f
+	// A process with no stage that judges a class has no route for it.
+	judges := h.source.Proc.Unclassed
+	h.source.Proc.Unclassed = process.Route{}
 	if _, err := h.engine.StartManual(h.ctx, h.project, "a", "abc"); !refused(err) {
 		t.Errorf("%v", err)
+	}
+	h.source.Proc.Unclassed = judges
+	r, err := h.engine.StartManual(h.ctx, h.project, "a", "abc")
+	h.must(err)
+	if r.Class != "" || h.node(r.ID).Stage != process.Classify {
+		t.Errorf("%q at %s", r.Class, h.node(r.ID).Stage)
 	}
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Finding, Question, Waiting } from '../types'
+import GateAsk from './GateAsk.vue'
 import Icon from './Icon.vue'
 import SendPreview from './SendPreview.vue'
 
@@ -9,19 +10,27 @@ import SendPreview from './SendPreview.vue'
 const props = defineProps<{ waiting: Waiting; runClass: string; busy: boolean; address?: string; findings?: Finding[] }>()
 const emit = defineEmits<{ act: [path: string, data: Record<string, unknown>] }>()
 
+/** The run waits for the word on the class the agent judged; it has none of its own yet. */
+const unjudged = computed(() => props.waiting.need === 'class' && !props.runClass)
+const others = computed(() => (props.waiting.classes ?? []).filter((c) => c !== props.waiting.raised))
+
 // One sentence for each need of the domain.
 const sentence = computed(() => {
     const stage = props.waiting.stage || 'this stage'
     const sentences: Record<string, string> = {
         question: 'A question was asked at ' + stage + '.',
         circling: stage + ' has asked questions for the third time.',
-        class: stage + (props.waiting.lower ? ' asks to lower' : ' raised') + ' the class of the task' + (props.waiting.raised ? ' to ' + props.waiting.raised : '') + '.',
+        class: unjudged.value
+            ? props.waiting.raised ? 'The agent judges this task ' + props.waiting.raised + '.' : ''
+            : stage + (props.waiting.lower ? ' asks to lower' : ' raised') + ' the class of the task' + (props.waiting.raised ? ' to ' + props.waiting.raised : '') + '.',
         review: props.waiting.reReview ? 'A review found a P0 or a P1, and two repairs did not settle it.' : 'A review found a P0 or a P1.',
         attempts: 'No attempt is left at ' + stage + '.',
         unknown: 'Nobody knows how the last attempt of ' + stage + ' ended.',
         access: 'The executor of ' + stage + ' cannot be reached as it is set up.',
+        gate: props.waiting.gate ? 'Read the design above, then approve it or send it back.' : '',
         send: 'Look at what goes out before it is sent.',
         verification: 'The verification did not pass.',
+        hooks: 'A script of the project refused at ' + stage + '.',
     }
     // A stage that goes round in circles has attempts left, and its reason says so.
     if (props.waiting.need === 'attempts' && props.waiting.reason.startsWith('going in circles: ')) return ''
@@ -30,6 +39,8 @@ const sentence = computed(() => {
 
 // What a person may dismiss at this stop, and the reason typed for each.
 const blocking = computed(() => (props.waiting.need === 'review' && props.waiting.reReview ? (props.findings ?? []).filter((f) => f.blocks) : []))
+// The scripts of the project a person may set aside, at this stop.
+const scripts = computed(() => (props.waiting.need === 'verification' || props.waiting.need === 'hooks' ? (props.waiting.hooks ?? []) : []))
 const reasons = ref<Record<string, string>>({})
 const given = (id: string) => (reasons.value[id] ?? '').trim()
 // The questions say it themselves when they are shown.
@@ -67,6 +78,11 @@ function send(path: string, data: Record<string, unknown> = {}) {
 
 function dismiss(finding: string) {
     if (given(finding)) send('dismiss', { finding, reason: given(finding) })
+}
+
+function setAside(script: { gate: string; path: string }) {
+    const reason = given(script.gate + ' ' + script.path)
+    if (reason) send('waive', { gate: script.gate, path: script.path, reason })
 }
 
 function answer() {
@@ -115,6 +131,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
         <p v-if="said"><b>{{ said }}</b></p>
         <p v-if="more" class="c2">{{ more }}</p>
         <p v-if="waiting.why" class="c2">{{ waiting.why }}</p>
+        <p v-if="unjudged && waiting.raised && !waiting.higher && !waiting.error">
+            There is no route for {{ waiting.raised }} in this project yet, so nothing was started. Choose another class or close the run.
+        </p>
 
         <template v-if="waiting.questions.length">
             <div v-for="(q, n) in waiting.questions" :key="waiting.stop + q.id" class="question" :class="{ active: waiting.questions.length > 1 && n === active }">
@@ -148,6 +167,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             </div>
         </template>
 
+        <GateAsk
+            v-else-if="waiting.need === 'gate' && waiting.gate"
+            :key="[waiting.node, waiting.stop, waiting.gate.digest].join()"
+            :gate="waiting.gate"
+            :busy="busy"
+            @approve="(digest) => send('approve', { digest })"
+            @answer="send('design-answer', $event)"
+            @close="send('cancel')"
+        />
         <!-- Another stop asks anew; a refresh of the same one keeps what was read. -->
         <SendPreview
             v-else-if="waiting.need === 'send'"
@@ -157,6 +185,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             @send="(digest) => send('send', { digest })"
             @close="send('cancel')"
         />
+        <div v-else-if="unjudged" class="actions">
+            <button v-if="waiting.higher && waiting.raised" type="button" class="btn primary" :disabled="busy" @click="send('class', { class: waiting.raised })">Go on as {{ waiting.raised }}</button>
+            <button v-for="c in others" :key="c" type="button" class="btn" :disabled="busy" @click="send('class', { class: c })">Start as {{ c }}</button>
+            <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
+        </div>
         <div v-else-if="waiting.need === 'class'" class="actions">
             <button v-if="waiting.higher" type="button" class="btn primary" :disabled="busy" @click="send('class', { raise: true })">Start again as {{ waiting.raised }}</button>
             <button type="button" class="btn" :class="{ primary: !waiting.higher }" :disabled="busy" @click="send('class', { raise: false })">Continue as {{ runClass }}</button>
@@ -186,11 +219,31 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                 <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
             </div>
         </template>
-        <div v-else-if="waiting.need === 'verification' || waiting.need === 'review'" class="actions">
-            <button type="button" class="btn primary" :disabled="busy" @click="send('rework')">Send back to implement</button>
-            <button type="button" class="btn" :disabled="busy" @click="send('repeat')">{{ waiting.need === 'review' ? 'Review again' : 'Verify again' }}</button>
-            <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
-        </div>
+        <template v-else-if="['verification', 'review', 'hooks'].includes(waiting.need)">
+            <ul v-if="scripts.length" class="dismissals">
+                <li v-for="s in scripts" :key="s.gate + ' ' + s.path">
+                    <p><code>{{ s.path }}</code> <span class="tag">{{ s.gate }}</span></p>
+                    <div class="dismissal">
+                        <input
+                            v-model="reasons[s.gate + ' ' + s.path]"
+                            type="text"
+                            class="field"
+                            maxlength="1000"
+                            :aria-label="'Why ' + s.path + ' is set aside'"
+                            placeholder="Why it does not hold for this task"
+                            :disabled="busy"
+                            @keydown.enter.prevent="!$event.isComposing && !$event.repeat && setAside(s)"
+                        />
+                        <button type="button" class="btn" :disabled="busy || !given(s.gate + ' ' + s.path)" @click="setAside(s)">Set aside</button>
+                    </div>
+                </li>
+            </ul>
+            <div class="actions">
+                <button type="button" class="btn primary" :disabled="busy" @click="send('rework')">Send back to implement</button>
+                <button type="button" class="btn" :disabled="busy" @click="send('repeat')">{{ { review: 'Review again', verification: 'Verify again', hooks: 'Run again' }[waiting.need] }}</button>
+                <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
+            </div>
+        </template>
         <div v-else-if="['attempts', 'unknown', 'access'].includes(waiting.need)" class="actions">
             <button type="button" class="btn primary" :disabled="busy" @click="send('repeat')">Repeat</button>
             <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>

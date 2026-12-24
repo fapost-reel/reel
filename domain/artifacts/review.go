@@ -243,6 +243,7 @@ func join(lines []textLine) string {
 // The sections a change report is asked for, by whether a reader of the change is given them.
 var reportSections = map[string]bool{
 	"evidence": true, "repairs": true, "found and fixed outside the scope": true, "differences from the specification": true,
+	skipSection:    true,
 	"what changed": false, "assumptions": false, "unfinished": false, "noticed": false,
 }
 
@@ -399,6 +400,8 @@ type FindingsContent struct {
 	Previous      bool
 	Changed       []string
 	Consolidation []string
+	// Knowledge names the documents the change binds that no stage was given, with why.
+	Knowledge []string
 }
 
 // EncodeFindings writes a findings artifact. Whatever stands below a list item is indented, so no
@@ -422,10 +425,16 @@ func EncodeFindings(c FindingsContent) []byte {
 	if len(c.Entries) == 0 {
 		b.WriteString("None.\n")
 	}
+	var unread []string
+	for _, line := range c.Knowledge {
+		unread = append(unread, line+"\nIt binds the change for the reason named, and no stage was given it. Check the change against it "+
+			"and mend what breaks it. If nothing does, leave the change as it is and say so in your report.")
+	}
 	for _, section := range []struct {
 		heading string
 		items   []string
-	}{{"What repeats", c.Repeats}, {"Files changed since the review", c.Changed}, {"For consolidation", c.Consolidation}} {
+	}{{"What repeats", c.Repeats}, {"Files changed since the review", c.Changed}, {"For consolidation", c.Consolidation},
+		{"Knowledge to check against", unread}} {
 		if len(section.items) == 0 {
 			continue
 		}

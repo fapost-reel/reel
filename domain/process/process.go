@@ -26,6 +26,9 @@ const (
 // Valid reports whether c is one of the five classes.
 func (c Class) Valid() bool { return slices.Contains([]Class{T0, T1, T2, T3, T4}, c) }
 
+// Classify is the stage that judges the class of a task with none.
+const Classify = "classify"
+
 // Ship is the stage that sends a run's work away. Reel carries it out itself, with no model and no
 // instruction, and a stage has the runtime executors.Reel if and only if it has this name.
 const Ship = "ship"
@@ -46,6 +49,43 @@ type Stage struct {
 	// ActsOutside marks a stage that changes something beyond its tree, such as a push. Such a
 	// stage is never retried by itself.
 	ActsOutside bool
+	// Checks has Reel run the project's checks before the agent of such a stage, one that writes a
+	// verification. A run begun before Reel ran them has it false.
+	Checks bool
+	// Evidence has such a stage asked for evidence that the work is ready: the tests of what can break,
+	// and the records of the stages before it. A run begun before Reel asked it has it false.
+	Evidence bool
+	// Stacks has the checks of such a stage run every module of Reel's and the layers of extends. A run
+	// begun before Reel did has it false.
+	Stacks bool
+	// Inert has the checks of such a stage pass a change that no check reads with one line, and tell
+	// what will run before it does. A run begun before Reel did has it false.
+	Inert bool
+	// Hooks has the project's scripts guard such a stage, one that writes a verification, the
+	// knowledge or a pull request. A run begun before Reel ran them has it false.
+	Hooks bool
+	// Settles has Reel judge the knowledge the stage wrote and fill in its own fields, before it is
+	// published. A run begun before Reel did has it false.
+	Settles bool
+	// Knowledge has such a stage refuse work whose change binds a document that no stage was given. A
+	// run begun before has it false.
+	Knowledge bool
+}
+
+// Gate is the gate at which the project's scripts guard the stage, one of settings.Gates, or "".
+func (s Stage) Gate() string {
+	if !s.Hooks {
+		return ""
+	}
+	switch s.Output {
+	case artifacts.Verification:
+		return "ready"
+	case artifacts.Knowledge:
+		return "consolidate"
+	case artifacts.PullRequest:
+		return "ship"
+	}
+	return ""
 }
 
 // Route is the ordered stages of a class. A run keeps a copy of it, so a later change of the
@@ -105,6 +145,44 @@ func (r Route) madeByChange() []artifacts.Kind {
 	return made
 }
 
+// Gated reports whether a design of this route waits for a person's yes before anything is
+// changed: a route of T3 or T4 with a design before its first change.
+func (r Route) Gated() bool {
+	if r.Class != T3 && r.Class != T4 {
+		return false
+	}
+	for _, s := range r.Stages {
+		switch s.Output {
+		case artifacts.Design:
+			return true
+		case artifacts.Change:
+			return false
+		}
+	}
+	return false
+}
+
+// Startable refuses a route of T3 or T4 that would write a change nobody said yes to: one with no
+// design before its first change, or with a change written by a stage that does not read it. It is
+// no part of Validate, for a project keeps its other classes and the runs it has started.
+func (r Route) Startable() error {
+	if r.Class != T3 && r.Class != T4 {
+		return nil
+	}
+	for _, s := range r.Stages {
+		if s.Output != artifacts.Change {
+			continue
+		}
+		if !r.Gated() {
+			return fmt.Errorf("process: the route of %s writes a change and has no design before it: a person says yes to a design first", r.Class)
+		}
+		if !slices.Contains(s.Inputs, artifacts.Design) {
+			return fmt.Errorf("process: in the route of %s the stage %s does not read the design that a person said yes to", r.Class, s.Name)
+		}
+	}
+	return nil
+}
+
 // HasReReview reports whether a repair made on this route is read again.
 func (r Route) HasReReview() bool { return r.ReReview.Name != "" }
 
@@ -134,9 +212,13 @@ func (r Route) Validate() error {
 		if s.Name == Ship && i != len(r.Stages)-1 {
 			return fmt.Errorf("process: the stage %s has to be last", Ship)
 		}
-		// The brief is the person's, and the findings are Reel's: a stage that wrote one would not be
-		// read by the next.
-		if slices.Contains([]artifacts.Kind{"", artifacts.Brief, artifacts.Questions, artifacts.Answers, artifacts.Findings}, s.Output) {
+		// Its run has a class already, and nothing would follow the answer.
+		if s.Output == artifacts.Classification && r.Class != "" {
+			return fmt.Errorf("process: the stage %s writes a %s, which only a run with no class does", s.Name, s.Output)
+		}
+		// The brief is the person's, the findings and a refusal are Reel's: a stage that wrote one would
+		// not be read by the next.
+		if slices.Contains([]artifacts.Kind{"", artifacts.Brief, artifacts.Questions, artifacts.Answers, artifacts.Findings, artifacts.Refusal}, s.Output) {
 			return fmt.Errorf("process: the stage %s cannot have the output %q", s.Name, s.Output)
 		}
 		if err := s.reads(made); err != nil {

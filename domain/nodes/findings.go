@@ -107,13 +107,14 @@ func (c *change) keep(scope journal.Scope, by journal.Actor, f Finding) (Finding
 		if err != nil {
 			return f, err
 		}
-		next := 0
+		next := c.taken
 		for _, x := range rows {
 			next = max(next, number(x.ID))
 		}
 		f.ID = "F" + strconv.Itoa(next+1)
 	}
 	f.Seq, f.Scope, f.By, f.At = 0, scope, by, c.now
+	c.touch(scope.Run)
 	return f, c.AppendFinding(f)
 }
 

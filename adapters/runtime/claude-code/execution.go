@@ -1,6 +1,7 @@
 package claudecode
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/verify"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -31,6 +33,8 @@ type attempt struct {
 	cancelled chan struct{}
 	once      sync.Once
 	done      chan struct{}
+	// report is what the checks said, nil for an attempt without them.
+	report *verify.Report
 	// Both are written before done is closed.
 	result  executors.Result
 	stopErr error
@@ -63,23 +67,27 @@ func (r *Runtime) Start(ctx context.Context, req executors.Request) (executors.E
 	if err != nil {
 		return nil, ended(ctx, misconfigured("%w", err))
 	}
-	err = a.launch(ctx, state)
-	if err == nil {
-		return a, nil
+	if err = a.launch(ctx, state); err != nil {
+		return nil, a.abandon(ctx, err)
 	}
+	return a, nil
+}
+
+// abandon ends an attempt that did not start and says why it did not.
+func (a *attempt) abandon(ctx context.Context, err error) error {
 	if stopErr := a.stop(); stopErr != nil {
 		_ = a.root.Close()
-		return nil, refused(executors.Unknown, "%w: %w, after the start failed: %w", workspace.ErrAlive, stopErr, err)
+		return refused(executors.Unknown, "%w: %w, after the start failed: %w", workspace.ErrAlive, stopErr, err)
 	}
 	a.clean()
 	var refusal *Error
 	if errors.As(err, &refusal) {
-		return nil, ended(ctx, refusal)
+		return ended(ctx, refusal)
 	}
 	if errors.Is(err, errTree) {
-		return nil, ended(ctx, refused(executors.Validation, "%w", err))
+		return ended(ctx, refused(executors.Validation, "%w", err))
 	}
-	return nil, ended(ctx, misconfigured("%w", err))
+	return ended(ctx, misconfigured("%w", err))
 }
 
 // prepare makes the state directory of the attempt. One that exists belongs to an attempt that
@@ -110,6 +118,15 @@ func (a *attempt) prepare() (state string, err error) {
 	return state, nil
 }
 
+// background follows the attempt to its end, which closes what is watched.
+func (a *attempt) background(follow func()) {
+	go func() {
+		defer close(a.done)
+		defer close(a.events)
+		follow()
+	}()
+}
+
 // clean removes the state directory; no process of the node is left.
 func (a *attempt) clean() {
 	_ = a.root.Close()
@@ -135,25 +152,16 @@ func removeState(state string) error {
 	return os.RemoveAll(state)
 }
 
+// launch starts the CLI, or the checks that come before it.
 func (a *attempt) launch(ctx context.Context, state string) error {
-	for _, dir := range []string{"in", "out", "tmp", filepath.Dir(loginFile)} {
-		if err := a.root.Mkdir(dir, 0o700); err != nil {
-			return err
-		}
-	}
-	if err := a.root.WriteFile(loginFile, loginText(a.program), 0o600); err != nil {
+	if err := a.layOut(); err != nil {
 		return err
 	}
-	var inputs []string
-	for i, in := range a.request.Inputs {
-		name := fmt.Sprintf("in/%d-%s.md", i+1, in.Kind)
-		if err := a.root.WriteFile(name, in.Content, 0o600); err != nil {
+	// Checks may write in the state directory, so the agent is briefed after them.
+	if a.request.Checks == nil {
+		if err := a.brief(""); err != nil {
 			return err
 		}
-		inputs = append(inputs, filepath.Join(state, name))
-	}
-	if err := a.root.WriteFile("prompt.md", prompt(a.request, state, inputs), 0o600); err != nil {
-		return err
 	}
 	// The hash of the tree as it was is what a recovery compares it with.
 	before, _, err := a.snapshot(ctx)
@@ -163,9 +171,60 @@ func (a *attempt) launch(ctx context.Context, state string) error {
 	a.result.TreeHash = before
 	a.emit("tree", before)
 
-	saved, err := os.OpenFile(filepath.Join(a.runtime.Data, "streams", a.request.Attempt+".jsonl"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if a.request.Checks != nil {
+		a.background(a.checkThenRun)
+		return nil
+	}
+	node, err := a.startCLI(ctx)
 	if err != nil {
 		return err
+	}
+	a.background(func() { a.supervise(node) })
+	return nil
+}
+
+// layOut makes the directories of the state directory and the start file of the node's shell.
+func (a *attempt) layOut() error {
+	for _, dir := range []string{"in", "out", "tmp", filepath.Dir(loginFile)} {
+		if err := a.root.Mkdir(dir, 0o700); err != nil {
+			return err
+		}
+	}
+	return a.root.WriteFile(loginFile, loginText(a.program), 0o600)
+}
+
+// brief writes what the CLI is told: the input artifacts, the output of the checks when Reel ran
+// them, and the prompt.
+func (a *attempt) brief(checks string) error {
+	var inputs []string
+	for i, in := range a.request.Inputs {
+		name := fmt.Sprintf("in/%d-%s.md", i+1, in.Kind)
+		if err := a.root.WriteFile(name, in.Content, 0o600); err != nil {
+			return err
+		}
+		inputs = append(inputs, filepath.Join(a.limits.State, name))
+	}
+	log := ""
+	if checks != "" {
+		name := fmt.Sprintf("in/%d-checks.md", len(inputs)+1)
+		if err := a.root.WriteFile(name, []byte(checks), 0o600); err != nil {
+			return err
+		}
+		log = filepath.Join(a.limits.State, name)
+	}
+	return a.root.WriteFile("prompt.md", prompt(a.request, a.limits.State, inputs, log), 0o600)
+}
+
+// cli is the started CLI and the ends of its output.
+type cli struct {
+	process        workspace.Process
+	stdout, stderr *os.File
+}
+
+func (a *attempt) startCLI(ctx context.Context) (cli, error) {
+	saved, err := os.OpenFile(filepath.Join(a.runtime.Data, "streams", a.request.Attempt+".jsonl"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return cli{}, err
 	}
 	a.stream = &transcript{emit: a.emit, file: saved, room: a.runtime.streamCap}
 	if a.stream.room == 0 {
@@ -173,43 +232,40 @@ func (a *attempt) launch(ctx context.Context, state string) error {
 	}
 	stdin, err := a.root.Open("prompt.md")
 	if err != nil {
-		return errors.Join(err, saved.Close())
+		return cli{}, errors.Join(err, saved.Close())
 	}
 	defer stdin.Close()
 	stdout, toStdout, err := os.Pipe()
 	if err != nil {
-		return errors.Join(err, saved.Close())
+		return cli{}, errors.Join(err, saved.Close())
 	}
 	stderr, toStderr, err := os.Pipe()
 	if err != nil {
-		return errors.Join(err, saved.Close(), stdout.Close(), toStdout.Close())
+		return cli{}, errors.Join(err, saved.Close(), stdout.Close(), toStdout.Close())
 	}
 	token, err := a.runtime.tokenFile(ctx)
 	if err != nil {
-		return errors.Join(err, saved.Close(), stdout.Close(), toStdout.Close(), stderr.Close(), toStderr.Close())
+		return cli{}, errors.Join(err, saved.Close(), stdout.Close(), toStdout.Close(), stderr.Close(), toStderr.Close())
 	}
-	// The variable and the file are the CLI's alone: git gets neither.
+	// The variable and the file are the CLI's alone: git and the checks get neither.
 	process, err := a.runtime.Sandbox.Start(ctx, a.limits, workspace.Command{
-		Path: a.program, Args: arguments(a.request.Executor.Model, filepath.Join(state, "out")),
-		Env:   append(nodeEnv(a.program, a.home, state), tokenVariable+"=3"),
+		Path: a.program, Args: arguments(a.request.Executor.Model, filepath.Join(a.limits.State, "out")),
+		Env:   append(nodeEnv(a.program, a.home, a.limits.State), tokenVariable+"=3"),
 		Extra: []*os.File{token}, Stdin: stdin, Stdout: toStdout, Stderr: toStderr,
 	})
 	// Only the node's processes may hold the writing ends, so that the reading ends with them, and
 	// the token.
 	_, _, _ = toStdout.Close(), toStderr.Close(), token.Close()
 	if err != nil {
-		return errors.Join(err, saved.Close(), stdout.Close(), stderr.Close())
+		return cli{}, errors.Join(err, saved.Close(), stdout.Close(), stderr.Close())
 	}
-	go a.supervise(process, stdout, stderr)
-	return nil
+	return cli{process, stdout, stderr}, nil
 }
 
 // supervise follows the process to the one end of the attempt. Every process is stopped before
 // anything the node wrote is read.
-func (a *attempt) supervise(process workspace.Process, stdout, stderr *os.File) {
-	defer close(a.done)
-	defer close(a.events)
-
+func (a *attempt) supervise(node cli) {
+	process, stdout, stderr := node.process, node.stdout, node.stderr
 	read := make(chan struct{})
 	var complaint []byte
 	go func() {
@@ -240,15 +296,7 @@ func (a *attempt) supervise(process workspace.Process, stdout, stderr *os.File) 
 		late = true
 	}
 	if cancelled || late {
-		grace := a.runtime.grace
-		if grace == 0 {
-			grace = 5 * time.Second
-		}
-		_ = process.Interrupt()
-		select {
-		case <-ended:
-		case <-time.After(grace):
-		}
+		a.interrupt(process, ended)
 	}
 	a.stopErr = a.stop()
 	if a.stopErr == nil {
@@ -263,16 +311,32 @@ func (a *attempt) supervise(process workspace.Process, stdout, stderr *os.File) 
 	_ = a.stream.file.Close()
 
 	a.result = a.outcome(cancelled, late, until, string(complaint))
+	if a.stopErr == nil {
+		a.guard()
+	}
 	// What may still be running may still be writing there.
 	if a.stopErr == nil {
 		a.clean()
 	}
 }
 
+// interrupt asks the command to end and gives it a moment before it is killed with the rest.
+func (a *attempt) interrupt(process workspace.Process, ended <-chan struct{}) {
+	_ = process.Interrupt()
+	select {
+	case <-ended:
+	case <-time.After(cmp.Or(a.runtime.grace, 5*time.Second)):
+	}
+}
+
 func (a *attempt) stop() error {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	return a.runtime.stop(context.Background(), a.request.Attempt)
+}
+
+func (r *Runtime) stop(ctx context.Context, attempt string) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	return a.runtime.Sandbox.Stop(ctx, a.request.Attempt)
+	return r.Sandbox.Stop(ctx, attempt)
 }
 
 // Observe is closed when the attempt has ended.

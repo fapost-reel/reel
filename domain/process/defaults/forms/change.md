@@ -36,3 +36,21 @@ Under `## Noticed`, give one line for each problem of severity P2 or P3 that you
 ## Noticed
 - P3 | src/cart.go:12 | the name says another thing than the value holds
 ```
+
+## Tests not seen red first
+
+Reel runs each test of a `What can break` table that the change adds or edits by itself: on the change, where it has
+to pass, and in a copy without the change's code, where it has to fail. A helper of tests lies in a `_test.go` file, a
+`testdata` folder or a package whose folder ends in `test`, or it is put back with the code. For a test that cannot
+fail without the change, say why; the reason is told with the sent work:
+
+```
+## Tests not seen red first
+- <path> | <why>
+```
+
+## When a script of the project refused
+
+An input `refusal`, or a `verification`, may name a script of the project with its output: a line that
+begins `hooks.` and names it. Do what the output asks for. The script is the project's rule, so do not change it
+to make it pass unless the task is about it.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -30,6 +31,10 @@ type Engine struct {
 	Now     func() time.Time
 	// Forge says which branch names are taken on the forge; nil asks nothing of it.
 	Forge Branches
+	// Reader reads what a review read; nil signs no receipt.
+	Reader ChangeReader
+	// Keeper judges the knowledge a stage wrote; nil judges nothing.
+	Keeper KnowledgeKeeper
 
 	// stuck are the ready runs that cannot go on, see Stuck.
 	stuck map[string]bool
@@ -48,6 +53,22 @@ type change struct {
 	content Content
 	// repeats is what a repair is told repeated itself.
 	repeats []string
+	// unreadKnowledge is what a change sent back is told to check itself against.
+	unreadKnowledge []string
+	// gated are the runs whose task files are brought to their gate once this is committed.
+	gated []string
+	// moved are the runs whose findings or nodes this transaction moved.
+	moved map[string]bool
+	// taken is the highest number the task's ledger holds, which a new finding goes above.
+	taken int
+}
+
+// touch notes that the review files of a run's task may be behind once the transaction is in.
+func (c *change) touch(run string) {
+	if c.moved == nil {
+		c.moved = map[string]bool{}
+	}
+	c.moved[run] = true
 }
 
 // AppendEvent is the one way an event is written, so that each says which Reel wrote it.
@@ -60,9 +81,30 @@ func (e *Engine) write(ctx context.Context, by journal.Actor, fn func(*change) e
 	if e.Version == "" {
 		return fmt.Errorf("%w: the engine has no version to write into the journal", ErrRefused)
 	}
-	return e.Store.Write(ctx, func(tx Tx) error {
-		return fn(&change{Tx: tx, now: e.Now().UTC(), by: by, version: e.Version, ctx: ctx, content: e.Content})
+	var gated []string
+	var moved map[string]bool
+	err := e.Store.Write(ctx, func(tx Tx) error {
+		c := &change{Tx: tx, now: e.Now().UTC(), by: by, version: e.Version, ctx: ctx, content: e.Content}
+		err := fn(c)
+		gated, moved = c.gated, c.moved
+		return err
 	})
+	if err != nil {
+		return err
+	}
+	slices.Sort(gated)
+	var unwritten error
+	for _, run := range slices.Compact(gated) {
+		// What was decided stands, also when the page that asked for it is gone.
+		unwritten = errors.Join(unwritten, e.writeGate(context.WithoutCancel(ctx), run))
+	}
+	// Here, after every transaction, so that no way of moving a run leaves the task's files behind,
+	// and after the gate, whose design.md a receipt pins. A gate that was not written holds none back.
+	for _, run := range slices.Sorted(maps.Keys(moved)) {
+		// The move is in, so a request that has ended since does not keep it from the files.
+		e.writeReview(context.WithoutCancel(ctx), run, false)
+	}
+	return unwritten
 }
 
 func (c *change) event(scope journal.Scope, kind, reason string) error {
@@ -146,6 +188,16 @@ func (c *change) publish(scope journal.Scope, kind artifacts.Kind, producer arti
 }
 
 func (c *change) newNode(r *Run, stage process.Stage, inputs []string, from string) error {
+	// The one guard of a gated route: every way to a change makes its node here.
+	if r.Route.Gated() && stage.Output == artifacts.Change {
+		yes, err := c.approved(r)
+		if err != nil {
+			return err
+		}
+		if !yes {
+			return fmt.Errorf("%w: nobody said yes to the design as it is now, so the stage %s does not start", ErrRefused, stage.Name)
+		}
+	}
 	if r.Route.HasReReview() {
 		var err error
 		if inputs, err = c.inform(r, stage, inputs); err != nil {
@@ -160,6 +212,7 @@ func (c *change) newNode(r *Run, stage process.Stage, inputs []string, from stri
 	if err := c.InsertNode(n); err != nil {
 		return err
 	}
+	c.touch(r.ID)
 	return c.event(nodeScope(r, &n), "node.created", stage.Name)
 }
 
@@ -293,7 +346,7 @@ func (e *Engine) CheckTask(ctx context.Context, project string, task NewTask) er
 		return err
 	}
 	// No key goes into a file, and the refusal names its kind only.
-	text := strings.Join(append([]string{task.ID, task.Title, task.Goal}, task.Criteria...), "\n")
+	text := strings.Join([]string{task.ID, task.Title, task.Goal}, "\n")
 	if kinds := artifacts.FindSecrets([]byte(text)); len(kinds) > 0 {
 		refused = append(refused, fmt.Errorf("%w: the task holds what looks like a secret (%s): take it out, then try again",
 			ErrRefused, strings.Join(kinds, ", ")))
@@ -328,8 +381,8 @@ func (e *Engine) FileTask(ctx context.Context, project string, task NewTask, pri
 	return nil
 }
 
-// CreateTask creates a task folder and Reel's record of it. An error after the folder is made is
-// ErrTaskSaved.
+// CreateTask creates a task folder and Reel's record of it, and keeps the card of its issue beside
+// the brief. An error after the folder is made is ErrTaskSaved.
 func (e *Engine) CreateTask(ctx context.Context, project string, task NewTask) error {
 	if err := e.CheckTask(ctx, project, task); err != nil {
 		return err
@@ -338,10 +391,32 @@ func (e *Engine) CreateTask(ctx context.Context, project string, task NewTask) e
 	if err != nil {
 		return err
 	}
+	// The content goes first: a disk that fails then leaves no folder. A card with a key is not
+	// kept, which the reading has told the person.
+	var card []byte
+	digest := ""
+	if task.Card != nil {
+		if card = task.Card.Encode(); len(artifacts.FindSecrets(card)) > 0 {
+			card = nil
+		} else if digest, err = e.Content.Put(ctx, card); err != nil {
+			return err
+		}
+	}
 	if err := e.Tasks.Create(p.Path, task); err != nil {
 		return err
 	}
 	if _, _, err := e.SyncTask(ctx, project, task.ID); err != nil {
+		return fmt.Errorf("%w: %w", ErrTaskSaved, err)
+	}
+	if card == nil {
+		return nil
+	}
+	err = e.write(ctx, journal.Reel, func(c *change) error {
+		scope := journal.Scope{Project: project, Task: task.ID}
+		_, err := c.publish(scope, artifacts.Issue, artifacts.Producer{Actor: journal.Reel}, nil, digest, len(card))
+		return err
+	})
+	if err != nil {
 		return fmt.Errorf("%w: %w", ErrTaskSaved, err)
 	}
 	return nil
@@ -486,6 +561,9 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 	if err := route.Validate(); err != nil {
 		return Run{}, err
 	}
+	if err := route.Startable(); err != nil {
+		return Run{}, fmt.Errorf("%w: %w", ErrRefused, err)
+	}
 	if err := e.keepInstructions(ctx, proc, route); errors.Is(err, process.ErrInvalid) {
 		return Run{}, fmt.Errorf("%w: %w", ErrRefused, err)
 	} else if err != nil {
@@ -495,7 +573,8 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 	// Beyond the level Commit the forge is asked before anything is spent, so it is asked here too: a
 	// branch nobody fetched would refuse the push at the end.
 	var forge *Project
-	if _, at := route.Stage(process.Ship); at >= 0 {
+	// Without a class any of the routes may be the one that sends.
+	if proc.Ships(files.Class) {
 		if level, _ := reach.Effective(p.Reach, p.Reach); level != reach.Commit {
 			forge = &p
 		}
@@ -523,7 +602,7 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 			return err
 		}
 		run = Run{
-			Reach: p.Reach, Branch: branch,
+			Reach: p.Reach, Branch: branch, Issue: issueOf(task, files.Issue),
 			ID: id, Project: project, Task: task, Mode: mode, Status: RunRunning, Class: files.Class,
 			Route: route, Brief: brief, BaseCommit: baseCommit, Tree: filepath.Clean(tree), CreatedAt: c.now,
 		}

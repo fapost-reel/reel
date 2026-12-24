@@ -10,6 +10,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/store/files"
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
@@ -28,7 +29,11 @@ func (stubTasks) Prune(string, bool, *int64) (nodes.Pruned, error) {
 	return nodes.Pruned{}, nil
 }
 func (stubTasks) MayStart(string, string) error                                { return nil }
+func (stubTasks) Close(string, string) error                                   { return nil }
+func (stubTasks) Ready(string, string) error                                   { return nil }
+func (stubTasks) Reopen(string, string) error                                  { return nil }
 func (stubTasks) MayStartNew(string, nodes.NewTask) error                      { return nil }
+func (stubTasks) SetGate(string, string, nodes.GateRecord) error               { return nil }
 func (stubTasks) SetClass(string, string, process.Class, string, string) error { return nil }
 func (stubTasks) Read(_, id string) (nodes.TaskFiles, error) {
 	return nodes.TaskFiles{Brief: []byte("# " + id + "\n"), Class: process.T1}, nil
@@ -147,4 +152,14 @@ func artifact(kind artifacts.Kind, title string) []byte {
 		return out
 	}
 	return []byte(text)
+}
+
+func (stubTasks) WriteReview(string, string, []jigformat.LedgerFinding, *jigformat.Receipt) ([]string, error) {
+	return nil, nil
+}
+func (stubTasks) LastFinding(string, string) (int, error)                  { return 0, nil }
+func (stubTasks) Ledgers(string) (map[string][]jigformat.LedgerRow, error) { return nil, nil }
+
+func (stubTasks) IssuePattern(string) (jigformat.IssuePattern, error) {
+	return jigformat.IssuePattern{}, nil
 }

@@ -7,6 +7,8 @@ Make the change that the inputs describe, in the project's tree, and prove that 
 1. Read the brief and the specification, then every knowledge document that applies to the files you will
    change. Look at the tree first: an interrupted attempt may have left part of the work there.
    If the inputs hold a verification, the change did not pass it: repair the faults it names first.
+   If the findings list knowledge to check against, check the change against each of those documents and mend
+   what breaks it; if nothing does, leave the change as it is and say so in your report.
    When the inputs hold a plan or a design, build that. With neither a specification, a plan nor a design, the
    brief alone says what to do. A rule or a convention is not a suggestion: a change that breaks one is wrong
    even when it works.
@@ -16,7 +18,8 @@ Make the change that the inputs describe, in the project's tree, and prove that 
 3. Every change carries its evidence: a test for new behaviour, a test that failed and now passes for a defect,
    and a check that the build still runs. For each risk under What can break, write its test first, run it and
    see it fail for that reason. Then write the code that makes it pass. For a defect, the first test reproduces
-   the defect.
+   the defect. Before a structural change is verified, Reel runs each test of the table without the change's code; one that
+   cannot fail so is named with its reason under `## Tests not seen red first`.
 4. Write like the surrounding code: its style, its names, the terms of the glossary. Prefer the plain solution
    that fits the existing shape. Where you must introduce a new pattern, say why.
 5. While you work, run the smallest check that covers the edit. At the end run the project's checks once, and
@@ -92,6 +95,9 @@ Reel adds the diff to your report, so do not copy code into it. Write these sect
 - **Noticed**: problems outside this task that you left alone.
 
 ## Project checks
+
+When an input holds a verification with checks that Reel ran, read their output there and do not run them
+again to learn what failed. Repair what it names, and run the smallest check that covers the repair.
 
 Take the commands from the project's knowledge. If it names none, take them from the build files, and say
 which ones you chose.

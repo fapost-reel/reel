@@ -1,6 +1,7 @@
 package process
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -239,6 +240,9 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 			}
 		}
 	}
+	if err := p.unclassed(l, base, texts); err != nil {
+		return Process{}, err
+	}
 	return p, nil
 }
 
@@ -279,6 +283,13 @@ func (l *layered) stage(name string, s StageFile) (Stage, error) {
 	if s.Output != nil {
 		out.Output = artifacts.Kind(*s.Output)
 	}
+	out.Checks = out.Output == artifacts.Verification
+	out.Evidence = out.Checks
+	out.Stacks = out.Checks
+	out.Inert = out.Checks
+	out.Knowledge = out.Checks
+	out.Hooks = slices.Contains([]artifacts.Kind{artifacts.Verification, artifacts.Knowledge, artifacts.PullRequest}, out.Output)
+	out.Settles = out.Output == artifacts.Knowledge
 	if s.ActsOutside != nil {
 		out.ActsOutside = *s.ActsOutside
 	}
@@ -296,6 +307,13 @@ func version(r Route) string {
 		Runtime, Provider, Model string
 		Instruction              string
 		ActsOutside              bool
+		Checks                   bool `json:",omitempty"`
+		Evidence                 bool `json:",omitempty"`
+		Hooks                    bool `json:",omitempty"`
+		Settles                  bool `json:",omitempty"`
+		Knowledge                bool `json:",omitempty"`
+		Stacks                   bool `json:",omitempty"`
+		Inert                    bool `json:",omitempty"`
 	}
 	var stages []stage
 	all := r.Stages
@@ -304,11 +322,11 @@ func version(r Route) string {
 	}
 	for _, s := range all {
 		stages = append(stages, stage{s.Name, s.Inputs, s.Output, s.MaxAttempts,
-			s.Executor.Runtime, s.Executor.Provider, s.Executor.Model, s.InstructionVersion, s.ActsOutside})
+			s.Executor.Runtime, s.Executor.Provider, s.Executor.Model, s.InstructionVersion, s.ActsOutside, s.Checks, s.Evidence, s.Hooks, s.Settles, s.Knowledge, s.Stacks, s.Inert})
 	}
 	encoded, err := json.Marshal(stages)
 	if err != nil {
 		panic(err) // strings, numbers and booleans always encode
 	}
-	return string(r.Class) + "/" + artifacts.Digest(encoded)[:12]
+	return cmp.Or(string(r.Class), "unclassed") + "/" + artifacts.Digest(encoded)[:12]
 }

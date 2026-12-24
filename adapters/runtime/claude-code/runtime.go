@@ -38,16 +38,27 @@ type Runtime struct {
 	// Now is the clock of events and of the token's age.
 	Now func() time.Time
 
+	// reading is the one reading of an issue that goes.
+	reading readings
+
 	// Set only by tests.
 	grace     time.Duration
 	streamCap int
 	// atLeast is the least time git has to take a result, a minute when zero.
 	atLeast time.Duration
+	// checksLimit bounds the checks of an attempt, checksTime when zero.
+	checksLimit time.Duration
+	// issueLimit bounds the reading of an issue, issueTime when zero.
+	issueLimit time.Duration
+	// look is how often a conversation is looked at for its result, resultLook when zero.
+	look time.Duration
 }
 
 var (
 	_ executors.Runtime  = (*Runtime)(nil)
 	_ executors.Salvager = (*Runtime)(nil)
+	_ executors.Gates    = (*Runtime)(nil)
+	_ executors.Talker   = (*Runtime)(nil)
 )
 
 // Capabilities says what an attempt reports and that it can be stopped.
@@ -97,8 +108,8 @@ var (
 	commitHash = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
 	// An input's kind becomes part of a file name, and the output's the name of the result.
-	inputKinds  = []artifacts.Kind{artifacts.Brief, artifacts.Specification, artifacts.Change, artifacts.Verification, artifacts.Knowledge, artifacts.Plan, artifacts.PlanCheck, artifacts.Review, artifacts.Questions, artifacts.Answers, artifacts.Findings}
-	outputKinds = []artifacts.Kind{artifacts.Specification, artifacts.Change, artifacts.Verification, artifacts.Knowledge, artifacts.Plan, artifacts.PlanCheck, artifacts.Review}
+	inputKinds  = []artifacts.Kind{artifacts.Brief, artifacts.Specification, artifacts.Change, artifacts.Verification, artifacts.Knowledge, artifacts.Plan, artifacts.PlanCheck, artifacts.Review, artifacts.Questions, artifacts.Answers, artifacts.Findings, artifacts.Classification, artifacts.Discovery, artifacts.Design, artifacts.Refusal}
+	outputKinds = []artifacts.Kind{artifacts.Specification, artifacts.Change, artifacts.Verification, artifacts.Knowledge, artifacts.Plan, artifacts.PlanCheck, artifacts.Review, artifacts.Classification, artifacts.Discovery, artifacts.Design}
 )
 
 // Validate refuses an attempt that could not run to its end. Its error is an *Error.
@@ -110,30 +121,38 @@ func (r *Runtime) Validate(ctx context.Context, req executors.Request) error {
 // check is Validate, returning the program that would run and the person's home.
 func (r *Runtime) check(ctx context.Context, req executors.Request) (program, home string, err error) {
 	switch {
+	case !slices.Contains(outputKinds, req.Output):
+		return "", "", misconfigured("no stage writes a %q", req.Output)
+	case slices.ContainsFunc(req.Inputs, func(in executors.Input) bool { return !slices.Contains(inputKinds, in.Kind) }):
+		return "", "", misconfigured("an input is of no known kind")
+	case len(req.Instruction) == 0 || artifacts.Digest(req.Instruction) != req.InstructionVersion:
+		return "", "", misconfigured("the instruction is not the text of the request's instruction version")
+	case !commitHash.MatchString(req.BaseCommit):
+		return "", "", misconfigured("the base commit is not a full hash")
+	}
+	return r.ready(ctx, req.Attempt, req.Executor, req.Tree, r.timeout())
+}
+
+// ready is what every start asks of this computer: an executor this runtime runs, a tree, the
+// program, a working sandbox and a token that lives as long as need.
+func (r *Runtime) ready(ctx context.Context, attempt string, executor executors.Executor, tree string, need time.Duration) (program, home string, err error) {
+	switch {
 	case slices.ContainsFunc(r.Read, func(path string) bool { return !filepath.IsAbs(path) }):
 		return "", "", misconfigured("a readable place is not an absolute path")
 	case r.Sandbox == nil || !filepath.IsAbs(r.Data):
 		return "", "", misconfigured("the runtime has no sandbox or no data directory")
 	case r.Secrets == nil:
 		return "", "", misconfigured("the runtime has no store of secrets")
-	case !plainID.MatchString(req.Attempt):
+	case !plainID.MatchString(attempt):
 		return "", "", misconfigured("the attempt has no plain id")
-	case req.Executor.Runtime != "claude-code" || req.Executor.Provider != "subscription":
-		return "", "", misconfigured("this runtime runs claude-code on a subscription, not %s on %s", req.Executor.Runtime, req.Executor.Provider)
-	case !plainModel.MatchString(req.Executor.Model):
+	case executor.Runtime != "claude-code" || executor.Provider != "subscription":
+		return "", "", misconfigured("this runtime runs claude-code on a subscription, not %s on %s", executor.Runtime, executor.Provider)
+	case !plainModel.MatchString(executor.Model):
 		return "", "", misconfigured("the executor names no model")
-	case !slices.Contains(outputKinds, req.Output):
-		return "", "", misconfigured("no stage writes a %q", req.Output)
-	case slices.ContainsFunc(req.Inputs, func(in executors.Input) bool { return !slices.Contains(inputKinds, in.Kind) }):
-		return "", "", misconfigured("an input is of no known kind")
-	case !filepath.IsAbs(req.Tree):
+	case !filepath.IsAbs(tree):
 		return "", "", misconfigured("the tree is not an absolute path")
-	case len(req.Instruction) == 0 || artifacts.Digest(req.Instruction) != req.InstructionVersion:
-		return "", "", misconfigured("the instruction is not the text of the request's instruction version")
-	case !commitHash.MatchString(req.BaseCommit):
-		return "", "", misconfigured("the base commit is not a full hash")
 	}
-	if info, err := os.Stat(filepath.Join(req.Tree, ".git")); err != nil || !info.IsDir() {
+	if info, err := os.Stat(filepath.Join(tree, ".git")); err != nil || !info.IsDir() {
 		return "", "", misconfigured("the tree is no repository with its own .git directory")
 	}
 	if program, home, err = r.locate(); err != nil {
@@ -142,7 +161,7 @@ func (r *Runtime) check(ctx context.Context, req executors.Request) (program, ho
 	if err := r.Sandbox.Check(ctx); err != nil {
 		return "", "", misconfigured("the sandbox does not work here: %w", err)
 	}
-	return program, home, r.checkToken(ctx)
+	return program, home, r.checkToken(ctx, need)
 }
 
 // locate finds the person's home and the program that would run.

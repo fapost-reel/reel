@@ -13,6 +13,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/verify"
 )
 
 // collect takes what the node wrote. Every process of the attempt is gone by now. until is when
@@ -53,6 +54,10 @@ func (a *attempt) collect(until time.Time) executors.Result {
 	// Judge refuses it too; here it does not even leave the adapter.
 	if kinds := artifacts.FindSecrets(content); len(kinds) > 0 {
 		return failed(executors.Validation, "the artifact holds a secret: "+strings.Join(kinds, ", "))
+	}
+	// The result is Reel's to write where it ran the checks; questions stay the agent's.
+	if a.report != nil && kind == a.request.Output {
+		content = artifacts.Redact(verify.Document(*a.report, content))
 	}
 	return executors.Result{Status: executors.Completed, Kind: kind, Artifact: content}
 }

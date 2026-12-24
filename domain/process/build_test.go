@@ -24,15 +24,19 @@ func base() process.File {
 		Executor:    &process.ExecutorFile{Runtime: "claude-code", Provider: "subscription", Model: "sonnet"},
 		MaxAttempts: ptr(2),
 		Stages: map[string]process.StageFile{
-			"analyze":          stage("specification", "brief"),
-			"plan":             stage("plan", "brief", "specification"),
-			"plan-check":       stage("plan_check", "brief", "specification", "plan"),
-			"implement":        stage("change", "brief", "specification", "plan"),
-			"review-behaviour": stage("review", "brief", "specification", "plan", "change"),
-			"review-standards": stage("review", "brief", "specification", "plan", "change"),
-			"verify":           stage("verification", "brief", "specification", "plan", "change"),
-			"consolidate":      stage("knowledge", "brief", "specification", "plan", "change", "verification"),
-			"re-review":        stage("review", "brief", "specification", "plan", "change"),
+			"classify":            stage("classification", "brief"),
+			"discover":            stage("discovery", "brief"),
+			"design":              stage("design", "brief", "discovery"),
+			"analyze":             stage("specification", "brief"),
+			"plan":                stage("plan", "brief", "specification"),
+			"plan-check":          stage("plan_check", "brief", "specification", "plan", "discovery", "design"),
+			"implement":           stage("change", "brief", "specification", "plan", "design"),
+			"review-behaviour":    stage("review", "brief", "specification", "plan", "change"),
+			"review-standards":    stage("review", "brief", "specification", "plan", "change"),
+			"architecture-review": stage("review", "brief", "design", "change"),
+			"verify":              stage("verification", "brief", "specification", "plan", "design", "change"),
+			"consolidate":         stage("knowledge", "brief", "specification", "plan", "design", "change", "verification"),
+			"re-review":           stage("review", "brief", "specification", "plan", "design", "change"),
 			"ship": {
 				Inputs: []string{"brief", "specification", "change", "verification", "knowledge"}, Output: ptr("pull_request"),
 				Executor: &process.ExecutorFile{Runtime: "reel"}, MaxAttempts: ptr(1), ActsOutside: ptr(true),
@@ -42,6 +46,7 @@ func base() process.File {
 			"T0": {"implement", "verify", "consolidate", "ship"},
 			"T1": {"analyze", "implement", "verify", "consolidate", "ship"},
 			"T2": {"analyze", "plan", "plan-check", "implement", "review-behaviour", "review-standards", "verify", "consolidate", "ship"},
+			"T3": {"discover", "design", "plan-check", "implement", "architecture-review", "verify", "consolidate", "ship"},
 		},
 	}
 	return f
@@ -399,5 +404,44 @@ func TestAReReviewNoRunCouldFollowIsRefused(t *testing.T) {
 	f := &process.File{Schema: ptr(1), Stages: map[string]process.StageFile{"re-review": {Output: ptr("change")}}}
 	if _, err := process.Build(base(), f, nil); !errors.Is(err, process.ErrInvalid) {
 		t.Error(err)
+	}
+}
+
+// Reel runs the project's checks before the agent of exactly the stages that write a verification.
+func TestTheStagesThatVerifyHaveChecks(t *testing.T) {
+	t.Parallel()
+	p := build(t, nil, nil)
+	found := 0
+	for class, route := range p.Routes {
+		for _, s := range route.Stages {
+			if s.Checks != (s.Output == artifacts.Verification) {
+				t.Errorf("%s %s: checks %v", class, s.Name, s.Checks)
+			}
+			if s.Checks {
+				found++
+			}
+		}
+	}
+	if found == 0 {
+		t.Error("no route verifies")
+	}
+}
+
+// Reel judges the knowledge of exactly the stages that write it, and the route's version says so.
+func TestTheStagesThatWriteKnowledgeAreSettled(t *testing.T) {
+	t.Parallel()
+	found := 0
+	for class, route := range build(t, nil, nil).Routes {
+		for _, s := range route.Stages {
+			if s.Settles != (s.Output == artifacts.Knowledge) {
+				t.Errorf("%s %s: settles %v", class, s.Name, s.Settles)
+			}
+			if s.Settles {
+				found++
+			}
+		}
+	}
+	if found == 0 {
+		t.Error("no route writes knowledge")
 	}
 }

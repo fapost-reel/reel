@@ -151,7 +151,8 @@ func TestTheTeamsPart(t *testing.T) {
 			values[r.Key] = fmt.Sprintf("%s %v", r.Value, r.Set)
 		}
 		if got.State != "read" || got.Holds != "" || got.Commit != "abc1234" || values["worktree.carry"] != "node_modules true" ||
-			values["git.branch_template"] != "task/{id} false" || values["git.flow"] != "direct false" || values["hooks.ship"] != "none false" || len(got.Rows) != 8 {
+			values["git.branch_template"] != "task/{id} false" || values["git.flow"] != "direct false" || values["hooks.ship"] != "none false" || values["hooks.timeout"] != "5m false" ||
+			values["knowledge.require_frontmatter"] != "true false" || len(got.Rows) != 10 {
 			t.Errorf("%+v", got)
 		}
 	})
@@ -179,16 +180,27 @@ func TestTheTeamsPart(t *testing.T) {
 			level reach.Level
 			says  string
 		}{
-			"staging":                  {rules.Team{Flow: "staging"}, reach.Commit, "starts no run"},
-			"a hook":                   {rules.Team{HooksShip: []string{"a.sh"}}, reach.Merge, "Commit or Branch"},
+			"staging": {rules.Team{Flow: "staging"}, reach.Commit, "starts no run"},
+			// The project's scripts hold no run: their gates answer them.
+			"a hook":                   {rules.Team{HooksShip: []string{"a.sh"}}, reach.Merge, ""},
 			"no forge":                 {rules.Team{Forge: "none"}, reach.PullRequest, "Commit or Branch"},
 			"a template without an id": {rules.Team{BranchTemplate: "next"}, reach.Commit, "{id}"},
-			"a hook at a low level":    {rules.Team{HooksShip: []string{"a.sh"}}, reach.Branch, ""},
 		} {
 			got, _, _ := show(t, file, c.team, nil, c.level)
 			if (c.says == "") != (got.Holds == "") || !strings.Contains(got.Holds, c.says) {
 				t.Errorf("%s: %q", name, got.Holds)
 			}
+		}
+	})
+	t.Run("a script no gate can run", func(t *testing.T) {
+		got, _, _ := show(t, file, rules.Team{HooksReady: []string{"ok.sh", "/abs.sh"}, HooksShip: []string{"../out.sh"}, HooksTimeout: "1m"}, nil, reach.Merge)
+		means := map[string]string{}
+		for _, r := range got.Rows {
+			means[r.Key] = r.Value + " | " + r.Means
+		}
+		if !strings.Contains(means["hooks.ready"], "/abs.sh is absolute") || strings.Contains(means["hooks.ready"], "ok.sh is") ||
+			!strings.Contains(means["hooks.ship"], "../out.sh leaves the project") || !strings.HasPrefix(means["hooks.timeout"], "1m ") {
+			t.Errorf("%q", means)
 		}
 	})
 	t.Run("another base branch", func(t *testing.T) {

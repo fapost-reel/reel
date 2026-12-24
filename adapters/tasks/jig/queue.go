@@ -1,6 +1,7 @@
 package jig
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -127,13 +128,15 @@ func levelOf(root string, brief []byte) (string, error) {
 	return "-", nil
 }
 
-// land puts content in place of the queue under the claim of the revision that was read. It
-// reports false when somebody wrote in the meantime, and nothing was changed.
-func (a Tasks) land(root string, revision int64, content []byte) (written bool, err error) {
+// land puts content in place of the queue, or of another file of Jig's, under the claim of the
+// revision that was read. It reports false when somebody wrote in the meantime, and nothing was
+// changed. still, when given, is what the file has to hold right before it is replaced: Jig's plain
+// writes claim nothing.
+func (a Tasks) land(root, path string, revision int64, content, still []byte) (written bool, err error) {
 	if err := os.MkdirAll(revisionDir(root), 0o755); err != nil {
 		return false, err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(queuePath(root)), "queue.tmp.*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp.*")
 	if err != nil {
 		return false, err
 	}
@@ -148,7 +151,12 @@ func (a Tasks) land(root string, revision int64, content []byte) (written bool, 
 	if claimed, err := a.claim(root, revision); err != nil || !claimed {
 		return false, err
 	}
-	if err := os.Rename(tmp.Name(), queuePath(root)); err != nil {
+	if still != nil {
+		if now, err := os.ReadFile(path); err != nil || !bytes.Equal(now, still) {
+			return false, err
+		}
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
 		return false, err
 	}
 	a.bump(root)

@@ -90,7 +90,7 @@ func Options(s Settings) laravel.Options {
 		// The session is a cookie of 4096 bytes. A form's long text flashed into it as old input
 		// would take the errors with it, and a text refused for a key in it would be kept. The page
 		// keeps what was typed itself.
-		Errors: web.Errors{DontFlash: []string{"id", "title", "goal", "criteria", "branch_template", "carry", "base", "digest", "reason"}},
+		Errors: web.Errors{DontFlash: []string{"id", "title", "goal", "branch_template", "carry", "base", "digest", "reason", "choices", "remark", "card"}},
 		Routes: laravel.Routes{Web: s.Web, Channels: s.Channels},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {
 			if s.Reverb != nil {

@@ -18,6 +18,7 @@ import (
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/process/processtest"
 	"github.com/fapost-reel/reel/domain/reach"
 )
 
@@ -1116,5 +1117,28 @@ func TestARaisedLimitIsSeenAtTheLevelCommit(t *testing.T) {
 		w.parallel(w.project, 2)
 		settle()
 		w.expectTaken("a", "b")
+	})
+}
+
+// A task whose route would write a change nobody said yes to is passed over like one with no route.
+func TestATaskWhoseRouteCannotStartHoldsNoOther(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		classes := processtest.Classes()
+		classes.Routes[process.T1] = w.source.Proc.Routes[process.T1]
+		w.source.Proc = classes
+		w.must(w.engine(w.store).CreateTask(w.ctx, w.project, nodes.NewTask{ID: "ungated", Title: "x", Class: process.T3}))
+		w.enqueue("ungated", 0)
+		w.queue("low", 3)
+		w.autopilot(nodes.Free)
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		if got := w.startedTasks(); !slices.Equal(got, []string{"low"}) {
+			t.Errorf("worked on %q", got)
+		}
+		if w.projectNow().Suspended != "" {
+			t.Error("the autopilot is suspended")
+		}
 	})
 }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,7 +24,7 @@ func TestTeamSettingsComeFromTheCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (settings.Team{Flow: "staging", Carry: []string{"node_modules"}}); !reflect.DeepEqual(got, want) {
+	if want := (settings.Team{Flow: "staging", Carry: []string{"node_modules"}, Profiles: []string{"generic"}}); !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v", got)
 	}
 	// No file is a project that sets nothing.
@@ -39,6 +40,17 @@ func TestTeamSettingsComeFromTheCommit(t *testing.T) {
 	}
 	if _, err := (Source{}).Team(context.Background(), r.root, "main"); err == nil {
 		t.Error("a branch name was read")
+	}
+}
+
+// The project's scripts and their limit are the team's: a person's own file names none.
+func TestAPersonsOwnScriptsAreNotRead(t *testing.T) {
+	t.Parallel()
+	r, commit := newRepo(t, map[string]string{".ai/config.yaml": "hooks.ready: [team.sh]\nhooks.timeout: 2m\n"})
+	r.write(".ai/config.local.yaml", "hooks.ready: []\nhooks.ship: [mine.sh]\nhooks.timeout: 0\n")
+	got, err := Source{}.Team(context.Background(), r.root, commit)
+	if err != nil || !slices.Equal(got.HooksReady, []string{"team.sh"}) || got.HooksShip != nil || got.HooksTimeout != "2m" {
+		t.Errorf("%+v, %v", got, err)
 	}
 }
 

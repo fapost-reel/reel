@@ -16,7 +16,7 @@ summary: A route is chosen by class and depth; a stage may raise the class, or l
 
 Reel had a route for T1 alone. Jig has one for each class, three depths of it, and an agent there that decides between the
 stages: it checks the plan, sends a review back, raises or lowers the class. In Reel a program leads the route and an agent
-sees one stage. Gates of T3 and T4 come with the task `port-design-gate`.
+sees one stage. The gate of T3 is adr-20261224-a-design-waits-for-a-yes-to-the-text-that-was-shown.
 
 ## Decision
 
@@ -55,4 +55,4 @@ about the work.
 
 - A chain of runs ends: one series of lowerings, then only raises.
 - A T2 task without stops can stand until a person looks, but the queue goes on past it.
-- A project that adds a T3 route gets one without a gate until `port-design-gate`.
+- A project's own route of T3 or T4 has the gate too, and is not started without a design before its first change.

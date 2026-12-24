@@ -18,6 +18,7 @@ import (
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/tracker"
 )
 
 // Source implements nodes.Source with the git of this machine. A commit the project's repository
@@ -77,7 +78,8 @@ func (s Source) Process(ctx context.Context, root, commit string) (process.Proce
 			return none, refuse("is a file, not a folder")
 		case strings.EqualFold(first, "process.yaml"), strings.EqualFold(first, "process.yml"), strings.EqualFold(first, "process.json"):
 			return none, refuse("is not read: the process file is " + process.ProjectPath)
-		case rel != "README.md":
+		// tracker.File is read by Tracker alone.
+		case rel != "README.md" && e.path != tracker.File:
 			return none, refuse("is not read: instructions are in " + process.InstructionsDir)
 		}
 	}
@@ -117,7 +119,14 @@ func (s Source) Knowledge(ctx context.Context, root, commit string) (knowledge.B
 	if err != nil {
 		return none, err
 	}
-	entries, err := list(ctx, root, "-r", sha)
+	return KnowledgeOf(ctx, root, sha)
+}
+
+// KnowledgeOf is Knowledge of a tree, or a commit, of the repository at root, which may be a bare
+// one of Reel's own.
+func KnowledgeOf(ctx context.Context, root, tree string) (knowledge.Base, error) {
+	var none knowledge.Base
+	entries, err := list(ctx, root, "-r", tree)
 	if err != nil {
 		return none, err
 	}

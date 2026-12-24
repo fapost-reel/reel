@@ -97,6 +97,13 @@ export interface Times {
 }
 
 export interface Run extends RunEntry {
+    /** The first class of a task that had none, and who chose it; null for any other. */
+    judged: { class: string; reason: string; by: 'agent' | 'person' | 'file' } | null
+    /** From the specification, or from the brief while there is none. */
+    criteria: { items: string[]; source: '' | 'specification' | 'design' | 'brief'; error: string }
+    /** The run that replaced this one, and the run with no class this one followed; "" when none. */
+    next: string
+    previous: string
     /** "" for the full route. */
     depth?: string
     /** The highest class of the runs before, when the work came down from it. */
@@ -118,6 +125,8 @@ export interface Run extends RunEntry {
     mergeSince: string | null
     /** The person said yes to the merge. */
     allowed: boolean
+    /** Who said yes to the design; null while nobody did. */
+    approved?: { by: 'person' | 'reel'; at: string } | null
     /** What the person is asked about merging; null while they are not. */
     asked: { commit: string; number: number; url: string; version: Version; updated: boolean } | null
     /** How the wait for a merge ended; null while it has not. */
@@ -289,16 +298,33 @@ export interface Waiting {
     /** It is below the run's class, and why the stage asked. */
     lower?: boolean
     why?: string
+    /** The classes a run with no class can be started as. */
+    classes?: string[]
     /** The run records findings and reads a repair again. */
     reReview?: boolean
     questions: Question[]
     error: string
+    /** The design that waits, null at any other stop and when it cannot be read. */
+    gate?: Gate | null
+    /** The project's scripts whose refusal waits and may be set aside. */
+    hooks?: { gate: string; path: string }[]
+}
+
+/** The design at its gate: the text a yes is given to, whole, and its digest. */
+export interface Gate {
+    digest: string
+    text: string
+    questions: { text: string; context: string; options: string[]; recommended: string }[]
+    /** Against the text of the last answer, null before one. */
+    changes: { changed: { title: string; text: string }[]; same: string[]; gone: string[] } | null
 }
 
 type RouteStages = { name: string; writes: string; executor: Executor }[]
 
 export interface ClassRoute {
     class: string
+    /** Why no run can start along it, or "". */
+    why?: string
     /** The full route; lean and hotfix are what those depths leave of it. */
     stages: RouteStages
     lean?: RouteStages
@@ -321,4 +347,54 @@ export interface Queued {
     why: string
     /** It was to be started, and a manual run had the checkout. */
     taken: boolean
+}
+
+/** The project's tracker file as the New task page shows it. */
+export interface Tracker {
+    state: 'none' | 'invalid' | 'off' | 'consent' | 'ready'
+    /** Why nothing can be read, "" for consent and ready. */
+    why: string
+    command: string[]
+    tools: string[]
+    hosts: string[]
+    reads: string[]
+    /** Names what a yes allows; the yes sends it back. */
+    digest: string
+    pattern: string
+}
+
+/** What came of reading an issue. */
+export interface IssueAnswer {
+    state: 'found' | 'consent' | 'refused'
+    message: string
+    number: string
+    title: string
+    goal: string
+    notes: string[]
+    /** Names what was kept of the issue, "" when nothing was. The form sends it back. */
+    card: string
+}
+
+/** The issue of a task as its run's page has it; readAt is null when nothing was kept, and why says so. */
+export interface IssueSeen {
+    number: string
+    readAt: string | null
+    why: string
+}
+
+/** One difference between the reading for the task and the one of now. */
+export interface IssueChanged {
+    what: string
+    kind: 'edited' | 'new' | 'removed'
+    then: string
+    now: string
+    hidden: boolean
+}
+
+/** What came of checking an issue for changes. */
+export interface CheckAnswer {
+    state: 'same' | 'changed' | 'unsure' | 'consent' | 'refused'
+    message: string
+    changes: IssueChanged[]
+    unsure: string[]
 }

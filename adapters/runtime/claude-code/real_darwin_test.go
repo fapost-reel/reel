@@ -106,7 +106,7 @@ func newReal(t *testing.T, goal string) *real {
 	project, err := r.engine.AddProject(ctx, repo)
 	must(err)
 	must(r.engine.SetAutopilot(ctx, project.ID, nodes.Stops))
-	must(r.engine.CreateTask(ctx, project.ID, nodes.NewTask{ID: "greet", Title: "Greet", Goal: goal, Criteria: []string{"It is done"}, Class: process.T1}))
+	must(r.engine.CreateTask(ctx, project.ID, nodes.NewTask{ID: "greet", Title: "Greet", Goal: goal, Class: process.T1}))
 	tree, err := r.trees.Create(ctx, "run-1", repo, repo, commit, nil)
 	must(err)
 	r.run, err = r.engine.StartAutopilot(ctx, project.ID, "greet", commit, tree.Path)

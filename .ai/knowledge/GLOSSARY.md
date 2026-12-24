@@ -6,7 +6,7 @@ term in source code, database schema, APIs, documentation and commit messages.
 ## Route
 
 The ordered stages a task goes through, chosen by its risk class (T0–T4) and its depth, defined in the project's process
-file.
+file. A task with no class yet has a route of one stage, which judges it.
 
 Informal synonyms: workflow, pipeline.
 Use in: source code, schema, API, documentation.
@@ -22,10 +22,28 @@ Use in: source code, schema, API, documentation.
 
 ## Stage
 
-One step of a route — analysis, plan, implement, review, verify, consolidate, a gate — with its input and
+One step of a route — the judging of a class, analysis, plan, implement, review, verify, consolidate — with its input and
 output artifact schemas and its stage instructions.
 
 Informal synonyms: phase, step.
+Use in: source code, schema, API, documentation.
+
+## Issue
+
+A piece of work in the team's own tracker, named by its number (`SRD-12`). A task may carry one, read off the beginning of its id.
+Reel reads it and never writes it. What it read when the task was created is kept as the issue's *card*, to compare a later reading with.
+
+Informal synonyms: ticket.
+Use in: source code, schema, API, documentation.
+
+## Gate
+
+The stop of a run at its design: nothing is changed before a yes to the text that was shown. It is no stage. It stands `waiting`,
+`answered`, `approved`, or `changed` when the yes was to another text.
+
+A gate of the project's scripts is another thing: the moment `ready`, `consolidate` or `ship`, which the scripts of `hooks.<gate>` have to let pass.
+
+Informal synonyms: human gate, approval.
 Use in: source code, schema, API, documentation.
 
 ## Finding
@@ -36,12 +54,30 @@ closed, deferred, dismissed). A P0 or a P1 that is open or fixed blocks the run.
 Informal synonyms: remark, issue.
 Use in: source code, schema, API, documentation.
 
+## Risk test
+
+A test named in a table `What can break`. It is proven when Reel saw it pass on the change and fail in a copy without the
+change's code. A hotfix has a bug test instead, which only has to pass.
+
+Informal synonyms: red first.
+Use in: source code, documentation.
+
 ## Repair
 
-A change sent back by Reel for a P0 or a P1, and the new reading of it. A person sending a change back is a rework.
+A change sent back by Reel for a P0, a P1, a verification that did not pass, a script of the project that refused or a document
+that binds the change and no stage was given, and the new reading of it. A refused consolidation is first repaired by itself. A person
+sending a change back is a rework.
 
 Informal synonyms: fix round.
 Use in: source code, schema, documentation.
+
+## Project check
+
+A command of a Jig profile that Reel runs before the agent of a verification. It passes, fails, is skipped, is blocked by the
+sandbox or the set-up, or does not finish.
+
+Informal synonyms: verify, test run.
+Use in: source code, documentation.
 
 ## Stage instructions
 
@@ -70,7 +106,9 @@ Use in: API, documentation.
 
 ## Stage request
 
-Everything the agent of a stage is given: its instruction, the project's knowledge and the input artifacts.
+Everything the agent of a stage is given: its instruction, the project's knowledge, what reviews of other tasks found in
+its files, the input artifacts, for a verification the output of the project's checks and scripts and, after a refused
+consolidation, why. A consolidation is also told how the documents' paths describe the change.
 
 Informal synonyms: stage brief (avoid: a brief is the task's `task.md`), prompt.
 Use in: source code, documentation.
@@ -93,7 +131,7 @@ Use in: source code, documentation.
 
 ## Brief
 
-What a task is for — title, what and why, acceptance criteria, class, priority — written in the "New task"
+What a task is for — title, what and why, priority — written in the "New task"
 window, by the person or at the end of a dialog with the agent; saved as the task's `task.md`, immutable
 once saved. The first artifact of every task.
 
@@ -106,6 +144,14 @@ The artifact that says what will be true and what the change is. In T1 analysis 
 works from it; in a higher class a plan or a design is made from it.
 
 Informal synonyms: TZ, spec (avoid: clashes with a roadmap spec), plan (avoid: an artifact of its own above T1).
+Use in: source code, schema, documentation.
+
+## Classification
+
+The artifact that names the risk class of a task and the reason. The stage `classify` writes it, the only one in the run of a
+task that has no class yet.
+
+Informal synonyms: triage, risk assessment.
 Use in: source code, schema, documentation.
 
 ## Run
@@ -134,7 +180,8 @@ Use in: source code, schema, API, documentation.
 ## Queue
 
 Jig's file of the tasks to do, with their priority, 0 to 5, their order and what each waits for. The autopilot takes
-tasks from it. Reel writes it when a task is filed; the other changes a person can make of it have no page yet.
+tasks from it. Reel writes it when a task is filed and when it has closed one that was merged; the other changes a
+person can make of it have no page yet.
 
 Informal synonyms: backlog.
 Use in: source code, documentation.
@@ -248,6 +295,14 @@ A node whose stage is a conversation with the person in an agent session, ending
 written.
 
 Informal synonyms: chat step.
+Use in: source code, documentation.
+
+## Conversation
+
+A person talking with an agent in a terminal on the page, from the opening of the terminal until the agent has written its
+result or either of them ends it. The dialog about a new task is one and is no node, for no task exists yet.
+
+Informal synonyms: dialog, chat, session.
 Use in: source code, documentation.
 
 ## Attach

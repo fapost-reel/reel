@@ -135,16 +135,25 @@ func (h *Handler) team(ctx context.Context, p nodes.Project) team {
 
 // rows are the settings of the team that are read from a commit, in the order of the domain's list.
 func rows(t rules.Team) []row {
+	// Only what the file turns off is told as set.
+	optional := ""
+	if t.FrontmatterOptional {
+		optional = "false"
+	}
 	said := map[string]struct{ value, unset, means string }{
 		"branch_template": {t.BranchTemplate, "", "The name of a run's branch."},
 		"carry":           {strings.Join(t.Carry, ", "), "nothing", "Ignored paths copied into the tree of an autopilot run."},
 		"base_branch":     {t.BaseBranch, "the default branch on GitHub", "Where a pull request goes."},
 		"flow":            {t.Flow, "", "With staging Reel starts no run here yet."},
 		"forge":           {t.Forge, "", "With none Reel opens no pull request."},
-		"hooks_ready":     {strings.Join(t.HooksReady, ", "), "none", "Scripts of Jig. Reel runs none yet."},
-		"hooks_consolidate": {strings.Join(t.HooksConsolidate, ", "), "none",
-			"Scripts of Jig. Reel runs none yet."},
-		"hooks_ship": {strings.Join(t.HooksShip, ", "), "none", "Scripts of Jig. Reel runs none yet."},
+		"hooks_ready": {strings.Join(t.HooksReady, ", "), "none", scripts(t.HooksReady,
+			"Scripts Reel runs after the project's checks. One that refuses is repaired or waits for you.")},
+		"hooks_consolidate": {strings.Join(t.HooksConsolidate, ", "), "none", scripts(t.HooksConsolidate,
+			"Scripts Reel runs after the consolidation. One that refuses is repaired or waits for you.")},
+		"hooks_ship": {strings.Join(t.HooksShip, ", "), "none", scripts(t.HooksShip,
+			"Scripts Reel runs before it commits or sends. One that refuses waits for you.")},
+		"hooks_timeout":       {t.HooksTimeout, "", "The limit of each script, 0 for none."},
+		"require_frontmatter": {optional, "", "Whether every knowledge document that consolidation writes needs front matter."},
 	}
 	out := []row{}
 	for _, s := range rules.All() {
@@ -188,4 +197,15 @@ func (h *Handler) Base(r *web.Request) *web.Response {
 		out.Holds = sentence(held)
 	}
 	return web.JSON(out)
+}
+
+// scripts is what a list of scripts means, with those named that no script can be run by. That a
+// script is there takes the tree, which the gate has.
+func scripts(paths []string, means string) string {
+	for _, path := range paths {
+		if problem := rules.HookProblem(path); problem != "" {
+			means += " " + path + " " + problem + ", so it refuses."
+		}
+	}
+	return means
 }

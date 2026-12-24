@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 )
@@ -30,6 +31,8 @@ type classRoutes struct {
 
 type classRoute struct {
 	Class string `json:"class"`
+	// Why says why no run can start along the route, which then has no stages; "" when one may.
+	Why string `json:"why"`
 	// Stages are the full route, Lean and Hotfix what those depths leave of it.
 	Stages []routeStage `json:"stages"`
 	Lean   []routeStage `json:"lean"`
@@ -74,6 +77,7 @@ func (h *Handler) New(r *web.Request) *web.Response {
 	props["startable"] = startable
 	// Reading them runs git, which a reload of the frame alone does without.
 	props["routes"] = inertia.Lazy(func(ctx context.Context) (classRoutes, error) { return h.routes(ctx, project), nil })
+	props["tracker"] = inertia.Lazy(func(ctx context.Context) (trackerProp, error) { return h.trackerOf(ctx, project).trackerProp, nil })
 	query := r.URL.Query()
 	props["queued"] = h.queued(r, project, query.Get("queued"), query.Get("taken") == "1")
 	return inertia.Render("NewTask", props)
@@ -88,8 +92,12 @@ func (h *Handler) routes(ctx context.Context, project nodes.Project) classRoutes
 	proc, why := h.checkoutProcess(ctx, project)
 	out.Error = why
 	for _, class := range slices.Sorted(maps.Keys(proc.Routes)) {
+		blocked := cannotStart(proc, class)
+		if blocked != "" {
+			blocked = said(errors.New(blocked))
+		}
 		out.Classes = append(out.Classes, classRoute{
-			Class: string(class), Stages: stagesAt(proc, class, process.Full),
+			Class: string(class), Why: blocked, Stages: stagesAt(proc, class, process.Full),
 			Lean: stagesAt(proc, class, process.Lean), Hotfix: stagesAt(proc, class, process.Hotfix),
 		})
 	}
@@ -99,7 +107,15 @@ func (h *Handler) routes(ctx context.Context, project nodes.Project) classRoutes
 func stagesAt(proc process.Process, class process.Class, depth process.Depth) []routeStage {
 	route, _ := proc.Route(class, depth)
 	out := []routeStage{}
+	if route.Startable() != nil {
+		return out
+	}
+	gate := route.Gated()
 	for _, s := range route.Stages {
+		// The gate is no stage of the route; it is shown where a run stops at it.
+		if gate && s.Output == artifacts.Change {
+			out, gate = append(out, routeStage{Name: "gate", Executor: Executor{Runtime: "person"}}), false
+		}
 		out = append(out, routeStage{
 			Name: s.Name, Writes: string(s.Output),
 			Executor: Executor{Runtime: s.Executor.Runtime, Provider: s.Executor.Provider, Model: s.Executor.Model},
@@ -141,27 +157,22 @@ type newTaskForm struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	Goal  string `json:"goal"`
-	// A blank row arrives as null: the framework makes one of an empty string.
-	Criteria []*string `json:"criteria"`
-	Class    string    `json:"class"`
 	// Depth is "" for the person's setting.
 	Depth string `json:"depth"`
 	// Priority is a pointer: one that is left out is not 0, the most urgent.
 	Priority *int `json:"priority"`
 	Start    bool `json:"start"`
+	// Card names what was read of the task's issue for this form, "" for none.
+	Card string `json:"card"`
 }
 
-// task is what the form asks to create. A title and a criterion are one line of task.md each.
+// task is what the form asks to create. A title is one line of task.md. The class and the criteria
+// are not the person's to fill in: the run finds them.
 func (f newTaskForm) task() nodes.NewTask {
 	oneLine := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	t := nodes.NewTask{
 		ID: strings.TrimSpace(f.ID), Title: oneLine(f.Title), Goal: strings.TrimSpace(f.Goal),
-		Class: process.Class(f.Class), Depth: process.Depth(f.Depth),
-	}
-	for _, c := range f.Criteria {
-		if c != nil && oneLine(*c) != "" {
-			t.Criteria = append(t.Criteria, oneLine(*c))
-		}
+		Depth: process.Depth(f.Depth),
 	}
 	return t
 }
@@ -190,7 +201,7 @@ func short(message string) string {
 // response sends the reasons back in the order of the form.
 func (w wrong) response() *web.Response {
 	var out validation.Errors
-	for _, field := range []string{"id", "title", "goal", "criteria", "class", "depth", "priority", "start"} {
+	for _, field := range []string{"id", "title", "goal", "depth", "priority", "start"} {
 		if w[field] != "" {
 			out = append(out, validation.FieldError{Field: field, Messages: []string{w[field]}})
 		}
@@ -210,17 +221,8 @@ func (f newTaskForm) fields(t nodes.NewTask) wrong {
 	if t.Goal == "" {
 		w.add("goal", "Say what to do and why. The agents work from it.")
 	}
-	if len(t.Criteria) == 0 {
-		w.add("criteria", "Give at least one acceptance criterion. The work is verified against them.")
-	}
-	if !t.Class.Valid() {
-		w.add("class", "Choose a class from T0 to T4. It picks the route.")
-	}
-	switch {
-	case t.Depth != "" && t.Depth != process.Full && t.Depth != process.Lean && t.Depth != process.Hotfix:
+	if t.Depth != "" && t.Depth != process.Full && t.Depth != process.Lean && t.Depth != process.Hotfix {
 		w.add("depth", "Choose My setting, Full, Lean or Hotfix. It picks how much of the route the task takes.")
-	case t.Depth == process.Hotfix && (t.Class == process.T3 || t.Class == process.T4):
-		w.add("depth", "The hotfix route stops at T2. Choose another route, or a class from T0 to T2.")
 	}
 	if f.Priority == nil || *f.Priority < 0 || *f.Priority > 5 {
 		w.add("priority", "Choose a priority from 0 to 5. It orders the queue.")
@@ -248,8 +250,8 @@ func (w wrong) sort(err error, t nodes.NewTask) (other error) {
 	case errors.Is(err, nodes.ErrNoGoal):
 		w.add("goal", "Start the goal with plain text. Jig reads a goal that starts with a heading or a comment as none.")
 	case errors.Is(err, nodes.ErrInvalidTask):
-		// The title's, the class's and the depth's own reasons say it better.
-		if w["title"] == "" && w["class"] == "" && w["depth"] == "" {
+		// The title's and the depth's own reasons say it better.
+		if w["title"] == "" && w["depth"] == "" {
 			w.add("start", said(err))
 		}
 	case errors.Is(err, nodes.ErrUnreadable):
@@ -307,6 +309,10 @@ func (h *Handler) Create(r *web.Request) *web.Response {
 	}
 	if len(reasons) > 0 {
 		return reasons.response()
+	}
+
+	if form.Card != "" {
+		task.Card = h.boundCard(r, id, form.Card, task.ID)
 	}
 
 	// Under the lock of a start, so that of two presses the second finds what the first made.

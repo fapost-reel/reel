@@ -19,10 +19,14 @@ type snapshot struct {
 	frame frame.Frame
 	run   *Run
 	// sent is the digest of what the run sent.
-	sent    string
-	node    *Node
-	journal Journal
-	waiting *Waiting
+	sent string
+	// criteria is the digest of the document that states the run's criteria.
+	criteria string
+	// issue is the number the run's work is sent with, card the digest of what its task keeps of it.
+	issue, card string
+	node        *Node
+	journal     Journal
+	waiting     *Waiting
 	// newest is the run a project's address leads to; nothing else is loaded then.
 	newest string
 }
@@ -50,7 +54,12 @@ func (h *Handler) load(tx nodes.Tx, a ask) (s snapshot, err error) {
 	if err != nil {
 		return s, err
 	}
-	s.run, s.sent = &made.Run, made.sent
+	s.run, s.sent, s.criteria = &made.Run, made.sent, made.criteria
+	if s.issue = run.Issue; s.issue != "" {
+		if s.card, err = cardDigest(tx, a.project, run.Task); err != nil {
+			return s, err
+		}
+	}
 	if s.waiting, err = loadWaiting(tx, run, made.nodes); err != nil {
 		return s, err
 	}

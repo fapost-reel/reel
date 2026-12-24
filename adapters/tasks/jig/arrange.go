@@ -47,7 +47,7 @@ func (a Tasks) write(root string, revision *int64, change func(*jigformat.Queue)
 		if bytes.Equal(q.Bytes(), before) {
 			return nil
 		}
-		if written, err := a.land(root, read, q.Bytes()); err != nil || written {
+		if written, err := a.land(root, queuePath(root), read, q.Bytes(), nil); err != nil || written {
 			return err
 		}
 		if revision != nil {

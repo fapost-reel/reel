@@ -18,7 +18,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - A node's and an attempt's identity, inputs and parameters are never modified, their status only moves forward,
   and a finished one never changes; a published artifact is never modified. A change is a new attempt, a new node
   or a new artifact. Checked by store tests that refuse an update. (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes)
-- A stage receives only its stage request: its instruction, the project's knowledge and its input artifacts;
+- A stage receives only its stage request: its instruction, the project's knowledge, what reviews of other tasks found
+  in its files, its input artifacts and the output of the project checks Reel ran in the same attempt, how the documents'
+  paths describe the change, and why its last attempt was refused;
   a stage's output reaches the next stage only as a published artifact that passed its form check.
   Checked by the executors' contract tests.
 - A task is "succeeded" only when its checker passed; with no checker it is "not verified". Checked by
@@ -46,7 +48,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   state directory beside it, and never push. Checked by
   `adapters/sandbox/seatbelt/run_darwin_test.go`. (adr-20261222-a-node-runs-on-a-token-of-its-own)
 - Reel commits and pushes at ship, outside the sandbox: only what was verified and the knowledge, built from artifacts.
-  It runs nothing of the tree, never forces a push and never goes further than the project's level. A branch that fell behind gets one
+  The project's scripts of `hooks.ship` run in the sandbox before anything is written or sent, and nothing else of the tree is run
+  (adr-20261224-the-projects-scripts-guard-three-gates, checked by `adapters/runtime/ship/hooks_test.go`). It never forces a push and never goes further than the project's level.
+  A branch that fell behind gets one
   thing more, a merge of the default branch, whose checks are waited for anew; it is pushed without a
   question, also in a manual run, and merged only after a yes to that commit where one is asked for (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch,
   checked by `adapters/runtime/ship/update_test.go` and `domain/lead/update_test.go`). A manual run sends and merges only after the person's yes,
@@ -74,5 +78,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - The daemon accepts HTTP and WebSocket requests only from localhost with its token and an allowed origin. A second
   `reel serve` reaches it on a unix socket, and the data directory, open to its owner only, is what lets them in. Checked by
   the tests of `adapters/delivery/daemon`. (adr-20261222-one-door-in-front-of-the-daemon)
+- A terminal on the page runs one agent, in the sandbox and with the limits of a stage, and nothing the page sends can name a
+  program or a folder. No process of it is left when its page is gone. Checked by the tests of
+  `adapters/delivery/laravel/terminal`, `adapters/delivery/daemon/terminal_test.go`, `TestATalkIsBoundAsAStage` and
+  `TestAClosedDialogLeavesNothing`. (adr-20261224-one-terminal-is-one-socket-and-one-agent)
 - The Laravel for Go version is pinned; an upgrade is a task of its own.
 - Code targets macOS only; no Linux or Windows branches until a decision says otherwise.

@@ -112,12 +112,12 @@ func TestTheTextsOfTheDefaultProcess(t *testing.T) {
 	for _, s := range p.Routes[process.T1].Stages {
 		names = append(names, s.Name)
 	}
-	if len(p.Routes) != 3 || !slices.Equal(names, []string{"analyze", "implement", "verify", "consolidate", "ship"}) {
+	if len(p.Routes) != 4 || !slices.Equal(names, []string{"analyze", "implement", "verify", "consolidate", "ship"}) {
 		t.Errorf("routes %+v", p.Routes)
 	}
-	// One of each stage and the reader of a repair, the analysis of a lean T1, and the four stages of a
-	// hotfix with that reader.
-	if len(p.Instructions) != len(defaultStages)+1+1+5 {
+	// One of each stage, the one that judges a class and the reader of a repair, the analysis of a
+	// lean T1, the four stages of a hotfix with that reader, and the three that T3 alone has.
+	if len(p.Instructions) != len(defaultStages)+1+1+1+5+3 {
 		t.Errorf("%d texts", len(p.Instructions))
 	}
 }
@@ -154,6 +154,10 @@ func TestNoTextWritesALimitAStateOrARoute(t *testing.T) {
 	for name, text := range embedded(t) {
 		got := flat(text)
 		// The word an author dismisses a finding by is one Reel reads.
+		// The heading under which a design asks, as Jig reads it.
+		if name == "forms/design.md" {
+			got = strings.ReplaceAll(got, "Gate questions", "")
+		}
 		if name == "forms/change.md" {
 			got = regexp.MustCompile(`(?i)\bdismiss(ed)?\b`).ReplaceAllString(got, "")
 		}
@@ -252,6 +256,9 @@ func TestEachPartOfATextHoldsItsGuidance(t *testing.T) {
 			"the five most important", "`*.local.md`", "`findings`", "marked `fixed`", "do not judge it",
 			"| not repaired |",
 		},
+		"forms/design": {
+			"every question that only the person can answer", "as if every recommendation were taken",
+		},
 		"forms/change": {
 			"`findings`", "as `open` or `fixed`", "at its cause", "| dismissed |", "needs a person's decision", "## Noticed", "## Repairs",
 		},
@@ -272,7 +279,6 @@ func TestEachPartOfATextHoldsItsGuidance(t *testing.T) {
 		"instructions/design": {
 			"Argue with a solution", "**A new state**: the table below", "**Boundaries** and **Screens**", "changed, or rejected with one line of reason", "fails halfway, runs twice, is cancelled",
 			"For each promise of an accepted decision", "**Cost of undoing**", "or why it cannot be",
-			"every question that only the person can answer", "as if every recommendation were taken",
 			"only when no design can be written at all", "**MUST NOT**", "Every writer and every reader",
 			"default, loading, empty, error, permission and success",
 		},

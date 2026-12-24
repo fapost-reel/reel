@@ -10,16 +10,21 @@ paths:
   - adapters/delivery/laravel/resources/js/draft.ts
   - domain/lead/start.go
   - "adapters/tasks/jig/**"
+  - adapters/delivery/laravel/resources/js/components/IssueField.vue
+  - adapters/delivery/laravel/resources/js/components/IssueChange.vue
+  - adapters/delivery/laravel/resources/js/components/TrackerConsent.vue
+  - adapters/delivery/laravel/resources/js/reading.ts
 summary: What the page that creates a task promises, why a refusal must leave nothing on the disk, and which traps of Jig, git and the session cookie it avoids.
-reviewed_at: 2026-12-23
+reviewed_at: 2026-12-24
 ---
 # The New task page
 
 ## What
 
 A person describes a task in a form and starts it, or adds it to the queue. Reel writes `task.md` and `state` as Jig
-reads them, and the queue file when the task waits. A later dialog with an agent fills the same form
-(`TaskForm.vue` takes a draft and does not know who wrote it).
+reads them, and the queue file when the task waits. "Discuss with the agent" opens a terminal beside the form, and the
+conversation ends in a brief that fills the same form (`TaskForm.vue` takes a draft and does not know who wrote it), as an issue
+of the team's tracker does.
 
 ## Why
 
@@ -46,12 +51,43 @@ everything that can be known is asked first, and a refusal leaves the form as it
 - That a task is in the queue is said by the address (`?queued=`) and checked against the queue file. A message in the
   session could be used up by a live refresh on its way.
 - A hotfix is filed at priority 0 whatever was chosen, by the engine and not only by the form, since it runs alone and holds
-  the queue. T3 and T4 refuse it at the field of the route, before the folder is made.
+  the queue. Judged T3 or T4, it becomes a full task, as in Jig,
+  and stays one when a person then chooses a lower class.
 - The page keeps an unsent draft in `sessionStorage`, because it reloads by itself when Reel restarts.
-- Enter starts nothing, since a start spends tokens.
+- The form asks for no class and no criteria (adr-20261224-the-agent-judges-the-class-and-writes-the-criteria). A task without a class has no `class` line in `state`, as
+  Jig files it.
+- Enter starts nothing, since a start spends tokens. In the field of an issue it reads nothing, for the same reason.
+- An issue of the tracker fills the same form (adr-20261224-an-issue-is-read-by-a-short-step). Its text is answered as JSON and
+  never put into the session, for the cookie's sake too. The request takes minutes, so its route has no limit of the framework,
+  and leaving the page ends the reading. The daemon waits for that end before the database is closed.
+- Two lines of an issue's text are changed, because Jig would read them as its own: a heading `#` or `##` becomes `###`, and a
+  line `Spec:` gets `> ` before it. The first line names the issue, since a goal may not begin with a heading.
+- The agent's brief is data: `nodes.ParseDraft` and the page both check it. It goes into the form at once only when title, id and
+  goal are empty; otherwise the person chooses. It never touches the route or the priority, and creates nothing.
+- What the agent reads before the talk is one text, `opening` in `laravel/terminal`: now what the form holds. So an issue
+  that fills the form reaches the agent with it, its comments too, as data. A comment of limited visibility does not, nor does an
+  issue the person did not take or read after the talk began.
+- What was read is kept beside the task as a card (`tracker.Card`), an artifact of the kind `issue`: a later reading is compared with it
+  and never with the brief, which the person edits. The page carries only its digest. It is bound when its number is the one of the
+  task's id, and one that cannot be bound refuses no task. The kind is not `Known`, so no process can give it to a stage. A card
+  with a known kind of key is not kept; of a comment with limited visibility only the digest of its text is.
+- The page of a run compares on a button only, since a reading spends tokens, and changes neither brief nor card. "Has not changed" is said
+  only when title, description and every comment were word for word the tracker's both times and are equal, and a digest of all the
+  tracker answered is the same. The agent has no part in that digest, so what it left out or cut in a copy cannot pass for "the same", and
+  a text the tracker still gives is never told as gone. Whatever falls short of that is named, not guessed.
+- An id the agent chose may be taken or odd: that is told at saving, as for a typed one, and does not hold the conversation.
 
 ## Known limits
 
+- A task that only waits in the queue has no page of a run, so its issue cannot be checked yet; the address of the check goes by the
+  task, so a page of the queue can use it. A task made before cards were kept has nothing to compare with, and its page says so.
+- A tracker whose answer holds something that moves by itself, such as a count of views, never gets "has not changed": the page says that no
+  change was found and why it cannot say more. So does a reading that asked the tracker in another way. What the agent asked for
+  in neither reading, such as a second page of comments, is not seen.
+- How a text cut short by the CLI is told apart rests on the CLI's words. Only a text left out is not seen at all.
+- A reload of the page ends the conversation (adr-20261224-one-terminal-is-one-socket-and-one-agent); the form keeps its text.
+- The agent of the dialog reads the project at the checkout's commit, on the executor of the stage `classify`. A project cannot
+  replace its instruction (`domain/process/defaults/dialog.md`).
 - The page shows the routes of the checkout's commit; the autopilot goes by origin's default branch as it stands on the forge.
 - A task that is saved and could not be queued has to be queued with `jig queue set`: the page has no button for it.
 

@@ -26,6 +26,10 @@ type pending struct {
 	// stuck says why the run goes in circles, signs what shows it to the one who repairs.
 	stuck string
 	signs []string
+	// judged is the class the classification of a run with none names; given says that asked is
+	// another, the one a person wrote into the task's file.
+	judged process.Class
+	given  bool
 }
 
 // onward is the status of a run that goes on: a waiting autopilot run queues for a slot again,
@@ -42,18 +46,33 @@ func (r *Run) onward() RunStatus {
 func (e *Engine) settle(c *change, r *Run, n *Node, s Situation, p pending) (Action, error) {
 	stage, _ := r.Route.Stage(n.Stage)
 	s.OwnTreeOnly, s.Reader = !stage.ActsOutside, stage.Output == artifacts.PlanCheck
-	if s.Need == NeedClass {
+	switch s.Need {
+	case NeedClass:
 		if err := c.classFacts(r, p, &s); err != nil {
 			return "", err
 		}
+	case NeedVerification, NeedHooks:
+		if err := c.checkFacts(r, n, &s); err != nil {
+			return "", err
+		}
+		// Asked again about a run that waits, there is nothing new to tell.
+		if s.Repairable && r.Status == RunRunning {
+			var err error
+			if p.signs, err = c.checkSigns(r, n); err != nil {
+				return "", err
+			}
+			if len(p.signs) > 0 {
+				p.stuck = p.signs[0]
+			}
+		}
 	}
 	action := Decide(r.Mode, s)
-	// A run that stops with no attempt left, with an outcome nobody knows or with a verification
-	// that did not pass is a failure even while it waits, or the autopilot would go through the whole
-	// queue. It is counted as it stops, so a later change of mode does not count it again, and a run
+	// A run that stops with no attempt left, with an outcome nobody knows, with a verification
+	// that did not pass or with a script that refused is a failure even while it waits, or the
+	// autopilot would go through the whole queue. It is counted as it stops, so a later change of mode does not count it again, and a run
 	// counts once however often it stops: count refuses a second failure of the same run. A run going
-	// in circles counts when it is closed.
-	stops := r.Status == RunRunning && action != Retry && action != GoOn && (s.Need == NeedAttempts || s.Need == NeedUnknown || s.Need == NeedVerification)
+	// in circles counts when it is closed. A repair is no failure.
+	stops := r.Status == RunRunning && action != Retry && action != GoOn && action != Repair && (s.Need == NeedAttempts || s.Need == NeedUnknown || s.Need == NeedVerification || s.Need == NeedHooks)
 	if stops || s.Need == NeedCircling && action == Fail {
 		if err := c.count(r, true); err != nil {
 			return action, err
@@ -80,12 +99,18 @@ func (e *Engine) apply(c *change, r *Run, n *Node, s Situation, p pending, actio
 	case Wait:
 		return c.wait(r, n, s.Need, p.stuck)
 	case Repair:
-		return e.repair(c, r, n, p.signs)
+		return e.repair(c, r, n, s.Need, p.signs)
+	case Approve:
+		c.by = journal.Autopilot
+		return e.selfApprove(c, r, n)
 	case TakeRecommended:
 		c.by = journal.Autopilot
 		return e.answer(c, r, n, p.questions, p.answers)
 	case StartNewRun:
 		c.by = journal.Autopilot
+		if r.Mode == Manual {
+			c.by = journal.Reel // only a class of the person's own starts one here
+		}
 		return e.supersede(c, r, n, p)
 	case GoOn:
 		return e.passBy(c, r, n, s, p)
@@ -217,13 +242,14 @@ func (e *Engine) advance(c *change, r *Run, n *Node) error {
 	if at+1 >= len(r.Route.Stages) {
 		return c.completed(r)
 	}
-	return c.enter(r, r.Route.Stages[at+1], "")
+	return e.next(c, r, n, r.Route.Stages[at+1], "")
 }
 
 func (c *change) completed(r *Run) error {
 	if err := c.count(r, false); err != nil {
 		return err
 	}
+	c.touch(r.ID)
 	return c.moveRun(r, RunCompleted, "")
 }
 
@@ -335,13 +361,15 @@ func (e *Engine) questions(ctx context.Context, s seen) ([]artifacts.Question, e
 // asked is the class the seen node's output asks for, when it is another than the run's.
 func (e *Engine) asked(ctx context.Context, s seen) (p pending, err error) {
 	switch s.output.Kind {
-	case artifacts.Specification, artifacts.Plan, artifacts.Change:
+	case artifacts.Discovery, artifacts.Design, artifacts.Specification, artifacts.Plan, artifacts.Change, artifacts.Classification:
 	default:
 		return p, nil
 	}
 	content, err := e.Content.Get(ctx, s.output.Digest)
 	class, reason := artifacts.AskedClass(s.output.Kind, content)
-	return pending{asked: process.Class(class), reason: oneLine(reason), from: s.output.Kind}, err
+	p = pending{asked: process.Class(class), reason: oneLine(reason), from: s.output.Kind}
+	p.judged = p.asked
+	return p, err
 }
 
 // Answer is a person's answer to every question a run waits on.
@@ -381,17 +409,18 @@ func (e *Engine) ConfirmClass(ctx context.Context, run string, take bool) error 
 	if err != nil {
 		return err
 	}
+	if before.run.Class == "" {
+		return fmt.Errorf("%w: the task has no class to keep: choose one", ErrRefused)
+	}
 	p, err := e.asked(ctx, before)
 	if err != nil {
 		return err
 	}
-	// Declining needs no route, so a process that cannot be read does not stand in its way.
 	if take {
-		if p.higher, err = e.routeFor(ctx, before, p.asked); err != nil {
-			return err
-		}
+		return e.takeClass(ctx, before, p)
 	}
-	err = e.write(ctx, journal.Person, func(c *change) error {
+	// Declining needs no route, so a process that cannot be read does not stand in its way.
+	return e.write(ctx, journal.Person, func(c *change) error {
 		r, n, err := c.waiting(run, NeedClass)
 		if err != nil {
 			return err
@@ -399,11 +428,31 @@ func (e *Engine) ConfirmClass(ctx context.Context, run string, take bool) error 
 		if err := before.still(r, n); err != nil {
 			return err
 		}
-		if !take {
-			if err := c.decide(Decision{Scope: nodeScope(&r, &n), Kind: classDecision, Question: "The work is of another class. Start again along its route?", Options: []string{string(p.asked), string(r.Class)}, Choice: string(r.Class)}); err != nil {
-				return err
-			}
-			return e.advance(c, &r, &n)
+		if err := c.decide(Decision{Scope: nodeScope(&r, &n), Kind: classDecision, Question: "The work is of another class. Start again along its route?", Options: []string{string(p.asked), string(r.Class)}, Choice: string(r.Class)}); err != nil {
+			return err
+		}
+		return e.advance(c, &r, &n)
+	})
+}
+
+// takeClass replaces a run that waits on a class by one along its route, on a person's word, and
+// writes the class.
+func (e *Engine) takeClass(ctx context.Context, before seen, p pending) error {
+	var err error
+	if p.higher, err = e.routeFor(ctx, before, p.asked); err != nil {
+		return err
+	}
+	err = e.write(ctx, journal.Person, func(c *change) error {
+		r, n, err := c.waiting(before.run.ID, NeedClass)
+		if err != nil {
+			return err
+		}
+		if err := before.still(r, n); err != nil {
+			return err
+		}
+		if p.higher.unstartable {
+			why := strings.TrimPrefix(p.higher.err.Error(), "process: ")
+			return fmt.Errorf("%w: no run can start along the route of %s: %s", ErrRefused, p.asked, why)
 		}
 		if p.higher.err != nil {
 			return fmt.Errorf("%w: the route of the class %s cannot be read: %w", ErrRefused, p.asked, p.higher.err)
@@ -413,10 +462,10 @@ func (e *Engine) ConfirmClass(ctx context.Context, run string, take bool) error 
 		}
 		return e.supersede(c, &r, &n, p)
 	})
-	if err != nil || !take {
+	if err != nil {
 		return err
 	}
-	return e.writeClass(ctx, run)
+	return e.writeClass(ctx, before.run.ID)
 }
 
 // routeFor loads the route of another class for a run that was seen waiting on it. Any other run is
@@ -429,15 +478,20 @@ func (e *Engine) routeFor(ctx context.Context, s seen, class process.Class) (hig
 	if err != nil {
 		return higher{}, err
 	}
-	return e.loadRoute(ctx, p.Path, s.run.BaseCommit, class, s.run.Route.Depth)
+	depth := s.run.Route.Depth
+	if s.run.Class == "" {
+		written, files, err := e.classFile(ctx, s.run)
+		depth = depthAfter(s.run, written, files, err)
+	}
+	return e.loadRoute(ctx, p.Path, s.run.BaseCommit, class, depth)
 }
 
 // Repeat tries the stage of a waiting run again, after its attempts ran out, an outcome is
-// unknown, the access was mended or its verification or review did not pass. A node with attempts left takes
-// another; otherwise a new node grows from it.
+// unknown, the access was mended, its verification or review did not pass or a script refused. A node
+// with attempts left takes another; otherwise a new node grows from it.
 func (e *Engine) Repeat(ctx context.Context, run string) error {
 	return e.write(ctx, journal.Person, func(c *change) error {
-		r, n, err := c.waiting(run, NeedAttempts, NeedUnknown, NeedAccess, NeedVerification, NeedReview)
+		r, n, err := c.waiting(run, NeedAttempts, NeedUnknown, NeedAccess, NeedVerification, NeedReview, NeedHooks)
 		if err != nil {
 			return err
 		}
@@ -454,7 +508,7 @@ func (e *Engine) Repeat(ctx context.Context, run string) error {
 		stage, _ := r.Route.Stage(n.Stage)
 		switch {
 		// The node did its work and is finished: the stage is judged again by a new one.
-		case r.Need == NeedVerification || r.Need == NeedReview:
+		case r.Need == NeedVerification || r.Need == NeedReview || r.Need == NeedHooks:
 			err = c.newNode(&r, stage, n.Inputs, n.ID)
 		case len(list) < n.MaxAttempts:
 			err = c.moveNode(&r, &n, NodeRunning, "repeat")
@@ -470,12 +524,12 @@ func (e *Engine) Repeat(ctx context.Context, run string) error {
 	})
 }
 
-// Rework sends a run whose verification or review did not pass back to the stage that wrote the
-// change: a new node of it, given what that stage was given, the change and every verification and
+// Rework sends a run whose verification or review did not pass, or that a script refused, back to the
+// stage that wrote the change: a new node of it, given what that stage was given, the change and every verification and
 // review of it. The run then goes on as before, so the new change is read and verified again.
 func (e *Engine) Rework(ctx context.Context, run string) error {
 	return e.write(ctx, journal.Person, func(c *change) error {
-		r, n, err := c.waiting(run, NeedVerification, NeedReview)
+		r, n, err := c.waiting(run, NeedVerification, NeedReview, NeedHooks)
 		if err != nil {
 			return err
 		}
@@ -484,8 +538,11 @@ func (e *Engine) Rework(ctx context.Context, run string) error {
 			return err
 		}
 		question := "The verification did not pass. Send the change back?"
-		if r.Need == NeedReview {
+		switch r.Need {
+		case NeedReview:
 			question = "The review found a P0 or a P1. Send the change back?"
+		case NeedHooks:
+			question = "A script of the project refused. Send the change back?"
 		}
 		if err := c.decide(Decision{Scope: nodeScope(&r, &n), Kind: "rework", Question: question, Options: []string{"rework", "close"}, Choice: "rework"}); err != nil {
 			return err
@@ -542,6 +599,9 @@ func (e *Engine) SetRunMode(ctx context.Context, run string, mode Mode) error {
 		return err
 	}
 	if mode == AutopilotFree {
+		if err := e.fileWins(ctx, before, &p); err != nil {
+			return err
+		}
 		if p.higher, err = e.routeFor(ctx, before, p.asked); err != nil {
 			return err
 		}

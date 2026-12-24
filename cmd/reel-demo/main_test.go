@@ -14,6 +14,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/daemon"
 	"github.com/fapost-reel/reel/adapters/store/files"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
@@ -139,7 +140,7 @@ func TestDemoShowsEveryState(t *testing.T) {
 	var texts, markup int
 	err = store.Read(ctx, func(tx nodes.Tx) error {
 		projects, err := tx.Projects()
-		if err != nil || len(projects) != 2 {
+		if err != nil || len(projects) != 3 {
 			t.Fatalf("%d projects, %v", len(projects), err)
 		}
 		if projects[0].Suspended != "" || projects[1].Suspended == "" {
@@ -158,11 +159,11 @@ func TestDemoShowsEveryState(t *testing.T) {
 			for _, o := range observations {
 				seen[string(o.Availability)] = true
 			}
-			artifacts, err := tx.Artifacts(r.Project, r.Task)
+			made, err := tx.Artifacts(r.Project, r.Task)
 			if err != nil {
 				return err
 			}
-			for _, a := range artifacts {
+			for _, a := range made {
 				content, err := files.New(dir).Get(ctx, a.Digest)
 				if err != nil {
 					return err
@@ -209,6 +210,37 @@ func TestDemoShowsEveryState(t *testing.T) {
 		if want := []string{"F1 P3 deferred", "F2 P1 open", "F3 P2 closed", "F4 P1 closed"}; !slices.Equal(history, want) {
 			t.Errorf("findings %q, want %q", history, want)
 		}
+		// One design waits for the first time, long and checked; the other again, after an answer.
+		for _, r := range runs {
+			if r.Need != nodes.NeedGate {
+				continue
+			}
+			gate, err := nodes.GateOf(tx, r.ID)
+			if err != nil {
+				return err
+			}
+			text, err := gate.Text(ctx, files.New(dir))
+			if err != nil {
+				return err
+			}
+			again := r.Task == "monthly-bill"
+			design, err := files.New(dir).Get(ctx, gate.Design.Digest)
+			if err != nil {
+				return err
+			}
+			said, err := artifacts.ParseDesign(design)
+			if err != nil {
+				return err
+			}
+			if (gate.Answered != "") != again || !bytes.Contains(text, []byte("## Design check")) {
+				t.Errorf("%s: answered %q", r.Task, gate.Answered)
+			}
+			// The first is long, has code, asks twice and settles two findings, one rejected.
+			lines := bytes.Count(design, []byte("\n"))
+			if !again && (lines < 120 || !bytes.Contains(design, []byte("```")) || len(said.Questions) != 2 || len(said.Settled) != 2 || said.Settled[0].Rejected || !said.Settled[1].Rejected) {
+				t.Errorf("%s: %d lines, %d questions, settled %+v", r.Task, lines, len(said.Questions), said.Settled)
+			}
+		}
 		if !seen[nodes.PullReady] {
 			t.Error("no run waits for the answer about its merge")
 		}
@@ -238,6 +270,12 @@ func TestDemoShowsEveryState(t *testing.T) {
 		"import-notes":  "stops waiting access",
 		"email-bill":    "stops waiting send",
 		"price-history": "stops waiting review",
+		// A task with no class: waiting to be agreed, gone on along its class, and without a route.
+		"share-wishlist":   "manual waiting class",
+		"reading-progress": "stops running",
+		"card-payments":    "stops waiting class",
+		"search-orders":    "stops waiting gate",
+		"monthly-bill":     "stops waiting gate",
 	} {
 		if states[task] != want {
 			t.Errorf("%s is %q, want %q", task, states[task], want)

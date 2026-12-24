@@ -7,8 +7,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 )
@@ -59,10 +61,59 @@ func Lower(f nodes.TaskFiles, class process.Class, reason, expected string) (nod
 	return f, nil
 }
 
+// Close closes a task as the adapter does with no review to show: a T2 or above and one without a
+// class is a person's to close, a hotfix of T2 apart, whose route has no review.
+func Close(f nodes.TaskFiles) (nodes.TaskFiles, error) {
+	switch {
+	case f.Status == "":
+		return f, nodes.ErrNotFound
+	case f.Status == "consolidated":
+		return f, nil
+	case f.Status == "abandoned" || f.Status == "archived" || !f.Class.Valid() ||
+		f.Class >= process.T2 && !(f.Class == process.T2 && f.Depth == process.Hotfix):
+		return f, nodes.ErrRefused
+	}
+	f.Status = "consolidated"
+	return f, nil
+}
+
+// Ready marks a task ready as the adapter does, and refuses what it refuses.
+func Ready(f nodes.TaskFiles) (nodes.TaskFiles, error) {
+	switch {
+	case f.Status == "":
+		return f, nodes.ErrNotFound
+	case f.Status == "ready":
+		return f, nil
+	case f.Status != "active":
+		return f, nodes.ErrRefused
+	}
+	if _, err := Close(f); err != nil {
+		return f, err
+	}
+	f.Status = "ready"
+	return f, nil
+}
+
+// Reopen takes a ready task back to active as the adapter does.
+func Reopen(f nodes.TaskFiles) (nodes.TaskFiles, error) {
+	switch f.Status {
+	case "":
+		return f, nodes.ErrNotFound
+	case "active":
+		return f, nil
+	case "ready":
+		f.Status = "active"
+		return f, nil
+	}
+	return f, nodes.ErrRefused
+}
+
 // Tasks are task folders in memory, the same for every root.
 type Tasks struct {
 	// Writing is called before a state is written.
 	Writing func()
+	// Pattern is the project's task.issue_pattern.
+	Pattern string
 
 	mu  sync.Mutex
 	all map[string]nodes.TaskFiles
@@ -77,6 +128,70 @@ type Tasks struct {
 	revision    int64
 	asked       map[string]bool
 	alter       func(string, *nodes.Queue)
+	gates       map[string]gate
+	review      reviewFiles
+}
+
+// gate are the files of a task's gate.
+type gate struct {
+	design       []byte
+	answers      []string
+	decision, by string
+}
+
+// SetGate refuses what the adapter refuses: a task that is not there, a design.md Reel did not
+// show and a state that changed.
+func (t *Tasks) SetGate(_, id string, g nodes.GateRecord) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	f, ok := t.all[id]
+	if !ok {
+		return nodes.ErrNotFound
+	}
+	if t.gates == nil {
+		t.gates = map[string]gate{}
+	}
+	was := t.gates[id]
+	if was.design != nil && !slices.Equal(was.design, g.Text) && !slices.Contains(g.Shown, artifacts.Digest(was.design)) {
+		return fmt.Errorf("%w: design.md of %s", nodes.ErrFileChanged, id)
+	}
+	was.design = slices.Clone(g.Text)
+	for _, a := range g.Answers {
+		line := a.At.UTC().Format(time.RFC3339) + " " + artifacts.Digest(a.Design) + " " + a.Words
+		if !slices.Contains(was.answers, line) {
+			was.answers = append(was.answers, line)
+		}
+	}
+	if g.Decision != nil {
+		if Digest(f) != g.StateDigest {
+			t.gates[id] = was
+			return fmt.Errorf("%w: the state of %s", nodes.ErrFileChanged, id)
+		}
+		was.decision, was.by = g.Decision.State, g.Decision.By
+	}
+	t.gates[id] = was
+	return nil
+}
+
+// Gate is what the files of a task's gate say: design.md, the lines of the answers, the decision
+// and who made it.
+func (t *Tasks) Gate(id string) (design []byte, answers []string, decision, by string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	g := t.gates[id]
+	return g.design, g.answers, g.decision, g.by
+}
+
+// SetDesign is a design.md somebody wrote.
+func (t *Tasks) SetDesign(id string, design []byte) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.gates == nil {
+		t.gates = map[string]gate{}
+	}
+	g := t.gates[id]
+	g.design = design
+	t.gates[id] = g
 }
 
 type queued struct {
@@ -84,12 +199,15 @@ type queued struct {
 	priority int
 }
 
-// Check refuses an id that has a task already.
+// Check refuses an id that has a task already, and a class Jig does not have.
 func (t *Tasks) Check(_ string, n nodes.NewTask) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if _, ok := t.all[n.ID]; ok {
 		return nodes.ErrTaskExists
+	}
+	if n.Class != "" && !n.Class.Valid() {
+		return nodes.ErrInvalidTask
 	}
 	if n.Depth == process.Hotfix && (n.Class == process.T3 || n.Class == process.T4) {
 		return nodes.ErrInvalidTask
@@ -103,7 +221,9 @@ func (t *Tasks) Create(_ string, n nodes.NewTask) error {
 	if t.all == nil {
 		t.all = map[string]nodes.TaskFiles{}
 	}
-	t.all[n.ID] = nodes.TaskFiles{Brief: []byte("# " + n.Title + "\n"), Class: n.Class, Status: "active", Depth: n.Depth}
+	// An unreadable pattern files the task without an issue.
+	pattern, _ := jigformat.ParseIssuePattern(t.Pattern)
+	t.all[n.ID] = nodes.TaskFiles{Brief: []byte("# " + n.Title + "\n"), Class: n.Class, Status: "active", Depth: n.Depth, Issue: pattern.Of(n.ID)}
 	return nil
 }
 
@@ -296,6 +416,65 @@ func (t *Tasks) reaches(from, to string) bool {
 	return from == to || slices.ContainsFunc(t.waits[from], func(on string) bool { return t.reaches(on, to) })
 }
 
+// Close closes a task, see Close.
+func (t *Tasks) Close(_, id string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	f, err := t.closed(id)
+	if err == nil {
+		t.all[id] = f
+	}
+	return err
+}
+
+// closed is the task as Close leaves it, or why it is a person's to close.
+func (t *Tasks) closed(id string) (nodes.TaskFiles, error) {
+	held := t.all[id]
+	for _, row := range jigformat.ParseLedger(t.review.ledgers[id]) {
+		if held.Status != "consolidated" && (row.Severity == "P0" || row.Severity == "P1") && (row.Status == "open" || row.Status == "fixed") {
+			return held, fmt.Errorf("%w: the %s %s of the task is %s", nodes.ErrRefused, row.Severity, row.ID, row.Status)
+		}
+	}
+	// A T2 or a T3 whose receipt names the review Jig asks of it closes as a lower class does.
+	if held.Class == process.T3 && t.gates[id].decision != "approved" {
+		return held, nodes.ErrRefused
+	}
+	as, reviews := held, map[process.Class]string{process.T2: "review", process.T3: "architecture-review"}
+	if slices.Contains(jigformat.ReceiptStages(t.review.receipts[id]), reviews[held.Class]) {
+		as.Class = process.T1
+	}
+	f, err := Close(as)
+	f.Class = held.Class
+	return f, err
+}
+
+// Ready marks a task ready, see Ready: one that Close would take.
+func (t *Tasks) Ready(_, id string) error {
+	return t.write(id, func(f nodes.TaskFiles) (nodes.TaskFiles, error) {
+		if f.Status == "active" {
+			if _, err := t.closed(id); err != nil {
+				return f, err
+			}
+			f.Status = "ready"
+			return f, nil
+		}
+		return Ready(f)
+	})
+}
+
+// Reopen takes a task back to active, see Reopen.
+func (t *Tasks) Reopen(_, id string) error { return t.write(id, Reopen) }
+
+func (t *Tasks) write(id string, as func(nodes.TaskFiles) (nodes.TaskFiles, error)) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	f, err := as(t.all[id])
+	if err == nil {
+		t.all[id] = f
+	}
+	return err
+}
+
 // Prune takes out the queued tasks that are consolidated.
 func (t *Tasks) Prune(_ string, dry bool, revision *int64) (nodes.Pruned, error) {
 	t.mu.Lock()
@@ -366,5 +545,118 @@ func (t *Tasks) SetStatus(id, status string) {
 	defer t.mu.Unlock()
 	f := t.all[id]
 	f.Status = status
+	t.all[id] = f
+}
+
+// reviewFiles are the ledger and the receipt of a task, and what a write of them fails with.
+type reviewFiles struct {
+	ledgers, receipts map[string][]byte
+	failure           error
+}
+
+// WriteReview mirrors the findings and signs the receipt as the adapter does, of a task that is
+// there, and makes no ledger where there is nothing to write.
+func (t *Tasks) WriteReview(_, id string, findings []jigformat.LedgerFinding, receipt *jigformat.Receipt) ([]string, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.review.failure != nil {
+		return nil, t.review.failure
+	}
+	if _, ok := t.all[id]; !ok {
+		return nil, nodes.ErrNotFound
+	}
+	before, had := t.review.ledgers[id]
+	merged, kept := jigformat.MergeLedger(before, findings)
+	var another error
+	if receipt != nil {
+		signed := *receipt
+		was, after := "-", "-"
+		if had {
+			was = jigformat.BlobHash(signed.Tree, before)
+		}
+		if had || len(merged) > 0 {
+			after = jigformat.BlobHash(signed.Tree, merged)
+		}
+		signed.Design, signed.Findings = "-", after
+		if signed.Approved != nil {
+			signed.Design = jigformat.BlobHash(signed.Tree, signed.Approved)
+		}
+		if t.review.receipts == nil {
+			t.review.receipts = map[string][]byte{}
+		}
+		t.review.receipts[id] = jigformat.SignReceipt(t.review.receipts[id], signed, was)
+		if !jigformat.Holds(t.review.receipts[id], signed) {
+			another = nodes.ErrReceiptKept
+		}
+	}
+	if had || len(merged) > 0 {
+		if t.review.ledgers == nil {
+			t.review.ledgers = map[string][]byte{}
+		}
+		t.review.ledgers[id] = merged
+	}
+	return kept, another
+}
+
+func (t *Tasks) LastFinding(_, id string) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return jigformat.LastFinding(t.review.ledgers[id]), nil
+}
+
+func (t *Tasks) Ledgers(string) (map[string][]jigformat.LedgerRow, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := map[string][]jigformat.LedgerRow{}
+	for id, file := range t.review.ledgers {
+		out[id] = jigformat.ParseLedger(file)
+	}
+	return out, nil
+}
+
+// Files are the ledger and the receipt of a task, nil where there is none.
+func (t *Tasks) Files(id string) (ledger, receipt []byte) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.review.ledgers[id]), slices.Clone(t.review.receipts[id])
+}
+
+// SetLedger is a ledger somebody else wrote.
+func (t *Tasks) SetLedger(id string, ledger []byte) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.review.ledgers == nil {
+		t.review.ledgers = map[string][]byte{}
+	}
+	t.review.ledgers[id] = slices.Clone(ledger)
+}
+
+// FailReview makes every writing of a ledger and a receipt fail with err, until it is nil again.
+func (t *Tasks) FailReview(err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.review.failure = err
+}
+
+// SetDomains names the areas of a task, as a person does in its file while a run goes on.
+func (t *Tasks) SetDomains(id string, domains ...string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	f := t.all[id]
+	f.Domains = domains
+	t.all[id] = f
+}
+
+// IssuePattern reads Pattern as the adapter reads the file.
+func (t *Tasks) IssuePattern(string) (jigformat.IssuePattern, error) {
+	return jigformat.ParseIssuePattern(t.Pattern)
+}
+
+// SetIssue puts another issue into a task's files.
+func (t *Tasks) SetIssue(id, issue string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	f := t.all[id]
+	f.Issue = issue
 	t.all[id] = f
 }

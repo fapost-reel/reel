@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -16,6 +17,15 @@ type Run struct {
 	frame.Run
 	// Depth is "" for the full route.
 	Depth string `json:"depth"`
+	// Judged says what class the run of a task with none was given first, and by whom; null for a
+	// task that came with its class, and while the agent's word waits to be agreed.
+	Judged *Judged `json:"judged"`
+	// Criteria are what the work is verified against, as far as the documents state them.
+	Criteria Criteria `json:"criteria"`
+	// Next is the run that replaced this one, Previous the run with no class that this one
+	// followed; "" when there is none.
+	Next     string `json:"next"`
+	Previous string `json:"previous"`
 	// Lowered says from what class the work came down, null when it did not.
 	Lowered    *Lowered `json:"lowered"`
 	BaseCommit string   `json:"baseCommit"`
@@ -25,6 +35,8 @@ type Run struct {
 	Stages []Stage `json:"stages"`
 	// Findings are what review found, what blocks first.
 	Findings []Finding `json:"findings"`
+	// Approved is the yes to the design, null while there is none.
+	Approved *Approved `json:"approved"`
 	Sums     []Sum     `json:"sums"`
 	Times    Times     `json:"times"`
 	// Cancelling says that a cancel is recorded and the run has not ended yet.
@@ -72,6 +84,24 @@ type Merge struct {
 	Merged bool `json:"merged"`
 	// Reason says why it was not.
 	Reason string `json:"reason"`
+}
+
+// Judged is the first class of a task that had none.
+type Judged struct {
+	Class  string `json:"class"`
+	Reason string `json:"reason"`
+	// By is "agent", "person" when a person chose another than the agent did, or "file" when it was
+	// written into the task's state.
+	By string `json:"by"`
+}
+
+// Criteria are those of the specification, and of the brief while there is none.
+type Criteria struct {
+	Items []string `json:"items"`
+	// Source is "specification", "brief" or "" when neither states any.
+	Source string `json:"source"`
+	// Error says why they cannot be shown.
+	Error string `json:"error"`
 }
 
 // Lowered is the highest class of the runs before, and why the work was taken for less.
@@ -159,7 +189,9 @@ type loaded struct {
 	Run
 	nodes []nodes.Node
 	// sent is the digest of what the ship stage wrote, "" when there is nothing of it.
-	sent         string
+	sent string
+	// criteria is the digest of the document the criteria are read from, after the snapshot.
+	criteria     string
 	attempts     map[string][]nodes.Attempt
 	observations []journal.Observation
 }
@@ -179,6 +211,9 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	}
 	if from != "" {
 		l.Lowered = &Lowered{From: string(from), Reason: why}
+	}
+	if err := l.loadJudged(tx, run); err != nil {
+		return l, err
 	}
 	l.attempts = map[string][]nodes.Attempt{}
 	var all []nodes.Attempt
@@ -216,15 +251,16 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	}
 	for _, e := range done {
 		for _, n := range l.nodes {
-			if n.ID == e.Node && n.Stage == process.Ship {
-				l.MergeSince = &e.RecordedAt
-				if n.Output == "" {
-					continue
-				}
+			if n.ID == e.Node && n.Stage == process.Ship && n.Output != "" {
 				out, err := tx.Artifact(n.Output)
 				if err != nil {
 					return l, err
 				}
+				// A refusal of the project's scripts sent nothing.
+				if out.Kind != artifacts.PullRequest {
+					continue
+				}
+				l.MergeSince = &e.RecordedAt
 				l.sent = out.Digest
 			}
 		}
@@ -270,6 +306,10 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		return l, err
 	}
 
+	if l.Approved, err = loadApproved(tx, run); err != nil {
+		return l, err
+	}
+
 	l.Stages = []Stage{}
 	taken := frame.Taken(run, l.nodes)
 	for i, stage := range shown(run.Route, l.nodes) {
@@ -285,7 +325,7 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 				continue
 			}
 			brief := NodeBrief{
-				ID: n.ID, Status: string(n.Status), From: n.From,
+				ID: n.ID, Status: string(n.Status), From: l.grewFrom(n),
 				Attempts: []RouteAttempt{}, Waits: append([]Span{}, waits[n.ID]...),
 				Sums: sums(l.attempts[n.ID], l.observations), MaxAttempts: n.MaxAttempts,
 			}
@@ -307,6 +347,58 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		l.Stages = append(l.Stages, s)
 	}
 	return l, nil
+}
+
+// loadJudged reads who gave the run its class, the runs around it and where its criteria stand.
+func (l *loaded) loadJudged(tx nodes.Tx, run nodes.Run) error {
+	said, ok, err := nodes.Judged(tx, run)
+	if err != nil {
+		return err
+	}
+	if ok {
+		by := "agent"
+		switch {
+		case said.By == journal.ExternalEdit:
+			by = "file"
+		// A person who agreed with the agent chose nothing of their own.
+		case said.By == journal.Person && len(said.Options) > 0 && said.Options[0] != said.Choice:
+			by = "person"
+		}
+		l.Judged = &Judged{Class: said.Choice, Reason: said.Reason, By: by}
+	}
+	if run.Previous != "" {
+		previous, err := tx.Run(run.Previous)
+		if err != nil {
+			return err
+		}
+		if previous.Class == "" {
+			l.Previous = previous.ID
+		}
+	}
+	if run.Status == nodes.RunSuperseded {
+		if l.Next, err = nodes.Successor(tx, run); err != nil {
+			return err
+		}
+	}
+	spec, brief, err := nodes.CriteriaFrom(tx, run)
+	if err != nil {
+		return err
+	}
+	l.Run.Criteria = Criteria{Items: []string{}, Source: "brief"}
+	l.criteria = brief.Digest
+	if spec.ID != "" {
+		l.Run.Criteria.Source, l.criteria = string(spec.Kind), spec.Digest
+	}
+	return nil
+}
+
+// grewFrom is the node n grew out of. The first of a run that followed the judging of its class is
+// a first time, not a repeat of the judging.
+func (l *loaded) grewFrom(n nodes.Node) string {
+	if l.Previous != "" && !slices.ContainsFunc(l.nodes, func(x nodes.Node) bool { return x.ID == n.From }) {
+		return ""
+	}
+	return n.From
 }
 
 // shown are the stages of the route, and the reader of a repair behind the last review once a node

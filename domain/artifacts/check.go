@@ -60,13 +60,28 @@ func Check(kind Kind, content []byte) error {
 	case Findings:
 		_, err := ParseFindings(content)
 		return err
-	case Brief, Specification, Plan, Verification, Review, PlanCheck:
+	case Classification:
+		// Without both the answer is none: taken for anything, it would be the lowest class.
+		class, reason := AskedClass(kind, content)
+		if !utf8.Valid(content) || blank(class) || blank(reason) {
+			return errors.New("artifacts: the classification does not name its class and class_reason in front matter")
+		}
+		return checkClass(kind, content)
+	case Design:
+		if _, err := ParseDesign(content); err != nil {
+			return err
+		}
+		return checkClass(kind, content)
+	case Brief, Discovery, Specification, Plan, Verification, Review, PlanCheck, Refusal:
 		if !utf8.Valid(content) || len(bytes.TrimSpace(content)) == 0 {
 			return fmt.Errorf("artifacts: the %s is empty or not text", kind)
 		}
 		front := jigformat.ParseDocument(content)
 		if result, _ := front.Get("result"); (kind == Verification || kind == Review) && result != "passed" && result != "failed" {
 			return fmt.Errorf("artifacts: the %s names no result, passed or failed, in its front matter", kind)
+		}
+		if checks := ChecksOf(content); kind == Refusal && checks != "failed" && checks != "blocked" {
+			return fmt.Errorf("artifacts: the %s does not say in its front matter what the scripts came to, failed or blocked", kind)
 		}
 		if _, ok := PlanFindings(content); kind == PlanCheck && !ok {
 			return fmt.Errorf("artifacts: the plan_check names no number of findings, 0 to %d, in its front matter", findingsLimit)
@@ -93,11 +108,11 @@ func checkClass(kind Kind, content []byte) error {
 	return nil
 }
 
-// AskedClass is the risk class a specification, a plan or the report of a change names in its front
-// matter, with the reason given for it, or "".
+// AskedClass is the risk class a classification, a discovery, a design, a specification, a plan or
+// the report of a change names in its front matter, with the reason given for it, or "".
 func AskedClass(kind Kind, content []byte) (class, reason string) {
 	switch kind {
-	case Specification, Plan:
+	case Discovery, Design, Specification, Plan, Classification:
 	case Change:
 		c, err := ParseChange(content)
 		if err != nil {
@@ -113,10 +128,11 @@ func AskedClass(kind Kind, content []byte) (class, reason string) {
 	return class, reason
 }
 
-// DidNotPass reports whether a verification or a review says that the work did not pass.
+// DidNotPass reports whether a verification or a review says that the work did not pass. A refusal
+// never passed.
 func DidNotPass(kind Kind, content []byte) bool {
 	result, _ := jigformat.ParseDocument(content).Get("result")
-	return (kind == Verification || kind == Review) && result == "failed"
+	return kind == Refusal || (kind == Verification || kind == Review) && result == "failed"
 }
 
 // ParseQuestions reads a questions artifact and refuses one that leaves nothing to choose.

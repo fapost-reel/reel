@@ -20,8 +20,18 @@ export function taskId(title: string): string {
         .replace(/\p{M}/gu, '')
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '')
+    return cut(id)
+}
+
+// The number stays as the tracker writes it: the project's pattern reads it off the id.
+export function issueTaskId(number: string, title: string): string {
+    const name = taskId(title)
+    return cut(name ? number + '-' + name : number)
+}
+
+function cut(id: string): string {
     if (id.length <= longest) return id
     // Cut before the last word that does not fit whole.
-    const cut = id.lastIndexOf('-', longest)
-    return id.slice(0, cut > 0 ? cut : longest)
+    const end = id.lastIndexOf('-', longest)
+    return id.slice(0, end > 0 ? end : longest)
 }
