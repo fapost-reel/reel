@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -28,12 +29,16 @@ type facts struct {
 	// "a" for "A".
 	ids    []string
 	states map[string]*jigformat.Flat
+	// unreadable says of a task whose state is there and cannot be read why it cannot; unread is
+	// the first such error.
+	unreadable map[string]string
+	unread     error
 	// merged and open are what the last housekeeping run saw of a task's work.
 	merged, open map[string]bool
 }
 
 func readFacts(root string) (*facts, error) {
-	f := &facts{root: root, states: map[string]*jigformat.Flat{}}
+	f := &facts{root: root, states: map[string]*jigformat.Flat{}, unreadable: map[string]string{}}
 	entries, err := os.ReadDir(tasksDir(root))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
@@ -42,13 +47,17 @@ func readFacts(root string) (*facts, error) {
 		if !taskID.MatchString(e.Name()) {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(tasksDir(root), e.Name(), stateFile))
+		path := filepath.Join(tasksDir(root), e.Name(), stateFile)
+		b, err := os.ReadFile(path)
 		switch {
 		// No state, or a file among the folders, is no task.
 		case errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR):
-		// One that is there and cannot be read is not one that is gone.
+		// One that is there and cannot be read is not one that is gone: it holds its own task.
 		case err != nil:
-			return nil, err
+			// The words name the file from the project's root, not where the project stands.
+			file, _ := filepath.Rel(root, path)
+			f.unreadable[e.Name()] = fmt.Sprintf("its state cannot be read: %s: %v", file, errors.Unwrap(err))
+			f.unread = cmp.Or(f.unread, err)
 		default:
 			f.ids, f.states[e.Name()] = append(f.ids, e.Name()), jigformat.ParseFlat(b)
 		}
@@ -109,6 +118,16 @@ func (f *facts) started(id string) bool {
 // answered reports a stopped run that a person answered: no stop anybody waits on for ever.
 func (f *facts) answered(id string) bool {
 	return f.live(id) && f.of(id, "autopilot") == "stopped" && f.of(id, "autopilot_answered") != ""
+}
+
+// leaves says whether a prune takes a queued task out, and as what: one that is closed, and one
+// with no state where the folder of the tasks is seen.
+func (f *facts) leaves(id string, seen bool) (status string, ok bool) {
+	if f.states[id] == nil {
+		return "gone", seen && f.unreadable[id] == ""
+	}
+	status = f.of(id, "status")
+	return status, status == "consolidated" || status == "abandoned" || status == "archived"
 }
 
 // stop is why a watcher could not start or go on with a task: stopped, not merged, a stub, a
@@ -180,6 +199,8 @@ func (f *facts) dependency(on string) string {
 	case kind == "epic":
 		return f.epic(id)
 	case kind != "task":
+		return nodes.DepUnknown
+	case f.unreadable[id] != "":
 		return nodes.DepUnknown
 	case f.states[id] == nil:
 		return nodes.DepBroken
@@ -328,6 +349,10 @@ func (a Tasks) Queue(root string) (nodes.Queue, error) {
 		if w.State == nodes.DepWaiting && !f.answered(id) {
 			w.Stop = nodes.HoldStopped
 		}
+		// Nor does what cannot be read resolve itself, queued or not.
+		if task && f.unreadable[id] != "" {
+			w.Stop = nodes.HoldUnreadable
+		}
 		if task && queued[d.On] {
 			if stop := f.stop(id); stop == nodes.HoldStub || stop == nodes.HoldVersion {
 				w.Stop = stop
@@ -340,6 +365,9 @@ func (a Tasks) Queue(root string) (nodes.Queue, error) {
 		asked[r.Ref] = asked[r.Ref] || r.Kind == "pause"
 	}
 
+	// Where the folder of the tasks cannot be seen, no task is known to be gone.
+	_, err = os.Stat(tasksDir(root))
+	listed := err == nil
 	for _, item := range q.Ordered() {
 		id, task := strings.CutPrefix(item.Ref, "task:")
 		if !task {
@@ -368,6 +396,15 @@ func (a Tasks) Queue(root string) (nodes.Queue, error) {
 			entry.Class = classOf(value(s, "class"))
 			entry.Taken = a.holder(root, id, ttl)
 		}
+		if brief, err := os.ReadFile(filepath.Join(tasksDir(root), id, briefFile)); err == nil && taskID.MatchString(id) {
+			entry.Title, entry.Goal = title(brief, ""), goalOf(brief)
+		}
+		entry.Started = f.live(id) && f.started(id) || entry.Taken != nil
+		if _, leaves := f.leaves(id, listed); leaves && taskID.MatchString(id) {
+			entry.Finished = true
+		}
+		// A cancel takes back a request, not what Jig's state says.
+		entry.PauseAsked = asked[item.Ref] && f.of(id, "paused") != "true"
 		entry.Hold, entry.Why = f.hold(entry, asked[item.Ref])
 		out.Items = append(out.Items, entry)
 	}
@@ -384,6 +421,9 @@ func (a Tasks) Queue(root string) (nodes.Queue, error) {
 
 // hold is why a queued task is not to be taken, in the order `jig queue next` asks.
 func (f *facts) hold(q nodes.Queued, asked bool) (nodes.Hold, string) {
+	if why := f.unreadable[q.ID]; why != "" {
+		return nodes.HoldUnreadable, why
+	}
 	if f.states[q.ID] == nil {
 		return nodes.HoldGone, "there is no task folder that can be read"
 	}

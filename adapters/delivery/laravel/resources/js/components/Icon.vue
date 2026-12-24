@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** The icons of the design. Each takes the colour of the text around it. */
 export type IconName =
-    | 'logo' | 'runs' | 'settings' | 'machine' | 'chevron' | 'pause'
+    | 'logo' | 'queue' | 'up' | 'down' | 'grip' | 'link' | 'runs' | 'settings' | 'machine' | 'chevron' | 'pause'
     | 'pending' | 'ready' | 'running' | 'waiting' | 'completed' | 'failed' | 'unknown' | 'cancelled' | 'superseded'
     | 'not_verified' | 'passed' | 'check_failed'
     | 'not_accepted' | 'accepted' | 'rejected'
@@ -19,6 +19,11 @@ const flag = 'M3 13V1.6h8.2L9.4 4.7l1.8 3.1H3'
     </svg>
     <svg v-else class="icon" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path v-if="name === 'runs'" d="M4 2.6l7 4.4-7 4.4z" />
+        <path v-else-if="name === 'queue'" d="M2 3.2h.1M2 7h.1M2 10.8h.1M5 3.2h7M5 7h7M5 10.8h7" />
+        <path v-else-if="name === 'up'" d="M7 11.4V2.8M3.4 6.2L7 2.6l3.6 3.6" />
+        <path v-else-if="name === 'down'" d="M7 2.6v8.6M3.4 7.8L7 11.4l3.6-3.6" />
+        <path v-else-if="name === 'link'" d="M3.4 2.2v5.2a2.4 2.4 0 002.4 2.4h5M8.4 7.2l2.6 2.6-2.6 2.6" />
+        <path v-else-if="name === 'grip'" d="M5 3v.1M9 3v.1M5 7v.1M9 7v.1M5 11v.1M9 11v.1" stroke-width="2" />
         <path v-else-if="name === 'settings'" d="M2 4h5.5M11 4h1M2 10h1.5M7 10h5M9.2 2.4v3.2M5.2 8.4v3.2" />
         <path v-else-if="name === 'machine'" d="M2 2.8h10v6.6H2zM5 12h4M7 9.4V12" />
         <path v-else-if="name === 'chevron'" d="M4 5.5L7 8.5l3-3" />

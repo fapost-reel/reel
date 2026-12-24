@@ -89,4 +89,4 @@ where Reel ran the checks.
 - A project's own `verify.sh` keeps the person's closed home folder: a red test of pnpm in it may be told as `blocked`.
 - `.env` comes into an autopilot's tree only when `worktree.carry` names it, never by a profile, and then an agent can read it. Without it a Laravel test
   that needs the key of the application is `blocked`; a key for the tests in `phpunit.xml` mends that.
-- `covers` is not read: such a check runs twice, and a note says so (task `port-profile-covers`).
+- `covers` of a profile hands a check over, but not in a change that edits it, and `requires` warns (adr-20261224-a-covered-check-runs-once).

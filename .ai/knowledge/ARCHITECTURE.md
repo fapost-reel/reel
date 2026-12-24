@@ -48,7 +48,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - `adapters/desktop/macos` — the system's window that chooses a project's folder, for the interface's `Folders`, macOS only;
   - `adapters/delivery/laravel` — the framework application: pages, actions, Reverb and the Vue interface; `live`
     tells the pages of new events. It shows runs, adds projects, creates tasks (feature-new-task-page), starts, answers,
-    repeats and cancels runs, moves the autopilot's switch, and has the settings of a project and of the machine;
+    repeats and cancels runs, moves the autopilot's switch, shows and arranges the queue (feature-queue-page), and has the settings of a
+    project and of the machine;
   - `cmd/reel-demo` — for development: runs of a fake executor in a data directory of its own.
 - **Where a node works** (`domain/workspace`) — the ports of the sandbox and of the trees, with their adapters
   `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox).

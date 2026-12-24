@@ -51,6 +51,8 @@ type queuedTask struct {
 	Class string `json:"class"`
 	// Why is why the autopilot does not take it now, "" when it may.
 	Why string `json:"why"`
+	// Run is the unfinished run of it, "" for none.
+	Run string `json:"run"`
 	// Taken says that it was to be started and the checkout was taken.
 	Taken bool `json:"taken"`
 }
@@ -138,19 +140,12 @@ func (h *Handler) queued(ctx context.Context, project nodes.Project, id string, 
 	if at < 0 {
 		return nil
 	}
-	why := all.Items[at].Why
+	found := all.Items[at]
 	// A run of Reel's own that is under way is no reason the autopilot leaves the task.
-	var runs []nodes.Run
-	if err := h.Store.Read(ctx, func(tx nodes.Tx) (err error) {
-		runs, err = tx.Runs(nodes.RunFilter{Project: project.ID, Task: id})
-		return err
-	}); err != nil {
-		h.Log.Warn("the runs of a task cannot be read", "project", project.ID, "task", id, "error", err)
+	if found.Run != "" {
+		found.Why = ""
 	}
-	if slices.ContainsFunc(runs, func(r nodes.Run) bool { return !r.Status.Finished() }) {
-		why = ""
-	}
-	return &queuedTask{ID: id, Class: string(all.Items[at].Class), Why: why, Taken: taken}
+	return &queuedTask{ID: id, Class: string(found.Class), Why: found.Why, Run: found.Run, Taken: taken}
 }
 
 type newTaskForm struct {

@@ -388,6 +388,9 @@ func (t *Tasks) ChangeQueue(_ string, c nodes.QueueChange) error {
 		return nodes.ErrFileChanged
 	}
 	id, on := strings.TrimPrefix(c.Ref, "task:"), strings.TrimPrefix(c.On, "task:")
+	if p := c.Priority; p != nil && (c.Op != "move" || *p < nodes.NoPriority || *p > 5) {
+		return nodes.ErrRefused
+	}
 	switch c.Op {
 	case "move", "depend", "request":
 		if _, ok := t.all[id]; !ok {
@@ -396,6 +399,9 @@ func (t *Tasks) ChangeQueue(_ string, c nodes.QueueChange) error {
 	}
 	switch c.Op {
 	case "move":
+		if err := t.move(id, c); err != nil {
+			return err
+		}
 	case "depend":
 		// Itself, or a cycle.
 		if t.reaches(on, id) {
@@ -433,6 +439,37 @@ func (t *Tasks) ChangeQueue(_ string, c nodes.QueueChange) error {
 		return nodes.ErrRefused
 	}
 	t.revision++
+	return nil
+}
+
+// move keeps the place a move says, among the tasks in the order they were filed; Queue sorts
+// them by priority. The lock is held.
+func (t *Tasks) move(id string, c nodes.QueueChange) error {
+	at := func(id string) int {
+		return slices.IndexFunc(t.queue, func(q queued) bool { return q.id == id })
+	}
+	item, rest := queued{id, nodes.NoPriority}, slices.Clone(t.queue)
+	if n := at(id); n >= 0 {
+		item, rest = t.queue[n], slices.Delete(rest, n, n+1)
+	}
+	if c.Priority != nil {
+		item.priority = *c.Priority
+	}
+	anchor := strings.TrimPrefix(c.Anchor, "task:")
+	k := slices.IndexFunc(rest, func(q queued) bool { return q.id == anchor })
+	switch {
+	case c.Place == "top":
+		k = 0
+	case c.Place == "bottom":
+		k = len(rest)
+	case c.Place != "before" && c.Place != "after" || anchor == id:
+		return nodes.ErrRefused
+	case k < 0:
+		return nodes.ErrNotFound
+	case c.Place == "after":
+		k++
+	}
+	t.queue = slices.Insert(rest, k, item)
 	return nil
 }
 
@@ -500,21 +537,22 @@ func (t *Tasks) write(id string, as func(nodes.TaskFiles) (nodes.TaskFiles, erro
 	return err
 }
 
-// Prune takes out the queued tasks that are consolidated.
-func (t *Tasks) Prune(_ string, dry bool, revision *int64) (nodes.Pruned, error) {
+// Prune takes out the queued tasks that are consolidated, the working ones aside.
+func (t *Tasks) Prune(_ string, dry bool, revision *int64, working []string) (nodes.Pruned, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if revision != nil && *revision != t.revision {
 		return nodes.Pruned{}, nodes.ErrFileChanged
 	}
+	leaves := func(q queued) bool { return t.all[q.id].Status == "consolidated" && !slices.Contains(working, q.id) }
 	var out nodes.Pruned
 	for _, q := range t.queue {
-		if t.all[q.id].Status == "consolidated" {
+		if leaves(q) {
 			out.Removed = append(out.Removed, nodes.PrunedItem{Ref: "task:" + q.id, Status: "consolidated"})
 		}
 	}
 	if !dry && len(out.Removed) > 0 {
-		t.queue = slices.DeleteFunc(t.queue, func(q queued) bool { return t.all[q.id].Status == "consolidated" })
+		t.queue = slices.DeleteFunc(t.queue, leaves)
 		t.revision++
 	}
 	return out, nil

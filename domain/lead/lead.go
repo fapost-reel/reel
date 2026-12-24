@@ -697,7 +697,7 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 			return req, told, err
 		}
 		if req.Checks != nil {
-			req.Checks.Stacks, req.Checks.Inert = stage.Stacks, stage.Inert
+			req.Checks.Stacks, req.Checks.Inert, req.Checks.Covers = stage.Stacks, stage.Inert, stage.Covers
 		}
 		if req.Checks != nil && stage.Evidence {
 			if req.Checks.Evidence, err = l.Engine.Evidence(ctx, run.ID); err != nil {

@@ -104,6 +104,8 @@ type Checks struct {
 	// somebody waits for CI before the work is merged.
 	Access string
 	ToCI   bool
+	// Covers is the stage's mark: covers and requires count, and a shell library narrows by function.
+	Covers bool
 	// Evidence is what the verification is asked to prove of the tests, nil for nothing.
 	Evidence *artifacts.Evidence
 }

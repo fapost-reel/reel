@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
@@ -252,4 +254,15 @@ func Fail(err error) *web.Response {
 		return web.Abort(404)
 	}
 	return web.Fail(err)
+}
+
+// Said is an error as the page shows it: a sentence, without the kind the domain marks it with.
+func Said(err error) string {
+	text := strings.ReplaceAll(err.Error(), nodes.ErrRefused.Error()+": ", "")
+	first, size := utf8.DecodeRuneInString(text)
+	text = string(unicode.ToUpper(first)) + text[size:]
+	if !strings.HasSuffix(text, ".") {
+		text += "."
+	}
+	return text
 }

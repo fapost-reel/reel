@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/journal"
@@ -34,9 +35,11 @@ const (
 	HoldBehind Hold = "behind"
 	HoldClosed Hold = "closed"
 	HoldGone   Hold = "gone"
-	// The last two are Reel's own: Jig has no such reason.
+	// The last three are Reel's own: Jig has no such reason.
 	HoldEpic   Hold = "epic"
 	HoldHadRun Hold = "had_run"
+	// HoldUnreadable is of a task whose files are there and cannot be read.
+	HoldUnreadable Hold = "unreadable"
 )
 
 // The states of a wait, as `jig queue next` names them. A task whose work is merged is finished,
@@ -54,8 +57,8 @@ const (
 type Dependency struct {
 	// Ref is the item that waits: the task itself or its epic.
 	Ref, On, Reason, State string
-	// Stop is the stop the wait stands behind, HoldStopped, HoldStub or HoldVersion, "" when it
-	// resolves itself.
+	// Stop is the stop the wait stands behind, HoldStopped, HoldStub, HoldVersion or
+	// HoldUnreadable, "" when it resolves itself.
 	Stop Hold
 }
 
@@ -76,6 +79,17 @@ type Queued struct {
 	Hold  Hold
 	// Why says Hold in words.
 	Why string
+	// Title is the heading of task.md, Goal its text under "## Goal", "" for none.
+	Title, Goal string
+	// Started says that the task is under way, in Jig or as an unfinished run of Reel.
+	Started bool
+	// Finished says that a prune would take the task out.
+	Finished bool
+	// PauseAsked says that a pause was asked for, which a cancel takes back.
+	PauseAsked bool
+	// Run is the unfinished run of Reel, "" for none, and Mode the mode it goes in.
+	Run  string
+	Mode Mode
 }
 
 // Queue is the queued tasks of a project, in the order Jig advises them.
@@ -167,7 +181,7 @@ func (q Queue) Next() Advice {
 			a.Taken = append(a.Taken, i)
 		case HoldInProgress:
 			a.InProgress = append(a.InProgress, i)
-		case HoldStopped, HoldNotMerged, HoldStub, HoldVersion:
+		case HoldStopped, HoldNotMerged, HoldStub, HoldVersion, HoldUnreadable:
 			block(i.ID, i.Hold)
 		case HoldPaused:
 			paused++
@@ -200,6 +214,8 @@ type QueueChange struct {
 	// Place is "top", "bottom", "before" or "after", the last two beside Anchor.
 	Place, Anchor string
 	On, Reason    string
+	// Priority, on a move alone, is written with it: 0 to 5 or NoPriority.
+	Priority *int
 	// Revision, when set, is the one the queue was read at; another one refuses the change.
 	Revision *int64
 }
@@ -304,6 +320,10 @@ func (q *Queued) overlay(live map[string]Run, kept, merged map[string]bool) {
 			w.State, w.Stop = DepFinished, ""
 		}
 	}
+	// A run of Reel is under way whatever the files call the task.
+	if run, ok := live[q.ID]; ok {
+		q.Started, q.Finished, q.Run, q.Mode = true, false, run.ID, run.Mode
+	}
 	// What the files hold for another reason stays held by it.
 	free := q.Hold == "" || q.Hold == HoldWaiting || q.Hold == HoldBehind
 	if free {
@@ -338,6 +358,17 @@ func (e *Engine) ChangeQueue(ctx context.Context, project string, edit QueueChan
 		task = ""
 	}
 	task = strings.TrimPrefix(task, "task:")
+	said := edit.Op + " " + edit.Ref
+	if p := edit.Priority; p != nil {
+		if edit.Op != "move" || *p < NoPriority || *p > 5 {
+			return fmt.Errorf("%w: a move alone takes a priority, 0 to 5 or none", ErrRefused)
+		}
+		word := "none"
+		if *p != NoPriority {
+			word = strconv.Itoa(*p)
+		}
+		said += " priority " + word
+	}
 	if edit.Op == "request" && !epic {
 		var runs []Run
 		if err := e.Store.Read(ctx, func(tx Tx) (err error) {
@@ -355,7 +386,7 @@ func (e *Engine) ChangeQueue(ctx context.Context, project string, edit QueueChan
 		return err
 	}
 	return e.write(ctx, journal.Person, func(c *change) error {
-		return c.event(journal.Scope{Project: project, Task: task}, "queue.changed", edit.Op+" "+edit.Ref)
+		return c.event(journal.Scope{Project: project, Task: task}, "queue.changed", said)
 	})
 }
 
@@ -365,11 +396,30 @@ func (e *Engine) PruneQueue(ctx context.Context, project string, dry bool, revis
 	if err != nil {
 		return Pruned{}, err
 	}
-	out, err := e.Tasks.Prune(p.Path, dry, revision)
+	working, err := e.working(ctx, project)
+	if err != nil {
+		return Pruned{}, err
+	}
+	out, err := e.Tasks.Prune(p.Path, dry, revision, working)
 	if err != nil || dry || len(out.Removed)+len(out.Met) == 0 {
 		return out, err
 	}
 	return out, e.write(ctx, journal.Person, func(c *change) error {
 		return c.event(journal.Scope{Project: project}, "queue.pruned", fmt.Sprintf("%d tasks, %d waits", len(out.Removed), len(out.Met)))
 	})
+}
+
+// working are the tasks of the project with an unfinished run of Reel. A prune leaves them alone,
+// since Jig's files may call one finished while the run goes on.
+func (e *Engine) working(ctx context.Context, project string) (tasks []string, err error) {
+	err = e.Store.Read(ctx, func(tx Tx) error {
+		runs, err := tx.Runs(RunFilter{Project: project})
+		for _, r := range runs {
+			if !r.Status.Finished() {
+				tasks = append(tasks, r.Task)
+			}
+		}
+		return err
+	})
+	return tasks, err
 }

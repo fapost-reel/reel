@@ -5,8 +5,6 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"go.laravel.com/validation"
 	"go.laravel.com/web"
@@ -247,12 +245,4 @@ func chooseAccount(choose *ChooseAccount) validation.Errors {
 }
 
 // said is an error as the page shows it: a sentence, without the kind the domain marks it with.
-func said(err error) string {
-	text := strings.ReplaceAll(err.Error(), nodes.ErrRefused.Error()+": ", "")
-	first, size := utf8.DecodeRuneInString(text)
-	text = string(unicode.ToUpper(first)) + text[size:]
-	if !strings.HasSuffix(text, ".") {
-		text += "."
-	}
-	return text
-}
+func said(err error) string { return frame.Said(err) }

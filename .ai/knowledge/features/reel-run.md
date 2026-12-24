@@ -167,8 +167,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
     (adr-20261223-a-review-is-repaired-twice-before-a-person-is-asked). A person closes such a task after
     `jig task finding set <id> <F-id> dismissed --reason <text>`; Reel leaves a row changed so as it is;
   - of Jig's profiles it runs `go`, `node`, `php`, `shell`, the layers over them and those with a `verify.sh` of the project's; no
-    `covers`, no container, no green result reused. Under `verify.full_run: ci` a script with no test named after it leaves
-    `tests/run.sh` to CI;
+    container, no green result reused. Under `verify.full_run: ci` a script with no test named after it leaves
+    `tests/run.sh` to CI, unless the functions it edits tell who calls them (adr-20261224-a-covered-check-runs-once);
   - a pull request that conflicts with the main branch stays open for the person;
   - it cannot send work into an epic, and refuses a manual run of such a task.
 - A failed check ends the wait at once, and a re-run counts by itself only when it has begun by the next look;
@@ -183,9 +183,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - A first download that takes longer than 10 minutes starts over at every try, and only the daemon's log says so.
 - Reel's copy of a default branch (`bases` in the data directory) is never cleaned, not even when its project is removed.
 - Runs of Jig's own autopilot take none of Reel's slots.
-- One task folder whose `state` is there and cannot be read makes the queue unreadable: nothing is taken and no hotfix holds an
-  answered run until it is mended, and only the daemon's log says so.
-- Why nothing of a queue can be taken, such as a class without a route, stands only in the daemon's log.
+- A task whose `state` is there and cannot be read holds itself and what waits for it. Whether it is a hotfix that Jig works on cannot
+  be known, so the others do not wait for it. A prune of the queue takes nothing out until the file is mended.
+- That a task is passed over because its class has no route stands only in the daemon's log; the queue page may call it next.
 - While a person is asked about a merge, Reel does not see that the pull request was merged or closed on the forge; "Leave
   it open" then records it as left open, and "Merge" as merged. Tasks that wait for it wait until one of them is pressed.
 - The merge was tried against a server that answers as GitHub is documented to, not against GitHub.

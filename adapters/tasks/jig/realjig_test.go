@@ -142,7 +142,7 @@ func TestJigReadsWhatReelCloses(t *testing.T) {
 	if !strings.Contains(listed, task.ID) || !strings.Contains(listed, bigger.ID) {
 		t.Errorf("jig task list --all:\n%s", listed)
 	}
-	pruned, err := tasks.Prune(root, false, nil)
+	pruned, err := tasks.Prune(root, false, nil, nil)
 	if err != nil || len(pruned.Removed) != 1 || pruned.Removed[0].Ref != "task:"+task.ID {
 		t.Fatalf("%+v %v", pruned, err)
 	}

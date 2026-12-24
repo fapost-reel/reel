@@ -66,8 +66,8 @@ func submit(e *reeltest.Env, f form) reeltest.Page {
 }
 
 type shownQueued struct {
-	ID, Class, Why string
-	Taken          bool
+	ID, Class, Why, Run string
+	Taken               bool
 }
 
 func queuedProp(e *reeltest.Env, p reeltest.Page) (q *shownQueued) {
@@ -193,7 +193,7 @@ func TestAFiledTaskReelRunsIsNotSaidToBeLeft(t *testing.T) {
 	_, err := e.Engine.StartManual(e.Ctx, e.Project.ID, "a", "abc")
 	e.Must(err)
 	page := e.Get("/projects/" + e.Project.ID + "/tasks/new?queued=a")
-	if q := queuedProp(e, page); q == nil || q.ID != "a" || q.Why != "" {
+	if q := queuedProp(e, page); q == nil || q.ID != "a" || q.Why != "" || q.Run == "" {
 		t.Errorf("%s", page.Props["queued"])
 	}
 }
