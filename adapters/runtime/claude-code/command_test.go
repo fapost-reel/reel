@@ -6,12 +6,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/workspace"
 )
 
 // The recording proves what reaches the model only while it was made with the adapter's flags.
@@ -243,5 +245,14 @@ func TestAClassificationGoesInAndComesOut(t *testing.T) {
 		if !strings.Contains(string(f.sandbox.prompt), want) {
 			t.Errorf("the prompt names no %s:\n%s", want, f.sandbox.prompt)
 		}
+	}
+}
+
+// An agent and its checks are started through the sandbox's limits, which have no way to start a
+// script without them: that is a port of its own, given to the leader alone.
+func TestTheSandboxOfARuntimeStartsNoScript(t *testing.T) {
+	t.Parallel()
+	if _, ok := reflect.TypeFor[workspace.Sandbox]().MethodByName("StartScript"); ok {
+		t.Error("what starts an agent can start a script with the person's rights")
 	}
 }

@@ -2,6 +2,7 @@
 import { Link, router, usePage } from '@inertiajs/vue3'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useAction } from '../actions'
+import AfterMerge from '../components/AfterMerge.vue'
 import AppLayout from '../components/AppLayout.vue'
 import CancelRun from '../components/CancelRun.vue'
 import Design from '../components/Design.vue'
@@ -146,6 +147,14 @@ function loadOlder() {
             <Design v-if="waiting?.gate" :key="[waiting.node, waiting.stop, waiting.gate.digest].join()" :gate="waiting.gate" />
             <Dock v-if="gate && waiting" inline :waiting="waiting" :run-class="run.class" :busy="busy" :pause="pauseAsked" @act="act" />
             <RouteTable :stages="run.stages" :clock="clock" :node="node?.id" :stage="stage?.name" @node="showNode" @stage="chosen = $event" />
+            <AfterMerge
+                v-if="run.scripts"
+                :key="run.id"
+                :scripts="run.scripts"
+                :address="'/projects/' + project.id + '/runs/' + run.id"
+                :settings="'/projects/' + project.id + '/settings'"
+                :clock="clock"
+            />
             <Findings v-if="run.findings?.length" :findings="run.findings" :waits="run.status === 'waiting' && run.need === 'review'" />
             <!-- Keyed by the task: an answer about one issue never stands under another. -->
             <IssueChange v-if="issue" :key="project.id + '/' + run.task" :project="project.id" :task="run.task" :issue="issue" :tracker="tracker" />

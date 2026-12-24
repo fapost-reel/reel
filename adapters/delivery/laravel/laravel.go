@@ -32,6 +32,12 @@ import (
 	"github.com/fapost-reel/reel/domain/tracker"
 )
 
+// Scripts is what the pages ask of the projects' scripts after a merge; lead.Leader does.
+type Scripts interface {
+	settings.Scripts
+	runs.Scripts
+}
+
 // Deps is what the application works with. It opens nothing of its own.
 type Deps struct {
 	Store   nodes.Store
@@ -62,7 +68,9 @@ type Deps struct {
 	Words    func(ctx context.Context, root string) forge.Words
 	Tokens   settings.Tokens
 	NoTokens string
-	Data     string
+	// Scripts runs the projects' scripts after a merge; nil leaves them out, for the reason NoRuns says.
+	Scripts Scripts
+	Data    string
 	// What the knowledge page asks of the leader; see knowledge.Handler. Each may be left out.
 	Decisions   knowledge.Decisions
 	NoDecisions string
@@ -120,7 +128,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 	}
 	handlers := routes.Handlers{
 		Terminals: terminals,
-		Runs: &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns,
+		Runs: &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns, Scripts: d.Scripts,
 			Issues: d.Issues, Stop: ctx},
 		Projects:  &projects.Handler{Store: d.Store, Engine: d.Engine, Home: d.Home, Folders: d.Folders, Stop: ctx, Log: d.Log},
 		Decisions: &decisions.Handler{Store: d.Store, Now: time.Now},
@@ -128,7 +136,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Knowledge: &knowledge.Handler{Store: d.Store, Decisions: d.Decisions, NoDecisions: d.NoDecisions, Now: time.Now, Log: d.Log},
 		Queue:     &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
-			Changes: d.Changes, NoChanges: d.NoChanges,
+			Changes: d.Changes, NoChanges: d.NoChanges, Scripts: d.Scripts, NoScripts: d.NoRuns,
 			DefaultBranch: d.DefaultBranch, Words: d.Words, Tokens: d.Tokens, NoTokens: d.NoTokens, Address: origin, Data: d.Data},
 	}
 	app, err := laravel.New(bootstrap.Options(bootstrap.Settings{

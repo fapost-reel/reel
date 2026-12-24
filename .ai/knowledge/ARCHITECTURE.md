@@ -34,6 +34,9 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     rules let a run do, and the edit of it (convention-settings-map);
   - **tracker** (`domain/tracker`) — the project's tracker file, the port that reads one issue, the check of what came back, the
     draft of a task made of it and the comparison with a later reading (adr-20261224-an-issue-is-read-by-a-short-step);
+  - **hooks** (`domain/hooks`) — the form of `.reel/hooks.yaml`, the project's scripts after a merge, and the digest of what a
+    person allows of it. `domain/lead` runs them on a loop of its own, their records are journal events that `nodes` writes
+    (adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed);
   - **release** (`domain/release`) — whether a change raises the version the project declares;
   - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks and its merge.
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL),
@@ -52,7 +55,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     decisions on knowledge (feature-knowledge-page), and has the settings of a project and of the machine;
   - `cmd/reel-demo` — for development: runs of a fake executor in a data directory of its own.
 - **Where a node works** (`domain/workspace`) — the ports of the sandbox and of the trees, with their adapters
-  `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox).
+  `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox). The port `Scripts` there, and
+  only it, starts a process without limits, for a script a person allowed.
 - **Claude Code** (`adapters/runtime/claude-code`) — the first runtime: one attempt in the sandbox, from the inputs to
   an artifact, events, usage and an outcome. It knows the sandbox as a port only, so its tests on recorded streams run
   on Linux too. Its raw stream, cleared of known secrets, is kept in Reel's data directory and is no artifact, as are

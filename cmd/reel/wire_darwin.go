@@ -36,6 +36,7 @@ var newMachine = func(data string) (*machine, string) {
 	return &machine{
 		runtimes: map[string]executors.Runtime{"claude-code": claude},
 		sandbox:  box,
+		scripts:  seatbelt.NewScripts(box),
 		ports:    ports,
 		trees:    apfs.New(filepath.Join(data, "trees"), box),
 		forge:    forges.Forges{GitHub: &github.Forge{}, GitLab: &gitlab.Forge{}},

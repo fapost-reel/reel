@@ -47,6 +47,10 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - Agents run inside the Seatbelt sandbox, write only in their own tree, its `.git` excepted, and in their own
   state directory beside it, and never push. Checked by
   `adapters/sandbox/seatbelt/run_darwin_test.go`. (adr-20261222-a-node-runs-on-a-token-of-its-own)
+- A script of the project runs outside the sandbox in one case alone: one of `.reel/hooks.yaml`, after Reel merged a run, whose
+  exact text the person allowed, with their rights and the mark of its start. No agent, check or script of a gate is started that
+  way, and Reel gives it none of its own secrets. Checked by `domain/lead/after_test.go` and
+  `adapters/sandbox/seatbelt/run_darwin_test.go`. (adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed)
 - Reel commits and pushes at ship, outside the sandbox: only what was verified and the knowledge, built from artifacts.
   The project's scripts of `hooks.ship` run in the sandbox before anything is written or sent, and nothing else of the tree is run
   (adr-20261224-the-projects-scripts-guard-three-gates, checked by `adapters/runtime/ship/hooks_test.go`). It never forces a push and never goes further than the project's level.
@@ -70,7 +74,8 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   that sends anything starts from an older commit than the forge gave for it. Checked by `adapters/runtime/ship/base_test.go`, `adapters/runtime/ship/update_test.go` and
   `domain/lead/queue_test.go`. (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps)
 - No process of a run is left after a stage, after a cancel or while the run waits. Checked by
-  `TestNothingIsLeftRunning` in `cmd/reel`. (adr-20261222-everything-is-done-on-the-page)
+  `TestNothingIsLeftRunning` in `cmd/reel`. (adr-20261222-everything-is-done-on-the-page) A script after a merge is no part of
+  the run: it has its own limit and stop, and no process of it is left once it ended or Reel stopped. (adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed)
 - Stage agents get no Jig or project agent instructions; the project's knowledge reaches them only through
   the stage request. (adr-20261221-an-executor-is-runtime-provider-and-model)
 - The project's language is English: knowledge documents, code, comments, commit messages and pull requests

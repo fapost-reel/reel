@@ -30,6 +30,8 @@ import (
 type machine struct {
 	runtimes map[string]executors.Runtime
 	sandbox  workspace.Sandbox
+	// scripts starts a project's scripts after a merge, without limits; nil runs none.
+	scripts workspace.Scripts
 	// ports are told what the daemon listens on; nil where no check runs.
 	ports *ownPorts
 	trees workspace.Trees
@@ -89,7 +91,8 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 	shipping.Gates, _ = m.runtimes["claude-code"].(executors.Gates)
 	return &starter{shipping: shipping, leader: &lead.Leader{
 		Publisher: shipping,
-		Engine:    engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Outbox: shipping,
+		Scripts:   m.scripts, HookFiles: git.Source{Copies: copies(data)},
+		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Outbox: shipping,
 		Head: git.Head, Base: git.Base, Bases: shipping, Log: log, Poll: m.poll, Grace: m.grace, OutsideGrace: m.outsideGrace,
 		MergePoll: m.mergePoll, QueuePoll: m.queuePoll, MergeNoChecks: m.mergeNoChecks,
 	}}

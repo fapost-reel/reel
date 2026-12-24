@@ -56,6 +56,9 @@ type Handler struct {
 	// Tokens is nil where no Keychain is read, and NoTokens says why.
 	Tokens   Tokens
 	NoTokens string
+	// Scripts is nil where Reel runs none, and NoScripts says why.
+	Scripts   Scripts
+	NoScripts string
 	// Address and Data are where the daemon listens and keeps its data.
 	Address, Data string
 }

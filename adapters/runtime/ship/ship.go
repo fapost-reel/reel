@@ -788,6 +788,8 @@ func (s *shipping) send(before, whole context.Context, out sending) executors.Re
 		return s.recorded(out, forge.PullRequest{}, false)
 	}
 
+	// Told on its own for what runs after the merge: what is kept of the pull request has no title.
+	s.emit("titled", out.shown.Title)
 	pr, err := s.runtime.openPull(whole, repository, account,
 		forge.NewPullRequest{Title: out.shown.Title, Body: out.shown.Body, Head: branch, Base: out.base},
 		func() error { return nil })

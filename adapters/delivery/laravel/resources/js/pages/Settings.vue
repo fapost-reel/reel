@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { ask } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
 import Command from '../components/Command.vue'
+import ProjectScripts from '../components/ProjectScripts.vue'
 import SettingRow from '../components/SettingRow.vue'
 import TeamSettings from '../components/TeamSettings.vue'
 import { levelMeans, levels } from '../levels'
@@ -130,6 +131,7 @@ watch(
                     </tbody>
                 </table>
             </section>
+            <ProjectScripts :key="project.id" :address="address('')" />
             <TeamSettings :key="project.id" :team="team" :base="base" :change="teamChange ?? null" :address="address('')" :level="autopilot.reach" />
         </div>
     </AppLayout>

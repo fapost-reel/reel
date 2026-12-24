@@ -57,6 +57,8 @@ type Run struct {
 	Strip []string `json:"strip"`
 	// AsksMerge says that a person is asked whether to merge what the finished run sent.
 	AsksMerge bool `json:"asksMerge"`
+	// Script is the word for the scripts of the run's merge: "failed", "unknown", "waits" or "".
+	Script string `json:"script"`
 }
 
 // Decision is something the autopilot chose.
@@ -140,7 +142,11 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 			if err != nil {
 				return f, err
 			}
-			if !asks {
+			mark, err := scriptMark(tx, r)
+			if err != nil {
+				return f, err
+			}
+			if !asks && mark == "" {
 				continue
 			}
 		}
@@ -192,8 +198,20 @@ func NewRun(tx nodes.Tx, r nodes.Run) (Run, error) {
 		return out, err
 	}
 	out.Strip = strip(r, made)
-	out.AsksMerge, err = asksMerge(tx, r)
+	if out.AsksMerge, err = asksMerge(tx, r); err != nil {
+		return out, err
+	}
+	out.Script, err = scriptMark(tx, r)
 	return out, err
+}
+
+// scriptMark is the word for what waits for a person after a run's merge.
+func scriptMark(tx nodes.Tx, r nodes.Run) (string, error) {
+	if r.Status != nodes.RunCompleted {
+		return "", nil
+	}
+	s, err := nodes.ScriptsOf(tx, r.ID)
+	return nodes.ScriptMark(s), err
 }
 
 // asksMerge reports whether a finished run waits for a person's answer about its merge: a manual run

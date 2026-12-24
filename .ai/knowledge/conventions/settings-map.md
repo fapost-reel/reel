@@ -21,6 +21,7 @@ same change.
   Reel does not open Jig's `.ai/config.local.yaml`.
 - The project's tracker is in `.reel/tracker.md`, beside the process, and a person's consent to it in the database
   (adr-20261224-an-issue-is-read-by-a-short-step).
+- The project's scripts after a merge are listed in `.reel/hooks.yaml`, and a person's yes to their text is in the database.
 - A setting of Reel is listed in `settings.All()` (`domain/settings/settings.go`).
 - `TestEverySettingHasARow` (`domain/settings/map_test.go`) holds the first two tables to `jig config keys --json` and to
   `settings.All()`. It does not see a number written into code: that is for review.
@@ -106,6 +107,12 @@ A decision is one of:
 | `data_dir` | machine | Reel's data directory. Shown only; `reel serve --data` changes it |
 | `check_access` | project | What the checks of a task reach on this machine: `closed`, the default, no port; `open`, every port but Reel's own, by checks that then run one at a time on the machine. Kept in Reel's database, changed by a person alone |
 
+## The list of the scripts after a merge
+
+`.reel/hooks.yaml`, the team's, read at the default branch after a merge: `schema: 1`, `after.merged[]` with `run`, a file in
+`.reel/hooks/`; `timeout`, above zero up to 1 h, 10 min unless set; `ask`, to wait for a person at every start. The yes to it is
+the project's, in Reel's database, a person's alone.
+
 ## Numbers that stay in code
 
 None of these is a setting. One that a person needs to change becomes one, with its row above. The page's files are under
@@ -144,6 +151,10 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `terminal/ticket.go` | 4 terminals at once on the machine; a ticket for one lives 30 s |
 | `terminal/socket.go` | A frame of the page is at most 64 KiB, 1 MiB may wait to be typed; 30 s to send a frame, 5 s to read out an ended agent; at most 500 columns and 300 rows |
 | `resources/js/terminal.ts` | Input is sent in pieces of 16 KiB; the same bounds of the size |
+| `domain/hooks/hooks.go` | `DefaultTimeout` 10 min and `MaxTimeout` 1 h of a script after a merge; the list and the files of its folder hold 1 MiB together |
+| `domain/nodes/hookruns.go` | `ScriptAge` 24 h after Reel recorded a merge, past which no script of it starts by itself |
+| `domain/lead/after.go` | `scriptGrace` 5 s a script is given when the daemon stops; `scriptShown` 32 KB of the end of its output kept, out of `scriptRead` 64 KB; the leader's 250 ms and 30 s pause; `journalRead` 1000 events read at once |
+| `adapters/sandbox/seatbelt/scripts_darwin.go` | `drained` 5 s for the end of the output after a stop |
 | `domain/lead/tidy.go` | A reason names at most 100 paths |
 | `adapters/runtime/claude-code/checks.go` | The checks of an attempt, the runs of the evidence among them, get 30 min together, beside the agent's 45; 32 KB of the start and of the end of a command's output are kept; `reportLimit` 16 MiB for the report a runner writes of one test |
 | `adapters/trees/apfs/fill_darwin.go` | 5 min for all that is copied into a tree for the profiles |

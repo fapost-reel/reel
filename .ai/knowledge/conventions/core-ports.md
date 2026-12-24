@@ -119,8 +119,17 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST NOT, as the runtime, ask for `Loopback` for anything but a project's check and a risk test: never for the agent, git or a script.
 - MUST give in `Code` the exit code of a command that ended, and -1 when a signal ended it or nobody knows.
 - MUST hand a command only the files the command names (`Extra`), and no other command any of them; a terminal (`Terminal`) opens nothing in the limits.
-- MUST NOT run anything without the limits in force, stop a process of anybody else, or give a process the Keychain,
+- MUST NOT run anything without the limits in force (a script a person allowed goes through `Scripts`), stop a process of anybody else, or give a process the Keychain,
   the task port of anybody else's process or a debugger on it.
+
+**Scripts** (`domain/workspace`), a script of a project that a person allowed
+
+- MAY read and write all the person may, and reach the network.
+- MUST mark every process with the start's id, find and stop each, a detached one and one of an earlier daemon too, and report a
+  stop only when none is left.
+- MUST run what the request's files hold, in place of what the tree's folder holds, and keep only the end of the output.
+- MUST NOT be given to a runtime, start an agent, a check or a script of a gate, or hand the script anything of Reel's
+  environment but the person's own `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `TMPDIR`, `SSH_AUTH_SOCK` and `PATH`.
 
 **Secrets** (`domain/secrets`)
 
