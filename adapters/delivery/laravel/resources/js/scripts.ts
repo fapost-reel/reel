@@ -49,6 +49,9 @@ export interface MergeScript {
 export interface MergeScripts {
     /** Why the scripts of this merge could not be listed, "" when they could. */
     problem: string
+    /** Names the state a press on the problem answers; left once the person said it may stay so. */
+    problemSeq: number
+    problemLeft: boolean
     list: MergeScript[]
 }
 
@@ -111,7 +114,7 @@ export function line(s: MergeScript, now: number): ScriptLine {
             return out(
                 waits('Not started'),
                 s.held === 'off' ? 'you turned the scripts off' : 'the scripts changed after you allowed them',
-                s.may ? ['leave', 'run'] : [],
+                s.may ? ['leave', 'run'] : ['leave'],
                 !s.may,
             )
     }

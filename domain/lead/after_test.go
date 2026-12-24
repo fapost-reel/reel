@@ -383,3 +383,61 @@ func TestAScriptEndsAtAStopAndAtItsLimit(t *testing.T) {
 		})
 	}
 }
+
+// While the tree of a script is made nothing of it runs yet, and the page shows its Stop already: a word
+// of the person in that time keeps it from starting at all.
+func TestAWordWhileTheTreeIsMadeKeepsAScriptFromStarting(t *testing.T) {
+	for name, one := range map[string]struct {
+		do    func(after, string)
+		state nodes.ScriptState
+	}{
+		"stop": {func(a after, run string) {
+			a.must(a.engine(a.store).StopScript(a.ctx, run, announce, a.script(run).Seq))
+		}, nodes.ScriptStopped},
+		"turn off": {func(a after, _ string) {
+			a.must(a.engine(a.store).TurnScriptsOff(a.ctx, a.project))
+		}, nodes.ScriptFailed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				a := newAfter(t)
+				var r nodes.Run
+				a.trees.creating = func() { one.do(a, r.ID) }
+				r = a.landed("a")
+				stop := a.serve()
+				defer stop()
+				settle()
+				s := a.script(r.ID)
+				if s.State != one.state || len(a.runner.starts()) != 0 {
+					t.Errorf("%+v, started %d", s, len(a.runner.starts()))
+				}
+				if !slices.Contains(a.trees.gone(), "/work/trees/"+s.ID) {
+					t.Errorf("its tree is left: %v", a.trees.gone())
+				}
+			})
+		})
+	}
+}
+
+// Where the sandbox cannot tell what runs, a lost start is neither ended nor its tree taken.
+func TestALostStartWaitsForASandboxThatCanTell(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := newAfter(t)
+		r := a.landed("a")
+		e := a.engine(a.store)
+		a.must(e.PlanScripts(a.ctx, r.ID, nodes.ScriptPlan{Commit: base, Digest: "d1", Scripts: []nodes.ScriptEntry{{Run: announce, Timeout: time.Hour}}}))
+		_, ok, err := e.StartScript(a.ctx, r.ID, announce, a.script(r.ID).Seq, "hook-lost")
+		a.must(err)
+		if !ok {
+			t.Fatal("not started")
+		}
+		a.trees.list = append(a.trees.list, workspace.Tree{Run: "hook-lost", Path: "/work/trees/hook-lost"})
+		a.box.check = errors.New("no sandbox")
+		stop := a.serve()
+		defer stop()
+		settle()
+		if got := a.script(r.ID); got.State != nodes.ScriptRunning || slices.Contains(a.trees.gone(), "/work/trees/hook-lost") {
+			t.Errorf("%+v, gone %v", got, a.trees.gone())
+		}
+	})
+}

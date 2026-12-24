@@ -43,7 +43,10 @@ type scriptFile struct {
 
 type scriptsAnswer struct {
 	Scripts *scriptsShown `json:"scripts"`
-	Error   string        `json:"error"`
+	// Standing says that a yes stands, to whatever text: it can be taken back also when the branch
+	// holds another one or cannot be read.
+	Standing bool   `json:"standing"`
+	Error    string `json:"error"`
 }
 
 func (h *Handler) noScripts() string {
@@ -67,9 +70,10 @@ func (h *Handler) ReadScripts(r *web.Request) *web.Response {
 	}); err != nil {
 		return frame.Fail(err)
 	}
+	standing := project.ScriptsDigest != ""
 	read, err := h.Scripts.ReadScripts(r, id)
 	if err != nil {
-		return web.JSON(scriptsAnswer{Error: plain(err)})
+		return web.JSON(scriptsAnswer{Standing: standing, Error: plain(err)})
 	}
 	out := &scriptsShown{Found: read.Found, Problem: read.Problem, Digest: read.Set.Digest, Scripts: []listedScript{}, Files: []scriptFile{}}
 	for _, s := range read.Set.Hooks {
@@ -85,7 +89,7 @@ func (h *Handler) ReadScripts(r *web.Request) *web.Response {
 		}
 		out.AllowedAt = &at
 	}
-	return web.JSON(scriptsAnswer{Scripts: out})
+	return web.JSON(scriptsAnswer{Scripts: out, Standing: standing})
 }
 
 type allowForm struct {

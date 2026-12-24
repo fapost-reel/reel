@@ -126,6 +126,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   press and a start are a compare-and-write on it, so a second press, or an old page, does nothing.
 - A start is written before the tree is made. Whatever dies after that leaves an unknown outcome; at the next start its
   processes are stopped by the mark and its tree removed only then. The sweep of trees passes over those of scripts.
+- Right before the process starts the records are asked again: a Stop or a taken yes while the tree was made keeps it from starting.
+- A list that cannot be taken at a merge runs nothing for it, also once it is mended; the run and the list of runs say so until
+  the person leaves it.
 - When the daemon stops, a script gets 5 s and is then stopped; its outcome is unknown.
 - The fetch is the one of the autopilot (`Bases.Fresh`), so what runs may hold what was merged after. A network failure writes
   nothing and is tried again after the pause.

@@ -11,11 +11,14 @@ const props = defineProps<{ address: string }>()
 
 const scripts = ref<ProjectScripts | null>(null)
 const unread = ref('')
+/** A yes stands, maybe to a text the branch does not hold any more. */
+const standing = ref(false)
 const open = ref(new Set<string>())
 async function read() {
     try {
-        const got = await ask<{ scripts: ProjectScripts | null; error: string }>(props.address + '/settings/scripts')
+        const got = await ask<{ scripts: ProjectScripts | null; standing: boolean; error: string }>(props.address + '/settings/scripts')
         unread.value = got.error
+        standing.value = got.standing
         scripts.value = got.scripts
         // What waits for a yes stands open, the first at least.
         const first = got.scripts?.scripts[0]?.path
@@ -79,9 +82,7 @@ const none = computed(() => scripts.value && !scripts.value.found && !scripts.va
                     <pre v-if="open.has(row.path)" class="script-text"><code>{{ row.text }}</code></pre>
                 </li>
             </ul>
-            <p v-if="refusal" class="tone-fail" role="alert">{{ refusal }}</p>
-            <button v-if="scripts.allowed" type="button" class="btn" :disabled="busy" @click="off">Turn off</button>
-            <template v-else>
+            <template v-if="!scripts.allowed">
                 <p class="script-warning">
                     They run with your rights: the network, your files, the Keychain, <code>gh</code> and ssh. A script that starts code of the project gives
                     your rights to that code too, also when the autopilot merged it. Other programs see its arguments and environment, so keep tokens out of
@@ -89,6 +90,11 @@ const none = computed(() => scripts.value && !scripts.value.found && !scripts.va
                 </p>
                 <button type="button" class="btn primary" :disabled="busy" @click="allow">Allow these scripts</button>
             </template>
+        </template>
+        <p v-if="refusal" class="tone-fail" role="alert">{{ refusal }}</p>
+        <template v-if="standing">
+            <p v-if="!scripts?.allowed" class="c2 script-warning">An earlier text is still allowed: it runs again if the default branch returns to it.</p>
+            <button type="button" class="btn" :disabled="busy" @click="off">Turn off</button>
         </template>
     </section>
 </template>

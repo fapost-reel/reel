@@ -260,3 +260,27 @@ func TestAFailedScriptIsNoFailureOfTheRun(t *testing.T) {
 		t.Errorf("the script counts against the run: %+v", after)
 	}
 }
+
+// A list that cannot be taken runs nothing for the merge, so the list of runs says it until the person
+// has said that it may be left.
+func TestAMergeWhoseListCannotBeTakenHasAWord(t *testing.T) {
+	h := hooked(t)
+	h.must(h.engine.AllowScripts(h.ctx, h.project, "d1"))
+	r := h.landed("a")
+	h.must(h.engine.PlanScripts(h.ctx, r.ID, nodes.ScriptPlan{Commit: "c1", Problem: "schema"}))
+	s := h.scripts(r.ID)
+	if nodes.ScriptMark(s) != "waits" || s.ProblemSeq == 0 {
+		t.Fatalf("%q, %+v", nodes.ScriptMark(s), s)
+	}
+	if err := h.engine.LeaveScript(h.ctx, r.ID, "", s.ProblemSeq+1); !errors.Is(err, nodes.ErrRefused) {
+		t.Errorf("another state was left: %v", err)
+	}
+	h.must(h.engine.LeaveScript(h.ctx, r.ID, "", s.ProblemSeq))
+	s = h.scripts(r.ID)
+	if nodes.ScriptMark(s) != "" || s.Problem == "" || !s.ProblemLeft {
+		t.Errorf("%q, %+v", nodes.ScriptMark(s), s)
+	}
+	if err := h.engine.LeaveScript(h.ctx, r.ID, "", s.ProblemSeq); !errors.Is(err, nodes.ErrRefused) {
+		t.Errorf("left twice: %v", err)
+	}
+}

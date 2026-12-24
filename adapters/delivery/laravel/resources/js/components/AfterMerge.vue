@@ -16,7 +16,7 @@ function toggle(path: string) {
 
 const words = { leave: 'Leave it', run: 'Run', again: 'Run again', stop: 'Stop' }
 // The press names the state that was shown, so that a second one, or an old page, does nothing.
-function press(action: keyof typeof words, s: MergeScript) {
+function press(action: keyof typeof words, s: Pick<MergeScript, 'path' | 'seq'>) {
     const path = action === 'run' || action === 'again' ? 'run' : action
     post(props.address + '/scripts/' + path, { script: s.path, seq: s.seq })
 }
@@ -31,9 +31,13 @@ const shows = (s: MergeScript) => !!s.output && (s.state === 'failed' || open.va
         <ul>
             <li v-if="scripts.problem" class="after-row">
                 <code>.reel/hooks.yaml</code>
-                <Status :said="{ icon: 'waiting', label: 'Not started', tone: 'wait' }" />
+                <Status v-if="scripts.problemLeft" :said="{ icon: 'cancelled', label: 'Left', tone: 'quiet' }" />
+                <Status v-else :said="{ icon: 'waiting', label: 'Not started', tone: 'wait' }" />
                 <span class="c2">{{ scripts.problem }}</span>
-                <span class="after-actions"><Link :href="settings">Look at them</Link></span>
+                <span v-if="!scripts.problemLeft" class="after-actions">
+                    <Link :href="settings">Look at them</Link>
+                    <button type="button" class="btn" :disabled="busy" @click="press('leave', { path: '', seq: scripts.problemSeq })">Leave it</button>
+                </span>
             </li>
             <li v-for="s in scripts.list" :key="s.path">
                 <div class="after-row">

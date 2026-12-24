@@ -40,8 +40,9 @@ func (m *mainBranch) write(text string) {
 }
 
 type scriptsAnswer struct {
-	Error   string
-	Scripts *struct {
+	Error    string
+	Standing bool
+	Scripts  *struct {
 		Found, Allowed bool
 		Digest         string
 		AllowedAt      *string
@@ -88,6 +89,9 @@ func TestAnOldPageAllowsNothing(t *testing.T) {
 		t.Fatalf("%+v", shown)
 	}
 	branch.write("two\n")
+	if read().Standing {
+		t.Error("a yes stands that nobody gave")
+	}
 	page := e.Post(at, at+"/scripts/allow", `{"digest":"`+shown.Digest+`"}`)
 	if got := refusal(e, page, "action"); got == "" || allowed() != "" {
 		t.Errorf("the old text was allowed: %q, %q", got, allowed())
@@ -98,6 +102,11 @@ func TestAnOldPageAllowsNothing(t *testing.T) {
 		t.Fatalf("allowed %q, not %q", allowed(), now.Digest)
 	}
 	if got := read().Scripts; !got.Allowed || got.AllowedAt == nil || strings.HasPrefix(*got.AllowedAt, "0001") {
+		t.Errorf("%+v", got)
+	}
+	// The page has to be able to take back a yes to a text the branch does not hold any more.
+	branch.write("three\n")
+	if got := read(); !got.Standing || got.Scripts.Allowed {
 		t.Errorf("%+v", got)
 	}
 	e.Post(at, at+"/scripts/off", `{}`)

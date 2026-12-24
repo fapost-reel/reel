@@ -20,8 +20,11 @@ type Scripts interface {
 // mergeScripts are the scripts of a run's merge as its page shows them.
 type mergeScripts struct {
 	// Problem says why they could not be listed at the merge.
-	Problem string        `json:"problem"`
-	List    []mergeScript `json:"list"`
+	Problem string `json:"problem"`
+	// ProblemSeq names the state a press on the problem answers, ProblemLeft says that it was left.
+	ProblemSeq  int64         `json:"problemSeq"`
+	ProblemLeft bool          `json:"problemLeft"`
+	List        []mergeScript `json:"list"`
 }
 
 type mergeScript struct {
@@ -60,7 +63,7 @@ func loadScripts(tx nodes.Tx, run nodes.Run) (*mergeScripts, error) {
 		}
 		return &t
 	}
-	out := &mergeScripts{Problem: s.Problem, List: []mergeScript{}}
+	out := &mergeScripts{Problem: s.Problem, ProblemSeq: s.ProblemSeq, ProblemLeft: s.ProblemLeft, List: []mergeScript{}}
 	for _, one := range s.List {
 		// One held for the text it had waits until the person has allowed another since.
 		changed := one.Held == nodes.HeldChanged || one.Held == nodes.HeldOff

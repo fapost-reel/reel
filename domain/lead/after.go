@@ -335,12 +335,14 @@ func (l *Leader) execute(ctx context.Context, run string, s nodes.Script) nodes.
 	for _, f := range set.Files {
 		script.Files = append(script.Files, workspace.ScriptFile{Path: f.Path, Executable: f.Executable(), Content: f.Content})
 	}
-	var end nodes.ScriptEnd
-	p, err := l.Scripts.StartScript(ctx, script)
-	if err != nil {
-		end = failed("it could not start: %v", err)
-	} else {
-		end = l.wait(ctx, run, s, p)
+	var p workspace.ScriptProcess
+	end, may := l.stillWanted(ctx, run, s)
+	if may {
+		if p, err = l.Scripts.StartScript(ctx, script); err != nil {
+			end = failed("it could not start: %v", err)
+		} else {
+			end = l.wait(ctx, run, s, p)
+		}
 	}
 	live := context.WithoutCancel(ctx)
 	if err := l.Scripts.Stop(live, s.ID); err != nil {
@@ -353,6 +355,22 @@ func (l *Leader) execute(ctx context.Context, run string, s nodes.Script) nodes.
 		end.Output = l.keep(live, p.Output())
 	}
 	return end
+}
+
+// stillWanted asks again right before the process starts: the tree took its time, and meanwhile the
+// page showed a Stop and the settings a Turn off. When it may not start, the end says why.
+func (l *Leader) stillWanted(ctx context.Context, run string, s nodes.Script) (end nodes.ScriptEnd, may bool) {
+	r, err := l.recordsOf(ctx, run)
+	if err != nil {
+		return failed("its records cannot be read: %v", err), false
+	}
+	if now, _ := r.scripts.Of(s.Path); now.Stop {
+		return nodes.ScriptEnd{Outcome: nodes.ScriptStopped}, false
+	}
+	if r.project.ScriptsDigest != s.Digest {
+		return failed("not started: its text is not allowed any more"), false
+	}
+	return end, true
 }
 
 // wait waits for the script, its time limit, a person's Stop or the daemon's.
@@ -471,8 +489,12 @@ func (l *Leader) scriptEnv(ctx context.Context, r records, s nodes.Script) ([]st
 }
 
 // lost ends a start whose end nobody will see: its processes are stopped by its mark, its tree goes
-// once none is left, and the outcome is unknown.
+// once none is left, and the outcome is unknown. A sandbox that cannot tell what runs proves nothing,
+// so then the start stays as it is.
 func (l *Leader) lost(ctx context.Context, run string, s nodes.Script) error {
+	if err := l.Sandbox.Check(ctx); err != nil {
+		return err
+	}
 	end := nodes.ScriptEnd{Outcome: nodes.ScriptUnknown}
 	if !l.clearScript(ctx, s.ID) {
 		end.Note = "Reel stopped while it ran, and a process of it may still run."

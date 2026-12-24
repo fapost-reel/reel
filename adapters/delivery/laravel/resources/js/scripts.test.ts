@@ -34,9 +34,9 @@ describe('what a run says of its scripts', () => {
         expect(said.detail).toContain('took 2 s')
     })
 
-    it('offers a changed one only the settings, until the person allows again', () => {
+    it('offers a changed one the settings and no start, until the person allows again', () => {
         const held = line(script({ state: 'held', held: 'changed' }), now)
-        expect([held.said.label, held.look, held.actions]).toEqual(['Not started', true, []])
+        expect([held.said.label, held.look, held.actions]).toEqual(['Not started', true, ['leave']])
         const allowed = line(script({ state: 'held', held: 'changed', may: true }), now)
         expect([allowed.look, allowed.actions]).toEqual([false, ['leave', 'run']])
     })
@@ -48,9 +48,20 @@ describe('what a run says of its scripts', () => {
         expect(mark('')).toBeNull()
     })
 
+    it('lets a merge whose list cannot be taken be left', async () => {
+        const scripts = { problem: 'schema', problemSeq: 9, problemLeft: false, list: [] }
+        const view = mount(AfterMerge, { props: { scripts, address: '/projects/p/runs/r', settings: '/s', clock: now } })
+        expect(view.text()).toContain('Not started')
+        await view.findAll('button').find((b) => b.text() === 'Leave it')!.trigger('click')
+        expect(vi.mocked(router.post).mock.calls[0].slice(0, 2)).toEqual(['/projects/p/runs/r/scripts/leave', { script: '', seq: 9 }])
+        await view.setProps({ scripts: { ...scripts, problemLeft: true } })
+        expect(view.findAll('button')).toHaveLength(0)
+        expect(view.text()).toContain('Left')
+    })
+
     it('names the state a press answers, and shows what was printed as text', async () => {
         const failed = script({ state: 'failed', note: 'exited 22', ended: '2026-12-25T10:00:02Z', output: '<img src=x>' })
-        const view = mount(AfterMerge, { props: { scripts: { problem: '', list: [failed] }, address: '/projects/p/runs/r', settings: '/s', clock: now } })
+        const view = mount(AfterMerge, { props: { scripts: { problem: '', problemSeq: 0, problemLeft: false, list: [failed] }, address: '/projects/p/runs/r', settings: '/s', clock: now } })
         expect(view.find('pre').text()).toBe('<img src=x>')
         expect(view.find('pre img').exists()).toBe(false)
         await view.findAll('button').find((b) => b.text() === 'Run again')!.trigger('click')
@@ -65,8 +76,8 @@ const declared = (over: Partial<Declared>): Declared => ({
     ...over,
 })
 
-async function shown(scripts: Declared) {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ scripts, error: '' }) })))
+async function shown(scripts: Declared | null, standing = !!scripts?.allowed, error = '') {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ scripts, standing, error }) })))
     const view = mount(ProjectScripts, { props: { address: '/projects/p' } })
     await flushPromises()
     return view
@@ -89,6 +100,19 @@ describe('the settings of the scripts', () => {
         expect(view.text()).toContain('Allowed on 24 December, 21:40. Merges since then run them.')
         expect(view.findAll('button').map((b) => b.text())).toContain('Turn off')
         expect(view.find('pre').exists()).toBe(false)
+    })
+
+    it.each([
+        ['a changed text', declared({}), ''],
+        ['a list that cannot be taken', declared({ problem: 'schema', scripts: [], files: [] }), ''],
+        ['no list', declared({ found: false, scripts: [], files: [] }), ''],
+        ['a branch that cannot be read', null, 'no network'],
+    ])('offers to turn off an earlier yes beside %s', async (_, scripts, error) => {
+        const view = await shown(scripts, true, error)
+        expect(view.text()).toContain('An earlier text is still allowed')
+        await view.findAll('button').find((b) => b.text() === 'Turn off')!.trigger('click')
+        expect(vi.mocked(router.post).mock.calls[0][0]).toBe('/projects/p/settings/scripts/off')
+        expect((await shown(scripts, false, error)).text()).not.toContain('Turn off')
     })
 
     it('says what to commit when there is no list', async () => {

@@ -100,6 +100,10 @@ type Scripts struct {
 	// Planned says that it is decided what runs for the merge.
 	Planned         bool
 	Commit, Problem string
+	// ProblemSeq names the state of the problem as Seq does a script's; ProblemLeft says that a person
+	// has seen it and leaves the merge without its scripts.
+	ProblemSeq  int64
+	ProblemLeft bool
 	// Merged numbers the event of the merge, the same at every start; At is when Reel recorded it.
 	Merged int64
 	At     time.Time
@@ -171,6 +175,9 @@ func ScriptsOf(tx Tx, run string) (out Scripts, err error) {
 				continue
 			}
 			out.Planned, out.Commit, out.Problem, out.Merged = true, r.Commit, r.Problem, r.Merged
+			if r.Problem != "" {
+				out.ProblemSeq = e.Seq
+			}
 			if r.At != nil {
 				out.At = *r.At
 			}
@@ -181,6 +188,10 @@ func ScriptsOf(tx Tx, run string) (out Scripts, err error) {
 				}
 				out.List = append(out.List, s)
 			}
+			continue
+		}
+		if e.Type == ScriptLeft && r.Script == "" {
+			out.ProblemLeft = true
 			continue
 		}
 		i := slices.IndexFunc(out.List, func(s Script) bool { return s.Path == r.Script })
@@ -497,13 +508,34 @@ func (e *Engine) AskScript(ctx context.Context, run, path string, seq int64, pla
 	})
 }
 
-// LeaveScript is a person's word that a script need not run.
+// LeaveScript is a person's word that a script need not run. With no path it is said of a merge whose
+// list could not be taken.
 func (e *Engine) LeaveScript(ctx context.Context, run, path string, seq int64) error {
+	if path == "" {
+		return e.leaveProblem(ctx, run, seq)
+	}
 	return e.onScript(ctx, journal.Person, run, path, func(c *change, r *Run, _ Scripts, one Script) error {
 		if one.Seq != seq || !resting(one.State) {
 			return refusedScript(movedScript)
 		}
 		return c.script(r, ScriptLeft, scriptRecord{Script: path})
+	})
+}
+
+func (e *Engine) leaveProblem(ctx context.Context, run string, seq int64) error {
+	return e.write(ctx, journal.Person, func(c *change) error {
+		r, err := c.Run(run)
+		if err != nil {
+			return err
+		}
+		s, err := ScriptsOf(c, run)
+		if err != nil {
+			return err
+		}
+		if s.Problem == "" || s.ProblemLeft || s.ProblemSeq != seq {
+			return refusedScript(movedScript)
+		}
+		return c.script(&r, ScriptLeft, scriptRecord{})
 	})
 }
 
@@ -521,7 +553,8 @@ func (e *Engine) StopScript(ctx context.Context, run, path string, seq int64) er
 }
 
 // ScriptMark is the word the list of runs has for a merge's scripts: "failed" or "unknown" for a start
-// that did not do its work for sure, "waits" for one that waits for a person, "" for none of that.
+// that did not do its work for sure, "waits" for one that waits for a person or a list that could not
+// be taken, "" for none of that.
 func ScriptMark(s Scripts) string {
 	has := func(state ScriptState) bool {
 		return slices.ContainsFunc(s.List, func(one Script) bool { return one.State == state })
@@ -531,7 +564,7 @@ func ScriptMark(s Scripts) string {
 		return "failed"
 	case has(ScriptUnknown):
 		return "unknown"
-	case has(ScriptHeld):
+	case has(ScriptHeld), s.Problem != "" && !s.ProblemLeft:
 		return "waits"
 	}
 	return ""
