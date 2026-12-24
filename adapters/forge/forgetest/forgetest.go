@@ -1,0 +1,177 @@
+// Package forgetest holds what every adapter of the port forge.Forge has to do, run by the
+// contract test of each over a stand-in that answers as its forge does.
+package forgetest
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/fapost-reel/reel/domain/forge"
+)
+
+// Stand is an adapter over a stand-in of its forge that has one repository and no pull request.
+type Stand struct {
+	Forge      forge.Forge
+	Repository forge.Repository
+	Account    string
+	// Put places a pull request of a branch, of this repository or of a fork, open or closed.
+	Put func(branch string, fork, open bool)
+	// Opened is how many pull requests were opened through the API.
+	Opened func() int
+	// Lose cuts the answer of the next change, after it took effect.
+	Lose func()
+	// Redirect has the API send every request elsewhere.
+	Redirect func(to string)
+	// Merging is nil while the adapter does not merge: it then has to refuse and send nothing.
+	Merging *Merging
+	// Merges are how many merges were asked of the stand-in.
+	Merges func() int
+}
+
+// Merging is what a stand-in does for the cases of a merge. Its pull request 1 is of the branch
+// "work", holds Head, has a passed check and may be merged.
+type Merging struct {
+	Head string
+	// Move has the branch hold another commit.
+	Move func(commit string)
+	// MoveOnMerge has the branch move between the last look and the merge.
+	MoveOnMerge func(commit string)
+}
+
+var commit = strings.Repeat("ab", 20)
+
+// Run holds the adapter to the port. stand is asked for a new one for each case.
+func Run(t *testing.T, stand func(*testing.T) Stand) {
+	ctx := context.Background()
+	open := forge.NewPullRequest{Title: "t", Body: "b", Head: "work", Base: "main"}
+	with := func(name string, run func(*testing.T, Stand)) {
+		t.Run(name, func(t *testing.T) { run(t, stand(t)) })
+	}
+	find := func(t *testing.T, s Stand) (forge.PullRequest, bool) {
+		t.Helper()
+		pr, found, err := s.Forge.Find(ctx, s.Repository, s.Account, "work")
+		if err != nil {
+			t.Fatalf("find: %v", err)
+		}
+		return pr, found
+	}
+	all := func(t *testing.T, s Stand) []forge.PullRequest {
+		t.Helper()
+		got, err := s.Forge.All(ctx, s.Repository, s.Account, "work")
+		if err != nil {
+			t.Fatalf("all: %v", err)
+		}
+		return got
+	}
+	with("an opened one is found again, and a repeat opens no second", func(t *testing.T, s Stand) {
+		if _, found := find(t, s); found {
+			t.Fatal("there is one already")
+		}
+		made, err := s.Forge.Open(ctx, s.Repository, s.Account, open)
+		if err != nil || made.Number < 1 || !s.Forge.Owns(s.Repository, made.URL) {
+			t.Fatalf("%+v: %v", made, err)
+		}
+		if got, found := find(t, s); !found || got != made {
+			t.Errorf("found %+v %v, opened %+v", got, found, made)
+		}
+		if got := all(t, s); len(got) != 1 || got[0] != made {
+			t.Errorf("all %+v", got)
+		}
+		if _, err := s.Forge.Open(ctx, s.Repository, s.Account, open); err == nil || errors.Is(err, forge.ErrUnknown) {
+			t.Errorf("a second: %v", err)
+		}
+		if s.Opened() != 1 {
+			t.Errorf("%d were opened", s.Opened())
+		}
+	})
+	with("a fork's branch of the same name is not ours", func(t *testing.T, s Stand) {
+		s.Put("work", true, true)
+		if pr, found := find(t, s); found {
+			t.Errorf("found %+v", pr)
+		}
+		if got := all(t, s); len(got) != 0 {
+			t.Errorf("all %+v", got)
+		}
+	})
+	with("a closed one is none that is open", func(t *testing.T, s Stand) {
+		s.Put("work", false, false)
+		if pr, found := find(t, s); found {
+			t.Errorf("found %+v", pr)
+		}
+		if got := all(t, s); len(got) != 1 {
+			t.Errorf("all %+v", got)
+		}
+	})
+	with("a lost answer of an open is unknown, and the next look finds it", func(t *testing.T, s Stand) {
+		s.Lose()
+		if _, err := s.Forge.Open(ctx, s.Repository, s.Account, open); !errors.Is(err, forge.ErrUnknown) {
+			t.Errorf("%v", err)
+		}
+		if _, found := find(t, s); !found || s.Opened() != 1 {
+			t.Errorf("found %v, %d opened", found, s.Opened())
+		}
+	})
+	with("no redirect is followed", func(t *testing.T, s Stand) {
+		var asked atomic.Int32
+		elsewhere := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked.Add(1) }))
+		t.Cleanup(elsewhere.Close)
+		s.Redirect(elsewhere.URL)
+		if _, _, err := s.Forge.Find(ctx, s.Repository, s.Account, "work"); err == nil {
+			t.Error("no error")
+		}
+		if _, err := s.Forge.Open(ctx, s.Repository, s.Account, open); err == nil {
+			t.Error("no error")
+		}
+		if asked.Load() != 0 {
+			t.Error("the redirect was followed")
+		}
+	})
+	if stand(t).Merging == nil {
+		with("it does not merge yet, and sends nothing", func(t *testing.T, s Stand) {
+			s.Put("work", false, true)
+			for _, err := range []error{
+				s.Forge.Merge(ctx, s.Repository, s.Account, 1, commit),
+				s.Forge.MergeUnchecked(ctx, s.Repository, s.Account, 1, commit),
+			} {
+				if !errors.Is(err, forge.ErrRefused) {
+					t.Errorf("%v", err)
+				}
+			}
+			if s.Merges() != 0 {
+				t.Errorf("%d merges were asked", s.Merges())
+			}
+		})
+		return
+	}
+	for name, move := range map[string]func(Stand) func(string){
+		"a branch that moved before the merge":  func(s Stand) func(string) { return s.Merging.Move },
+		"a branch that moved while it was sent": func(s Stand) func(string) { return s.Merging.MoveOnMerge },
+	} {
+		with(name+" is not merged", func(t *testing.T, s Stand) {
+			move(s)(strings.Repeat("cd", 20))
+			if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head); !errors.Is(err, forge.ErrRefused) {
+				t.Errorf("%v", err)
+			}
+			if state, err := s.Forge.State(ctx, s.Repository, s.Account, 1); err != nil || state.Merged {
+				t.Errorf("%+v %v", state, err)
+			}
+		})
+	}
+	with("a lost answer of a merge is unknown, and it is not merged twice", func(t *testing.T, s Stand) {
+		s.Lose()
+		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head); !errors.Is(err, forge.ErrUnknown) {
+			t.Errorf("%v", err)
+		}
+		if state, err := s.Forge.State(ctx, s.Repository, s.Account, 1); err != nil || !state.Merged || state.Closed {
+			t.Errorf("%+v %v", state, err)
+		}
+		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head); err != nil || s.Merges() != 1 {
+			t.Errorf("again: %v, %d merges", err, s.Merges())
+		}
+	})
+}

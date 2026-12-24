@@ -323,6 +323,8 @@ type outbox struct {
 	mergeErrs []error
 	merged    []string
 	looks     int
+	// words are the forge's, GitHub's when empty.
+	words forge.Words
 	// base is the default branch the forge names, "main" when empty.
 	base     string
 	baseErr  error
@@ -401,6 +403,12 @@ func (o *outbox) Update(_ context.Context, _, _ string, pull artifacts.PullReque
 		o.state.Head, o.state.Behind, o.state.Passed, o.state.Pending, o.state.Failed = commit, false, 0, 0, 0
 	}
 	return nil
+}
+
+func (o *outbox) Words(context.Context, string) forge.Words {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return cmp.Or(o.words, forge.Words{Service: "GitHub", Request: "pull request", SignIn: "gh auth login"})
 }
 
 func (o *outbox) DefaultBranch(context.Context, string, string) (string, error) {

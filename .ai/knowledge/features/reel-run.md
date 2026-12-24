@@ -9,7 +9,7 @@ paths:
   - "adapters/runtime/ship/**"
   - "domain/reach/**"
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
-reviewed_at: 2026-12-24
+reviewed_at: 2026-12-25
 ---
 # How the daemon carries a run
 
@@ -193,6 +193,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - While a person is asked about a merge, Reel does not see that the pull request was merged or closed on the forge; "Leave
   it open" then records it as left open, and "Merge" as merged. Tasks that wait for it wait until one of them is pressed.
 - The merge was tried against a server that answers as GitHub is documented to, not against GitHub.
+- On a GitLab a run ends with an open merge request at the level Merge too, with the reason. Nothing there was tried against a real GitLab
+  (adr-20261224-reel-asks-a-gitlab-itself-with-the-token-glab-holds).
 - An autopilot's waiting merge is stopped by lowering the project's level; there is no button for one run. A pull request that was
   left is tried again only after "Check again".
 - When the daemon is killed during a push, git may finish it. It ends by its own limit of 120 seconds without progress,

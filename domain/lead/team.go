@@ -13,6 +13,15 @@ import (
 // The team's rules are asked before anything is spent on a run, at the commit it starts from: what
 // the commit says first, then the forge.
 
+// service is the name of the project's forge for the one refusal of the team's rules that names it,
+// that of another base branch, and "" where there is no such refusal to make.
+func (l *Leader) service(ctx context.Context, team settings.Team, base, root string) string {
+	if team.BaseBranch == "" || base == "" || base == team.BaseBranch {
+		return ""
+	}
+	return l.Outbox.Words(ctx, root).Service
+}
+
 // baseAllows compares the team's git.base_branch with the default branch of the forge, which is
 // where a pull request goes. The forge is asked only when both could matter.
 func (l *Leader) baseAllows(ctx context.Context, p nodes.Project, team settings.Team, level reach.Level) error {
@@ -21,9 +30,9 @@ func (l *Leader) baseAllows(ctx context.Context, p nodes.Project, team settings.
 	}
 	base, err := l.Outbox.DefaultBranch(ctx, p.Path, p.Account)
 	if err != nil {
-		return fmt.Errorf("the default branch on GitHub is not known, so git.base_branch cannot be compared with it: %w", err)
+		return fmt.Errorf("the default branch on %s is not known, so git.base_branch cannot be compared with it: %w", l.Outbox.Words(ctx, p.Path).Service, err)
 	}
-	return team.Permits(level, base)
+	return team.Permits(level, base, l.service(ctx, team, base, p.Path))
 }
 
 // sendable asks the team's rules again for the work of a run that is about to be sent as far as to,
@@ -34,7 +43,7 @@ func (l *Leader) sendable(ctx context.Context, run nodes.Run, to reach.Level) er
 	if err != nil {
 		return err
 	}
-	if err := team.Permits(to, ""); err != nil {
+	if err := team.Permits(to, "", ""); err != nil {
 		return err
 	}
 	// A run begun before Reel ran the scripts would send its work past them.

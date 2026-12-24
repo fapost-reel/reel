@@ -27,6 +27,10 @@ var secretShapes = []struct {
 	{kind: "API key", hint: "sk-", shape: regexp.MustCompile(`(?:^|[^A-Za-z0-9_-]|\\[nrt])(sk-[A-Za-z0-9_-]{32,})`), real: random},
 	{kind: "GitHub token", hint: "gh", shape: regexp.MustCompile(`(gh[pousr]_[A-Za-z0-9]{36,})`)},
 	{kind: "GitHub token", hint: "github_pat_", shape: regexp.MustCompile(`(github_pat_[A-Za-z0-9_]{40,})`)},
+	// The prefixes GitLab gives its tokens, each at the start of a word: "gl" alone begins many names.
+	// A newer token holds parts after a dot, which say where it belongs.
+	{kind: "GitLab token", hint: "gl", shape: regexp.MustCompile(
+		`(?:^|[^A-Za-z0-9_-]|\\[nrt])(gl(?:pat|ptt|dt|rt|oas|cbt|imt|ft|soat|agent|ffct|wt|rtr)-[A-Za-z0-9_-]{20,}(?:\.[A-Za-z0-9_-]+){0,2})`)},
 	{kind: "Slack token", hint: "xox", shape: regexp.MustCompile(`(xox[abposr]-[0-9]+-[A-Za-z0-9-]{10,})`)},
 	{kind: "AWS access key", hint: "IA", shape: regexp.MustCompile(`(?:^|[^A-Z0-9]|\\[nrt])(A[KS]IA[0-9A-Z]{16})(?:[^A-Z0-9]|$)`)},
 	{kind: "JSON web token", hint: "eyJ", shape: regexp.MustCompile(`(eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})`)},

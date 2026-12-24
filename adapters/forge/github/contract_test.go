@@ -1,0 +1,148 @@
+package github
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/fapost-reel/reel/adapters/forge/forgetest"
+)
+
+// standing is a GitHub with one repository, for the cases every adapter shares.
+type standing struct {
+	mu             sync.Mutex
+	pulls          []object
+	opened, merges int
+	lose           bool
+	away           string
+	// onMerge is what the branch holds by the time the merge arrives.
+	onMerge string
+}
+
+func (s *standing) add(branch, from string, open bool, sha string) object {
+	n := len(s.pulls) + 1
+	state := "closed"
+	if open {
+		state = "open"
+	}
+	p := object{"number": n, "state": state, "merged": false, "draft": false, "mergeable_state": "clean",
+		"html_url": "https://github.com/owner/name/pull/" + strconv.Itoa(n),
+		"head":     object{"ref": branch, "sha": sha, "repo": object{"full_name": from}}, "base": object{"ref": "main"}}
+	s.pulls = append(s.pulls, p)
+	return p
+}
+
+func (s *standing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.away != "" {
+		http.Redirect(w, r, s.away+r.URL.Path, http.StatusTemporaryRedirect)
+		return
+	}
+	reply := func(status int, v any) {
+		if r.Method != http.MethodGet && s.lose {
+			s.lose = false
+			panic(http.ErrAbortHandler)
+		}
+		w.WriteHeader(status)
+		json.NewEncoder(w).Encode(v)
+	}
+	path := strings.TrimPrefix(r.URL.Path, "/repos/owner/name")
+	switch {
+	case path == "":
+		reply(200, object{"default_branch": "main", "allow_merge_commit": true, "permissions": object{"push": true}})
+	case path == "/pulls" && r.Method == "POST":
+		var body object
+		json.NewDecoder(r.Body).Decode(&body)
+		for _, p := range s.pulls {
+			if p["state"] == "open" && p["head"].(object)["ref"] == body["head"] && p["head"].(object)["repo"].(object)["full_name"] == "owner/name" {
+				reply(422, object{"message": "A pull request already exists"})
+				return
+			}
+		}
+		s.opened++
+		reply(201, s.add(body["head"].(string), "owner/name", true, strings.Repeat("ab", 20)))
+	case path == "/pulls":
+		var found []object
+		for _, p := range s.pulls {
+			if state := r.URL.Query().Get("state"); state == "all" || state == p["state"] {
+				found = append(found, p)
+			}
+		}
+		reply(200, append([]object{}, found...))
+	case strings.HasSuffix(path, "/merge"):
+		s.merges++
+		n, _ := strconv.Atoi(strings.Split(path, "/")[2])
+		p := s.pulls[n-1]
+		var body object
+		json.NewDecoder(r.Body).Decode(&body)
+		if s.onMerge != "" {
+			p["head"].(object)["sha"] = s.onMerge
+		}
+		if body["sha"] != p["head"].(object)["sha"] {
+			reply(409, object{"message": "Head branch was modified"})
+			return
+		}
+		p["merged"], p["state"] = true, "closed"
+		reply(200, object{"merged": true})
+	case strings.HasPrefix(path, "/pulls/"):
+		n, _ := strconv.Atoi(strings.TrimPrefix(path, "/pulls/"))
+		if n < 1 || n > len(s.pulls) {
+			reply(404, object{})
+			return
+		}
+		reply(200, s.pulls[n-1])
+	case strings.HasSuffix(path, "/check-runs"):
+		reply(200, object{"total_count": 1, "check_runs": []object{run("test", "completed", "success", 1, 1, 1)}})
+	case strings.HasSuffix(path, "/statuses"):
+		reply(200, []object{})
+	case path == "/actions/runs":
+		reply(200, object{"total_count": 0, "workflow_runs": []object{}})
+	default:
+		reply(404, object{})
+	}
+}
+
+func TestContract(t *testing.T) {
+	t.Parallel()
+	forgetest.Run(t, func(t *testing.T) forgetest.Stand {
+		s := &standing{}
+		server := httptest.NewServer(s)
+		t.Cleanup(server.Close)
+		program, _ := fakeGH(t)
+		do := func(change func()) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			change()
+		}
+		head := strings.Repeat("ab", 20)
+		stand := forgetest.Stand{
+			Forge: &Forge{BaseURL: server.URL, GH: program}, Repository: repo, Account: "first",
+			Put: func(branch string, fork, open bool) {
+				from := "owner/name"
+				if fork {
+					from = "stranger/name"
+				}
+				do(func() { s.add(branch, from, open, head) })
+			},
+			Opened:   func() (n int) { do(func() { n = s.opened }); return },
+			Merges:   func() (n int) { do(func() { n = s.merges }); return },
+			Lose:     func() { do(func() { s.lose = true }) },
+			Redirect: func(to string) { do(func() { s.away = to }) },
+		}
+		do(func() { s.add("work", "owner/name", true, head) })
+		// The merge cases start from a pull request, the others from none.
+		if !strings.Contains(t.Name(), "merge") {
+			do(func() { s.pulls = nil })
+		}
+		stand.Merging = &forgetest.Merging{Head: head,
+			Move:        func(sha string) { do(func() { s.pulls[0]["head"].(object)["sha"] = sha }) },
+			MoveOnMerge: func(sha string) { do(func() { s.onMerge = sha }) },
+		}
+		return stand
+	})
+}

@@ -148,7 +148,9 @@ An implementation of a port keeps these promises, and its tests show it.
 
 **Forge** (`domain/forge`)
 
-- MAY know only the code hosts it was made for, and say so of any other remote.
+- MAY know only the code hosts it was made for, and say so of any other remote. One that could not tell gives an error, which may pass by itself, never
+  "not mine".
+- MAY let through in `Check` an account whose right to write the forge does not show in full; the push then tells.
 - MUST act as the login it is given, whichever is active on the machine, and tell an account that may not (`ErrAccount`)
   from an outcome nobody knows (`ErrUnknown`).
 - MUST find a pull request by its own branch before another is opened, and give in `All` every one of the branch, open or
@@ -164,6 +166,9 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST tell a refusal that passes by itself, such as a main branch that moved a moment before, from `ErrRefused`: the merge
   is tried again.
 - MUST know its host behind an alias of the person's ssh, and start ssh only for an address that would else be a repository.
+- MUST send a token only to the host of the repository it was asked for, over https, and follow no redirect.
+- MUST take a state it has no word for as not known, never as closed, merged or passed.
+- MUST give the words a person reads of it, and break in `Defuse` what it would act on in a text beyond what every forge does.
 - MUST NOT put a token into an argument, an error or a file, force a push, approve, or delete a branch.
 
 **Outbox** (`domain/lead`), `Update` of a branch that fell behind
