@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { holdsThree } from '../gate'
 import { stagesOf } from '../queued'
 import type { Routes } from '../types'
 
@@ -8,12 +9,12 @@ const props = defineProps<{ routes: Routes; depth?: string }>()
 
 const classes = computed(() =>
     props.routes.classes
-        .map((c) => ({
-            class: c.class,
-            why: c.why,
+        .map((c) => {
+            const stages = stagesOf(props.routes, c.class, props.depth)
+            const texts = holdsThree(c.class, stages) ? 'the specification, the alternatives and the design' : 'the design'
             // The gate is no stage of an agent: it is where the person is asked.
-            stages: stagesOf(props.routes, c.class, props.depth).map((s) => (s.executor.runtime === 'person' ? 'your yes to the design' : s.name)),
-        }))
+            return { class: c.class, why: c.why, stages: stages.map((s) => (s.executor.runtime === 'person' ? 'your yes to ' + texts : s.name)) }
+        })
         .filter((c) => c.stages.length || c.why),
 )
 </script>

@@ -310,11 +310,19 @@ export interface Waiting {
     hooks?: { gate: string; path: string }[]
 }
 
-/** The design at its gate: the text a yes is given to, whole, and its digest. */
+/** What stands at a gate: the texts a yes is given to, whole, and the one digest of them all. */
 export interface Gate {
     digest: string
-    text: string
+    /** The design alone, or the specification, the alternatives and the design. */
+    documents: GateDocument[]
     questions: { text: string; context: string; options: string[]; recommended: string }[]
+}
+
+export type DocumentKind = 'specification' | 'alternatives' | 'design'
+
+export interface GateDocument {
+    kind: DocumentKind
+    text: string
     /** Against the text of the last answer, null before one. */
     changes: { changed: { title: string; text: string }[]; same: string[]; gone: string[] } | null
 }
@@ -371,4 +379,30 @@ export interface IssueAnswer {
     title: string
     goal: string
     notes: string[]
+    /** Names what was kept of the issue, "" when nothing was. The form sends it back. */
+    card: string
+}
+
+/** The issue of a task as its run's page has it; readAt is null when nothing was kept, and why says so. */
+export interface IssueSeen {
+    number: string
+    readAt: string | null
+    why: string
+}
+
+/** One difference between the reading for the task and the one of now. */
+export interface IssueChanged {
+    what: string
+    kind: 'edited' | 'new' | 'removed'
+    then: string
+    now: string
+    hidden: boolean
+}
+
+/** What came of checking an issue for changes. */
+export interface CheckAnswer {
+    state: 'same' | 'changed' | 'unsure' | 'consent' | 'refused'
+    message: string
+    changes: IssueChanged[]
+    unsure: string[]
 }

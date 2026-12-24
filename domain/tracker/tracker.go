@@ -106,6 +106,13 @@ type Issue struct {
 	// Reworded names the parts to compare with the issue, each with why: not word for word in what the
 	// tracker gave, cut short, or from a call that does not name the issue.
 	Reworded []string `json:"-"`
+	// Doubts says of a part, named "title", "description" or "comment 1", why it may not be compared
+	// with a later reading. It is stricter than Reworded.
+	Doubts map[string]string `json:"-"`
+	// Answers is a digest of all the tracker answered, "" when not every answer is known: the agent has
+	// no part in it.
+	Answers string `json:"-"`
+	leaves  []string
 }
 
 // Reader reads an issue. It starts nothing a person has not allowed: the caller asks that first.

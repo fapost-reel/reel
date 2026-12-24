@@ -381,8 +381,8 @@ func (e *Engine) FileTask(ctx context.Context, project string, task NewTask, pri
 	return nil
 }
 
-// CreateTask creates a task folder and Reel's record of it. An error after the folder is made is
-// ErrTaskSaved.
+// CreateTask creates a task folder and Reel's record of it, and keeps the card of its issue beside
+// the brief. An error after the folder is made is ErrTaskSaved.
 func (e *Engine) CreateTask(ctx context.Context, project string, task NewTask) error {
 	if err := e.CheckTask(ctx, project, task); err != nil {
 		return err
@@ -391,10 +391,32 @@ func (e *Engine) CreateTask(ctx context.Context, project string, task NewTask) e
 	if err != nil {
 		return err
 	}
+	// The content goes first: a disk that fails then leaves no folder. A card with a key is not
+	// kept, which the reading has told the person.
+	var card []byte
+	digest := ""
+	if task.Card != nil {
+		if card = task.Card.Encode(); len(artifacts.FindSecrets(card)) > 0 {
+			card = nil
+		} else if digest, err = e.Content.Put(ctx, card); err != nil {
+			return err
+		}
+	}
 	if err := e.Tasks.Create(p.Path, task); err != nil {
 		return err
 	}
 	if _, _, err := e.SyncTask(ctx, project, task.ID); err != nil {
+		return fmt.Errorf("%w: %w", ErrTaskSaved, err)
+	}
+	if card == nil {
+		return nil
+	}
+	err = e.write(ctx, journal.Reel, func(c *change) error {
+		scope := journal.Scope{Project: project, Task: task.ID}
+		_, err := c.publish(scope, artifacts.Issue, artifacts.Producer{Actor: journal.Reel}, nil, digest, len(card))
+		return err
+	})
+	if err != nil {
 		return fmt.Errorf("%w: %w", ErrTaskSaved, err)
 	}
 	return nil

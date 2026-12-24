@@ -273,7 +273,8 @@ func (p *provider) results(t *testing.T) map[string]string {
 			_ = json.Unmarshal(m.Content, &blocks)
 			for _, b := range blocks {
 				if b.Type == "tool_result" {
-					all[b.ID] = strings.Join(texts(b.Content), "\n")
+					given, _ := texts(b.Content)
+					all[b.ID] = strings.Join(given, "\n")
 				}
 			}
 		}

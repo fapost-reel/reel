@@ -36,6 +36,8 @@ and the agent closes the task. In Reel a program leads the route, so the program
   of time judges nothing, and the attempt is repeated.
 - **Files that the checks change fail them.** What is sent is what was checked, so the change has to hold what they write. A tree
   that differs from the change before the checks, as after an attempt that was broken off, is `blocked`: a person looks.
+- **A change of documents that no check reads runs none**, and the plan of the checks is told before them
+  (adr-20261224-a-change-of-documents-no-check-reads-passes).
 - **What one check leaves in the state directory is gone before the next**, but for Go's build cache. No result of a test is taken
   from that cache (`GOFLAGS=-count=1`); a compiled package that a script planted there would be.
 - **Jig's `go`, `node`, `php` and `shell` run without a script of the project's, and layers (`extends`) are resolved as Jig does**, so
@@ -55,8 +57,8 @@ and the agent closes the task. In Reel a program leads the route, so the program
 - **A verification that did not pass is repaired as a P0 or a P1 is**: the same count, the same limit of two, the same sign when the
   same checks are red again. After that the run waits for a person in every mode. It still counts as a failed run.
 - **After a proven merge of an autopilot run Reel closes the task** with the knowledge decision, in one write under Jig's
-  revision, and prunes the queue. A T4 task asks for records Reel does not write: it stays open and the journal says why.
-  So does a T2 or a T3 filed with `route_evidence: required`, as every new one is, whose receipt does not name the review of
+  revision, and prunes the queue. A T4 is closed by the records of its route
+  (adr-20261224-the-gate-of-a-critical-task-holds-three-texts). It stays open without them, and the journal says why. So does a T2 or a T3 filed with `route_evidence: required`, as every new one is, whose receipt does not name the review of
   its class, but for a hotfix of T2, whose route has no review, a T3 without a yes to its `design.md` as it is, and any task with a P0 or a P1 open or fixed in its `findings`. Until 2026-12-24 Reel wrote no receipt, and
   every such T2 and T3 stayed open (feature-reel-run).
 - A run begun before this goes on as it did, and so does a project whose only profile is `generic`. The profiles beyond `go`, the layers and

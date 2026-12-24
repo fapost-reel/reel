@@ -31,6 +31,8 @@ type module struct {
 	// s is nil for the full set.
 	s   *scope
 	err error
+	// unasked says that a plan did not put the last question, which only a tool could answer.
+	unasked bool
 	// env is added to every command. unmet says why a check that would start cannot; cause why a
 	// failed one is not the change's to mend, from the lines keep asks for.
 	env   []string
@@ -61,6 +63,10 @@ func (m *module) ask(args ...string) (Done, bool) {
 	if m.err != nil || m.late {
 		return Done{}, false
 	}
+	// A plan starts no tool.
+	if m.unasked = m.explain && args[0] != "/bin/sh"; m.unasked {
+		return Done{}, false
+	}
 	cmd := m.command(args)
 	cmd.Question = true
 	done, err := m.run.Run(m.ctx, cmd)
@@ -72,6 +78,10 @@ func (m *module) ask(args ...string) (Done, bool) {
 func (m *module) unanswered(check, what string) {
 	if m.late {
 		m.outOfTime(m.r, check)
+		return
+	}
+	if m.unasked {
+		m.r.conditional(check, what, m.s)
 		return
 	}
 	m.r.line(check, "incomplete", what+" was killed")
@@ -122,6 +132,9 @@ func required(manifest string, blocks ...string) map[string]bool {
 // version is the first line a tool prints of itself. A line that names a place of this machine is a
 // warning, which PHP writes there too.
 func (m *module) version(args ...string) string {
+	if m.explain {
+		return ""
+	}
 	done, _ := m.ask(args...)
 	for line := range strings.SplitSeq(string(done.Output), "\n") {
 		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "/") && !strings.Contains(line, " /") && !strings.Contains(line, " phar:") {
@@ -157,7 +170,14 @@ func (m *module) absent(check, why string) {
 }
 
 // wide is a check that needs the full set, which a narrowed run leaves to CI.
-func (m *module) wide(check, why string) { m.r.skip(check, "scope: "+why+", full set left to CI") }
+func (m *module) wide(check, why string) {
+	// A plan that leaves nothing to CI names the full set.
+	if m.explain && !m.s.ci {
+		m.r.line(check, "full", why)
+		return
+	}
+	m.r.skip(check, "scope: "+why+", full set left to CI")
+}
 
 // check runs a check of the table: the full set for no selection.
 func (m *module) check(role, label, note string, standard, selected []string) {
@@ -169,6 +189,8 @@ func (m *module) check(role, label, note string, standard, selected []string) {
 		m.r.line(label, "blocked", m.unmet)
 	case m.late:
 		m.outOfTime(m.r, label)
+	case m.explain:
+		m.r.would(label, selected)
 	case m.err == nil:
 		done, err := m.run.Run(m.ctx, m.command(args))
 		if m.err = err; err != nil {

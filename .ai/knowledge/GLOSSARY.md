@@ -31,14 +31,14 @@ Use in: source code, schema, API, documentation.
 ## Issue
 
 A piece of work in the team's own tracker, named by its number (`SRD-12`). A task may carry one, read off the beginning of its id.
-Reel reads it and never writes it.
+Reel reads it and never writes it. What it read when the task was created is kept as the issue's *card*, to compare a later reading with.
 
-Informal synonyms: card, ticket.
+Informal synonyms: ticket.
 Use in: source code, schema, API, documentation.
 
 ## Gate
 
-The stop of a run at its design: nothing is changed before a yes to the text that was shown. It is no stage. It stands `waiting`,
+The stop of a run at its design, at T4 also at its specification and alternatives: nothing is changed before a yes to the text that was shown. It is no stage. It stands `waiting`,
 `answered`, `approved`, or `changed` when the yes was to another text.
 
 A gate of the project's scripts is another thing: the moment `ready`, `consolidate` or `ship`, which the scripts of `hooks.<gate>` have to let pass.

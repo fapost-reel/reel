@@ -35,7 +35,7 @@ func TestATaskWithNoClassHasARouteOfOneStage(t *testing.T) {
 		}
 	}
 	// The pages go through Routes as the classes there are.
-	if _, listed := p.Routes[""]; listed || len(p.Routes) != 4 {
+	if _, listed := p.Routes[""]; listed || len(p.Routes) != 5 {
 		t.Errorf("routes %v", p.Routes)
 	}
 	// The depth of a task is kept for the run that follows, and adds no words here.
@@ -45,7 +45,7 @@ func TestATaskWithNoClassHasARouteOfOneStage(t *testing.T) {
 			t.Errorf("%s: %+v", depth, r)
 		}
 	}
-	if !p.Ships("") || !p.Ships(process.T1) || p.Ships(process.T4) {
+	if !p.Ships("") || !p.Ships(process.T1) || !p.Ships(process.T4) {
 		t.Errorf("ships %t %t %t", p.Ships(""), p.Ships(process.T1), p.Ships(process.T4))
 	}
 }
@@ -55,6 +55,17 @@ func TestAProcessThatSendsNothingShipsNothing(t *testing.T) {
 	p := build(t, &process.File{Schema: ptr(1), Routes: map[string][]string{"T0": stays, "T1": stays, "T2": stays, "T3": append([]string{"design"}, stays...)}}, nil)
 	if p.Ships("") || p.Ships(process.T0) {
 		t.Errorf("ships %t %t", p.Ships(""), p.Ships(process.T0))
+	}
+	// Reel's own T4 stands there and stays at home with the rest.
+	r, has := p.Route(process.T4, process.Full)
+	if !has || r.Startable() != nil || p.Ships(process.T4) {
+		t.Errorf("T4: %t %v, ships %t", has, r.Startable(), p.Ships(process.T4))
+	}
+	// One route that sends is enough for Reel's to send, and a T4 the project wrote is as written.
+	one := build(t, &process.File{Schema: ptr(1), Routes: map[string][]string{"T0": stays, "T1": stays, "T2": stays}}, nil)
+	own := build(t, &process.File{Schema: ptr(1), Routes: map[string][]string{"T0": stays, "T1": stays, "T2": stays, "T3": append([]string{"design"}, stays...), "T4": t4Stages}}, nil)
+	if !one.Ships(process.T4) || !own.Ships(process.T4) {
+		t.Errorf("T4 beside a route that sends %t, of the project %t", one.Ships(process.T4), own.Ships(process.T4))
 	}
 }
 

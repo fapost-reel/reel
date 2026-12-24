@@ -157,11 +157,11 @@ func TestALinkOfTheAgentsOwnIsNamed(t *testing.T) {
 func TestATextCutShortIsNamed(t *testing.T) {
 	results := []Result{{Named: true, Text: `{"summary":"Fix the login","description":"It fails on Mondays. It fails on Tuesdays too.","comments":[{"text":"Seen twice."}]}`}}
 	i := Issue{Number: "SRD-12", Title: "Fix the", Text: "It fails on Mondays.", Comments: []Comment{{Author: "Ann", Text: "Seen", Restricted: Public}}}
-	if got, want := reworded(i, request(), results), []string{"description (cut short)", "comment 1 by Ann (cut short)"}; !slices.Equal(got, want) {
+	if got, want := rewordedOf(i, results), []string{"description (cut short)", "comment 1 by Ann (cut short)"}; !slices.Equal(got, want) {
 		t.Errorf("%q", got)
 	}
 	i.Text, i.Comments[0].Text = "It fails on Mondays. It fails on Tuesdays too.", "Seen twice."
-	if got := reworded(i, request(), results); len(got) > 0 {
+	if got := rewordedOf(i, results); len(got) > 0 {
 		t.Errorf("a whole copy: %q", got)
 	}
 }
@@ -266,4 +266,9 @@ func TestTheDraftOfTheForm(t *testing.T) {
 	if goal != "Issue SRD-1" || len(notes) != 2 {
 		t.Errorf("%q %q", goal, notes)
 	}
+}
+
+func rewordedOf(i Issue, results []Result) []string {
+	out, _ := checked(i, request(), results)
+	return out
 }

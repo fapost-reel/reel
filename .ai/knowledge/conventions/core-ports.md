@@ -89,6 +89,8 @@ An implementation of a port keeps these promises, and its tests show it.
   read only its files beside what the CLI needs; the limits are the program's and not the prompt's.
 - MUST give an issue only after a named tool answered and every process of the reading is proved stopped, also when the caller
   has gone; and name every text that is not word for word in the answers to calls that name the issue.
+- MUST give a digest of all the server answered to the named tools, and none when an answer failed, is missing or was no text: only an
+  equal one lets a later reading be called the same.
 - MUST refuse a server whose program lies in a project, in Reel's data or among the logins of Claude Code: an agent that works
   there could put another in its place under the same consent.
 - MUST report what was spent for every end, and as unavailable what it does not know.
@@ -192,8 +194,9 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST write in `Ready` and `Reopen` the status alone, in one replacement under the claim of a revision as in `Close`: `ready` only over
   `active` and only for a task `Close` would take, `active` only over `ready`. Any other status is somebody's own and is refused
   (`ErrRefused`); a live session of Jig is an error that passes; a task that is so already is not written.
-- MUST write in `SetGate` the design as it was shown, the answers and the standing so that `jig task gate` computes the same, each
-  step doing nothing when it is there already; and refuse (`ErrFileChanged`) to write over a `design.md` that Reel did not show.
+- MUST write in `SetGate` the documents of the gate as they were shown, the answers and the standing so that `jig task gate` computes
+  the same, each step doing nothing when it is there already, with the hash of each answer and decision taken of its own texts; and
+  refuse (`ErrFileChanged`), writing none, when Reel did not show one of the files that are there: Jig would see a yes to another text.
 - MUST say in `Check` what `Create` of the task would refuse now, and write nothing: an id a new task may not have
   (`ErrInvalidID`), one that is taken (`ErrTaskExists`), a brief Jig would read as without a goal (`ErrNoGoal`), one the
   queue could not file, and a project whose git would take a task's files or the queue into a commit; several come

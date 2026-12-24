@@ -26,6 +26,8 @@ func base() process.File {
 		Stages: map[string]process.StageFile{
 			"classify":            stage("classification", "brief"),
 			"discover":            stage("discovery", "brief"),
+			"specify":             stage("specification", "brief", "discovery"),
+			"alternatives":        stage("alternatives", "brief", "discovery", "specification"),
 			"design":              stage("design", "brief", "discovery"),
 			"analyze":             stage("specification", "brief"),
 			"plan":                stage("plan", "brief", "specification"),
@@ -47,6 +49,7 @@ func base() process.File {
 			"T1": {"analyze", "implement", "verify", "consolidate", "ship"},
 			"T2": {"analyze", "plan", "plan-check", "implement", "review-behaviour", "review-standards", "verify", "consolidate", "ship"},
 			"T3": {"discover", "design", "plan-check", "implement", "architecture-review", "verify", "consolidate", "ship"},
+			"T4": {"discover", "specify", "alternatives", "design", "plan-check", "implement", "review-behaviour", "review-standards", "verify", "consolidate", "ship"},
 		},
 	}
 	return f

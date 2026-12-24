@@ -111,9 +111,23 @@ func Classes() process.Process {
 // before the change.
 func Gated() process.Process {
 	p := Classes()
+	gatedRoute(&p, process.T3, "discover", "design", "plan-check", "implement", "architecture-review", "verify", "consolidate")
+	return p
+}
+
+// Critical is Gated with a T4 route shaped as Reel's own: the specification, the alternatives and
+// the design a person says yes to, then two readers of the change.
+func Critical() process.Process {
+	p := Gated()
+	gatedRoute(&p, process.T4, "discover", "specify", "alternatives", "design", "plan-check", "implement",
+		"review-behaviour", "review-standards", "verify", "consolidate")
+	return p
+}
+
+func gatedRoute(p *process.Process, class process.Class, names ...string) {
 	made := map[a.Kind]bool{a.Brief: true}
-	route := process.Route{Class: process.T3, Version: "T3/gated-fixture"}
-	for _, name := range []string{"discover", "design", "plan-check", "implement", "architecture-review", "verify", "consolidate"} {
+	route := process.Route{Class: class, Version: string(class) + "/gated-fixture"}
+	for _, name := range names {
 		shape := shapes[name]
 		var in []a.Kind
 		for _, kind := range shape.in {
@@ -125,8 +139,7 @@ func Gated() process.Process {
 		route.Stages = append(route.Stages, stage(name, shape.out, in...))
 		p.Instructions[a.Digest(Instruction(name))] = Instruction(name)
 	}
-	p.Routes[process.T3] = withReReview(route)
-	return p
+	p.Routes[class] = withReReview(route)
 }
 
 // withReReview adds the reader of a repair as Build does: with those inputs the route writes.
@@ -142,6 +155,7 @@ func withReReview(r process.Route) process.Route {
 		r.Stages[i].Checks = r.Stages[i].Output == a.Verification
 		r.Stages[i].Evidence = r.Stages[i].Checks
 		r.Stages[i].Stacks = r.Stages[i].Checks
+		r.Stages[i].Inert = r.Stages[i].Checks
 		r.Stages[i].Knowledge = r.Stages[i].Checks
 		r.Stages[i].Hooks = slices.Contains([]a.Kind{a.Verification, a.Knowledge, a.PullRequest}, r.Stages[i].Output)
 		r.Stages[i].Settles = r.Stages[i].Output == a.Knowledge
@@ -154,14 +168,16 @@ var shapes = map[string]struct {
 	in  []a.Kind
 }{
 	"discover":            {a.Discovery, []a.Kind{a.Brief}},
-	"design":              {a.Design, []a.Kind{a.Brief, a.Discovery}},
+	"specify":             {a.Specification, []a.Kind{a.Brief, a.Discovery}},
+	"alternatives":        {a.Alternatives, []a.Kind{a.Brief, a.Discovery, a.Specification}},
+	"design":              {a.Design, []a.Kind{a.Brief, a.Discovery, a.Specification, a.Alternatives}},
 	"architecture-review": {a.Review, []a.Kind{a.Brief, a.Design, a.Change}},
 	"analyze":             {a.Specification, []a.Kind{a.Brief}},
 	"plan":                {a.Plan, []a.Kind{a.Brief, a.Specification}},
-	"plan-check":          {a.PlanCheck, []a.Kind{a.Brief, a.Specification, a.Plan, a.Discovery, a.Design}},
+	"plan-check":          {a.PlanCheck, []a.Kind{a.Brief, a.Specification, a.Plan, a.Discovery, a.Alternatives, a.Design}},
 	"implement":           {a.Change, []a.Kind{a.Brief, a.Specification, a.Plan, a.Design}},
-	"review-behaviour":    {a.Review, []a.Kind{a.Brief, a.Specification, a.Plan, a.Change}},
-	"review-standards":    {a.Review, []a.Kind{a.Brief, a.Specification, a.Plan, a.Change}},
+	"review-behaviour":    {a.Review, []a.Kind{a.Brief, a.Specification, a.Plan, a.Design, a.Change}},
+	"review-standards":    {a.Review, []a.Kind{a.Brief, a.Specification, a.Plan, a.Design, a.Change}},
 	"verify":              {a.Verification, []a.Kind{a.Brief, a.Specification, a.Plan, a.Design, a.Change}},
 	"consolidate":         {a.Knowledge, []a.Kind{a.Brief, a.Specification, a.Plan, a.Design, a.Change, a.Verification}},
 }

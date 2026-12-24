@@ -9,6 +9,9 @@ paths:
   - "adapters/runtime/claude-code/**"
   - "adapters/delivery/laravel/handlers/runs/**"
   - adapters/delivery/laravel/resources/js/components/IssueField.vue
+  - adapters/delivery/laravel/resources/js/components/IssueChange.vue
+  - adapters/delivery/laravel/resources/js/components/TrackerConsent.vue
+  - adapters/delivery/laravel/resources/js/reading.ts
 summary: A project names its tracker's MCP server in .reel/tracker.md, a person allows it once, and one short step with no other tool reads an issue into the New task form.
 ---
 # An issue is read by a short step of its own, with the project's tracker and nothing else
@@ -65,4 +68,6 @@ adr-20261224-the-agent-judges-the-class-and-writes-the-criteria, that only a nod
 - The program is started by its real path, so a shim or a virtual environment that goes by the name it was called with does not work.
 - For a number that is digits alone, a call that names it as something else, such as a page size, counts as a call for the issue.
 - A new version of the CLI means running those tests again (feature-cli-capabilities).
-- An issue changed after the task began is not noticed; that is the task `issue-after-start`.
+- Whether an issue changed after the task was created is told only when a person asks, by the same step under the same consent. For
+  that every reading that fills the form is kept in Reel's data as a card (feature-new-task-page), also when no task comes of it:
+  contents have no removal yet. The step itself still writes nothing of it to the disk.
