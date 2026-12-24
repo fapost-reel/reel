@@ -1,0 +1,211 @@
+// What a person decides about in a project's knowledge: what the handler answers, the words for it,
+// and the marks that wait to be sent.
+import { ref } from 'vue'
+import type { Said } from './status'
+import type { Level } from './types'
+
+export type Verdict = 'accept' | 'reject' | 'reviewed'
+export type SetState = 'sending' | 'waiting' | 'merged' | 'opened' | 'pushed' | 'kept' | 'failed'
+
+export interface Held {
+    set: string
+    verdict: Verdict
+    state: SetState
+    underWay: boolean
+    reason: string
+    url: string
+    number: number
+    branch: string
+}
+
+export interface Doc {
+    path: string
+    id: string
+    type: string
+    title: string
+    domain: string
+    domains: string[]
+    link: boolean
+    source: string
+    state: string
+    text: string
+    linked: string
+    old: string
+    hadOld: boolean
+    binds: { glob: string; count: number; files: string[] }[]
+    total: number
+    replaces: string
+    shown: string
+    verdicts: Verdict[]
+    why: string
+    held: Held | null
+}
+
+export interface Read {
+    error: string
+    stale: boolean
+    why: string
+    underWay: boolean
+    level: Level
+    holding: string[]
+    docs: Doc[]
+}
+
+/** The last set of decisions, as the page's own props have it. */
+export interface SentSet {
+    id: string
+    state: SetState
+    underWay: boolean
+    reason: string
+    url: string
+    number: number
+    branch: string
+    command: string
+    at: string
+    changedAt: string
+    decisions: { id: string; path: string; verdict: Verdict; shown: string }[]
+}
+
+export const kinds: Record<string, string> = { adr: 'Decision', convention: 'Convention', feature: 'Feature', domain: 'Domain overview', glossary: 'Glossary', rule: 'Rules' }
+export const kind = (d: Doc) => kinds[d.type] ?? d.type
+
+export const files = (n: number) => n + (n === 1 ? ' file' : ' files')
+export const decisions = (n: number) => n + (n === 1 ? ' decision' : ' decisions')
+
+/** An address that is no web address is not followed. */
+export const link = (url: string) => (url.startsWith('https://') ? url : '')
+
+export function groups(docs: Doc[]) {
+    const proposed = docs.filter((d) => !d.link)
+    const domains = [...new Set(proposed.map((d) => d.domain))].filter(Boolean).sort()
+    return [
+        ...domains.map((name) => ({ name, docs: proposed.filter((d) => d.domain === name) })),
+        { name: 'Whole project', docs: proposed.filter((d) => !d.domain) },
+        { name: 'Linked files that changed', docs: docs.filter((d) => d.link) },
+    ].filter((g) => g.docs.length)
+}
+
+// A domain has one place for each of these, so a rejected one is not proposed again.
+const pack = (d: Doc) => ['domain', 'glossary', 'rule'].includes(d.type)
+const refusal = (d: Doc) => (pack(d) ? 'Not this domain' : 'Reject')
+
+export function choices(d: Doc): { to: Verdict; label: string; means: string }[] {
+    const all: { to: Verdict; label: string; means: string }[] = d.link
+        ? [
+              { to: 'reviewed', label: 'Keep the link', means: 'The new text becomes the approved one.' },
+              { to: 'reject', label: 'Drop the link', means: 'No stage is given the file any more. The file itself stays.' },
+          ]
+        : [
+              { to: 'accept', label: 'Accept', means: 'It is in force for every run that starts after this is merged.' },
+              {
+                  to: 'reject',
+                  label: refusal(d),
+                  means: pack(d)
+                      ? `“Not this domain” says that ${d.domain || 'the project'} needs no ${kind(d).toLowerCase()}, not that the draft is poor: there is one place for it, and no other can be proposed later. If the draft is nearly right, leave it undecided and have it changed.`
+                      : 'No stage is given it. The file stays, marked as rejected, so that nobody proposes the same again.',
+              },
+          ]
+    return all.filter((c) => d.verdicts.includes(c.to))
+}
+
+/** What the choice made means; before one, what cannot be taken back. */
+export function means(d: Doc, to: Verdict | undefined): string {
+    const offered = choices(d)
+    const chosen = offered.find((c) => c.to === to)
+    return chosen?.means ?? (!d.link && pack(d) ? (offered.find((c) => c.to === 'reject')?.means ?? '') : '')
+}
+
+const said = (icon: Said['icon'], label: string, tone: Said['tone'] = 'plain'): Said => ({ icon, label, tone })
+const notMerged: Record<Verdict, string> = { accept: 'Accepted', reject: 'Rejected', reviewed: 'Kept' }
+
+/** How a document stands in the list. */
+export function standing(d: Doc, held: Held | null, mark: Mark | undefined, again: boolean): Said {
+    if (mark) {
+        if (mark.verdict === 'reject') return said('cancelled', d.link ? 'Drop' : refusal(d))
+        return said('completed', mark.verdict === 'accept' ? 'Accept' : 'Keep')
+    }
+    if (held) return said('pause', (d.link && held.verdict === 'reject' ? 'Dropped' : notMerged[held.verdict]) + ', not merged', 'quiet')
+    return again ? said('ready', 'Read it again') : said('pending', 'Undecided', 'quiet')
+}
+
+/** What a yes does at each level. */
+export const sends: Record<Level, string> = {
+    ask: 'Reel takes it as far as the level of the project says.',
+    commit: 'Reel keeps the commit in a branch of your repository and sends nothing.',
+    branch: 'Reel pushes one branch to GitHub and opens no pull request.',
+    pull_request: 'Reel opens one pull request and leaves it for you to merge.',
+    merge: 'Reel opens one pull request and merges it once its checks pass.',
+}
+
+export interface Mark {
+    verdict: Verdict
+    /** The fingerprint of the text the person was shown when they marked it. */
+    shown: string
+    /** The earlier set it passes over because the person asked to decide again, "" for none. */
+    again: string
+}
+export type Marks = Record<string, Mark>
+
+export type Fell = 'gone' | 'changed' | 'held' | 'verdict'
+export interface Fallen {
+    path: string
+    why: Fell
+}
+export const fell: Record<Fell, string> = {
+    gone: 'it is not there any more',
+    changed: 'it was changed',
+    held: 'an earlier set decided it',
+    verdict: 'it can no longer be decided that way',
+}
+
+/** The one rule for marks: which of them a new reading leaves, and why each other one fell. */
+export function settle(marks: Marks, docs: Doc[], held: (d: Doc) => Held | null) {
+    const kept: Marks = {}
+    const fallen: Fallen[] = []
+    for (const [path, mark] of Object.entries(marks)) {
+        const d = docs.find((d) => d.path === path)
+        const by = d && held(d)
+        const why: Fell | '' = !d
+            ? 'gone'
+            : d.shown !== mark.shown
+              ? 'changed'
+              : by && by.set !== mark.again
+                ? 'held'
+                : !d.verdicts.includes(mark.verdict)
+                  ? 'verdict'
+                  : ''
+        if (why) fallen.push({ path, why })
+        else kept[path] = mark
+    }
+    return { kept, fallen }
+}
+
+/** The marks of a project, kept in the tab: the page reloads by itself when Reel restarts. */
+export function useMarks(project: string) {
+    const key = 'reel.knowledge.' + project
+    const read = (): Marks => {
+        try {
+            const kept = JSON.parse(sessionStorage.getItem(key) ?? '{}') as Record<string, Partial<Mark> | null>
+            return Object.fromEntries(
+                Object.entries(kept).filter((e): e is [string, Mark] => typeof e[1]?.verdict === 'string' && typeof e[1].shown === 'string' && typeof e[1].again === 'string'),
+            )
+        } catch {
+            // No storage, or something else under this name: nothing is marked.
+            return {}
+        }
+    }
+    const marks = ref(read())
+
+    // At once: the page may be gone or reloaded before the next tick.
+    function set(next: Marks) {
+        marks.value = next
+        try {
+            if (Object.keys(next).length) sessionStorage.setItem(key, JSON.stringify(next))
+            else sessionStorage.removeItem(key)
+        } catch {
+            // Without storage the marks last as long as the page does.
+        }
+    }
+
+    return { marks, set }
+}

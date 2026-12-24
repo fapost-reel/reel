@@ -111,7 +111,7 @@ func (h *Handler) AllowTracker(r *web.Request) *web.Response {
 	now := h.trackerOf(r, project)
 	switch {
 	case now.State != "consent" && now.State != "ready":
-		return web.Invalid("action", short(now.Why))
+		return web.Invalid("action", frame.Short(now.Why))
 	case form.Digest != now.Digest:
 		return web.Invalid("action", tracker.File+" has changed, so it is shown anew. Read it, then allow it.")
 	}
@@ -254,7 +254,7 @@ func (h *Handler) ReadIssue(r *web.Request) *web.Response {
 		return web.JSON(a)
 	}
 	refuse := func(message string) *web.Response {
-		return answer(issueAnswer{State: "refused", Message: short(message)})
+		return answer(issueAnswer{State: "refused", Message: frame.Short(message)})
 	}
 	read := h.readOne(r, form.Issue)
 	switch {

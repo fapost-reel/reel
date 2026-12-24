@@ -9,12 +9,14 @@ import (
 	"sync/atomic"
 	"time"
 
+	knowing "github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/knowledge"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/project/git"
 	"github.com/fapost-reel/reel/adapters/runtime/ship"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/secrets"
@@ -67,8 +69,9 @@ type starter struct {
 }
 
 var (
-	_ runs.Machine     = (*starter)(nil)
-	_ settings.Changes = (*starter)(nil)
+	_ runs.Machine      = (*starter)(nil)
+	_ settings.Changes  = (*starter)(nil)
+	_ knowing.Decisions = (*starter)(nil)
 )
 
 // copies are where Reel keeps its copies of the projects' default branches, in the data directory.
@@ -142,6 +145,21 @@ func (s *starter) SendTeam(ctx context.Context, project string, want rules.Value
 		return nodes.FileChange{}, errors.New("Reel could not take up its work when it started: stop it and run `reel serve` again")
 	}
 	return s.leader.SendTeam(ctx, project, want, base, digest)
+}
+
+func (s *starter) ReadKnowledge(ctx context.Context, project string) (lead.Knowledge, error) {
+	return s.leader.ReadKnowledge(ctx, project)
+}
+
+func (s *starter) SendDecisions(ctx context.Context, project string, decisions []knowledge.Decision) (nodes.FileChange, error) {
+	if s.lost.Load() {
+		return nodes.FileChange{}, errors.New("Reel could not take up its work when it started: stop it and run `reel serve` again")
+	}
+	return s.leader.SendDecisions(ctx, project, decisions)
+}
+
+func (s *starter) ApprovedSource(ctx context.Context, project, commit, path string) ([]byte, bool, error) {
+	return s.leader.ApprovedSource(ctx, project, commit, path)
 }
 
 func (s *starter) TeamCommit(ctx context.Context, project, known string) string {

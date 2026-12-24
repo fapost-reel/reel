@@ -1,0 +1,341 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ask, useAction } from '../actions'
+import AppLayout from '../components/AppLayout.vue'
+import Icon from '../components/Icon.vue'
+import KnowledgeDocument from '../components/KnowledgeDocument.vue'
+import NoData from '../components/NoData.vue'
+import SentDecisions from '../components/SentDecisions.vue'
+import Status from '../components/Status.vue'
+import {
+    choices, decisions as counted, fell, files, groups, kind, link, means, sends, settle, standing, useMarks,
+    type Doc, type Fallen, type Held, type Read, type SentSet, type Verdict,
+} from '../knowledge'
+import { frameProps, useLive } from '../socket'
+import type { Frame } from '../types'
+import '../../css/knowledge.css'
+import '../../css/settings.css'
+
+const props = defineProps<Frame & { set?: SentSet | null }>()
+
+const address = computed(() => '/projects/' + props.project.id + '/knowledge')
+const connection = useLive({
+    project: props.project.id,
+    run: () => '',
+    // The documents are read from git and GitHub, so a live message leaves them alone.
+    request: () => ({ only: [...frameProps, 'set'] }),
+})
+
+const { marks, set: keep } = useMarks(props.project.id)
+const { busy, refusal, post } = useAction()
+
+/** The reading on the page; null before the first. */
+const read = ref<Read | null>(null)
+/** Why the last reading brought nothing. */
+const failed = ref('')
+/** The forge did not answer since the reading on the page. */
+const silent = ref(false)
+const docs = computed(() => read.value?.docs ?? [])
+const grouped = computed(() => groups(docs.value))
+const ordered = computed(() => grouped.value.flatMap((g) => g.docs))
+const stale = computed(() => !!read.value?.stale || silent.value)
+
+/** Titles seen so far, so that a document that is gone can still be named. */
+const titles = new Map<string, string>()
+const title = (path: string) => titles.get(path) ?? path.split('/').pop()!
+
+/** The marks the last reading took off, and the documents read anew because of it. */
+const fallen = ref<Fallen[]>([])
+const changed = ref(new Set<string>())
+
+// The set of the props is there before the next reading.
+function heldBy(d: Doc): Held | null {
+    const s = props.set
+    const mine = s?.underWay ? s.decisions.find((e) => e.path === d.path && e.shown === d.shown) : undefined
+    if (!s || !mine) return d.held
+    return { set: s.id, verdict: mine.verdict, state: s.state, underWay: true, reason: s.reason, url: s.url, number: s.number, branch: s.branch }
+}
+
+/** The window's focus reads again no sooner than this, and an ended set stands this long. */
+const freshFor = 30_000
+const endedFor = 24 * 60 * 60 * 1000
+
+let asked = 0
+let askedAt = 0
+async function load() {
+    const mine = ++asked
+    askedAt = Date.now()
+    let got: Read
+    try {
+        got = await ask<Read>(address.value + '/documents')
+    } catch {
+        if (mine === asked) failed.value = 'Reel does not answer, so the knowledge could not be read.'
+        return
+    }
+    if (mine !== asked) return
+    failed.value = got.error
+    if (got.error) return
+    // An older reading never takes the place of a newer one.
+    silent.value = got.stale && !!read.value && !read.value.stale
+    if (silent.value) return
+    for (const d of got.docs) if (opened.has(d.path) && opened.get(d.path) !== d.shown) changed.value.add(d.path)
+    read.value = got
+    for (const d of got.docs) titles.set(d.path, d.title)
+    // A sending holds what it sends; what is left of the marks is judged by the reading after it.
+    if (!got.stale && !busy.value) judge()
+    if (!got.docs.some((d) => d.path === current.value)) {
+        const first = ordered.value[0]
+        // Nothing stood open, so this is where the person begins.
+        if (first && !current.value) met.value = first
+        current.value = first?.path ?? ''
+        reading.value = false
+    }
+}
+
+function judge() {
+    const { kept, fallen: gone } = settle(marks.value, docs.value, heldBy)
+    if (!gone.length) return
+    keep(kept)
+    fallen.value = gone
+    for (const f of gone) if (f.why === 'changed') changed.value.add(f.path)
+}
+
+watch([() => (props.set ? props.set.id + props.set.state : ''), () => props.autopilot.reach], () => void load())
+// Whatever happened while the connection was lost was told to nobody.
+let lost = false
+watch(connection, (now) => {
+    if (now === 'reconnecting' || now === 'restarted') lost = true
+    else if (now === 'live' && lost) {
+        lost = false
+        void load()
+    }
+})
+// A pull request closed or a branch merged by hand writes no event.
+const focused = () => {
+    if (Date.now() - askedAt >= freshFor) void load()
+}
+onMounted(() => {
+    window.addEventListener('focus', focused)
+    void load()
+})
+onBeforeUnmount(() => window.removeEventListener('focus', focused))
+
+// The open document, and whether a narrow screen shows it in place of the list.
+const current = ref('')
+const reading = ref(false)
+const doc = computed(() => docs.value.find((d) => d.path === current.value))
+const content = () => document.querySelector('.content')
+/** What was shown of each document that stood open: another text of it has to be read anew. */
+const opened = new Map<string, string>()
+watch(doc, (d) => d && opened.set(d.path, d.shown))
+/** The document the person went to, with the text it had. A verdict is given on that text alone: a
+ *  reading may change it, or put another document in its place, while the person looks elsewhere. */
+const met = ref<Pick<Doc, 'path' | 'shown'> | null>(null)
+const unmet = computed(() => !!doc.value && (doc.value.path !== met.value?.path || doc.value.shown !== met.value.shown))
+
+async function show(path: string) {
+    current.value = path
+    met.value = doc.value ?? null
+    reading.value = true
+    await nextTick()
+    const at = content()
+    if (at) at.scrollTop = 0
+    document.querySelector<HTMLElement>('.know-head h2')?.focus({ preventScroll: true })
+}
+
+async function back() {
+    reading.value = false
+    await nextTick()
+    document.querySelector<HTMLElement>('.know-item[aria-current]')?.focus()
+}
+
+/** The documents the person asked to decide again, each with the set that is passed over by it. */
+const again = ref(new Map<string, string>())
+const held = computed(() => (doc.value ? heldBy(doc.value) : null))
+const mark = computed(() => (doc.value ? marks.value[doc.value.path] : undefined))
+/** An earlier set has it and the person did not ask for it back. */
+const decided = computed(() => !!held.value && again.value.get(doc.value!.path) !== held.value.set && mark.value?.again !== held.value.set)
+// The button goes with its press, so the focus is handed on.
+async function decideAgain() {
+    again.value.set(doc.value!.path, held.value!.set)
+    await nextTick()
+    document.querySelector<HTMLElement>('.know-choose .btn')?.focus()
+}
+// The rules forbid a sending; a set under way only delays it, and says so itself.
+const forbidden = computed(() => (read.value && !read.value.stale && !read.value.underWay ? read.value.why : ''))
+const offered = computed(() => (doc.value ? choices(doc.value) : []))
+const meant = computed(() => (doc.value && !read.value?.stale && !forbidden.value ? means(doc.value, mark.value?.verdict) : ''))
+
+function choose(to: Verdict) {
+    const d = doc.value!
+    const next = { ...marks.value }
+    if (next[d.path]?.verdict === to) delete next[d.path]
+    else next[d.path] = { verdict: to, shown: d.shown, again: held.value?.set ?? '' }
+    changed.value.delete(d.path)
+    if (refusing.value?.sent.some((s) => s.path === d.path)) refusing.value = null
+    fallen.value = fallen.value.filter((f) => f.path !== d.path)
+    keep(next)
+}
+
+const undecided = computed(() => ordered.value.filter((d) => !heldBy(d) && !marks.value[d.path]))
+function nextUndecided() {
+    const at = ordered.value.indexOf(doc.value!)
+    const later = undecided.value.find((d) => ordered.value.indexOf(d) > at) ?? undecided.value.find((d) => d !== doc.value)
+    if (later) void show(later.path)
+}
+
+const chosen = computed(() => ordered.value.filter((d) => marks.value[d.path]))
+const underWay = computed(() => !!props.set?.underWay || !!read.value?.underWay)
+const off = computed(() => !chosen.value.length || busy.value || underWay.value || stale.value || !!failed.value || !!read.value?.why)
+
+const line = computed(() => {
+    if (busy.value) return 'Reel is writing the decisions.'
+    if (underWay.value) return 'The next ones can be sent when this pull request is merged.'
+    if (stale.value) return 'GitHub did not answer, so nothing can be sent now.'
+    if (failed.value || read.value?.why) return 'Nothing can be sent now.'
+    return chosen.value.length ? sends[read.value!.level] : 'Nothing is written until you send.'
+})
+
+/** The last sending that was refused: the documents the refusal names, as they were sent, or its words. */
+const refusing = ref<{ kind: 'changed' | 'held' | 'other'; sent: { path: string; shown: string }[]; words: string } | null>(null)
+const refused = computed(() => {
+    if (!refusing.value) return null
+    const { kind, sent, words } = refusing.value
+    if (kind === 'other') return { title: 'Your decisions were not written.', text: words + ' Your choices are kept: send them again.', path: '' }
+    const names = sent.map((d) => title(d.path)).join(', ')
+    const one = sent.length === 1
+    const there = sent.flatMap((s) => docs.value.find((d) => d.path === s.path) ?? [])
+    const path = there[0]?.path ?? ''
+    if (kind === 'held') return { title: `Nothing was sent: ${names} ${one ? 'is' : 'are'} decided in an earlier set.`, text: 'Choose “Decide again” to pass that set over. Your other choices are kept.', path }
+    if (!there.length) return { title: `Nothing was sent: ${names} ${one ? 'waits' : 'wait'} for no decision any more.`, text: `${one ? 'It was' : 'They were'} decided or removed on the main branch. Your other choices are kept.`, path }
+    const now = one ? 'This is its text now. Read it again and decide.' : 'Read them again and decide.'
+    return { title: `Nothing was sent: ${names} ${one ? 'was' : 'were'} changed by somebody else.`, text: now + ' Your other choices are kept.', path }
+})
+
+function send() {
+    if (off.value) return
+    const sent = chosen.value.map((d) => ({ id: d.id, path: d.path, verdict: marks.value[d.path]!.verdict, shown: marks.value[d.path]!.shown, again: !!marks.value[d.path]!.again }))
+    const from = current.value
+    refusing.value = null
+    fallen.value = []
+    post(address.value + '/decisions', { decisions: sent }, {
+        onSuccess: () => {
+            const left = { ...marks.value }
+            for (const d of sent) delete left[d.path]
+            keep(left)
+            again.value.clear()
+        },
+        onError: (errors) => {
+            // Said here, and not as one general refusal.
+            refusal.value = ''
+            const ids = (errors.changed ?? errors.held ?? '').split('\n')
+            refusing.value = {
+                kind: errors.changed ? 'changed' : errors.held ? 'held' : 'other',
+                sent: sent.filter((d) => ids.includes(d.id)),
+                words: errors.decisions ?? 'Nothing was done.',
+            }
+        },
+        onFinish: async () => {
+            await load()
+            // A changed document is opened at the beginning of its new text, unless the person went on reading another.
+            const path = refusing.value?.kind === 'changed' && refused.value?.path
+            if (path && changed.value.has(path) && current.value === from) void show(path)
+        },
+    })
+}
+
+// What fell and is not named by the refusal already.
+const told = computed(() => fallen.value.filter((f) => !refusing.value?.sent.some((s) => s.path === f.path)))
+
+const shownSet = computed(() => {
+    const s = props.set
+    if (!s) return null
+    const ended = (s.state === 'failed' || s.state === 'merged') && Date.parse(props.now) - Date.parse(s.changedAt) < endedFor
+    return s.underWay || ended || read.value?.holding.includes(s.id) ? s : null
+})
+</script>
+
+<template>
+    <AppLayout :frame="$props" :connection="connection" section="knowledge">
+        <template #title><h1>Knowledge</h1></template>
+        <div class="know" :class="{ reading }">
+            <div class="know-top">
+                <div v-if="failed" class="banner fails" role="alert">
+                    <Icon name="failed" class="tone-fail" /><span class="banner-text">{{ failed }}</span>
+                    <button type="button" class="btn small" @click="load">Try again</button>
+                </div>
+                <div v-if="refused || refusal" class="banner fails" role="alert">
+                    <Icon name="failed" class="tone-fail" />
+                    <span class="banner-text"><template v-if="refused"><b>{{ refused.title }}</b> {{ refused.text }}</template><template v-else>{{ refusal }}</template></span>
+                    <button v-if="refused?.path && refused.path !== current" type="button" class="btn small" @click="show(refused.path)">Open it</button>
+                </div>
+                <div v-if="stale" class="banner quiet" role="status">
+                    <Icon name="pause" />
+                    <span v-if="silent" class="banner-text"><b>GitHub did not answer.</b> The page is as it was read before, and your choices are kept.</span>
+                    <span v-else class="banner-text"><b>GitHub did not answer.</b> This is the main branch as it was last seen. {{ read!.why }}</span>
+                    <button type="button" class="btn small" @click="load">Try again</button>
+                </div>
+                <p v-if="told.length" class="banner quiet" role="status">
+                    <Icon name="pause" />
+                    <span class="banner-text"><template v-for="f in told" :key="f.path">Your choice on {{ title(f.path) }} was taken off: {{ fell[f.why] }}. </template></span>
+                </p>
+                <SentDecisions v-if="shownSet" :set="shownSet" :now="now" />
+            </div>
+            <p v-if="!read" class="empty" role="status"><template v-if="!failed">Reading the main branch</template></p>
+            <div v-else-if="!docs.length" class="empty">
+                <h2>Nothing waits for your decision</h2>
+                <p>Reel looked at the main branch. A document proposed on a branch shows up here once that branch is merged, and so does a linked file that changed after it was approved.</p>
+            </div>
+            <template v-else>
+                <nav class="know-list" aria-label="Waiting for a decision">
+                    <section v-for="g in grouped" :key="g.name">
+                        <h2>{{ g.name }} <span class="c3">{{ g.docs.length }}</span></h2>
+                        <ul>
+                            <li v-for="d in g.docs" :key="d.path">
+                                <button type="button" class="know-item" :aria-current="d.path === current ? 'true' : undefined" @click="show(d.path)">
+                                    <b>{{ d.title }}</b><Status :said="standing(d, heldBy(d), marks[d.path], changed.has(d.path))" />
+                                    <span class="c2"><template v-if="d.type">{{ kind(d) }}</template><NoData v-else why="The document names no type" />{{ d.link ? ', links ' + d.source : ', binds ' + files(d.total) }}</span>
+                                </button>
+                            </li>
+                        </ul>
+                    </section>
+                </nav>
+                <KnowledgeDocument v-if="doc" :key="doc.path" :doc="doc" :decided="decided" :means="meant" :chosen="!!mark" :renewed="changed.has(doc.path) && refused?.path !== doc.path" @back="back" />
+            </template>
+        </div>
+        <template v-if="docs.length && doc" #dock>
+            <div class="know-bar" :class="{ list: !reading }">
+                <div v-if="unmet && !read!.stale" class="know-choose">
+                    <p class="c2">{{ met?.path === doc.path ? 'The text was changed while it stood open.' : 'What you had open waits for no decision any more. This is another document.' }}</p>
+                    <button type="button" class="btn" @click="show(doc.path)">{{ met?.path === doc.path ? 'Read it again' : 'Read it' }}</button>
+                </div>
+                <div v-else-if="decided" class="know-choose">
+                    <p v-if="held!.underWay" class="c2">You decided this one. It is in force once the pull request is merged.</p>
+                    <template v-else>
+                        <p class="c2">
+                            An earlier set decided this one, and it is not merged. {{ held!.reason }}
+                            <a v-if="link(held!.url)" :href="link(held!.url)" target="_blank" rel="noreferrer">Pull request #{{ held!.number }}</a>
+                            <code v-else>{{ held!.branch }}</code>
+                        </p>
+                        <button v-if="!read!.stale && !forbidden" type="button" class="btn" @click="decideAgain">Decide again</button>
+                    </template>
+                </div>
+                <div v-else-if="forbidden" class="know-choose"><p class="c2">{{ forbidden }}</p></div>
+                <div v-else-if="!read!.stale" class="know-choose" role="group" :aria-label="'Your decision on ' + doc.title">
+                    <p v-if="meant" id="know-means" class="c2 know-means" :class="{ chosen: !!mark }">{{ meant }}</p>
+                    <button
+                        v-for="c in offered" :key="c.to" type="button" class="btn" :aria-pressed="mark?.verdict === c.to"
+                        :aria-describedby="meant ? 'know-means' : undefined" :disabled="busy" @click="choose(c.to)"
+                    >{{ c.label }}</button>
+                    <button v-if="undecided.some((d) => d !== doc)" type="button" class="btn ghost" @click="nextUndecided">Next undecided</button>
+                </div>
+                <div class="know-send">
+                    <p class="c2">{{ line }}</p>
+                    <button type="button" class="btn primary" :disabled="off" @click="send">
+                        {{ busy ? 'Sending' : chosen.length ? 'Send ' + counted(chosen.length) : 'Send decisions' }}
+                    </button>
+                </div>
+            </div>
+        </template>
+    </AppLayout>
+</template>

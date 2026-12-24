@@ -5,6 +5,7 @@ package reeltest
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"html"
 	"io"
 	"log/slog"
@@ -163,6 +164,22 @@ func (e *Env) Browser() {
 	jar, err := cookiejar.New(nil)
 	e.Must(err)
 	e.client = &http.Client{Jar: jar, Timeout: 10 * time.Second}
+}
+
+// URL is the address the interface is served at.
+func (e *Env) URL() string { return e.url }
+
+// CookiesFit makes a request fail whose answer sets a cookie no browser would take: it drops one of
+// more than 4096 bytes without a word, and Go's client does not.
+func (e *Env) CookiesFit() {
+	e.client.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
+		for _, c := range e.client.Jar.Cookies(req.URL) {
+			if size := len(c.Name) + len(c.Value); size > 4000 {
+				return fmt.Errorf("the cookie %s has %d bytes", c.Name, size)
+			}
+		}
+		return nil
+	}
 }
 
 // Client is the browser's, with its cookies.

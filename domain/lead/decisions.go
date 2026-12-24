@@ -46,19 +46,29 @@ func (e *MovedError) Is(target error) bool { return target == nodes.ErrFileChang
 
 var errNoDecisions = fmt.Errorf("%w: this Reel sends no decisions on knowledge", nodes.ErrRefused)
 
+// forgeWithin bounds what a reading asks of the forge: a fetch may take minutes, and a person waits
+// for the page. A first copy of a large repository takes over half a minute, so not less.
+const forgeWithin = time.Minute
+
 // ReadKnowledge reads the knowledge of a project's default branch for a person to decide about.
 func (l *Leader) ReadKnowledge(ctx context.Context, project string) (Knowledge, error) {
 	var out Knowledge
 	if l.Publisher == nil {
 		return out, errNoDecisions
 	}
-	c, err := l.teamBase(ctx, project)
+	forge, cancel := context.WithTimeout(ctx, forgeWithin)
+	defer cancel()
+	c, err := l.teamBase(forge, project)
 	root := c.project.Path
 	if err != nil {
 		if root == "" {
 			return out, err
 		}
 		out.Stale, out.Why = true, err.Error()
+		// What was under way when the time ran out says less than that.
+		if forge.Err() != nil {
+			out.Why = "the default branch was not fetched within a minute"
+		}
 		// The default branch as the checkout knows it, never whatever happens to be checked out.
 		if _, c.base, err = l.Publisher.LocalDefault(ctx, root); err != nil {
 			return out, fmt.Errorf("the default branch cannot be had: %w", err)
@@ -69,7 +79,7 @@ func (l *Leader) ReadKnowledge(ctx context.Context, project string) (Knowledge, 
 		return out, err
 	}
 	if !out.Stale {
-		if _, err := l.ruledSet(ctx, c); err != nil {
+		if _, err := l.ruledSet(forge, c); err != nil {
 			out.Why = err.Error()
 		}
 	}
@@ -93,7 +103,7 @@ func (l *Leader) ReadKnowledge(ctx context.Context, project string) (Knowledge, 
 			ended = append(ended, s)
 		}
 	}
-	released := l.released(ctx, c.project, ended)
+	released := l.released(forge, c.project, ended)
 	for _, s := range ended {
 		if !slices.Contains(released, s.ID) {
 			out.Waiting = append(out.Waiting, s)

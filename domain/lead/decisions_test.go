@@ -429,6 +429,26 @@ func TestASilentForgeShowsTheMainLastSeen(t *testing.T) {
 	}
 }
 
+// A forge that hangs is waited for a minute, within the page's own request: it gets the main branch as
+// last seen, not an end to the request.
+func TestAHangingForgeIsWaitedForAMinute(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newDeciding(t)
+		w.bases.slow = root
+		ctx, cancel := context.WithTimeout(w.ctx, 10*time.Minute)
+		defer cancel()
+		from := time.Now()
+		read, err := w.leader().ReadKnowledge(ctx, w.project)
+		w.must(err)
+		if took := time.Since(from); took != time.Minute || ctx.Err() != nil {
+			t.Errorf("took %s, %v", took, ctx.Err())
+		}
+		if !read.Stale || read.Why != "the default branch was not fetched within a minute" || read.Commit != base || len(knowledge.Proposed(read.Base)) != 3 {
+			t.Errorf("%t %q %s", read.Stale, read.Why, read.Commit)
+		}
+	})
+}
+
 // A daemon that stops after any step goes on with the same branch and commit, and opens no second
 // pull request.
 func TestASetGoesOnAfterARestart(t *testing.T) {

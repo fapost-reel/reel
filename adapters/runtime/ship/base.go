@@ -3,13 +3,13 @@ package ship
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
@@ -58,7 +58,11 @@ func (r *Runtime) Mend(ctx context.Context, root, commit string) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	dir := r.Copies.Of(root)
-	defer r.hold(dir)()
+	release, err := r.hold(ctx, dir)
+	if err != nil {
+		return false, err
+	}
+	defer release()
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
 		return false, nil
 	}
@@ -73,11 +77,17 @@ func (r *Runtime) Mend(ctx context.Context, root, commit string) (bool, error) {
 	return true, nil
 }
 
-// hold takes the copy at dir for this one caller until the returned function gives it back.
-func (r *Runtime) hold(dir string) func() {
-	lock, _ := r.fetching.LoadOrStore(dir, &sync.Mutex{})
-	lock.(*sync.Mutex).Lock()
-	return lock.(*sync.Mutex).Unlock
+// hold takes the copy at dir for this one caller until release is called. It waits no longer than
+// ctx: another caller may be at a download of many minutes.
+func (r *Runtime) hold(ctx context.Context, dir string) (release func(), err error) {
+	held, _ := r.fetching.LoadOrStore(dir, make(chan struct{}, 1))
+	lock := held.(chan struct{})
+	select {
+	case lock <- struct{}{}:
+		return func() { <-lock }, nil
+	case <-ctx.Done():
+		return nil, fmt.Errorf("another fetch of the copy is under way: %w", ctx.Err())
+	}
 }
 
 // Fresh fetches the default branch of the project's origin into Reel's copy and returns the commit
@@ -125,7 +135,11 @@ func (r *Runtime) fresh(ctx context.Context, git, root, account string) (string,
 
 	dir := r.Copies.Of(root)
 	// One fetch at a time writes a copy, so what is in the way of one was left by another that ended.
-	defer r.hold(dir)()
+	release, err := r.hold(ctx, dir)
+	if err != nil {
+		return "", err
+	}
+	defer release()
 	from := fetchedFrom(repository, branch)
 
 	sound, err := r.intact(ctx, git, dir, "", "cat-file", "-e", copyRef+"^{tree}")

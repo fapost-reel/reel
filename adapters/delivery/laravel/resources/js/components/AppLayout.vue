@@ -7,7 +7,7 @@ import SideList from './SideList.vue'
 import TopBar from './TopBar.vue'
 
 /** The shell of a project's pages: the rail, the list and the page under its header. */
-defineProps<{ frame: Frame; connection: State; run?: string; section?: 'runs' | 'queue' | 'settings' | 'machine' }>()
+defineProps<{ frame: Frame; connection: State; run?: string; section?: 'runs' | 'queue' | 'knowledge' | 'settings' | 'machine' }>()
 
 // On a narrow screen the list stands behind a button.
 const list = ref(false)

@@ -73,7 +73,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			var leading *starter
 			if carry != nil {
 				leading = newStarter(made, o.data, carry, log)
-				deps.Machine, deps.Changes = leading, leading
+				deps.Machine, deps.Changes, deps.Decisions = leading, leading, leading
 				deps.Dialog = leading.Talk
 				deps.Tokens, deps.DefaultBranch = carry.secrets, leading.leader.Outbox.DefaultBranch
 			}
@@ -82,7 +82,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 				issues, deps.Issues = carry.issues, carry.issues
 			}
 			// Without a machine to carry runs out, no Keychain is asked either.
-			deps.NoTokens, deps.NoChanges = deps.NoRuns, deps.NoRuns
+			deps.NoTokens, deps.NoChanges, deps.NoDecisions = deps.NoRuns, deps.NoRuns, deps.NoRuns
 			// Told before any run is led: an open project's checks close these.
 			if carry != nil && carry.ports != nil {
 				carry.ports.serving(origin)
