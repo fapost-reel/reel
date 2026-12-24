@@ -69,7 +69,7 @@ A decision is one of:
 | `github.account` | Own | `account` | The project's account |
 | `release.merge` | Not needed | — | Every raise of the version waits for a person, a minor one too, where Jig may let the agent merge it: adr-20261223-a-raised-version-waits-for-a-person |
 | `route.depth` | Own | `route_depth` | "Route depth" of the project, `full` or `lean`, `full` unless set. A task's own `route_depth` in its `state` wins; `hotfix` is a task's alone and such a task runs alone |
-| `verify.full_run` | Reads | `full_run` | `local`, the default: the checks Reel runs before a verification are the full set, but for a change of documents no check reads, which runs none. `ci`: what changed since the run's base, and the full set is left to CI. Read at the base commit |
+| `verify.full_run` | Reads | `full_run` | `local`, the default: the checks Reel runs before a verification are the full set, but for a change of documents no check reads, which runs none, and for a repeat of a green run, which is carried under both values. `ci`: what changed since the run's base, and the full set is left to CI. Read at the base commit |
 | `verify.busy_ttl` | Not needed | — | It guards `jig verify`, which Reel does not run |
 | `housekeeping.cadence` | Not needed | — | Task folders are Jig's to clean |
 | `housekeeping.fetch` | Not needed | — | Reel fetches the default branch into its own copy before each autopilot run |
@@ -147,6 +147,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/lead/tidy.go` | A reason names at most 100 paths |
 | `adapters/runtime/claude-code/checks.go` | The checks of an attempt, the runs of the evidence among them, get 30 min together, beside the agent's 45; 32 KB of the start and of the end of a command's output are kept; `reportLimit` 16 MiB for the report a runner writes of one test |
 | `adapters/trees/apfs/fill_darwin.go` | 5 min for all that is copied into a tree for the profiles |
+| `adapters/runtime/claude-code/carry.go` | `carriedLimit` 2 GiB of a tree that is hashed for a green run; a larger one is never carried |
 | `adapters/runtime/claude-code/evidence.go` | `keptLines` 64 KB of the lines of a test's output that are kept wherever they stand |
 | `domain/verify/evidence.go` | `copyTimeout` 3 min for a run of a Go test in a copy of the tree; `noteLimit` 300 characters of a note |
 | `domain/verify/witness.go` | `runLimit` 3 min for a run of one test of node, php or shell, the same as `copyTimeout` |

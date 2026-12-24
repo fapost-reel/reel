@@ -55,7 +55,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox).
 - **Claude Code** (`adapters/runtime/claude-code`) — the first runtime: one attempt in the sandbox, from the inputs to
   an artifact, events, usage and an outcome. It knows the sandbox as a port only, so its tests on recorded streams run
-  on Linux too. Its raw stream, cleared of known secrets, is kept in Reel's data directory and is no artifact. It runs
+  on Linux too. Its raw stream, cleared of known secrets, is kept in Reel's data directory and is no artifact, as are
+  the records of green runs of the checks. It runs
   the project's checks and its scripts at the gates too, for ship through the port `Gates`
   (adr-20261224-the-projects-scripts-guard-three-gates), and the short step that reads an issue, outside any run. An
   agent runs on a token of its own, read through the secrets port when an attempt starts, never on the person's login
