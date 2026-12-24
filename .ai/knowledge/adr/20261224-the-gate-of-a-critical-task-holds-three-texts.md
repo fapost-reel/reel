@@ -21,6 +21,8 @@ reviewed_at: 2026-12-24
 At T4 Jig writes down what must be true and which ways there are before it designs, and one approval covers `spec.md`,
 `alternatives.md` and `design.md`: its hash is taken of all three. An agent decided there which of them an answer of the person
 changes. Reel had a gate of one text (adr-20261224-a-design-waits-for-a-yes-to-the-text-that-was-shown) and no route for T4.
+Approved by the agent of an unattended run (`port-t4-route`, 2026-12-24). The owner read a summary of its main choices the
+same day, not the whole design, and agreed to finish and merge it.
 
 ## Decision
 
