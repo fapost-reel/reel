@@ -96,8 +96,37 @@ func readable(stages []Stage, known []Route) []Stage {
 	return stages
 }
 
-// words are what a depth adds at the end of the instruction of a stage, or "".
+// ofT4 is what the stages that T4 shares with other classes read there besides their own inputs. It
+// stands apart from the default file so that no route of another class changes with it.
+var ofT4 = map[string][]artifacts.Kind{
+	"design":           {artifacts.Specification, artifacts.Alternatives},
+	"plan-check":       {artifacts.Alternatives},
+	"review-behaviour": {artifacts.Design},
+	"review-standards": {artifacts.Design},
+}
+
+// widened gives the stages of a T4 route those of ofT4 that a stage before them writes. The inputs a
+// project wrote for a stage are the project's: own says which these are.
+func widened(stages []Stage, own func(string) bool) []Stage {
+	var made []artifacts.Kind
+	for i, s := range stages {
+		for _, in := range ofT4[s.Name] {
+			if !own(s.Name) && slices.Contains(made, in) && !slices.Contains(stages[i].Inputs, in) {
+				stages[i].Inputs = append(slices.Clone(stages[i].Inputs), in)
+			}
+		}
+		made = append(made, s.Output)
+	}
+	return stages
+}
+
+// words are what a class and a depth add at the end of the instruction of a stage, or "". The
+// specification of T4 is read by a person at its gate, and the form that says so stands here so
+// that no text of a project takes it out.
 func words(class Class, depth Depth, s Stage) string {
+	if class == T4 && s.Output == artifacts.Specification {
+		return normalise(defaultText("forms/shown.md"))
+	}
 	switch {
 	case s.Name == Ship:
 		return ""

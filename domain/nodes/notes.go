@@ -2,8 +2,11 @@ package nodes
 
 import (
 	"context"
+	"slices"
 	"strings"
 
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/process"
 )
@@ -45,6 +48,20 @@ func Lowered(tx Tx, r Run) (from process.Class, reason string, err error) {
 		return "", "", nil
 	}
 	return highest, reason, nil
+}
+
+// leftOut says what the profiles asked for that the run's tree was not given, a line for each.
+const leftOut = "run.left_out"
+
+// LeftOut writes into the journal what a run's tree was not given.
+func (e *Engine) LeftOut(ctx context.Context, run string, lines []string) error {
+	return e.write(ctx, journal.Reel, func(c *change) error {
+		r, err := c.Run(run)
+		if err != nil {
+			return err
+		}
+		return c.event(runScope(&r), leftOut, strings.Join(lines, "\n"))
+	})
 }
 
 // Notes are what a reader of the sent work should know of the route it took. They come from what
@@ -96,8 +113,37 @@ func (e *Engine) Notes(ctx context.Context, run string) (notes []string, err err
 		}
 		if g.Last.Choice == gateApproved && g.Last.By == journal.Autopilot {
 			_, why, _ := strings.Cut(g.Last.Reason, " ")
-			notes = append(notes, "The design was approved by Reel, not by a person: "+why+".")
+			what := "design was"
+			if g.Alternatives.ID != "" {
+				what = "specification, the alternatives and the design were"
+			}
+			notes = append(notes, "The "+what+" approved by Reel, not by a person: "+why+".")
 		}
+		if r.Class == process.T4 {
+			same, err := reviewedOnTheModel(tx, r)
+			if err != nil {
+				return err
+			}
+			if len(same) > 0 {
+				notes = append(notes, "The independent review ran on the model of the implementation: "+strings.Join(same, ", ")+".")
+			}
+		}
+		// A run that replaced another works in a tree like its, so the last word on one stands.
+		past, err := chain(tx, r)
+		if err != nil {
+			return err
+		}
+		var without []string
+		for _, x := range past {
+			events, err := tx.RunEvents(EventFilter{Run: x.ID, Types: []string{leftOut}})
+			if err != nil {
+				return err
+			}
+			for _, ev := range events {
+				without = strings.Split(ev.Reason, "\n")
+			}
+		}
+		notes = append(notes, without...)
 		// What the last judging of the knowledge left for a person.
 		settled, err := tx.RunEvents(EventFilter{Run: run, Types: []string{knowledgeSettled}})
 		if err != nil {
@@ -111,4 +157,26 @@ func (e *Engine) Notes(ctx context.Context, run string) (notes []string, err err
 		return err
 	})
 	return notes, err
+}
+
+// reviewedOnTheModel are the stages of the run whose readers ran on the runtime and the model that wrote the
+// change last, as their nodes pinned them: a T4 is meant to be read by another. Each stage once, in
+// the order it first read.
+func reviewedOnTheModel(tx Tx, r Run) (stages []string, err error) {
+	steps, err := (&change{Tx: tx}).history(&r)
+	if err != nil {
+		return nil, err
+	}
+	var author executors.Executor
+	for _, s := range steps {
+		if s.made.Kind == artifacts.Change {
+			author = s.Executor
+		}
+	}
+	for _, s := range steps {
+		if s.Run == r.ID && s.made.Kind == artifacts.Review && s.Executor.Runtime == author.Runtime && s.Executor.Model == author.Model && !slices.Contains(stages, s.Stage) {
+			stages = append(stages, s.Stage)
+		}
+	}
+	return stages, nil
 }

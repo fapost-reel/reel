@@ -188,9 +188,9 @@ type Receipt struct {
 	ContextDocs                         []string
 	MergeBase, BaseCommit, Head         string
 	Design, Findings, Session, SignedAt string
-	// Approved, when set, is the text of the design the yes was given to: the writer pins its hash
-	// in Design instead of that of design.md.
-	Approved []byte
+	// Approved, when set, are the texts the yes was given to, by the names of their files: the writer
+	// pins their hash in Design instead of that of the files.
+	Approved map[string][]byte
 	// Anew says that the writing before this one failed: what the receipt of this reading holds may
 	// name a ledger that never was, so it is signed whole again.
 	Anew bool

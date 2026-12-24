@@ -142,7 +142,7 @@ func rows(t rules.Team) []row {
 	}
 	said := map[string]struct{ value, unset, means string }{
 		"branch_template": {t.BranchTemplate, "", "The name of a run's branch."},
-		"carry":           {strings.Join(t.Carry, ", "), "nothing", "Ignored paths copied into the tree of an autopilot run."},
+		"carry":           {strings.Join(t.Carry, ", "), "nothing", "Ignored paths copied into the tree of an autopilot run, beside what the profiles name."},
 		"base_branch":     {t.BaseBranch, "the default branch on GitHub", "Where a pull request goes."},
 		"flow":            {t.Flow, "", "With staging Reel starts no run here yet."},
 		"forge":           {t.Forge, "", "With none Reel opens no pull request."},

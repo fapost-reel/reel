@@ -79,7 +79,7 @@ func TestCloseRefuses(t *testing.T) {
 		t.Errorf("T2 without route_evidence: %v", err)
 	}
 	// With the review Jig asks for in its receipt, and with findings that block nothing.
-	yes := "gate: approved\ngate_design: " + designHash("sha1", "", "", []byte("shape\n")) + "\n"
+	yes := "gate: approved\ngate_design: " + designHash("sha1", "", "", designOf("shape\n")) + "\n"
 	for class, review := range map[string]string{"T2": "review", "T3": "architecture-review"} {
 		state := with("class: T1", "class: "+class)
 		if class == "T3" {
@@ -145,7 +145,7 @@ func TestCloseKeepsAWriteThatClaimedNothing(t *testing.T) {
 
 // A T3 closes only with a yes to its design.md as it is, as in Jig.
 func TestAT3IsNotClosedWithoutAYesToItsDesign(t *testing.T) {
-	yes := "gate: approved\ngate_design: " + designHash("sha1", "", "", []byte("shape\n")) + "\n"
+	yes := "gate: approved\ngate_design: " + designHash("sha1", "", "", designOf("shape\n")) + "\n"
 	for name, c := range map[string]struct{ gate, design string }{
 		"no gate":                {"", "shape\n"},
 		"an answer":              {strings.Replace(yes, "approved", "answered", 1), "shape\n"},

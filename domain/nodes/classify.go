@@ -74,8 +74,14 @@ func CriteriaFrom(tx Tx, r Run) (spec, brief artifacts.Envelope, err error) {
 			if err != nil {
 				return spec, brief, err
 			}
-			if a.Kind == artifacts.Specification || a.Kind == artifacts.Design {
+			switch a.Kind {
+			case artifacts.Specification:
 				spec = a
+			case artifacts.Design:
+				// At T4 the specification states them all, and its design those it is built for.
+				if x.Class != process.T4 || spec.Kind != artifacts.Specification {
+					spec = a
+				}
 			}
 		}
 	}

@@ -7,7 +7,8 @@ import SendPreview from './SendPreview.vue'
 
 /** What the run waits for the person to decide, and the ways to decide it. */
 // address is the run's, where what it would send is asked for.
-const props = defineProps<{ waiting: Waiting; runClass: string; busy: boolean; address?: string; findings?: Finding[] }>()
+// inline: the decision of a gate stands in the page, after the documents it is about.
+const props = defineProps<{ waiting: Waiting; runClass: string; busy: boolean; address?: string; findings?: Finding[]; inline?: boolean }>()
 const emit = defineEmits<{ act: [path: string, data: Record<string, unknown>] }>()
 
 /** The run waits for the word on the class the agent judged; it has none of its own yet. */
@@ -27,7 +28,11 @@ const sentence = computed(() => {
         attempts: 'No attempt is left at ' + stage + '.',
         unknown: 'Nobody knows how the last attempt of ' + stage + ' ended.',
         access: 'The executor of ' + stage + ' cannot be reached as it is set up.',
-        gate: props.waiting.gate ? 'Read the design above, then approve it or send it back.' : '',
+        gate: !props.waiting.gate
+            ? ''
+            : props.waiting.gate.documents.length > 1
+              ? 'Read the specification, the alternatives and the design above, then approve all three or send them back.'
+              : 'Read the design above, then approve it or send it back.',
         send: 'Look at what goes out before it is sent.',
         verification: 'The verification did not pass.',
         hooks: 'A script of the project refused at ' + stage + '.',
@@ -125,7 +130,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
 </script>
 
 <template>
-    <section class="dock" aria-label="Waiting for you">
+    <section
+        class="dock"
+        :class="{ inline }"
+        :id="inline ? 'decision' : undefined"
+        :tabindex="inline ? -1 : undefined"
+        :aria-label="inline ? 'Your decision' : 'Waiting for you'"
+    >
         <p class="dock-kicker tone-wait"><Icon name="waiting" />Waiting for you<template v-if="waiting.stage"> at {{ waiting.stage }}</template></p>
         <p v-if="waiting.error" class="tone-fail">{{ waiting.error }}</p>
         <p v-if="said"><b>{{ said }}</b></p>

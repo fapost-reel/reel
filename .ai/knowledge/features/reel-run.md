@@ -51,7 +51,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   nobody checked, is told in the `Route` section of the pull request, from pinned records alone, so a repeat of ship sends the
   same text. A failure is named there by its kind only: its message may hold a path of the person's.
 - A risk test that was not seen red, with its reason, and the test of a hotfix's bug are told there too.
-- A yes given by Reel to a design, and a design nobody else read, are told in the `Route` section too.
+- A yes given by Reel to a design, a design nobody else read, and what the run's tree was not given are told in the `Route` section too.
 - An action of the page names the stop it answers by node and by the number of its `run.waiting` event: a repeat may
   wait at the same node again. The check and the action hold one lock, and nothing but an action moves a waiting run. The
   answer about a merge names the commit that was shown: a run that has ended has no stop.
@@ -91,8 +91,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Answered runs of a project go on by the priority of their task, then by the earlier stop.
 - Which projects get the machine's free places is decided on the loop of the queue before any look starts, since each look
   has a goroutine of its own. A project that cannot start wants no place, so it holds no other up.
-- A tree is made from the repository that has the base, which may be Reel's copy; what `worktree.carry` names is always
-  taken from the project's folder, the only one that has it.
+- A tree is made from the repository that has the base, which may be Reel's copy; what `worktree.carry` and the profiles name is
+  always taken from the project's folder, the only one that has it (adr-20261224-a-runs-tree-takes-what-the-profiles-name).
+  What the profiles name and the tree did not get is written after the start as `run.left_out`; when that fails, the daemon's log has it.
 - A change of the team's file is no run. It is recorded with its commit and branch before the first outside step, and each
   step does nothing when it took effect already, so a restart goes on with it. How its pull request stands is judged by the
   same function as a run's (`judge`).
@@ -148,8 +149,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Where Reel still does less than Jig:
   - it writes no branch into a task's `state`, and closes there only what its autopilot merged: a T0, a T1, and a T2 or a
     T3 whose receipt names the review its class asks for, unless filed before `route_evidence` or a hotfix of T2, which ask
-    for none; a T3 also with a yes to its `design.md` as it is, unless a P0 or a P1 is open or fixed in its `findings`. A T4 a
-    person closes, and a task of a manual run too. The receipt is current on the branch Reel sent, unless consolidation
+    for none; a T3 also with a yes to its `design.md` as it is, unless a P0 or a P1 is open or fixed in its `findings`. A T4
+    closes with a receipt of its review and a yes, both of its three texts as they are. A task of a manual run a person closes. The receipt is current on the branch Reel sent, unless consolidation
     added to a document a path or a domain the change matches: Jig calls it stale then, as it would its own. After the merge
     it is stale too, so a person who closes a merged task by hand signs it first: `jig task receipt <id> --stage review` (`architecture-review` for a T3),
     `jig context acknowledge`, then `status ready`, `knowledge_consolidated true` and `status consolidated`. Reel signs

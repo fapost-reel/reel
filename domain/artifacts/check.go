@@ -72,6 +72,11 @@ func Check(kind Kind, content []byte) error {
 			return err
 		}
 		return checkClass(kind, content)
+	case Alternatives:
+		if err := CheckShown(kind, content); err != nil {
+			return err
+		}
+		return checkClass(kind, content)
 	case Brief, Discovery, Specification, Plan, Verification, Review, PlanCheck, Refusal:
 		if !utf8.Valid(content) || len(bytes.TrimSpace(content)) == 0 {
 			return fmt.Errorf("artifacts: the %s is empty or not text", kind)
@@ -108,11 +113,12 @@ func checkClass(kind Kind, content []byte) error {
 	return nil
 }
 
-// AskedClass is the risk class a classification, a discovery, a design, a specification, a plan or
-// the report of a change names in its front matter, with the reason given for it, or "".
+// AskedClass is the risk class a classification, a discovery, a design, a specification, the
+// alternatives, a plan or the report of a change names in its front matter, with the reason given
+// for it, or "".
 func AskedClass(kind Kind, content []byte) (class, reason string) {
 	switch kind {
-	case Discovery, Design, Specification, Plan, Classification:
+	case Discovery, Design, Specification, Alternatives, Plan, Classification:
 	case Change:
 		c, err := ParseChange(content)
 		if err != nil {

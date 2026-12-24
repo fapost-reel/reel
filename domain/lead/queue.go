@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -271,13 +272,27 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 			return l.suspend(ctx, p, "The work could not be sent", err, "Put that right")
 		}
 	}
-	return l.start(ctx, t, p, task, base, mend, team.Carry)
+	derived, err := l.Engine.Source.Derived(ctx, p.Path, base, team.Profiles)
+	if err != nil {
+		if l.mend(ctx, t, p, base) {
+			return nil
+		}
+		return fmt.Errorf("what the profiles ask a tree to be given cannot be read: %w", err)
+	}
+	// What the team names itself Create takes, with all that lies below it.
+	derived.Carry = slices.DeleteFunc(slices.Clone(derived.Carry), func(d settings.DerivedPath) bool {
+		return slices.ContainsFunc(team.Carry, func(named string) bool {
+			named = path.Clean(named)
+			return d.Path == named || strings.HasPrefix(d.Path, named+"/")
+		})
+	})
+	return l.start(ctx, t, p, task, base, mend, team.Carry, derived)
 }
 
 // start makes a tree and the run in it. Making the tree takes a while, so Jig's files are read
 // once more, and StartAutopilot asks what the database knows once more in one transaction: whatever
 // changed since is refused, and the tree goes.
-func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, base, mend string, carry []string) error {
+func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, base, mend string, carry []string, derived settings.Derived) error {
 	// The tree is made from the repository that has the base.
 	from := p.Path
 	if l.Bases != nil {
@@ -305,6 +320,20 @@ func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, bas
 			l.log().Error("a tree could not be removed", "tree", tree.Path, "error", failed)
 		}
 	}
+	// Before the queue is read again, so that the look at it covers the time of the copy too.
+	left, err := l.Trees.Fill(ctx, tree, p.Path, derived)
+	if err != nil {
+		remove()
+		if ctx.Err() != nil {
+			return nil
+		}
+		return l.suspend(ctx, p, "A tree for "+task+" could not be made", err, "Put that right")
+	}
+	var without []string
+	for _, x := range left {
+		l.log().Warn("a tree is made without something", "project", p.Path, "task", task, "what", x.What, "error", x.Err)
+		without = append(without, x.What)
+	}
 	queue, err := l.Engine.Queue(ctx, p.ID)
 	if err != nil {
 		remove()
@@ -316,8 +345,14 @@ func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, bas
 		remove()
 		return nil
 	}
-	_, err = l.Engine.StartAutopilot(ctx, p.ID, task, base, tree.Path, p.Reach)
+	started, err := l.Engine.StartAutopilot(ctx, p.ID, task, base, tree.Path, p.Reach)
 	if err == nil {
+		if len(without) > 0 {
+			// The run is under way and keeps its tree, whatever becomes of the words.
+			if err := l.Engine.LeftOut(context.WithoutCancel(ctx), started.ID, without); err != nil {
+				l.log().Error("what a tree was not given is not in the journal", "run", started.ID, "error", err)
+			}
+		}
 		return nil
 	}
 	remove()

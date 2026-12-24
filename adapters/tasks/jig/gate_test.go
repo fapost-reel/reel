@@ -64,6 +64,8 @@ func newGateTask(t *testing.T) gateTask {
 	return gateTask{p, Tasks{Now: func() time.Time { return now }}}
 }
 
+func designOf(text string) map[string][]byte { return map[string][]byte{"design.md": []byte(text)} }
+
 // record is what Reel would write: the text shown now, every text shown before it and the run's
 // answers, with the state as it is read now.
 func (g gateTask) record(text string, decision *nodes.GateDecision, answers []nodes.GateAnswer, before ...string) nodes.GateRecord {
@@ -72,9 +74,9 @@ func (g gateTask) record(text string, decision *nodes.GateDecision, answers []no
 	if err != nil {
 		g.t.Fatal(err)
 	}
-	r := nodes.GateRecord{Text: []byte(text), Shown: []string{sum(text)}, Answers: answers, Decision: decision, StateDigest: files.StateDigest}
+	r := nodes.GateRecord{Texts: designOf(text), Shown: map[string][]string{"design.md": {sum(text)}}, Answers: answers, Decision: decision, StateDigest: files.StateDigest}
 	for _, b := range before {
-		r.Shown = append(r.Shown, sum(b))
+		r.Shown["design.md"] = append(r.Shown["design.md"], sum(b))
 	}
 	return r
 }
@@ -106,8 +108,8 @@ func TestJigReadsWhatReelWroteOfAGate(t *testing.T) {
 		t.Errorf("a state without a decision: %s", g.file("state"))
 	}
 	at := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
-	first := nodes.GateAnswer{At: at, Design: []byte(gated), Words: "Which store?: files"}
-	answered := &nodes.GateDecision{State: "answered", By: "human", Design: []byte(gated)}
+	first := nodes.GateAnswer{At: at, Texts: designOf(gated), Words: "Which store?: files"}
+	answered := &nodes.GateDecision{State: "answered", By: "human", Texts: designOf(gated)}
 	record := g.record(gated, answered, []nodes.GateAnswer{first})
 	g.set(record)
 	if got := g.gate("a"); got.State != "answered" || got.Answer == nil || got.Answer.Text != first.Words || got.Answer.By != "human" {
@@ -120,15 +122,15 @@ func TestJigReadsWhatReelWroteOfAGate(t *testing.T) {
 	if got := g.gate("a"); got.State != "waiting" {
 		t.Fatalf("%+v", got)
 	}
-	second := nodes.GateAnswer{At: at.Add(time.Hour), Design: []byte(reworked), Words: "Smaller."}
-	g.set(g.record(reworked, &nodes.GateDecision{State: "answered", By: "human", Design: []byte(reworked)}, []nodes.GateAnswer{first, second}, gated))
+	second := nodes.GateAnswer{At: at.Add(time.Hour), Texts: designOf(reworked), Words: "Smaller."}
+	g.set(g.record(reworked, &nodes.GateDecision{State: "answered", By: "human", Texts: designOf(reworked)}, []nodes.GateAnswer{first, second}, gated))
 	if lines := strings.Count(g.file("gate-answers"), "\n"); lines != 2 {
 		t.Errorf("%d lines: %q", lines, g.file("gate-answers"))
 	}
 	if got := g.gate("a"); got.State != "answered" || got.Answer.Text != "Smaller." {
 		t.Fatalf("%+v", got)
 	}
-	approved := g.record(reworked, &nodes.GateDecision{State: "approved", By: "agent", Design: []byte(reworked)}, []nodes.GateAnswer{first, second}, gated)
+	approved := g.record(reworked, &nodes.GateDecision{State: "approved", By: "agent", Texts: designOf(reworked)}, []nodes.GateAnswer{first, second}, gated)
 	g.set(approved)
 	if got := g.gate("a"); got.State != "approved" || got.By == nil || *got.By != "agent" {
 		t.Fatalf("%+v", got)
@@ -148,7 +150,7 @@ func TestJigReadsWhatReelWroteOfAGate(t *testing.T) {
 // A second run of the task shows a new design: Jig does not take the old approval for it.
 func TestJigSeesTheDesignOfASecondRun(t *testing.T) {
 	g := newGateTask(t)
-	g.set(g.record(gated, &nodes.GateDecision{State: "approved", By: "human", Design: []byte(gated)}, nil))
+	g.set(g.record(gated, &nodes.GateDecision{State: "approved", By: "human", Texts: designOf(gated)}, nil))
 	second := gated + "\nAnother run.\n"
 	g.set(g.record(second, nil, nil, gated))
 	if got := g.gate("a"); got.State != "changed" {
@@ -159,9 +161,9 @@ func TestJigSeesTheDesignOfASecondRun(t *testing.T) {
 func TestAForeignDesignIsNotWrittenOver(t *testing.T) {
 	g := newGateTask(t)
 	put(t, g.root, "workspace/tasks/a/design.md", "# Mine\n")
-	answer := []nodes.GateAnswer{{At: time.Now(), Design: []byte(gated), Words: "x"}}
+	answer := []nodes.GateAnswer{{At: time.Now(), Texts: designOf(gated), Words: "x"}}
 	before := g.file("state")
-	err := g.tasks.SetGate(g.root, "a", g.record(gated, &nodes.GateDecision{State: "approved", By: "human", Design: []byte(gated)}, answer))
+	err := g.tasks.SetGate(g.root, "a", g.record(gated, &nodes.GateDecision{State: "approved", By: "human", Texts: designOf(gated)}, answer))
 	if !errors.Is(err, nodes.ErrFileChanged) || g.file("design.md") != "# Mine\n" || g.file("gate-answers") != "" || g.file("state") != before {
 		t.Errorf("%v", err)
 	}
@@ -169,7 +171,7 @@ func TestAForeignDesignIsNotWrittenOver(t *testing.T) {
 
 func TestAStateChangedSinceItWasReadIsKept(t *testing.T) {
 	g := newGateTask(t)
-	r := g.record(gated, &nodes.GateDecision{State: "approved", By: "human", Design: []byte(gated)}, nil)
+	r := g.record(gated, &nodes.GateDecision{State: "approved", By: "human", Texts: designOf(gated)}, nil)
 	g.tasks.written = func(file string) error {
 		if file == "design.md" {
 			put(t, g.root, "workspace/tasks/a/state", "class: T3\nstatus: paused\n")
@@ -188,8 +190,8 @@ func TestAStateChangedSinceItWasReadIsKept(t *testing.T) {
 func TestAGateWrittenHalfwayIsFinished(t *testing.T) {
 	for _, after := range []string{"design.md", "gate-answers", "state"} {
 		g := newGateTask(t)
-		answers := []nodes.GateAnswer{{At: time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC), Design: []byte(gated), Words: "x"}}
-		decision := &nodes.GateDecision{State: "approved", By: "human", Design: []byte(gated)}
+		answers := []nodes.GateAnswer{{At: time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC), Texts: designOf(gated), Words: "x"}}
+		decision := &nodes.GateDecision{State: "approved", By: "human", Texts: designOf(gated)}
 		var wrote []string
 		g.tasks.written = func(file string) error {
 			wrote = append(wrote, file)

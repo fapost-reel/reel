@@ -90,7 +90,7 @@ together. A run is an entity of its own because one task may pass a route more t
 - The autopilot does not see a task somebody takes up in Jig after its run began, and Jig does not see Reel's run.
 - Trees and projects are compared by cleaned path: a symlink or another letter case gets past the guard. Task ids are
   matched exactly.
-- Reel's default process has no route for T4, so unless a project adds one a class raised to it can only wait, be declined or be
+- A project whose stages do not fit Reel's T4 has no route for it, so there a class raised to T4 can only wait, be declined or be
   cancelled.
 
 ## Decisions and rejected alternatives
