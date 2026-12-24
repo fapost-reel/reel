@@ -9,7 +9,7 @@ paths:
   - "adapters/runtime/ship/**"
   - "domain/reach/**"
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
-reviewed_at: 2026-12-24
+reviewed_at: 2026-12-25
 ---
 # How the daemon carries a run
 
