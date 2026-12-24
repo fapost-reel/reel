@@ -210,7 +210,8 @@ func TestDemoShowsEveryState(t *testing.T) {
 		if want := []string{"F1 P3 deferred", "F2 P1 open", "F3 P2 closed", "F4 P1 closed"}; !slices.Equal(history, want) {
 			t.Errorf("findings %q, want %q", history, want)
 		}
-		// One design waits for the first time, long and checked; the other again, after an answer.
+		// A design waits for the first time, long and checked; another again, after an answer; and the
+		// three texts of a critical task, for the first time.
 		for _, r := range runs {
 			if r.Need != nodes.NeedGate {
 				continue
@@ -237,8 +238,17 @@ func TestDemoShowsEveryState(t *testing.T) {
 			}
 			// The first is long, has code, asks twice and settles two findings, one rejected.
 			lines := bytes.Count(design, []byte("\n"))
-			if !again && (lines < 120 || !bytes.Contains(design, []byte("```")) || len(said.Questions) != 2 || len(said.Settled) != 2 || said.Settled[0].Rejected || !said.Settled[1].Rejected) {
+			if r.Task == "search-orders" && (lines < 120 || !bytes.Contains(design, []byte("```")) || len(said.Questions) != 2 || len(said.Settled) != 2 || said.Settled[0].Rejected || !said.Settled[1].Rejected) {
 				t.Errorf("%s: %d lines, %d questions, settled %+v", r.Task, lines, len(said.Questions), said.Settled)
+			}
+			// The critical one shows three texts, long enough together that a phone scrolls.
+			three := artifacts.DecodeGate(text)
+			if critical := r.Task == "delete-accounts"; critical != (len(three.Alternatives) > 0) {
+				t.Errorf("%s: alternatives %q", r.Task, three.Alternatives)
+			} else if critical && (bytes.Count(three.Specification, []byte("\n")) < 30 || !bytes.Contains(three.Specification, []byte("## Acceptance")) ||
+				bytes.Count(three.Alternatives, []byte("\n")) < 20 || !bytes.Contains(design, []byte("## Acceptance")) ||
+				len(said.Questions) != 2 || len(said.Settled) != 1) {
+				t.Errorf("%s: %d questions, settled %+v", r.Task, len(said.Questions), said.Settled)
 			}
 		}
 		if !seen[nodes.PullReady] {
@@ -276,6 +286,7 @@ func TestDemoShowsEveryState(t *testing.T) {
 		"card-payments":    "stops waiting class",
 		"search-orders":    "stops waiting gate",
 		"monthly-bill":     "stops waiting gate",
+		"delete-accounts":  "stops waiting gate",
 	} {
 		if states[task] != want {
 			t.Errorf("%s is %q, want %q", task, states[task], want)

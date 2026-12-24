@@ -137,10 +137,10 @@ func (a Tasks) put(root, path string, revision int64, content, was []byte, had b
 	return true, nil
 }
 
-// pinnedDesign is the hash a receipt pins of a design, as Jig computes it: of the approved text where
-// there is one, else of design.md, and "-" without either.
-func pinnedDesign(dir, like string, approved []byte) (string, error) {
-	design, there := approved, approved != nil
+// pinnedDesign is the hash a receipt pins of a design, as Jig computes it: of the approved texts where
+// there are any, else of design.md, and "-" without either.
+func pinnedDesign(dir, like string, approved map[string][]byte) (string, error) {
+	design, there := approved[designFile], approved != nil
 	if !there {
 		var err error
 		if design, there, err = readThere(filepath.Join(dir, designFile)); err != nil || !there {
@@ -155,7 +155,11 @@ func pinnedDesign(dir, like string, approved []byte) (string, error) {
 	if len(like) == sha256.Size*2 {
 		format = "sha256"
 	}
-	return designHash(format, dir, string(classOf(value(jigformat.ParseFlat(state), "class"))), design), nil
+	texts := approved
+	if texts == nil {
+		texts = map[string][]byte{designFile: design}
+	}
+	return designHash(format, dir, string(classOf(value(jigformat.ParseFlat(state), "class"))), texts), nil
 }
 
 // LastFinding is the highest number the task's ledger holds, 0 without one.

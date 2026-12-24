@@ -43,10 +43,11 @@ and the agent closes the task. In Reel a program leads the route, so the program
 - **Jig's `go`, `node`, `php` and `shell` run without a script of the project's, and layers (`extends`) are resolved as Jig does**, so
   `laravel` runs php's tests through artisan. A stack or a layer that cannot work runs nothing.
 - **A check installs nothing.** Packages the project names and the tree has not, `node_modules` or a tool of `vendor/bin`, block the
-  check with the reason, where Jig skips it or lets it fail: a repair cannot bring them, `worktree.carry` can. So does the
+  check with the reason, where Jig skips it or lets it fail: a repair cannot bring them; a run takes them from
+  the project's folder when it starts (adr-20261224-a-runs-tree-takes-what-the-profiles-name). So does the
   package manager of a declared script of node that the sandbox does not see. `composer`, `shellcheck` and a tool the project does
-  not name are a skip when they are missing, as in Jig; where all of `vendor` is missing nobody knows which tools come with it, and each
-  check of a tool blocks.
+  not name are a skip when they are missing, as in Jig; where all of `vendor` or a package the project asks for is missing, nobody
+  knows which tools come with it, and each check of a tool that is not there blocks.
 - **The commands of `node`, `php` and `shell` have an empty home folder** in the state directory. The person's is closed, and pnpm, yarn and
   composer break on that or make every red test look refused.
 - **Where nothing passed and Reel does not know a profile, the document says `checks: none`**, never `passed`. The run goes on, and the
@@ -56,8 +57,8 @@ and the agent closes the task. In Reel a program leads the route, so the program
 - **A verification that did not pass is repaired as a P0 or a P1 is**: the same count, the same limit of two, the same sign when the
   same checks are red again. After that the run waits for a person in every mode. It still counts as a failed run.
 - **After a proven merge of an autopilot run Reel closes the task** with the knowledge decision, in one write under Jig's
-  revision, and prunes the queue. A T4 task asks for records Reel does not write: it stays open and the journal says why.
-  So does a T2 or a T3 filed with `route_evidence: required`, as every new one is, whose receipt does not name the review of
+  revision, and prunes the queue. A T4 is closed by the records of its route
+  (adr-20261224-the-gate-of-a-critical-task-holds-three-texts). It stays open without them, and the journal says why. So does a T2 or a T3 filed with `route_evidence: required`, as every new one is, whose receipt does not name the review of
   its class, but for a hotfix of T2, whose route has no review, a T3 without a yes to its `design.md` as it is, and any task with a P0 or a P1 open or fixed in its `findings`. Until 2026-12-24 Reel wrote no receipt, and
   every such T2 and T3 stayed open (feature-reel-run).
 - A run begun before this goes on as it did, and so does a project whose only profile is `generic`. The profiles beyond `go`, the layers and
@@ -82,9 +83,8 @@ where Reel ran the checks.
 - A Go project whose modules lie in the home folder's cache, or whose tests open a port, is blocked: a node reads neither.
   `verify.full_run: ci` with a `-` line in the map leaves such a check to CI.
 - Nothing green is reused: a repeated verification runs the checks again.
-- A project on node or php without `worktree.carry` for its packages waits for a person, until the profiles' own `carry` is read
-  (task `port-profile-carry`).
+- A project on node or php whose packages are not installed in its folder waits for a person.
 - A project's own `verify.sh` keeps the person's closed home folder: a red test of pnpm in it may be told as `blocked`.
-- `.env` comes into an autopilot's tree only when `worktree.carry` names it, and then an agent can read it. Without it a Laravel test
+- `.env` comes into an autopilot's tree only when `worktree.carry` names it, never by a profile, and then an agent can read it. Without it a Laravel test
   that needs the key of the application is `blocked`; a key for the tests in `phpunit.xml` mends that.
 - `covers` is not read: such a check runs twice, and a note says so (task `port-profile-covers`).

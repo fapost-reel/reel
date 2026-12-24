@@ -103,7 +103,7 @@ func (e *Engine) Waive(ctx context.Context, run, gate, path, reason string) erro
 // documentNames are Jig's names of a task's documents.
 var documentNames = map[artifacts.Kind]string{
 	artifacts.Brief: "task.md", artifacts.Discovery: "discovery.md", artifacts.Specification: "spec.md",
-	artifacts.Design: "design.md", artifacts.Plan: "plan.md", artifacts.Verification: "verification.md",
+	artifacts.Alternatives: "alternatives.md", artifacts.Design: "design.md", artifacts.Plan: "plan.md", artifacts.Verification: "verification.md",
 }
 
 // Documents are what there is of the task's documents for the run's scripts to read, under Jig's

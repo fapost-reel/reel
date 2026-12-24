@@ -148,7 +148,7 @@ func (e *Engine) CloseTask(ctx context.Context, run string) error {
 // unsigned says why the merged run's task stays open for want of a review, "" when nothing does. A
 // receipt in the folder may be of an earlier review, so a run that read its change closes its task
 // only on the receipt of its own reading, written once more if need be. A hotfix has no review in
-// Jig's route; any other T2 or T3 whose run had no reader is a person's.
+// Jig's route; any other T2, T3 or T4 whose run had no reader is a person's.
 func (e *Engine) unsigned(ctx context.Context, f closeFacts) (string, error) {
 	files, err := e.Tasks.Read(f.root, f.run.Task)
 	switch {
@@ -161,7 +161,7 @@ func (e *Engine) unsigned(ctx context.Context, f closeFacts) (string, error) {
 		return "", nil
 	}
 	if !slices.ContainsFunc(f.run.Route.Stages, func(s process.Stage) bool { return s.Output == artifacts.Review }) {
-		if files.Class == process.T2 || files.Class == process.T3 {
+		if files.Class == process.T2 || files.Class == process.T3 || files.Class == process.T4 {
 			return "the run read the change with no reviewer, which Jig asks of a " + string(files.Class), nil
 		}
 		return "", nil

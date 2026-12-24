@@ -254,8 +254,21 @@ func (c *change) completed(r *Run) error {
 }
 
 // enter creates the node of a stage from the results there are. before is the change a reader of a
-// repair is given ahead of the present one, or "".
+// repair is given ahead of the present one, or "". A document of a gate that the run wrote already
+// is written once more from what it was written from, see again.
 func (c *change) enter(r *Run, next process.Stage, before string) error {
+	if r.Route.Gated() && (next.Output == artifacts.Alternatives || next.Output == artifacts.Design) {
+		inputs, err := c.again(r, next)
+		if err != nil {
+			return err
+		}
+		if len(inputs) > 0 {
+			if err := c.newNode(r, next, inputs, ""); err != nil {
+				return err
+			}
+			return c.goOn(r)
+		}
+	}
 	list, err := c.Nodes(r.ID)
 	if err != nil {
 		return err
@@ -361,7 +374,7 @@ func (e *Engine) questions(ctx context.Context, s seen) ([]artifacts.Question, e
 // asked is the class the seen node's output asks for, when it is another than the run's.
 func (e *Engine) asked(ctx context.Context, s seen) (p pending, err error) {
 	switch s.output.Kind {
-	case artifacts.Discovery, artifacts.Design, artifacts.Specification, artifacts.Plan, artifacts.Change, artifacts.Classification:
+	case artifacts.Discovery, artifacts.Design, artifacts.Specification, artifacts.Alternatives, artifacts.Plan, artifacts.Change, artifacts.Classification:
 	default:
 		return p, nil
 	}

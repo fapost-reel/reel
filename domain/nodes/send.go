@@ -102,7 +102,7 @@ func (e *Engine) ClaimShip(ctx context.Context, node string, seen Previewed) (a 
 		// What is sent under a nearer level is not merged when the level is raised later: that is no
 		// yes to this one.
 		if r.Reach == reach.Merge && to != reach.Merge {
-			return c.once(&r, PullLeft, "the level of the project was no longer Merge when the work was sent", PullMerged, PullLeft)
+			return c.once(&r, PullLeft, sentNearer, PullMerged, PullLeft)
 		}
 		return nil
 	})

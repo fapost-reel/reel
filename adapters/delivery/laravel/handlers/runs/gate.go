@@ -17,11 +17,18 @@ import (
 // answerLimit is how many characters the remark on a design takes, and each answer to a question.
 const answerLimit = 4000
 
-// DesignGate is the design a run waits with: the text a yes is given to, whole, and its digest.
+// DesignGate is what a run waits with: the texts a yes is given to, whole, and the one digest of
+// them all.
 type DesignGate struct {
 	Digest    string         `json:"digest"`
-	Text      string         `json:"text"`
+	Documents []GateDocument `json:"documents"`
 	Questions []GateQuestion `json:"questions"`
+}
+
+// GateDocument is one of those texts: the design and, at T4, what it stands on.
+type GateDocument struct {
+	Kind string `json:"kind"`
+	Text string `json:"text"`
 	// Changes is null until the person has answered once.
 	Changes *GateChanges `json:"changes"`
 }
@@ -33,7 +40,7 @@ type GateQuestion struct {
 	Recommended string   `json:"recommended"`
 }
 
-// GateChanges is the text against the one the last answer was given on.
+// GateChanges is a text against its form in the record the last answer was given on.
 type GateChanges struct {
 	Changed []GateSection `json:"changed"`
 	Same    []string      `json:"same"`
@@ -73,10 +80,14 @@ func loadApproved(tx nodes.Tx, run nodes.Run) (*Approved, error) {
 func (h *Handler) withDesign(ctx context.Context, w *Waiting) *Waiting {
 	gate, err := h.readGate(ctx, w.gate)
 	if err != nil {
-		h.Log.Warn("the design of a run cannot be read", "digest", w.gate.Design.Digest, "error", err)
-		w.Error = "The design cannot be read: its file was changed on disk or cannot be opened."
+		h.Log.Warn("the documents at the gate of a run cannot be read", "digest", w.gate.Design.Digest, "error", err)
+		what, its := "design", "its file was"
+		if w.gate.Alternatives.ID != "" {
+			what, its = "documents", "a file of theirs was"
+		}
+		w.Error = "The " + what + " cannot be read: " + its + " changed on disk or cannot be opened."
 		if errors.Is(err, fs.ErrNotExist) {
-			w.Error = "The design cannot be read: its file was removed outside Reel."
+			w.Error = "The " + what + " cannot be read: " + its + " removed outside Reel."
 		}
 		return w
 	}
@@ -84,6 +95,8 @@ func (h *Handler) withDesign(ctx context.Context, w *Waiting) *Waiting {
 	return w
 }
 
+// readGate reads one record of what is shown and takes every document from it, so that the page
+// shows exactly what its digest names.
 func (h *Handler) readGate(ctx context.Context, g nodes.Gate) (*DesignGate, error) {
 	text, err := g.Text(ctx, h.Content)
 	if err != nil {
@@ -98,23 +111,39 @@ func (h *Handler) readGate(ctx context.Context, g nodes.Gate) (*DesignGate, erro
 	if err != nil {
 		return nil, err
 	}
-	out := &DesignGate{Digest: artifacts.Digest(text), Text: string(text), Questions: []GateQuestion{}}
+	out := &DesignGate{Digest: artifacts.Digest(text), Documents: []GateDocument{}, Questions: []GateQuestion{}}
 	for _, q := range said.Questions {
 		out.Questions = append(out.Questions, GateQuestion{Text: q.Text, Context: q.Context, Options: append([]string{}, q.Options...), Recommended: q.Recommended})
 	}
-	if g.Answered == "" {
-		return out, nil
+	var answered []byte
+	if g.Answered != "" {
+		if answered, err = h.Content.Get(ctx, g.Answered); err != nil {
+			return nil, err
+		}
 	}
-	before, err := h.Content.Get(ctx, g.Answered)
-	if err != nil {
-		return nil, err
+	shown, before := artifacts.DecodeGate(text), artifacts.DecodeGate(answered)
+	add := func(kind artifacts.Kind, now, was []byte) {
+		d := GateDocument{Kind: string(kind), Text: string(now)}
+		if g.Answered != "" {
+			d.Changes = compared(was, now)
+		}
+		out.Documents = append(out.Documents, d)
 	}
-	changed, same, gone := artifacts.CompareSections(before, text)
-	out.Changes = &GateChanges{Changed: []GateSection{}, Same: titles(same), Gone: titles(gone)}
-	for _, s := range changed {
-		out.Changes.Changed = append(out.Changes.Changed, GateSection{Title: s.Title, Text: s.Text})
+	if len(shown.Alternatives) > 0 {
+		add(artifacts.Specification, shown.Specification, before.Specification)
+		add(artifacts.Alternatives, shown.Alternatives, before.Alternatives)
 	}
+	add(artifacts.Design, shown.Design, before.Design)
 	return out, nil
+}
+
+func compared(before, now []byte) *GateChanges {
+	changed, same, gone := artifacts.CompareSections(before, now)
+	out := &GateChanges{Changed: []GateSection{}, Same: titles(same), Gone: titles(gone)}
+	for _, s := range changed {
+		out.Changed = append(out.Changed, GateSection{Title: s.Title, Text: s.Text})
+	}
+	return out
 }
 
 // titles names the part before the first heading, which has none.
@@ -134,7 +163,7 @@ type approveForm struct {
 	Digest string `json:"digest"`
 }
 
-// Approve is a person's yes to the design as it was shown.
+// Approve is a person's yes to the texts as they were shown.
 func (h *Handler) Approve(r *web.Request) *web.Response {
 	form, err := r.Bind[approveForm]()
 	if err != nil {
@@ -153,9 +182,12 @@ type designAnswerForm struct {
 		Choice string `json:"choice"`
 	} `json:"choices"`
 	Remark string `json:"remark"`
+	// About names the document the remark is on, the design when it is empty.
+	About string `json:"about"`
 }
 
-// DesignAnswer sends a design back with choices for its questions and a remark on the whole of it.
+// DesignAnswer sends a gate back with choices for the design's questions and a remark on one of its
+// documents.
 func (h *Handler) DesignAnswer(r *web.Request) *web.Response {
 	form, err := r.Bind[designAnswerForm]()
 	if err != nil {
@@ -177,7 +209,15 @@ func (h *Handler) DesignAnswer(r *web.Request) *web.Response {
 	case utf8.RuneCountInString(form.Remark) > answerLimit:
 		return web.Invalid("action", "Shorten the remark to 4000 characters.")
 	}
+	var about []artifacts.Kind
+	switch kind := artifacts.Kind(form.About); kind {
+	case "":
+	case artifacts.Specification, artifacts.Alternatives, artifacts.Design:
+		about = []artifacts.Kind{kind}
+	default:
+		return web.Invalid("action", "A remark is on the specification, the alternatives or the design.")
+	}
 	return h.act(r, &form.Named, "", func(ctx context.Context, run string) error {
-		return h.Engine.AnswerDesign(ctx, run, form.Digest, list, form.Remark)
+		return h.Engine.AnswerDesign(ctx, run, form.Digest, list, form.Remark, about...)
 	})
 }

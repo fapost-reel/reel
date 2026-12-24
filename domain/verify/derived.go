@@ -1,0 +1,49 @@
+package verify
+
+// The carry and lock of Jig's profiles, as Jig collects them for a new tree (core/task/bootstrap).
+
+import (
+	"slices"
+
+	"github.com/fapost-reel/reel/domain/settings"
+)
+
+// Derived is what the profiles ask a run's tree to be given: the lists of the whole stack, or of the
+// named profiles when no stack can be built. A layer whose table of checks is wrong keeps its lists,
+// and a profile that is a link is not read.
+func Derived(profiles []string, tree Tree) (settings.Derived, error) {
+	var out settings.Derived
+	c := &checks{req: Request{Profiles: profiles}, files: tree.Files(), tree: tree}
+	stack, _, err := c.stacked()
+	if err != nil {
+		return out, err
+	}
+	names := profiles
+	if stack != nil {
+		names = stack.order
+	}
+	for _, name := range names {
+		p, err := c.installed(name)
+		if err != nil {
+			return settings.Derived{}, err
+		}
+		if p.linked {
+			continue
+		}
+		for _, path := range p.list("carry") {
+			// A path that cannot be taken stays as written, so that the tree says why.
+			if clean, why := settings.CleanDerived(path); why == "" {
+				path = clean
+			}
+			if !slices.ContainsFunc(out.Carry, func(d settings.DerivedPath) bool { return d.Path == path }) {
+				out.Carry = append(out.Carry, settings.DerivedPath{Path: path, Install: p.get("install")})
+			}
+		}
+		for _, lock := range p.list("lock") {
+			if !slices.Contains(out.Locks, lock) {
+				out.Locks = append(out.Locks, lock)
+			}
+		}
+	}
+	return out, nil
+}

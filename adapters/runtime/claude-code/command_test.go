@@ -205,7 +205,7 @@ func TestWhatTheCLIOpens(t *testing.T) {
 // The stages that plan, check a plan and review write and read kinds of their own.
 func TestThePlanAndTheReviewAreKindsOfTheRuntime(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []artifacts.Kind{artifacts.Plan, artifacts.PlanCheck, artifacts.Review, artifacts.Discovery, artifacts.Design} {
+	for _, kind := range []artifacts.Kind{artifacts.Plan, artifacts.PlanCheck, artifacts.Review, artifacts.Discovery, artifacts.Design, artifacts.Alternatives} {
 		f := newRun(t, recording(t, "success"), artifacts.Specification)
 		f.request.Output = kind
 		f.request.Inputs = append(f.request.Inputs, executors.Input{Kind: kind, Content: []byte("# x\n")})

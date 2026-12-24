@@ -115,7 +115,8 @@ func chain(tx Tx, r Run) ([]Run, error) {
 // atHand are the results the runs before r left that r does not make again: the discovery, the
 // specification, the plan and its check. A design is always written again, for its yes is a run's.
 // aside is what no stage of r is given and its first one reads beside: a specification too short to
-// plan from, and on a gated route any specification and plan, which hold the person's answers.
+// plan from, and on a gated route any specification and plan, the last alternatives and design and
+// the answers given at their gates, which hold the person's decisions.
 func (c *change) atHand(r *Run) (have map[artifacts.Kind]artifacts.Envelope, aside []string, err error) {
 	have = map[artifacts.Kind]artifacts.Envelope{}
 	if r.Previous == "" {
@@ -126,7 +127,8 @@ func (c *change) atHand(r *Run) (have map[artifacts.Kind]artifacts.Envelope, asi
 		return nil, nil, err
 	}
 	short := false
-	var checked artifacts.Envelope
+	var checked, laid, designed artifacts.Envelope
+	designs := map[string]bool{}
 	for _, run := range chain[:len(chain)-1] {
 		list, err := c.Nodes(run.ID)
 		if err != nil {
@@ -151,6 +153,10 @@ func (c *change) atHand(r *Run) (have map[artifacts.Kind]artifacts.Envelope, asi
 				have[a.Kind] = a
 			case artifacts.PlanCheck:
 				checked = a
+			case artifacts.Alternatives:
+				laid = a
+			case artifacts.Design:
+				designed, designs[a.ID] = a, true
 			}
 		}
 	}
@@ -161,6 +167,16 @@ func (c *change) atHand(r *Run) (have map[artifacts.Kind]artifacts.Envelope, asi
 				aside = append(aside, a.ID)
 			}
 		}
+		for _, a := range []artifacts.Envelope{laid, designed} {
+			if a.ID != "" {
+				aside = append(aside, a.ID)
+			}
+		}
+		answers, err := c.gateAnswers(r, designs)
+		if err != nil {
+			return nil, nil, err
+		}
+		aside = append(aside, answers...)
 	}
 	// A document that argued for less than the run now is, is written again. One that asked for more
 	// holds: written again it would only raise the class back.

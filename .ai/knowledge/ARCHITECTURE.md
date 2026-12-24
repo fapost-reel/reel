@@ -17,7 +17,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **The core** (feature-core-model) — plain Go packages; `nodes` depends on the others, never the reverse:
   - **process** (`domain/process`) — a project's process: routes and stages, Reel's default process file and stage
     instructions, a project's override of them, and the versions of both (feature-process-file);
-  - **verify** (`domain/verify`) — which project checks and scripts of a gate run, what they came to and which risk tests are proven, over a
+  - **verify** (`domain/verify`) — which project checks and scripts of a gate run, what they came to, what the profiles ask a tree to be given and which risk tests are proven, over a
     tree and a runner it is given;
   - **knowledge** (`domain/knowledge`) — which documents a stage is given, their check and the decisions about
     them, as in Jig, and what the program judges and writes in what consolidation left (feature-knowledge);
@@ -66,7 +66,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **Ship** (`adapters/runtime/ship`, `adapters/forge/github`) — the last stage: Reel builds the commit from the
   artifacts and takes it as far as the level says (adr-20261222-reel-ships-the-work-itself,
   adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks). `domain/lead`
-  merges after the run. The same adapter fetches the default branch into Reel's copy for the runs of the autopilot
+  merges after the run, and has a branch that fell behind brought up to date first
+  (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch). The same adapter fetches the default branch into Reel's copy for the runs of the autopilot
   (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps), and sends a person's change of the team's
   file (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel), and reads a change from its patch
   for the receipt of a review. It also puts the knowledge of a consolidation together for judging and writes the
@@ -89,8 +90,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 Plain Go packages under `domain/<module>/`; none imports the framework
 (adr-20261221-the-core-is-go-with-laravel-for-go-at-the-edges).
 
-- **process** — still to come: the route of T4, whose instructions are there, and a variant of an instruction
-  per executor or model.
+- **process** — still to come: a variant of an instruction per executor or model.
 - **knowledge** — still to come: the page where a person decides about proposals.
 - **nodes** — still to come: pause, forks and picks
   (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes).
@@ -148,7 +148,7 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
    workspace tree inside the sandbox, with the stage instructions and the project's knowledge in the stage
    request
    → the artifact is checked and published → the journal records every step and the interface shows it
-   live → ship takes the work as far as the level says, and a merge follows the run. On the route of T3 the run stops at its design for a person's yes before anything is changed
+   live → ship takes the work as far as the level says, and a merge follows the run. On the routes of T3 and T4 the run stops at its design, at T4 with the specification and the alternatives, for a yes before anything is changed
    (adr-20261224-a-design-waits-for-a-yes-to-the-text-that-was-shown). Still to come: a macOS notification of a stop.
 2. **A fork.** From any node the person forks onto another executor or route → the new node reuses its
    parents' outputs → both branches run side by side → the person picks a result → the other trees are

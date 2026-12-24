@@ -18,8 +18,10 @@ const criteria = computed(() => !!props.run.class || items.value.length > 0 || !
 const none = computed(() => {
     const { source } = props.run.criteria
     if (source === 'specification' || source === 'design') return 'The ' + source + ' names no criteria.'
-    if (props.run.stages.some((s) => s.writes === 'specification')) return 'The analysis writes the criteria.'
-    if (props.run.stages.some((s) => s.writes === 'design')) return 'The design writes the criteria.'
+    const writes = (kind: string) => props.run.stages.some((s) => s.writes === kind)
+    // A route with both has a stage that specifies; with one of them, that one states the criteria.
+    if (writes('specification')) return writes('design') ? 'The specification writes the criteria.' : 'The analysis writes the criteria.'
+    if (writes('design')) return 'The design writes the criteria.'
     return 'The brief names no criteria: its goal is what the work is verified against.'
 })
 </script>

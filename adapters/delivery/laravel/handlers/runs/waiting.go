@@ -97,7 +97,7 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 	}
 	want := []artifacts.Kind{artifacts.Questions}
 	if run.Need == nodes.NeedClass {
-		want = []artifacts.Kind{artifacts.Discovery, artifacts.Design, artifacts.Specification, artifacts.Plan, artifacts.Change, artifacts.Classification}
+		want = []artifacts.Kind{artifacts.Discovery, artifacts.Design, artifacts.Specification, artifacts.Alternatives, artifacts.Plan, artifacts.Change, artifacts.Classification}
 	}
 	if slices.Contains(want, out.Kind) {
 		w.asked, w.askedKind = out.Digest, out.Kind

@@ -51,7 +51,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   nobody checked, is told in the `Route` section of the pull request, from pinned records alone, so a repeat of ship sends the
   same text. A failure is named there by its kind only: its message may hold a path of the person's.
 - A risk test that was not seen red, with its reason, and the test of a hotfix's bug are told there too.
-- A yes given by Reel to a design, and a design nobody else read, are told in the `Route` section too.
+- A yes given by Reel to a design, a design nobody else read, and what the run's tree was not given are told in the `Route` section too.
 - An action of the page names the stop it answers by node and by the number of its `run.waiting` event: a repeat may
   wait at the same node again. The check and the action hold one lock, and nothing but an action moves a waiting run. The
   answer about a merge names the commit that was shown: a run that has ended has no stop.
@@ -63,7 +63,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   (feature-knowledge).
 - The merge of a manual run, and of any change that raises the version
   (adr-20261223-a-raised-version-waits-for-a-person), waits for a person after `pull.ready`, with no look at the forge meanwhile; the limit of the wait
-  counts from ship until they are asked, and from their yes after it. It ends a wait for checks, never one whose checks
+  counts from ship until they are asked, and from their yes or "Check again" after it. It ends a wait for checks, never one whose checks
   have passed: a Mac that slept all night still asks, or merges what was allowed.
 - A file named `demo` in the data directory keeps the daemon from leading runs: `reel-demo` fills such a directory with
   runs of a fake executor, and a real agent would carry them on.
@@ -72,12 +72,15 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   A yes to what was shown is used up when it would be something else now, and the person is asked anew.
 - A run that began at the level merge and was sent under a nearer one gets its `pull.left` in the claim: a level that
   is raised later is no yes to that pull request.
-- What waits to be merged is every completed run of that level with neither `pull.merged` nor `pull.left`, so a
+- What waits to be merged is every completed run of that level whose last of `pull.merged`, `pull.left` and `pull.again` is not one of the first two, so a
   restart loses nothing. The forge is asked how the pull request stands before every merge: an answer that was lost
   may have merged it. A look comes every 30 seconds and starts `gh` twice, four times when it merges. A merge needs
   two green looks in a row, since GitHub lists a check that waits for another one only after that has ended, and the
   checks are read once more right before it.
 
+- An update of a branch that fell behind is written as `pull.update` before it is pushed
+  (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch). Its commit is the pull request's from then on: `PullOf` takes the
+  question and the yes back, and a branch that still holds the commit before gets the recorded update again.
 - How many places are taken is counted by one rule, `nodes.PlacesTaken`, before the default branch is fetched: a merge that
   lands during the fetch must not let a task start on the base before it. The machine's limit counts running runs alone.
 - The queue is read in two layers: `adapters/tasks/jig` follows `jig queue next`, and `Engine.Queue` lays over it Reel's own runs,
@@ -91,11 +94,15 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Answered runs of a project go on by the priority of their task, then by the earlier stop.
 - Which projects get the machine's free places is decided on the loop of the queue before any look starts, since each look
   has a goroutine of its own. A project that cannot start wants no place, so it holds no other up.
-- A tree is made from the repository that has the base, which may be Reel's copy; what `worktree.carry` names is always
-  taken from the project's folder, the only one that has it.
+- A tree is made from the repository that has the base, which may be Reel's copy; what `worktree.carry` and the profiles name is
+  always taken from the project's folder, the only one that has it (adr-20261224-a-runs-tree-takes-what-the-profiles-name).
+  What the profiles name and the tree did not get is written after the start as `run.left_out`; when that fails, the daemon's log has it.
 - A change of the team's file is no run. It is recorded with its commit and branch before the first outside step, and each
   step does nothing when it took effect already, so a restart goes on with it. How its pull request stands is judged by the
   same function as a run's (`judge`).
+- "Check again" writes `pull.again`, and whoever asks whether a wait has ended has to read the newest of the three events, not whether
+  one is there: `PullOf`, `RunFilter.Unsettled` in both stores, the page. A task taken back from `ready` meanwhile stays `active` until
+  the merge closes it. A pull request a person merged themself is found merged at the first look after the press.
 - Every finished run of the level merge must come to `pull.merged` or `pull.left`: until then one of the autopilot keeps
   new tasks waiting, also while a person is asked about a raise of the version.
 - A base is bound to the level it was chosen for: a level moved before the start refuses it. Whether a commit is in the
@@ -148,8 +155,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Where Reel still does less than Jig:
   - it writes no branch into a task's `state`, and closes there only what its autopilot merged: a T0, a T1, and a T2 or a
     T3 whose receipt names the review its class asks for, unless filed before `route_evidence` or a hotfix of T2, which ask
-    for none; a T3 also with a yes to its `design.md` as it is, unless a P0 or a P1 is open or fixed in its `findings`. A T4 a
-    person closes, and a task of a manual run too. The receipt is current on the branch Reel sent, unless consolidation
+    for none; a T3 also with a yes to its `design.md` as it is, unless a P0 or a P1 is open or fixed in its `findings`. A T4
+    closes with a receipt of its review and a yes, both of its three texts as they are. A task of a manual run a person closes. The receipt is current on the branch Reel sent, unless consolidation
     added to a document a path or a domain the change matches: Jig calls it stale then, as it would its own. After the merge
     it is stale too, so a person who closes a merged task by hand signs it first: `jig task receipt <id> --stage review` (`architecture-review` for a T3),
     `jig context acknowledge`, then `status ready`, `knowledge_consolidated true` and `status consolidated`. Reel signs
@@ -161,11 +168,13 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   - of Jig's profiles it runs `go`, `node`, `php`, `shell`, the layers over them and those with a `verify.sh` of the project's; no
     `covers`, no container, no green result reused. Under `verify.full_run: ci` a script with no test named after it leaves
     `tests/run.sh` to CI;
-  - a pull request that conflicts with the main branch, or is behind it where the branch must be up to date, stays open for
-    the person;
+  - a pull request that conflicts with the main branch stays open for the person;
   - it cannot send work into an epic, and refuses a manual run of such a task.
-- A cancelled check still ends the wait for a merge while the newer run of its workflow has not listed that check yet, as for a
-  job that waits for another. A check that failed in one run and passed in a newer one of the same commit ends it too.
+- A failed check ends the wait at once, and a re-run counts by itself only when it has begun by the next look;
+  later a person presses "Check again".
+- A branch that somebody deletes in the moment between the last look and the push of an update is made anew by that push.
+- How GitHub lists attempts, runs and jobs was read on GitHub on 2026-12-23. An update of a branch was tried against git and a
+  server that answers so, not on GitHub.
 - The process of an autopilot run is the one in the default branch on the forge, or at the level commit as last fetched, not
   the person's newest commit.
 - A damaged disk can still stop an autopilot with only a line in the log: a ready run whose base cannot be read, or whose
@@ -180,7 +189,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   it open" then records it as left open, and "Merge" as merged. Tasks that wait for it wait until one of them is pressed.
 - The merge was tried against a server that answers as GitHub is documented to, not against GitHub.
 - An autopilot's waiting merge is stopped by lowering the project's level; there is no button for one run. A pull request that was
-  left is not tried again.
+  left is tried again only after "Check again".
 - When the daemon is killed during a push, git may finish it. It ends by its own limit of 120 seconds without progress,
   and a repeat finds the branch.
 - A changed git name or e-mail between two tries of ship gives another commit, and the second is refused.

@@ -26,6 +26,8 @@ type project struct {
 	there   map[string]string
 	// saw is what a command that is looked at line by line wrote, where that is more than is kept.
 	saw map[string]string
+	// absent are the packages vendor lacks.
+	absent []string
 }
 
 // probe answers a question of the shell: whether a tool is installed, or which paths are there.
@@ -40,6 +42,14 @@ func (p *project) probe(c verify.Command) verify.Done {
 		return verify.Done{}
 	}
 	var out strings.Builder
+	if strings.Contains(c.Args[2], "installed.php") {
+		for _, name := range c.Args[4:] {
+			if slices.Contains(p.absent, name) {
+				out.WriteString(name + "\n")
+			}
+		}
+		return verify.Done{Output: []byte(out.String())}
+	}
 	for _, name := range c.Args[4:] {
 		kind := p.there[strings.TrimPrefix(name, "./")]
 		if kind == "" {

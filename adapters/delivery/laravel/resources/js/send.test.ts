@@ -1,6 +1,7 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Dock from './components/Dock.vue'
+import MergeAsk from './components/MergeAsk.vue'
 import NodePanel from './components/NodePanel.vue'
 import type { Node, Preview, Run, Waiting } from './types'
 
@@ -88,11 +89,22 @@ describe('the ship node of a run that merges', () => {
 
     it('says how long it has waited, and how it ended, with nothing green', () => {
         expect(show({}).text()).toContain('Waiting for the checks to merge, 1m 35s')
-        const merged = show({ merge: { merged: true, reason: '' } })
+        const merged = show({ merge: { merged: true, reason: '', left: 0 } })
         expect(merged.find('.merge').text()).toBe('Merged')
         expect(merged.html()).not.toContain('tone-ok')
-        expect(show({ merge: { merged: false, reason: 'a check failed' } }).text()).toContain('Not merged: a check failed')
+        expect(show({ merge: { merged: false, reason: 'a check failed', left: 41 } }).text()).toContain('Not merged: a check failed')
         expect(show({ reach: 'pull_request' }).find('.merge').exists()).toBe(false)
+    })
+
+    it('looks again at one that was left open, and names the end it shows', async () => {
+        const left = show({ merge: { merged: false, reason: 'a check failed', left: 41 } })
+        const button = left.findAll('button').find((b) => b.text() === 'Check again')!
+        expect(left.text()).toContain('as long as the branch holds the commit Reel sent or made')
+        await button.trigger('click')
+        expect(left.emitted('again')).toEqual([[41]])
+        await left.setProps({ busy: true })
+        expect(button.attributes('disabled')).toBeDefined()
+        for (const over of [{}, { merge: { merged: true, reason: '', left: 0 } }] as Partial<Run>[]) expect(show(over).text()).not.toContain('Check again')
     })
 
     it('promises the question to an autopilot run whose pull request holds the merge', () => {
@@ -105,8 +117,20 @@ describe('the ship node of a run that merges', () => {
     it('runs no time while the person is waited for, and says what comes before and after their yes', () => {
         const manual = show({ mode: 'manual' })
         expect(manual.find('.merge').text()).toBe('Waiting for the checks, 1m 35s. Then it asks you before the merge.')
-        const asked = show({ mode: 'manual', asked: { commit: 'c', number: 7, url: 'https://github.com/o/n/pull/7', version: { known: true, file: '', old: '', new: '' } } })
+        const asked = show({ mode: 'manual', asked: { commit: 'c', number: 7, url: 'https://github.com/o/n/pull/7', version: { known: true, file: '', old: '', new: '' }, updated: false } })
         expect(asked.find('.merge').text()).toBe('The checks passed. It waits for your answer before the merge.')
         expect(show({ mode: 'manual', allowed: true }).find('.merge').text()).toBe('Waiting for the checks to merge, 1m 35s')
+    })
+})
+
+describe('the question about a merge', () => {
+    const asked = { commit: 'c'.repeat(40), number: 7, url: 'https://github.com/o/n/pull/7', version: { known: true, file: '', old: '', new: '' } }
+
+    it('says that the branch was brought up to date, and names the new commit', async () => {
+        const page = mount(MergeAsk, { props: { busy: false, asked: { ...asked, updated: true } } })
+        expect(page.text()).toContain('The branch had fallen behind, so Reel merged the default branch into it.')
+        await page.findAll('button')[0].trigger('click')
+        expect(page.emitted('answer')).toEqual([[{ commit: asked.commit, merge: true }]])
+        expect(mount(MergeAsk, { props: { busy: false, asked: { ...asked, updated: false } } }).text()).not.toContain('fallen behind')
     })
 })
