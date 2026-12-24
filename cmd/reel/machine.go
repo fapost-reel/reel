@@ -161,5 +161,5 @@ func (s *starter) Preview(ctx context.Context, run string) (forge.Preview, error
 }
 
 func (s *starter) Accounts(ctx context.Context) ([]string, error) {
-	return s.forge.Accounts(ctx, forgeHost)
+	return s.forge.Accounts(ctx, forge.Repository{Host: forgeHost})
 }

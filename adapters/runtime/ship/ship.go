@@ -983,7 +983,10 @@ func (r *Runtime) origin(ctx context.Context, git, root string) (forge.Repositor
 		return none, refuse(executors.Configuration, "%w: %s has no remote named origin", ErrNoRepository, root)
 	}
 	// The address may hold a password, so it goes into no error.
-	repository, ok := r.Forge.Parse(strings.TrimSpace(string(address)))
+	repository, ok, err := r.Forge.Parse(ctx, strings.TrimSpace(string(address)))
+	if err != nil {
+		return none, &refusal{kindOf(err), err}
+	}
 	if !ok {
 		return none, refuse(executors.Configuration, "%w: point origin of %s at a repository of %s", ErrNoRepository, root, host)
 	}
@@ -994,7 +997,7 @@ func (r *Runtime) origin(ctx context.Context, git, root string) (forge.Repositor
 // returns it with the default branch.
 func (r *Runtime) as(ctx context.Context, repository forge.Repository, account string) (string, string, error) {
 	if account == "" {
-		logins, err := r.Forge.Accounts(ctx, repository.Host)
+		logins, err := r.Forge.Accounts(ctx, repository)
 		switch {
 		case err != nil:
 			return "", "", &refusal{kindOf(err), err}
