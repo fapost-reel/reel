@@ -33,7 +33,9 @@ fear is a check that nobody ran.
 - **A covered check that nobody ran is `blocked`**: every line of the runner for that role is a skip for want of a tool, or it ran nothing at
   all. A runner that ran something and names no line of the role is noted, with what it skipped. A runner names the line of the
   suite by its role, `tests` or `tests (…)`.
-- **A risk test is proven by the runner first.** The covered profile is asked when no other proved it; a failure stands.
+- **A risk test is proven by the runner first.** The covered profile is asked when no other proved it. A failure on the change
+  stands, whichever of the two finds it. Where the runner saw the test pass, a covered profile that ran nothing, was refused or was killed leaves
+  the runner's answer.
 - **A shell library narrows by function.** An edit inside top-level functions of a script with no test of its own asks for the tests of
   the scripts that name those functions, one through another. When it cannot be told what was edited, the full set is asked, which a narrowed
   run leaves to CI. When a caller may be out of sight, the tests found run and the line says that the full set is left to CI: a command that is a
