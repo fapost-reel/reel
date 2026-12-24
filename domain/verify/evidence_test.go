@@ -810,6 +810,7 @@ func TestARefusedTestOfACoveredCheck(t *testing.T) {
 		green, red func(verify.Command) verify.Done
 	}
 	proving, failing := side{passes, breaks}, side{breaks, breaks}
+	idle, killed := ends(verify.Done{}), ends(verify.Done{Code: 137})
 	refusing, unproved := side{refused, breaks}, side{passes, passes}
 	const (
 		kept   = "skip (not proved: the sandbox refused it, left to CI"
@@ -829,6 +830,8 @@ func TestARefusedTestOfACoveredCheck(t *testing.T) {
 		"the runner cannot run one, go refused":      {golang: refusing, access: "closed", ci: true, risk: kept, bug: kept},
 		"the runner refused, go failing":             {upper: &side{refused, red}, golang: failing, access: "closed", ci: true, risk: faulty, bug: faulty},
 		"the runner refused, go never red":           {upper: &side{refused, red}, golang: unproved, access: "closed", ci: true, risk: kept},
+		"the runner refused, go runs no test":        {upper: &side{refused, red}, golang: side{idle, idle}, access: "closed", ci: true, risk: kept, bug: kept},
+		"the runner refused, go killed":              {upper: &side{refused, red}, golang: side{killed, killed}, access: "closed", ci: true, risk: kept, bug: kept},
 		"the runner refused, go proving":             {upper: &side{refused, red}, golang: proving, access: "closed", ci: true, risk: ok, bug: ok},
 		"the runner refused without the change":      {upper: &side{green, refused}, golang: unproved, access: "closed", ci: true, risk: kept},
 		"refused without the change, go failing":     {upper: &side{green, refused}, golang: failing, access: "closed", ci: true, risk: faulty},

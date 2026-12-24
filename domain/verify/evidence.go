@@ -222,7 +222,9 @@ func (p *proofs) bug(ctx context.Context, r *result, tests []string) error {
 			if err != nil {
 				return err
 			}
-			if other.kind != endUnrun || !wasLeft(ends[i]) && wasLeft(other) {
+			// What was refused is left to CI unless the test passed or failed here.
+			if other.kind == endPassed || other.kind == endFailed ||
+				!wasLeft(ends[i]) && (other.kind != endUnrun || wasLeft(other)) {
 				ends[i] = other
 			}
 		}
