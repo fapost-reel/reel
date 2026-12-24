@@ -91,8 +91,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Answered runs of a project go on by the priority of their task, then by the earlier stop.
 - Which projects get the machine's free places is decided on the loop of the queue before any look starts, since each look
   has a goroutine of its own. A project that cannot start wants no place, so it holds no other up.
-- A tree is made from the repository that has the base, which may be Reel's copy; what `worktree.carry` names is always
-  taken from the project's folder, the only one that has it.
+- A tree is made from the repository that has the base, which may be Reel's copy; what `worktree.carry` and the profiles name is
+  always taken from the project's folder, the only one that has it (adr-20261224-a-runs-tree-takes-what-the-profiles-name).
+  What the profiles name and the tree did not get is written after the start as `run.left_out`; when that fails, the daemon's log has it.
 - A change of the team's file is no run. It is recorded with its commit and branch before the first outside step, and each
   step does nothing when it took effect already, so a restart goes on with it. How its pull request stands is judged by the
   same function as a run's (`judge`).

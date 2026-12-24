@@ -41,10 +41,11 @@ and the agent closes the task. In Reel a program leads the route, so the program
 - **Jig's `go`, `node`, `php` and `shell` run without a script of the project's, and layers (`extends`) are resolved as Jig does**, so
   `laravel` runs php's tests through artisan. A stack or a layer that cannot work runs nothing.
 - **A check installs nothing.** Packages the project names and the tree has not, `node_modules` or a tool of `vendor/bin`, block the
-  check with the reason, where Jig skips it or lets it fail: a repair cannot bring them, `worktree.carry` can. So does the
+  check with the reason, where Jig skips it or lets it fail: a repair cannot bring them; a run takes them from
+  the project's folder when it starts (adr-20261224-a-runs-tree-takes-what-the-profiles-name). So does the
   package manager of a declared script of node that the sandbox does not see. `composer`, `shellcheck` and a tool the project does
-  not name are a skip when they are missing, as in Jig; where all of `vendor` is missing nobody knows which tools come with it, and each
-  check of a tool blocks.
+  not name are a skip when they are missing, as in Jig; where all of `vendor` or a package the project asks for is missing, nobody
+  knows which tools come with it, and each check of a tool that is not there blocks.
 - **The commands of `node`, `php` and `shell` have an empty home folder** in the state directory. The person's is closed, and pnpm, yarn and
   composer break on that or make every red test look refused.
 - **Where nothing passed and Reel does not know a profile, the document says `checks: none`**, never `passed`. The run goes on, and the
@@ -80,9 +81,8 @@ where Reel ran the checks.
 - A Go project whose modules lie in the home folder's cache, or whose tests open a port, is blocked: a node reads neither.
   `verify.full_run: ci` with a `-` line in the map leaves such a check to CI.
 - Nothing green is reused: a repeated verification runs the checks again.
-- A project on node or php without `worktree.carry` for its packages waits for a person, until the profiles' own `carry` is read
-  (task `port-profile-carry`).
+- A project on node or php whose packages are not installed in its folder waits for a person.
 - A project's own `verify.sh` keeps the person's closed home folder: a red test of pnpm in it may be told as `blocked`.
-- `.env` comes into an autopilot's tree only when `worktree.carry` names it, and then an agent can read it. Without it a Laravel test
+- `.env` comes into an autopilot's tree only when `worktree.carry` names it, never by a profile, and then an agent can read it. Without it a Laravel test
   that needs the key of the application is `blocked`; a key for the tests in `phpunit.xml` mends that.
 - `covers` is not read: such a check runs twice, and a note says so (task `port-profile-covers`).

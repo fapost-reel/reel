@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/workspace"
@@ -41,6 +42,8 @@ type Trees struct {
 	root string
 	box  workspace.Sandbox
 	git  func() (string, error)
+	// filling bounds all that Fill copies, 5 minutes unless a test sets it.
+	filling time.Duration
 }
 
 // New keeps trees under root; box runs git in the main checkout.
@@ -143,11 +146,6 @@ func (t *Trees) Create(ctx context.Context, run, repo, project, commit string, c
 		}
 		return nil
 	}
-	clone := func(from, to string) error {
-		cp := exec.CommandContext(ctx, "/bin/cp", "-cR", from, to)
-		cp.Env = []string{}
-		return outside(cp)
-	}
 	// An empty template: no sample hooks and no exclude file.
 	if err := outside(command(ctx, git, root, "init", "-q", "--template=", "--object-format="+format, "-b", branch, path)); err != nil {
 		return tree, err
@@ -158,7 +156,7 @@ func (t *Trees) Create(ctx context.Context, run, repo, project, commit string, c
 	// A shallow repository ends where this file says; without it git misses the parents.
 	shallow := filepath.Join(repo, ".git", "shallow")
 	if _, err := os.Lstat(shallow); err == nil {
-		if err := clone(shallow, filepath.Join(path, ".git", "shallow")); err != nil {
+		if err := clone(ctx, shallow, filepath.Join(path, ".git", "shallow")); err != nil {
 			return tree, err
 		}
 	}
@@ -185,19 +183,89 @@ func (t *Trees) Create(ctx context.Context, run, repo, project, commit string, c
 		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 			return tree, err
 		}
-		if err := clone(from, to); err != nil {
+		if err := clone(ctx, from, to); err != nil {
 			return tree, err
 		}
-		// Asked of the tree, which no node has been in yet: what git does not ignore there would
-		// count as the run's change and be sent.
-		list := command(ctx, git, path, "--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", "--", filepath.Clean(name))
-		if left, err := list.Output(); err != nil {
-			return tree, errors.Join(ctx.Err(), fmt.Errorf("apfs: whether git ignores %q is not known: %w", name, err))
-		} else if len(left) > 0 {
+		if left, err := seen(ctx, git, path, name); err != nil {
+			return tree, err
+		} else if left {
 			return tree, fmt.Errorf("apfs: cannot carry %q: git does not ignore it, so it would go into the run's change: add it to .gitignore and commit, or take it out of worktree.carry in .ai/config.yaml", name)
 		}
 	}
+	if len(carry) > 0 {
+		if _, err := dropOwn(ctx, git, project, path); err != nil {
+			return tree, err
+		}
+	}
 	return workspace.Tree{Run: run, Path: path}, nil
+}
+
+// dropOwn removes from a tree no node has been in a person's own settings of Jig that were copied into
+// it, and names them: what every .ai of the tree leads to, and what the project's own leads to. Only
+// the finished tree shows that, as a link and what it leads to may come from two paths.
+func dropOwn(ctx context.Context, git, project, tree string) (dropped []string, err error) {
+	drop := func(at string) error {
+		name, err := filepath.Rel(tree, at)
+		if err != nil || !filepath.IsLocal(name) || holdsGit(name) {
+			return err
+		}
+		if _, err := os.Lstat(at); errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		// What the commit holds is no person's.
+		held, err := command(ctx, git, tree, "--literal-pathspecs", "ls-files", "-z", "--", name).Output()
+		if err != nil || len(held) > 0 {
+			return err
+		}
+		dropped = append(dropped, filepath.ToSlash(name))
+		return os.RemoveAll(at)
+	}
+	file := filepath.Base(settings.OwnFile)
+	err = filepath.WalkDir(tree, func(at string, d fs.DirEntry, err error) error {
+		if err = errors.Join(err, ctx.Err()); err != nil {
+			return err
+		}
+		if at == filepath.Join(tree, ".git") {
+			return fs.SkipDir
+		}
+		if !strings.EqualFold(d.Name(), filepath.Dir(settings.OwnFile)) {
+			return nil
+		}
+		// A link that leads nowhere in the tree leads an agent nowhere: outside the tree it is closed.
+		if real, err := filepath.EvalSymlinks(filepath.Join(at, file)); err == nil {
+			return drop(real)
+		}
+		return nil
+	})
+	if real, own := filepath.EvalSymlinks(filepath.Join(project, settings.OwnFile)); err == nil && own == nil {
+		if name, outside := filepath.Rel(project, real); outside == nil && filepath.IsLocal(name) {
+			err = drop(filepath.Join(tree, name))
+		}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("apfs: a person's own settings in a tree: %w", err)
+	}
+	return dropped, nil
+}
+
+// clone copies a path without following a link in it.
+func clone(ctx context.Context, from, to string) error {
+	cp := exec.CommandContext(ctx, "/bin/cp", "-cR", from, to)
+	cp.Env = []string{}
+	if out, err := cp.CombinedOutput(); err != nil {
+		return errors.Join(ctx.Err(), fmt.Errorf("apfs: %s: %w: %s", strings.Join(cp.Args, " "), err, out))
+	}
+	return nil
+}
+
+// seen asks the tree, which no node has been in yet, whether git takes something of a copied path for
+// a new file: it would count as the run's change and be sent.
+func seen(ctx context.Context, git, tree, name string) (bool, error) {
+	out, err := command(ctx, git, tree, "--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", "--", filepath.Clean(name)).Output()
+	if err != nil {
+		return false, errors.Join(ctx.Err(), fmt.Errorf("apfs: whether git ignores %q is not known: %w", name, err))
+	}
+	return len(out) > 0, nil
 }
 
 // command is git in a directory of a repository no node wrote.
@@ -523,10 +591,19 @@ func (t *Trees) Remove(_ context.Context, tree workspace.Tree) error {
 // discard removes a run's directory without following a link, the marker last but one so that a
 // removal that stopped half way can be tried again.
 func discard(dir string) error {
-	tree := filepath.Join(dir, "tree")
-	// A node, or a tool such as Go's module cache, may leave directories nobody can empty and files
-	// flagged as unchangeable. Links are passed over: both calls would follow them.
-	filepath.WalkDir(tree, func(path string, d fs.DirEntry, err error) error {
+	for _, name := range []string{"tree", "carry"} {
+		if err := remove(filepath.Join(dir, name)); err != nil {
+			return fmt.Errorf("apfs: %w", err)
+		}
+	}
+	return os.RemoveAll(dir)
+}
+
+// remove deletes a folder of a run's. A node, or a tool such as Go's module cache, may leave
+// directories nobody can empty and files flagged as unchangeable. Links are passed over: both calls
+// would follow them.
+func remove(path string) error {
+	filepath.WalkDir(path, func(path string, d fs.DirEntry, err error) error {
 		if d != nil && d.Type()&fs.ModeSymlink == 0 {
 			syscall.Chflags(path, 0)
 			if d.IsDir() {
@@ -535,8 +612,5 @@ func discard(dir string) error {
 		}
 		return nil
 	})
-	if err := os.RemoveAll(tree); err != nil {
-		return fmt.Errorf("apfs: %w", err)
-	}
-	return os.RemoveAll(dir)
+	return os.RemoveAll(path)
 }

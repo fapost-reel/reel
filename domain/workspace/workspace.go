@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"os"
+
+	"github.com/fapost-reel/reel/domain/settings"
 )
 
 var (
@@ -83,6 +85,13 @@ type Sandbox interface {
 // Tree is where a run works.
 type Tree struct{ Run, Path string }
 
+// Left is something the profiles ask for that a tree was not given. What is said to a person, without
+// a path of this machine; Err is the detail for the log.
+type Left struct {
+	What string
+	Err  error
+}
+
 // Trees gives each autopilot run a tree of its own and checks the main checkout for a manual one.
 //
 // It may refuse a repository or a disk it cannot clone from. A tree holds the named commit with its
@@ -96,6 +105,11 @@ type Trees interface {
 	// them. One that is missing there is left out, and one that git does not ignore in the tree is
 	// refused, or it would count as the run's change.
 	Create(ctx context.Context, run, repo, project, commit string, carry []string) (Tree, error)
+	// Fill adds to a tree of Create what the profiles name, from the project's folder. It only fills
+	// empty places, takes no .env, but for one in a folder of packages it was told to take, and nothing
+	// git would take for the run's change, and leaves the project's folder as it is. What it does not take it says in Left. The
+	// error is for a cancelled context and a tree that is not Reel's.
+	Fill(ctx context.Context, tree Tree, project string, d settings.Derived) ([]Left, error)
 	// Main checks that the main checkout stands clean at the commit, or returns ErrBusy.
 	Main(ctx context.Context, run, repo, commit string) (Tree, error)
 	List(context.Context) ([]Tree, error)
