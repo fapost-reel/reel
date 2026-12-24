@@ -242,7 +242,8 @@ func TestTheTextForGitLabActsOnNothing(t *testing.T) {
 	// A block in a list ends where the list does, so that GitLab reads the last line here as text.
 	for _, text := range []string{"~~~\n/merge\n~~~", "- x\n  ```\n  code\n/merge", "- x\n  ```\n  code\n/assign @ada\n  ```",
 		// GitLab takes carriage returns out before it looks for actions.
-		"done\n\r/merge\nmore", "/\rmerge", "/mer\rge", "~~~\n\r/merge\n~~~", "~~~\n/mer\rge\n~~~"} {
+		"done\n\r/merge\nmore", "/\rmerge", "/mer\rge", "~~~\n\r/merge\n~~~", "~~~\n/mer\rge\n~~~",
+		"- x\n  ```\n  code\n/merge\v\nmore", "~~~\n/merge\f\n~~~", "~~~\n/merge\u00a0x\n~~~", "~~~\n/merge;\n~~~"} {
 		if got := defuse(text); regexp.MustCompile(`(?m)^/[a-z]`).MatchString(strings.ReplaceAll(got, "\r", "")) {
 			t.Errorf("an action stands in %q", got)
 		}

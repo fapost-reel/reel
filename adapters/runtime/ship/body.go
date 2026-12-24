@@ -174,8 +174,8 @@ type bodyParts struct {
 	defuse func(string) string
 }
 
-// command is a line a forge may take for a command, and no path.
-var command = regexp.MustCompile(`^/[A-Za-z_]+(\s|$)`)
+// command is a line a forge may take for a command: whatever ends the name but what goes on a path.
+var command = regexp.MustCompile(`^/[A-Za-z_]+([^A-Za-z0-9_/.-]|$)`)
 
 // defused is a text that goes to the repository, with what its forge acts on broken too, outside
 // fenced code: there nothing is acted on, and a broken path or shell line would not run. Only a line
