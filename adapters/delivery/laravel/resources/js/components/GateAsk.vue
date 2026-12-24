@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import type { Gate } from '../types'
+import type { DocumentKind, Gate } from '../types'
 
 /**
  * The questions of a design and the two ways out of its gate. A yes takes every recommendation, so
@@ -10,7 +10,7 @@ import type { Gate } from '../types'
 const props = defineProps<{ gate: Gate; busy: boolean }>()
 const emit = defineEmits<{
     approve: [digest: string]
-    answer: [data: { digest: string; choices: { id: string; choice: string }[]; remark: string }]
+    answer: [data: { digest: string; choices: { id: string; choice: string }[]; remark: string; about: string }]
     close: []
 }>()
 
@@ -29,6 +29,17 @@ type Asked = (typeof asked.value)[number]
 const chosen = ref<Record<string, number | 'own'>>(Object.fromEntries(asked.value.map((q) => [q.text, q.rec])))
 const own = ref<Record<string, string>>({})
 const remark = ref('')
+// Several documents are shown at T4, and the remark is on one of them.
+const several = computed(() => props.gate.documents.length > 1)
+const documents: { kind: DocumentKind; name: string; stage: string }[] = [
+    { kind: 'design', name: 'Design', stage: 'design' },
+    { kind: 'specification', name: 'Specification', stage: 'specify' },
+    { kind: 'alternatives', name: 'Alternatives', stage: 'alternatives' },
+]
+const about = ref<DocumentKind>('design')
+/** The document the answer is on: without a remark there is none to name. */
+const on = computed(() => (several.value && remark.value.trim() ? about.value : ''))
+const backTo = computed(() => documents.find((d) => d.kind === on.value)?.stage ?? 'design')
 /** The question the digits choose in. */
 const active = ref(0)
 
@@ -51,13 +62,14 @@ function write(question: number) {
 }
 
 const approve = () => !props.busy && !changed.value && emit('approve', props.gate.digest)
-const sendBack = () => !props.busy && changed.value && emit('answer', { digest: props.gate.digest, choices: choices.value, remark: remark.value.trim() })
+const sendBack = () => !props.busy && changed.value && emit('answer', { digest: props.gate.digest, choices: choices.value, remark: remark.value.trim(), about: on.value })
 
-// Digits choose, as at any question. No key answers here: a yes to a design is pressed.
+// Digits choose, as at any question, but only from inside the decision: it may be out of sight.
+// No key answers here: a yes is pressed.
 function key(event: KeyboardEvent) {
     if (props.busy || event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
     const at = event.target instanceof Element ? event.target : null
-    if (at?.closest('input, textarea, select, [contenteditable]') || document.querySelector('[role="dialog"]')) return
+    if (!at?.closest('.dock') || at.closest('input, textarea, select, [contenteditable]') || document.querySelector('[role="dialog"]')) return
     const option = Number(event.key) - 1
     const q = asked.value[active.value]
     if (!/^[1-9]$/.test(event.key) || !q || option >= q.options.length) return
@@ -96,10 +108,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             @focus="active = n"
         />
     </div>
-    <textarea v-model="remark" class="field remark" rows="2" maxlength="4000" aria-label="Remark on the whole design" placeholder="Remark on the whole design" :disabled="busy" />
-    <div class="actions stay">
-        <button type="button" class="btn" :class="{ primary: !changed }" :disabled="busy || changed" @click="approve">Approve the design</button>
-        <button type="button" class="btn" :class="{ primary: changed }" :disabled="busy || !changed" @click="sendBack">Send back to design</button>
+    <div v-if="several" class="remark-on">
+        <span class="c2">Remark on</span>
+        <div class="seg" role="group" aria-label="Remark on">
+            <button v-for="d in documents" :key="d.kind" type="button" :aria-pressed="about === d.kind" :disabled="busy" @click="about = d.kind">{{ d.name }}</button>
+        </div>
+    </div>
+    <textarea
+        v-model="remark"
+        class="field remark"
+        rows="2"
+        maxlength="4000"
+        :aria-label="'Remark on the whole ' + (several ? about : 'design')"
+        :placeholder="'Remark on the whole ' + (several ? about : 'design')"
+        :disabled="busy"
+    />
+    <div class="actions">
+        <button type="button" class="btn" :class="{ primary: !changed }" :disabled="busy || changed" @click="approve">{{ several ? 'Approve all three' : 'Approve the design' }}</button>
+        <button type="button" class="btn" :class="{ primary: changed }" :disabled="busy || !changed" @click="sendBack">Send back to {{ backTo }}</button>
         <button type="button" class="btn" :disabled="busy" @click="emit('close')">Close</button>
     </div>
 </template>

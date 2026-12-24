@@ -162,6 +162,13 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			status, failure = AttemptFailed, executors.Failure{Kind: executors.Validation, Message: err.Error()}
 		}
 	}
+	// The specification of T4 is read by a person at the gate, so it is held to that form. A run begun
+	// before that writes no alternatives, and was not told the form.
+	if status == AttemptCompleted && run.Route.Class == process.T4 && run.Route.Writes(artifacts.Alternatives) && res.Kind == artifacts.Specification {
+		if err := artifacts.CheckShown(res.Kind, res.Artifact); err != nil {
+			status, failure = AttemptFailed, executors.Failure{Kind: executors.Validation, Message: err.Error()}
+		}
+	}
 	// A design that was checked answers each finding of the check.
 	if status == AttemptCompleted && checked != "" && res.Kind == artifacts.Design {
 		report, err := e.Content.Get(ctx, checked)

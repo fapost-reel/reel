@@ -21,14 +21,15 @@ import (
 )
 
 const (
-	designFile  = "design.md"
-	answersFile = "gate-answers"
+	specFile         = "spec.md"
+	alternativesFile = "alternatives.md"
+	designFile       = "design.md"
+	answersFile      = "gate-answers"
 )
 
-// SetGate writes what a task's files say about its design at the gate, so that Jig computes where
-// the gate stands itself: design.md as it was shown, a line in gate-answers for each answer, then
-// the keys of state. Every step leaves alone what is there already, so a write that broke off is
-// repeated whole.
+// SetGate writes what a task's files say about its gate, so that Jig computes where the gate stands
+// itself: the documents as they were shown, a line in gate-answers for each answer, then the keys of
+// state. Every step leaves alone what is there already, so a write that broke off is repeated whole.
 func (a Tasks) SetGate(root, id string, g nodes.GateRecord) error {
 	dir, err := filed(root, id)
 	if err != nil {
@@ -40,23 +41,37 @@ func (a Tasks) SetGate(root, id string, g nodes.GateRecord) error {
 		}
 		return a.written(file)
 	}
-	path := filepath.Join(dir, designFile)
-	old, err := os.ReadFile(path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
-		return err
-	// Somebody else's design is not written over, and nothing of the gate is written beside it.
-	case !bytes.Equal(old, g.Text) && !slices.Contains(g.Shown, digest(old)):
-		return fmt.Errorf("%w: %s is not a design Reel showed", nodes.ErrFileChanged, path)
+	// Somebody else's document is not written over, and nothing of the gate is written beside it: so
+	// every file is looked at before the first is written.
+	var changed []string
+	for _, name := range []string{specFile, alternativesFile, designFile} {
+		text, shown := g.Texts[name]
+		if !shown {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		old, there, err := readThere(path)
+		switch {
+		case err != nil:
+			return err
+		case there && bytes.Equal(old, text):
+		case there && !slices.Contains(g.Shown[name], digest(old)):
+			return fmt.Errorf("%w: %s is not a document Reel showed", nodes.ErrFileChanged, path)
+		}
+		changed = append(changed, name)
 	}
-	if err != nil || !bytes.Equal(old, g.Text) {
-		if err := replace(path, g.Text); err != nil {
+	for _, name := range changed {
+		path := filepath.Join(dir, name)
+		if old, there, err := readThere(path); err != nil {
+			return err
+		} else if !there || !bytes.Equal(old, g.Texts[name]) {
+			if err := replace(path, g.Texts[name]); err != nil {
+				return err
+			}
+		}
+		if err := written(name); err != nil {
 			return err
 		}
-	}
-	if err := written(designFile); err != nil {
-		return err
 	}
 	state, err := os.ReadFile(filepath.Join(dir, stateFile))
 	if err != nil {
@@ -64,7 +79,7 @@ func (a Tasks) SetGate(root, id string, g nodes.GateRecord) error {
 	}
 	format := objectFormat(root)
 	class := classOf(value(jigformat.ParseFlat(state), "class"))
-	hashOf := func(design []byte) string { return designHash(format, dir, string(class), design) }
+	hashOf := func(texts map[string][]byte) string { return designHash(format, dir, string(class), texts) }
 	if err := addAnswers(filepath.Join(dir, answersFile), g.Answers, hashOf); err != nil {
 		return err
 	}
@@ -75,7 +90,7 @@ func (a Tasks) SetGate(root, id string, g nodes.GateRecord) error {
 		return nil
 	}
 	if err := a.setGateState(filepath.Join(dir, stateFile), g.StateDigest, [][2]string{
-		{"gate", g.Decision.State}, {"gate_design", hashOf(g.Decision.Design)}, {"gate_by", g.Decision.By},
+		{"gate", g.Decision.State}, {"gate_design", hashOf(g.Decision.Texts)}, {"gate_by", g.Decision.By},
 	}); err != nil {
 		return err
 	}
@@ -83,7 +98,7 @@ func (a Tasks) SetGate(root, id string, g nodes.GateRecord) error {
 }
 
 // addAnswers adds the lines of gate-answers that are not there, as Jig writes them.
-func addAnswers(path string, answers []nodes.GateAnswer, hashOf func([]byte) string) error {
+func addAnswers(path string, answers []nodes.GateAnswer, hashOf func(map[string][]byte) string) error {
 	b, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
@@ -94,7 +109,7 @@ func addAnswers(path string, answers []nodes.GateAnswer, hashOf func([]byte) str
 	}
 	for _, a := range answers {
 		// An answer is always a person's.
-		line := a.At.UTC().Format(time.RFC3339) + "\t" + hashOf(a.Design) + "\thuman\t" + strings.Join(strings.Fields(a.Words), " ") + "\n"
+		line := a.At.UTC().Format(time.RFC3339) + "\t" + hashOf(a.Texts) + "\thuman\t" + strings.Join(strings.Fields(a.Words), " ") + "\n"
 		if !strings.Contains("\n"+out, "\n"+line) {
 			out += line
 		}
@@ -128,13 +143,20 @@ func (a Tasks) setGateState(path, expected string, keys [][2]string) error {
 }
 
 // designHash is Jig's name of a design: git's hash of the line "design.md <hash of the file>", at T4
-// with a line for spec.md and alternatives.md where they are.
-func designHash(format, dir, class string, design []byte) string {
-	lines := designFile + " " + blobHash(format, design) + "\n"
+// with a line for spec.md and alternatives.md where they are. A text is taken from texts where it
+// holds it, and else from the folder.
+func designHash(format, dir, class string, texts map[string][]byte) string {
+	lines := designFile + " " + blobHash(format, texts[designFile]) + "\n"
 	if class == "T4" {
-		for _, name := range []string{"spec.md", "alternatives.md"} {
-			if b, err := os.ReadFile(filepath.Join(dir, name)); err == nil {
-				lines += name + " " + blobHash(format, b) + "\n"
+		for _, name := range []string{specFile, alternativesFile} {
+			text, there := texts[name]
+			if !there {
+				var err error
+				text, there, err = readThere(filepath.Join(dir, name))
+				there = there && err == nil
+			}
+			if there {
+				lines += name + " " + blobHash(format, text) + "\n"
 			}
 		}
 	}

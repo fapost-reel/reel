@@ -162,9 +162,10 @@ func (r Route) Gated() bool {
 	return false
 }
 
-// Startable refuses a route of T3 or T4 that would write a change nobody said yes to: one with no
-// design before its first change, or with a change written by a stage that does not read it. It is
-// no part of Validate, for a project keeps its other classes and the runs it has started.
+// Startable refuses a route of T3 or T4 that would write a change nobody said yes to: one that
+// lacks a document of its gate before its first change, or with a change written by a stage that
+// does not read the design. It is no part of Validate, for a project keeps its other classes and
+// the runs it has started.
 func (r Route) Startable() error {
 	if r.Class != T3 && r.Class != T4 {
 		return nil
@@ -173,14 +174,46 @@ func (r Route) Startable() error {
 		if s.Output != artifacts.Change {
 			continue
 		}
-		if !r.Gated() {
-			return fmt.Errorf("process: the route of %s writes a change and has no design before it: a person says yes to a design first", r.Class)
+		if missing := r.unwritten(); missing != "" {
+			return fmt.Errorf("process: the route of %s writes a change and has no %s before it: a person says yes to the %s first", r.Class, missing, r.gateTexts())
 		}
 		if !slices.Contains(s.Inputs, artifacts.Design) {
 			return fmt.Errorf("process: in the route of %s the stage %s does not read the design that a person said yes to", r.Class, s.Name)
 		}
 	}
 	return nil
+}
+
+// gated are the documents a person says yes to before anything of the class is changed.
+func (r Route) gated() []artifacts.Kind {
+	if r.Class == T4 {
+		return []artifacts.Kind{artifacts.Specification, artifacts.Alternatives, artifacts.Design}
+	}
+	return []artifacts.Kind{artifacts.Design}
+}
+
+// gateTexts names them.
+func (r Route) gateTexts() string {
+	if r.Class == T4 {
+		return "specification, the alternatives and a design"
+	}
+	return "design"
+}
+
+// unwritten is the first of them that no stage writes before the first change, or "".
+func (r Route) unwritten() artifacts.Kind {
+	first := slices.IndexFunc(r.Stages, func(s Stage) bool { return s.Output == artifacts.Change })
+	for _, kind := range r.gated() {
+		if !slices.ContainsFunc(r.Stages[:max(first, 0)], func(s Stage) bool { return s.Output == kind }) {
+			return kind
+		}
+	}
+	return ""
+}
+
+// Writes reports whether a stage of the route writes the kind.
+func (r Route) Writes(kind artifacts.Kind) bool {
+	return slices.ContainsFunc(r.Stages, func(s Stage) bool { return s.Output == kind })
 }
 
 // HasReReview reports whether a repair made on this route is read again.

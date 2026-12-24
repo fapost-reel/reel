@@ -56,8 +56,8 @@ and the agent closes the task. In Reel a program leads the route, so the program
 - **A verification that did not pass is repaired as a P0 or a P1 is**: the same count, the same limit of two, the same sign when the
   same checks are red again. After that the run waits for a person in every mode. It still counts as a failed run.
 - **After a proven merge of an autopilot run Reel closes the task** with the knowledge decision, in one write under Jig's
-  revision, and prunes the queue. A T4 task asks for records Reel does not write: it stays open and the journal says why.
-  So does a T2 or a T3 filed with `route_evidence: required`, as every new one is, whose receipt does not name the review of
+  revision, and prunes the queue. A T4 is closed by the records of its route
+  (adr-20261224-the-gate-of-a-critical-task-holds-three-texts). It stays open without them, and the journal says why. So does a T2 or a T3 filed with `route_evidence: required`, as every new one is, whose receipt does not name the review of
   its class, but for a hotfix of T2, whose route has no review, a T3 without a yes to its `design.md` as it is, and any task with a P0 or a P1 open or fixed in its `findings`. Until 2026-12-24 Reel wrote no receipt, and
   every such T2 and T3 stayed open (feature-reel-run).
 - A run begun before this goes on as it did, and so does a project whose only profile is `generic`. The profiles beyond `go`, the layers and

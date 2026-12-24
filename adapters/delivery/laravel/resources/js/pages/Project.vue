@@ -7,6 +7,7 @@ import CancelRun from '../components/CancelRun.vue'
 import Design from '../components/Design.vue'
 import Dock from '../components/Dock.vue'
 import Findings from '../components/Findings.vue'
+import GateLine from '../components/GateLine.vue'
 import Icon from '../components/Icon.vue'
 import IssueChange from '../components/IssueChange.vue'
 import Journal from '../components/Journal.vue'
@@ -16,6 +17,7 @@ import NodePanel from '../components/NodePanel.vue'
 import RouteTable from '../components/RouteTable.vue'
 import RunStatus from '../components/RunStatus.vue'
 import { useClock } from '../clock'
+import { holdsThree } from '../gate'
 import { merge } from '../live'
 import { choose, frameProps, useLive } from '../socket'
 import type { Frame, IssueSeen, JournalPart, Node, Run, Tracker, Waiting } from '../types'
@@ -36,6 +38,10 @@ watch(
 function act(path: string, data: Record<string, unknown> = {}) {
     post('/projects/' + props.project.id + '/runs/' + props.run!.id + '/' + path, data)
 }
+/** What the yes of this run was to, in words. */
+const texts = computed(() => (props.run && holdsThree(props.run.class, props.run.stages) ? 'the specification, the alternatives and the design' : 'the design'))
+// A gate that can be read is decided in the page, after its documents; any other stop at the bottom.
+const gate = computed(() => (props.run && props.waiting?.need === 'gate' ? props.waiting.gate : null))
 const unshipped = computed(() => props.run?.status === 'completed' && !props.run.stages.some((s) => s.name === 'ship'))
 
 // A page open on the run that only judged the class goes on to the run that does the work. One the
@@ -126,10 +132,11 @@ function loadOlder() {
             <p v-if="unshipped" class="banner quiet"><Icon name="pending" /><span class="banner-text">This route has no ship stage; nothing was sent.</span></p>
             <p v-if="run.left" class="banner quiet"><Icon name="pending" /><span class="banner-text">In the checkout: {{ run.left }}</span></p>
             <p v-if="run.approved" class="banner quiet">
-                <Icon name="pending" /><span class="banner-text">{{ run.approved.by === 'reel' ? 'Reel approved the design itself: this run goes without stops.' : 'You approved the design.' }}</span>
+                <Icon name="pending" /><span class="banner-text">{{ run.approved.by === 'reel' ? 'Reel approved ' + texts + ' itself: this run goes without stops.' : 'You approved ' + texts + '.' }}</span>
             </p>
             <!-- First, so that it is what the person sees above the question. -->
             <Design v-if="waiting?.gate" :key="[waiting.node, waiting.stop, waiting.gate.digest].join()" :gate="waiting.gate" />
+            <Dock v-if="gate && waiting" inline :waiting="waiting" :run-class="run.class" :busy="busy" @act="act" />
             <RouteTable :stages="run.stages" :clock="clock" :node="node?.id" :stage="stage?.name" @node="showNode" @stage="chosen = $event" />
             <Findings v-if="run.findings?.length" :findings="run.findings" :waits="run.status === 'waiting' && run.need === 'review'" />
             <!-- Keyed by the task: an answer about one issue never stands under another. -->
@@ -142,7 +149,8 @@ function loadOlder() {
 
         <template #dock>
             <p v-if="refusal" class="banner fails" role="alert"><Icon name="failed" class="tone-fail" /><span class="banner-text">{{ refusal }}</span></p>
-            <Dock v-if="run && waiting" :waiting="waiting" :run-class="run.class" :busy="busy" :findings="run.findings" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
+            <GateLine v-if="gate" :documents="gate.documents.length" />
+            <Dock v-else-if="run && waiting" :waiting="waiting" :run-class="run.class" :busy="busy" :findings="run.findings" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
             <MergeAsk v-else-if="run?.asked" :asked="run.asked" :busy="busy" @answer="act('merge', $event)" />
         </template>
     </AppLayout>

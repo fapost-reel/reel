@@ -223,13 +223,14 @@ type TaskInfo struct {
 	NoGoal bool
 }
 
-// GateRecord is what Jig's files of a task say about its design at the gate.
+// GateRecord is what Jig's files of a task say about what stands at its gate. Texts are under
+// Jig's names of the files: design.md, and spec.md and alternatives.md where they are shown.
 type GateRecord struct {
-	// Text is design.md as it is shown.
-	Text []byte
-	// Shown are the digests of the texts Reel showed in any run of the task: a design.md that is one
-	// of them is Reel's own.
-	Shown []string
+	// Texts are the documents as they are shown.
+	Texts map[string][]byte
+	// Shown are, by file, the digests of the texts Reel showed in any run of the task: a file that
+	// holds one of them is Reel's own.
+	Shown map[string][]string
 	// Answers are the answers of the run, oldest first.
 	Answers []GateAnswer
 	// Decision is the last one of the run, nil while there is none.
@@ -240,16 +241,16 @@ type GateRecord struct {
 
 // GateAnswer is an answer at the gate, on the text it was given on.
 type GateAnswer struct {
-	At     time.Time
-	Design []byte
-	Words  string
+	At    time.Time
+	Texts map[string][]byte
+	Words string
 }
 
-// GateDecision is a yes or an answer to a text of the design. State is "approved" or "answered",
+// GateDecision is a yes or an answer to what was shown. State is "approved" or "answered",
 // By is "human" or "agent".
 type GateDecision struct {
 	State, By string
-	Design    []byte
+	Texts     map[string][]byte
 }
 
 // Tasks are the task folders of a project at root and the queue they stand in.
@@ -270,10 +271,12 @@ type GateDecision struct {
 // refused leaves the file as it was: what is not there is ErrNotFound, the rest ErrRefused. Prune
 // with dry writes nothing.
 //
-// SetGate brings a task's design.md, gate-answers and the gate keys of state to what the record
-// says, in that order, and may be repeated. It adds no answer line that is there, leaves state
-// alone without a decision, refuses (ErrFileChanged) a state that changed since it was read, and
-// writes nothing at all (ErrFileChanged) over a design.md that Reel did not show.
+// SetGate brings a task's documents of the gate (spec.md, alternatives.md, design.md), gate-answers
+// and the gate keys of state to what the record says, in that order, and may be repeated. It writes
+// the texts as they were shown and hashes each answer and decision by its own texts. It adds no
+// answer line that is there, leaves state alone without a decision, refuses (ErrFileChanged) a
+// state that changed since it was read, and writes nothing at all (ErrFileChanged) over a document
+// that Reel did not show.
 //
 // MayStart and MayStartNew say why a person may not start a manual run of a task, of one that is
 // there or of one about to be made: what `jig task start` would refuse, and what a live session of
