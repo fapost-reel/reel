@@ -77,6 +77,7 @@ func (h *Handler) New(r *web.Request) *web.Response {
 	props["startable"] = startable
 	// Reading them runs git, which a reload of the frame alone does without.
 	props["routes"] = inertia.Lazy(func(ctx context.Context) (classRoutes, error) { return h.routes(ctx, project), nil })
+	props["tracker"] = inertia.Lazy(func(ctx context.Context) (trackerProp, error) { return h.trackerOf(ctx, project).trackerProp, nil })
 	query := r.URL.Query()
 	props["queued"] = h.queued(r, project, query.Get("queued"), query.Get("taken") == "1")
 	return inertia.Render("NewTask", props)

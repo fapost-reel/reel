@@ -141,6 +141,24 @@ func cut(s string, characters int) string {
 	return s
 }
 
+// withIssue puts the run's issue into the title, which is the first line of the commit too. It comes
+// after neutral, which would split the number's own "#": a number the title names already is split
+// there and is not said twice.
+func withIssue(title, issue string) string {
+	if issue == "" {
+		return title
+	}
+	room := titleLimit - utf8.RuneCountInString(issue) - len(" ")
+	if strings.Trim(issue, "0123456789") == "" {
+		room -= len("(#)")
+	}
+	title = cut(title, room)
+	if plain := strings.ReplaceAll(title, zeroWidth, ""); jigformat.IssueSubject(plain, issue) == plain {
+		return title
+	}
+	return jigformat.IssueSubject(title, issue)
+}
+
 type bodyParts struct {
 	brief, verification     []byte
 	changes, knowledge, run string

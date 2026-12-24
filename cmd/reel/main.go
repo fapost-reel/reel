@@ -76,12 +76,27 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 				deps.Machine, deps.Changes = leading, leading
 				deps.Tokens, deps.DefaultBranch = carry.secrets, leading.leader.Outbox.DefaultBranch
 			}
+			var issues issueReader
+			if carry != nil && carry.issues != nil {
+				issues, deps.Issues = carry.issues, carry.issues
+			}
 			// Without a machine to carry runs out, no Keychain is asked either.
 			deps.NoTokens, deps.NoChanges = deps.NoRuns, deps.NoRuns
 			handler, closer, err := laravel.Build(ctx, deps, origin)
 			if err != nil {
 				return nil, nil, errors.Join(err, store.Close())
 			}
+			// What an earlier Reel's reading left is stopped beside the page, which does not wait for it.
+			swept := make(chan struct{})
+			go func() {
+				defer close(swept)
+				if issues == nil {
+					return
+				}
+				if err := issues.SweepIssues(ctx); err != nil {
+					log.Warn("what an earlier reading of an issue left is not removed", "error", err)
+				}
+			}()
 			led := make(chan struct{})
 			go func() {
 				defer close(led)
@@ -94,6 +109,10 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			// only then are the interface and the database closed.
 			return handler, func() error {
 				<-led
+				if issues != nil {
+					issues.CloseIssues()
+				}
+				<-swept
 				return errors.Join(closer(), store.Close())
 			}, nil
 		},

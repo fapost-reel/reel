@@ -13,6 +13,7 @@ import (
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
+	"github.com/fapost-reel/reel/domain/tracker"
 )
 
 var (
@@ -168,11 +169,15 @@ type Content interface {
 // settings.ErrInvalid. What is allowed is domain/settings'. BranchTaken reads the names of the
 // repository's own branches and of those fetched from origin, nothing else; it wraps
 // settings.ErrInvalid for a name git takes for no branch.
+//
+// Tracker is tracker.File at the commit, found false where there is none, under the rules of Team; what
+// cannot be read wraps tracker.ErrInvalid.
 type Source interface {
 	Process(ctx context.Context, root, commit string) (process.Process, error)
 	Knowledge(ctx context.Context, root, commit string) (knowledge.Base, error)
 	Team(ctx context.Context, root, commit string) (settings.Team, error)
 	BranchTaken(ctx context.Context, root, name string) (bool, error)
+	Tracker(ctx context.Context, root, commit string) (c tracker.Config, found bool, err error)
 }
 
 // Branches asks the forge about the branches of the repository a checkout's work goes to.
@@ -200,6 +205,8 @@ type TaskFiles struct {
 	Domains []string
 	// Depth is the task's own word on the depth of its route, "" when it has none.
 	Depth process.Depth
+	// Issue is the tracker's issue the task carries, "" when it names none.
+	Issue string
 	// StateDigest names the state file as read, for a later write.
 	StateDigest string
 }
@@ -269,7 +276,13 @@ type GateDecision struct {
 // there or of one about to be made: what `jig task start` would refuse, and what a live session of
 // Jig holds. They wrap ErrRefused, say what to do and write nothing. The autopilot asks neither:
 // Queue says what it may take.
+//
+// IssuePattern is the project's task.issue_pattern as `jig task new` in the checkout reads it, the
+// zero value where none is set, and an error where it cannot be read. Create writes the issue the
+// pattern reads off the id, none where it cannot be read, and Check refuses what Jig refuses of the
+// "Issue:" line of the task's specification.
 type Tasks interface {
+	IssuePattern(root string) (jigformat.IssuePattern, error)
 	Check(root string, task NewTask) error
 	Create(root string, task NewTask) error
 	Read(root, id string) (TaskFiles, error)

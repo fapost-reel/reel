@@ -463,7 +463,7 @@ func (s *shipping) prepare(ctx context.Context, dir string) (sending, error) {
 	if len(private) > 0 {
 		return none, refuse(executors.Validation, "these files are the person's own and are never sent: %s: take them out of the change, or commit their removal by hand, then run again", strings.Join(private, ", "))
 	}
-	title := pullTitle(in.brief, in.knowledge.Summary, run.Task)
+	title := withIssue(pullTitle(in.brief, in.knowledge.Summary, run.Task), run.Issue)
 	if out.shown.Commit, out.who, err = s.commit(ctx, out.bare, tree, title); err != nil {
 		return none, err
 	}

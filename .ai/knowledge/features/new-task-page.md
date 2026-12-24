@@ -10,6 +10,7 @@ paths:
   - adapters/delivery/laravel/resources/js/draft.ts
   - domain/lead/start.go
   - "adapters/tasks/jig/**"
+  - adapters/delivery/laravel/resources/js/components/IssueField.vue
 summary: What the page that creates a task promises, why a refusal must leave nothing on the disk, and which traps of Jig, git and the session cookie it avoids.
 reviewed_at: 2026-12-24
 ---
@@ -19,7 +20,7 @@ reviewed_at: 2026-12-24
 
 A person describes a task in a form and starts it, or adds it to the queue. Reel writes `task.md` and `state` as Jig
 reads them, and the queue file when the task waits. A later dialog with an agent fills the same form
-(`TaskForm.vue` takes a draft and does not know who wrote it).
+(`TaskForm.vue` takes a draft and does not know who wrote it), as an issue of the team's tracker does already.
 
 ## Why
 
@@ -51,10 +52,16 @@ everything that can be known is asked first, and a refusal leaves the form as it
 - The page keeps an unsent draft in `sessionStorage`, because it reloads by itself when Reel restarts.
 - The form asks for no class and no criteria (adr-20261224-the-agent-judges-the-class-and-writes-the-criteria). A task without a class has no `class` line in `state`, as
   Jig files it.
-- Enter starts nothing, since a start spends tokens.
+- Enter starts nothing, since a start spends tokens. In the field of an issue it reads nothing, for the same reason.
+- An issue of the tracker fills the same form (adr-20261224-an-issue-is-read-by-a-short-step). Its text is answered as JSON and
+  never put into the session, for the cookie's sake too. The request takes minutes, so its route has no limit of the framework,
+  and leaving the page ends the reading. The daemon waits for that end before the database is closed.
+- Two lines of an issue's text are changed, because Jig would read them as its own: a heading `#` or `##` becomes `###`, and a
+  line `Spec:` gets `> ` before it. The first line names the issue, since a goal may not begin with a heading.
 
 ## Known limits
 
+- How a text cut short by the CLI is told apart rests on the CLI's words. Only a text left out is not seen at all.
 - The page shows the routes of the checkout's commit; the autopilot goes by origin's default branch as it stands on the forge.
 - A task that is saved and could not be queued has to be queued with `jig queue set`: the page has no button for it.
 

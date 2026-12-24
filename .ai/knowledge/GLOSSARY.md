@@ -28,6 +28,14 @@ output artifact schemas and its stage instructions.
 Informal synonyms: phase, step.
 Use in: source code, schema, API, documentation.
 
+## Issue
+
+A piece of work in the team's own tracker, named by its number (`SRD-12`). A task may carry one, read off the beginning of its id.
+Reel reads it and never writes it.
+
+Informal synonyms: card, ticket.
+Use in: source code, schema, API, documentation.
+
 ## Gate
 
 The stop of a run at its design: nothing is changed before a yes to the text that was shown. It is no stage. It stands `waiting`,

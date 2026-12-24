@@ -32,6 +32,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - **reach** (`domain/reach`) — the levels of how far Reel takes a run's work, and which one holds;
   - **settings** (`domain/settings`) — the list of Reel's settings and whose each is, the team's file as types, what its
     rules let a run do, and the edit of it (convention-settings-map);
+  - **tracker** (`domain/tracker`) — the project's tracker file, the port that reads one issue, the check of what came back and the
+    draft of a task made of it (adr-20261224-an-issue-is-read-by-a-short-step);
   - **release** (`domain/release`) — whether a change raises the version the project declares;
   - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks and its merge.
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL),
@@ -54,7 +56,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   an artifact, events, usage and an outcome. It knows the sandbox as a port only, so its tests on recorded streams run
   on Linux too. Its raw stream, cleared of known secrets, is kept in Reel's data directory and is no artifact. It runs
   the project's checks and its scripts at the gates too, for ship through the port `Gates`
-  (adr-20261224-the-projects-scripts-guard-three-gates). An
+  (adr-20261224-the-projects-scripts-guard-three-gates), and the short step that reads an issue, outside any run. An
   agent runs on a token of its own, read through the secrets port when an attempt starts, never on the person's login
   (adr-20261222-a-node-runs-on-a-token-of-its-own).
 - **Ship** (`adapters/runtime/ship`, `adapters/forge/github`) — the last stage: Reel builds the commit from the

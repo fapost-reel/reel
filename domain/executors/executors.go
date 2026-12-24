@@ -104,6 +104,8 @@ type RunInfo struct {
 	ID, Task string
 	// Branch is what the run's work is sent under, "" for a run that started before Reel chose one.
 	Branch string
+	// Issue is the tracker's issue the work is sent with, "" when the run has none.
+	Issue string
 	// Repository is the project's main checkout, Account the login it is sent as.
 	Repository, Account string
 	StartedAt           time.Time

@@ -19,6 +19,8 @@ same change.
 
 - The team's settings are in `.ai/config.yaml`, a person's and the machine's in Reel's database, secrets in the Keychain.
   Reel does not open Jig's `.ai/config.local.yaml`.
+- The project's tracker is in `.reel/tracker.md`, beside the process, and a person's consent to it in the database
+  (adr-20261224-an-issue-is-read-by-a-short-step).
 - A setting of Reel is listed in `settings.All()` (`domain/settings/settings.go`).
 - `TestEverySettingHasARow` (`domain/settings/map_test.go`) holds the first two tables to `jig config keys --json` and to
   `settings.All()`. It does not see a number written into code: that is for review.
@@ -53,7 +55,7 @@ A decision is one of:
 | `git.branch_per_task` | Not needed | — | A run always has a branch of its own |
 | `git.worktree_root` | Not needed | — | Trees are in Reel's data directory |
 | `git.delete_merged_branches` | Later | — | With Reel's cleanup |
-| `task.issue_pattern` | Later | — | With the task `issue-to-task` |
+| `task.issue_pattern` | Reads | `issue_pattern` | The number in a task's id: written into `state` and named by the commit and the pull request. Read from the checkout, as `jig task new` does. A pattern POSIX does not have, such as `\d`, is told on the New task page and gives no number, where Jig reads a letter |
 | `worktree.share` | Not needed | — | An agent writes only in its own tree, and a shared directory would break that |
 | `worktree.setup` | Later | — | The command needs the network, which the sandbox does not give |
 | `worktree.setup_timeout` | Later | — | With `worktree.setup` |
@@ -113,6 +115,9 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/settings/settings.go` | The defaults and ranges of the settings above |
 | `adapters/store/sqlite/schema.go` | `personalSettings` repeats the defaults 1, 30 and 16 and the ranges in the database; they change with `settings.go`, by a new migration |
 | `domain/jigformat/taken.go` | `checkout.busy_ttl` when the file sets none: 12 hours |
+| `domain/jigformat/issue.go` | `maxIssue` 40 characters of an issue's number |
+| `domain/tracker/config.go` | `maxTools` 20 tools of a tracker |
+| `domain/tracker/issue.go` | An issue that is taken: `MaxTitle` 300 and `MaxText` 40,000 characters, `MaxComments` 200 |
 | `domain/jigformat/queue.go` | `queueStep` 100, the distance Jig leaves between two positions |
 | `domain/process/defaults/process.yaml` | `max_attempts` 2, and 1 for ship. A project changes it in `.reel/process.yaml`, ship's excepted |
 | `domain/artifacts/check.go` | `findingsLimit` 8 findings in the check of a plan |
@@ -136,6 +141,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/runtime/claude-code/stream.go` | `short` cuts a message for the journal at 300 characters |
 | `adapters/runtime/claude-code/hooks.go` | 1000 characters of what a passed or set aside script said go into the journal; git over the tree of a gate gets 10 min |
 | `domain/settings/hooks.go` | `hooks.timeout` when the file sets none: 5 minutes |
+| `adapters/runtime/claude-code/issue.go` | Reading an issue ends after 4 min, under the 5 after which a browser gives up; the server gets 30 s to start and 60 s for a call |
 | `adapters/runtime/claude-code/token.go` | A token dated up to 1 hour ahead is let pass; `tokenShortest` 90, `tokenLimit` 512 |
 | `domain/secrets/claudecode.go` | `ClaudeCodeLife`, how long a saved token is taken for valid: 360 days |
 | `adapters/runtime/ship/ship.go` | A whole ship is bounded by `limit`, 10 min; 1 min to ask whether the ref was written; git's `WaitDelay` 5 s |
@@ -158,6 +164,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/delivery/laravel/handlers` | `runsShown` 50, `decidedShown` 3, `listed` 50 decisions, `journalShown` 200, `textShown` 200 KiB; `reasonLimit` 1000 characters for the reason of a dismissed finding; `answerLimit` 4000 characters for a remark on a design and for each answer there |
 | `resources/js/live.ts` | `settle` 100 ms, `patience` 3 s, `again` 3 s, `afterRestart` 10 s |
 | `resources/js/pages/Empty.vue` | Asks for projects every 3 s |
+| `resources/js/components/TaskForm.vue`, `taskId.ts` | The goal is 5 to 24 rows high; an id made of a title has at most 60 characters |
 | `resources/js/components/Judged.vue` | A list of more than 5 criteria is folded away |
 
 ## Example

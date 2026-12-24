@@ -580,7 +580,7 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 			return err
 		}
 		run = Run{
-			Reach: p.Reach, Branch: branch,
+			Reach: p.Reach, Branch: branch, Issue: issueOf(task, files.Issue),
 			ID: id, Project: project, Task: task, Mode: mode, Status: RunRunning, Class: files.Class,
 			Route: route, Brief: brief, BaseCommit: baseCommit, Tree: filepath.Clean(tree), CreatedAt: c.now,
 		}

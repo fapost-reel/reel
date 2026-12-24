@@ -18,7 +18,8 @@ paths:
   - "domain/forge/**"
   - "adapters/forge/**"
   - domain/lead/lead.go
-summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Trees, Forge and Secrets may, must and must not do.
+  - domain/tracker/tracker.go
+summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Trees, Forge and Secrets may, must and must not do.
 reviewed_at: 2026-12-24
 ---
 # What the core's ports promise
@@ -45,6 +46,7 @@ An implementation of a port keeps these promises, and its tests show it.
 
 - MUST read `Team` from the commit alone, as the process: a commit without the file sets nothing, a link or another
   thing than a file in its place is refused, and what cannot be read names its key.
+- MUST read `Tracker` under the same rules, and say when there is none.
 - MUST have `BranchTaken` read branch names and no commit: the repository's own branches and those fetched from origin,
   with those below the name. It asks no forge; `Branches` does.
 
@@ -77,6 +79,18 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST, as `Gates`, run only the scripts of the request, over a tree that is what is to be sent, and send nothing itself.
 - MUST NOT publish artifacts, change statuses, or judge success by an exit code, but for that of a project's check or script.
 - MUST NOT run git in a node's tree outside the sandbox.
+
+**Reader** (`domain/tracker`), of an issue
+
+- MAY read one issue at a time, and answer `ErrBusy`, its only error, having started and spent nothing.
+- MUST start only the request's command, let the agent call only its named tools and give it no other, reach only its hosts and
+  read only its files beside what the CLI needs; the limits are the program's and not the prompt's.
+- MUST give an issue only after a named tool answered and every process of the reading is proved stopped, also when the caller
+  has gone; and name every text that is not word for word in the answers to calls that name the issue.
+- MUST refuse a server whose program lies in a project, in Reel's data or among the logins of Claude Code: an agent that works
+  there could put another in its place under the same consent.
+- MUST report what was spent for every end, and as unavailable what it does not know.
+- MUST NOT write what the server or the model said to the disk, or put it into a failure.
 
 **Sandbox** (`domain/workspace`)
 
@@ -174,6 +188,8 @@ An implementation of a port keeps these promises, and its tests show it.
   write nothing: a task that is not active, is paused, was started in Jig or is held by a live session of it; a T3 or T4 task
   without a goal; a task whose specification builds on an epic, or whose `Spec:` line leads nowhere; and a checkout in which
   a live session of Jig works on another task.
+- MUST read `IssuePattern` from the checkout as `jig task new` does; write in `Create` the issue it finds in the id, none when the
+  pattern cannot be read; and refuse in `Check` an id without the issue that the task's specification says its items share.
 - MUST keep everything it does not know, refuse to write a file that changed after it was read, and match a task id
   exactly, on a case-insensitive disk too.
 - MUST give the queue in the order Jig advises, say of each task that may not be taken why, one held by a live session of

@@ -38,6 +38,9 @@ type Runtime struct {
 	// Now is the clock of events and of the token's age.
 	Now func() time.Time
 
+	// reading is the one reading of an issue that goes.
+	reading readings
+
 	// Set only by tests.
 	grace     time.Duration
 	streamCap int
@@ -45,6 +48,8 @@ type Runtime struct {
 	atLeast time.Duration
 	// checksLimit bounds the checks of an attempt, checksTime when zero.
 	checksLimit time.Duration
+	// issueLimit bounds the reading of an issue, issueTime when zero.
+	issueLimit time.Duration
 }
 
 var (
@@ -145,7 +150,7 @@ func (r *Runtime) check(ctx context.Context, req executors.Request) (program, ho
 	if err := r.Sandbox.Check(ctx); err != nil {
 		return "", "", misconfigured("the sandbox does not work here: %w", err)
 	}
-	return program, home, r.checkToken(ctx)
+	return program, home, r.checkToken(ctx, r.timeout())
 }
 
 // locate finds the person's home and the program that would run.

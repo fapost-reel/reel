@@ -5,15 +5,16 @@ import { useAction } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
 import ChooseAccount from '../components/ChooseAccount.vue'
 import Icon from '../components/Icon.vue'
+import IssueField from '../components/IssueField.vue'
 import TaskForm from '../components/TaskForm.vue'
 import TaskRoute from '../components/TaskRoute.vue'
 import { useDraft } from '../draft'
 import { afterQueue, manualRun, runnable } from '../queued'
 import { frameProps, useLive } from '../socket'
 import { taskId } from '../taskId'
-import type { Frame, Queued, Routes } from '../types'
+import type { Frame, Queued, Routes, Tracker } from '../types'
 
-const props = defineProps<Frame & { routes: Routes; queued: Queued | null; startable: string }>()
+const props = defineProps<Frame & { routes: Routes; queued: Queued | null; startable: string; tracker?: Tracker }>()
 
 const connection = useLive({ project: props.project.id, run: () => '', request: () => ({ only: frameProps }) })
 
@@ -104,6 +105,7 @@ function choose(login: string) {
             <p v-if="queued && !refusal" class="banner quiet queued" role="status">{{ afterQueue(queued, routes, autopilot) }}</p>
             <div class="new-grid">
                 <div class="new-main">
+                    <IssueField v-if="tracker" :project="project.id" :tracker="tracker" :draft="draft" @filled="['title', 'id', 'goal'].forEach(edited)" />
                     <TaskForm :draft="draft" :errors="errors" :my-setting="routes.depth" @edited="edited" />
                 </div>
                 <TaskRoute :routes="routes" :depth="draft.depth || routes.depth" />

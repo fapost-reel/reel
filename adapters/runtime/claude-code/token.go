@@ -28,7 +28,7 @@ const (
 
 // checkToken asks when the token was saved, and never for its value. The CLI cannot tell how long
 // a token still lives, so its age is all there is to go by.
-func (r *Runtime) checkToken(ctx context.Context) error {
+func (r *Runtime) checkToken(ctx context.Context, lasting time.Duration) error {
 	saved, err := r.Secrets.SavedAt(ctx, secrets.ClaudeCode)
 	if err != nil {
 		return noToken(err)
@@ -38,7 +38,7 @@ func (r *Runtime) checkToken(ctx context.Context) error {
 	// Such a date says nothing about the age; an hour is left for a clock that was set back.
 	case saved.After(now.Add(time.Hour)):
 		return unauthenticated("the token of Claude Code's nodes is dated in the future: %s", howToSaveIt)
-	case saved.Add(tokenLife).Before(now.Add(r.timeout())):
+	case saved.Add(tokenLife).Before(now.Add(lasting)):
 		return unauthenticated("the token of Claude Code's nodes expires before the attempt could end: %s", howToSaveIt)
 	}
 	return nil

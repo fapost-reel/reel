@@ -159,3 +159,7 @@ func (stubTasks) WriteReview(string, string, []jigformat.LedgerFinding, *jigform
 }
 func (stubTasks) LastFinding(string, string) (int, error)                  { return 0, nil }
 func (stubTasks) Ledgers(string) (map[string][]jigformat.LedgerRow, error) { return nil, nil }
+
+func (stubTasks) IssuePattern(string) (jigformat.IssuePattern, error) {
+	return jigformat.IssuePattern{}, nil
+}
