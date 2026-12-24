@@ -132,10 +132,15 @@ func (f *fakeForge) called() {
 	f.calls++
 }
 
-func (f *fakeForge) Parse(remote string) (forge.Repository, bool) {
-	return (&github.Forge{}).Parse(remote)
+func (f *fakeForge) Parse(ctx context.Context, remote string) (forge.Repository, bool, error) {
+	return (&github.Forge{}).Parse(ctx, remote)
 }
-func (f *fakeForge) Accounts(context.Context, string) ([]string, error) {
+func (f *fakeForge) Words(r forge.Repository) forge.Words { return (&github.Forge{}).Words(r) }
+func (f *fakeForge) Owns(r forge.Repository, address string) bool {
+	return (&github.Forge{}).Owns(r, address)
+}
+func (f *fakeForge) Defuse(_ forge.Repository, text string) string { return text }
+func (f *fakeForge) Accounts(context.Context, forge.Repository) ([]string, error) {
 	f.called()
 	return []string{"ada"}, nil
 }

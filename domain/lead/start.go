@@ -153,7 +153,7 @@ func (l *Leader) ready(ctx context.Context, project, task string, may func(root 
 	if ships {
 		level = p.Reach
 	}
-	if err := team.Permits(level, ""); err != nil {
+	if err := team.Permits(level, "", ""); err != nil {
 		return "", fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 	}
 	if ships {

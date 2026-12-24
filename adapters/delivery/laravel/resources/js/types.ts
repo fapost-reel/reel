@@ -1,5 +1,13 @@
 // The props the handlers send, by the same names.
 
+/** The accounts known here for the forge of a project, with its name and its command to sign in. */
+export interface Accounts {
+    logins: string[]
+    service: string
+    signIn: string
+    error: string
+}
+
 export interface Project {
     id: string
     name: string

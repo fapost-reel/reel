@@ -9,7 +9,7 @@ paths:
   - "adapters/runtime/ship/**"
   - "domain/reach/**"
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
-reviewed_at: 2026-12-24
+reviewed_at: 2026-12-25
 ---
 # How the daemon carries a run
 
@@ -77,8 +77,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - A run that began at the level merge and was sent under a nearer one gets its `pull.left` in the claim: a level that
   is raised later is no yes to that pull request.
 - What waits to be merged is every completed run of that level whose last of `pull.merged`, `pull.left` and `pull.again` is not one of the first two, so a
-  restart loses nothing. The forge is asked how the pull request stands before every merge: an answer that was lost
-  may have merged it. A look comes every 30 seconds and starts `gh` twice, four times when it merges. A merge needs
+  restart loses nothing. One that a person holds (`pull.hold`) ends as merged or left once the forge has said how it stands; a fault that
+  does not go by itself or a lowered level ends it too, with a reason that says it may have been merged. The forge is asked how the pull
+  request stands before every merge: an answer that was lost may have merged it. A look comes every 30 seconds and starts `gh` twice, four times when it merges. A merge needs
   two green looks in a row, since GitHub lists a check that waits for another one only after that has ended, and the
   checks are read once more right before it.
 
@@ -196,6 +197,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - While a person is asked about a merge, Reel does not see that the pull request was merged or closed on the forge; "Leave
   it open" then records it as left open, and "Merge" as merged. Tasks that wait for it wait until one of them is pressed.
 - The merge was tried against a server that answers as GitHub is documented to, not against GitHub.
+- On a GitLab a run ends with an open merge request at the level Merge too, with the reason. Nothing there was tried against a real GitLab
+  (adr-20261224-reel-asks-a-gitlab-itself-with-the-token-glab-holds).
 - A waiting merge is stopped by "Do not merge" for one run, or by lowering the project's level. A pull request that was
   left is tried again only after "Check again".
 - When the daemon is killed during a push, git may finish it. It ends by its own limit of 120 seconds without progress,

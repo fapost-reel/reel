@@ -49,7 +49,7 @@ func TestParseTakesTheSSHAddressesOfGitHub(t *testing.T) {
 		"work:owner/name.git", "git@work:owner/name", "ada@work:owner/name", "ssh://work/owner/name.git",
 		"ssh://git@over443/owner/name", "ssh://ada@work:2222/owner/name",
 	} {
-		if got, ok := f.Parse(address); !ok || got != repo {
+		if got, ok, _ := f.Parse(t.Context(), address); !ok || got != repo {
 			t.Errorf("%q: %+v %v", address, got, ok)
 		}
 	}
@@ -75,7 +75,7 @@ func TestParseAsksSSHOnlyAboutAHostThatCouldBeAnAlias(t *testing.T) {
 			program, seen := fakeSSH(t)
 			f := &Forge{SSH: program}
 			for _, address := range c.addresses {
-				if got, ok := f.Parse(address); ok {
+				if got, ok, _ := f.Parse(t.Context(), address); ok {
 					t.Errorf("%q was taken for %+v", address, got)
 				}
 			}
@@ -91,7 +91,7 @@ func TestSSHIsAskedForTheHostAloneWithNoToken(t *testing.T) {
 	// Not parallel: it sets variables of the process.
 	t.Setenv("GH_TOKEN", "persons-own-token")
 	program, seen := fakeSSH(t)
-	if _, ok := (&Forge{SSH: program}).Parse("git@work:owner/name"); !ok {
+	if _, ok, _ := (&Forge{SSH: program}).Parse(t.Context(), "git@work:owner/name"); !ok {
 		t.Fatal("not taken")
 	}
 	if log := seen(); !strings.Contains(log, "args: -G work\n") || strings.Contains(log, "persons-own-token") {
@@ -103,7 +103,7 @@ func TestAnSSHThatDoesNotAnswerGivesNoRepository(t *testing.T) {
 	t.Parallel()
 	program, _ := fakeSSH(t)
 	began := time.Now()
-	if got, ok := (&Forge{SSH: program, limit: 200 * time.Millisecond}).Parse("slow:owner/name"); ok {
+	if got, ok, _ := (&Forge{SSH: program, limit: 200 * time.Millisecond}).Parse(t.Context(), "slow:owner/name"); ok {
 		t.Errorf("%+v", got)
 	}
 	if took := time.Since(began); took > 10*time.Second {

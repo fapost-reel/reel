@@ -12,7 +12,7 @@ paths:
   - adapters/delivery/laravel/resources/css/queue.css
   - domain/nodes/queue.go
 summary: What the queue page lets a person arrange, why a move over a group's edge changes the priority, and what it leaves to Jig.
-reviewed_at: 2026-12-24
+reviewed_at: 2026-12-25
 ---
 # The queue page
 

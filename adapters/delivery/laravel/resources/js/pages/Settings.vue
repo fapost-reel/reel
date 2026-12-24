@@ -8,7 +8,7 @@ import TeamSettings from '../components/TeamSettings.vue'
 import { levelMeans, levels } from '../levels'
 import { useSetting, type Own, type Team, type TeamChange } from '../settings'
 import { frameProps, reload, useLive } from '../socket'
-import type { Frame } from '../types'
+import type { Accounts, Frame } from '../types'
 import '../../css/settings.css'
 
 const props = defineProps<Frame & { own: Own; team: Team; teamChange?: TeamChange | null }>()
@@ -30,17 +30,20 @@ const depth = useSetting({ path: () => address('/settings/route_depth'), body: (
 const access = useSetting({ path: () => address('/settings/check_access'), body: (value) => ({ value }), error: 'check_access', stored: () => props.own.access ?? 'closed' })
 const fields = { level: level.value, access: access.value, depth: depth.value, parallel: parallel.value, wait: wait.value, account: account.value }
 
-/** The logins gh knows here; null while they are asked. */
+/** The logins known here for the project's forge; null while they are asked. */
 const logins = ref<string[] | null>(null)
 const unknown = ref('')
+/** The forge's name and the command that signs an account in, told with the logins. */
+const forge = ref({ service: '', signIn: '' })
 const choices = computed(() => {
     const known = logins.value ?? []
     return props.own.account && !known.includes(props.own.account) ? [props.own.account, ...known] : known
 })
 onMounted(async () => {
     try {
-        const got = await ask<{ logins: string[]; error: string }>(address('/accounts'))
+        const got = await ask<Accounts>(address('/accounts'))
         logins.value = got.logins
+        forge.value = got
         unknown.value = got.error
     } catch {
         logins.value = []
@@ -112,7 +115,7 @@ watch(
                             </span>
                             <template #means>How long a pull request's checks are waited on before a merge is given up, 1 to 1440.</template>
                         </SettingRow>
-                        <SettingRow name="GitHub account" field="set-account" :refusal="account.refusal()">
+                        <SettingRow :name="forge.service ? `${forge.service} account` : 'Account'" field="set-account" :refusal="account.refusal()">
                             <p v-if="logins === null" class="c2" role="status">Reading the accounts</p>
                             <select v-else id="set-account" v-model="fields.account.value" class="field" :disabled="account.busy.value" @change="account.save()">
                                 <option value="">Not chosen</option>
@@ -121,7 +124,7 @@ watch(
                             <template #means>
                                 The account the project's work is sent as.
                                 <span v-if="unknown" class="tone-fail">{{ unknown }}</span>
-                                <span v-else-if="logins && !logins.length">No GitHub account is known here. Sign in with <Command text="gh auth login" /></span>
+                                <span v-else-if="logins && !logins.length">No {{ forge.service }} account is known here. Sign in with <Command :text="forge.signIn" /></span>
                             </template>
                         </SettingRow>
                     </tbody>

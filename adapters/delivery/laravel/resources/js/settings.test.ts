@@ -17,7 +17,7 @@ vi.mock('@inertiajs/vue3', () => ({
 enableAutoUnmount(afterEach)
 beforeEach(() => {
     vi.mocked(router.post).mockReset()
-    answers.ask.mockReset().mockImplementation(async (path: string) => (path.endsWith('/accounts') ? { logins: ['octocat', 'team-bot'], error: '' } : { holds: '' }))
+    answers.ask.mockReset().mockImplementation(async (path: string) => (path.endsWith('/accounts') ? { logins: ['octocat', 'team-bot'], service: 'GitHub', signIn: 'gh auth login', error: '' } : { holds: '' }))
 })
 
 const sent = () => vi.mocked(router.post).mock.calls.map(([path, data]) => [path, data])
@@ -89,7 +89,7 @@ describe('the account', () => {
     })
 
     it('says how to sign in when none is known, and why when gh did not answer', async () => {
-        answers.ask.mockResolvedValue({ logins: [], error: '' })
+        answers.ask.mockResolvedValue({ logins: [], service: 'GitHub', signIn: 'gh auth login', error: '' })
         const none = settings()
         await flushPromises()
         expect(none.text()).toContain('gh auth login')
@@ -97,6 +97,17 @@ describe('the account', () => {
         const silent = settings()
         await flushPromises()
         expect(silent.text()).toContain('gh did not answer')
+    })
+})
+
+describe('the account of a GitLab project', () => {
+    it('is named for its forge, with its command to sign in', async () => {
+        answers.ask.mockResolvedValue({ logins: [], service: 'GitLab', signIn: 'glab auth login --hostname git.acme.test', error: '' })
+        const page = settings()
+        await flushPromises()
+        expect(page.text()).toContain('GitLab account')
+        expect(page.text()).toContain('glab auth login --hostname git.acme.test')
+        expect(page.text()).not.toContain('gh auth login')
     })
 })
 

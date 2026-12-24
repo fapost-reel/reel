@@ -86,7 +86,7 @@ team's flow and not its model (M8).
 - [ ] Review channel adapter — Slack first; a review request put in the channel, replies and signals as hints, each outbound message shown and sent only after the person's yes (after: Forge reviews and rounds — signals are reconciled against the forge)
 - [ ] Incoming review requests — requests addressed to the person found in the channel and on the forge, each pull request in a state (new, follow-up, waiting for the author, done), notified through macOS (after: Review channel adapter; after: Forge reviews and rounds)
 - [ ] Review and board screen — the page: my cards by board column, my pull requests with rounds and waits, requests addressed to me; the external stages in the task's route graph (after: Board adapter and move policy; after: Incoming review requests)
-- [ ] fog: more adapters — Jira, Linear, GitHub Projects, GitLab, Teams, Telegram; need a second team's board to know what the port lacks
+- [ ] fog: more adapters — Jira, Linear, GitHub Projects, GitLab's boards and reviews (sending the work there is the tasks `gitlab-forge` and `gitlab-merge`), Teams, Telegram; need a second team's board to know what the port lacks
 
 ## Phase 5 — Runtimes and providers
 

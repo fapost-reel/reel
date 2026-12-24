@@ -25,6 +25,8 @@ const holdable = computed(() => merge.value !== '' && props.run?.status === 'com
 const merge = computed(() => {
     const run = props.run
     if (run?.reach !== 'merge' || props.node?.stage !== 'ship' || !props.node.output?.pull?.number) return ''
+    // An end nobody could ask about is not said as a certain one.
+    if (run.merge?.reason.startsWith('it may have been merged: ')) return 'I' + run.merge.reason.slice(1)
     if (run.merge) return run.merge.merged ? 'Merged' : 'Not merged: ' + run.merge.reason
     if (run.held) return 'You asked not to merge. Asking GitHub how the pull request stands.'
     // While it is the person who is waited for, no time runs.

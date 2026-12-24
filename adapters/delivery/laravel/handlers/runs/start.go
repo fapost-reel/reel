@@ -26,8 +26,9 @@ type Machine interface {
 	StartNew(ctx context.Context, project string, task nodes.NewTask) (nodes.Run, error)
 	// Head is the commit the main checkout at root stands on.
 	Head(ctx context.Context, root string) (string, error)
-	// Accounts are the logins of the forge known on this machine.
-	Accounts(ctx context.Context) ([]string, error)
+	// Accounts are the logins known on this machine for the forge of the origin of the checkout at
+	// root, and that forge's words.
+	Accounts(ctx context.Context, root string) ([]string, forge.Words, error)
 	// Preview is what a run that waits to be seen would send.
 	Preview(ctx context.Context, run string) (forge.Preview, error)
 	// Stands refuses a manual run whose checkout stands on another commit than the one it began from.
@@ -37,7 +38,9 @@ type Machine interface {
 // ChooseAccount is a start that needs the person to say which account the project's work is sent as.
 type ChooseAccount struct {
 	Logins []string
-	Err    error
+	// Service is what the forge of the accounts is called.
+	Service string
+	Err     error
 }
 
 func (e *ChooseAccount) Error() string { return e.Err.Error() }
@@ -176,13 +179,24 @@ func (h *Handler) checkoutProcess(ctx context.Context, project nodes.Project) (p
 func (h *Handler) Accounts(r *web.Request) *web.Response {
 	out := struct {
 		Logins []string `json:"logins"`
-		Error  string   `json:"error"`
+		// Service and SignIn are the forge's name and the command that signs an account in.
+		Service string `json:"service"`
+		SignIn  string `json:"signIn"`
+		Error   string `json:"error"`
 	}{Logins: []string{}}
 	if h.Machine == nil {
 		out.Error = h.noMachine()
 		return web.JSON(out)
 	}
-	logins, err := h.Machine.Accounts(r)
+	var p nodes.Project
+	if err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
+		p, err = tx.Project(r.PathValue("project"))
+		return err
+	}); err != nil {
+		return frame.Fail(err)
+	}
+	logins, words, err := h.Machine.Accounts(r, p.Path)
+	out.Service, out.SignIn = words.Service, words.SignIn
 	if err != nil {
 		out.Error = "The accounts cannot be read: " + said(err)
 	}
@@ -241,7 +255,7 @@ func (h *Handler) Start(r *web.Request) *web.Response {
 func chooseAccount(choose *ChooseAccount) validation.Errors {
 	// Logins hold no comma.
 	return validation.Errors{
-		{Field: "start", Messages: []string{"Choose the GitHub account the work of this project is sent as."}},
+		{Field: "start", Messages: []string{"Choose the " + choose.Service + " account the work of this project is sent as."}},
 		{Field: "accounts", Messages: []string{strings.Join(choose.Logins, ",")}},
 	}
 }

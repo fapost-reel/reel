@@ -23,6 +23,7 @@ func TestFindAndRedact(t *testing.T) {
 		"AWS access key": "AK" + "IA" + "ABCDEFGHIJKLMNOP",
 		"JSON web token": "ey" + "J" + mixed + ".ey" + "J" + mixed + "." + mixed,
 		"private key":    pem,
+		"GitLab token":   "gl" + "pat-" + mixed,
 	} {
 		for _, text := range []string{key, "+" + strings.ReplaceAll(key, "\n", "\n+") + "\n"} {
 			if got := FindSecrets([]byte(text)); !slices.Equal(got, []string{kind}) {
@@ -56,7 +57,18 @@ func TestFindAndRedact(t *testing.T) {
 			t.Errorf("%s: %s", name, got)
 		}
 	}
+	// The other tokens of GitLab, one with the routing parts a newer server adds.
+	for _, key := range []string{"gl" + "ptt-" + hex[:40], "gl" + "dt-" + mixed[:20], "gl" + "rt-" + mixed[:20], "gl" + "oas-" + hex,
+		"gl" + "pat-" + mixed[:27] + ".01." + mixed[:9]} {
+		if got := string(Redact([]byte("see " + key + " now"))); got != "see [redacted] now" {
+			t.Errorf("%s: %s", key[:6], got)
+		}
+	}
 	for name, text := range map[string]string{
+		"a name that begins gl":    "global-settings-of-the-whole-project-page",
+		"a glob":                   "glob-pattern-matching-of-every-single-file",
+		"gl inside a word":         "single-glpat-of-" + strings.Repeat("loading", 5),
+		"a short glpat":            "gl" + "pat-...",
 		"a kebab name with digits": "sk-step-2-of-10-loading-spinner-size-48-variant",
 		"a long word":              "sk-" + strings.Repeat("loading", 6),
 		"a uuid":                   "sk-123e4567-e89b-12d3-a456-426614174000",

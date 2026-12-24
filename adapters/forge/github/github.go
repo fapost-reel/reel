@@ -31,6 +31,9 @@ import (
 	"github.com/fapost-reel/reel/domain/forge"
 )
 
+// Kind marks the repositories this adapter read.
+const Kind = "github"
+
 const (
 	host = "github.com"
 	// sshHost is where GitHub takes ssh on port 443, for networks that close port 22.
@@ -98,7 +101,32 @@ func noAccount(message string) error {
 
 // Parse reads the https and ssh addresses of github.com, ssh.github.com and an alias of the
 // person's ssh that stands for one of them included, and drops any name and password in them.
-func (f *Forge) Parse(remote string) (forge.Repository, bool) {
+func (f *Forge) Parse(_ context.Context, remote string) (forge.Repository, bool, error) {
+	r, ok := f.parse(remote)
+	return r, ok, nil
+}
+
+// Words are GitHub's own.
+func (*Forge) Words(forge.Repository) forge.Words {
+	return forge.Words{Service: "GitHub", Request: "pull request", SignIn: "gh auth login"}
+}
+
+// Owns takes an address whose first two parts are the repository, in whatever case.
+func (*Forge) Owns(r forge.Repository, address string) bool {
+	u, err := url.Parse(address)
+	if err != nil {
+		return false
+	}
+	owner, rest, _ := strings.Cut(strings.TrimPrefix(u.Path, "/"), "/")
+	name, _, _ := strings.Cut(rest, "/")
+	return strings.EqualFold(u.Host, r.Host) && strings.EqualFold(owner, r.Owner) &&
+		strings.EqualFold(strings.TrimSuffix(name, ".git"), strings.TrimSuffix(r.Name, ".git"))
+}
+
+// Defuse leaves the text: what every forge acts on is broken where the text is written.
+func (*Forge) Defuse(_ forge.Repository, text string) string { return text }
+
+func (f *Forge) parse(remote string) (forge.Repository, bool) {
 	var none forge.Repository
 	// other is a host that is not GitHub's by its name, and alias that name.
 	var alias, path string
@@ -148,7 +176,7 @@ func (f *Forge) Parse(remote string) (forge.Repository, bool) {
 		path = rest
 	}
 	owner, name, _ := strings.Cut(strings.TrimSuffix(path, "/"), "/")
-	r := forge.Repository{Host: host, Owner: owner, Name: strings.TrimSuffix(name, ".git")}
+	r := forge.Repository{Host: host, Owner: owner, Name: strings.TrimSuffix(name, ".git"), Kind: Kind}
 	// Asked last: ssh is started only for what would else be a repository.
 	if !valid(r) || other && !f.standsForGitHub(alias) {
 		return none, false
@@ -249,8 +277,8 @@ func (f *Forge) gh(ctx context.Context, out []byte, args ...string) (int, error)
 
 // Accounts are the logins gh holds, those it cannot prove right now included. gh asks the host
 // about each of them; the structured output holds no token.
-func (f *Forge) Accounts(ctx context.Context, h string) ([]string, error) {
-	if h != host {
+func (f *Forge) Accounts(ctx context.Context, r forge.Repository) ([]string, error) {
+	if r.Host != host {
 		return nil, noAccount("only accounts of " + host + " are known")
 	}
 	out := make([]byte, 64<<10)

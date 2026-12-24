@@ -172,10 +172,12 @@ func TestAHeldMergeThatCannotBeAskedAbout(t *testing.T) {
 	cases := map[string]struct {
 		err  error
 		ends bool
+		why  string
 	}{
-		"origin is another repository": {fault{executors.Configuration}, true},
-		"no network":                   {fault{executors.Network}, false},
-		"an answer nobody knows":       {errors.New("nobody knows"), false},
+		"origin is another repository": {fault{executors.Configuration}, true, "it may have been merged: "},
+		"the forge does not merge":     {forge.ErrRefused, true, "you held it"},
+		"no network":                   {fault{executors.Network}, false, ""},
+		"an answer nobody knows":       {errors.New("nobody knows"), false, ""},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -188,7 +190,7 @@ func TestAHeldMergeThatCannotBeAskedAbout(t *testing.T) {
 				defer stop()
 				settle()
 				left := w.events(r.ID, lead.PullLeft)
-				if tc.ends != (len(left) == 1) || tc.ends && !strings.Contains(left[0].Reason, "may have been merged") {
+				if tc.ends != (len(left) == 1) || tc.ends && !strings.HasPrefix(left[0].Reason, tc.why) {
 					t.Fatalf("%+v", w.events(r.ID, "pull."))
 				}
 				// The level is a way out that is always there.

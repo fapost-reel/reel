@@ -11,7 +11,7 @@ paths:
   - "adapters/store/**"
   - "adapters/tasks/**"
 summary: How runs, nodes, attempts and the journal are kept, what guards their history, and the known limits of the core.
-reviewed_at: 2026-12-24
+reviewed_at: 2026-12-25
 ---
 # The core: runs, nodes, attempts and their history
 

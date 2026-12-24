@@ -227,6 +227,7 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 		since = d.pull.Answered
 	}
 	w := l.waiting(d.within, since, d.now)
+	w.words = func() forge.Words { return l.Outbox.Words(ctx, d.root) }
 	// After an update the branch holds its commit and no longer the one that was sent.
 	var last nodes.PullUpdate
 	if n := len(d.pull.Updates); n > 0 {
@@ -249,7 +250,7 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 	// A run that went no further than a branch has nothing to merge, and says so: until then it keeps
 	// its place in the autopilot.
 	if pull.Number == 0 {
-		l.ended(ctx, d.run.ID, false, "no pull request was opened")
+		l.ended(ctx, d.run.ID, false, "no "+l.Outbox.Words(ctx, d.root).Request+" was opened")
 		return ""
 	}
 	state, err := l.Outbox.State(ctx, d.root, d.account, pull)
@@ -298,19 +299,22 @@ func (l *Leader) heldBack(ctx context.Context, d due, before look) look {
 		l.ended(ctx, d.run.ID, false, youHeld)
 		return ""
 	case pull.Number == 0:
-		l.ended(ctx, d.run.ID, false, "no pull request was opened")
+		l.ended(ctx, d.run.ID, false, "no "+l.Outbox.Words(ctx, d.root).Request+" was opened")
 		return ""
 	}
 	state, err := l.Outbox.State(ctx, d.root, d.account, pull)
 	switch {
 	case ctx.Err() != nil:
 		return ""
+	// A forge that will not merge it has not.
+	case errors.Is(err, forge.ErrRefused):
+		l.ended(ctx, d.run.ID, false, youHeld)
 	case err != nil:
 		l.log().Warn("the pull request cannot be asked about", "run", d.run.ID, "error", err)
 		var fault interface{ Fault() executors.Failure }
 		lasting := errors.As(err, &fault) && !passes(fault.Fault().Kind)
 		if before == silent && (lasting || d.now != reach.Merge) {
-			l.ended(ctx, d.run.ID, false, unasked)
+			l.ended(ctx, d.run.ID, false, fmt.Sprintf(unasked, l.Outbox.Words(ctx, d.root).Service))
 		}
 		return silent
 	case state.Merged:
@@ -362,7 +366,8 @@ const (
 	conflicts = "it conflicts with its base branch"
 	isBehind  = "it is behind its base branch"
 	youHeld   = "you held it"
-	unasked   = "you held it, and GitHub could not be asked: it may have been merged before that"
+	// The page tells an end by these first words from one that is certain.
+	unasked = "it may have been merged: you held it, and %s could not be asked"
 )
 
 // wait is what a look judges a pull request by.
@@ -382,6 +387,8 @@ type wait struct {
 	// unchecked says that a pull request on which no check runs is merged all the same: the person
 	// saw everything it changes.
 	unchecked bool
+	// words are those of the forge, asked only where a reason names it.
+	words func() forge.Words
 }
 
 func (w wait) over() bool { return w.waited >= w.within }
@@ -424,18 +431,21 @@ func judge(w wait, state forge.State, err error, before look) verdict {
 	switch {
 	case err != nil && w.level != reach.Merge:
 		return over(lowered)
+	// A forge that says it will not is not asked again.
+	case errors.Is(err, forge.ErrRefused):
+		return over(refusal(err))
 	case err != nil:
 		// One is not enough: a machine that has just woken up has no network yet.
 		if w.over() && before == silent {
-			return verdict{act: end, reason: "GitHub could not be asked", next: silent}
+			return verdict{act: end, reason: w.words().Service + " could not be asked", next: silent}
 		}
 		return verdict{next: silent}
 	case state.Merged:
 		return verdict{act: end, merged: true}
 	case state.Closed:
-		return over("the pull request was closed")
+		return over("the " + w.words().Request + " was closed")
 	case state.Draft:
-		return over("the pull request is a draft")
+		return over("the " + w.words().Request + " is a draft")
 	case state.Head != w.commit:
 		switch {
 		case w.previous == "" || state.Head != w.previous:
@@ -518,12 +528,14 @@ func (l *Leader) mergeNow(ctx context.Context, d due, pull artifacts.PullRequest
 	case err == nil:
 		l.ended(ctx, d.run.ID, true, "")
 	case errors.Is(err, forge.ErrRefused):
-		why := strings.TrimPrefix(err.Error(), forge.ErrRefused.Error()+": ")
-		l.ended(ctx, d.run.ID, false, "GitHub refused to merge it: "+why)
+		l.ended(ctx, d.run.ID, false, l.Outbox.Words(ctx, d.root).Service+" refused to merge it: "+refusal(err))
 	default:
 		l.log().Warn("the merge did not answer", "run", d.run.ID, "error", err)
 	}
 }
+
+// refusal is why a forge refused, without the words of the port.
+func refusal(err error) string { return strings.TrimPrefix(err.Error(), forge.ErrRefused.Error()+": ") }
 
 // ask asks the person whether the pull request of their run is merged.
 func (l *Leader) ask(ctx context.Context, run, commit string) {

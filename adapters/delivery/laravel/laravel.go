@@ -27,6 +27,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/routes"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/tracker"
 )
@@ -57,9 +58,11 @@ type Deps struct {
 	Changes       settings.Changes
 	NoChanges     string
 	DefaultBranch func(ctx context.Context, root, account string) (string, error)
-	Tokens        settings.Tokens
-	NoTokens      string
-	Data          string
+	// Words are those of the forge of a checkout's origin.
+	Words    func(ctx context.Context, root string) forge.Words
+	Tokens   settings.Tokens
+	NoTokens string
+	Data     string
 	// What the knowledge page asks of the leader; see knowledge.Handler. Each may be left out.
 	Decisions   knowledge.Decisions
 	NoDecisions string
@@ -126,7 +129,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Queue:     &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
 			Changes: d.Changes, NoChanges: d.NoChanges,
-			DefaultBranch: d.DefaultBranch, Tokens: d.Tokens, NoTokens: d.NoTokens, Address: origin, Data: d.Data},
+			DefaultBranch: d.DefaultBranch, Words: d.Words, Tokens: d.Tokens, NoTokens: d.NoTokens, Address: origin, Data: d.Data},
 	}
 	app, err := laravel.New(bootstrap.Options(bootstrap.Settings{
 		Origin: origin, ReverbPort: port, Log: d.Log,

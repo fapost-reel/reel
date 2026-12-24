@@ -8,6 +8,7 @@ paths:
   - "domain/nodes/**"
   - "domain/lead/**"
 summary: Pause, stop of one attempt and hold of a merge are recorded requests first; a pause is honoured at the next claim or before ready; nothing starts beside a lost process not proved stopped.
+reviewed_at: 2026-12-25
 ---
 # A person pauses a run between stages, stops one stage and holds a merge, and each is a request first
 

@@ -45,11 +45,22 @@ type fakeForge struct {
 	unread error
 }
 
-func (f *fakeForge) Parse(remote string) (forge.Repository, bool) {
-	return (&github.Forge{}).Parse(remote)
+func (f *fakeForge) Parse(ctx context.Context, remote string) (forge.Repository, bool, error) {
+	return (&github.Forge{}).Parse(ctx, remote)
 }
 
-func (f *fakeForge) Accounts(context.Context, string) ([]string, error) { return f.accounts, nil }
+// The words and the shapes of addresses are GitHub's, as its adapter has them.
+func (f *fakeForge) Words(r forge.Repository) forge.Words { return (&github.Forge{}).Words(r) }
+
+func (f *fakeForge) Owns(r forge.Repository, address string) bool {
+	return (&github.Forge{}).Owns(r, address)
+}
+
+func (f *fakeForge) Defuse(_ forge.Repository, text string) string { return text }
+
+func (f *fakeForge) Accounts(context.Context, forge.Repository) ([]string, error) {
+	return f.accounts, nil
+}
 
 func (f *fakeForge) call(ctx context.Context, what func(context.Context) error, account string) error {
 	f.mu.Lock()

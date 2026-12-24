@@ -122,7 +122,7 @@ func (t Team) Branch(id string) (string, error) {
 // Permits says how far the team lets a run go: nil when a run of the project may be taken to the
 // level, and else why not and what to do. defaultBranch is the one the forge names, "" when it was
 // not asked, and then git.base_branch is not compared with it.
-func (t Team) Permits(level reach.Level, defaultBranch string) error {
+func (t Team) Permits(level reach.Level, defaultBranch, service string) error {
 	if t.Flow == "staging" {
 		return fmt.Errorf("git.flow is staging in %s and Reel cannot work through a staging branch yet, so it starts no run in this project", TeamFile)
 	}
@@ -135,8 +135,8 @@ func (t Team) Permits(level reach.Level, defaultBranch string) error {
 		return fmt.Errorf("forge: none in %s says that the project has no pull requests: %s", TeamFile, choose)
 	}
 	if t.BaseBranch != "" && defaultBranch != "" && t.BaseBranch != defaultBranch {
-		return fmt.Errorf("git.base_branch is %q in %s and the default branch on GitHub is %q, so a pull request would go into another branch: %s",
-			t.BaseBranch, TeamFile, defaultBranch, choose)
+		return fmt.Errorf("git.base_branch is %q in %s and the default branch on %s is %q, so a pull request would go into another branch: %s",
+			t.BaseBranch, TeamFile, service, defaultBranch, choose)
 	}
 	return nil
 }

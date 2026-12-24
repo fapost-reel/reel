@@ -54,6 +54,9 @@ type Outbox interface {
 	// DefaultBranch is the branch the forge names as the default of the checkout's repository, the
 	// one a pull request goes into.
 	DefaultBranch(ctx context.Context, root, account string) (string, error)
+	// Words are those of the forge of the checkout's origin, for a sentence a person reads. It may
+	// run programs, so it is asked only where a sentence is made.
+	Words(ctx context.Context, root string) forge.Words
 }
 
 // Bases gives the autopilot's runs their base commit from Reel's own copy of a project's default

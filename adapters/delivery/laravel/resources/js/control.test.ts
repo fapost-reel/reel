@@ -120,6 +120,14 @@ describe('a held merge', () => {
             expect(page.text()).toContain('You asked not to merge. Asking GitHub how the pull request stands.')
             expect(page.text()).not.toContain('Not merged')
             expect(button(page, 'Do not merge')).toBeUndefined()
+            const left = (reason: string) => page.setProps({ run: { ...run, status: 'completed', merge: { merged: false, reason, left: 1 } } }).then(() => page.text())
+            return left('you held it').then((text) => {
+                expect(text).toContain('Not merged: you held it')
+                return left('it may have been merged: you held it, and GitHub could not be asked').then((unknown) => {
+                    expect(unknown).toContain('It may have been merged: you held it')
+                    expect(unknown).not.toContain('Not merged')
+                })
+            })
         })
     })
 })
