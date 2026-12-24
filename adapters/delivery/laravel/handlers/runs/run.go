@@ -46,7 +46,7 @@ type Run struct {
 	// Reach is the level the run was started under.
 	Reach string `json:"reach"`
 	// MergeSince is what the wait for a merge counts from: the end of the ship stage, or the
-	// person's yes; null before there is either.
+	// person's last yes or "Check again"; null before there is either.
 	MergeSince *time.Time `json:"mergeSince"`
 	// Allowed says that the person said yes to the merge.
 	Allowed bool `json:"allowed"`
@@ -64,6 +64,10 @@ type Asked struct {
 	URL    string `json:"url"`
 	// Version is not known either then.
 	Version Version `json:"version"`
+	// Updated says that the commit is not the one that was sent: Reel brought the branch up to date.
+	// held is that the new one raises the version or may.
+	Updated bool `json:"updated"`
+	held    bool
 }
 
 // Version is what a sent commit does to the version the project declares. File, Old and New are set
@@ -80,6 +84,8 @@ type Merge struct {
 	Merged bool `json:"merged"`
 	// Reason says why it was not.
 	Reason string `json:"reason"`
+	// Left names the end of the wait that left it open, for "Check again"; 0 when it was merged.
+	Left int64 `json:"left"`
 }
 
 // Judged is the first class of a task that had none.
@@ -234,12 +240,15 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		l.Left = left[0].Reason
 	}
 
-	merge, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{nodes.PullMerged, nodes.PullLeft}, Limit: 1})
+	merge, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{nodes.PullMerged, nodes.PullLeft, nodes.PullAgain}, Limit: 1})
 	if err != nil {
 		return l, err
 	}
-	if len(merge) > 0 {
+	if len(merge) > 0 && merge[0].Type != nodes.PullAgain {
 		l.Merge = &Merge{Merged: merge[0].Type == nodes.PullMerged, Reason: merge[0].Reason}
+		if !l.Merge.Merged {
+			l.Merge.Left = merge[0].Seq
+		}
 	}
 	done, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{"node." + string(nodes.NodeCompleted)}})
 	if err != nil {
@@ -268,10 +277,15 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	}
 	if standing.Waits() && l.AsksMerge {
 		l.Asked = &Asked{Commit: standing.Commit}
+		if n := len(standing.Updates); n > 0 {
+			l.Asked.Updated, l.Asked.held = true, standing.Updates[n-1].Held
+		}
 	}
-	if !standing.Yes.IsZero() {
-		l.MergeSince, l.Allowed = &standing.Yes, true
+	// A yes to a commit that was updated since is still where the wait counts from.
+	if !standing.Answered.IsZero() {
+		l.MergeSince = &standing.Answered
 	}
+	l.Allowed = !standing.Yes.IsZero()
 
 	events, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{"run.", "attempt."}})
 	if err != nil {

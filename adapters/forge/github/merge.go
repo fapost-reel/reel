@@ -3,13 +3,13 @@ package github
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
@@ -85,8 +85,10 @@ func (f *Forge) State(ctx context.Context, r forge.Repository, account string, n
 	if p.State != "open" {
 		return s, nil
 	}
+	s.Base = p.Base.Ref
 	s.Conflict = p.MergeableState == "dirty"
-	s.Blocked = p.MergeableState == "blocked" || p.MergeableState == "behind"
+	s.Behind = p.MergeableState == "behind"
+	s.Blocked = p.MergeableState == "blocked"
 	if s.Passed, s.Failed, s.Pending, err = f.checks(ctx, r, account, p.Head.SHA); err != nil {
 		return forge.State{}, err
 	}
@@ -104,12 +106,12 @@ func (f *Forge) checks(ctx context.Context, r forge.Repository, account, sha str
 		return 0, 0, 0, err
 	}
 	for _, word := range append(words, statuses...) {
-		switch word {
-		case "success":
+		switch {
+		case word == "success":
 			passed++
-		case "failure", "cancelled", "timed_out", "action_required", "startup_failure", "error":
+		case red(word):
 			broken++
-		case "skipped", "neutral":
+		case word == "skipped" || word == "neutral":
 		default:
 			// Whatever is not known to be over is waited for.
 			pending++
@@ -125,145 +127,351 @@ func short(why string) error {
 
 var tooMany = fmt.Sprintf("there are more than %d of them", pageSize*maxPages)
 
-// checkRuns are the words that say how each check run stands: its conclusion once it is completed,
-// its status before. Of a name in one suite of one app the latest counts. A cancelled check of
-// GitHub Actions counts for nothing once a newer run of its workflow has it; a failed one always counts.
+// red reports whether the word says that a check broke.
+func red(word string) bool {
+	switch word {
+	case "failure", "cancelled", "timed_out", "action_required", "startup_failure", "error":
+		return true
+	}
+	return false
+}
+
+// passes reports whether the word says that nothing stands against the commit.
+func passes(word string) bool { return word == "success" || word == "skipped" || word == "neutral" }
+
+// counted is a list that GitHub says the size of, read to its end. path ends with a query.
+func counted[T any](ctx context.Context, f *Forge, r forge.Repository, account, path, key, what string) ([]T, error) {
+	var all []T
+	for number := 1; ; number++ {
+		var page map[string]json.RawMessage
+		if err := f.get(ctx, r, account, fmt.Sprintf("%s&per_page=%d&page=%d", path, pageSize, number), &page); err != nil {
+			return nil, err
+		}
+		var total *int
+		var items []T
+		if json.Unmarshal(page["total_count"], &total) != nil || total == nil {
+			return nil, short("GitHub does not say how many " + what + " there are")
+		}
+		if *total > pageSize*maxPages {
+			return nil, short("there are too many " + what)
+		}
+		if err := json.Unmarshal(page[key], &items); err != nil {
+			return nil, failed(executors.Network, "GitHub's answer cannot be read")
+		}
+		if all = append(all, items...); len(all) >= *total {
+			return all, nil
+		}
+		if len(items) == 0 || number == maxPages {
+			return nil, short("GitHub lists fewer " + what + " than it counts")
+		}
+	}
+}
+
+// checkRun is one check run as GitHub lists it, of whatever attempt.
+type checkRun struct {
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion"`
+	StartedAt  string `json:"started_at"`
+	Suite      struct {
+		ID int64 `json:"id"`
+	} `json:"check_suite"`
+	App struct {
+		ID   int64  `json:"id"`
+		Slug string `json:"slug"`
+	} `json:"app"`
+}
+
+// flow is a run of a workflow, whose id grows with each new one and stays when it is run again.
+type flow struct {
+	ID       int64  `json:"id"`
+	Suite    int64  `json:"check_suite_id"`
+	Workflow int64  `json:"workflow_id"`
+	Event    string `json:"event"`
+	Branch   string `json:"head_branch"`
+	Status   string `json:"status"`
+	// Conclusion and Started are those of the latest attempt.
+	Conclusion string     `json:"conclusion"`
+	Started    string     `json:"run_started_at"`
+	Attempt    int        `json:"run_attempt"`
+	Pulls      []struct{} `json:"pull_requests"`
+}
+
+// ended reports whether the run is over and says how.
+func (w flow) ended() bool {
+	return w.Status == "completed" && (red(w.Conclusion) || passes(w.Conclusion))
+}
+
+// group names the runs whose checks a later one of them may answer for: those of one workflow, at
+// one event, on one branch. A run whose inputs or base may have been others stands for itself.
+func (w flow) group() string {
+	if w.Event == "workflow_dispatch" || w.Event == "repository_dispatch" || len(w.Pulls) > 1 {
+		return fmt.Sprint("suite ", w.Suite)
+	}
+	return fmt.Sprintf("%d %q %q", w.Workflow, w.Event, w.Branch)
+}
+
+// instance is a check run with its place among those of the same check.
+type instance struct {
+	id   int64
+	word string
+	// started is zero when GitHub does not say.
+	started time.Time
+	// run and attempt order the instances; attempt is 0 when it is not known.
+	run     int64
+	attempt int
+	// sealed says that nothing may answer for this one, whatever its place.
+	sealed bool
+}
+
+func (i instance) after(j instance) bool {
+	return i.run > j.run || i.run == j.run && i.attempt > j.attempt
+}
+
+// check is one name of one app: everything that ran under it on the commit, and the runs that may
+// still run it again.
+type check struct {
+	actions bool
+	runs    []instance
+	flows   []flow
+}
+
+// answers reports whether s is a success that is known to be later than the red old.
+func (c check) answers(s, old instance) bool {
+	// Two jobs of one name in one attempt cannot be told apart.
+	alone := func(i instance) bool {
+		return !c.actions || !slices.ContainsFunc(c.runs, func(o instance) bool {
+			return o.id != i.id && o.run == i.run && o.attempt == i.attempt
+		})
+	}
+	return s.word == "success" && !old.sealed && !s.sealed && old.attempt != 0 && s.attempt != 0 && s.after(old) &&
+		!old.started.IsZero() && !s.started.IsZero() && !s.started.Before(old.started) && alone(old) && alone(s)
+}
+
+// word says how the check stands, by its latest run. A red one holds until a success that is known
+// to be later answers for it; whatever cannot be told keeps the red.
+func (c check) word() string {
+	at := map[[2]int64]int{}
+	newest := int64(0)
+	unfinished, unordered := false, false
+	for _, i := range c.runs {
+		at[[2]int64{i.run, int64(i.attempt)}]++
+		newest = max(newest, i.run)
+		unfinished = unfinished || i.word == "pending"
+		unordered = unordered || i.attempt == 0
+	}
+	// A repeat is under way: something of the check runs, or a run that may hold it has not listed it.
+	repeat, current := unfinished, map[[2]int64]bool{}
+	for _, w := range c.flows {
+		if w.Status == "completed" {
+			continue
+		}
+		now := [2]int64{w.ID, int64(max(w.Attempt, 1))}
+		current[now] = true
+		repeat = repeat || at[now] == 0 && (w.ID > newest || w.Attempt > 1)
+	}
+	broken, here := false, false
+	for _, i := range c.runs {
+		if red(i.word) && !slices.ContainsFunc(c.runs, func(s instance) bool { return c.answers(s, i) }) {
+			broken = true
+			here = here || current[[2]int64{i.run, int64(i.attempt)}]
+		}
+	}
+	switch {
+	case broken && (here || !repeat):
+		return "failure"
+	// Without an order the latest is not known, unless all say the same.
+	case repeat || unordered && slices.ContainsFunc(c.runs, func(i instance) bool { return i.word != c.runs[0].word }):
+		return "pending"
+	}
+	last := c.runs[0]
+	for _, i := range c.runs[1:] {
+		if i.after(last) || !last.after(i) && i.id > last.id {
+			last = i
+		}
+	}
+	return last.word
+}
+
+// checkRuns are the words that say how each check of the commit stands, one for a check. A check is a
+// name of an app: of GitHub Actions within a group of workflow runs, of another app within a suite.
+// Every attempt is read, so that a failure a later attempt passed over is still seen. To these come
+// the words of workflow runs that no check speaks for.
 func (f *Forge) checkRuns(ctx context.Context, r forge.Repository, account, sha string) ([]string, error) {
+	listed, err := counted[checkRun](ctx, f, r, account, "/commits/"+sha+"/check-runs?filter=all", "check_runs", "check runs")
+	if err != nil {
+		return nil, err
+	}
+	actions := func(c checkRun) bool { return c.App.Slug == "github-actions" }
+	flows, attempts, err := f.flows(ctx, r, account, sha, listed)
+	if err != nil {
+		return nil, err
+	}
 	type key struct {
-		app, suite int64
-		name       string
+		app         int64
+		group, name string
 	}
-	type one struct {
-		id      int64
-		word    string
-		actions bool
+	checks := map[key]*check{}
+	of := func(k key) *check {
+		if checks[k] == nil {
+			checks[k] = &check{}
+		}
+		return checks[k]
 	}
-	latest := map[key]one{}
-	read := 0
-	for number := 1; ; number++ {
-		var page struct {
-			Total *int `json:"total_count"`
-			Runs  []struct {
-				ID         int64  `json:"id"`
-				Name       string `json:"name"`
-				Status     string `json:"status"`
-				Conclusion string `json:"conclusion"`
-				Suite      struct {
-					ID int64 `json:"id"`
-				} `json:"check_suite"`
-				App struct {
-					ID   int64  `json:"id"`
-					Slug string `json:"slug"`
-				} `json:"app"`
-			} `json:"check_runs"`
+	byRun := map[int64][]named{}
+	for _, c := range listed {
+		i := instance{id: c.ID, word: "pending", attempt: 1, run: c.ID}
+		if c.Status == "completed" {
+			i.word = c.Conclusion
 		}
-		path := fmt.Sprintf("/commits/%s/check-runs?filter=latest&per_page=%d&page=%d", sha, pageSize, number)
-		if err := f.get(ctx, r, account, path, &page); err != nil {
-			return nil, err
-		}
-		switch {
-		case page.Total == nil:
-			return nil, short("GitHub does not say how many there are")
-		case *page.Total > pageSize*maxPages:
-			return nil, short(tooMany)
-		}
-		for _, run := range page.Runs {
-			k := key{run.App.ID, run.Suite.ID, run.Name}
-			word := run.Status
-			if word == "completed" {
-				word = run.Conclusion
+		i.started, _ = time.Parse(time.RFC3339, c.StartedAt)
+		group := fmt.Sprint("suite ", c.Suite.ID)
+		if actions(c) {
+			w, known := flows[c.Suite.ID]
+			switch {
+			case !known:
+				// Nothing is known of its run: the latest by id stands, and answers for no red one.
+				i.sealed = true
+			case w.Attempt > 1:
+				group, i.run, i.attempt = w.group(), w.ID, attempts[c.ID]
+			default:
+				group, i.run = w.group(), w.ID
 			}
-			if before, ok := latest[k]; !ok || run.ID >= before.id {
-				latest[k] = one{run.ID, word, run.App.Slug == "github-actions"}
+			if known {
+				byRun[w.ID] = append(byRun[w.ID], named{c.Name, i})
 			}
 		}
-		read += len(page.Runs)
-		if read >= *page.Total {
-			break
-		}
-		if len(page.Runs) == 0 || number == maxPages {
-			return nil, short("GitHub lists fewer than it counts")
-		}
+		k := of(key{c.App.ID, group, c.Name})
+		k.actions, k.runs = actions(c), append(k.runs, i)
 	}
-	// A new run of a workflow on the same commit cancels the old one, whose checks stay cancelled for
-	// good. Which run a suite is of is asked only when that could matter.
-	mayBeReplaced := false
-	for _, c := range latest {
-		mayBeReplaced = mayBeReplaced || c.actions && c.word == "cancelled"
-	}
-	if mayBeReplaced {
-		suites, err := f.suites(ctx, r, account, sha)
-		// An account the list is closed to would be refused again: the checks count as they stand.
-		if err != nil && !errors.Is(err, forge.ErrAccount) {
-			return nil, err
-		}
-		// replaced: a newer run of the same workflow at the same event has the check, and did not skip
-		// it. The run says which is newer: a check of an older one may end last.
-		replaced := func(old key) bool {
-			was, ok := suites[old.suite]
-			if !ok {
-				return false
+	for k, c := range checks {
+		for _, w := range flows {
+			if c.actions && w.group() == k.group {
+				c.flows = append(c.flows, w)
 			}
-			for k, c := range latest {
-				by, ok := suites[k.suite]
-				if ok && c.actions && k.name == old.name && c.word != "skipped" && c.word != "neutral" &&
-					by.workflow == was.workflow && by.event == was.event && by.run > was.run {
-					return true
-				}
-			}
-			return false
 		}
-		// Two cancelled ones: the newer stays, since no newer one replaces it.
-		maps.DeleteFunc(latest, func(k key, c one) bool { return c.actions && c.word == "cancelled" && replaced(k) })
 	}
-	words := make([]string, 0, len(latest))
-	for _, c := range latest {
-		words = append(words, c.word)
+	words := make([]string, 0, len(checks))
+	// said are the words of the checks of each group of runs, explained the runs with a red check
+	// that the run did not answer itself: that check holds, or a later success of its own answered it.
+	said, explained := map[string][]string{}, map[int64]bool{}
+	for k, c := range checks {
+		word := c.word()
+		words = append(words, word)
+		if !c.actions {
+			continue
+		}
+		said[k.group] = append(said[k.group], word)
+		for _, i := range c.runs {
+			if red(i.word) && !slices.ContainsFunc(c.runs, func(s instance) bool { return s.run == i.run && c.answers(s, i) }) {
+				explained[i.run] = true
+			}
+		}
 	}
-	return words, nil
+	ran := map[int64]bool{}
+	for id, list := range byRun {
+		ran[id] = ranAll(list)
+	}
+	return append(words, unlisted(flows, said, explained, ran)...), nil
 }
 
-// madeBy is a workflow run, whose number grows with each new one, with its workflow and event.
-type madeBy struct {
-	run, workflow int64
-	event         string
+// named is an instance under the name of its check.
+type named struct {
+	name string
+	instance
 }
 
-// suites says of each check suite of the commit which workflow run made it.
-func (f *Forge) suites(ctx context.Context, r forge.Repository, account, sha string) (map[int64]madeBy, error) {
-	suites := map[int64]madeBy{}
-	read := 0
-	for number := 1; ; number++ {
-		var page struct {
-			Total *int `json:"total_count"`
-			Runs  []struct {
-				ID       int64  `json:"id"`
-				Suite    int64  `json:"check_suite_id"`
-				Workflow int64  `json:"workflow_id"`
-				Event    string `json:"event"`
-			} `json:"workflow_runs"`
+// ranAll reports whether a workflow run ran every check it listed in any attempt: the latest
+// instance of each is a success. A re-run of the failed jobs alone may not list again what an
+// earlier attempt skipped. An instance of no known attempt has no place among the others, and of two
+// of one name in one attempt a later success answers for neither: which of them it is cannot be told.
+func ranAll(list []named) bool {
+	twin := func(i named) bool {
+		return slices.ContainsFunc(list, func(o named) bool { return o.id != i.id && o.name == i.name && o.attempt == i.attempt })
+	}
+	return !slices.ContainsFunc(list, func(i named) bool {
+		ranAgain := !twin(i) && slices.ContainsFunc(list, func(o named) bool {
+			return o.name == i.name && o.attempt > i.attempt
+		})
+		return i.attempt == 0 || i.word != "success" && !ranAgain
+	})
+}
+
+// unlisted are the words of the workflow runs themselves, one for a group of runs at the most: a run
+// may not have listed a check yet, and may have broken without ever making one. Such a red run is
+// answered for only by a later one that ran all it listed. A group whose checks already hold the
+// commit adds none, and a run that passed is no passed check.
+func unlisted(flows map[int64]flow, said map[string][]string, explained, ran map[int64]bool) []string {
+	groups := map[string][]flow{}
+	for _, w := range flows {
+		groups[w.group()] = append(groups[w.group()], w)
+	}
+	var words []string
+	for group, runs := range groups {
+		// broken and open are the newest red run that nothing answers for and the newest one that has
+		// not ended, by id.
+		var broken, open int64
+		for _, w := range runs {
+			switch {
+			case !w.ended():
+				open = max(open, w.ID)
+			case red(w.Conclusion) && !explained[w.ID] &&
+				!slices.ContainsFunc(runs, func(v flow) bool { return ran[v.ID] && w.answeredBy(v) }):
+				broken = max(broken, w.ID)
+			}
 		}
-		path := fmt.Sprintf("/actions/runs?head_sha=%s&per_page=%d&page=%d", sha, pageSize, number)
-		if err := f.get(ctx, r, account, path, &page); err != nil {
-			return nil, err
-		}
+		holds := slices.ContainsFunc(said[group], func(word string) bool { return !passes(word) })
 		switch {
-		case page.Total == nil:
-			return nil, short("GitHub does not say how many workflow runs there are")
-		case *page.Total > pageSize*maxPages:
-			return nil, short("there are too many workflow runs")
-		}
-		for _, run := range page.Runs {
-			suites[run.Suite] = madeBy{run.ID, run.Workflow, run.Event}
-		}
-		read += len(page.Runs)
-		if read >= *page.Total {
-			return suites, nil
-		}
-		if len(page.Runs) == 0 || number == maxPages {
-			return nil, short("GitHub lists fewer workflow runs than it counts")
+		case holds:
+		// A later run that is not over may still answer for the red one.
+		case open > broken:
+			words = append(words, "pending")
+		case broken > 0:
+			words = append(words, "failure")
 		}
 	}
+	return words
+}
+
+// answeredBy reports whether a later run passed, and is known to have started no earlier than w.
+func (w flow) answeredBy(s flow) bool {
+	was, err := time.Parse(time.RFC3339, w.Started)
+	if err != nil {
+		return false
+	}
+	now, err := time.Parse(time.RFC3339, s.Started)
+	return err == nil && s.ID > w.ID && s.ended() && s.Conclusion == "success" && !now.Before(was)
+}
+
+// flows are the workflow runs of the commit by their check suite, and the attempt each check run of
+// a run that was run again ran in, by its id, which is the job's. A list that cannot be read is an
+// error, one that is closed to the account too: what only it would show is not known to be absent.
+func (f *Forge) flows(ctx context.Context, r forge.Repository, account, sha string, listed []checkRun) (map[int64]flow, map[int64]int, error) {
+	flows, attempts := map[int64]flow{}, map[int64]int{}
+	all, err := counted[flow](ctx, f, r, account, "/actions/runs?head_sha="+sha, "workflow_runs", "workflow runs")
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, w := range all {
+		flows[w.Suite] = w
+	}
+	for _, w := range all {
+		if w.Attempt <= 1 || !slices.ContainsFunc(listed, func(c checkRun) bool { return c.Suite.ID == w.Suite }) {
+			continue
+		}
+		jobs, err := counted[struct {
+			ID      int64 `json:"id"`
+			Attempt int   `json:"run_attempt"`
+		}](ctx, f, r, account, fmt.Sprintf("/actions/runs/%d/jobs?filter=all", w.ID), "jobs", "jobs")
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, j := range jobs {
+			attempts[j.ID] = j.Attempt
+		}
+	}
+	return flows, attempts, nil
 }
 
 // statuses are the states of the commit's statuses, the latest of each context.
@@ -385,7 +593,8 @@ func (f *Forge) merge(ctx context.Context, r forge.Repository, account string, n
 	case "blocked":
 		return notMerged("a rule of the base branch still asks for something, such as a review")
 	case "behind":
-		return notMerged("the branch is behind its base")
+		// Nothing was sent: the branch is brought up to date and tried again.
+		return failed(executors.Network, "not merged: the branch is behind its base")
 	default:
 		// Nothing was sent, and GitHub may know a moment later.
 		return failed(executors.Network, "not merged: GitHub has not yet worked out whether it can be")

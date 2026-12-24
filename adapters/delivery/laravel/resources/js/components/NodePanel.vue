@@ -9,7 +9,8 @@ import NodeInputs from './NodeInputs.vue'
 import Status from './Status.vue'
 
 /** A node, or a stage that was not started. */
-const props = defineProps<{ node: Node | null; stage?: Stage; baseCommit: string; run?: Run; clock?: number }>()
+const props = defineProps<{ node: Node | null; stage?: Stage; baseCommit: string; run?: Run; clock?: number; busy?: boolean }>()
+const emit = defineEmits<{ again: [left: number] }>()
 
 // Where the wait for a merge stands, on the node that opened the pull request. Merged is not
 // accepted, so nothing here has the colour of that.
@@ -63,6 +64,12 @@ const tab = computed<Tab>(() => chosen.value ?? (props.node?.output ? 'Output' :
                 </div>
             </div>
             <p v-if="merge" class="merge" role="status">{{ merge }}</p>
+            <template v-if="merge && run?.merge?.left">
+                <p class="c2">Reel can look at it again and merge it by the same rules, as long as the branch holds the commit Reel sent or made.</p>
+                <div class="actions">
+                    <button type="button" class="btn" :disabled="busy" @click="emit('again', run.merge.left)">Check again</button>
+                </div>
+            </template>
             <NodeInputs v-if="tab === 'Inputs'" :key="node.id" :node="node" :base-commit="baseCommit" />
             <template v-else-if="tab === 'Output'">
                 <Artifact v-if="node.output" :artifact="node.output" />

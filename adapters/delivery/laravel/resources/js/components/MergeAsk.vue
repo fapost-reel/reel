@@ -26,6 +26,9 @@ function answer(merge: boolean) {
     <section class="dock" aria-label="Waiting for you">
         <p class="dock-kicker tone-wait"><Icon name="waiting" />Waiting for you</p>
         <p><b>The checks passed. {{ why }}Merge it?</b></p>
+        <p v-if="asked.updated">
+            The branch had fallen behind, so Reel merged the default branch into it. The checks passed on this commit.
+        </p>
         <dl class="pairs">
             <dt>Pull request</dt>
             <dd v-if="asked.url"><a :href="asked.url" target="_blank" rel="noopener">#{{ asked.number }} on GitHub</a></dd>
