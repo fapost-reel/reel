@@ -6,9 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
@@ -93,6 +91,11 @@ func (e *Engine) Knowledge(ctx context.Context, run, stage string, inputs []exec
 // a stage for each reader. A gated route checks a design, and reads a repair after the review of
 // its architecture.
 func jigStage(route process.Route, stage string) string {
+	// Whatever a route calls the stage that writes the change, the gate of the knowledge asks by
+	// Jig's name, so the stage is given by it.
+	if s, _ := route.Stage(stage); s.Output == artifacts.Change {
+		return "implement"
+	}
 	switch stage {
 	case "plan-check":
 		if route.Gated() {
@@ -138,13 +141,6 @@ func touched(tree map[string]knowledge.File, output artifacts.Kind, inputs []exe
 // Gave records what an attempt was given: what the choice went by, then one line for each document
 // handed to it whole, with its hash and the reason.
 func (e *Engine) Gave(ctx context.Context, attempt string, told Told) error {
-	// A name with a line break would read as a line of the record.
-	written := func(name string) string {
-		if strings.ContainsFunc(name, unicode.IsControl) {
-			return strconv.Quote(name)
-		}
-		return name
-	}
 	list := func(items []string) string {
 		names := make([]string, len(items))
 		for i, item := range items {
@@ -154,7 +150,7 @@ func (e *Engine) Gave(ctx context.Context, attempt string, told Told) error {
 	}
 	said := []string{fmt.Sprintf("stage: %s; files: %s; domains: %s", told.Stage, list(told.Files), list(told.Domains))}
 	for _, g := range told.Given {
-		said = append(said, g.Object+"\t"+written(g.Path)+"\t"+written(g.Reason))
+		said = append(said, givenLine(g))
 	}
 	if len(told.Past) > 0 {
 		said = append(said, "findings\t"+list(told.Past))
@@ -172,7 +168,7 @@ func (e *Engine) Gave(ctx context.Context, attempt string, told Told) error {
 		if err != nil {
 			return err
 		}
-		return c.event(attemptScope(&r, &n, &a), "knowledge.given", strings.Join(said, "\n"))
+		return c.event(attemptScope(&r, &n, &a), knowledgeGiven, strings.Join(said, "\n"))
 	})
 }
 

@@ -633,3 +633,12 @@ func (t *Tasks) FailReview(err error) {
 	defer t.mu.Unlock()
 	t.review.failure = err
 }
+
+// SetDomains names the areas of a task, as a person does in its file while a run goes on.
+func (t *Tasks) SetDomains(id string, domains ...string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	f := t.all[id]
+	f.Domains = domains
+	t.all[id] = f
+}

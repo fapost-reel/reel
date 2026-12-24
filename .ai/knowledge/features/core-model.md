@@ -55,7 +55,7 @@ together. A run is an entity of its own because one task may pass a route more t
 - The gate is written into Jig's files after the decision, outside the transaction, from what the journal says was shown. An event says that it was done, so recovery finishes it
   after a crash.
 - A change sent back after a failed verification or review is a new node of its stage, given the change and the reports of
-  that round, never those of an earlier one.
+  that round, never those of an earlier one. A verification that passed is not among them: it would read as one that did not.
 - A stage that is refused by the project's scripts ends with the artifact `refusal`, so a node with an output need not have done what its
   stage is for: who looks for what ship sent asks for the kind `pull_request`.
 - Where a run goes after a review is decided in one place, `Engine.move`, and it asks the ledger. A stage a project puts
@@ -63,7 +63,8 @@ together. A run is an entity of its own because one task may pass a route more t
 - A change is unread when its tree differs from the one read last, or its `## Tests not seen red first` does: a reason given after the
   reviews goes to a reader once.
 - A verification that passed while a record is lacking (`missing` in `ready.go`) waits as `verification` with `run.not_ready` and has no
-  repair. `run.proven` says that nothing is lacking; `run.ready` is another thing, an answered run that waits for a place.
+  repair, but for a document no stage was given: that sends the change back once (`knowledgegate.go`, event `knowledge.not_given`).
+  `run.proven` says that nothing is lacking; `run.ready` is another thing, an answered run that waits for a place.
 - `ready` is written into Jig's file after `run.proven`, outside the transaction, and taken back by the leader's loop. Each has its event
   (`task.ready`, `task.not_ready`, `task.reopened`), so a restart finishes it. A `ready` task cannot be started: whoever adds a way
   for a run to end without a merge asks `takenBack` whether it is covered.
@@ -94,6 +95,7 @@ together. A run is an entity of its own because one task may pass a route more t
 - Class, depth and the check of a plan: adr-20261223-a-route-follows-the-class-and-the-depth-of-a-task.
 - Findings, repairs and the stop at their limit: adr-20261223-a-review-is-repaired-twice-before-a-person-is-asked.
 - The proof of a risk test, and `ready`: adr-20261224-reel-sees-a-risk-test-fail-without-the-change.
+- The gate of the knowledge a change binds: adr-20261224-work-is-ready-when-its-knowledge-was-given.
 - The gate of a design: adr-20261224-a-design-waits-for-a-yes-to-the-text-that-was-shown.
 - The project's scripts at the gates and who sets a refusal aside: adr-20261224-the-projects-scripts-guard-three-gates.
 - What the ports promise: convention-core-ports.

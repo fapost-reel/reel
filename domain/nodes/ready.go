@@ -102,21 +102,37 @@ func asksEvidence(r process.Route) bool {
 	return slices.ContainsFunc(r.Stages, func(s process.Stage) bool { return s.Evidence })
 }
 
-// notReady stops a run whose verification passed while a record is lacking, and otherwise records
-// that the work is proven.
-func (c *change) notReady(r *Run, n *Node, stage process.Stage, out output) (bool, error) {
-	if !stage.Evidence || out.kind != artifacts.Verification {
+// notReady stops a run whose verification passed while a record is lacking or a document its change
+// binds was not given, or sends the change back to read it. It records that the work is proven only
+// with neither.
+func (e *Engine) notReady(c *change, r *Run, n *Node, stage process.Stage, out output) (bool, error) {
+	if !stage.Evidence && !stage.Knowledge || out.kind != artifacts.Verification {
 		return false, nil
 	}
-	content, err := c.content.Get(c.ctx, out.digest)
-	if err != nil || artifacts.ChecksOf(content) != "passed" {
-		return false, err
+	proven := false
+	var lines []string
+	if stage.Evidence {
+		content, err := c.content.Get(c.ctx, out.digest)
+		if err != nil {
+			return false, err
+		}
+		if proven = artifacts.ChecksOf(content) == "passed"; proven {
+			if lines, err = c.missing(r, stage); err != nil {
+				return false, err
+			}
+		}
 	}
-	lines, err := c.missing(r, stage)
-	if err != nil {
-		return false, err
+	if stage.Knowledge {
+		sent, unread, err := e.readKnowledge(c, r, n, out.binding, lines)
+		if sent || err != nil {
+			return sent, err
+		}
+		lines = append(lines, unread...)
 	}
 	if len(lines) == 0 {
+		if !proven {
+			return false, nil
+		}
 		return false, c.event(runScope(r), runProven, "")
 	}
 	what := strings.Join(lines, "; ")
@@ -190,10 +206,10 @@ func (c *change) missing(r *Run, at process.Stage) (out []string, err error) {
 	return out, nil
 }
 
-// waitsUnready says that a run stopped at a verification that passed lacks a record: no repair
-// brings one, so the run waits for a person whoever decides.
+// waitsUnready says that a run stopped at a verification that passed lacks a record or a reading:
+// no further repair brings one, so the run waits for a person whoever decides.
 func (c *change) waitsUnready(stage process.Stage, n *Node, s *Situation) (bool, error) {
-	if !stage.Evidence || n.Output == "" {
+	if !stage.Evidence && !stage.Knowledge || n.Output == "" {
 		return false, nil
 	}
 	a, err := c.Artifact(n.Output)

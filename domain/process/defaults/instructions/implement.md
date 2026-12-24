@@ -7,6 +7,8 @@ Make the change that the inputs describe, in the project's tree, and prove that 
 1. Read the brief and the specification, then every knowledge document that applies to the files you will
    change. Look at the tree first: an interrupted attempt may have left part of the work there.
    If the inputs hold a verification, the change did not pass it: repair the faults it names first.
+   If the findings list knowledge to check against, check the change against each of those documents and mend
+   what breaks it; if nothing does, leave the change as it is and say so in your report.
    When the inputs hold a plan or a design, build that. With neither a specification, a plan nor a design, the
    brief alone says what to do. A rule or a convention is not a suggestion: a change that breaks one is wrong
    even when it works.

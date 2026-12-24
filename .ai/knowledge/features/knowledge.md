@@ -31,7 +31,9 @@ agent has no such command, so the program does these steps:
   are also the paths that the brief, the specification, the discovery, the design and the plan name.
 - The list of other documents stands for the second `resolve`: the agent reads from the tree what matches a file it reaches.
 - `knowledge.given` stands for Jig's `acknowledge` and `guard`. It is in Reel's journal, not in Jig's files
-  (adr-20261221-jig-files-are-the-truth-reel-keeps-the-rest).
+  (adr-20261221-jig-files-are-the-truth-reel-keeps-the-rest). The gate of `ready` reads it
+  (adr-20261224-work-is-ready-when-its-knowledge-was-given), so a line is written and compared by one function, `givenLine`,
+  and events already written have to stay readable.
 
 The stages that are to check them, `analyze`, `discover`, `plan` and `implement`, are also told what reviews of other
 tasks found in their files (`domain/nodes/past.go`), chosen as Jig chooses its `finding:` lines: P0 to P2, not dismissed,
@@ -45,7 +47,7 @@ from the `findings` files of the task folders, a finding in both as its file say
 - `Resolve` reads front matter as YAML and falls back to Jig's line reader when YAML refuses it. The check and the decisions
   use the line reader alone. YAML lives in the adapter, because the domain imports only the standard library.
 - Knowledge that Jig refuses to resolve ends the attempt as a configuration failure before the agent starts, and so suspends
-  the autopilot of the project: the next task would read the same documents.
+  the autopilot of the project: the next task would read the same documents. At the gate of `ready` it only makes the run wait.
 - A text that Reel builds for a request names no Jig command and gives no order to change a document. Refusals keep Jig's
   words, because only a person reads them.
 - A decision judges its whole batch first and returns all changed files at once. It writes nothing itself.

@@ -25,6 +25,10 @@ func TestEvidenceIsAskedWhereWorkIsVerified(t *testing.T) {
 					if s.Evidence != (s.Output == artifacts.Verification) {
 						t.Errorf("%s %s: evidence %v", class, s.Name, s.Evidence)
 					}
+					// The gate of the knowledge stands where the work is verified, too.
+					if s.Knowledge != (s.Output == artifacts.Verification) {
+						t.Errorf("%s %s: knowledge %v", class, s.Name, s.Knowledge)
+					}
 					if s.Evidence {
 						found++
 					}
