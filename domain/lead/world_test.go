@@ -24,6 +24,7 @@ import (
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
 	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -220,6 +221,13 @@ type trees struct {
 	// carried are the paths each tree was asked to carry, carriedFrom the folder to take them from.
 	carried     [][]string
 	carriedFrom []string
+	// filled is what each Fill was asked for, filledFrom the folder; left and fillErr are what it
+	// answers, filling runs while it works.
+	filled     []settings.Derived
+	filledFrom []string
+	left       []workspace.Left
+	fillErr    error
+	filling    func(context.Context)
 }
 
 func (t *trees) Create(_ context.Context, run, repo, project, commit string, carry []string) (workspace.Tree, error) {
@@ -236,6 +244,16 @@ func (t *trees) Create(_ context.Context, run, repo, project, commit string, car
 	t.created, t.from, t.list = append(t.created, tree.Path), append(t.from, commit), append(t.list, tree)
 	t.repos, t.carriedFrom = append(t.repos, repo), append(t.carriedFrom, project)
 	return tree, nil
+}
+
+func (t *trees) Fill(ctx context.Context, tree workspace.Tree, project string, d settings.Derived) ([]workspace.Left, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.filled, t.filledFrom = append(t.filled, d), append(t.filledFrom, project)
+	if t.filling != nil {
+		t.filling(ctx)
+	}
+	return t.left, errors.Join(ctx.Err(), t.fillErr)
 }
 
 func (t *trees) made() []string {

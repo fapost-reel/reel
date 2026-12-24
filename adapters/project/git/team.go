@@ -10,6 +10,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/tracker"
+	"github.com/fapost-reel/reel/domain/verify"
 )
 
 // Team is what the team's file sets at a commit. A commit without the file sets nothing.
@@ -20,6 +21,54 @@ func (s Source) Team(ctx context.Context, root, commit string) (settings.Team, e
 	}
 	return settings.ParseTeam(content)
 }
+
+// Derived is what the profiles of a commit ask a run's tree to be given.
+func (s Source) Derived(ctx context.Context, root, commit string, profiles []string) (settings.Derived, error) {
+	var none settings.Derived
+	root, err := s.Copies.Holding(ctx, root, commit)
+	if err != nil {
+		return none, err
+	}
+	sha, err := resolve(ctx, root, commit)
+	if err != nil {
+		return none, err
+	}
+	// A link in place of .ai or of the folder below it has nothing under it, or is listed as a link.
+	entries, err := list(ctx, root, "-r", sha, "--", ".ai/profiles")
+	if err != nil {
+		return none, err
+	}
+	var wanted []entry
+	for _, e := range entries {
+		if e.regular() && path.Base(e.path) == "profile.yaml" {
+			wanted = append(wanted, e)
+		}
+	}
+	contents, err := read(ctx, root, wanted)
+	if err != nil {
+		return none, err
+	}
+	return verify.Derived(profiles, profileFiles{entries, contents})
+}
+
+// profileFiles is the folder of the profiles at a commit, as verify reads a tree. Only the regular
+// manifests are read.
+type profileFiles struct {
+	entries  []entry
+	contents map[string][]byte
+}
+
+func (f profileFiles) Files() map[string]bool {
+	out := make(map[string]bool, len(f.entries))
+	for _, e := range f.entries {
+		out[e.path] = e.mode == "120000"
+	}
+	return out
+}
+
+func (f profileFiles) Read(name string) ([]byte, error) { return f.contents[name], nil }
+
+func (profileFiles) Shebang(string) string { return "" }
 
 // Tracker is the project's tracker.File at a commit.
 func (s Source) Tracker(ctx context.Context, root, commit string) (tracker.Config, bool, error) {

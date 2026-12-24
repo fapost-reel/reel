@@ -17,7 +17,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **The core** (feature-core-model) — plain Go packages; `nodes` depends on the others, never the reverse:
   - **process** (`domain/process`) — a project's process: routes and stages, Reel's default process file and stage
     instructions, a project's override of them, and the versions of both (feature-process-file);
-  - **verify** (`domain/verify`) — which project checks and scripts of a gate run, what they came to and which risk tests are proven, over a
+  - **verify** (`domain/verify`) — which project checks and scripts of a gate run, what they came to, what the profiles ask a tree to be given and which risk tests are proven, over a
     tree and a runner it is given;
   - **knowledge** (`domain/knowledge`) — which documents a stage is given, their check and the decisions about
     them, as in Jig, and what the program judges and writes in what consolidation left (feature-knowledge);

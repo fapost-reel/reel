@@ -40,3 +40,22 @@ func TestTheNotesOfARoute(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// What a tree was not given stands with the pull request, and a run that replaces one keeps its tree.
+func TestTheNotesSayWhatATreeWasNotGiven(t *testing.T) {
+	h := newHarness(t, nodes.Free)
+	h.classed(nodes.Free, process.T2, "")
+	first := h.last()
+	h.must(h.engine.LeftOut(h.ctx, first.ID, []string{".env is not taken: it may hold secrets", "vendor is not there"}))
+	h.done("class: T1\nclass_reason: one file")
+	if h.last().ID == first.ID {
+		t.Fatal("control: no run replaced the first")
+	}
+	got, err := h.engine.Notes(h.ctx, h.last().ID)
+	h.must(err)
+	for _, line := range []string{".env is not taken: it may hold secrets", "vendor is not there"} {
+		if !slices.Contains(got, line) {
+			t.Errorf("%q lacks %q", got, line)
+		}
+	}
+}

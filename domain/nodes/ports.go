@@ -170,6 +170,9 @@ type Content interface {
 // repository's own branches and of those fetched from origin, nothing else; it wraps
 // settings.ErrInvalid for a name git takes for no branch.
 //
+// Derived is what the profiles named in the team's settings ask a tree to be given, read from the
+// commit alone: a link in place of a folder or of a profile.yaml gives nothing.
+//
 // Tracker is tracker.File at the commit, found false where there is none, under the rules of Team; what
 // cannot be read wraps tracker.ErrInvalid.
 type Source interface {
@@ -178,6 +181,7 @@ type Source interface {
 	Team(ctx context.Context, root, commit string) (settings.Team, error)
 	BranchTaken(ctx context.Context, root, name string) (bool, error)
 	Tracker(ctx context.Context, root, commit string) (c tracker.Config, found bool, err error)
+	Derived(ctx context.Context, root, commit string, profiles []string) (settings.Derived, error)
 }
 
 // Branches asks the forge about the branches of the repository a checkout's work goes to.

@@ -132,7 +132,7 @@ func (c *checks) nodeModule(ctx context.Context, r *result, rows []row, s *scope
 		return m.err
 	}
 	if len(packages) > 0 && there["node_modules"] == "" && there[".pnp.cjs"] == "" {
-		m.unmet = "node_modules is not in the tree and a check installs nothing; list it under worktree.carry"
+		m.unmet = "node_modules is not in the tree and a check installs nothing; a run takes it from the project's folder as it was when it started, by the profile's carry or worktree.carry"
 	}
 	version := ""
 	of := func() string {
