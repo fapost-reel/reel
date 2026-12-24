@@ -150,11 +150,15 @@ func (c *checks) goModule(ctx context.Context, r *result, rows []row, s *scope) 
 		r.needsTool = true
 		return nil
 	}
-	version := "unknown"
-	if said, err := c.question(ctx, "go", "version"); err != nil {
-		return err
-	} else if line, _, _ := strings.Cut(strings.TrimSpace(string(said.Output)), "\n"); line != "" {
-		version = line
+	// A plan asks no tool, so it names no version.
+	version := ""
+	if !c.explain {
+		version = "unknown"
+		if said, err := c.question(ctx, "go", "version"); err != nil {
+			return err
+		} else if line, _, _ := strings.Cut(strings.TrimSpace(string(said.Output)), "\n"); line != "" {
+			version = line
+		}
 	}
 	var selected []string
 	note := ""
@@ -166,15 +170,26 @@ func (c *checks) goModule(ctx context.Context, r *result, rows []row, s *scope) 
 		role, label string
 		importers   bool
 	}{{"static", vetLabel, false}, {"tests", testLabel, true}} {
+		if (&module{r: r, rows: rows}).dropped(check.role, check.label) {
+			continue
+		}
 		// run starts the check on the selected packages, the full set for none.
 		run := func(why string, packages []string) error {
 			if c.late {
 				c.outOfTime(r, check.label)
 				return nil
 			}
-			args, bad := command(rows, check.role, "go", packages)
+			args, bad := command(rows, check.role, []string{"go"}, packages)
 			if bad != "" {
 				r.line(check.label, "fail", bad)
+				return nil
+			}
+			if c.explain {
+				if reason := strings.TrimPrefix(why, ", "); packages == nil && reason != "" {
+					r.line(check.label, "full", reason)
+				} else {
+					r.would(check.label, packages)
+				}
 				return nil
 			}
 			done, err := c.run.Run(ctx, Command{Args: args})
@@ -199,9 +214,12 @@ func (c *checks) goModule(ctx context.Context, r *result, rows []row, s *scope) 
 			r.skip(check.label, "scope: no changed file maps to a package")
 		case slices.Equal(selected, []string{all}):
 			err = wider(moduleAll, moduleAll)
+		// Who imports a package only go list tells.
+		case c.explain && check.importers && c.missing(selected) == "":
+			r.conditional(check.label, "go list for the importers", s)
 		default:
 			packages, said := selected, answered
-			if check.importers {
+			if check.importers && !c.explain {
 				if packages, said, err = c.withImporters(ctx, selected); err != nil {
 					return err
 				}

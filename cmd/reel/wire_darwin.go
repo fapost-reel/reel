@@ -33,5 +33,6 @@ var newMachine = func(data string) (*machine, string) {
 		trees:    apfs.New(filepath.Join(data, "trees"), box),
 		forge:    &github.Forge{},
 		secrets:  keychain.Store{},
+		issues:   claude,
 	}, ""
 }

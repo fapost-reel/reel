@@ -38,6 +38,9 @@ const hotfix = computed(() => props.draft.depth === 'hotfix')
 // A hotfix goes first whatever the person had chosen, which comes back with another route.
 const priority = computed(() => (hotfix.value ? 0 : props.draft.priority))
 
+// A long line wraps, at about 80 characters in the width of the form.
+const rows = computed(() => Math.min(24, Math.max(5, props.draft.goal.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 80)), 0))))
+
 const value = (event: Event) => (event.target as HTMLInputElement).value
 </script>
 
@@ -57,7 +60,7 @@ const value = (event: Event) => (event.target as HTMLInputElement).value
 
         <div class="form-field">
             <label :for="at('goal')">What and why</label>
-            <textarea :id="at('goal')" name="goal" class="field" rows="5" v-bind="marks('goal', true)" :value="draft.goal" @input="write('goal', value($event))"></textarea>
+            <textarea :id="at('goal')" name="goal" class="field" :rows="rows" v-bind="marks('goal', true)" :value="draft.goal" @input="write('goal', value($event))"></textarea>
             <p :id="at('goal-hint')" class="c3">Acceptance criteria may be written here: the agent takes them as they stand. It judges the risk class and writes the rest.</p>
             <p v-if="errors.goal" :id="at('goal-error')" class="field-error">{{ errors.goal }}</p>
         </div>

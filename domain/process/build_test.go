@@ -429,3 +429,22 @@ func TestTheStagesThatVerifyHaveChecks(t *testing.T) {
 		t.Error("no route verifies")
 	}
 }
+
+// Reel judges the knowledge of exactly the stages that write it, and the route's version says so.
+func TestTheStagesThatWriteKnowledgeAreSettled(t *testing.T) {
+	t.Parallel()
+	found := 0
+	for class, route := range build(t, nil, nil).Routes {
+		for _, s := range route.Stages {
+			if s.Settles != (s.Output == artifacts.Knowledge) {
+				t.Errorf("%s %s: settles %v", class, s.Name, s.Settles)
+			}
+			if s.Settles {
+				found++
+			}
+		}
+	}
+	if found == 0 {
+		t.Error("no route writes knowledge")
+	}
+}

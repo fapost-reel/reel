@@ -27,16 +27,18 @@ export interface Draft {
     goal: string
     depth: string
     priority: number
+    /** Names what was kept of the issue that filled the form; "" when none did. */
+    card: string
 }
 
-export const emptyDraft = (): Draft => ({ title: '', id: '', goal: '', depth: '', priority: 4 })
+export const emptyDraft = (): Draft => ({ title: '', id: '', goal: '', depth: '', priority: 4, card: '' })
 
 /** What was kept, as far as it can be read; anything else is as in an empty draft. */
 function read(key: string): Draft {
     const draft = emptyDraft()
     try {
         const kept = JSON.parse(sessionStorage.getItem(key) ?? '{}') as Record<string, unknown>
-        for (const name of ['title', 'id', 'goal'] as const) {
+        for (const name of ['title', 'id', 'goal', 'card'] as const) {
             const value = kept[name]
             if (typeof value === 'string') draft[name] = value
         }
@@ -65,7 +67,11 @@ export function useDraft(project: string) {
     const key = 'reel.new-task.' + project
     const draft = reactive(read(key))
     // At once, not on the next tick: the page may be gone or reloaded before it.
-    watch(draft, () => keep(key, draft), { deep: true, flush: 'sync' })
+    watch(draft, () => {
+        // An emptied form is another task's: what was read for this one does not go with it.
+        if (!draft.title && !draft.id && !draft.goal) draft.card = ''
+        keep(key, draft)
+    }, { deep: true, flush: 'sync' })
 
     // Also after the page has gone, when nothing watches: a created task takes the page elsewhere.
     function clear() {

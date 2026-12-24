@@ -95,6 +95,10 @@ type Checks struct {
 	// Profiles are Jig's profiles, generic first; FullRun is verify.full_run, "local" or "ci".
 	Profiles []string
 	FullRun  string
+	// Stacks is the stage's mark: every module of Reel's and the layers of extends run.
+	Stacks bool
+	// Inert is the stage's mark: the plan of the checks is told, and a change no check reads passes.
+	Inert bool
 	// Evidence is what the verification is asked to prove of the tests, nil for nothing.
 	Evidence *artifacts.Evidence
 }
@@ -104,6 +108,8 @@ type RunInfo struct {
 	ID, Task string
 	// Branch is what the run's work is sent under, "" for a run that started before Reel chose one.
 	Branch string
+	// Issue is the tracker's issue the work is sent with, "" when the run has none.
+	Issue string
 	// Repository is the project's main checkout, Account the login it is sent as.
 	Repository, Account string
 	StartedAt           time.Time

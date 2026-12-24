@@ -15,6 +15,15 @@
 .judged details ul { margin-top: 8px; }
 .judged p > a { margin-left: 8px; }
 
+/* Whether the issue of the task has changed. Its texts are long and other people's. */
+.issue-change { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.issue-change > * { max-width: 100ch; }
+.issue-change .issue-row { align-items: center; }
+.issue-change h3 { font-size: 14px; font-weight: 600; }
+.issue-said { font-weight: 600; }
+.issue-one { display: flex; flex-direction: column; gap: 4px; align-self: stretch; }
+.issue-text { max-height: 12rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px; background: var(--sunk); }
+
 .detail { container-type: inline-size; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); }
 .node, .journal { display: flex; flex-direction: column; align-items: stretch; gap: 12px; min-width: 0; padding: 12px 18px; }
 .node { border-right: 1px solid var(--line); }

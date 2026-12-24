@@ -20,7 +20,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - **verify** (`domain/verify`) — which project checks and scripts of a gate run, what they came to and which risk tests are proven, over a
     tree and a runner it is given;
   - **knowledge** (`domain/knowledge`) — which documents a stage is given, their check and the decisions about
-    them, as in Jig (feature-knowledge);
+    them, as in Jig, and what the program judges and writes in what consolidation left (feature-knowledge);
   - **artifacts** (`domain/artifacts`) — the envelope, the digest, form checks, questions and answers, acceptance criteria, the change with
     its patch, and the search for secrets;
   - **journal** (`domain/journal`) — events and observations with unit, source, availability and method version;
@@ -32,6 +32,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - **reach** (`domain/reach`) — the levels of how far Reel takes a run's work, and which one holds;
   - **settings** (`domain/settings`) — the list of Reel's settings and whose each is, the team's file as types, what its
     rules let a run do, and the edit of it (convention-settings-map);
+  - **tracker** (`domain/tracker`) — the project's tracker file, the port that reads one issue, the check of what came back, the
+    draft of a task made of it and the comparison with a later reading (adr-20261224-an-issue-is-read-by-a-short-step);
   - **release** (`domain/release`) — whether a change raises the version the project declares;
   - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks and its merge.
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL),
@@ -54,16 +56,21 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   an artifact, events, usage and an outcome. It knows the sandbox as a port only, so its tests on recorded streams run
   on Linux too. Its raw stream, cleared of known secrets, is kept in Reel's data directory and is no artifact. It runs
   the project's checks and its scripts at the gates too, for ship through the port `Gates`
-  (adr-20261224-the-projects-scripts-guard-three-gates). An
+  (adr-20261224-the-projects-scripts-guard-three-gates), and the short step that reads an issue, outside any run. An
   agent runs on a token of its own, read through the secrets port when an attempt starts, never on the person's login
   (adr-20261222-a-node-runs-on-a-token-of-its-own).
+- **Conversations** (adr-20261224-one-terminal-is-one-socket-and-one-agent) — a person talks with an agent in a terminal on the
+  page: the port `Talker` (`domain/executors`), which Claude Code fills; `domain/lead` gives the agent a copy of the project and
+  cleans up; `adapters/delivery/laravel/terminal` is the ticket and the WebSocket. The first is the dialog about a new task, no node:
+  no task exists yet. Those at stages and gates are not built.
 - **Ship** (`adapters/runtime/ship`, `adapters/forge/github`) — the last stage: Reel builds the commit from the
   artifacts and takes it as far as the level says (adr-20261222-reel-ships-the-work-itself,
   adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks). `domain/lead`
   merges after the run. The same adapter fetches the default branch into Reel's copy for the runs of the autopilot
   (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps), and sends a person's change of the team's
   file (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel), and reads a change from its patch
-  for the receipt of a review.
+  for the receipt of a review. It also puts the knowledge of a consolidation together for judging and writes the
+  finished documents into the run's tree, in a manual run the person's checkout (feature-knowledge).
 - **Secrets** (`domain/secrets`) — the port that gives a secret the person saved, and its adapter
   `adapters/secrets/keychain`, macOS only, through `/usr/bin/security`. Reel reads; only the person saves.
 - **Recorded runtime streams** (`adapters/runtime/<name>/testdata`, recorder in `adapters/runtime/testdata/tools`)
@@ -84,7 +91,7 @@ Plain Go packages under `domain/<module>/`; none imports the framework
 
 - **process** — still to come: the route of T4, whose instructions are there, and a variant of an instruction
   per executor or model.
-- **knowledge** — still to come: the page where a person decides about proposals, and the check of what consolidation wrote.
+- **knowledge** — still to come: the page where a person decides about proposals.
 - **nodes** — still to come: pause, forks and picks
   (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes).
 - **artifacts** — still to come: the pointer to the accepted version.

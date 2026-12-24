@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
@@ -185,12 +186,35 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 	if run.Route.HasReReview() && (stage.Output == artifacts.Review || stage.Output == artifacts.Change) {
 		taken, _ = e.Tasks.LastFinding(project.Path, run.Task)
 	}
+	var judged *consolidated
+	if status == AttemptCompleted && stage.Settles && res.Kind == artifacts.Knowledge && e.Keeper != nil {
+		var refused *executors.Failure
+		var done context.CancelFunc
+		var err error
+		ctx, done, judged, refused, err = e.judgeKnowledge(ctx, run, project, res.Artifact)
+		defer done()
+		if err != nil {
+			return err
+		}
+		if refused != nil {
+			status, failure = AttemptFailed, *refused
+		}
+	}
+	artifact := res.Artifact
+	if judged != nil && judged.finished != nil {
+		artifact = judged.finished
+	}
 	var out output
 	if status == AttemptCompleted {
 		var err error
-		if out, err = e.keep(ctx, res.Kind, res.Artifact); err != nil {
+		if out, err = e.keep(ctx, res.Kind, artifact); err != nil {
 			return err
 		}
+		out.judged = judged
+	}
+	// What the change binds takes git and the task's files, so it is read before the transaction.
+	if stage.Knowledge && out.kind == artifacts.Verification && !out.notPassed {
+		out.binding = e.binds(ctx, project, run)
 	}
 	// Whether the run waits or goes on is decided in the transaction, by the mode it has then, so
 	// the route of a higher class is read whatever the mode is now.
@@ -291,6 +315,10 @@ type output struct {
 	findings  int
 	questions []artifacts.Question
 	answers   answers
+	// judged is what came of judging the knowledge a stage wrote.
+	judged *consolidated
+	// binding is what the change of a run binds, at a verification that passed.
+	binding binding
 }
 
 type answers struct {
@@ -451,6 +479,11 @@ func (e *Engine) lost(c *change, r *Run, n *Node, s Situation) error {
 // deliver publishes what the stage wrote and completes its node.
 func (c *change) deliver(r *Run, n *Node, a *Attempt, out output) error {
 	producer := artifacts.Producer{Actor: journal.Executor, Node: n.ID, Attempt: a.ID}
+	if out.judged != nil {
+		if err := c.event(attemptScope(r, n, a), knowledgeSettled, strings.Join(out.judged.said, "\n")); err != nil {
+			return err
+		}
+	}
 	id, err := c.publish(nodeScope(r, n), out.kind, producer, n.Inputs, out.digest, out.size)
 	if err != nil {
 		return err
@@ -499,6 +532,11 @@ func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.
 			return "", err
 		}
 		out.notPassed = out.notPassed && out.kind != artifacts.Review
+		if out.judged != nil {
+			if err := c.settleFindings(r, n, out.judged); err != nil {
+				return "", err
+			}
+		}
 	}
 	// Whatever the stage is called, one that verifies or reviews says whether the run may go on.
 	if out.notPassed {
@@ -521,7 +559,7 @@ func (e *Engine) complete(c *change, r *Run, n *Node, a *Attempt, stage process.
 		}
 		return "", err
 	}
-	if waits, err := c.notReady(r, n, stage, out); waits || err != nil {
+	if waits, err := e.notReady(c, r, n, stage, out); waits || err != nil {
 		return "", err
 	}
 	return "", e.advance(c, r, n)

@@ -307,6 +307,10 @@ func (c *change) redAgain(n *Node, steps history, repairs []Decision) (string, e
 	if k == 0 || now < 0 {
 		return "", nil
 	}
+	// The checks were green when the change was sent back to read, so nothing is red "again".
+	if forReading(repairs[k-1]) {
+		return "", nil
+	}
 	lines, err := c.redLines(steps[now].made)
 	if err != nil || len(lines) == 0 {
 		return "", err
@@ -417,6 +421,23 @@ func (e *Engine) sendBack(c *change, r *Run, from *Node, changed artifacts.Envel
 	if err != nil {
 		return err
 	}
+	// A change sent back from a verification that passed is sent for reading. Given among the inputs,
+	// that verification would read as one that did not pass.
+	reading := false
+	if stage, _ := r.Route.Stage(from.Stage); stage.Knowledge && from.Output != "" {
+		a, err := c.Artifact(from.Output)
+		if err != nil {
+			return err
+		}
+		if reading, err = c.passed(a); err != nil {
+			return err
+		}
+	}
+	if reading {
+		if c.unreadKnowledge, err = c.notGiven(from); err != nil {
+			return err
+		}
+	}
 	reviewed := false
 	// This round is what followed the node that wrote the change.
 	for _, x := range list[slices.IndexFunc(list, func(x Node) bool { return x.ID == wrote.ID })+1:] {
@@ -426,6 +447,15 @@ func (e *Engine) sendBack(c *change, r *Run, from *Node, changed artifacts.Envel
 		a, err := c.Artifact(x.Output)
 		if err != nil {
 			return err
+		}
+		if reading {
+			passed, err := c.passed(a)
+			if err != nil {
+				return err
+			}
+			if passed {
+				continue
+			}
 		}
 		if a.Kind == artifacts.Verification || a.Kind == artifacts.Review {
 			inputs = append(inputs, a.ID)
@@ -728,7 +758,8 @@ func (c *change) inform(r *Run, stage process.Stage, inputs []string) ([]string,
 	}
 	switch stage.Output {
 	case artifacts.Change:
-		if !blocking(list) && len(c.repeats) == 0 {
+		content.Knowledge = c.unreadKnowledge
+		if !blocking(list) && len(c.repeats) == 0 && len(content.Knowledge) == 0 {
 			return inputs, nil
 		}
 	case artifacts.Review:

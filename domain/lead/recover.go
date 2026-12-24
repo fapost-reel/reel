@@ -46,6 +46,9 @@ func (l *Leader) recover(ctx context.Context) error {
 		}
 	}
 	l.sweep(ctx)
+	if sandboxed {
+		l.sweepDialogs(ctx)
+	}
 	return ctx.Err()
 }
 

@@ -59,6 +59,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   between the making of a tree and the start of its run. The queue is read again after the tree is made, and `StartAutopilot`
   asks what the database knows once more in one transaction; a refusal removes the tree.
 - Whether a run is shown first is decided in one place, `change.sending`, from the level and the run's mode.
+- In a manual run Reel writes its own fields of the consolidation into the documents of the person's checkout
+  (feature-knowledge).
 - The merge of a manual run, and of any change that raises the version
   (adr-20261223-a-raised-version-waits-for-a-person), waits for a person after `pull.ready`, with no look at the forge meanwhile; the limit of the wait
   counts from ship until they are asked, and from their yes after it. It ends a wait for checks, never one whose checks
@@ -127,6 +129,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Before the agent of a verification Reel runs the project's checks in the same attempt (`adapters/runtime/claude-code/checks.go`);
   what runs and what it comes to is decided in `domain/verify`. The route's stage says so (`Checks`), so a run begun before
   goes on as it did.
+- Before them the journal tells what will run (`plan: …`), and a change of documents that nothing reads runs none and has one line
+  (`domain/verify/explain.go`, `inert.go`; adr-20261224-a-change-of-documents-no-check-reads-passes). `Request.Search` is asked before any command: the first one empties
+  the folder git works in.
 - When they passed, the risk tests are proven in the same place (`domain/verify/evidence.go`, the copy in `evidence.go` of the adapter;
   adr-20261224-reel-sees-a-risk-test-fail-without-the-change).
 - After a red one the agent does not run, and the change goes back within the repairs of review.
@@ -153,7 +158,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
     clean: only a reader of its repair or a person ends one
     (adr-20261223-a-review-is-repaired-twice-before-a-person-is-asked). A person closes such a task after
     `jig task finding set <id> <F-id> dismissed --reason <text>`; Reel leaves a row changed so as it is;
-  - of Jig's profiles it runs `go` and those with a `verify.sh` of the project's; no layer, no container, no green result reused;
+  - of Jig's profiles it runs `go`, `node`, `php`, `shell`, the layers over them and those with a `verify.sh` of the project's; no
+    `covers`, no container, no green result reused. Under `verify.full_run: ci` a script with no test named after it leaves
+    `tests/run.sh` to CI;
   - a pull request that conflicts with the main branch, or is behind it where the branch must be up to date, stays open for
     the person;
   - it cannot send work into an epic, and refuses a manual run of such a task.
@@ -178,6 +185,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   and a repeat finds the branch.
 - A changed git name or e-mail between two tries of ship gives another commit, and the second is refused.
 - Proxies and certificates that stand only in the person's git settings are not used for the push.
+- A program installed in the home folder, node from nvm among them, is not seen by a check; `/opt/homebrew/bin` and the system's are.
 - Inside the sandbox no port can be opened and the Go module cache cannot be read, so such project checks are blocked and the
   run waits for a person, whose ways on are a rework, another try or closing the run. Tests that start a server fail there. In Reel itself those are
   `cmd/reel`, `adapters/delivery` and the adapters that start a sandbox of their own.

@@ -40,16 +40,33 @@ func (p profile) list(key string) (out []string) {
 }
 
 // row is one line of a check table, checks.<role>.<field>.
-type row struct{ role, field, value string }
+type row struct {
+	role, field, value string
+	line               int
+}
 
 const selection = "{selection}"
 
 var roleName = regexp.MustCompile(`^[a-z0-9_-]+$`)
 
-// table is the check table, or the first bad line of it as "<line>: <reason>". It is Jig's for a
-// profile that extends nothing: one that does is not run.
-func (p profile) table() (rows []row, bad string) {
+// rows are the lines of the table as written, whether they can be used or not.
+func (p profile) rows() (out []row) {
+	for i, line := range strings.Split(p.text, "\n") {
+		if m := tableLine.FindStringSubmatch(strings.TrimSuffix(line, "\r")); m != nil {
+			value, _, _ := strings.Cut(m[3], "#")
+			out = append(out, row{m[1], m[2], strings.TrimSpace(value), i + 1})
+		}
+	}
+	return out
+}
+
+var tableLine = regexp.MustCompile(`^checks\.([a-z0-9_-]+)\.([a-z]+):(.*)`)
+
+// table is the check table, or the first bad line of it as "<line>: <reason>". bases are the roles of
+// a layer's bases it may write beside its own, chain names them in the refusal of any other.
+func (p profile) table(bases []string, chain string) (rows []row, bad string) {
 	listed, seen := p.list("checks"), map[string]bool{}
+	dropped, touched := map[string]bool{}, map[string]bool{}
 	for i, line := range strings.Split(p.text, "\n") {
 		line = strings.TrimSuffix(line, "\r")
 		refuse := func(format string, args ...any) ([]row, string) {
@@ -75,12 +92,22 @@ func (p profile) table() (rows []row, bad string) {
 			return refuse("role '%s' must be lowercase letters, digits, '_' and '-'", role)
 		case !slices.Contains([]string{"command", "full", "narrowed", "drop"}, field):
 			return refuse("unknown field '%s' (command, full, narrowed)", field)
-		case !slices.Contains(listed, role):
+		case !slices.Contains(listed, role) && !slices.Contains(bases, role) && chain != "":
+			return refuse("role '%s' is in no checks: of %s", role, chain)
+		case !slices.Contains(listed, role) && !slices.Contains(bases, role):
 			return refuse("role '%s' is not listed in checks:", role)
-		case field == "drop":
+		case field == "drop" && !slices.Contains(bases, role):
 			return refuse("field 'drop' removes the check of a base; role '%s' is not one of a base's", role)
 		case seen[role+"."+field]:
 			return refuse("checks.%s.%s is set twice", role, field)
+		case dropped[role], field == "drop" && value == "true" && touched[role]:
+			return refuse("checks.%s.drop cannot be combined with another field of %s", role, role)
+		case field == "drop" && value != "true":
+			return refuse("drop must be exactly true")
+		case field == "drop":
+			seen[role+".drop"], dropped[role] = true, true
+			rows = append(rows, row{role, field, value, i + 1})
+			continue
 		case strings.ContainsAny(value, "\"'$`\\"):
 			return refuse("a value cannot contain quotes, $, backtick or backslash")
 		case value == "":
@@ -90,7 +117,7 @@ func (p profile) table() (rows []row, bad string) {
 		case value != "[]" && strings.HasPrefix(value, "[") && strings.HasSuffix(value, "]"):
 			return refuse("inline lists are not supported; write plain words separated by blanks")
 		}
-		seen[role+"."+field] = true
+		seen[role+"."+field], touched[role] = true, true
 		if n := strings.Count(value, selection); field == "narrowed" {
 			switch {
 			case n < 1:
@@ -103,7 +130,7 @@ func (p profile) table() (rows []row, bad string) {
 		} else if n != 0 {
 			return refuse("%s is only for narrowed, not %s", selection, field)
 		}
-		rows = append(rows, row{role, field, value})
+		rows = append(rows, row{role, field, value, i + 1})
 	}
 	return rows, ""
 }
@@ -115,7 +142,9 @@ func (p profile) handed(rows []row) []byte {
 		fmt.Fprintf(&out, "%s\tlisted\t\n", role)
 	}
 	for _, r := range rows {
-		fmt.Fprintf(&out, "%s\t%s\t%s\n", r.role, r.field, r.value)
+		if r.field != "listed" {
+			fmt.Fprintf(&out, "%s\t%s\t%s\n", r.role, r.field, r.value)
+		}
 	}
 	return []byte(out.String())
 }
@@ -125,7 +154,7 @@ const carry = "carry your edits onto the stock profile's new profile.yaml"
 // command is the command line of a check role: its command, or standard, and the arguments of the
 // full set, or those of a narrowed run with the selection where {selection} stands. why says that
 // the table cannot give one.
-func command(rows []row, role, standard string, selected []string) (args []string, why string) {
+func command(rows []row, role string, standard, selected []string) (args []string, why string) {
 	field := map[string]string{}
 	for _, r := range rows {
 		if r.role == role {
@@ -142,7 +171,7 @@ func command(rows []row, role, standard string, selected []string) (args []strin
 	case selected != nil && field["narrowed"] == "":
 		return nil, fmt.Sprintf("profile.yaml has no checks.%s.narrowed; %s", role, carry)
 	}
-	args = []string{standard}
+	args = slices.Clone(standard)
 	if c := field["command"]; c != "" {
 		args = strings.Fields(c)
 	}

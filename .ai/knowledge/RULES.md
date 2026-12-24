@@ -19,7 +19,8 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   and a finished one never changes; a published artifact is never modified. A change is a new attempt, a new node
   or a new artifact. Checked by store tests that refuse an update. (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes)
 - A stage receives only its stage request: its instruction, the project's knowledge, what reviews of other tasks found
-  in its files, its input artifacts and the output of the project checks Reel ran in the same attempt;
+  in its files, its input artifacts and the output of the project checks Reel ran in the same attempt, how the documents'
+  paths describe the change, and why its last attempt was refused;
   a stage's output reaches the next stage only as a published artifact that passed its form check.
   Checked by the executors' contract tests.
 - A task is "succeeded" only when its checker passed; with no checker it is "not verified". Checked by
@@ -72,5 +73,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - The daemon accepts HTTP and WebSocket requests only from localhost with its token and an allowed origin. A second
   `reel serve` reaches it on a unix socket, and the data directory, open to its owner only, is what lets them in. Checked by
   the tests of `adapters/delivery/daemon`. (adr-20261222-one-door-in-front-of-the-daemon)
+- A terminal on the page runs one agent, in the sandbox and with the limits of a stage, and nothing the page sends can name a
+  program or a folder. No process of it is left when its page is gone. Checked by the tests of
+  `adapters/delivery/laravel/terminal`, `adapters/delivery/daemon/terminal_test.go`, `TestATalkIsBoundAsAStage` and
+  `TestAClosedDialogLeavesNothing`. (adr-20261224-one-terminal-is-one-socket-and-one-agent)
 - The Laravel for Go version is pinned; an upgrade is a task of its own.
 - Code targets macOS only; no Linux or Windows branches until a decision says otherwise.

@@ -45,7 +45,11 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   `review-behaviour`, `review-standards` and `re-review`, and its check of a plan or a design is the stage `plan-check`.
 - Reel marks every stage that writes a verification (`Checks`): there it runs the project's checks before the agent
   (adr-20261224-reel-runs-the-projects-checks-itself). `Evidence` beside it has the risk tests proven and the records asked
-  (adr-20261224-reel-sees-a-risk-test-fail-without-the-change). No file sets a mark, and a run begun before one has none.
+  (adr-20261224-reel-sees-a-risk-test-fail-without-the-change), and `Knowledge` asks that the documents the change binds were given
+  (adr-20261224-work-is-ready-when-its-knowledge-was-given). `Stacks` has those checks run the profiles beyond `go` and the layers, and `Inert` has their plan told and a change of documents
+  no check reads passed (adr-20261224-a-change-of-documents-no-check-reads-passes). `Settles` marks the stages that write the knowledge:
+  the program judges what they wrote, and the form of the knowledge report holds lines Reel reads (feature-knowledge).
+  No file sets a mark, and a run begun before one has none.
 - It marks the stages that write a verification, the knowledge or the pull request with `Hooks` in the same way: the project's scripts guard
   them (adr-20261224-the-projects-scripts-guard-three-gates).
 - `re-review` is described like any stage and stands in no route: Reel adds it to each route that writes a change and refuses a route that
@@ -65,7 +69,8 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
 
 - Anything Reel would not act on is an error, never a fallback to the default: an unknown field, a null, a section
   that Reel's text no longer has, an instruction for no stage, any other file in `.reel/` but a
-  `README.md`. A person would otherwise believe that their setting works.
+  `README.md` and `tracker.md`, which is no part of the process and is read when an issue is
+  (adr-20261224-an-issue-is-read-by-a-short-step). A person would otherwise believe that their setting works.
 - The headings of the default texts and the fields of the process file are an interface: projects refer to them.
   Renaming one breaks their overrides, with an error.
 - A stage is given only those of its inputs that a stage of the same route writes before it. An input is left out only when
@@ -94,7 +99,7 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
 ## Known limits
 
 - Knowledge is chosen by Jig's name of a stage: `plan-check` counts as `plan`, or as `design` on a gated route; the three review
-  stages count as `review`, and `re-review` on a route of an architecture review as that.
+  stages count as `review`, a stage that writes a change as `implement` whatever its name, and `re-review` on a route of an architecture review as that.
 - When Reel improves a section that a project has replaced, nothing tells the project.
 - How well agents follow the texts is not tested. Nothing checks which language a report is in.
 

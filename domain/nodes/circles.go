@@ -80,14 +80,15 @@ func (c *change) signs(r *Run, steps history, repairs []Decision) (out []string,
 	if k == 0 || now < 0 {
 		return nil, nil
 	}
-	// A refused consolidation that tried itself wrote no change, so the change tells nothing of it.
+	// A refused consolidation that tried itself wrote no change, so the change tells nothing of it, and
+	// a change sent back only to read did not have to move.
 	var changing []Decision
 	for _, d := range repairs {
 		self, err := c.triedItself(r, d)
 		if err != nil {
 			return nil, err
 		}
-		if !self {
+		if !self && !forReading(d) {
 			changing = append(changing, d)
 		}
 	}

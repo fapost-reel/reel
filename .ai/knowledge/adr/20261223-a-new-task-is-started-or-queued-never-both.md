@@ -1,7 +1,7 @@
 ---
 id: adr-20261223-a-new-task-is-started-or-queued-never-both
 type: adr
-status: proposed
+status: accepted
 date: 2026-12-23
 domains: []
 paths:

@@ -40,6 +40,9 @@ const (
 	Refusal Kind = "refusal"
 	// Alternatives are the ways there are to the goal of a task of T4.
 	Alternatives Kind = "alternatives"
+	// Issue is the card of the tracker's issue as it was read for a task. Reel writes it. It is not
+	// Known on purpose: no process can name it, so it never reaches a stage.
+	Issue Kind = "issue"
 )
 
 // SchemaVersion is the version of the forms Check knows.

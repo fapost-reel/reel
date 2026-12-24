@@ -368,31 +368,35 @@ func clip(s string) string {
 
 // ways are the profiles that can run one test, and why the others cannot.
 func (p *proofs) ways(test string) (ways []way, whys []string, err error) {
-	for _, name := range p.req.Profiles {
-		dir := ".ai/profiles/" + name
-		script := dir + "/verify.sh"
-		text, err := p.read(dir + "/profile.yaml")
+	names := p.req.Profiles
+	if p.stack != nil {
+		names = p.stack.order
+	}
+	for _, name := range names {
+		script := ".ai/profiles/" + name + "/verify.sh"
+		of, err := p.installed(name)
 		if err != nil {
 			return nil, nil, err
 		}
-		of := profile{text}
-		_, has := p.files[script]
-		linked := p.files[".ai"] || p.files[".ai/profiles"] || p.files[dir] || p.files[dir+"/profile.yaml"]
+		has := of.script
 		var run way
 		why := ""
 		switch {
 		case name == "generic" && !has:
-		case linked || of.get("extends") != "" || !has && name != "go":
+		case p.stack != nil && p.stack.pure(name):
+		case of.linked || p.stack == nil && of.get("extends") != "" || !has && name != "go" && (p.stack == nil || modules[name] == nil):
 			why = "Reel does not run the profile " + name + " yet"
+		case !has && name != "go":
+			why = "Reel cannot run one test of the profile " + name + " by itself yet"
 		case has && !slices.Contains(of.list("scope"), "changed"):
 			why = "the profile " + name + " has no scope: changed, so it does not run one test"
 		default:
-			rows, bad := of.table()
+			rows, bad := p.table(name, of)
 			switch {
 			case bad != "":
 				why = "profile.yaml:" + bad
 			case has:
-				run, why, err = p.scriptWay(of, rows, script, name, test)
+				run, why, err = p.scriptWay(of.profile, rows, script, name, test)
 			default:
 				run, why, err = p.goWay(rows, test)
 			}
@@ -566,7 +570,10 @@ func (p *proofs) goWay(rows []row, test string) (way, string, error) {
 			names = append(names, m[1])
 		}
 	}
-	args, bad := command(rows, "tests", "go", []string{pattern(path.Dir(test))})
+	if slices.ContainsFunc(rows, func(r row) bool { return r.role == "tests" && r.field == "drop" }) {
+		return nil, "the tests of go were dropped by a layer", nil
+	}
+	args, bad := command(rows, "tests", []string{"go"}, []string{pattern(path.Dir(test))})
 	if bad != "" {
 		return nil, bad, nil
 	}

@@ -10,6 +10,8 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -158,7 +160,7 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time) (verify.Report
 		a.stopErr = a.stop()
 		return verify.Differs(beside), a.stopErr
 	}
-	tree, err := readTree(git, files)
+	tree, err := readTree(git, before, files)
 	if err != nil {
 		return none, err
 	}
@@ -177,10 +179,14 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time) (verify.Report
 	req := verify.Request{
 		Profiles: a.request.Checks.Profiles, FullRun: cmp.Or(a.request.Checks.FullRun, "local"),
 		Root: a.limits.Tree, Base: a.request.BaseCommit, Changed: splitZero(changed),
-		Evidence: a.request.Checks.Evidence, Before: filepath.Join(a.limits.State, copyDir),
+		Evidence: a.request.Checks.Evidence, Before: filepath.Join(a.limits.State, copyDir), Stacks: a.request.Checks.Stacks,
 	}
 	if a.request.Hooks != nil {
 		req.Scripts = a.request.Hooks.All
+	}
+	if a.request.Checks.Inert {
+		req.Tell = func(line string) { a.emit("checks", short(line)) }
+		req.Search = a.searcher(git, before)
 	}
 	report, err := verify.Run(ctx, req, tree, &checkRunner{a: a, until: until, paths: a.paths(), base: base})
 	if err != nil {
@@ -205,6 +211,28 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time) (verify.Report
 
 func splitZero(out []byte) []string {
 	return slices.DeleteFunc(strings.Split(string(out), "\x00"), func(s string) bool { return s == "" })
+}
+
+// searcher finds the files of the snapshot with a line that matches, by git, and leaves no process.
+// The disk may hold a name in letters of another case, so the case is no matter.
+// It works under git's own context, and before any check: the first one empties git's folder.
+func (a *attempt) searcher(git gitRun, tree string) func(context.Context, string) ([]string, error) {
+	return func(_ context.Context, pattern string) ([]string, error) {
+		out, err := git("grep", "-l", "-z", "-I", "-i", "-E", "-e", pattern, tree)
+		if a.stopErr = a.stop(); a.stopErr != nil {
+			return nil, a.stopErr
+		}
+		var exit *exec.ExitError
+		// 1 is git's answer that no line matched.
+		if errors.As(err, &exit) && exit.ExitCode() == 1 {
+			return nil, nil
+		}
+		var names []string
+		for _, name := range splitZero(out) {
+			names = append(names, strings.TrimPrefix(name, tree+":"))
+		}
+		return names, err
+	}
 }
 
 // blob is a file of a tree as git names it.
@@ -274,12 +302,19 @@ func (a *attempt) besideChange(git gitRun, tree string, of ...executors.Input) (
 type snapshotTree struct {
 	files map[string]blob
 	texts map[string][]byte
+	heads map[string]string
 }
 
-func readTree(git gitRun, files map[string]blob) (snapshotTree, error) {
-	t := snapshotTree{files, map[string][]byte{}}
+func readTree(git gitRun, tree string, files map[string]blob) (snapshotTree, error) {
+	t := snapshotTree{files, map[string][]byte{}, map[string]string{}}
+	shell := false
 	for name, b := range files {
-		if strings.HasPrefix(name, ".ai/profiles/") && strings.HasSuffix(name, "/profile.yaml") || strings.HasPrefix(name, ".ai/verify/") {
+		shell = shell || strings.HasPrefix(name, ".ai/profiles/shell/")
+		// What says which checks run: the profiles and maps, the manifests of node and php, and the
+		// tests tests/run.sh finds.
+		test := path.Dir(name) == "tests" && strings.HasSuffix(name, ".t.sh")
+		if strings.HasPrefix(name, ".ai/profiles/") && strings.HasSuffix(name, "/profile.yaml") || strings.HasPrefix(name, ".ai/verify/") ||
+			b.mode != "120000" && (name == "package.json" || name == "composer.json" || test) {
 			text, err := git("cat-file", "blob", b.hash)
 			if err != nil {
 				return t, err
@@ -287,7 +322,30 @@ func readTree(git gitRun, files map[string]blob) (snapshotTree, error) {
 			t.texts[name] = text
 		}
 	}
-	return t, nil
+	if !shell {
+		return t, nil
+	}
+	return t, t.readShebangs(git, tree)
+}
+
+// readShebangs finds the scripts that no name tells by one search of the snapshot.
+func (t snapshotTree) readShebangs(git gitRun, tree string) error {
+	out, err := git("grep", "-z", "-n", "-I", "-E", "^#!", tree)
+	var exit *exec.ExitError
+	// 1 is git's answer that no line matched.
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return nil
+	}
+	for rest := string(out); rest != ""; {
+		var name, line, text string
+		name, rest, _ = strings.Cut(rest, "\x00")
+		line, rest, _ = strings.Cut(rest, "\x00")
+		text, rest, _ = strings.Cut(rest, "\n")
+		if line == "1" {
+			t.heads[strings.TrimPrefix(name, tree+":")] = text
+		}
+	}
+	return err
 }
 
 func (t snapshotTree) Files() map[string]bool {
@@ -297,6 +355,8 @@ func (t snapshotTree) Files() map[string]bool {
 	}
 	return out
 }
+
+func (t snapshotTree) Shebang(name string) string { return t.heads[name] }
 
 func (t snapshotTree) Read(name string) ([]byte, error) {
 	text, ok := t.texts[name]
@@ -354,6 +414,9 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 	if err != nil {
 		return none, err
 	}
+	// Go's build cache stays between the checks and holds results of tests, which a command before
+	// could have put there: every test is run.
+	env = append([]string{"GOFLAGS=-count=1"}, env...)
 	stdin, err := os.Open(os.DevNull)
 	if err != nil {
 		return none, err

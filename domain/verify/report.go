@@ -29,10 +29,12 @@ type Report struct {
 	notes   []string
 	// late says that the time of the checks ran out, whatever their lines say.
 	late bool
+	// unchecked says that nothing passed and a profile is one Reel does not know.
+	unchecked bool
 }
 
 // line is one result line, "<profile>: <check>: <state> (<note>)".
-type line struct{ state, text string }
+type line struct{ state, text, check string }
 
 // result is what one profile came to.
 type result struct {
@@ -43,9 +45,16 @@ type result struct {
 	// covers says that the profile checks something, needsTool that a tool it needs for that is
 	// not there.
 	covers, needsTool bool
+	// empty says that the project has not every check of the profile, documents that a narrowed run
+	// has nothing but documents to check.
+	empty, documents bool
+	// unknown says that Reel does not run the profile.
+	unknown bool
 	// hook says that the lines are a script's of the project and no profile's, of names the script.
 	hook bool
 	of   string
+	// unread says that the line is of a change no check reads, and of no profile.
+	unread bool
 }
 
 func (r *result) line(check, state, note string) {
@@ -53,7 +62,7 @@ func (r *result) line(check, state, note string) {
 	if note != "" {
 		text += " (" + note + ")"
 	}
-	r.lines = append(r.lines, line{state, text})
+	r.lines = append(r.lines, line{state, text, check})
 }
 
 func (r *result) skip(check, why string) { r.line(check, "skip", why) }
@@ -105,8 +114,10 @@ func (c *checks) scripted(r *result, done Done) {
 	r.output = append(r.output, done.Output...)
 	for text := range strings.SplitSeq(string(done.Output), "\n") {
 		text = strings.TrimRight(text, "\r")
-		if m := verdictLine.FindStringSubmatch(text); m != nil && strings.HasPrefix(text, r.profile+": ") {
-			r.lines = append(r.lines, line{m[1], text})
+		m := verdictLine.FindStringSubmatchIndex(text)
+		if check, ok := strings.CutPrefix(text, r.profile+": "); ok && m != nil {
+			check = check[:max(0, m[0]-len(r.profile)-2)]
+			r.lines = append(r.lines, line{text[m[2]:m[3]], text, check})
 		}
 	}
 	// own says what the script's lines do not.
@@ -147,7 +158,7 @@ func (c *checks) scripted(r *result, done Done) {
 		for i, l := range r.lines {
 			if l.state == "fail" {
 				head, _, _ := strings.Cut(l.text, ": fail")
-				r.lines[i] = line{"blocked", head + ": blocked (" + refusedNote + ")"}
+				r.lines[i] = line{"blocked", head + ": blocked (" + refusedNote + ")", l.check}
 				refused = true
 			}
 		}
@@ -171,7 +182,7 @@ func (r *Report) judge() {
 		if !p.hook || p.state() != "pass" {
 			count[p.state()]++
 		}
-		needsTool = needsTool || p.needsTool
+		needsTool = needsTool || p.needsTool || p.empty && !slices.ContainsFunc(p.lines, func(l line) bool { return p.byScope(l) })
 	}
 	switch {
 	case count["fail"] > 0:
@@ -190,6 +201,35 @@ func (r *Report) judge() {
 	}
 }
 
+// byScope says that the change needs nothing of a check. One that a layer dropped is such a check
+// only for a change of documents: code that it would have read was not checked.
+func (r *result) byScope(l line) bool {
+	return strings.Contains(l.text, ": skip (scope:") && (r.documents || !strings.Contains(l.text, ": skip (scope: dropped by "))
+}
+
+// saysWhatWasNotChecked marks a report in which nothing passed and Reel does not know a profile: the
+// project goes on, and nothing says its work was checked.
+func (r *Report) saysWhatWasNotChecked() {
+	var unknown []string
+	for _, p := range r.results {
+		switch {
+		case p.unknown:
+			unknown = append(unknown, p.profile)
+		case !p.hook && !p.unread && p.state() == "pass":
+			return
+		}
+	}
+	if len(unknown) == 0 || r.Verdict != Passed {
+		return
+	}
+	r.unchecked = true
+	noun := "profile"
+	if len(unknown) > 1 {
+		noun = "profiles"
+	}
+	r.notes = append(r.notes, fmt.Sprintf("Reel checked nothing itself: it does not run the %s %s.", noun, strings.Join(unknown, ", ")))
+}
+
 // Lines are the result lines, one for each check.
 func (r Report) Lines() (out []string) {
 	for _, p := range r.results {
@@ -205,7 +245,7 @@ func (r Report) summary() string {
 	count := map[string]int{}
 	profiles := 0
 	for _, p := range r.results {
-		if !p.hook {
+		if !p.hook && !p.unread {
 			count[p.state()]++
 			profiles++
 		}
@@ -298,6 +338,9 @@ var refusals = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)/(Users|Volumes|tmp|var/folders)/[^:'"]*['"]?: operation not permitted`),
 	regexp.MustCompile(`(?i)operation not permitted, \w+ '(/private)?/(Users|Volumes|tmp|var/folders)/`),
 	regexp.MustCompile(`dial (tcp|udp).*no such host|getaddrinfo ENOTFOUND|Could not resolve host`),
+	// A database of PHP, and a manager that may fetch nothing, say it their own way.
+	regexp.MustCompile(`SQLSTATE\[\w+\] \[2002\] Operation not permitted|connection to server .* failed: Operation not permitted`),
+	regexp.MustCompile(`Network access disabled by the environment`),
 }
 
 // Refusal reports whether a line of output shows the sandbox or the closed network saying no.
@@ -327,8 +370,12 @@ func Document(r Report, agent []byte) []byte {
 		}
 		said = bytes.TrimSpace(doc.Body())
 	}
+	checks := string(r.Verdict)
+	if r.unchecked && r.Verdict == Passed {
+		checks = "none"
+	}
 	var out bytes.Buffer
-	fmt.Fprintf(&out, "---\nresult: %s\nchecks: %s\n---\n\n## Checks run by Reel\n\n%s", result, r.Verdict, r.Section())
+	fmt.Fprintf(&out, "---\nresult: %s\nchecks: %s\n---\n\n## Checks run by Reel\n\n%s", result, checks, r.Section())
 	if len(said) > 0 {
 		fmt.Fprintf(&out, "\n## The agent's report\n\n%s\n", said)
 	}

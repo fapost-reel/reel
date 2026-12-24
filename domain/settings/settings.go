@@ -64,8 +64,11 @@ func All() []Setting {
 		{Name: "hooks_timeout", Owner: OfTeam, Keys: []string{"hooks.timeout"}, Default: "5m"},
 		{Name: "profiles", Owner: OfTeam, Keys: []string{"profiles"}, Default: "generic"},
 		{Name: "full_run", Owner: OfTeam, Keys: []string{"verify.full_run"}, Default: "local"},
+		{Name: "require_frontmatter", Owner: OfTeam, Keys: []string{"knowledge.require_frontmatter"}, Default: "true"},
 		// Read from the checkout, where Jig's sessions read it, and not from a commit.
 		{Name: "busy_ttl", Owner: OfTeam, Keys: []string{"checkout.busy_ttl"}, Default: "12h"},
+		// From the checkout too: the number in a task's id is read as `jig task new` reads it there.
+		{Name: "issue_pattern", Owner: OfTeam, Keys: []string{"task.issue_pattern"}},
 		{Name: "level", Owner: OfProject, Keys: []string{"agent.git", "autopilot.git"}, Default: "merge"},
 		{Name: "autopilot", Owner: OfProject, Keys: []string{"autopilot.unattended"}, Default: "off"},
 		number("parallel", OfProject, DefaultParallel, MaxParallel, "autopilot.parallel"),

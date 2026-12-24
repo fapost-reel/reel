@@ -59,7 +59,9 @@ type fakeSandbox struct {
 	inputs      []string
 	interrupted bool
 	stops       int
-	proc        *fakeProcess
+	// stopped are the attempts Stop was asked about.
+	stopped []string
+	proc    *fakeProcess
 }
 
 type fakeProcess struct {
@@ -210,10 +212,11 @@ func (s *fakeSandbox) Run(ctx context.Context, limits workspace.Limits, command 
 
 func (s *fakeSandbox) Alive(context.Context, string) (bool, error) { return false, nil }
 
-func (s *fakeSandbox) Stop(context.Context, string) error {
+func (s *fakeSandbox) Stop(_ context.Context, attempt string) error {
 	// git's own commands are stopped too; only a started process is waited for.
 	s.mu.Lock()
 	s.stops++
+	s.stopped = append(s.stopped, attempt)
 	p, failure := s.proc, s.stopErr
 	s.mu.Unlock()
 	if failure != nil || p == nil {

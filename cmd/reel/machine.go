@@ -19,6 +19,7 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/secrets"
 	rules "github.com/fapost-reel/reel/domain/settings"
+	"github.com/fapost-reel/reel/domain/tracker"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -31,6 +32,8 @@ type machine struct {
 	forge    forge.Forge
 	// secrets is what the nodes take their token from; the page asks it only when it was saved.
 	secrets secrets.Store
+	// issues reads an issue of a project's tracker; nil leaves that out.
+	issues issueReader
 	// poll, grace and outsideGrace are the leader's; zero takes its own.
 	poll, grace, outsideGrace time.Duration
 	// mergeNoChecks is how long no check is waited for; zero takes the leader's.
@@ -41,6 +44,13 @@ type machine struct {
 	queuePoll time.Duration
 	// now is the clock the engine reads, for tests; nil takes the computer's.
 	now func() time.Time
+}
+
+// issueReader is the reader with what the daemon asks of it when it starts and stops.
+type issueReader interface {
+	tracker.Reader
+	SweepIssues(context.Context) error
+	CloseIssues()
 }
 
 // forgeHost is the one forge Reel sends work to.
@@ -68,8 +78,8 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 	if real, err := filepath.EvalSymlinks(data); err == nil {
 		data = real
 	}
-	shipping := &ship.Runtime{Forge: m.forge, Data: data, Copies: copies(data), Sending: engine.Sending}
-	engine.Forge, engine.Reader = shipping, shipping
+	shipping := &ship.Runtime{Forge: m.forge, Data: data, Copies: copies(data), Sending: engine.Sending, Knows: git.KnowledgeOf}
+	engine.Forge, engine.Reader, engine.Keeper = shipping, shipping, shipping
 	runtimes := map[string]executors.Runtime{executors.Reel: shipping}
 	maps.Copy(runtimes, m.runtimes)
 	// The scripts before a send run in the sandbox of an agent's attempt, with no agent.
@@ -110,6 +120,14 @@ func (s *starter) starting(start func() (nodes.Run, error)) (nodes.Run, error) {
 		return run, &runs.ChooseAccount{Logins: choose.Logins, Err: err}
 	}
 	return run, err
+}
+
+// Talk starts a conversation about a new task, while there is a leader that swept what was left.
+func (s *starter) Talk(ctx context.Context, project, opening string) (executors.Conversation, error) {
+	if s.lost.Load() {
+		return nil, errors.New("Reel could not take up its work when it started: stop it and run `reel serve` again")
+	}
+	return s.leader.Talk(ctx, project, opening)
 }
 
 // The team's file is changed through the same leader, which carries out what a person said yes to.

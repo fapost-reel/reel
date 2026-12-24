@@ -9,6 +9,7 @@ import Dock from '../components/Dock.vue'
 import Findings from '../components/Findings.vue'
 import GateLine from '../components/GateLine.vue'
 import Icon from '../components/Icon.vue'
+import IssueChange from '../components/IssueChange.vue'
 import Journal from '../components/Journal.vue'
 import Judged from '../components/Judged.vue'
 import MergeAsk from '../components/MergeAsk.vue'
@@ -19,9 +20,9 @@ import { useClock } from '../clock'
 import { holdsThree } from '../gate'
 import { merge } from '../live'
 import { choose, frameProps, useLive } from '../socket'
-import type { Frame, JournalPart, Node, Run, Waiting } from '../types'
+import type { Frame, IssueSeen, JournalPart, Node, Run, Tracker, Waiting } from '../types'
 
-const props = defineProps<Frame & { run: Run | null; node: Node | null; journal: JournalPart; waiting: Waiting | null }>()
+const props = defineProps<Frame & { run: Run | null; node: Node | null; journal: JournalPart; waiting: Waiting | null; issue?: IssueSeen | null; tracker?: Tracker }>()
 
 const held = shallowRef(merge(null, props.journal))
 watch(
@@ -67,7 +68,7 @@ const connection = useLive({
     run: () => props.run?.id ?? '',
     request: (part) =>
         part === 'run'
-            ? { only: [...frameProps, 'run', 'node', 'journal', 'waiting'], headers: { 'X-Reel-After': String(held.value.cursor) } }
+            ? { only: [...frameProps, 'run', 'node', 'journal', 'waiting', 'issue'], headers: { 'X-Reel-After': String(held.value.cursor) } }
             : { only: frameProps },
 })
 
@@ -138,6 +139,8 @@ function loadOlder() {
             <Dock v-if="gate && waiting" inline :waiting="waiting" :run-class="run.class" :busy="busy" @act="act" />
             <RouteTable :stages="run.stages" :clock="clock" :node="node?.id" :stage="stage?.name" @node="showNode" @stage="chosen = $event" />
             <Findings v-if="run.findings?.length" :findings="run.findings" :waits="run.status === 'waiting' && run.need === 'review'" />
+            <!-- Keyed by the task: an answer about one issue never stands under another. -->
+            <IssueChange v-if="issue" :key="project.id + '/' + run.task" :project="project.id" :task="run.task" :issue="issue" :tracker="tracker" />
             <div class="detail">
                 <NodePanel :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" />
                 <Journal :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" @older="loadOlder" />

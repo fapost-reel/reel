@@ -13,6 +13,7 @@ import (
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
+	"github.com/fapost-reel/reel/domain/tracker"
 )
 
 var (
@@ -168,11 +169,15 @@ type Content interface {
 // settings.ErrInvalid. What is allowed is domain/settings'. BranchTaken reads the names of the
 // repository's own branches and of those fetched from origin, nothing else; it wraps
 // settings.ErrInvalid for a name git takes for no branch.
+//
+// Tracker is tracker.File at the commit, found false where there is none, under the rules of Team; what
+// cannot be read wraps tracker.ErrInvalid.
 type Source interface {
 	Process(ctx context.Context, root, commit string) (process.Process, error)
 	Knowledge(ctx context.Context, root, commit string) (knowledge.Base, error)
 	Team(ctx context.Context, root, commit string) (settings.Team, error)
 	BranchTaken(ctx context.Context, root, name string) (bool, error)
+	Tracker(ctx context.Context, root, commit string) (c tracker.Config, found bool, err error)
 }
 
 // Branches asks the forge about the branches of the repository a checkout's work goes to.
@@ -189,6 +194,8 @@ type NewTask struct {
 	Class process.Class
 	// Depth is the task's own, "" for the person's setting.
 	Depth process.Depth
+	// Card is what was read of the task's issue for the form, kept beside the brief; nil without one.
+	Card *tracker.Card
 }
 
 // TaskFiles is what a task's files said when they were read.
@@ -200,6 +207,8 @@ type TaskFiles struct {
 	Domains []string
 	// Depth is the task's own word on the depth of its route, "" when it has none.
 	Depth process.Depth
+	// Issue is the tracker's issue the task carries, "" when it names none.
+	Issue string
 	// StateDigest names the state file as read, for a later write.
 	StateDigest string
 }
@@ -272,7 +281,13 @@ type GateDecision struct {
 // there or of one about to be made: what `jig task start` would refuse, and what a live session of
 // Jig holds. They wrap ErrRefused, say what to do and write nothing. The autopilot asks neither:
 // Queue says what it may take.
+//
+// IssuePattern is the project's task.issue_pattern as `jig task new` in the checkout reads it, the
+// zero value where none is set, and an error where it cannot be read. Create writes the issue the
+// pattern reads off the id, none where it cannot be read, and Check refuses what Jig refuses of the
+// "Issue:" line of the task's specification.
 type Tasks interface {
+	IssuePattern(root string) (jigformat.IssuePattern, error)
 	Check(root string, task NewTask) error
 	Create(root string, task NewTask) error
 	Read(root, id string) (TaskFiles, error)
@@ -333,4 +348,22 @@ type Reading struct {
 // ChangeReader reads a change from its patch.
 type ChangeReader interface {
 	Reading(ctx context.Context, root, base, tree, patch string) (Reading, error)
+}
+
+// KnowledgeKeeper reads and writes the knowledge of what a stage left, in a repository of Reel's own.
+//
+// An implementation MAY refuse, with a reason, a patch or a tree it cannot put together. It MUST take
+// the change and the knowledge from their patches alone and leave nothing behind, give judge the tree
+// that would be sent and the files outside the knowledge changed or removed after the change, give a
+// patch from the base that gives its tree, and give back what it was given when there are no edits,
+// and judge's error as it is. In the run's tree it MUST write the edited documents alone, none where one differs,
+// only over the bytes that were judged, through no link and with no git. It MUST NOT write anything
+// else in the project or a node's tree, or decide what may be written.
+type KnowledgeKeeper interface {
+	// Left is the knowledge and the tree as the change left them.
+	Left(ctx context.Context, root string, change artifacts.ChangeContent) (knowledge.Base, error)
+	// Settle returns written with the edits judge asks for in its tree and patch, and writes them
+	// into the run's tree; inTree is false when a file there was not the judged one.
+	Settle(ctx context.Context, root, tree string, change, written artifacts.ChangeContent,
+		judge func(after knowledge.Base, outside []string) (knowledge.Edits, error)) (finished artifacts.ChangeContent, inTree bool, err error)
 }

@@ -29,6 +29,15 @@ type Request struct {
 	Before   string
 	// Scripts are those the project's scripts at any gate name: a change of one is named.
 	Scripts []string
+	// Stacks has Reel run its modules beyond go and the layers of extends; a run begun before Reel did
+	// has it false.
+	Stacks bool
+	// Search gives the files of the tree with a line that matches a POSIX extended regular
+	// expression, in letters of any case. It is asked before any command, and is nil for a run begun
+	// before Reel passed a change that no check reads. Tell is handed each line of the plan before the
+	// checks, nil for nobody. Search counts only with Stacks, and Tell only with Search.
+	Search func(ctx context.Context, pattern string) ([]string, error)
+	Tell   func(line string)
 }
 
 // Tree is the files of the tree that is checked.
@@ -36,6 +45,8 @@ type Tree interface {
 	// Files are its files as slash paths from the root; true marks a symbolic link.
 	Files() map[string]bool
 	Read(path string) ([]byte, error)
+	// Shebang is the first line of a file when it begins with "#!", "" for any other.
+	Shebang(path string) string
 }
 
 // Command is one command of a check, run in the root of the tree.
@@ -90,29 +101,50 @@ type checks struct {
 	tree  Tree
 	run   Runner
 	late  bool
+	// explain says that the modules name what they would run and start nothing of it. toCI says that
+	// the full set, where a narrowed run needs it, is left to CI.
+	explain, toCI bool
+	// asked are the answers of the shell that the plans share.
+	asked map[string]Done
+	// stack is nil for a run begun before Reel ran the layers and the modules beyond go.
+	stack *stack
 }
 
 // Run runs the checks of every profile of the request.
 func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, error) {
 	c := &checks{req: req, files: tree.Files(), tree: tree, run: runner}
 	var report Report
-	for _, name := range req.Profiles {
-		r := &result{profile: name}
-		// A profile that time left out is named: what did not run did not pass.
-		if c.late {
-			if name != "generic" {
-				c.outOfTime(r, "checks")
-				report.results = append(report.results, r)
-			}
-			continue
-		}
-		if err := c.profile(ctx, r); err != nil {
+	names := req.Profiles
+	if req.Stacks {
+		s, broken, err := c.stacked()
+		if err != nil {
 			return Report{}, err
 		}
-		if len(r.lines) > 0 {
-			report.results = append(report.results, r)
+		// A stack or a layer that cannot work runs nothing.
+		if len(broken) > 0 {
+			names, report.results = nil, broken
+		} else {
+			c.stack, names, report.notes = s, s.order, s.notes()
 		}
 	}
+	c.toCI = req.FullRun == "ci"
+	// A change that no check reads runs none, and the layers have nothing to say of it.
+	unread, whole, err := c.unread(ctx, names)
+	switch {
+	case err != nil:
+		return Report{}, err
+	case unread != nil:
+		report.results, report.notes, names = []*result{unread}, nil, nil
+	default:
+		if err := c.announce(ctx, names, whole); err != nil {
+			return Report{}, err
+		}
+	}
+	results, notes, err := c.results(ctx, names)
+	if err != nil {
+		return Report{}, err
+	}
+	report.results, report.notes = append(report.results, results...), append(report.notes, notes...)
 	report.late = c.late
 	report.judge()
 	// A test proves something only of a change whose checks pass.
@@ -122,13 +154,15 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 		}
 		report.judge()
 	}
-	if req.FullRun == "ci" {
+	if req.Stacks {
+		report.saysWhatWasNotChecked()
+	}
+	if req.FullRun == "ci" && unread == nil {
 		report.notes = append(report.notes, fmt.Sprintf("Reel ran only what changed since %.12s; the full set is left to CI (verify.full_run: ci).", req.Base))
 	}
 	var rules []string
 	for _, name := range req.Changed {
-		if strings.HasPrefix(name, ".ai/profiles/") || strings.HasPrefix(name, ".ai/verify/") || name == ".ai/config.yaml" ||
-			slices.ContainsFunc(req.Scripts, func(s string) bool { return path.Clean(s) == name }) {
+		if c.judges(name) {
 			rules = append(rules, name)
 		}
 	}
@@ -136,6 +170,37 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 		report.notes = append(report.notes, "The change touches what decides the checks: "+strings.Join(rules, ", "))
 	}
 	return report, nil
+}
+
+// results runs the checks of each profile, or in a plan names them.
+func (c *checks) results(ctx context.Context, names []string) (out []*result, notes []string, err error) {
+	for _, name := range names {
+		r := &result{profile: name}
+		// A profile that time left out is named: what did not run did not pass.
+		if c.late {
+			if name != "generic" && (c.stack == nil || !c.stack.pure(name)) {
+				c.outOfTime(r, "checks")
+				out = append(out, r)
+			}
+			continue
+		}
+		if err := c.profile(ctx, r); err != nil {
+			return nil, nil, err
+		}
+		if note := c.allDropped(r); note != "" {
+			notes = append(notes, note)
+		}
+		if len(r.lines) > 0 {
+			out = append(out, r)
+		}
+	}
+	return out, notes, nil
+}
+
+// judges says whether a change of the path changes what decides the checks.
+func (c *checks) judges(name string) bool {
+	return strings.HasPrefix(name, ".ai/profiles/") || strings.HasPrefix(name, ".ai/verify/") || name == ".ai/config.yaml" ||
+		slices.ContainsFunc(c.req.Scripts, func(s string) bool { return path.Clean(s) == name }) || c.decides(name)
 }
 
 // question asks a tool of the project something.
@@ -154,64 +219,137 @@ func (c *checks) read(name string) (string, error) {
 	return string(content), err
 }
 
-// profile runs one profile: the project's verify.sh, the module of go, or nothing.
+// decides says whether a changed file says which tools a module of the stack asks, and how.
+func (c *checks) decides(name string) bool {
+	return c.stack != nil && slices.ContainsFunc(c.stack.order, func(p string) bool { return matches(name, decidedBy[p]...) })
+}
+
+var decidedBy = map[string][]string{
+	"node":  nodeConfig,
+	"php":   slices.Concat([]string{"composer.json", "phpunit.xml*", "pint.json"}, phpstanConfig),
+	"shell": {runner, ".shellcheckrc", "*/.shellcheckrc"},
+}
+
+// profile runs one profile: the project's verify.sh, a module of Reel's, or nothing.
 func (c *checks) profile(ctx context.Context, r *result) error {
 	dir := ".ai/profiles/" + r.profile
-	script, has := dir+"/verify.sh", false
-	linked := c.files[".ai"] || c.files[".ai/profiles"] || c.files[dir] || c.files[dir+"/profile.yaml"]
-	for name := range c.files {
-		has = has || strings.HasPrefix(name, dir+"/")
-	}
-	text, err := c.read(dir + "/profile.yaml")
+	p, err := c.installed(r.profile)
 	if err != nil {
 		return err
 	}
-	p := profile{text}
-	_, scripted := c.files[script]
+	module := modules[r.profile]
+	if c.stack == nil && r.profile != "go" {
+		module = nil
+	}
 	switch {
 	// Generic has no checks of its own: it covers nothing.
-	case r.profile == "generic" && !scripted:
+	case r.profile == "generic" && !p.script:
 		return nil
-	case !has && !linked:
+	case !p.there && !p.linked:
 		r.line("checks", "blocked", fmt.Sprintf("there is no %s in the tree, and the list of profiles is the base commit's", dir))
 		return nil
-	case linked || p.get("extends") != "" || !scripted && r.profile != "go":
+	// A layer alone has no check of its own: its rows go to its bases.
+	case c.stack != nil && c.stack.pure(r.profile):
+		return nil
+	case p.linked || c.stack == nil && p.get("extends") != "" || !p.script && module == nil:
+		r.unknown = true
 		r.skip("checks", "Reel does not run this profile yet; its checks are left to you")
 		return nil
 	}
 	r.covers = p.get("verifies") != "nothing"
-	rows, bad := p.table()
+	rows, bad := c.table(r.profile, p)
 	if bad != "" {
 		r.line("profile.yaml", "fail", "profile.yaml:"+bad)
 		return nil
 	}
 	var s *scope
 	// A script is narrowed only when its profile says it can be.
-	if c.req.FullRun == "ci" && (!scripted || slices.Contains(p.list("scope"), "changed")) {
+	if c.req.FullRun == "ci" && (!p.script || slices.Contains(p.list("scope"), "changed")) {
 		if len(c.req.Changed) == 0 {
 			r.skip("checks", "scope: changed, no changed files")
 			return nil
 		}
-		s = &scope{ci: true, files: c.req.Changed}
-		if !scripted || slices.Contains(p.list("scope"), "map") {
-			name := ".ai/verify/" + r.profile + ".map"
-			text, err := c.read(name)
-			if err != nil {
-				return err
+		s = &scope{ci: c.toCI, files: c.req.Changed}
+		if !p.script || slices.Contains(p.list("scope"), "map") {
+			// The maps of the layers whose tests run here go first.
+			var texts []string
+			for _, owner := range append(c.layerMaps(r.profile), r.profile) {
+				name := ".ai/verify/" + owner + ".map"
+				text, err := c.read(name)
+				if err != nil {
+					return err
+				}
+				if bad := checkMap(text); bad != "" {
+					r.line("map", "fail", "map "+name+":"+bad)
+					return nil
+				}
+				if _, ok := c.files[name]; ok {
+					texts = append(texts, text)
+				}
 			}
-			if bad := checkMap(text); bad != "" {
-				r.line("map", "fail", "map "+name+":"+bad)
-				return nil
-			}
-			if _, ok := c.files[name]; ok {
-				s.text, s.mapped = text, decide(text, c.req.Changed)
+			if len(texts) > 0 {
+				s.text = strings.Join(texts, "\n")
+				s.mapped = decide(s.text, c.req.Changed)
 			}
 		}
 	}
-	if !scripted {
-		return c.goModule(ctx, r, rows, s)
+	if !p.script {
+		return module(c, ctx, r, rows, s)
 	}
-	return c.script(ctx, r, p, rows, s, script)
+	if c.explain {
+		return c.explainScript(ctx, r, p, rows, s, dir+"/verify.sh")
+	}
+	return c.script(ctx, r, p.profile, rows, s, dir+"/verify.sh")
+}
+
+// table is the table a profile is run by, with what the layers above it change.
+func (c *checks) table(name string, p installed) ([]row, string) {
+	if c.stack == nil {
+		return p.table(nil, "")
+	}
+	rows, bad := c.stack.table(name)
+	if bad != "" {
+		return nil, bad
+	}
+	return c.stack.merged(name, rows), ""
+}
+
+// layerMaps are the layers alone whose tests are the profile's, the topmost first.
+func (c *checks) layerMaps(name string) (out []string) {
+	if c.stack == nil {
+		return nil
+	}
+	for _, layer := range c.stack.order {
+		if c.stack.pure(layer) && c.stack.owner("tests", c.stack.chain(layer)) == name {
+			out = append(out, layer)
+		}
+	}
+	return out
+}
+
+// allDropped is the note of a profile of whose checks the layers left none. In a full run that is
+// no pass when nothing else passed.
+func (c *checks) allDropped(r *result) string {
+	if c.stack == nil || c.stack.pure(r.profile) || len(r.lines) == 0 {
+		return ""
+	}
+	p := c.stack.of[r.profile]
+	roles, changes := p.list("checks"), c.stack.changes(r.profile)
+	var by []string
+	for _, role := range roles {
+		layer := dropper(changes, role)
+		if layer == "" {
+			return ""
+		}
+		if !slices.Contains(by, layer) {
+			by = append(by, layer)
+		}
+	}
+	if len(roles) == 0 {
+		return ""
+	}
+	r.needsTool = r.needsTool || c.req.FullRun != "ci"
+	return fmt.Sprintf("every check of %s was dropped by %s; nothing verified it", r.profile, strings.Join(by, ", "))
 }
 
 // scope is a run narrowed to the changed files.
@@ -269,7 +407,12 @@ func (c *checks) scriptCommand(root string, p profile, rows []row, s *scope, scr
 		cmd.Files["JIG_VERIFY_CHECKS"] = p.handed(rows)
 	}
 	if s != nil {
-		cmd.Env = append(cmd.Env, "JIG_VERIFY_SCOPE=changed", "JIG_VERIFY_BASE="+c.req.Base, "JIG_VERIFY_FULL_RUN="+c.req.FullRun)
+		full := c.req.FullRun
+		// A plan narrowed for the proof leaves nothing to CI.
+		if c.explain && !s.ci {
+			full = "local"
+		}
+		cmd.Env = append(cmd.Env, "JIG_VERIFY_SCOPE=changed", "JIG_VERIFY_BASE="+c.req.Base, "JIG_VERIFY_FULL_RUN="+full)
 		cmd.Files["JIG_VERIFY_FILES"] = []byte(strings.Join(s.files, "\n") + "\n")
 		if s.mapped != nil {
 			var everything []string

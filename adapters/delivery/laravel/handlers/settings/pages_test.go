@@ -151,7 +151,8 @@ func TestTheTeamsPart(t *testing.T) {
 			values[r.Key] = fmt.Sprintf("%s %v", r.Value, r.Set)
 		}
 		if got.State != "read" || got.Holds != "" || got.Commit != "abc1234" || values["worktree.carry"] != "node_modules true" ||
-			values["git.branch_template"] != "task/{id} false" || values["git.flow"] != "direct false" || values["hooks.ship"] != "none false" || values["hooks.timeout"] != "5m false" || len(got.Rows) != 9 {
+			values["git.branch_template"] != "task/{id} false" || values["git.flow"] != "direct false" || values["hooks.ship"] != "none false" || values["hooks.timeout"] != "5m false" ||
+			values["knowledge.require_frontmatter"] != "true false" || len(got.Rows) != 10 {
 			t.Errorf("%+v", got)
 		}
 	})

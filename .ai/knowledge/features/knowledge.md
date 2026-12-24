@@ -31,7 +31,9 @@ agent has no such command, so the program does these steps:
   are also the paths that the brief, the specification, the discovery, the design and the plan name.
 - The list of other documents stands for the second `resolve`: the agent reads from the tree what matches a file it reaches.
 - `knowledge.given` stands for Jig's `acknowledge` and `guard`. It is in Reel's journal, not in Jig's files
-  (adr-20261221-jig-files-are-the-truth-reel-keeps-the-rest).
+  (adr-20261221-jig-files-are-the-truth-reel-keeps-the-rest). The gate of `ready` reads it
+  (adr-20261224-work-is-ready-when-its-knowledge-was-given), so a line is written and compared by one function, `givenLine`,
+  and events already written have to stay readable.
 
 The stages that are to check them, `analyze`, `discover`, `plan` and `implement`, are also told what reviews of other
 tasks found in their files (`domain/nodes/past.go`), chosen as Jig chooses its `finding:` lines: P0 to P2, not dismissed,
@@ -45,13 +47,45 @@ from the `findings` files of the task folders, a finding in both as its file say
 - `Resolve` reads front matter as YAML and falls back to Jig's line reader when YAML refuses it. The check and the decisions
   use the line reader alone. YAML lives in the adapter, because the domain imports only the standard library.
 - Knowledge that Jig refuses to resolve ends the attempt as a configuration failure before the agent starts, and so suspends
-  the autopilot of the project: the next task would read the same documents.
-- A text that Reel builds for a request names no Jig command and gives no order to change a document. Refusals keep Jig's
-  words, because only a person reads them.
+  the autopilot of the project: the next task would read the same documents. At the gate of `ready` it only makes the run wait.
+- A text that Reel builds for a request names no Jig command, and gives no order to change a document but to a stage
+  that writes knowledge. The refusals of the decisions keep Jig's words; those a consolidation gets name no command.
 - A decision judges its whole batch first and returns all changed files at once. It writes nothing itself.
 - `Check` accepts the stage names of Jig only, although a project's process may add its own: Jig has to read the file.
 - The tests compare with the Jig of this repository, so they need Node, and an upgrade of Jig may turn them red.
   Then the port follows Jig, or the difference is written here.
+
+## What consolidation wrote
+
+A stage that writes knowledge (`Stage.Settles`) is judged by the program before its result is published, on what would
+be sent: the change with the stage's `.ai/knowledge/`, put together in a repository of Reel's own. `Settle` marks each
+changed document `reviewed_at`, writes a replacement named in the report or in `supersedes`, and refuses what only a
+person may change. A refusal is a failed attempt whose reasons the next one is told; the limits of attempts and of the
+same refusal end it. The artifact `knowledge` holds the finished patch, and it is what is sent. The same documents are
+written into the run's tree, since the gate of a sending holds the tree to what is sent
+(adr-20261224-the-projects-scripts-guard-three-gates), and a manual run's checkout is taken back with them. Where one of
+those files is no longer the one judged, or is reached through a link, none is written, and the first line of
+`knowledge.settled` says so. The stage is also told the lines of `jig knowledge paths`.
+
+Where it differs from Jig:
+
+- Only a failure the run's base did not have sends the stage back; Jig shows every one.
+- A `status` the agent changed is refused, since Jig's commands change it and a stage has none. The fields are held
+  against the run's base, so a change of them by implementation is judged the same way. A person can still make it.
+- A decision is replaced only by a document the run's base did not have; Jig lets an older one replace it.
+- A replacement by a proposal is no refusal: it is a line for the person, since no agent may accept the proposal.
+- A P2 or P3 is closed by a line of the report that names a document the stage changed, with no new reading: Reel does
+  not ask whether the receipt is still current, and Jig may call it stale (feature-reel-run, Known limits). A P0 or P1
+  is not closed so.
+- An edit of a linked source is refused at consolidation; Jig lets it go with a person's yes afterwards. An edit in the
+  change itself is named in the pull request.
+- A decision in force, a stub in force or a proposal may not be removed or given another id, or the rules above could
+  be passed by; and a global document that went missing sends the stage back, or the next run would suspend the
+  autopilot.
+- A new document that links a source has to be a proposal. The link of one that stood is a person's to change, but for
+  a file the change took away, which the stage may follow to where it went.
+- The scripts of `hooks.consolidate` run before Reel has written its fields; in Jig they run after.
+- `paths add` and `remove`, `new`, `adr-convention` and `stale` are not ported: the agent writes, the check judges.
 
 ## Differences from Jig that are not a step taken over from the agent
 
@@ -65,5 +99,7 @@ from the `findings` files of the task folders, a finding in both as its file say
 ## Known limits
 
 - Topics and ids can be selected by, but nothing in Reel names them yet.
-- `Check` and the decisions have no caller yet: the page of proposals and the consolidation stage come later.
+- `accept` and `reject` have no caller yet: the page of proposals comes later. Nor has `Reviewed`: `Settle` stamps
+  by itself.
+- A run that changed no file under `.ai/knowledge/` is judged too, and may be refused for what the change left there.
 - A path with a blank in it is not found in a brief or a specification.

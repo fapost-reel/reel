@@ -184,3 +184,17 @@ func TestThePathOfAScript(t *testing.T) {
 		}
 	}
 }
+
+// As Jig's isTrue: a key that is not there requires front matter.
+func TestFrontMatterIsRequiredUnlessTurnedOff(t *testing.T) {
+	t.Parallel()
+	for config, optional := range map[string]bool{
+		"": false, "knowledge.require_frontmatter:\n": false, "knowledge.require_frontmatter: true\n": false,
+		"knowledge.require_frontmatter: yes\n": false, "knowledge.require_frontmatter: 1\n": false, "knowledge.require_frontmatter: on\n": false,
+		"knowledge.require_frontmatter: false\n": true, "knowledge.require_frontmatter: no\n": true,
+	} {
+		if got := team(t, config).FrontmatterOptional; got != optional {
+			t.Errorf("%q: optional %v", config, got)
+		}
+	}
+}

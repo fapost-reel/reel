@@ -270,3 +270,7 @@ func (t tasks) WriteReview(string, string, []jigformat.LedgerFinding, *jigformat
 }
 func (t tasks) LastFinding(string, string) (int, error)                  { return 0, nil }
 func (t tasks) Ledgers(string) (map[string][]jigformat.LedgerRow, error) { return nil, nil }
+
+func (t tasks) IssuePattern(string) (jigformat.IssuePattern, error) {
+	return jigformat.IssuePattern{}, nil
+}

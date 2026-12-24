@@ -19,6 +19,8 @@ same change.
 
 - The team's settings are in `.ai/config.yaml`, a person's and the machine's in Reel's database, secrets in the Keychain.
   Reel does not open Jig's `.ai/config.local.yaml`.
+- The project's tracker is in `.reel/tracker.md`, beside the process, and a person's consent to it in the database
+  (adr-20261224-an-issue-is-read-by-a-short-step).
 - A setting of Reel is listed in `settings.All()` (`domain/settings/settings.go`).
 - `TestEverySettingHasARow` (`domain/settings/map_test.go`) holds the first two tables to `jig config keys --json` and to
   `settings.All()`. It does not see a number written into code: that is for review.
@@ -53,7 +55,7 @@ A decision is one of:
 | `git.branch_per_task` | Not needed | — | A run always has a branch of its own |
 | `git.worktree_root` | Not needed | — | Trees are in Reel's data directory |
 | `git.delete_merged_branches` | Later | — | With Reel's cleanup |
-| `task.issue_pattern` | Later | — | With the task `issue-to-task` |
+| `task.issue_pattern` | Reads | `issue_pattern` | The number in a task's id: written into `state` and named by the commit and the pull request. Read from the checkout, as `jig task new` does. A pattern POSIX does not have, such as `\d`, is told on the New task page and gives no number, where Jig reads a letter |
 | `worktree.share` | Not needed | — | An agent writes only in its own tree, and a shared directory would break that |
 | `worktree.setup` | Later | — | The command needs the network, which the sandbox does not give |
 | `worktree.setup_timeout` | Later | — | With `worktree.setup` |
@@ -67,7 +69,7 @@ A decision is one of:
 | `github.account` | Own | `account` | The project's account |
 | `release.merge` | Not needed | — | Every raise of the version waits for a person, a minor one too, where Jig may let the agent merge it: adr-20261223-a-raised-version-waits-for-a-person |
 | `route.depth` | Own | `route_depth` | "Route depth" of the project, `full` or `lean`, `full` unless set. A task's own `route_depth` in its `state` wins; `hotfix` is a task's alone and such a task runs alone |
-| `verify.full_run` | Reads | `full_run` | `local`, the default: the checks Reel runs before a verification are the full set. `ci`: what changed since the run's base, and the full set is left to CI. Read at the base commit |
+| `verify.full_run` | Reads | `full_run` | `local`, the default: the checks Reel runs before a verification are the full set, but for a change of documents no check reads, which runs none. `ci`: what changed since the run's base, and the full set is left to CI. Read at the base commit |
 | `verify.busy_ttl` | Not needed | — | It guards `jig verify`, which Reel does not run |
 | `housekeeping.cadence` | Not needed | — | Task folders are Jig's to clean |
 | `housekeeping.fetch` | Not needed | — | Reel fetches the default branch into its own copy before each autopilot run |
@@ -79,8 +81,8 @@ A decision is one of:
 | `notify.telegram.chat_id` | Later | — | With "Notifications", a setting of the machine |
 | `notify.autopilot` | Later | — | With "Notifications" |
 | `notify.interactive` | Later | — | With "Notifications" |
-| `knowledge.require_frontmatter` | Later | — | With the check of what consolidation wrote (feature-knowledge) |
-| `profiles` | Reads | `profiles` | Which of Jig's profiles Reel runs before a verification, read at the run's base commit; `generic` alone checks nothing |
+| `knowledge.require_frontmatter` | Reads | `require_frontmatter` | Required unless turned off, read at the run's base commit: consolidation writes no document without front matter |
+| `profiles` | Reads | `profiles` | Which of Jig's profiles Reel runs before a verification, read at the run's base commit; `generic` alone checks nothing. Run without a script: `go`, `node`, `php`, `shell` and layers over them; of another one the document says that Reel does not run it |
 | `adapters` | Not needed | — | Jig's own installation |
 | `upgrade.merge` | Not needed | — | Jig's own upgrade |
 | `run.exec` | Not needed | — | Where Jig runs its checks |
@@ -113,17 +115,27 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/settings/settings.go` | The defaults and ranges of the settings above |
 | `adapters/store/sqlite/schema.go` | `personalSettings` repeats the defaults 1, 30 and 16 and the ranges in the database; they change with `settings.go`, by a new migration |
 | `domain/jigformat/taken.go` | `checkout.busy_ttl` when the file sets none: 12 hours |
+| `domain/jigformat/issue.go` | `maxIssue` 40 characters of an issue's number |
+| `domain/tracker/config.go` | `maxTools` 20 tools of a tracker |
+| `domain/tracker/issue.go` | An issue that is taken: `MaxTitle` 300 and `MaxText` 40,000 characters, `MaxComments` 200 |
 | `domain/jigformat/queue.go` | `queueStep` 100, the distance Jig leaves between two positions |
 | `domain/process/defaults/process.yaml` | `max_attempts` 2, and 1 for ship. A project changes it in `.reel/process.yaml`, ship's excepted |
 | `domain/artifacts/check.go` | `findingsLimit` 8 findings in the check of a plan |
 | `domain/nodes/past.go` | Jig's limits on past findings: `pastPerFile` 3 for one file, `pastPerStage` 10 in a request, `pastDays` 90 days of age, `pastSummary` 160 characters of a summary |
-| `domain/nodes/receipt.go` | `readingLimit` 1 min to read what a review read from git, within ship's 10 |
+| `domain/nodes/receipt.go` | `readingLimit` 1 min to read what a review read from git, within ship's 10; the same bounds the judging of what consolidation wrote |
+| `domain/nodes/consolidation.go` | `refusedLines` 20 reasons of a refused consolidation, the rest counted |
 | `adapters/tasks/jig/review.go` | `reviewTries` 3 writings of a task's review files when somebody writes in between |
 | `domain/nodes/suspend.go` | `failuresToSuspend` 3 failed autopilot runs in a row |
 | `domain/nodes/findings.go`, `circles.go`, `rounds.go` | `repairLimit` 2 repairs before a person is asked; `minorLimit` 5 P2 and P3 of a report, or of the first report's Noticed; `circleLimit` 3 refusals the same way, told apart by 200 characters; `ignoredLimit` 300 characters of an ignored line |
 | `domain/lead/lead.go` | Store looked at every 250 ms; 30 s pause after a network or provider failure; grace at stop 15 s, 30 s for a stage that acts outside; `finishing` 30 s to write a result |
 | `domain/lead/queue.go` | Queues looked at every 5 s; 30 s pause after a failure; a task whose start was refused is left 10 min |
 | `domain/lead/merge.go` | A pull request looked at every 30 s; no check at all after 2 min means none runs |
+| `domain/executors/talk.go` | `ConversationLimit` 4 hours, the longest a conversation in a terminal lasts |
+| `domain/nodes/draft.go` | The agent's brief is at most 64 KiB and its title 200 characters |
+| `adapters/runtime/claude-code/talk.go` | The result of a conversation is looked for every 500 ms; its terminal starts with 100 columns and 30 rows |
+| `terminal/ticket.go` | 4 terminals at once on the machine; a ticket for one lives 30 s |
+| `terminal/socket.go` | A frame of the page is at most 64 KiB, 1 MiB may wait to be typed; 30 s to send a frame, 5 s to read out an ended agent; at most 500 columns and 300 rows |
+| `resources/js/terminal.ts` | Input is sent in pieces of 16 KiB; the same bounds of the size |
 | `domain/lead/tidy.go` | A reason names at most 100 paths |
 | `adapters/runtime/claude-code/checks.go` | The checks of an attempt, the runs of the evidence among them, get 30 min together, beside the agent's 45; 32 KB of the start and of the end of a command's output are kept |
 | `adapters/runtime/claude-code/evidence.go` | `keptLines` 64 KB of the lines of a test's output that are kept wherever they stand |
@@ -135,6 +147,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/runtime/claude-code/stream.go` | `short` cuts a message for the journal at 300 characters |
 | `adapters/runtime/claude-code/hooks.go` | 1000 characters of what a passed or set aside script said go into the journal; git over the tree of a gate gets 10 min |
 | `domain/settings/hooks.go` | `hooks.timeout` when the file sets none: 5 minutes |
+| `adapters/runtime/claude-code/issue.go` | Reading an issue ends after 4 min, under the 5 after which a browser gives up; the server gets 30 s to start and 60 s for a call |
 | `adapters/runtime/claude-code/token.go` | A token dated up to 1 hour ahead is let pass; `tokenShortest` 90, `tokenLimit` 512 |
 | `domain/secrets/claudecode.go` | `ClaudeCodeLife`, how long a saved token is taken for valid: 360 days |
 | `adapters/runtime/ship/ship.go` | A whole ship is bounded by `limit`, 10 min; 1 min to ask whether the ref was written; git's `WaitDelay` 5 s |
@@ -157,6 +170,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/delivery/laravel/handlers` | `runsShown` 50, `decidedShown` 3, `listed` 50 decisions, `journalShown` 200, `textShown` 200 KiB; `reasonLimit` 1000 characters for the reason of a dismissed finding; `answerLimit` 4000 characters for a remark on a design and for each answer there |
 | `resources/js/live.ts` | `settle` 100 ms, `patience` 3 s, `again` 3 s, `afterRestart` 10 s |
 | `resources/js/pages/Empty.vue` | Asks for projects every 3 s |
+| `resources/js/components/TaskForm.vue`, `taskId.ts` | The goal is 5 to 24 rows high; an id made of a title has at most 60 characters |
 | `resources/js/components/Judged.vue` | A list of more than 5 criteria is folded away |
 
 ## Example

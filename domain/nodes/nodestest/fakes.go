@@ -113,6 +113,8 @@ func Reopen(f nodes.TaskFiles) (nodes.TaskFiles, error) {
 type Tasks struct {
 	// Writing is called before a state is written.
 	Writing func()
+	// Pattern is the project's task.issue_pattern.
+	Pattern string
 
 	mu  sync.Mutex
 	all map[string]nodes.TaskFiles
@@ -244,7 +246,9 @@ func (t *Tasks) Create(_ string, n nodes.NewTask) error {
 	if t.all == nil {
 		t.all = map[string]nodes.TaskFiles{}
 	}
-	t.all[n.ID] = nodes.TaskFiles{Brief: []byte("# " + n.Title + "\n"), Class: n.Class, Status: "active", Depth: n.Depth}
+	// An unreadable pattern files the task without an issue.
+	pattern, _ := jigformat.ParseIssuePattern(t.Pattern)
+	t.all[n.ID] = nodes.TaskFiles{Brief: []byte("# " + n.Title + "\n"), Class: n.Class, Status: "active", Depth: n.Depth, Issue: pattern.Of(n.ID)}
 	return nil
 }
 
@@ -666,4 +670,27 @@ func (t *Tasks) FailReview(err error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.review.failure = err
+}
+
+// SetDomains names the areas of a task, as a person does in its file while a run goes on.
+func (t *Tasks) SetDomains(id string, domains ...string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	f := t.all[id]
+	f.Domains = domains
+	t.all[id] = f
+}
+
+// IssuePattern reads Pattern as the adapter reads the file.
+func (t *Tasks) IssuePattern(string) (jigformat.IssuePattern, error) {
+	return jigformat.ParseIssuePattern(t.Pattern)
+}
+
+// SetIssue puts another issue into a task's files.
+func (t *Tasks) SetIssue(id, issue string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	f := t.all[id]
+	f.Issue = issue
+	t.all[id] = f
 }

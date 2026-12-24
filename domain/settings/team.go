@@ -45,6 +45,8 @@ type Team struct {
 	// verify.full_run, "local" or "ci", where "" is local.
 	Profiles []string
 	FullRun  string
+	// FrontmatterOptional is knowledge.require_frontmatter turned off: Jig's default requires it.
+	FrontmatterOptional bool
 }
 
 // profileName is a name Jig takes for a profile: it becomes part of a path.
@@ -81,6 +83,10 @@ func ParseTeam(config []byte) (Team, error) {
 		HooksReady: list("hooks.ready"), HooksConsolidate: list("hooks.consolidate"), HooksShip: list("hooks.ship"),
 		HooksTimeout: file.Value("hooks.timeout"),
 		FullRun:      file.Value("verify.full_run"),
+	}
+	// Jig's isTrue, over a default of true.
+	if value := file.Value("knowledge.require_frontmatter"); value != "" {
+		t.FrontmatterOptional = !slices.Contains([]string{"true", "yes", "1", "on"}, value)
 	}
 	if t.Profiles, err = profiles(file.Value("profiles")); err != nil {
 		return Team{}, err

@@ -23,7 +23,10 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/live"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/routes"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/tracker"
 )
 
 // Deps is what the application works with. It opens nothing of its own.
@@ -35,6 +38,11 @@ type Deps struct {
 	Machine runs.Machine
 	// NoRuns says why there is no Machine.
 	NoRuns string
+	// Issues reads an issue of a project's tracker; nil leaves that out.
+	Issues tracker.Reader
+	// Dialog starts a conversation with an agent about a new task; nil leaves that out, for the
+	// reason NoRuns says.
+	Dialog func(ctx context.Context, project, opening string) (executors.Conversation, error)
 	// Home is the person's home directory, for a path that begins with "~/".
 	Home string
 	// Folders opens the window that chooses a project's folder; nil where there is none.
@@ -89,8 +97,18 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 	}
 	// It ends with the context Build was given and when the application is closed.
 	ctx, cancel := context.WithCancel(ctx)
+	terminals := &terminal.Terminals{Open: d.Dialog, No: d.NoRuns, Stop: ctx, Log: d.Log,
+		Known: func(ctx context.Context, project string) error {
+			return d.Store.Read(ctx, func(tx nodes.Tx) error {
+				_, err := tx.Project(project)
+				return err
+			})
+		},
+	}
 	handlers := routes.Handlers{
-		Runs:      &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns},
+		Terminals: terminals,
+		Runs: &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns,
+			Issues: d.Issues, Stop: ctx},
 		Projects:  &projects.Handler{Store: d.Store, Engine: d.Engine, Home: d.Home, Folders: d.Folders, Stop: ctx, Log: d.Log},
 		Decisions: &decisions.Handler{Store: d.Store, Now: time.Now},
 		Autopilot: &autopilot.Handler{Engine: d.Engine},
@@ -119,6 +137,9 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 	stop := sync.OnceValue(func() error {
 		cancel()
 		running.Wait()
+		// A conversation leaves no process or copy behind the daemon.
+		terminals.Wait()
+		handlers.Runs.Close()
 		return app.Close()
 	})
 
@@ -145,6 +166,8 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /app/{key}", in.proxy(d.Log))
+	// Beside the framework's router: there a request has 30 s and the answer a wrapper.
+	mux.Handle("GET /terminals/{id}", terminals)
 	mux.Handle("GET /build/", page.handler())
 	mux.Handle("/", app)
 	return &application{handler: mux, inner: in, close: stop}, nil

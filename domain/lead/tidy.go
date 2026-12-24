@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/workspace"
@@ -55,7 +56,7 @@ func (l *Leader) sweep(ctx context.Context) {
 
 // removeTrees removes the trees whose run completed. A run that failed or was cancelled leaves its
 // tree to be looked at. With orphans, at a start and before anything new is led, a tree of no run
-// goes too.
+// goes too. A dialog's tree is never taken here: it goes only after its processes are proved gone.
 func (l *Leader) removeTrees(ctx context.Context, orphans bool) {
 	trees, err := l.Trees.List(ctx)
 	if err != nil {
@@ -72,10 +73,60 @@ func (l *Leader) removeTrees(ctx context.Context, orphans bool) {
 		return
 	}
 	for _, tree := range trees {
-		if l.unused(tree, runs, orphans) {
+		if !strings.HasPrefix(tree.Run, executors.ConversationPrefix) && l.unused(tree, runs, orphans) {
 			if err := l.Trees.Remove(ctx, tree); err != nil {
 				l.log().Error("a tree could not be removed", "tree", tree.Path, "error", err)
 			}
+		}
+	}
+}
+
+// sweepDialogs removes what an earlier daemon left of its dialogs, those it has a tree of and those
+// it has only a state directory of: first every process is stopped, then the state goes, then the
+// tree. A failure keeps the rest of that one for the next start.
+func (l *Leader) sweepDialogs(ctx context.Context) {
+	l.tidying.Lock()
+	defer l.tidying.Unlock()
+	trees, err := l.Trees.List(ctx)
+	if err != nil {
+		l.log().Error("the trees cannot be listed", "error", err)
+	}
+	// By name; one with no tree has an empty one.
+	left := map[string]workspace.Tree{}
+	for _, tree := range trees {
+		if strings.HasPrefix(tree.Run, executors.ConversationPrefix) {
+			left[tree.Run] = tree
+		}
+	}
+	var talkers []executors.Talker
+	for _, runtime := range l.Runtimes {
+		talker, ok := runtime.(executors.Talker)
+		if !ok {
+			continue
+		}
+		talkers = append(talkers, talker)
+		names, err := talker.Left(ctx)
+		if err != nil {
+			l.log().Error("what dialogs left cannot be listed", "error", err)
+		}
+		for _, name := range names {
+			if _, listed := left[name]; !listed {
+				left[name] = workspace.Tree{}
+			}
+		}
+	}
+	for name, tree := range left {
+		err := l.Sandbox.Stop(ctx, name)
+		for _, talker := range talkers {
+			if err == nil {
+				err = talker.Discard(ctx, name)
+			}
+		}
+		if err == nil && tree.Path != "" {
+			err = l.Trees.Remove(ctx, tree)
+		}
+		if err != nil {
+			l.log().Error("what a dialog left could not be removed", "dialog", name, "error", err)
 		}
 	}
 }

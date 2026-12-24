@@ -77,6 +77,7 @@ func (h *Handler) New(r *web.Request) *web.Response {
 	props["startable"] = startable
 	// Reading them runs git, which a reload of the frame alone does without.
 	props["routes"] = inertia.Lazy(func(ctx context.Context) (classRoutes, error) { return h.routes(ctx, project), nil })
+	props["tracker"] = inertia.Lazy(func(ctx context.Context) (trackerProp, error) { return h.trackerOf(ctx, project).trackerProp, nil })
 	query := r.URL.Query()
 	props["queued"] = h.queued(r, project, query.Get("queued"), query.Get("taken") == "1")
 	return inertia.Render("NewTask", props)
@@ -161,6 +162,8 @@ type newTaskForm struct {
 	// Priority is a pointer: one that is left out is not 0, the most urgent.
 	Priority *int `json:"priority"`
 	Start    bool `json:"start"`
+	// Card names what was read of the task's issue for this form, "" for none.
+	Card string `json:"card"`
 }
 
 // task is what the form asks to create. A title is one line of task.md. The class and the criteria
@@ -306,6 +309,10 @@ func (h *Handler) Create(r *web.Request) *web.Response {
 	}
 	if len(reasons) > 0 {
 		return reasons.response()
+	}
+
+	if form.Card != "" {
+		task.Card = h.boundCard(r, id, form.Card, task.ID)
 	}
 
 	// Under the lock of a start, so that of two presses the second finds what the first made.

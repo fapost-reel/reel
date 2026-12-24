@@ -11,6 +11,7 @@ import (
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/settings"
+	"github.com/fapost-reel/reel/domain/tracker"
 )
 
 // Instruction is the text of a stage in this fixture.
@@ -153,7 +154,11 @@ func withReReview(r process.Route) process.Route {
 	for i := range r.Stages {
 		r.Stages[i].Checks = r.Stages[i].Output == a.Verification
 		r.Stages[i].Evidence = r.Stages[i].Checks
+		r.Stages[i].Stacks = r.Stages[i].Checks
+		r.Stages[i].Inert = r.Stages[i].Checks
+		r.Stages[i].Knowledge = r.Stages[i].Checks
 		r.Stages[i].Hooks = slices.Contains([]a.Kind{a.Verification, a.Knowledge, a.PullRequest}, r.Stages[i].Output)
+		r.Stages[i].Settles = r.Stages[i].Output == a.Knowledge
 	}
 	return r
 }
@@ -197,6 +202,10 @@ type Source struct {
 	// Branches are the names every repository has a branch of, BranchErr what asking for one fails with.
 	Branches  []string
 	BranchErr error
+	// Tracking is every project's tracker.File, nil where there is none, TrackerErr what reading it
+	// fails with.
+	Tracking   *tracker.Config
+	TrackerErr error
 	// Err, when set, is what reading a process fails with.
 	Err error
 	// Loaded is called on each read of a process.
@@ -225,6 +234,13 @@ func (s *Source) Knowledge(context.Context, string, string) (knowledge.Base, err
 
 func (s *Source) Team(context.Context, string, string) (settings.Team, error) {
 	return s.Settings, s.TeamErr
+}
+
+func (s *Source) Tracker(context.Context, string, string) (tracker.Config, bool, error) {
+	if s.Tracking == nil || s.TrackerErr != nil {
+		return tracker.Config{}, false, s.TrackerErr
+	}
+	return *s.Tracking, true, nil
 }
 
 func (s *Source) BranchTaken(_ context.Context, _, name string) (bool, error) {

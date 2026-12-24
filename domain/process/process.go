@@ -55,9 +55,21 @@ type Stage struct {
 	// Evidence has such a stage asked for evidence that the work is ready: the tests of what can break,
 	// and the records of the stages before it. A run begun before Reel asked it has it false.
 	Evidence bool
+	// Stacks has the checks of such a stage run every module of Reel's and the layers of extends. A run
+	// begun before Reel did has it false.
+	Stacks bool
+	// Inert has the checks of such a stage pass a change that no check reads with one line, and tell
+	// what will run before it does. A run begun before Reel did has it false.
+	Inert bool
 	// Hooks has the project's scripts guard such a stage, one that writes a verification, the
 	// knowledge or a pull request. A run begun before Reel ran them has it false.
 	Hooks bool
+	// Settles has Reel judge the knowledge the stage wrote and fill in its own fields, before it is
+	// published. A run begun before Reel did has it false.
+	Settles bool
+	// Knowledge has such a stage refuse work whose change binds a document that no stage was given. A
+	// run begun before has it false.
+	Knowledge bool
 }
 
 // Gate is the gate at which the project's scripts guard the stage, one of settings.Gates, or "".

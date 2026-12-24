@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -110,6 +111,8 @@ type Leader struct {
 	wg    sync.WaitGroup
 	// tidying keeps one hand at a time on the checkouts and trees.
 	tidying sync.Mutex
+	// swept says that what an earlier daemon left is dealt with, so that a dialog may start.
+	swept atomic.Bool
 }
 
 func (l *Leader) log() *slog.Logger {
@@ -140,6 +143,8 @@ func (l *Leader) Run(ctx context.Context) error {
 		}
 		return fmt.Errorf("lead: what an earlier daemon left cannot be dealt with: %w", err)
 	}
+	// Not before: the sweep would take a new dialog for one that was left.
+	l.swept.Store(true)
 	// Their own goroutines: the forge takes its time, a tree is slow to make, and no run waits for
 	// either. The queue comes after recover, whose sweep removes a tree that has no run.
 	l.wg.Go(func() { l.merging(ctx) })
@@ -638,7 +643,7 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 	req := executors.Request{
 		Attempt: attempt, Executor: node.Executor, Stage: node.Stage, InstructionVersion: node.InstructionVersion,
 		Output: stage.Output, Tree: run.Tree, BaseCommit: run.BaseCommit,
-		Run: executors.RunInfo{ID: run.ID, Task: run.Task, Branch: run.Branch, StartedAt: run.CreatedAt},
+		Run: executors.RunInfo{ID: run.ID, Task: run.Task, Branch: run.Branch, Issue: run.Issue, StartedAt: run.CreatedAt},
 	}
 	var inputs []artifacts.Envelope
 	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
@@ -680,6 +685,9 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 	if stage.Checks {
 		if req.Checks, err = l.checks(ctx, run); err != nil {
 			return req, told, err
+		}
+		if req.Checks != nil {
+			req.Checks.Stacks, req.Checks.Inert = stage.Stacks, stage.Inert
 		}
 		if req.Checks != nil && stage.Evidence {
 			if req.Checks.Evidence, err = l.Engine.Evidence(ctx, run.ID); err != nil {

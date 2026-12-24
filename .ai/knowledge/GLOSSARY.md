@@ -28,6 +28,14 @@ output artifact schemas and its stage instructions.
 Informal synonyms: phase, step.
 Use in: source code, schema, API, documentation.
 
+## Issue
+
+A piece of work in the team's own tracker, named by its number (`SRD-12`). A task may carry one, read off the beginning of its id.
+Reel reads it and never writes it. What it read when the task was created is kept as the issue's *card*, to compare a later reading with.
+
+Informal synonyms: ticket.
+Use in: source code, schema, API, documentation.
+
 ## Gate
 
 The stop of a run at its design: nothing is changed before a yes to the text that was shown. It is no stage. It stands `waiting`,
@@ -56,8 +64,8 @@ Use in: source code, documentation.
 
 ## Repair
 
-A change sent back by Reel for a P0, a P1, a verification that did not pass or a script of the project that refused, and the new
-reading of it. A refused consolidation is first repaired by itself. A person
+A change sent back by Reel for a P0, a P1, a verification that did not pass, a script of the project that refused or a document
+that binds the change and no stage was given, and the new reading of it. A refused consolidation is first repaired by itself. A person
 sending a change back is a rework.
 
 Informal synonyms: fix round.
@@ -99,7 +107,8 @@ Use in: API, documentation.
 ## Stage request
 
 Everything the agent of a stage is given: its instruction, the project's knowledge, what reviews of other tasks found in
-its files, the input artifacts and, for a verification, the output of the project's checks and scripts.
+its files, the input artifacts, for a verification the output of the project's checks and scripts and, after a refused
+consolidation, why. A consolidation is also told how the documents' paths describe the change.
 
 Informal synonyms: stage brief (avoid: a brief is the task's `task.md`), prompt.
 Use in: source code, documentation.
@@ -286,6 +295,14 @@ A node whose stage is a conversation with the person in an agent session, ending
 written.
 
 Informal synonyms: chat step.
+Use in: source code, documentation.
+
+## Conversation
+
+A person talking with an agent in a terminal on the page, from the opening of the terminal until the agent has written its
+result or either of them ends it. The dialog about a new task is one and is no node, for no task exists yet.
+
+Informal synonyms: dialog, chat, session.
 Use in: source code, documentation.
 
 ## Attach
