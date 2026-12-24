@@ -20,6 +20,41 @@ type project struct {
 	answer func(line string) verify.Done
 	ran    []string
 	got    []verify.Command
+	// missing are tools that are not installed, there what the sandbox finds beside the files of
+	// the tree: "x" an executable file, "f" a file, "d" a directory.
+	missing []string
+	there   map[string]string
+}
+
+// probe answers a question of the shell: whether a tool is installed, or which paths are there.
+func (p *project) probe(c verify.Command) verify.Done {
+	if len(c.Args) < 4 || c.Args[0] != "/bin/sh" {
+		return verify.Done{}
+	}
+	if strings.HasPrefix(c.Args[2], "command -v") {
+		if slices.Contains(p.missing, c.Args[4]) {
+			return verify.Done{Code: 1}
+		}
+		return verify.Done{}
+	}
+	var out strings.Builder
+	for _, name := range c.Args[4:] {
+		kind := p.there[strings.TrimPrefix(name, "./")]
+		if kind == "" {
+			for file := range p.files {
+				switch {
+				case file == name:
+					kind = "f"
+				case strings.HasPrefix(file, name+"/"):
+					kind = "d"
+				}
+			}
+		}
+		if kind != "" {
+			out.WriteString(kind + " " + name + "\n")
+		}
+	}
+	return verify.Done{Output: []byte(out.String())}
 }
 
 func (p *project) Files() map[string]bool {
@@ -38,6 +73,14 @@ func (p *project) Read(name string) ([]byte, error) {
 	return []byte(text), nil
 }
 
+func (p *project) Shebang(name string) string {
+	line, _, _ := strings.Cut(p.files[name], "\n")
+	if !strings.HasPrefix(line, "#!") {
+		return ""
+	}
+	return line
+}
+
 func (p *project) Run(_ context.Context, c verify.Command) (verify.Done, error) {
 	line := strings.Join(c.Args, " ")
 	p.got = append(p.got, c)
@@ -45,10 +88,14 @@ func (p *project) Run(_ context.Context, c verify.Command) (verify.Done, error) 
 	if !c.Question {
 		p.ran = append(p.ran, line)
 	}
+	var done verify.Done
 	if p.answer != nil {
-		return p.answer(line), nil
+		done = p.answer(line)
 	}
-	return verify.Done{}, nil
+	if c.Question && done.Code == 0 && done.Output == nil && !done.Late {
+		return p.probe(c), nil
+	}
+	return done, nil
 }
 
 func (p *project) run(t *testing.T, req verify.Request) verify.Report {

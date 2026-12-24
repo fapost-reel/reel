@@ -24,6 +24,11 @@ func TestARefusalIsKnown(t *testing.T) {
 		"go: x@v1: open /Users/a/go/pkg/mod/cache/download/x/@v/v1.ziphash: operation not permitted": true,
 		"mktemp: /tmp/x.1: Operation not permitted":                                                  true,
 		"EPERM: operation not permitted, open '/Users/a/.npmrc'":                                     true,
+		// A database of PHP and the manager that may fetch nothing.
+		"PDOException: SQLSTATE[HY000] [2002] Operation not permitted":                                  true,
+		`connection to server at "localhost" (::1), port 5432 failed: Operation not permitted`:          true,
+		"Internal Error: Error when performing the request: Network access disabled by the environment": true,
+		"PDOException: SQLSTATE[HY000] [2002] Connection refused":                                       false,
 		"want bind to fail":    false,
 		"--- FAIL: TestListen": false,
 	} {
