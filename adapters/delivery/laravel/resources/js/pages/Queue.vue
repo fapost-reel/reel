@@ -1,0 +1,209 @@
+<script setup lang="ts">
+import { Link } from '@inertiajs/vue3'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useAction } from '../actions'
+import AppLayout from '../components/AppLayout.vue'
+import Icon from '../components/Icon.vue'
+import QueueRow from '../components/QueueRow.vue'
+import QueueWaits from '../components/QueueWaits.vue'
+import { choices, dropInto, dropOn, name, nothingNext, placed, sections, step, target as named, underWay, type Move, type Section } from '../queue'
+import { choose, frameProps, reload, useLive } from '../socket'
+import type { Frame, Queue, QueueItem, QueueWait } from '../types'
+
+const props = defineProps<Frame & { queue: Queue }>()
+
+const connection = useLive({
+    project: props.project.id,
+    run: () => '',
+    request: () => ({ only: [...frameProps, 'queue'] }),
+})
+// Jig changes the queue's file too, and writes no event of it.
+const reread = () => void reload(['queue'])
+onMounted(() => window.addEventListener('focus', reread))
+onBeforeUnmount(() => window.removeEventListener('focus', reread))
+
+const at = computed(() => '/projects/' + props.project.id)
+const items = computed(() => props.queue.items)
+const all = computed(() => sections(items.value))
+const under = computed(() => underWay(items.value))
+const finished = computed(() => items.value.filter((i) => i.finished).map((i) => i.id))
+const unreadable = computed(() => items.value.find((i) => i.hold === 'unreadable')?.id)
+const find = (id: string) => items.value.find((i) => i.id === id)
+
+const { busy, refusal, post } = useAction()
+const spoken = ref('')
+
+/** One change at a time; after runs once the new queue is on the page. */
+function send(path: 'change' | 'prune', data: Record<string, unknown>, after: () => void) {
+    if (busy.value) return
+    spoken.value = ''
+    // An answer asked for before the change would put the old order back.
+    choose((done) =>
+        post(at.value + '/queue/' + path, { ...data, revision: props.queue.revision }, {
+            onSuccess: () => void nextTick(after),
+            onFinish: done,
+        }),
+    )
+}
+
+// Over the edge of a group the row is drawn anew, so the button is looked up again; the old row
+// stays on the page for a moment, leaving.
+const focus = (label: string) =>
+    document.querySelector<HTMLButtonElement>(`li:not(.queue-leave-active) button[aria-label="${label}"]`)?.focus()
+
+function place(item: QueueItem, move: Move, button = '') {
+    const { id, priority } = item
+    send('change', { op: 'move', task: id, ...move }, () => {
+        spoken.value = placed(items.value, id, priority)
+        if (button) focus(button)
+    })
+}
+
+function move(item: QueueItem, by: -1 | 1) {
+    const to = step(all.value, item, by)
+    if (to) place(item, to, `Move ${item.id} ${by < 0 ? 'up' : 'down'}`)
+    else spoken.value = `${item.id} is already ${by < 0 ? 'first' : 'last'}.`
+}
+
+function pause({ id, pauseAsked }: QueueItem) {
+    send('change', { op: pauseAsked ? 'cancel' : 'request', task: id }, () => {
+        spoken.value = pauseAsked ? `${id} is in the queue again.` : `${id} is paused.`
+        focus(`${pauseAsked ? 'Pause' : 'Resume'} ${id}`)
+    })
+}
+
+// What a task waits for is open for one task at a time. Kept by id: a reload draws the rows anew.
+const linking = ref('')
+const on = ref('')
+const reason = ref('')
+const lacks = ref('')
+function toggle(id: string) {
+    linking.value = linking.value === id ? '' : id
+    on.value = reason.value = lacks.value = ''
+}
+
+function depend({ id }: QueueItem) {
+    const other = on.value
+    lacks.value = !other ? 'Choose the task it waits for.' : !reason.value.trim() ? 'Say why it waits. The next person reads it here.' : ''
+    if (lacks.value) return
+    send('change', { op: 'depend', task: id, on: other, reason: reason.value.trim() }, () => {
+        spoken.value = `${id} waits for ${other} now.`
+        on.value = reason.value = ''
+        focus(`What ${id} waits for`)
+    })
+}
+
+function undepend({ id }: QueueItem, wait: QueueWait) {
+    send('change', { op: 'undepend', task: id, on: wait.on }, () => {
+        spoken.value = `${id} no longer waits for ${named(wait.on)}.`
+        focus(`What ${id} waits for`)
+    })
+}
+
+const prune = () => send('prune', {}, () => (spoken.value = 'The finished tasks are out of the queue.'))
+
+// A dragged task is held by its id, and so is the row it is over.
+const dragged = ref('')
+const over = ref({ id: '', below: false })
+const into = ref('')
+const held = computed(() => find(dragged.value))
+function release() {
+    dragged.value = into.value = ''
+    over.value = { id: '', below: false }
+}
+const priorityOf = (move: Move | undefined) => (move?.priority === undefined ? '' : move.priority < 0 ? '-' : String(move.priority))
+const turned = (move: Move | undefined) => (held.value && priorityOf(move) ? name(held.value.priority) + ' → ' + name(priorityOf(move)) : '')
+
+function hover(item: QueueItem, event: DragEvent) {
+    into.value = ''
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    const below = event.clientY > box.top + box.height / 2
+    const allowed = held.value && dropOn(held.value, item, below)
+    over.value = allowed ? { id: item.id, below } : { id: '', below: false }
+    if (allowed) event.preventDefault()
+}
+
+function hoverHead(section: Section, event: DragEvent) {
+    over.value = { id: '', below: false }
+    const allowed = held.value && dropInto(held.value, section)
+    into.value = allowed ? section.key : ''
+    if (allowed) event.preventDefault()
+}
+
+function drop(to: (item: QueueItem) => Move | undefined) {
+    const item = held.value
+    const move = item && to(item)
+    release()
+    if (item && move) place(item, move)
+}
+
+const mark = (id: string) => (over.value.id !== id ? '' : over.value.below ? 'below' : 'above')
+const turn = (item: QueueItem) => (over.value.id === item.id && held.value ? turned(dropOn(held.value, item, over.value.below)) : '')
+</script>
+
+<template>
+    <AppLayout :frame="$props" :connection="connection" section="queue">
+        <template #title><h1>Queue</h1></template>
+        <div class="queue">
+            <p v-if="queue.error" class="banner fails" role="alert">
+                <Icon name="failed" class="tone-fail" /><span class="banner-text">{{ queue.error }}</span>
+            </p>
+            <p v-if="queue.alone.length" class="banner quiet">
+                <Icon name="pause" /><span class="banner-text"><b>{{ queue.alone.join(', ') }} is a hotfix and runs alone.</b> Nothing else starts until it ends.</span>
+            </p>
+            <p v-if="refusal" class="banner fails queue-refusal" role="alert">
+                <Icon name="failed" class="tone-fail" /><span class="banner-text">{{ refusal }}</span>
+            </p>
+            <p v-if="items.length && !queue.next" class="banner quiet">
+                <Icon name="pause" /><span class="banner-text"><b>Nothing can start now.</b> {{ nothingNext(queue) }}</span>
+            </p>
+            <p class="sr" role="status">{{ spoken }}</p>
+
+            <div v-if="!items.length && !queue.error" class="empty">
+                <h2>The queue is empty</h2>
+                <p>The autopilot takes tasks from here, the most urgent first. Describe a task and add it to the queue.</p>
+                <Link class="btn primary" :href="at + '/tasks/new'">New task</Link>
+            </div>
+            <template v-else-if="items.length">
+                <section v-if="under.length" aria-labelledby="q-under">
+                    <h2 id="q-under" class="queue-head">Under way <span class="c3">{{ under.length }}</span></h2>
+                    <ul>
+                        <QueueRow v-for="i in under" :key="i.id" under :item="i" :queue="queue" :autopilot="autopilot" :at="at" />
+                    </ul>
+                </section>
+                <section v-for="s in all" :key="s.key" :aria-labelledby="'q-' + s.key">
+                    <h2
+                        :id="'q-' + s.key" class="queue-head" :class="{ none: !s.items.length, target: into === s.key }"
+                        @dragover="hoverHead(s, $event)" @drop.prevent="drop((item) => dropInto(item, s))"
+                    >
+                        {{ s.title }} <span class="c3">{{ s.items.length }}</span>
+                        <span v-if="s.epic" class="c2 queue-note">Reel does not take tasks of an epic yet.</span>
+                        <span v-if="into === s.key && held && turned(dropInto(held, s))" class="queue-turn">{{ turned(dropInto(held, s)) }}</span>
+                    </h2>
+                    <TransitionGroup tag="ol" name="queue">
+                        <QueueRow
+                            v-for="i in s.items" :key="i.id" :item="i" :queue="queue" :autopilot="autopilot" :at="at"
+                            :epic="s.epic" :open="linking === i.id" :first="!step(all, i, -1)" :last="!step(all, i, 1)"
+                            :dragged="dragged === i.id" :mark="mark(i.id)" :turn="turn(i)"
+                            @toggle="toggle(i.id)" @pause="pause(i)" @move="move(i, $event)" @grab="dragged = i.id" @release="release"
+                            @over="hover(i, $event)" @drop="drop((item) => dropOn(item, i, over.below))"
+                        >
+                            <QueueWaits
+                                v-if="linking === i.id" v-model:on="on" v-model:reason="reason" :item="i" :choices="choices(items, i)" :lacks="lacks"
+                                @add="depend(i)" @remove="undepend(i, $event)"
+                            />
+                        </QueueRow>
+                    </TransitionGroup>
+                </section>
+                <div class="queue-foot c2">
+                    <p v-if="finished.length">
+                        Finished and still in the queue: {{ finished.join(', ') }}.{{ unreadable ? ' They can be cleared once ' + unreadable + ' can be read.' : '' }}
+                    </p>
+                    <button v-if="finished.length && !unreadable" type="button" class="btn" @click="prune">Clear finished</button>
+                    <p v-if="queue.notQueued === 1">1 active task is not in the queue, so the autopilot does not take it.</p>
+                    <p v-else-if="queue.notQueued">{{ queue.notQueued }} active tasks are not in the queue, so the autopilot does not take them.</p>
+                </div>
+            </template>
+        </div>
+    </AppLayout>
+</template>

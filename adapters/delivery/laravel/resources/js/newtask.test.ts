@@ -357,7 +357,7 @@ describe('what stands in the way of a start', () => {
 })
 
 describe('after a task went to the queue', () => {
-    const queued = (more: Partial<Queued> = {}): Queued => ({ id: 'fix-login', class: 'T1', why: '', taken: false, ...more })
+    const queued = (more: Partial<Queued> = {}): Queued => ({ id: 'fix-login', class: 'T1', why: '', run: '', taken: false, ...more })
     const said = (more: Partial<Queued> = {}, props: Parameters<typeof show>[0] = {}) =>
         show({ queued: queued(more), ...props }).find('.queued').text()
     const autopilot = (position: 'off' | 'stops' | 'free', suspended = '', reach: Frame['autopilot']['reach'] = 'pull_request') => ({ autopilot: { position, suspended, reach } })
@@ -382,6 +382,10 @@ describe('after a task went to the queue', () => {
         expect(said({}, autopilot('free', 'Three runs failed.'))).toContain('The autopilot is suspended')
         expect(said({}, autopilot('stops', '', 'ask'))).toContain('every run shows what it would send and waits')
         expect(said({ class: 'T2' }, { routes: { error: 'Broken.', classes: [] } })).not.toContain('no route')
+    })
+
+    it('promises no turn to a task that a run works on', () => {
+        expect(said({ run: 'r1' })).toBe('fix-login is in the queue. A run of it is under way.')
     })
 
     it('has a route for a task with no class as long as any class has one', () => {

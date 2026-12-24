@@ -25,6 +25,7 @@ export function afterQueue(queued: Queued, routes: Routes, autopilot: Autopilot)
 }
 
 function next(queued: Queued, routes: Routes, autopilot: Autopilot): string {
+    if (queued.run) return 'A run of it is under way.'
     if (queued.why) return 'The autopilot leaves it: ' + queued.why.replace(/\.$/, '') + '.'
     // Routes that cannot be read say nothing about this one.
     if (!routes.error && !runnable(routes, queued.class))

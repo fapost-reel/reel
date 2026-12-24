@@ -9,6 +9,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/autopilot"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/decisions"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/queue"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
@@ -19,6 +20,7 @@ type Handlers struct {
 	Runs      *runs.Handler
 	Decisions *decisions.Handler
 	Autopilot *autopilot.Handler
+	Queue     *queue.Handler
 	Projects  *projects.Handler
 	Settings  *settings.Handler
 	Terminals *terminal.Terminals
@@ -30,6 +32,9 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}", h.Runs.Show)
 	r.Get("/projects/{project}/runs/{run}", h.Runs.Show)
 	r.Get("/projects/{project}/decisions", h.Decisions.Index)
+	r.Get("/projects/{project}/queue", h.Queue.Show)
+	r.Post("/projects/{project}/queue/change", h.Queue.Change)
+	r.Post("/projects/{project}/queue/prune", h.Queue.Prune)
 	r.Post("/projects/{project}/autopilot", h.Autopilot.Set)
 	r.Post("/projects/{project}/autopilot/resume", h.Autopilot.Resume)
 	r.Post("/projects", h.Projects.Add)

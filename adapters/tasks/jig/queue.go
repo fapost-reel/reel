@@ -76,16 +76,39 @@ func hasGoal(brief []byte) bool {
 	return !heading
 }
 
+// goalOf is what a brief says under "## Goal", up to the next heading of its level, comments out.
+func goalOf(brief []byte) string {
+	var goal []string
+	under := false
+	for _, line := range strings.Split(comment.ReplaceAllString(string(brief), ""), "\n") {
+		line = strings.TrimRight(line, "\r")
+		switch {
+		case goalHeading.MatchString(line):
+			under = true
+		case strings.HasPrefix(line, "# ") || strings.HasPrefix(line, "## "):
+			under = false
+		case under:
+			goal = append(goal, line)
+		}
+	}
+	return strings.TrimSpace(strings.Join(goal, "\n"))
+}
+
 // writeTries is how often a write is made again when the queue changed under it.
 const writeTries = 5
+
+// priorityWord is a priority as the queue writes it.
+func priorityWord(priority int) string {
+	if priority == nodes.NoPriority {
+		return "-"
+	}
+	return strconv.Itoa(priority)
+}
 
 // Enqueue files a task in the queue, on the level Jig's queue set would give it: a task that is
 // queued elsewhere moves there.
 func (a Tasks) Enqueue(root, id string, priority int) error {
-	word := strconv.Itoa(priority)
-	if priority == nodes.NoPriority {
-		word = "-"
-	}
+	word := priorityWord(priority)
 	dir, err := filed(root, id)
 	if err != nil {
 		return err

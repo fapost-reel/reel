@@ -5,6 +5,8 @@ import { ref } from 'vue'
 export interface Options {
     onError?: (errors: Record<string, string>) => void
     onSuccess?: () => void
+    /** The request is over, however it ended. */
+    onFinish?: () => void
     /** What to say when only fields were refused, on a page that marks them. */
     fields?: string
 }
@@ -34,7 +36,10 @@ export function useAction() {
                 refusal.value = 'Reel does not answer; nothing is known to have changed.'
                 return false
             },
-            onFinish: () => (busy.value = false),
+            onFinish: () => {
+                busy.value = false
+                options.onFinish?.()
+            },
         })
     }
 

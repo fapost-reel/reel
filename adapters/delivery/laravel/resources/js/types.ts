@@ -353,6 +353,8 @@ export interface Queued {
     class: string
     /** Why the autopilot leaves it, or "". */
     why: string
+    /** The unfinished run of it, "" for none. */
+    run: string
     /** It was to be started, and a manual run had the checkout. */
     taken: boolean
 }
@@ -405,4 +407,53 @@ export interface CheckAnswer {
     message: string
     changes: IssueChanged[]
     unsure: string[]
+}
+
+/** One thing a queued task waits for. */
+export interface QueueWait {
+    /** What waits: "task:<id>", or "epic:<spec>" for a wait of the task's epic. */
+    ref: string
+    /** What it waits for, as the queue names it. */
+    on: string
+    state: string
+    /** The stop the wait stands behind, "" when it resolves itself. */
+    stop: string
+    reason: string
+}
+
+export interface QueueItem {
+    id: string
+    title: string
+    goal: string
+    class: string
+    /** "-" or the epic the task stands on. */
+    level: string
+    /** "0" to "5", or "-". */
+    priority: string
+    /** Why it may not be taken now, "" when it may; why says it in words. */
+    hold: string
+    why: string
+    started: boolean
+    /** A prune would take it out. */
+    finished: boolean
+    /** A pause was asked for, which a cancel takes back. */
+    pauseAsked: boolean
+    /** The unfinished run of Reel, "" for none, and its mode. */
+    run: string
+    mode: string
+    waits: QueueWait[]
+}
+
+export interface Queue {
+    /** Why the queue cannot be read, "" when it can. */
+    error: string
+    revision: number
+    items: QueueItem[]
+    /** The task the advice names, "" with a reason. */
+    next: string
+    reason: string
+    blocked: { id: string; kind: string }[]
+    /** The tasks that run alone. */
+    alone: string[]
+    notQueued: number
 }

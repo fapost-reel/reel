@@ -200,7 +200,11 @@ func (e *Engine) knowledgeDecision(ctx context.Context, report artifacts.Envelop
 // pruneClosed takes the closed task out of the queue. A prune that fails undoes no close: the
 // journal warns, and the next prune takes the line.
 func (e *Engine) pruneClosed(ctx context.Context, f closeFacts) error {
-	pruned, err := e.Tasks.Prune(f.root, false, nil)
+	var pruned Pruned
+	working, err := e.working(ctx, f.run.Project)
+	if err == nil {
+		pruned, err = e.Tasks.Prune(f.root, false, nil, working)
+	}
 	kind, reason := "queue.pruned", fmt.Sprintf("%d tasks, %d waits", len(pruned.Removed), len(pruned.Met))
 	switch {
 	case err != nil:

@@ -106,7 +106,7 @@ func TestAStaleRevisionIsRefused(t *testing.T) {
 		if err := tasks.ChangeQueue(root, move(revision)); !errors.Is(err, nodes.ErrFileChanged) {
 			t.Errorf("%s: %v", name, err)
 		}
-		if _, err := tasks.Prune(root, false, &revision); !errors.Is(err, nodes.ErrFileChanged) {
+		if _, err := tasks.Prune(root, false, &revision, nil); !errors.Is(err, nodes.ErrFileChanged) {
 			t.Errorf("prune, %s: %v", name, err)
 		}
 		if !mapsEqual(before, snapshot(t, root)) {
@@ -159,9 +159,38 @@ func TestAStaleRevisionIsRefused(t *testing.T) {
 	}
 }
 
+// The priority and the place are one write: both land, or neither.
+func TestAMoveWithAPriorityIsOneWrite(t *testing.T) {
+	one := 1
+	move := func(revision *int64) nodes.QueueChange {
+		return nodes.QueueChange{Op: "move", Ref: "b", Place: "top", Priority: &one, Revision: revision}
+	}
+	const want = "item\ttask:b\t-\t"
+	root := queued(t)
+	writes := 0
+	other := tasks
+	other.beforeClaim = func() {
+		writes++
+		put(t, root, "runtime/revision/8", "")
+	}
+	before, seven := read(t, root), int64(7)
+	if err := other.ChangeQueue(root, move(&seven)); !errors.Is(err, nodes.ErrFileChanged) || read(t, root) != before {
+		t.Errorf("over somebody else's write: %v\n%s", err, read(t, root))
+	}
+	root, writes = queued(t), 0
+	other.beforeClaim = func() { writes++ }
+	if err := other.ChangeQueue(root, move(&seven)); err != nil || writes != 1 {
+		t.Fatalf("%d writes, %v", writes, err)
+	}
+	q, err := tasks.Queue(root)
+	if err != nil || q.Revision <= 7 || q.Items[0].ID != "b" || q.Items[0].Priority != "1" || !strings.Contains(read(t, root), want) {
+		t.Errorf("revision %d, %+v %v", q.Revision, q.Items, err)
+	}
+}
+
 func TestPrune(t *testing.T) {
 	root := t.TempDir()
-	if got, err := tasks.Prune(root, false, nil); err != nil || len(got.Removed)+len(got.Met) != 0 {
+	if got, err := tasks.Prune(root, false, nil, nil); err != nil || len(got.Removed)+len(got.Met) != 0 {
 		t.Errorf("with no queue: %+v %v", got, err)
 	}
 	if _, err := tasks.Queue(root); err != nil {
@@ -189,14 +218,14 @@ func TestPrune(t *testing.T) {
 	}
 	met := []nodes.PrunedDependency{{Ref: "task:keep", On: "task:done"}, {Ref: "task:keep", On: "task:merged"}}
 	before := snapshot(t, root)
-	got, err := tasks.Prune(root, true, nil)
+	got, err := tasks.Prune(root, true, nil, nil)
 	if err != nil || !slices.Equal(got.Removed, removed) || !slices.Equal(got.Met, met) {
 		t.Errorf("dry: %+v %v", got, err)
 	}
 	if !mapsEqual(before, snapshot(t, root)) {
 		t.Error("a dry run wrote")
 	}
-	if got, err = tasks.Prune(root, false, nil); err != nil || !slices.Equal(got.Removed, removed) || !slices.Equal(got.Met, met) {
+	if got, err = tasks.Prune(root, false, nil, nil); err != nil || !slices.Equal(got.Removed, removed) || !slices.Equal(got.Met, met) {
 		t.Errorf("%+v %v", got, err)
 	}
 	want := "# jig queue 1\nitem\tepic:nospec\t-\t10\t-\nitem\ttask:keep\t-\t100\t3\nitem\ttask:merged\t-\t600\t3\n" +
@@ -206,18 +235,18 @@ func TestPrune(t *testing.T) {
 	}
 	// One write: nothing more to take out claims no revision.
 	after := snapshot(t, root)
-	if got, err = tasks.Prune(root, false, nil); err != nil || len(got.Removed)+len(got.Met) != 0 || !mapsEqual(after, snapshot(t, root)) {
+	if got, err = tasks.Prune(root, false, nil, nil); err != nil || len(got.Removed)+len(got.Met) != 0 || !mapsEqual(after, snapshot(t, root)) {
 		t.Errorf("again: %+v %v", got, err)
 	}
 	put(t, root, "runtime/queue", "# jig queue 2\nitem\ttask:done\t-\t200\t3\n")
 	before = snapshot(t, root)
-	if _, err = tasks.Prune(root, false, nil); !errors.Is(err, nodes.ErrUnreadable) || !mapsEqual(before, snapshot(t, root)) {
+	if _, err = tasks.Prune(root, false, nil, nil); !errors.Is(err, nodes.ErrUnreadable) || !mapsEqual(before, snapshot(t, root)) {
 		t.Errorf("another version: %v", err)
 	}
 	// Where the folder of the tasks cannot be seen, no task is gone.
 	root = t.TempDir()
 	put(t, root, "runtime/queue", "# jig queue 1\nitem\ttask:gone\t-\t500\t3\n")
-	if got, err = tasks.Prune(root, false, nil); err != nil || len(got.Removed) != 0 || !strings.Contains(read(t, root), "task:gone") {
+	if got, err = tasks.Prune(root, false, nil, nil); err != nil || len(got.Removed) != 0 || !strings.Contains(read(t, root), "task:gone") {
 		t.Errorf("no workspace: %+v %v", got, err)
 	}
 }
@@ -246,11 +275,11 @@ func TestWhatCannotBeReadIsNotGone(t *testing.T) {
 	}
 	state := filepath.Join(tasksDir(root), "a", stateFile)
 	loop(t, state)
-	if _, err := tasks.Queue(root); err == nil || !strings.Contains(err.Error(), state) {
-		t.Errorf("queue: %v", err)
+	if q, err := tasks.Queue(root); err != nil || len(q.Items) != 1 || q.Items[0].Hold != "unreadable" {
+		t.Errorf("queue: %+v %v", q.Items, err)
 	}
 	for _, dry := range []bool{true, false} {
-		got, err := tasks.Prune(root, dry, nil)
+		got, err := tasks.Prune(root, dry, nil, nil)
 		if err == nil || errors.Is(err, nodes.ErrRefused) || errors.Is(err, nodes.ErrNotFound) || len(got.Removed) != 0 || read(t, root) != queue {
 			t.Errorf("prune, dry %v: %+v %v", dry, got, err)
 		}

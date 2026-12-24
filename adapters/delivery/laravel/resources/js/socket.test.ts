@@ -109,3 +109,27 @@ describe('a choice made while the page asks again', () => {
         await vi.waitFor(() => expect(answered).toBe(true))
     })
 })
+
+// The re-read on focus runs beside the live reload; a choice must drop both.
+describe('a choice made with two requests in flight', () => {
+    it('cancels each of them and asks both anew', async () => {
+        fake.state.reload.mockClear()
+        void reload(['run'])
+        void reload(['queue'])
+        const cancels = fake.state.reload.mock.calls.map(([options]) => {
+            const cancel = vi.fn(() => options.onFinish())
+            options.onCancelToken({ cancel })
+            return cancel
+        })
+        let arrived!: () => void
+        choose((done) => (arrived = done))
+        for (const cancel of cancels) expect(cancel).toHaveBeenCalledTimes(1)
+
+        arrived()
+        await vi.waitFor(() => expect(fake.state.reload).toHaveBeenCalledTimes(4))
+        for (const [options] of fake.state.reload.mock.calls.slice(2)) {
+            options.onSuccess()
+            options.onFinish()
+        }
+    })
+})

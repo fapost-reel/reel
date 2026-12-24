@@ -66,8 +66,8 @@ export function projectSource(project: string): Source {
     }
 }
 
-/** Cancels the request that is on its way, and the person's choice still on its way. */
-let cancel: (() => void) | undefined
+/** Cancels each request that is on its way, and the person's choice still on its way. */
+const cancels = new Set<() => void>()
 let moving: Promise<void> | undefined
 
 /**
@@ -79,7 +79,8 @@ export function choose(visit: (done: () => void) => void) {
         if (moving === arrived) moving = undefined
     })
     moving = arrived
-    cancel?.()
+    // A copy: a cancelled request takes itself out of the set.
+    for (const cancel of [...cancels]) cancel()
 }
 
 /** Asks the server for some props again; false when no answer came. */
@@ -95,6 +96,7 @@ function request(only: string[], headers: Record<string, string>) {
     return new Promise<boolean | 'dropped'>((resolve) => {
         let answered = false
         let dropped = false
+        let cancel: (() => void) | undefined
         const failed = () => {
             resolve(false)
             // The page says itself what is wrong; no overlay.
@@ -106,17 +108,19 @@ function request(only: string[], headers: Record<string, string>) {
             // The address is taken from the answer: a project's address leads to a run's own,
             // and the next request has to go there.
             replace: true,
-            onCancelToken: (token) =>
-                (cancel = () => {
+            onCancelToken: (token) => {
+                cancel = () => {
                     dropped = true
                     token.cancel()
-                }),
+                }
+                cancels.add(cancel)
+            },
             onSuccess: () => (answered = true),
             onError: () => (answered = true),
             onHttpException: failed,
             onNetworkError: failed,
             onFinish: () => {
-                cancel = undefined
+                if (cancel) cancels.delete(cancel)
                 resolve(dropped ? 'dropped' : answered)
             },
         })

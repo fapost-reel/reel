@@ -38,7 +38,9 @@ reviewed_at: 2026-12-24
 
 **A page** (`adapters/delivery/laravel/handlers`, `resources/js`)
 
-- MUST read all its data and its cursor in one `Store.Read`: an event is either in the data or after the cursor.
+- MUST read all its data and its cursor in one `Store.Read`: an event is either in the data or after the cursor. What comes from files,
+  such as Jig's queue, is read after it: a change in between is then on the page already, or told to it. Jig writes no event, so such a
+  page reads the files again when its window gets the focus.
 - MUST ask again from its cursor whenever a subscription takes effect, and never show old data as fresh.
 - MUST send props of its own types, not records of `domain/`.
 - MUST show the text of artifacts and events only by interpolation, never as markup.

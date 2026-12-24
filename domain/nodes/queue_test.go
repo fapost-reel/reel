@@ -321,6 +321,8 @@ func TestAPersonChangesTheQueue(t *testing.T) {
 		t.Errorf("a stale prune: %v", err)
 	}
 	files.SetStatus("b", "consolidated")
+	// The run of a waits, so its line stays: the fake keeps what the adapter keeps.
+	files.SetStatus("a", "consolidated")
 	for _, dry := range []bool{true, false} {
 		got, err := h.engine.PruneQueue(ctx, h.project, dry, &q.Revision)
 		h.must(err)
@@ -340,4 +342,14 @@ func TestAPersonChangesTheQueue(t *testing.T) {
 		}
 		return err
 	}))
+}
+
+// A task whose state cannot be read needs a person: the advice does not call the queue empty.
+func TestNextNamesAnUnreadableTask(t *testing.T) {
+	t.Parallel()
+	got := nodes.Queue{Items: []nodes.Queued{{ID: "a", Hold: "unreadable"}}}.Next()
+	want := []nodes.Blocked{{ID: "a", Kind: "unreadable"}}
+	if got.Reason != "blocked" || !slices.Equal(got.Blocked, want) {
+		t.Errorf("%q %+v", got.Reason, got.Blocked)
+	}
 }

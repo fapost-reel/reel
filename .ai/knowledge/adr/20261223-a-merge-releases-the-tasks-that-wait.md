@@ -27,7 +27,8 @@ hand. Jig takes a merge for enough. The owner decided on 2026-12-23: a merge is 
   given up in Jig meets none.
 - At the level commit Reel's own record does not count: a run starts there from what was fetched last, which may lack the merge.
   The task then waits for what Jig's files say.
-- `jig queue prune` and Reel's take out the same waits: those Jig's files show as met.
+- `jig queue prune` and Reel's take out the same waits, those Jig's files show as met, but for one: Reel's leaves the line of a task it
+  has an unfinished run of, and every wait on it, since such a run holds what waits for it (corrected 2026-12-24).
 
 It replaces, and leaves the rest standing: of adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks, that a task which
 waits for one that is not closed is left, and that a task waiting for one Reel finished is taken only once that one is closed.
