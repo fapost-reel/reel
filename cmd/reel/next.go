@@ -160,6 +160,18 @@ func askBeside(ctx context.Context, o options) (about daemon.About, ok bool) {
 	return about, err == nil && about.Line == other
 }
 
+// portsBeside are next's ports for the checks of stable. known is false where a next runs and does not
+// say them: then the checks stay closed, as with a port of stable's own that is not known.
+func portsBeside(o options) (ports []int, known bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), peerWithin)
+	defer cancel()
+	next, err := daemon.Connect(o.beside).About(ctx)
+	if errors.Is(err, daemon.ErrNotRunning) {
+		return nil, true
+	}
+	return next.Ports, err == nil && len(next.Ports) > 0
+}
+
 // keptByTheOther says why the other line keeps the project in a folder from this one. Next takes
 // nothing it cannot ask stable about; stable goes on without next, since work matters more than a trial.
 func keptByTheOther(o options) func(context.Context, string) error {

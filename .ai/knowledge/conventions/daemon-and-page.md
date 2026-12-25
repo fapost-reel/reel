@@ -27,7 +27,8 @@ reviewed_at: 2026-12-25
 
 - MUST answer `/about` with the line, the build, the page's address, the ports of the page and of Reverb, and the folders of
   the projects. Who asks takes no answer, another line's name or an older daemon that does not know the question for silence:
-  next then takes no project, and stable goes on as with no next.
+  next then takes no project, and stable adds one as with no next. The checks of stable run closed while a next that runs does not
+  say its ports.
 - MUST NOT write anything into the other line's folder, or make it: it only dials the socket and reads its builds.
 
 **A build under a parent** (`cmd/reel`, convention-core-ports)

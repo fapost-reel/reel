@@ -517,9 +517,10 @@ func TestStablesChecksDoNotReachNext(t *testing.T) {
 	if got := mine.list(); !slices.Equal(got, alone) {
 		t.Errorf("closed %v with no next", got)
 	}
+	// One that runs and does not say its ports leaves them unknown, and then no check is opened.
 	otherDaemon(t, p.next, false)
-	if got := mine.list(); !slices.Equal(got, alone) {
-		t.Errorf("closed %v beside a daemon of an earlier build", got)
+	if got := mine.list(); got != nil {
+		t.Errorf("%v are taken for all the ports beside a next that does not say its own", got)
 	}
 }
 

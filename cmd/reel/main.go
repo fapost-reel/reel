@@ -193,10 +193,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 				}
 				if o.line == daemon.Stable {
 					// Asked as a check starts: next may have been started since.
-					carry.ports.beside = func() ([]int, bool) {
-						next, ok := askBeside(context.Background(), o)
-						return next.Ports, !ok || len(next.Ports) > 0
-					}
+					carry.ports.beside = func() ([]int, bool) { return portsBeside(o) }
 				}
 			}
 			handler, closer, err := laravel.Build(ctx, deps, origin)
