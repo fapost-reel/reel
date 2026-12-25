@@ -39,6 +39,9 @@ type Outbox interface {
 	Ready(ctx context.Context, root, account, commit string, to reach.Level) error
 	// Preview is what the ship stage would send for the request. It changes nothing.
 	Preview(ctx context.Context, req executors.Request) (forge.Preview, error)
+	// Sent is what is out there of the run of the request, which made commit, "" where nobody can
+	// tell. It changes nothing, and what it could not learn is unknown and never none.
+	Sent(ctx context.Context, req executors.Request, commit string) forge.Sent
 	// State is how the pull request of a run stands now. It fails when the checkout's origin is no
 	// longer the repository the pull request is in, and Merge does too.
 	State(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.State, error)
@@ -128,6 +131,9 @@ type Leader struct {
 	again bool
 	// later says that such a look is already asked for after a pause.
 	later bool
+	// outcomes are the looks at unknown outcomes under way, by tree; looksClosed lets no new one begin.
+	outcomes    map[string]*outcomeLook
+	looksClosed bool
 	// alone are the ready runs a hotfix holds, as the log was told; only the look touches it.
 	alone map[string]bool
 	wg    sync.WaitGroup
@@ -156,6 +162,9 @@ func orElse(d, fallback time.Duration) time.Duration {
 func (l *Leader) Run(ctx context.Context) error {
 	l.led, l.broken = map[string]context.CancelFunc{}, map[string]bool{}
 	l.stops = map[string]context.CancelFunc{}
+	l.mu.Lock()
+	l.outcomes, l.looksClosed = map[string]*outcomeLook{}, false
+	l.mu.Unlock()
 	cursor, err := l.lastEvent(ctx)
 	if err == nil {
 		err = l.recover(ctx)
@@ -185,6 +194,7 @@ func (l *Leader) Run(ctx context.Context) error {
 		l.look(ctx, &cursor, first)
 		select {
 		case <-ctx.Done():
+			l.closeLooks()
 			l.wg.Wait()
 			return nil
 		case <-ticker.C:
@@ -231,6 +241,7 @@ func (l *Leader) look(ctx context.Context, cursor *int64, first bool) {
 		switch e.Type {
 		case "run." + string(nodes.RunCompleted), "run." + string(nodes.RunFailed), "run." + string(nodes.RunCancelled):
 			l.wg.Go(func() {
+				l.endLooks(context.WithoutCancel(ctx), e.Run)
 				// A closed run is tried once more; the next attempt in its tree asks again.
 				if e.Type == "run."+string(nodes.RunCancelled) {
 					if gone, err := l.stopLost(ctx, e.Run); !gone || err != nil {
@@ -353,6 +364,7 @@ func (l *Leader) stopLost(ctx context.Context, run string) (gone bool, err error
 // clear reports whether the next attempt of a run may be taken: nothing is started beside a process
 // that may still work in the same tree, and the run waits for the person instead.
 func (l *Leader) clear(ctx context.Context, run string) (clear, goOn bool) {
+	l.endLooks(ctx, run)
 	gone, err := l.stopLost(ctx, run)
 	switch {
 	case gone:

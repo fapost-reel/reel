@@ -39,8 +39,12 @@ type Run struct {
 	Approved *Approved `json:"approved"`
 	Sums     []Sum     `json:"sums"`
 	Times    Times     `json:"times"`
-	// Cancelling says that a cancel is recorded and the run has not ended yet.
+	// Cancelling says that a cancel is recorded and an attempt is still being stopped for it.
 	Cancelling bool `json:"cancelling"`
+	// History is every decision about the run and those it replaced, the oldest first.
+	History []Intervention `json:"history"`
+	// working says that an attempt of the run has not ended.
+	working bool
 	// Pause is the pause that stands, null when none was asked.
 	Pause *Pause `json:"pause"`
 	// Stoppable is the attempt a stop can name, null when none works.
@@ -64,6 +68,19 @@ type Run struct {
 	Merge *Merge `json:"merge"`
 	// Scripts are the project's scripts of the run's merge; null when there are none.
 	Scripts *mergeScripts `json:"scripts"`
+}
+
+// Intervention is one time a person, the autopilot or Reel decided about a run.
+type Intervention struct {
+	At       time.Time `json:"at"`
+	By       string    `json:"by"`
+	Stage    string    `json:"stage"`
+	Kind     string    `json:"kind"`
+	Question string    `json:"question"`
+	Choice   string    `json:"choice"`
+	// Reason is "" when none was named, For the digest or commit a yes was for.
+	Reason string `json:"reason"`
+	For    string `json:"for"`
 }
 
 // Said is a person's word on a run, or Reel's own.
@@ -260,6 +277,7 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		}
 		l.attempts[n.ID] = list
 		all = append(all, list...)
+		l.working = l.working || slices.ContainsFunc(list, func(a nodes.Attempt) bool { return !a.Status.Finished() })
 	}
 	if l.observations, err = tx.Observations(run.ID); err != nil {
 		return l, err
@@ -267,6 +285,16 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	l.Sums = sums(all, l.observations)
 	if err := l.loadControl(tx, run); err != nil {
 		return l, err
+	}
+	history, err := nodes.History(tx, run)
+	if err != nil {
+		return l, err
+	}
+	l.History = []Intervention{}
+	for _, i := range history {
+		l.History = append(l.History, Intervention{
+			At: i.At, By: string(i.By), Stage: i.Stage, Kind: i.Kind, Question: i.Question, Choice: i.Choice, Reason: i.Reason, For: i.For,
+		})
 	}
 
 	left, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{nodes.CheckoutLeft}, Limit: 1})

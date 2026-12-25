@@ -86,6 +86,21 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - An update of a branch that fell behind is written as `pull.update` before it is pushed
   (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch). Its commit is the pull request's from then on: `PullOf` takes the
   question and the yes back, and a branch that still holds the commit before gets the recorded update again.
+- What is known of a run that waits with an unknown outcome is asked when the page shows it (`domain/lead/outcome.go`), a
+  request of its own that is kept nowhere: files and the forge move on after a crash. It stops no process that may be the
+  work and writes nothing. A process has ended when every lost process of the tree is proved so, those of closed runs too;
+  only then is the tree named and compared with the attempt's `executor.tree`, since naming it stops what runs under the
+  attempt's mark. There is one look in a tree at a time, of a minute at most; the claim of an attempt and the end of a
+  run cut it off and wait for it first. An error, a timeout or a silence is "not known", never "changed" or "none".
+- Of a lost sending both the person's repository and the forge are asked, whatever the level is now. A branch or a pull
+  request is the run's only by its commit: the one its `ship` recorded as pushed or branched, else the one that a
+  preview makes. None is made when the level has crossed between staying on the machine and going to the forge since the run began: the text
+  of the commit may be another one, so whose the branch is stays unknown.
+- The history of interventions on the run's page is read from what runs record anyway (`nodes.History`): the decisions of
+  the run and of those it replaced, and the events by which Reel settled something or a person stepped in without a
+  decision. A kind of record that the page does not know is shown as it was written.
+- "Cancelling" stands only while an attempt is at work. After a cancel whose attempt was lost the run waits, and closing
+  it is the one way on.
 - How many places are taken is counted by one rule, `nodes.PlacesTaken`, before the default branch is fetched: a merge that
   lands during the fetch must not let a task start on the base before it. The machine's limit counts running runs alone.
 - The queue is read in two layers: `adapters/tasks/jig` follows `jig queue next`, and `Engine.Queue` lays over it Reel's own runs,

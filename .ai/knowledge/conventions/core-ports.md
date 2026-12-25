@@ -185,6 +185,12 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST give the words a person reads of it, and break in `Defuse` what it would act on in a text beyond what every forge does.
 - MUST NOT put a token into an argument, an error or a file, force a push, approve, or delete a branch.
 
+**Outbox** (`domain/lead`), `Sent`, what is out there of a sending with no known outcome
+
+- MUST change nothing, on the machine or on the forge, and ask both places whatever the level is now.
+- MUST tell a branch or a pull request as the run's only by its commit, and say of what it could not learn that it is unknown, of a forge
+  it could not ask that it was not asked, and of neither that there is none.
+
 **Outbox** (`domain/lead`), `Update` of a branch that fell behind
 
 - MUST make the same commit from the same two; ask `record` with it before the push; push without force and only onto the

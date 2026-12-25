@@ -11,6 +11,7 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
@@ -31,6 +32,8 @@ type Machine interface {
 	Accounts(ctx context.Context, root string) ([]string, forge.Words, error)
 	// Preview is what a run that waits to be seen would send.
 	Preview(ctx context.Context, run string) (forge.Preview, error)
+	// Outcome looks at what is known of a run that waits with an unknown outcome. It changes nothing.
+	Outcome(ctx context.Context, run string) (lead.Outcome, error)
 	// Stands refuses a manual run whose checkout stands on another commit than the one it began from.
 	Stands(ctx context.Context, run string) error
 }

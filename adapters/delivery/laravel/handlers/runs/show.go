@@ -121,7 +121,8 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		if err != nil {
 			return frame.Fail(err)
 		}
-		s.run.Cancelling = requested
+		// With no attempt at work nothing is being stopped: the outcome of the last one is unknown.
+		s.run.Cancelling = requested && s.run.working
 	}
 	// The address of the pull request and what it does to the version are in what the run sent, a file
 	// read after the snapshot. A question without it still says which commit it is about, and leaves

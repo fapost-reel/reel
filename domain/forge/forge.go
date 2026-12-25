@@ -145,3 +145,49 @@ type State struct {
 	// else, such as a review. All are false while the forge does not know.
 	Conflict, Behind, Blocked bool
 }
+
+// Held is what is known of a branch in one place, beside the commit a run made.
+type Held string
+
+const (
+	// HeldUnknown: the place did not answer, or could not be read. It is never HeldNone.
+	HeldUnknown Held = "unknown"
+	// HeldNone: there is no branch of that name.
+	HeldNone Held = "none"
+	// HeldOurs: the branch holds the commit of the run, HeldOther another one.
+	HeldOurs  Held = "ours"
+	HeldOther Held = "other"
+	// HeldThere: the branch is there and nobody can tell which commit the run made.
+	HeldThere Held = "there"
+	// HeldNoForge: origin names no repository of a forge, so there is nobody to ask.
+	HeldNoForge Held = "no_forge"
+	// HeldUnasked: Reel could not ask the forge, such as for want of a chosen account.
+	HeldUnasked Held = "unasked"
+)
+
+// PullState is what is known of a pull request of a run.
+type PullState string
+
+const (
+	PullUnknown PullState = "unknown"
+	PullNone    PullState = "none"
+	PullOpen    PullState = "open"
+	PullMerged  PullState = "merged"
+	PullClosed  PullState = "closed"
+	// PullUnattributed: the branch has one and nobody can tell which commit the run made.
+	PullUnattributed PullState = "unattributed"
+	PullNoForge      PullState = "no_forge"
+	PullUnasked      PullState = "unasked"
+)
+
+// Sent is what is out there of a run whose sending has no known outcome.
+type Sent struct {
+	// Branch is the name the run sends under, "" when it could not be worked out.
+	Branch string
+	// Local is the branch in the project's own repository, Remote the one on the forge.
+	Local, Remote Held
+	// Pull is the pull request that holds the run's commit; PullRequest is set for open, merged and
+	// closed.
+	Pull        PullState
+	PullRequest PullRequest
+}
