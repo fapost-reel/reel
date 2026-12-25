@@ -100,6 +100,8 @@ where Reel ran the checks.
   when the change edits the packages, so a mistyped one asks a person too. With `--tb=no` pytest cuts the name short, and the check fails instead.
 - With mypy configured, a change of documents alone never passes as one no check reads, as in Jig. A project with an ordinary `.venv` never carries a green result:
   the link to its interpreter leads out of the tree.
+- The caches of ruff, mypy and Python's byte code lie in empty folders outside the tree. pytest's `.pytest_cache` stays in it: switching that plugin off
+  breaks a project whose `addopts` hold `--lf` or `--ff`.
 - `python` was tried on stubs of ruff, mypy and pytest and a real Python, not on the real tools.
 - `python` came later and has no mark of its own: a run already begun with `Stacks`, which means every module of Reel's, gets it at its next verification.
 - `swift` is not run: its build does not work in the sandbox (feature-seatbelt-sandbox).
