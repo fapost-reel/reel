@@ -14,7 +14,9 @@ export interface Place {
     allowedAt: string | null
     /** The container is not the one that was allowed. */
     changed: boolean
-    /** Files a check changed, which hold git off the project until a person has looked. */
+    /** Devilbox shared the project's folder before: without a choice no check of it runs on this Mac. */
+    known: boolean
+    /** Files that changed during a check, which hold git off the project until a person has looked. */
     tampered: string[]
 }
 

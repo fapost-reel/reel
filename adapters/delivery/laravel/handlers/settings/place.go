@@ -32,6 +32,7 @@ type placeShown struct {
 	Trees     string     `json:"trees"`
 	AllowedAt *time.Time `json:"allowedAt"`
 	Changed   bool       `json:"changed"`
+	Known     bool       `json:"known"`
 	Tampered  []string   `json:"tampered"`
 }
 
@@ -74,7 +75,7 @@ func (h *Handler) Place(r *web.Request) *web.Response {
 	}
 	out := placeShown{
 		Choice: string(read.Choice), Found: "none", Signs: read.Signs, Error: h.homeless(read.Problem),
-		Trees: h.homeless(read.Trees), Changed: read.Changed, Tampered: append([]string{}, read.Tampered...),
+		Trees: h.homeless(read.Trees), Changed: read.Changed, Known: read.Known, Tampered: append([]string{}, read.Tampered...),
 	}
 	if !read.AllowedAt.IsZero() {
 		out.AllowedAt = &read.AllowedAt
@@ -144,7 +145,7 @@ func (h *Handler) SetPlace(r *web.Request) *web.Response {
 	return scriptsDone(h.Engine.SetCheckPlace(r, r.PathValue("project"), nodes.CheckPlace(form.Value)))
 }
 
-// Looked is the person's word that they have looked at the files a check changed.
+// Looked is the person's word that they have looked at the files that changed during a check.
 func (h *Handler) Looked(r *web.Request) *web.Response {
 	err := h.Engine.Looked(r, r.PathValue("project"))
 	if errors.Is(err, nodes.ErrNotFound) {

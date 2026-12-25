@@ -17,7 +17,7 @@ const container = (over: Partial<PlaceContainer> = {}): PlaceContainer => ({
 })
 const place = (over: Partial<Place> = {}): Place => ({
     choice: '', found: 'container', signs: '', error: '', container: container(), shared: '~/sites', trees: '~/sites/shop.worktrees/reel-runs',
-    allowedAt: null, changed: false, tampered: [], ...over,
+    allowedAt: null, changed: false, known: false, tampered: [], ...over,
 })
 
 async function shown(answer: Place | Error) {
@@ -39,6 +39,12 @@ describe('where the checks run', () => {
         const view = await shown(place({ found: 'none', container: null }))
         expect(view.text()).toContain('On this Mac. No container was found.')
         expect(buttons(view)).toEqual([])
+    })
+
+    it('sends no project of a Devilbox that is gone to this Mac by itself', async () => {
+        const view = await shown(place({ found: 'none', container: null, known: true }))
+        expect(view.text()).toContain('Devilbox shared this folder before')
+        expect(buttons(view)).toEqual(['Run them on this Mac'])
     })
 
     it('tells the risks of a found container and allows exactly what was shown', async () => {

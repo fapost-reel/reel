@@ -64,8 +64,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **Where a node works** (`domain/workspace`) — the ports of the sandbox, of the trees and of the containers, with their adapters
   `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox), and `adapters/container/docker`,
   which runs a project's checks in its Devilbox container (adr-20261225-checks-run-in-the-container-a-person-allowed). The set of
-  projects git is held off lies there too, and whoever starts git asks it. The port `Scripts` there, and
-  only it, starts a process without limits, for a script a person allowed.
+  projects git is held off lies there too, and whoever starts git asks it. Two starts there have no
+  limits: the port `Scripts`, for a script a person allowed, and the sandbox's `StartDocker`, for Docker's client alone.
 - **Claude Code** (`adapters/runtime/claude-code`) — the first runtime: one attempt in the sandbox, from the inputs to
   an artifact, events, usage and an outcome. It knows the sandbox as a port only, so its tests on recorded streams run
   on Linux too. Its raw stream, cleared of known secrets, is kept in Reel's data directory and is no artifact, as are

@@ -40,7 +40,8 @@ are searched for.
   signs of another kind of container in the commit (a compose file that mounts the project or whose service `.env` names as
   `DB_HOST`, `.devcontainer`, DDEV, Lando), which are refused; then the Devilbox that Docker shows. Found and not allowed,
   changed, stopped or holding the socket is refused, and so is an allowed project with no container. A Docker that does not answer
-  refuses a project that is allowed or lies in the folder Devilbox was last seen to share, and leaves the others on this Mac.
+  refuses a project that is allowed or lies in the folder Devilbox was last seen to share, and leaves the others on this Mac; so does
+  a Docker that answers, or is not installed any more, while no container shares that folder.
   A refusal before the start suspends the autopilot and refuses a run by hand.
 - **A run's tree lies beside its project**, `<project>.worktrees/reel-runs/<run>/tree`, filled in Reel's data folder first and
   moved there. Its record stays in the data folder, which the container does not see.
@@ -50,11 +51,14 @@ are searched for.
   service that does not answer is `blocked` and never left to CI. No green result is carried over. A project's own `verify.sh` is
   `blocked` there, and risk tests are "not proved".
 - **Tests that could empty the development database run nothing**: `.env` in the tree, tests that rebuild a database, and no
-  database of their own in `phpunit.xml` or `.env.testing`.
+  database of their own in `phpunit.xml` or `.env.testing`. One of the same name as in `.env`, or whose name cannot be told, is not their own.
 - **What the container can change on this Mac is compared.** Before the first and after the last command Reel reads, with no git,
-  `.git/{config,commondir,hooks,info,objects/info/alternates}` and `.reel` of the tree and of the project. A difference is
+  `.git/{config,config.worktree,commondir,hooks,info,objects/info/alternates}`, the files those configs include, and `.reel` of the tree and
+  of the project. A difference is
   `blocked`, and nothing of Reel's starts git in the project outside a sandbox until a person has looked, after a restart too.
   How they stood is written down before the first command, so a Reel that died compares at its next start.
+- **Docker's client is a second start without limits**, beside `workspace.Scripts`: `StartDocker` starts one fixed program with
+  arguments Reel built, and the runtime reaches it through `Containers` alone.
 - **One check at a time in a container**, as its projects share databases.
 - **Processes are ended by the attempt's mark**, and, for a tree Reel placed, by the run's folder: as the container's user and
   then as root, by folder alone. A stop is reported only when that search answered that none is left, or the container is gone,
@@ -82,6 +86,9 @@ are searched for.
   stopped or a missing container and for no Docker; `sudo` drops the mark, and root in a container cannot read the environment of
   another user's process. So a process raised by `sudo` that left the run's folder is not found, and in the project's own folder,
   where nothing is ended by folder, any process that dropped the mark stays.
+- A free autopilot may repeat a verification of unknown outcome once, though it can write outside the tree in a container: it sends nothing,
+  the processes are proved gone first, and tests make their database anew.
+- The comparison of git's files cannot tell who changed them: a person's `git push -u` during a check holds git as well, and the words say so.
 - The comparison of git's files notices a change and does not prevent it, and reads no neighbour project and no `.ai/workspace`,
   which Jig writes meanwhile. A person's own git may run what was planted before they look.
 - A Laravel test that needs the application key needs it in `phpunit.xml`, or `.env` in `worktree.carry`, which an agent then reads.
@@ -92,5 +99,6 @@ are searched for.
 
 It changes, and leaves the rest standing: adr-20261222-a-node-runs-on-a-token-of-its-own,
 adr-20261224-reel-runs-the-projects-checks-itself, adr-20261224-a-person-opens-this-macs-ports-to-the-checks,
-adr-20261224-reel-sees-a-risk-test-fail-without-the-change, adr-20261224-a-green-result-is-carried-over-documents and
-adr-20261224-a-runs-tree-takes-what-the-profiles-name.
+adr-20261224-reel-sees-a-risk-test-fail-without-the-change, adr-20261224-a-green-result-is-carried-over-documents,
+adr-20261224-a-runs-tree-takes-what-the-profiles-name and, that no start but a script's is unconfined and given to the leader alone,
+adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed.

@@ -76,7 +76,7 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
 - **An agent CLI's own sandbox or permission checks are switched off, and only under this profile.** Codex cannot
   start its sandbox inside another; Claude Code, unable to read `~/.claude`, refuses every write and exits 0.
 - **A script after a merge runs under a profile that allows all but the marks** (`(allow default)`, no name of `reel.` but its
-  own). It is the one unconfined start (adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed), of a type of its own made beside the sandbox. `gh`, the Keychain, ssh
+  own). Beside `StartDocker` (below) it is the one unconfined start (adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed), of a type of its own made beside the sandbox. `gh`, the Keychain, ssh
   and docker work under it (tried on macOS 27); a program that raises its rights does not: `ps` did not start, and `sudo` is
   expected not to. Nor does a sandbox inside it (`sandbox_apply: Operation not permitted`), because the profile denies
   something: a build that sandboxes itself, as `swift build` or `brew` from source, is expected to fail in a script. What it hands to `open`, `launchctl` or docker carries no mark.

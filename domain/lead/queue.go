@@ -148,7 +148,7 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 		if held.Autopilot == nodes.Off || held.Suspended != "" {
 			return nil
 		}
-		return l.suspend(ctx, held, "Checks in the container changed files that git runs or Reel reads", nil,
+		return l.suspend(ctx, held, "Files that git runs or Reel reads changed while checks ran in the container", nil,
 			"Look at them and press \"I have looked\" in the project's settings")
 	}
 	if err := l.rescue(ctx, t, project.ID); err != nil {

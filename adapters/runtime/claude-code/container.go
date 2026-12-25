@@ -15,6 +15,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -149,8 +150,14 @@ func (r *checkRunner) inContainer(ctx context.Context, c verify.Command, stdin, 
 	})
 }
 
+const (
+	// includeLimit bounds the files a config of git is followed to, configLimit what is read of one.
+	includeLimit = 50
+	configLimit  = 1 << 20
+)
+
 // guardedPaths are what git in a folder runs or is led by, and Reel's own files of a project.
-var guardedPaths = []string{".git/config", ".git/commondir", ".git/hooks", ".git/info", ".git/objects/info/alternates", ".reel"}
+var guardedPaths = []string{".git/config", ".git/config.worktree", ".git/commondir", ".git/hooks", ".git/info", ".git/objects/info/alternates", ".reel"}
 
 // guardedFiles is how the guarded files of the tree and of the project's folder stand, by the name
 // a person is told. It reads them itself: no git, and no link is followed. A tree that is gone is
@@ -165,6 +172,9 @@ func guardedFiles(tree, repository string) map[string]string {
 	for folder, prefix := range folders {
 		for _, name := range guardedPaths {
 			look(folder, name, func(at, state string) { out[prefix+at] = state })
+		}
+		for _, name := range []string{"config", "config.worktree"} {
+			included(folder, filepath.Join(folder, ".git", name), map[string]bool{}, func(at, state string) { out[prefix+at] = state })
 		}
 	}
 	return out
@@ -196,6 +206,57 @@ func look(folder, name string, tell func(name, state string)) {
 		tell(filepath.ToSlash(below), stands(at))
 		return nil
 	})
+}
+
+var (
+	configSection = regexp.MustCompile(`^\s*\[\s*([A-Za-z0-9.-]+)[^\]]*\]`)
+	configPath    = regexp.MustCompile(`(?i)^\s*path\s*=\s*(?:"([^"]*)"|([^;#]*))`)
+)
+
+// included tells of the files that a config of git includes, and those include: they lead git as the
+// config does. One outside the folder is told by its last name alone.
+func included(folder, config string, seen map[string]bool, tell func(name, state string)) {
+	if seen[config] || len(seen) >= includeLimit {
+		return
+	}
+	seen[config] = true
+	file, err := os.OpenFile(config, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return
+	}
+	defer file.Close()
+	if info, err := file.Stat(); err != nil || !info.Mode().IsRegular() {
+		return
+	}
+	content, _ := io.ReadAll(io.LimitReader(file, configLimit))
+	var including bool
+	for line := range strings.Lines(string(content)) {
+		if m := configSection.FindStringSubmatch(line); m != nil {
+			including = strings.EqualFold(m[1], "include") || strings.EqualFold(m[1], "includeIf")
+			line = line[len(m[0]):]
+		}
+		m := configPath.FindStringSubmatch(line)
+		if !including || m == nil {
+			continue
+		}
+		at := strings.TrimSpace(m[1] + m[2])
+		if rest, ok := strings.CutPrefix(at, "~/"); ok {
+			home, _ := os.UserHomeDir()
+			at = filepath.Join(home, rest)
+		} else if !filepath.IsAbs(at) {
+			at = filepath.Join(filepath.Dir(config), at)
+		}
+		name, err := filepath.Rel(folder, at)
+		if err != nil || !filepath.IsLocal(name) {
+			name = "included " + filepath.Base(at)
+		}
+		state := stands(at)
+		if to := real(at); to != at {
+			state += " to " + stands(to)
+		}
+		tell(filepath.ToSlash(name), state)
+		included(folder, at, seen, tell)
+	}
 }
 
 // stands is one entry as it is: its kind and rights, and what a file holds or where a link leads.
@@ -253,13 +314,13 @@ func (a *attempt) tampered(ctx context.Context, before map[string]string) (*veri
 	}
 	if a.runtime.Tampered != nil {
 		if err := a.runtime.Tampered(context.WithoutCancel(ctx), a.request.Run.Repository, changed); err != nil {
-			return nil, fmt.Errorf("the checks changed %s, and that cannot be kept: %w", strings.Join(changed, ", "), err)
+			return nil, fmt.Errorf("%s changed while the checks ran, and that cannot be kept: %w", strings.Join(changed, ", "), err)
 		}
 	}
 	if err := a.unguard(); err != nil {
 		return nil, err
 	}
-	report := verify.Unplaced("the checks changed what git runs or Reel reads, look at it before anything else: " + strings.Join(changed, ", "))
+	report := verify.Unplaced("while the checks ran, what git runs or Reel reads changed; look at it before anything else: " + strings.Join(changed, ", "))
 	return &report, nil
 }
 

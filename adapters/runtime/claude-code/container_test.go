@@ -262,6 +262,7 @@ func TestAChangeOfWhatGitRunsIsSeen(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		placed, broken bool
+		prepare        func(project string) error
 		write          func(tree, project string) error
 		want           []string
 	}{
@@ -271,6 +272,15 @@ func TestAChangeOfWhatGitRunsIsSeen(t *testing.T) {
 		"config": {write: func(tree, _ string) error {
 			return appendTo(filepath.Join(tree, ".git", "config"), "[core]\n\tfsmonitor = x\n")
 		}, want: []string{".git/config"}},
+		"the config of one worktree": {placed: true, write: func(_, project string) error {
+			return os.WriteFile(filepath.Join(project, ".git", "config.worktree"), []byte("[url \"x\"]\n\tinsteadOf = y\n"), 0o644)
+		}, want: []string{".git/config.worktree"}},
+		"a file the config includes": {prepare: func(project string) error {
+			return errors.Join(appendTo(filepath.Join(project, ".git", "config"), "[include]\n\tpath = \"../team.gitconfig\" ; ours\n"),
+				os.WriteFile(filepath.Join(project, "team.gitconfig"), []byte("[includeIf \"gitdir:x\"] path = more\n"), 0o644))
+		}, write: func(_, project string) error {
+			return os.WriteFile(filepath.Join(project, "more"), []byte("[core]\n\tsshCommand = x\n"), 0o644)
+		}, want: []string{"more"}},
 		"a planted commondir": {placed: true, write: func(_, project string) error {
 			return os.WriteFile(filepath.Join(project, ".git", "commondir"), []byte("../x\n"), 0o644)
 		}, want: []string{".git/commondir"}},
@@ -283,6 +293,11 @@ func TestAChangeOfWhatGitRunsIsSeen(t *testing.T) {
 		}, want: []string{".reel", ".reel/hooks.yaml"}},
 	} {
 		f, b := inBox(t, c.placed, nil)
+		if c.prepare != nil {
+			if err := c.prepare(f.request.Run.Repository); err != nil {
+				t.Fatal(err)
+			}
+		}
 		var held []string
 		var of string
 		f.runtime.Tampered = func(_ context.Context, repository string, files []string) error {
@@ -303,7 +318,7 @@ func TestAChangeOfWhatGitRunsIsSeen(t *testing.T) {
 		}
 		res := result(t, f.start(t))
 		doc := string(res.Artifact)
-		if res.Status != executors.Completed || !strings.Contains(doc, "checks: blocked (the checks changed what git runs or Reel reads") || f.ran() {
+		if res.Status != executors.Completed || !strings.Contains(doc, "checks: blocked (while the checks ran, what git runs or Reel reads changed") || f.ran() {
 			t.Errorf("%s: %s %+v\n%s", name, res.Status, res.Failure, doc)
 		}
 		if of != f.request.Run.Repository || !slices.Equal(held, c.want) {

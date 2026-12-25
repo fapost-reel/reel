@@ -131,6 +131,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `spareProxies` 32 listeners held back, so that a proxy opened after a check began is still closed to it |
 | `adapters/container/docker/docker.go` | `callLimit` 10 s for a call of Docker but the check's own command; `answerLimit` 256 MB of an answer |
 | `adapters/container/docker/sweep.go` | `clientGrace` 2 s a client is given to end before the search; 2 s between TERM and KILL in the container |
+| `adapters/runtime/claude-code/container.go` | `includeLimit` 50 files a config of git is followed to, `configLimit` 1 MiB of each |
 | `adapters/project/git/signs.go` | `envLimit` 1 MiB of a `.env` read for `DB_HOST` |
 | `domain/verify/access.go` | `packagesNamed` 30 packages a line of a check left to CI names |
 | `adapters/store/sqlite/schema.go` | `personalSettings` repeats the defaults 1, 30 and 16 and the ranges in the database; they change with `settings.go`, by a new migration |

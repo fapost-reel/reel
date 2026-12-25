@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"regexp"
@@ -30,8 +31,10 @@ type Launcher func(ctx context.Context, attempt string, c workspace.Command) (wo
 
 // Docker implements workspace.Containers.
 type Docker struct {
-	// Program is Docker's client, "" where none is installed. Only New and tests set it.
+	// Program is Docker's client of a test, "" for the one found in places.
 	Program string
+	// places are where a client is looked for while Program is empty.
+	places []string
 	// data is where the attempts under way are written down.
 	data   string
 	launch Launcher
@@ -42,16 +45,38 @@ type Docker struct {
 
 var _ workspace.Containers = (*Docker)(nil)
 
-// New finds Docker's client at the fixed places it is installed, never on PATH.
+// New has Docker's client looked for at the fixed places it is installed, never on PATH.
 func New(data string, launch Launcher) *Docker {
 	d := At("", data, launch)
-	for _, path := range []string{"/usr/local/bin/docker", "/opt/homebrew/bin/docker", "/Applications/Docker.app/Contents/Resources/bin/docker"} {
-		if _, err := os.Stat(path); err == nil {
-			d.Program = path
-			break
+	d.places = []string{"/usr/local/bin/docker", "/opt/homebrew/bin/docker", "/Applications/Docker.app/Contents/Resources/bin/docker"}
+	return d
+}
+
+// client is Docker's client, "" while none is installed. It is looked for each time: one may be
+// installed while Reel runs.
+func (d *Docker) client() string {
+	if d.Program != "" {
+		return d.Program
+	}
+	for _, at := range d.places {
+		if _, err := os.Stat(at); err == nil {
+			return at
 		}
 	}
-	return d
+	return ""
+}
+
+// pathless is an error of a file without the file's name, which may end up in a run's failure.
+func pathless(err error) error {
+	var at *fs.PathError
+	var link *os.LinkError
+	switch {
+	case errors.As(err, &at):
+		return at.Err
+	case errors.As(err, &link):
+		return link.Err
+	}
+	return err
 }
 
 // At is a Docker with a client of the caller's choosing, for tests.
@@ -81,12 +106,13 @@ func command(host string, verb string, args ...string) []string {
 // call runs a short command of Docker and returns what it printed. Its error holds nothing of what
 // Docker said: that may hold a container's environment or a path of this Mac.
 func (d *Docker) call(ctx context.Context, args []string) ([]byte, error) {
-	if d.Program == "" {
+	program := d.client()
+	if program == "" {
 		return nil, fmt.Errorf("docker: no client is installed: %w", workspace.ErrDockerSilent)
 	}
 	ctx, done := context.WithTimeout(ctx, callLimit)
 	defer done()
-	cmd := exec.CommandContext(ctx, d.Program, args...)
+	cmd := exec.CommandContext(ctx, program, args...)
 	cmd.Dir, cmd.Env, cmd.WaitDelay = "/", environment(), time.Second
 	out := &bounded{}
 	cmd.Stdout = out

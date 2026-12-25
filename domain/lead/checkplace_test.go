@@ -98,24 +98,27 @@ func TestNoTaskIsStartedThatHasNowhereToBeChecked(t *testing.T) {
 	wider := devilbox()
 	wider.Mounts = append(wider.Mounts, workspace.Mount{Source: "/private/docs", Target: "/docs", Write: true})
 	for name, c := range map[string]struct {
-		docks *docks
-		signs string
-		allow bool
-		says  string
+		docks  *docks
+		signs  string
+		shared string
+		allow  bool
+		says   string
 	}{
-		"not chosen":    {docks: &docks{found: devilbox()}, says: "not chosen"},
-		"changed":       {docks: &docks{found: wider}, allow: true, says: "has changed"},
-		"stopped":       {docks: &docks{found: stopped}, allow: true, says: "is not running"},
-		"holds Docker":  {docks: &docks{found: socket}, allow: true, says: "Docker's socket"},
-		"silent":        {docks: &docks{err: workspace.ErrDockerSilent}, allow: true, says: "Docker does not answer"},
-		"gone":          {docks: &docks{}, allow: true, says: "no container shares"},
-		"another kind":  {docks: &docks{found: devilbox()}, signs: "a DDEV project (.ddev/)", allow: true, says: "a DDEV project"},
-		"signs, no yes": {signs: "a Lando project (.lando.yml)", says: "a Lando project"},
+		"gone, never chosen": {docks: &docks{}, shared: "/work", says: "Devilbox shared"},
+		"not chosen":         {docks: &docks{found: devilbox()}, says: "not chosen"},
+		"changed":            {docks: &docks{found: wider}, allow: true, says: "has changed"},
+		"stopped":            {docks: &docks{found: stopped}, allow: true, says: "is not running"},
+		"holds Docker":       {docks: &docks{found: socket}, allow: true, says: "Docker's socket"},
+		"silent":             {docks: &docks{err: workspace.ErrDockerSilent}, allow: true, says: "Docker does not answer"},
+		"gone":               {docks: &docks{}, allow: true, says: "no container shares"},
+		"another kind":       {docks: &docks{found: devilbox()}, signs: "a DDEV project (.ddev/)", allow: true, says: "a DDEV project"},
+		"signs, no yes":      {signs: "a Lando project (.lando.yml)", says: "a Lando project"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := placing(t, c.docks)
 				w.source.InContainer = c.signs
+				w.must(w.engine(w.store).SawShared(w.ctx, c.shared))
 				if c.allow {
 					box := devilbox()
 					if box.Digest() != allowed {

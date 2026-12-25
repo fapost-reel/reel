@@ -130,7 +130,7 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST NOT, as the runtime, ask for `Loopback` for anything but a project's check and a risk test: never for the agent, git or a script.
 - MUST give in `Code` the exit code of a command that ended, and -1 when a signal ended it or nobody knows.
 - MUST hand a command only the files the command names (`Extra`), and no other command any of them; a terminal (`Terminal`) opens nothing in the limits.
-- MUST NOT run anything without the limits in force (a script a person allowed goes through `Scripts`), stop a process of anybody else, or give a process the Keychain,
+- MUST NOT run anything without the limits in force (a script a person allowed goes through `Scripts`, Docker's client through `StartDocker`), stop a process of anybody else, or give a process the Keychain,
   the task port of anybody else's process or a debugger on it.
 
 **Scripts** (`domain/workspace`), a script of a project that a person allowed

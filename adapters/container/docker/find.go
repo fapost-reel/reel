@@ -29,7 +29,7 @@ const inspectFormat = `{{.Id}}{{"\t"}}{{.Name}}{{"\t"}}{{.State.Running}}{{"\t"}
 // by name, as Jig picks it.
 func (d *Docker) Find(ctx context.Context, folder string) (workspace.Container, bool, error) {
 	var none workspace.Container
-	if d.Program == "" {
+	if d.client() == "" {
 		return none, false, nil
 	}
 	host, err := d.host(ctx)

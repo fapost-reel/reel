@@ -161,3 +161,35 @@ func TestADigestIsOfNameUserAndMounts(t *testing.T) {
 		}
 	}
 }
+
+// A Docker installed while Reel runs is seen without a restart of Reel.
+func TestAClientInstalledLaterIsFound(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	d := At("", f.data, launch)
+	at := filepath.Join(f.dir, "later")
+	d.places = []string{at}
+	if _, found, err := d.Find(context.Background(), f.share); found || err != nil {
+		t.Fatal(found, err)
+	}
+	if err := os.Symlink(filepath.Join(f.dir, "docker"), at); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(f.dir, "unused"), "")
+	if d.client() != at {
+		t.Errorf("the client is %q", d.client())
+	}
+}
+
+// What an unreadable record says of itself goes into a run's failure: it names no folder of this Mac.
+func TestABrokenRecordNamesNoPath(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	d := f.docker()
+	if err := os.MkdirAll(d.recordPath("attempt-1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Stop(context.Background(), "attempt-1"); !errors.Is(err, workspace.ErrAlive) || strings.Contains(err.Error(), f.data) {
+		t.Errorf("%v", err)
+	}
+}

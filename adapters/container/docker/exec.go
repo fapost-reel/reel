@@ -67,7 +67,7 @@ func (d *Docker) load(attempt string) (record, bool, error) {
 	if err == nil {
 		err = json.Unmarshal(content, &r)
 	}
-	return r, err == nil, err
+	return r, err == nil, pathless(err)
 }
 
 // keep writes a record to the disk, whole or not at all.
@@ -105,7 +105,7 @@ func (d *Docker) forget(attempt string) error {
 	delete(d.started, attempt)
 	d.mu.Unlock()
 	if err := os.Remove(d.recordPath(attempt)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+		return pathless(err)
 	}
 	return nil
 }
@@ -138,7 +138,7 @@ func (d *Docker) Start(ctx context.Context, c workspace.ContainerCommand) (works
 		r.Folder = path.Dir(c.In.Dir)
 	}
 	if err := d.keep(c.Attempt, r); err != nil {
-		return nil, fmt.Errorf("docker: the attempt cannot be written down: %w", err)
+		return nil, fmt.Errorf("docker: the attempt cannot be written down: %w", pathless(err))
 	}
 	args := []string{}
 	if c.Stdin != nil {
@@ -151,7 +151,7 @@ func (d *Docker) Start(ctx context.Context, c workspace.ContainerCommand) (works
 	args = append(append(args, r.Container, "sh", "-c", wrapper, "reel"), c.Dirs...)
 	args = append(append(args, "--"), c.Args...)
 	client, err := d.launch(ctx, c.Attempt, workspace.Command{
-		Path: d.Program, Args: command(host, "exec", args...), Env: environment(),
+		Path: d.client(), Args: command(host, "exec", args...), Env: environment(),
 		Stdin: c.Stdin, Stdout: c.Stdout, Stderr: c.Stderr,
 	})
 	if err != nil {

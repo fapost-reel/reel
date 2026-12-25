@@ -80,6 +80,14 @@ func (l *Leader) place(ctx context.Context, p nodes.Project, commit string) (exe
 	case !found && chosen:
 		return refused("no container shares the project's folder any more: start Devilbox, or choose this Mac %s", inSettings)
 	case !found:
+		// Docker answers, and the Devilbox that held the project is gone.
+		shared, failed := l.sharedFolder(ctx)
+		if failed != nil {
+			return here, failed
+		}
+		if within(shared, folder) {
+			return refused("Devilbox shared the project's folder, and no container does now: start Devilbox, or choose this Mac %s", inSettings)
+		}
 		return here, nil
 	}
 	if err := l.Engine.SawShared(ctx, c.Shares()); err != nil {
@@ -151,6 +159,9 @@ type PlaceView struct {
 	// Silent says that Docker did not answer, Problem why what was found cannot be told.
 	Silent  bool
 	Problem string
+	// Known says that Devilbox was seen to share the project's folder before: without a choice no
+	// check of it runs on this Mac.
+	Known bool
 	// Container is the one that shares the project's folder, nil where none was found.
 	Container *workspace.Container
 	// Trees is the folder the trees of the runs go to while the checks run in the container.
@@ -180,6 +191,11 @@ func (l *Leader) LookPlace(ctx context.Context, project string) (PlaceView, erro
 			}
 		}
 	}
+	shared, err := l.sharedFolder(ctx)
+	if err != nil {
+		return view, err
+	}
+	view.Known = within(shared, realPath(p.Path))
 	if l.Containers == nil {
 		return view, nil
 	}

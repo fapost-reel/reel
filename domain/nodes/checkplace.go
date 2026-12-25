@@ -37,7 +37,7 @@ func (p Project) Consent() (c Consent, ok bool) {
 	return c, p.PlaceConsent != "" && json.Unmarshal([]byte(p.PlaceConsent), &c) == nil
 }
 
-// TamperedFiles are the files a check changed that the person has not looked at yet.
+// TamperedFiles are the files that changed during a check and that the person has not looked at yet.
 func (p Project) TamperedFiles() []string {
 	if p.Tampered == "" {
 		return nil
@@ -109,7 +109,7 @@ func (e *Engine) HoldGit(ctx context.Context, repository string, files []string)
 		p.Tampered = strings.Join(all, "\n")
 		suspended := p.Autopilot != Off && p.Suspended == ""
 		if suspended {
-			p.Suspended = "Checks in the container changed files that git runs or Reel reads: " + strings.Join(all, ", ") +
+			p.Suspended = "Files that git runs or Reel reads changed while checks ran in the container: " + strings.Join(all, ", ") +
 				". Look at them, press \"I have looked\" in the project's settings, then resume the autopilot."
 		}
 		if err := c.UpdateProject(p); err != nil {

@@ -46,7 +46,7 @@ const allows = computed(() => {
         <template v-if="place">
             <template v-if="place.tampered.length">
                 <p class="tone-fail" role="alert">
-                    <b>A check changed files that git runs or Reel reads.</b> Reel starts no git in this project until you have looked at them.
+                    <b>Files that git runs or Reel reads changed while a check ran in the container.</b> The check may have changed them, or you or another program. Reel starts no git in this project until you have looked at them.
                 </p>
                 <ul class="place-files">
                     <li v-for="file in place.tampered" :key="file"><code>{{ file }}</code></li>
@@ -64,10 +64,13 @@ const allows = computed(() => {
                 <b>No checks run yet.</b> This project lives in a container that Reel cannot run checks in yet: {{ place.signs }}.
             </p>
             <p v-else-if="place.found === 'silent'">
-                <b>Docker does not answer.</b> Start Docker and reload the page<template v-if="place.choice === 'container'">: no check of this project runs until then</template>.
+                <b>Docker does not answer.</b> Start Docker and reload the page<template v-if="place.choice === 'container' || place.known">: no check of this project runs until then</template>.
             </p>
             <p v-else-if="place.found === 'none' && place.choice === 'container'">
                 <b>No container was found.</b> You chose the container, so Reel runs no checks until Devilbox shares this folder again, or you choose this Mac.
+            </p>
+            <p v-else-if="place.found === 'none' && place.known">
+                <b>No container was found.</b> Devilbox shared this folder before, so Reel runs no checks until it does again, or you choose this Mac.
             </p>
             <p v-else-if="place.found === 'none'">On this Mac. No container was found.</p>
             <p v-else-if="place.changed">
@@ -133,7 +136,7 @@ const allows = computed(() => {
             <div class="set-actions">
                 <button v-if="allows" type="button" class="btn primary" :disabled="busy" @click="allow">Allow the checks in this container</button>
                 <button v-if="place.choice !== ''" type="button" class="btn" :disabled="busy" @click="choose('')">Turn off</button>
-                <button v-if="place.choice !== 'mac' && (box || place.signs || place.found !== 'none' || place.choice !== '')" type="button" class="btn" :disabled="busy" @click="choose('mac')">
+                <button v-if="place.choice !== 'mac' && (box || place.signs || place.known || place.found !== 'none' || place.choice !== '')" type="button" class="btn" :disabled="busy" @click="choose('mac')">
                     Run them on this Mac
                 </button>
             </div>

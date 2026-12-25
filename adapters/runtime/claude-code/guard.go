@@ -100,7 +100,7 @@ func (r *Runtime) CompareGuards(ctx context.Context) error {
 		}
 		if changed := changedSince(g.Files, now); len(changed) > 0 {
 			if r.Tampered == nil {
-				failed = append(failed, errors.New("a check changed what git runs, and nobody is told"))
+				failed = append(failed, errors.New("what git runs changed during a check, and nobody is told"))
 				continue
 			}
 			if err := r.Tampered(ctx, g.Repository, changed); err != nil {
