@@ -143,6 +143,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/nodes/suspend.go` | `failuresToSuspend` 3 failed autopilot runs in a row |
 | `domain/nodes/findings.go`, `circles.go`, `rounds.go` | `repairLimit` 2 repairs before a person is asked; `minorLimit` 5 P2 and P3 of a report, or of the first report's Noticed; `circleLimit` 3 refusals the same way, told apart by 200 characters; `ignoredLimit` 300 characters of an ignored line |
 | `domain/lead/lead.go` | Store looked at every 250 ms; 30 s pause after a network or provider failure; grace at stop 15 s, 30 s for a stage that acts outside; `finishing` 30 s to write a result |
+| `domain/lead/outcome.go` | `lookWithin` 1 min for one look at an unknown outcome |
 | `domain/lead/queue.go` | Queues looked at every 5 s; 30 s pause after a failure; a task whose start was refused is left 10 min |
 | `domain/lead/merge.go` | A pull request looked at every 30 s; no check at all after 2 min means none runs; `mergesFor` 10 min past the limit for a forge that is still merging |
 | `domain/executors/talk.go` | `ConversationLimit` 4 hours, the longest a conversation in a terminal lasts |

@@ -56,16 +56,31 @@ func (l *Leader) recover(ctx context.Context) error {
 // clean reports whether the tree of a lost attempt is as the attempt found it. It is asked only
 // when a repeat could depend on it. Whatever cannot be known is not clean.
 func (l *Leader) clean(ctx context.Context, run nodes.Run, a nodes.Attempt) bool {
-	salvager, ok := l.Runtimes[a.Requested.Runtime].(executors.Salvager)
-	if !ok || run.Mode != nodes.AutopilotFree {
+	if run.Mode != nodes.AutopilotFree {
 		return false
 	}
 	var node nodes.Node
-	var saw string
 	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
-		if node, err = tx.Node(a.Node); err != nil {
-			return err
-		}
+		node, err = tx.Node(a.Node)
+		return err
+	})
+	if stage, _ := run.Route.Stage(node.Stage); err != nil || stage.ActsOutside {
+		return false
+	}
+	same, known := l.asFound(ctx, run, node, a)
+	return same && known
+}
+
+// asFound compares the tree of a run with what the lost attempt recorded of it before it began. Not
+// known where it recorded nothing, or the tree cannot be named now. No process of a lost attempt of
+// the tree may still run.
+func (l *Leader) asFound(ctx context.Context, run nodes.Run, node nodes.Node, a nodes.Attempt) (same, known bool) {
+	salvager, ok := l.Runtimes[a.Requested.Runtime].(executors.Salvager)
+	if !ok {
+		return false, false
+	}
+	var saw string
+	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
 		events, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{"executor.tree"}})
 		for _, e := range events {
 			if e.Attempt == a.ID {
@@ -74,14 +89,15 @@ func (l *Leader) clean(ctx context.Context, run nodes.Run, a nodes.Attempt) bool
 		}
 		return err
 	})
-	if stage, _ := run.Route.Stage(node.Stage); err != nil || saw == "" || stage.ActsOutside {
-		return false
+	if err != nil || saw == "" {
+		return false, false
 	}
 	now, err := salvager.TreeHash(ctx, executors.Request{
 		Attempt: a.ID, Executor: node.Executor, Stage: node.Stage, Tree: run.Tree, BaseCommit: run.BaseCommit,
 	})
 	if err != nil {
 		l.log().Error("the tree of a lost attempt cannot be named", "attempt", a.ID, "error", err)
+		return false, false
 	}
-	return err == nil && now == saw
+	return now == saw, true
 }

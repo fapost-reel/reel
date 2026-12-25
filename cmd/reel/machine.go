@@ -175,6 +175,10 @@ func (s *starter) Head(ctx context.Context, root string) (string, error) {
 	return s.leader.Head(ctx, root)
 }
 
+func (s *starter) Outcome(ctx context.Context, run string) (lead.Outcome, error) {
+	return s.leader.Outcome(ctx, run)
+}
+
 func (s *starter) Preview(ctx context.Context, run string) (forge.Preview, error) {
 	return s.leader.Preview(ctx, run)
 }

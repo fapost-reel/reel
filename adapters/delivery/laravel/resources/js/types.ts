@@ -115,7 +115,46 @@ export interface Said {
     why: string
 }
 
+/** One time somebody decided about a run: a person, the autopilot or Reel. */
+export interface Intervention {
+    at: string
+    by: string
+    stage: string
+    /** The kind of the decision, or the type of the event where there was none. */
+    kind: string
+    question: string
+    choice: string
+    /** "" when no reason was named. */
+    reason: string
+    /** The digest or commit a yes was for, "" for the rest. */
+    for: string
+}
+
+/** What a branch is to the commit of a run, in one place; "unknown" is never "none". */
+export type Held = 'unknown' | 'none' | 'ours' | 'other' | 'there' | 'no_forge'
+
+export interface Sent {
+    branch: string
+    local: Held
+    remote: Held
+    pull: 'unknown' | 'none' | 'open' | 'merged' | 'closed' | 'unattributed' | 'no_forge'
+    number: number
+    url: string
+}
+
+/** What can be told now of an attempt nobody knows the end of. */
+export interface Outcome {
+    /** Why nothing can be said; "" otherwise. */
+    error: string
+    /** Both are "" for the stage that sends, and sent is null for every other. */
+    process: '' | 'ended' | 'may_run' | 'unknown'
+    files: '' | 'same' | 'different' | 'busy' | 'unknown'
+    sent: Sent | null
+}
+
 export interface Run extends RunEntry {
+    /** Every decision about the run and those it replaced, the oldest first. */
+    history?: Intervention[]
     /** The project's scripts of the run's merge; null when there are none. */
     scripts?: MergeScripts | null
     /** The first class of a task that had none, and who chose it; null for any other. */
@@ -326,6 +365,8 @@ export interface Question {
 
 export interface Waiting {
     need: string
+    /** The cancel that is asked and waits behind an unknown outcome; null when there is none. */
+    cancel?: Said | null
     reason: string
     stage: string
     /** The outcome is unknown and the old process may still run. */

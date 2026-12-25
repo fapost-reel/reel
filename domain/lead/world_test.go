@@ -73,6 +73,8 @@ type turn struct {
 	result *executors.Result
 	// hold keeps it running until it is cancelled; deaf keeps it running even then.
 	hold, deaf bool
+	// says are events it tells beside the usual two.
+	says []executors.Event
 }
 
 // agent stands for every runtime, Reel's own included.
@@ -87,6 +89,9 @@ type agent struct {
 	tree      string
 	hashed    int
 	discarded []string
+	// hashing runs while a tree is named, and hashErr is how that fails.
+	hashing func(context.Context)
+	hashErr error
 }
 
 func (a *agent) Capabilities(context.Context) (executors.Capabilities, error) {
@@ -107,9 +112,12 @@ func (a *agent) Start(_ context.Context, req executors.Request) (executors.Execu
 	if t.startErr != nil {
 		return nil, t.startErr
 	}
-	e := &execution{agent: a, req: req, turn: t, events: make(chan executors.Event, 2), cancel: make(chan struct{})}
+	e := &execution{agent: a, req: req, turn: t, events: make(chan executors.Event, 2+len(t.says)), cancel: make(chan struct{})}
 	e.events <- executors.Event{Type: "tree", Message: tree}
 	e.events <- executors.Event{Type: "note", Message: req.Stage}
+	for _, said := range t.says {
+		e.events <- said
+	}
 	close(e.events)
 	if started != nil {
 		started(req)
@@ -117,11 +125,17 @@ func (a *agent) Start(_ context.Context, req executors.Request) (executors.Execu
 	return e, nil
 }
 
-func (a *agent) TreeHash(context.Context, executors.Request) (string, error) {
+func (a *agent) TreeHash(ctx context.Context, _ executors.Request) (string, error) {
+	a.mu.Lock()
+	a.hashed++
+	hashing := a.hashing
+	a.mu.Unlock()
+	if hashing != nil {
+		hashing(ctx)
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.hashed++
-	return a.tree, nil
+	return a.tree, errors.Join(ctx.Err(), a.hashErr)
 }
 
 func (a *agent) Discard(_ context.Context, attempt string) error {
@@ -194,14 +208,42 @@ type box struct {
 	mu          sync.Mutex
 	check, stop error
 	stopped     []string
+	// alive are the attempts a process of which runs, aliveErr is how asking fails.
+	alive    map[string]bool
+	aliveErr error
+	// stopping runs before a process is stopped.
+	stopping func(attempt string)
+	// checking runs while the sandbox proves itself.
+	checking func(context.Context)
 }
 
-func (b *box) Check(context.Context) error { return b.check }
+// set changes what the sandbox says while a daemon runs.
+func (b *box) set(change func()) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	change()
+}
+
+func (b *box) Alive(_ context.Context, attempt string) (bool, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.alive[attempt], b.aliveErr
+}
+
+func (b *box) Check(ctx context.Context) error {
+	if b.checking != nil {
+		b.checking(ctx)
+	}
+	return cmp.Or(ctx.Err(), b.check)
+}
 
 func (b *box) Stop(_ context.Context, attempt string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.stopped = append(b.stopped, attempt)
+	if b.stopping != nil {
+		b.stopping(attempt)
+	}
 	return b.stop
 }
 
@@ -323,6 +365,11 @@ type outbox struct {
 	mergeErrs []error
 	merged    []string
 	looks     int
+	// sent is what is out there of any run, sentFor the commits it was asked about, looking runs
+	// while it is asked.
+	sent    forge.Sent
+	sentFor []string
+	looking func(context.Context)
 	// words are the forge's, GitHub's when empty.
 	words forge.Words
 	// base is the default branch the forge names, "main" when empty.
@@ -430,6 +477,17 @@ func (o *outbox) Preview(_ context.Context, req executors.Request) (forge.Previe
 	defer o.mu.Unlock()
 	o.previews = append(o.previews, req)
 	return forge.Preview{Branch: "b", Commit: strings.Repeat("0", 40), Digest: o.digest}, o.noPreview
+}
+
+func (o *outbox) Sent(ctx context.Context, _ executors.Request, commit string) forge.Sent {
+	o.mu.Lock()
+	o.sentFor = append(o.sentFor, commit)
+	looking, sent := o.looking, o.sent
+	o.mu.Unlock()
+	if looking != nil {
+		looking(ctx)
+	}
+	return sent
 }
 
 func (o *outbox) State(ctx context.Context, _, _ string, _ artifacts.PullRequestContent) (forge.State, error) {

@@ -22,6 +22,8 @@ type Waiting struct {
 	Stop int64  `json:"stop"`
 	// StillRuns says that the outcome is unknown because a lost process could not be proved stopped.
 	StillRuns bool `json:"stillRuns"`
+	// Cancel is the cancel that waits behind an unknown outcome, null when none was asked.
+	Cancel *Said `json:"cancel"`
 	// Raised is the class a stage asked for, Higher whether there is a route to start it along.
 	Raised string `json:"raised"`
 	Higher bool   `json:"higher"`
@@ -71,6 +73,16 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 		return nil, err
 	}
 	w.Node, w.Stop = at.Node, at.Stop
+	if run.Need == nodes.NeedUnknown {
+		asked, requested, err := nodes.CancelAsked(tx, run.ID)
+		if err != nil {
+			return nil, err
+		}
+		if requested {
+			cancel := word(asked)
+			w.Cancel = &cancel
+		}
+	}
 	if len(made) == 0 {
 		return w, nil
 	}

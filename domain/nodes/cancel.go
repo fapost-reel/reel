@@ -23,6 +23,19 @@ func (c *change) cancelRequest(run string) (reason string, requested bool, err e
 	return list[i].Reason, true, err
 }
 
+// CancelAsked is the request to cancel a run, with the reason a person named for it.
+func CancelAsked(tx Tx, run string) (asked Decision, requested bool, err error) {
+	list, err := tx.Decisions(run)
+	i := slices.IndexFunc(list, func(d Decision) bool { return d.Kind == cancelDecision })
+	if i < 0 {
+		return asked, false, err
+	}
+	if asked = list[i]; asked.Reason == cancelledOnThePage {
+		asked.Reason = ""
+	}
+	return asked, true, err
+}
+
 // notCancelled refuses what would move a run on that a person asked to cancel.
 func (c *change) notCancelled(run string) error {
 	_, requested, err := c.cancelRequest(run)

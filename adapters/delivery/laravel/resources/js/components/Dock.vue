@@ -5,6 +5,7 @@ import { saidBy } from '../status'
 import type { Finding, Question, Said, Waiting } from '../types'
 import GateAsk from './GateAsk.vue'
 import Icon from './Icon.vue'
+import Outcome from './Outcome.vue'
 import SendPreview from './SendPreview.vue'
 
 /** What the run waits for the person to decide, and the ways to decide it. */
@@ -29,7 +30,9 @@ const sentence = computed(() => {
             : stage + (props.waiting.lower ? ' asks to lower' : ' raised') + ' the class of the task' + (props.waiting.raised ? ' to ' + props.waiting.raised : '') + '.',
         review: props.waiting.reReview ? 'A review found a P0 or a P1, and two repairs did not settle it.' : 'A review found a P0 or a P1.',
         attempts: 'No attempt is left at ' + stage + '.',
-        unknown: 'Nobody knows how the last attempt of ' + stage + ' ended.',
+        unknown: props.waiting.cancel
+            ? 'You asked to cancel this run, and nobody knows how its last attempt ended.'
+            : 'Nobody knows how the last attempt of ' + stage + ' ended.',
         access: 'The executor of ' + stage + ' cannot be reached as it is set up.',
         gate: !props.waiting.gate
             ? ''
@@ -146,10 +149,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
         <p v-if="said"><b>{{ said }}</b></p>
         <p v-if="more" class="c2">{{ more }}</p>
         <p v-if="waiting.why" class="c2">{{ waiting.why }}</p>
-        <p v-if="waiting.stillRuns" class="c2">
-            Its process may still be running, so nothing new was started in the same files. Reel tries to stop it again when you press Repeat. If this
-            comes back, restart your Mac.
-        </p>
+        <p v-if="waiting.cancel" class="c2">{{ saidBy(waiting.cancel, minutes(Date.parse(waiting.cancel.at))) }}</p>
         <template v-if="waiting.need === 'stopped'">
             <p v-if="stopped" class="c2">{{ saidBy(stopped, minutes(Date.parse(stopped.at))) }}</p>
             <p class="c2">Its process has ended. The files it changed are still there.</p>
@@ -272,7 +272,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             <button type="button" class="btn primary" :disabled="busy" @click="send('repeat')">Run it again</button>
             <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
         </div>
-        <div v-else-if="['attempts', 'unknown', 'access'].includes(waiting.need)" class="actions">
+        <!-- Another stop looks anew; a refresh of the same one keeps what was seen. -->
+        <Outcome
+            v-else-if="waiting.need === 'unknown'"
+            :key="waiting.node + ' ' + waiting.stop"
+            :address="address ?? ''"
+            :busy="busy"
+            :cancelled="!!waiting.cancel"
+            :still-runs="waiting.stillRuns"
+            @repeat="send('repeat')"
+            @close="send('cancel')"
+        />
+        <div v-else-if="['attempts', 'access'].includes(waiting.need)" class="actions">
             <button type="button" class="btn primary" :disabled="busy" @click="send('repeat')">Repeat</button>
             <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
         </div>

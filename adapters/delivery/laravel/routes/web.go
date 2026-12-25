@@ -59,6 +59,8 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/runs", h.Runs.Start)
 	r.Post("/projects/{project}/reach", h.Autopilot.Level)
 	r.Get("/projects/{project}/runs/{run}/preview", h.Runs.Preview)
+	// Git and the forge are asked; the look has a limit of its own, over the framework's 30 s.
+	r.Get("/projects/{project}/runs/{run}/outcome", h.Runs.Outcome).Timeout(0)
 	r.Post("/projects/{project}/runs/{run}/send", h.Runs.Send)
 	// Run fetches the default branch first.
 	r.Post("/projects/{project}/runs/{run}/scripts/run", h.Runs.RunScript).Timeout(0)

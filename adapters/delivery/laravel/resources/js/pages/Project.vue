@@ -11,7 +11,6 @@ import Findings from '../components/Findings.vue'
 import GateLine from '../components/GateLine.vue'
 import Icon from '../components/Icon.vue'
 import IssueChange from '../components/IssueChange.vue'
-import Journal from '../components/Journal.vue'
 import Judged from '../components/Judged.vue'
 import MergeAsk from '../components/MergeAsk.vue'
 import NodePanel from '../components/NodePanel.vue'
@@ -19,6 +18,7 @@ import Paused from '../components/Paused.vue'
 import RouteTable from '../components/RouteTable.vue'
 import RunControl from '../components/RunControl.vue'
 import RunStatus from '../components/RunStatus.vue'
+import SidePanel from '../components/SidePanel.vue'
 import { useClock } from '../clock'
 import { holdsThree } from '../gate'
 import { merge } from '../live'
@@ -160,7 +160,7 @@ function loadOlder() {
             <IssueChange v-if="issue" :key="project.id + '/' + run.task" :project="project.id" :task="run.task" :issue="issue" :tracker="tracker" />
             <div class="detail">
                 <NodePanel :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" :busy="busy" @again="act('check-again', { left: $event })" @stop="act('stop', $event)" @hold="act('hold-merge', $event)" />
-                <Journal :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" @older="loadOlder" />
+                <SidePanel :key="run.id" :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" :history="run.history ?? []" @older="loadOlder" />
             </div>
         </template>
 

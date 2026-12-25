@@ -39,7 +39,7 @@ const tone = (event: JournalEvent) => (event.type === 'run.waiting' && event.rea
 
 <template>
     <section class="journal" aria-label="Journal">
-        <h2>Journal <span v-if="live" class="tone-run">Live</span></h2>
+        <h2>Journal <span v-if="live" class="tone-run">Live</span> <slot name="switch" /></h2>
         <p v-if="events.length === 0" class="c2">No events yet.</p>
         <ul v-else>
             <li v-for="event in newestFirst" :key="event.seq">
