@@ -99,6 +99,9 @@ func (h *Handler) register(ctx context.Context, path string) (nodes.Project, err
 		return refuse("%s is already a project. Choose it in the list of projects.", path)
 	}
 	p, err := h.Engine.AddProject(ctx, path)
+	if errors.Is(err, nodes.ErrElsewhere) {
+		return refuse("%s", frame.Said(err))
+	}
 	if errors.Is(err, nodes.ErrRefused) {
 		return refuse("%s cannot be added.", path)
 	}

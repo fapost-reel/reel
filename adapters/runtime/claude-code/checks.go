@@ -79,6 +79,11 @@ func (a *attempt) checked() (node cli, end *executors.Result) {
 			return cli{}, &executors.Result{Status: executors.Stopped}
 		}
 		release = held
+		// Asked again: the wait may have been long, and another Reel started in it.
+		if open.access, open.note, open.ports = a.access(); len(open.ports) == 0 {
+			release()
+			release = func() {}
+		}
 	}
 	limit := cmp.Or(a.runtime.checksLimit, checksTime)
 	until := time.Now().Add(limit)

@@ -187,6 +187,17 @@ func (l *Leader) Discuss(ctx context.Context, run, node, name string) (executors
 	if err := l.afterTheLast(ctx, run); err != nil {
 		return nil, err
 	}
+	// In the way of a stop from before the run is held until the end of the conversation is written.
+	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkDialog, Run: run})
+	if err != nil {
+		return nil, err
+	}
+	talking := false
+	defer func() {
+		if !talking {
+			leave()
+		}
+	}()
 	l.letting.Lock()
 	l.talkMu.Lock()
 	if l.talks[run] != nil {
@@ -251,7 +262,7 @@ func (l *Leader) Discuss(ctx context.Context, run, node, name string) (executors
 		l.over(live, t, how, nil)
 		return nil, err
 	}
-	started.t = t
+	started.t, started.leave, talking = t, leave, true
 	l.talkMu.Lock()
 	t.talk = started
 	ending := t.ending
@@ -393,6 +404,8 @@ type stepTalk struct {
 	keep    bool
 	tree    workspace.Tree
 	opening []string
+	// leave counts the conversation out of the way of a stop.
+	leave func()
 
 	mu           sync.Mutex
 	closed, told bool
@@ -411,6 +424,8 @@ func (c *stepTalk) Close(ctx context.Context) error {
 	if c.closed {
 		return nil
 	}
+	// Also when a process could not be stopped, as with a dialog.
+	defer c.leave()
 	ctx = context.WithoutCancel(ctx)
 	err := c.Conversation.Close(ctx)
 	if !c.told {

@@ -8,6 +8,7 @@ import type { State } from '../live'
 import type { Frame } from '../types'
 import Command from './Command.vue'
 import Icon from './Icon.vue'
+import LineMark from './LineMark.vue'
 
 /** The header with the autopilot's switch and the project's level, and under it what a person has to know first. */
 const props = defineProps<{ frame: Frame; connection: State; list: boolean; machine?: boolean }>()
@@ -57,7 +58,7 @@ function post(path: string, data: Record<string, string> = {}) {
         <button type="button" class="btn list-button" aria-controls="side-list" :aria-expanded="list" @click="$emit('list')">
             <Icon name="chevron" />Runs
         </button>
-        <div class="title"><slot /></div>
+        <div class="title"><slot /><LineMark /></div>
         <div class="autopilot">
             <span id="autopilot-label" class="c3">Autopilot</span>
             <div class="seg" role="group" aria-labelledby="autopilot-label">

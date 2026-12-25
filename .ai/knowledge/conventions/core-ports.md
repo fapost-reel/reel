@@ -24,6 +24,9 @@ paths:
   - "adapters/desktop/**"
   - "domain/external/**"
   - domain/nodes/external.go
+  - "domain/builds/**"
+  - "adapters/builds/**"
+  - domain/nodes/other.go
 summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Trees, Forge, Secrets, Keeper, Telegram and Desktop, and whoever signals the end of an external stage, may, must and must not do.
 reviewed_at: 2026-12-25
 ---
@@ -47,6 +50,43 @@ An implementation of a port keeps these promises, and its tests show it.
   of the project, and of no other.
 - MUST keep one notice of an event on a channel, whoever inserts it again, and refuse a state of it that goes back.
 - MUST NOT decide which move is allowed, change what is finished, or put 0 for missing data.
+- A change that writes what an older build would not understand brings a migration, even an empty one. An older build refuses
+  records by the names of the migrations alone, so without one it opens them and writes over what it cannot read.
+
+**The records on disk** (`adapters/store/sqlite`)
+
+- MUST refuse records that name a migration this build does not have (`ErrNewer`), before anything of them is written. The check
+  reads the journal of the database too: a newer build that was killed may have left the name there alone.
+- MUST copy records that are there before their first pending migration, and migrate nothing without the copy. A fresh database
+  needs none. No new copy is made while the records are those of the newest one.
+- MUST, when a migration fails or was cut off, put the copy back before anything else is read, keep the broken database beside, and
+  never let its `-wal`, `-shm` or journal be read into another one. A kill at any step is finished by the next start.
+- MUST NOT remove the copy a return needs, whatever its age by its name says.
+
+- MUST, opened `Holding`, keep what a return takes after a migration until `Confirm` or `Return`; `Return`, `Keep`, `Rewind` and
+  `Confirm` each do nothing twice, so a kill in the middle only has them run anew.
+
+**A parent and its build** (`adapters/builds/local`, pinned by `contract_test.go`). The two may come from different commits, so the
+contract only grows and each side ignores what it does not know.
+
+- The parent runs `serve` with the data folder, the port, the assets and `--no-open`, sets `REEL_PARENT`, and `REEL_SWITCH` for a
+  start that is not confirmed; descriptor 3 is read by the build and 4 written, one JSON object a line.
+- A build MUST say "ready" only after the migration, the page and the check of the sandbox, and until the parent says "work" touch
+  nothing but the database: no recovery, no leader, no message, nothing written that is sent or kept in a project. It MUST stop
+  when the parent is gone.
+- The parent MUST record a build as current before it says "work", open no database while a build lives, and switch nothing by
+  itself. It alone, holding `parent.lock`, writes `builds.json`, returns a copy, and reads `trying` as a switch that failed. A
+  `builds.json` that cannot be read, or a current program that is missing, starts nothing and is named.
+- The parent MUST compare the journal's last event again once the build is gone, before it puts a copy back: a build takes answers
+  until it ends. With a newer one the newer build starts again, on its own records.
+- After the confirmation there is no automatic way back.
+
+**The other line** (`MayAdd`, `MayDrive` of `nodes.Engine`)
+
+- MAY wait a moment for another program, and refuse where it cannot tell (`nodes.Elsewhere`, with what to do).
+- MUST be asked outside any transaction. A refusal suspends no autopilot and sets no task aside: it passes by itself.
+- MUST compare folders as adding a project does: the same path or the same file. A second clone of a repository is another
+  project to both lines.
 
 **Source** (`domain/nodes`)
 
