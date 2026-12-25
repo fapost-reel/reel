@@ -161,6 +161,20 @@ func ReadControl(tx nodes.Tx, run nodes.Run, made []nodes.Node, attempts map[str
 	return out, nil
 }
 
+// Times are how long a run worked and waited for the person. Unknown counts the spans of which the
+// journal does not say how long they took.
+type Times struct {
+	WorkMs    int64 `json:"workMs"`
+	WaitingMs int64 `json:"waitingMs"`
+	Running   bool  `json:"running"`
+	Unknown   int   `json:"unknown"`
+}
+
+// TimesFrom are the times of a run as the page and a tool give them.
+func TimesFrom(t nodes.Times) Times {
+	return Times{WorkMs: t.Work.Milliseconds(), WaitingMs: t.Waiting.Milliseconds(), Running: t.Running, Unknown: t.Unknown}
+}
+
 // Sum is one metric over some attempts. Value is null when none of them reported it.
 type Sum struct {
 	Metric   string   `json:"metric"`
@@ -249,6 +263,7 @@ type View struct {
 	Questions []artifacts.Question `json:"questions,omitempty"`
 	Stages    []Stage              `json:"stages"`
 	Sums      []Sum                `json:"sums"`
+	Times     Times                `json:"times"`
 }
 
 // Stage is a stage of the run's route: the status of its newest node, "" before it began.
@@ -289,6 +304,11 @@ func Read(ctx context.Context, store nodes.Store, content nodes.Content, project
 			return err
 		}
 		v.Sums = Sums(all, observations)
+		events, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{"run.", "attempt."}})
+		if err != nil {
+			return err
+		}
+		v.Times = TimesFrom(nodes.TimesOf(events, time.Now()))
 		for _, s := range Stages(run.Route, made) {
 			stage := Stage{Name: s.Name}
 			for _, n := range made {

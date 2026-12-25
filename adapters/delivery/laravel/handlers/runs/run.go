@@ -225,12 +225,7 @@ type Outside struct {
 // Sum is a metric added up over finished attempts. Value is null when nothing was counted.
 type Sum = acts.Sum
 
-type Times struct {
-	WorkMs    int64 `json:"workMs"`
-	WaitingMs int64 `json:"waitingMs"`
-	Running   bool  `json:"running"`
-	Unknown   int   `json:"unknown"`
-}
+type Times = acts.Times
 
 // loaded is a run with the records its node panel is made from.
 type loaded struct {
@@ -383,7 +378,7 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		return l, err
 	}
 	t := nodes.TimesOf(events, now)
-	l.Times = Times{WorkMs: t.Work.Milliseconds(), WaitingMs: t.Waiting.Milliseconds(), Running: t.Running, Unknown: t.Unknown}
+	l.Times = acts.TimesFrom(t)
 	spans, waits := map[string]*Span{}, map[string][]Span{}
 	for _, s := range t.Spans {
 		out := Span{From: s.From, To: s.To, Open: s.Open, Outcome: string(s.Outcome)}

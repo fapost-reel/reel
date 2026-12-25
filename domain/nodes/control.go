@@ -101,6 +101,10 @@ func (e *Engine) Pause(ctx context.Context, run, why string) error {
 		if err != nil || stands && !talk && !over {
 			return err
 		}
+		// Written over a conversation's, an agent's pause would be one the agent lifts.
+		if talk && c.by == journal.Agent {
+			return fmt.Errorf("%w: a conversation about the run holds it already", ErrRefused)
+		}
 		if err := c.notCancelled(run); err != nil {
 			return err
 		}
@@ -157,12 +161,13 @@ func (e *Engine) resume(ctx context.Context, run, why string, honoured bool) err
 		if err != nil {
 			return err
 		}
+		// An agent lifts what an agent paused and nothing else: not a person's pause, and not a
+		// conversation's.
+		if stands && c.by == journal.Agent && (asked.By != journal.Agent || talkPause(asked)) {
+			return ErrPersonsPause
+		}
 		if stands && talkPause(asked) {
 			return fmt.Errorf("%w: the run waits on a conversation: go on from there", ErrRefused)
-		}
-		// An agent lifts what an agent paused and nothing else.
-		if stands && c.by == journal.Agent && asked.By != journal.Agent {
-			return ErrPersonsPause
 		}
 		paused := r.Status == RunWaiting && r.Need == NeedPaused
 		if paused && !honoured {
