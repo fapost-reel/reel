@@ -472,6 +472,20 @@ type bases struct {
 	// mend is what Mend does and says.
 	mend   func() bool
 	mended int
+	// since is what the copy holds that a commit does not, sinceErr how asking fails; compared counts
+	// the askings and documents are what the last one asked about.
+	since     forge.Since
+	sinceErr  error
+	compared  int
+	documents map[string]string
+}
+
+func (b *bases) Since(_ context.Context, _, _ string, documents map[string]string) (forge.Since, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.compared++
+	b.documents = documents
+	return b.since, b.sinceErr
 }
 
 func (b *bases) Fresh(ctx context.Context, root, _ string) (string, error) {

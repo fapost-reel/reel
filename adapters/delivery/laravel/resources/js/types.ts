@@ -152,6 +152,21 @@ export interface Outcome {
     sent: Sent | null
 }
 
+/** What changed around a paused run; "unknown" is never "nothing". */
+export interface Changes {
+    /** Why nothing can be said; "" otherwise. */
+    error: string
+    /** The pause it was asked of. */
+    stop: number
+    /** commits is null where main was not compared; asOf is when the copy of it was fetched, "" where nobody wrote that down. */
+    main: { state: 'known' | 'silent' | 'unasked' | 'level' | 'no_origin' | 'fetching' | 'unknown'; commits: number | null; asOf: string }
+    /** "none": the run has changed no file, so there is nothing to hold against main. */
+    same: { state: 'none' | 'known' | 'unknown'; names: string[] }
+    knowledge: { state: 'known' | 'unknown'; names: string[] }
+    /** With "different" and no names there were too many to keep. */
+    files: { state: 'same' | 'different' | 'unknown'; names: string[] }
+}
+
 export interface Run extends RunEntry {
     /** Every decision about the run and those it replaced, the oldest first. */
     history?: Intervention[]

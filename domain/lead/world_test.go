@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -92,6 +93,23 @@ type agent struct {
 	// hashing runs while a tree is named, and hashErr is how that fails.
 	hashing func(context.Context)
 	hashErr error
+	// files are what every tree is listed to differ in from its base, listed counts the listings.
+	files  map[string]string
+	listed int
+}
+
+// TreeFiles lists the tree as TreeHash names it, under the same hooks.
+func (a *agent) TreeFiles(ctx context.Context, _ executors.Request) (executors.Listing, error) {
+	a.mu.Lock()
+	a.listed++
+	hashing := a.hashing
+	a.mu.Unlock()
+	if hashing != nil {
+		hashing(ctx)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return executors.Listing{Tree: a.tree, Files: maps.Clone(a.files)}, errors.Join(ctx.Err(), a.hashErr)
 }
 
 func (a *agent) Capabilities(context.Context) (executors.Capabilities, error) {

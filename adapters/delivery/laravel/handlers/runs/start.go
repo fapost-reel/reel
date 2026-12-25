@@ -34,6 +34,8 @@ type Machine interface {
 	Preview(ctx context.Context, run string) (forge.Preview, error)
 	// Outcome looks at what is known of a run that waits with an unknown outcome. It changes nothing.
 	Outcome(ctx context.Context, run string) (lead.Outcome, error)
+	// Changes looks at what changed around a paused run. It writes nothing of the run.
+	Changes(ctx context.Context, run string) (lead.Changes, error)
 	// Stands refuses a manual run whose checkout stands on another commit than the one it began from.
 	Stands(ctx context.Context, run string) error
 }

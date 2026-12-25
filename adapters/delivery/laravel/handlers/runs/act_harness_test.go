@@ -41,8 +41,11 @@ type machine struct {
 	noPreview error
 	previewed []string
 	// outcome is what a look at an unknown outcome finds, noOutcome how it fails.
-	outcome   lead.Outcome
-	noOutcome error
+	outcome      lead.Outcome
+	noOutcome    error
+	changes      lead.Changes
+	noChanges    error
+	changesAsked int
 	// words are those of the forge of the project; asked are the checkouts Accounts was asked of.
 	words forge.Words
 	asked []string
@@ -93,6 +96,13 @@ func (m *machine) Outcome(context.Context, string) (lead.Outcome, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.outcome, m.noOutcome
+}
+
+func (m *machine) Changes(context.Context, string) (lead.Changes, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.changesAsked++
+	return m.changes, m.noChanges
 }
 
 func (m *machine) Stands(context.Context, string) error {
