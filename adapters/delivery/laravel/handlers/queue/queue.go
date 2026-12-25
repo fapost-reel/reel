@@ -57,7 +57,8 @@ type blocked struct {
 	Kind string `json:"kind"`
 }
 
-type view struct {
+// View is a project's queue as a page shows it.
+type View struct {
 	// Error says why the queue cannot be shown, "" when it can.
 	Error     string    `json:"error"`
 	Revision  int64     `json:"revision"`
@@ -80,15 +81,16 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		return frame.Fail(err)
 	}
 	props := f.Props()
-	props["queue"] = h.read(r, f.Project)
+	props["queue"] = Read(r, h.Engine, h.Log, f.Project)
 	return inertia.Render("Queue", props)
 }
 
-func (h *Handler) read(ctx context.Context, project frame.Project) view {
-	out := view{Items: []item{}, Blocked: []blocked{}, Alone: []string{}}
-	q, err := h.Engine.Queue(ctx, project.ID)
+// Read is the queue of a project for a page. A queue that cannot be read says why in its place.
+func Read(ctx context.Context, engine *nodes.Engine, log *slog.Logger, project frame.Project) View {
+	out := View{Items: []item{}, Blocked: []blocked{}, Alone: []string{}}
+	q, err := engine.Queue(ctx, project.ID)
 	if err != nil {
-		h.Log.Warn("the queue cannot be read", "project", project.ID, "error", err)
+		log.Warn("the queue cannot be read", "project", project.ID, "error", err)
 		out.Error = unreadable(project.Path, err)
 		return out
 	}
