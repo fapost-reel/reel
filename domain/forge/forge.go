@@ -76,8 +76,8 @@ type Forge interface {
 	// is merging it.
 	State(ctx context.Context, r Repository, account string, number int) (State, error)
 	// Ending is whether a pull request is over and, of a merged one, what was merged: whether its
-	// commits hold the commit, where it went and when. An open one takes one request and reads no
-	// check. It fails with ErrMerging while the forge is merging it.
+	// commits hold the commit, where it went and when. An open one takes one request, beside what
+	// proves the account, and reads no check. It fails with ErrMerging while the forge is merging it.
 	Ending(ctx context.Context, r Repository, account string, number int, commit string) (Ending, error)
 	// Merge merges a pull request as the commit and as no other, in the way the repository sets, or
 	// where it leaves the choice with a merge commit, else squashed, else rebased. It passes by no

@@ -245,8 +245,10 @@ func TestOldPullRequestsAreAskedRarely(t *testing.T) {
 			t.Errorf("asked %d times after six minutes", n)
 		}
 		stop()
-		// Ten days old, it comes again after a fiftieth of that, and one of a year after a day.
-		for age, again := range map[time.Duration]time.Duration{10 * 24 * time.Hour: 5 * time.Hour, 365 * 24 * time.Hour: 24 * time.Hour} {
+		// Ten days old, it comes again after a fiftieth of that, and one of a year after a day. In this
+		// order, since the clock goes on from one to the next.
+		for _, c := range []struct{ age, again time.Duration }{{10 * 24 * time.Hour, 5 * time.Hour}, {365 * 24 * time.Hour, 24 * time.Hour}} {
+			age, again := c.age, c.again
 			time.Sleep(age)
 			looks, stop := serve()
 			looks(time.Second)
