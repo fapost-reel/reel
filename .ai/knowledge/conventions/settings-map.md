@@ -21,7 +21,7 @@ same change.
   Reel does not open Jig's `.ai/config.local.yaml`.
 - The project's tracker is in `.reel/tracker.md`, beside the process, and a person's consent to it in the database
   (adr-20261224-an-issue-is-read-by-a-short-step).
-- The project's scripts after a merge are listed in `.reel/hooks.yaml`, and a person's yes to their text is in the database.
+- The project's scripts after a pull request is opened or merged are listed in `.reel/hooks.yaml`, and a person's yes to their text is in the database.
 - A setting of Reel is listed in `settings.All()` (`domain/settings/settings.go`).
 - `TestEverySettingHasARow` (`domain/settings/map_test.go`) holds the first two tables to `jig config keys --json` and to
   `settings.All()`. It does not see a number written into code: that is for review.
@@ -83,7 +83,7 @@ A decision is one of:
 | `notify.autopilot` | Later | — | With "Notifications" |
 | `notify.interactive` | Later | — | With "Notifications" |
 | `knowledge.require_frontmatter` | Reads | `require_frontmatter` | Required unless turned off, read at the run's base commit: consolidation writes no document without front matter |
-| `profiles` | Reads | `profiles` | Which of Jig's profiles Reel runs before a verification, read at the run's base commit; `generic` alone checks nothing. Run without a script: `go`, `node`, `php`, `shell` and layers over them; of another one the document says that Reel does not run it. Their `carry`, `lock` and `install` say what a run's tree is given; `covers` hands a check to another profile and `requires` only warns |
+| `profiles` | Reads | `profiles` | Which of Jig's profiles Reel runs before a verification, read at the run's base commit; `generic` alone checks nothing. Run without a script: `go`, `node`, `php`, `python`, `shell` and layers over them; of another one the document says that Reel does not run it. Their `carry`, `lock` and `install` say what a run's tree is given; `covers` hands a check to another profile and `requires` only warns |
 | `adapters` | Not needed | — | Jig's own installation |
 | `upgrade.merge` | Not needed | — | Jig's own upgrade |
 | `run.exec` | Not needed | — | Where Jig runs its checks |
@@ -109,7 +109,7 @@ A decision is one of:
 
 ## The list of the scripts after a merge
 
-`.reel/hooks.yaml`, the team's, read at the default branch after a merge: `schema: 1`, `after.merged[]` with `run`, a file in
+`.reel/hooks.yaml`, the team's, read at the default branch after a pull request is opened or merged: `schema: 1`, `after.opened[]` and `after.merged[]` with `run`, a file in
 `.reel/hooks/`; `timeout`, above zero up to 1 h, 10 min unless set; `ask`, to wait for a person at every start. The yes to it is
 the project's, in Reel's database, a person's alone.
 
@@ -145,6 +145,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/lead/lead.go` | Store looked at every 250 ms; 30 s pause after a network or provider failure; grace at stop 15 s, 30 s for a stage that acts outside; `finishing` 30 s to write a result |
 | `domain/lead/outcome.go` | `lookWithin` 1 min for one look at an unknown outcome |
 | `domain/lead/queue.go` | Queues looked at every 5 s; 30 s pause after a failure; a task whose start was refused is left 10 min |
+| `domain/lead/watch.go` | A pull request Reel does not merge: one look every 30 s at the most, at the same one again after a 50th of its age, no sooner than 5 min and no later than 24 h; a look ends after 2 min |
 | `domain/lead/merge.go` | A pull request looked at every 30 s; no check at all after 2 min means none runs; `mergesFor` 10 min past the limit for a forge that is still merging |
 | `domain/executors/talk.go` | `ConversationLimit` 4 hours, the longest a conversation in a terminal lasts |
 | `domain/nodes/draft.go` | The agent's brief is at most 64 KiB and its title 200 characters |
@@ -153,7 +154,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `terminal/socket.go` | A frame of the page is at most 64 KiB, 1 MiB may wait to be typed; 30 s to send a frame, 5 s to read out an ended agent; at most 500 columns and 300 rows |
 | `resources/js/terminal.ts` | Input is sent in pieces of 16 KiB; the same bounds of the size |
 | `domain/hooks/hooks.go` | `DefaultTimeout` 10 min and `MaxTimeout` 1 h of a script after a merge; the list and the files of its folder hold 1 MiB together |
-| `domain/nodes/hookruns.go` | `ScriptAge` 24 h after Reel recorded a merge, past which no script of it starts by itself |
+| `domain/nodes/hookruns.go` | `ScriptAge` 24 h after a merge, by the forge's time, or after a pull request was opened, past which no script of it starts by itself |
 | `domain/lead/after.go` | `scriptGrace` 5 s a script is given when the daemon stops; `scriptShown` 32 KB of the end of its output kept, out of `scriptRead` 64 KB; the leader's 250 ms and 30 s pause; `journalRead` 1000 events read at once |
 | `adapters/sandbox/seatbelt/scripts_darwin.go` | `drained` 5 s for the end of the output after a stop |
 | `domain/lead/tidy.go` | A reason names at most 100 paths |
@@ -178,7 +179,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/runtime/ship/version.go` | `shownVersion` 100, how much of a version is kept and shown |
 | `adapters/runtime/ship/body.go` | `bodyLimit` 60,000, `titleLimit` 200 |
 | `adapters/forge/github/github.go` | `ghLimit` and `httpLimit` 30 s; `replyLimit` 4 MiB; `quoted` 300; `sshLimit` 5 s to ask ssh about an alias of a host |
-| `adapters/forge/github/merge.go` | `pageSize` 100, `maxPages` 10 |
+| `adapters/forge/github/merge.go` | `pageSize` 100, `maxPages` 10; `shownCommits` 250, all that GitHub lists of a pull request |
 | `adapters/forge/gitlab/merge.go` | `lookLimit` 2 min for one look at a merge request, and for the reading before one merge |
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `outputLimit` 64 MiB, `tailLimit` 2 KiB, `bound` 5 s that a stop is given |
 | `adapters/sandbox/seatbelt/proxy.go` | `headerLimit` 16 KiB, `headerWait` 30 s, `dialWait` 20 s |

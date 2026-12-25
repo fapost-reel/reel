@@ -62,7 +62,8 @@ func interventions(tx Tx, run string) (out []Intervention, err error) {
 	}
 	const decided = "decision."
 	events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{
-		decided, pullHeld, PullAgain, PullMerged, PullLeft, "class.kept", planUnchecked, "run." + string(RunCancelled),
+		decided, pullHeld, PullAgain, PullMerged, PullLeft, PullUnwatched, "class.kept", planUnchecked,
+		ScriptAsked, ScriptStop, ScriptLeft, "run." + string(RunCancelled),
 	}})
 	if err != nil {
 		return nil, err
@@ -107,9 +108,13 @@ func interventions(tx Tx, run string) (out []Intervention, err error) {
 		// A run closed by a cancel says so in the decision. Without one Reel closed it itself.
 		case e.Type == "run."+string(RunCancelled) && cancelled:
 		default:
-			out = append(out, Intervention{
-				At: e.OccurredAt, By: e.Actor, Run: run, Stage: stages[e.Node], Kind: e.Type, Reason: e.Reason,
-			})
+			i := Intervention{At: e.OccurredAt, By: e.Actor, Run: run, Stage: stages[e.Node], Kind: e.Type, Reason: e.Reason}
+			// The reason of a script's event is a record. One that cannot be read leaves the script unnamed.
+			if e.Type == ScriptAsked || e.Type == ScriptStop || e.Type == ScriptLeft {
+				record, _ := readScript(e)
+				i.Choice, i.Reason = record.Script, ""
+			}
+			out = append(out, i)
 		}
 	}
 	// None goes untold, also one the journal has no event of.

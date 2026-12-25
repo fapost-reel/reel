@@ -43,6 +43,9 @@ type fakeForge struct {
 	over map[int]forge.State
 	// unread is what asking about an open one fails with.
 	unread error
+	// ended is how the pull request ended, nil while it is open, and commits are those it holds.
+	ended   *forge.Ending
+	commits []string
 }
 
 func (f *fakeForge) Parse(ctx context.Context, remote string) (forge.Repository, bool, error) {
@@ -127,6 +130,19 @@ func (f *fakeForge) State(_ context.Context, r forge.Repository, account string,
 		return over, nil
 	}
 	return f.stands, f.unread
+}
+
+// Ending is open until a test says otherwise; a merged one holds the commits it names.
+func (f *fakeForge) Ending(_ context.Context, r forge.Repository, account string, number int, commit string) (forge.Ending, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.outbox = append(f.outbox, fmt.Sprintf("ending %s/%s %s %d %s", r.Owner, r.Name, account, number, commit))
+	if f.ended == nil {
+		return forge.Ending{Open: true}, nil
+	}
+	end := *f.ended
+	end.Holds = end.Merged && slices.Contains(f.commits, commit)
+	return end, nil
 }
 
 func (f *fakeForge) MergeUnchecked(ctx context.Context, r forge.Repository, account string, number int, commit string) error {

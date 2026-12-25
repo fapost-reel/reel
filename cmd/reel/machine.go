@@ -46,6 +46,8 @@ type machine struct {
 	mergeNoChecks time.Duration
 	// mergePoll is how often a pull request to be merged is looked at; zero takes the leader's.
 	mergePoll time.Duration
+	// watchPoll is how often one pull request Reel does not merge is looked at; zero takes the leader's.
+	watchPoll time.Duration
 	// queuePoll is how often the queue is looked at; zero takes the leader's.
 	queuePoll time.Duration
 	// now is the clock the engine reads, for tests; nil takes the computer's.
@@ -94,7 +96,7 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 		Scripts:   m.scripts, HookFiles: git.Source{Copies: copies(data)},
 		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Outbox: shipping,
 		Head: git.Head, Base: git.Base, Bases: shipping, Log: log, Poll: m.poll, Grace: m.grace, OutsideGrace: m.outsideGrace,
-		MergePoll: m.mergePoll, QueuePoll: m.queuePoll, MergeNoChecks: m.mergeNoChecks,
+		MergePoll: m.mergePoll, WatchPoll: m.watchPoll, QueuePoll: m.queuePoll, MergeNoChecks: m.mergeNoChecks,
 	}}
 }
 

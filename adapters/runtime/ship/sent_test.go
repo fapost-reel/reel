@@ -135,6 +135,13 @@ func TestASilentForgeIsNotAbsence(t *testing.T) {
 		sent(t, w, req, pr.Commit, forge.Sent{Local: forge.HeldNone, Remote: forge.HeldOurs, Pull: forge.PullUnknown})
 	})
 
+	t.Run("no account to ask as", func(t *testing.T) {
+		t.Parallel()
+		w, req, pr := shipped(t)
+		w.forge.check = func(context.Context) error { return forge.ErrAccount }
+		sent(t, w, req, pr.Commit, forge.Sent{Local: forge.HeldNone, Remote: forge.HeldUnasked, Pull: forge.PullUnasked})
+	})
+
 	t.Run("an origin that is no forge's", func(t *testing.T) {
 		t.Parallel()
 		w, req, pr := shipped(t)

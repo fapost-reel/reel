@@ -67,6 +67,11 @@ func TestWhoDecidedWhatAndWhy(t *testing.T) {
 	h.happened(r, journal.Reel, "pull.left", "it was closed on GitHub")
 	h.happened(r, journal.Reel, "class.kept", "T3 was asked for")
 	h.happened(r, journal.Reel, "plan.unchecked", "no attempt is left")
+	h.happened(r, journal.Reel, "pull.unwatched", "it was closed on GitHub")
+	h.happened(r, journal.Person, nodes.ScriptAsked, `{"schema":1,"script":".reel/hooks/deploy.sh"}`)
+	h.happened(r, journal.Person, nodes.ScriptStop, `{"schema":1,"script":".reel/hooks/deploy.sh"}`)
+	h.happened(r, journal.Person, nodes.ScriptLeft, `{"schema":99}`)
+	h.happened(r, journal.Reel, nodes.ScriptStarted, `{"schema":1,"script":".reel/hooks/deploy.sh"}`)
 	h.happened(r, journal.Reel, "run.cancelled", "its base is gone")
 
 	want := []string{
@@ -77,6 +82,10 @@ func TestWhoDecidedWhatAndWhy(t *testing.T) {
 		"reel pull.left  |it was closed on GitHub",
 		"reel class.kept  |T3 was asked for",
 		"reel plan.unchecked  |no attempt is left",
+		"reel pull.unwatched  |it was closed on GitHub",
+		"person script.asked .reel/hooks/deploy.sh ",
+		"person script.stop .reel/hooks/deploy.sh ",
+		"person script.left  ",
 		"reel run.cancelled  |its base is gone",
 	}
 	if got := told(h.history(r.ID)); !slices.Equal(got, want) {

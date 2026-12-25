@@ -27,14 +27,14 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - **executors** (`domain/executors`) — the executor contract and the error taxonomy;
   - **nodes** (`domain/nodes`) — projects, tasks, runs, nodes, attempts, decisions, findings, every move between statuses,
     recovery, and the rules of the autopilot (adr-20261222-a-project-autopilot-has-two-modes);
-  - **lead** (`domain/lead`) — carries running runs from node to node, merges, and takes tasks from the queue while the
+  - **lead** (`domain/lead`) — carries running runs from node to node, merges, watches the pull requests it does not merge, and takes tasks from the queue while the
     autopilot is on, all in the daemon's process (feature-reel-run);
   - **reach** (`domain/reach`) — the levels of how far Reel takes a run's work, and which one holds;
   - **settings** (`domain/settings`) — the list of Reel's settings and whose each is, the team's file as types, what its
     rules let a run do, and the edit of it (convention-settings-map);
   - **tracker** (`domain/tracker`) — the project's tracker file, the port that reads one issue, the check of what came back, the
     draft of a task made of it and the comparison with a later reading (adr-20261224-an-issue-is-read-by-a-short-step);
-  - **hooks** (`domain/hooks`) — the form of `.reel/hooks.yaml`, the project's scripts after a merge, and the digest of what a
+  - **hooks** (`domain/hooks`) — the form of `.reel/hooks.yaml`, the project's scripts after a pull request is opened or merged, and the digest of what a
     person allows of it. `domain/lead` runs them on a loop of its own, their records are journal events that `nodes` writes
     (adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed);
   - **release** (`domain/release`) — whether a change raises the version the project declares;

@@ -173,6 +173,8 @@ An implementation of a port keeps these promises, and its tests show it.
   failed, or fail itself (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch). On GitLab the pipeline is what counts, and only its own jobs run again answer for it
   (adr-20261225-a-gitlab-merge-waits-for-every-pipeline-of-the-commit).
 - MUST take for merged only an answer that says so of the commit, say `ErrUnknown` of any other success, and `ErrMerging` in `State` while the forge is merging.
+- MUST answer `Ending` of an open pull request with one request for it, beside what proves the account, and read no check, say `Holds` only when the commit was seen among those of
+  the merged pull request, and leave `At` zero where the forge names no time (adr-20261225-a-merge-counts-whoever-made-it).
 - MAY refuse in `State` (`ErrRefused`) a pull request it can never merge, but never one that is merged or closed.
 - MUST say `Behind` apart from `Blocked`, and refuse to merge such a branch with a failure that is tried again, not `ErrRefused`.
 - MUST tell a refusal that passes by itself, such as a main branch that moved a moment before, from `ErrRefused`: the merge
@@ -182,6 +184,12 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST take a state it has no word for as not known, never as closed, merged or passed.
 - MUST give the words a person reads of it, and break in `Defuse` what it would act on in a text beyond what every forge does.
 - MUST NOT put a token into an argument, an error or a file, force a push, approve, or delete a branch.
+
+**Outbox** (`domain/lead`), `Sent`, what is out there of a sending with no known outcome
+
+- MUST change nothing, on the machine or on the forge, and ask both places whatever the level is now.
+- MUST tell a branch or a pull request as the run's only by its commit, and say of what it could not learn that it is unknown, of a forge
+  it could not ask that it was not asked, and of neither that there is none.
 
 **Outbox** (`domain/lead`), `Update` of a branch that fell behind
 

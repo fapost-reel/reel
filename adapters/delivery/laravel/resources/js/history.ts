@@ -47,13 +47,22 @@ export function what(entry: Intervention, forge: ForgeWords): string {
         case 'waive':
             return question.replace(/^Set aside/, 'set aside').replace(/\?$/, '')
         case 'pull.hold':
-            return 'asked not to merge the ' + request
+            return entry.by === 'reel' ? 'kept the ' + request + ' from being merged' : 'asked not to merge the ' + request
         case 'pull.again':
             return 'asked to check the ' + request + ' again'
         case 'pull.merged':
-            return 'merged the ' + request
+            // Also one that somebody else merged: the record does not say who.
+            return 'recorded that the ' + request + ' is merged'
         case 'pull.left':
             return 'left the ' + request + ' open'
+        case 'pull.unwatched':
+            return 'stopped watching the ' + request
+        case 'script.asked':
+            return ('had a script run ' + choice).trim()
+        case 'script.stop':
+            return ('stopped a script ' + choice).trim()
+        case 'script.left':
+            return ('left a script alone ' + choice).trim()
         case 'class.kept':
             return 'kept the class'
         case 'plan.unchecked':
@@ -63,9 +72,11 @@ export function what(entry: Intervention, forge: ForgeWords): string {
     return question ? 'answered “' + question + '”: ' + choice : (words(entry.kind) + ' ' + choice).trim()
 }
 
-/** The reason on one line. One that was not named is said to be missing; a merge that went through has none to name. */
+/** The reason on one line. One that was not named is said to be missing, but for what the page never asks one for. */
 export function why(entry: Intervention): string {
     if (entry.reason) return entry.reason
     if (entry.for) return 'for ' + entry.for.slice(0, 7)
-    return entry.kind === 'pull.merged' ? '' : 'No reason named'
+    // Only a pause has Reel hold a merge by itself.
+    if (entry.kind === 'pull.hold' && entry.by === 'reel') return 'the run was paused'
+    return entry.kind === 'pull.merged' || entry.kind.startsWith('script.') ? '' : 'No reason named'
 }

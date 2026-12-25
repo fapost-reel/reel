@@ -232,6 +232,7 @@ func (l *Leader) lookSent(ctx context.Context, at standing) forge.Sent {
 	req, _, err := l.request(ctx, at.run, at.node, stage, at.node.ID)
 	if err != nil {
 		l.log().Warn("what a run sent cannot be asked about", "run", at.run.ID, "error", err)
+		silent.Remote, silent.Pull = forge.HeldUnasked, forge.PullUnasked
 		return silent
 	}
 	// The level may be lower by now. The commit is that of the level the run began with: a forge's
@@ -240,8 +241,9 @@ func (l *Leader) lookSent(ctx context.Context, at standing) forge.Sent {
 	if req.Run.Reach = at.run.Reach; !req.Run.Reach.Valid() || req.Run.Reach == reach.Ask {
 		req.Run.Reach = reach.PullRequest
 	}
-	commit, err := l.sentCommit(ctx, at.run.ID)
+	commit, err := l.sentCommit(ctx, at.node)
 	if err != nil {
+		silent.Remote, silent.Pull = forge.HeldUnasked, forge.PullUnasked
 		return silent
 	}
 	// With no record of one, the same inputs make the same commit. One that cannot be made leaves
@@ -261,12 +263,13 @@ func (l *Leader) lookSent(ctx context.Context, at standing) forge.Sent {
 	return sent
 }
 
-// sentCommit is the commit the newest record of the run says was pushed or branched, "" when none.
-func (l *Leader) sentCommit(ctx context.Context, run string) (commit string, err error) {
+// sentCommit is the commit the newest record of the node says was pushed or branched, "" when none. An
+// earlier node of the run sent other work: the change was sent back since.
+func (l *Leader) sentCommit(ctx context.Context, node nodes.Node) (commit string, err error) {
 	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
-		events, err := tx.RunEvents(nodes.EventFilter{Run: run, Types: []string{"executor.pushed", "executor.branched"}})
+		events, err := tx.RunEvents(nodes.EventFilter{Run: node.Run, Types: []string{"executor.pushed", "executor.branched"}})
 		for _, e := range events {
-			if words := strings.Fields(e.Reason); len(words) == 2 {
+			if words := strings.Fields(e.Reason); e.Node == node.ID && len(words) == 2 {
 				commit = words[1]
 			}
 		}

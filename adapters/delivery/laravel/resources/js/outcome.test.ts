@@ -85,6 +85,31 @@ describe('an unknown outcome', () => {
         expect(buttons(page)).toEqual(['Repeat', 'Close'])
     })
 
+    it('does not blame a forge that was not asked', async () => {
+        const page = await dock([sent({ remote: 'unasked', pull: 'unasked', number: 0, url: '' })], { stage: 'ship' })
+        expect(page.text()).toContain('Not known: Reel could not ask GitHub. Check the account of this project in its settings.')
+        expect(page.text()).not.toContain('did not answer')
+        expect(buttons(page)).toContain('Ask again')
+    })
+
+    it('looks again when the person comes back, and keeps nothing old after a look that failed', async () => {
+        const page = await dock([sent(), sent({ pull: 'closed' }), { ...sent(), error: 'the run has moved on' }], { stage: 'ship' })
+        window.dispatchEvent(new Event('focus'))
+        expect(page.text()).toContain('#84 is open.')
+        await flushPromises()
+        expect(page.text()).toContain('#84 is closed.')
+        expect(page.text()).not.toContain('Repeat is safe')
+        window.dispatchEvent(new Event('focus'))
+        await flushPromises()
+        expect(page.text()).toContain('the run has moved on')
+        expect(page.text()).not.toContain('#84')
+    })
+
+    it('says of a cancelled sending too that a lost process may run', async () => {
+        const page = await dock([sent()], { stage: 'ship', stillRuns: true, cancel: { by: 'you', at, why: '' } })
+        expect(page.text()).toContain('Its process may still be running. Reel tries to stop it again when you close the run.')
+    })
+
     it('keeps saying at a sending that a lost process may run', async () => {
         const page = await dock([sent()], { stage: 'ship', stillRuns: true })
         expect(page.text()).toContain('Its process may still be running, so nothing new was started in the same files.')
@@ -125,6 +150,8 @@ describe('the decisions of a run', () => {
         entry({ kind: 'resume-is-a-choice', question: 'A new question?', choice: 'yes' }),
         entry({ choice: 'resume' }),
         entry({ kind: 'merge', stage: '', choice: 'leave', for: '3'.repeat(40) }),
+        entry({ by: 'reel', kind: 'pull.hold', stage: '', choice: '' }),
+        entry({ kind: 'script.stop', stage: '', choice: '.reel/hooks/deploy.sh' }),
         entry({ kind: 'stop', choice: 'stop', reason: 'it was rewriting the parser' }),
     ]
     const panel = () => mount(SidePanel, { props: { events: [], stages: [], older: false, live: true, history }, global: { provide: words('GitLab', 'merge request') } })
@@ -140,6 +167,8 @@ describe('the decisions of a run', () => {
         // The newest is first.
         const want = [
             ['You stopped the stage · implement', 'it was rewriting the parser'],
+            ['You stopped a script .reel/hooks/deploy.sh'],
+            ['Reel kept the merge request from being merged', 'the run was paused'],
             ['You left the merge request open', 'for 3333333'],
             ['You resumed the run · implement', 'No reason named'],
             ['You answered “A new question?”: yes · implement', 'No reason named'],

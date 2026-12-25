@@ -19,10 +19,13 @@ type ProjectScripts struct {
 	Set     hooks.Set
 }
 
-// plan is what would run of it.
-func (p ProjectScripts) plan() nodes.ScriptPlan {
-	out := nodes.ScriptPlan{Commit: p.Commit, Digest: p.Set.Digest, Problem: p.Problem}
+// plan is what would run of it at a moment.
+func (p ProjectScripts) plan(moment string) nodes.ScriptPlan {
+	out := nodes.ScriptPlan{Moment: moment, Commit: p.Commit, Digest: p.Set.Digest, Problem: p.Problem}
 	for _, h := range p.Set.Hooks {
+		if h.Moment != moment {
+			continue
+		}
 		out.Scripts = append(out.Scripts, nodes.ScriptEntry{Run: h.Run, Timeout: h.Timeout, Ask: h.Ask})
 	}
 	return out
@@ -46,7 +49,7 @@ func (l *Leader) read(ctx context.Context, p nodes.Project) (ProjectScripts, err
 
 func refusedScripts(why string) error { return fmt.Errorf("%w: %s", nodes.ErrRefused, why) }
 
-const noScripts = "this Reel runs no script after a merge"
+const noScripts = "this Reel runs no script of a project"
 
 // ReadScripts reads the scripts from the default branch as the forge has it now.
 func (l *Leader) ReadScripts(ctx context.Context, project string) (ProjectScripts, error) {
@@ -76,21 +79,27 @@ func (l *Leader) AllowScripts(ctx context.Context, project, digest string) error
 	return l.Engine.AllowScripts(ctx, project, digest)
 }
 
-// AskScript is a person's Run or Run again of a script of a run's merge, with the text of the default
+// AskScript is a person's Run or Run again of a script of a run, with the text of the default
 // branch as it is now. It is refused while a process of an earlier start runs or nobody can tell.
 func (l *Leader) AskScript(ctx context.Context, project, run, path string, seq int64) error {
 	if !l.runsAfter() {
 		return refusedScripts(noScripts)
 	}
-	r, err := l.recordsOf(ctx, run)
-	if err != nil {
-		return err
+	// The path may stand under each moment: the number of the state says which.
+	var s nodes.Script
+	for _, moment := range nodes.ScriptMoments {
+		r, err := l.recordsOf(ctx, run, moment)
+		if err != nil {
+			return err
+		}
+		if r.run.Project != project {
+			return nodes.ErrNotFound
+		}
+		if one, ok := r.scripts.Of(path); ok && one.Seq == seq {
+			s = one
+		}
 	}
-	if r.run.Project != project {
-		return nodes.ErrNotFound
-	}
-	s, ok := r.scripts.Of(path)
-	if !ok || s.Seq != seq {
+	if s.Path == "" {
 		return refusedScripts("the script has moved on since this was shown, so nothing was done")
 	}
 	for _, id := range s.Tried {
@@ -105,5 +114,5 @@ func (l *Leader) AskScript(ctx context.Context, project, run, path string, seq i
 	case read.Problem != "":
 		return refusedScripts(read.Problem)
 	}
-	return l.Engine.AskScript(ctx, run, path, seq, read.plan())
+	return l.Engine.AskScript(ctx, run, path, seq, read.plan(s.Moment))
 }

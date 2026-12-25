@@ -49,7 +49,8 @@ Use in: source code, schema, API, documentation.
 ## Script after a merge
 
 A script of the project, listed in `.reel/hooks.yaml`, that Reel runs with the person's rights after it recorded a run's pull
-request as merged, once the person allowed the exact text. It stops nothing; a script of a gate does.
+request as merged, whoever merged it, or as opened, once the person allowed the exact text. Which of the two it is, `merged` or `opened`, is its
+moment. It stops nothing; a script of a gate does.
 
 Informal synonyms: hook (avoid alone: `hooks.*` are the scripts of the gates), after hook.
 Use in: source code, documentation.

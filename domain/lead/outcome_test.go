@@ -10,6 +10,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
@@ -300,6 +301,23 @@ func TestTheLookAtASending(t *testing.T) {
 			w.outbox.sent = silent
 			look(t, w, l, r.ID)
 			if !slices.Equal(w.outbox.sentFor, []string{""}) {
+				t.Errorf("asked for %q", w.outbox.sentFor)
+			}
+		})
+	})
+
+	// The change was sent back since, so what that one sent is not what this one would.
+	t.Run("not the commit an earlier node of ship pushed", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			l, r, _ := waitsUnknown(t, w, "ship")
+			w.must(w.store.Write(w.ctx, func(tx nodes.Tx) error {
+				return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: r.Project, Task: r.Task, Run: r.ID, Node: "an-earlier-one"},
+					Type: "executor.pushed", Actor: journal.Reel, Reason: pushed.Message})
+			}))
+			w.outbox.sent = silent
+			look(t, w, l, r.ID)
+			if !slices.Equal(w.outbox.sentFor, []string{"0000000000000000000000000000000000000000"}) {
 				t.Errorf("asked for %q", w.outbox.sentFor)
 			}
 		})

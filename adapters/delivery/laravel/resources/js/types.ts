@@ -131,13 +131,13 @@ export interface Intervention {
 }
 
 /** What a branch is to the commit of a run, in one place; "unknown" is never "none". */
-export type Held = 'unknown' | 'none' | 'ours' | 'other' | 'there' | 'no_forge'
+export type Held = 'unknown' | 'none' | 'ours' | 'other' | 'there' | 'no_forge' | 'unasked'
 
 export interface Sent {
     branch: string
     local: Held
     remote: Held
-    pull: 'unknown' | 'none' | 'open' | 'merged' | 'closed' | 'unattributed' | 'no_forge'
+    pull: 'unknown' | 'none' | 'open' | 'merged' | 'closed' | 'unattributed' | 'no_forge' | 'unasked'
     number: number
     url: string
 }

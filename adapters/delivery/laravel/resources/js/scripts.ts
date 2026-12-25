@@ -1,4 +1,5 @@
-// The project's scripts that run after a merge, as the settings page and a run show them.
+// The project's scripts that run after a merge or once a pull request is opened, as the settings page
+// and a run show them.
 import type { Said } from './status'
 
 /** One file of .reel/hooks/, word for word as the default branch holds it. */
@@ -7,7 +8,10 @@ export interface ScriptFile {
     text: string
 }
 
+export type Moment = 'merged' | 'opened'
+
 export interface ListedScript {
+    moment: Moment
     path: string
     timeoutMs: number
     ask: boolean
@@ -28,8 +32,9 @@ export interface ProjectScripts {
 
 export type ScriptState = 'due' | 'held' | 'running' | 'done' | 'failed' | 'stopped' | 'unknown' | 'left'
 
-/** One script of one merge. */
+/** One script of one moment of a run. */
 export interface MergeScript {
+    moment: Moment
     path: string
     state: ScriptState
     /** Why it is held: "changed", "off", "asks" or "old". */
@@ -46,12 +51,17 @@ export interface MergeScript {
     output: string
 }
 
-export interface MergeScripts {
-    /** Why the scripts of this merge could not be listed, "" when they could. */
-    problem: string
+/** Why the scripts of one moment could not be listed. */
+export interface ScriptProblem {
+    moment: Moment
+    text: string
     /** Names the state a press on the problem answers; left once the person said it may stay so. */
-    problemSeq: number
-    problemLeft: boolean
+    seq: number
+    left: boolean
+}
+
+export interface MergeScripts {
+    problems: ScriptProblem[]
     list: MergeScript[]
 }
 
@@ -110,7 +120,10 @@ export function line(s: MergeScript, now: number): ScriptLine {
             return out(said('cancelled', 'Left', 'quiet'), 'you said it need not run')
         default:
             if (s.held === 'asks') return out(waits('Waits for you'), 'it asks before every start', ['leave', 'run'])
-            if (s.held === 'old') return out(waits('Waits for you'), 'the merge is more than a day old', ['leave', 'run'])
+            if (s.held === 'old') {
+                const old = s.moment === 'opened' ? 'it was opened more than a day ago' : 'the merge is more than a day old'
+                return out(waits('Waits for you'), old, ['leave', 'run'])
+            }
             return out(
                 waits('Not started'),
                 s.held === 'off' ? 'you turned the scripts off' : 'the scripts changed after you allowed them',
@@ -120,7 +133,7 @@ export function line(s: MergeScript, now: number): ScriptLine {
     }
 }
 
-/** The word of a run in the list, when a script of its merge wants a person. */
+/** The word of a run in the list, when one of its scripts wants a person. */
 export function mark(value: string | undefined): Said | null {
     if (value === 'failed') return said('failed', 'script failed', 'fail')
     if (value === 'unknown') return said('unknown', 'script outcome unknown', 'unknown')

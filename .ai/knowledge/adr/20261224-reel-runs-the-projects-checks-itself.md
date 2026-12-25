@@ -41,7 +41,7 @@ and the agent closes the task. In Reel a program leads the route, so the program
   (adr-20261224-a-change-of-documents-no-check-reads-passes).
 - **What one check leaves in the state directory is gone before the next**, but for Go's build cache. No result of a test is taken
   from that cache (`GOFLAGS=-count=1`); a compiled package that a script planted there would be.
-- **Jig's `go`, `node`, `php` and `shell` run without a script of the project's, and layers (`extends`) are resolved as Jig does**, so
+- **Jig's `go`, `node`, `php`, `python` and `shell` run without a script of the project's, and layers (`extends`) are resolved as Jig does**, so
   `laravel` runs php's tests through artisan. A stack or a layer that cannot work runs nothing.
 - **A check installs nothing.** Packages the project names and the tree has not, `node_modules` or a tool of `vendor/bin`, block the
   check with the reason, where Jig skips it or lets it fail: a repair cannot bring them; a run takes them from
@@ -49,7 +49,11 @@ and the agent closes the task. In Reel a program leads the route, so the program
   package manager of a declared script of node that the sandbox does not see. `composer`, `shellcheck` and a tool the project does
   not name are a skip when they are missing, as in Jig; where all of `vendor` or a package the project asks for is missing, nobody
   knows which tools come with it, and each check of a tool that is not there blocks.
-- **The commands of `node`, `php` and `shell` have an empty home folder** in the state directory. The person's is closed, and pnpm, yarn and
+- **The tools of `python` come from `.venv` or `venv` of the tree and nowhere else.** One that the project's files name and the environment
+  lacks blocks its check, mypy only where it is configured; one that nothing names is a skip, as in Jig. An environment whose Python does not start in the sandbox counts as refused by it.
+  One that holds an editable package from a folder outside the tree blocks mypy and pytest: they would read other code than the change's.
+  What the scope gives nothing to do is a skip before any tool is looked for.
+- **The commands of `node`, `php`, `python` and `shell` have an empty home folder** in the state directory. The person's is closed, and pnpm, yarn and
   composer break on that or make every red test look refused.
 - **Where nothing passed and Reel does not know a profile, the document says `checks: none`**, never `passed`. The run goes on, and the
   last gate asks the records as after checks that passed.
@@ -87,6 +91,20 @@ where Reel ran the checks.
 - A repeated verification runs the checks again, unless only documents none of them reads differ from a green run Reel saw
   (adr-20261224-a-green-result-is-carried-over-documents, which changes what stood here: nothing green was reused).
 - A project on node or php whose packages are not installed in its folder waits for a person.
+- A run's tree has no `.venv`: a virtual environment does not work in another folder, so Jig's profile carries none. A project on Python that names
+  its tools, or has no check beside them, waits for a person at every verification of an autopilot whose change they check. One made with `uv venv --relocatable`, on a Python outside the home folder, does
+  move and can be named in `worktree.carry`. A manual run in the project's own folder uses the one there.
+- The poetry environment and `$VIRTUAL_ENV`, where Jig looks too, are not used: the first lies in the closed home folder, the second is of a person's shell.
+- A new package that the change asks for and nobody installed blocks a check of Python, as for node and php. So does a plugin, or another version
+  of pytest or ruff. It is told from the words of the tools, read in their sources on 2026-12-25; an unknown option of pytest counts as a missing plugin
+  when the change edits the packages, so a mistyped one asks a person too. With `--tb=no` pytest cuts the name short, and the check fails instead.
+- With mypy configured, a change of documents alone never passes as one no check reads, as in Jig. A project with an ordinary `.venv` never carries a green result:
+  the link to its interpreter leads out of the tree.
+- The caches of ruff, mypy and Python's byte code lie in empty folders outside the tree. pytest's `.pytest_cache` stays in it: switching that plugin off
+  breaks a project whose `addopts` hold `--lf` or `--ff`.
+- `python` was tried on stubs of ruff, mypy and pytest and a real Python, not on the real tools.
+- `python` came later and has no mark of its own: a run already begun with `Stacks`, which means every module of Reel's, gets it at its next verification.
+- `swift` is not run: its build does not work in the sandbox (feature-seatbelt-sandbox).
 - A project's own `verify.sh` keeps the person's closed home folder: a red test of pnpm in it may be told as `blocked`.
 - `.env` comes into an autopilot's tree only when `worktree.carry` names it, never by a profile, and then an agent can read it. Without it a Laravel test
   that needs the key of the application is `blocked`; a key for the tests in `phpunit.xml` mends that.

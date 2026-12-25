@@ -54,7 +54,7 @@ type Project struct {
 	// TrackerConsent is the digest of what the person allowed of the project's tracker.File, "" for
 	// nothing.
 	TrackerConsent string
-	// ScriptsDigest names the scripts after a merge that the person allowed, "" for none, and
+	// ScriptsDigest names the scripts that the person allowed, "" for none, and
 	// ScriptsSince numbers the event after which merges run them.
 	ScriptsDigest string
 	ScriptsSince  int64

@@ -11,13 +11,17 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/hooks"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
-const announce = ".reel/hooks/announce.sh"
+const (
+	announce = ".reel/hooks/announce.sh"
+	mention  = ".reel/hooks/mention.sh"
+)
 
 // printed is a script that runs: it has ended when done is closed.
 type printed struct {
@@ -95,15 +99,22 @@ func (r *runner) set(change func(*runner)) {
 type written struct {
 	mu     sync.Mutex
 	digest string
+	// opened declares a script for the moment a pull request is opened.
+	opened bool
 }
 
 func (w *written) Hooks(context.Context, string, string) (hooks.Set, bool, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return hooks.Set{
-		Digest: w.digest, Hooks: []hooks.Hook{{Run: announce, Timeout: time.Hour}},
+	set := hooks.Set{
+		Digest: w.digest, Hooks: []hooks.Hook{{Moment: hooks.Merged, Run: announce, Timeout: time.Hour}},
 		Files: []hooks.Source{{Path: announce, Mode: "100644", Content: []byte("say\n")}},
-	}, true, nil
+	}
+	if w.opened {
+		set.Hooks = append(set.Hooks, hooks.Hook{Moment: hooks.Opened, Run: mention, Timeout: time.Hour})
+		set.Files = append(set.Files, hooks.Source{Path: mention, Mode: "100644", Content: []byte("tell\n")})
+	}
+	return set, true, nil
 }
 
 // after is a world at the level merge whose default branch has one script, which the person allowed.
@@ -144,7 +155,7 @@ func (a after) landed(task string) nodes.Run {
 func (a after) script(run string) (s nodes.Script) {
 	a.t.Helper()
 	a.read(func(tx nodes.Tx) error {
-		all, err := nodes.ScriptsOf(tx, run)
+		all, err := nodes.ScriptsOf(tx, run, hooks.Merged)
 		s, _ = all.Of(announce)
 		return err
 	})
@@ -438,6 +449,86 @@ func TestALostStartWaitsForASandboxThatCanTell(t *testing.T) {
 		settle()
 		if got := a.script(r.ID); got.State != nodes.ScriptRunning || slices.Contains(a.trees.gone(), "/work/trees/hook-lost") {
 			t.Errorf("%+v, gone %v", got, a.trees.gone())
+		}
+	})
+}
+
+// ran are the scripts that started, each with its moment.
+func (a after) ran() (out []string) {
+	for _, s := range a.runner.starts() {
+		for _, v := range s.Env {
+			if moment, found := strings.CutPrefix(v, "REEL_MOMENT="); found {
+				out = append(out, moment+" "+s.Path)
+			}
+		}
+	}
+	return out
+}
+
+// A script of the moment a pull request is opened runs once, the daemon at work when it is opened, and
+// not again after a restart; a script of one moment never runs at the other, and the plan of the one
+// keeps the other from having none.
+func TestAScriptRunsOnceAPullRequestIsOpened(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := newAfter(t)
+		a.files.opened = true
+		a.reach(reach.PullRequest)
+		stop := a.serve()
+		settle()
+		r := a.auto("a", nodes.Free)
+		settle()
+		stop()
+		if got := a.ran(); !slices.Equal(got, []string{"opened " + mention}) {
+			t.Fatalf("%v, %s", got, a.state(r.ID))
+		}
+		if starts := a.runner.starts(); !slices.Contains(starts[0].Env, "REEL_COMMIT="+base) {
+			t.Errorf("not the default branch's text: %v", starts[0].Env)
+		}
+		a.outbox.set(byHand)
+		a.watched()
+		stop = a.serve()
+		defer stop()
+		settle()
+		if got := a.ran(); !slices.Equal(got, []string{"opened " + mention, "merged " + announce}) {
+			t.Errorf("%v, %+v", got, a.events(r.ID, "script."))
+		}
+	})
+}
+
+// A run whose pull request was opened before there was the moment has nothing to run for it.
+func TestNoScriptOfOpenedRunsForAnOldRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := newAfter(t)
+		a.files.opened = true
+		r := a.landed("a")
+		stop := a.serve()
+		defer stop()
+		settle()
+		if got := a.ran(); !slices.Equal(got, []string{"merged " + announce}) || len(a.events(r.ID, nodes.PullOpened)) != 0 {
+			t.Errorf("%v", got)
+		}
+	})
+}
+
+// A run that did not complete runs nothing for the pull request it opened.
+func TestNoScriptOfOpenedRunsForACancelledRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := newAfter(t)
+		a.files.opened = true
+		r := a.manual("a")
+		a.must(a.store.Write(a.ctx, func(tx nodes.Tx) error {
+			r.Status = nodes.RunCancelled
+			if err := tx.UpdateRun(r); err != nil {
+				return err
+			}
+			return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: a.project, Task: r.Task, Run: r.ID},
+				Type: nodes.PullOpened, Actor: journal.Reel, Version: "t", OccurredAt: time.Now(), RecordedAt: time.Now()})
+		}))
+		stop := a.serve()
+		defer stop()
+		settle()
+		if got := a.ran(); len(got) != 0 || len(a.events(r.ID, nodes.ScriptPlanned)) != 0 {
+			t.Errorf("%v, %+v", got, a.events(r.ID, "script."))
 		}
 	})
 }

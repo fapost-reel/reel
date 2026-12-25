@@ -81,3 +81,45 @@ func TestCheckAgainOnThePage(t *testing.T) {
 		return err
 	}))
 }
+
+// That a pull request was closed, or may have been merged, is said at the level Pull request too, with
+// "Check again" only where an end left it open, which that press answers.
+func TestHowTheWatchEndedOnThePage(t *testing.T) {
+	commit := strings.Repeat("0", 40)
+	for name, c := range map[string]struct {
+		level reach.Level
+		left  bool
+	}{
+		"at the level Pull request": {level: reach.PullRequest},
+		"after it was left open":    {level: reach.Merge, left: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, _ := shipping(t, c.level)
+			r := shippedForMerge(e, "a", commit)
+			if c.left {
+				e.Must(e.Engine.Pull(e.Ctx, r.ID, false, "a check failed"))
+			}
+			e.Must(e.Engine.Unwatch(e.Ctx, r.ID, "the pull request was closed"))
+			var run struct {
+				Merge *struct {
+					Merged bool
+					Reason string
+					Left   int64
+				}
+			}
+			e.Get("/projects/"+e.Project.ID+"/runs/"+r.ID).Prop(e, "run", &run)
+			if m := run.Merge; m == nil || m.Merged || m.Reason != "the pull request was closed" || (m.Left != 0) != c.left {
+				t.Fatalf("%+v", run.Merge)
+			}
+			var end int64
+			e.Must(e.Store.Read(e.Ctx, func(tx nodes.Tx) error {
+				standing, err := nodes.PullOf(tx, r.ID)
+				end = standing.End
+				return err
+			}))
+			if c.left && run.Merge.Left != end {
+				t.Errorf("the press would answer %d, the end is %d", run.Merge.Left, end)
+			}
+		})
+	}
+}

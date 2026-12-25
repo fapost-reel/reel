@@ -32,6 +32,9 @@ func (r *Runtime) Sent(ctx context.Context, req executors.Request, commit string
 	case errors.Is(err, ErrNoRepository):
 		sent.Remote, sent.Pull = forge.HeldNoForge, forge.PullNoForge
 		return sent
+	case errors.Is(err, forge.ErrAccount) || errors.Is(err, ErrChooseAccount):
+		sent.Remote, sent.Pull = forge.HeldUnasked, forge.PullUnasked
+		return sent
 	case err != nil:
 		return sent
 	}

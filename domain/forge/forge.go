@@ -5,6 +5,7 @@ package forge
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 var (
@@ -74,6 +75,10 @@ type Forge interface {
 	// (ErrRefused) an open one that Reel can never merge there, and fails with ErrMerging while the forge
 	// is merging it.
 	State(ctx context.Context, r Repository, account string, number int) (State, error)
+	// Ending is whether a pull request is over and, of a merged one, what was merged: whether its
+	// commits hold the commit, where it went and when. An open one takes one request, beside what
+	// proves the account, and reads no check. It fails with ErrMerging while the forge is merging it.
+	Ending(ctx context.Context, r Repository, account string, number int, commit string) (Ending, error)
 	// Merge merges a pull request as the commit and as no other, in the way the repository sets, or
 	// where it leaves the choice with a merge commit, else squashed, else rebased. It passes by no
 	// protection of the branch. It returns nil only when the forge says that the commit is merged; any
@@ -102,6 +107,19 @@ type Preview struct {
 	Files, LeftOut []string
 	// Digest names all of this: what is sent after a yes has the same.
 	Digest string
+}
+
+// Ending is how a pull request ended, if it has.
+type Ending struct {
+	// Open says that it has not ended. Merged that it was merged; neither is a closed one.
+	Open, Merged bool
+	// At is when it was merged, zero when the forge does not say.
+	At time.Time
+	// Base is the branch it was merged into.
+	Base string
+	// Holds says that the commit asked about is among the commits of a merged one. It is false too
+	// when they cannot all be read.
+	Holds bool
 }
 
 // ErrRefused says that the forge did not merge and will not as things stand.
@@ -143,6 +161,8 @@ const (
 	HeldThere Held = "there"
 	// HeldNoForge: origin names no repository of a forge, so there is nobody to ask.
 	HeldNoForge Held = "no_forge"
+	// HeldUnasked: Reel could not ask the forge, such as for want of a chosen account.
+	HeldUnasked Held = "unasked"
 )
 
 // PullState is what is known of a pull request of a run.
@@ -157,6 +177,7 @@ const (
 	// PullUnattributed: the branch has one and nobody can tell which commit the run made.
 	PullUnattributed PullState = "unattributed"
 	PullNoForge      PullState = "no_forge"
+	PullUnasked      PullState = "unasked"
 )
 
 // Sent is what is out there of a run whose sending has no known outcome.

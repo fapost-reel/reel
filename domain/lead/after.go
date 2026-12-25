@@ -19,9 +19,10 @@ import (
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
-// The project's scripts that run after a merge have a loop of their own: one may take an hour, and no
-// run, merge or place in the queue waits for it. As the merges, all it has to know is read from the
-// store, so that a restart loses nothing; unlike them it never does a thing twice by itself.
+// The project's scripts that run after a merge, or once a pull request is opened, have a loop of their
+// own: one may take an hour, and no run, merge or place in the queue waits for it. As the merges, all it
+// has to know is read from the store, so that a restart loses nothing; unlike them it never does a thing
+// twice by itself.
 
 const (
 	// scriptGrace is how long a stopping daemon waits for a script before it is stopped.
@@ -42,7 +43,7 @@ type ScriptFiles interface {
 	Hooks(ctx context.Context, root, commit string) (hooks.Set, bool, error)
 }
 
-// runsAfter reports whether this leader runs scripts after merges at all.
+// runsAfter reports whether this leader runs a project's scripts at all.
 func (l *Leader) runsAfter() bool { return l.Scripts != nil && l.HookFiles != nil && l.Bases != nil }
 
 // afterWork is what the loop's workers share: who plans and who runs which project, and when a
@@ -125,7 +126,7 @@ func (l *Leader) concerns(ctx context.Context, seen int64) (last int64, yes bool
 		events, err := tx.Events(seen, journalRead)
 		for _, e := range events {
 			last = e.Seq
-			yes = yes || e.Type == nodes.PullMerged || e.Type == nodes.ScriptsAllowed || e.Type == nodes.ScriptsOff ||
+			yes = yes || e.Type == nodes.PullMerged || e.Type == nodes.PullOpened || e.Type == nodes.ScriptsAllowed || e.Type == nodes.ScriptsOff ||
 				strings.HasPrefix(e.Type, "script.")
 		}
 		return err
@@ -143,7 +144,7 @@ func (l *Leader) dispatch(ctx context.Context, w *afterWork) {
 	}
 	if err != nil {
 		if ctx.Err() == nil {
-			l.log().Error("what is to run after a merge cannot be read", "error", err)
+			l.log().Error("which scripts are to run cannot be read", "error", err)
 		}
 		w.mu.Lock()
 		w.again = true
@@ -164,7 +165,7 @@ func (l *Leader) dispatch(ctx context.Context, w *afterWork) {
 				}
 				if err := l.plan(ctx, m); err != nil {
 					if ctx.Err() == nil {
-						l.log().Warn("what runs after a merge cannot be told yet", "run", m.Run, "error", err)
+						l.log().Warn("which scripts run cannot be told yet", "run", m.Run, "error", err)
 					}
 					wait = pause
 					break
@@ -180,7 +181,7 @@ func (l *Leader) dispatch(ctx context.Context, w *afterWork) {
 		l.wg.Go(func() {
 			wait := time.Duration(0)
 			if err := l.runScripts(ctx, project); err != nil && ctx.Err() == nil {
-				l.log().Warn("a script after a merge cannot be run yet", "project", project, "error", err)
+				l.log().Warn("a script of a project cannot be run yet", "project", project, "error", err)
 				wait = pause
 			}
 			w.end(w.running, "run ", project, wait)
@@ -197,14 +198,14 @@ func projectsOf(merges []nodes.MergeScripts) (out []string) {
 	return out
 }
 
-// records are what a script's merge and project say.
+// records are what a script's run, moment and project say.
 type records struct {
 	run     nodes.Run
 	project nodes.Project
 	scripts nodes.Scripts
 }
 
-func (l *Leader) recordsOf(ctx context.Context, run string) (r records, err error) {
+func (l *Leader) recordsOf(ctx context.Context, run, moment string) (r records, err error) {
 	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
 		if r.run, err = tx.Run(run); err != nil {
 			return err
@@ -212,16 +213,16 @@ func (l *Leader) recordsOf(ctx context.Context, run string) (r records, err erro
 		if r.project, err = tx.Project(r.run.Project); err != nil {
 			return err
 		}
-		r.scripts, err = nodes.ScriptsOf(tx, run)
+		r.scripts, err = nodes.ScriptsOf(tx, run, moment)
 		return err
 	})
 	return r, err
 }
 
-// plan writes what runs for a merge, on the default branch as the forge has it now. A failure that
+// plan writes what runs for a moment of a run, on the default branch as the forge has it now. A failure that
 // may pass, such as of the network, writes nothing.
 func (l *Leader) plan(ctx context.Context, m nodes.MergeScripts) error {
-	r, err := l.recordsOf(ctx, m.Run)
+	r, err := l.recordsOf(ctx, m.Run, m.Moment)
 	if err != nil {
 		return err
 	}
@@ -229,7 +230,7 @@ func (l *Leader) plan(ctx context.Context, m nodes.MergeScripts) error {
 	if err != nil {
 		return err
 	}
-	plan := read.plan()
+	plan := read.plan(m.Moment)
 	return l.Engine.PlanScripts(context.WithoutCancel(ctx), m.Run, plan)
 }
 
@@ -246,7 +247,7 @@ func (l *Leader) runScripts(ctx context.Context, project string) error {
 			if m.Project != project || run != "" {
 				continue
 			}
-			r, err := l.recordsOf(ctx, m.Run)
+			r, err := l.recordsOf(ctx, m.Run, m.Moment)
 			if err != nil {
 				return err
 			}
@@ -307,7 +308,7 @@ func failed(note string, args ...any) nodes.ScriptEnd {
 // execute makes the script's tree, runs it, stops whatever it left and says how it ended. The tree
 // goes only once every process is proved stopped.
 func (l *Leader) execute(ctx context.Context, run string, s nodes.Script) nodes.ScriptEnd {
-	r, err := l.recordsOf(ctx, run)
+	r, err := l.recordsOf(ctx, run, s.Moment)
 	if err != nil {
 		return failed("its records cannot be read: %v", err)
 	}
@@ -360,7 +361,7 @@ func (l *Leader) execute(ctx context.Context, run string, s nodes.Script) nodes.
 // stillWanted asks again right before the process starts: the tree took its time, and meanwhile the
 // page showed a Stop and the settings a Turn off. When it may not start, the end says why.
 func (l *Leader) stillWanted(ctx context.Context, run string, s nodes.Script) (end nodes.ScriptEnd, may bool) {
-	r, err := l.recordsOf(ctx, run)
+	r, err := l.recordsOf(ctx, run, s.Moment)
 	if err != nil {
 		return failed("its records cannot be read: %v", err), false
 	}
@@ -403,7 +404,7 @@ func (l *Leader) wait(ctx context.Context, run string, s nodes.Script, p workspa
 				return nodes.ScriptEnd{Outcome: nodes.ScriptUnknown}
 			}
 		case <-ticker.C:
-			r, err := l.recordsOf(context.WithoutCancel(ctx), run)
+			r, err := l.recordsOf(context.WithoutCancel(ctx), run, s.Moment)
 			if err != nil {
 				continue
 			}
@@ -452,7 +453,7 @@ func repositoryOf(path string) string {
 	return ""
 }
 
-// scriptEnv are the variables a script is told of its merge. None is a secret.
+// scriptEnv are the variables a script is told of its moment. None is a secret.
 func (l *Leader) scriptEnv(ctx context.Context, r records, s nodes.Script) ([]string, error) {
 	_, sent, _, err := l.sent(ctx, r.run)
 	if err != nil {
@@ -477,7 +478,7 @@ func (l *Leader) scriptEnv(ctx context.Context, r records, s nodes.Script) ([]st
 	}
 	var env []string
 	for _, v := range [][2]string{
-		{"REEL_MOMENT", hooks.Merged}, {"REEL_EVENT_ID", strconv.FormatInt(r.scripts.Merged, 10)}, {"REEL_TRY", strconv.Itoa(s.Try)},
+		{"REEL_MOMENT", s.Moment}, {"REEL_EVENT_ID", strconv.FormatInt(r.scripts.Merged, 10)}, {"REEL_TRY", strconv.Itoa(s.Try)},
 		{"REEL_TASK", r.run.Task}, {"REEL_TITLE", title}, {"REEL_ISSUE", r.run.Issue},
 		{"REEL_PULL_URL", sent.URL}, {"REEL_PULL_NUMBER", number},
 		{"REEL_REPOSITORY", repository}, {"REEL_ACCOUNT", r.project.Account},
@@ -531,11 +532,11 @@ func (l *Leader) recoverScripts(ctx context.Context) {
 	}
 	open, err := l.Engine.OpenScripts(ctx)
 	if err != nil {
-		l.log().Error("what is to run after a merge cannot be read", "error", err)
+		l.log().Error("which scripts are to run cannot be read", "error", err)
 		return
 	}
 	for _, m := range open {
-		r, err := l.recordsOf(ctx, m.Run)
+		r, err := l.recordsOf(ctx, m.Run, m.Moment)
 		if err == nil {
 			for _, s := range r.scripts.List {
 				if s.State == nodes.ScriptRunning {
