@@ -91,7 +91,9 @@ type Leader struct {
 	Runtimes map[string]executors.Runtime
 	Sandbox  workspace.Sandbox
 	Trees    workspace.Trees
-	Outbox   Outbox
+	// Containers finds the container a project lives in, nil where no check runs in one.
+	Containers workspace.Containers
+	Outbox     Outbox
 	// Head is the full hash of the commit the main checkout at root stands on.
 	Head func(ctx context.Context, root string) (string, error)
 	// Base is the full hash of the commit a run the autopilot takes by itself starts from, when
@@ -112,7 +114,7 @@ type Leader struct {
 	Keys     secrets.Store
 	Keeper   secrets.Keeper
 	// ChecksClosed keeps the checks of every project from this machine's ports, whatever the project
-	// says: in a Reel that stands beside the one that carries the work.
+	// says, and out of every container: in a Reel that stands beside the one that carries the work.
 	ChecksClosed bool
 	Page         string
 	Log          *slog.Logger
@@ -416,6 +418,8 @@ func (l *Leader) stopLost(ctx context.Context, run string) (gone bool, err error
 			return false, fmt.Errorf("%w: %w", errStore, err)
 		}
 	}
+	// What a lost attempt's check in a container changed is compared now that it has stopped.
+	l.CompareGuards(ctx)
 	return true, nil
 }
 
@@ -704,8 +708,12 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 			kind = fault.Fault().Kind
 		}
 		why := strings.ReplaceAll(strings.ReplaceAll(refused.Error(), settings.ErrInvalid.Error()+": ", ""), "ship: ", "")
+		what := "nothing was sent: "
+		if stage.Name != process.Ship {
+			what = "nothing was started: "
+		}
 		return l.finish(live, run.ID, a.ID, executors.Result{Status: executors.Failed, Failure: executors.Failure{
-			Kind: kind, Message: string(artifacts.Redact([]byte("nothing was sent: " + why))),
+			Kind: kind, Message: string(artifacts.Redact([]byte(what + why))),
 		}})
 	}
 	stop, done := l.own(stop, a.ID)
@@ -775,6 +783,16 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 // rules are asked first, and then, as a yes the person gave before is good while what would be sent is
 // what they saw, that. refused is why the team lets nothing be sent.
 func (l *Leader) claim(live, stop context.Context, run nodes.Run, node nodes.Node, stage process.Stage) (a nodes.Attempt, sent nodes.Sent, held bool, refused, err error) {
+	// A project git is held off has no run go on until a person has looked: the stage says so and
+	// waits for them.
+	p, err := l.project(live, run.Project)
+	if err != nil {
+		return a, sent, false, nil, err
+	}
+	if p.Tampered != "" {
+		a, err = l.Engine.Claim(live, node.ID)
+		return a, sent, false, workspace.ErrGitHeld, err
+	}
 	if stage.Name != process.Ship {
 		a, err = l.Engine.Claim(live, node.ID)
 		return a, sent, false, nil, err
@@ -860,12 +878,13 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 	}
 	var inputs []artifacts.Envelope
 	var access nodes.Access
+	var project nodes.Project
 	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
 		p, err := tx.Project(run.Project)
 		if err != nil {
 			return err
 		}
-		access = p.Access
+		access, project = p.Access, p
 		req.Run.Repository, req.Run.Account = p.Path, p.Account
 		req.Run.Reach, _ = reach.Effective(run.Reach, p.Reach)
 		for _, id := range node.Inputs {
@@ -904,6 +923,14 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 		if req.Checks != nil {
 			req.Checks.Stacks, req.Checks.Inert, req.Checks.Covers, req.Checks.Proves = stage.Stacks, stage.Inert, stage.Covers, stage.Proves
 			req.Checks.Carries = stage.Carries
+		}
+		// Asked at each attempt: what a person chose meanwhile holds for this one.
+		if req.Checks != nil && stage.Place {
+			where, err := l.place(ctx, project, run.BaseCommit)
+			if err != nil && !errors.Is(err, nodes.ErrRefused) {
+				return req, told, err
+			}
+			req.Checks.Place = where
 		}
 		if req.Checks != nil && stage.Evidence {
 			if req.Checks.Evidence, err = l.Engine.Evidence(ctx, run.ID); err != nil {

@@ -244,7 +244,8 @@ func (f *Forge) gh(ctx context.Context, out []byte, args ...string) (int, error)
 	asking, cancel := context.WithTimeout(ctx, cmp.Or(f.limit, ghLimit))
 	defer cancel()
 	cmd := exec.CommandContext(asking, f.program(), args...)
-	cmd.Env, cmd.WaitDelay = environment(), time.Second
+	// At the root, as glab: in a repository it would run git there, whatever that repository configures.
+	cmd.Env, cmd.Dir, cmd.WaitDelay = environment(), "/", time.Second
 	pipe, err := cmd.StdoutPipe()
 	if err != nil {
 		return 0, err

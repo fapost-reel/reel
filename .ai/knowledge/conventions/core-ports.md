@@ -172,7 +172,7 @@ contract only grows and each side ignores what it does not know.
 - MUST NOT, as the runtime, ask for `Loopback` for anything but a project's check and a risk test: never for the agent, git or a script.
 - MUST give in `Code` the exit code of a command that ended, and -1 when a signal ended it or nobody knows.
 - MUST hand a command only the files the command names (`Extra`), and no other command any of them; a terminal (`Terminal`) opens nothing in the limits.
-- MUST NOT run anything without the limits in force (a script a person allowed goes through `Scripts`), stop a process of anybody else, or give a process the Keychain,
+- MUST NOT run anything without the limits in force (a script a person allowed goes through `Scripts`, Docker's client through `StartDocker`), stop a process of anybody else, or give a process the Keychain,
   the task port of anybody else's process or a debugger on it.
 
 **Scripts** (`domain/workspace`), a script of a project that a person allowed
@@ -210,9 +210,24 @@ contract only grows and each side ignores what it does not know.
 - MUST say `Failed` with what to do when macOS may not show a notification, and `Unknown` while macOS still asks the person.
 - MUST give a text to a program so that it cannot be read as an option, and open no address but one of this machine.
 
+**Containers** (`domain/workspace`), the container a project lives in
+
+- MAY refuse, and read from Docker the containers, their folders, labels, state, `MY_USER` and the names, not the values, of the variables that lead a Laravel to its database.
+- MUST run only commands it built, by a container's full id; write down an attempt before its first command; give an exit code
+  only when the wrapper wrote it in the container and the container did not start again, -1 else; find an attempt's processes by
+  its mark, and by folder only for a tree Reel placed; report a stop only when a search answered that none is left, or the
+  container is gone, stopped or started later; and say `ErrDockerSilent` apart from "not found".
+- MUST NOT start, stop or change a container; run compose or a program that reads the project's files; hand a container a secret
+  of Reel's; serve an agent, git or a script; work with a container that holds Docker's socket; or end a process of anybody else.
+
+**Sandbox**, `StartDocker`: MUST start Docker's client at one of its fixed places and no other program, with the mark of the
+attempt alone.
+
 **Trees** (`domain/workspace`)
 
 - MAY refuse a repository or a disk it cannot clone from.
+- MUST, in `Place`, move a filled tree to `<project>.worktrees/reel-runs/<run>/tree` with no link on the way, keep its record in
+  the data folder with that path, and remove only the recorded path.
 - MUST give the named commit of the repository it is given with its history, and the carried paths of the project's
   folder, which may be another one: Reel's copy of a default branch holds nothing that git ignores. It gives no other
   branch or stash, no personal file that is not named to be carried and no remote, refuse a manual run in a checkout with changes, and remove only a directory it made.

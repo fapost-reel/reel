@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { ask } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
+import CheckPlace from '../components/CheckPlace.vue'
 import Command from '../components/Command.vue'
 import ProjectScripts from '../components/ProjectScripts.vue'
 import SettingRow from '../components/SettingRow.vue'
@@ -117,7 +118,7 @@ watch(
                                 <option value="open">Open</option>
                             </select>
                             <template #means>
-                                What the checks of a task reach on this Mac. Closed: no port. Open: every port but Reel's own, so code of a task
+                                What the checks of a task reach on this Mac when they run on it; checks in a container do not use it. Closed: no port. Open: every port but Reel's own, so code of a task
                                 can read and change what listens there without a password, such as a local database, and a port its test opens
                                 answers on your local network too. Through a service on this Mac that has a way out, that code may reach the
                                 internet. A second Reel on this Mac, Reel Next, is closed to it, but for the proxies of its agents. Open checks run one at a time, and the agent's rights
@@ -150,6 +151,7 @@ watch(
                     </tbody>
                 </table>
             </section>
+            <CheckPlace :key="project.id" :address="address('')" />
             <ProjectScripts :key="project.id" :address="address('')" />
             <TeamSettings :key="project.id" :team="team" :base="base" :change="teamChange ?? null" :address="address('')" :level="autopilot.reach" />
         </div>

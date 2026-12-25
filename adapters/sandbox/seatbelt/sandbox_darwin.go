@@ -31,6 +31,9 @@ type Sandbox struct {
 	kill  func(pid int) error
 	bound time.Duration
 
+	// docker are the paths StartDocker starts, the fixed ones unless a test sets it.
+	docker []string
+
 	// spare is how many ports for proxies are taken and closed before a command reaches the loopback.
 	spare int
 

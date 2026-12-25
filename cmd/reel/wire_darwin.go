@@ -28,7 +28,10 @@ var newMachine = func(data string) (*machine, string) {
 	}
 	box := seatbelt.New()
 	ports := &ownPorts{}
-	claude := &claudecode.Runtime{Sandbox: box, Secrets: keychain.Store{}, Data: data, OwnPorts: ports.list}
+	containers := newDocker(data, box.StartDocker)
+	// Whatever stops an attempt stops what it started in a container too.
+	both := stopsBoth{Sandbox: box, containers: containers}
+	claude := &claudecode.Runtime{Sandbox: both, Containers: containers, Secrets: keychain.Store{}, Data: data, OwnPorts: ports.list}
 	// Go's modules, so that a node can build and test without the network.
 	if home, err := os.UserHomeDir(); err == nil {
 		modules := filepath.Join(home, "go", "pkg", "mod")
@@ -40,16 +43,17 @@ var newMachine = func(data string) (*machine, string) {
 		claude.Read = append(claude.Read, filepath.Join(home, "go", "pkg", "sumdb", "sum.golang.org", "latest"))
 	}
 	return &machine{
-		runtimes: map[string]executors.Runtime{"claude-code": claude},
-		sandbox:  box,
-		scripts:  seatbelt.NewScripts(box),
-		ports:    ports,
-		trees:    apfs.New(filepath.Join(data, "trees"), box),
-		forge:    forges.Forges{GitHub: &github.Forge{}, GitLab: &gitlab.Forge{}},
-		secrets:  keychain.Store{},
-		telegram: telegram.Bot{},
-		desktop:  &macos.Notices{Dir: filepath.Join(data, "notices")},
-		keeper:   keychain.Keeper{},
-		issues:   claude,
+		runtimes:   map[string]executors.Runtime{"claude-code": claude},
+		sandbox:    both,
+		containers: containers,
+		scripts:    seatbelt.NewScripts(box),
+		ports:      ports,
+		trees:      apfs.New(filepath.Join(data, "trees"), box),
+		forge:      forges.Forges{GitHub: &github.Forge{}, GitLab: &gitlab.Forge{}},
+		secrets:    keychain.Store{},
+		telegram:   telegram.Bot{},
+		desktop:    &macos.Notices{Dir: filepath.Join(data, "notices")},
+		keeper:     keychain.Keeper{},
+		issues:     claude,
 	}, ""
 }

@@ -55,6 +55,9 @@ func (r Report) passedAny() bool {
 
 // accessNote says with what access the checks ran, nothing for a run begun before a project said.
 func (r Request) accessNote() string {
+	if r.Place == InContainer {
+		return "The checks ran in the container " + quoted(r.Container) + ", which reaches what it mounts and the network."
+	}
 	var out string
 	switch r.Access {
 	case "":
@@ -77,7 +80,7 @@ func (c *checks) portBusy(done Done) bool {
 }
 
 // left says whether what the sandbox refuses is left to CI.
-func (c *checks) left() bool { return c.req.Access != "" && c.req.ToCI }
+func (c *checks) left() bool { return c.req.Place == "" && c.req.Access != "" && c.req.ToCI }
 
 func (r *result) leftToCI(check, note string) {
 	r.lines = append(r.lines, line{"left", r.profile + ": " + check + ": left to CI (" + note + ")", check})

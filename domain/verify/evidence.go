@@ -107,6 +107,11 @@ func (c *checks) evidence(ctx context.Context, report *Report) error {
 	switch {
 	case asked.Hotfix && len(tests) == 0:
 		r.line("What can break", "fail", "name the test that reproduces the bug, by its path in backticks, in a table headed What can break"+giver)
+	// Before any copy is made: the container has the tree and nothing beside it.
+	case c.req.Place != "":
+		for _, test := range tests {
+			r.skip(quoted(test), "not proved: "+containedNote)
+		}
 	case asked.Hotfix:
 		err = p.bug(ctx, r, tests)
 	default:

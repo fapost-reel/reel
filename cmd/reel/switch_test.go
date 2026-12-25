@@ -104,6 +104,9 @@ func (holding) Start(context.Context, executors.Request) (executors.Execution, e
 	return &held{events: make(chan executors.Event), stopped: make(chan struct{})}, nil
 }
 
+// What an earlier check changed is compared once, and the record of it goes.
+func (holding) CompareGuards(context.Context) error { touched("guards"); return nil }
+
 func (loggedTrees) List(context.Context) ([]workspace.Tree, error) { touched("trees"); return nil, nil }
 
 type loggedDesktop struct{}

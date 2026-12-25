@@ -546,6 +546,9 @@ func TestNextKeepsChecksClosed(t *testing.T) {
 	if own.Access != "open" || !strings.Contains(own.AccessClosedBy, "Next") {
 		t.Errorf("the page says %+v", own)
 	}
+	if !strings.Contains(own.AccessClosedBy, "container") {
+		t.Errorf("nothing is said of containers: %q", own.AccessClosedBy)
+	}
 	n.post(at, at+"/autopilot", map[string]string{"to": "free"})
 	tasks := jig.Tasks{Now: time.Now}
 	must(t, tasks.Enqueue(repo.path, "later", 1))
