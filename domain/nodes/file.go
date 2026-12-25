@@ -203,8 +203,14 @@ func (e *Engine) EditBrief(ctx context.Context, project, task string, edit Brief
 		return ran
 	}
 	// The brief that was read is recorded before it is changed.
-	if _, _, err := e.SyncTask(ctx, project, task); err != nil {
+	files, _, err := e.SyncTask(ctx, project, task)
+	if err != nil {
 		return err
+	}
+	// The digest of a brief can be computed from its file, so keeping it from an agent keeps nobody
+	// out: the brief as it is decides.
+	if kinds := artifacts.FindSecrets(files.Brief); byAgent(ctx) && len(kinds) > 0 {
+		return fmt.Errorf("%w: the brief of %s holds what looks like a secret (%s): it is the person's to change", ErrRefused, task, strings.Join(kinds, ", "))
 	}
 	before, after, err := e.Tasks.EditBrief(p.Path, task, edit, expected)
 	if err != nil {

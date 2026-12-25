@@ -448,7 +448,12 @@ func (e *Engine) CreateTask(ctx context.Context, project string, task NewTask) e
 	if err := e.Tasks.Create(p.Path, task); err != nil {
 		return err
 	}
-	if _, _, err := e.SyncTask(ctx, project, task.ID); err != nil {
+	writer := journal.Person
+	// The brief an agent filed is not a person's.
+	if byAgent(ctx) {
+		writer = journal.Agent
+	}
+	if _, _, err := e.syncTask(ctx, project, task.ID, writer); err != nil {
 		return fmt.Errorf("%w: %w", ErrTaskSaved, err)
 	}
 	if card == nil {
@@ -478,6 +483,12 @@ func (e *Engine) project(ctx context.Context, id string) (p Project, err error) 
 // as a version of its own with a warning; a run that has started stays on the version it pinned.
 // It returns the files and the id of the current brief.
 func (e *Engine) SyncTask(ctx context.Context, project, task string) (TaskFiles, string, error) {
+	return e.syncTask(ctx, project, task, journal.Person)
+}
+
+// syncTask is SyncTask for a brief Reel sees for the first time and whose writer is known. Who reads
+// a brief first says nothing of who wrote it: only CreateTask, which writes one, names another.
+func (e *Engine) syncTask(ctx context.Context, project, task string, writer journal.Actor) (TaskFiles, string, error) {
 	var files TaskFiles
 	p, err := e.project(ctx, project)
 	if err != nil {
@@ -515,11 +526,7 @@ func (e *Engine) SyncTask(ctx context.Context, project, task string) (TaskFiles,
 			brief = last.ID
 			return nil
 		}
-		producer, inputs := artifacts.Producer{Actor: journal.Person}, []string(nil)
-		// The brief an agent filed is not a person's.
-		if byAgent(ctx) {
-			producer.Actor = journal.Agent
-		}
+		producer, inputs := artifacts.Producer{Actor: writer}, []string(nil)
 		if known {
 			producer.Actor, inputs = journal.ExternalEdit, []string{last.ID}
 			warning := journal.Event{Scope: scope, Type: "brief.changed_outside", Actor: journal.ExternalEdit, OccurredAt: c.now, RecordedAt: c.now,

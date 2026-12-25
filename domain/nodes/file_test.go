@@ -8,8 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 )
 
 // queued is the harness's tasks with a queue that keeps what is written into it.
@@ -191,5 +193,72 @@ func TestExistingTakesOnlyWhatAToolLeftBehind(t *testing.T) {
 	}
 	if q.writes != writes {
 		t.Errorf("%d writes", q.writes-writes)
+	}
+}
+
+// edits counts the briefs that reach Jig to be changed.
+type edits struct {
+	*queued
+	made int
+}
+
+func (e *edits) EditBrief(_, id string, _ nodes.BriefEdit, _ string) ([]byte, []byte, error) {
+	e.made++
+	before := e.tasks[id].Brief
+	return before, before, nil
+}
+
+// A brief that holds a secret is not the agent's to change, whatever the change says: its digest
+// can be computed from the file, so withholding it keeps nobody out.
+func TestAnAgentDoesNotEditABriefThatHoldsASecret(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	e := &edits{queued: filing(h)}
+	h.engine.Tasks = e
+	h.files["keyed"] = nodes.TaskFiles{Brief: []byte("# Keyed\n\n## Goal\n\nUse AKIAIOSFODNN7EXAMPLE.\n"), Status: "active"}
+	goal := "Do something else."
+	edit := nodes.BriefEdit{Goal: &goal}
+	if err := h.engine.EditBrief(h.agentCtx(), h.project, "keyed", edit, "read"); !refused(err) || e.made != 0 {
+		t.Errorf("agent: %v, %d edits", err, e.made)
+	}
+	h.must(h.engine.EditBrief(h.ctx, h.project, "keyed", edit, "read"))
+	if e.made != 1 {
+		t.Errorf("person: %d edits", e.made)
+	}
+}
+
+// Who wrote a brief is not told by who happened to read it first: only what an agent wrote is the
+// agent's.
+func TestABriefTheAgentOnlyReadFirstIsNotItsOwn(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	q := filing(h)
+	wrote := func(task string) journal.Actor {
+		t.Helper()
+		for _, a := range h.artifacts(task) {
+			if a.Kind == artifacts.Brief {
+				return a.Producer.Actor
+			}
+		}
+		t.Fatalf("no brief of %s", task)
+		return ""
+	}
+	// Written by the person with Jig: Reel has not seen them.
+	for _, id := range []string{"started", "edited"} {
+		h.files[id] = nodes.TaskFiles{Brief: []byte("# " + id + "\n"), Class: process.T1, Status: "active"}
+	}
+	_, err := h.engine.StartManual(h.agentCtx(), h.project, "started", "abc")
+	h.must(err)
+	h.engine.Tasks = &edits{queued: q}
+	goal := "More."
+	h.must(h.engine.EditBrief(h.agentCtx(), h.project, "edited", nodes.BriefEdit{Goal: &goal}, "read"))
+	h.engine.Tasks = q
+	h.must(h.engine.FileTasks(h.agentCtx(), h.project, []nodes.Filed{filed("batched")}))
+	for id, want := range map[string]journal.Actor{"started": journal.Person, "batched": journal.Agent} {
+		if got := wrote(id); got != want {
+			t.Errorf("%s: %s, want %s", id, got, want)
+		}
+	}
+	// The first brief of the edited task is what was there before the edit.
+	if got := wrote("edited"); got != journal.Person {
+		t.Errorf("edited: %s", got)
 	}
 }
