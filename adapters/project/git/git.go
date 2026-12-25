@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -296,4 +297,14 @@ func Base(ctx context.Context, root string) (string, error) {
 		return Head(ctx, root)
 	}
 	return string(bytes.TrimSpace(out)), err
+}
+
+// CommonDir is the git folder that every working copy of the repository of dir shares, as a real
+// path: two folders are of one project when theirs is the same.
+func CommonDir(ctx context.Context, dir string) (string, error) {
+	out, err := git(ctx, dir, nil, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(strings.TrimRight(string(out), "\n"))
 }

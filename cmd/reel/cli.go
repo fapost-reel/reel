@@ -23,6 +23,9 @@ const usage = `Usage:
   reel serve [--port 4747] [--data DIR] [--assets DIR] [--no-open]
       run the daemon until interrupted and open its page in the browser; when a daemon runs
       already, only open its page. --no-open leaves the browser alone.
+  reel mcp [--data DIR]
+      the tools of the daemon for an agent, over standard input and output: started by an agent's
+      client, not by hand.
   reel version
   reel help
 `
@@ -78,6 +81,21 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	case "version":
 		fmt.Fprintln(stdout, buildinfo.Version())
 		return nil
+	case "mcp":
+		data := ""
+		flags.StringVar(&data, "data", "", "")
+		if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
+			return err
+		} else if err != nil {
+			return wrongUsage{err.Error()}
+		} else if flags.NArg() != 0 {
+			return wrongUsage{fmt.Sprintf("mcp takes no %q", flags.Arg(0))}
+		}
+		data, err := dataDir(data)
+		if err != nil {
+			return err
+		}
+		return serveTools(ctx, data, stdout)
 	case "serve":
 	default:
 		return wrongUsage{fmt.Sprintf("unknown command %q", name)}
