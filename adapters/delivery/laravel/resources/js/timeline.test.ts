@@ -128,3 +128,18 @@ describe('the words on the bars and the axis', () => {
         expect(narrow.length).toBeGreaterThan(0)
     })
 })
+
+it('the words beside a bar stand in the row, whatever other parts of the page are styled', () => {
+    const style = document.createElement('style')
+    style.textContent = Object.values(import.meta.glob<string>('../css/{route,scripts}.css', { query: '?raw', import: 'default', eager: true })).join('\n')
+    const label = document.createElement('span')
+    label.className = 'clip-label running after'
+    document.head.append(style)
+    document.body.append(label)
+    const { paddingTop, paddingLeft, borderBottomStyle } = getComputedStyle(label)
+    style.remove()
+    label.remove()
+    expect(paddingLeft).toBe('8px')
+    expect(paddingTop || '0px').toBe('0px')
+    expect(borderBottomStyle || 'none').toBe('none')
+})

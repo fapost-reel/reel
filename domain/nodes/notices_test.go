@@ -737,3 +737,43 @@ func TestEveryKindOfMessageHasItsMarkAndBody(t *testing.T) {
 		}
 	}
 }
+
+// A stage outside that Reel began waits for the person's word: each channel says it once, beside the end
+// of the run. One that their own press began, or that is over before its turn, is not told.
+func TestAStageOutsideIsTold(t *testing.T) {
+	const line = "⏸ app · a\nThe work waits outside: team-review. Tell Reel when it is over\nhttps://example.invalid/pull/1"
+	const ended = "✅ app · a\nRun ended\nhttps://example.invalid/pull/1"
+	h := newHarness(t, nodes.Off)
+	h.listen()
+	h.outside()
+	h.must(h.engine.SetReach(h.ctx, h.project, reach.PullRequest))
+	r := h.manual("a")
+	h.follow(r.ID)
+	if got := h.heard(nodes.ChannelMac); !slices.Equal(got, []string{line}) {
+		t.Errorf("on the Mac: %q", got)
+	}
+	if got := h.heard(nodes.ChannelTelegram); len(got) != 2 || !slices.Contains(got, ended) || !slices.Contains(got, line) {
+		t.Errorf("on Telegram: %q", got)
+	}
+	h.must(h.engine.EndExternal(h.ctx, r.ID, h.waits(r.ID)[0].Seq))
+	for _, channel := range nodes.Channels {
+		if got := h.heard(channel); len(got) != 0 {
+			t.Errorf("begun by the person, on %s: %q", channel, got)
+		}
+	}
+
+	h = newHarness(t, nodes.Off)
+	h.listen()
+	h.outside()
+	h.must(h.engine.SetReach(h.ctx, h.project, reach.PullRequest))
+	r = h.manual("a")
+	h.follow(r.ID)
+	h.selected()
+	h.must(h.engine.EndExternal(h.ctx, r.ID, h.waits(r.ID)[0].Seq))
+	if got := h.heard(nodes.ChannelMac); len(got) != 0 {
+		t.Errorf("over before its turn: %q", got)
+	}
+	if got := h.heard(nodes.ChannelTelegram); !slices.Equal(got, []string{ended}) {
+		t.Errorf("over before its turn: %q", got)
+	}
+}

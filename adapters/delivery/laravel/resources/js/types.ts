@@ -78,6 +78,17 @@ export interface Stage {
     nodes: NodeBrief[]
 }
 
+/** A stage of the route that people carry out outside Reel, once the run sent its pull request. */
+export interface Outside {
+    name: string
+    /** What ends its wait: "person" is the person's word on this page. */
+    signal: string
+    /** Names the wait for the press that ends it, 0 before it began. */
+    wait: number
+    /** null before it began. */
+    span: Span | null
+}
+
 export interface Sum {
     metric: string
     unit: string
@@ -187,6 +198,7 @@ export interface Run extends RunEntry {
     /** When the run's figures were read, by the server's clock. */
     readAt: string
     stages: Stage[]
+    outside?: Outside[]
     /** What review found, what blocks first. */
     findings?: Finding[]
     sums: Sum[]
@@ -483,7 +495,8 @@ export interface GateDocument {
     changes: { changed: { title: string; text: string }[]; same: string[]; gone: string[] } | null
 }
 
-type RouteStages = { name: string; writes: string; executor: Executor }[]
+/** outside marks a stage that people carry out outside Reel. */
+type RouteStages = { name: string; writes: string; executor: Executor; outside?: boolean }[]
 
 export interface ClassRoute {
     class: string

@@ -554,3 +554,37 @@ func TestADepthThatIsNoneIsRefusedAtItsField(t *testing.T) {
 		t.Errorf("%q, made %v", errs, made(e, "a"))
 	}
 }
+
+// What the route leaves to people is shown before the run starts, at every depth, and is no stage
+// an agent carries out.
+func TestTheRouteOfANewTaskNamesItsStagesOutside(t *testing.T) {
+	e := reeltest.New(t)
+	goesOutside(e)
+	serveWith(e, &machine{e: e})
+	var routes struct {
+		Classes []struct {
+			Class        string
+			Stages, Lean []struct {
+				Name    string
+				Outside bool
+			}
+		}
+	}
+	e.Get("/projects/"+e.Project.ID+"/tasks/new").Prop(t, "routes", &routes)
+	for _, c := range routes.Classes {
+		if c.Class != "T1" {
+			continue
+		}
+		var outside []string
+		for i, s := range c.Stages {
+			if s.Outside {
+				outside = append(outside, fmt.Sprint(i, " ", s.Name))
+			}
+		}
+		if want := []string{"5 team-review", "6 qa"}; !slices.Equal(outside, want) {
+			t.Errorf("outside %q, want %q", outside, want)
+		}
+		return
+	}
+	t.Errorf("no T1 in %+v", routes)
+}

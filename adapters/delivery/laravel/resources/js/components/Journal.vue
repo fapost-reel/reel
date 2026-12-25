@@ -44,6 +44,7 @@ const tones: Record<string, string> = {
     'attempt.running': 'tone-run',
     'node.waiting': 'tone-wait',
     'run.waiting': 'tone-wait',
+    'external.waiting': 'tone-wait',
     'attempt.failed': 'tone-fail',
 }
 /** A pause asks nobody for anything, so it is not in the colour of waiting. */

@@ -6,6 +6,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
@@ -343,6 +344,38 @@ func (d *demo) classWithoutRoute(r repository) error {
 		return err
 	}
 	return d.attempt(run.ID, classified("T4", "money moves: a wrong charge is not taken back by a revert"), "Weighing what a mistake would cost.")
+}
+
+// waitingOutside sent its pull request, which the team has looked at since, and waits for the testers.
+func (d *demo) waitingOutside(r repository) error {
+	if err := d.engine.SetReach(d.ctx, r.ID, reach.PullRequest); err != nil {
+		return err
+	}
+	run, err := d.auto(r, nodes.Stops, "night-theme", "Read at night with a dark theme")
+	if err != nil {
+		return err
+	}
+	if err := d.stages(run.ID, rest()...); err != nil {
+		return err
+	}
+	if err := d.pause(); err != nil {
+		return err
+	}
+	var waits []external.Wait
+	if err := d.store.Read(d.ctx, func(tx nodes.Tx) error {
+		ended, err := tx.Run(run.ID)
+		if err != nil {
+			return err
+		}
+		waits, err = nodes.WaitsOf(tx, ended)
+		return err
+	}); err != nil {
+		return err
+	}
+	if err := d.engine.EndExternal(d.ctx, run.ID, waits[0].Seq); err != nil {
+		return err
+	}
+	return d.engine.SetReach(d.ctx, r.ID, reach.Default)
 }
 
 // talked records a conversation about the latest step of a stage of a run, as the daemon does when

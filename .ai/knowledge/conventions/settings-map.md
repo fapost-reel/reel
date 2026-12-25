@@ -22,6 +22,7 @@ same change.
 - The project's tracker is in `.reel/tracker.md`, beside the process, and a person's consent to it in the database
   (adr-20261224-an-issue-is-read-by-a-short-step).
 - The project's scripts after a pull request is opened or merged are listed in `.reel/hooks.yaml`, and a person's yes to their text is in the database.
+- The stages of a route that happen outside Reel are in `.reel/process.yaml`, each with its `signal`; the one signal is `person`.
 - A setting of Reel is listed in `settings.All()` (`domain/settings/settings.go`).
 - `TestEverySettingHasARow` (`domain/settings/map_test.go`) holds the first two tables to `jig config keys --json` and to
   `settings.All()`. It does not see a number written into code: that is for review.

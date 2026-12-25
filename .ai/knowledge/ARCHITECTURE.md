@@ -40,6 +40,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - **notices** (`domain/notices`) — the text of a message to the person, what is cut out of it, and the ports `Telegram` and `Desktop`.
     `nodes` says which events are told and keeps a record of each, `lead` sends them on a loop of its own
     (adr-20261225-reel-tells-the-person-once-through-their-own-bot-and-a-program-of-its-own);
+  - **external** (`domain/external`) — the stages of a route that happen outside Reel, the signals that end them, and how long each waited. `nodes`
+    begins and ends them after ship, as events of the completed run (adr-20261225-an-external-stage-is-events-after-a-completed-run);
   - **release** (`domain/release`) — whether a change raises the version the project declares;
   - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks and its merge.
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL),
@@ -115,7 +117,7 @@ Plain Go packages under `domain/<module>/`; none imports the framework
   (adr-20261221-macos-only-with-a-launchd-daemon).
 - **jigformat** — still to come: the version check of the whole format, attach and detach.
 - **evaluation** — checkers, evaluators, verdicts, evidence, reference tasks and experiments.
-- **external** — external stages (nodes with no executor that end on a signal), external review rounds per
+- **external** — still to come: the signals of the forge, the board and the channel, external review rounds per
   reviewer and pull request, incoming review requests by state and their macOS notification, the board's
   move policy and event mapping
   (adr-20261221-the-external-contour-is-ports-for-board-channel-and-forge).

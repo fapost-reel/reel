@@ -28,6 +28,15 @@ output artifact schemas and its stage instructions.
 Informal synonyms: phase, step.
 Use in: source code, schema, API, documentation.
 
+## External stage
+
+A stage of a route that people carry out outside Reel, such as a team's review or a check by hand. It comes after ship, has no
+executor and no node, and ends on its *signal*: so far the person's word. While it lasts the run is completed and the work *waits
+outside*; that time is neither work nor waiting for the person.
+
+Informal synonyms: outside stage.
+Use in: source code, API, documentation.
+
 ## Issue
 
 A piece of work in the team's own tracker, named by its number (`SRD-12`). A task may carry one, read off the beginning of its id.
@@ -99,7 +108,7 @@ Use in: source code, schema, documentation.
 
 ## Ship
 
-The last stage of a route: Reel itself takes what was verified as far as the level says. Its executor
+The last stage of a route that Reel carries out: Reel itself takes what was verified as far as the level says. Its executor
 is `reel`, which has no provider, no model and no stage instructions.
 
 Informal synonyms: publish, deliver.

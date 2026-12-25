@@ -1,6 +1,7 @@
 // The three kinds of status, each with its own shapes and words. Green is only for what a
 // checker passed and a person accepted, teal only for what runs.
 import type { IconName } from './components/Icon.vue'
+import type { Outside } from './types'
 
 export interface Said {
     icon: IconName
@@ -23,6 +24,12 @@ const executions: Record<string, Said> = {
     superseded: said('superseded', 'Superseded', 'quiet'),
 }
 export const execution = (status: string) => executions[status] ?? said('unknown', status, 'unknown')
+
+/** A stage outside Reel is in the colour of waiting while it is the person's word that ends it. */
+export function outsideStatus({ span, signal }: Outside): Said {
+    if (!span) return execution('pending')
+    return span.open ? said('waiting', 'Waiting outside', signal === 'person' ? 'wait' : 'plain') : execution('completed')
+}
 
 /** A run waits for the person; a node only waits. */
 export const runExecution = (status: string, need = '') => {
