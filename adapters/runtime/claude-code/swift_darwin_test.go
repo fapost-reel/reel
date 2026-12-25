@@ -143,6 +143,26 @@ func TestASwiftProjectInTheRealSandbox(t *testing.T) {
 		}
 	})
 
+	// The build system starts clang too with the environment cleared, and the assembler's step writes a
+	// temporary file.
+	t.Run("C, C++ and assembler", func(t *testing.T) {
+		t.Parallel()
+		files := swiftPackage(`let package = Package(name: "Tiny", targets: [.target(name: "C"), .target(name: "Tiny", dependencies: ["C"]),
+    .executableTarget(name: "tiny-tool", dependencies: ["Tiny"]), .testTarget(name: "TinyTests", dependencies: ["Tiny"])])`,
+			"import C\npublic func two() -> Int { Int(one() + size() + zero()) }\n", "2")
+		files["Sources/C/include/c.h"] = "#ifdef __cplusplus\nextern \"C\" {\n#endif\nint one(void);\nint size(void);\nint zero(void);\n" +
+			"#ifdef __cplusplus\n}\n#endif\n"
+		files["Sources/C/one.c"] = "#include \"c.h\"\nint one(void) { return 1; }\n"
+		files["Sources/C/size.cpp"] = "#include \"c.h\"\n#include <vector>\nint size(void) { return (int)std::vector<int>{7}.size(); }\n"
+		files["Sources/C/zero.S"] = ".globl _zero\n.p2align 2\n_zero:\n#ifdef __arm64__\n mov w0, #0\n#else\n xorl %eax, %eax\n#endif\n ret\n"
+		f := swiftRun(t, files)
+		res := verdict(t, f, tests+"pass (", "passed")
+		if !strings.Contains(string(res.Artifact), build+"pass (") {
+			t.Errorf("%s", res.Artifact)
+		}
+		untouched(t, f, ".build", "Package.resolved")
+	})
+
 	t.Run("a package that is not there", func(t *testing.T) {
 		t.Parallel()
 		f := swiftRun(t, swiftPackage(outside, "import Dep\npublic func two() -> Int { one() + one() }\n", "2"))

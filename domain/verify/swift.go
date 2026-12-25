@@ -28,23 +28,27 @@ case $swift in
 *) swiftc=$(readlink -f "$swift") && swiftc=${swiftc%/*}/swiftc ;;
 esac
 [ -x "$swiftc" ] || stop "no swiftc beside swift"
-# A toolchain of links around a swiftc of our own: the build system starts the compiler, and so the linker, with
-# the environment cleared, and the wrapper gives the variables back.
+# A toolchain of links around a swiftc and a clang of our own: the build system starts the compilers, and so the
+# linker, with the environment cleared, and the wrappers give the variables back.
 bin=${swiftc%/*}
 for f in "$bin"/* "${bin%/*}"/*; do
 	case $f in
-	"$bin"|"$swiftc") ;;
+	"$bin"|"$swiftc"|"$bin/clang") ;;
 	"$bin"/*) ln -s "$f" "$own/usr/bin/" || stop "a link" ;;
 	*) ln -s "$f" "$own/usr/" || stop "a link" ;;
 	esac
 done
 # The state lies under Application Support, so its paths are quoted.
 quoted() { printf "'"; printf %s "$1" | sed "s/'/'\\\\''/g"; printf "'"; }
-{
-	echo '#!/bin/sh'
-	echo "export TMPDIR=$(quoted "$TMPDIR") DIRHELPER_USER_DIR_SUFFIX=$(quoted "$DIRHELPER_USER_DIR_SUFFIX")"
-	echo "exec $(quoted "$swiftc") \"\$@\""
-} > "$own/usr/bin/swiftc" && chmod +x "$own/usr/bin/swiftc" || stop "the compiler's wrapper"
+wrapped() {
+	{
+		echo '#!/bin/sh'
+		echo "export TMPDIR=$(quoted "$TMPDIR") DIRHELPER_USER_DIR_SUFFIX=$(quoted "$DIRHELPER_USER_DIR_SUFFIX")"
+		echo "exec $(quoted "$1") \"\$@\""
+	} > "$own/usr/bin/${1##*/}" && chmod +x "$own/usr/bin/${1##*/}" || stop "the compiler's wrapper"
+}
+wrapped "$swiftc"
+[ ! -x "$bin/clang" ] || { wrapped "$bin/clang"; export CC="$own/usr/bin/clang"; }
 export SWIFT_EXEC="$own/usr/bin/swiftc" PATH="$bin:$PATH"
 # Of .build the sources of the packages alone: what was built there is not believed.
 for f in checkouts repositories artifacts prebuilts; do
@@ -56,12 +60,12 @@ if [ -f .build/workspace-state.json ]; then
 	sed -E "s#\"/[^\"]*/\\.build/(artifacts|prebuilts)/#\"$to/\\1/#" .build/workspace-state.json > "$own/build/workspace-state.json" || stop "the packages of .build"
 fi
 # SwiftPM's own sandbox does not start inside Reel's, which closes the process already. A command of the table
-# that is not swift's gets no flags.
+# that is not swift's gets no flags. The index is for an editor, and clang is refused when it writes one.
 case "$1 $2" in
 "swift build" | "swift test" | "swift run" | "swift package")
 	verb=$2
 	shift 2
-	set -- swift "$verb" --disable-sandbox --scratch-path "$own/build" "$@"
+	set -- swift "$verb" --disable-sandbox --disable-index-store --scratch-path "$own/build" "$@"
 	;;
 esac
 # SwiftPM writes the file where there is none, which would fail the check as a file the checks changed. One

@@ -10,7 +10,7 @@ paths:
   - "adapters/trees/**"
   - "adapters/secrets/**"
 summary: "What confines a node on macOS: the closed list of services (no Keychain), no debugger on others, read-only .git, the mark that finds processes, clean trees, and what a node can still read."
-reviewed_at: 2026-12-24
+reviewed_at: 2026-12-26
 ---
 # Seatbelt sandbox
 
@@ -106,7 +106,7 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
 - **An agent's own `swift build` fails in a node** (Swift 6.4.4, macOS 27); Reel's checks do not. In any sandbox Foundation writes a file "atomically" through the person's temporary folder
   (`/private/var/folders/…/T/TemporaryItems/NSIRD_*`), which is closed and which `TMPDIR` does not move. `DIRHELPER_USER_DIR_SUFFIX` does: libc adds it to that folder, `..` included, for every
   program that asks for it. So it can lead into the state directory, whose folder has to exist before; one that libc makes in `T` itself cannot be deleted. Swift's build system
-  starts the linker with an environment of its own, where the variable is lost, so the checks wrap `swiftc`. `xcrun` has `xcrun_db` for its cache. SwiftPM's own sandbox is turned off by `--disable-sandbox`.
+  starts the compilers and the linker with an environment of their own, where the variable is lost, so the checks wrap `swiftc` and `clang` (`SWIFT_EXEC`, `CC`), and clang may write no index (`--disable-index-store`). `xcrun` has `xcrun_db` for its cache. SwiftPM's own sandbox is turned off by `--disable-sandbox`.
   Any program that writes so needs the same. All of it is the script in `domain/verify/swift.go`.
 - **Gradle does not start in a closed node** (tried with 8.2 under the same rule for the network): it opens a port of this machine for its locks and its daemon. With the ports open it builds, and then lacks every
   package, which lies in `~/.gradle`. Maven keeps packages and its own plugins in `~/.m2`.
