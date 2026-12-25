@@ -376,9 +376,14 @@ func (l *Leader) changes(ctx context.Context, state nodes.ChangeState) (out []no
 				return err
 			}
 			for _, c := range all {
-				if c.State == state {
-					out = append(out, c)
+				if c.State != state {
+					continue
 				}
+				// Its steps run git in the project: it waits until a person has looked.
+				if p, err := tx.Project(c.Project); err == nil && p.Tampered != "" {
+					continue
+				}
+				out = append(out, c)
 			}
 		}
 		return nil

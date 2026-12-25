@@ -155,6 +155,10 @@ func (l *Leader) due(ctx context.Context) (out []due, err error) {
 			if err != nil {
 				return err
 			}
+			// Nothing of the forge is asked from a folder git is held off.
+			if p.Tampered != "" {
+				continue
+			}
 			d := due{run: r, root: p.Path, account: p.Account, now: p.Reach, manual: !r.Mode.Autopilot(), pull: standing,
 				within: time.Duration(p.ChecksWait) * time.Minute}
 			if d.left, err = nodes.LeftOf(tx, r.ID); err != nil {

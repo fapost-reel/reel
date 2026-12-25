@@ -52,6 +52,15 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - Agents run inside the Seatbelt sandbox, write only in their own tree, its `.git` excepted, and in their own
   state directory beside it, and never push. Checked by
   `adapters/sandbox/seatbelt/run_darwin_test.go`. (adr-20261222-a-node-runs-on-a-token-of-its-own)
+- A project's checks run outside the sandbox in one case alone: in the container a person allowed for that project, started by
+  Reel's own `docker exec` with a command Reel built. Reel runs `docker` outside the sandbox, with the attempt's mark and no other
+  program that way; no agent, git or script goes into a container, and nothing runs there while the container holds Docker's
+  socket. Checked by `adapters/runtime/claude-code/container_test.go`, `adapters/container/docker/command_test.go`,
+  `adapters/sandbox/seatbelt/docker_darwin_test.go` and `domain/lead/checkplace_test.go`.
+  (adr-20261225-checks-run-in-the-container-a-person-allowed)
+- After a check in a container changed what git runs or Reel reads, nothing of Reel's starts git in that project outside a sandbox
+  until a person has looked. Whoever adds a way to start git asks `workspace.GitHeld` first. Checked by
+  `domain/nodes/checkplace_test.go` and `domain/lead/checkplace_test.go`. (adr-20261225-checks-run-in-the-container-a-person-allowed)
 - A script of the project runs outside the sandbox in one case alone: one of `.reel/hooks.yaml`, after a run's pull request was opened or merged, whose
   exact text the person allowed, with their rights and the mark of its start. No agent, check or script of a gate is started that
   way, and Reel gives it none of its own secrets. Checked by `domain/lead/after_test.go` and
@@ -81,7 +90,8 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   that sends anything starts from an older commit than the forge gave for it. Checked by `adapters/runtime/ship/base_test.go`, `adapters/runtime/ship/update_test.go` and
   `domain/lead/queue_test.go`. (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps)
 - No process of a run is left after a stage, after a cancel or while the run waits. Checked by
-  `TestNothingIsLeftRunning` in `cmd/reel`. (adr-20261222-everything-is-done-on-the-page) A script after a merge is no part of
+  `TestNothingIsLeftRunning` in `cmd/reel`. (adr-20261222-everything-is-done-on-the-page) In a container the promise is weaker: a
+  process that dropped its mark and left the run's folder is not found (adr-20261225-checks-run-in-the-container-a-person-allowed). A script after a merge is no part of
   the run: it has its own limit and stop, and no process of it is left once it ended or Reel stopped. (adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed)
 - Stage agents get no Jig or project agent instructions; the project's knowledge reaches them only through
   the stage request. (adr-20261221-an-executor-is-runtime-provider-and-model)

@@ -278,6 +278,8 @@ type trees struct {
 	// repos are the repositories the trees were made from, one for each of created.
 	repos     []string
 	createErr error
+	// placed are the trees that were moved beside the project.
+	placed []string
 	// creating runs while a tree is made.
 	creating func()
 	// carried are the paths each tree was asked to carry, carriedFrom the folder to take them from.
@@ -306,6 +308,18 @@ func (t *trees) Create(_ context.Context, run, repo, project, commit string, car
 	t.created, t.from, t.list = append(t.created, tree.Path), append(t.from, commit), append(t.list, tree)
 	t.repos, t.carriedFrom = append(t.repos, repo), append(t.carriedFrom, project)
 	return tree, nil
+}
+
+func (t *trees) Place(_ context.Context, tree workspace.Tree, beside string) (workspace.Tree, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if at := slices.Index(t.created, tree.Path); at >= 0 {
+		tree.Path = beside + "/" + tree.Run + "/tree"
+		t.created[at], t.list[len(t.list)-1].Path = tree.Path, tree.Path
+		t.placed = append(t.placed, tree.Path)
+		return tree, nil
+	}
+	return tree, errors.New("a fake tree that was not made is not placed")
 }
 
 func (t *trees) Fill(ctx context.Context, tree workspace.Tree, project string, d settings.Derived) ([]workspace.Left, error) {
@@ -662,6 +676,8 @@ type world struct {
 	trees   *trees
 	outbox  *outbox
 	project string
+	// containers finds the container the project lives in, nil for none.
+	containers workspace.Containers
 }
 
 // newWorld has a project whose route of T1 ends in ship.
@@ -695,7 +711,7 @@ func (w *world) leader(store nodes.Store) *lead.Leader {
 	return &lead.Leader{
 		Engine:   w.engine(store),
 		Runtimes: map[string]executors.Runtime{"claude-code": w.agent, executors.Reel: w.agent},
-		Sandbox:  w.box, Trees: w.trees, Outbox: w.outbox,
+		Sandbox:  w.box, Trees: w.trees, Outbox: w.outbox, Containers: w.containers,
 		Head: func(context.Context, string) (string, error) { return head, nil },
 		Base: func(context.Context, string) (string, error) { return base, nil },
 		Log:  slog.New(slog.NewTextHandler(w.t.Output(), nil)),

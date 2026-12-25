@@ -45,6 +45,9 @@ func (l *Leader) recover(ctx context.Context) error {
 			}
 		}
 	}
+	// Before the trees are swept: what a check of a lost attempt changed is compared while its tree
+	// is there.
+	l.CompareGuards(ctx)
 	l.sweep(ctx)
 	if sandboxed {
 		l.sweepDialogs(ctx)
@@ -100,4 +103,16 @@ func (l *Leader) asFound(ctx context.Context, run nodes.Run, node nodes.Node, a 
 		return false, false
 	}
 	return now == saw, true
+}
+
+// CompareGuards has each runtime that runs checks in containers compare what it wrote down before them.
+// A record stays until what it shows is kept and no process of its attempt is left.
+func (l *Leader) CompareGuards(ctx context.Context) {
+	for _, runtime := range l.Runtimes {
+		if guarding, ok := runtime.(interface{ CompareGuards(context.Context) error }); ok {
+			if err := guarding.CompareGuards(ctx); err != nil && ctx.Err() == nil {
+				l.log().Error("what a check in a container may have changed cannot be compared", "error", err)
+			}
+		}
+	}
 }

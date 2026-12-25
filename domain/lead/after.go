@@ -127,6 +127,7 @@ func (l *Leader) concerns(ctx context.Context, seen int64) (last int64, yes bool
 		for _, e := range events {
 			last = e.Seq
 			yes = yes || e.Type == nodes.PullMerged || e.Type == nodes.PullOpened || e.Type == nodes.ScriptsAllowed || e.Type == nodes.ScriptsOff ||
+				e.Type == nodes.GitLooked ||
 				strings.HasPrefix(e.Type, "script.")
 		}
 		return err
@@ -152,8 +153,13 @@ func (l *Leader) dispatch(ctx context.Context, w *afterWork) {
 		return
 	}
 	pause := orElse(l.Pause, 30*time.Second)
+	// A script runs outside the sandbox and may run git in the project: one that git is held off waits.
+	held := func(project string) bool {
+		p, err := l.project(ctx, project)
+		return err != nil || p.Tampered != ""
+	}
 	for _, project := range projectsOf(unplanned) {
-		if !w.begin(w.planning, "plan ", project) {
+		if held(project) || !w.begin(w.planning, "plan ", project) {
 			continue
 		}
 		l.wg.Go(func() {
@@ -175,7 +181,7 @@ func (l *Leader) dispatch(ctx context.Context, w *afterWork) {
 		})
 	}
 	for _, project := range projectsOf(open) {
-		if !w.begin(w.running, "run ", project) {
+		if held(project) || !w.begin(w.running, "run ", project) {
 			continue
 		}
 		l.wg.Go(func() {
@@ -250,6 +256,9 @@ func (l *Leader) runScripts(ctx context.Context, project string) error {
 			r, err := l.recordsOf(ctx, m.Run, m.Moment)
 			if err != nil {
 				return err
+			}
+			if r.project.Tampered != "" {
+				return nil
 			}
 			for _, s := range r.scripts.List {
 				// One this worker did not start and that still runs was lost by one before.

@@ -13,6 +13,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/project/git"
+	claudecode "github.com/fapost-reel/reel/adapters/runtime/claude-code"
 	"github.com/fapost-reel/reel/adapters/runtime/ship"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
@@ -31,6 +32,8 @@ import (
 type machine struct {
 	runtimes map[string]executors.Runtime
 	sandbox  workspace.Sandbox
+	// containers finds the container a project lives in; nil where no check runs in one.
+	containers workspace.Containers
 	// scripts starts a project's scripts after a merge, without limits; nil runs none.
 	scripts workspace.Scripts
 	// ports are told what the daemon listens on; nil where no check runs.
@@ -97,10 +100,14 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 	maps.Copy(runtimes, m.runtimes)
 	// The scripts before a send run in the sandbox of an agent's attempt, with no agent.
 	shipping.Gates, _ = m.runtimes["claude-code"].(executors.Gates)
+	// What a check in a container changed holds git off the project.
+	if claude, ok := m.runtimes["claude-code"].(*claudecode.Runtime); ok {
+		claude.Tampered = engine.HoldGit
+	}
 	return &starter{shipping: shipping, leader: &lead.Leader{
 		Publisher: shipping,
 		Scripts:   m.scripts, HookFiles: git.Source{Copies: copies(data)},
-		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Outbox: shipping,
+		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Containers: m.containers, Outbox: shipping,
 		Head: git.Head, Base: git.Base, Bases: shipping, Log: log,
 		Telegram: m.telegram, Desktop: m.desktop, Keys: m.secrets, Keeper: m.keeper,
 		Poll: m.poll, Grace: m.grace, OutsideGrace: m.outsideGrace,

@@ -77,6 +77,8 @@ func All() []Setting {
 		{Name: "route_depth", Owner: OfProject, Keys: []string{"route.depth"}, Default: "full"},
 		// Jig has none: it runs a project's checks with no sandbox.
 		{Name: "check_access", Owner: OfProject, Default: "closed"},
+		// Not Jig's command: where the checks run, which a person chooses from what Reel found.
+		{Name: "check_place", Owner: OfProject, Keys: []string{"run.exec"}},
 		number("machine_parallel", OfMachine, DefaultMachineParallel, MaxMachineParallel),
 		{Name: "node_token", Owner: OfMachine},
 		{Name: "telegram_token", Owner: OfMachine, Keys: []string{"notify.telegram.token"}},

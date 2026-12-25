@@ -12,6 +12,7 @@ package ship
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -39,6 +40,7 @@ import (
 	know "github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
+	"github.com/fapost-reel/reel/domain/workspace"
 )
 
 // Why a run is not ready.
@@ -1331,10 +1333,27 @@ var quiet = []string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=fal
 func (g repo) command(ctx context.Context, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, g.program, slices.Concat(quiet, g.args, args)...)
 	cmd.Dir, cmd.Env = g.dir, g.env
+	cmd.Err = cmp.Or(g.gitHeld(), cmd.Err)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 5 * time.Second
 	return cmd
+}
+
+// gitHeld fails where one of the folders the command reads is of a project git is held off.
+func (g repo) gitHeld() error {
+	folders := []string{g.dir}
+	for _, arg := range g.args {
+		if at, ok := strings.CutPrefix(arg, "--git-dir="); ok {
+			folders = append(folders, at)
+		}
+	}
+	for _, folder := range folders {
+		if err := workspace.GitHeld(folder); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // run returns the output of a command. The error of a failed one quotes what git said, cleared of

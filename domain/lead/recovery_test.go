@@ -581,3 +581,37 @@ func TestABusyDatabaseIsNoLostProcess(t *testing.T) {
 		}
 	})
 }
+
+// guarding is a runtime that wrote down what its lost checks may have changed: it keeps which attempts
+// had their processes stopped when it was asked to compare.
+type guarding struct {
+	*agent
+	box     *box
+	stopped [][]string
+}
+
+func (g *guarding) CompareGuards(context.Context) error {
+	g.box.mu.Lock()
+	defer g.box.mu.Unlock()
+	g.stopped = append(g.stopped, slices.Clone(g.box.stopped))
+	return nil
+}
+
+// What a check of a lost attempt changed is compared at the next start, once its processes were
+// stopped, and before anything of the run goes on.
+func TestALostCheckIsComparedOnceItsProcessesStopped(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		r := w.auto("a", nodes.Free)
+		a := w.lost(r.ID, "as-it-was")
+		leader := w.leader(w.store)
+		g := &guarding{agent: w.agent, box: w.box}
+		leader.Runtimes["claude-code"] = g
+		stop := run(w, leader)
+		defer stop()
+		settle()
+		if len(g.stopped) == 0 || !slices.Contains(g.stopped[0], a.ID) {
+			t.Errorf("compared after %v", g.stopped)
+		}
+	})
+}

@@ -79,3 +79,5 @@ decision with both changes, so that one document says what a node may touch. Dec
 - A changed form of `change` needs a new schema version, because kept artifacts never change.
 - A tool that checks certificates through the system's services may need `trustd` back inside a node: that is a
   decision of its own, not a quiet addition to the list.
+- Writing only in the tree and state directory, `.git` read-only and a closed home folder do not hold for checks that run in an
+  allowed container; they hold for agents (adr-20261225-checks-run-in-the-container-a-person-allowed).

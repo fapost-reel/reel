@@ -80,6 +80,15 @@ sending a change back is a rework.
 Informal synonyms: fix round.
 Use in: source code, schema, documentation.
 
+## Place of the checks
+
+Where a project's checks run: in the sandbox of this Mac, or in the container the project lives in, once a person allowed it. A
+tree of such a run is *placed* beside the project. While a check's changes to git's files are not looked at, git is *held* off the
+project.
+
+Informal synonyms: run environment (Jig: runenv).
+Use in: source code, schema, documentation.
+
 ## Project check
 
 A command of a Jig profile that Reel runs before the agent of a verification. It passes, fails, is skipped, is blocked by the

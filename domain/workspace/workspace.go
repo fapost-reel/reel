@@ -117,6 +117,11 @@ type Trees interface {
 	// error is for a cancelled context, a tree that is not Reel's, and one that may hold what it must
 	// not: a person's own settings, or a folder git would see that cannot be taken back.
 	Fill(ctx context.Context, tree Tree, project string, d settings.Derived) ([]Left, error)
+	// Place moves a tree of Create, filled, to <beside>/<run>/tree, where a container that shares the
+	// project's folder sees it; beside is a folder named reel-runs beside the project. No part of the
+	// path may be a link. Before the move a random word is written to .git/reel-probe of the tree. On
+	// an error Remove of the tree as it was takes away what was made.
+	Place(ctx context.Context, tree Tree, beside string) (Tree, error)
 	// Main checks that the main checkout stands clean at the commit, or returns ErrBusy.
 	Main(ctx context.Context, run, repo, commit string) (Tree, error)
 	List(context.Context) ([]Tree, error)

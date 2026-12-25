@@ -2,6 +2,7 @@ package jig
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/workspace"
 )
 
 // private refuses a project whose git would take a task's files or the queue into a commit. They
@@ -49,5 +51,6 @@ func git(ctx context.Context, root string, args ...string) *exec.Cmd {
 		"PATH=" + os.Getenv("PATH"),
 		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0",
 	}
+	cmd.Err = cmp.Or(workspace.GitHeld(root), cmd.Err)
 	return cmd
 }

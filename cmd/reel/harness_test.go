@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/fapost-reel/reel/adapters/container/docker"
 )
 
 var (
@@ -45,6 +47,7 @@ var (
 func TestMain(m *testing.M) {
 	browser = func(string) error { return errors.New("a test opens no browser") }
 	folders = noFolders{}
+	newDocker = func(data string, launch docker.Launcher) *docker.Docker { return docker.At("", data, launch) }
 	newMachine = func(data string) (*machine, string) {
 		if made, ok := testMachines.Load(data); ok {
 			return made.(func(string) *machine)(data), ""

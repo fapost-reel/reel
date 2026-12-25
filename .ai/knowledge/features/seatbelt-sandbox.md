@@ -85,6 +85,12 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   would bring stashes and other branches. Ignored directories a project needs are carried by name, which
   the team or a profile gives.
 
+- **Docker's client starts with the marks alone** (`StartDocker`): the profile of the scripts after a merge, for one of the fixed
+  paths of `docker` and no other program, never one in a home folder. What it runs in a container carries no kernel mark; the
+  adapter of the containers marks it with a variable (adr-20261225-checks-run-in-the-container-a-person-allowed).
+- **A tree is not always in the data folder.** One of a run checked in a container is moved beside its project, with its record left
+  behind (`Trees.Place`).
+
 ## Known limits
 
 - **A node can read the environment of the person's other processes** (`kern.procargs2`). No profile rule tried

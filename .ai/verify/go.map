@@ -24,6 +24,7 @@ adapters/delivery/laravel/resources/*.go  ./adapters/delivery/laravel/resources/
 adapters/delivery/laravel/routes/*.go  ./adapters/delivery/laravel/routes/ ./adapters/delivery/laravel/ ./internal/verifymap/
 adapters/delivery/daemon/**  ./adapters/delivery/daemon/ ./internal/verifymap/
 adapters/delivery/laravel/*.go  ./adapters/delivery/laravel/ ./adapters/delivery/daemon/ ./adapters/delivery/laravel/handlers/projects/ ./adapters/delivery/laravel/handlers/runs/ ./internal/verifymap/
+adapters/container/docker/**  ./adapters/container/docker/ ./internal/verifymap/
 adapters/channel/telegram/**  ./adapters/channel/telegram/ ./internal/verifymap/
 adapters/desktop/macos/**  ./adapters/desktop/macos/ ./internal/verifymap/
 adapters/forge/forgetest/**  ./adapters/forge/forgetest/ ./adapters/forge/github/ ./adapters/forge/gitlab/ ./internal/verifymap/
@@ -61,8 +62,8 @@ domain/reach/**  ./domain/reach/ ./adapters/delivery/laravel/handlers/autopilot/
 domain/release/**  ./domain/release/ ./adapters/runtime/ship/ ./internal/verifymap/
 domain/secrets/**  ./domain/secrets/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/runtime/claude-code/ ./adapters/secrets/keychain/ ./domain/lead/ ./internal/verifymap/
 domain/settings/**  ./domain/settings/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/project/git/ ./adapters/runtime/ship/ ./adapters/trees/apfs/ ./domain/lead/ ./domain/nodes/ ./domain/verify/ ./internal/verifymap/
-domain/verify/**  ./domain/verify/ ./adapters/project/git/ ./adapters/runtime/claude-code/ ./internal/verifymap/
-domain/workspace/**  ./domain/workspace/ ./adapters/runtime/claude-code/ ./adapters/trees/apfs/ ./domain/lead/ ./internal/verifymap/
+domain/verify/**  ./domain/verify/ ./adapters/project/git/ ./adapters/runtime/claude-code/ ./domain/lead/ ./internal/verifymap/
+domain/workspace/**  ./domain/workspace/ ./adapters/container/docker/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/project/git/ ./adapters/runtime/claude-code/ ./adapters/runtime/ship/ ./adapters/store/sqlite/ ./adapters/tasks/jig/ ./adapters/trees/apfs/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
 internal/buildinfo/**  ./internal/buildinfo/ ./internal/verifymap/
 internal/verifymap/**  ./internal/verifymap/
 domain/tracker/**  ./domain/tracker/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/project/git/ ./adapters/runtime/claude-code/ ./adapters/store/sqlite/ ./domain/nodes/ ./internal/verifymap/

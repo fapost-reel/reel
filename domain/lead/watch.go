@@ -83,6 +83,9 @@ func (l *Leader) watchable(ctx context.Context) (out []watched, err error) {
 			} else if err != nil {
 				return err
 			}
+			if p.Tampered != "" {
+				continue
+			}
 			made, err := tx.Nodes(r.ID)
 			if err != nil {
 				return err

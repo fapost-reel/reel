@@ -69,20 +69,30 @@ func (a *attempt) checked() (node cli, end *executors.Result) {
 		case <-ctx.Done():
 		}
 	}()
-	var open checkAccess
-	open.access, open.note, open.ports = a.access()
+	var (
+		open checkAccess
+		box  *boxed
+		why  string
+		err  error
+	)
 	release := func() {}
 	// Waited for before the time of the checks is counted.
-	if len(open.ports) > 0 {
-		held, err := a.alone(ctx)
-		if err != nil {
-			return cli{}, &executors.Result{Status: executors.Stopped}
-		}
-		release = held
+	if a.contained() {
+		box, release, why, err = a.enter(ctx)
+	} else if open.access, open.note, open.ports = a.access(); len(open.ports) > 0 {
+		release, err = a.alone(ctx, "", "waiting for the checks of another open run to end")
+	}
+	if err != nil {
+		return cli{}, &executors.Result{Status: executors.Stopped}
 	}
 	limit := cmp.Or(a.runtime.checksLimit, checksTime)
 	until := time.Now().Add(limit)
-	report, err := a.runChecks(ctx, until, open)
+	var report verify.Report
+	if why != "" {
+		report = verify.Unplaced(why)
+	} else {
+		report, err = a.runChecks(ctx, until, open, box)
+	}
 	release()
 	// The scripts of the gate run on the very change the checks passed, before an agent could leave
 	// anything there.
@@ -155,7 +165,7 @@ func (a *attempt) afresh(keep ...string) error {
 
 // runChecks runs the checks over the snapshot of the tree, and takes another one after them: what
 // they changed is not what was checked.
-func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAccess) (verify.Report, error) {
+func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAccess, box *boxed) (verify.Report, error) {
 	none := verify.Report{}
 	program, err := gitProgram(ctx)
 	if err != nil {
@@ -201,6 +211,10 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 			return none, err
 		}
 	}
+	// What a container gave is neither carried nor kept: it is not only the tree that was checked.
+	if box != nil {
+		kept = nil
+	}
 	if kept != nil {
 		if err := kept.identify(ctx, reading, until, open); err != nil {
 			return none, err
@@ -225,12 +239,41 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 		req.Search = a.searcher(git, before)
 	}
 	open.set(&req, a.request.Checks.ToCI)
+	runner := &checkRunner{a: a, until: until, base: base, ports: open.ports, box: box, paths: a.paths()}
+	var guarded map[string]string
+	if box != nil {
+		// Before the first command in the container.
+		guarded = guardedFiles(a.limits.Tree, a.request.Run.Repository)
+		if err := a.keepBefore(guarded); err != nil {
+			return none, fmt.Errorf("how the project stands before the checks cannot be written down: %w", err)
+		}
+		// Also when the checks break off before they are compared below.
+		defer a.runtime.guarding.Delete(a.request.Attempt)
+		if why := a.seen(ctx, box); why != "" {
+			return verify.Unplaced(why), cmp.Or(ctx.Err(), a.unguard())
+		}
+		req.Root, req.Place, req.Container = box.Dir, verify.InContainer, box.Name
+		runner.paths = a.paths(box.Dir)
+	}
 	if kept != nil {
 		if req.Carried, err = kept.carried(ctx, until, files); err != nil {
 			return none, err
 		}
 	}
-	report, err := verify.Run(ctx, req, tree, &checkRunner{a: a, until: until, paths: a.paths(), base: base, ports: open.ports})
+	report, err := verify.Run(ctx, req, tree, runner)
+	if box != nil {
+		// Also when the checks broke off: what they ran may have written before that. No git is run
+		// over the tree after a difference.
+		held, failed := a.tampered(ctx, guarded)
+		switch {
+		case failed != nil:
+			return none, failed
+		case held != nil:
+			return *held, a.stopErr
+		case errors.Is(err, errNoWord) && a.stopErr == nil:
+			return verify.Unplaced(errNoWord.Error()), nil
+		}
+	}
 	if err != nil {
 		return none, err
 	}
@@ -462,6 +505,9 @@ type checkRunner struct {
 	base map[string]baseFile
 	// ports are Reel's own when the checks reach the loopback, nil when they do not.
 	ports []int
+	// box is the container the checks run in, nil for the sandbox of this Mac. A script of the
+	// project is run on this Mac all the same.
+	box *boxed
 }
 
 func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, error) {
@@ -474,49 +520,15 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 		return verify.Done{Code: -1, Late: true}, nil
 	}
 	a := r.a
-	// Go's build cache stays: without it every command would build the project anew.
-	if err := a.afresh("gocache"); err != nil {
-		return none, err
-	}
-	limits := a.limits
-	limits.Hosts = nil
-	// A script of the project is no check: it reaches what it did.
-	if len(r.ports) > 0 && !c.Own {
-		limits.Loopback, limits.Closed = true, r.ports
-	}
-	if c.Without != nil {
-		copying, done := context.WithDeadline(ctx, r.until)
-		err := r.copyBefore(copying, c.Without)
-		late := errors.Is(copying.Err(), context.DeadlineExceeded)
-		done()
-		a.stopErr = a.stop()
-		switch {
-		case a.stopErr != nil:
-			return none, a.stopErr
-		case ctx.Err() != nil:
-			return none, ctx.Err()
-		case late:
-			return verify.Done{Code: -1, Late: true}, nil
-		case err != nil:
-			return verify.Done{Code: -1, Uncopied: a.clear(err.Error())}, nil
+	// A script of the project is never run in a container.
+	contained := r.box != nil && !c.Own
+	var here sandboxed
+	if !contained {
+		ready, done, err := r.sandboxed(ctx, c)
+		if done != nil || err != nil {
+			return *cmp.Or(done, &none), err
 		}
-		limits.Tree = filepath.Join(a.limits.State, copyDir)
-	}
-	env, err := r.files(c)
-	if err != nil {
-		return none, err
-	}
-	// Go's build cache stays between the checks and holds results of tests, which a command before
-	// could have put there: every test is run.
-	env = append([]string{"GOFLAGS=-count=1"}, env...)
-	args := slices.Clone(c.Args)
-	if c.Report {
-		to := strings.NewReplacer(verify.ReportFile, filepath.Join(limits.State, "checks", reportName))
-		for _, list := range [][]string{args, env} {
-			for i := range list {
-				list[i] = to.Replace(list[i])
-			}
-		}
+		here = ready
 	}
 	stdin, err := os.Open(os.DevNull)
 	if err != nil {
@@ -538,17 +550,25 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 	if c.Question {
 		stderr = null
 	}
-	process, err := a.runtime.Sandbox.Start(ctx, limits, workspace.Command{
-		// The login shell of the agent's own commands, so that a check finds the tools they find.
-		Path: "/bin/zsh", Args: append([]string{"-lc", `exec "$@"`, "zsh"}, args...),
-		Env: override(nodeEnv(a.program, a.home, a.limits.State), env...), Stdin: stdin, Stdout: toStdout, Stderr: stderr,
-	})
+	var process workspace.Process
+	if contained {
+		process, err = r.inContainer(ctx, c, stdin, toStdout, stderr)
+	} else {
+		process, err = a.runtime.Sandbox.Start(ctx, here.limits, workspace.Command{
+			// The login shell of the agent's own commands, so that a check finds the tools they find.
+			Path: "/bin/zsh", Args: append([]string{"-lc", `exec "$@"`, "zsh"}, here.args...),
+			Env: override(nodeEnv(a.program, a.home, a.limits.State), here.env...), Stdin: stdin, Stdout: toStdout, Stderr: stderr,
+		})
+	}
 	_ = toStdout.Close()
 	if err != nil {
 		return none, fmt.Errorf("a check cannot be started: %w", err)
 	}
 	var answer []byte
-	out := &capture{keep: c.Keep, see: c.See}
+	out := &capture{keep: c.Keep, see: c.See, refusal: verify.Refusal}
+	if contained {
+		out.refusal = verify.ContainerRefusal
+	}
 	read := make(chan struct{})
 	go func() {
 		defer close(read)
@@ -600,6 +620,10 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 		return none, ctx.Err()
 	}
 	<-ended
+	// A command in a container that was not broken off has a code only when it was written down there.
+	if contained && process.Code() < 0 && !late && !over {
+		return none, errNoWord
+	}
 	done := verify.Done{Code: process.Code(), Late: late, Refused: out.refused, Busy: out.busy, Output: out.kept(), Kept: out.matched}
 	if c.Question {
 		done.Output = answer
@@ -609,6 +633,63 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 		done.Report = a.readReport()
 	}
 	return done, nil
+}
+
+// sandboxed is a command as the sandbox runs it.
+type sandboxed struct {
+	limits    workspace.Limits
+	args, env []string
+}
+
+// sandboxed lays out the state directory for a command and says what the sandbox is to run. done is
+// how the command ended when nothing of it is started.
+func (r *checkRunner) sandboxed(ctx context.Context, c verify.Command) (ready sandboxed, done *verify.Done, err error) {
+	a := r.a
+	// Go's build cache stays: without it every command would build the project anew.
+	if err := a.afresh("gocache"); err != nil {
+		return ready, nil, err
+	}
+	limits := a.limits
+	limits.Hosts = nil
+	// A script of the project is no check: it reaches what it did.
+	if len(r.ports) > 0 && !c.Own {
+		limits.Loopback, limits.Closed = true, r.ports
+	}
+	if c.Without != nil {
+		copying, stop := context.WithDeadline(ctx, r.until)
+		err := r.copyBefore(copying, c.Without)
+		late := errors.Is(copying.Err(), context.DeadlineExceeded)
+		stop()
+		a.stopErr = a.stop()
+		switch {
+		case a.stopErr != nil:
+			return ready, nil, a.stopErr
+		case ctx.Err() != nil:
+			return ready, nil, ctx.Err()
+		case late:
+			return ready, &verify.Done{Code: -1, Late: true}, nil
+		case err != nil:
+			return ready, &verify.Done{Code: -1, Uncopied: a.clear(err.Error())}, nil
+		}
+		limits.Tree = filepath.Join(a.limits.State, copyDir)
+	}
+	env, err := r.files(c)
+	if err != nil {
+		return ready, nil, err
+	}
+	// Go's build cache stays between the checks and holds results of tests, which a command before
+	// could have put there: every test is run.
+	env = append([]string{"GOFLAGS=-count=1"}, env...)
+	args := slices.Clone(c.Args)
+	if c.Report {
+		to := strings.NewReplacer(verify.ReportFile, filepath.Join(limits.State, "checks", reportName))
+		for _, list := range [][]string{args, env} {
+			for i := range list {
+				list[i] = to.Replace(list[i])
+			}
+		}
+	}
+	return sandboxed{limits, args, env}, nil, nil
 }
 
 // reportName is the file of a command's report among those of the checks.
@@ -663,8 +744,11 @@ func (r *checkRunner) clean(line []byte) []byte {
 
 // paths replaces the places of this machine that an output may name, the longer before what holds
 // them. macOS names /private/var as /var too.
-func (a *attempt) paths() *strings.Replacer {
+func (a *attempt) paths(trees ...string) *strings.Replacer {
 	words := map[string]string{}
+	for _, tree := range trees {
+		words[tree] = "<tree>"
+	}
 	for path, word := range map[string]string{
 		a.home: "~", os.Getenv("HOME"): "~", a.runtime.Data: "<data>",
 		a.request.Tree: "<tree>", a.limits.Tree: "<tree>", a.limits.State: "<state>",
@@ -699,6 +783,8 @@ type capture struct {
 	left       int
 	refused    bool
 	busy       bool
+	// refusal says whether a line shows a refusal, of the sandbox or of a service in a container.
+	refusal func([]byte) bool
 	// see is told every line, cleaned, with what the line showed before that; nil for nobody.
 	see func(line []byte, refused, busy bool)
 	// key counts the lines that may still belong to a private key that began.
@@ -718,7 +804,7 @@ func (c *capture) read(from io.Reader, clean func([]byte) []byte) {
 			c.add([]byte(longOutput))
 		case len(line) > 0:
 			// Judged as written: cleaning turns a home into "~", which no refusal is told by.
-			refused, busy := verify.Refusal(line), verify.Busy(line)
+			refused, busy := c.refusal(line), verify.Busy(line)
 			c.refused, c.busy = c.refused || refused, c.busy || busy
 			cleaned := clean(c.withoutKey(line))
 			// What it is told may be named where the output never goes.

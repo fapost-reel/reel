@@ -59,8 +59,10 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     repeats and cancels runs, moves the autopilot's switch, shows and arranges the queue (feature-queue-page), takes a person's
     decisions on knowledge (feature-knowledge-page), and has the settings of a project and of the machine;
   - `cmd/reel-demo` — for development: runs of a fake executor in a data directory of its own.
-- **Where a node works** (`domain/workspace`) — the ports of the sandbox and of the trees, with their adapters
-  `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox). The port `Scripts` there, and
+- **Where a node works** (`domain/workspace`) — the ports of the sandbox, of the trees and of the containers, with their adapters
+  `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox), and `adapters/container/docker`,
+  which runs a project's checks in its Devilbox container (adr-20261225-checks-run-in-the-container-a-person-allowed). The set of
+  projects git is held off lies there too, and whoever starts git asks it. The port `Scripts` there, and
   only it, starts a process without limits, for a script a person allowed.
 - **Claude Code** (`adapters/runtime/claude-code`) — the first runtime: one attempt in the sandbox, from the inputs to
   an artifact, events, usage and an outcome. It knows the sandbox as a port only, so its tests on recorded streams run
@@ -132,6 +134,7 @@ Adapters live under `adapters/<port>/<name>/`.
 | channel | telegram: messages to the person themself; later slack, the team's channel |
 | sandbox | seatbelt |
 | trees | apfs |
+| containers | docker |
 | desktop | macos: the window that chooses a folder, notifications |
 | secrets | keychain |
 | store | sqlite, files |

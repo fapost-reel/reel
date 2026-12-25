@@ -62,6 +62,11 @@ type Handler struct {
 	// Scripts is nil where Reel runs none, and NoScripts says why.
 	Scripts   Scripts
 	NoScripts string
+	// Places is nil where Reel looks for no container, and NoPlaces says why.
+	Places   Places
+	NoPlaces string
+	// Home is the person's home folder, written "~" on the page.
+	Home string
 	// Address and Data are where the daemon listens and keeps its data.
 	Address, Data string
 }

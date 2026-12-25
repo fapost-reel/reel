@@ -73,3 +73,5 @@ adr-20261224-reel-sees-a-risk-test-fail-without-the-change, where such a refusal
 - Reel's own tests of the sandbox cannot run inside a sandbox and are always left. A full `jig verify` on a Mac runs them before a merge
   (convention-continuous-integration).
 - The scripts of `hooks.*` that need a port are still blocked (adr-20261224-the-projects-scripts-guard-three-gates).
+- Docker's socket stays closed. From an allowed container Reel's ports may be reachable, `check_access` does not apply there,
+  and a refusal there is not left to CI but waits for a person (adr-20261225-checks-run-in-the-container-a-person-allowed).

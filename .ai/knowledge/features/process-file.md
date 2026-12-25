@@ -52,6 +52,7 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   (adr-20261224-a-test-of-another-stack-is-red-by-its-runners-report). `Carries` has a green result recorded and carried over
   an edit of documents (adr-20261224-a-green-result-is-carried-over-documents). `Settles` marks the stages that write the knowledge:
   the program judges what they wrote, and the form of the knowledge report holds lines Reel reads (feature-knowledge).
+  `Place` has Reel ask at each attempt where those checks run (adr-20261225-checks-run-in-the-container-a-person-allowed).
   No file sets a mark, and a run begun before one has none.
 - It marks the stages that write a verification, the knowledge or the pull request with `Hooks` in the same way: the project's scripts guard
   them (adr-20261224-the-projects-scripts-guard-three-gates).

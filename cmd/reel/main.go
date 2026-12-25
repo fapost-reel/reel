@@ -77,9 +77,17 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 				leading.leader.Page = origin
 				deps.Messages = leading.leader
 				deps.Machine, deps.Changes, deps.Decisions = leading, leading, leading
-				deps.Scripts = leading.leader
+				deps.Scripts, deps.Places = leading.leader, leading.leader
 				deps.Dialog = leading.Talk
 				deps.Tokens, deps.DefaultBranch, deps.Words = carry.secrets, leading.leader.Outbox.DefaultBranch, leading.leader.Outbox.Words
+			}
+			// Before the page and the runs, which start git: what a check changed and nobody looked at, one of
+			// an attempt Reel died in too, holds git off its project.
+			if err := made.HoldStored(ctx); err != nil {
+				return nil, nil, errors.Join(err, store.Close())
+			}
+			if leading != nil {
+				leading.leader.CompareGuards(ctx)
 			}
 			var issues issueReader
 			if carry != nil && carry.issues != nil {

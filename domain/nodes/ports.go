@@ -182,6 +182,10 @@ type Content interface {
 // Derived is what the profiles named in the team's settings ask a tree to be given, read from the
 // commit alone: a link in place of a folder or of a profile.yaml gives nothing.
 //
+// Signs are the reasons to believe that the project lives in a container Reel cannot run checks in,
+// "" for none, read from the commit's files; of the .env in root's folder it takes DB_HOST alone and
+// keeps it nowhere.
+//
 // Tracker is tracker.File at the commit, found false where there is none, under the rules of Team; what
 // cannot be read wraps tracker.ErrInvalid.
 type Source interface {
@@ -191,6 +195,7 @@ type Source interface {
 	BranchTaken(ctx context.Context, root, name string) (bool, error)
 	Tracker(ctx context.Context, root, commit string) (c tracker.Config, found bool, err error)
 	Derived(ctx context.Context, root, commit string, profiles []string) (settings.Derived, error)
+	Signs(ctx context.Context, root, commit string) (string, error)
 }
 
 // Branches asks the forge about the branches of the repository a checkout's work goes to.
