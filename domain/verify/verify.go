@@ -292,7 +292,10 @@ var decidedBy = map[string][]string{
 	"node":   nodeConfig,
 	"php":    slices.Concat([]string{"composer.json", "phpunit.xml*", "pint.json"}, phpstanConfig),
 	"python": slices.Concat(pythonManifests, []string{"mypy.ini", ".mypy.ini", "ruff.toml", ".ruff.toml", "pytest.ini", "tox.ini"}),
-	"shell":  {runner, ".shellcheckrc", "*/.shellcheckrc"},
+	"ruby":   {"Gemfile", ".rubocop.yml", "*/.rubocop.yml", ".rubocop_todo.yml", ".rspec", "Rakefile", ".bundle/config"},
+	"rust": {"Cargo.toml", "*/Cargo.toml", ".cargo/*", "rust-toolchain*", "rustfmt.toml", ".rustfmt.toml", "clippy.toml",
+		".clippy.toml", "*/rustfmt.toml", "*/.rustfmt.toml", "*/clippy.toml", "*/.clippy.toml"},
+	"shell": {runner, ".shellcheckrc", "*/.shellcheckrc"},
 }
 
 // profile runs one profile: the project's verify.sh, a module of Reel's, or nothing.

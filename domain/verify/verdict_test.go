@@ -43,6 +43,22 @@ func TestARefusalIsKnown(t *testing.T) {
 		"PermissionError: [Errno 1] Operation not permitted: '/opt/Users/x'":                     false,
 		"PermissionError: [Errno 1] Operation not permitted: 'x'":                                false,
 		"AssertionError: 'PermissionError: [Errno 1] Operation not permitted' != 'no such file'": false,
+
+		// What ruby and rust say of the same.
+		`Errno::EPERM: Operation not permitted - bind(2) for "127.0.0.1" port 0`:                                                                                          true,
+		`Errno::EPERM: Operation not permitted @ rb_sysopen - /Users/a/.zshrc`:                                                                                            true,
+		`Errno::EPERM: Operation not permitted @ dir_initialize - /Users/a`:                                                                                               true,
+		`Errno::EPERM: Operation not permitted @ rb_sysopen - /private/var/folders/a/T/x`:                                                                                 true,
+		`Errno::EPERM: Operation not permitted @ rb_file_s_rename - (/Users/a/x, /w/y)`:                                                                                   true,
+		`Errno::EPERM: Operation not permitted @ rb_file_s_rename - (/w/x, /private/tmp/y)`:                                                                               true,
+		`Errno::EPERM: Operation not permitted @ rb_file_s_rename - (/w/x, /w/Users/y)`:                                                                                   false,
+		`Errno::EPERM: Operation not permitted @ rb_sysopen - /etc/hosts`:                                                                                                 false,
+		`Errno::EACCES: Permission denied @ rb_sysopen - /Users/a/.zshrc`:                                                                                                 false,
+		`called ` + "`" + `Result::unwrap()` + "`" + ` on an ` + "`" + `Err` + "`" + ` value: Os { code: 1, kind: PermissionDenied, message: "Operation not permitted" }`: true,
+		`Error: Os { code: 13, kind: PermissionDenied, message: "Permission denied" }`:                                                                                    false,
+		"error: Operation not permitted (os error 1)":                                                                                                                     true,
+		"error: Permission denied (os error 13)":                                                                                                                          false,
+
 		"want bind to fail":    false,
 		"--- FAIL: TestListen": false,
 	} {

@@ -36,7 +36,7 @@ func repeats(t *testing.T, more map[string]string) *repeating {
 	f := &repeating{fixtureRun: verifying(t, nil), t: t, programs: realDir(t), end: checked{out: "own: tests: pass\n"}}
 	files := map[string]string{
 		".ai/profiles/own/verify.sh": "exit 0\n", ".ai/profiles/own/profile.yaml": "name: own\nscope: [changed, explain]\n",
-		".ai/profiles/rust/profile.yaml": "name: rust\n",
+		".ai/profiles/dart/profile.yaml": "name: dart\n",
 		".gitattributes":                 "* text=auto\n", ".gitignore": "vendor/\ncache/\n",
 		"code.sh": "one\ntwo\n", "README.md": "one\n", "node_modules/p/readme.md": "one\n",
 		"src/x.sh": "one\n",
@@ -164,7 +164,7 @@ func TestWhatRunsTheChecksAgain(t *testing.T) {
 			git(t, f.request.Tree, "commit", "-q", "-m", "more")
 			f.request.BaseCommit = git(t, f.request.Tree, "rev-parse", "HEAD")
 		}},
-		"the profiles": {change: func(_ *testing.T, f *repeating) { f.request.Checks.Profiles = []string{"generic", "own", "rust"} }},
+		"the profiles": {change: func(_ *testing.T, f *repeating) { f.request.Checks.Profiles = []string{"generic", "own", "dart"} }},
 		"full_run":     {change: func(_ *testing.T, f *repeating) { f.request.Checks.FullRun = "ci" }},
 		"the access":   {change: func(_ *testing.T, f *repeating) { f.request.Checks.Access = "closed" }},
 		"a mark":       {change: func(_ *testing.T, f *repeating) { f.request.Checks.Covers = true }},
