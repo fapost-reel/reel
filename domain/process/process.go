@@ -65,6 +65,9 @@ type Stage struct {
 	// Access has the commands of such a stage's checks reach what the project's access lets them, and
 	// a check the sandbox refused left to CI. A run begun before Reel did has it false.
 	Access bool
+	// Place has the checks of such a stage run where the project lives, in the container a person
+	// allowed. A run begun before Reel ran checks in containers has it false.
+	Place bool
 	// Covers has the checks of such a stage hand a covered check to the profile that covers it, warn
 	// of requires and narrow a shell library by its functions. A run begun before Reel did has it false.
 	Covers bool

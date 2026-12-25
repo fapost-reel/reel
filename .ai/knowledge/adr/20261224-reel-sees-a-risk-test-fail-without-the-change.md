@@ -85,3 +85,5 @@ closing after the merge.
 - What is red, what stays and what fails the verification is told here for Go and a project's script. For `node`, `php` and `shell`
   adr-20261224-a-test-of-another-stack-is-red-by-its-runners-report says it.
 - Jig's gate of the knowledge a change binds is not here: task `port-knowledge-gate`.
+- Until Reel runs risk tests in a container, each one of a project checked there is "not proved", a hotfix's bug test too
+  (adr-20261225-checks-run-in-the-container-a-person-allowed).

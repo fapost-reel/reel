@@ -17,6 +17,7 @@ import (
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
+	"github.com/fapost-reel/reel/domain/verify"
 )
 
 // Taking is what a project's autopilot does on its own: while it is on, the next task of the queue
@@ -143,6 +144,16 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 	// While the gate is shut nothing is fetched and no tree is made.
 	if l.Engine.MayBegin(nodes.WorkRun) != nil {
 		return nil
+	}
+	// Before anything starts git in the project.
+	if held, err := l.project(ctx, project.ID); err != nil {
+		return err
+	} else if held.Tampered != "" {
+		if held.Autopilot == nodes.Off || held.Suspended != "" {
+			return nil
+		}
+		return l.suspend(ctx, held, "Files that git runs or Reel reads changed while checks ran in the container", nil,
+			"Look at them and press \"I have looked\" in the project's settings")
 	}
 	if err := l.rescue(ctx, t, project.ID); err != nil {
 		return err
@@ -283,6 +294,20 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 			return l.suspend(ctx, p, "The work could not be sent", err, "Put that right")
 		}
 	}
+	// Before the tree: a task whose checks have nowhere to run is not started.
+	var contained bool
+	if checkable(team) {
+		where, err := l.place(ctx, p, base)
+		switch {
+		case ctx.Err() != nil:
+			return nil
+		case errors.Is(err, nodes.ErrRefused):
+			return l.suspend(ctx, p, "No task was started", err, "See the settings of the project")
+		case err != nil:
+			return err
+		}
+		contained = where.Kind == verify.InContainer
+	}
 	derived, err := l.Engine.Source.Derived(ctx, p.Path, base, team.Profiles)
 	if err != nil {
 		if l.mend(ctx, t, p, base) {
@@ -297,13 +322,13 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 			return d.Path == named || strings.HasPrefix(d.Path, named+"/")
 		})
 	})
-	return l.start(ctx, t, p, task, base, mend, team.Carry, derived)
+	return l.start(ctx, t, p, task, base, mend, team.Carry, derived, contained)
 }
 
 // start makes a tree and the run in it. Making the tree takes a while, so Jig's files are read
 // once more, and StartAutopilot asks what the database knows once more in one transaction: whatever
 // changed since is refused, and the tree goes.
-func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, base string, mend func() string, carry []string, derived settings.Derived) error {
+func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, base string, mend func() string, carry []string, derived settings.Derived, contained bool) error {
 	// The tree is made from the repository that has the base.
 	from := p.Path
 	if l.Bases != nil {
@@ -344,6 +369,18 @@ func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, bas
 	for _, x := range left {
 		l.log().Warn("a tree is made without something", "project", p.Path, "task", task, "what", x.What, "error", x.Err)
 		without = append(without, x.What)
+	}
+	// Filled first: until then git works there outside a sandbox, and the container must not see it.
+	if contained {
+		placed, err := l.Trees.Place(ctx, tree, runsBeside(p.Path))
+		if err != nil {
+			remove()
+			if ctx.Err() != nil {
+				return nil
+			}
+			return l.suspend(ctx, p, "A tree for "+task+" could not be put beside the project", err, "Put that right")
+		}
+		tree = placed
 	}
 	queue, err := l.Engine.Queue(ctx, p.ID)
 	if err != nil {

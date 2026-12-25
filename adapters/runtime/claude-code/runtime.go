@@ -24,6 +24,12 @@ import (
 // is the only boundary and nothing runs without it.
 type Runtime struct {
 	Sandbox workspace.Sandbox
+	// Containers runs the checks of a project that lives in a container, nil where none is run.
+	// Its Stop has to be part of Sandbox's, so that whatever stops an attempt stops both.
+	Containers workspace.Containers
+	// Tampered is told the files that git runs or Reel reads which changed while checks ran in a
+	// container, before the attempt ends; repository is the project's folder.
+	Tampered func(ctx context.Context, repository string, files []string) error
 	// Secrets hold the token the CLI runs on.
 	Secrets secrets.Store
 	// Data is Reel's directory: an attempt's state and stream are kept under it, and the records of
@@ -44,9 +50,12 @@ type Runtime struct {
 	// Now is the clock of events and of the token's age.
 	Now func() time.Time
 
-	// openSlot holds the one attempt whose open checks run.
-	openOnce sync.Once
-	openSlot chan struct{}
+	// slots hold the one attempt whose open checks run, under "", and the one whose checks run in a
+	// container, under its id.
+	// guarding are the attempts of this process whose guarded files are written down.
+	guarding sync.Map
+	slotsMu  sync.Mutex
+	slots    map[string]chan struct{}
 
 	// reading is the one reading of an issue that goes.
 	reading readings

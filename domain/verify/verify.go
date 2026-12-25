@@ -44,6 +44,10 @@ type Request struct {
 	// the sandbox refused is left to it.
 	Access, AccessNote string
 	ToCI               bool
+	// Place is "" for checks in the sandbox of this Mac and InContainer for checks in the container
+	// named Container, where Root is the tree as the container has it. Nothing is left to CI then, a
+	// project's own verify.sh is blocked and no test is run in a copy.
+	Place, Container string
 	// Main is the base commit's tree, nil for a run begun before Reel read covers and requires. It
 	// counts only with Stacks.
 	Main Tree
@@ -199,7 +203,7 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 		return Report{}, err
 	}
 	report.results, report.notes = append(report.results, results...), append(report.notes, notes...)
-	report.late = c.late
+	report.late, report.contained = c.late, req.Place != ""
 	if unread == nil && reused == nil && !c.late {
 		c.ranNothing(&report)
 	}
@@ -361,6 +365,10 @@ func (c *checks) profile(ctx context.Context, r *result) error {
 				s.mapped = decide(s.text, c.req.Changed)
 			}
 		}
+	}
+	if p.script && c.req.Place != "" {
+		r.line("verify.sh", "blocked", scriptNote)
+		return nil
 	}
 	if !p.script {
 		return module(c, ctx, r, rows, s)

@@ -31,6 +31,8 @@ type Report struct {
 	late bool
 	// unchecked says that nothing passed and a profile is one Reel does not know.
 	unchecked bool
+	// contained says that the checks were to run in a container, so the sandbox refused nothing.
+	contained bool
 }
 
 // line is one result line, "<profile>: <check>: <state> (<note>)".
@@ -86,12 +88,13 @@ const refusedNote = "the sandbox or the closed network refused it"
 
 // judge is the verdict of one check of a module.
 func (c *checks) judge(r *result, check, note string, done Done) {
+	refused, late := c.refusal()
 	r.output = append(r.output, done.Output...)
 	switch {
 	// What was refused and then hung would hang again.
-	case c.req.Access != "" && done.Late && done.Refused:
+	case c.refusable() && done.Late && done.Refused:
 		c.late = true
-		r.line(check, "blocked", lateNote)
+		r.line(check, "blocked", late)
 	// First: a command that traps the interrupt may exit as if it had passed.
 	case done.Late:
 		c.outOfTime(r, check)
@@ -104,7 +107,7 @@ func (c *checks) judge(r *result, check, note string, done Done) {
 	case c.portBusy(done):
 		r.line(check, "blocked", busyNote)
 	case done.Refused:
-		c.refuse(r, check, refusedNote)
+		c.refuse(r, check, refused)
 	case done.Code == 126 || done.Code == 127:
 		r.line(check, "blocked", fmt.Sprintf("it could not start, exit %d", done.Code))
 	default:
@@ -158,8 +161,8 @@ func (c *checks) scripted(r *result, done Done) {
 	switch code := done.Code; {
 	case done.Late:
 		c.late = true
-		if c.req.Access != "" && done.Refused {
-			own("blocked", lateNote)
+		if _, late := c.refusal(); c.refusable() && done.Refused {
+			own("blocked", late)
 		} else {
 			own("incomplete", "out of time")
 		}
@@ -186,7 +189,8 @@ func (c *checks) scripted(r *result, done Done) {
 		shut(blocked, busyNote)
 	// Which of its checks was refused is not told, so none of them is taken for a fault.
 	case done.Refused:
-		shut(c.refuse, refusedNote)
+		refused, _ := c.refusal()
+		shut(c.refuse, refused)
 	case code == 126 || code == 127:
 		own("blocked", fmt.Sprintf("it could not start, exit %d", code))
 	default:
@@ -314,7 +318,7 @@ func (r Report) text(show func(*result) bool) string {
 	}
 	// The advice is of a check that was refused, and no script's.
 	refusedScript := func(p *result) bool { return p.hook && p.state() == "blocked" }
-	if r.Verdict == Blocked && r.results[0].profile != "tree" && !r.unproved() && !slices.ContainsFunc(r.results, refusedScript) {
+	if r.Verdict == Blocked && !r.contained && r.results[0].profile != "tree" && !r.unproved() && !slices.ContainsFunc(r.results, refusedScript) {
 		out.WriteString("\nWhat the sandbox refuses a repair does not mend. For later runs, `verify.full_run: ci` and a line with `-` in " +
 			".ai/verify/<profile>.map leave such a check to CI.\n")
 	}

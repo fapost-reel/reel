@@ -120,6 +120,10 @@ func (p plainTrees) Fill(context.Context, workspace.Tree, string, settings.Deriv
 	return nil, nil
 }
 
+func (p plainTrees) Place(_ context.Context, tree workspace.Tree, _ string) (workspace.Tree, error) {
+	return tree, errors.New("a fake tree is not placed")
+}
+
 func (p plainTrees) Main(ctx context.Context, run, repo, commit string) (workspace.Tree, error) {
 	changes, err := p.Changes(ctx, repo)
 	if err == nil && (len(changes) > 0 || strings.TrimSpace(gitOut(p.t, repo, nil, "rev-parse", "HEAD")) != commit) {

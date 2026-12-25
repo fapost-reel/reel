@@ -10,7 +10,7 @@ paths:
   - "domain/nodes/**"
   - "domain/workspace/**"
   - "adapters/sandbox/**"
-summary: Reel runs the scripts of .reel/hooks.yaml after it merges a run, with the person's rights, once the person allowed their exact text; at most once by itself, never a stage, and no other start is unconfined.
+summary: Reel runs the scripts of .reel/hooks.yaml after it merges a run, with the person's rights, once the person allowed their exact text; at most once by itself, never a stage, and beside Docker's client no other start is unconfined.
 ---
 # A project's scripts run after a merge with the person's rights, once their text is allowed
 
@@ -36,6 +36,7 @@ design. Approved by the owner at the gate of `project-hooks`, 2026-12-24.
 - **One script at a time in a project**, in a clean tree of its own, on a loop of its own: it holds no run, no merge, no queue
   and no place, and its failure is no failed run.
 - **The unconfined start is a type of its own** (`workspace.Scripts`), made beside the sandbox and given to the leader alone.
+  A second one starts Docker's client alone, for checks in a container a person allowed (adr-20261225-checks-run-in-the-container-a-person-allowed).
 
 It changes, and leaves the rest standing:
 
