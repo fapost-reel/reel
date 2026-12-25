@@ -357,11 +357,11 @@ func readTree(git gitRun, tree string, files map[string]blob) (snapshotTree, err
 	shell := false
 	for name, b := range files {
 		shell = shell || strings.HasPrefix(name, ".ai/profiles/shell/")
-		// What says which checks run: the profiles and maps, the manifests of node, php and python, and
-		// the tests tests/run.sh finds.
+		// What says which checks run: the profiles and maps, the manifests of node and php, what the
+		// other modules read, and the tests tests/run.sh finds.
 		test := path.Dir(name) == "tests" && strings.HasSuffix(name, ".t.sh")
 		if strings.HasPrefix(name, ".ai/profiles/") && strings.HasSuffix(name, "/profile.yaml") || strings.HasPrefix(name, ".ai/verify/") ||
-			b.mode != "120000" && (name == "package.json" || name == "composer.json" || name == "composer.lock" || test || verify.PythonReads(name)) {
+			b.mode != "120000" && (name == "package.json" || name == "composer.json" || name == "composer.lock" || test || verify.Reads(name)) {
 			text, err := git("cat-file", "blob", b.hash)
 			if err != nil {
 				return t, err

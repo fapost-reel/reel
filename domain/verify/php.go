@@ -92,19 +92,7 @@ func (c *checks) packages(manifest string) []string {
 	return slices.Compact(out)
 }
 
-func phpWhy(name string) string {
-	switch {
-	case name == "":
-		return "not narrowable"
-	case matches(name, assetBuild...):
-		return quoted(name) + " changes the asset build, which browser tests load"
-	case matches(name, phpWide...):
-		return quoted(name) + " can affect any test"
-	case strings.HasSuffix(name, ".php"):
-		return "no test is named after " + quoted(name)
-	}
-	return "the profile cannot map " + quoted(name) + " to tests"
-}
+func phpWhy(name string) string { return whyAll(name, ".php", assetBuild, phpWide) }
 
 func (c *checks) phpModule(ctx context.Context, r *result, rows []row, s *scope) error {
 	manifest, ok, err := c.manifest(r, "composer.json")

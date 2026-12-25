@@ -15,7 +15,7 @@ import (
 // modules are the profiles Reel runs without a script of the project's.
 var modules = map[string]func(*checks, context.Context, *result, []row, *scope) error{
 	"go": (*checks).goModule, "node": (*checks).nodeModule, "php": (*checks).phpModule, "python": (*checks).pythonModule,
-	"shell": (*checks).shellModule,
+	"ruby": (*checks).rubyModule, "rust": (*checks).rustModule, "shell": (*checks).shellModule,
 }
 
 const (
@@ -149,14 +149,19 @@ func required(manifest string, blocks ...string) map[string]bool {
 	return out
 }
 
-// version is the first line a tool prints of itself. A line that names a place of this machine is a
-// warning, which PHP writes there too.
+// version is the first line a tool prints of itself.
 func (m *module) version(args ...string) string {
 	if m.explain {
 		return ""
 	}
 	done, _ := m.ask(args...)
-	for line := range strings.SplitSeq(string(done.Output), "\n") {
+	return firstLine(done.Output)
+}
+
+// firstLine is the first line of what a tool said of itself. A line that names a place of this machine
+// is a warning, which PHP writes there too.
+func firstLine(output []byte) string {
+	for line := range strings.SplitSeq(string(output), "\n") {
 		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "/") && !strings.Contains(line, " /") && !strings.Contains(line, " phar:") {
 			return line
 		}
@@ -218,6 +223,27 @@ func (m *module) narrowed(label, version string, reaches func(string) []string, 
 	default:
 		run(fmt.Sprintf("%s, scope: %d test files%s", version, len(filters), note), arguments(filters))
 	}
+}
+
+// whyAll says why a changed path asks for every test of a profile whose sources end in extension,
+// assets the files of its front end's build and wide those that reach any test.
+func whyAll(name, extension string, assets, wide []string) string {
+	switch {
+	case name == "":
+		return "not narrowable"
+	case matches(name, assets...):
+		return quoted(name) + " changes the asset build, which browser tests load"
+	case matches(name, wide...):
+		return quoted(name) + " can affect any test"
+	case strings.HasSuffix(name, extension):
+		return "no test is named after " + quoted(name)
+	}
+	return "the profile cannot map " + quoted(name) + " to tests"
+}
+
+// Reads says whether a module reads the text of a file of the tree.
+func Reads(name string) bool {
+	return pythonReads(name) || name == "Gemfile.lock" || cargoManifest(name)
 }
 
 // check runs a check of the table: the full set for no selection. after are words the table cannot

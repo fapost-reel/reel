@@ -107,6 +107,11 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   Foundation, in any sandbox, writes a file "atomically" through the person's temporary folder (`/private/var/folders/…/T/TemporaryItems/NSIRD_*`), which is closed
   and which `TMPDIR` does not move, so both build systems of SwiftPM fail. With that and `T/swbuild.tmp.*` opened in an experiment
   the linking of tests was still refused somewhere else. Any program that writes so fails here, not Swift's tools alone.
+- **Gradle does not start in a closed node** (tried with 8.2 under the same rule for the network): it opens a port of this machine for its locks and its daemon. With the ports open it builds, and then lacks every
+  package, which lies in `~/.gradle`. Maven keeps packages and its own plugins in `~/.m2`.
+- **Java takes the home folder from the system and not from `HOME`** (tried with JDK 11), and its temporary folder not from `TMPDIR`.
+- Dart keeps packages in `~/.pub-cache` by absolute paths, and Flutter writes into the folder of its SDK. .NET keeps them in `~/.nuget`, and its tests talk over TCP. Read in their sources, not tried.
+- Without the ports a unix socket is closed too.
 - `/dev/ptmx` is closed, so a tool that opens a pseudo-terminal fails in a node.
 - A sandbox does not start inside another, so Reel's own tests of it are refused in a node.
 - Each tree holds its own pack of the whole history. The price on a large repository is not measured.
