@@ -17,7 +17,7 @@ afterEach(() => {
 })
 
 const script = (over: Partial<MergeScript>): MergeScript => ({
-    path: '.reel/hooks/announce.sh', state: 'due', held: '', may: false, seq: 7, timeoutMs: 30 * 60_000,
+    moment: 'merged', path: '.reel/hooks/announce.sh', state: 'due', held: '', may: false, seq: 7, timeoutMs: 30 * 60_000,
     started: '2026-12-25T10:00:00Z', ended: null, stopping: false, note: '', output: '', ...over,
 })
 const now = Date.parse('2026-12-25T10:01:10Z')
@@ -49,19 +49,33 @@ describe('what a run says of its scripts', () => {
     })
 
     it('lets a merge whose list cannot be taken be left', async () => {
-        const scripts = { problem: 'schema', problemSeq: 9, problemLeft: false, list: [] }
+        const problem = { moment: 'merged' as const, text: 'schema', seq: 9, left: false }
+        const scripts = { problems: [problem], list: [] }
         const view = mount(AfterMerge, { props: { scripts, address: '/projects/p/runs/r', settings: '/s', clock: now } })
         expect(view.text()).toContain('Not started')
         await view.findAll('button').find((b) => b.text() === 'Leave it')!.trigger('click')
         expect(vi.mocked(router.post).mock.calls[0].slice(0, 2)).toEqual(['/projects/p/runs/r/scripts/leave', { script: '', seq: 9 }])
-        await view.setProps({ scripts: { ...scripts, problemLeft: true } })
+        await view.setProps({ scripts: { ...scripts, problems: [{ ...problem, left: true }] } })
         expect(view.findAll('button')).toHaveLength(0)
         expect(view.text()).toContain('Left')
     })
 
+    it('says of a row of a pull request opened that it is no merge', () => {
+        const rows = (list: MergeScript[]) =>
+            mount(AfterMerge, { props: { scripts: { problems: [], list }, address: '/a', settings: '/s', clock: now } })
+        expect(rows([script({})]).find('h2').text()).toBe('After the merge')
+        const both = rows([script({ moment: 'opened', state: 'held', held: 'old' }), script({ moment: 'opened', seq: 8 }), script({ seq: 9 })])
+        expect(both.find('h2').text()).toBe('Project scripts')
+        const said = both.findAll('li').map((row) => row.text())
+        expect(said[0]).toContain('it was opened more than a day ago')
+        expect(said[0]).not.toContain('merge')
+        expect(said[1]).toContain('when it was opened, one script of a project runs at a time')
+        expect(said[2]).not.toContain('opened')
+    })
+
     it('names the state a press answers, and shows what was printed as text', async () => {
         const failed = script({ state: 'failed', note: 'exited 22', ended: '2026-12-25T10:00:02Z', output: '<img src=x>' })
-        const view = mount(AfterMerge, { props: { scripts: { problem: '', problemSeq: 0, problemLeft: false, list: [failed] }, address: '/projects/p/runs/r', settings: '/s', clock: now } })
+        const view = mount(AfterMerge, { props: { scripts: { problems: [], list: [failed] }, address: '/projects/p/runs/r', settings: '/s', clock: now } })
         expect(view.find('pre').text()).toBe('<img src=x>')
         expect(view.find('pre img').exists()).toBe(false)
         await view.findAll('button').find((b) => b.text() === 'Run again')!.trigger('click')
@@ -71,7 +85,10 @@ describe('what a run says of its scripts', () => {
 
 const declared = (over: Partial<Declared>): Declared => ({
     found: true, problem: '', digest: 'd1', allowed: false, allowedAt: null,
-    scripts: [{ path: '.reel/hooks/announce.sh', timeoutMs: 600_000, ask: false }, { path: '.reel/hooks/deploy.sh', timeoutMs: 1_800_000, ask: true }],
+    scripts: [
+        { moment: 'merged', path: '.reel/hooks/announce.sh', timeoutMs: 600_000, ask: false },
+        { moment: 'merged', path: '.reel/hooks/deploy.sh', timeoutMs: 1_800_000, ask: true },
+    ],
     files: [{ path: '.reel/hooks/announce.sh', text: 'echo announce' }, { path: '.reel/hooks/deploy.sh', text: 'echo deploy' }, { path: '.reel/hooks/lib.sh', text: 'echo lib' }],
     ...over,
 })
@@ -95,9 +112,21 @@ describe('the settings of the scripts', () => {
         expect(vi.mocked(router.post).mock.calls[0].slice(0, 2)).toEqual(['/projects/p/settings/scripts/allow', { digest: 'd1' }])
     })
 
+    it('says of each listed script at which moment it runs, one under both twice', async () => {
+        const view = await shown(declared({ scripts: [
+            { moment: 'merged', path: '.reel/hooks/announce.sh', timeoutMs: 600_000, ask: false },
+            { moment: 'opened', path: '.reel/hooks/announce.sh', timeoutMs: 600_000, ask: false },
+        ] }))
+        const said = view.findAll('.script-row').map((row) => row.text())
+        expect(said[0]).toContain('after a merge')
+        expect(said[1]).toContain('when a pull request is opened')
+        // Each row opens its own text.
+        expect(view.findAll('pre')).toHaveLength(1)
+    })
+
     it('says since when allowed ones run, and offers to turn them off', async () => {
         const view = await shown(declared({ allowed: true, allowedAt: '2026-12-24T21:40:00' }))
-        expect(view.text()).toContain('Allowed on 24 December, 21:40. Merges since then run them.')
+        expect(view.text()).toContain('Allowed on 24 December, 21:40. What is opened or merged since then runs them.')
         expect(view.findAll('button').map((b) => b.text())).toContain('Turn off')
         expect(view.find('pre').exists()).toBe(false)
     })
@@ -117,6 +146,6 @@ describe('the settings of the scripts', () => {
 
     it('says what to commit when there is no list', async () => {
         const view = await shown(declared({ found: false, scripts: [], files: [] }))
-        expect(view.text()).toContain('None. To run a script after a merge, commit .reel/hooks.yaml and the script in .reel/hooks/.')
+        expect(view.text()).toContain('None. To run a script once a pull request is opened or merged, commit .reel/hooks.yaml and the script in .reel/hooks/.')
     })
 })

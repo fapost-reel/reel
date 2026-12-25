@@ -2,9 +2,12 @@ package nodes_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/fapost-reel/reel/domain/hooks"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
 )
@@ -53,7 +56,7 @@ func (h *harness) unplanned() (runs []string) {
 
 func (h *harness) scripts(run string) (s nodes.Scripts) {
 	h.Helper()
-	h.must(h.store.Read(h.ctx, func(tx nodes.Tx) (err error) { s, err = nodes.ScriptsOf(tx, run); return err }))
+	h.must(h.store.Read(h.ctx, func(tx nodes.Tx) (err error) { s, err = nodes.ScriptsOf(tx, run, hooks.Merged); return err }))
 	return s
 }
 
@@ -282,5 +285,136 @@ func TestAMergeWhoseListCannotBeTakenHasAWord(t *testing.T) {
 	}
 	if err := h.engine.LeaveScript(h.ctx, r.ID, "", s.ProblemSeq); !errors.Is(err, nodes.ErrRefused) {
 		t.Errorf("left twice: %v", err)
+	}
+}
+
+// found is a finished run whose pull request is found merged, as long ago as said.
+func (h *harness) found(task string, ago time.Duration) nodes.Run {
+	h.Helper()
+	r := h.manual(task)
+	h.must(h.store.Write(h.ctx, func(tx nodes.Tx) error {
+		r.Status = nodes.RunCompleted
+		return tx.UpdateRun(r)
+	}))
+	h.must(h.engine.Landed(h.ctx, r.ID, h.engine.Now().Add(-ago)))
+	return r
+}
+
+// A merge Reel finds late counts from when it happened: none from before the yes or before the watch,
+// and one older than a day waits for a person. Turning off and on again counts anew; a yes to another
+// text does not.
+func TestAMergeFoundLateCountsFromWhenItHappened(t *testing.T) {
+	h := hooked(t)
+	now := time.Now().UTC()
+	h.engine.Now = func() time.Time { return now }
+	later := func(d time.Duration) { now = now.Add(d) }
+	h.must(h.engine.AllowScripts(h.ctx, h.project, "d1"))
+	later(time.Hour)
+	unwatched := h.found("unwatched", time.Minute)
+	later(time.Hour)
+	h.must(h.engine.BeginWatch(h.ctx))
+	later(time.Hour)
+	before := h.found("before", 3*time.Hour+time.Minute)
+	upgrade := h.found("upgrade", 2*time.Hour)
+	counted := h.found("counted", time.Minute)
+	if got := h.unplanned(); !slices.Equal(got, []string{counted.ID}) {
+		t.Fatalf("%v: not %s, %s, %s", got, unwatched.ID, before.ID, upgrade.ID)
+	}
+	h.must(h.engine.PlanScripts(h.ctx, upgrade.ID, listed("d1", announce)))
+	if s := h.scripts(upgrade.ID); s.Planned {
+		t.Errorf("planned one from before the watch: %+v", s)
+	}
+	later(30 * time.Hour)
+	old := h.found("old", 25*time.Hour)
+	h.must(h.engine.PlanScripts(h.ctx, old.ID, listed("d1", announce)))
+	if s := h.script(old.ID, announce); s.State != nodes.ScriptHeld || s.Held != nodes.HeldOld {
+		t.Errorf("a day after the merge: %+v", s)
+	}
+	// The day is counted from the merge at the start too, not from the record of it.
+	fresh := h.found("fresh", 23*time.Hour)
+	h.must(h.engine.PlanScripts(h.ctx, fresh.ID, listed("d1", announce)))
+	later(2 * time.Hour)
+	if ok, _ := h.start(fresh.ID, announce, "hook-1"); ok || h.script(fresh.ID, announce).Held != nodes.HeldOld {
+		t.Errorf("started two hours later: %+v", h.script(fresh.ID, announce))
+	}
+	h.must(h.engine.AllowScripts(h.ctx, h.project, "d2"))
+	changed := h.found("changed", 90*time.Minute)
+	if got := h.unplanned(); !slices.Contains(got, changed.ID) {
+		t.Errorf("after a yes to another text: %v", got)
+	}
+	h.must(h.engine.TurnScriptsOff(h.ctx, h.project))
+	later(time.Hour)
+	h.must(h.engine.AllowScripts(h.ctx, h.project, "d2"))
+	later(time.Minute)
+	off := h.found("off", 30*time.Minute)
+	if got := h.unplanned(); slices.Contains(got, off.ID) {
+		t.Errorf("merged while off: %v", got)
+	}
+}
+
+// One script may stand under both moments: each moment of a run has its own state of it.
+func TestOneScriptUnderBothMoments(t *testing.T) {
+	h := hooked(t)
+	h.must(h.engine.AllowScripts(h.ctx, h.project, "d1"))
+	r := h.landed("a")
+	h.must(h.store.Write(h.ctx, func(tx nodes.Tx) error {
+		return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: h.project, Task: r.Task, Run: r.ID},
+			Type: nodes.PullOpened, Actor: journal.Reel, Version: "t", OccurredAt: h.engine.Now(), RecordedAt: h.engine.Now()})
+	}))
+	both, err := h.engine.UnplannedScripts(h.ctx)
+	h.must(err)
+	if len(both) != 2 {
+		t.Fatalf("%+v", both)
+	}
+	of := func(moment string) nodes.Script {
+		var s nodes.Scripts
+		h.must(h.store.Read(h.ctx, func(tx nodes.Tx) (err error) { s, err = nodes.ScriptsOf(tx, r.ID, moment); return err }))
+		one, _ := s.Of(announce)
+		return one
+	}
+	asks := listed("d1", announce)
+	asks.Scripts[0].Ask = true
+	asks.Moment = hooks.Opened
+	h.must(h.engine.PlanScripts(h.ctx, r.ID, asks))
+	// The plan of one moment keeps the other from having none.
+	asks.Moment = hooks.Merged
+	h.must(h.engine.PlanScripts(h.ctx, r.ID, asks))
+	opened, merged := of(hooks.Opened), of(hooks.Merged)
+	if opened.Moment != hooks.Opened || merged.Moment != hooks.Merged || opened.Seq == merged.Seq {
+		t.Fatalf("%+v %+v", opened, merged)
+	}
+	h.must(h.engine.LeaveScript(h.ctx, r.ID, announce, merged.Seq))
+	if a, b := of(hooks.Opened), of(hooks.Merged); a.State != nodes.ScriptHeld || b.State != nodes.ScriptDropped {
+		t.Errorf("a press on one moved the other: %+v %+v", a, b)
+	}
+	h.must(h.engine.AskScript(h.ctx, r.ID, announce, opened.Seq, asks))
+	started, ok, err := h.engine.StartScript(h.ctx, r.ID, announce, of(hooks.Opened).Seq, "hook-1")
+	h.must(err)
+	if !ok || started.Moment != hooks.Opened {
+		t.Fatalf("%v %+v", ok, started)
+	}
+	h.must(h.engine.StopScript(h.ctx, r.ID, announce, started.Seq))
+	h.must(h.engine.EndScript(h.ctx, r.ID, announce, "hook-1", nodes.ScriptEnd{Outcome: nodes.ScriptFailed}))
+	a, b := of(hooks.Opened), of(hooks.Merged)
+	if a.State != nodes.ScriptFailed || !a.Stop || b.State != nodes.ScriptDropped || b.Stop {
+		t.Errorf("%+v %+v", a, b)
+	}
+}
+
+// What was not opened by this Reel, or by a run that did not complete, runs nothing.
+func TestOnlyACompletedRunThatOpenedRunsItsScripts(t *testing.T) {
+	h := hooked(t)
+	h.must(h.engine.AllowScripts(h.ctx, h.project, "d1"))
+	r := h.manual("a")
+	h.must(h.store.Write(h.ctx, func(tx nodes.Tx) error {
+		r.Status = nodes.RunCancelled
+		if err := tx.UpdateRun(r); err != nil {
+			return err
+		}
+		return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: h.project, Task: r.Task, Run: r.ID},
+			Type: nodes.PullOpened, Actor: journal.Reel, Version: "t", OccurredAt: h.engine.Now(), RecordedAt: h.engine.Now()})
+	}))
+	if got := h.unplanned(); len(got) != 0 {
+		t.Errorf("%v", got)
 	}
 }

@@ -207,13 +207,20 @@ func NewRun(tx nodes.Tx, r nodes.Run) (Run, error) {
 	return out, err
 }
 
-// scriptMark is the word for what waits for a person after a run's merge.
+// scriptMark is the word for what waits for a person among a run's scripts.
 func scriptMark(tx nodes.Tx, r nodes.Run) (string, error) {
 	if r.Status != nodes.RunCompleted {
 		return "", nil
 	}
-	s, err := nodes.ScriptsOf(tx, r.ID)
-	return nodes.ScriptMark(s), err
+	var all []nodes.Scripts
+	for _, moment := range nodes.ScriptMoments {
+		s, err := nodes.ScriptsOf(tx, r.ID, moment)
+		if err != nil {
+			return "", err
+		}
+		all = append(all, s)
+	}
+	return nodes.ScriptMark(all...), nil
 }
 
 // asksMerge reports whether a finished run waits for a person's answer about its merge: a manual run

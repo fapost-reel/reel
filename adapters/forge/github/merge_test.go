@@ -486,3 +486,56 @@ func TestMergesWithoutAnyCheckOnlyWhenAsked(t *testing.T) {
 		t.Errorf("a run's merge: %v, sent %v", err, h.puts())
 	}
 }
+
+// The commits of a pull request are read page by page, as many as GitHub ever shows: the run's commit
+// beyond them is not known to be there, and a list that cannot be read is no answer.
+func TestTheCommitsOfAMergedPullRequest(t *testing.T) {
+	t.Parallel()
+	commits := func(n, ours int) (all []object) {
+		for i := range n {
+			sha := fmt.Sprintf("%040x", i+1)
+			if i == ours {
+				sha = head
+			}
+			all = append(all, object{"sha": sha})
+		}
+		return all
+	}
+	for name, c := range map[string]struct {
+		all    []object
+		holds  bool
+		pages  int
+		broken bool
+	}{
+		"on the second page":        {all: commits(150, 130), holds: true, pages: 2},
+		"not among them":            {all: commits(150, -1), pages: 2},
+		"the last GitHub shows":     {all: commits(250, 249), holds: true, pages: 3},
+		"beyond the ones it shows":  {all: commits(250, -1), pages: 3},
+		"a page that cannot be had": {all: commits(150, 130), broken: true, pages: 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newHub()
+			h.pull["state"], h.pull["merged"], h.pull["merged_at"] = "closed", true, minute(1)
+			h.pull["head"] = object{"sha": strings.Repeat("cd", 20)}
+			asked := 0
+			f, _ := client(t, func(w http.ResponseWriter, r *http.Request) {
+				if !strings.HasSuffix(r.URL.Path, "/pulls/7/commits") {
+					h.ServeHTTP(w, r)
+					return
+				}
+				asked++
+				if c.broken && r.URL.Query().Get("page") != "1" {
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+				// GitHub lists 250 of them at the most.
+				json.NewEncoder(w).Encode(page(r, c.all[:min(len(c.all), 250)]))
+			})
+			got, err := f.Ending(context.Background(), repo, "first", 7, head)
+			if (err != nil) != c.broken || got.Holds != c.holds || got.Merged == c.broken || asked != c.pages {
+				t.Errorf("%+v %v, %d pages", got, err, asked)
+			}
+		})
+	}
+}

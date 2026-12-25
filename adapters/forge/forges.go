@@ -66,6 +66,9 @@ func (f Forges) Open(ctx context.Context, r forge.Repository, a string, p forge.
 func (f Forges) State(ctx context.Context, r forge.Repository, a string, n int) (forge.State, error) {
 	return f.of(r).State(ctx, r, a, n)
 }
+func (f Forges) Ending(ctx context.Context, r forge.Repository, a string, n int, c string) (forge.Ending, error) {
+	return f.of(r).Ending(ctx, r, a, n, c)
+}
 func (f Forges) Merge(ctx context.Context, r forge.Repository, a string, n int, c string) error {
 	return f.of(r).Merge(ctx, r, a, n, c)
 }

@@ -22,14 +22,15 @@ const stoppable = computed(() => (props.run?.stoppable && props.run.stoppable.no
 // A merge can be held while it is waited for, and not while the person is asked about it.
 const holdable = computed(() => merge.value !== '' && props.run?.status === 'completed' && !props.run.merge && !props.run.held && !props.run.asked && !!props.run.mergeSince)
 
-// Where the wait for a merge stands, on the node that opened the pull request. Merged is not
-// accepted, so nothing here has the colour of that.
+// Where the wait for a merge stands, on the node that opened the pull request, and how a pull request
+// ended that Reel does not merge. Merged is not accepted, so nothing here has the colour of that.
 const merge = computed(() => {
     const run = props.run
-    if (run?.reach !== 'merge' || props.node?.stage !== 'ship' || !props.node.output?.pull?.number) return ''
+    if (!run || props.node?.stage !== 'ship' || !props.node.output?.pull?.number) return ''
     // An end nobody could ask about is not said as a certain one.
     if (run.merge?.reason.startsWith('it may have been merged: ')) return 'I' + run.merge.reason.slice(1)
     if (run.merge) return run.merge.merged ? 'Merged' : 'Not merged: ' + run.merge.reason
+    if (run.reach !== 'merge') return ''
     if (run.held) return `You asked not to merge. Asking ${forge.value.service} how the ${forge.value.request} stands.`
     // While it is the person who is waited for, no time runs.
     if (run.asked) return 'The checks passed. It waits for your answer before the merge.'

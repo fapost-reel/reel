@@ -40,6 +40,11 @@ type Merging struct {
 	Move func(commit string)
 	// MoveOnMerge has the branch move between the last look and the merge.
 	MoveOnMerge func(commit string)
+	// ByHand has somebody else merge it into base, its branch then holding the commits, the last of
+	// them its head.
+	ByHand func(commits []string, base string)
+	// Close has somebody close it unmerged.
+	Close func()
 	// Underway has the forge still be merging when it answers the next merge. It is nil for a forge
 	// that merges at once.
 	Underway func()
@@ -155,6 +160,63 @@ func Run(t *testing.T, stand func(*testing.T) Stand) {
 		}
 		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head); err != nil || s.Merges() != 1 {
 			t.Errorf("again: %v, %d merges", err, s.Merges())
+		}
+	})
+	with("how a merge request ended: not yet, without a check being read", func(t *testing.T, s Stand) {
+		if got, err := s.Forge.Ending(ctx, s.Repository, s.Account, 1, s.Merging.Head); err != nil || got != (forge.Ending{Open: true}) {
+			t.Errorf("%+v %v", got, err)
+		}
+	})
+	with("how a merge request ended: closed", func(t *testing.T, s Stand) {
+		s.Merging.Close()
+		if got, err := s.Forge.Ending(ctx, s.Repository, s.Account, 1, s.Merging.Head); err != nil || got != (forge.Ending{}) {
+			t.Errorf("%+v %v", got, err)
+		}
+	})
+	other := strings.Repeat("cd", 20)
+	for name, c := range map[string]struct {
+		commits []string
+		base    string
+		holds   bool
+	}{
+		"as it was sent":             {base: "main", holds: true},
+		"with a commit added on top": {commits: []string{"", other}, base: "main", holds: true},
+		"after it was forced over":   {commits: []string{other}, base: "main"},
+		"into another branch":        {base: "release", holds: true},
+	} {
+		with("how a merge by somebody else ended: "+name, func(t *testing.T, s Stand) {
+			commits := []string{s.Merging.Head}
+			if c.commits != nil {
+				commits = nil
+				for _, commit := range c.commits {
+					if commit == "" {
+						commit = s.Merging.Head
+					}
+					commits = append(commits, commit)
+				}
+			}
+			s.Merging.ByHand(commits, c.base)
+			got, err := s.Forge.Ending(ctx, s.Repository, s.Account, 1, s.Merging.Head)
+			if err != nil || !got.Merged || got.Open || got.Holds != c.holds || got.Base != c.base || got.At.IsZero() {
+				t.Errorf("%+v %v", got, err)
+			}
+		})
+	}
+	with("how a merge of its own ended, and one under way", func(t *testing.T, s Stand) {
+		if s.Merging.Underway != nil {
+			s.Merging.Underway()
+			s.Lose()
+			s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head)
+			if got, err := s.Forge.Ending(ctx, s.Repository, s.Account, 1, s.Merging.Head); !errors.Is(err, forge.ErrMerging) || got.Merged {
+				t.Errorf("%+v %v", got, err)
+			}
+			return
+		}
+		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := s.Forge.Ending(ctx, s.Repository, s.Account, 1, s.Merging.Head); err != nil || !got.Merged || !got.Holds || got.At.IsZero() {
+			t.Errorf("%+v %v", got, err)
 		}
 	})
 	with("a lost answer of a merge that is under way is not taken for closed, nor asked twice", func(t *testing.T, s Stand) {

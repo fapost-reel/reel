@@ -277,14 +277,25 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		l.Left = left[0].Reason
 	}
 
-	merge, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{nodes.PullMerged, nodes.PullLeft, nodes.PullAgain}, Limit: 1})
+	merge, err := tx.RunEvents(nodes.EventFilter{Run: run.ID,
+		Types: []string{nodes.PullMerged, nodes.PullLeft, nodes.PullAgain, nodes.PullUnwatched}, Limit: 1})
 	if err != nil {
 		return l, err
 	}
 	if len(merge) > 0 && merge[0].Type != nodes.PullAgain {
 		l.Merge = &Merge{Merged: merge[0].Type == nodes.PullMerged, Reason: merge[0].Reason}
-		if !l.Merge.Merged {
+		switch merge[0].Type {
+		case nodes.PullLeft:
 			l.Merge.Left = merge[0].Seq
+		case nodes.PullUnwatched:
+			// "Check again" answers the end that left it open, where there is one: else it does not work.
+			left, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{nodes.PullLeft}, Limit: 1})
+			if err != nil {
+				return l, err
+			}
+			if len(left) > 0 {
+				l.Merge.Left = left[0].Seq
+			}
 		}
 	}
 	done, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{"node." + string(nodes.NodeCompleted)}})

@@ -92,8 +92,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   which Jig does not see. The first differs from Jig in this: a task whose
   `task.md` or journal cannot be read is held, a base branch comes from a commit, a person's own `checkout.busy_ttl` is not
   read, and of repeated lines of one task the first counts.
-- A task waits until what it depends on is merged (adr-20261223-a-merge-releases-the-tasks-that-wait). A merge by Reel stands in its own
-  journal alone, since Reel writes no branch into Jig's files. It does not count at the level commit, where nothing is fetched before a run.
+- A task waits until what it depends on is merged (adr-20261223-a-merge-releases-the-tasks-that-wait). A merge of a run of Reel,
+  whoever made it, stands in Reel's journal alone, since Reel writes no branch into Jig's files. It does not count at the level commit, where nothing is fetched before a run.
 - A hotfix runs alone, one Jig works on and a running one of Reel alike: its project takes nothing new and lets no other
   answered run go on, and wants no place of the machine for them. Runs under way finish. A stopped hotfix holds nobody.
 - Answered runs of a project go on by the priority of their task, then by the earlier stop.
@@ -118,10 +118,19 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   waiting. Only two fetches that succeeded, a pause apart, and did not bring the base back count as proof; a failure of any
   kind leaves the run as it is.
 
+## Pull requests Reel does not merge
+
+- `domain/lead/watch.go` watches every completed run with a pull request that neither has `pull.merged` nor `pull.unwatched` and is not waited for by the
+  loop of merges: at the level Pull request, left open, or while the person is asked (adr-20261225-a-merge-counts-whoever-made-it). Its schedule is in memory: a
+  restart looks at each once more. Of those that are due the one whose own time between two looks runs out first goes first.
+- A merge found on the forge is written by `Engine.Landed` alone, with the forge's time in `OccurredAt`; `Engine.Pull` writes the merge Reel just made.
+  Whoever compares times of `pull.merged` has to choose between the two of the event.
+- The records of scripts carry their moment; none means `merged`, as records from before `opened` have none.
+
 ## Scripts after a merge
 
-- A loop of its own (`domain/lead/after.go`) looks when the journal tells of a merge, a script or the yes. For each project it fetches and writes what runs for
-  each merge, and runs one script at a time; projects do not wait for each other, and merges and the queue wait for none.
+- A loop of its own (`domain/lead/after.go`) looks when the journal tells of a merge, a pull request opened, a script or the yes. For each project it fetches and writes what runs for
+  each moment of a run (`opened`, `merged`), and runs one script at a time; projects do not wait for each other, and merges and the queue wait for none.
 - The records are events of the run (`script.*`), read by `nodes.ScriptsOf`. A state is named by the number of its event: a
   press and a start are a compare-and-write on it, so a second press, or an old page, does nothing.
 - A start is written before the tree is made. Whatever dies after that leaves an unknown outcome; at the next start its
@@ -176,11 +185,13 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 
 ## Known limits
 
-- A pull request that Reel did not merge itself runs no script, and nor do the merges of the team's file and of decisions on
-  knowledge, which are no runs. The day after which no script starts by itself counts from Reel's record of the merge.
+- The merges of the team's file and of decisions on knowledge are no runs and start no script.
+- A merge by a person of a branch that was rebased or force-pushed is unknown, and starts nothing. A pull request at the level Pull request that was
+  closed is not watched any more, also when it is reopened. The commits of GitLab's merge request and the time of its merge were read in its documents in part, never on
+  a GitLab.
 
 - Where Reel still does less than Jig:
-  - it writes no branch into a task's `state`, and closes there only what its autopilot merged: a T0, a T1, and a T2 or a
+  - it writes no branch into a task's `state`, and closes there only the tasks of its autopilot whose run was merged, by whomever: a T0, a T1, and a T2 or a
     T3 whose receipt names the review its class asks for, unless filed before `route_evidence` or a hotfix of T2, which ask
     for none; a T3 also with a yes to its `design.md` as it is, unless a P0 or a P1 is open or fixed in its `findings`. A T4
     closes with a receipt of its review and a yes, both of its three texts as they are. A task of a manual run a person closes. The receipt is current on the branch Reel sent, unless consolidation
@@ -212,8 +223,6 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - A task whose `state` is there and cannot be read holds itself and what waits for it. Whether it is a hotfix that Jig works on cannot
   be known, so the others do not wait for it. A prune of the queue takes nothing out until the file is mended.
 - That a task is passed over because its class has no route stands only in the daemon's log; the queue page may call it next.
-- While a person is asked about a merge, Reel does not see that the pull request was merged or closed on the forge; "Leave
-  it open" then records it as left open, and "Merge" as merged. Tasks that wait for it wait until one of them is pressed.
 - The merge was tried against a server that answers as GitHub is documented to, not against GitHub.
 - Nothing on GitLab was tried against a real one. What holds a merge there and what does not is in
   adr-20261225-a-gitlab-merge-waits-for-every-pipeline-of-the-commit.

@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
+	"github.com/fapost-reel/reel/domain/hooks"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
@@ -95,5 +97,48 @@ func TestTheScriptsOfARunsMerge(t *testing.T) {
 	}
 	if _, why := press(address, "leave", shown.Seq); why == "" {
 		t.Error("an old page did something")
+	}
+}
+
+// The page has the rows and the problems of both moments, each with its moment, and the list a word for
+// them.
+func TestTheScriptsOfBothMomentsOfARun(t *testing.T) {
+	e := reeltest.New(t)
+	e.Serve(e.Deps())
+	r := e.Start("a")
+	e.Must(e.Engine.AllowScripts(e.Ctx, e.Project.ID, "d1"))
+	e.Must(e.Store.Write(e.Ctx, func(tx nodes.Tx) error {
+		r.Status = nodes.RunCompleted
+		if err := tx.UpdateRun(r); err != nil {
+			return err
+		}
+		return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: e.Project.ID, Task: r.Task, Run: r.ID},
+			Type: nodes.PullOpened, Actor: journal.Reel, Version: "t", OccurredAt: time.Now(), RecordedAt: time.Now()})
+	}))
+	e.Must(e.Engine.Pull(e.Ctx, r.ID, true, ""))
+	e.Must(e.Engine.PlanScripts(e.Ctx, r.ID, nodes.ScriptPlan{Moment: hooks.Opened, Commit: "c", Digest: "d1",
+		Scripts: []nodes.ScriptEntry{{Run: announceScript, Timeout: time.Minute, Ask: true}}}))
+	e.Must(e.Engine.PlanScripts(e.Ctx, r.ID, nodes.ScriptPlan{Commit: "c", Digest: "d1", Problem: "schema"}))
+	page := e.Get("/projects/" + e.Project.ID + "/runs/" + r.ID)
+	var run struct {
+		Scripts *struct {
+			List     []struct{ Path, Moment string }
+			Problems []struct {
+				Text, Moment string
+				Seq          int64
+				Left         bool
+			}
+		}
+	}
+	page.Prop(e, "run", &run)
+	s := run.Scripts
+	if s == nil || len(s.List) != 1 || s.List[0].Moment != "opened" || len(s.Problems) != 1 || s.Problems[0].Moment != "merged" ||
+		s.Problems[0].Text != "schema" || s.Problems[0].Seq == 0 {
+		t.Fatalf("%+v", s)
+	}
+	var list []struct{ Script string }
+	page.Prop(e, "runs", &list)
+	if len(list) != 1 || list[0].Script != "waits" {
+		t.Errorf("%+v", list)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 )
 
@@ -27,6 +28,18 @@ const PullUpdated = "pull.update"
 // PullAgain is written when a person has a pull request that was left open looked at again: the wait
 // begins anew. Its actor is that person.
 const PullAgain = "pull.again"
+
+// PullOpened is written when ship ends with a pull request, once for a run. Its reason is the
+// address.
+const PullOpened = "pull.opened"
+
+// PullUnwatched ends the watch of a pull request that was not found merged with the run's work. Its
+// reason says why.
+const PullUnwatched = "pull.unwatched"
+
+// PullsWatched is written once, when Reel first watches pull requests it does not merge: a merge the
+// forge dates before it is older than the watch. It stands under no project.
+const PullsWatched = "pull.watching"
 
 // sentNearer ends the wait of a run whose work was sent while the level of its project was nearer than
 // Merge. No later level and no press takes it back.
@@ -101,6 +114,82 @@ func (e *Engine) Pull(ctx context.Context, run string, merged bool, reason strin
 			return err
 		}
 		return c.event(runScope(&r), kind, reason)
+	})
+}
+
+// Landed records that the pull request of a run is found merged on the forge, whoever merged it, at
+// the time the forge says: the end of ship, the earliest it can be, when it says none. It is written
+// once, whatever other end the run has.
+func (e *Engine) Landed(ctx context.Context, run string, at time.Time) error {
+	return e.write(ctx, journal.Reel, func(c *change) error {
+		r, err := c.Run(run)
+		if err != nil {
+			return err
+		}
+		if _, done, err := eventOf(c, run, PullMerged); err != nil || done {
+			return err
+		}
+		if at.IsZero() {
+			if at, err = shippedAt(c, run); err != nil {
+				return err
+			}
+		}
+		if at.IsZero() || at.After(c.now) {
+			at = c.now
+		}
+		return c.AppendEvent(journal.Event{Scope: runScope(&r), Type: PullMerged, Actor: journal.Reel,
+			OccurredAt: at.UTC(), RecordedAt: c.now})
+	})
+}
+
+// shippedAt is when the node of ship ended, zero when the run has none.
+func shippedAt(tx Tx, run string) (at time.Time, err error) {
+	made, err := tx.Nodes(run)
+	if err != nil {
+		return at, err
+	}
+	events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{"node." + string(NodeCompleted)}})
+	for _, e := range events {
+		for _, n := range made {
+			if n.Stage == process.Ship && e.Node == n.ID {
+				at = e.RecordedAt
+			}
+		}
+	}
+	return at, err
+}
+
+// Unwatch ends the watch of the pull request of a run for the reason: it was closed, or what was
+// merged is not known to hold the run's work. A run that is asked about the merge is left open with
+// it, or it would keep its place. Nothing is written of a pull request that is merged or that the
+// wait for the merge looks at.
+func (e *Engine) Unwatch(ctx context.Context, run, reason string) error {
+	return e.write(ctx, journal.Reel, func(c *change) error {
+		r, err := c.Run(run)
+		if err != nil {
+			return err
+		}
+		p, err := PullOf(c, run)
+		if err != nil || p.Unwatched || p.Ended && !p.Left || r.Reach == reach.Merge && !p.Ended && !p.Waits() {
+			return err
+		}
+		if p.Waits() {
+			if err := c.event(runScope(&r), PullLeft, reason); err != nil {
+				return err
+			}
+		}
+		return c.event(runScope(&r), PullUnwatched, reason)
+	})
+}
+
+// BeginWatch records, once, since when pull requests are watched.
+func (e *Engine) BeginWatch(ctx context.Context) error {
+	return e.write(ctx, journal.Reel, func(c *change) error {
+		said, err := c.RunEvents(EventFilter{Types: []string{PullsWatched}, Limit: 1})
+		if err != nil || len(said) > 0 {
+			return err
+		}
+		return c.event(journal.Scope{}, PullsWatched, "")
 	})
 }
 
@@ -223,6 +312,8 @@ type PullStanding struct {
 	// Left says that it ended with the pull request left open, End is the number of that event.
 	Left bool
 	End  int64
+	// Unwatched says that Reel does not watch it for a merge by somebody else any more.
+	Unwatched bool
 }
 
 // Waits reports whether it is a person that is waited for.
@@ -233,7 +324,7 @@ func (p PullStanding) Waits() bool { return p.Commit != "" && p.Yes.IsZero() && 
 // time and the updates anew; the commits that were made for the branch stay known.
 func PullOf(tx Tx, run string) (p PullStanding, err error) {
 	const answered = "decision." + mergeDecision
-	events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{PullReady, PullUpdated, PullAgain, pullHeld, PullMerged, PullLeft, answered}})
+	events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{PullReady, PullUpdated, PullAgain, pullHeld, PullMerged, PullLeft, PullUnwatched, answered}})
 	if err != nil {
 		return p, err
 	}
@@ -251,6 +342,8 @@ func PullOf(tx Tx, run string) (p PullStanding, err error) {
 			p.Commit, p.Yes = "", time.Time{}
 		case pullHeld:
 			p.Held = true
+		case PullUnwatched:
+			p.Unwatched = true
 		case PullAgain:
 			p = PullStanding{Updates: p.Updates, Answered: e.RecordedAt}
 		case answered:

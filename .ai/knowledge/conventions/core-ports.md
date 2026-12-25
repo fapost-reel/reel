@@ -173,6 +173,8 @@ An implementation of a port keeps these promises, and its tests show it.
   failed, or fail itself (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch). On GitLab the pipeline is what counts, and only its own jobs run again answer for it
   (adr-20261225-a-gitlab-merge-waits-for-every-pipeline-of-the-commit).
 - MUST take for merged only an answer that says so of the commit, say `ErrUnknown` of any other success, and `ErrMerging` in `State` while the forge is merging.
+- MUST answer `Ending` of an open pull request with one request and no check, say `Holds` only when the commit was seen among those of
+  the merged pull request, and leave `At` zero where the forge names no time (adr-20261225-a-merge-counts-whoever-made-it).
 - MAY refuse in `State` (`ErrRefused`) a pull request it can never merge, but never one that is merged or closed.
 - MUST say `Behind` apart from `Blocked`, and refuse to merge such a branch with a failure that is tried again, not `ErrRefused`.
 - MUST tell a refusal that passes by itself, such as a main branch that moved a moment before, from `ErrRefused`: the merge

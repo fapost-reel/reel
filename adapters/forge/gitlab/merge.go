@@ -139,6 +139,69 @@ func (f *Forge) State(ctx context.Context, r forge.Repository, account string, n
 	return state, nil
 }
 
+// Ending is how a merge request ended, if it has.
+func (f *Forge) Ending(ctx context.Context, r forge.Repository, account string, number int, commit string) (forge.Ending, error) {
+	var none forge.Ending
+	if number < 1 || !fullHash.MatchString(commit) {
+		return none, failed(executors.Configuration, "there is no merge request with this number, or the commit is not a full hash")
+	}
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(f.looking, lookLimit))
+	defer cancel()
+	s, err := f.as(ctx, r, account)
+	if err != nil {
+		return none, err
+	}
+	defer s.done()
+	m, err := s.request(ctx, number)
+	switch {
+	case err != nil:
+		return none, err
+	case m.State == "opened":
+		return forge.Ending{Open: true}, nil
+	case m.State == "closed":
+		return none, nil
+	case m.State != "merged":
+		return none, s.unfinished(m.State)
+	case !fullHash.MatchString(m.SHA):
+		return none, noLastCommit
+	}
+	out := forge.Ending{Merged: true, Base: m.Target, Holds: m.SHA == commit}
+	// A time that cannot be read is no time.
+	out.At, _ = time.Parse(time.RFC3339, m.MergedAt)
+	if !out.Holds {
+		if out.Holds, err = s.holds(ctx, number, commit); err != nil {
+			return none, err
+		}
+	}
+	return out, nil
+}
+
+// holds reports whether the commit is among those of a merge request. One beyond the pages that are
+// read is not known to be there.
+func (s *session) holds(ctx context.Context, number int, commit string) (bool, error) {
+	for page := 1; page <= maxPages; page++ {
+		var found []struct {
+			ID string `json:"id"`
+		}
+		path := fmt.Sprintf("%s%s/commits?per_page=%d&page=%d", s.project(), mergeRequest(number), pageSize, page)
+		header, err := s.get(ctx, path, &found)
+		if err != nil {
+			return false, err
+		}
+		for _, c := range found {
+			if c.ID == commit {
+				return true, nil
+			}
+		}
+		// As pages reads: GitLab names the next one, or a full page without the header may not be the last.
+		_, told := header["X-Next-Page"]
+		if header.Get("X-Next-Page") == "" && (told || len(found) < pageSize) {
+			break
+		}
+	}
+	return false, nil
+}
+
 // Merge merges a merge request as the commit and as no other.
 //
 // GitLab merges with a red or running pipeline where the project does not ask for a passed one, so

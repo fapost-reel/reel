@@ -94,6 +94,11 @@ describe('the ship node of a run that merges', () => {
         expect(merged.html()).not.toContain('tone-ok')
         expect(show({ merge: { merged: false, reason: 'a check failed', left: 41 } }).text()).toContain('Not merged: a check failed')
         expect(show({ reach: 'pull_request' }).find('.merge').exists()).toBe(false)
+        // A merge by somebody else is said at any level, and so is a pull request that will not be merged.
+        expect(show({ reach: 'pull_request', merge: { merged: true, reason: '', left: 0 } }).find('.merge').text()).toBe('Merged')
+        const closed = show({ reach: 'pull_request', merge: { merged: false, reason: 'the pull request was closed', left: 0 } })
+        expect(closed.find('.merge').text()).toBe('Not merged: the pull request was closed')
+        expect(closed.text()).not.toContain('Check again')
     })
 
     it('looks again at one that was left open, and names the end it shows', async () => {

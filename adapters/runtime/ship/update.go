@@ -33,7 +33,7 @@ func (r *Runtime) Update(ctx context.Context, root, account string, pull artifac
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	stop := func(why string) error { return fmt.Errorf("%w: %s", forge.ErrRefused, why) }
-	repository, account, err := r.at(ctx, root, account, pull)
+	repository, account, _, err := r.at(ctx, root, account, pull)
 	if err != nil {
 		return err
 	}
