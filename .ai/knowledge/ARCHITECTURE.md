@@ -13,7 +13,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 ## Built
 
 - **jigformat** (`domain/jigformat`) — lossless reading and one-field edits of Jig's knowledge, specs, task files
-  and queue (feature-jigformat). The format version check covers the queue only; attach and detach are not built.
+  and queue, and the counting of a roadmap as Jig counts it (feature-jigformat). The format version check covers the queue only; attach and detach are not built.
 - **The core** (feature-core-model) — plain Go packages; `nodes` depends on the others, never the reverse:
   - **process** (`domain/process`) — a project's process: routes and stages, Reel's default process file and stage
     instructions, a project's override of them, and the versions of both (feature-process-file);
@@ -47,7 +47,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL),
   `adapters/store/files` (contents of artifacts and texts of instructions), `adapters/tasks/jig` (task folders
   and the queue, through `jigformat`; it asks git whether the project ignores them, and whether an epic's branch is merged), `adapters/project/git` (a
-  project's process, knowledge and team settings at a commit, and which repository holds it: the person's or Reel's copy of the default
+  project's process, knowledge, specifications and team settings at a commit, and which repository holds it: the person's or Reel's copy of the default
   branch). What the ports promise: convention-core-ports.
 - **The daemon and the interface** (adr-20261222-one-door-in-front-of-the-daemon, convention-daemon-and-page):
   - `cmd/reel` — the program, and where the product's adapters are wired: the one command `serve`
@@ -59,7 +59,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - `adapters/delivery/laravel` — the framework application: pages, actions, Reverb and the Vue interface; `live`
     tells the pages of new events. It shows runs, adds projects, creates tasks (feature-new-task-page), starts, answers,
     repeats and cancels runs, moves the autopilot's switch, shows and arranges the queue (feature-queue-page), takes a person's
-    decisions on knowledge (feature-knowledge-page), and has the settings of a project and of the machine;
+    decisions on knowledge (feature-knowledge-page), shows the specifications with their roadmaps (feature-specs-page), and has the settings of a project and of the machine;
   - `cmd/reel-demo` — for development: runs of a fake executor in a data directory of its own.
 - **Where a node works** (`domain/workspace`) — the ports of the sandbox, of the trees and of the containers, with their adapters
   `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox), and `adapters/container/docker`,

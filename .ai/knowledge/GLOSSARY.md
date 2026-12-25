@@ -25,7 +25,7 @@ Use in: source code, schema, API, documentation.
 One step of a route — the judging of a class, analysis, plan, implement, review, verify, consolidate — with its input and
 output artifact schemas and its stage instructions.
 
-Informal synonyms: phase, step.
+Informal synonyms: step.
 Use in: source code, schema, API, documentation.
 
 ## External stage
@@ -386,3 +386,45 @@ A frozen past task with a checker, used to compare executors or processes in an 
 
 Informal synonyms: benchmark task, eval task.
 Use in: source code, schema, documentation.
+
+## Specification
+
+A plan kept under `.ai/specs/<id>/`: what is to be built in `spec.md` and its roadmap in `roadmap.md`. It is a plan, not
+knowledge, so no agent is given it as a rule.
+
+Source code, addresses and the page say `spec`, as Jig does.
+
+Informal synonyms: spec.
+Use in: source code, schema, API, documentation.
+
+## Roadmap
+
+The list of a specification's items by phase, with its wave list.
+
+Use in: source code, schema, API, documentation.
+
+## Roadmap item
+
+One checkbox line of a roadmap with its continuation lines. It is filed when it names a task id, and known by a handle its text
+gives.
+
+Informal synonyms: item.
+Use in: source code, schema, API, documentation.
+
+## Phase
+
+A "## Phase N" section of a roadmap: items that together make a step worth having.
+
+Use in: source code, schema, API, documentation.
+
+## Wave
+
+A numbered entry of a roadmap's "## Waves" list: items that may go on together once the waves before it are merged.
+
+Use in: source code, schema, API, documentation.
+
+## Fog
+
+A roadmap item not clear enough to be a task yet, written "fog: …".
+
+Use in: source code, schema, API, documentation.

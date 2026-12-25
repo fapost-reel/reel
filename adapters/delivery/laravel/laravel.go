@@ -23,6 +23,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/queue"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/specs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/live"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/routes"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
@@ -79,6 +80,9 @@ type Deps struct {
 	// What the knowledge page asks of the leader; see knowledge.Handler. Each may be left out.
 	Decisions   knowledge.Decisions
 	NoDecisions string
+	// What the specs page asks of the leader; see specs.Handler. It may be left out.
+	Specs   specs.Reader
+	NoSpecs string
 	// Inner is told the port Reverb listens on inside, when it is chosen; nil for nobody.
 	Inner func(port int)
 }
@@ -151,6 +155,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Decisions: &decisions.Handler{Store: d.Store, Now: time.Now},
 		Autopilot: &autopilot.Handler{Engine: d.Engine},
 		Knowledge: &knowledge.Handler{Store: d.Store, Decisions: d.Decisions, NoDecisions: d.NoDecisions, Now: time.Now, Log: d.Log},
+		Specs:     &specs.Handler{Store: d.Store, Engine: d.Engine, Reader: d.Specs, NoReader: d.NoSpecs, Now: time.Now, Log: d.Log},
 		Queue:     &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
 			Changes: d.Changes, NoChanges: d.NoChanges, Scripts: d.Scripts, NoScripts: d.NoRuns,
