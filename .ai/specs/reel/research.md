@@ -114,3 +114,15 @@ MySQL, MariaDB; migrations as Go functions; models as structs with a typed query
 signals) with `processtest` fakes; `tests.New` with fakes and a controllable clock; Inertia for React, Vue
 and Svelte; a single binary; Go 1.27+. Sources: laravel.com/blog/introducing-laravel-for-go,
 laravel.com/go/docs.
+
+## Desktop app spike (2026-12-25)
+
+A throwaway Swift app (AppKit, WKWebView, about 200 lines, kept outside the repository) against a demo daemon:
+it asked the daemon for a one-time link with `POST /open` on `reel.sock` and loaded it. Held: entering through
+the door unchanged, live updates over the WebSocket (a run moved from analyze to verify while watched),
+navigation between pages, a menu bar item that reopens the window, the daemon running on after the window
+closed. Found: App Transport Security blocks plain HTTP to `reel.localhost` despite `NSAllowsLocalNetworking`
+(which covers `.local` and dotless names only); an exception domain `localhost` with subdomains and insecure
+loads allowed fixed it. Not checked: the agent's terminal (xterm.js on its own WebSocket), the folder picker
+behind "Add project", a press on a notification leading into the window, registering the daemon with
+`SMAppService`, signing for anyone but the owner.
