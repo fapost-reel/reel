@@ -10,6 +10,7 @@ import IssueField from '../components/IssueField.vue'
 import TaskForm from '../components/TaskForm.vue'
 import TaskRoute from '../components/TaskRoute.vue'
 import { useDraft } from '../draft'
+import { forgeWords } from '../forge'
 import { afterQueue, manualRun, runnable } from '../queued'
 import { frameProps, useLive } from '../socket'
 import { taskId } from '../taskId'
@@ -22,6 +23,7 @@ const connection = useLive({ project: props.project.id, run: () => '', request: 
 const { draft, clear } = useDraft(props.project.id)
 const { busy, refusal, post } = useAction()
 const address = (path: string) => '/projects/' + props.project.id + path
+const forge = computed(() => forgeWords(props.forge))
 
 // Kept here: the next live refresh brings the page's errors anew, without these.
 const errors = ref<Record<string, string>>({})
@@ -111,7 +113,7 @@ function choose(login: string) {
         <template #title><h1>New task</h1></template>
 
         <div ref="work" class="new-task">
-            <p v-if="queued && !refusal" class="banner quiet queued" role="status">{{ afterQueue(queued, routes, autopilot) }}</p>
+            <p v-if="queued && !refusal" class="banner quiet queued" role="status">{{ afterQueue(queued, routes, autopilot, forge) }}</p>
             <div class="new-grid">
                 <AgentDialog ref="dialog" :project="project.id" :draft="draft" :unavailable="startable" @edited="edited" />
                 <div class="new-main">
@@ -127,7 +129,7 @@ function choose(login: string) {
             <div class="new-bar">
                 <p v-if="unstartable" class="c2">{{ unstartable }}</p>
                 <p v-if="manual" class="c2">The run of {{ manual.task }} works in the checkout, so Create and start puts this task in the queue.</p>
-                <p v-if="busy && starting" class="c2" role="status">Starting. Reel asks git and GitHub first, which takes a few seconds.</p>
+                <p v-if="busy && starting" class="c2" role="status">Starting. Reel asks git and {{ forge.service }} first, which takes a few seconds.</p>
                 <ChooseAccount v-if="logins.length" :logins="logins" :busy="busy" @choose="choose" />
                 <div class="actions">
                     <Link class="btn ghost" :href="'/projects/' + project.id">Cancel</Link>

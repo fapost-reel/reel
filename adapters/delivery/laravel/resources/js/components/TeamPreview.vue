@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useForge } from '../forge'
 import type { TeamPreview } from '../settings'
 import type { Level } from '../types'
 import TeamDiff from './TeamDiff.vue'
@@ -7,13 +8,14 @@ import TeamDiff from './TeamDiff.vue'
 /** What would be sent, word for word, and how far a yes takes it. */
 const props = defineProps<{ preview: TeamPreview }>()
 
-const goes: Record<Level, string> = {
+const forge = useForge()
+const goes = computed<Record<Level, string>>(() => ({
     ask: 'Reel takes it as far as the level of the project says.',
     commit: 'Reel keeps the commit in a branch of your repository and sends nothing. You merge it yourself.',
-    branch: 'Reel pushes a branch to GitHub and opens no pull request.',
-    pull_request: 'Reel opens a pull request and leaves it for you to merge.',
-    merge: 'Reel opens a pull request and merges it once its checks pass, also where the repository has none: you see the whole change here.',
-}
+    branch: `Reel pushes a branch to ${forge.value.service} and opens no ${forge.value.request}.`,
+    pull_request: `Reel opens a ${forge.value.request} and leaves it for you to merge.`,
+    merge: `Reel opens a ${forge.value.request} and merges it once its checks pass, also where the repository has none: you see the whole change here.`,
+}))
 
 const paths = computed(() => props.preview.paths ?? [])
 const absent = computed(() => paths.value.filter((p) => p.present === false))

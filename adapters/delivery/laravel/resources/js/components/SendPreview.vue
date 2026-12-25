@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { ask } from '../actions'
+import { useForge } from '../forge'
 import type { Preview } from '../types'
 
 /** What would go out, word for word, and the person's yes to exactly that. */
@@ -10,8 +11,9 @@ const emit = defineEmits<{ send: [digest: string]; close: [] }>()
 const shown = ref<Preview>()
 const failed = ref('')
 const loading = ref(false)
+const forge = useForge()
 
-// Reel asks git and GitHub for it, which takes seconds, so it is a request of its own.
+// Reel asks git and the forge for it, which takes seconds, so it is a request of its own.
 async function load() {
     if (loading.value) return
     loading.value = true
@@ -52,9 +54,9 @@ onMounted(load)
                 <dd><pre class="artifact-text">{{ shown.body }}</pre></dd>
             </template>
             <template v-else>
-                <dt>Pull request</dt>
+                <dt>{{ forge.Request }}</dt>
                 <dd v-if="shown.to === 'commit'">Nothing is sent. The branch is added to this repository.</dd>
-                <dd v-else>None will be opened. The branch is sent to GitHub.</dd>
+                <dd v-else>None will be opened. The branch is sent to {{ forge.service }}.</dd>
             </template>
             <dt>Files</dt>
             <dd>

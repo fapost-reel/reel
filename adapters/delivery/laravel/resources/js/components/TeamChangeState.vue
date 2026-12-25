@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useForge } from '../forge'
 import { moment } from '../format'
 import type { TeamChange } from '../settings'
 import Command from './Command.vue'
@@ -11,15 +12,16 @@ defineEmits<{ again: [] }>()
 // An address that is no web address is shown as a number and not followed.
 const link = computed(() => (props.change.url.startsWith('https://') ? props.change.url : ''))
 
-const titles = {
+const forge = useForge()
+const titles = computed(() => ({
     sending: 'Sending the change',
     waiting: 'Waiting to be merged',
     merged: 'Merged',
-    opened: 'The pull request is left open',
+    opened: `The ${forge.value.request} is left open`,
     pushed: 'The branch is pushed',
     kept: 'The branch stayed in your repository',
     failed: 'The change was not sent through',
-}
+}))
 
 // What happens next, or what the level did where Reel gave no reason of its own.
 const said = computed(() => {
@@ -27,13 +29,13 @@ const said = computed(() => {
         case 'sending':
             return 'Reel is taking the change out of this Mac, as far as the level of the project says.'
         case 'waiting':
-            return 'Reel waits for the checks of the pull request, then merges it.'
+            return `Reel waits for the checks of the ${forge.value.request}, then merges it.`
         case 'merged':
             return 'Pull main to use this in runs you start yourself.'
         case 'opened':
             return props.change.reason || 'At this level you merge it yourself.'
         case 'pushed':
-            return props.change.reason || 'No pull request was opened: at this level you open it yourself.'
+            return props.change.reason || `No ${forge.value.request} was opened: at this level you open it yourself.`
         case 'kept':
             return props.change.reason || 'Nothing was sent. Merge it with:'
         default:
@@ -42,7 +44,7 @@ const said = computed(() => {
 })
 </script>
 
-<!-- The reason may hold GitHub's words: interpolated only, never markup. -->
+<!-- The reason may hold the forge's words: interpolated only, never markup. -->
 <template>
     <div class="set-change" :class="{ fails: change.state === 'failed' }" role="status">
         <p>
@@ -51,8 +53,8 @@ const said = computed(() => {
         </p>
         <p>{{ said }}</p>
         <p v-if="change.number || link">
-            <a v-if="link" :href="link" target="_blank" rel="noreferrer">Pull request #{{ change.number }}</a>
-            <template v-else>Pull request #{{ change.number }}</template>
+            <a v-if="link" :href="link" target="_blank" rel="noreferrer">{{ forge.Request }} #{{ change.number }}</a>
+            <template v-else>{{ forge.Request }} #{{ change.number }}</template>
         </p>
         <p class="c3">
             <code>{{ change.branch }}</code>

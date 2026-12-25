@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { named, ran, words } from '../format'
+import { useForge } from '../forge'
+import { named, ran } from '../format'
 import type { Node } from '../types'
 import Artifact from './Artifact.vue'
 
@@ -11,13 +12,14 @@ const open = ref(new Set(props.node.inputs.filter((i) => i.error).map((i) => i.i
 function toggle(id: string) {
     if (!open.value.delete(id)) open.value.add(id)
 }
+const forge = useForge()
 const last = computed(() => props.node.attempts.at(-1))
 </script>
 
 <template>
     <dl class="pairs">
         <template v-for="input in node.inputs" :key="input.id">
-            <dt>{{ words(input.kind) }}</dt>
+            <dt>{{ forge.kind(input.kind) }}</dt>
             <dd>
                 <code :title="input.digest">{{ input.digest.slice(0, 8) }}</code>
                 <button type="button" class="btn ghost small" :aria-expanded="open.has(input.id)" @click="toggle(input.id)">

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { provideForge } from '../forge'
 import type { State } from '../live'
 import type { Frame } from '../types'
 import Rail from './Rail.vue'
@@ -7,7 +8,8 @@ import SideList from './SideList.vue'
 import TopBar from './TopBar.vue'
 
 /** The shell of a project's pages: the rail, the list and the page under its header. */
-defineProps<{ frame: Frame; connection: State; run?: string; section?: 'runs' | 'queue' | 'knowledge' | 'settings' | 'machine' }>()
+const props = defineProps<{ frame: Frame; connection: State; run?: string; section?: 'runs' | 'queue' | 'knowledge' | 'settings' | 'machine' }>()
+provideForge(() => props.frame.forge)
 
 // On a narrow screen the list stands behind a button.
 const list = ref(false)

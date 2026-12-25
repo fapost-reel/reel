@@ -70,7 +70,7 @@ func (h *Handler) Dismiss(r *web.Request) *web.Response {
 	}
 	switch reason := strings.TrimSpace(form.Reason); {
 	case reason == "":
-		return web.Invalid("action", "Give a reason: it goes with the finding into the pull request.")
+		return web.Invalid("action", "Give a reason: it goes with the finding into the "+h.request(r)+".")
 	case utf8.RuneCountInString(reason) > reasonLimit:
 		return web.Invalid("action", "Shorten the reason to 1000 characters.")
 	}

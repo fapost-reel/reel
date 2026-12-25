@@ -8,7 +8,7 @@ paths:
   - "cmd/reel/**"
   - "cmd/reel-demo/**"
 summary: What the door, the live messages and a page may, must and must not do; how to add a screen and how the page is built.
-reviewed_at: 2026-12-24
+reviewed_at: 2026-12-25
 ---
 # What the daemon, the live messages and a page promise
 
@@ -44,6 +44,9 @@ reviewed_at: 2026-12-24
 - MUST ask again from its cursor whenever a subscription takes effect, and never show old data as fresh.
 - MUST send props of its own types, not records of `domain/`.
 - MUST show the text of artifacts and events only by interpolation, never as markup.
+- MUST name the forge and its pull request with the words of `resources/js/forge.ts`, never with a word of its own or a condition on the
+  service. They are the prop `forge`, read from `origin` on a full visit only, for 2 s at most: a live refresh starts neither git nor
+  `glab`. For an `origin` that cannot be read the page says "origin".
 - MUST NOT load anything from the internet, or read a `.env` or the process environment: the application's environment
   is stated in `bootstrap`.
 

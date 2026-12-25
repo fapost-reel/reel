@@ -36,7 +36,9 @@ type Settings struct {
 	Version func() string
 
 	// Reverb guards the inner port of Reverb.
-	Reverb   web.Middleware
+	Reverb web.Middleware
+	// Share adds props to a page.
+	Share    func(*web.Request) (inertia.Props, error)
 	Web      func(*routing.Router, *config.Config)
 	Channels func(*routing.Channels)
 }
@@ -96,7 +98,7 @@ func Options(s Settings) laravel.Options {
 			if s.Reverb != nil {
 				m.Reverb.Append(s.Reverb)
 			}
-			page := inertia.Middleware{ErrorPage: "Error"}
+			page := inertia.Middleware{ErrorPage: "Error", Share: s.Share}
 			if s.Version != nil {
 				page.Version = func(*web.Request) string { return s.Version() }
 			}

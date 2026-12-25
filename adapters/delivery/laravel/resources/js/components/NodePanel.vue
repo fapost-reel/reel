@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { duration, named, words } from '../format'
+import { useForge } from '../forge'
+import { duration, named } from '../format'
 import { execution } from '../status'
 import type { Node, Run, Stage } from '../types'
 import Artifact from './Artifact.vue'
@@ -13,6 +14,7 @@ import StopStage from './StopStage.vue'
 /** A node, or a stage that was not started. */
 const props = defineProps<{ node: Node | null; stage?: Stage; baseCommit: string; run?: Run; clock?: number; busy?: boolean }>()
 const emit = defineEmits<{ again: [left: number]; stop: [data: Record<string, unknown>]; hold: [data: Record<string, unknown>] }>()
+const forge = useForge()
 
 /** The stop this node can be given: that of the attempt at work on it. */
 const stoppable = computed(() => (props.run?.stoppable && props.run.stoppable.node === props.node?.id ? props.run.stoppable : null))
@@ -28,7 +30,7 @@ const merge = computed(() => {
     // An end nobody could ask about is not said as a certain one.
     if (run.merge?.reason.startsWith('it may have been merged: ')) return 'I' + run.merge.reason.slice(1)
     if (run.merge) return run.merge.merged ? 'Merged' : 'Not merged: ' + run.merge.reason
-    if (run.held) return 'You asked not to merge. Asking GitHub how the pull request stands.'
+    if (run.held) return `You asked not to merge. Asking ${forge.value.service} how the ${forge.value.request} stands.`
     // While it is the person who is waited for, no time runs.
     if (run.asked) return 'The checks passed. It waits for your answer before the merge.'
     if (run.status !== 'completed' || !run.mergeSince) return ''
@@ -59,9 +61,9 @@ const tab = computed<Tab>(() => chosen.value ?? (props.node?.output ? 'Output' :
             </h2>
             <dl class="pairs">
                 <dt>Reads</dt>
-                <dd>{{ words(stage.reads.join(', ')) || 'nothing' }}</dd>
+                <dd>{{ forge.kind(stage.reads.join(', ')) || 'nothing' }}</dd>
                 <dt>Writes</dt>
-                <dd>{{ words(stage.writes) }}</dd>
+                <dd>{{ forge.kind(stage.writes) }}</dd>
                 <dt>Executor</dt>
                 <dd>{{ named(stage.executor) }}</dd>
             </dl>

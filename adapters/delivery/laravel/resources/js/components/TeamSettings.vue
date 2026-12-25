@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { useForge } from '../forge'
 import type { Team, TeamChange } from '../settings'
 import { reload } from '../socket'
 import { useTeamForm } from '../teamForm'
@@ -11,7 +12,7 @@ import TeamPreview from './TeamPreview.vue'
 /** What the team's file sets, and the change of it: gathered, shown and then sent as one. */
 const props = defineProps<{
     team: Team
-    /** Why git.base_branch holds runs back, which only GitHub could tell; "" when it does not. */
+    /** Why git.base_branch holds runs back, which only the forge could tell; "" when it does not. */
     base: string
     change: TeamChange | null
     /** The address of the project, and its level: what is shown depends on it. */
@@ -25,6 +26,7 @@ const form = useTeamForm(
 )
 const { template, carry, typed, errors, shown, loading, failed, open, dirty, busy, refusal } = form
 
+const forge = useForge()
 const absent = computed(() => props.team.state === 'absent')
 const closed = computed(() => !!props.change?.underWay)
 const editable = computed(() => props.team.state !== 'unreadable' && props.team.editable)
@@ -71,7 +73,7 @@ async function back() {
 
         <div v-else-if="open" ref="panel" class="set-preview" tabindex="-1" role="group" aria-label="The change">
             <p v-if="errors.changed" class="tone-fail" role="alert">{{ errors.changed }}</p>
-            <p v-if="loading" class="c2" role="status">Reading what would change. Reel asks git and GitHub, which may take a while.</p>
+            <p v-if="loading" class="c2" role="status">Reading what would change. Reel asks git and {{ forge.service }}, which may take a while.</p>
             <p v-if="failed" class="tone-fail" role="alert">{{ failed }}</p>
             <TeamPreview v-if="shown" :preview="shown.preview" />
             <p v-if="errors.general" class="tone-fail" role="alert">{{ errors.general }}</p>

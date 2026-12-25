@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { ask, useAction } from '../actions'
+import { useForge } from '../forge'
 import type { Accounts, Project, TaskList } from '../types'
 import ChooseAccount from './ChooseAccount.vue'
 import Window from './Window.vue'
@@ -17,6 +18,7 @@ const logins = ref<string[]>([])
 const waiting = ref('')
 const starting = ref('')
 const { busy, refusal, post } = useAction()
+const forge = useForge()
 const address = (path: string) => '/projects/' + props.project.id + path
 
 // Read when the list is opened and after it changed something, not on every live refresh.
@@ -90,7 +92,7 @@ function choose(login: string) {
     <Window v-if="open" title="Run a task" @close="open = false">
         <p v-if="refusal" class="tone-fail" role="alert">{{ refusal }}</p>
         <ChooseAccount v-if="logins.length" :logins="logins" :current="list?.account" :busy="busy" @choose="choose" />
-        <p v-if="busy && starting" class="c2" role="status">Starting {{ starting }}. Reel asks git and GitHub first, which takes a few seconds.</p>
+        <p v-if="busy && starting" class="c2" role="status">Starting {{ starting }}. Reel asks git and {{ forge.service }} first, which takes a few seconds.</p>
         <p v-if="failed" class="tone-fail" role="alert">{{ failed }}</p>
         <p v-else-if="!list" class="c2" role="status">Reading the tasks</p>
         <template v-else>

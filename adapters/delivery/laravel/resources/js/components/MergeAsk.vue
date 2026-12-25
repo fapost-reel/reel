@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useForge } from '../forge'
 import type { Run } from '../types'
 import Icon from './Icon.vue'
 
@@ -12,6 +13,7 @@ const props = defineProps<{ asked: NonNullable<Run['asked']>; busy: boolean }>()
 // The answer names the commit that was shown, so that it fits no other.
 const emit = defineEmits<{ answer: [data: { commit: string; merge: boolean }] }>()
 
+const forge = useForge()
 const why = computed(() => {
     const { known, file } = props.asked.version
     const left = props.asked.left?.length ? 'Not all of them ran here. ' : ''
@@ -32,8 +34,8 @@ function answer(merge: boolean) {
             The branch had fallen behind, so Reel merged the default branch into it. The checks passed on this commit.
         </p>
         <dl class="pairs">
-            <dt>Pull request</dt>
-            <dd v-if="asked.url"><a :href="asked.url" target="_blank" rel="noopener">#{{ asked.number }} on GitHub</a></dd>
+            <dt>{{ forge.Request }}</dt>
+            <dd v-if="asked.url"><a :href="asked.url" target="_blank" rel="noopener">#{{ asked.number }} on {{ forge.service }}</a></dd>
             <dd v-else>Its address cannot be read.</dd>
             <template v-if="asked.version.file">
                 <dt>Version</dt>

@@ -15,6 +15,7 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/tracker"
 )
@@ -37,6 +38,8 @@ type Handler struct {
 	// Scripts runs a script of a merge when a person presses for it; nil where Reel runs none.
 	Scripts Scripts
 	Stop    context.Context
+	// Words are those of the forge of a checkout's origin; nil where there is none.
+	Words func(ctx context.Context, root string) forge.Words
 
 	// One reading of an issue at a time.
 	reading sync.Mutex
@@ -48,6 +51,22 @@ type Handler struct {
 // Close waits for the reading of an issue in flight to write its end, and lets no further one start:
 // the store is closed next.
 func (h *Handler) Close() { h.reading.Lock() }
+
+// request is what the forge of the project's origin calls a pull request, for a sentence a person reads.
+func (h *Handler) request(r *web.Request) string {
+	const unknown = "pull request"
+	if h.Words == nil {
+		return unknown
+	}
+	var p nodes.Project
+	if err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
+		p, err = tx.Project(r.PathValue("project"))
+		return err
+	}); err != nil {
+		return unknown
+	}
+	return frame.Words(r, h.Words, p.Path).Request
+}
 
 // Home leads to the first project, or says how to add one.
 func (h *Handler) Home(r *web.Request) *web.Response {

@@ -1,11 +1,12 @@
+import { forgeWords, type ForgeWords } from './forge'
 import type { Level } from './types'
 
 /** The levels as a person is shown them, in the order they are offered. */
-export const levels: { level: Level; name: string }[] = [
+export const levels = (forge: ForgeWords = forgeWords()): { level: Level; name: string }[] => [
     { level: 'ask', name: 'Show me first' },
     { level: 'commit', name: 'Commit' },
     { level: 'branch', name: 'Branch' },
-    { level: 'pull_request', name: 'Pull request' },
+    { level: 'pull_request', name: forge.Request },
     { level: 'merge', name: 'Merge' },
 ]
 

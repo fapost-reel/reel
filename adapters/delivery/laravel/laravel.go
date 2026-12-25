@@ -128,7 +128,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 	}
 	handlers := routes.Handlers{
 		Terminals: terminals,
-		Runs: &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns, Scripts: d.Scripts,
+		Runs: &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns, Scripts: d.Scripts, Words: d.Words,
 			Issues: d.Issues, Stop: ctx},
 		Projects:  &projects.Handler{Store: d.Store, Engine: d.Engine, Home: d.Home, Folders: d.Folders, Stop: ctx, Log: d.Log},
 		Decisions: &decisions.Handler{Store: d.Store, Now: time.Now},
@@ -142,7 +142,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 	app, err := laravel.New(bootstrap.Options(bootstrap.Settings{
 		Origin: origin, ReverbPort: port, Log: d.Log,
 		Vite: page.tags, Version: page.version,
-		Reverb: in.guard(), Web: handlers.Web, Channels: routes.Channels,
+		Reverb: in.guard(), Share: forgeWords(d), Web: handlers.Web, Channels: routes.Channels,
 	}))
 	if err != nil {
 		cancel()
