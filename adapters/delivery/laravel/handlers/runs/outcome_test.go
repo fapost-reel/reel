@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
@@ -90,5 +92,58 @@ func TestTheLookIsAskedOnItsOwn(t *testing.T) {
 	}
 	if page := e.Get("/projects/other/runs/" + r.ID + "/outcome"); page.Status != 404 {
 		t.Errorf("another project's run: %d", page.Status)
+	}
+}
+
+// What changed around a pause is a request of its own: a load of the run's page asks nothing of git
+// or the forge, and its journal does not carry the record of the files.
+func TestWhatChangedIsAskedOnItsOwn(t *testing.T) {
+	e, m := shipping(t, reach.PullRequest)
+	r := e.Start("a")
+	address := "/projects/" + e.Project.ID + "/runs/" + r.ID
+	e.Must(e.Engine.Pause(e.Ctx, r.ID, ""))
+	var stop int64
+	e.Must(e.Store.Read(e.Ctx, func(tx nodes.Tx) error {
+		run, err := tx.Run(r.ID)
+		if err == nil {
+			stop, err = nodes.PauseAt(tx, run)
+		}
+		return err
+	}))
+	e.Must(e.Engine.KeepFiles(e.Ctx, r.ID, nodes.PausedFiles{Stop: stop, Tree: "t", Files: map[string]string{"secret-plans.go": "100644 1"}}))
+	if page := e.Get(address); m.changesAsked != 0 || !strings.Contains(page.HTML, nodes.RunFiles) || strings.Contains(page.HTML, "secret-plans.go") {
+		t.Errorf("asked %d times by the page: %s", m.changesAsked, page.HTML)
+	}
+
+	var shown map[string]any
+	ask := func() {
+		page := e.Get(address + "/changes")
+		shown = nil
+		if err := json.Unmarshal([]byte(page.HTML), &shown); err != nil {
+			t.Fatalf("%d %s", page.Status, page.HTML)
+		}
+	}
+	m.changes = lead.Changes{Stop: stop, Main: lead.Main{State: lead.MainSilent, Compared: true, At: time.Date(2026, 12, 23, 13, 40, 0, 0, time.UTC)},
+		Untouched: true, Documents: lead.Listed{Known: true}, Files: lead.FilesDifferent, Changed: []string{"a b.go"}}
+	ask()
+	want := fmt.Sprint(map[string]any{
+		"error": "", "stop": float64(stop),
+		"main":      map[string]any{"state": "silent", "commits": 0.0, "asOf": "2026-12-23T13:40:00Z"},
+		"same":      map[string]any{"state": "none", "names": []any{}},
+		"knowledge": map[string]any{"state": "known", "names": []any{}},
+		"files":     map[string]any{"state": "different", "names": []any{"a b.go"}},
+	})
+	if fmt.Sprint(shown) != want || m.changesAsked != 1 {
+		t.Errorf("%v", shown)
+	}
+	m.changes = lead.Changes{Main: lead.Main{State: lead.MainLevel}, Files: lead.FilesUnknown}
+	ask()
+	if main := shown["main"].(map[string]any); main["commits"] != nil || shown["same"].(map[string]any)["state"] != "unknown" {
+		t.Errorf("%v", shown)
+	}
+	m.noChanges = fmt.Errorf("%w: the run is not paused", nodes.ErrRefused)
+	ask()
+	if shown["error"] != "The run is not paused." {
+		t.Errorf("%v", shown)
 	}
 }

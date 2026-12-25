@@ -108,40 +108,22 @@ func (c *change) owed(r *Run, b binding) ([]string, error) {
 	if len(b.given) == 0 {
 		return nil, nil
 	}
-	runs, err := chain(c, *r)
+	all, err := given(c, *r)
 	if err != nil {
 		return nil, err
 	}
 	// Both a document as it was given and the name alone.
 	had := map[string]bool{}
-	for _, run := range runs {
-		events, err := c.RunEvents(EventFilter{Run: run.ID, Types: []string{knowledgeGiven}})
-		if err != nil {
-			return nil, err
-		}
-		for _, ev := range events {
-			a, err := c.Attempt(ev.Attempt)
-			if err != nil {
-				return nil, err
-			}
-			// An attempt that did not end may never have read it: the record is written before its start.
-			if a.Status != AttemptCompleted {
-				continue
-			}
-			for line := range strings.SplitSeq(ev.Reason, "\n") {
-				if fields := strings.Split(line, "\t"); len(fields) == 3 {
-					had[fields[0]+"\t"+fields[1]], had[fields[1]] = true, true
-				}
-			}
-		}
+	for _, g := range all {
+		had[g.Object+"\t"+g.Path], had[g.Path] = true, true
 	}
 	var out []string
 	for _, g := range b.given {
-		if had[g.Object+"\t"+written(g.Path)] {
+		if had[g.Object+"\t"+g.Path] {
 			continue
 		}
 		why := written(g.Reason)
-		if had[written(g.Path)] {
+		if had[g.Path] {
 			why += "; changed since it was given"
 		}
 		out = append(out, written(g.Path)+" ("+why+")")

@@ -204,6 +204,23 @@ type Salvager interface {
 	Discard(ctx context.Context, attempt string) error
 }
 
+// Listing is a tree as it stands.
+type Listing struct {
+	// Tree is its hash, the one TreeHash gives.
+	Tree string
+	// Files are those that differ from the base commit, by their path: the mode and the hash of each
+	// as it stands, zeros for one that was removed.
+	Files map[string]string
+}
+
+// Lister is what a runtime with trees offers a look at a run that is paused. Nothing of the run works
+// in the tree meanwhile.
+type Lister interface {
+	// TreeFiles lists the tree of a request, whose Attempt names whatever it keeps and runs. Git runs
+	// in the node's sandbox, ignored files are left out and nothing is left behind.
+	TreeFiles(context.Context, Request) (Listing, error)
+}
+
 // FailureOf says why an attempt was not started: an error that knows (it has a method Fault) is
 // believed, any other says nothing about what may still run.
 func FailureOf(err error) Failure {

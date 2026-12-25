@@ -96,6 +96,23 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   request is the run's only by its commit: the one its `ship` recorded as pushed or branched, else the one that a
   preview makes. None is made when the level has crossed between staying on the machine and going to the forge since the run began: the text
   of the commit may be another one, so whose the branch is stays unknown.
+- A paused run is told what changed around it (`domain/lead/changes.go`), by a request of its own that shares the one look
+  in a tree with the above: `Resume`, a cancel, the end of the run and the daemon's stop cut it off and wait for it before
+  anything begins there, and a press waits for nothing. As a pause begins, Reel writes the files that differ from the run's
+  base into the journal (`run.files`), once, only while that pause holds; without it the files are "not known", so a pause
+  an earlier daemon did not note stays so. Without that measure a half written file of a failed attempt would pass for
+  somebody's edit, since any stage may write. The record of over 2000 files keeps the tree alone.
+- Main is held against Reel's copy from where the two parted, through a bare repository that borrows the objects of the
+  person's repository and of the copy, so neither is written: it lives for one look and no run stands on it, so a cleaning of the person's
+  repository can spoil no more than that look. A run begun on a commit only the person has is compared too.
+  The fetch is one for a project, goes on by its own limit whoever stops waiting, and ends with the daemon; a look waits 15
+  seconds for it and then says what the copy says, with the time it was fetched (`reel.fetched` in the copy's config; an
+  older copy has none). At the level commit nothing is fetched and no copy is read. "Nothing changed" is said only when
+  every part is known and empty.
+- The documents are those `knowledge.given` names for completed attempts of the run's chain, held by their hashes against
+  the default branch. The run goes on with the text it began with.
+- Unlike Jig's report of a resumed task, no count of files not in a commit is told: Reel never commits in a run's tree, so
+  it would equal the change.
 - The history of interventions on the run's page is read from what runs record anyway (`nodes.History`): the decisions of
   the run and of those it replaced, and the events by which Reel settled something or a person stepped in without a
   decision. A kind of record that the page does not know is shown as it was written.
@@ -199,6 +216,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   seconds after a cancel such a task cannot be started.
 
 ## Known limits
+
+- A listing of a tree that a crash of the daemon cut off leaves its state directory until the next look at that run.
 
 - The merges of the team's file and of decisions on knowledge are no runs and start no script.
 - A merge by a person of a branch that was rebased or force-pushed is unknown, and starts nothing. A pull request at the level Pull request that was

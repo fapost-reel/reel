@@ -69,6 +69,8 @@ An implementation of a port keeps these promises, and its tests show it.
   start's context: `Cancel` alone stops it, and lets a push that has begun finish.
 - MUST, as a `Salvager`, name a lost attempt's tree by the hash the attempt gave it, and remove only what that attempt
   left outside its tree.
+- MUST, as a `Lister`, list every file that differs from the base commit by its name as it is, ignored ones left out,
+  stop what it ran under the request's `Attempt`, and leave no process and no directory; fail rather than give a part.
 - MUST end with exactly one result, name what actually ran, stop the whole process tree on cancel, and report as
   unavailable what it does not know.
 - MUST stop every process of the attempt before reading what it wrote, and take that for untrusted data.
@@ -208,6 +210,9 @@ An implementation of a port keeps these promises, and its tests show it.
   makes it anew.
 - MUST NOT write into the person's repository, run anything of what it fetched, or put a token into a file, an argument,
   an environment or an error.
+- MUST give in `Since` what the copy holds now, fetching nothing and asking no forge; count and list from where the commit
+  and the branch parted; say apart "no repository", "no copy of it" and "no history in common"; take a copy of another
+  repository for none; and fail, never give an empty answer, for what it could not read.
 
 **Publisher** (`domain/lead`), a change of the team's file or a set of decisions on knowledge
 

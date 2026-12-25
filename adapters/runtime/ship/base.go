@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
@@ -31,6 +32,9 @@ const copyRef = "refs/heads/default"
 // fromKey is the setting of a copy that says which repository and branch copyRef is of, by names
 // that hold no secret.
 const fromKey = "reel.from"
+
+// fetchedKey is the setting of a copy that says when what copyRef holds was asked of the forge.
+const fetchedKey = "reel.fetched"
 
 func fetchedFrom(repository forge.Repository, branch string) string {
 	return repository.Host + "/" + repository.Owner + "/" + repository.Name + " " + branch
@@ -199,25 +203,29 @@ func sweep(dir string) {
 // hook comes with it, and no setting of git's but the copy's own is read. from is kept beside it.
 func fetch(ctx context.Context, there remote, dir, branch, from string) (string, error) {
 	mine := source(there.program, dir)
-	record := func(value string) error {
-		if _, err := mine.run(ctx, nil, "config", fromKey, value); err != nil {
+	record := func(key, value string) error {
+		if _, err := mine.run(ctx, nil, "config", key, value); err != nil {
 			return refuse(executors.Configuration, "%w", err)
 		}
 		return nil
 	}
 	// What it said of another ref is taken back before the ref moves: a stop in between leaves none.
 	if said, err := mine.text(ctx, "config", "--get", fromKey); err == nil && said != from {
-		if err := record(""); err != nil {
+		if err := record(fromKey, ""); err != nil {
 			return "", err
 		}
 	}
 	g, args := there.git("fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head",
 		there.address, "+refs/heads/"+branch+":"+copyRef)
 	g.args = append(slices.Clip(g.args), "--git-dir="+filepath.Join(dir, ".git"))
+	asked := time.Now()
 	if _, err := g.run(ctx, nil, args...); err != nil {
 		return "", there.explained(err)
 	}
-	if err := record(from); err != nil {
+	if err := record(fromKey, from); err != nil {
+		return "", err
+	}
+	if err := record(fetchedKey, asked.UTC().Format(time.RFC3339)); err != nil {
 		return "", err
 	}
 	sha, err := mine.text(ctx, "rev-parse", "--verify", copyRef+"^{commit}")

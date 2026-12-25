@@ -54,8 +54,13 @@ func loadJournal(tx nodes.Tx, a ask) (j Journal, err error) {
 		j.Older, j.Replaced = true, f.After > 0
 	}
 	for _, e := range events {
+		why := nodes.ScriptSaid(e)
+		// A record of up to two thousand files, for Reel to read.
+		if e.Type == nodes.RunFiles {
+			why = ""
+		}
 		j.Events = append(j.Events, Event{
-			Seq: e.Seq, Type: e.Type, Actor: string(e.Actor), Reason: nodes.ScriptSaid(e), At: e.OccurredAt, Node: e.Node, Attempt: e.Attempt,
+			Seq: e.Seq, Type: e.Type, Actor: string(e.Actor), Reason: why, At: e.OccurredAt, Node: e.Node, Attempt: e.Attempt,
 		})
 	}
 	return j, nil

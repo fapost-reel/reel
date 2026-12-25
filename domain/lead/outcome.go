@@ -12,7 +12,8 @@ import (
 	"github.com/fapost-reel/reel/domain/reach"
 )
 
-// lookWithin bounds one look at an unknown outcome: the sandbox, git and the forge together.
+// lookWithin bounds one look into a run's tree, at an unknown outcome or at a pause: the sandbox, git and
+// the forge together.
 const lookWithin = time.Minute
 
 // Process is whether the processes of a lost attempt have ended.
@@ -33,6 +34,8 @@ const (
 	// FilesBusy: not compared, since a process may still write them.
 	FilesBusy    Files = "busy"
 	FilesUnknown Files = "unknown"
+	// FilesUnkept: how they were when a pause began was not noted, so no later look can tell either.
+	FilesUnkept Files = "unkept"
 )
 
 // Outcome is what can be told now of the attempt nobody knows the end of.
@@ -45,21 +48,36 @@ type Outcome struct {
 	Sent    *forge.Sent
 }
 
-// outcomeLook is one look at a lost attempt. There is one at a time in a tree: naming a tree runs git in a
-// state directory of the attempt and ends by stopping what runs under its mark, so a second one would
-// break the first.
-type outcomeLook struct {
+// lookKind is what a look is for.
+type lookKind int
+
+const (
+	lookOutcome lookKind = iota
+	// lookNote takes down the files of a run as its pause begins, lookChanges answers the page about
+	// a pause.
+	lookNote
+	lookChanges
+)
+
+// treeLook is one look into the tree of a run that waits. There is one at a time in a tree: naming a
+// tree runs git in a state directory and ends by stopping what runs under its mark, so a second one
+// would break the first.
+type treeLook struct {
+	kind lookKind
 	run  string
 	stop int64
 	cut  context.CancelFunc
 	// done is closed once out is written and nothing of the look runs.
 	done chan struct{}
-	out  Outcome
-	// err is why the look could not begin.
-	err error
+	out  any
+	// err is why the look could not begin. again says that it was cut off, so that whoever waited for
+	// it asks anew.
+	err   error
+	again bool
 }
 
-// standing is a run that waits with an unknown outcome, as the store has it.
+// standing is a run that waits, as the store has it: stop is the number of the event by which it began
+// to, node and last are told of an unknown outcome alone.
 type standing struct {
 	run  nodes.Run
 	stop int64
@@ -105,39 +123,55 @@ func (l *Leader) Outcome(ctx context.Context, run string) (Outcome, error) {
 	if !l.swept.Load() {
 		return Outcome{}, fmt.Errorf("%w: Reel is still starting: ask again in a moment", nodes.ErrRefused)
 	}
+	out, err := l.inTree(ctx, lookOutcome, run, l.unknownAt, l.lookAtOutcome)
+	if err != nil {
+		return Outcome{}, err
+	}
+	seen, _ := out.(Outcome)
+	return seen, nil
+}
+
+// inTree reads something of a run that stands at a stop, as at has it, and gives what read returned.
+// Whoever asks the same while it is under way is given the same answer. A look of another stop is
+// ended, and one that takes down the files of a pause is waited for.
+func (l *Leader) inTree(ctx context.Context, kind lookKind, run string, at func(context.Context, string) (standing, error),
+	read func(context.Context, standing) any) (any, error) {
 	for {
-		at, err := l.unknownAt(ctx, run)
+		was, err := at(ctx, run)
 		if err != nil {
-			return Outcome{}, err
+			return nil, err
 		}
-		tree := at.run.Tree
+		tree := was.run.Tree
 		l.mu.Lock()
-		under, shared := l.outcomes[tree]
-		if !shared {
+		under, shared := l.looks[tree]
+		switch {
+		case !shared:
 			if l.looksClosed {
 				l.mu.Unlock()
-				return Outcome{}, fmt.Errorf("%w: Reel is stopping", nodes.ErrRefused)
+				return nil, fmt.Errorf("%w: Reel is stopping", nodes.ErrRefused)
 			}
 			// It goes on when whoever asked has gone: another may wait for it.
 			own, cut := context.WithTimeout(context.WithoutCancel(ctx), lookWithin)
-			under = &outcomeLook{run: run, stop: at.stop, cut: cut, done: make(chan struct{})}
-			l.outcomes[tree] = under
-			go l.lookAt(own, tree, under)
-		}
-		l.mu.Unlock()
-		// One of another stop answers nothing here: it is ended, and the next round asks anew.
-		if under.run != run || under.stop != at.stop {
+			under = &treeLook{kind: kind, run: run, stop: was.stop, cut: cut, done: make(chan struct{})}
+			l.looks[tree] = under
+			go l.lookInto(own, tree, under, at, read)
+		// One of another stop answers nothing here, and nor does a page's look when the files of its
+		// pause are to be taken down: it is ended, and the next round asks anew.
+		case under.run != run || under.stop != was.stop || kind == lookNote && under.kind != lookNote:
+			under.again = true
 			under.cut()
 		}
+		l.mu.Unlock()
 		select {
 		case <-under.done:
 		case <-ctx.Done():
-			return Outcome{}, ctx.Err()
+			return nil, ctx.Err()
 		}
-		if under.run != run || under.stop != at.stop {
+		// Written under the lock before done was closed.
+		if under.again || under.kind != kind || under.run != run || under.stop != was.stop {
 			continue
 		}
-		now, err := l.unknownAt(ctx, run)
+		now, err := at(ctx, run)
 		if err == nil && now.stop != under.stop {
 			err = fmt.Errorf("%w: the run has moved on", nodes.ErrRefused)
 		}
@@ -145,56 +179,62 @@ func (l *Leader) Outcome(ctx context.Context, run string) (Outcome, error) {
 			err = under.err
 		}
 		if err != nil {
-			return Outcome{}, err
+			return nil, err
 		}
 		return under.out, nil
 	}
 }
 
-func (l *Leader) lookAt(ctx context.Context, tree string, under *outcomeLook) {
+func (l *Leader) lookInto(ctx context.Context, tree string, under *treeLook, at func(context.Context, string) (standing, error),
+	read func(context.Context, standing) any) {
 	defer func() {
 		under.cut()
 		l.mu.Lock()
-		delete(l.outcomes, tree)
+		delete(l.looks, tree)
 		l.mu.Unlock()
 		close(under.done)
 	}()
 	// Asked once the look is on the list: whoever begins work in the tree from here on finds it
 	// there, and whatever had begun before shows in the run.
-	at, err := l.unknownAt(ctx, under.run)
+	now, err := at(ctx, under.run)
 	if err != nil {
 		under.err = err
 		return
 	}
 	// Whoever waits is told that the run has moved on.
-	if at.stop != under.stop {
+	if now.stop != under.stop {
 		return
 	}
-	under.out = Outcome{Stop: at.stop}
+	under.out = read(ctx, now)
+}
+
+func (l *Leader) lookAtOutcome(ctx context.Context, at standing) any {
+	out := Outcome{Stop: at.stop}
 	if at.node.Executor.Runtime == executors.Reel {
 		sent := l.lookSent(ctx, at)
-		under.out.Sent = &sent
-		return
+		out.Sent = &sent
+		return out
 	}
-	under.out.Process = l.lookProcess(ctx, at.run.ID)
-	under.out.Files = FilesUnknown
-	if under.out.Process != ProcessEnded {
-		if under.out.Process == ProcessMayRun {
-			under.out.Files = FilesBusy
+	out.Process = l.lookProcess(ctx, at.run.ID)
+	out.Files = FilesUnknown
+	if out.Process != ProcessEnded {
+		if out.Process == ProcessMayRun {
+			out.Files = FilesBusy
 		}
-		return
+		return out
 	}
 	if at.last.Status != nodes.AttemptUnknown {
-		return
+		return out
 	}
 	same, known := l.asFound(ctx, at.run, at.node, at.last)
 	switch {
 	case !known || ctx.Err() != nil:
 	case same:
-		under.out.Files = FilesSame
+		out.Files = FilesSame
 	default:
-		under.out.Files = FilesDifferent
+		out.Files = FilesDifferent
 	}
+	return out
 }
 
 // lookProcess asks about every lost process of the run's tree and stops none. Not knowing is that
@@ -288,16 +328,17 @@ func (l *Leader) endLooks(ctx context.Context, run string) {
 		return err
 	})
 	l.mu.Lock()
-	var under []*outcomeLook
-	for of, one := range l.outcomes {
+	var under []*treeLook
+	for of, one := range l.looks {
 		// Where the tree cannot be read, every look is ended.
 		if err != nil || of == tree {
 			under = append(under, one)
+			one.again = true
+			one.cut()
 		}
 	}
 	l.mu.Unlock()
 	for _, one := range under {
-		one.cut()
 		<-one.done
 	}
 }
@@ -306,13 +347,14 @@ func (l *Leader) endLooks(ctx context.Context, run string) {
 func (l *Leader) closeLooks() {
 	l.mu.Lock()
 	l.looksClosed = true
-	var under []*outcomeLook
-	for _, one := range l.outcomes {
+	var under []*treeLook
+	for _, one := range l.looks {
 		under = append(under, one)
+		one.again = true
+		one.cut()
 	}
 	l.mu.Unlock()
 	for _, one := range under {
-		one.cut()
 		<-one.done
 	}
 }
