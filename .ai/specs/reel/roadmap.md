@@ -66,7 +66,7 @@ losing knowledge, specs or tasks; a detached copy passes `jig status`; tasks are
 Reel (M1, M7).
 
 - [ ] `attach-and-detach` — reel attach and detach — remove Jig's machinery by its manifest, ask about edited files; the round-trip test in CI (after: Phase 2 — without it attaching loses features)
-- [ ] `specs-in-reel` — Specs in Reel — port: read specs, file tasks from a roadmap (after: Queue order and dependencies — filed tasks carry their dependencies)
+- [x] `specs-in-reel` — Specs in Reel — port: read specs, file tasks from a roadmap (after: Queue order and dependencies — filed tasks carry their dependencies)
 - [ ] `specs-file-tasks` — File tasks from a roadmap — a task filed from an item with its priority and dependencies, a merged item checked, the edits sent together as one pull request (after: Specs in Reel — it is done from that page)
 - [ ] `all-projects-page` — All projects page — every project on the machine with its running tasks, its queue and what waits for the person; the entry page of the interface (after: Observation screen — it links into each project)
 - [ ] `stable-and-next-channels` — Stable and next channels — work runs on a stable build, development on next, an explicit switch with no run in progress
