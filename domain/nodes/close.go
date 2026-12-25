@@ -53,8 +53,9 @@ type closeFacts struct {
 	run  Run
 	root string
 	open bool
-	// later says that the task has had a run since.
-	later  bool
+	// later says that the task has had a run since, returned that the person gave it back for one.
+	later, returned bool
+
 	report artifacts.Envelope
 	// files is the run's last event of the writing of its review files.
 	files journal.Event
@@ -78,6 +79,9 @@ func (e *Engine) closeFacts(ctx context.Context, run string) (f closeFacts, err 
 			return err
 		}
 		f.later = runs[len(runs)-1].ID != run
+		if f.returned, err = (&change{Tx: tx}).returned(runs); err != nil {
+			return err
+		}
 		if f.files, err = saidLast(tx, run); err != nil {
 			return err
 		}
@@ -113,6 +117,8 @@ func (e *Engine) CloseTask(ctx context.Context, run string) error {
 	switch {
 	case f.later:
 		left = "the task has a later run"
+	case f.returned:
+		left = "the task was given back to the autopilot"
 	case f.report.ID == "":
 		left = "the run wrote no knowledge report"
 	}

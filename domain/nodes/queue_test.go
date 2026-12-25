@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
@@ -121,7 +122,8 @@ func TestReelsRunsInTheQueue(t *testing.T) {
 	filed(h, files, "running", "asks", "answered", "done", "back", "on-epic", "paused", "closed", "fix",
 		"after-running", "after-asks", "after-answered", "after-merged", "after-nothing", "behind-and-done",
 		"sent", "left", "sent-again", "after-sent", "after-left", "after-sent-again", "after-sent-stopped", "after-sent-dropped",
-		"sent-then-left", "sent-back", "after-sent-then-left", "after-sent-back", "after-live-finished", "after-live-stopped")
+		"sent-then-left", "sent-back", "after-sent-then-left", "after-sent-back", "after-live-finished", "after-live-stopped",
+		"by-hand", "after-by-hand")
 	start := func(id string) nodes.Run {
 		r, err := h.engine.StartAutopilot(h.ctx, h.project, id, "abc", "/work/trees/"+id)
 		h.must(err)
@@ -143,6 +145,11 @@ func TestReelsRunsInTheQueue(t *testing.T) {
 		h.must(h.engine.Cancel(h.ctx, r.ID, "ended"))
 		h.must(h.engine.Pull(h.ctx, r.ID, merged, ""))
 	}
+	// Left open by Reel and merged by a person since.
+	hand := start("by-hand")
+	h.must(h.engine.Cancel(h.ctx, hand.ID, "ended"))
+	h.must(h.engine.Pull(h.ctx, hand.ID, false, "a check failed"))
+	h.must(h.engine.Landed(h.ctx, hand.ID, time.Time{}))
 	for _, id := range []string{"sent-then-left", "sent-back"} {
 		r := start(id)
 		h.must(h.engine.Cancel(h.ctx, r.ID, "ended"))
@@ -189,6 +196,8 @@ func TestReelsRunsInTheQueue(t *testing.T) {
 				wait(i, "elsewhere", nodes.DepFinished)
 			case "after-sent":
 				wait(i, "sent", nodes.DepNotStarted)
+			case "after-by-hand":
+				wait(i, "by-hand", nodes.DepNotStarted)
 			case "after-left":
 				wait(i, "left", nodes.DepNotStarted)
 			case "after-sent-again":
@@ -238,6 +247,7 @@ func TestReelsRunsInTheQueue(t *testing.T) {
 		// The last run says whether the work is in, and a task given back has none yet.
 		"sent-then-left": "had_run", "sent-back": "", "after-sent-then-left": "waiting not_started", "after-sent-back": "waiting not_started",
 		"after-live-finished": "waiting open", "after-live-stopped": "waiting open",
+		"by-hand": "had_run", "after-by-hand": "finished",
 	}
 	if w, g := fmt.Sprint(want), fmt.Sprint(said); w != g {
 		t.Errorf("held:\n%s, want\n%s", g, w)

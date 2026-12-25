@@ -788,7 +788,7 @@ func (s *shipping) send(before, whole context.Context, out sending) executors.Re
 		return s.recorded(out, forge.PullRequest{}, false)
 	}
 
-	// Told on its own for what runs after the merge: what is kept of the pull request has no title.
+	// Told on its own for the scripts that run later: what is kept of the pull request has no title.
 	s.emit("titled", out.shown.Title)
 	pr, err := s.runtime.openPull(whole, repository, account,
 		forge.NewPullRequest{Title: out.shown.Title, Body: out.shown.Body, Head: branch, Base: out.base},
@@ -1027,50 +1027,65 @@ func (r *Runtime) as(ctx context.Context, repository forge.Repository, account s
 	return account, base, nil
 }
 
-// at is the repository a pull request is in and who asks about it. It refuses when the checkout's
-// origin is no longer that repository: what is asked, or merged, would be another one's.
-func (r *Runtime) at(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.Repository, string, error) {
+// at is the repository a pull request is in, who asks about it and the default branch there. It refuses
+// when the checkout's origin is no longer that repository: what is asked, or merged, would be another
+// one's.
+func (r *Runtime) at(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (
+	forge.Repository, string, string, error,
+) {
 	var none forge.Repository
 	switch {
 	case r.Forge == nil:
-		return none, "", refuse(executors.Configuration, "the runtime has no forge")
+		return none, "", "", refuse(executors.Configuration, "the runtime has no forge")
 	case pull.Number < 1 || pull.Local:
-		return none, "", refuse(executors.Configuration, "no pull request was opened")
+		return none, "", "", refuse(executors.Configuration, "no pull request was opened")
 	}
 	if err := checkout(root); err != nil {
-		return none, "", err
+		return none, "", "", err
 	}
 	git, err := program()
 	if err != nil {
-		return none, "", err
+		return none, "", "", err
 	}
 	repository, err := r.origin(ctx, git, root)
 	if err != nil {
-		return none, "", err
+		return none, "", "", err
 	}
 	// What an address of the repository looks like, its forge knows.
 	if !r.Forge.Owns(repository, pull.URL) {
-		return none, "", refuse(executors.Configuration, "origin of %s is no longer the repository of the pull request", root)
+		return none, "", "", refuse(executors.Configuration, "origin of %s is no longer the repository of the pull request", root)
 	}
-	account, _, err = r.as(ctx, repository, account)
+	account, base, err := r.as(ctx, repository, account)
 	if err != nil {
-		return none, "", err
+		return none, "", "", err
 	}
-	return repository, account, nil
+	return repository, account, base, nil
 }
 
 // State is how the pull request of a run stands now.
 func (r *Runtime) State(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.State, error) {
-	repository, account, err := r.at(ctx, root, account, pull)
+	repository, account, _, err := r.at(ctx, root, account, pull)
 	if err != nil {
 		return forge.State{}, err
 	}
 	return r.Forge.State(ctx, repository, account, pull.Number)
 }
 
+// Ending is how the pull request of a run ended, of the commit the run sent. A merge into another branch
+// than the default one does not hold it.
+func (r *Runtime) Ending(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.Ending, error) {
+	repository, account, base, err := r.at(ctx, root, account, pull)
+	if err != nil {
+		return forge.Ending{}, err
+	}
+	end, err := r.Forge.Ending(ctx, repository, account, pull.Number, pull.Commit)
+	end.Holds = end.Holds && end.Base == base
+	return end, err
+}
+
 // Merge merges the pull request of a run, as the commit the run sent and as no other.
 func (r *Runtime) Merge(ctx context.Context, root, account string, pull artifacts.PullRequestContent) error {
-	repository, account, err := r.at(ctx, root, account, pull)
+	repository, account, _, err := r.at(ctx, root, account, pull)
 	if err != nil {
 		return err
 	}

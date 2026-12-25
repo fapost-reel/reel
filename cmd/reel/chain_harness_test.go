@@ -122,8 +122,12 @@ type fakeForge struct {
 	// pending is how many looks find the checks still running; merged are the commits merged.
 	pending int
 	merged  []string
+	// byHand has a person merge a pull request on the forge as soon as it is opened.
+	byHand bool
 	// unchecked says that no check runs in the repository.
 	unchecked bool
+	// mergedAt is when a commit was merged.
+	mergedAt time.Time
 }
 
 func (f *fakeForge) called() {
@@ -162,11 +166,18 @@ func (f *fakeForge) Find(context.Context, forge.Repository, string, string) (for
 	return forge.PullRequest{}, false, nil
 }
 
-func (f *fakeForge) Open(_ context.Context, _ forge.Repository, _ string, p forge.NewPullRequest) (forge.PullRequest, error) {
+func (f *fakeForge) Open(ctx context.Context, _ forge.Repository, _ string, p forge.NewPullRequest) (forge.PullRequest, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
 	f.opened = append(f.opened, p)
+	if f.byHand {
+		head, err := exec.CommandContext(ctx, "git", "--git-dir="+f.address, "rev-parse", "refs/heads/"+p.Head).Output()
+		if err != nil {
+			return forge.PullRequest{}, err
+		}
+		f.merged, f.mergedAt = append(f.merged, strings.TrimSpace(string(head))), time.Now()
+	}
 	return forge.PullRequest{URL: "https://github.com/owner/name/pull/" + strconv.Itoa(len(f.opened)), Number: len(f.opened)}, nil
 }
 
@@ -188,6 +199,23 @@ func (f *fakeForge) State(ctx context.Context, _ forge.Repository, _ string, num
 	return s, err
 }
 
+// Ending is merged once the head of the branch was, and holds what that head has in it.
+func (f *fakeForge) Ending(ctx context.Context, _ forge.Repository, _ string, number int, commit string) (forge.Ending, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	head, err := exec.CommandContext(ctx, "git", "--git-dir="+f.address, "rev-parse", "refs/heads/"+f.opened[number-1].Head).Output()
+	if err != nil {
+		return forge.Ending{}, err
+	}
+	at := strings.TrimSpace(string(head))
+	if !slices.Contains(f.merged, at) {
+		return forge.Ending{Open: true}, nil
+	}
+	holds := exec.CommandContext(ctx, "git", "--git-dir="+f.address, "merge-base", "--is-ancestor", commit, at).Run() == nil
+	return forge.Ending{Merged: true, Base: "main", At: f.mergedAt, Holds: holds}, nil
+}
+
 // Merge refuses a commit with no check as GitHub's adapter does; MergeUnchecked takes it.
 func (f *fakeForge) Merge(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
 	f.mu.Lock()
@@ -203,7 +231,7 @@ func (f *fakeForge) MergeUnchecked(_ context.Context, _ forge.Repository, _ stri
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
-	f.merged = append(f.merged, commit)
+	f.merged, f.mergedAt = append(f.merged, commit), time.Now()
 	return nil
 }
 

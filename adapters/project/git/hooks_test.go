@@ -27,6 +27,11 @@ func TestTheScriptsComeFromTheCommit(t *testing.T) {
 	if h := got.Hooks; len(h) != 1 || h[0].Run != ".reel/hooks/announce.sh" || h[0].Timeout != 30*time.Minute || !h[0].Ask {
 		t.Errorf("the list is %+v", h)
 	}
+	both, at := newRepo(t, map[string]string{".reel/hooks.yaml": hooksFile + "  opened:\n    - run: .reel/hooks/announce.sh\n", ".reel/hooks/announce.sh": "say\n"})
+	got, found, err = Source{}.Hooks(ctx, both.root, at)
+	if h := got.Hooks; err != nil || !found || len(h) != 2 || h[0].Moment != hooks.Merged || h[1].Moment != hooks.Opened {
+		t.Errorf("under both moments: %+v %v %v", h, found, err)
+	}
 	bare, first := newRepo(t, map[string]string{".reel/hooks/announce.sh": "say\n"})
 	if _, found, err := (Source{}).Hooks(ctx, bare.root, first); err != nil || found {
 		t.Errorf("without the list: %v, %v", found, err)
@@ -38,7 +43,7 @@ func TestTheScriptsComeFromTheCommit(t *testing.T) {
 		"nothing":          "",
 		"not a list":       "schema: 1\nafter:\n  merged: announce.sh\n",
 		"a second file":    "schema: 1\n---\nschema: 1\n",
-		"another moment":   "schema: 1\nafter:\n  opened: []\n",
+		"another moment":   "schema: 1\nafter:\n  closed: []\n",
 		"a missing script": hooksFile,
 	} {
 		bad, commit := newRepo(t, map[string]string{".reel/hooks.yaml": content})

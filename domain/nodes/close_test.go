@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
@@ -227,3 +228,40 @@ type failingClose struct {
 }
 
 func (f failingClose) Close(string, string) error { return f.err }
+
+// A merge Reel finds after it left the pull request open closes the task, though it was taken back from
+// ready meanwhile.
+func TestATaskTakenBackIsClosedByALaterMerge(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nodes.Free)
+	r := h.verified(nodes.Free)
+	h.follow(r.ID)
+	h.state("ready", nil)
+	h.must(h.engine.Pull(h.ctx, r.ID, false, "a check failed"))
+	list := h.reopening()
+	if len(list) != 1 || h.files["a"].Status != "active" || len(h.closing()) != 0 {
+		t.Fatalf("taken back: %v %s", list, h.files["a"].Status)
+	}
+	h.must(h.engine.Landed(h.ctx, r.ID, time.Time{}))
+	h.closing()
+	if h.files["a"].Status != "consolidated" || len(h.said(nodes.TaskClosed)) != 1 {
+		t.Errorf("status %s, %+v", h.files["a"].Status, h.said(nodes.TaskClosed))
+	}
+}
+
+// A merge found after the person gave the task back does not take their word from it.
+func TestATaskGivenBackIsNotClosedByALaterMerge(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nodes.Free)
+	r := h.verified(nodes.Free)
+	h.follow(r.ID)
+	h.state("ready", nil)
+	h.must(h.engine.Pull(h.ctx, r.ID, false, "a check failed"))
+	h.reopening()
+	h.must(h.engine.ReturnToAutopilot(h.ctx, h.project, "a", "once more"))
+	h.must(h.engine.Landed(h.ctx, r.ID, time.Time{}))
+	h.closing()
+	if left := h.said(nodes.TaskLeftOpen); h.files["a"].Status != "active" || len(left) != 1 || len(h.said(nodes.TaskClosed)) != 0 {
+		t.Errorf("status %s, %+v", h.files["a"].Status, left)
+	}
+}

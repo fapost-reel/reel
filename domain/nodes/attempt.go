@@ -344,6 +344,8 @@ type output struct {
 	judged *consolidated
 	// binding is what the change of a run binds, at a verification that passed.
 	binding binding
+	// opened is the address of the pull request that ship opened, "" when it opened none.
+	opened string
 }
 
 type answers struct {
@@ -364,6 +366,10 @@ func (e *Engine) keep(ctx context.Context, kind artifacts.Kind, content []byte) 
 		out.notPassed = artifacts.DidNotPass(kind, content)
 		if kind == artifacts.Verification {
 			out.left = artifacts.LeftToCI(content)
+		}
+	case artifacts.PullRequest:
+		if sent, err := artifacts.ParsePullRequest(content); err == nil && sent.Number > 0 {
+			out.opened = sent.URL
 		}
 	case artifacts.PlanCheck:
 		out.findings, _ = artifacts.PlanFindings(content)
@@ -531,6 +537,11 @@ func (c *change) deliver(r *Run, n *Node, a *Attempt, out output) error {
 	}
 	if out.kind == artifacts.Verification {
 		if err := c.keepLeft(r, out.left); err != nil {
+			return err
+		}
+	}
+	if out.opened != "" {
+		if err := c.once(r, PullOpened, out.opened, PullOpened); err != nil {
 			return err
 		}
 	}

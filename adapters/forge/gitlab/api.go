@@ -247,6 +247,7 @@ type request struct {
 	// GitLab older than 15.6.
 	Conflicts bool   `json:"has_conflicts"`
 	Status    string `json:"detailed_merge_status"`
+	MergedAt  string `json:"merged_at"`
 	// Head is the pipeline GitLab keeps as the latest, which after a push may still be an earlier one.
 	Head *struct {
 		ID int `json:"id"`

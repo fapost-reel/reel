@@ -43,6 +43,9 @@ type Outbox interface {
 	// longer the repository the pull request is in, and Merge does too.
 	State(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.State, error)
 	Merge(ctx context.Context, root, account string, pull artifacts.PullRequestContent) error
+	// Ending is how the pull request of a run ended, of the commit pull names: Holds says that this
+	// commit is in what was merged into the default branch. It fails as State does.
+	Ending(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.Ending, error)
 	// Update brings the branch of a pull request, which holds pull.Commit, up to date with into, the
 	// branch it goes into, and pushes without force. base is "" for a new update; with the recorded base
 	// of one that was cut short it makes the same commit. record is asked right before the push with
@@ -90,7 +93,7 @@ type Leader struct {
 	Bases Bases
 	// Publisher takes changes of the team's file and decisions on knowledge out; with nil none is made.
 	Publisher Publisher
-	// Scripts runs the scripts a project has after a merge, HookFiles reads them. With one of them or
+	// Scripts runs the scripts a project has for a merge or an opened pull request, HookFiles reads them. With one of them or
 	// Bases nil, none runs. No runtime is given Scripts.
 	Scripts   workspace.Scripts
 	HookFiles ScriptFiles
@@ -107,6 +110,8 @@ type Leader struct {
 	// zero; MergeNoChecks how long no check
 	// at all may be there before it is taken that none runs, 2 min when zero.
 	MergePoll, MergeWithin, MergeNoChecks time.Duration
+	// WatchPoll is how often one pull request that Reel does not merge is looked at, 30 s when zero.
+	WatchPoll time.Duration
 	// QueuePoll is how often the queue is looked at, 5 s when zero; Aside is how long a task whose
 	// start was refused is left alone, 10 min when zero.
 	QueuePoll, Aside time.Duration
@@ -166,6 +171,7 @@ func (l *Leader) Run(ctx context.Context) error {
 	// Their own goroutines: the forge takes its time, a tree is slow to make, and no run waits for
 	// either. The queue comes after recover, whose sweep removes a tree that has no run.
 	l.wg.Go(func() { l.merging(ctx) })
+	l.wg.Go(func() { l.watching(ctx) })
 	l.wg.Go(func() { l.taking(ctx) })
 	if l.Publisher != nil {
 		l.wg.Go(func() { l.publishing(ctx) })

@@ -11,26 +11,32 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
-// Scripts takes a person's press on a script of a merge that needs the default branch; lead.Leader
+// Scripts takes a person's press on a script of a run that needs the default branch; lead.Leader
 // does.
 type Scripts interface {
 	AskScript(ctx context.Context, project, run, path string, seq int64) error
 }
 
-// mergeScripts are the scripts of a run's merge as its page shows them.
+// mergeScripts are the scripts of a run, of all its moments, as its page shows them.
 type mergeScripts struct {
-	// Problem says why they could not be listed at the merge.
-	Problem string `json:"problem"`
-	// ProblemSeq names the state a press on the problem answers, ProblemLeft says that it was left.
-	ProblemSeq  int64         `json:"problemSeq"`
-	ProblemLeft bool          `json:"problemLeft"`
-	List        []mergeScript `json:"list"`
+	Problems []scriptProblem `json:"problems"`
+	List     []mergeScript   `json:"list"`
+}
+
+// scriptProblem is why the scripts of one moment could not be listed. Seq names the state a press on it
+// answers, Left says that it was left.
+type scriptProblem struct {
+	Text   string `json:"text"`
+	Seq    int64  `json:"seq"`
+	Left   bool   `json:"left"`
+	Moment string `json:"moment"`
 }
 
 type mergeScript struct {
-	Path  string `json:"path"`
-	State string `json:"state"`
-	Held  string `json:"held"`
+	Moment string `json:"moment"`
+	Path   string `json:"path"`
+	State  string `json:"state"`
+	Held   string `json:"held"`
 	// May says that a held one may be started now.
 	May bool `json:"may"`
 	// Seq names the state a press answers.
@@ -49,10 +55,6 @@ func loadScripts(tx nodes.Tx, run nodes.Run) (*mergeScripts, error) {
 	if run.Status != nodes.RunCompleted {
 		return nil, nil
 	}
-	s, err := nodes.ScriptsOf(tx, run.ID)
-	if err != nil || len(s.List) == 0 && s.Problem == "" {
-		return nil, err
-	}
 	p, err := tx.Project(run.Project)
 	if err != nil {
 		return nil, err
@@ -63,15 +65,28 @@ func loadScripts(tx nodes.Tx, run nodes.Run) (*mergeScripts, error) {
 		}
 		return &t
 	}
-	out := &mergeScripts{Problem: s.Problem, ProblemSeq: s.ProblemSeq, ProblemLeft: s.ProblemLeft, List: []mergeScript{}}
-	for _, one := range s.List {
-		// One held for the text it had waits until the person has allowed another since.
-		changed := one.Held == nodes.HeldChanged || one.Held == nodes.HeldOff
-		out.List = append(out.List, mergeScript{
-			Path: one.Path, State: string(one.State), Held: one.Held, Seq: one.Seq, TimeoutMs: one.Timeout.Milliseconds(),
-			May:     p.ScriptsDigest != "" && (!changed || p.ScriptsDigest != one.HeldUnder),
-			Started: at(one.Started), Ended: at(one.Ended), Stopping: one.Stop, Note: one.Note, output: one.Output,
-		})
+	out := &mergeScripts{Problems: []scriptProblem{}, List: []mergeScript{}}
+	for _, moment := range nodes.ScriptMoments {
+		s, err := nodes.ScriptsOf(tx, run.ID, moment)
+		if err != nil {
+			return nil, err
+		}
+		if s.Problem != "" {
+			out.Problems = append(out.Problems, scriptProblem{Text: s.Problem, Seq: s.ProblemSeq, Left: s.ProblemLeft, Moment: moment})
+		}
+		for _, one := range s.List {
+			// One held for the text it had waits until the person has allowed another since.
+			changed := one.Held == nodes.HeldChanged || one.Held == nodes.HeldOff
+			out.List = append(out.List, mergeScript{
+				Moment: moment, Path: one.Path, State: string(one.State), Held: one.Held, Seq: one.Seq,
+				TimeoutMs: one.Timeout.Milliseconds(),
+				May:       p.ScriptsDigest != "" && (!changed || p.ScriptsDigest != one.HeldUnder),
+				Started:   at(one.Started), Ended: at(one.Ended), Stopping: one.Stop, Note: one.Note, output: one.Output,
+			})
+		}
+	}
+	if len(out.List) == 0 && len(out.Problems) == 0 {
+		return nil, nil
 	}
 	return out, nil
 }

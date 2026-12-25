@@ -36,6 +36,7 @@ type detail struct {
 	} `json:"base"`
 	// MergeableState is "unknown" while GitHub has not worked it out.
 	MergeableState string `json:"mergeable_state"`
+	MergedAt       string `json:"merged_at"`
 }
 
 // get reads an answer of the API into out.
@@ -93,6 +94,63 @@ func (f *Forge) State(ctx context.Context, r forge.Repository, account string, n
 		return forge.State{}, err
 	}
 	return s, nil
+}
+
+// shownCommits is the most commits of a pull request that GitHub lists.
+const shownCommits = 250
+
+// Ending is how a pull request ended, if it has.
+func (f *Forge) Ending(ctx context.Context, r forge.Repository, account string, number int, commit string) (forge.Ending, error) {
+	var none forge.Ending
+	if !fullHash.MatchString(commit) {
+		return none, failed(executors.Configuration, "the commit asked about is not a full hash")
+	}
+	ctx, done, err := f.once(ctx, account)
+	if err != nil {
+		return none, err
+	}
+	defer done()
+	p, err := f.pullRequest(ctx, r, account, number)
+	switch {
+	case err != nil:
+		return none, err
+	case p.State == "open":
+		return forge.Ending{Open: true}, nil
+	case !p.Merged:
+		return none, nil
+	}
+	out := forge.Ending{Merged: true, Base: p.Base.Ref, Holds: p.Head.SHA == commit}
+	// A time that cannot be read is no time.
+	out.At, _ = time.Parse(time.RFC3339, p.MergedAt)
+	if !out.Holds {
+		if out.Holds, err = f.holds(ctx, r, account, number, commit); err != nil {
+			return none, err
+		}
+	}
+	return out, nil
+}
+
+// holds reports whether the commit is among those of a pull request. One beyond what GitHub lists is
+// not known to be there.
+func (f *Forge) holds(ctx context.Context, r forge.Repository, account string, number int, commit string) (bool, error) {
+	for page := 1; (page-1)*pageSize < shownCommits; page++ {
+		var found []struct {
+			SHA string `json:"sha"`
+		}
+		path := fmt.Sprintf("/pulls/%d/commits?per_page=%d&page=%d", number, pageSize, page)
+		if err := f.get(ctx, r, account, path, &found); err != nil {
+			return false, err
+		}
+		for _, c := range found {
+			if c.SHA == commit {
+				return true, nil
+			}
+		}
+		if len(found) < pageSize {
+			break
+		}
+	}
+	return false, nil
 }
 
 // checks counts the check runs and statuses of a commit by how they stand.

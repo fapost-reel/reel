@@ -66,7 +66,8 @@ func TestTheListIsTakenInItsOrderWithItsTimes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []hooks.Hook{{Run: b.Path, Timeout: 30 * time.Minute, Ask: true}, {Run: a.Path, Timeout: 10 * time.Minute}}
+	want := []hooks.Hook{{Moment: hooks.Merged, Run: b.Path, Timeout: 30 * time.Minute, Ask: true},
+		{Moment: hooks.Merged, Run: a.Path, Timeout: 10 * time.Minute}}
 	if !slices.Equal(set.Hooks, want) || len(set.Files) != 2 || set.Files[0].Path != a.Path {
 		t.Errorf("the set is %+v", set)
 	}
@@ -99,7 +100,7 @@ func TestWhatIsNotAScriptOfTheFolderIsRefused(t *testing.T) {
 		"less than none":  {entry(hooks.Entry{Run: announce, Timeout: "-1m"}), []hooks.Source{good}, "timeout"},
 		"too long":        {entry(hooks.Entry{Run: announce, Timeout: "61m"}), []hooks.Source{good}, "timeout"},
 		"a bare number":   {entry(hooks.Entry{Run: announce, Timeout: "30"}), []hooks.Source{good}, "timeout"},
-		"another moment":  {hooks.Declared{Schema: 1, After: map[string][]hooks.Entry{"opened": {{Run: announce}}}}, []hooks.Source{good}, "merged"},
+		"another moment":  {hooks.Declared{Schema: 1, After: map[string][]hooks.Entry{"closed": {{Run: announce}}}}, []hooks.Source{good}, "merged"},
 		"another schema":  {hooks.Declared{Schema: 2}, nil, "schema"},
 		"two names":       {at(announce), []hooks.Source{good, script(".reel/hooks/Announce.sh", "100644", "true\n")}, "case"},
 		"no text":         {at(announce), []hooks.Source{good, script(".reel/hooks/bin", "100755", "\x00\x01")}, "text"},
@@ -109,5 +110,33 @@ func TestWhatIsNotAScriptOfTheFolderIsRefused(t *testing.T) {
 		if _, err := hooks.Build(c.declared, c.files); !errors.Is(err, hooks.ErrInvalid) || !strings.Contains(err.Error(), c.says) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// A yes is kept as a digest: a list of merged alone has to keep the one it had before there was a second moment.
+func TestAListOfMergedAloneKeepsItsDigest(t *testing.T) {
+	t.Parallel()
+	list := declared(hooks.Entry{Run: announce, Timeout: "30m", Ask: true})
+	if got := digest(t, list, script(announce, "100644", "true\n")); got != "73150a1f108f7eeeb9d2cdaba2420471ec9c80edc51a2a227485199991f8ccae" {
+		t.Errorf("the digest is %s", got)
+	}
+}
+
+// A second moment is a list of its own after that of the merge; a script may stand under both.
+func TestTheMomentOpenedIsAListOfItsOwn(t *testing.T) {
+	t.Parallel()
+	file := script(announce, "100644", "true\n")
+	both := hooks.Declared{Schema: 1, After: map[string][]hooks.Entry{hooks.Opened: {{Run: announce, Ask: true}}, hooks.Merged: {{Run: announce}}}}
+	set, err := hooks.Build(both, []hooks.Source{file})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(set.Hooks) != 2 || set.Hooks[0].Moment != hooks.Merged || set.Hooks[1].Moment != hooks.Opened || !set.Hooks[1].Ask {
+		t.Errorf("%+v", set.Hooks)
+	}
+	opened := hooks.Declared{Schema: 1, After: map[string][]hooks.Entry{hooks.Opened: {{Run: announce}}}}
+	merged := digest(t, declared(hooks.Entry{Run: announce}), file)
+	if set.Digest == merged || digest(t, opened, file) == merged {
+		t.Error("the moment is not named by the digest")
 	}
 }

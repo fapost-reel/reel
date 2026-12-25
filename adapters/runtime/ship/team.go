@@ -452,7 +452,7 @@ func (r *Runtime) BranchOnForge(ctx context.Context, root, account, name string)
 
 // MergeUnchecked merges the pull request of a change the person saw in full, also where no check runs.
 func (r *Runtime) MergeUnchecked(ctx context.Context, root, account string, pull artifacts.PullRequestContent) error {
-	repository, account, err := r.at(ctx, root, account, pull)
+	repository, account, _, err := r.at(ctx, root, account, pull)
 	if err != nil {
 		return err
 	}

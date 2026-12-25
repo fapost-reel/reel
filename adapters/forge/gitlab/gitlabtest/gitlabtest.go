@@ -36,6 +36,9 @@ type Merge struct {
 	// HeadPipeline is the stored one: a push alone leaves that of the commit before.
 	HeadPipeline int
 	Versions     []Version
+	// Commits are those of the merge request, the head alone when nil; MergedAt is when it was merged.
+	Commits  []string
+	MergedAt string
 	// Squash and RemoveSource are what the merge request itself asks for.
 	Squash, RemoveSource bool
 	// Set replaces fields of what is shown of it; a nil leaves a field out.
@@ -106,7 +109,11 @@ func shown(m Merge) map[string]any {
 	out := map[string]any{"id": 9000 + m.IID, "iid": m.IID, "project_id": m.TargetProject, "source_project_id": m.SourceProject,
 		"target_project_id": m.TargetProject, "source_branch": m.Source, "target_branch": m.Target, "state": m.State,
 		"sha": m.SHA, "title": m.Title, "web_url": m.WebURL, "detailed_merge_status": "mergeable",
-		"has_conflicts": false, "draft": false, "squash": m.Squash, "force_remove_source_branch": m.RemoveSource}
+		"has_conflicts": false, "draft": false, "squash": m.Squash, "force_remove_source_branch": m.RemoveSource,
+		"merged_at": nil}
+	if m.MergedAt != "" {
+		out["merged_at"] = m.MergedAt
+	}
 	for name, value := range m.Set {
 		if value == nil {
 			delete(out, name)
@@ -212,6 +219,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			var found []map[string]any
 			for i, v := range slices.Backward(m.Versions) {
 				found = append(found, map[string]any{"id": i + 1, "head_commit_sha": v.SHA, "created_at": v.Created})
+			}
+			reply(200, paged(w, query, found))
+		case "commits":
+			held := m.Commits
+			if held == nil {
+				held = []string{m.SHA}
+			}
+			var found []map[string]any
+			for _, sha := range slices.Backward(held) {
+				found = append(found, map[string]any{"id": sha})
 			}
 			reply(200, paged(w, query, found))
 		case "merge":

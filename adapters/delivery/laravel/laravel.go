@@ -32,7 +32,7 @@ import (
 	"github.com/fapost-reel/reel/domain/tracker"
 )
 
-// Scripts is what the pages ask of the projects' scripts after a merge; lead.Leader does.
+// Scripts is what the pages ask of the projects' scripts; lead.Leader does.
 type Scripts interface {
 	settings.Scripts
 	runs.Scripts
@@ -68,7 +68,7 @@ type Deps struct {
 	Words    func(ctx context.Context, root string) forge.Words
 	Tokens   settings.Tokens
 	NoTokens string
-	// Scripts runs the projects' scripts after a merge; nil leaves them out, for the reason NoRuns says.
+	// Scripts runs the projects' scripts; nil leaves them out, for the reason NoRuns says.
 	Scripts Scripts
 	Data    string
 	// What the knowledge page asks of the leader; see knowledge.Handler. Each may be left out.

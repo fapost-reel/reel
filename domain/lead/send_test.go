@@ -11,6 +11,7 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
@@ -264,6 +265,13 @@ func TestWhyAPullRequestIsNotMerged(t *testing.T) {
 				time.Sleep(c.after + time.Minute)
 				synctest.Wait()
 				events := w.events(r.ID, "pull.")
+				// The watch gives up what was closed.
+				if name == "closed" {
+					if len(w.events(r.ID, nodes.PullUnwatched)) != 1 {
+						t.Errorf("still watched: %+v", events)
+					}
+					events = slices.DeleteFunc(events, func(e journal.Event) bool { return e.Type == nodes.PullUnwatched })
+				}
 				if len(events) != 1 || len(w.outbox.merged) != c.merges {
 					t.Fatalf("events %+v, asked to merge %d times, %s", events, len(w.outbox.merged), w.state(r.ID))
 				}
