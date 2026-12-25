@@ -1,0 +1,229 @@
+{
+  "error": "",
+  "stale": false,
+  "why": "",
+  "commit": "abababababababababababababababababababab",
+  "specs": [
+    {
+      "id": "broken",
+      "title": "B",
+      "summary": "",
+      "broken": "No roadmap.md.",
+      "text": "# B\n",
+      "hasText": true,
+      "epic": false,
+      "hasWaves": false,
+      "waves": [],
+      "problems": [],
+      "phases": []
+    },
+    {
+      "id": "epic",
+      "title": "E",
+      "summary": "",
+      "broken": "",
+      "text": "# E\n",
+      "hasText": true,
+      "epic": true,
+      "hasWaves": false,
+      "waves": [],
+      "problems": [],
+      "phases": []
+    },
+    {
+      "id": "reel",
+      "title": "Reel — a tool",
+      "summary": "Does <b>things</b>.",
+      "broken": "",
+      "text": "# Reel — a tool\n\nSummary: Does <b>things</b>.\n",
+      "hasText": true,
+      "epic": false,
+      "hasWaves": true,
+      "waves": [
+        {
+          "number": 1,
+          "state": "open"
+        },
+        {
+          "number": 2,
+          "state": "waiting"
+        },
+        {
+          "number": 3,
+          "state": "waiting"
+        }
+      ],
+      "problems": [
+        {
+          "wave": 3,
+          "why": "unmatched",
+          "entry": "ghost"
+        }
+      ],
+      "phases": [
+        {
+          "phase": 0,
+          "title": "Done before",
+          "done": 1,
+          "total": 1,
+          "filed": 0,
+          "fog": 0,
+          "items": [
+            {
+              "handle": "H",
+              "title": "Old thing",
+              "goal": "was done",
+              "task": "",
+              "after": [],
+              "wave": -1,
+              "checked": true,
+              "done": true,
+              "fog": false,
+              "next": "done",
+              "there": false,
+              "unreadable": "",
+              "status": "",
+              "started": false,
+              "paused": false,
+              "autopilot": "",
+              "answered": false,
+              "run": ""
+            }
+          ]
+        },
+        {
+          "phase": 1,
+          "title": "Start",
+          "done": 2,
+          "total": 6,
+          "filed": 2,
+          "fog": 1,
+          "items": [
+            {
+              "handle": "H",
+              "title": "Done thing",
+              "goal": "was done",
+              "task": "first",
+              "after": [],
+              "wave": 1,
+              "checked": true,
+              "done": true,
+              "fog": false,
+              "next": "done",
+              "there": false,
+              "unreadable": "",
+              "status": "",
+              "started": false,
+              "paused": false,
+              "autopilot": "",
+              "answered": false,
+              "run": ""
+            },
+            {
+              "handle": "H",
+              "title": "Merged thing",
+              "goal": "goal <script>x</script>",
+              "task": "merged",
+              "after": [],
+              "wave": 1,
+              "checked": false,
+              "done": true,
+              "fog": false,
+              "next": "done",
+              "there": true,
+              "unreadable": "",
+              "status": "consolidated",
+              "started": false,
+              "paused": false,
+              "autopilot": "",
+              "answered": false,
+              "run": ""
+            },
+            {
+              "handle": "H",
+              "title": "Going thing",
+              "goal": "goal",
+              "task": "going",
+              "after": [],
+              "wave": 1,
+              "checked": false,
+              "done": false,
+              "fog": false,
+              "next": "running",
+              "there": true,
+              "unreadable": "",
+              "status": "active",
+              "started": true,
+              "paused": false,
+              "autopilot": "",
+              "answered": false,
+              "run": ""
+            },
+            {
+              "handle": "H",
+              "title": "Filed thing",
+              "goal": "goal",
+              "task": "filed",
+              "after": [
+                "Going thing"
+              ],
+              "wave": 2,
+              "checked": false,
+              "done": false,
+              "fog": false,
+              "next": "wait",
+              "there": true,
+              "unreadable": "",
+              "status": "active",
+              "started": false,
+              "paused": false,
+              "autopilot": "",
+              "answered": false,
+              "run": ""
+            },
+            {
+              "handle": "H",
+              "title": "Free thing",
+              "goal": "goal",
+              "task": "",
+              "after": [],
+              "wave": 1,
+              "checked": false,
+              "done": false,
+              "fog": false,
+              "next": "file",
+              "there": false,
+              "unreadable": "",
+              "status": "",
+              "started": false,
+              "paused": false,
+              "autopilot": "",
+              "answered": false,
+              "run": ""
+            },
+            {
+              "handle": "H",
+              "title": "Far thing",
+              "goal": "unclear",
+              "task": "",
+              "after": [],
+              "wave": -1,
+              "checked": false,
+              "done": false,
+              "fog": true,
+              "next": "unscheduled",
+              "there": false,
+              "unreadable": "",
+              "status": "",
+              "started": false,
+              "paused": false,
+              "autopilot": "",
+              "answered": false,
+              "run": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 package jigformat
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -124,6 +125,83 @@ func TestRoadmapTaskAtTheEndOfALine(t *testing.T) {
 		}
 		if got, want := string(r.Bytes()), strings.Replace(in, "[ ]", "[x]", 1); got != want {
 			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}
+
+// counted is a roadmap with what Jig's counting tells apart. The expected counts and handles below
+// are those `jig spec list --json` of Jig 1.4.0 gave for the same bytes.
+const counted = "- [ ] `.x` — before the first phase\n" +
+	"## Phase 1 — Первая\r\n\r\n" +
+	"- [ ] Кириллица — цель (after: Проверка — зачем)\r\n" +
+	"- [ ] Кириллица — цель (after: Проверка — зачем)\n" +
+	"- [x] `t-1` — done\n" +
+	"- [X] capital\n" +
+	"- [ ] see [x] inside\n" +
+	"- [ ] fog: туман\tс табом\n" +
+	"- [ ] <placeholder>\n" +
+	"- [ ] `t-2` —\n  goal on the next line\n" +
+	"## Phase 1 — again\n" +
+	"- [ ] Кириллица — цель (after: Проверка — зачем)\n" +
+	"## Phase 2 -- Empty\n" +
+	"## Notes\n" +
+	"- [ ] `-d` - dash id\n" +
+	"##\r\n" +
+	"- [ ] after a bare heading\n" +
+	"## Waves\n1. Кириллица; t-2\n2. capital\n"
+
+// tally is a section as one line: its number and title, the counts, and each item's handle with
+// what it is.
+func tally(sections []Section) (out []string) {
+	for _, s := range sections {
+		line := fmt.Sprintf("%d %q %d/%d filed %d fog %d:", s.Phase, s.Title, s.Done, s.Total, s.Filed, s.Fog)
+		for _, i := range s.Items {
+			line += fmt.Sprintf(" %s,%s,%t,%t", i.Handle, i.Task, i.Checked, i.Done)
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+func TestRoadmapCountsAsJigDoes(t *testing.T) {
+	want := []string{
+		`-1 "" 0/1 filed 1 fog 0: i-ef5080bf891a,.x,false,false`,
+		`1 "Первая" 3/8 filed 0 fog 1: i-67a8f5981b95,,false,false i-67a8f5981b95-2,,false,false i-a180dcfa3c3f,t-1,true,true` +
+			` i-586521ed3758,,true,true i-5da023ec2c46,,true,true i-4b1abcdc01c0,,false,false i-e5df52360103,,false,false i-bbd824eb9bee,,false,false`,
+		`1 "again" 0/1 filed 0 fog 0: i-67a8f5981b95-3,,false,false`,
+		`2 "Empty" 0/0 filed 0 fog 0:`,
+		`-1 "Notes" 0/1 filed 1 fog 0: i-340a3608a1a9,-d,false,false`,
+		`-1 "" 0/1 filed 0 fog 0: i-6206a84d50f3,,false,false`,
+	}
+	got := tally(ParseRoadmap([]byte(counted)).Count(nil))
+	if !slices.Equal(got, want) {
+		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// A task known to have merged makes its unchecked item done, and no longer filed.
+func TestRoadmapCountsAMergedTask(t *testing.T) {
+	in := "## Phase 1\n- [ ] `a` — x\n- [ ] `axb` — y\n- [ ] fog: `a` — z\n- [ ] no id\n"
+	got := ParseRoadmap([]byte(in)).Count(map[string]bool{"a": true, "a.b": true, "": true})[0]
+	if got.Done != 1 || got.Filed != 1 || got.Fog != 1 || got.Total != 4 || !got.Items[0].Done || got.Items[0].Checked {
+		t.Errorf("%+v", got)
+	}
+}
+
+// Ported from Jig's spec-list cases: `x` and `X` are done, a numbered line is no item, and only a
+// backticked id with a dash after it is filed.
+func TestRoadmapCountsNothingButItems(t *testing.T) {
+	for in, want := range map[string]string{
+		"- [x] a\n- [X] b\n1. [x] c\n- [ ] plain\n":                                                  "2/3 filed 0",
+		"- [ ] `a` — y\n- [ ] `a` - y\n- [ ] `a` -- y\n- [ ] `a`— y\n- [ ] `a` y\n- [ ] `a b` — y\n": "0/6 filed 3",
+		"# Roadmap\n\nprose\n": "",
+	} {
+		got := ""
+		for _, s := range ParseRoadmap([]byte(in)).Count(nil) {
+			got += fmt.Sprintf("%d/%d filed %d", s.Done, s.Total, s.Filed)
+		}
+		if got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
 		}
 	}
 }

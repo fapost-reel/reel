@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -814,4 +815,217 @@ func TestTheBaseBranchOfAnEpicIsTheTeams(t *testing.T) {
 	put(t, p.root, "specs/gone/roadmap.md", "Epic: epic/gone\n")
 	loop(t, roadmapPath(p.root, "gone"))
 	says(nodes.DepUnknown, "a roadmap that cannot be read")
+}
+
+// What `jig spec list` counts and `jig spec plan` decides of a roadmap, against Reel's reading of
+// the same files: a dash item, CRLF, items outside the phases, a capital X, a purged task.
+func TestSpecCountsAndWavesAsJig(t *testing.T) {
+	t.Parallel()
+	p := newJigProject(t, time.Now())
+	const roadmap = "- [ ] `.x` — before the first phase\n- [ ] `-d` - dash id\n" +
+		"## Phase 1 — Первая\r\n\r\n" +
+		"- [X] `closed` — Capital\n- [ ] `closed-too` — Closed, unchecked\r\n- [ ] `seen` — Seen by housekeeping\n" +
+		"- [ ] `purged` — Purged\n- [ ] `reused` — Id in use again\n- [ ] `going` — Going\n- [ ] `waiting-one` — Not started\n" +
+		"- [ ] `gone` — No folder\n- [ ] Кириллица — цель (after: Capital — why)\n- [ ] Кириллица — цель (after: Capital — why)\n" +
+		"- [ ] see [x] inside\n- [ ] <placeholder>\n- [ ] fog: туман\tс табом\n- [ ] `t-2` —\n  goal on the next line\n" +
+		"## Notes\n- [ ] noted\n## Phase 2 -- Empty\n##\r\n- [ ] after a bare heading\n" +
+		"## Waves\n1. Capital; Closed, unchecked; Seen by housekeeping; purged\n2. going; waiting-one; gone\n3. reused; ghost; t-2; going\n4. noted; `gone`\n"
+	p.fill(sample{
+		tasks: map[string]string{
+			"closed-too":  "status: consolidated\n",
+			"seen":        "status: ready\nbranch: task/seen\nbase_commit: abc\n",
+			"reused":      "status: active\n",
+			"going":       "status: active\nbranch: task/going\nbase_commit: abc\n",
+			"waiting-one": "status: active\n",
+		},
+		files: map[string]string{
+			"specs/demo/spec.md":    "# Demo\n\nSummary: One.\nTwo.\n",
+			"specs/demo/roadmap.md": roadmap,
+			"runtime/housekeeping.log": "--- run 2026-11-18T14:00:00Z forge=github\n" +
+				"t task=purged status=consolidated remote=merged via=forge action=purge dest=x\n" +
+				"t task=reused status=consolidated remote=merged via=forge action=purge dest=x\n" +
+				"--- run 2026-11-19T09:00:00Z forge=github\n" +
+				"t task=seen status=ready remote=merged via=ancestry action=preserve\n",
+		},
+	})
+	standing, err := tasks.Standing(p.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	merged := map[string]bool{}
+	for id, s := range standing {
+		merged[id] = s.Merged
+	}
+	theirs := jigSpecs(p)
+	ours := jigformat.ParseRoadmap([]byte(roadmap))
+	if got, want := counted(ours, merged), theirs.Specs[0].rows(); !slices.Equal(got, want) {
+		t.Errorf("counts:\n%s\nJig:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	spec, err := os.ReadFile(filepath.Join(p.root, ".ai/specs/demo/spec.md"))
+	if err != nil || jigformat.SpecSummary(spec) != theirs.Specs[0].Summary {
+		t.Errorf("summary %q, Jig %q", jigformat.SpecSummary(spec), theirs.Specs[0].Summary)
+	}
+
+	plan := ours.Plan()
+	waves, next := plan.Decide(func(i jigformat.Planned) (string, bool) {
+		s, state := standing[i.Task], ""
+		switch {
+		case i.Kind == "fog":
+			state = "fog"
+		case i.Task == "":
+			state = "not-filed"
+		case !s.There:
+			state = "no-workspace"
+		case s.Status == "active" && !s.Started:
+			state = "not-started"
+		default:
+			state = s.Status
+		}
+		return state, i.Task != "" && s.Merged
+	})
+	// Jig's plan asks for a phase at a time and says the wave, the item and what it may do.
+	repo, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(filepath.Join(repo, ".ai/scripts/jig"), "spec", "plan", "demo", "--phase", "1", "--format", "tsv")
+	cmd.Dir, cmd.Env = p.root, p.env()
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	var theirPlan, ourPlan, theirProblems, ourProblems []string
+	for _, x := range plan.Problems {
+		ourProblems = append(ourProblems, fmt.Sprintf("%d %s %s", x.Wave, x.Why, x.Entry))
+	}
+	for row := range strings.Lines(string(out)) {
+		f := strings.Split(strings.TrimRight(row, "\n"), "\t")
+		switch f[0] {
+		case "wave":
+			theirPlan = append(theirPlan, "wave "+f[1]+" "+f[2])
+		case "problem":
+			theirProblems = append(theirProblems, f[1]+" "+f[2]+" "+f[3])
+		case "item":
+			theirPlan = append(theirPlan, "item "+f[1]+" "+f[7]+" "+f[8])
+		}
+	}
+	for _, w := range plan.Waves {
+		// Jig lists the waves that hold items of the phase, each with its items.
+		var items []string
+		for n, i := range plan.Items {
+			if i.Phase == 1 && i.Wave == w {
+				items = append(items, fmt.Sprintf("item %d %s %s", w, next[n], i.Title))
+			}
+		}
+		if len(items) > 0 {
+			ourPlan = append(append(ourPlan, fmt.Sprintf("wave %d %s", w, waves[w])), items...)
+		}
+	}
+	for n, i := range plan.Items {
+		if i.Phase == 1 && i.Wave < 0 {
+			ourPlan = append(ourPlan, fmt.Sprintf("item - %s %s", next[n], i.Title))
+		}
+	}
+	if !slices.Equal(ourProblems, theirProblems) {
+		t.Errorf("problems %q, Jig %q", ourProblems, theirProblems)
+	}
+	if !slices.Equal(ourPlan, theirPlan) {
+		t.Errorf("plan:\n%s\nJig:\n%s", strings.Join(ourPlan, "\n"), strings.Join(theirPlan, "\n"))
+	}
+}
+
+type jigSpec struct {
+	ID, Summary string
+	Phases      []struct {
+		Phase                   *int
+		Title                   *string
+		Done, Total, Filed, Fog int
+		Items                   []struct {
+			ID      string
+			Task    *string
+			Checked bool
+			Done    bool
+		}
+	}
+}
+
+// jigSpecs is what `jig spec list` says of the specifications.
+func jigSpecs(p jigAt) (list struct{ Specs []jigSpec }) {
+	p.t.Helper()
+	if err := json.Unmarshal(p.jig("spec", "list"), &list); err != nil {
+		p.t.Fatal(err)
+	}
+	return list
+}
+
+func row(phase int, title string, done, total, filed, fog int) string {
+	return fmt.Sprintf("%d %q %d/%d filed %d fog %d:", phase, title, done, total, filed, fog)
+}
+
+func (s jigSpec) rows() (out []string) {
+	for _, p := range s.Phases {
+		phase := -1
+		if p.Phase != nil {
+			phase = *p.Phase
+		}
+		line := row(phase, text(p.Title, ""), p.Done, p.Total, p.Filed, p.Fog)
+		for _, i := range p.Items {
+			line += fmt.Sprintf(" %s,%s,%t,%t", i.ID, text(i.Task, ""), i.Checked, i.Done)
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// counted is Reel's count of a roadmap in the same words.
+func counted(r *jigformat.Roadmap, merged map[string]bool) (out []string) {
+	for _, s := range r.Count(merged) {
+		line := row(s.Phase, s.Title, s.Done, s.Total, s.Filed, s.Fog)
+		for _, i := range s.Items {
+			line += fmt.Sprintf(" %s,%s,%t,%t", i.Handle, i.Task, i.Checked, i.Done)
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// The real roadmaps of the corpus are counted as Jig counts them.
+func TestSpecCorpusCountsAsJig(t *testing.T) {
+	t.Parallel()
+	paths, err := filepath.Glob("../../../domain/jigformat/testdata/corpus/*/specs/*/roadmap.md")
+	if err != nil || len(paths) < 5 {
+		t.Fatalf("%v %v", paths, err)
+	}
+	p := newJigProject(t, time.Now())
+	files, roadmaps, summaries := map[string]string{}, map[string][]byte{}, map[string]string{}
+	for _, path := range paths {
+		id := filepath.Base(filepath.Dir(path))
+		roadmap, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		spec, err := os.ReadFile(filepath.Join(filepath.Dir(path), "spec.md"))
+		if err != nil {
+			spec = []byte("# " + id + "\n")
+		}
+		files["specs/"+id+"/spec.md"], files["specs/"+id+"/roadmap.md"] = string(spec), string(roadmap)
+		roadmaps[id], summaries[id] = roadmap, jigformat.SpecSummary(spec)
+	}
+	p.fill(sample{files: files})
+	theirs := jigSpecs(p)
+	if len(theirs.Specs) != len(paths) {
+		t.Fatalf("Jig lists %d specifications of %d", len(theirs.Specs), len(paths))
+	}
+	for _, s := range theirs.Specs {
+		// An open epic's spec is counted from the epic, which this project has none of.
+		if state, _ := jigformat.Epic(roadmaps[s.ID]); state == "open" {
+			continue
+		}
+		if got, want := counted(jigformat.ParseRoadmap(roadmaps[s.ID]), nil), s.rows(); !slices.Equal(got, want) {
+			t.Errorf("%s:\n%s\nJig:\n%s", s.ID, strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+		if summaries[s.ID] != s.Summary {
+			t.Errorf("%s: summary %q, Jig %q", s.ID, summaries[s.ID], s.Summary)
+		}
+	}
 }

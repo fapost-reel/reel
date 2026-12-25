@@ -32,13 +32,15 @@ type facts struct {
 	// unreadable says of a task whose state is there and cannot be read why it cannot; unread is
 	// the first such error.
 	unreadable map[string]string
-	unread     error
+	// folders are the names under the tasks' folder as they are written, with a state or without.
+	folders map[string]bool
+	unread  error
 	// merged and open are what the last housekeeping run saw of a task's work.
 	merged, open map[string]bool
 }
 
 func readFacts(root string) (*facts, error) {
-	f := &facts{root: root, states: map[string]*jigformat.Flat{}, unreadable: map[string]string{}}
+	f := &facts{root: root, states: map[string]*jigformat.Flat{}, unreadable: map[string]string{}, folders: map[string]bool{}}
 	entries, err := os.ReadDir(tasksDir(root))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
@@ -47,6 +49,7 @@ func readFacts(root string) (*facts, error) {
 		if !taskID.MatchString(e.Name()) {
 			continue
 		}
+		f.folders[e.Name()] = true
 		path := filepath.Join(tasksDir(root), e.Name(), stateFile)
 		b, err := os.ReadFile(path)
 		switch {
@@ -82,7 +85,7 @@ func lastRun(log string) (merged, open map[string]bool) {
 		}
 		var into map[string]bool
 		switch {
-		case strings.Contains(line, " remote=merged "):
+		case hasField(line, "remote=merged"):
 			into = merged
 		case strings.Contains(line, " remote=open "), strings.Contains(line, " remote=closed "):
 			into = open
@@ -496,3 +499,55 @@ func (a Tasks) holder(root, id string, ttl time.Duration) *nodes.Holder {
 	}
 	return holder
 }
+
+// Standing is what Jig's files say of each task a roadmap may name, by id. A task has merged as
+// `jig spec list` judges it (spec_merged_task_ids): it is closed, the last housekeeping run saw its
+// work merged, or a purge line says so and no folder has its id again.
+func (a Tasks) Standing(root string) (map[string]nodes.TaskStanding, error) {
+	f, err := readFacts(root)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]nodes.TaskStanding{}
+	for _, id := range f.ids {
+		out[id] = nodes.TaskStanding{
+			There: true, Status: f.of(id, "status"), Started: f.started(id), Paused: f.of(id, "paused") == "true",
+			Autopilot: f.of(id, "autopilot"), Answered: f.of(id, "autopilot_answered") != "",
+			Merged: f.of(id, "status") == "consolidated" || f.merged[id],
+		}
+	}
+	for id, why := range f.unreadable {
+		out[id] = nodes.TaskStanding{There: true, Unreadable: why}
+	}
+	for id := range f.merged {
+		s := out[id]
+		s.Merged = true
+		out[id] = s
+	}
+	log, err := os.ReadFile(filepath.Join(root, ".ai", "runtime", "housekeeping.log"))
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	for line := range strings.SplitSeq(string(log), "\n") {
+		if !hasField(line, "action=purge") || !hasField(line, "remote=merged") {
+			continue
+		}
+		for _, field := range strings.Fields(line) {
+			id, ok := strings.CutPrefix(field, "task=")
+			if !ok {
+				continue
+			}
+			// An id in use again says nothing of the task that was purged.
+			if taskID.MatchString(id) && !f.folders[id] {
+				s := out[id]
+				s.Merged = true
+				out[id] = s
+			}
+			break
+		}
+	}
+	return out, nil
+}
+
+// hasField reports a word of a log line that stands between blanks.
+func hasField(line, field string) bool { return strings.Contains(line+" ", " "+field+" ") }
