@@ -21,7 +21,11 @@ const outcome = ref<'' | 'written' | 'kept' | 'unreadable'>('')
 
 const terminal = useTerminal((signal) => {
     const { title, id, goal } = props.draft
-    return tell<Ticket>('/projects/' + props.project + '/tasks/dialog', signal, { title, id, goal })
+    return tell<Ticket & { talk?: string }>('/projects/' + props.project + '/tasks/dialog', signal, { title, id, goal }).then((given) => {
+        // The task made of this form takes over what was said.
+        if (given.talk) props.draft.talk = given.talk
+        return given
+    })
 }, receive)
 const { state, why, notice, session } = terminal
 

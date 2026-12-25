@@ -181,7 +181,7 @@ func (t *Terminals) serve(conn *websocket.Conn, tk ticket) {
 	defer cancel()
 	opening := make(chan started, 1)
 	go func() {
-		c, err := t.Open(ctx, tk.project, tk.opening)
+		c, err := t.Open(ctx, tk.what)
 		opening <- started{c, err}
 	}()
 	var got started
@@ -228,6 +228,11 @@ func (t *Terminals) close(c executors.Conversation) {
 // relay carries a running terminal.
 func (t *Terminals) relay(p *page, c executors.Conversation, limit <-chan time.Time) {
 	_ = p.say(message{Type: "started"})
+	if opened, ok := c.(interface{ Opening() []string }); ok {
+		for _, text := range opened.Opening() {
+			_ = p.say(message{Type: "notice", Text: text})
+		}
+	}
 	end := make(chan struct{})
 	output := make(chan []byte)
 	go func() {

@@ -27,6 +27,7 @@ type Node struct {
 	MaxAttempts        int        `json:"maxAttempts"`
 	Attempts           []Attempt  `json:"attempts"`
 	Sums               []Sum      `json:"sums"`
+	Discuss            *Discuss   `json:"discuss"`
 }
 
 type Artifact struct {
@@ -109,6 +110,10 @@ func loadNode(tx nodes.Tx, run loaded, id string) (*Node, error) {
 			attempt.Failure = &Failure{Kind: string(a.Failure.Kind), Message: a.Failure.Message}
 		}
 		out.Attempts = append(out.Attempts, attempt)
+	}
+	var err error
+	if out.Discuss, err = talksOf(tx, run, n.ID); err != nil {
+		return nil, err
 	}
 	artifact := func(id string) (Artifact, error) {
 		e, err := tx.Artifact(id)

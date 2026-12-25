@@ -14,11 +14,11 @@ adapters/delivery/laravel/handlers/knowledge/*.go  ./adapters/delivery/laravel/h
 adapters/delivery/laravel/handlers/frame/*.go  ./adapters/delivery/laravel/handlers/frame/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/handlers/decisions/ ./adapters/delivery/laravel/handlers/projects/ ./adapters/delivery/laravel/handlers/queue/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/delivery/laravel/handlers/knowledge/ ./internal/verifymap/
 adapters/delivery/laravel/handlers/projects/*.go  ./adapters/delivery/laravel/handlers/projects/ ./adapters/delivery/laravel/ ./internal/verifymap/
 adapters/delivery/laravel/handlers/queue/*.go  ./adapters/delivery/laravel/handlers/queue/ ./adapters/delivery/laravel/ ./internal/verifymap/
-adapters/delivery/laravel/handlers/runs/*.go  ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/ ./internal/verifymap/
+adapters/delivery/laravel/handlers/runs/*.go  ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/terminal/ ./internal/verifymap/
 adapters/delivery/laravel/handlers/settings/*.go  ./adapters/delivery/laravel/handlers/settings/ ./adapters/delivery/laravel/ ./internal/verifymap/
 adapters/delivery/laravel/bootstrap/*.go  ./adapters/delivery/laravel/bootstrap/ ./adapters/delivery/laravel/ ./internal/verifymap/
 adapters/delivery/laravel/live/*.go  ./adapters/delivery/laravel/live/ ./adapters/delivery/laravel/ ./internal/verifymap/
-adapters/delivery/laravel/terminal/*.go  ./adapters/delivery/laravel/terminal/ ./adapters/delivery/laravel/ ./internal/verifymap/
+adapters/delivery/laravel/terminal/*.go  ./adapters/delivery/laravel/terminal/ ./adapters/delivery/daemon/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/runs/ ./internal/verifymap/
 adapters/delivery/laravel/reeltest/*.go  ./adapters/delivery/laravel/reeltest/ ./adapters/delivery/daemon/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/handlers/decisions/ ./adapters/delivery/laravel/handlers/projects/ ./adapters/delivery/laravel/handlers/queue/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/delivery/laravel/live/ ./adapters/delivery/laravel/terminal/ ./adapters/delivery/laravel/handlers/knowledge/ ./internal/verifymap/
 adapters/delivery/laravel/resources/*.go  ./adapters/delivery/laravel/resources/ ./adapters/delivery/laravel/bootstrap/ ./internal/verifymap/
 adapters/delivery/laravel/routes/*.go  ./adapters/delivery/laravel/routes/ ./adapters/delivery/laravel/ ./internal/verifymap/

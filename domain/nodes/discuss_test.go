@@ -11,6 +11,7 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 const agreed = "Keep it in one file."
@@ -627,4 +628,29 @@ func TestReadersAreToldTheAgreement(t *testing.T) {
 		}
 	}
 	h.is(r.ID, nodes.RunCompleted, nodes.NeedNothing)
+}
+
+// A run that finishes while a conversation goes on has its merge held for the conversation, which
+// its end may let go; a person's own hold is not one of these.
+func TestAHoldForAConversationIsTold(t *testing.T) {
+	h := talking(newHarness(t, nodes.Off))
+	h.shipping()
+	h.must(h.engine.SetReach(h.ctx, h.project, reach.Merge))
+	r := h.manual("a")
+	for _, kind := range []artifacts.Kind{artifacts.Specification, artifacts.Change, artifacts.Verification, artifacts.Knowledge} {
+		h.end(r.ID, output(kind))
+	}
+	analyze := h.latest(r.ID, "analyze")
+	ship := h.claim(r.ID)
+	h.must(h.engine.TalkStarted(h.ctx, r.ID, analyze.ID, "dialog-one"))
+	h.live[r.ID] = "dialog-one"
+	h.must(h.engine.Finish(h.ctx, ship.ID, output(artifacts.PullRequest)))
+	held := func() (by bool) {
+		t.Helper()
+		h.must(h.store.Read(h.ctx, func(tx nodes.Tx) (err error) { by, err = nodes.HeldByTalk(tx, r.ID); return err }))
+		return by
+	}
+	if !held() {
+		t.Fatalf("not held for the conversation: %+v", h.run(r.ID))
+	}
 }

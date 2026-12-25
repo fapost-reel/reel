@@ -266,3 +266,33 @@ describe('the form beside a dialog', () => {
         expect(button(page, "Use the agent's brief")).toBeUndefined()
     })
 })
+
+describe('a conversation the new task takes over', () => {
+    const named = () => {
+        asked = daemon(async () => ({ id: 't1', talk: 'talk-9', error: '' }))
+    }
+    const created = async (page: ReturnType<typeof show>) => {
+        await input(page, 'title').setValue('Export the report')
+        await button(page, 'Add to queue').trigger('click')
+        return vi.mocked(router.post).mock.lastCall![1] as unknown as Record<string, unknown>
+    }
+
+    it('is named to the task that is created, also after the dialog was closed', async () => {
+        named()
+        const page = show()
+        await discuss(page)
+        await close(page)
+        expect((await created(page)).talk).toBe('talk-9')
+    })
+
+    it('is kept over a reload, as the form is, and gone with the task', async () => {
+        named()
+        const page = show()
+        await discuss(page)
+        page.unmount()
+        const again = show()
+        expect((await created(again)).talk).toBe('talk-9')
+        await answer()
+        expect((await created(again)).talk).toBe('')
+    })
+})

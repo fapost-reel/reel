@@ -270,3 +270,24 @@ func TestTheAccessOfTheChecksIsSavedAndRefused(t *testing.T) {
 		t.Errorf("kept %q, shown %q", p.Access, shown.Access)
 	}
 }
+
+func TestWhatConversationsRememberIsSavedAndRefused(t *testing.T) {
+	e := reeltest.New(t)
+	e.Serve(e.Deps())
+	at := "/projects/" + e.Project.ID + "/settings"
+	var shown struct{ Conversations string }
+	e.Get(at).Prop(t, "own", &shown)
+	if shown.Conversations != "one" {
+		t.Errorf("unless set: %q", shown.Conversations)
+	}
+	if page := e.Post(at, at+"/conversations", `{"value":"new"}`); page.Status != 200 || refusal(e, page, "conversations") != "" {
+		t.Errorf("%d %q", page.Status, refusal(e, page, "conversations"))
+	}
+	if said := refusal(e, e.Post(at, at+"/conversations", `{"value":"some"}`), "conversations"); !strings.Contains(said, "one or new") {
+		t.Errorf("%q", said)
+	}
+	e.Get(at).Prop(t, "own", &shown)
+	if p, _ := kept(e); p.Conversations != nodes.NewConversation || shown.Conversations != "new" {
+		t.Errorf("kept %q, shown %q", p.Conversations, shown.Conversations)
+	}
+}

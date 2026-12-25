@@ -198,7 +198,7 @@ describe('sending', () => {
         expect(sent()).toEqual([
             ['/projects/p/tasks', {
                 id: 'fix-the-login', title: 'Fix the login', goal: 'People cannot sign in.',
-                depth: '', priority: 0, start: false,
+                depth: '', priority: 0, start: false, talk: '',
             }],
         ])
     })

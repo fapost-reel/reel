@@ -16,6 +16,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
 	"github.com/fapost-reel/reel/domain/executors"
@@ -24,6 +25,7 @@ import (
 // conversation is an agent of a test.
 type conversation struct {
 	project, opening string
+	what             terminal.What
 	output           *io.PipeReader
 	agent            *io.PipeWriter
 	notices          chan string
@@ -120,14 +122,14 @@ func newDesk(t *testing.T) *desk {
 	ctx, stop := context.WithCancel(context.Background())
 	d := &desk{T: t, stop: stop, opened: make(chan *conversation, 16)}
 	d.terminals = &terminal.Terminals{
-		Open: func(ctx context.Context, project, opening string) (executors.Conversation, error) {
+		Open: func(ctx context.Context, what terminal.What) (executors.Conversation, error) {
 			if d.opening != nil {
 				if err := d.opening(ctx); err != nil {
 					return nil, err
 				}
 			}
 			c := newConversation()
-			c.project, c.opening = project, opening
+			c.project, c.opening, c.what = what.Project, what.Opening, what
 			if d.prepare != nil {
 				d.prepare(c)
 			}
@@ -150,7 +152,7 @@ func newDesk(t *testing.T) *desk {
 
 func (d *desk) ticket() string {
 	d.Helper()
-	id, err := d.terminals.Issue("p1", "Title: t\n")
+	id, err := d.terminals.Issue(terminal.What{Project: "p1", Opening: "Title: t\n"})
 	if err != nil {
 		d.Fatal(err)
 	}
@@ -397,14 +399,14 @@ func TestFourTerminalsAndNoFifth(t *testing.T) {
 	d.open()
 	d.ticket()
 	d.ticket()
-	if _, err := d.terminals.Issue("p1", ""); err == nil || !strings.Contains(err.Error(), "4") {
+	if _, err := d.terminals.Issue(terminal.What{Project: "p1"}); err == nil || !strings.Contains(err.Error(), "4") {
 		t.Errorf("a fifth: %v", err)
 	}
 	_ = first.conn.Close(websocket.StatusNormalClosure, "")
 	if !c.isClosed() {
 		t.Fatal("not closed")
 	}
-	eventually(t, "a place is free", func() bool { _, err := d.terminals.Issue("p1", ""); return err == nil })
+	eventually(t, "a place is free", func() bool { _, err := d.terminals.Issue(terminal.What{Project: "p1"}); return err == nil })
 }
 
 func TestAClosedPageClosesTheConversation(t *testing.T) {
@@ -528,7 +530,7 @@ func TestAskingForATerminal(t *testing.T) {
 			deps.NoRuns = "This data directory shows a demo."
 			if tt.machine {
 				deps.NoRuns = ""
-				deps.Dialog = func(context.Context, string, string) (executors.Conversation, error) {
+				deps.Talk = func(context.Context, terminal.What) (executors.Conversation, error) {
 					started = true
 					return nil, errors.New("no")
 				}
@@ -561,15 +563,15 @@ func TestTheFormIsTheOpening(t *testing.T) {
 	e := reeltest.New(t)
 	deps := e.Deps()
 	got := make(chan string, 1)
-	deps.Dialog = func(_ context.Context, project, opening string) (executors.Conversation, error) {
-		got <- project + "|" + opening
+	deps.Talk = func(_ context.Context, what terminal.What) (executors.Conversation, error) {
+		got <- what.Project + "|" + what.Opening
 		return nil, errors.New("Enough.")
 	}
 	url := e.Serve(deps)
 	page := e.Post("/projects/"+e.Project.ID+"/tasks/new", "/projects/"+e.Project.ID+"/tasks/dialog",
 		`{"title":"A filter","id":"runs-filter","goal":"Find the runs.\n\nMany of them."}`)
-	var ticket struct{ ID string }
-	if err := json.Unmarshal([]byte(page.HTML), &ticket); err != nil || ticket.ID == "" {
+	var ticket struct{ ID, Talk string }
+	if err := json.Unmarshal([]byte(page.HTML), &ticket); err != nil || ticket.ID == "" || !strings.HasPrefix(ticket.Talk, executors.ConversationPrefix) {
 		t.Fatalf("%v: %s", err, page.HTML)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -588,5 +590,98 @@ func TestTheFormIsTheOpening(t *testing.T) {
 		}
 	case <-ctx.Done():
 		t.Fatal("nothing was started")
+	}
+}
+
+// steps answers what a terminal asks of the conversations about steps.
+type steps struct {
+	runs.Talks
+	why   string
+	asked []string
+}
+
+func (s *steps) CanDiscuss(_ context.Context, run, node string) string {
+	s.asked = append(s.asked, run+" "+node)
+	return s.why
+}
+
+// A terminal about a step is opened for the step the page named, under the name the page was told.
+func TestATerminalAboutAStep(t *testing.T) {
+	for name, tt := range map[string]struct {
+		run, why, want string
+	}{
+		"it can be opened":  {"", "", ""},
+		"it cannot":         {"", "The runtime cannot talk.", "The runtime cannot talk."},
+		"a run of no place": {"nowhere", "", "Reel does not know this run."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := reeltest.New(t)
+			r := e.Start("a")
+			node := e.Node(r.ID).ID
+			deps := e.Deps()
+			got := make(chan terminal.What, 1)
+			deps.Talk = func(_ context.Context, what terminal.What) (executors.Conversation, error) {
+				got <- what
+				return nil, errors.New("Enough.")
+			}
+			talks := &steps{why: tt.why}
+			deps.Talks = talks
+			url := e.Serve(deps)
+			run := tt.run
+			if run == "" {
+				run = r.ID
+			}
+			page := e.Post("/projects/"+e.Project.ID+"/tasks/new", "/projects/"+e.Project.ID+"/runs/"+run+"/talk", `{"node":"`+node+`"}`)
+			var answer struct{ ID, Talk, Error string }
+			if err := json.Unmarshal([]byte(page.HTML), &answer); err != nil {
+				t.Fatalf("%v: %s", err, page.HTML)
+			}
+			if tt.want != "" {
+				if answer.ID != "" || answer.Error != tt.want {
+					t.Errorf("%+v", answer)
+				}
+				return
+			}
+			if answer.ID == "" || answer.Talk == "" || !slices.Equal(talks.asked, []string{r.ID + " " + node}) {
+				t.Fatalf("%+v, asked %q", answer, talks.asked)
+			}
+			// Asking starts nothing: the socket does.
+			if len(got) != 0 {
+				t.Fatal("started by the asking")
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			conn, _, err := websocket.Dial(ctx, url+"/terminals/"+answer.ID, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = conn.CloseNow() }()
+			select {
+			case what := <-got:
+				if what != (terminal.What{Project: e.Project.ID, Run: r.ID, Node: node, Name: answer.Talk}) {
+					t.Errorf("%+v", what)
+				}
+			case <-ctx.Done():
+				t.Fatal("nothing was started")
+			}
+		})
+	}
+}
+
+// noted says something as its terminal opens.
+type noted struct{ *conversation }
+
+func (noted) Opening() []string { return []string{"A snapshot."} }
+
+func TestWhatAConversationSaysAsItOpens(t *testing.T) {
+	d := newDesk(t)
+	d.terminals.Open = func(context.Context, terminal.What) (executors.Conversation, error) {
+		return noted{newConversation()}, nil
+	}
+	s, _ := d.dial(d.ticket())
+	for _, want := range []string{`{"type":"started"}`, `{"type":"notice","text":"A snapshot."}`} {
+		if got := s.next(); got != want {
+			t.Errorf("%s, want %s", got, want)
+		}
 	}
 }

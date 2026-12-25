@@ -19,11 +19,24 @@ const subjects = computed(() => {
     return names
 })
 
+// The reason of a conversation's events begins with its name, which tells a person nothing.
+const names = computed(() => new Set(props.events.filter((e) => e.type === 'talk.started').map((e) => e.reason)))
+const ends: Record<string, string> = { ended: 'nothing agreed', agreement: 'an agreement written', 'broken off': 'broke off', 'not started': 'did not start' }
+
+function told(event: JournalEvent) {
+    const [, ...rest] = event.reason.split(' ')
+    if (event.type === 'talk.started' || event.type === 'decision.agreement') return ''
+    if (event.type === 'talk.drafted') return ends.agreement
+    if (event.type === 'talk.ended') return ends[rest.join(' ')] ?? rest.join(' ')
+    if (event.type === 'run.waiting' && event.reason === 'discussed') return 'a conversation'
+    return names.value.has(event.reason) ? '' : event.reason
+}
+
 /** What the event is about and why; who did it only when nothing else is known. */
 function detail(event: JournalEvent) {
     const subject = subjects.value.get(event.attempt) ?? subjects.value.get(event.node)
     // Some events give the stage's own name as the reason.
-    const reason = subject?.split(', ')[0] === event.reason ? '' : event.reason
+    const reason = subject?.split(', ')[0] === event.reason ? '' : told(event)
     return [subject, reason].filter(Boolean).join(', ') || event.actor
 }
 

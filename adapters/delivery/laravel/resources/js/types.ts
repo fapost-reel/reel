@@ -298,6 +298,51 @@ export interface Node {
     maxAttempts: number
     attempts: Attempt[]
     sums: Sum[]
+    /** The conversations about the node; absent where none can be had. */
+    discuss?: Discuss
+}
+
+/** What a node's "Discuss" can do. */
+export interface Discuss {
+    /** Why no terminal can be opened, "" when it can. */
+    no: string
+    /** Why the stage cannot be run again, so it is only asked about; "" when it can. */
+    ask: string
+    /** The attempt at work is stopped before the stage runs again. */
+    stops: boolean
+    /** The stages that run again after it. */
+    then: string[] | null
+    /** A kept conversation goes on. */
+    continues: boolean
+    /** The known cost in USD of the talks about this node; null when none is known. */
+    cost: number | null
+    talks: number
+}
+
+/** The last conversation about the run and the agreement that waits. */
+export interface Talk {
+    name: string
+    node: string
+    stage: string
+    /** Somebody talks now, in this or another window. */
+    live: boolean
+    started: string
+    ended: string
+    how: '' | 'ended' | 'agreement' | 'broken off' | 'not started'
+    /** The run waits on it. */
+    holds: boolean
+    /** The stage that does not begin meanwhile, "" for none. */
+    before: string
+    note: string
+    draft: Agreed | null
+}
+
+/** An agreement the agent wrote, which waits for the person. */
+export interface Agreed {
+    digest: string
+    text: string
+    node: string
+    stage: string
 }
 
 export interface JournalEvent {

@@ -23,6 +23,8 @@ type own struct {
 	Account    string `json:"account"`
 	Depth      string `json:"depth"`
 	Access     string `json:"access"`
+	// Conversations is "one" or "new": what the agent the person talks with remembers.
+	Conversations string `json:"conversations"`
 }
 
 // Show is the page "Settings" of a project.
@@ -43,7 +45,8 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		return frame.Fail(err)
 	}
 	props := f.Props()
-	props["own"] = own{Parallel: p.Parallel, ChecksWait: p.ChecksWait, Account: p.Account, Depth: string(p.Depth), Access: string(p.Access)}
+	props["own"] = own{Parallel: p.Parallel, ChecksWait: p.ChecksWait, Account: p.Account, Depth: string(p.Depth), Access: string(p.Access),
+		Conversations: string(p.Conversations)}
 	// Read from the database alone, so that a live refresh can ask for it.
 	props["teamChange"] = shown(changes)
 	// Lazy, so that a live refresh of the frame asks git nothing.
@@ -115,6 +118,23 @@ func (h *Handler) Access(r *web.Request) *web.Response {
 	switch err := h.Engine.SetCheckAccess(r, r.PathValue("project"), nodes.Access(form.Value)); {
 	case errors.Is(err, nodes.ErrRefused):
 		return web.Invalid("check_access", sentence(err))
+	case err != nil:
+		return frame.Fail(err)
+	}
+	return web.Back()
+}
+
+// Conversations moves what the agent a person talks with remembers.
+func (h *Handler) Conversations(r *web.Request) *web.Response {
+	form, err := r.Bind[struct {
+		Value string `json:"value"`
+	}]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	switch err := h.Engine.SetConversations(r, r.PathValue("project"), nodes.Conversations(form.Value)); {
+	case errors.Is(err, nodes.ErrRefused):
+		return web.Invalid("conversations", sentence(err))
 	case err != nil:
 		return frame.Fail(err)
 	}

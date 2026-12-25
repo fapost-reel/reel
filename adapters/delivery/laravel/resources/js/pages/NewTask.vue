@@ -72,6 +72,7 @@ function create(start: boolean) {
         depth: draft.depth,
         priority: draft.depth === 'hotfix' ? 0 : draft.priority,
         start,
+        talk: draft.talk,
         ...(draft.card && { card: draft.card }),
     }
     post(address('/tasks'), data, {

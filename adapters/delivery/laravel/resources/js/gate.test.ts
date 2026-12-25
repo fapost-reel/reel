@@ -151,7 +151,7 @@ describe('a design that waits', () => {
         await remark(page).setValue('say what it costs')
         await button(page, 'Send back to design').trigger('click')
         expect(sent()).toEqual([['/projects/p/runs/r1/design-answer', {
-            node: 'n4', stop: 30, digest: 'd1', choices: [{ id: 'Which store?', choice: 'files' }], remark: 'say what it costs', about: '',
+            node: 'n4', stop: 30, digest: 'd1', choices: [{ id: 'Which store?', choice: 'files' }], remark: 'say what it costs', about: '', draft: '',
         }]])
     })
 
@@ -193,7 +193,7 @@ describe('a design that waits', () => {
         expect(page.find('.dock').text()).toContain('The design asks nothing: it only needs your yes.')
         await remark(page).setValue('one thing')
         await button(page, 'Send back to design').trigger('click')
-        expect(sent()).toEqual([['/projects/p/runs/r1/design-answer', { node: 'n4', stop: 30, digest: 'd1', choices: [], remark: 'one thing', about: '' }]])
+        expect(sent()).toEqual([['/projects/p/runs/r1/design-answer', { node: 'n4', stop: 30, digest: 'd1', choices: [], remark: 'one thing', about: '', draft: '' }]])
     })
 
     it('shows what changed since the answer, and the whole on a press', async () => {
@@ -279,7 +279,7 @@ describe('three texts that wait', () => {
         await sentBack(2, 'one more way', 'Send back to alternatives')
         await sentBack(0, 'cheaper', 'Send back to design')
         const answer = (text: string, on: string) => ['/projects/p/runs/r1/design-answer', {
-            node: 'n4', stop: 30, digest: 'd1', choices: [{ id: 'Which store?', choice: 'files' }], remark: text, about: on,
+            node: 'n4', stop: 30, digest: 'd1', choices: [{ id: 'Which store?', choice: 'files' }], remark: text, about: on, draft: '',
         }]
         expect(sent()).toEqual([answer('', ''), answer('who may ask', 'specification'), answer('one more way', 'alternatives'), answer('cheaper', 'design')])
     })

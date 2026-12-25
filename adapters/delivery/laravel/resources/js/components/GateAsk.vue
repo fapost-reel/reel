@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import type { DocumentKind, Gate } from '../types'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { minutes } from '../format'
+import type { Agreed, DocumentKind, Gate } from '../types'
 
 /**
  * The questions of a design and the two ways out of its gate. A yes takes every recommendation, so
  * it is offered only while nothing differs from them; what differs sends the design back.
  */
 // Another stop or text is another component: its parent keys it by both.
-const props = defineProps<{ gate: Gate; busy: boolean }>()
+// agreement is what a conversation left, talking that one is open somewhere.
+const props = defineProps<{ gate: Gate; busy: boolean; agreement?: Agreed | null; agreedAt?: string; talking?: boolean }>()
 const emit = defineEmits<{
     approve: [digest: string]
-    answer: [data: { digest: string; choices: { id: string; choice: string }[]; remark: string; about: string }]
+    answer: [data: { digest: string; choices: { id: string; choice: string }[]; remark: string; about: string; draft: string }]
+    discuss: [stage: string]
     close: []
 }>()
 
@@ -40,6 +43,36 @@ const about = ref<DocumentKind>('design')
 /** The document the answer is on: without a remark there is none to name. */
 const on = computed(() => (several.value && remark.value.trim() ? about.value : ''))
 const backTo = computed(() => documents.find((d) => d.kind === on.value)?.stage ?? 'design')
+/** The documents a conversation can be had about: those the gate shows. */
+const shown = computed(() => documents.filter((d) => props.gate.documents.some((g) => g.kind === d.kind)))
+/** The digest of the agreement whose text the remark holds, "" for none, and that text as it came. */
+const taken = ref('')
+let came = ''
+/** The remark is the person's, and a new agreement waits for their word. */
+const asks = ref(false)
+
+/** The agreement of a gate's own document; one about another stage has its own place. */
+const agreed = computed(() => {
+    const draft = props.agreement
+    return draft && documents.some((d) => d.stage === draft.stage) ? draft : null
+})
+function take() {
+    const draft = agreed.value!
+    remark.value = came = draft.text
+    taken.value = draft.digest
+    about.value = documents.find((d) => d.stage === draft.stage)!.kind
+    asks.value = false
+}
+watch(
+    () => agreed.value?.digest,
+    (digest) => {
+        if (!digest) return (taken.value = ''), void (asks.value = false)
+        // Only what the person has not written themselves gives way without a word.
+        if (!remark.value.trim() || remark.value === came) take()
+        else asks.value = true
+    },
+    { immediate: true },
+)
 /** The question the digits choose in. */
 const active = ref(0)
 
@@ -62,7 +95,9 @@ function write(question: number) {
 }
 
 const approve = () => !props.busy && !changed.value && emit('approve', props.gate.digest)
-const sendBack = () => !props.busy && changed.value && emit('answer', { digest: props.gate.digest, choices: choices.value, remark: remark.value.trim(), about: on.value })
+/** The agreement the answer confirms: the one whose text the remark holds. */
+const confirms = () => (agreed.value && agreed.value.digest === taken.value && remark.value.trim() ? taken.value : '')
+const sendBack = () => !props.busy && changed.value && emit('answer', { digest: props.gate.digest, choices: choices.value, remark: remark.value.trim(), about: on.value, draft: confirms() })
 
 // Digits choose, as at any question, but only from inside the decision: it may be out of sight.
 // No key answers here: a yes is pressed.
@@ -114,18 +149,34 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             <button v-for="d in documents" :key="d.kind" type="button" :aria-pressed="about === d.kind" :disabled="busy" @click="about = d.kind">{{ d.name }}</button>
         </div>
     </div>
+    <div v-if="asks" class="banner quiet" role="status">
+        <span class="banner-text">You have a remark typed. Replace it with the agreed text?</span>
+        <button type="button" class="btn small" :disabled="busy" @click="take">Replace it</button>
+        <button type="button" class="btn small" :disabled="busy" @click="asks = false">Keep mine</button>
+    </div>
+    <p v-else-if="agreed && taken === agreed.digest">
+        <b>From the conversation<template v-if="agreedAt">, {{ minutes(Date.parse(agreedAt)) }}</template>.</b>
+        <span class="c2"> Change it as you like. It goes to the {{ agreed.stage }} as your words, and nothing is approved by it.</span>
+    </p>
+    <p v-else-if="agreed" class="c2">
+        The text you agreed on is not in your remark. Sending back without it drops it. <button type="button" class="btn small" :disabled="busy" @click="take">Use it</button>
+    </p>
     <textarea
         v-model="remark"
         class="field remark"
-        rows="2"
+        :rows="taken ? 6 : 2"
         maxlength="4000"
         :aria-label="'Remark on the whole ' + (several ? about : 'design')"
         :placeholder="'Remark on the whole ' + (several ? about : 'design')"
         :disabled="busy"
     />
+    <p v-if="agreement" class="c2">Approving drops what you agreed in the conversation.</p>
     <div class="actions">
         <button type="button" class="btn" :class="{ primary: !changed }" :disabled="busy || changed" @click="approve">{{ several ? 'Approve all three' : 'Approve the design' }}</button>
         <button type="button" class="btn" :class="{ primary: changed }" :disabled="busy || !changed" @click="sendBack">Send back to {{ backTo }}</button>
         <button type="button" class="btn" :disabled="busy" @click="emit('close')">Close</button>
+        <span class="discuss-gate">
+            <button v-for="d in shown" :key="d.kind" type="button" class="btn" :disabled="busy || talking" @click="emit('discuss', d.stage)">Discuss the {{ d.kind }}</button>
+        </span>
     </div>
 </template>

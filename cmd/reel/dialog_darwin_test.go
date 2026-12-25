@@ -38,6 +38,7 @@ echo "detached $(cat talk.pid) ."
 while read line; do
 	case "$line" in
 	brief) printf '{"title":"A filter","goal":"Runs are found."}' > "$result.tmp" && mv "$result.tmp" "$result" ;;
+	agree) printf '{"agreement":"Keep it short."}' > "$result.tmp" && mv "$result.tmp" "$result" ;;
 	esac
 done
 sleep 120
@@ -147,14 +148,7 @@ func (d *dialogs) nothing(name string, pid int) {
 // ask opens the socket of a new terminal.
 func (d *dialogs) ask() *websocket.Conn {
 	d.t.Helper()
-	req, err := http.NewRequest(http.MethodPost, d.v.origin+d.at+"/tasks/dialog", strings.NewReader(`{"title":"","id":"","goal":""}`))
-	if err != nil {
-		d.t.Fatal(err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Origin", d.v.origin)
-	req.Header.Set("X-CSRF-TOKEN", d.v.get(d.at).token)
-	res, err := d.v.client.Do(req)
+	res, err := d.v.client.Do(d.v.request(d.at, d.at+"/tasks/dialog", `{"title":"","id":"","goal":""}`))
 	if err != nil {
 		d.t.Fatal(err)
 	}
@@ -164,9 +158,28 @@ func (d *dialogs) ask() *websocket.Conn {
 	if err != nil || ticket.ID == "" {
 		d.t.Fatalf("no ticket: %d %v %s", res.StatusCode, err, ticket.Error)
 	}
+	return d.dial(ticket.ID)
+}
+
+// request is what the page at from posts to path, with its token.
+func (v *visitor) request(from, path, body string) *http.Request {
+	v.t.Helper()
+	req, err := http.NewRequest(http.MethodPost, v.origin+path, strings.NewReader(body))
+	if err != nil {
+		v.t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", v.origin)
+	req.Header.Set("X-CSRF-TOKEN", v.get(from).token)
+	return req
+}
+
+// dial opens the socket of a ticket.
+func (d *dialogs) dial(id string) *websocket.Conn {
+	d.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	conn, _, err := websocket.Dial(ctx, d.v.origin+"/terminals/"+ticket.ID, &websocket.DialOptions{
+	conn, _, err := websocket.Dial(ctx, d.v.origin+"/terminals/"+id, &websocket.DialOptions{
 		HTTPClient: d.v.client, HTTPHeader: http.Header{"Origin": {d.v.origin}},
 	})
 	if err != nil {
@@ -412,4 +425,95 @@ func TestWhatADeadDaemonLeftOfADialogIsRemoved(t *testing.T) {
 	}
 	d.serve()
 	d.nothing(name, pid)
+}
+
+// AC-01, AC-02: a stage at work is talked about on the real daemon, in the sandbox, and what is
+// agreed stops it and runs it again. The stage's agent here never ends.
+func TestAStageAtWorkIsTalkedAboutAndRunAgain(t *testing.T) {
+	t.Parallel()
+	d := newDialogs(t)
+	d.serve()
+	runAt := d.v.post(d.at, d.at+"/runs", map[string]any{"task": "change-word"}).url
+	type node struct {
+		ID, Stage string
+		Attempts  []struct{ Status string }
+	}
+	type talking struct {
+		How   string
+		Draft *struct{ Digest, Text string }
+	}
+	prop := func(name string, into any) {
+		t.Helper()
+		if err := json.Unmarshal(d.v.get(runAt).Props[name], into); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// at waits until the run's last node has an attempt at work, and is not the one named.
+	at := func(before string) (n node) {
+		t.Helper()
+		for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			prop("node", &n)
+			if n.ID != before && len(n.Attempts) > 0 && n.Attempts[len(n.Attempts)-1].Status == "running" {
+				return n
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("no stage is at work: %+v", n)
+			}
+		}
+	}
+	first := at("")
+	// The stage writes into the checkout before the conversation takes its files.
+	left(t, d.repo, "talk")
+	if err := os.WriteFile(filepath.Join(d.repo.path, "half.txt"), []byte("half done\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := d.v.client.Do(d.v.request(runAt, runAt+"/talk", `{"node":"`+first.ID+`"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ticket struct{ ID, Talk, Error string }
+	err = json.NewDecoder(res.Body).Decode(&ticket)
+	_ = res.Body.Close()
+	if err != nil || ticket.ID == "" {
+		t.Fatalf("no ticket: %d %v %s", res.StatusCode, err, ticket.Error)
+	}
+	conn := d.dial(ticket.ID)
+	var said []string
+	shown := ""
+	for !detached.MatchString(shown) {
+		frame, binary := next(t, conn)
+		if frame == "" {
+			t.Fatalf("the terminal ended: %q %q", said, shown)
+		}
+		if binary {
+			shown += frame
+		} else {
+			said = append(said, frame)
+		}
+	}
+	if all := strings.Join(said, "\n"); !strings.Contains(all, "unfinished change as it stood at") {
+		t.Errorf("the page was told %q", all)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := conn.Write(ctx, websocket.MessageBinary, []byte("agree\r")); err != nil {
+		t.Fatal(err)
+	}
+	for frame := "-"; frame != ""; {
+		frame, _ = next(t, conn)
+	}
+	var talk talking
+	prop("talk", &talk)
+	if talk.How != "agreement" || talk.Draft == nil || talk.Draft.Text != "Keep it short." {
+		t.Fatalf("%+v %+v", talk, talk.Draft)
+	}
+	d.v.post(runAt, runAt+"/talk/confirm", map[string]any{"draft": talk.Draft.Digest, "text": talk.Draft.Text})
+	if again := at(first.ID); again.Stage != first.Stage {
+		t.Errorf("%s runs instead of %s", again.Stage, first.Stage)
+	}
+	d.server.stop()
+	if left := d.left(); len(left) != 0 {
+		t.Errorf("left: %q", left)
+	}
 }

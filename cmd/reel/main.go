@@ -75,7 +75,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 				leading = newStarter(made, o.data, carry, log)
 				deps.Machine, deps.Changes, deps.Decisions = leading, leading, leading
 				deps.Scripts = leading.leader
-				deps.Dialog = leading.Talk
+				deps.Talk, deps.Talks = leading.Talk, leading.leader
 				deps.Tokens, deps.DefaultBranch, deps.Words = carry.secrets, leading.leader.Outbox.DefaultBranch, leading.leader.Outbox.Words
 			}
 			var issues issueReader
