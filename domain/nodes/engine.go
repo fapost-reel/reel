@@ -35,6 +35,10 @@ type Engine struct {
 	Reader ChangeReader
 	// Keeper judges the knowledge a stage wrote; nil judges nothing.
 	Keeper KnowledgeKeeper
+	// Talking says whether a conversation about the run is alive in this process; nil is "none".
+	// It is true only once TalkStarted returned, and it is asked inside a transaction, so it must
+	// not read the store.
+	Talking func(run string) bool
 
 	// stuck are the ready runs that cannot go on, see Stuck.
 	stuck map[string]bool
@@ -200,8 +204,11 @@ func (c *change) newNode(r *Run, stage process.Stage, inputs []string, from stri
 			return fmt.Errorf("%w: nobody said yes to the design as it is now, so the stage %s does not start", ErrRefused, stage.Name)
 		}
 	}
+	inputs, err := c.agreed(r, stage, inputs)
+	if err != nil {
+		return err
+	}
 	if r.Route.HasReReview() {
-		var err error
 		if inputs, err = c.inform(r, stage, inputs); err != nil {
 			return err
 		}
@@ -236,7 +243,8 @@ func (e *Engine) AddProject(ctx context.Context, path string) (Project, error) {
 		return Project{}, fmt.Errorf("%w: the project path %q is not absolute", ErrRefused, path)
 	}
 	p := Project{ID: newID(), Path: filepath.Clean(path), Autopilot: Off, Reach: reach.Default,
-		Parallel: settings.DefaultParallel, ChecksWait: settings.DefaultChecksWait, Depth: process.Full, Access: Closed}
+		Parallel: settings.DefaultParallel, ChecksWait: settings.DefaultChecksWait, Depth: process.Full, Access: Closed,
+		Conversations: OneConversation}
 	return p, e.write(ctx, journal.Person, func(c *change) error {
 		if err := c.InsertProject(p); err != nil {
 			return err

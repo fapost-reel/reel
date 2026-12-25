@@ -252,3 +252,34 @@ func TestASendOfTheTeamsFileIsInTheWay(t *testing.T) {
 		}
 	})
 }
+
+// A conversation about a step is in the way of a stop until its end is written, and one that could
+// not begin holds nothing.
+func TestAConversationAboutAStepIsInTheWay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d, l := newTalks(t)
+		release := d.gate("analyze")
+		r := d.auto("a", nodes.Free)
+		defer run(d.world, l)()
+		defer release()
+		settle()
+		trees := l.Trees
+		l.Trees = broken{removing{d.trees, d.does}}
+		if _, err := l.Discuss(d.ctx, r.ID, d.node(r.ID, "analyze").ID, "dialog-none"); err == nil {
+			t.Fatal("it started")
+		}
+		l.Trees = trees
+		if got := kinds(d.inTheWay(l.Engine), nodes.WorkRun); len(got) != 0 {
+			t.Errorf("after a start that failed: %v", got)
+		}
+		c, _ := d.discuss(l, r.ID, "analyze")
+		talks := slices.DeleteFunc(d.inTheWay(l.Engine), func(w nodes.Work) bool { return w.Kind != nodes.WorkDialog })
+		if len(talks) != 1 || talks[0].Run != r.ID || talks[0].Task != "a" || talks[0].Project != d.project {
+			t.Errorf("%+v", talks)
+		}
+		d.must(c.Close(d.ctx))
+		if got := kinds(d.inTheWay(l.Engine), nodes.WorkRun); len(got) != 0 {
+			t.Errorf("after its close: %v", got)
+		}
+	})
+}

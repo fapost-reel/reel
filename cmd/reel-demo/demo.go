@@ -75,8 +75,16 @@ func play(ctx context.Context, dir string, delay time.Duration, out io.Writer) e
 	if err != nil {
 		return err
 	}
-	// Its own route of T4 has no design, so a task judged T4 cannot start there.
-	bookshelf, err := d.repository("bookshelf", file{".reel/process.yaml", "schema: 1\nroutes:\n  T4: [analyze, implement, verify, consolidate, ship]\n"})
+	// Its own route of T4 has no design, so a task judged T4 cannot start there. That of T1 goes on
+	// outside Reel.
+	bookshelf, err := d.repository("bookshelf", file{".reel/process.yaml", `schema: 1
+routes:
+  T1: [analyze, implement, verify, consolidate, ship, team-review, qa]
+  T4: [analyze, implement, verify, consolidate, ship]
+stages:
+  team-review: {signal: person}
+  qa: {signal: person}
+`})
 	if err != nil {
 		return err
 	}
@@ -92,10 +100,15 @@ func play(ctx context.Context, dir string, delay time.Duration, out io.Writer) e
 		func() error { return d.atGate(shop) },
 		func() error { return d.atGateAgain(shop) },
 		func() error { return d.atGateCritical(shop) },
+		// What can come of a conversation about a step.
+		func() error { return d.agreedAtGate() },
+		func() error { return d.agreedWhileRunning() },
+		func() error { return d.brokenOff(shop) },
 		func() error { return d.suspended(notes) },
 		func() error { return d.classAsked(bookshelf) },
 		func() error { return d.classJudged(bookshelf) },
 		func() error { return d.classWithoutRoute(bookshelf) },
+		func() error { return d.waitingOutside(bookshelf) },
 	} {
 		if err := scene(); err != nil {
 			return err

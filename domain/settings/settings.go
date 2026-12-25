@@ -77,6 +77,8 @@ func All() []Setting {
 		{Name: "route_depth", Owner: OfProject, Keys: []string{"route.depth"}, Default: "full"},
 		// Jig has none: it runs a project's checks with no sandbox.
 		{Name: "check_access", Owner: OfProject, Default: "closed"},
+		// Jig has none: whoever talks with a person there is the one session that does everything.
+		{Name: "conversations", Owner: OfProject, Default: "one"},
 		number("machine_parallel", OfMachine, DefaultMachineParallel, MaxMachineParallel),
 		{Name: "node_token", Owner: OfMachine},
 		{Name: "telegram_token", Owner: OfMachine, Keys: []string{"notify.telegram.token"}},

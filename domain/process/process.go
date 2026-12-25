@@ -10,6 +10,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/external"
 )
 
 // Class is the risk class of a task, T0 to T4. A higher class compares greater.
@@ -111,6 +112,8 @@ type Route struct {
 	// ReReview is the zero stage in a route without one, such as that of a run begun before there
 	// were any repairs.
 	ReReview Stage
+	// External are the stages that happen outside Reel after Ship. No reader of Stages meets them.
+	External []external.Stage
 }
 
 // Routes are the routes of a project by class.
@@ -282,7 +285,29 @@ func (r Route) Validate() error {
 			return err
 		}
 	}
+	if err := r.endsOutside(); err != nil {
+		return err
+	}
 	return r.sendsWhatWasVerified()
+}
+
+// endsOutside refuses external stages that would never begin, or that the journal could not tell
+// apart: its events name a stage by its name alone.
+func (r Route) endsOutside() error {
+	if _, at := r.Stage(Ship); at < 0 && len(r.External) > 0 {
+		return fmt.Errorf("process: the stage %s waits for what %s opens, and the route has no %s", r.External[0].Name, Ship, Ship)
+	}
+	for i, s := range r.External {
+		_, inside := r.Stage(s.Name)
+		first := slices.IndexFunc(r.External, func(other external.Stage) bool { return other.Name == s.Name })
+		if s.Name == "" || inside >= 0 || first != i {
+			return fmt.Errorf("process: the stage name %q is empty or repeated", s.Name)
+		}
+		if !s.Signal.Known() {
+			return fmt.Errorf("process: the stage %s waits for %q, which is no signal", s.Name, s.Signal)
+		}
+	}
+	return nil
 }
 
 // runs refuses a stage that nothing could run.

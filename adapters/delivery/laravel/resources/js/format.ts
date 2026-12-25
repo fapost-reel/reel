@@ -8,7 +8,7 @@ export function count(value: number): string {
     return short(value / 1_000_000) + 'M'
 }
 
-function money(value: number): string {
+export function money(value: number): string {
     if (value === 0) return '$0'
     return value < 0.01 ? 'under $0.01' : '$' + value.toFixed(2)
 }

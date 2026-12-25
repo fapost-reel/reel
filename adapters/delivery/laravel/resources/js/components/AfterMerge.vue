@@ -31,7 +31,7 @@ const shows = (s: MergeScript) => !!s.output && (s.state === 'failed' || open.va
 </script>
 
 <template>
-    <section class="after" :aria-label="title">
+    <section class="after-merge" :aria-label="title">
         <h2>{{ title }}</h2>
         <p v-if="refusal" class="tone-fail" role="alert">{{ refusal }}</p>
         <ul>

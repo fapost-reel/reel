@@ -168,8 +168,22 @@ func (h *Handler) HoldMerge(r *web.Request) *web.Response {
 	return h.act(r, nil, "", func(ctx context.Context, run string) error { return h.Engine.HoldMerge(ctx, run, form.Why) })
 }
 
-// stands asks, before a run that waits for one of the needs goes on, whether its checkout is still where the
-// run began. A Reel that leads no runs has nothing to ask.
+type endForm struct {
+	// Wait is the wait outside Reel the page showed.
+	Wait int64 `json:"wait"`
+}
+
+// EndExternal ends the wait of a stage outside Reel, which the page showed, and no other.
+func (h *Handler) EndExternal(r *web.Request) *web.Response {
+	form, err := r.Bind[endForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	return h.act(r, nil, "", func(ctx context.Context, run string) error { return h.Engine.EndExternal(ctx, run, form.Wait) })
+}
+
+// stands asks, before a run that waits for one of the needs, or for anything when none is named, goes
+// on, whether its checkout is still where the run began. A Reel that leads no runs has nothing to ask.
 func (h *Handler) stands(ctx context.Context, run string, needs ...nodes.Need) error {
 	if h.Machine == nil {
 		return nil
@@ -178,7 +192,7 @@ func (h *Handler) stands(ctx context.Context, run string, needs ...nodes.Need) e
 	if err := h.Store.Read(ctx, func(tx nodes.Tx) (err error) {
 		r, err = tx.Run(run)
 		return err
-	}); err != nil || r.Status != nodes.RunWaiting || !slices.Contains(needs, r.Need) {
+	}); err != nil || r.Status != nodes.RunWaiting || len(needs) > 0 && !slices.Contains(needs, r.Need) {
 		return err
 	}
 	return h.Machine.Stands(ctx, run)

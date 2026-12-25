@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { rows } from '../route'
+import { useForge } from '../forge'
+import { rows, rowsOutside } from '../route'
 import { tickLabels } from '../timeline'
-import type { Stage } from '../types'
+import type { Outside, Stage } from '../types'
 import RouteRow from './RouteRow.vue'
 
-const props = defineProps<{ stages: Stage[]; clock: number; node?: string; stage?: string }>()
+const props = defineProps<{ stages: Stage[]; outside?: Outside[]; completed?: boolean; clock: number; node?: string; stage?: string }>()
 defineEmits<{ node: [id: string]; stage: [name: string] }>()
 
 /** The stage the person looks at: the one not started, or that of the node shown. */
 const chosen = computed(() => props.stage ?? props.stages.find((s) => s.nodes.some((n) => n.id === props.node))?.name ?? '')
 const table = computed(() => rows(props.stages, props.clock, chosen.value))
+const forge = useForge()
+const outside = computed(() => rowsOutside(props.outside ?? [], props.completed, props.clock, forge.value.request))
 // The ticks start at the left edge, so the second one is the distance between the gridlines.
 const step = computed(() => (table.value.scale?.ticks[1]?.left ?? 100) + '%')
 // How wide the bars' column is decides which words have room in it.
@@ -41,7 +44,7 @@ const selected = (node: string, stage: string) => (node ? !props.stage && node =
             </span>
         </div>
         <RouteRow
-            v-for="row in table.rows"
+            v-for="row in [...table.rows, ...outside]"
             :key="row.key"
             :row="row"
             :track="width"

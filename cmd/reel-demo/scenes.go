@@ -6,6 +6,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
@@ -343,4 +344,119 @@ func (d *demo) classWithoutRoute(r repository) error {
 		return err
 	}
 	return d.attempt(run.ID, classified("T4", "money moves: a wrong charge is not taken back by a revert"), "Weighing what a mistake would cost.")
+}
+
+// waitingOutside sent its pull request, which the team has looked at since, and waits for the testers.
+func (d *demo) waitingOutside(r repository) error {
+	if err := d.engine.SetReach(d.ctx, r.ID, reach.PullRequest); err != nil {
+		return err
+	}
+	run, err := d.auto(r, nodes.Stops, "night-theme", "Read at night with a dark theme")
+	if err != nil {
+		return err
+	}
+	if err := d.stages(run.ID, rest()...); err != nil {
+		return err
+	}
+	if err := d.pause(); err != nil {
+		return err
+	}
+	var waits []external.Wait
+	if err := d.store.Read(d.ctx, func(tx nodes.Tx) error {
+		ended, err := tx.Run(run.ID)
+		if err != nil {
+			return err
+		}
+		waits, err = nodes.WaitsOf(tx, ended)
+		return err
+	}); err != nil {
+		return err
+	}
+	if err := d.engine.EndExternal(d.ctx, run.ID, waits[0].Seq); err != nil {
+		return err
+	}
+	return d.engine.SetReach(d.ctx, r.ID, reach.Default)
+}
+
+// talked records a conversation about the latest step of a stage of a run, as the daemon does when
+// an agent is talked with: its start, what it cost and how it ended. The demo starts no agent.
+func (d *demo) talked(run, stage string, how nodes.TalkEnd, draft string) error {
+	var node string
+	if err := d.store.Read(d.ctx, func(tx nodes.Tx) error {
+		made, err := tx.Nodes(run)
+		for _, n := range made {
+			if n.Stage == stage {
+				node = n.ID
+			}
+		}
+		if err == nil && node == "" {
+			err = nodes.ErrNotFound
+		}
+		return err
+	}); err != nil {
+		return fmt.Errorf("the %s of the run: %w", stage, err)
+	}
+	if err := d.pause(); err != nil {
+		return err
+	}
+	name := "demo-" + run
+	if err := d.engine.TalkStarted(d.ctx, run, node, name); err != nil {
+		return err
+	}
+	if err := d.engine.TalkCost(d.ctx, run, node, name, 0.02, true); err != nil {
+		return err
+	}
+	return d.engine.TalkEnded(d.ctx, run, name, how, []byte(draft))
+}
+
+// runOf is the run of a task that a scene before has started.
+func (d *demo) runOf(task string) (id string, err error) {
+	err = d.store.Read(d.ctx, func(tx nodes.Tx) error {
+		runs, err := tx.Runs(nodes.RunFilter{})
+		for _, r := range runs {
+			if r.Task == task {
+				id = r.ID
+			}
+		}
+		if err == nil && id == "" {
+			err = nodes.ErrNotFound
+		}
+		return err
+	})
+	return id, err
+}
+
+// agreedAtGate leaves a text at the gate of the search, which goes into the remark.
+func (d *demo) agreedAtGate() error {
+	run, err := d.runOf("search-orders")
+	if err != nil {
+		return err
+	}
+	return d.talked(run, "design", nodes.TalkDrafted, "Support notes are searched too, but only for managers.\n\n"+
+		"- Keep the table of its own; add a column for notes.\n"+
+		"- Reading it asks for the role manager; others get matches without notes.\n"+
+		"- Say in the design what happens to a note when it is deleted.")
+}
+
+// agreedWhileRunning leaves a text about the stage that still renames the cart.
+func (d *demo) agreedWhileRunning() error {
+	run, err := d.runOf("rename-cart")
+	if err != nil {
+		return err
+	}
+	return d.talked(run, "implement", nodes.TalkDrafted, "Leave the database as it is: no table and no column is renamed.\n\n"+
+		"- Take back the rename of carts.id that was begun.\n"+
+		"- Rename in code, texts and addresses only.")
+}
+
+// brokenOff is a talk about a finished stage that was cut off, so the next one does not begin.
+func (d *demo) brokenOff(r repository) error {
+	run, err := d.auto(r, nodes.Stops, "delivery-date", "Show the delivery date on an order")
+	if err != nil {
+		return err
+	}
+	if err := d.stages(run.ID, done(artifacts.Specification, specification), change()); err != nil {
+		return err
+	}
+	return d.talked(run.ID, "implement", nodes.TalkBroke, "")
 }

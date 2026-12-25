@@ -6,7 +6,9 @@ import Artifact from './components/Artifact.vue'
 import MergeAsk from './components/MergeAsk.vue'
 import NodeInputs from './components/NodeInputs.vue'
 import NodePanel from './components/NodePanel.vue'
+import OutsidePanel from './components/OutsidePanel.vue'
 import ProjectScripts from './components/ProjectScripts.vue'
+import RouteTable from './components/RouteTable.vue'
 import RunTask from './components/RunTask.vue'
 import SendPreview from './components/SendPreview.vue'
 import SentDecisions from './components/SentDecisions.vue'
@@ -59,6 +61,7 @@ const preview = { error: '', repository: 'gitlab.example/g/p', account: 'ada', b
 const asked = { commit: 'c'.repeat(40), number: 7, url, version: { known: true, file: '', old: '', new: '' }, updated: false }
 const pull = { url, number: 7, branch: 'task/a', commit: 'c'.repeat(40), local: false, leftOut: [], version: asked.version }
 const artifact = (more: object) => ({ id: 'a', kind: 'pull_request', digest: 'd'.repeat(64), size: 1, text: '', error: '', truncated: false, binary: false, gone: false, pull: null, ...more })
+const outside = { name: 'team-review', signal: 'person', wait: 0, span: null }
 const executor = { runtime: 'reel', provider: '', model: '' }
 const change = (state: string, more: object = {}) => ({ state, underWay: false, reason: '', url, number: 7, branch: 'task/a', level: 'merge', keys: [], command: '', at: frame.now, ...more })
 const set = (state: string, more: object = {}) => ({ ...change(state), id: 's', changedAt: frame.now, decisions: [], ...more })
@@ -71,6 +74,8 @@ describe('a project on GitLab', () => {
         ['the artifact of a merge request', Artifact, { artifact: artifact({ pull }) }, null, ['merge request', 'Merge request', '#7 on GitLab']],
         ['a branch with none', Artifact, { artifact: artifact({ pull: { ...pull, number: 0 } }) }, null, ['No merge request was opened. The branch is on GitLab.']],
         ['the inputs of a node', NodeInputs, { node: { inputs: [artifact({})], attempts: [], executor, instructionVersion: 'v' }, baseCommit: 'c' }, null, ['merge request']],
+        ['a stage outside that never began', RouteTable, { stages: [], outside: [outside], completed: true, clock: 0 }, null, ['no merge request was opened']],
+        ['the panel of a stage outside', OutsidePanel, { stage: outside, clock: 0, busy: false }, null, ['once the run has opened its merge request']],
         ['a stage not started', NodePanel, { node: null, stage: { name: 'ship', reads: ['report', 'pull_request'], writes: 'pull_request', executor }, baseCommit: 'c' }, null, ['report, merge request', 'merge request']],
         [
             'a held merge', NodePanel,

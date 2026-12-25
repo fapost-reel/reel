@@ -57,7 +57,7 @@ ports.
 - [x] `control-and-recovery` — Control and recovery — port: pause and resume with what changed meanwhile; new: cancel and retry a node, reconciliation after a crash, an unknown outcome to a person, the intervention journal (M4, M6)
 - [x] `notifications` — Notifications — port: which moments are told and how they are worded, Telegram; new: a macOS notification when a gate waits, a stage asks, or an outcome is unknown
 - [x] `issue-to-task` — Task from the tracker — an issue given in the New task window fills the form: any tracker, through the MCP server the project's skill names, read only, its comments too; an id with the issue by `task.issue_pattern`, `issue` in `state`, the issue first in the commit and in the pull request's title; several tasks on one issue; a changed issue is shown and changes no brief; the dialog's agent sees the issue (after: New task window — it fills that form; after: Settings — the issue pattern and the branch template are settings)
-- [ ] `stage-conversations` — Conversation at every stage and gate — "Discuss" at each node in the dialog's terminal: a finished stage, a gate, a running stage; the outcome is an artifact the person confirms, and the stage runs again from it as a new node; the autopilot waits meanwhile (after: Dialog with the agent — it is the same terminal; after: All routes and gates — it is held at gates too; after: Control and recovery — changing a running stage stops it)
+- [x] `stage-conversations` — Conversation at every stage and gate — "Discuss" at each node in the dialog's terminal: a finished stage, a gate, a running stage; the outcome is an artifact the person confirms, and the stage runs again from it as a new node; the autopilot waits meanwhile (after: Dialog with the agent — it is the same terminal; after: All routes and gates — it is held at gates too; after: Control and recovery — changing a running stage stops it)
 
 ## Phase 3 — Reel attaches to itself (MVP)
 
@@ -67,9 +67,12 @@ Reel (M1, M7).
 
 - [ ] `attach-and-detach` — reel attach and detach — remove Jig's machinery by its manifest, ask about edited files; the round-trip test in CI (after: Phase 2 — without it attaching loses features)
 - [ ] `specs-in-reel` — Specs in Reel — port: read specs, file tasks from a roadmap (after: Queue order and dependencies — filed tasks carry their dependencies)
+- [ ] `specs-file-tasks` — File tasks from a roadmap — a task filed from an item with its priority and dependencies, a merged item checked, the edits sent together as one pull request (after: Specs in Reel — it is done from that page)
 - [ ] `all-projects-page` — All projects page — every project on the machine with its running tasks, its queue and what waits for the person; the entry page of the interface (after: Observation screen — it links into each project)
 - [ ] `stable-and-next-channels` — Stable and next channels — work runs on a stable build, development on next, an explicit switch with no run in progress
+- [ ] Reel starts at login — a launchd agent runs `reel serve`, with a `PATH` of its own; first what macOS asks of the person is tried on their Mac (after: Stable and next channels — the agent starts the current build)
 - [ ] `connect-a-project` — Connect a project — "Connect project" in the interface: pick a folder, Reel does the rest; with Jig, the attach path; without Jig, Reel's own init (`.ai/` skeleton in Jig's format, process file, knowledge populated by an interactive node), one commit (after: reel attach and detach — a folder with Jig goes there; after: All projects page — the button lives there)
+- [ ] Desktop app — a menu bar app, a native Swift shell around the daemon's page: a WKWebView window entered by a one-time code over the daemon's socket, the menu bar item showing what waits for the person and opening the window, no Dock icon; the daemon registered as a login item through `SMAppService`, so `reel serve` is no longer run by hand; a press on a notification opens the window (after: Stable and next channels — the app starts only the stable daemon; after: All projects page — the window opens on it; after: Notifications — a press leads into the window)
 - [ ] `the-cutover` — The cutover — Reel's own repository moves from Jig to Reel (after: reel attach and detach — the cutover is the attach; after: Codex CLI executor; after: OpenCode executor — the MVP needs all three; after: Stable and next channels — Reel must not replace itself mid-run)
 
 ## Phase 4 — External contour
@@ -80,12 +83,12 @@ from the forge; the board's card follows the task by the project's policy and is
 requests addressed to the person are listed by state and notified; the contour is the profile of a first
 team's flow and not its model (M8).
 
-- [ ] External stage nodes — a route may hold a stage that ends on a signal, not on an executor; waiting is a state with its time counted apart, shown in the route graph (after: Review rounds — external review is the stage's first use; after: Notifications — a waiting person is told)
-- [ ] Forge reviews and rounds — GitHub adapter: requested reviewers, reviews and the commits after them; external rounds counted per reviewer and per pull request; the three waits measured (after: External stage nodes — it feeds their signals; after: reel run, route T1 — it opens the pull request)
-- [ ] Board adapter and move policy — any tracker, through the MCP server the project's skill names; the project's columns, the mapping from Reel's events to board actions and the policy (forward only, forward alone and back after asking, free) in the process file; a difference between the card and Reel's record goes to the person (after: External stage nodes — the card follows them; after: Task from the tracker — it knows the task's issue and reads the tracker already)
-- [ ] Review channel adapter — Slack first; a review request put in the channel, replies and signals as hints, each outbound message shown and sent only after the person's yes (after: Forge reviews and rounds — signals are reconciled against the forge)
-- [ ] Incoming review requests — requests addressed to the person found in the channel and on the forge, each pull request in a state (new, follow-up, waiting for the author, done), notified through macOS (after: Review channel adapter; after: Forge reviews and rounds)
-- [ ] Review and board screen — the page: my cards by board column, my pull requests with rounds and waits, requests addressed to me; the external stages in the task's route graph (after: Board adapter and move policy; after: Incoming review requests)
+- [ ] `external-stage-nodes` — External stage nodes — a route may hold a stage that ends on a signal, not on an executor; waiting is a state with its time counted apart, shown in the route graph (after: Review rounds — external review is the stage's first use; after: Notifications — a waiting person is told)
+- [ ] `forge-reviews-and-rounds` — Forge reviews and rounds — GitHub adapter: requested reviewers, reviews and the commits after them; external rounds counted per reviewer and per pull request; the three waits measured (after: External stage nodes — it feeds their signals; after: reel run, route T1 — it opens the pull request)
+- [ ] `board-and-move-policy` — Board adapter and move policy — any tracker, through the MCP server the project's skill names; the project's columns, the mapping from Reel's events to board actions and the policy (forward only, forward alone and back after asking, free) in the process file; a difference between the card and Reel's record goes to the person (after: External stage nodes — the card follows them; after: Task from the tracker — it knows the task's issue and reads the tracker already)
+- [ ] `review-channel` — Review channel adapter — Slack first; a review request put in the channel, replies and signals as hints, each outbound message shown and sent only after the person's yes (after: Forge reviews and rounds — signals are reconciled against the forge)
+- [ ] `incoming-review-requests` — Incoming review requests — requests addressed to the person found in the channel and on the forge, each pull request in a state (new, follow-up, waiting for the author, done), notified through macOS (after: Review channel adapter; after: Forge reviews and rounds)
+- [ ] `review-and-board-screen` — Review and board screen — the page: my cards by board column, my pull requests with rounds and waits, requests addressed to me; the external stages in the task's route graph (after: Board adapter and move policy; after: Incoming review requests)
 - [ ] fog: more adapters — Jira, Linear, GitHub Projects, GitLab's boards and reviews (sending the work there is the tasks `gitlab-forge` and `gitlab-merge`), Teams, Telegram; need a second team's board to know what the port lacks
 
 ## Phase 5 — Runtimes and providers
@@ -138,7 +141,7 @@ from `research.md` (local vs cloud implementer) ran on reference tasks with seve
 7. All routes and gates
 8. Review rounds; Verify and consolidation; Conversation at every stage and gate
 9. reel attach and detach; Specs in Reel; Stable and next channels; All projects page; External stage nodes
-10. The cutover; Connect a project; Forge reviews and rounds; Board adapter and move policy
+10. The cutover; Connect a project; Desktop app; Forge reviews and rounds; Board adapter and move policy
 11. Review channel adapter; Forks; Multi-review; Evaluators and gates; Dashboards
 12. Incoming review requests; Reference tasks and experiments; Review quality and instruction regression
 13. Review and board screen

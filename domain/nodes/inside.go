@@ -15,7 +15,7 @@ const (
 	WorkRun WorkKind = "run"
 	// The rest are counted while they are under way, by whoever does them.
 	WorkScript WorkKind = "script" // a script after a merge
-	WorkDialog WorkKind = "dialog" // a conversation about a new task
+	WorkDialog WorkKind = "dialog" // a conversation about a new task, or about a step where Run is set
 	WorkIssue  WorkKind = "issue"  // the reading of an issue from the tracker
 	WorkMerge  WorkKind = "merge"  // a merge itself; the wait for CI is not it
 	WorkUpdate WorkKind = "update" // a branch that fell behind being brought up to date

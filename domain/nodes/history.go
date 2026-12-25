@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/journal"
 )
 
@@ -63,7 +64,7 @@ func interventions(tx Tx, run string) (out []Intervention, err error) {
 	const decided = "decision."
 	events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{
 		decided, pullHeld, PullAgain, PullMerged, PullLeft, PullUnwatched, "class.kept", planUnchecked,
-		ScriptAsked, ScriptStop, ScriptLeft, "run." + string(RunCancelled),
+		ScriptAsked, ScriptStop, ScriptLeft, external.Ended, "run." + string(RunCancelled),
 	}})
 	if err != nil {
 		return nil, err
@@ -81,6 +82,14 @@ func interventions(tx Tx, run string) (out []Intervention, err error) {
 			_, i.Reason, _ = strings.Cut(d.Reason, " ")
 		case sendDecision, mergeDecision:
 			i.For, i.Reason = d.Reason, ""
+		case pauseDecision:
+			// The reason of a conversation's pause is its name, which tells a person nothing.
+			if d.Question == talkQuestion {
+				i.Reason = ""
+			}
+		case agreementDecision:
+			i.For, _, _ = strings.Cut(d.Reason, " ")
+			i.Reason = ""
 		case cancelDecision:
 			// Asked again after the attempt was lost, it closes the run.
 			if cancelled {
@@ -113,6 +122,10 @@ func interventions(tx Tx, run string) (out []Intervention, err error) {
 			if e.Type == ScriptAsked || e.Type == ScriptStop || e.Type == ScriptLeft {
 				record, _ := readScript(e)
 				i.Choice, i.Reason = record.Script, ""
+			}
+			// No node stands for a stage outside: the event names it.
+			if e.Type == external.Ended {
+				i.Stage, i.Reason = e.Reason, ""
 			}
 			out = append(out, i)
 		}

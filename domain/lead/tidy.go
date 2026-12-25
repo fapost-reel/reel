@@ -116,9 +116,17 @@ func (l *Leader) sweepDialogs(ctx context.Context) {
 			}
 		}
 	}
+	open := l.leftOpen()
 	for name, tree := range left {
 		err := l.Sandbox.Stop(ctx, name)
 		for _, talker := range talkers {
+			// Only a conversation that was to keep what was said is asked for it, before it is discarded.
+			if m, keep := open[name]; keep && err == nil {
+				memory, failed := talker.Remember(ctx, name)
+				if why := l.store(ctx, m.project, m, memory, failed); why != "" {
+					l.log().Warn("what was said in a lost conversation is not kept", "dialog", name, "reason", why)
+				}
+			}
 			if err == nil {
 				err = talker.Discard(ctx, name)
 			}
@@ -128,6 +136,8 @@ func (l *Leader) sweepDialogs(ctx context.Context) {
 		}
 		if err != nil {
 			l.log().Error("what a dialog left could not be removed", "dialog", name, "error", err)
+		} else if m, keep := open[name]; keep {
+			l.forgetOpen(m.project, name)
 		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/process"
 )
 
@@ -23,6 +24,13 @@ type storedRoute struct {
 	Stages  []storedStage `json:"stages"`
 	// ReReview is absent from a route without repairs, as from every route kept before there were any.
 	ReReview *storedStage `json:"re_review,omitempty"`
+	// External is absent from a route that ends in Reel, as from every route kept before.
+	External []storedExternal `json:"external,omitempty"`
+}
+
+type storedExternal struct {
+	Name   string `json:"name"`
+	Signal string `json:"signal"`
 }
 
 type storedStage struct {
@@ -93,6 +101,9 @@ func encodeRoute(r process.Route) string {
 		again := stageStored(r.ReReview)
 		out.ReReview = &again
 	}
+	for _, s := range r.External {
+		out.External = append(out.External, storedExternal{s.Name, string(s.Signal)})
+	}
 	return encode(out)
 }
 
@@ -120,6 +131,9 @@ func decodeRoute(column string) (process.Route, error) {
 	}
 	if in.ReReview != nil {
 		r.ReReview = in.ReReview.stage()
+	}
+	for _, s := range in.External {
+		r.External = append(r.External, external.Stage{Name: s.Name, Signal: external.Signal(s.Signal)})
 	}
 	return r, nil
 }

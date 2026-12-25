@@ -326,6 +326,21 @@ func (e *Engine) ApproveDesign(ctx context.Context, run, digest string) error {
 		if err := c.decideGate(&r, &n, g, gateApproved, digest, ""); err != nil {
 			return err
 		}
+		// A yes is to the text as it stands, so what was drafted beside it is dropped.
+		t, err := TalkOf(c, run)
+		if err != nil {
+			return err
+		}
+		if t.Draft != "" {
+			if err := c.settleDraft(&r, t, agreementDropped, ""); err != nil {
+				return err
+			}
+		}
+		if !e.talking(run) {
+			if err := c.lift(&r, "", false); err != nil {
+				return err
+			}
+		}
 		return e.advance(c, &r, &n)
 	})
 }
@@ -335,6 +350,13 @@ func (e *Engine) ApproveDesign(ctx context.Context, run, digest string) error {
 // design when none is given. It is never a yes: that document is written again with the answer
 // beside, then those that stand on it, and the gate opens again.
 func (e *Engine) AnswerDesign(ctx context.Context, run, digest string, choices []artifacts.Answer, remark string, about ...artifacts.Kind) error {
+	return e.AnswerDraft(ctx, run, digest, "", choices, remark, about...)
+}
+
+// AnswerDraft is AnswerDesign where the remark carries the agreement of a conversation, named by the
+// digest of its draft: the answer then confirms it. With "" a draft that waits is dropped, for the
+// gate was answered without it.
+func (e *Engine) AnswerDraft(ctx context.Context, run, digest, draft string, choices []artifacts.Answer, remark string, about ...artifacts.Kind) error {
 	kind := artifacts.Design
 	if len(about) == 1 {
 		kind = about[0]
@@ -397,12 +419,35 @@ func (e *Engine) AnswerDesign(ctx context.Context, run, digest string, choices [
 		if err := c.decideGate(&r, &n, g, gateAnswered, digest, oneLine(strings.Join(words, "; "))); err != nil {
 			return err
 		}
-		if _, err := c.publish(nodeScope(&r, &n), artifacts.Answers, artifacts.Producer{Actor: c.by}, []string{g.Design.ID}, a.digest, a.size); err != nil {
+		said, err := c.publish(nodeScope(&r, &n), artifacts.Answers, artifacts.Producer{Actor: c.by}, []string{g.Design.ID}, a.digest, a.size)
+		if err != nil {
 			return err
 		}
 		wrote, err := c.Node(document.Producer.Node)
 		if err != nil {
 			return err
+		}
+		t, err := TalkOf(c, run)
+		if err != nil {
+			return err
+		}
+		switch {
+		case draft != "" && t.Draft != draft:
+			return fmt.Errorf("%w: no agreement of that text waits", ErrRefused)
+		case draft != "":
+			// It is of the document that is written again, so the new node is given it here.
+			t.DraftNode = wrote.ID
+			err = c.settleDraft(&r, t, agreementConfirmed, said)
+		case t.Draft != "":
+			err = c.settleDraft(&r, t, agreementDropped, "")
+		}
+		if err != nil {
+			return err
+		}
+		if !e.talking(run) {
+			if err := c.lift(&r, "", false); err != nil {
+				return err
+			}
 		}
 		stage, _ := r.Route.Stage(wrote.Stage)
 		inputs, err := c.again(&r, stage)
@@ -417,7 +462,7 @@ func (e *Engine) AnswerDesign(ctx context.Context, run, digest string, choices [
 }
 
 // again is what a stage is given when it writes its document of a gate once more: what its last
-// node read, with the run's latest specification and alternatives in place of those, that document,
+// node read, with the run's latest discovery, specification and alternatives in place of those, that document,
 // and every answer given at the run's gate. None while the stage has written none in the run.
 func (c *change) again(r *Run, stage process.Stage) ([]string, error) {
 	list, err := c.Nodes(r.ID)
@@ -436,7 +481,7 @@ func (c *change) again(r *Run, stage process.Stage) ([]string, error) {
 			return nil, err
 		}
 		switch a.Kind {
-		case artifacts.Specification, artifacts.Alternatives:
+		case artifacts.Discovery, artifacts.Specification, artifacts.Alternatives:
 			latest[a.Kind] = a.ID
 		case artifacts.Design:
 			designs[a.ID] = true

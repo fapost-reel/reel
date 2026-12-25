@@ -80,6 +80,7 @@ describe('Reel itself', () => {
                 under({ project: 'q', name: 'shop', task: 'fix-login', run: 'r2', stage: 'review', since: '2026-12-25T11:00:00Z' }),
                 under({ kind: 'script', task: 'ship-it', run: 'r3', what: '.reel/hooks/announce.sh' }),
                 under({ kind: 'dialog', task: '', run: '' }),
+                under({ kind: 'dialog', task: 'add-tax', run: 'r4', stage: '' }),
                 under({ kind: 'send', task: '', run: '', what: 'the team’s settings', since: '2026-12-25T13:59:50Z' }),
             ],
         })
@@ -89,9 +90,10 @@ describe('Reel itself', () => {
         expect(said).toContain('fix-login is at review in shop for 3 h.')
         expect(said).toContain('The script .reel/hooks/announce.sh of ship-it runs after its merge for 12 min.')
         expect(said).toContain('A dialog about a new task is open in app for 12 min.')
+        expect(said).toContain('A conversation about a step of add-tax is open for 12 min.')
         expect(said).toContain('A change of the team’s settings is being sent in app for less than a minute.')
         expect(said).toContain('A stop now cuts the stage off.')
-        expect(page.findAll('a').map((a) => a.attributes('href'))).toEqual(['/projects/p/runs/r1', '/projects/q/runs/r2', '/projects/p/runs/r3'])
+        expect(page.findAll('a').map((a) => a.attributes('href'))).toEqual(['/projects/p/runs/r1', '/projects/q/runs/r2', '/projects/p/runs/r3', '/projects/p/runs/r4'])
     })
 
     it('says of work that is no stage only that a stop breaks it off', () => {

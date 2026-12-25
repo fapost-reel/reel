@@ -29,7 +29,7 @@ function said(w: UnderWay): [string, string] {
         case 'merge': return w.run ? ['', ' is being merged'] : ['A change of ' + w.what + ' is being merged', '']
         case 'update': return ['The branch of ', ' is being brought up to date']
         case 'send': return ['A change of ' + w.what + ' is being sent', '']
-        case 'dialog': return ['A dialog about a new task is open', '']
+        case 'dialog': return w.run ? ['A conversation about a step of ', ' is open'] : ['A dialog about a new task is open', '']
         case 'issue': return ['The issue ' + w.what + ' is being read', '']
     }
 }

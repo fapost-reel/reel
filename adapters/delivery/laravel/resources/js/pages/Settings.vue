@@ -32,7 +32,8 @@ const wait = useSetting({ path: () => address('/settings/checks_wait'), body: (v
 const account = useSetting({ path: () => address('/account'), body: (value) => ({ login: value }), error: 'start', stored: () => props.own.account })
 const depth = useSetting({ path: () => address('/settings/route_depth'), body: (value) => ({ value }), error: 'route_depth', stored: () => props.own.depth ?? 'full' })
 const access = useSetting({ path: () => address('/settings/check_access'), body: (value) => ({ value }), error: 'check_access', stored: () => props.own.access ?? 'closed' })
-const fields = { level: level.value, access: access.value, depth: depth.value, parallel: parallel.value, wait: wait.value, account: account.value }
+const conversations = useSetting({ path: () => address('/settings/conversations'), body: (value) => ({ value }), error: 'conversations', stored: () => props.own.conversations ?? 'one' })
+const fields = { conversations: conversations.value, level: level.value, access: access.value, depth: depth.value, parallel: parallel.value, wait: wait.value, account: account.value }
 
 /** The logins known here for the project's forge; null while they are asked. */
 const logins = ref<string[] | null>(null)
@@ -94,6 +95,17 @@ watch(
                                 <option value="lean">Lean</option>
                             </select>
                             <template #means>How much of its route a task takes unless it says so itself. Lean leaves out the plan of a T2 task.</template>
+                        </SettingRow>
+                        <SettingRow name="Conversations" field="set-conversations" :refusal="conversations.refusal()">
+                            <select id="set-conversations" v-model="fields.conversations.value" class="field" :disabled="conversations.busy.value" @change="conversations.save()">
+                                <option value="one">One for the whole task</option>
+                                <option value="new">A new one every time</option>
+                            </select>
+                            <template #means>
+                                What the agent you talk with remembers. One for the whole task: the talk about the new task, its design and every
+                                later stage goes on as one, and Reel keeps what was said on this Mac until the task is over. A new one every
+                                time: it knows only what you agreed on before, and nothing said is kept.
+                            </template>
                         </SettingRow>
                         <SettingRow name="Access of checks" field="set-access" :refusal="access.refusal()">
                             <select id="set-access" v-model="fields.access.value" class="field" :disabled="access.busy.value" @change="access.save()">

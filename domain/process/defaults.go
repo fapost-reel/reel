@@ -16,6 +16,10 @@ func DefaultFile() []byte { return slices.Clone(defaultText("process.yaml")) }
 // project cannot replace it: Reel reads the result it asks for.
 func Dialog() []byte { return slices.Clone(defaultText("dialog.md")) }
 
+// Discuss is what the agent of a conversation about a stage of a run is told. As with Dialog, a
+// project cannot replace it.
+func Discuss() []byte { return slices.Clone(defaultText("discuss.md")) }
+
 // defaultText is an embedded default by its name under defaults/, or nil when there is none.
 func defaultText(name string) []byte {
 	b, err := defaults.ReadFile("defaults/" + name)

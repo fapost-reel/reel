@@ -230,3 +230,31 @@ describe('the access of the checks', () => {
         expect(sent()).toEqual([['/projects/p/settings/check_access', { value: 'open' }]])
     })
 })
+
+describe('what the agent you talk with remembers', () => {
+    it('is one for the whole task unless said otherwise, in the words of the design, and saved at once', async () => {
+        const page = mount(Settings, { props: { ...frame, own: { parallel: 1, checksWait: 30, account: '' }, team: team() } })
+        await flushPromises()
+        const field = page.find<HTMLSelectElement>('#set-conversations')
+        expect(field.findAll('option').map((o) => o.text())).toEqual(['One for the whole task', 'A new one every time'])
+        expect(field.element.value).toBe('one')
+        expect(page.text().replace(/\s+/g, ' ')).toContain(
+            'What the agent you talk with remembers. One for the whole task: the talk about the new task, its design and every later stage goes on as one, ' +
+                'and Reel keeps what was said on this Mac until the task is over. A new one every time: it knows only what you agreed on before, and nothing said is kept.',
+        )
+        await field.setValue('new')
+        expect(sent()).toEqual([['/projects/p/settings/conversations', { value: 'new' }]])
+    })
+
+    it('shows why it was refused, and the former value returns', async () => {
+        const page = mount(Settings, { props: { ...frame, own: { parallel: 1, checksWait: 30, account: '', conversations: 'new' }, team: team() } })
+        await flushPromises()
+        await page.find('#set-conversations').setValue('one')
+        const options = vi.mocked(router.post).mock.lastCall![2]!
+        options.onError!({ conversations: 'refused: not that one' })
+        options.onFinish!({} as never)
+        await flushPromises()
+        expect((page.find('#set-conversations').element as HTMLSelectElement).value).toBe('new')
+        expect(page.find('[role="alert"]').text()).toBe('not that one')
+    })
+})

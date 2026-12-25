@@ -2,7 +2,6 @@ package lead
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"strings"
@@ -18,9 +17,11 @@ import (
 // Talk starts a conversation about a new task of the project: an agent in a copy of the project at
 // the checkout's commit, on the executor that judges a task's class. No task, run or node is made.
 // ctx bounds the start; the conversation lasts until it is closed.
-func (l *Leader) Talk(ctx context.Context, project, opening string) (executors.Conversation, error) {
+// name is the one the ticket gave the conversation, previous that of an earlier dialog of the same
+// form, whose memory this one goes on from, "" for none.
+func (l *Leader) Talk(ctx context.Context, project, name, previous, opening string) (executors.Conversation, error) {
 	if !l.swept.Load() {
-		return nil, errors.New("Reel is still starting. Try again in a moment.")
+		return nil, errStarting
 	}
 	// It becomes a file that the agent reads and sends on.
 	if kinds := artifacts.FindSecrets([]byte(opening)); len(kinds) > 0 {
@@ -58,27 +59,29 @@ func (l *Leader) Talk(ctx context.Context, project, opening string) (executors.C
 			leave()
 		}
 	}()
-	name := executors.ConversationPrefix + rand.Text()
-	tree, err := l.Trees.Create(ctx, name, p.Path, p.Path, commit, nil)
+	talk := executors.Talk{
+		Attempt: name, Executor: executor,
+		Instruction: process.Dialog(), Files: []executors.File{{Name: "1-opening.md", Content: []byte(opening)}},
+		Result: "brief.json", Check: l.checkDraft(project), Keep: l.keeps(p),
+	}
+	before := memoryOfDialog(project, previous)
+	if talk.Keep {
+		talk.Memory, _ = l.recall(before)
+		l.noteOpen(project, name, memoryOfDialog(project, name))
+	}
+	started, tree, err := l.converse(ctx, talker, talk, p.Path, p.Path, commit)
 	if err != nil {
+		l.forgetOpen(project, name)
 		return nil, err
 	}
-	started, err := talker.Talk(ctx, executors.Talk{
-		Attempt: name, Executor: executor, Tree: tree.Path,
-		Instruction: process.Dialog(), Opening: []byte(opening), Check: l.checkDraft(project),
-	})
-	if err != nil {
-		// The tree stays where a process may still work in it: the next start deals with it.
-		if !errors.Is(err, workspace.ErrAlive) {
-			l.removeDialogTree(context.WithoutCancel(ctx), tree)
-		}
-		return nil, err
+	if talk.Keep {
+		l.move(before, memoryOfDialog(project, name))
 	}
 	if err := l.Engine.DialogStarted(context.WithoutCancel(ctx), project); err != nil {
 		l.log().Error("a dialog could not be journalled", "project", project, "error", err)
 	}
 	talking = true
-	return &dialog{Conversation: started, leader: l, project: project, tree: tree, leave: leave}, nil
+	return &dialog{Conversation: started, leader: l, project: project, name: name, keep: talk.Keep, tree: tree, leave: leave}, nil
 }
 
 func (l *Leader) removeDialogTree(ctx context.Context, tree workspace.Tree) {
@@ -121,9 +124,12 @@ type dialog struct {
 	executors.Conversation
 	leader  *Leader
 	project string
-	tree    workspace.Tree
-	mu      sync.Mutex
-	closed  bool
+	name    string
+	// keep says that what was said is handed back.
+	keep   bool
+	tree   workspace.Tree
+	mu     sync.Mutex
+	closed bool
 	// leave counts the conversation out of the way of a stop.
 	leave func()
 	// journalled says that the journal has its end.
@@ -157,6 +163,14 @@ func (d *dialog) Close(ctx context.Context) error {
 		return err
 	}
 	d.closed = true
+	if d.keep {
+		memory, err := d.Memory()
+		if why := d.leader.store(ctx, d.project, memoryOfDialog(d.project, d.name), memory, err); why != "" {
+			d.leader.log().Warn("what was said in a dialog is not kept", "project", d.project, "reason", why)
+			d.leader.missed(d.project, d.name, why)
+		}
+		d.leader.forgetOpen(d.project, d.name)
+	}
 	d.leader.removeDialogTree(ctx, d.tree)
 	return nil
 }

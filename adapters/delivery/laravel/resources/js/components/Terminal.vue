@@ -75,7 +75,7 @@ async function show() {
     undo.push(props.terminal.read((bytes) => term.write(bytes)))
     // Not out of a field the person went on typing in while the agent started.
     const at = document.activeElement
-    if (at === document.body || box.value.closest('.agent-dialog')?.contains(at)) term.focus()
+    if (at === document.body || box.value.closest('.agent-dialog, .conversation')?.contains(at)) term.focus()
 }
 
 onMounted(() => show().catch(() => !gone && props.terminal.fail('The terminal could not be loaded. Reload the page.')))

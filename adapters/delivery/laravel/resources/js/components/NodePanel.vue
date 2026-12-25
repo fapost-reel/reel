@@ -1,19 +1,20 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useForge } from '../forge'
-import { duration, named } from '../format'
+import { duration, money, named } from '../format'
 import { execution } from '../status'
 import type { Node, Run, Stage } from '../types'
 import Artifact from './Artifact.vue'
 import NodeAttempts from './NodeAttempts.vue'
 import HoldMerge from './HoldMerge.vue'
 import NodeInputs from './NodeInputs.vue'
+import NoData from './NoData.vue'
 import Status from './Status.vue'
 import StopStage from './StopStage.vue'
 
 /** A node, or a stage that was not started. */
-const props = defineProps<{ node: Node | null; stage?: Stage; baseCommit: string; run?: Run; clock?: number; busy?: boolean }>()
-const emit = defineEmits<{ again: [left: number]; stop: [data: Record<string, unknown>]; hold: [data: Record<string, unknown>] }>()
+const props = defineProps<{ node: Node | null; stage?: Stage; baseCommit: string; run?: Run; clock?: number; busy?: boolean; talking?: boolean }>()
+const emit = defineEmits<{ again: [left: number]; stop: [data: Record<string, unknown>]; hold: [data: Record<string, unknown>]; discuss: [node: string] }>()
 const forge = useForge()
 
 /** The stop this node can be given: that of the attempt at work on it. */
@@ -73,11 +74,23 @@ const tab = computed<Tab>(() => chosen.value ?? (props.node?.output ? 'Output' :
             <div class="node-head">
                 <h2>{{ node.stage }}</h2>
                 <Status :said="execution(node.status)" />
+                <button v-if="node.discuss && !stoppable" type="button" class="btn" :disabled="!!node.discuss.no || busy || talking" @click="emit('discuss', node.id)">Discuss</button>
                 <div class="seg" role="group" aria-label="Show">
                     <button v-for="t in tabs" :key="t" type="button" :aria-pressed="tab === t" @click="chosen = t">{{ t }}</button>
                 </div>
             </div>
-            <StopStage v-if="stoppable" :stage="node.stage" :attempt="stoppable.attempt" :asked="stoppable.asked" :busy="!!busy" @stop="emit('stop', $event)" />
+            <div v-if="stoppable" class="node-actions">
+                <StopStage :stage="node.stage" :attempt="stoppable.attempt" :asked="stoppable.asked" :busy="!!busy" @stop="emit('stop', $event)" />
+                <button v-if="node.discuss" type="button" class="btn" :disabled="!!node.discuss.no || busy || talking" @click="emit('discuss', node.id)">Discuss</button>
+            </div>
+            <p v-if="node.discuss?.no" class="c3">{{ node.discuss.no }}</p>
+            <dl v-if="node.discuss?.talks" class="sum talk-cost">
+                <dt>Conversations</dt>
+                <dd>
+                    <NoData v-if="node.discuss.cost === null" why="The agent's program told no cost of them" />
+                    <template v-else>{{ money(node.discuss.cost) }}<span class="c3"> estimated</span></template>
+                </dd>
+            </dl>
             <p v-if="merge" class="merge" role="status">{{ merge }}</p>
             <HoldMerge v-if="holdable" :key="run!.id" :busy="!!busy" @hold="emit('hold', $event)" />
             <template v-if="merge && run?.merge?.left">

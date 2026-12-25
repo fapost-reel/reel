@@ -61,8 +61,11 @@ func (l *Leader) merging(ctx context.Context) {
 			key := d.run.ID + " " + d.pull.Answered.String()
 			seen[key] = l.merge(ctx, d, before[key])
 		}
+		// A wait that a conversation held and that has just ended begins anew.
+		l.release(ctx)
 		// Asked anew each turn: what waits to be merged passes over a run that has been.
 		l.closing(ctx)
+		l.forget(ctx)
 		var changes []nodes.FileChange
 		if l.Publisher != nil {
 			if changes, err = l.changes(ctx, nodes.ChangeWaiting); err != nil && ctx.Err() == nil {
@@ -212,6 +215,10 @@ func (k look) told() bool { return k != "" && k != silent }
 func (l *Leader) merge(ctx context.Context, d due, before look) look {
 	if d.pull.Held {
 		return l.heldBack(ctx, d, before)
+	}
+	// Nothing is merged, and no limit runs out, while somebody talks about the run.
+	if l.Talking(d.run.ID) {
+		return ""
 	}
 	// While it is a person who is waited for, the forge is not asked about.
 	if d.pull.Waits() {
@@ -592,7 +599,7 @@ func (l *Leader) mergeNow(ctx context.Context, d due, pull artifacts.PullRequest
 	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
 		standing, err = nodes.PullOf(tx, d.run.ID)
 		return err
-	}); err != nil || standing.Held {
+	}); err != nil || standing.Held || l.Talking(d.run.ID) {
 		return
 	}
 	switch err := l.Outbox.Merge(ctx, d.root, d.account, pull); {

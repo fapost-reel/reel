@@ -6,7 +6,7 @@ domains: []
 paths:
   - "adapters/delivery/**"
 summary: "Rules and values for interface code: status shapes, meaning and values of colours in both themes, missing data, contrast, type, sizes, breakpoints, buttons and error texts."
-reviewed_at: 2026-12-24
+reviewed_at: 2026-12-25
 ---
 # How the interface looks
 
@@ -22,6 +22,7 @@ names and never writes a colour value into a component.
   yet. This fixes the shapes, not which task builds them.
 - The words are those of `domain/nodes`. An unknown outcome is a triangle in place of the circle.
 - Colour never stands alone: a shape and a word are beside it.
+- A stage outside Reel is amber only while the person's word is what ends it. It has no bar: days on the shared scale would leave the work no room.
 
 | Colour | Means | Never |
 |---|---|---|
