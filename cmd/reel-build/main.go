@@ -26,8 +26,8 @@ import (
 
 const usage = "Usage: reel-build next|stable [--data DIR]\n"
 
-// macTests are the packages whose tests Linux does not run, so the check on GitHub says nothing of them.
-var macTests = []string{"./adapters/sandbox/...", "./adapters/trees/...", "./adapters/secrets/...", "./adapters/desktop/...", "./cmd/reel/..."}
+// macTests are the packages with tests that Linux does not run, so the check on GitHub says nothing of them.
+var macTests = []string{"./adapters/runtime/claude-code/...", "./adapters/sandbox/...", "./adapters/trees/...", "./adapters/secrets/...", "./adapters/desktop/...", "./cmd/reel/..."}
 
 // check is the name of the check on GitHub that a build waits for.
 const check = "checks"

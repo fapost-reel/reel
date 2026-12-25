@@ -50,11 +50,31 @@ const (
 	killVar = "REEL_TEST_KILL"
 	// pidsVar is a file the builds add their processes to, touchedVar one that the machine of a
 	// build writes what it did to.
-	pidsVar    = "REEL_TEST_PIDS"
+	pidsVar = "REEL_TEST_PIDS"
+	// dataVar is the data directory of the parent.
+	dataVar    = "REEL_TEST_DATA"
 	touchedVar = "REEL_TEST_TOUCHED"
 	// ownVar is the time of the commit the played program says it was made from.
 	ownVar = "REEL_TEST_OWN"
+	// keptVar is the file the played program says it runs from.
+	keptVar = "REEL_TEST_KEPT"
 )
+
+// lateEvent in killVar has something written into the journal while the build that runs is asked to
+// stop, instead of a kill.
+const lateEvent = "late-event"
+
+func lateAnswer() {
+	d, err := sql.Open("sqlite", filepath.Join(os.Getenv(dataVar), sqlite.File)+"?_pragma=busy_timeout(5000)")
+	if err == nil {
+		_, err = d.Exec(`insert into events (project_id, task_id, run_id, node_id, attempt_id, type, actor, reason, version, occurred_at, recorded_at)
+			values ('', '', '', '', '', 'answered.late', 'person', '', 'v', '2026-12-25T00:00:00Z', '2026-12-25T00:00:00Z')`)
+		err = errors.Join(err, d.Close())
+	}
+	if err != nil {
+		panic(err)
+	}
+}
 
 const addedMigration = "9999_01_01_000000_added_by_a_newer_build"
 
@@ -126,7 +146,7 @@ func play(as string) int {
 	}
 	browser = func(string) error { return errors.New("a test opens no browser") }
 	folders = noFolders{}
-	running = func() (string, error) { return "", nil }
+	running = func() (string, error) { return os.Getenv(keptVar), nil }
 	if at, err := time.Parse(time.RFC3339, os.Getenv(ownVar)); err == nil {
 		ownBuild = func() (buildinfo.Build, bool) { return buildinfo.Build{Commit: "ccccccc", At: at}, true }
 	}
@@ -145,6 +165,10 @@ func play(as string) int {
 	case as == "parent":
 		step := os.Getenv(killVar)
 		parentAt = func(at string) {
+			if at == "trying" && step == lateEvent {
+				lateAnswer()
+				return
+			}
 			if at == step {
 				_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
 				time.Sleep(time.Minute)
@@ -324,7 +348,7 @@ func (l line) serve(kill string) *served {
 	}
 	p := &served{out: &output{}, done: make(chan struct{})}
 	p.cmd = exec.Command(self, "serve", "--data", l.data, "--port", "0", "--assets", l.assets, "--no-open")
-	p.cmd.Env = append(os.Environ(), playVar+"=parent", killVar+"="+kill, pidsVar+"="+l.pids, touchedVar+"="+l.touched)
+	p.cmd.Env = append(os.Environ(), playVar+"=parent", killVar+"="+kill, pidsVar+"="+l.pids, dataVar+"="+l.data, touchedVar+"="+l.touched)
 	p.cmd.Stdout, p.cmd.Stderr = p.out, p.out
 	p.cmd.WaitDelay = time.Second
 	if err := p.cmd.Start(); err != nil {
@@ -800,6 +824,33 @@ func TestAGoingBackThatFailsKeepsTheNewerBuild(t *testing.T) {
 	p.serving(t, 3)
 	if s := l.state(); s.Current != later || s.Trying != nil || s.Failed == nil || !l.migrated() {
 		t.Fatalf("%+v %v: %s", s, l.migrated(), p.out.String())
+	}
+}
+
+// What is written between the press to go back and the end of the build that runs is not lost: the
+// newer build goes on, on its own records.
+func TestAGoingBackDoesNotLoseWhatWasWrittenMeanwhile(t *testing.T) {
+	t.Parallel()
+	l := newLine(t, "newer")
+	p := l.serve(lateEvent)
+	p.serving(t, 1)
+	l.press(later)
+	p.serving(t, 2)
+	if why := l.ask("/reel/back", map[string]any{}); why != "" {
+		t.Fatal(why)
+	}
+	p.serving(t, 3)
+	if s := l.state(); s.Current != later || s.Previous != older || s.Trying != nil || s.Failed == nil || !strings.Contains(s.Failed.Why, "has worked since") {
+		t.Errorf("%+v %+v", s, s.Failed)
+	}
+	d, err := sql.Open("sqlite", filepath.Join(l.data, sqlite.File))
+	must(t, err)
+	defer d.Close()
+	var n int
+	must(t, d.QueryRow("select count(*) from events where type = 'answered.late'").Scan(&n))
+	// One of the switch forward, one of the press to go back.
+	if n != 2 || !l.migrated() {
+		t.Errorf("%d events are left, migrated %v", n, l.migrated())
 	}
 }
 

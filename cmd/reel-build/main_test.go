@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -129,5 +130,42 @@ func TestStableIsMadeOnce(t *testing.T) {
 	again := &world{}
 	if err := place(t, again, data, "stable"); err == nil || !strings.Contains(err.Error(), "button") || len(again.ran) != 0 {
 		t.Error(err, again.ran)
+	}
+}
+
+// Every package with tests that Linux leaves out is tested on this Mac before a build may take over.
+func TestTheMacTestsMissNoPackage(t *testing.T) {
+	root := filepath.Join("..", "..")
+	found := 0
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (d.Name() == "node_modules" || path != root && strings.HasPrefix(d.Name(), ".") && d.Name() != "..") {
+			return filepath.SkipDir
+		}
+		if !strings.HasSuffix(d.Name(), "_test.go") {
+			return nil
+		}
+		content, err := os.ReadFile(path)
+		if err != nil || !strings.HasSuffix(d.Name(), "_darwin_test.go") && !strings.Contains(string(content), "\n//go:build darwin") && !strings.HasPrefix(string(content), "//go:build darwin") {
+			return err
+		}
+		found++
+		dir, err := filepath.Rel(root, filepath.Dir(path))
+		if err != nil {
+			return err
+		}
+		covered := slices.ContainsFunc(macTests, func(pattern string) bool {
+			base := strings.TrimSuffix(strings.TrimPrefix(pattern, "./"), "/...")
+			return dir == base || strings.HasPrefix(dir, base+"/")
+		})
+		if !covered {
+			t.Errorf("the tests of %s run neither on GitHub nor before a switch", dir)
+		}
+		return nil
+	})
+	if err != nil || found == 0 {
+		t.Fatal(found, err)
 	}
 }

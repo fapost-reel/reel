@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/fapost-reel/reel/adapters/delivery/daemon"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
 )
 
@@ -120,14 +121,18 @@ func syncPath(path string) error {
 }
 
 // withLastGood adds to a failed migration the program that can open the records as they were.
-func withLastGood(data string, err error) error {
+func withLastGood(o options, err error) error {
 	var failed *sqlite.MigrationError
 	if !errors.As(err, &failed) || failed.Copy == "" || failed.Return != nil {
 		return err
 	}
-	kept := lastGood(data)
+	kept := lastGood(o.data)
 	if _, missing := os.Stat(kept); missing != nil {
 		return fmt.Errorf("%w\nNo Reel that worked on them is kept yet: build the commit you ran before.", err)
 	}
-	return fmt.Errorf("%w\nThe last Reel that worked on them is kept: run %q serve --data %q", err, kept, data)
+	line := ""
+	if o.line == daemon.Next {
+		line = " --next"
+	}
+	return fmt.Errorf("%w\nThe last Reel that worked on them is kept: run %q serve%s --data %q", err, kept, line, o.data)
 }

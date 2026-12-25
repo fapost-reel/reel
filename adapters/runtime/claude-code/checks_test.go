@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -379,7 +380,13 @@ func TestOpenChecksRunOneAtATime(t *testing.T) {
 		return checked{out: "own: tests: pass\n"}
 	})
 	held = f.limitsTree(t)
-	f.runtime.OwnPorts = reels
+	var more atomic.Bool
+	f.runtime.OwnPorts = func() []int {
+		if more.Load() {
+			return append(reels(), 50002)
+		}
+		return reels()
+	}
 	f.request.Checks.Access = "open"
 	// other starts one more attempt on the same machine.
 	other := func(attempt, access string) executors.Execution {
@@ -422,6 +429,8 @@ func TestOpenChecksRunOneAtATime(t *testing.T) {
 	if res := result(t, closed); res.Status != executors.Completed {
 		t.Errorf("closed: %s %+v", res.Status, res.Failure)
 	}
+	// A port that Reel learns of while the second waits is closed to it too.
+	more.Store(true)
 	close(release)
 	enters("the second, after the first")
 	for name, execution := range map[string]executors.Execution{"first": first, "second": second} {
@@ -433,6 +442,9 @@ func TestOpenChecksRunOneAtATime(t *testing.T) {
 		if waited != (name == "second") {
 			t.Errorf("%s: told that it waits: %v", name, waited)
 		}
+	}
+	if last := f.sandbox.checkLimits[len(f.sandbox.checkLimits)-1]; !slices.Contains(last.Closed, 50002) {
+		t.Errorf("the second ran with the ports of before its wait: %v", last.Closed)
 	}
 }
 

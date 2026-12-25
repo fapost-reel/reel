@@ -698,7 +698,30 @@ func TestNextRunsTheNewestBuild(t *testing.T) {
 	if _, err := os.Stat(note); !errors.Is(err, fs.ErrNotExist) {
 		t.Error("started the build it is already:", err)
 	}
+	// So does the program kept as the last that worked, named after a migration that failed: the newest
+	// build would fail again.
+	must(t, os.MkdirAll(filepath.Dir(lastGood(p.next)), 0o700))
+	must(t, os.RemoveAll(lastGood(p.next)))
+	must(t, os.WriteFile(lastGood(p.next), []byte("kept"), 0o700))
+	serve(keptVar + "=" + lastGood(p.next))
+	if _, err := os.Stat(note); !errors.Is(err, fs.ErrNotExist) {
+		t.Error("the program kept was replaced by the newest build:", err)
+	}
 	// So does any where there is no build.
 	must(t, os.RemoveAll(folder.Builds()))
 	serve()
+}
+
+func TestAFailedMigrationOfNextNamesACommandThatWorks(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	must(t, os.MkdirAll(filepath.Dir(lastGood(data)), 0o700))
+	must(t, os.WriteFile(lastGood(data), []byte("kept"), 0o700))
+	failed := &sqlite.MigrationError{Cause: errors.New("it broke"), Copy: "copy"}
+	if got := withLastGood(options{data: data, line: daemon.Next}, failed).Error(); !strings.Contains(got, "serve --next --data") {
+		t.Error(got)
+	}
+	if got := withLastGood(options{data: data, line: daemon.Stable}, failed).Error(); strings.Contains(got, "--next") {
+		t.Error(got)
+	}
 }

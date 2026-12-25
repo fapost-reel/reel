@@ -104,6 +104,17 @@ func Keep(ctx context.Context, dir string) (name string, err error) {
 	return filepath.Base(path), nil
 }
 
+// LastEvent is the number of the last event of the journal, for a parent while no build runs.
+func LastEvent(ctx context.Context, dir string) (last int64, err error) {
+	d, err := readOnly(filepath.Join(dir, File))
+	if err != nil {
+		return 0, err
+	}
+	defer func() { err = errors.Join(err, d.Close()) }()
+	err = d.QueryRowContext(ctx, "select coalesce(max(seq), 0) from events").Scan(&last)
+	return last, err
+}
+
 // Rewind puts the named copy in place of the records, which are kept beside. It does nothing where
 // the records are those of the copy.
 func Rewind(ctx context.Context, dir, name string) error {

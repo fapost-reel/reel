@@ -1204,6 +1204,31 @@ func TestTheQueueWaitsAtAShutGate(t *testing.T) {
 	})
 }
 
+// A run answered while a switch waits goes on once the switch is given up, with nothing else happening.
+func TestAnAnsweredRunGoesOnWhenTheGateOpens(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.asking()
+		r := w.auto("first", nodes.Stops)
+		l := w.leader(w.store)
+		stop := run(w, l)
+		defer stop()
+		settle()
+		l.Engine.Drain(switching)
+		w.answer(r.ID)
+		settle()
+		if got := w.run(r.ID).Status; got != nodes.RunReady {
+			t.Fatalf("while the gate is shut: %s", got)
+		}
+		l.Engine.Reopen()
+		time.Sleep(2 * time.Minute)
+		synctest.Wait()
+		if got := w.run(r.ID).Status; got == nodes.RunReady {
+			t.Error("it stands still")
+		}
+	})
+}
+
 // Where the other Reel of the Mac keeps the project from this one, the autopilot makes no tree, and
 // that sets no task aside and suspends nothing: it passes by itself.
 func TestTheQueueWaitsForTheOtherLine(t *testing.T) {

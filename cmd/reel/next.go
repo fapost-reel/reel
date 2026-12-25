@@ -123,6 +123,10 @@ func runNewest(o options, args []string, stdout io.Writer) error {
 	if os.Getenv(newestVar) != "" {
 		return os.Unsetenv(newestVar)
 	}
+	// The program kept as the last that worked is started where the newest build failed.
+	if o.program != "" && sameFolder(o.program, lastGood(o.data)) {
+		return nil
+	}
 	folder := local.Folder{Data: o.beside}
 	list, err := folder.List()
 	if err != nil || len(list) == 0 {

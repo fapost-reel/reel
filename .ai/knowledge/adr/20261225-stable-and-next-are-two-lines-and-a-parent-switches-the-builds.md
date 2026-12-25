@@ -67,6 +67,8 @@ as a check starts, are closed to stable's open checks.
 - While a next runs that does not say its ports within 2 s, stable's checks run closed.
 - A build made before this decision knows neither the refusal nor `--next`. The data folder and program of before the first
   update have to be copied by hand once.
+- Next asks stable for its autopilot alone. Where stable takes a project that a stopped next has already, a run a person starts in next,
+  and what it began before, goes on there.
 - A second clone of one repository is another project to both lines.
 - Nothing tests that a change of what is written came with a migration; the review looks for it (convention-core-ports).
 - A build that ends after it was confirmed stops Reel, and it does not fall back: something may have been sent already.

@@ -372,6 +372,13 @@ func (p *parent) prepare(ctx context.Context) (again bool, err error) {
 	}
 	name, err := sqlite.Keep(ctx, p.o.data)
 	if err == nil {
+		// Asked again now that nobody writes: the build that ran took answers until it ended.
+		var last int64
+		if last, err = sqlite.LastEvent(ctx, p.o.data); err == nil {
+			err = p.state.MayReturn(last)
+		}
+	}
+	if err == nil {
 		// Written before the records are changed, so that a kill returns them.
 		p.state.Trying.Return = name
 		err = p.folder.Save(p.state)

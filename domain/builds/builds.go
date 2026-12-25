@@ -161,10 +161,16 @@ func GoBack(s State, last int64) (returns bool, err error) {
 		return false, errors.New("There is no earlier build to go back to.")
 	case s.Back.Copy == "":
 		return false, nil
-	case last > s.Back.Event:
-		return false, errors.New("This build changed how the records are kept and has worked since: going back would lose that work and the trees of those runs. Mend it with a newer build.")
 	}
-	return true, nil
+	return true, s.MayReturn(last)
+}
+
+// MayReturn says why the copy of the records may not be put back: the journal went on since it was made.
+func (s State) MayReturn(last int64) error {
+	if last > s.Back.Event {
+		return errors.New("This build changed how the records are kept and has worked since: going back would lose that work and the trees of those runs. Mend it with a newer build.")
+	}
+	return nil
 }
 
 // Try begins a switch, which only Confirm makes final.

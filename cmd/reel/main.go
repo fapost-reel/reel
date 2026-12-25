@@ -93,7 +93,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 				if o.parent != nil {
 					return nil, nil, err
 				}
-				return nil, nil, withLastGood(o.data, err)
+				return nil, nil, withLastGood(o, err)
 			}
 			content := files.New(o.data)
 			made := &nodes.Engine{
