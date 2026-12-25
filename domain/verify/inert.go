@@ -25,6 +25,7 @@ var (
 	plainTest = regexp.MustCompile("^(vitest|jest)([ \t][^&|;<>`$\n\r]*)?$")
 	// toolFolders hold what Jig, the agents and CI are told. All of them name documents.
 	toolFolders = []string{".ai/", ".claude/", ".codex/", ".agents/", ".cursor/", ".github/workflows/"}
+	otherLocks  = []string{"composer.lock", "go.sum", "Gemfile.lock", "Cargo.lock"}
 )
 
 // embedPattern finds the directive by which go puts files into the program.
@@ -216,5 +217,5 @@ func notATools(name string) bool {
 	folders, base := parts[:len(parts)-1], parts[len(parts)-1]
 	return !strings.HasPrefix(base, ".") && !slices.ContainsFunc(toolFolders, func(f string) bool { return strings.HasPrefix(name, f) }) &&
 		!slices.Contains(folders, "vendor") && !slices.Contains(folders, "node_modules") &&
-		!slices.Contains(nodeLocks, base) && base != "composer.lock" && base != "go.sum" && !slices.Contains(pythonLocks, base)
+		!slices.Contains(nodeLocks, base) && !slices.Contains(otherLocks, base) && !slices.Contains(pythonLocks, base)
 }

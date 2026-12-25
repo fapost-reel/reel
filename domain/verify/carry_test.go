@@ -143,9 +143,9 @@ func TestWhatIsNoGreenRun(t *testing.T) {
 		},
 			req: verify.Request{FullRun: "ci"}},
 		"a missing tool":     {p: func() *project { p := goProject(nil); p.missing = []string{"go"}; return p }},
-		"an unknown profile": {p: func() *project { return goProject(map[string]string{".ai/profiles/rust/profile.yaml": "name: rust\n"}) }, profiles: []string{"go", "rust"}},
-		"nothing checked": {p: func() *project { return goProject(map[string]string{".ai/profiles/rust/profile.yaml": "name: rust\n"}) },
-			profiles: []string{"rust"}},
+		"an unknown profile": {p: func() *project { return goProject(map[string]string{".ai/profiles/dart/profile.yaml": "name: dart\n"}) }, profiles: []string{"go", "dart"}},
+		"nothing checked": {p: func() *project { return goProject(map[string]string{".ai/profiles/dart/profile.yaml": "name: dart\n"}) },
+			profiles: []string{"dart"}},
 		"a skip for want of a tool": {p: func() *project {
 			p := shellProject(map[string]string{".ai/profiles/go/profile.yaml": goTable, "go.mod": "module example.com/x\n", "a.go": "package a\n"})
 			p.missing, p.there = []string{"shellcheck"}, map[string]string{}

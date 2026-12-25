@@ -369,6 +369,9 @@ var refusals = []*regexp.Regexp{
 	// python names no port it may not open, and a path only of one it may not reach.
 	regexp.MustCompile(`PermissionError: \[Errno 1\] Operation not permitted(: '(/private)?/(Users|Volumes|tmp|var/folders)/[^']*')?(\s|\x1b\[[\d;]*m)*$`),
 	regexp.MustCompile(`nodename nor servname provided`),
+	// Ruby names what it did to the path, Rust the number of the error: 1 is EPERM, 13 a right of a file.
+	regexp.MustCompile(`Operation not permitted @ \w+ - (\([^,]+, |\()?(/private)?/(Users|Volumes|tmp|var/folders)`),
+	regexp.MustCompile(`Os \{ code: 1, kind: PermissionDenied, message: "Operation not permitted" \}|Operation not permitted \(os error 1\)`),
 }
 
 // noise is what Apple's tools say in a node beside a build that goes on all the same.
