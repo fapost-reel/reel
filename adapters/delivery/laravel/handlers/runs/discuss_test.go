@@ -109,17 +109,21 @@ func TestADiscussedRunWaitsForYou(t *testing.T) {
 	for name, c := range map[string]struct {
 		how   nodes.TalkEnd
 		draft string
-	}{"broken off": {nodes.TalkBroke, ""}, "with a draft": {nodes.TalkDrafted, "Keep it short."}} {
+	}{"broken off": {nodes.TalkBroke, ""}, "held": {nodes.TalkHeld, ""}, "with a draft": {nodes.TalkDrafted, "Keep it short."}} {
 		t.Run(name, func(t *testing.T) {
 			e, m, talks, r, analyze := analysed(t)
 			talk(e, r.ID, analyze.ID, "dialog-one", c.how, c.draft)
 			serveTalks(e, m, talks)
 
+			how := string(c.how)
+			if c.how == nodes.TalkHeld {
+				how = "ended"
+			}
 			got, run, _ := discussed(e, path(e, r))
 			if run.Need != "discussed" || !slices.Contains(run.Strip, "waiting") || run.Pause != nil {
 				t.Errorf("run %+v", run)
 			}
-			if got == nil || !got.Holds || got.Live || got.How != string(c.how) || got.Before != "implement" ||
+			if got == nil || !got.Holds || got.Live || got.How != how || got.Before != "implement" ||
 				got.Stage != "analyze" || got.Node != analyze.ID || got.Started == "" || got.Ended == "" || (got.Draft != nil) != (c.draft != "") {
 				t.Fatalf("talk %+v", got)
 			}

@@ -528,17 +528,18 @@ func (f *failing) Write(ctx context.Context, fn func(nodes.Tx) error) error {
 // A conversation whose start cannot be written hands the merge it took over back before another may
 // begin, and one whose hold of the merge cannot be written does not begin.
 func TestAStartThatCannotBeWritten(t *testing.T) {
-	waiting := func(t *testing.T) (*dialogs, *lead.Leader, *failing, nodes.Run, func()) {
+	waiting := func(t *testing.T) (*dialogs, *lead.Leader, *failing, *readAfter, nodes.Run, func()) {
 		d, l := newTalks(t)
 		d.reach(reach.Merge)
 		d.outbox.set(func(o *outbox) { o.state.Pending = 1 })
 		store := &failing{Store: d.store}
-		l.Engine.Store = store
+		reads := &readAfter{Store: store}
+		l.Engine.Store = reads
 		r := d.auto("a", nodes.Free)
 		stop := run(d.world, l)
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		return d, l, store, r, stop
+		return d, l, store, reads, r, stop
 	}
 	merged := func(d *dialogs) (n int) {
 		d.outbox.set(func(o *outbox) { n = len(o.merged) })
@@ -546,15 +547,13 @@ func TestAStartThatCannotBeWritten(t *testing.T) {
 	}
 	t.Run("another begins at once", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			d, l, store, r, stop := waiting(t)
+			d, l, store, reads, r, stop := waiting(t)
 			defer stop()
 			_, first := d.discuss(l, r.ID, "implement")
 			d.outbox.set(green)
 			d.must(l.EndTalk(d.ctx, r.ID, first))
 			node := d.node(r.ID, "implement").ID
 			// While the merge is handed back the run is still taken: one that began now would not hold it.
-			reads := &readAfter{Store: store}
-			l.Engine.Store = reads
 			why := "never asked"
 			reads.next = func() { why = l.CanDiscuss(d.ctx, r.ID, node) }
 			store.during = func() { reads.armed.Store(true) }
@@ -573,7 +572,7 @@ func TestAStartThatCannotBeWritten(t *testing.T) {
 	})
 	t.Run("the hold of the merge", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			d, l, store, r, stop := waiting(t)
+			d, l, store, _, r, stop := waiting(t)
 			defer stop()
 			// The start is the first write, the hold the second.
 			store.at.Store(2)
@@ -747,7 +746,7 @@ func TestATalkAsksWhereTheCheckoutStands(t *testing.T) {
 			t.Errorf("%v", err)
 		}
 		settle()
-		if got := d.run(r.ID); got.Need != nodes.NeedDiscussed || d.talkOf(r.ID).End != nodes.TalkBroke ||
+		if got := d.run(r.ID); got.Need != nodes.NeedDiscussed || d.talkOf(r.ID).End != nodes.TalkHeld ||
 			!strings.Contains(l.TalkNote(r.ID), "9999999") || !slices.Equal(d.agent.stages(), []string{"analyze"}) {
 			t.Fatalf("%s, note %q", d.state(r.ID), l.TalkNote(r.ID))
 		}

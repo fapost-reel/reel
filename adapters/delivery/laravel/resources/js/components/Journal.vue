@@ -21,7 +21,7 @@ const subjects = computed(() => {
 
 // The reason of a conversation's events begins with its name, which tells a person nothing.
 const names = computed(() => new Set(props.events.filter((e) => e.type === 'talk.started').map((e) => e.reason)))
-const ends: Record<string, string> = { ended: 'nothing agreed', agreement: 'an agreement written', 'broken off': 'broke off', 'not started': 'did not start' }
+const ends: Record<string, string> = { ended: 'nothing agreed', agreement: 'an agreement written', 'broken off': 'broke off', held: 'ended, the run stays held', 'not started': 'did not start' }
 
 function told(event: JournalEvent) {
     const [, ...rest] = event.reason.split(' ')

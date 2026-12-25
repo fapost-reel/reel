@@ -109,6 +109,8 @@ type telling struct {
 	// run is zero for what a project says of itself.
 	run    Run
 	manual bool
+	// since is the event that began the stop, where another one than that may tell it, else 0.
+	since int64
 }
 
 // channels are those a message goes to, by the settings of the machine as they are now.
@@ -142,6 +144,7 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 		return out, false, nil
 	}
 	var kind string
+	var since int64
 	switch e.Type {
 	case "run." + string(RunWaiting), "run." + string(RunFailed), "run." + string(RunCancelled), "run." + string(RunCompleted),
 		PullReady, PullLeft, PullMerged, ScriptPlanned, ScriptHeldBack, ScriptEnded, talkEnded:
@@ -170,14 +173,14 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 			kind = noticeStop
 		}
 		if kind != "" && r.Need == NeedDiscussed {
-			// Nobody is told of a run that waits while they talk about it: should that conversation break
-			// off, its end tells it.
-			if talks, err := talksAt(tx, r.ID, e.Seq); err != nil || talks {
+			// Nobody is told of a run that waits while they talk about it.
+			talk, _, err := newestTalk(tx, r.ID)
+			if err != nil || talk.Type == talkStarted || talk.Seq > e.Seq {
 				return out, false, err
 			}
 		}
 	case talkEnded:
-		if kind, err = brokenKind(tx, r, e); err != nil {
+		if kind, since, err = brokenOver(tx, r, e); err != nil {
 			return out, false, err
 		}
 	case "run." + string(RunFailed):
@@ -247,7 +250,7 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 			kind = noticeDecided
 		}
 	}
-	return telling{kind: kind, run: r, manual: !r.Mode.Autopilot()}, kind != "", nil
+	return telling{kind: kind, run: r, manual: !r.Mode.Autopilot(), since: since}, kind != "", nil
 }
 
 // waitsForMerge reports whether the end of a run that completed is still to come: it was to be merged,
@@ -284,12 +287,12 @@ func leftKind(tx Tx, r Run, e journal.Event) (string, error) {
 	switch why := e.Reason; {
 	case why == LeftHeld:
 		// A hold is the person's word, but not that of a conversation that broke off.
-		ours, err := HeldByTalk(tx, r.ID)
+		ours, err := heldLeft(tx, r, e)
 		if err != nil || !ours {
 			return "", err
 		}
-		t, err := TalkOf(tx, r.ID)
-		if err != nil || t.End != TalkBroke {
+		talk, broke, err := newestTalk(tx, r.ID)
+		if err != nil || !broke || talk.Seq > e.Seq {
 			return "", err
 		}
 		return noticeLeft, nil
@@ -301,50 +304,74 @@ func leftKind(tx Tx, r Run, e journal.Event) (string, error) {
 	return noticeLeft, nil
 }
 
-// talksAt reports whether a conversation about the run was open at an event, or is now.
-func talksAt(tx Tx, run string, at int64) (bool, error) {
-	before, err := tx.RunEvents(EventFilter{Run: run, Types: []string{talkStarted, talkEnded}, Before: at, Limit: 1})
-	if err != nil || len(before) == 1 && before[0].Type == talkStarted {
-		return true, err
+// Two events may speak for one stop that a conversation has to do with: the one that began it, and the
+// end of the conversation that broke off over it. The newer one does, and only where the stop was not
+// told yet.
+
+// newestTalk is the last event of the conversations about a run, zero for none.
+func newestTalk(tx Tx, run string) (e journal.Event, broke bool, err error) {
+	list, err := tx.RunEvents(EventFilter{Run: run, Types: []string{talkStarted, talkEnded}, Limit: 1})
+	if err != nil || len(list) == 0 {
+		return e, false, err
 	}
-	t, err := TalkOf(tx, run)
-	return t.Name != "" && t.End == "", err
+	e = list[0]
+	return e, e.Type == talkEnded && strings.HasSuffix(e.Reason, " "+string(TalkBroke)), nil
 }
 
-// brokenKind is what the end of a conversation says: where it broke off, what it held waits for the
-// person. Any other end is one they were there for. What began to wait after it is told by its own event.
-func brokenKind(tx Tx, r Run, e journal.Event) (string, error) {
-	last := func(kinds ...string) (journal.Event, error) {
-		list, err := tx.RunEvents(EventFilter{Run: r.ID, Types: kinds, Limit: 1})
-		if err != nil || len(list) == 0 {
-			return journal.Event{}, err
+// heldLeft reports whether an end of a merge is the word of a conversation that held it.
+func heldLeft(tx Tx, r Run, e journal.Event) (bool, error) {
+	if e.Reason != LeftHeld {
+		return false, nil
+	}
+	return HeldByTalk(tx, r.ID)
+}
+
+// brokenOver is what the end of a conversation says, with the event that began the stop: where it broke
+// off, what is held waits for the person. Any other end is one they were there for.
+func brokenOver(tx Tx, r Run, e journal.Event) (kind string, since int64, err error) {
+	newest, broke, err := newestTalk(tx, r.ID)
+	if err != nil || !broke || newest.Seq != e.Seq {
+		return "", 0, err
+	}
+	of := PullLeft
+	switch {
+	case r.Status == RunWaiting && r.Need == NeedDiscussed:
+		kind, of = noticeStop, "run."+string(RunWaiting)
+	case r.Status == RunCompleted:
+		kind = noticeLeft
+	default:
+		return "", 0, nil
+	}
+	began, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{of}, Limit: 1})
+	if err != nil || len(began) == 0 || began[0].Seq > e.Seq {
+		return "", 0, err
+	}
+	if kind == noticeLeft {
+		p, err := PullOf(tx, r.ID)
+		if err != nil || !p.Ended || p.End != began[0].Seq {
+			return "", 0, err
 		}
-		return list[0], nil
-	}
-	if !strings.HasSuffix(e.Reason, " "+string(TalkBroke)) {
-		return "", nil
-	}
-	if newest, err := last(talkStarted, talkEnded); err != nil || newest.Seq != e.Seq {
-		return "", err
-	}
-	if r.Status == RunWaiting && r.Need == NeedDiscussed {
-		if waits, err := last("run." + string(RunWaiting)); err != nil || waits.Seq > e.Seq {
-			return "", err
+		if ours, err := heldLeft(tx, r, began[0]); err != nil || !ours {
+			return "", 0, err
 		}
-		return noticeStop, nil
+		if opened, err := pullOpened(tx, r.ID); err != nil || opened == "" {
+			return "", 0, err
+		}
 	}
-	if r.Status != RunCompleted {
-		return "", nil
+	return kind, began[0].Seq, nil
+}
+
+// told reports whether the stop a message is about was told on the channel by an earlier event. One that
+// was dropped told nothing, one that failed or may have gone out is not said again.
+func (s telling) told(tx Tx, channel Channel, event int64) (bool, error) {
+	if s.since == 0 {
+		return false, nil
 	}
-	left, err := last(PullLeft)
-	if err != nil {
-		return "", err
-	}
-	began, err := last(talkStarted)
-	if err != nil || left.Seq < began.Seq || left.Seq > e.Seq || left.Reason != LeftHeld {
-		return "", err
-	}
-	return leftKind(tx, r, left)
+	list, err := tx.Notices(NoticeFilter{Channel: channel, Newest: true, Limit: noticeRead,
+		States: []NoticeState{NoticeSending, NoticeSent, NoticeFailed, NoticeUnknown}})
+	return slices.ContainsFunc(list, func(n Notice) bool {
+		return n.Run == s.run.ID && n.Kind == s.kind && n.Event >= s.since && n.Event < event
+	}), err
 }
 
 // scriptKind is what an event of a script says, with the moment it is of.
@@ -415,6 +442,11 @@ func (e *Engine) SelectNotices(ctx context.Context) (more bool, skipped []error,
 				continue
 			}
 			for _, channel := range s.channels(m) {
+				if told, err := s.told(c, channel, event.Seq); err != nil {
+					return err
+				} else if told {
+					continue
+				}
 				if err := c.InsertNotice(Notice{Event: event.Seq, Channel: channel, Project: event.Project, Task: event.Task,
 					Run: event.Run, Kind: s.kind, State: NoticeDue, At: event.RecordedAt, Updated: c.now}); err != nil {
 					return err
@@ -457,6 +489,13 @@ func (e *Engine) ClaimNotice(ctx context.Context, channel Channel) (claimed Noti
 			if len(events) == 1 && events[0].Seq == n.Event && c.now.Sub(n.At) < noticeAge {
 				s, is, err := noticeOf(c, events[0])
 				stands = err == nil && is && s.kind == n.Kind && slices.Contains(s.channels(m), channel)
+				if stands {
+					told, err := s.told(c, channel, n.Event)
+					if err != nil {
+						return err
+					}
+					stands = !told
+				}
 			}
 			n.Updated = c.now
 			if n.State = NoticeDropped; stands {

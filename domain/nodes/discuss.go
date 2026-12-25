@@ -32,6 +32,8 @@ const (
 	TalkDrafted TalkEnd = "agreement"
 	// TalkBroke: the page, the network, the agent, the daemon or the time limit cut it off.
 	TalkBroke TalkEnd = "broken off"
+	// TalkHeld: the person ended it, or its agent never started, and the run could not go on by itself.
+	TalkHeld TalkEnd = "held"
 	// TalkFailed: the agent never started.
 	TalkFailed TalkEnd = "not started"
 )
@@ -314,7 +316,7 @@ func agreementText(text string) (string, error) {
 // Told again of the same conversation it writes nothing. A draft that cannot be taken is not kept,
 // and the run waits for the person as after a conversation that broke off.
 func (e *Engine) TalkEnded(ctx context.Context, run, name string, how TalkEnd, draft []byte) error {
-	if !slices.Contains([]TalkEnd{TalkDone, TalkDrafted, TalkBroke, TalkFailed}, how) {
+	if !slices.Contains([]TalkEnd{TalkDone, TalkDrafted, TalkBroke, TalkHeld, TalkFailed}, how) {
 		return fmt.Errorf("%w: a conversation cannot end as %q", ErrRefused, how)
 	}
 	digest := ""
@@ -327,7 +329,7 @@ func (e *Engine) TalkEnded(ctx context.Context, run, name string, how TalkEnd, d
 		}
 	}
 	by := journal.Reel
-	if how == TalkDone {
+	if how == TalkDone || how == TalkHeld {
 		by = journal.Person
 	}
 	err := e.write(ctx, by, func(c *change) error {
@@ -363,7 +365,7 @@ func (e *Engine) TalkEnded(ctx context.Context, run, name string, how TalkEnd, d
 		if how != TalkFailed {
 			held = ""
 		}
-		return c.lift(&r, held, how == TalkBroke)
+		return c.lift(&r, held, how == TalkBroke || how == TalkHeld)
 	})
 	if err != nil {
 		return err

@@ -2,6 +2,7 @@ package nodes_test
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -739,6 +740,39 @@ func TestARunLeftByAConversationIsTold(t *testing.T) {
 		h.is(r.ID, nodes.RunWaiting, nodes.NeedDiscussed)
 		said(h, line)
 	})
+	t.Run("held after the person ended it", func(t *testing.T) {
+		h, r := idle(t)
+		h.close(r.ID, nodes.TalkHeld, "")
+		h.is(r.ID, nodes.RunWaiting, nodes.NeedDiscussed)
+		said(h)
+	})
+	// One stop is one message, however many conversations break off over it and whenever it is sent.
+	for _, sent := range []bool{true, false} {
+		t.Run("two break off over one stop, sent between them "+strconv.FormatBool(sent), func(t *testing.T) {
+			h, r := analysed(t)
+			h.listen()
+			implement := h.claim(r.ID)
+			h.open(r.ID, "analyze")
+			h.close(r.ID, nodes.TalkBroke, "")
+			h.must(h.engine.Finish(h.ctx, implement.ID, output(artifacts.Change)))
+			_, _ = h.engine.Claim(h.ctx, h.node(r.ID).ID)
+			h.is(r.ID, nodes.RunWaiting, nodes.NeedDiscussed)
+			h.selected()
+			if sent {
+				said(h, line)
+			}
+			h.open(r.ID, "analyze")
+			h.close(r.ID, nodes.TalkBroke, "")
+			if sent {
+				said(h)
+			} else {
+				said(h, line)
+			}
+			h.open(r.ID, "analyze")
+			h.close(r.ID, nodes.TalkBroke, "")
+			said(h)
+		})
+	}
 	t.Run("talked about again before it is said", func(t *testing.T) {
 		h, r := idle(t)
 		h.close(r.ID, nodes.TalkBroke, "")
@@ -756,12 +790,15 @@ func TestAPullRequestLeftByAConversationIsTold(t *testing.T) {
 		how   nodes.TalkEnd
 		first bool
 		want  int
+		// unread: nobody looks at the journal between the two.
+		unread bool
 	}{
-		"left while they talk":       {nodes.TalkHold, nodes.TalkBroke, true, 1},
-		"left after it broke off":    {nodes.TalkHold, nodes.TalkBroke, false, 1},
-		"the person ended it":        {nodes.TalkHold, nodes.TalkDone, true, 0},
-		"the person held the merge":  {"not today", nodes.TalkBroke, true, 0},
-		"held by them, left at last": {"not today", nodes.TalkBroke, false, 0},
+		"left while they talk":        {nodes.TalkHold, nodes.TalkBroke, true, 1, false},
+		"left and broken off at once": {nodes.TalkHold, nodes.TalkBroke, true, 1, true},
+		"left after it broke off":     {nodes.TalkHold, nodes.TalkBroke, false, 1, false},
+		"the person ended it":         {nodes.TalkHold, nodes.TalkDone, true, 0, false},
+		"the person held the merge":   {"not today", nodes.TalkBroke, true, 0, false},
+		"held by them, left at last":  {"not today", nodes.TalkBroke, false, 0, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			plain, r := sentRun(t, nil)
@@ -772,7 +809,9 @@ func TestAPullRequestLeftByAConversationIsTold(t *testing.T) {
 			left := func() { h.wrote(r, nodes.PullLeft, nodes.LeftHeld) }
 			if c.first {
 				left()
-				if got := h.heard(nodes.ChannelMac); len(got) != 0 {
+				if c.unread {
+					// Left and broken off before the next look at the journal.
+				} else if got := h.heard(nodes.ChannelMac); len(got) != 0 {
 					t.Errorf("told %q while they talk", got)
 				}
 			}
@@ -782,6 +821,12 @@ func TestAPullRequestLeftByAConversationIsTold(t *testing.T) {
 				left()
 			}
 			got := h.heard(nodes.ChannelMac)
+			// Another one that breaks off over it says nothing new.
+			h.open(r.ID, "analyze")
+			h.close(r.ID, nodes.TalkBroke, "")
+			if c.how == nodes.TalkBroke {
+				got = append(got, h.heard(nodes.ChannelMac)...)
+			}
 			if len(got) != c.want || c.want == 1 && !strings.Contains(got[0], "The pull request was left open") {
 				t.Errorf("told %q", got)
 			}

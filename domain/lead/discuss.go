@@ -461,7 +461,7 @@ func (c *stepTalk) end(ctx context.Context, stopped bool) {
 }
 
 // over writes the end of a conversation and lets go of what it held. An end that would let a manual
-// run go on in a checkout that has moved is written as broken off, which keeps the run held, and why
+// run go on in a checkout that has moved is written as held, which keeps the run where it is, and why
 // is returned.
 func (l *Leader) over(ctx context.Context, t *liveTalk, how nodes.TalkEnd, draft []byte) (kept error) {
 	meant := how == nodes.TalkDone || how == nodes.TalkFailed
@@ -470,7 +470,7 @@ func (l *Leader) over(ctx context.Context, t *liveTalk, how nodes.TalkEnd, draft
 			why := strings.TrimPrefix(err.Error(), nodes.ErrRefused.Error()+": ")
 			kept = fmt.Errorf("%w: the run stays held: %s", nodes.ErrRefused, why)
 			l.tell(t.run, "The run stays held: "+why)
-			how, meant = nodes.TalkBroke, false
+			how, meant = nodes.TalkHeld, false
 		}
 	}
 	// Nobody talks from here on, so an end that cannot be written locks nothing.

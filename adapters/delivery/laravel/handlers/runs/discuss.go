@@ -146,6 +146,9 @@ func (h *Handler) withTalk(ctx context.Context, run string, t *Talk) *Talk {
 	// One whose end is not written yet, or never was, is over all the same.
 	case t.How == "":
 		t.How = string(nodes.TalkBroke)
+	// The page tells it by the run that is held after an end.
+	case t.How == string(nodes.TalkHeld):
+		t.How = string(nodes.TalkDone)
 	}
 	if !t.Live && !t.Holds {
 		t.Before = ""
