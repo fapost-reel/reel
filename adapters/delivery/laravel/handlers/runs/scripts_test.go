@@ -112,8 +112,10 @@ func TestTheScriptsOfBothMomentsOfARun(t *testing.T) {
 		if err := tx.UpdateRun(r); err != nil {
 			return err
 		}
+		// One moment, as the engine writes it: an event that occurred before it was recorded was found late.
+		at := time.Now()
 		return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: e.Project.ID, Task: r.Task, Run: r.ID},
-			Type: nodes.PullOpened, Actor: journal.Reel, Version: "t", OccurredAt: time.Now(), RecordedAt: time.Now()})
+			Type: nodes.PullOpened, Actor: journal.Reel, Version: "t", OccurredAt: at, RecordedAt: at})
 	}))
 	e.Must(e.Engine.Pull(e.Ctx, r.ID, true, ""))
 	e.Must(e.Engine.PlanScripts(e.Ctx, r.ID, nodes.ScriptPlan{Moment: hooks.Opened, Commit: "c", Digest: "d1",
