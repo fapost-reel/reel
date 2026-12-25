@@ -383,6 +383,8 @@ Use in: source code, schema, documentation.
 A plan kept under `.ai/specs/<id>/`: what is to be built in `spec.md` and its roadmap in `roadmap.md`. It is a plan, not
 knowledge, so no agent is given it as a rule.
 
+Source code, addresses and the page say `spec`, as Jig does.
+
 Informal synonyms: spec.
 Use in: source code, schema, API, documentation.
 

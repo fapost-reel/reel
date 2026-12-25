@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -18,7 +19,7 @@ var specID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 // Specs are the specifications of a commit, by id. What is wrong with one is said on it, so that
 // it hides no other.
-func (s Source) Specs(ctx context.Context, root, commit string) ([]nodes.SpecFiles, error) {
+func (s Source) Specs(ctx context.Context, root, commit string) ([]jigformat.SpecFiles, error) {
 	root, err := s.Copies.Holding(ctx, root, commit)
 	if err != nil {
 		return nil, err
@@ -31,10 +32,10 @@ func (s Source) Specs(ctx context.Context, root, commit string) ([]nodes.SpecFil
 	if err != nil {
 		return nil, err
 	}
-	specs, wanted := map[string]*nodes.SpecFiles{}, []entry{}
-	of := func(id string) *nodes.SpecFiles {
+	specs, wanted := map[string]*jigformat.SpecFiles{}, []entry{}
+	of := func(id string) *jigformat.SpecFiles {
 		if specs[id] == nil {
-			specs[id] = &nodes.SpecFiles{ID: id}
+			specs[id] = &jigformat.SpecFiles{ID: id}
 		}
 		return specs[id]
 	}
@@ -81,7 +82,7 @@ func (s Source) Specs(ctx context.Context, root, commit string) ([]nodes.SpecFil
 			specs[id].Roadmap = content
 		}
 	}
-	var out []nodes.SpecFiles
+	var out []jigformat.SpecFiles
 	for _, id := range slices.Sorted(maps.Keys(specs)) {
 		out = append(out, *specs[id])
 	}

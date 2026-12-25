@@ -32,13 +32,15 @@ type facts struct {
 	// unreadable says of a task whose state is there and cannot be read why it cannot; unread is
 	// the first such error.
 	unreadable map[string]string
-	unread     error
+	// folders are the names under the tasks' folder as they are written, with a state or without.
+	folders map[string]bool
+	unread  error
 	// merged and open are what the last housekeeping run saw of a task's work.
 	merged, open map[string]bool
 }
 
 func readFacts(root string) (*facts, error) {
-	f := &facts{root: root, states: map[string]*jigformat.Flat{}, unreadable: map[string]string{}}
+	f := &facts{root: root, states: map[string]*jigformat.Flat{}, unreadable: map[string]string{}, folders: map[string]bool{}}
 	entries, err := os.ReadDir(tasksDir(root))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
@@ -47,6 +49,7 @@ func readFacts(root string) (*facts, error) {
 		if !taskID.MatchString(e.Name()) {
 			continue
 		}
+		f.folders[e.Name()] = true
 		path := filepath.Join(tasksDir(root), e.Name(), stateFile)
 		b, err := os.ReadFile(path)
 		switch {
@@ -513,6 +516,9 @@ func (a Tasks) Standing(root string) (map[string]nodes.TaskStanding, error) {
 			Merged: f.of(id, "status") == "consolidated" || f.merged[id],
 		}
 	}
+	for id, why := range f.unreadable {
+		out[id] = nodes.TaskStanding{There: true, Unreadable: why}
+	}
 	for id := range f.merged {
 		s := out[id]
 		s.Merged = true
@@ -532,7 +538,7 @@ func (a Tasks) Standing(root string) (map[string]nodes.TaskStanding, error) {
 				continue
 			}
 			// An id in use again says nothing of the task that was purged.
-			if _, err := os.Stat(filepath.Join(tasksDir(root), id)); taskID.MatchString(id) && os.IsNotExist(err) {
+			if taskID.MatchString(id) && !f.folders[id] {
 				s := out[id]
 				s.Merged = true
 				out[id] = s

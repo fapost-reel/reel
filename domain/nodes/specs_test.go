@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -20,7 +21,7 @@ func (s standingTasks) Standing(string) (map[string]nodes.TaskStanding, error) {
 func (h *harness) lines(roadmap string, says map[string]nodes.TaskStanding) (spec nodes.Spec, out []string) {
 	h.Helper()
 	h.engine.Tasks = standingTasks{h.files, says}
-	got, err := h.engine.Specs(h.ctx, h.project, []nodes.SpecFiles{{ID: "s", Spec: []byte("# S\n"), Roadmap: []byte(roadmap)}})
+	got, err := h.engine.Specs(h.ctx, h.project, []jigformat.SpecFiles{{ID: "s", Spec: []byte("# S\n"), Roadmap: []byte(roadmap)}})
 	h.must(err)
 	for _, p := range got[0].Phases {
 		for _, i := range p.Items {
@@ -88,5 +89,36 @@ func TestSpecsOfGoneTasksAndEpics(t *testing.T) {
 	}
 	if spec, got := h.lines("Epic: epic/s\n## Phase 1\n- [ ] a\n", nil); !spec.Epic || got != nil {
 		t.Errorf("an epic: %t %q", spec.Epic, got)
+	}
+}
+
+// A finished run whose work is not merged is no work to start, as the queue holds it too. A task
+// given back is, and one Jig gave up since is what Jig says.
+func TestSpecsWithAFinishedRunThatIsNotMerged(t *testing.T) {
+	h := newHarness(t, nodes.Free)
+	run := h.completedRun() // the task "a"
+	const roadmap = "- [ ] `a` — A\n## Waves\n1. a\n"
+	there := map[string]nodes.TaskStanding{"a": {There: true, Status: "active"}}
+	says := func(what string, standing map[string]nodes.TaskStanding, want string) {
+		t.Helper()
+		if _, got := h.lines(roadmap, standing); !slices.Equal(got, []string{want}) {
+			t.Errorf("%s: %q", what, got)
+		}
+	}
+	says("open", there, `A wave 1 "running" run "completed" done false`)
+	says("given up", map[string]nodes.TaskStanding{"a": {There: true, Status: "abandoned"}}, `A wave 1 "abandoned" run "" done false`)
+	says("merged by Jig's word", map[string]nodes.TaskStanding{"a": {There: true, Status: "ready", Merged: true}}, `A wave 1 "done" run "" done true`)
+	h.must(h.engine.Pull(h.ctx, run.ID, false, "closed"))
+	says("its pull request left", there, `A wave 1 "running" run "completed" done false`)
+	h.must(h.engine.ReturnToAutopilot(h.ctx, h.project, "a", ""))
+	says("given back", there, `A wave 1 "start" run "" done false`)
+}
+
+// A task whose state cannot be read is there: it is neither gone nor work to start.
+func TestSpecsWithAnUnreadableTask(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	spec, got := h.lines("- [ ] `a` — A\n## Waves\n1. a\n", map[string]nodes.TaskStanding{"a": {There: true, Unreadable: "why"}})
+	if !slices.Equal(got, []string{`A wave 1 "running" run "" done false`}) || spec.Phases[0].Items[0].Standing.Unreadable != "why" {
+		t.Errorf("%q %+v", got, spec.Phases[0].Items[0].Standing)
 	}
 }

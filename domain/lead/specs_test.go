@@ -7,16 +7,16 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/lead"
-	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process/processtest"
 )
 
 // speccing reads the specification whose spec.md is the commit's name.
 type speccing struct{ *processtest.Source }
 
-func (speccing) Specs(_ context.Context, _, commit string) ([]nodes.SpecFiles, error) {
-	return []nodes.SpecFiles{{ID: "s", Spec: []byte(commit)}}, nil
+func (speccing) Specs(_ context.Context, _, commit string) ([]jigformat.SpecFiles, error) {
+	return []jigformat.SpecFiles{{ID: "s", Spec: []byte(commit)}}, nil
 }
 
 func specsLeader(w *publishing) *lead.Leader {

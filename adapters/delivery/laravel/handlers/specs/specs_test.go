@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/lead"
-	"github.com/fapost-reel/reel/domain/nodes"
 )
 
 const commit = "abababababababababababababababababababab"
@@ -31,7 +31,7 @@ func (l *leader) ReadSpecs(context.Context, string) (lead.Specs, error) {
 }
 
 func given() lead.Specs {
-	return lead.Specs{Commit: commit, Files: []nodes.SpecFiles{
+	return lead.Specs{Commit: commit, Files: []jigformat.SpecFiles{
 		{ID: "broken", Spec: []byte("# B\n")},
 		{ID: "epic", Spec: []byte("# E\n"), Roadmap: []byte("Epic: epic/e\n## Phase 1\n- [ ] a\n")},
 		{ID: "reel", Spec: []byte("# Reel — a tool\n\nSummary: Does <b>things</b>.\n"), Roadmap: []byte("## Phase 0 — Done before\n- [x] Old thing — was done\n" +
@@ -104,7 +104,7 @@ func TestTheAnswerIsWhatThePageReads(t *testing.T) {
 
 // One spec that cannot be read hides no other, and what is no text is replaced, not lost.
 func TestSpecsThatCannotBeRead(t *testing.T) {
-	read1 := lead.Specs{Commit: commit, Files: []nodes.SpecFiles{
+	read1 := lead.Specs{Commit: commit, Files: []jigformat.SpecFiles{
 		{ID: "a", Broken: ".ai/specs/a is a link, not a folder."},
 		{ID: "b", Spec: []byte("# Caf\xff\n"), Roadmap: []byte("- [ ] \xff one\n")},
 		{ID: "c"},

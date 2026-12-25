@@ -49,23 +49,25 @@ type kept struct {
 const within = 2 * time.Minute
 
 type item struct {
-	Handle    string   `json:"handle"`
-	Title     string   `json:"title"`
-	Goal      string   `json:"goal"`
-	Task      string   `json:"task"`
-	After     []string `json:"after"`
-	Wave      int      `json:"wave"`
-	Checked   bool     `json:"checked"`
-	Done      bool     `json:"done"`
-	Fog       bool     `json:"fog"`
-	Next      string   `json:"next"`
-	There     bool     `json:"there"`
-	Status    string   `json:"status"`
-	Started   bool     `json:"started"`
-	Paused    bool     `json:"paused"`
-	Autopilot string   `json:"autopilot"`
-	Answered  bool     `json:"answered"`
-	Run       string   `json:"run"`
+	Handle  string   `json:"handle"`
+	Title   string   `json:"title"`
+	Goal    string   `json:"goal"`
+	Task    string   `json:"task"`
+	After   []string `json:"after"`
+	Wave    int      `json:"wave"`
+	Checked bool     `json:"checked"`
+	Done    bool     `json:"done"`
+	Fog     bool     `json:"fog"`
+	Next    string   `json:"next"`
+	There   bool     `json:"there"`
+	// Unreadable says why the state of a task that is there cannot be read.
+	Unreadable string `json:"unreadable"`
+	Status     string `json:"status"`
+	Started    bool   `json:"started"`
+	Paused     bool   `json:"paused"`
+	Autopilot  string `json:"autopilot"`
+	Answered   bool   `json:"answered"`
+	Run        string `json:"run"`
 }
 
 type phase struct {
@@ -221,7 +223,7 @@ func shown(s nodes.Spec) spec {
 				after = append(after, text(name))
 			}
 			shownPhase.Items = append(shownPhase.Items, item{Handle: i.Handle, Title: text(i.Title), Goal: text(i.Goal), Task: i.Task, After: after,
-				Wave: i.Wave, Checked: i.Checked, Done: i.Done, Fog: i.Fog, Next: i.Next, There: i.Standing.There, Status: i.Standing.Status,
+				Wave: i.Wave, Checked: i.Checked, Done: i.Done, Fog: i.Fog, Next: i.Next, There: i.Standing.There, Unreadable: text(i.Standing.Unreadable), Status: i.Standing.Status,
 				Started: i.Standing.Started, Paused: i.Standing.Paused, Autopilot: i.Standing.Autopilot, Answered: i.Standing.Answered, Run: string(i.Run)})
 		}
 		out.Phases = append(out.Phases, shownPhase)

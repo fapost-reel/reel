@@ -2,6 +2,14 @@ package jigformat
 
 import "strings"
 
+// SpecFiles is a specification as a commit holds it. A file it does not hold is nil, and Broken says
+// why one that is there cannot be read.
+type SpecFiles struct {
+	ID            string
+	Spec, Roadmap []byte
+	Broken        string
+}
+
 // The head of a specification's spec.md, as `jig spec list` reads it.
 
 // SpecTitle is the text of the first "# " heading, "" when there is none.

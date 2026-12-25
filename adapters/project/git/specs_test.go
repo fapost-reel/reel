@@ -2,20 +2,22 @@ package git
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
-func specsOf(t *testing.T, s Source, root, commit string) map[string]nodes.SpecFiles {
+func specsOf(t *testing.T, s Source, root, commit string) map[string]jigformat.SpecFiles {
 	t.Helper()
 	got, err := s.Specs(context.Background(), root, commit)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := map[string]nodes.SpecFiles{}
+	out := map[string]jigformat.SpecFiles{}
 	for _, spec := range got {
 		out[spec.ID] = spec
 	}
@@ -87,5 +89,22 @@ func TestSpecsFromReelsCopy(t *testing.T) {
 	got := specsOf(t, Source{Copies: copies}, person.root, commit)
 	if string(got["s"].Spec) != "# S\n" {
 		t.Errorf("%+v", got)
+	}
+}
+
+// A link in place of a folder above would leave nothing to list, and the page would say there are none.
+func TestSpecsUnderALink(t *testing.T) {
+	t.Parallel()
+	for _, at := range []string{".ai", ".ai/specs"} {
+		r, _ := newRepo(t, map[string]string{"real/specs/s/spec.md": "# S\n"})
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(r.root, at)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(r.root, "real"), filepath.Join(r.root, at)); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := (Source{}).Specs(context.Background(), r.root, r.commit()); !errors.Is(err, nodes.ErrRefused) {
+			t.Errorf("%s: %+v %v", at, got, err)
+		}
 	}
 }

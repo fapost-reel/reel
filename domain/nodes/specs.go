@@ -6,18 +6,12 @@ import (
 	"github.com/fapost-reel/reel/domain/jigformat"
 )
 
-// SpecFiles is a specification as a commit holds it. A file it does not hold is nil, and Broken says
-// why one that is there cannot be read.
-type SpecFiles struct {
-	ID            string
-	Spec, Roadmap []byte
-	Broken        string
-}
-
 // TaskStanding is what Jig's files say of a task a roadmap may name. There says that its folder has
-// a state; a task housekeeping removed after its merge is Merged without one.
+// a state; a task housekeeping removed after its merge is Merged without one. Unreadable says why a
+// state that is there cannot be read.
 type TaskStanding struct {
 	There            bool
+	Unreadable       string
 	Status           string
 	Started, Paused  bool
 	Autopilot        string
@@ -26,7 +20,7 @@ type TaskStanding struct {
 
 // Spec is a specification with its roadmap counted and laid over the tasks.
 type Spec struct {
-	SpecFiles
+	jigformat.SpecFiles
 	Title, Summary string
 	// Epic says that an open epic holds the progress, so nothing here counts it.
 	Epic     bool
@@ -61,13 +55,14 @@ type SpecItem struct {
 	Wave     int
 	Next     string
 	Standing TaskStanding
-	// Run is the status of the unfinished run Reel has of the task, "" for none.
+	// Run is the status of the unfinished run Reel has of the task, or RunCompleted when the last one
+	// ended and its work is not known to have merged; "" for neither.
 	Run RunStatus
 }
 
 // Specs counts the roadmaps and lays what Jig's files and Reel's records say over them. It reads the
 // tasks' folders and the store, and neither git nor the forge.
-func (e *Engine) Specs(ctx context.Context, project string, files []SpecFiles) ([]Spec, error) {
+func (e *Engine) Specs(ctx context.Context, project string, files []jigformat.SpecFiles) ([]Spec, error) {
 	p, err := e.project(ctx, project)
 	if err != nil {
 		return nil, err
@@ -82,10 +77,9 @@ func (e *Engine) Specs(ctx context.Context, project string, files []SpecFiles) (
 		if err != nil {
 			return err
 		}
-		// Of the runs of a task the last one says whether its work is in.
-		last := map[string]Run{}
+		of := map[string][]Run{}
 		for _, r := range runs {
-			last[r.Task] = r
+			of[r.Task] = append(of[r.Task], r)
 			if !r.Status.Finished() {
 				live[r.Task] = r.Status
 			}
@@ -98,15 +92,26 @@ func (e *Engine) Specs(ctx context.Context, project string, files []SpecFiles) (
 				}
 			}
 		}
-		for task, r := range last {
-			if !named[task] || !r.Status.Finished() {
+		for task, runs := range of {
+			last := runs[len(runs)-1]
+			if !named[task] || !last.Status.Finished() {
 				continue
 			}
-			events, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{PullMerged}, Limit: 1})
+			// As in the queue: the last run says whether the work is in, unless the person gave the task back.
+			returned, err := (&change{Tx: tx}).returned(runs)
 			if err != nil {
 				return err
 			}
-			reel[task] = len(events) > 0
+			if returned {
+				continue
+			}
+			events, err := tx.RunEvents(EventFilter{Run: last.ID, Types: []string{PullMerged}, Limit: 1})
+			if err != nil {
+				return err
+			}
+			if reel[task] = len(events) > 0; !reel[task] && last.Status == RunCompleted {
+				live[task] = RunCompleted
+			}
 		}
 		return nil
 	})
@@ -116,6 +121,10 @@ func (e *Engine) Specs(ctx context.Context, project string, files []SpecFiles) (
 	merged := map[string]bool{}
 	for id, s := range standing {
 		merged[id] = s.Merged
+		// A finished run says nothing of a task that Jig closed or gave up since.
+		if live[id] == RunCompleted && (s.Merged || s.Status == "abandoned" || s.Status == "archived") {
+			delete(live, id)
+		}
 	}
 	for id, is := range reel {
 		merged[id] = merged[id] || is
@@ -127,7 +136,7 @@ func (e *Engine) Specs(ctx context.Context, project string, files []SpecFiles) (
 	return out, nil
 }
 
-func readSpec(f SpecFiles, standing map[string]TaskStanding, merged map[string]bool, live map[string]RunStatus) Spec {
+func readSpec(f jigformat.SpecFiles, standing map[string]TaskStanding, merged map[string]bool, live map[string]RunStatus) Spec {
 	out := Spec{SpecFiles: f, Title: jigformat.SpecTitle(f.Spec), Summary: jigformat.SpecSummary(f.Spec)}
 	if out.Broken != "" || f.Roadmap == nil || f.Spec == nil {
 		return out
@@ -158,6 +167,8 @@ func readSpec(f SpecFiles, standing map[string]TaskStanding, merged map[string]b
 				state = "running"
 			case !task.There:
 				state = "no-workspace"
+			case task.Unreadable != "":
+				state = "unreadable"
 			case task.Status == "active" && !task.Started:
 				state = "not-started"
 			default:

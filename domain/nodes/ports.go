@@ -192,7 +192,7 @@ type Source interface {
 	Tracker(ctx context.Context, root, commit string) (c tracker.Config, found bool, err error)
 	Derived(ctx context.Context, root, commit string, profiles []string) (settings.Derived, error)
 	// Specs are the specifications of a commit; what is wrong with one is said on it.
-	Specs(ctx context.Context, root, commit string) ([]SpecFiles, error)
+	Specs(ctx context.Context, root, commit string) ([]jigformat.SpecFiles, error)
 }
 
 // Branches asks the forge about the branches of the repository a checkout's work goes to.

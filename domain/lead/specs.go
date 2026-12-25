@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/jigformat"
 )
 
 // Specs are a project's specifications as its default branch holds them.
@@ -13,7 +13,7 @@ type Specs struct {
 	// Stale says that the forge did not answer and Why says why: this is the branch as last seen.
 	Stale bool
 	Why   string
-	Files []nodes.SpecFiles
+	Files []jigformat.SpecFiles
 }
 
 // ReadSpecs reads the specifications of a project's default branch.

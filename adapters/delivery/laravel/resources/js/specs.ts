@@ -15,12 +15,14 @@ export interface Item {
     next: string
     /** The task's folder is there, with what its state says. */
     there: boolean
+    /** Why the state of a task that is there cannot be read, "" when it can. */
+    unreadable: string
     status: string
     started: boolean
     paused: boolean
     autopilot: string
     answered: boolean
-    /** The status of Reel's unfinished run of the task, "" without one. */
+    /** The status of Reel's unfinished run of the task, "completed" for one whose work is not merged, "" for neither. */
     run: string
 }
 
@@ -64,9 +66,11 @@ const said = (icon: Said['icon'], label: string, tone: Said['tone']): Said => ({
 export function word(i: Item): Said {
     if (i.checked) return said('completed', 'Done', 'plain')
     if (i.done) return said('completed', 'Merged, not checked', 'plain')
+    if (i.run === 'completed') return said('completed', 'Not merged yet', 'plain')
     if (i.run) return said('running', 'Under way', 'run')
     if (!i.task) return said('pending', i.fog ? 'Fog' : 'Not filed', 'quiet')
     if (!i.there) return said('pending', 'Filed, no task here', 'quiet')
+    if (i.unreadable) return said('failed', 'Cannot be read', 'fail')
     if (i.status === 'abandoned') return said('cancelled', 'Abandoned', 'quiet')
     if (i.status === 'archived') return said('cancelled', 'Archived', 'quiet')
     if (i.paused) return said('paused', 'Paused', 'plain')
@@ -80,7 +84,9 @@ const list = (words: (string | number)[]) =>
 function underWay(i: Item) {
     if (i.run === 'waiting') return 'Its run in Reel waits for you.'
     if (i.run === 'ready') return 'Its run in Reel waits for a free place.'
+    if (i.run === 'completed') return 'Its run in Reel is over. Its work is not merged yet.'
     if (i.run) return 'Reel is running it.'
+    if (i.unreadable) return i.unreadable[0]!.toUpperCase() + i.unreadable.slice(1) + '.'
     if (i.autopilot === 'stopped' && !i.answered) return 'Its run in Jig stopped and waits for an answer there.'
     return ''
 }

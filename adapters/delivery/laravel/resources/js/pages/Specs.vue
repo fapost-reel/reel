@@ -56,9 +56,12 @@ async function load(live = false) {
     if (!live || got.error) failed.value = got.error
     if (got.error) return
     if (!live) {
-        // An older reading never takes the place of a newer one.
         silent.value = got.stale && !!read.value && !read.value.stale
-        if (silent.value) return
+        if (silent.value) {
+            // An older branch never takes the place of a newer one; over the same one the tasks are news.
+            if (got.commit === read.value!.commit) read.value = { ...got, stale: false }
+            return
+        }
     }
     read.value = got
 }

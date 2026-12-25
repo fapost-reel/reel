@@ -112,6 +112,32 @@ describe('the specs page', () => {
         expect(asked().at(-1)).toBe('/projects/p/specs/documents')
     })
 
+    it('takes the news of the tasks from a reading the forge was silent for', async () => {
+        const page = await show()
+        await page.findAll('.know-item')[2]!.trigger('click')
+        answer = { ...answer, stale: true, why: 'no network' }
+        answer.specs[2]!.phases.flatMap((p) => p.items).find((i) => i.title === 'Going thing')!.paused = true
+        await button(page, 'Roadmap').trigger('click')
+        server.connection.value = 'reconnecting'
+        await nextTick()
+        server.connection.value = 'live'
+        await flushPromises()
+        expect(item(page, 'Going thing').find('.status').text()).toBe('Paused')
+        expect(page.text()).toContain('GitHub did not answer. The page is as it was read before.')
+    })
+
+    it('tells a finished run that is not merged and a state nobody can read from work to start', async () => {
+        const items = answer.specs[2]!.phases.flatMap((p) => p.items)
+        Object.assign(items.find((i) => i.title === 'Going thing')!, { run: 'completed', next: 'running' })
+        Object.assign(items.find((i) => i.title === 'Filed thing')!, { status: '', next: 'running', unreadable: 'its state cannot be read: a/state: permission denied' })
+        const page = await show()
+        await page.findAll('.know-item')[2]!.trigger('click')
+        expect(item(page, 'Going thing').find('.status').text()).toBe('Not merged yet')
+        expect(item(page, 'Going thing').find('.why').text()).toContain('Its run in Reel is over. Its work is not merged yet.')
+        expect(item(page, 'Filed thing').find('.status').text()).toBe('Cannot be read')
+        expect(item(page, 'Filed thing').find('.why').text()).toContain('Its state cannot be read: a/state: permission denied.')
+    })
+
     it('reads the tasks again at a live message and at the focus, and the main branch after a while', async () => {
         vi.useFakeTimers()
         const page = await show()

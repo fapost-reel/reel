@@ -263,7 +263,7 @@ An implementation of a port keeps these promises, and its tests show it.
 - MAY create a task folder, change the fields it knows, and give an empty queue where there is no file.
 - MUST list a damaged folder without failing the others.
 - MUST have `Standing` say of each task what `jig spec list` judges by: merged when it is closed, when the last housekeeping run
-  saw its work merged, or when a purge line says so and no folder has its id again. It writes nothing.
+  saw its work merged, or when a purge line says so and no folder has its id again; there, with the reason, when its state cannot be read. It writes nothing.
 - MUST take a new task without a class and write no class for it, and refuse a class Jig does not have.
 - MUST write in `SetClass` what `jig task set <id> class` writes, in one replacement of the file: a lower class with where
   it was lowered from and why, a return to that class without both, and the depth `full` for a hotfix raised to T3 or T4.
