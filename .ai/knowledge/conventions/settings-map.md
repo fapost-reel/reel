@@ -123,6 +123,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 
 | Where | Numbers |
 |---|---|
+| `scripts/in-turn` | A check of this repository runs at most 4 processes of Go (`-p`), at niceness 10 |
 | `domain/settings/settings.go` | The defaults and ranges of the settings above |
 | `cmd/reel/cli.go`, `next.go` | `defaultPort` 4747; `nextPort` 4749; `peerWithin` 2 s for the Reel of the other line to answer over its socket |
 | `domain/lead/decisions.go` | `titleWidth` 72 characters, up to which the title of a set of decisions names the documents; `forgeWithin` 1 min for all that a reading of the knowledge, or of the specifications, asks of the forge |
@@ -211,7 +212,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/builds/builds.go` | The current build, the previous one, the one being tried and the 3 newest stay (`kept`) |
 | `adapters/builds/local/process.go` | The last 8 KB of what a build wrote are kept to say why it did not start (`tail`); its output is waited for 1 s after it ended |
 | `resources/js/switching.ts` | How the builds stand is asked every 5 s, and every second while a switch is under way |
-| `cmd/reel-build/main.go` | The check on GitHub is the one named `checks`; the tests of this Mac are those of the agents' runtime, the sandbox, the trees, the secrets, the desktop and `cmd/reel` |
+| `cmd/reel-build/main.go` | The check on GitHub is the one named `checks`; the tests of this Mac are `make mac` |
 | `adapters/store/sqlite/backup.go` | `keptCopies` 5 copies of the records made before migrations, in `backups/` of the data folder, and one broken database of a failed one |
 | `resources/js/pages/Machine.vue` | What a stop would cut off is asked for every 3 s, beside the live refresh |
 | `adapters/delivery/laravel/laravel.go`, `reverb.go` | `sendWithin` 2 s; `reverbStarts` 10 s, `reverbPause` 1 s |

@@ -325,5 +325,5 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Where an autopilot run starts from: adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps.
 - What the autopilot takes, the level, and who is asked: adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks.
 - One command: adr-20261222-everything-is-done-on-the-page.
-- `REEL_REAL=1 go test -run TestARealAgentTakesATaskToAPullRequest ./cmd/reel` takes a small task through the route with the
+- `REEL_REAL=1 scripts/in-turn go test -run TestARealAgentTakesATaskToAPullRequest ./cmd/reel` takes a small task through the route with the
   person's Claude Code and a local repository. It spends their subscription, so it never runs by itself.

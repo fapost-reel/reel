@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,7 +16,7 @@ import (
 
 const sha = "1111111111111111111111111111111111111111"
 
-// world answers for git, make, go and gh.
+// world answers for git, make and gh.
 type world struct {
 	github string
 	ghFail error
@@ -44,7 +43,7 @@ func (w *world) run(_ context.Context, dir string, _ io.Writer, name string, arg
 		return nil, os.WriteFile(filepath.Join(dir, "bin", "reel"), []byte("program"), 0o700)
 	case "jig gh":
 		return []byte(w.github), w.ghFail
-	case "go test":
+	case "make mac":
 		return nil, w.mac
 	}
 	return nil, nil
@@ -75,8 +74,9 @@ func TestWhatABuildHasPassed(t *testing.T) {
 	if err := place(t, w, data, "next"); err != nil {
 		t.Fatal(err)
 	}
-	if b := read(); b.GitHub != builds.Unknown || b.Mac != builds.Passed {
-		t.Fatalf("%+v", b)
+	// The list of the Mac's tests and their queue are the Makefile's of the commit that is built.
+	if b := read(); b.GitHub != builds.Unknown || b.Mac != builds.Passed || !slices.Contains(w.ran, "make mac") {
+		t.Fatalf("%+v %q", b, w.ran)
 	}
 	for _, said := range []string{green("in_progress", ""), `{"check_runs":[]}`, strings.Replace(green("completed", "success"), sha, "2222", 1)} {
 		w = &world{github: said}
@@ -86,7 +86,7 @@ func TestWhatABuildHasPassed(t *testing.T) {
 		if b := read(); b.GitHub != builds.Unknown {
 			t.Errorf("%s: %s", said, b.GitHub)
 		}
-		if slices.Contains(w.ran, "make build") || slices.Contains(w.ran, "go test") {
+		if slices.Contains(w.ran, "make build") || slices.Contains(w.ran, "make mac") {
 			t.Errorf("done again: %q", w.ran)
 		}
 	}
@@ -130,42 +130,5 @@ func TestStableIsMadeOnce(t *testing.T) {
 	again := &world{}
 	if err := place(t, again, data, "stable"); err == nil || !strings.Contains(err.Error(), "button") || len(again.ran) != 0 {
 		t.Error(err, again.ran)
-	}
-}
-
-// Every package with tests that Linux leaves out is tested on this Mac before a build may take over.
-func TestTheMacTestsMissNoPackage(t *testing.T) {
-	root := filepath.Join("..", "..")
-	found := 0
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() && (d.Name() == "node_modules" || path != root && strings.HasPrefix(d.Name(), ".") && d.Name() != "..") {
-			return filepath.SkipDir
-		}
-		if !strings.HasSuffix(d.Name(), "_test.go") {
-			return nil
-		}
-		content, err := os.ReadFile(path)
-		if err != nil || !strings.HasSuffix(d.Name(), "_darwin_test.go") && !strings.Contains(string(content), "\n//go:build darwin") && !strings.HasPrefix(string(content), "//go:build darwin") {
-			return err
-		}
-		found++
-		dir, err := filepath.Rel(root, filepath.Dir(path))
-		if err != nil {
-			return err
-		}
-		covered := slices.ContainsFunc(macTests, func(pattern string) bool {
-			base := strings.TrimSuffix(strings.TrimPrefix(pattern, "./"), "/...")
-			return dir == base || strings.HasPrefix(dir, base+"/")
-		})
-		if !covered {
-			t.Errorf("the tests of %s run neither on GitHub nor before a switch", dir)
-		}
-		return nil
-	})
-	if err != nil || found == 0 {
-		t.Fatal(found, err)
 	}
 }
