@@ -9,7 +9,6 @@ paths:
   - "spikes/parallel-sandbox/**"
   - "adapters/trees/**"
   - "adapters/secrets/**"
-  - domain/verify/swift.go
 summary: "What confines a node on macOS: the closed list of services (no Keychain), no debugger on others, read-only .git, the mark that finds processes, clean trees, and what a node can still read."
 reviewed_at: 2026-12-26
 ---
