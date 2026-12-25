@@ -120,6 +120,10 @@ func (l *Leader) recall(m memorySlot) (memory []byte, why string) {
 		defer shelf.Close()
 		memory, _, err = stored(shelf, m.file())
 	}
+	if missed := l.unkept[m.file()]; missed != "" && memory == nil {
+		delete(l.unkept, m.file())
+		return nil, "Of the dialog that made this task: " + missed
+	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		l.log().Warn("what was said before cannot be read", "error", err)
 		return nil, "What was said before cannot be read, so this conversation starts anew from the files."
@@ -225,6 +229,25 @@ func (l *Leader) Adopt(_ context.Context, project, task, talk string) {
 	}
 	l.adopted[project+"/"+talk] = task
 	l.moveHeld(from, to)
+	if why := l.unkept[from.file()]; why != "" {
+		delete(l.unkept, from.file())
+		l.unkept[to.file()] = why
+	}
+}
+
+// missed notes why nothing was kept of a dialog, for the task that takes it over: by then the page
+// of the dialog is gone.
+func (l *Leader) missed(project, talk, why string) {
+	l.keeping.Lock()
+	defer l.keeping.Unlock()
+	m := memoryOfDialog(project, talk)
+	if task := l.adopted[project+"/"+talk]; task != "" {
+		m = memoryOfTask(project, task)
+	}
+	if l.unkept == nil {
+		l.unkept = map[string]string{}
+	}
+	l.unkept[m.file()] = why
 }
 
 // Continues says whether a conversation about the task goes on from what was said.

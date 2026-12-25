@@ -147,7 +147,8 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
   runs need.
 - The interface (Inertia + Vue) receives server props and journal events; it never owns state
   (adr-20261221-one-repository-with-an-inertia-vue-interface). The exceptions are the unsent draft of a new task
-  (feature-new-task-page) and the marks on knowledge that are not sent yet (feature-knowledge-page), which the browser tab keeps.
+  (feature-new-task-page), the marks on knowledge that are not sent yet (feature-knowledge-page) and the edited text of an agreement
+  that is not confirmed yet (feature-stage-conversations), which the browser tab keeps.
 
 ### Runtime flows
 

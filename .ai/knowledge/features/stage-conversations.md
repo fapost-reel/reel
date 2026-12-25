@@ -45,7 +45,11 @@ The parts live apart on purpose. `domain/nodes/discuss.go` and `agreement.go` wr
 ## Known limits
 
 - Files that look like keys, such as fixtures of a test, make a session unkept once the agent has read them. The page says so.
-- Why nothing was kept is told by this process alone: a restart forgets it.
+- Why nothing was kept is told by this process alone: a restart forgets it. Of the dialog about a new task the first conversation about
+  the task tells it: the dialog's page is gone by then.
+- The merge a deliberate end lets go of is remembered by this process alone. A restart before the next turn of the merges leaves the pull
+  request open, and "Check again" goes on.
+- A run held as `discussed` is not told what changed around it, as a paused run is.
 - `talks/` is closed to the agents of stages because the data directory lies in the person's home, as the database does. One placed
   elsewhere by `--data` is not closed.
 - Large results of tools that the CLI keeps beside its session are not carried.

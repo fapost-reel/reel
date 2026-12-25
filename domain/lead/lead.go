@@ -164,10 +164,15 @@ type Leader struct {
 	notes map[string]string
 	// releases are the runs whose merge a conversation held and lets go of.
 	releases map[string]bool
+	// letting is held while a merge is let go of and while a conversation begins, before talkMu.
+	letting sync.Mutex
 	// keeping keeps one hand at a time on the memories of conversations; adopted are the dialogs a
 	// created task has taken over.
 	keeping sync.Mutex
 	adopted map[string]string
+	// unkept is why nothing was kept of a dialog, by the memory it would have been, until the first
+	// conversation about its task says so.
+	unkept map[string]string
 }
 
 func (l *Leader) log() *slog.Logger {

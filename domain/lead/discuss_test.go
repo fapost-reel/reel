@@ -280,6 +280,59 @@ func TestAMergeWaitsForTheTalk(t *testing.T) {
 			})
 		})
 	}
+	// The first conversation ends before the loop of merges has seen its hold, and another begins.
+	for name, end := range map[string]struct {
+		how    func(*dialogs, *lead.Leader, string, string, executors.Conversation)
+		merges int
+	}{
+		"ended": {func(d *dialogs, l *lead.Leader, run, talk string, _ executors.Conversation) {
+			d.must(l.EndTalk(d.ctx, run, talk))
+		}, 1},
+		"broken off": {func(d *dialogs, _ *lead.Leader, _, _ string, c executors.Conversation) { d.must(c.Close(d.ctx)) }, 0},
+	} {
+		t.Run("another conversation at once, "+name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d, l, r, stop := sent(t)
+				defer stop()
+				_, first := d.discuss(l, r.ID, "implement")
+				d.outbox.set(green)
+				d.must(l.EndTalk(d.ctx, r.ID, first))
+				c, second := d.discuss(l, r.ID, "implement")
+				settle()
+				if merged(d) != 0 {
+					t.Fatalf("merged under a conversation: %+v", d.events(r.ID, "pull."))
+				}
+				end.how(d, l, r.ID, second, c)
+				settle()
+				if merged(d) != end.merges {
+					t.Errorf("merged %d times: %+v", merged(d), d.events(r.ID, "pull."))
+				}
+			})
+		})
+	}
+	t.Run("one that does not start after one that broke off", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			d, l := newTalks(t)
+			d.reach(reach.Merge)
+			d.outbox.set(green)
+			release := d.gate("ship")
+			r := d.auto("a", nodes.Free)
+			defer run(d.world, l)()
+			defer release()
+			settle()
+			c, _ := d.discuss(l, r.ID, "implement")
+			d.must(c.Close(d.ctx))
+			d.talker.starting = func(context.Context) { release(); settle() }
+			d.talker.talkErr = errors.New("no token is saved")
+			if _, err := l.Discuss(d.ctx, r.ID, d.node(r.ID, "implement").ID, "dialog-X"); !errors.Is(err, d.talker.talkErr) {
+				t.Fatal(err)
+			}
+			settle()
+			if d.run(r.ID).Status != nodes.RunCompleted || merged(d) != 0 {
+				t.Errorf("%s %+v", d.state(r.ID), d.events(r.ID, "pull."))
+			}
+		})
+	})
 	t.Run("what a person held stays held", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			d, l, r, stop := sent(t)

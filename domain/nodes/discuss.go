@@ -203,8 +203,15 @@ func (e *Engine) TalkStarted(ctx context.Context, run, node, name string) error 
 		if _, cancelled, err := c.cancelRequest(run); err != nil || cancelled {
 			return err
 		}
-		if err := c.askTalkPause(&r, &n, name); err != nil || r.Status == RunWaiting {
-			return err
+		// The hold of an earlier one that has ended stays that one's: should this one fail to start, it
+		// has nothing of its own to lift.
+		if !stands || len(open) > 0 {
+			if err := c.askTalkPause(&r, &n, name); err != nil {
+				return err
+			}
+		}
+		if r.Status == RunWaiting {
+			return nil
 		}
 		last, err := c.lastNode(run)
 		if err != nil {
@@ -336,7 +343,12 @@ func (e *Engine) TalkEnded(ctx context.Context, run, name string, how TalkEnd, d
 			}
 			c.by = by
 		}
-		return c.lift(&r, name, how == TalkBroke)
+		// One that took place speaks for the hold it began over too, unless another is still open.
+		held := name
+		if how != TalkFailed && len(open) == 1 {
+			held = ""
+		}
+		return c.lift(&r, held, how == TalkBroke)
 	})
 	if err != nil {
 		return err

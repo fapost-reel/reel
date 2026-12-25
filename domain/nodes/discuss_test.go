@@ -197,6 +197,26 @@ func TestATalkLiftsOnlyItsOwnPause(t *testing.T) {
 	}
 }
 
+// A conversation begun over the hold of one that broke off lets the run go only where the person ended it.
+func TestAnotherTalkKeepsTheHoldOfABrokenOne(t *testing.T) {
+	for how, lets := range map[nodes.TalkEnd]bool{nodes.TalkFailed: false, nodes.TalkBroke: false, nodes.TalkDone: true} {
+		t.Run(string(how), func(t *testing.T) {
+			h, r := analysed(t)
+			h.open(r.ID, "analyze")
+			h.close(r.ID, nodes.TalkBroke, "")
+			h.open(r.ID, "analyze")
+			h.close(r.ID, how, "")
+			if lets {
+				h.is(r.ID, nodes.RunRunning, nodes.NeedNothing)
+				return
+			}
+			h.is(r.ID, nodes.RunWaiting, nodes.NeedDiscussed)
+			h.must(h.engine.LeaveTalk(h.ctx, r.ID))
+			h.is(r.ID, nodes.RunRunning, nodes.NeedNothing)
+		})
+	}
+}
+
 func TestATalkIsJournalledWithoutItsWords(t *testing.T) {
 	h, r := analysed(t)
 	name := h.open(r.ID, "analyze")

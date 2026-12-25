@@ -154,6 +154,7 @@ func (d *dialog) Close(ctx context.Context) error {
 		memory, err := d.Memory()
 		if why := d.leader.store(ctx, d.project, memoryOfDialog(d.project, d.name), memory, err); why != "" {
 			d.leader.log().Warn("what was said in a dialog is not kept", "project", d.project, "reason", why)
+			d.leader.missed(d.project, d.name, why)
 		}
 		d.leader.forgetOpen(d.project, d.name)
 	}

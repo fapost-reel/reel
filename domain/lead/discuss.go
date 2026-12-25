@@ -35,6 +35,8 @@ type liveTalk struct {
 	// held says that this conversation held the merge, unfinished that the run had not ended when it
 	// began, so that its end may have held it.
 	held, unfinished bool
+	// over says that it began over the hold of an earlier conversation.
+	over bool
 }
 
 const (
@@ -173,9 +175,11 @@ func (l *Leader) Discuss(ctx context.Context, run, node, name string) (executors
 	starting, stop := context.WithCancel(ctx)
 	defer stop()
 	t := &liveTalk{run: run, node: node, name: name, stop: stop, unfinished: !s.run.Status.Finished()}
+	l.letting.Lock()
 	l.talkMu.Lock()
 	if l.talks[run] != nil {
 		l.talkMu.Unlock()
+		l.letting.Unlock()
 		return nil, errTalking
 	}
 	if l.talks == nil {
@@ -183,18 +187,33 @@ func (l *Leader) Discuss(ctx context.Context, run, node, name string) (executors
 	}
 	l.talks[run] = t
 	delete(l.notes, run)
+	// A merge that was about to be let go of waits for the end of this conversation instead.
+	due := l.releases[run]
+	delete(l.releases, run)
 	l.talkMu.Unlock()
+	l.letting.Unlock()
 
 	// What is written stays true whatever becomes of the page.
 	live := context.WithoutCancel(ctx)
-	if err := l.Engine.TalkStarted(live, run, node, name); err != nil {
+	err = l.Engine.Store.Read(live, func(tx nodes.Tx) error {
+		before, err := nodes.TalkOf(tx, run)
+		t.over = before.Holds
+		return err
+	})
+	if err == nil {
+		err = l.Engine.TalkStarted(live, run, node, name)
+	}
+	if err != nil {
 		l.letGo(t)
+		if due {
+			l.releaseMerge(live, run)
+		}
 		return nil, err
 	}
 	l.talkMu.Lock()
 	t.live = true
 	l.talkMu.Unlock()
-	t.held = l.holdMerge(live, run)
+	t.held = l.holdMerge(live, run) || due
 
 	started, err := l.openStep(starting, s, name)
 	if err != nil {
@@ -411,6 +430,10 @@ func (l *Leader) over(ctx context.Context, t *liveTalk, how nodes.TalkEnd, draft
 	l.written(ctx, "the end of a conversation", func(ctx context.Context) error {
 		return l.Engine.TalkEnded(ctx, t.run, t.name, how, draft)
 	})
+	// One that never began ends no hold but its own.
+	if how == nodes.TalkFailed && t.over {
+		return kept
+	}
 	if meant && (t.held || t.unfinished && l.heldByTalk(ctx, t.run)) {
 		l.releaseMerge(ctx, t.run)
 	}
@@ -513,30 +536,43 @@ func (l *Leader) release(ctx context.Context) {
 	}
 	l.talkMu.Unlock()
 	for _, run := range runs {
-		var p nodes.PullStanding
-		var ours bool
-		if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
-			if p, err = nodes.PullOf(tx, run); err != nil {
-				return err
-			}
-			ours, err = nodes.HeldByTalk(tx, run)
-			return err
-		}); err != nil {
-			l.log().Error("the merge of a run cannot be read", "run", run, "error", err)
-			continue
-		}
-		if p.Held && !p.Ended {
-			continue
-		}
-		if p.Ended && p.Left && ours {
-			if err := l.Engine.CheckAgain(context.WithoutCancel(ctx), run, p.End); err != nil {
-				l.log().Info("a pull request held for a conversation is left open", "run", run, "error", err)
-			}
-		}
-		l.talkMu.Lock()
-		delete(l.releases, run)
-		l.talkMu.Unlock()
+		l.releaseOne(ctx, run)
 	}
+}
+
+// releaseOne holds letting, so that no conversation begins between the look and the word.
+func (l *Leader) releaseOne(ctx context.Context, run string) {
+	l.letting.Lock()
+	defer l.letting.Unlock()
+	l.talkMu.Lock()
+	due := l.releases[run]
+	l.talkMu.Unlock()
+	if !due {
+		return
+	}
+	var p nodes.PullStanding
+	var ours bool
+	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		if p, err = nodes.PullOf(tx, run); err != nil {
+			return err
+		}
+		ours, err = nodes.HeldByTalk(tx, run)
+		return err
+	}); err != nil {
+		l.log().Error("the merge of a run cannot be read", "run", run, "error", err)
+		return
+	}
+	if p.Held && !p.Ended {
+		return
+	}
+	if p.Ended && p.Left && ours {
+		if err := l.Engine.CheckAgain(context.WithoutCancel(ctx), run, p.End); err != nil {
+			l.log().Info("a pull request held for a conversation is left open", "run", run, "error", err)
+		}
+	}
+	l.talkMu.Lock()
+	delete(l.releases, run)
+	l.talkMu.Unlock()
 }
 
 // given is what the agent of a step is handed.
@@ -599,23 +635,15 @@ func (l *Leader) briefing(ctx context.Context, s subject, name string, redo node
 		}
 		events = slices.DeleteFunc(all, func(e journal.Event) bool { return e.Node != s.node.ID })
 		events = events[max(0, len(events)-journalShown):]
-		decisions, err := tx.Decisions(s.run.ID)
+		agreed, err := nodes.AgreementsOf(tx, s.run.ID)
 		if err != nil {
 			return err
 		}
-		for _, d := range decisions {
-			words := strings.Fields(d.Reason)
-			if d.Kind != "agreement" || d.Choice != "confirmed" || len(words) < 2 {
+		for _, one := range agreed {
+			if one.Stage != s.node.Stage {
 				continue
 			}
-			n, err := tx.Node(d.Node)
-			if err != nil {
-				return err
-			}
-			if n.Stage != s.node.Stage {
-				continue
-			}
-			a, err := tx.Artifact(words[1])
+			a, err := tx.Artifact(one.Artifact)
 			if err != nil {
 				return err
 			}

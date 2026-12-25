@@ -249,11 +249,12 @@ func (e *Engine) DropAgreement(ctx context.Context, run, draft string) error {
 	return e.decideClass(ctx, run)
 }
 
-// agreements are the confirmed ones of a run, each with the stage of its step and its artifact.
-type agreement struct{ stage, id string }
+// Agreement is a confirmed one: the stage of its step and the artifact that holds it.
+type Agreement struct{ Stage, Artifact string }
 
-func (c *change) agreements(run string) (out []agreement, err error) {
-	list, err := c.Decisions(run)
+// AgreementsOf are the confirmed agreements of a run, in their order.
+func AgreementsOf(tx Tx, run string) (out []Agreement, err error) {
+	list, err := tx.Decisions(run)
 	if err != nil {
 		return nil, err
 	}
@@ -262,11 +263,11 @@ func (c *change) agreements(run string) (out []agreement, err error) {
 			continue
 		}
 		_, id, _ := strings.Cut(d.Reason, " ")
-		n, err := c.Node(d.Node)
+		n, err := tx.Node(d.Node)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, agreement{n.Stage, id})
+		out = append(out, Agreement{n.Stage, id})
 	}
 	return out, nil
 }
@@ -280,13 +281,13 @@ func (c *change) agreed(r *Run, stage process.Stage, inputs []string) ([]string,
 	}
 	reader := stage.Output == artifacts.Review || stage.Output == artifacts.Verification || stage.Output == artifacts.Knowledge
 	for _, run := range runs {
-		list, err := c.agreements(run.ID)
+		list, err := AgreementsOf(c, run.ID)
 		if err != nil {
 			return nil, err
 		}
 		for _, a := range list {
-			if (reader || a.stage == stage.Name) && !slices.Contains(inputs, a.id) {
-				inputs = append(slices.Clip(inputs), a.id)
+			if (reader || a.Stage == stage.Name) && !slices.Contains(inputs, a.Artifact) {
+				inputs = append(slices.Clip(inputs), a.Artifact)
 			}
 		}
 	}
@@ -296,7 +297,7 @@ func (c *change) agreed(r *Run, stage process.Stage, inputs []string) ([]string,
 // unmet is the last node of a stage whose agreement no node of it was given yet, the earliest such
 // stage of the route.
 func (c *change) unmet(r *Run) (from Node, owed bool, err error) {
-	said, err := c.agreements(r.ID)
+	said, err := AgreementsOf(c, r.ID)
 	if err != nil || len(said) == 0 {
 		return from, false, err
 	}
@@ -306,11 +307,11 @@ func (c *change) unmet(r *Run) (from Node, owed bool, err error) {
 	}
 	first := len(r.Route.Stages)
 	for _, a := range said {
-		given := slices.ContainsFunc(list, func(n Node) bool { return n.Stage == a.stage && slices.Contains(n.Inputs, a.id) })
-		if _, at := r.Route.Stage(a.stage); !given && at >= 0 && at < first {
+		given := slices.ContainsFunc(list, func(n Node) bool { return n.Stage == a.Stage && slices.Contains(n.Inputs, a.Artifact) })
+		if _, at := r.Route.Stage(a.Stage); !given && at >= 0 && at < first {
 			first = at
 			for _, n := range list {
-				if n.Stage == a.stage {
+				if n.Stage == a.Stage {
 					from, owed = n, true
 				}
 			}

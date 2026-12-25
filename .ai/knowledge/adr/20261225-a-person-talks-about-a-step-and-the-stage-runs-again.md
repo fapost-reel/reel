@@ -27,6 +27,7 @@ the agent may see, and what it remembers. Approved by the owner at the gate, 202
   pause and never a person's.
 - **Only the person's "End the conversation" lets the run go on by itself.** One that broke off, whatever broke it, keeps the run waiting
   until "Go on".
+  An agent that never started lifts the hold of its own conversation, for nothing was said in it, and never that of an earlier one that broke off.
 - **What goes on is the agreement alone.** The agent writes a draft of at most 4000 characters, the person edits and confirms it, and it
   becomes an artifact of the kind `answers`, whose author is a person. A new node of that stage runs with it; the old node and its artifact
   stay as they were. An attempt at work is stopped first, in the same transaction. At a gate the draft fills the remark of "Send back to

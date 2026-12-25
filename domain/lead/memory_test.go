@@ -1,6 +1,7 @@
 package lead_test
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -238,6 +239,38 @@ func TestATaskTakesItsOwnTalk(t *testing.T) {
 			t.Errorf("given %q after a day", got)
 		}
 	})
+}
+
+// The page of a dialog is gone when it turns out that nothing was kept, so the first conversation
+// about the task says it.
+func TestATaskIsToldThatItsDialogWasNotKept(t *testing.T) {
+	for _, open := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			d, l := newTalks(t)
+			defer run(d.world, l)()
+			settle()
+			d.talker.memoryErr = errors.New("the session is too large")
+			c, err := l.Talk(d.ctx, d.project, "dialog-ONE", "", "Title: t\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if open {
+				l.Adopt(d.ctx, d.project, "a", "dialog-ONE")
+			}
+			d.must(c.Close(d.ctx))
+			if !open {
+				l.Adopt(d.ctx, d.project, "a", "dialog-ONE")
+			}
+			d.talker.memoryErr = nil
+			r := d.manual("a")
+			settle()
+			_, talk := d.discuss(l, r.ID, "analyze")
+			if note := l.TalkNote(r.ID); !strings.Contains(note, "too large") {
+				t.Errorf("adopted while open %v: told %q", open, note)
+			}
+			d.must(l.EndTalk(d.ctx, r.ID, talk))
+		})
+	}
 }
 
 func TestABrokenMemoryStartsAnew(t *testing.T) {

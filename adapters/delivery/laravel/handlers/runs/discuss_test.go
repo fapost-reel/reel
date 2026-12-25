@@ -171,6 +171,25 @@ func TestGoingOnFromAConversation(t *testing.T) {
 	}
 }
 
+// The session that carries a refusal is a cookie: a long text flashed into it would take the reason
+// with it, and the page would drop what the person wrote.
+func TestALongAgreementIsRefusedAloud(t *testing.T) {
+	e, m, talks, r, analyze := analysed(t)
+	talk(e, r.ID, analyze.ID, "dialog-one", nodes.TalkDrafted, "Keep it short.")
+	serveTalks(e, m, talks)
+	e.CookiesFit()
+	at := path(e, r)
+	got, _, _ := discussed(e, at)
+	text := strings.Repeat("я", 3000) + " ghp_" + strings.Repeat("a1B2", 9)
+	page := e.Post(at, at+"/talk/confirm", body(map[string]string{"draft": got.Draft.Digest, "text": text}))
+	if said := refusal(e, page, "action"); !strings.Contains(said, "looks like a secret") {
+		t.Errorf("refused with %q", said)
+	}
+	if now, _, _ := discussed(e, at); now.Draft == nil {
+		t.Error("the draft is gone")
+	}
+}
+
 func TestADraftOutlivesThePage(t *testing.T) {
 	e, m, talks, r, analyze := analysed(t)
 	talk(e, r.ID, analyze.ID, "dialog-one", nodes.TalkDrafted, "Keep it short.")
