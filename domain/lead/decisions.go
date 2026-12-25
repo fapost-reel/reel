@@ -58,22 +58,12 @@ func (l *Leader) ReadKnowledge(ctx context.Context, project string) (Knowledge, 
 	}
 	forge, cancel := context.WithTimeout(ctx, forgeWithin)
 	defer cancel()
-	c, err := l.teamBase(forge, project)
-	root := c.project.Path
+	c, stale, why, err := l.lastMain(ctx, forge, project)
 	if err != nil {
-		if root == "" {
-			return out, err
-		}
-		out.Stale, out.Why = true, err.Error()
-		// What was under way when the time ran out says less than that.
-		if forge.Err() != nil {
-			out.Why = "the default branch was not fetched within a minute"
-		}
-		// The default branch as the checkout knows it, never whatever happens to be checked out.
-		if _, c.base, err = l.Publisher.LocalDefault(ctx, root); err != nil {
-			return out, fmt.Errorf("the default branch cannot be had: %w", err)
-		}
+		return out, err
 	}
+	out.Stale, out.Why = stale, why
+	root := c.project.Path
 	out.Commit, out.Level = c.base, c.to
 	if out.Base, err = l.Engine.Source.Knowledge(ctx, root, c.base); err != nil {
 		return out, err

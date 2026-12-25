@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { ask, useAction } from '../actions'
+import { ask } from '../actions'
 import { useForge } from '../forge'
+import { useStart } from '../start'
+import { useSwitching } from '../switching'
 import type { Accounts, Project, TaskList } from '../types'
 import ChooseAccount from './ChooseAccount.vue'
 import Window from './Window.vue'
-import { useSwitching } from '../switching'
 
 /** The button that opens the project's tasks, and starts a run of one. */
 const props = defineProps<{ project: Project }>()
@@ -13,14 +14,13 @@ const props = defineProps<{ project: Project }>()
 const open = ref(false)
 const list = ref<TaskList>()
 const failed = ref('')
-/** The logins to choose from, while there is a choice to make. */
-const logins = ref<string[]>([])
-/** The task whose start waits for the account. */
-const waiting = ref('')
-const starting = ref('')
-const { busy, refusal, post } = useAction()
 const forge = useForge()
 const address = (path: string) => '/projects/' + props.project.id + path
+const { busy, refusal, logins, waiting, starting, start, choose } = useStart(address, {
+    started: () => (open.value = false),
+    refused: () => void load(),
+    chosen: () => void load(),
+})
 
 // Read when the list is opened and after it changed something, not on every live refresh.
 async function load() {
@@ -45,23 +45,6 @@ watch(
     () => (open.value = false),
 )
 
-function start(task: string) {
-    starting.value = task
-    logins.value = []
-    post(
-        address('/runs'),
-        { task },
-        {
-            onSuccess: () => (open.value = false),
-            onError: (errors) => {
-                if (!errors.accounts) return void load()
-                waiting.value = task
-                logins.value = errors.accounts.split(',')
-            },
-        },
-    )
-}
-
 async function change() {
     refusal.value = ''
     waiting.value = ''
@@ -73,18 +56,6 @@ async function change() {
     } catch {
         refusal.value = 'The accounts could not be read. Try again.'
     }
-}
-
-function choose(login: string) {
-    const task = waiting.value
-    post(address('/account'), { login }, {
-        onSuccess: () => {
-            logins.value = []
-            waiting.value = ''
-            // After the request that chose has ended, or the next one is taken for a second press.
-            setTimeout(() => (task ? start(task) : load()))
-        },
-    })
 }
 
 const { switching } = useSwitching()

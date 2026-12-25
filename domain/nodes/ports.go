@@ -191,6 +191,8 @@ type Source interface {
 	BranchTaken(ctx context.Context, root, name string) (bool, error)
 	Tracker(ctx context.Context, root, commit string) (c tracker.Config, found bool, err error)
 	Derived(ctx context.Context, root, commit string, profiles []string) (settings.Derived, error)
+	// Specs are the specifications of a commit; what is wrong with one is said on it.
+	Specs(ctx context.Context, root, commit string) ([]jigformat.SpecFiles, error)
 }
 
 // Branches asks the forge about the branches of the repository a checkout's work goes to.
@@ -324,6 +326,8 @@ type Tasks interface {
 	Ready(root, id string) error
 	Reopen(root, id string) error
 	Queue(root string) (Queue, error)
+	// Standing is what Jig's files say of each task a roadmap may name.
+	Standing(root string) (map[string]TaskStanding, error)
 	// Enqueue files a task in the queue at a priority, 0 to 5 or NoPriority.
 	Enqueue(root, id string, priority int) error
 	MayStart(root, id string) error

@@ -11,6 +11,7 @@ paths:
   - adapters/delivery/laravel/resources/js/queue.ts
   - adapters/delivery/laravel/resources/css/queue.css
   - domain/nodes/queue.go
+  - adapters/delivery/laravel/resources/js/components/FirstRun.vue
 summary: What the queue page lets a person arrange, why a move over a group's edge changes the priority, and what it leaves to Jig.
 reviewed_at: 2026-12-25
 ---
@@ -39,6 +40,11 @@ the commands or the numbers behind the order.
 - Every change carries the revision the page read. A refused one changes nothing, and the page shows the queue as it stands.
 - The buttons do all that dragging does, and keep the focus on the task they moved: over the edge of a group its row is drawn anew.
 - A task is known by its title and goal as well as by its id: an id alone does not say what it is about.
+- A project without runs says on its runs page how many tasks wait and how many are under way, and offers the queue's next one. It takes
+  them from the reading of this page, so the two cannot say different things. The queue is not in the frame: that is read again on every
+  live message.
+- The queue's next is advice for the autopilot. A start by hand may still be refused, so that page asks what the list "Run a task" asks,
+  and beside a hotfix it offers no start.
 
 ## Known limits
 

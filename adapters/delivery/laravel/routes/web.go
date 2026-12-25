@@ -13,6 +13,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/queue"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/specs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
 )
 
@@ -25,6 +26,7 @@ type Handlers struct {
 	Queue     *queue.Handler
 	Projects  *projects.Handler
 	Settings  *settings.Handler
+	Specs     *specs.Handler
 	Terminals *terminal.Terminals
 }
 
@@ -37,6 +39,9 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}/queue", h.Queue.Show)
 	r.Post("/projects/{project}/queue/change", h.Queue.Change)
 	r.Post("/projects/{project}/queue/prune", h.Queue.Prune)
+	r.Get("/projects/{project}/specs", h.Specs.Show)
+	// As for knowledge: the handler has its own limit.
+	r.Get("/projects/{project}/specs/documents", h.Specs.Documents).Timeout(0)
 	r.Get("/projects/{project}/knowledge", h.Knowledge.Show)
 	// A forge that hangs is waited for longer than the framework's 30 s; the handler has its own limit.
 	r.Get("/projects/{project}/knowledge/documents", h.Knowledge.Documents).Timeout(0)

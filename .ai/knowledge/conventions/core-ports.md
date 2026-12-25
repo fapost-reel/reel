@@ -85,6 +85,8 @@ contract only grows and each side ignores what it does not know.
 - MUST read `Tracker` under the same rules, and say when there is none.
 - MUST read `Derived` from the profiles of the commit alone, give nothing for one that is a link, and give the lists of the named
   profiles where their stack cannot be built.
+- MUST read `Specs` from the commit alone, one entry for each folder of `.ai/specs` by Jig's id grammar, in order of id: a
+  file it does not hold is nil, what cannot be read is said on its own entry, and a link in place of `.ai` or `.ai/specs` is refused.
 - MUST have `BranchTaken` read branch names and no commit: the repository's own branches and those fetched from origin,
   with those below the name. It asks no forge; `Branches` does.
 
@@ -290,6 +292,8 @@ contract only grows and each side ignores what it does not know.
 
 - MAY create a task folder, change the fields it knows, and give an empty queue where there is no file.
 - MUST list a damaged folder without failing the others.
+- MUST have `Standing` say of each task what `jig spec list` judges by: merged when it is closed, when the last housekeeping run
+  saw its work merged, or when a purge line says so and no folder has its id again; there, with the reason, when its state cannot be read. It writes nothing.
 - MUST take a new task without a class and write no class for it, and refuse a class Jig does not have.
 - MUST write in `SetClass` what `jig task set <id> class` writes, in one replacement of the file: a lower class with where
   it was lowered from and why, a return to that class without both, and the depth `full` for a hotfix raised to T3 or T4.

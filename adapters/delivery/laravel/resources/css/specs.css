@@ -1,0 +1,32 @@
+/* Specifications: the list on the left, as knowledge has it, and a roadmap by phases on the right. */
+.know.specs { grid-template-columns: 280px minmax(0, 1fr); }
+.spec-body { min-width: 0; overflow-wrap: anywhere; }
+.spec-head { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 18px; border-bottom: 1px solid var(--line); }
+.spec-head h2 { font-size: 16px; }
+.spec-head p { max-width: 90ch; }
+.spec-head .know-back { align-self: flex-start; }
+.spec-head .spec-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; max-width: none; }
+.meter { display: flex; gap: 1px; width: 100%; height: 6px; background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line2); border-radius: 1px; overflow: hidden; }
+.meter i { background: var(--clip); }
+.meter i.filed { background: var(--line2); }
+.meter i.none { background: none; }
+.know-item .meter { grid-column: 1 / -1; }
+.phase-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 18px; background: var(--sunk); border: 0; border-bottom: 1px solid var(--line); font-weight: 600; text-align: left; cursor: pointer; }
+.phase-head .n { margin-left: auto; font-weight: 400; white-space: nowrap; }
+.phase-head .icon { color: var(--ink3); }
+.phase-head.shut .icon { transform: rotate(-90deg); }
+.item { display: grid; grid-template-columns: minmax(200px, 1.5fr) 148px minmax(0, 1.2fr); gap: 4px 18px; align-items: start; padding: 8px 18px; min-height: 40px; border-bottom: 1px solid var(--line); }
+.item > * { min-width: 0; }
+.item code { color: var(--ink3); }
+.item .goal { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding: 0; background: none; border: 0; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.item .goal.whole { display: block; }
+.specs .more { padding: 4px 18px; border-bottom: 1px solid var(--line); }
+.spec-text { margin: 0; padding: 18px; max-width: calc(68ch + 36px); font: 400 15px/1.6 var(--font-ui); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 1099px) {
+    .know.specs { grid-template-columns: 240px minmax(0, 1fr); }
+    .item { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 719px) {
+    .know.specs { grid-template-columns: minmax(0, 1fr); }
+    .know.specs.reading .know-list, .know.specs:not(.reading) .spec-body { display: none; }
+}
