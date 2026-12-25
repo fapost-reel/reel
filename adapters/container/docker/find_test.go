@@ -3,6 +3,7 @@ package docker
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -37,6 +38,20 @@ func TestDevilboxIsFoundByTheFolderItShares(t *testing.T) {
 		},
 			folder: "app", found: true, dir: "/shared/httpd/app", user: "devilbox", running: true, socket: true},
 		"the socket under another name": {box: func(f *fake) described { return described{mounts: []string{"M\t/host_mnt/var/run\t/opt/host\ttrue"}} },
+			folder: "app", found: true, dir: "/shared/httpd/app", user: "devilbox", running: true, socket: true},
+		"a folder above the socket": {box: func(f *fake) described {
+			f.set("host", "unix://"+f.dir+"/home/.docker/run/docker.sock\n")
+			return described{mounts: []string{"M\t/host_mnt" + f.dir + "/home\t/opt/home\ttrue"}}
+		},
+			folder: "app", found: true, dir: "/shared/httpd/app", user: "devilbox", running: true, socket: true},
+		"a folder above what the socket links to": {box: func(f *fake) described {
+			put(f.t, filepath.Join(f.dir, "home", "run", "engine.sock"), "")
+			if err := os.Symlink(filepath.Join(f.dir, "home", "run", "engine.sock"), filepath.Join(f.dir, "link.sock")); err != nil {
+				f.t.Fatal(err)
+			}
+			f.set("host", "unix://"+f.dir+"/link.sock\n")
+			return described{mounts: []string{"M\t" + f.dir + "/home\t/opt/home\tfalse"}}
+		},
 			folder: "app", found: true, dir: "/shared/httpd/app", user: "devilbox", running: true, socket: true},
 	} {
 		f := newFake(t)

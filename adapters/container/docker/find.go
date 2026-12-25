@@ -94,7 +94,20 @@ func (d *Docker) state(ctx context.Context, host, id string) (c workspace.Contai
 	if err != nil {
 		return c, false, err
 	}
-	return parse(string(out))
+	if c, paused, err = parse(string(out)); err != nil {
+		return c, paused, err
+	}
+	// A folder above the very socket that is asked brings it along as well, a home folder say.
+	socket := strings.TrimPrefix(host, "unix://")
+	for _, m := range c.Mounts {
+		if _, ok := within(m.Source, socket); ok {
+			c.Socket = true
+		} else if real, err := filepath.EvalSymlinks(socket); err == nil {
+			_, ok = within(m.Source, real)
+			c.Socket = c.Socket || ok
+		}
+	}
+	return c, paused, nil
 }
 
 func parse(out string) (c workspace.Container, paused bool, err error) {

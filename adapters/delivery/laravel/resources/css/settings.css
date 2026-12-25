@@ -29,7 +29,8 @@
 .place .pairs { display: grid; grid-template-columns: 120px 1fr; gap: 4px 8px; margin: 0; overflow-wrap: anywhere; }
 .place .pairs dt { color: var(--ink3); }
 .place .pairs dd { margin: 0; }
-.place-can { padding-left: 18px; margin: 0; }
+.place-can { list-style: disc; display: flex; flex-direction: column; gap: 4px; padding-left: 18px; margin: 0; }
+.place-can li { display: list-item; }
 .place-files { list-style: none; margin: 0; padding: 0; }
 .place details { width: 100%; }
 .place-mounts { list-style: none; margin: 4px 0 0; padding: 0; }
