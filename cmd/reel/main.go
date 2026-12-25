@@ -73,6 +73,9 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			var leading *starter
 			if carry != nil {
 				leading = newStarter(made, o.data, carry, log)
+				// Where a press on a notification leads.
+				leading.leader.Page = origin
+				deps.Messages = leading.leader
 				deps.Machine, deps.Changes, deps.Decisions = leading, leading, leading
 				deps.Scripts = leading.leader
 				deps.Dialog = leading.Talk

@@ -56,6 +56,9 @@ type Handler struct {
 	// Tokens is nil where no Keychain is read, and NoTokens says why.
 	Tokens   Tokens
 	NoTokens string
+	// Messages is nil where Reel sends no message to the person, and NoMessages says why.
+	Messages   Messages
+	NoMessages string
 	// Scripts is nil where Reel runs none, and NoScripts says why.
 	Scripts   Scripts
 	NoScripts string
@@ -99,6 +102,7 @@ func (h *Handler) Machine(r *web.Request) *web.Response {
 	props["machine"] = inertia.Lazy(func(ctx context.Context) (machine, error) {
 		return machine{Parallel: set.Parallel, Token: h.token(ctx), Address: h.Address, Data: h.Data}, nil
 	})
+	props["notices"] = inertia.Lazy(h.notifications)
 	return inertia.Render("Machine", props)
 }
 

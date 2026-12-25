@@ -1,11 +1,22 @@
 UI := adapters/delivery/laravel
+NOTICES := adapters/desktop/macos
 
 .PHONY: build demo
 
 build:
 	npm --prefix $(UI) ci
 	npm --prefix $(UI) run build
+	$(if $(filter Darwin,$(shell uname)),$(MAKE) notices)
 	go build -o bin/reel ./cmd/reel
+
+# The program that shows macOS notifications, and its icon, which go build takes into reel. It is
+# signed where it is installed. Without it Reel says on its page that it was built without it.
+.PHONY: notices
+notices:
+	swiftc -O -o $(NOTICES)/built/Reel $(NOTICES)/program/main.swift $(NOTICES)/program/address.swift
+	mkdir -p bin
+	swift $(NOTICES)/icon/icon.swift bin/Reel.iconset
+	iconutil -c icns -o $(NOTICES)/built/Reel.icns bin/Reel.iconset
 
 # A daemon on a directory of its own, the browser on it, and runs of a fake executor that appear one
 # step at a time. The file "demo" keeps the daemon from carrying those runs out itself. Its port is not

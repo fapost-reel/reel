@@ -2,7 +2,7 @@
 import { Link, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import { useForge } from '../forge'
-import { time } from '../format'
+import { minutes, time } from '../format'
 import { levels } from '../levels'
 import type { State } from '../live'
 import type { Frame } from '../types'
@@ -10,7 +10,7 @@ import Command from './Command.vue'
 import Icon from './Icon.vue'
 
 /** The header with the autopilot's switch and the project's level, and under it what a person has to know first. */
-const props = defineProps<{ frame: Frame; connection: State; list: boolean }>()
+const props = defineProps<{ frame: Frame; connection: State; list: boolean; machine?: boolean }>()
 defineEmits<{ list: [] }>()
 
 const positions = [
@@ -87,6 +87,16 @@ function post(path: string, data: Record<string, string> = {}) {
             <span class="banner-text">Reel was restarted, so this page is signed out. Run <code>reel serve</code> to sign in again.</span>
             <Command text="reel serve" />
         </div>
+    </div>
+    <div v-if="frame.notice" class="banner" :class="frame.notice.state === 'failed' ? 'fails' : 'unsure'">
+        <Icon :name="frame.notice.state === 'failed' ? 'failed' : 'unknown'" :class="frame.notice.state === 'failed' ? 'tone-fail' : 'tone-unknown'" />
+        <span class="banner-text">
+            <b>{{ frame.notice.state === 'failed' ? 'A Telegram message did not go out.' : 'It is not known whether a Telegram message went out.' }}</b>
+            {{ frame.notice.where }}, {{ minutes(Date.parse(frame.notice.at)) }}: {{ frame.notice.reason.replace(/\.$/, '') }}.
+            {{ frame.notice.state === 'failed' ? 'The run is not affected.' : 'Reel does not send it twice.' }}
+            <template v-if="machine && frame.notice.state === 'failed'">Look at the run on this page.</template>
+        </span>
+        <Link v-if="!machine" class="btn" :href="'/projects/' + frame.project.id + '/machine'">This Mac</Link>
     </div>
     <div v-if="frame.autopilot.suspended" class="banner fails">
         <Icon name="failed" class="tone-fail" />

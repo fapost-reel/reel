@@ -35,6 +35,7 @@ type records struct {
 	machine      nodes.Machine
 	team         []nodes.FileChange
 	findings     []nodes.Finding
+	notices      []nodes.Notice
 }
 
 func (m *Memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
@@ -44,6 +45,7 @@ func (m *Memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
 	next.projects, next.tasks, next.runs = slices.Clone(m.projects), slices.Clone(m.tasks), slices.Clone(m.runs)
 	next.nodes, next.attempts, next.artifacts = slices.Clone(m.nodes), slices.Clone(m.attempts), slices.Clone(m.artifacts)
 	next.team, next.findings = slices.Clone(m.team), slices.Clone(m.findings)
+	next.notices = slices.Clone(m.notices)
 	next.events, next.observations, next.decisions = slices.Clone(m.events), slices.Clone(m.observations), slices.Clone(m.decisions)
 	next.accepted = map[string]nodes.Acceptance{}
 	for k, v := range m.accepted {
@@ -249,7 +251,7 @@ func (r *records) Acceptance(run string) (nodes.Acceptance, error) {
 
 func (r *records) Machine() (nodes.Machine, error) {
 	if r.machine.Parallel == 0 {
-		return nodes.Machine{Parallel: settings.DefaultMachineParallel}, nil
+		return nodes.Machine{Parallel: settings.DefaultMachineParallel, NotifyMac: true, NotifyAutopilot: true}, nil
 	}
 	return r.machine, nil
 }
@@ -257,6 +259,49 @@ func (r *records) Machine() (nodes.Machine, error) {
 func (r *records) UpdateMachine(m nodes.Machine) error {
 	r.machine = m
 	return nil
+}
+
+func sameNotice(a nodes.Notice) func(nodes.Notice) bool {
+	return func(b nodes.Notice) bool { return a.Event == b.Event && a.Channel == b.Channel }
+}
+
+func (r *records) InsertNotice(n nodes.Notice) error {
+	if !slices.ContainsFunc(r.notices, sameNotice(n)) {
+		r.notices = append(r.notices, n)
+	}
+	return nil
+}
+
+// UpdateNotice refuses what the real store's triggers refuse.
+func (r *records) UpdateNotice(n nodes.Notice) error {
+	i := slices.IndexFunc(r.notices, sameNotice(n))
+	if i < 0 {
+		return nodes.ErrNotFound
+	}
+	from := r.notices[i].State
+	ended := from != nodes.NoticeDue && from != nodes.NoticeSending
+	after := n.State == nodes.NoticeSent || n.State == nodes.NoticeFailed || n.State == nodes.NoticeUnknown
+	if ended || n.State == nodes.NoticeDue && from != nodes.NoticeDue || after && from != nodes.NoticeSending {
+		return nodes.ErrRefused
+	}
+	r.notices[i] = n
+	return nil
+}
+
+func (r *records) Notices(f nodes.NoticeFilter) ([]nodes.Notice, error) {
+	out := keep(r.notices, func(n nodes.Notice) bool {
+		return (f.Channel == "" || n.Channel == f.Channel) && (len(f.States) == 0 || slices.Contains(f.States, n.State))
+	})
+	slices.SortStableFunc(out, func(a, b nodes.Notice) int {
+		if f.Newest {
+			a, b = b, a
+		}
+		return int(a.Event - b.Event)
+	})
+	if f.Limit > 0 && len(out) > f.Limit {
+		out = out[:f.Limit]
+	}
+	return out, nil
 }
 
 func (r *records) LastStarted(project string) (int64, error) {

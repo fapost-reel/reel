@@ -45,6 +45,28 @@ const PullsWatched = "pull.watching"
 // Merge. No later level and no press takes it back.
 const sentNearer = "the level of the project was no longer Merge when the work was sent"
 
+// The reasons of pull.left that more than their reader depends on.
+const (
+	// LeftLowered, LeftHeld and LeftChosen are a person's own word.
+	LeftLowered = "the level of the project is no longer Merge"
+	LeftHeld    = "you held it"
+	LeftChosen  = "it was left open, as you chose"
+	// LeftUnasked and LeftUnproven begin with what the page tells an end by that is not certain.
+	LeftUnasked  = maybeMerged + ": you held it, and %s could not be asked"
+	LeftUnproven = maybeMerged + ": what was merged does not hold the commit Reel sent, or went into another branch"
+	// LeftStillMerging and LeftNotAsked follow the name of the forge.
+	LeftStillMerging = " was still merging it when Reel stopped waiting: look there"
+	LeftNotAsked     = " could not be asked"
+
+	maybeMerged = "it may have been merged"
+	leftClosed  = " was closed"
+)
+
+// MayBeMerged reports whether an end of a merge leaves it open that it went through.
+func MayBeMerged(reason string) bool {
+	return strings.HasPrefix(reason, maybeMerged) || strings.HasSuffix(reason, LeftStillMerging) || strings.HasSuffix(reason, LeftNotAsked)
+}
+
 // MaxPullUpdates is how often the branch of one run's pull request is brought up to date: a default
 // branch that never rests must not keep a run updating for ever.
 const MaxPullUpdates = 3
@@ -289,7 +311,7 @@ func (e *Engine) answerMerge(ctx context.Context, run, commit, choice string) er
 		if choice == mergeDecision {
 			return nil
 		}
-		return c.event(runScope(&r), PullLeft, "it was left open, as you chose")
+		return c.event(runScope(&r), PullLeft, LeftChosen)
 	})
 }
 

@@ -78,10 +78,10 @@ A decision is one of:
 | `housekeeping.extract_ttl` | Not needed | — | Jig's journal; Reel has its own |
 | `housekeeping.abandoned_ttl` | Not needed | — | Task folders are Jig's to clean |
 | `housekeeping.stale_after` | Not needed | — | Task folders are Jig's to clean |
-| `notify.telegram.token` | Later | — | With "Notifications"; in the Keychain only |
-| `notify.telegram.chat_id` | Later | — | With "Notifications", a setting of the machine |
-| `notify.autopilot` | Later | — | With "Notifications" |
-| `notify.interactive` | Later | — | With "Notifications" |
+| `notify.telegram.token` | Own | `telegram_token` | The token of the person's bot, typed on "This Mac" and kept in the Keychain; the page never shows it |
+| `notify.telegram.chat_id` | Own | `telegram_chat` | The chat the messages go to, chosen on "This Mac" from those that wrote to the bot, or typed |
+| `notify.autopilot` | Own | `notify_autopilot` | Telegram tells of the runs of the autopilot; on unless turned off, for every project of the machine |
+| `notify.interactive` | Own | `notify_manual` | Telegram tells of the runs a person started; off unless turned on |
 | `knowledge.require_frontmatter` | Reads | `require_frontmatter` | Required unless turned off, read at the run's base commit: consolidation writes no document without front matter |
 | `profiles` | Reads | `profiles` | Which of Jig's profiles Reel runs before a verification, read at the run's base commit; `generic` alone checks nothing. Run without a script: `go`, `node`, `php`, `python`, `shell` and layers over them; of another one the document says that Reel does not run it. Their `carry`, `lock` and `install` say what a run's tree is given; `covers` hands a check to another profile and `requires` only warns |
 | `adapters` | Not needed | — | Jig's own installation |
@@ -103,6 +103,7 @@ A decision is one of:
 |---|---|---|
 | `machine_parallel` | machine | Autopilot runs at a time on the whole machine, 1 to 64, 16 unless set. A manual run is not counted |
 | `node_token` | machine | The token of the nodes, in the Keychain. The page shows whether and when it was saved, never its value |
+| `notify_mac` | machine | macOS notifications when a run waits for a person, on unless turned off |
 | `address` | machine | Where the page is served. Shown only; `reel serve --port` changes the port |
 | `data_dir` | machine | Reel's data directory. Shown only; `reel serve --data` changes it |
 | `check_access` | project | What the checks of a task reach on this machine: `closed`, the default, no port; `open`, every port but Reel's own, by checks that then run one at a time on the machine. Kept in Reel's database, changed by a person alone |
@@ -184,6 +185,10 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `outputLimit` 64 MiB, `tailLimit` 2 KiB, `bound` 5 s that a stop is given |
 | `adapters/sandbox/seatbelt/proxy.go` | `headerLimit` 16 KiB, `headerWait` 30 s, `dialWait` 20 s |
 | `adapters/secrets/keychain/keychain_darwin.go` | An answer within 10 s, `answerLimit` 4 KiB |
+| `domain/notices/text.go` | A message: a title of 80 characters, a line of 300, a reason of 200 |
+| `domain/nodes/notices.go` | A message is sent within a day of its event (`noticeAge` 24 h) or dropped; `noticeRead` 1000 events read at once; a question or a decision is cut at 260, so that the count of the others stands |
+| `adapters/channel/telegram/telegram.go` | One request within 10 s; 64 KiB of an answer to a message, 1 MiB of the updates a chat is found in |
+| `adapters/desktop/macos/notice.go`, `program/main.swift` | The notification program is waited for 30 s; it ends by itself after 25 s, or 10 s when started by a press |
 | `adapters/desktop/macos/folder.go` | The window that chooses a folder is closed after 4 min; `waitDelay` 1 s; `quoted` 300 |
 | `adapters/tasks/jig/standing.go` | 10 s for git to say whether the branch of an epic is merged |
 | `adapters/tasks/jig/gate.go` | 10 s for git to say which hash the repository uses |

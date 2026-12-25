@@ -1,7 +1,7 @@
 // The settings pages: the props their handlers send, and how one setting is saved.
 import { ref, watch } from 'vue'
 import { useAction } from './actions'
-import type { Level } from './types'
+import type { Level, Notice } from './types'
 
 export interface Own {
     parallel: number
@@ -93,6 +93,19 @@ export interface Machine {
     token: Token
     address: string
     data: string
+}
+
+export interface Messages {
+    /** Why this Reel sends nothing, or "". */
+    reason: string
+    mac: boolean
+    autopilot: boolean
+    manual: boolean
+    bot: { state: 'saved' | 'missing' | 'unreadable' | 'unknown'; saved: string | null; reason: string }
+    chat: { id: string; name: string }
+    /** The newest message of each channel when it did not certainly go out. */
+    telegram: Notice | null
+    desktop: Notice | null
 }
 
 interface Setting {

@@ -11,3 +11,5 @@ adapters/delivery/laravel/dist/*
 !adapters/delivery/laravel/dist/.gitkeep
 # What make build writes.
 /bin/
+adapters/desktop/macos/built/*
+!adapters/desktop/macos/built/.gitkeep
