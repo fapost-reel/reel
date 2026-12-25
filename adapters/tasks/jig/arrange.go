@@ -39,10 +39,7 @@ func (a Tasks) write(root string, revision *int64, change func(*jigformat.Queue)
 			if failed := (*fs.PathError)(nil); errors.As(err, &failed) {
 				return err
 			}
-			if errors.Is(err, jigformat.ErrNotQueued) || errors.Is(err, jigformat.ErrNotThere) {
-				return fmt.Errorf("%w: %w", nodes.ErrNotFound, err)
-			}
-			return fmt.Errorf("%w: %w", nodes.ErrRefused, err)
+			return refusedQueue(err)
 		}
 		if bytes.Equal(q.Bytes(), before) {
 			return nil
@@ -55,6 +52,14 @@ func (a Tasks) write(root string, revision *int64, change func(*jigformat.Queue)
 		}
 	}
 	return fmt.Errorf("%w: %s", nodes.ErrFileChanged, queuePath(root))
+}
+
+// refusedQueue says of a refused change of the queue whether it names what is not there.
+func refusedQueue(err error) error {
+	if errors.Is(err, jigformat.ErrNotQueued) || errors.Is(err, jigformat.ErrNotThere) {
+		return fmt.Errorf("%w: %w", nodes.ErrNotFound, err)
+	}
+	return fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 }
 
 // queueRef is a reference as `jig queue` takes one: "task:<id>", "epic:<spec>" or a task id. It

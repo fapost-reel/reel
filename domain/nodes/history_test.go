@@ -174,3 +174,23 @@ func TestTheEndOfAStageOutsideIsTold(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// What an agent did is told as the agent's, with the conversation it was in, and not as a person's.
+func TestAnAgentIsToldApartFromAPerson(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	r := h.manual("a")
+	h.claim(r.ID)
+	h.must(h.engine.Pause(h.agentCtx(), r.ID, "the API is down"))
+	list := h.history(r.ID)
+	if len(list) != 1 || list[0].By != journal.Agent || list[0].Client != "claude-code" {
+		t.Fatalf("history = %+v", list)
+	}
+	for _, e := range h.events() {
+		if e.Type == "decision.pause" && (e.Actor != journal.Agent || e.Conversation != "c-1") {
+			t.Errorf("event = %+v", e)
+		}
+		if e.Actor != journal.Agent && (e.Conversation != "" || e.Client != "") {
+			t.Errorf("a record of %s carries a conversation: %+v", e.Actor, e)
+		}
+	}
+}

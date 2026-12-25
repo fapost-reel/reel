@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -200,18 +201,21 @@ func (t *tx) InsertArtifact(a artifacts.Envelope) error {
 // scopeColumns are the columns every journal record starts with.
 const scopeColumns = "project_id, task_id, run_id, node_id, attempt_id"
 
-const eventColumns = scopeColumns + ", type, actor, reason, version, occurred_at, recorded_at"
+const eventColumns = scopeColumns + ", type, actor, reason, version, occurred_at, recorded_at, conversation, client"
 
 func scanEvent(s scanner) (e journal.Event, err error) {
 	var occurred, recorded string
-	err = s.Scan(&e.Seq, &e.Project, &e.Task, &e.Run, &e.Node, &e.Attempt, &e.Type, &e.Actor, &e.Reason, &e.Version, &occurred, &recorded)
+	var conversation, client sql.NullString
+	err = s.Scan(&e.Seq, &e.Project, &e.Task, &e.Run, &e.Node, &e.Attempt, &e.Type, &e.Actor, &e.Reason, &e.Version, &occurred, &recorded, &conversation, &client)
 	e.OccurredAt, e.RecordedAt = moment(occurred), moment(recorded)
+	e.Conversation, e.Client = conversation.String, client.String
 	return e, err
 }
 
 func (t *tx) AppendEvent(e journal.Event) error {
-	return t.exec("insert into events ("+eventColumns+") values (?,?,?,?,?,?,?,?,?,?,?)",
-		e.Project, e.Task, e.Run, e.Node, e.Attempt, e.Type, e.Actor, e.Reason, e.Version, stamp(e.OccurredAt), stamp(e.RecordedAt))
+	return t.exec("insert into events ("+eventColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+		e.Project, e.Task, e.Run, e.Node, e.Attempt, e.Type, e.Actor, e.Reason, e.Version, stamp(e.OccurredAt), stamp(e.RecordedAt),
+		orNull(e.Conversation), orNull(e.Client))
 }
 
 func (t *tx) Events(after int64, limit int) ([]journal.Event, error) {
@@ -220,6 +224,13 @@ func (t *tx) Events(after int64, limit int) ([]journal.Event, error) {
 	}
 	return list(t, scanEvent, "select seq, "+eventColumns+" from events where seq > ? order by seq limit ?", after, limit)
 }
+
+func (t *tx) TaskEvents(project, task string) ([]journal.Event, error) {
+	return list(t, scanEvent, "select seq, "+eventColumns+" from events where project_id = ? and task_id = ? order by seq", project, task)
+}
+
+// orNull keeps an empty text out of a column that says nothing of most rows.
+func orNull(s string) sql.NullString { return sql.NullString{String: s, Valid: s != ""} }
 
 // RunEvents takes the newest events first, so that a limit keeps the end of the journal, and turns
 // them back into its order. The index on (run_id, seq) makes the page cost what it returns.
@@ -274,22 +285,25 @@ func (t *tx) Observations(run string) ([]journal.Observation, error) {
 	return list(t, scanObservation, "select seq, "+observationColumns+" from observations where run_id = ? order by seq", run)
 }
 
-const decisionColumns = scopeColumns + ", kind, question, options, choice, reason, made_by, occurred_at"
+const decisionColumns = scopeColumns + ", kind, question, options, choice, reason, made_by, occurred_at, conversation, client"
 
 func scanDecision(s scanner) (d nodes.Decision, err error) {
 	var options, at string
-	err = s.Scan(&d.Seq, &d.Project, &d.Task, &d.Run, &d.Node, &d.Attempt, &d.Kind, &d.Question, &options, &d.Choice, &d.Reason, &d.By, &at)
+	var conversation, client sql.NullString
+	err = s.Scan(&d.Seq, &d.Project, &d.Task, &d.Run, &d.Node, &d.Attempt, &d.Kind, &d.Question, &options, &d.Choice, &d.Reason, &d.By, &at, &conversation, &client)
 	if err != nil {
 		return d, err
 	}
 	d.At = moment(at)
+	d.Conversation, d.Client = conversation.String, client.String
 	d.Options, err = decodeList(options)
 	return d, err
 }
 
 func (t *tx) AppendDecision(d nodes.Decision) error {
-	return t.exec("insert into decisions ("+decisionColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?)",
-		d.Project, d.Task, d.Run, d.Node, d.Attempt, d.Kind, d.Question, encodeList(d.Options), d.Choice, d.Reason, d.By, stamp(d.At))
+	return t.exec("insert into decisions ("+decisionColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+		d.Project, d.Task, d.Run, d.Node, d.Attempt, d.Kind, d.Question, encodeList(d.Options), d.Choice, d.Reason, d.By, stamp(d.At),
+		orNull(d.Conversation), orNull(d.Client))
 }
 
 func (t *tx) Decisions(run string) ([]nodes.Decision, error) {

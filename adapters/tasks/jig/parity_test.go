@@ -146,7 +146,7 @@ type jigItem struct {
 	DependsOn []struct{ On, Reason string } `json:"depends_on"`
 }
 
-func text(s *string, none string) string {
+func textOr(s *string, none string) string {
 	if s == nil {
 		return none
 	}
@@ -178,7 +178,7 @@ func jigSaid(p jigAt) (map[string][]string, said, []jigItem) {
 			deps = append(deps, d.On+" "+d.Reason)
 		}
 		slices.Sort(deps)
-		level := text(i.Level, "-")
+		level := textOr(i.Level, "-")
 		levels[level] = append(levels[level], fmt.Sprintf("%s %d %s %v", i.Ref, i.Position, number(i.Priority), deps))
 	}
 	var next struct {
@@ -202,7 +202,7 @@ func jigSaid(p jigAt) (map[string][]string, said, []jigItem) {
 	if err := json.Unmarshal(p.jig("queue", "next"), &next); err != nil {
 		p.t.Fatal(err)
 	}
-	out := said{Reason: text(next.Reason, ""), NotQueued: next.NotQueued, Hotfix: next.Hotfix}
+	out := said{Reason: textOr(next.Reason, ""), NotQueued: next.NotQueued, Hotfix: next.Hotfix}
 	if n := next.Next; n != nil {
 		out.Next = fmt.Sprintf("%s %d %s", n.Ref, n.Position, number(n.Priority))
 	}
@@ -210,7 +210,7 @@ func jigSaid(p jigAt) (map[string][]string, said, []jigItem) {
 		out.Waiting = append(out.Waiting, fmt.Sprintf("%s on %s %s %q", w.Ref, w.On, w.State, w.Reason))
 	}
 	for _, t := range next.Taken {
-		out.Taken = append(out.Taken, fmt.Sprintf("%s %s %s", t.Ref, text(t.Checkout, ""), text(t.Since, "")))
+		out.Taken = append(out.Taken, fmt.Sprintf("%s %s %s", t.Ref, textOr(t.Checkout, ""), textOr(t.Since, "")))
 	}
 	for _, t := range next.InProgress {
 		out.InProgress = append(out.InProgress, t.Ref)
@@ -546,13 +546,13 @@ func TestTheQueueReadsAsJigReadsIt(t *testing.T) {
 			// The place of a task counts every item of its level, epics too.
 			count, position := map[string]int{}, map[string]int{}
 			for _, i := range listed {
-				count[text(i.Level, "-")]++
+				count[textOr(i.Level, "-")]++
 				position[i.Ref] = i.Position
 			}
 			for _, i := range q.Items {
 				rank := 1
 				for _, o := range listed {
-					if text(o.Level, "-") == i.Level && o.Position < position["task:"+i.ID] {
+					if textOr(o.Level, "-") == i.Level && o.Position < position["task:"+i.ID] {
 						rank++
 					}
 				}
@@ -968,9 +968,9 @@ func (s jigSpec) rows() (out []string) {
 		if p.Phase != nil {
 			phase = *p.Phase
 		}
-		line := row(phase, text(p.Title, ""), p.Done, p.Total, p.Filed, p.Fog)
+		line := row(phase, textOr(p.Title, ""), p.Done, p.Total, p.Filed, p.Fog)
 		for _, i := range p.Items {
-			line += fmt.Sprintf(" %s,%s,%t,%t", i.ID, text(i.Task, ""), i.Checked, i.Done)
+			line += fmt.Sprintf(" %s,%s,%t,%t", i.ID, textOr(i.Task, ""), i.Checked, i.Done)
 		}
 		out = append(out, line)
 	}

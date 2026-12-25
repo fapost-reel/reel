@@ -120,6 +120,10 @@ func migrations() []db.Migration {
 		statements("0011_notices", noticeRecords...),
 		// One session for the whole task unless a person says otherwise.
 		statements("0012_conversations", "alter table projects add column conversations text not null default 'one' check (conversations in ('one', 'new'))"),
+		// Which conversation an agent acted in. Null for every other actor and every record before.
+		statements("0013_agents",
+			"alter table events add column conversation text", "alter table events add column client text",
+			"alter table decisions add column conversation text", "alter table decisions add column client text"),
 	}
 }
 

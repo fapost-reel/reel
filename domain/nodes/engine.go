@@ -75,15 +75,24 @@ func (c *change) touch(run string) {
 	c.moved[run] = true
 }
 
-// AppendEvent is the one way an event is written, so that each says which Reel wrote it.
+// AppendEvent is the one way an event is written, so that each says which Reel wrote it, and an
+// agent's in which conversation.
 func (c *change) AppendEvent(ev journal.Event) error {
 	ev.Version = c.version
+	if ev.Actor == journal.Agent {
+		who := whoOf(c.ctx)
+		ev.Conversation, ev.Client = who.Conversation, who.Client
+	}
 	return c.Tx.AppendEvent(ev)
 }
 
 func (e *Engine) write(ctx context.Context, by journal.Actor, fn func(*change) error) error {
 	if e.Version == "" {
 		return fmt.Errorf("%w: the engine has no version to write into the journal", ErrRefused)
+	}
+	// Every method a person calls names them; only that name gives way to whoever acts for them.
+	if who := whoOf(ctx); by == journal.Person && who.Actor != "" {
+		by = who.Actor
 	}
 	var gated []string
 	var moved map[string]bool
@@ -169,6 +178,10 @@ func (c *change) moveAttempt(r *Run, n *Node, a *Attempt, to AttemptStatus, reas
 
 func (c *change) decide(d Decision) error {
 	d.By, d.At = c.by, c.now
+	if d.By == journal.Agent {
+		who := whoOf(c.ctx)
+		d.Conversation, d.Client = who.Conversation, who.Client
+	}
 	if err := c.AppendDecision(d); err != nil {
 		return err
 	}
@@ -481,6 +494,10 @@ func (e *Engine) SyncTask(ctx context.Context, project, task string) (TaskFiles,
 			return nil
 		}
 		producer, inputs := artifacts.Producer{Actor: journal.Person}, []string(nil)
+		// The brief an agent filed is not a person's.
+		if byAgent(ctx) {
+			producer.Actor = journal.Agent
+		}
 		if known {
 			producer.Actor, inputs = journal.ExternalEdit, []string{last.ID}
 			warning := journal.Event{Scope: scope, Type: "brief.changed_outside", Actor: journal.ExternalEdit, OccurredAt: c.now, RecordedAt: c.now,
@@ -641,7 +658,7 @@ func (e *Engine) Enqueue(ctx context.Context, project, task string, priority int
 		return err
 	}
 	return e.write(ctx, journal.Person, func(c *change) error {
-		return c.event(journal.Scope{Project: project, Task: task}, "task.queued", strconv.Itoa(priority))
+		return c.event(journal.Scope{Project: project, Task: task}, taskQueued, strconv.Itoa(priority))
 	})
 }
 

@@ -26,8 +26,15 @@ func (stubTasks) Queue(string) (nodes.Queue, error)     { return nodes.Queue{}, 
 func (stubTasks) Standing(string) (map[string]nodes.TaskStanding, error) {
 	return nil, nil
 }
-func (stubTasks) Enqueue(string, string, int) error           { return nil }
-func (stubTasks) ChangeQueue(string, nodes.QueueChange) error { return nil }
+func (stubTasks) Enqueue(string, string, int) error         { return nil }
+func (stubTasks) CheckAll(string, []nodes.Queueing) error   { return nil }
+func (stubTasks) EnqueueAll(string, []nodes.Queueing) error { return nil }
+func (stubTasks) Unstarted(string, string) error            { return nil }
+func (stubTasks) EditBrief(string, string, nodes.BriefEdit, string) ([]byte, []byte, error) {
+	return nil, nil, nil
+}
+func (stubTasks) ReplaceBrief(string, string, []byte, string) error { return nil }
+func (stubTasks) ChangeQueue(string, nodes.QueueChange) error       { return nil }
 func (stubTasks) Prune(string, bool, *int64, []string) (nodes.Pruned, error) {
 	return nodes.Pruned{}, nil
 }
