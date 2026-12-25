@@ -163,8 +163,8 @@ export interface Changes {
     /** "none": the run has changed no file, so there is nothing to hold against main. */
     same: { state: 'none' | 'known' | 'unknown'; names: string[] }
     knowledge: { state: 'known' | 'unknown'; names: string[] }
-    /** With "different" and no names there were too many to keep. */
-    files: { state: 'same' | 'different' | 'unknown'; names: string[] }
+    /** With "different" and no names there were too many to keep; "unkept": nobody noted them when the pause began. */
+    files: { state: 'same' | 'different' | 'unknown' | 'unkept'; names: string[] }
 }
 
 export interface Run extends RunEntry {

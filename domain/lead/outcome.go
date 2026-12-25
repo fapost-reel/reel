@@ -34,6 +34,8 @@ const (
 	// FilesBusy: not compared, since a process may still write them.
 	FilesBusy    Files = "busy"
 	FilesUnknown Files = "unknown"
+	// FilesUnkept: how they were when a pause began was not noted, so no later look can tell either.
+	FilesUnkept Files = "unkept"
 )
 
 // Outcome is what can be told now of the attempt nobody knows the end of.

@@ -308,8 +308,8 @@ func TestTheFilesAreHeldToThePause(t *testing.T) {
 				t.Error("looking wrote or stopped something")
 			}
 			// The next pause has its own.
-			w.must(w.engine(w.store).Resume(w.ctx, r.ID, ""))
 			w.pausing("verify")
+			w.must(w.engine(w.store).Resume(w.ctx, r.ID, ""))
 			settle()
 			if got := changes(t, w, l, r.ID); got.Files != lead.FilesSame || w.kept(r.ID) != 2 {
 				t.Errorf("%+v, kept %d", got, w.kept(r.ID))
@@ -337,9 +337,10 @@ func TestTheFilesAreHeldToThePause(t *testing.T) {
 
 	for name, c := range map[string]struct {
 		before, after func(w *world)
+		want          lead.Files
 	}{
-		"a tree that could not be listed when the pause began": {func(w *world) { w.agent.hashErr = errors.New("git broke") }, func(w *world) { w.agent.hashErr = nil }},
-		"a tree that cannot be listed now":                     {func(*world) {}, func(w *world) { w.agent.hashErr = errors.New("git broke") }},
+		"a tree that could not be listed when the pause began": {func(w *world) { w.agent.hashErr = errors.New("git broke") }, func(w *world) { w.agent.hashErr = nil }, lead.FilesUnkept},
+		"a tree that cannot be listed now":                     {func(*world) {}, func(w *world) { w.agent.hashErr = errors.New("git broke") }, lead.FilesUnknown},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -347,7 +348,7 @@ func TestTheFilesAreHeldToThePause(t *testing.T) {
 				c.before(w)
 				l, r, _ := pausedRun(t, w, &bases{since: copyOfMain()}, reach.Merge)
 				c.after(w)
-				if got := changes(t, w, l, r.ID); got.Files != lead.FilesUnknown || got.Changed != nil {
+				if got := changes(t, w, l, r.ID); got.Files != c.want || got.Changed != nil {
 					t.Errorf("%+v", got)
 				}
 			})
@@ -364,7 +365,7 @@ func TestTheFilesAreHeldToThePause(t *testing.T) {
 			l.Bases = &bases{since: copyOfMain()}
 			t.Cleanup(run(w, l))
 			settle()
-			if got := changes(t, w, l, r.ID); got.Files != lead.FilesUnknown || got.Same.Known || got.Untouched || w.kept(r.ID) != 0 {
+			if got := changes(t, w, l, r.ID); got.Files != lead.FilesUnkept || got.Same.Known || got.Untouched || w.kept(r.ID) != 0 {
 				t.Errorf("%+v, kept %d", got, w.kept(r.ID))
 			}
 		})

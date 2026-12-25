@@ -103,7 +103,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   an earlier daemon did not note stays so. Without that measure a half written file of a failed attempt would pass for
   somebody's edit, since any stage may write. The record of over 2000 files keeps the tree alone.
 - Main is held against Reel's copy from where the two parted, through a bare repository that borrows the objects of the
-  person's repository and of the copy, so neither is written; a run begun on a commit only the person has is compared too.
+  person's repository and of the copy, so neither is written: it lives for one look and no run stands on it, so a cleaning of the person's
+  repository can spoil no more than that look. A run begun on a commit only the person has is compared too.
   The fetch is one for a project, goes on by its own limit whoever stops waiting, and ends with the daemon; a look waits 15
   seconds for it and then says what the copy says, with the time it was fetched (`reel.fetched` in the copy's config; an
   older copy has none). At the level commit nothing is fetched and no copy is read. "Nothing changed" is said only when

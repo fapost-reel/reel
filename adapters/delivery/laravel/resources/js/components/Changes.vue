@@ -29,7 +29,7 @@ async function load() {
         if (mine !== asked) return
         if (got.error) failed.value = got.error
         else if (got.stop === props.stop) shown.value = got
-        else failed.value = 'The run has moved on since this was asked.'
+        else failed.value = 'The run has moved on since this was asked. Ask again.'
     } catch {
         if (mine !== asked) return
         failed.value = 'What changed could not be read. Check that Reel runs, then ask again.'
@@ -54,6 +54,8 @@ const asOf = computed(() => {
     const at = main.value.asOf
     return at ? 'As of ' + day(at) + ' ' + minutes(Date.parse(at)) : 'As Reel last saw it'
 })
+// The documents are compared also where no commits could be counted.
+const when = computed(() => (main.value.state === 'known' ? 'now' : stale.value ? 'as of the same time' : 'as Reel last saw it'))
 const commits = computed(() => main.value.commits + (main.value.commits === 1 ? ' commit' : ' commits') + ' this run does not have.')
 const silence = computed(() => (main.value.state === 'unasked' ? 'Reel could not ask ' : '') + forge.value.service + (main.value.state === 'unasked' ? '.' : ' did not answer.'))
 const unknown = computed(() => {
@@ -99,7 +101,7 @@ const without = computed(() => !!shown.value && ['silent', 'unasked', 'fetching'
     <p v-if="failed" class="tone-fail" role="alert">{{ failed }}</p>
     <p v-if="nothing" class="c2">Nothing changed since then: not on main, in the knowledge or in the files of this run.</p>
     <template v-else-if="shown">
-        <h3 class="since">Since then</h3>
+        <h3>Since then</h3>
         <dl class="pairs">
             <dt>Main</dt>
             <dd>
@@ -119,13 +121,14 @@ const without = computed(() => !!shown.value && ['silent', 'unasked', 'fetching'
                 <dt>Knowledge</dt>
                 <dd>
                     <template v-if="shown.knowledge.state === 'unknown'">Not known.</template>
-                    <template v-else>Different on main {{ stale ? 'as of the same time' : 'now' }}: <FileNames :names="knowledge" />. This run goes on with the text it began with.</template>
+                    <template v-else>Different on main {{ when }}: <FileNames :names="knowledge" />. This run goes on with the text it began with.</template>
                 </dd>
             </template>
             <dt>Files of the run</dt>
             <dd>
                 <template v-if="shown.files.state === 'same'">Not changed.</template>
-                <template v-else-if="shown.files.state === 'unknown'">Not known.</template>
+                <template v-else-if="shown.files.state === 'unkept'">Not known: Reel did not note them when the pause began.</template>
+                <template v-else-if="shown.files.state === 'unknown'">Not known: Reel could not read them.</template>
                 <template v-else-if="!shown.files.names.length">You or another program changed files during the pause.</template>
                 <template v-else>You or another program changed <FileNames :names="shown.files.names" /> during the pause.</template>
             </dd>

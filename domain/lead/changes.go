@@ -190,6 +190,9 @@ func (l *Leader) lookAtPause(ctx context.Context, at standing) any {
 		l.log().Error("what a paused run has cannot be read", "run", at.run.ID, "error", err)
 		return out
 	}
+	if !kept {
+		out.Files = FilesUnkept
+	}
 	out.Documents.Known = len(documents) == 0
 	out.Untouched = kept && !noted.Unnamed && len(noted.Files) == 0
 

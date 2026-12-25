@@ -100,6 +100,7 @@ describe('what changed during a pause', () => {
             { same: { state: 'unknown', names: [] } },
             { knowledge: { state: 'unknown', names: [] } },
             { files: { state: 'unknown', names: [] } },
+            { files: { state: 'unkept', names: [] } },
             { files: { state: 'different', names: [] } },
         ]
         for (const over of short) expect((await seen([answer(over)])).text(), JSON.stringify(over)).not.toContain('Nothing changed')
@@ -128,7 +129,20 @@ describe('what changed during a pause', () => {
         expect(await main('fetching')).toBe('Reel is still fetching main. Ask again in a moment.')
         expect(await main('unknown')).toBe('Not known.')
         const page = await seen([answer({ main: { state: 'level', commits: null, asOf: '' }, same: unknown, knowledge: unknown, files: unknown })])
-        for (const label of ['Same files', 'Knowledge', 'Files of the run']) expect(row(page, label)).toBe('Not known.')
+        for (const label of ['Same files', 'Knowledge']) expect(row(page, label)).toBe('Not known.')
+        expect(row(page, 'Files of the run')).toBe('Not known: Reel could not read them.')
+    })
+
+    it('offers to ask again only where that may help', async () => {
+        const page = await seen([answer({ files: { state: 'unkept', names: [] } })])
+        expect(row(page, 'Files of the run')).toBe('Not known: Reel did not note them when the pause began.')
+        expect(buttons(page)).toEqual(['Resume'])
+        expect(buttons(await seen([answer({ files: { state: 'unknown', names: [] } })]))).toEqual(['Resume', 'Ask again'])
+    })
+
+    it('calls a document of an old copy no news of now', async () => {
+        const page = await seen([answer({ main: { state: 'silent', commits: null, asOf: '' }, knowledge: { state: 'known', names: ['.ai/knowledge/RULES.md'] } })])
+        expect(row(page, 'Knowledge')).toBe('Different on main as Reel last saw it: RULES.md. This run goes on with the text it began with.')
     })
 
     it('names five files and counts the rest, each name as the text it is', async () => {
@@ -162,7 +176,7 @@ describe('what changed during a pause', () => {
         await flushPromises()
         expect(fetched).toHaveBeenCalledTimes(2)
         expect(page.text()).not.toContain('Nothing changed')
-        expect(row(page, 'Files of the run')).toBe('Not known.')
+        expect(row(page, 'Files of the run')).toBe('Not known: Reel could not read them.')
     })
 
     it('says why nothing can be told', async () => {
