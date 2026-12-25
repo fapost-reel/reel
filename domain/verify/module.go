@@ -15,7 +15,7 @@ import (
 // modules are the profiles Reel runs without a script of the project's.
 var modules = map[string]func(*checks, context.Context, *result, []row, *scope) error{
 	"go": (*checks).goModule, "node": (*checks).nodeModule, "php": (*checks).phpModule, "python": (*checks).pythonModule,
-	"ruby": (*checks).rubyModule, "rust": (*checks).rustModule, "shell": (*checks).shellModule,
+	"ruby": (*checks).rubyModule, "rust": (*checks).rustModule, "shell": (*checks).shellModule, "swift": (*checks).swiftModule,
 }
 
 const (
@@ -55,6 +55,8 @@ type module struct {
 	// verdict of a command that ended where the module reads it itself.
 	dirs   []string
 	judged func(label, note string, done Done) bool
+	// wrap puts a module's own words before those of a check, after the plan is told; nil leaves them as they are.
+	wrap func(args []string) []string
 }
 
 // manifest is what a module reads of the project. A link is not followed in a snapshot, so what
@@ -261,6 +263,9 @@ func (m *module) check(role, label, note string, standard, selected []string, af
 	case m.explain:
 		m.r.would(label, selected)
 	case m.err == nil:
+		if m.wrap != nil {
+			args = m.wrap(args)
+		}
 		done, err := m.run.Run(m.ctx, m.command(args))
 		if m.err = err; err != nil {
 			return

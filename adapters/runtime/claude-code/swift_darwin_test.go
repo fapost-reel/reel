@@ -1,0 +1,191 @@
+package claudecode
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// swiftProfile is the profile.yaml of Jig's swift profile.
+const swiftProfile = `name: swift
+detect: [Package.swift]
+scope: [changed, map, explain, environment]
+checks: [build, tests]
+checks.build.command: swift
+checks.build.full: build
+checks.tests.command: swift
+checks.tests.full: test
+`
+
+// swiftBuilds bounds the builds of these cases that run side by side: each takes a machine.
+var swiftBuilds = make(chan struct{}, 2)
+
+// swiftPackage is a package with a library, a program and a test of each kind. want is what both tests
+// expect two() to give.
+func swiftPackage(manifest, library, want string) map[string]string {
+	if manifest == "" {
+		manifest = `let package = Package(name: "Tiny", targets: [.target(name: "Tiny"),
+    .executableTarget(name: "tiny-tool", dependencies: ["Tiny"]), .testTarget(name: "TinyTests", dependencies: ["Tiny"])])`
+	}
+	return map[string]string{
+		".ai/profiles/swift/profile.yaml": swiftProfile, ".gitignore": ".build\n",
+		"Package.swift":                "// swift-tools-version:5.9\nimport PackageDescription\n" + manifest + "\n",
+		"Sources/Tiny/Tiny.swift":      library,
+		"Sources/tiny-tool/main.swift": "import Tiny\nprint(two())\n",
+		"Tests/TinyTests/T.swift": "import XCTest\nimport Testing\n@testable import Tiny\n" +
+			"final class T: XCTestCase { func testTwo() { XCTAssertEqual(two(), " + want + ") } }\n" +
+			"@Test func twoIsTwo() { #expect(two() == " + want + ") }\n",
+	}
+}
+
+const twoLibrary = "public func two() -> Int { 2 }\n"
+
+// swiftRun is a verification of the files, skipped where a node finds no swift or this Mac has no Xcode,
+// whose XCTest a package's tests need.
+func swiftRun(t *testing.T, files map[string]string) *fixtureRun {
+	t.Helper()
+	installed(t, "swift")
+	if err := exec.Command("/usr/bin/xcrun", "--find", "xctest").Run(); err != nil {
+		t.Skip("this Mac has no Xcode")
+	}
+	swiftBuilds <- struct{}{}
+	t.Cleanup(func() { <-swiftBuilds })
+	return stacking(t, files, "swift")
+}
+
+// untouched fails a test whose checks left something in the tree.
+func untouched(t *testing.T, f *fixtureRun, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		if _, err := os.Lstat(filepath.Join(f.request.Tree, name)); !os.IsNotExist(err) {
+			t.Errorf("%s is in the tree: %v", name, err)
+		}
+	}
+	if left := git(t, f.request.Tree, "status", "--porcelain"); left != "" {
+		t.Errorf("the tree was changed: %s", left)
+	}
+}
+
+// primed puts a .build into the tree as a person's `swift package resolve` leaves it and worktree.carry
+// copies it: made in another folder, which is gone when the checks run. The package is a repository of
+// this machine, which git is told to take for the address the manifest names.
+func primed(t *testing.T, f *fixtureRun, address string) {
+	t.Helper()
+	dep, _ := repository(t, map[string]string{
+		"Package.swift": "// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: \"dep\", " +
+			"products: [.library(name: \"Dep\", targets: [\"Dep\"])], targets: [.target(name: \"Dep\")])\n",
+		"Sources/Dep/Dep.swift": "public func one() -> Int { 1 }\n",
+	})
+	git(t, dep, "tag", "1.0.0")
+	other, own := realDir(t), realDir(t)
+	for _, name := range []string{"Package.swift", "Sources/Tiny/Tiny.swift", "Sources/tiny-tool/main.swift", "Tests/TinyTests/T.swift"} {
+		text, err := os.ReadFile(filepath.Join(f.request.Tree, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, filepath.Join(other, name), string(text))
+	}
+	resolve := exec.Command("/usr/bin/swift", "package", "resolve", "--cache-path", filepath.Join(own, "cache"),
+		"--config-path", filepath.Join(own, "config"), "--security-path", filepath.Join(own, "security"))
+	resolve.Dir = other
+	resolve.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + own, "CFFIXED_USER_HOME=" + own, "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=url.file://" + dep + ".insteadOf", "GIT_CONFIG_VALUE_0=" + address}
+	if out, err := resolve.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if out, err := exec.Command("/bin/cp", "-cR", filepath.Join(other, ".build"), filepath.Join(f.request.Tree, ".build")).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if err := os.RemoveAll(other); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestASwiftProjectInTheRealSandbox(t *testing.T) {
+	t.Parallel()
+	const build, tests = "swift: build (swift build): ", "swift: tests (swift test): "
+	const address = "https://dep.invalid/dep.git"
+	outside := `let package = Package(name: "Tiny", dependencies: [.package(url: "` + address + `", from: "1.0.0")],
+    targets: [.target(name: "Tiny", dependencies: [.product(name: "Dep", package: "dep")]),
+    .executableTarget(name: "tiny-tool", dependencies: ["Tiny"]), .testTarget(name: "TinyTests", dependencies: ["Tiny"])])`
+
+	// The state lies under Application Support, so its path holds a space.
+	t.Run("passes", func(t *testing.T) {
+		t.Parallel()
+		f := swiftRun(t, swiftPackage("", twoLibrary, "2"))
+		f.runtime.Data = filepath.Join(realDir(t), "Application Support", "a b'$x")
+		res := verdict(t, f, tests+"pass (", "passed")
+		if !strings.Contains(string(res.Artifact), build+"pass (") {
+			t.Errorf("%s", res.Artifact)
+		}
+		untouched(t, f, ".build", "Package.resolved")
+	})
+
+	t.Run("a red test of each kind", func(t *testing.T) {
+		t.Parallel()
+		f := swiftRun(t, swiftPackage("", twoLibrary, "3"))
+		res := verdict(t, f, tests+"fail (", "failed")
+		for _, want := range []string{"XCTAssertEqual failed", "Expectation failed"} {
+			if !strings.Contains(string(res.Artifact), want) {
+				t.Errorf("no %q:\n%s", want, res.Artifact)
+			}
+		}
+	})
+
+	t.Run("an error of the compiler", func(t *testing.T) {
+		t.Parallel()
+		f := swiftRun(t, swiftPackage("", "public func two() -> Int { \"two\" }\n", "2"))
+		res := verdict(t, f, tests+"fail (", "failed")
+		if !strings.Contains(string(res.Artifact), build+"fail (") {
+			t.Errorf("%s", res.Artifact)
+		}
+	})
+
+	t.Run("a package that is not there", func(t *testing.T) {
+		t.Parallel()
+		f := swiftRun(t, swiftPackage(outside, "import Dep\npublic func two() -> Int { one() + one() }\n", "2"))
+		res := verdict(t, f, tests+"blocked (the packages the project asks for are not in the tree", "blocked")
+		for _, want := range []string{".build", "worktree.carry", build + "blocked ("} {
+			if !strings.Contains(string(res.Artifact), want) {
+				t.Errorf("no %q:\n%s", want, res.Artifact)
+			}
+		}
+		untouched(t, f, ".build", "Package.resolved")
+	})
+
+	// The packages come from the carried .build and nothing it built does. The build role is a command
+	// of the project's own, which looks at what the script set up and gets no flags of swift's.
+	t.Run("carried packages", func(t *testing.T) {
+		t.Parallel()
+		files := swiftPackage(outside, "import Dep\npublic func two() -> Int { one() + one() }\n", "2")
+		files[".ai/profiles/swift/profile.yaml"] = strings.Replace(swiftProfile,
+			"checks.build.command: swift", "checks.build.command: /bin/sh look.sh", 1)
+		files["look.sh"] = `[ "$*" = build ] || { echo "it was given: $*"; exit 1; }
+[ -x "$SWIFT_EXEC" ] || { echo "nothing was set up"; exit 1; }
+[ -d "$REEL_SWIFT/build/checkouts/dep" ] || { echo "the packages did not come"; exit 1; }
+[ ! -e "$REEL_SWIFT/build/out" ] && [ ! -e "$REEL_SWIFT/build/debug.yaml" ] || { echo "what was built came along"; exit 1; }
+`
+		f := swiftRun(t, files)
+		primed(t, f, address)
+		write(t, filepath.Join(f.request.Tree, ".build", "out", "planted"), "")
+		write(t, filepath.Join(f.request.Tree, ".build", "debug.yaml"), "")
+		res := verdict(t, f, tests+"pass (", "passed")
+		if !strings.Contains(string(res.Artifact), build+"pass (") {
+			t.Errorf("%s", res.Artifact)
+		}
+		untouched(t, f, "Package.resolved", filepath.Join(".build", "arm64-apple-macosx", "debug"))
+	})
+
+	t.Run("the set-up fails", func(t *testing.T) {
+		t.Parallel()
+		f := swiftRun(t, swiftPackage("", twoLibrary, "2"))
+		closed := filepath.Join(f.request.Tree, ".build", "checkouts", "x")
+		write(t, closed, "")
+		if err := os.Chmod(closed, 0); err != nil {
+			t.Fatal(err)
+		}
+		verdict(t, f, tests+"blocked (swift is not set up: the packages of .build)", "blocked")
+	})
+}

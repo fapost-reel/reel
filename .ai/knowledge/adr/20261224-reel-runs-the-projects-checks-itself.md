@@ -41,7 +41,7 @@ and the agent closes the task. In Reel a program leads the route, so the program
   (adr-20261224-a-change-of-documents-no-check-reads-passes).
 - **What one check leaves in the state directory is gone before the next**, but for Go's build cache. No result of a test is taken
   from that cache (`GOFLAGS=-count=1`); a compiled package that a script planted there would be.
-- **Jig's `go`, `node`, `php`, `python`, `ruby`, `rust` and `shell` run without a script of the project's, and layers (`extends`) are resolved as Jig does**, so
+- **Jig's `go`, `node`, `php`, `python`, `ruby`, `rust`, `shell` and `swift` run without a script of the project's, and layers (`extends`) are resolved as Jig does**, so
   `laravel` runs php's tests through artisan. A stack or a layer that cannot work runs nothing.
 - **A check installs nothing.** Packages the project names and the tree has not, `node_modules` or a tool of `vendor/bin`, block the
   check with the reason, where Jig skips it or lets it fail: a repair cannot bring them; a run takes them from
@@ -56,9 +56,12 @@ and the agent closes the task. In Reel a program leads the route, so the program
 - **`ruby` goes through `bundle`, `rust` through `cargo`, and one of them that a check does not see blocks**, where Jig skips: a green profile beside
   it would hide that nothing ran. rustfmt and clippy are a skip when they are missing, as in Jig, unless the project has a file of their settings; what `rust-toolchain.toml` lists is not read. What
   bundler or cargo says of a gem, a crate, a toolchain or a library that is not there blocks too, told from its words; a failed test never becomes a skip by what it printed.
-- **A stack joins when an ordinary project of it can pass in the sandbox as it is.** One that could only block is left out until the owner opens more: `swift`,
-  `dart`, `dotnet` and `jvm` (feature-seatbelt-sandbox).
-- **The commands of `node`, `php`, `python`, `ruby`, `rust` and `shell` have an empty home folder** in the state directory. The person's is closed, and pnpm, yarn and
+- **A stack joins when an ordinary project of it can pass in the sandbox as it is.** What its tools write outside is first moved into the state directory by
+  their own variables; one that could still only block is left out until the owner opens more: `dart`, `dotnet` and `jvm` (feature-seatbelt-sandbox).
+- **`swift` runs with nothing of the sandbox opened** (accepted by the owner, 2026-12-25). A script of the check moves the person's temporary folder of macOS and
+  the caches into an empty folder of the command, and wraps `swiftc`, since Swift's build system starts the linker without the variables. Each command builds from
+  nothing; of the project's `.build` it takes the sources of the packages and never what was built. A Swift that a check does not find, or that does not start, blocks, where Jig skips.
+- **The commands of `node`, `php`, `python`, `ruby`, `rust`, `shell` and `swift` have an empty home folder** in the state directory. The person's is closed, and pnpm, yarn and
   composer break on that or make every red test look refused.
 - **Where nothing passed and Reel does not know a profile, the document says `checks: none`**, never `passed`. The run goes on, and the
   last gate asks the records as after checks that passed.
@@ -84,6 +87,9 @@ where Reel ran the checks.
 - Taking a check the sandbox refused for a failed one — rejected: an agent would "repair" it by skipping the test.
 - Taking it for "not checked" and going on — left to the owner then. Since adr-20261224-a-person-opens-this-macs-ports-to-the-checks
   it is left to CI, where somebody waits for CI, and a person is asked before the merge.
+- Opening the names that Swift writes in the person's temporary folder — rejected: `TemporaryItems` and `TemporaryDirectory.*` are other programs' too. A folder of Reel's own there works,
+  but one that macOS makes in it cannot be deleted.
+- `--build-system native` for Swift, which needs no wrapper — rejected: Swift calls it deprecated, and it is not what the person builds with.
 - Refusing a project with a profile Reel cannot run yet — rejected: the document names it, and its checks are the agent's
   as before.
 - Writing a receipt of review to close T2 — rejected: it would claim a review Jig did not see. Since 2026-12-24 Reel writes
@@ -108,7 +114,7 @@ where Reel ran the checks.
 - The caches of ruff, mypy and Python's byte code lie in empty folders outside the tree. pytest's `.pytest_cache` stays in it: switching that plugin off
   breaks a project whose `addopts` hold `--lf` or `--ff`.
 - `python` was tried on stubs of ruff, mypy and pytest and a real Python, not on the real tools.
-- `python`, `ruby` and `rust` came later and have no mark of their own: a run already begun with `Stacks`, which means every module of Reel's, gets them at its next verification.
+- `python`, `ruby`, `rust` and `swift` came later and have no mark of their own: a run already begun with `Stacks`, which means every module of Reel's, gets them at its next verification.
 - A project on Ruby passes with a Ruby that a check finds, the system's or one that Homebrew links, and gems beside it or in the tree. One whose Ruby rbenv, asdf or mise
   keeps in the home folder waits for a person; so does one with gems in `vendor/bundle`, until `worktree.carry` names it and `.bundle`.
 - A project on Rust passes with a `cargo` from Homebrew and no crates but its own, or those `cargo vendor` put into it. The usual one, with rustup and `~/.cargo`, waits for a person.
@@ -118,10 +124,13 @@ where Reel ran the checks.
 - `PARALLEL_WORKERS=1` and `DISABLE_SPRING=1`: Rails splits its tests over a unix socket and Spring listens on one, and the sandbox closes both.
 - Each command of cargo builds into an empty folder outside the tree, so clippy and the tests build from nothing, and nobody plants a result.
 - cargo is asked which crates the root workspace holds: a changed crate outside it, as of a fuzz folder, is left to CI by name and the others are checked.
-- Risk tests of Ruby and Rust are "not proved", as Python's.
+- Risk tests of Ruby, Rust and Swift are "not proved", as Python's.
 - `ruby` was tried with the system's bundler, rake and minitest; rubocop, rspec and Rails never ran. `rust` was tried on a stub of cargo with the real C compiler; the words of
   cargo and of bundler 4 were read in their sources on 2026-12-25.
-- `swift` is not run: its build does not work in the sandbox (feature-seatbelt-sandbox).
+- A project on Swift with packages from outside waits for a person in an autopilot until `worktree.carry` names `.build`. A manual run in the project's own folder uses the one there.
+- `DIRHELPER_USER_DIR_SUFFIX` and `xcrun_db`, which move the folders, are not documented by Apple. On a macOS that ignores them the check is `blocked`, and a test in the real sandbox turns red.
+- A `Package.resolved` that was not there before is removed after a check of Swift; one that the change left behind is rewritten, which the change has to hold.
+- `swift` was tried with Xcode's Swift 6.4.4, a small package, a package from outside and a binary one. With the Command Line Tools alone there is no XCTest, and it blocks. `xcodebuild` and simulators are not used, as in Jig.
 - A project's own `verify.sh` keeps the person's closed home folder: a red test of pnpm in it may be told as `blocked`.
 - `.env` comes into an autopilot's tree only when `worktree.carry` names it, never by a profile, and then an agent can read it. Without it a Laravel test
   that needs the key of the application is `blocked`; a key for the tests in `phpunit.xml` mends that.

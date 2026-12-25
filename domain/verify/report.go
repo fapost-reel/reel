@@ -372,6 +372,9 @@ var refusals = []*regexp.Regexp{
 	// Ruby names what it did to the path, Rust the number of the error: 1 is EPERM, 13 a right of a file.
 	regexp.MustCompile(`Operation not permitted @ \w+ - (\([^,]+, |\()?(/private)?/(Users|Volumes|tmp|var/folders)`),
 	regexp.MustCompile(`Os \{ code: 1, kind: PermissionDenied, message: "Operation not permitted" \}|Operation not permitted \(os error 1\)`),
+	// Foundation names the error of the system, and Swift's build system only what it means.
+	regexp.MustCompile(`NSPOSIXErrorDomain Code=1 "Operation not permitted"`),
+	regexp.MustCompile(`^(\x1b\[[\d;]*m)*error: (\x1b\[[\d;]*m)*permissionDenied(\s|\x1b\[[\d;]*m)*$`),
 }
 
 // noise is what Apple's tools say in a node beside a build that goes on all the same.
