@@ -18,18 +18,14 @@ import (
 
 var (
 	// phpWide are loaded on every request and no test is named after them.
-	phpWide = []string{"composer.json", "composer.lock", "phpunit.xml*", "routes/*", "config/*", "database/*", "bootstrap/*"}
-	// assetBuild are how the front end is built, whose result a browser test loads.
-	assetBuild = []string{"package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb",
-		"vite.config.*", "webpack.mix.js", "webpack.config.*", "rollup.config.*", "tailwind.config.*", "postcss.config.*"}
+	phpWide    = []string{"composer.json", "composer.lock", "phpunit.xml*", "routes/*", "config/*", "database/*", "bootstrap/*"}
+	assetBuild = slices.Concat(assetFiles, []string{"webpack.mix.js"})
 	// frontEnd sources are neither built nor served by a test run, but for what lies under public and tests.
-	frontEnd = []string{"*.vue", "*.svelte", "*.js", "*.mjs", "*.cjs", "*.jsx", "*.ts", "*.mts", "*.cts", "*.tsx", "*.css", "*.scss",
-		"*.sass", "*.less", "*.styl", "resources/images/*", "resources/fonts/*"}
+	frontEnd      = slices.Concat(sourceFiles, []string{"resources/images/*", "resources/fonts/*"})
 	phpstanConfig = []string{"phpstan.neon", "phpstan.neon.dist"}
 	composerFiles = []string{"composer.json", "composer.lock"}
 
 	phpSetUp = regexp.MustCompile(`No application encryption key has been specified|Class "([^"\n]+)" not found`)
-	phpDocs  = []string{"*.md", "*.rst", "docs/*", ".ai/*"}
 )
 
 // phpTests is what a changed path reaches: a test file itself, a source the tests named after it,
@@ -37,7 +33,7 @@ var (
 func (c *checks) phpTests(name string) []string {
 	switch {
 	case matches(name, phpWide...):
-	case matches(name, phpDocs...):
+	case matches(name, docFiles...):
 		return nil
 	// Before the front end: vite.config.ts is both.
 	case matches(name, assetBuild...):
@@ -193,18 +189,9 @@ func (c *checks) phpModule(ctx context.Context, r *result, rows []row, s *scope)
 			m.check("tests", label, v, []string{bin}, nil)
 			return
 		}
-		filters, note := s.selected(c.phpTests)
-		gone := c.missingFile(filters)
-		switch {
-		case len(filters) == 0:
-			r.skip(label, "scope: no changed file maps to a test")
-		case slices.Equal(filters, []string{all}):
-			m.wide(label, phpWhy(s.cause(c.phpTests)))
-		case gone != "":
-			m.wide(label, fmt.Sprintf("filter '%s' selects no tests", quoted(gone)))
-		default:
-			m.check("tests", label, fmt.Sprintf("%s, scope: %d test files%s", v, len(filters), note), []string{bin}, arguments(filters))
-		}
+		m.narrowed(label, v, c.phpTests, phpWhy, func(note string, filters []string) {
+			m.check("tests", label, note, []string{bin}, filters)
+		})
 	}, "phpunit/phpunit", "pestphp/pest")
 
 	// analyse is a check over the changed .php files, or over everything.

@@ -26,8 +26,10 @@ type project struct {
 	there   map[string]string
 	// saw is what a command that is looked at line by line wrote, where that is more than is kept.
 	saw map[string]string
-	// absent are the packages vendor lacks.
-	absent []string
+	// absent are the packages vendor lacks, installed what the records say of where the packages of an
+	// environment came from.
+	absent    []string
+	installed string
 }
 
 // probe answers a question of the shell: whether a tool is installed, or which paths are there.
@@ -49,6 +51,9 @@ func (p *project) probe(c verify.Command) verify.Done {
 			}
 		}
 		return verify.Done{Output: []byte(out.String())}
+	}
+	if strings.Contains(c.Args[2], "direct_url.json") {
+		return verify.Done{Output: []byte(p.installed)}
 	}
 	for _, name := range c.Args[4:] {
 		kind := p.there[strings.TrimPrefix(name, "./")]

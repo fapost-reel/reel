@@ -103,6 +103,10 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
 - Who reaches the loopback is kept in memory. After a crash of the daemon whose recovery cannot prove that an open check has
   stopped, a new proxy may take a port that check's old profile leaves open, until its processes end.
 - A proxy that waits because an open check cannot be stopped tells nobody that it waits.
+- **Swift does not build in a node** (tried with Swift 6.4.4 on macOS 27). SwiftPM starts a sandbox of its own, which `--disable-sandbox` turns off. Then
+  Foundation, in any sandbox, writes a file "atomically" through the person's temporary folder (`/private/var/folders/…/T/TemporaryItems/NSIRD_*`), which is closed
+  and which `TMPDIR` does not move, so both build systems of SwiftPM fail. With that and `T/swbuild.tmp.*` opened in an experiment
+  the linking of tests was still refused somewhere else. Any program that writes so fails here, not Swift's tools alone.
 - `/dev/ptmx` is closed, so a tool that opens a pseudo-terminal fails in a node.
 - A sandbox does not start inside another, so Reel's own tests of it are refused in a node.
 - Each tree holds its own pack of the whole history. The price on a large repository is not measured.

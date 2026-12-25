@@ -203,8 +203,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
     clean: only a reader of its repair or a person ends one
     (adr-20261223-a-review-is-repaired-twice-before-a-person-is-asked). A person closes such a task after
     `jig task finding set <id> <F-id> dismissed --reason <text>`; Reel leaves a row changed so as it is;
-  - of Jig's profiles it runs `go`, `node`, `php`, `shell`, the layers over them and those with a `verify.sh` of the project's; no
-    container; a green result is carried over an edit of documents alone, not of comment lines. Under `verify.full_run: ci` a script with no test named after it leaves
+  - of Jig's profiles it runs `go`, `node`, `php`, `python`, `shell`, the layers over them and those with a `verify.sh` of the project's; no
+    container; a risk test of Python is "not proved", since no report of pytest is read;
+    a green result is carried over an edit of documents alone, not of comment lines. Under `verify.full_run: ci` a script with no test named after it leaves
     `tests/run.sh` to CI, unless the functions it edits tell who calls them (adr-20261224-a-covered-check-runs-once);
   - a pull request that conflicts with the main branch stays open for the person;
   - it cannot send work into an epic, and refuses a manual run of such a task.

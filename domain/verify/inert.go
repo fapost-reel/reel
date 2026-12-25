@@ -216,5 +216,5 @@ func notATools(name string) bool {
 	folders, base := parts[:len(parts)-1], parts[len(parts)-1]
 	return !strings.HasPrefix(base, ".") && !slices.ContainsFunc(toolFolders, func(f string) bool { return strings.HasPrefix(name, f) }) &&
 		!slices.Contains(folders, "vendor") && !slices.Contains(folders, "node_modules") &&
-		!slices.Contains(nodeLocks, base) && base != "composer.lock" && base != "go.sum"
+		!slices.Contains(nodeLocks, base) && base != "composer.lock" && base != "go.sum" && !slices.Contains(pythonLocks, base)
 }
