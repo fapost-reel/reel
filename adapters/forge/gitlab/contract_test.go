@@ -56,6 +56,13 @@ func TestContract(t *testing.T) {
 			Lose:     func() { do(func() { s.Lose = true }) },
 			Redirect: func(to string) { do(func() { s.Away = to }) },
 			Merging: &forgetest.Merging{Head: head,
+				ByHand: func(commits []string, base string) {
+					do(func() {
+						m := &s.Merges[0]
+						m.State, m.Target, m.MergedAt, m.Commits, m.SHA = "merged", base, s.Now(), commits, commits[len(commits)-1]
+					})
+				},
+				Close:       func() { do(func() { s.Merges[0].State = "closed" }) },
 				Move:        func(sha string) { do(func() { s.Push(1, sha) }) },
 				MoveOnMerge: func(sha string) { do(func() { s.OnMerge = sha }) },
 				Underway:    func() { do(func() { s.Underway = true }) },

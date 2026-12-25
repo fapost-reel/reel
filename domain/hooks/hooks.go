@@ -1,5 +1,6 @@
-// Package hooks is a project's scripts that run after a merge: what .reel/hooks.yaml may say, and
-// the digest of what a person allows of it. The adapter reads the file and the scripts from a commit.
+// Package hooks is a project's scripts that run once a pull request is opened or merged: what
+// .reel/hooks.yaml may say, and the digest of what a person allows of it. The adapter reads the file and
+// the scripts from a commit.
 package hooks
 
 import (
@@ -19,8 +20,10 @@ const (
 	// File is the list of a project's scripts, Folder holds them.
 	File   = ".reel/hooks.yaml"
 	Folder = ".reel/hooks"
-	// Merged is the one moment there is: Reel recorded that a run's pull request is merged.
+	// Merged is the moment Reel recorded that a run's pull request is merged, Opened the one a run of
+	// Reel opened it.
 	Merged = "merged"
+	Opened = "opened"
 	// DefaultTimeout is how long a script may run when its entry says nothing, MaxTimeout the most
 	// an entry may ask for.
 	DefaultTimeout = 10 * time.Minute
@@ -54,16 +57,20 @@ type Source struct {
 // Executable reports whether git holds the file as one.
 func (s Source) Executable() bool { return s.Mode == "100755" }
 
-// Hook is a script to run.
+// Hook is a script to run at a moment.
 type Hook struct {
+	Moment  string
 	Run     string
 	Timeout time.Duration
 	// Ask has a person press before every start.
 	Ask bool
 }
 
-// Set is what a commit declares: the list in its order, every file under Folder by path, and the
-// digest of both.
+// moments are those there are, in the order a set holds their scripts.
+var moments = []string{Merged, Opened}
+
+// Set is what a commit declares: the lists in their order, that of the merge first, every file under
+// Folder by path, and the digest of both.
 type Set struct {
 	Hooks  []Hook
 	Files  []Source
@@ -80,8 +87,8 @@ func Build(declared Declared, files []Source) (Set, error) {
 		return refused("%s: write \"schema: 1\", the only form there is", File)
 	}
 	for moment := range declared.After {
-		if moment != Merged {
-			return refused("%s: there is no moment %q; the one there is: after, %s", File, moment, Merged)
+		if !slices.Contains(moments, moment) {
+			return refused("%s: there is no moment %q; those there are: after, %s and %s", File, moment, Merged, Opened)
 		}
 	}
 	set := Set{Files: slices.Clone(files)}
@@ -109,28 +116,30 @@ func Build(declared Declared, files []Source) (Set, error) {
 			return refused("%s holds a character that changes the direction of text; take it out", f.Path)
 		}
 	}
-	listed := map[string]bool{}
-	for _, e := range declared.After[Merged] {
-		if e.Run == "" {
-			return refused("%s: an entry has no \"run\"", File)
-		}
-		if !strings.HasPrefix(e.Run, Folder+"/") || path.Clean(e.Run) != e.Run {
-			return refused("%s: %q: a script is a file inside %s/, written without \"..\"", File, e.Run, Folder)
-		}
-		if listed[e.Run] {
-			return refused("%s: %s stands twice; a script runs once after a merge", File, e.Run)
-		}
-		if listed[e.Run] = true; !there[e.Run] {
-			return refused("%s: %s is not there; commit it", File, e.Run)
-		}
-		limit := DefaultTimeout
-		if e.Timeout != "" {
-			var err error
-			if limit, err = time.ParseDuration(e.Timeout); err != nil || limit <= 0 || limit > MaxTimeout {
-				return refused("%s: %s: timeout %q: write a time such as 30m, at most 1h", File, e.Run, e.Timeout)
+	for _, moment := range moments {
+		listed := map[string]bool{}
+		for _, e := range declared.After[moment] {
+			if e.Run == "" {
+				return refused("%s: an entry has no \"run\"", File)
 			}
+			if !strings.HasPrefix(e.Run, Folder+"/") || path.Clean(e.Run) != e.Run {
+				return refused("%s: %q: a script is a file inside %s/, written without \"..\"", File, e.Run, Folder)
+			}
+			if listed[e.Run] {
+				return refused("%s: %s stands twice; a script stands once under a moment", File, e.Run)
+			}
+			if listed[e.Run] = true; !there[e.Run] {
+				return refused("%s: %s is not there; commit it", File, e.Run)
+			}
+			limit := DefaultTimeout
+			if e.Timeout != "" {
+				var err error
+				if limit, err = time.ParseDuration(e.Timeout); err != nil || limit <= 0 || limit > MaxTimeout {
+					return refused("%s: %s: timeout %q: write a time such as 30m, at most 1h", File, e.Run, e.Timeout)
+				}
+			}
+			set.Hooks = append(set.Hooks, Hook{Moment: moment, Run: e.Run, Timeout: limit, Ask: e.Ask})
 		}
-		set.Hooks = append(set.Hooks, Hook{Run: e.Run, Timeout: limit, Ask: e.Ask})
 	}
 	set.Digest = digest(set)
 	return set, nil
@@ -147,9 +156,26 @@ func digest(set Set) string {
 			fmt.Fprintf(all, "%d:%s", len(text), text)
 		}
 	}
-	put("hooks 1", fmt.Sprint(len(set.Hooks)))
-	for _, h := range set.Hooks {
-		put(h.Run, h.Timeout.String(), fmt.Sprint(h.Ask))
+	list := func(moment string) (of []Hook) {
+		for _, h := range set.Hooks {
+			if h.Moment == moment {
+				of = append(of, h)
+			}
+		}
+		return of
+	}
+	entries := func(of []Hook) {
+		put(fmt.Sprint(len(of)))
+		for _, h := range of {
+			put(h.Run, h.Timeout.String(), fmt.Sprint(h.Ask))
+		}
+	}
+	put("hooks 1")
+	entries(list(Merged))
+	// A list of the merge alone is named as it was before there was a second moment: a yes stands.
+	if opened := list(Opened); len(opened) > 0 {
+		put(Opened)
+		entries(opened)
 	}
 	put(fmt.Sprint(len(set.Files)))
 	for _, f := range set.Files {

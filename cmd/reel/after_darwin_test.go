@@ -112,3 +112,58 @@ func TestAScriptOfTheProjectRunsAfterTheMerge(t *testing.T) {
 		t.Fatalf("%+v", list[1])
 	}
 }
+
+// The real path of a merge Reel did not make: the run sends its pull request and ends, a person merges
+// it on the forge, and the watch records it and runs the script.
+func TestAScriptRunsAfterAMergeMadeByAPerson(t *testing.T) {
+	t.Parallel()
+	data := sandbox(t)
+	repo := newRepository(t)
+	out := filepath.Join(t.TempDir(), "said")
+	put(t, filepath.Join(repo.path, ".reel", "hooks.yaml"), "schema: 1\nafter:\n  merged:\n    - run: .reel/hooks/announce.sh\n")
+	put(t, filepath.Join(repo.path, ".reel", "hooks", "announce.sh"), "echo \"$REEL_MOMENT $REEL_TASK $REEL_PULL_NUMBER\" >> '"+out+"'\n")
+	gitOut(t, repo.path, nil, "add", "-A")
+	gitOut(t, repo.path, nil, "commit", "-qm", "scripts")
+	gitOut(t, repo.path, nil, "push", "-q", repo.bare, "main")
+
+	forge := &fakeForge{address: repo.bare, byHand: true}
+	agent := newAgent(t, repo)
+	machines(t, data, func(data string) *machine {
+		box := seatbelt.New()
+		return &machine{
+			runtimes: map[string]executors.Runtime{"claude-code": agent}, sandbox: box, scripts: seatbelt.NewScripts(box),
+			trees: apfs.New(filepath.Join(data, "trees"), box), forge: forge, poll: 20 * time.Millisecond,
+			watchPoll: 20 * time.Millisecond,
+		}
+	})
+	start(t, data, "--no-open")
+	v := visit(t, data)
+	at := addProject(t, v, repo, "change-word")
+	res, err := v.client.Get(v.origin + at + "/settings/scripts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var declared struct{ Scripts struct{ Digest string } }
+	err = json.NewDecoder(res.Body).Decode(&declared)
+	res.Body.Close()
+	if err != nil || declared.Scripts.Digest == "" {
+		t.Fatalf("%+v %v", declared, err)
+	}
+	v.post(at+"/settings", at+"/settings/scripts/allow", map[string]any{"digest": declared.Scripts.Digest})
+	v.post(at, at+"/reach", map[string]any{"level": "pull_request"})
+
+	runAt := v.post(at, at+"/runs", map[string]string{"task": "change-word"}).url
+	v.seeAndSend(runAt)
+	v.until(runAt, "completed", func(r shownRun) bool { return r.Status == "completed" })
+	var list []shownScript
+	v.until(runAt, "announced", func(shownRun) bool {
+		list = scriptsOf(t, v, runAt)
+		return len(list) == 1 && list[0].State == "done"
+	})
+	if said, err := os.ReadFile(out); err != nil || string(said) != "merged change-word 1\n" {
+		t.Fatalf("%q %v", said, err)
+	}
+	if merged, _ := forge.merges(); len(merged) != 1 {
+		t.Errorf("Reel merged it too: %v", merged)
+	}
+}

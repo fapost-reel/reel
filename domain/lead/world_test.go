@@ -323,6 +323,18 @@ type outbox struct {
 	mergeErrs []error
 	merged    []string
 	looks     int
+	// endings is how often the forge was asked how a pull request ended. closed says it was closed,
+	// mergedAt when it was merged, now when zero, and none that the forge gives no time. commits are
+	// those a merged one holds, nil for the branch's head and what updates joined to it.
+	endings  int
+	closed   bool
+	mergedAt time.Time
+	timeless bool
+	commits  []string
+	under    map[string][]string
+	endErr   error
+	// ending runs while the forge is asked how one ended, without the fake's lock.
+	ending func(context.Context)
 	// words are the forge's, GitHub's when empty.
 	words forge.Words
 	// base is the default branch the forge names, "main" when empty.
@@ -399,6 +411,10 @@ func (o *outbox) Update(_ context.Context, _, _ string, pull artifacts.PullReque
 		o.based = map[string][]string{}
 	}
 	o.based[commit] = append(slices.Clone(bases), base)
+	if o.under == nil {
+		o.under = map[string][]string{}
+	}
+	o.under[commit] = append(slices.Clone(o.under[pull.Commit]), pull.Commit)
 	if o.state.Head != commit {
 		o.state.Head, o.state.Behind, o.state.Passed, o.state.Pending, o.state.Failed = commit, false, 0, 0, 0
 	}
@@ -451,6 +467,41 @@ func (o *outbox) State(ctx context.Context, _, _ string, _ artifacts.PullRequest
 	state.Blocked = state.Blocked || o.flips && o.looks%2 == 1
 	state.Base = cmp.Or(state.Base, "main")
 	return state, ctx.Err()
+}
+
+// Ending fails as State does, and holds a commit only when the merged branch has it.
+func (o *outbox) Ending(ctx context.Context, _, _ string, pull artifacts.PullRequestContent) (forge.Ending, error) {
+	o.mu.Lock()
+	o.endings++
+	hook := o.ending
+	o.mu.Unlock()
+	if hook != nil {
+		hook(ctx)
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if err := cmp.Or(o.endErr, o.stateErr); err != nil {
+		return forge.Ending{}, err
+	}
+	switch {
+	case o.state.Merged:
+	case o.closed || o.state.Closed:
+		return forge.Ending{}, ctx.Err()
+	default:
+		return forge.Ending{Open: true}, ctx.Err()
+	}
+	head := o.state.Head
+	held := o.commits
+	if held == nil {
+		held = append(slices.Clone(o.under[head]), head)
+	}
+	base := cmp.Or(o.state.Base, "main")
+	out := forge.Ending{Merged: true, Base: base, At: o.mergedAt,
+		Holds: slices.Contains(held, pull.Commit) && base == cmp.Or(o.base, "main")}
+	if out.At.IsZero() && !o.timeless {
+		out.At = time.Now()
+	}
+	return out, ctx.Err()
 }
 
 func (o *outbox) Merge(_ context.Context, _, _ string, pull artifacts.PullRequestContent) error {
@@ -647,10 +698,15 @@ func (w *world) statuses(run string) (out []nodes.AttemptStatus) {
 	return out
 }
 
+// events are those of a run of a type, or with a type that ends in "." of all that begin with it; of the
+// "pull." ones not that ship opened it, which every run that sends has.
 func (w *world) events(run, kind string) (out []journal.Event) {
 	w.t.Helper()
 	w.read(func(tx nodes.Tx) (err error) {
 		out, err = tx.RunEvents(nodes.EventFilter{Run: run, Types: []string{kind}})
+		if kind == "pull." {
+			out = slices.DeleteFunc(out, func(e journal.Event) bool { return e.Type == nodes.PullOpened })
+		}
 		return err
 	})
 	return out

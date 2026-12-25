@@ -152,7 +152,7 @@ func (s *Server) merge(r *http.Request, m *Merge, reply func(int, any), no func(
 		m.Squashed = option == "always" || option != "never" && (body["squash"] == true || m.Squash)
 		remove, told := body["should_remove_source_branch"]
 		m.Deleted = remove == true || !told && m.RemoveSource
-		m.State = "merged"
+		m.State, m.MergedAt = "merged", s.Now()
 		if s.Underway {
 			s.Underway, m.State = false, "locked"
 		}

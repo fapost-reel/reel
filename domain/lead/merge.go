@@ -27,6 +27,8 @@ const (
 // to know of it is read from the store, so a restart or a failed write loses nothing: what has no
 // event yet is looked at again.
 //
+// A merge made by somebody else is found by watch.go where this wait is not.
+//
 // A manual run's pull request is merged only after a person's yes, and so is one of the autopilot
 // that raises the version or cannot be told not to, or left a check to CI: a green CI does not say
 // that it ran that one. Once its checks have passed they are asked, the
@@ -223,6 +225,8 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 	if err == nil {
 		pull, err = artifacts.ParsePullRequest(content)
 	}
+	// What was sent is what a merge is proved by, whatever updates join it later.
+	sent := pull
 	w := l.waitFor(ctx, d)
 	// After an update the branch holds its commit and no longer the one that was sent.
 	var last nodes.PullUpdate
@@ -256,11 +260,19 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 	if err != nil && d.now == reach.Merge {
 		l.log().Warn("the pull request cannot be asked about", "run", d.run.ID, "error", err)
 	}
+	var proof forge.Ending
+	if err == nil && state.Merged {
+		proof, err = l.proof(ctx, d, sent)
+	}
 	w.commit = pull.Commit
 	v := judge(w, state, err, before)
 	switch v.act {
 	case end:
-		l.ended(ctx, d.run.ID, v.merged, v.reason)
+		if v.merged {
+			l.landed(ctx, d.run.ID, proof)
+		} else {
+			l.ended(ctx, d.run.ID, false, v.reason)
+		}
 	case mergeIt:
 		// A release is the person's in every mode.
 		if (d.manual || pull.Version.Holds() || last.Held || len(d.left) > 0) && d.pull.Yes.IsZero() {
@@ -311,6 +323,10 @@ func (l *Leader) heldBack(ctx context.Context, d due, before look) look {
 		return ""
 	}
 	state, err := l.Outbox.State(ctx, d.root, d.account, pull)
+	var proof forge.Ending
+	if err == nil && state.Merged {
+		proof, err = l.proof(ctx, d, pull)
+	}
 	switch {
 	case ctx.Err() != nil:
 		return ""
@@ -332,11 +348,35 @@ func (l *Leader) heldBack(ctx context.Context, d due, before look) look {
 		}
 		return silent
 	case state.Merged:
-		l.ended(ctx, d.run.ID, true, "")
+		l.landed(ctx, d.run.ID, proof)
 	default:
 		l.ended(ctx, d.run.ID, false, youHeld)
 	}
 	return ""
+}
+
+// proof asks what was merged, once the forge says that a pull request is. pull names the commit the
+// run sent. A forge that no longer says it is merged is asked again.
+func (l *Leader) proof(ctx context.Context, d due, pull artifacts.PullRequestContent) (forge.Ending, error) {
+	end, err := l.Outbox.Ending(ctx, d.root, d.account, pull)
+	if err == nil && !end.Merged {
+		err = errors.New("lead: the forge shows the pull request as merged and as not merged")
+	}
+	return end, err
+}
+
+// landed writes what a merge found on the forge comes to: the run's work is in, or that is not known.
+func (l *Leader) landed(ctx context.Context, run string, end forge.Ending) {
+	if !end.Holds {
+		l.ended(ctx, run, false, unproven)
+		return
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	if err := l.Engine.Landed(context.WithoutCancel(ctx), run, end.At); err != nil {
+		l.log().Error("that a pull request is merged could not be written", "run", run, "error", err)
+	}
 }
 
 // update brings the branch of a run's pull request, which holds pull.Commit, up to date with into.
@@ -381,7 +421,8 @@ const (
 	isBehind  = "it is behind its base branch"
 	youHeld   = "you held it"
 	// The page tells an end by these first words from one that is certain.
-	unasked = "it may have been merged: you held it, and %s could not be asked"
+	unasked  = "it may have been merged: you held it, and %s could not be asked"
+	unproven = "it may have been merged: what was merged does not hold the commit Reel sent, or went into another branch"
 )
 
 // wait is what a look judges a pull request by.

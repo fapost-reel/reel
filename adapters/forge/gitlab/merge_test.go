@@ -2,6 +2,7 @@ package gitlab
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -552,4 +553,45 @@ func TestTheMergeItselfIsNotCutByTheLimitOfTheReading(t *testing.T) {
 		return false
 	}
 	ended(t, s, f.Merge(ctx, repo, "ada", 1, head), "")
+}
+
+// GitLab pages the commits of a merge request too: one that only the second page names counts, and a
+// page that cannot be had is no answer.
+func TestTheCommitsOfAMergedRequestAreReadPageByPage(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		at            int
+		holds, broken bool
+	}{
+		"on the second page":        {at: 0, holds: true},
+		"not among them":            {at: -1},
+		"a page that cannot be had": {at: 0, broken: true},
+	} {
+		f, s := ready(t)
+		s.Lock()
+		held := make([]string, 150)
+		for i := range held {
+			held[i] = fmt.Sprintf("%040x", i+1)
+		}
+		// The newest stands first, so the first of the branch is on the last page.
+		if c.at >= 0 {
+			held[c.at] = head
+		}
+		m := &s.Merges[0]
+		m.State, m.MergedAt, m.Commits, m.SHA = "merged", s.Now(), held, other
+		if c.broken {
+			s.Answer = func(w http.ResponseWriter, r *http.Request) bool {
+				if !strings.HasSuffix(r.URL.Path, "/commits") || r.URL.Query().Get("page") == "1" {
+					return false
+				}
+				w.WriteHeader(http.StatusInternalServerError)
+				return true
+			}
+		}
+		s.Unlock()
+		got, err := f.Ending(ctx, repo, "ada", 1, head)
+		if (err != nil) != c.broken || got.Holds != c.holds || got.Merged == c.broken {
+			t.Errorf("%s: %+v %v", name, got, err)
+		}
+	}
 }

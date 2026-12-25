@@ -86,7 +86,7 @@ describe('a project on GitLab', () => {
         [
             'the scripts after a merge', ProjectScripts, { address: '/p' },
             { error: '', standing: false, scripts: { found: true, problem: '', digest: 'd', allowed: false, allowedAt: null, scripts: [], files: [] } },
-            ["a run's merge request,", 'glab and ssh'],
+            ["a run's merge request is opened or merged", 'glab and ssh'],
         ],
         ['a preview for a branch', TeamPreview, { preview: { old: '', new: '', created: true, level: 'branch', paths: [] } }, null, ['to GitLab and opens no merge request.']],
         ['a preview to be left', TeamPreview, { preview: { old: '', new: '', created: true, level: 'pull_request', paths: [] } }, null, ['opens a merge request and leaves it']],

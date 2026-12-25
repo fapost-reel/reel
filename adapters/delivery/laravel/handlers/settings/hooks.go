@@ -12,7 +12,7 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
-// Scripts reads a project's scripts that run after a merge and takes a person's yes to them;
+// Scripts reads a project's scripts that run at a moment of a run and takes a person's yes to them;
 // lead.Leader does.
 type Scripts interface {
 	ReadScripts(ctx context.Context, project string) (lead.ProjectScripts, error)
@@ -31,6 +31,7 @@ type scriptsShown struct {
 }
 
 type listedScript struct {
+	Moment    string `json:"moment"`
 	Path      string `json:"path"`
 	TimeoutMs int64  `json:"timeoutMs"`
 	Ask       bool   `json:"ask"`
@@ -53,7 +54,7 @@ func (h *Handler) noScripts() string {
 	if h.NoScripts != "" {
 		return h.NoScripts
 	}
-	return "This Reel runs no script after a merge."
+	return "This Reel runs no script of a project."
 }
 
 // ReadScripts answers what the default branch declares. It asks the forge, so the page asks for it on
@@ -77,7 +78,7 @@ func (h *Handler) ReadScripts(r *web.Request) *web.Response {
 	}
 	out := &scriptsShown{Found: read.Found, Problem: read.Problem, Digest: read.Set.Digest, Scripts: []listedScript{}, Files: []scriptFile{}}
 	for _, s := range read.Set.Hooks {
-		out.Scripts = append(out.Scripts, listedScript{Path: s.Run, TimeoutMs: s.Timeout.Milliseconds(), Ask: s.Ask})
+		out.Scripts = append(out.Scripts, listedScript{Moment: s.Moment, Path: s.Run, TimeoutMs: s.Timeout.Milliseconds(), Ask: s.Ask})
 	}
 	for _, f := range read.Set.Files {
 		out.Files = append(out.Files, scriptFile{Path: f.Path, Text: string(f.Content)})

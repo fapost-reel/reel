@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -8,11 +9,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fapost-reel/reel/domain/hooks"
 	"github.com/fapost-reel/reel/domain/journal"
 )
 
-// The events of the project's scripts that run after a merge. What a person allows is the project's;
-// what becomes of one merge's scripts is the run's. They are all the record there is: no table.
+// The events of the project's scripts that run after a merge, or once a pull request is opened. What a
+// person allows is the project's; what becomes of the scripts of one moment of a run is the run's. They
+// are all the record there is: no table.
 const (
 	ScriptsAllowed = "project.scripts_allowed"
 	ScriptsOff     = "project.scripts_off"
@@ -50,7 +53,8 @@ const (
 	HeldOld     = "old"
 )
 
-// ScriptAge is how long after Reel recorded a merge a script of it may start by itself.
+// ScriptAge is how long after a merge, or after a pull request was opened, a script of it may start by
+// itself.
 const ScriptAge = 24 * time.Hour
 
 // scriptSchema is the form of what the events of scripts hold.
@@ -63,17 +67,20 @@ type ScriptEntry struct {
 	Ask     bool          `json:"ask"`
 }
 
-// ScriptPlan is what is to run for one merge: the list as the commit holds it, and the digest of it
-// and its files. Problem says why the commit's list could not be taken, and then there is none.
+// ScriptPlan is what is to run for one moment of a run, "" for the merge: the list as the commit holds
+// it, and the digest of it and its files. Problem says why the commit's list could not be taken, and
+// then there is none.
 type ScriptPlan struct {
+	Moment                  string
 	Commit, Digest, Problem string
 	Scripts                 []ScriptEntry
 }
 
-// Script is one script of one merge as it stands.
+// Script is one script of one moment of a run as it stands.
 type Script struct {
-	Path  string
-	State ScriptState
+	Moment string
+	Path   string
+	State  ScriptState
 	// Held is why it is held, HeldUnder what the person had allowed then.
 	Held, HeldUnder string
 	// Seq names the state: what a person presses, and what a start claims.
@@ -95,19 +102,21 @@ type Script struct {
 	Note, Output string
 }
 
-// Scripts are the records of one merge's scripts.
+// Scripts are the records of the scripts of one moment of a run.
 type Scripts struct {
-	// Planned says that it is decided what runs for the merge.
+	Moment string
+	// Planned says that it is decided what runs for the moment.
 	Planned         bool
 	Commit, Problem string
 	// ProblemSeq names the state of the problem as Seq does a script's; ProblemLeft says that a person
 	// has seen it and leaves the merge without its scripts.
 	ProblemSeq  int64
 	ProblemLeft bool
-	// Merged numbers the event of the merge, the same at every start; At is when Reel recorded it.
-	Merged int64
-	At     time.Time
-	List   []Script
+	// Merged numbers the event of the moment, the same at every start; At is when Reel recorded it,
+	// Since when it happened, which the day of ScriptAge counts from.
+	Merged    int64
+	At, Since time.Time
+	List      []Script
 }
 
 // Of is the script at path, and whether there is one.
@@ -120,10 +129,10 @@ func (s Scripts) Of(path string) (Script, bool) {
 	return Script{}, false
 }
 
-// MergeScripts is a merge of a run whose scripts are to be looked at.
+// MergeScripts is a moment of a run whose scripts are to be looked at.
 type MergeScripts struct {
-	Run, Project string
-	Merged       int64
+	Run, Project, Moment string
+	Merged               int64
 }
 
 // ScriptEnd is how a start of a script ended.
@@ -135,6 +144,8 @@ type ScriptEnd struct {
 // scriptRecord is what an event of a script holds.
 type scriptRecord struct {
 	Schema int `json:"schema"`
+	// Moment is left out for the merge, the only one there was at first.
+	Moment string `json:"moment,omitempty"`
 	// Script is the path of the one the event is about.
 	Script  string        `json:"script,omitempty"`
 	Commit  string        `json:"commit,omitempty"`
@@ -143,6 +154,7 @@ type scriptRecord struct {
 	Scripts []planned     `json:"scripts,omitempty"`
 	Merged  int64         `json:"merged,omitempty"`
 	At      *time.Time    `json:"at,omitempty"`
+	Since   *time.Time    `json:"since,omitempty"`
 	ID      string        `json:"id,omitempty"`
 	Why     string        `json:"why,omitempty"`
 	Under   string        `json:"under,omitempty"`
@@ -159,8 +171,23 @@ type planned struct {
 	Held string `json:"held,omitempty"`
 }
 
-// ScriptsOf reads the scripts of a run's merge.
-func ScriptsOf(tx Tx, run string) (out Scripts, err error) {
+// ScriptMoments are the moments a project's scripts run at, in the order their events come.
+var ScriptMoments = []string{hooks.Opened, hooks.Merged}
+
+// momentEvent is the event of a run that is the moment.
+func momentEvent(moment string) string {
+	if moment == hooks.Opened {
+		return PullOpened
+	}
+	return PullMerged
+}
+
+// momentOf is the moment a record is about.
+func momentOf(r scriptRecord) string { return cmp.Or(r.Moment, hooks.Merged) }
+
+// ScriptsOf reads the scripts of one moment of a run.
+func ScriptsOf(tx Tx, run, moment string) (out Scripts, err error) {
+	out.Moment = moment
 	events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{"script."}})
 	if err != nil {
 		return out, err
@@ -169,6 +196,9 @@ func ScriptsOf(tx Tx, run string) (out Scripts, err error) {
 		r, err := readScript(e)
 		if err != nil {
 			return out, err
+		}
+		if momentOf(r) != moment {
+			continue
 		}
 		if e.Type == ScriptPlanned {
 			if out.Planned {
@@ -179,10 +209,13 @@ func ScriptsOf(tx Tx, run string) (out Scripts, err error) {
 				out.ProblemSeq = e.Seq
 			}
 			if r.At != nil {
-				out.At = *r.At
+				out.At, out.Since = *r.At, *r.At
+			}
+			if r.Since != nil {
+				out.Since = *r.Since
 			}
 			for _, p := range r.Scripts {
-				s := Script{Path: p.Run, State: ScriptDue, Seq: e.Seq, Ask: p.Ask, Timeout: p.Timeout, Commit: r.Commit, Digest: r.Digest}
+				s := Script{Moment: moment, Path: p.Run, State: ScriptDue, Seq: e.Seq, Ask: p.Ask, Timeout: p.Timeout, Commit: r.Commit, Digest: r.Digest}
 				if p.Held != "" {
 					s.State, s.Held, s.HeldUnder = ScriptHeld, p.Held, r.Under
 				}
@@ -257,8 +290,8 @@ func (c *change) script(r *Run, kind string, record scriptRecord) error {
 
 func refusedScript(why string) error { return fmt.Errorf("%w: %s", ErrRefused, why) }
 
-// AllowScripts records that a person allows the list and the files the digest names. Merges count from
-// the first yes; a yes to a changed text keeps that.
+// AllowScripts records that a person allows the list and the files the digest names. Merges and opened
+// pull requests count from the first yes; a yes to a changed text keeps that.
 func (e *Engine) AllowScripts(ctx context.Context, project, digest string) error {
 	if digest == "" {
 		return refusedScript("there is nothing to allow")
@@ -311,16 +344,33 @@ func (e *Engine) ScriptsAllowedAt(ctx context.Context, project string) (at time.
 	return at, err
 }
 
-// mergedOf is the event of the merge of a run, false when Reel merged nothing of it.
-func mergedOf(tx Tx, run string) (journal.Event, bool, error) {
-	events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{PullMerged}, Limit: 1})
+// eventOf is the event of the type that a run has one of at the most, false when it has none.
+func eventOf(tx Tx, run, kind string) (journal.Event, bool, error) {
+	events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{kind}, Limit: 1})
 	if err != nil || len(events) == 0 {
 		return journal.Event{}, false, err
 	}
 	return events[0], true, nil
 }
 
-// UnplannedScripts are the merges that count and have no plan yet, the oldest first. None counts in a
+// counts reports whether the scripts of a moment run for its event: it came after the yes, and one that
+// happened before Reel recorded it happened after the yes too and after Reel began to watch.
+func counts(tx Tx, p Project, event journal.Event) (bool, error) {
+	if p.ScriptsDigest == "" || event.Seq <= p.ScriptsSince {
+		return false, nil
+	}
+	if !event.OccurredAt.Before(event.RecordedAt) {
+		return true, nil
+	}
+	allowed, err := tx.Events(p.ScriptsSince-1, 1)
+	if err != nil || len(allowed) == 0 || event.OccurredAt.Before(allowed[0].RecordedAt) {
+		return false, err
+	}
+	watched, err := tx.RunEvents(EventFilter{Types: []string{PullsWatched}, Limit: 1})
+	return len(watched) > 0 && !event.OccurredAt.Before(watched[0].RecordedAt), err
+}
+
+// UnplannedScripts are the moments that count and have no plan yet, the oldest first. None counts in a
 // project whose scripts nobody allows.
 func (e *Engine) UnplannedScripts(ctx context.Context) (out []MergeScripts, err error) {
 	err = e.Store.Read(ctx, func(tx Tx) error {
@@ -337,12 +387,33 @@ func (e *Engine) UnplannedScripts(ctx context.Context) (out []MergeScripts, err 
 				return err
 			}
 			for _, r := range runs {
-				said, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{PullMerged, ScriptPlanned}})
+				said, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{PullOpened, PullMerged, ScriptPlanned}})
 				if err != nil {
 					return err
 				}
-				if len(said) == 1 && said[0].Type == PullMerged && said[0].Seq > p.ScriptsSince {
-					out = append(out, MergeScripts{Run: r.ID, Project: p.ID, Merged: said[0].Seq})
+				planned := map[string]bool{}
+				for _, event := range said {
+					if event.Type != ScriptPlanned {
+						continue
+					}
+					record, err := readScript(event)
+					if err != nil {
+						return err
+					}
+					planned[momentOf(record)] = true
+				}
+				for _, moment := range ScriptMoments {
+					i := slices.IndexFunc(said, func(e journal.Event) bool { return e.Type == momentEvent(moment) })
+					if i < 0 || planned[moment] {
+						continue
+					}
+					ok, err := counts(tx, p, said[i])
+					if err != nil {
+						return err
+					}
+					if ok {
+						out = append(out, MergeScripts{Run: r.ID, Project: p.ID, Moment: moment, Merged: said[i].Seq})
+					}
 				}
 			}
 		}
@@ -354,7 +425,7 @@ func (e *Engine) UnplannedScripts(ctx context.Context) (out []MergeScripts, err 
 
 func byMerge(a, b MergeScripts) int { return int(a.Merged - b.Merged) }
 
-// PlanScripts writes once what runs for a run's merge, and how each script begins: due, or held for a
+// PlanScripts writes once what runs for a moment of a run, and how each script begins: due, or held for a
 // person.
 func (e *Engine) PlanScripts(ctx context.Context, run string, plan ScriptPlan) error {
 	return e.write(ctx, journal.Reel, func(c *change) error {
@@ -366,15 +437,22 @@ func (e *Engine) PlanScripts(ctx context.Context, run string, plan ScriptPlan) e
 		if err != nil {
 			return err
 		}
-		merged, ok, err := mergedOf(c, run)
-		if err != nil || !ok || p.ScriptsDigest == "" || merged.Seq <= p.ScriptsSince {
+		moment := cmp.Or(plan.Moment, hooks.Merged)
+		event, ok, err := eventOf(c, run, momentEvent(moment))
+		if err != nil || !ok {
 			return err
 		}
-		if s, err := ScriptsOf(c, run); err != nil || s.Planned {
+		if ok, err := counts(c, p, event); err != nil || !ok {
 			return err
 		}
-		record := scriptRecord{Commit: plan.Commit, Digest: plan.Digest, Problem: plan.Problem, Under: p.ScriptsDigest,
-			Merged: merged.Seq, At: &merged.RecordedAt}
+		if s, err := ScriptsOf(c, run, moment); err != nil || s.Planned {
+			return err
+		}
+		record := scriptRecord{Moment: recordMoment(moment), Commit: plan.Commit, Digest: plan.Digest, Problem: plan.Problem,
+			Under: p.ScriptsDigest, Merged: event.Seq, At: &event.RecordedAt}
+		if event.OccurredAt.Before(event.RecordedAt) {
+			record.Since = &event.OccurredAt
+		}
 		for _, entry := range plan.Scripts {
 			one := planned{ScriptEntry: entry}
 			switch {
@@ -382,7 +460,7 @@ func (e *Engine) PlanScripts(ctx context.Context, run string, plan ScriptPlan) e
 				one.Held = HeldChanged
 			case entry.Ask:
 				one.Held = HeldAsks
-			case c.now.Sub(merged.RecordedAt) > ScriptAge:
+			case c.now.Sub(event.OccurredAt) > ScriptAge:
 				one.Held = HeldOld
 			}
 			record.Scripts = append(record.Scripts, one)
@@ -391,7 +469,7 @@ func (e *Engine) PlanScripts(ctx context.Context, run string, plan ScriptPlan) e
 	})
 }
 
-// OpenScripts are the merges with a script that is due or runs, the oldest first.
+// OpenScripts are the moments of runs with a script that is due or runs, the oldest first.
 func (e *Engine) OpenScripts(ctx context.Context) (out []MergeScripts, err error) {
 	err = e.Store.Read(ctx, func(tx Tx) error {
 		runs, err := tx.Runs(RunFilter{Status: RunCompleted})
@@ -399,12 +477,14 @@ func (e *Engine) OpenScripts(ctx context.Context) (out []MergeScripts, err error
 			return err
 		}
 		for _, r := range runs {
-			s, err := ScriptsOf(tx, r.ID)
-			if err != nil {
-				return err
-			}
-			if slices.ContainsFunc(s.List, func(one Script) bool { return one.State == ScriptDue || one.State == ScriptRunning }) {
-				out = append(out, MergeScripts{Run: r.ID, Project: r.Project, Merged: s.Merged})
+			for _, moment := range ScriptMoments {
+				s, err := ScriptsOf(tx, r.ID, moment)
+				if err != nil {
+					return err
+				}
+				if slices.ContainsFunc(s.List, func(one Script) bool { return one.State == ScriptDue || one.State == ScriptRunning }) {
+					out = append(out, MergeScripts{Run: r.ID, Project: r.Project, Moment: moment, Merged: s.Merged})
+				}
 			}
 		}
 		return nil
@@ -413,30 +493,59 @@ func (e *Engine) OpenScripts(ctx context.Context) (out []MergeScripts, err error
 	return out, err
 }
 
-// onScript reads a script of a run in a transaction that may move it.
-func (e *Engine) onScript(ctx context.Context, by journal.Actor, run, path string, do func(*change, *Run, Scripts, Script) error) error {
+// onScript reads a script of a run in a transaction that may move it. The path may stand under each
+// moment: of the two it is the one that fits, else the first.
+func (e *Engine) onScript(ctx context.Context, by journal.Actor, run, path string, fits func(Script) bool,
+	do func(*change, *Run, Scripts, Script) error) error {
 	return e.write(ctx, by, func(c *change) error {
 		r, err := c.Run(run)
 		if err != nil {
 			return err
 		}
-		all, err := ScriptsOf(c, run)
-		if err != nil {
-			return err
+		var all Scripts
+		var one Script
+		found := false
+		for _, moment := range ScriptMoments {
+			of, err := ScriptsOf(c, run, moment)
+			if err != nil {
+				return err
+			}
+			if s, ok := of.Of(path); ok && (!found || fits(s)) {
+				all, one, found = of, s, true
+				if fits(s) {
+					break
+				}
+			}
 		}
-		one, ok := all.Of(path)
-		if !ok {
+		if !found {
 			return refusedScript("the run has no script " + path)
 		}
 		return do(c, &r, all, one)
 	})
 }
 
+// at says that a script stands in the state numbered seq.
+func at(seq int64) func(Script) bool { return func(s Script) bool { return s.Seq == seq } }
+
+// recordMoment is the moment as a record holds it.
+func recordMoment(moment string) string {
+	if moment == hooks.Merged {
+		return ""
+	}
+	return moment
+}
+
+// about writes a record of a script, under its moment.
+func (c *change) about(r *Run, one Script, kind string, record scriptRecord) error {
+	record.Script, record.Moment = one.Path, recordMoment(one.Moment)
+	return c.script(r, kind, record)
+}
+
 // StartScript claims a due script for the start named id, and asks in the same transaction whether it
-// still may start: the person allows this very text, and, unless they pressed for it, the merge is
+// still may start: the person allows this very text, and, unless they pressed for it, the moment is
 // fresh. What may not is held, and false is returned.
 func (e *Engine) StartScript(ctx context.Context, run, path string, seq int64, id string) (started Script, ok bool, err error) {
-	err = e.onScript(ctx, journal.Reel, run, path, func(c *change, r *Run, all Scripts, one Script) error {
+	err = e.onScript(ctx, journal.Reel, run, path, at(seq), func(c *change, r *Run, all Scripts, one Script) error {
 		if one.State != ScriptDue || one.Seq != seq {
 			return nil
 		}
@@ -450,16 +559,16 @@ func (e *Engine) StartScript(ctx context.Context, run, path string, seq int64, i
 			why = HeldOff
 		case p.ScriptsDigest != one.Digest:
 			why = HeldChanged
-		case !one.ByPerson && c.now.Sub(all.At) > ScriptAge:
+		case !one.ByPerson && c.now.Sub(all.Since) > ScriptAge:
 			why = HeldOld
 		}
 		if why != "" {
-			return c.script(r, ScriptHeldBack, scriptRecord{Script: path, Why: why, Under: p.ScriptsDigest})
+			return c.about(r, one, ScriptHeldBack, scriptRecord{Why: why, Under: p.ScriptsDigest})
 		}
-		if err := c.script(r, ScriptStarted, scriptRecord{Script: path, ID: id, Commit: one.Commit, Digest: one.Digest}); err != nil {
+		if err := c.about(r, one, ScriptStarted, scriptRecord{ID: id, Commit: one.Commit, Digest: one.Digest}); err != nil {
 			return err
 		}
-		now, err := ScriptsOf(c, run)
+		now, err := ScriptsOf(c, run, one.Moment)
 		started, ok = now.Of(path)
 		return err
 	})
@@ -471,11 +580,12 @@ func (e *Engine) StartScript(ctx context.Context, run, path string, seq int64, i
 
 // EndScript writes how the start named id ended. The end of another start says nothing.
 func (e *Engine) EndScript(ctx context.Context, run, path, id string, end ScriptEnd) error {
-	return e.onScript(ctx, journal.Reel, run, path, func(c *change, r *Run, _ Scripts, one Script) error {
+	started := func(s Script) bool { return s.ID == id }
+	return e.onScript(ctx, journal.Reel, run, path, started, func(c *change, r *Run, _ Scripts, one Script) error {
 		if one.State != ScriptRunning || one.ID != id {
 			return nil
 		}
-		return c.script(r, ScriptEnded, scriptRecord{Script: path, ID: id, Outcome: end.Outcome, Note: end.Note, Output: end.Output})
+		return c.about(r, one, ScriptEnded, scriptRecord{ID: id, Outcome: end.Outcome, Note: end.Note, Output: end.Output})
 	})
 }
 
@@ -488,7 +598,7 @@ func resting(s ScriptState) bool {
 
 // AskScript is a person's Run or Run again, with the text that was just fetched.
 func (e *Engine) AskScript(ctx context.Context, run, path string, seq int64, plan ScriptPlan) error {
-	return e.onScript(ctx, journal.Person, run, path, func(c *change, r *Run, _ Scripts, one Script) error {
+	return e.onScript(ctx, journal.Person, run, path, at(seq), func(c *change, r *Run, _ Scripts, one Script) error {
 		if one.Seq != seq || !resting(one.State) {
 			return refusedScript(movedScript)
 		}
@@ -503,22 +613,22 @@ func (e *Engine) AskScript(ctx context.Context, run, path string, seq int64, pla
 		if i < 0 {
 			return refusedScript(path + " is not in the list any more")
 		}
-		return c.script(r, ScriptAsked, scriptRecord{Script: path, Commit: plan.Commit, Digest: plan.Digest,
+		return c.about(r, one, ScriptAsked, scriptRecord{Commit: plan.Commit, Digest: plan.Digest,
 			Timeout: plan.Scripts[i].Timeout, Ask: plan.Scripts[i].Ask})
 	})
 }
 
-// LeaveScript is a person's word that a script need not run. With no path it is said of a merge whose
+// LeaveScript is a person's word that a script need not run. With no path it is said of a moment whose
 // list could not be taken.
 func (e *Engine) LeaveScript(ctx context.Context, run, path string, seq int64) error {
 	if path == "" {
 		return e.leaveProblem(ctx, run, seq)
 	}
-	return e.onScript(ctx, journal.Person, run, path, func(c *change, r *Run, _ Scripts, one Script) error {
+	return e.onScript(ctx, journal.Person, run, path, at(seq), func(c *change, r *Run, _ Scripts, one Script) error {
 		if one.Seq != seq || !resting(one.State) {
 			return refusedScript(movedScript)
 		}
-		return c.script(r, ScriptLeft, scriptRecord{Script: path})
+		return c.about(r, one, ScriptLeft, scriptRecord{})
 	})
 }
 
@@ -528,43 +638,47 @@ func (e *Engine) leaveProblem(ctx context.Context, run string, seq int64) error 
 		if err != nil {
 			return err
 		}
-		s, err := ScriptsOf(c, run)
-		if err != nil {
-			return err
+		for _, moment := range ScriptMoments {
+			s, err := ScriptsOf(c, run, moment)
+			if err != nil {
+				return err
+			}
+			if s.Problem != "" && !s.ProblemLeft && s.ProblemSeq == seq {
+				return c.script(&r, ScriptLeft, scriptRecord{Moment: recordMoment(moment)})
+			}
 		}
-		if s.Problem == "" || s.ProblemLeft || s.ProblemSeq != seq {
-			return refusedScript(movedScript)
-		}
-		return c.script(&r, ScriptLeft, scriptRecord{})
+		return refusedScript(movedScript)
 	})
 }
 
 // StopScript is a person's word to stop a script that runs.
 func (e *Engine) StopScript(ctx context.Context, run, path string, seq int64) error {
-	return e.onScript(ctx, journal.Person, run, path, func(c *change, r *Run, _ Scripts, one Script) error {
+	return e.onScript(ctx, journal.Person, run, path, at(seq), func(c *change, r *Run, _ Scripts, one Script) error {
 		if one.Seq != seq || one.State != ScriptRunning {
 			return refusedScript(movedScript)
 		}
 		if one.Stop {
 			return nil
 		}
-		return c.script(r, ScriptStop, scriptRecord{Script: path})
+		return c.about(r, one, ScriptStop, scriptRecord{})
 	})
 }
 
-// ScriptMark is the word the list of runs has for a merge's scripts: "failed" or "unknown" for a start
-// that did not do its work for sure, "waits" for one that waits for a person or a list that could not
-// be taken, "" for none of that.
-func ScriptMark(s Scripts) string {
+// ScriptMark is the word the list of runs has for a run's scripts, of all its moments: "failed" or
+// "unknown" for a start that did not do its work for sure, "waits" for one that waits for a person or a
+// list that could not be taken, "" for none of that.
+func ScriptMark(moments ...Scripts) string {
 	has := func(state ScriptState) bool {
-		return slices.ContainsFunc(s.List, func(one Script) bool { return one.State == state })
+		return slices.ContainsFunc(moments, func(s Scripts) bool {
+			return slices.ContainsFunc(s.List, func(one Script) bool { return one.State == state })
+		})
 	}
 	switch {
 	case has(ScriptFailed):
 		return "failed"
 	case has(ScriptUnknown):
 		return "unknown"
-	case has(ScriptHeld), s.Problem != "" && !s.ProblemLeft:
+	case has(ScriptHeld), slices.ContainsFunc(moments, func(s Scripts) bool { return s.Problem != "" && !s.ProblemLeft }):
 		return "waits"
 	}
 	return ""

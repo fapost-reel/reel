@@ -64,12 +64,15 @@ func TestAForgeThatIsStillMerging(t *testing.T) {
 					w.reach(reach.PullRequest)
 				}
 				time.Sleep(c.lasts)
-				w.outbox.set(func(o *outbox) { o.stateErr, o.state.Merged = nil, true })
-				time.Sleep(2 * time.Minute)
 				synctest.Wait()
-				merged, left := w.events(r.ID, lead.PullMerged), w.events(r.ID, lead.PullLeft)
-				if c.want == "" && (len(merged) != 1 || len(left) != 0) ||
-					c.want != "" && (len(merged) != 0 || len(left) != 1 || left[0].Reason != c.want) {
+				if left := w.events(r.ID, lead.PullLeft); c.want != "" && (len(left) != 1 || left[0].Reason != c.want || len(w.events(r.ID, lead.PullMerged)) != 0) {
+					t.Errorf("before it ends: %+v", w.events(r.ID, "pull."))
+				}
+				w.outbox.set(func(o *outbox) { o.stateErr, o.state.Merged = nil, true })
+				// One that was given up is watched, and found merged a little later.
+				time.Sleep(6 * time.Minute)
+				synctest.Wait()
+				if left := w.events(r.ID, lead.PullLeft); len(w.events(r.ID, lead.PullMerged)) != 1 || c.want == "" && len(left) != 0 {
 					t.Errorf("%+v", w.events(r.ID, "pull."))
 				}
 				if n := asked(); n != 1 {

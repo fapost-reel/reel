@@ -47,10 +47,12 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - Agents run inside the Seatbelt sandbox, write only in their own tree, its `.git` excepted, and in their own
   state directory beside it, and never push. Checked by
   `adapters/sandbox/seatbelt/run_darwin_test.go`. (adr-20261222-a-node-runs-on-a-token-of-its-own)
-- A script of the project runs outside the sandbox in one case alone: one of `.reel/hooks.yaml`, after Reel merged a run, whose
+- A script of the project runs outside the sandbox in one case alone: one of `.reel/hooks.yaml`, after a run's pull request was opened or merged, whose
   exact text the person allowed, with their rights and the mark of its start. No agent, check or script of a gate is started that
   way, and Reel gives it none of its own secrets. Checked by `domain/lead/after_test.go` and
   `adapters/sandbox/seatbelt/run_darwin_test.go`. (adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed)
+- A pull request counts as merged only by Reel's own merge or once the commit the run sent is proved to be in it and it went into the default
+  branch; what cannot be proved is unknown. Checked by `domain/lead/watch_test.go` and `adapters/forge/forgetest`. (adr-20261225-a-merge-counts-whoever-made-it)
 - Reel commits and pushes at ship, outside the sandbox: only what was verified and the knowledge, built from artifacts.
   The project's scripts of `hooks.ship` run in the sandbox before anything is written or sent, and nothing else of the tree is run
   (adr-20261224-the-projects-scripts-guard-three-gates, checked by `adapters/runtime/ship/hooks_test.go`). It never forces a push and never goes further than the project's level.

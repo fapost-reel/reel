@@ -87,8 +87,20 @@ func (s *standing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			reply(409, object{"message": "Head branch was modified"})
 			return
 		}
-		p["merged"], p["state"] = true, "closed"
+		p["merged"], p["state"], p["merged_at"] = true, "closed", minute(5)
 		reply(200, object{"merged": true})
+	case strings.HasSuffix(path, "/commits") && strings.HasPrefix(path, "/pulls/"):
+		n, _ := strconv.Atoi(strings.Split(path, "/")[2])
+		p := s.pulls[n-1]
+		held, ok := p["commits"].([]string)
+		if !ok {
+			held = []string{p["head"].(object)["sha"].(string)}
+		}
+		listed := []object{}
+		for _, sha := range held {
+			listed = append(listed, object{"sha": sha})
+		}
+		reply(200, listed)
 	case strings.HasPrefix(path, "/pulls/"):
 		n, _ := strconv.Atoi(strings.TrimPrefix(path, "/pulls/"))
 		if n < 1 || n > len(s.pulls) {
@@ -140,6 +152,14 @@ func TestContract(t *testing.T) {
 			do(func() { s.pulls = nil })
 		}
 		stand.Merging = &forgetest.Merging{Head: head,
+			ByHand: func(commits []string, base string) {
+				do(func() {
+					p := s.pulls[0]
+					p["merged"], p["state"], p["merged_at"], p["commits"] = true, "closed", minute(5), commits
+					p["head"].(object)["sha"], p["base"].(object)["ref"] = commits[len(commits)-1], base
+				})
+			},
+			Close:       func() { do(func() { s.pulls[0]["state"] = "closed" }) },
 			Move:        func(sha string) { do(func() { s.pulls[0]["head"].(object)["sha"] = sha }) },
 			MoveOnMerge: func(sha string) { do(func() { s.onMerge = sha }) },
 		}

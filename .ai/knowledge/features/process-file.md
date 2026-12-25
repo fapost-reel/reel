@@ -8,7 +8,7 @@ paths:
   - "domain/knowledge/**"
   - "adapters/project/**"
 summary: How a project's process file and stage instructions are layered, versioned and pinned, and why they are read from a commit.
-reviewed_at: 2026-12-24
+reviewed_at: 2026-12-25
 ---
 # The process file and the stage instructions
 
@@ -76,7 +76,7 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
 - Anything Reel would not act on is an error, never a fallback to the default: an unknown field, a null, a section
   that Reel's text no longer has, an instruction for no stage, any other file in `.reel/` but a
   `README.md`, `tracker.md`, which is no part of the process and is read when an issue is
-  (adr-20261224-an-issue-is-read-by-a-short-step), and `hooks.yaml` with `hooks/`, read after a merge
+  (adr-20261224-an-issue-is-read-by-a-short-step), and `hooks.yaml` with `hooks/`, read after a pull request is opened or merged
   (adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed). A fault in either stops no run. A person would otherwise believe that their setting works.
 - The headings of the default texts and the fields of the process file are an interface: projects refer to them.
   Renaming one breaks their overrides, with an error.
