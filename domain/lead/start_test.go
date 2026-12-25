@@ -233,3 +233,31 @@ func TestAStartThatFailsAfterTheTaskWasMadeSaysItIsSaved(t *testing.T) {
 		}
 	}
 }
+
+// A start the gate refuses leaves no folder of the task, so that the same text can be sent again.
+func TestAStartRefusedByTheGateLeavesNothing(t *testing.T) {
+	w := newWorld(t)
+	l := w.leader(w.store)
+	l.Engine.Drain(switching)
+	_, err := l.StartNew(w.ctx, w.project, fresh("a"))
+	if !errors.Is(err, nodes.ErrShut) || !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), switching) {
+		t.Fatal(err)
+	}
+	if w.exists("a") || len(w.runs()) != 0 || errors.Is(err, nodes.ErrTaskSaved) {
+		t.Fatalf("the task or a run was made: %v", err)
+	}
+	// The gate is asked before the checkout and the forge are.
+	w.outbox.refuse = errors.New("the forge was asked")
+	if _, err := l.StartNew(w.ctx, w.project, fresh("a")); !errors.Is(err, nodes.ErrShut) {
+		t.Fatal(err)
+	}
+	w.outbox.refuse = nil
+	w.task("b")
+	if _, err := l.StartManual(w.ctx, w.project, "b"); !errors.Is(err, nodes.ErrShut) {
+		t.Fatal(err)
+	}
+	l.Engine.Reopen()
+	if _, err := l.StartNew(w.ctx, w.project, fresh("a")); err != nil {
+		t.Fatal(err)
+	}
+}

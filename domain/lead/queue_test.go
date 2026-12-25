@@ -1156,3 +1156,49 @@ func TestATaskWhoseRouteCannotStartHoldsNoOther(t *testing.T) {
 		}
 	})
 }
+
+// While Reel waits to switch, the autopilot makes no tree and fetches nothing, and a refusal by the
+// gate sets no task aside: it is taken as soon as the gate is open.
+func TestTheQueueWaitsAtAShutGate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.queue("a", 0)
+		w.autopilot(nodes.Free)
+		l := w.leader(w.store)
+		l.Aside = time.Hour
+		l.Engine.Drain(switching)
+		stop := run(w, l)
+		defer stop()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if n := len(w.trees.made()); n != 0 || len(w.runs()) != 0 || w.projectNow().Suspended != "" {
+			t.Fatalf("%d trees, %d runs, %q", n, len(w.runs()), w.projectNow().Suspended)
+		}
+		l.Engine.Reopen()
+		time.Sleep(6 * time.Second)
+		synctest.Wait()
+		w.expectTaken("a")
+	})
+	// The gate shuts between the tree and its run: the tree goes, and the task is not put aside.
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.queue("a", 0)
+		w.autopilot(nodes.Free)
+		l := w.leader(w.store)
+		l.Aside = time.Hour
+		w.trees.creating = func() { l.Engine.Drain(switching) }
+		stop := run(w, l)
+		defer stop()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		made := w.trees.made()
+		if len(w.runs()) != 0 || len(made) != 1 || !slices.Contains(w.trees.gone(), made[0]) || w.projectNow().Suspended != "" {
+			t.Fatalf("%d runs, trees %q, removed %q, %q", len(w.runs()), made, w.trees.gone(), w.projectNow().Suspended)
+		}
+		w.trees.creating = nil
+		l.Engine.Reopen()
+		time.Sleep(6 * time.Second)
+		synctest.Wait()
+		w.expectTaken("a")
+	})
+}

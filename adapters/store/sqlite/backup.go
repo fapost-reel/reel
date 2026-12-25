@@ -38,6 +38,8 @@ type hooks struct {
 	now func() time.Time
 	// step is called after each step on disk; a test ends the work there, as a kill would.
 	step func(string)
+	// hold keeps what a return takes after the migration, see Holding.
+	hold bool
 }
 
 func (h hooks) time() time.Time {
@@ -169,6 +171,13 @@ func upgrade(ctx context.Context, dir string, list []db.Migration, h hooks) (*db
 		note = pendingNote{Copy: filepath.Base(path), Failed: copyPrefix + "failed-" + at.UTC().Format(copyStamp) + ".db"}
 		if err := writeNote(dir, note); err != nil {
 			return nil, fmt.Errorf("the update cannot be noted, so the records were not changed: %w", err)
+		}
+		if h.hold {
+			// Written before anything is changed, so that the parent can return the records whenever
+			// this process ends.
+			if err := writeAt(filepath.Join(dir, switching), note); err != nil {
+				return nil, fmt.Errorf("the switch cannot be noted, so the records were not changed: %w", err)
+			}
 		}
 	}
 	h.reached("migrating")
@@ -398,12 +407,13 @@ type pendingNote struct {
 }
 
 // writeNote puts the note in place whole or not at all.
-func writeNote(dir string, n pendingNote) error {
+func writeNote(dir string, n pendingNote) error { return writeAt(filepath.Join(dir, underWay), n) }
+
+func writeAt(path string, n pendingNote) error {
 	content, err := json.Marshal(n)
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(dir, underWay)
 	partial := path + ".partial"
 	if err := os.WriteFile(partial, content, 0o600); err != nil {
 		return err
@@ -434,17 +444,9 @@ var sidecars = []string{"-wal", "-shm", "-journal"}
 // there is no note. Every step can be done again, so a kill in the middle only has it run anew. The
 // broken database stays beside under the name of the note.
 func putBack(dir string, h hooks) error {
-	content, err := os.ReadFile(filepath.Join(dir, underWay))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
+	n, ok, err := readNote(filepath.Join(dir, underWay))
+	if err != nil || !ok {
 		return err
-	}
-	var n pendingNote
-	if err := json.Unmarshal(content, &n); err != nil || n.Copy == "" || n.Failed == "" ||
-		n.Copy != filepath.Base(n.Copy) || n.Failed != filepath.Base(n.Failed) {
-		return fmt.Errorf("%s cannot be read", filepath.Join(dir, underWay))
 	}
 	copied := filepath.Join(BackupsDir(dir), n.Copy)
 	// Without the copy nothing is moved.
@@ -502,6 +504,22 @@ func putBack(dir string, h hooks) error {
 		}
 	}
 	return nil
+}
+
+// readNote reads a note of a migration; ok is false when there is none.
+func readNote(path string) (n pendingNote, ok bool, err error) {
+	content, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return n, false, nil
+	}
+	if err != nil {
+		return n, false, err
+	}
+	if err := json.Unmarshal(content, &n); err != nil || n.Copy == "" || n.Failed == "" ||
+		n.Copy != filepath.Base(n.Copy) || n.Failed != filepath.Base(n.Failed) {
+		return n, false, fmt.Errorf("%s cannot be read", path)
+	}
+	return n, true, nil
 }
 
 // move renames a file that is there.

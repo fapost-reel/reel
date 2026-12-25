@@ -188,7 +188,10 @@ func (l *Leader) Discuss(ctx context.Context, run, node, name string) (executors
 		return nil, err
 	}
 	// In the way of a stop from before the run is held until the end of the conversation is written.
-	leave := l.Engine.Enter(nodes.Work{Kind: nodes.WorkDialog, Run: run})
+	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkDialog, Run: run})
+	if err != nil {
+		return nil, err
+	}
 	talking := false
 	defer func() {
 		if !talking {

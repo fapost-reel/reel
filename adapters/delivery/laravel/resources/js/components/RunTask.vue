@@ -5,6 +5,7 @@ import { useForge } from '../forge'
 import type { Accounts, Project, TaskList } from '../types'
 import ChooseAccount from './ChooseAccount.vue'
 import Window from './Window.vue'
+import { useSwitching } from '../switching'
 
 /** The button that opens the project's tasks, and starts a run of one. */
 const props = defineProps<{ project: Project }>()
@@ -85,10 +86,13 @@ function choose(login: string) {
         },
     })
 }
+
+const { switching } = useSwitching()
 </script>
 
 <template>
-    <button type="button" class="btn run-task-button" @click="show">Run a task</button>
+    <!-- While a switch waits no run starts. -->
+    <button type="button" class="btn run-task-button" :disabled="switching?.phase === 'waiting'" @click="show">Run a task</button>
     <Window v-if="open" title="Run a task" @close="open = false">
         <p v-if="refusal" class="tone-fail" role="alert">{{ refusal }}</p>
         <ChooseAccount v-if="logins.length" :logins="logins" :current="list?.account" :busy="busy" @choose="choose" />

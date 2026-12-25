@@ -52,7 +52,10 @@ func (l *Leader) Talk(ctx context.Context, project, name, previous, opening stri
 		return nil, fmt.Errorf("the runtime %s of the classify stage cannot hold a conversation: choose another for that stage in .reel/process.yaml", executor.Runtime)
 	}
 	// In the way of a stop from before its copy is made until it is closed.
-	leave := l.Engine.Enter(nodes.Work{Kind: nodes.WorkDialog, Project: project})
+	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkDialog, Project: project})
+	if err != nil {
+		return nil, err
+	}
 	talking := false
 	defer func() {
 		if !talking {

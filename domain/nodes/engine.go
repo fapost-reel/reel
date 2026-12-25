@@ -39,11 +39,11 @@ type Engine struct {
 	// It is true only once TalkStarted returned, and it is asked inside a transaction, so it must
 	// not read the store.
 	Talking func(run string) bool
+	// Way is the way in to all work that begins, see Enter. nil is one of the engine's own.
+	Way *WorkGate
 
 	// stuck are the ready runs that cannot go on, see Stuck.
 	stuck map[string]bool
-	// inside is the work under way that the records do not show, see Enter.
-	inside map[*Work]struct{}
 }
 
 func newID() string { return uuid.NewV7().String() }
@@ -65,6 +65,10 @@ type change struct {
 	gated []string
 	// moved are the runs whose findings or nodes this transaction moved.
 	moved map[string]bool
+	// way is asked before a run begins to run, and ran are the runs that ran before this
+	// transaction moved them, see gatekeeper.go.
+	way *WorkGate
+	ran map[string]bool
 	// taken is the highest number the task's ledger holds, which a new finding goes above.
 	taken int
 }
@@ -90,7 +94,7 @@ func (e *Engine) write(ctx context.Context, by journal.Actor, fn func(*change) e
 	var gated []string
 	var moved map[string]bool
 	err := e.Store.Write(ctx, func(tx Tx) error {
-		c := &change{Tx: tx, now: e.Now().UTC(), by: by, version: e.Version, ctx: ctx, content: e.Content}
+		c := &change{Tx: tx, now: e.Now().UTC(), by: by, version: e.Version, ctx: ctx, content: e.Content, way: e.way()}
 		err := fn(c)
 		gated, moved = c.gated, c.moved
 		return err
@@ -676,7 +680,7 @@ func (e *Engine) Activate(ctx context.Context, project string, which ...string) 
 		run, ok = ready[0], true
 		return c.moveRun(&run, RunRunning, "")
 	})
-	return run, ok, err
+	return run, ok && err == nil, err
 }
 
 // CancelRequested reports whether a person asked to cancel a run. Whoever runs its attempt stops

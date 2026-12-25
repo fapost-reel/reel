@@ -42,6 +42,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     (adr-20261225-reel-tells-the-person-once-through-their-own-bot-and-a-program-of-its-own);
   - **external** (`domain/external`) — the stages of a route that happen outside Reel, the signals that end them, and how long each waited. `nodes`
     begins and ends them after ship, as events of the completed run (adr-20261225-an-external-stage-is-events-after-a-completed-run);
+  - **builds** (`domain/builds`) — what `builds.json` holds, which build may take over the records, which builds are kept and when
+    going back is allowed (convention-core-ports);
   - **release** (`domain/release`) — whether a change raises the version the project declares;
   - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks and its merge.
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL; it copies them before a migration,
@@ -54,6 +56,11 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - `cmd/reel` — the program, which keeps the last build that served beside the records (`last-good/` of the data folder) and
     says on "This Mac" which build runs and what a stop would cut off; and where the product's adapters are wired: the one command `serve`
     (adr-20261222-everything-is-done-on-the-page); running a task needs macOS, elsewhere the page only shows;
+  - on a data folder with `builds.json` `cmd/reel serve` is a parent that runs the current build as a child and puts the previous
+    one back when a new one does not start; the build that runs carries out a switch a person asked for;
+  - `adapters/builds/local` — the folder of the builds, `builds.json`, the parent's lock and the child processes; no framework;
+  - `cmd/reel-build` — `make next` and `make stable`: a build of origin's main in a clone of its own, its checks, and the folder
+    put in place last;
   - `adapters/delivery/daemon` — the door, the way in, the socket on which `reel serve` asks for a link, start and stop; no framework;
   - `adapters/desktop/macos` — the system's window that chooses a project's folder, for the interface's `Folders`, and Reel's notifications, shown by
     `Reel.app`, a small Swift program that `make build` compiles into `reel`; macOS only;
@@ -154,7 +161,7 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
 - `adapters/*` depend on `domain/*` and on their outside world (a CLI, the Keychain, SQLite, the
   framework).
 - `cmd/reel` depends on both and is the only place that wires them for the product; `cmd/reel-demo` wires what its fake
-  runs need.
+  runs need, and `cmd/reel-build` what places a build.
 - The interface (Inertia + Vue) receives server props and journal events; it never owns state
   (adr-20261221-one-repository-with-an-inertia-vue-interface). The exceptions are the unsent draft of a new task
   (feature-new-task-page), the marks on knowledge that are not sent yet (feature-knowledge-page) and the edited text of an agreement

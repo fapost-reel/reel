@@ -203,3 +203,119 @@ func TestAHeldMergeThatCannotBeAskedAbout(t *testing.T) {
 		})
 	}
 }
+
+const switching = "Reel is switching to another build"
+
+// shut closes the gate of a leader's engine for all, as the press of the button does.
+func (w *world) shut(e *nodes.Engine) {
+	w.t.Helper()
+	in, err := e.CloseIfIdle(w.ctx, switching)
+	if err != nil || len(in) != 0 {
+		w.t.Fatalf("%+v %v", in, err)
+	}
+}
+
+// Nothing that begins work starts once the gate was shut: not a merge, an update of a branch, a
+// script after a merge, the sending of a team change or a dialog.
+func TestNoWorkBeginsAfterTheGateShut(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		r := w.sentAndPending()
+		w.outbox.set(green)
+		l := w.leader(w.store)
+		w.shut(l.Engine)
+		stop := run(w, l)
+		defer stop()
+		// Shorter than the wait for the merge, which a closed gate does not outlast: it is closed only
+		// for as long as a switch takes.
+		time.Sleep(10 * time.Minute)
+		synctest.Wait()
+		if len(w.outbox.merged) != 0 || len(w.events(r.ID, lead.PullLeft)) != 0 {
+			t.Fatalf("merged %v, events %+v", w.outbox.merged, w.events(r.ID, "pull."))
+		}
+		// Open again, the next look merges.
+		l.Engine.Reopen()
+		time.Sleep(5 * time.Minute)
+		synctest.Wait()
+		if len(w.events(r.ID, lead.PullMerged)) != 1 {
+			t.Fatal(w.events(r.ID, "pull."))
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.outbox.set(func(o *outbox) { o.state.Passed, o.state.Behind = 1, true })
+		w.auto("a", nodes.Free)
+		l := w.leader(w.store)
+		s := w.overheard(l)
+		l.Engine.Drain(switching)
+		stop := run(w, l)
+		defer stop()
+		// Drained, what is under way goes on: the branch of the finished run is brought up to date.
+		w.until("updated", pushed(updated))
+		settle()
+		if len(s.of("update")) != 1 {
+			t.Fatalf("%+v", s.of("update"))
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		a := newAfter(t)
+		a.runner.hold = true
+		l := a.scripting()
+		a.landed("a")
+		a.shut(l.Engine)
+		stop := run(a.world, l)
+		defer stop()
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		a.runner.mu.Lock()
+		started := len(a.runner.procs)
+		a.runner.mu.Unlock()
+		if started != 0 {
+			t.Fatalf("%d scripts started", started)
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		w := newPublishing(t)
+		w.reach(reach.Merge)
+		l := w.publisherLeader()
+		s := w.overheard(l)
+		l.Publisher = watchedPublisher{l.Publisher, s}
+		w.shut(l.Engine)
+		stop := run(w.world, l)
+		defer stop()
+		_, err := w.send()
+		w.must(err)
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		if len(s.of("push")) != 0 {
+			t.Fatal("it was sent")
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		d, l := newDialogs(t)
+		defer run(d.world, l)()
+		settle()
+		l.Engine.Drain(switching)
+		if _, err := d.talk(l); !errors.Is(err, nodes.ErrShut) || !strings.Contains(err.Error(), switching) {
+			t.Fatal(err)
+		}
+		if n := len(d.inTheWay(l.Engine)); n != 0 {
+			t.Errorf("%d in the way", n)
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		d, l := newTalks(t)
+		release := d.gate("analyze")
+		r := d.auto("a", nodes.Free)
+		defer run(d.world, l)()
+		defer release()
+		settle()
+		l.Engine.Drain(switching)
+		if _, err := l.Discuss(d.ctx, r.ID, d.node(r.ID, "analyze").ID, "dialog-none"); !errors.Is(err, nodes.ErrShut) {
+			t.Fatal(err)
+		}
+		if len(d.events(r.ID, "talk.")) != 0 {
+			t.Error("the run was held for it")
+		}
+	})
+}

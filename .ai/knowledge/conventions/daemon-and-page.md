@@ -7,6 +7,7 @@ paths:
   - "adapters/delivery/**"
   - "cmd/reel/**"
   - "cmd/reel-demo/**"
+  - "adapters/builds/**"
 summary: What the door, the live messages and a page may, must and must not do; how to add a screen and how the page is built.
 reviewed_at: 2026-12-25
 ---
@@ -21,6 +22,12 @@ reviewed_at: 2026-12-25
   before the application sees the request.
 - MUST NOT put the token or a code in a log, a program's arguments or a body it answers a browser with, listen on anything but the
   loopback addresses, or have an exception other than the swap of a one-time code for the cookie.
+
+**A build under a parent** (`cmd/reel`, convention-core-ports)
+
+- MUST answer every request with "Reel is starting" until its parent says "work".
+- How the builds stand is asked for on every page (`GET /reel`), since a switch writes no event; a Reel that was started by itself
+  is asked nothing. A press that is refused answers with the reason and changes nothing.
 
 **The live messages** (`adapters/delivery/laravel/live`)
 

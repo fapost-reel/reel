@@ -355,7 +355,8 @@ func (l *Leader) publishing(ctx context.Context) {
 			if time.Now().Before(later[c.ID]) {
 				continue
 			}
-			if err := l.publish(ctx, c); err != nil && ctx.Err() == nil {
+			// A shut gate is no failure of the change: the next look asks again.
+			if err := l.publish(ctx, c); err != nil && ctx.Err() == nil && !errors.Is(err, nodes.ErrShut) {
 				l.log().Warn("a change waits to be sent", "change", c.ID, "error", err)
 				later[c.ID] = time.Now().Add(orElse(l.Pause, 30*time.Second))
 			}
@@ -402,7 +403,11 @@ var errLowered = errors.New("the level of the project was lowered meanwhile")
 // publish takes a change from its record to where its level ends. An error is one that may pass by
 // itself; anything else ends the change with its reason.
 func (l *Leader) publish(ctx context.Context, c nodes.FileChange) error {
-	defer l.Engine.Enter(nodes.Work{Kind: nodes.WorkSend, Project: c.Project, What: whatChanges(c)})()
+	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkSend, Project: c.Project, What: whatChanges(c)})
+	if err != nil {
+		return err
+	}
+	defer leave()
 	p, _, err := l.levelNow(ctx, c)
 	if err != nil {
 		return err
@@ -569,7 +574,11 @@ func (l *Leader) mergeChange(ctx context.Context, c nodes.FileChange, before loo
 		if _, to, err := l.levelNow(ctx, c); err != nil || to != reach.Merge || ctx.Err() != nil {
 			return v.next
 		}
-		defer l.Engine.Enter(nodes.Work{Kind: nodes.WorkMerge, Project: c.Project, What: whatChanges(c)})()
+		leaveMerge, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkMerge, Project: c.Project, What: whatChanges(c)})
+		if err != nil {
+			return v.next
+		}
+		defer leaveMerge()
 		switch err := l.Publisher.MergeUnchecked(ctx, p.Path, p.Account, pull); {
 		case err == nil:
 			ended(true, "")

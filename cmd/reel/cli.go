@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fapost-reel/reel/adapters/builds/local"
 	"github.com/fapost-reel/reel/adapters/delivery/daemon"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
 	"github.com/fapost-reel/reel/adapters/desktop/macos"
@@ -107,6 +109,16 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		o.program = ""
 		fmt.Fprintf(stderr, "reel: no copy of this program is kept: %v\n", err)
 	}
+	// Started by a parent, this is one of its builds. On a directory with builds this is the parent.
+	if parent, ok := local.FromParent(); ok {
+		o.parent = parent
+		return serve(ctx, o, stdout, stderr)
+	}
+	if _, err := os.Stat((local.Folder{Data: o.data}).State()); err == nil {
+		return serveParent(ctx, o, stdout, stderr)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
 	return serveOnce(ctx, o, stdout, stderr)
 }
 
@@ -117,6 +129,8 @@ type options struct {
 	noOpen       bool
 	// program is the file of the running program, "" when none is to be kept.
 	program string
+	// parent is the process that started this build, nil when none did.
+	parent *local.Parent
 }
 
 // running is the file of the running program.

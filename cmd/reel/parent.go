@@ -1,0 +1,403 @@
+package main
+
+// A data directory that has builds.json is run by a parent: this process, which starts the current
+// build as a child and puts the previous one back when a new one does not start. It may be of an older
+// commit than the child, so it does little: lock, file, start, wait, write, answer, fall back. It
+// opens no database while a build lives.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/fapost-reel/reel/adapters/builds/local"
+	"github.com/fapost-reel/reel/adapters/delivery/daemon"
+	"github.com/fapost-reel/reel/adapters/store/sqlite"
+	"github.com/fapost-reel/reel/domain/builds"
+)
+
+var (
+	// readyWithin is how long a build has to say that it is ready.
+	readyWithin = 60 * time.Second
+	// stopGrace is how long a build has to end before it is killed.
+	stopGrace = 45 * time.Second
+	// waitSwitch is how long a serve waits for a switch that another one carries out.
+	waitSwitch = 2 * time.Minute
+	// parentAt is told of each step of the parent; a test ends it there, as a kill would.
+	parentAt = func(string) {}
+)
+
+const notStarted = "Reel was stopped while it was starting"
+
+type parent struct {
+	o              options
+	folder         local.Folder
+	state          builds.State
+	stdout, stderr io.Writer
+	signals        chan os.Signal
+	// hangUp ends everything, for a terminal that is closed.
+	hangUp context.CancelFunc
+}
+
+// serveParent runs the current build of the data directory, one after another as they are switched.
+func serveParent(ctx context.Context, o options, stdout, stderr io.Writer) error {
+	p := &parent{o: o, folder: local.Folder{Data: o.data}, stdout: stdout, stderr: stderr}
+	// A file that cannot be read says nothing to guess from, so nothing is started or opened.
+	if _, _, err := p.folder.Load(); err != nil {
+		return err
+	}
+	unlock, err := p.folder.LockParent()
+	if errors.Is(err, local.ErrHeld) {
+		unlock, err = p.beside(ctx)
+		if unlock == nil {
+			return err
+		}
+	}
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	p.hangUp = cancel
+	// The build has a group of its own, so what the terminal sends comes here alone.
+	p.signals = make(chan os.Signal, 4)
+	signal.Notify(p.signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer signal.Stop(p.signals)
+
+	ok := false
+	if p.state, ok, err = p.folder.Load(); err != nil || !ok {
+		return errors.Join(err, errorIf(!ok && err == nil, p.folder.State()+" is gone"))
+	}
+	if p.state.Trying == nil {
+		// A Reel that was started without a parent may run: its page is what there is to open.
+		if err := openRunning(ctx, o, stdout); !errors.Is(err, daemon.ErrNotRunning) {
+			return err
+		}
+	}
+	return p.run(ctx)
+}
+
+func errorIf(is bool, why string) error {
+	if is {
+		return errors.New(why)
+	}
+	return nil
+}
+
+// beside waits while another parent runs the directory, and opens its page once it serves. It
+// returns the lock where that parent is gone meanwhile, and this one is to take over.
+func (p *parent) beside(ctx context.Context) (unlock func(), err error) {
+	said := false
+	for deadline := time.Now().Add(waitSwitch); ; {
+		s, _, err := p.folder.Load()
+		if err != nil {
+			return nil, err
+		}
+		if s.Trying == nil {
+			if err := openRunning(ctx, p.o, p.stdout); !errors.Is(err, daemon.ErrNotRunning) {
+				return nil, err
+			}
+		} else if !said {
+			said = true
+			fmt.Fprintf(p.stdout, "Reel is switching to %s. Waiting for it.\n", short(s.Trying.Commit))
+		}
+		unlock, err := p.folder.LockParent()
+		if !errors.Is(err, local.ErrHeld) {
+			return unlock, err
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("a Reel runs %s and does not answer: run `reel serve` again", p.o.data)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// short is how a commit is said to a person.
+func short(commit string) string { return commit[:min(len(commit), 7)] }
+
+// free waits until no daemon holds the data directory: a build that lost its parent is still ending.
+func (p *parent) free(ctx context.Context) error {
+	for deadline := time.Now().Add(waitSwitch); ; {
+		err := daemon.Free(p.o.data)
+		if !errors.Is(err, daemon.ErrRunning) {
+			return err
+		}
+		if time.Now().After(deadline) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// giveUp returns the records as they were before the switch that is not confirmed, and says in
+// builds.json why it did not happen. Each step can be done again, and builds.json is written last.
+func (p *parent) giveUp(ctx context.Context, why string) error {
+	if err := sqlite.Return(p.o.data); err != nil {
+		return fmt.Errorf("the records cannot be put back after the build %s did not start: %w", short(p.state.Trying.Commit), err)
+	}
+	parentAt("returned")
+	if name := p.state.Trying.Return; name != "" {
+		if err := sqlite.Rewind(ctx, p.o.data, name); err != nil {
+			return fmt.Errorf("the records cannot be put back: %w", err)
+		}
+	}
+	p.state = p.state.GiveUp(why, time.Now().UTC())
+	return p.folder.Save(p.state)
+}
+
+func (p *parent) run(ctx context.Context) error {
+	if p.state.Trying != nil {
+		// Only the holder of the lock reads a switch that was left as one that failed.
+		if err := p.free(ctx); err != nil {
+			return err
+		}
+		if err := p.giveUp(ctx, notStarted); err != nil {
+			return err
+		}
+	}
+	// What a switch that was confirmed left.
+	if err := sqlite.Confirm(p.o.data); err != nil {
+		return err
+	}
+	// Why the build that was switched to did not start, for the case that the one before fails too.
+	var failed error
+	for {
+		p.prune()
+		commit, switching := p.state.Current, p.state.Trying != nil
+		if switching {
+			commit = p.state.Trying.Commit
+		}
+		program, err := p.folder.Program(commit)
+		var child *local.Child
+		var ready local.Message
+		if err == nil {
+			if err = p.free(ctx); err != nil {
+				return err
+			}
+			child, err = local.Run(local.Start{Program: program, Switching: switching, Log: p.folder.Log(commit),
+				Args: local.Args(p.o.data, p.o.port, p.o.assets, p.o.noOpen), Stdout: p.stdout, Stderr: p.stderr})
+		}
+		if err == nil {
+			if switching {
+				parentAt("started")
+			}
+			ready, err = p.await(ctx, child)
+			if ctx.Err() != nil {
+				// Stopped while it was starting: as a kill would leave it, the next start returns.
+				child.Stop(stopGrace)
+				return nil
+			}
+			if err == nil && switching && ready.Unfit != "" {
+				err = errors.New(ready.Unfit)
+			}
+			if err != nil {
+				child.Stop(stopGrace)
+			}
+		}
+		if err != nil {
+			err = fmt.Errorf("the build %s did not start: %w", short(commit), err)
+			if !switching {
+				return errors.Join(failed, err)
+			}
+			failed = err
+			why := errors.Unwrap(err).Error()
+			if gave := p.giveUp(ctx, why); gave != nil {
+				return errors.Join(err, gave)
+			}
+			fmt.Fprintf(p.stderr, "reel: %v\nreel: starting %s again\n", err, short(p.state.Current))
+			continue
+		}
+		if switching {
+			parentAt("ready")
+			copied, _, err := sqlite.Held(p.o.data)
+			if err != nil {
+				child.Stop(stopGrace)
+				return err
+			}
+			confirmed := p.state.Confirm(copied, ready.Event)
+			// The one write that makes the new build the current one.
+			if err := p.folder.Save(confirmed); err != nil {
+				child.Stop(stopGrace)
+				return fmt.Errorf("the switch cannot be recorded: %w", err)
+			}
+			p.state = confirmed
+			parentAt("confirmed")
+			if err := sqlite.Confirm(p.o.data); err != nil {
+				child.Stop(stopGrace)
+				return err
+			}
+		}
+		failed = nil
+		if err := child.Send(local.Message{Say: local.SayWork}); err != nil {
+			child.Stop(stopGrace)
+			return err
+		}
+		child.Settled()
+		again, err := p.supervise(ctx, child, commit)
+		if !again {
+			return err
+		}
+	}
+}
+
+// await waits until the build is ready, passing on a second signal meanwhile.
+func (p *parent) await(ctx context.Context, child *local.Child) (local.Message, error) {
+	type answer struct {
+		m   local.Message
+		err error
+	}
+	got := make(chan answer, 1)
+	go func() {
+		m, err := child.Ready(ctx, readyWithin)
+		got <- answer{m, err}
+	}()
+	asked := 0
+	for {
+		select {
+		case a := <-got:
+			return a.m, a.err
+		case s := <-p.signals:
+			asked = p.signalled(s, asked, child)
+		}
+	}
+}
+
+// signalled counts what asks to stop: the first is the context's, a second ends the build at once. A
+// terminal that is closed ends the context here.
+func (p *parent) signalled(s os.Signal, asked int, child *local.Child) int {
+	if s == syscall.SIGHUP {
+		p.hangUp()
+		return asked
+	}
+	if asked++; asked > 1 {
+		child.Kill()
+	}
+	return asked
+}
+
+// supervise answers the build that works until it ends. again says that another one is to be started.
+func (p *parent) supervise(ctx context.Context, child *local.Child, commit string) (again bool, err error) {
+	said, done := child.Said, ctx.Done()
+	asked, stopping := 0, false
+	stop := func() {
+		if !stopping {
+			stopping = true
+			go child.Stop(stopGrace)
+		}
+	}
+	for {
+		select {
+		case m, ok := <-said:
+			if !ok {
+				said = nil
+				continue
+			}
+			switch m.Say {
+			case local.SaySwitch:
+				next, err := p.state.Try(m.Commit, m.Back)
+				// Whatever the build says, going back goes to the previous one and nowhere else.
+				if err == nil && (m.Commit == p.state.Current || m.Back && m.Commit != p.state.Previous) {
+					err = fmt.Errorf("%s is no build to switch to", short(m.Commit))
+				}
+				if err == nil {
+					_, err = p.folder.Program(m.Commit)
+				}
+				if err == nil {
+					err = p.folder.Save(next)
+				}
+				if err != nil {
+					_ = child.Send(local.Message{Say: local.SayNo, Why: err.Error()})
+					continue
+				}
+				p.state = next
+				parentAt("trying")
+				child.Stop(stopGrace)
+				return p.prepare(ctx)
+			case local.SayFailed:
+				p.state.Failed = &builds.Failure{Commit: m.Commit, Why: m.Why, At: time.Now().UTC()}
+				p.save()
+			case local.SayDismiss:
+				if p.state.Failed != nil {
+					dismissed := *p.state.Failed
+					dismissed.Dismissed = true
+					p.state.Failed = &dismissed
+					p.save()
+				}
+			}
+		case <-child.Done:
+			if !stopping && ctx.Err() == nil && child.Code() != 0 {
+				return false, fmt.Errorf("the build %s ended with status %d", short(commit), child.Code())
+			}
+			return false, nil
+		case <-done:
+			done = nil
+			stop()
+		case s := <-p.signals:
+			asked = p.signalled(s, asked, child)
+		}
+	}
+}
+
+// prepare brings the records to what the build about to be tried is to open, once the one before it
+// is gone. Only going back over migrations changes them.
+func (p *parent) prepare(ctx context.Context) (again bool, err error) {
+	if ctx.Err() != nil {
+		return false, nil
+	}
+	if !p.state.Trying.Back || p.state.Back.Copy == "" {
+		return true, nil
+	}
+	if err := p.free(ctx); err != nil {
+		return false, err
+	}
+	name, err := sqlite.Keep(ctx, p.o.data)
+	if err == nil {
+		// Written before the records are changed, so that a kill returns them.
+		p.state.Trying.Return = name
+		err = p.folder.Save(p.state)
+	}
+	if err == nil {
+		parentAt("kept")
+		err = sqlite.Rewind(ctx, p.o.data, p.state.Back.Copy)
+		parentAt("rewound")
+	}
+	if err != nil {
+		if gave := p.giveUp(ctx, err.Error()); gave != nil {
+			return false, errors.Join(err, gave)
+		}
+	}
+	return true, nil
+}
+
+// save writes what is only told: a full disk loses it and nothing else.
+func (p *parent) save() {
+	if err := p.folder.Save(p.state); err != nil {
+		fmt.Fprintf(p.stderr, "reel: %v\n", err)
+	}
+}
+
+// prune removes the builds that are kept no longer.
+func (p *parent) prune() {
+	list, err := p.folder.List()
+	if err == nil {
+		err = p.folder.Prune(builds.Kept(p.state, list))
+	}
+	if err != nil {
+		fmt.Fprintf(p.stderr, "reel: old builds are not removed: %v\n", err)
+	}
+}

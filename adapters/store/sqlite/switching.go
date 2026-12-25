@@ -1,0 +1,142 @@
+package sqlite
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"go.laravel.com/db"
+)
+
+// A switch of builds is not confirmed until the new one has served. Until then the records can be
+// returned to what they were: a build started under Holding keeps, beside the records, what a return
+// takes, and the parent, which opens no database while a build runs, uses it or throws it away.
+// Every function here does nothing twice, so a kill in the middle only has it run anew.
+
+// switching is the note that stays after the migrations of a switch.
+const switching = "switching.json"
+
+// Option changes how the records are opened.
+type Option func(*opening)
+
+type opening struct {
+	hold bool
+	more []db.Migration
+}
+
+// Holding keeps what a return takes after a migration, until Confirm or Return.
+func Holding() Option { return func(o *opening) { o.hold = true } }
+
+// Newer adds migrations past those of this build. For tests of a switch, where it stands for a
+// build of a later commit.
+func Newer(more ...db.Migration) Option {
+	return func(o *opening) { o.more = append(o.more, more...) }
+}
+
+// Held is the copy made before the migrations of a switch that is not confirmed; ok is false when
+// there was none, so there is nothing to return.
+func Held(dir string) (copied string, ok bool, err error) {
+	n, ok, err := readNote(filepath.Join(dir, switching))
+	return n.Copy, ok, err
+}
+
+// Return puts the records back as they were before a switch that was not confirmed: after a
+// migration that was cut off, and after one that was done.
+func Return(dir string) error {
+	unlock, err := lockRecords(dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := putBack(dir, hooks{}); err != nil {
+		return err
+	}
+	n, ok, err := readNote(filepath.Join(dir, switching))
+	if err != nil || !ok {
+		return err
+	}
+	// The note of a migration under way stands until the copy is back, and has the next start finish.
+	if err := writeNote(dir, n); err != nil {
+		return err
+	}
+	if err := Confirm(dir); err != nil {
+		return err
+	}
+	return putBack(dir, hooks{})
+}
+
+// Confirm throws away what a return would have taken.
+func Confirm(dir string) error {
+	err := os.Remove(filepath.Join(dir, switching))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return errors.Join(err, synced(dir))
+}
+
+// Keep returns the name of a copy of the records as they are, "" where there are none yet.
+func Keep(ctx context.Context, dir string) (name string, err error) {
+	unlock, err := lockRecords(dir)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+	records := filepath.Join(dir, File)
+	if err := putBack(dir, hooks{}); err != nil {
+		return "", err
+	}
+	if err := rollBack(ctx, records); err != nil {
+		return "", err
+	}
+	ran, err := applied(ctx, records)
+	if err != nil || len(ran) == 0 {
+		return "", err
+	}
+	path, err := keepCopy(ctx, dir, slices.Max(ran), time.Now())
+	if err != nil {
+		return "", fmt.Errorf("no copy of the records could be made: %w", err)
+	}
+	return filepath.Base(path), nil
+}
+
+// Rewind puts the named copy in place of the records, which are kept beside. It does nothing where
+// the records are those of the copy.
+func Rewind(ctx context.Context, dir, name string) error {
+	unlock, err := lockRecords(dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	records := filepath.Join(dir, File)
+	if err := putBack(dir, hooks{}); err != nil {
+		return err
+	}
+	if err := rollBack(ctx, records); err != nil {
+		return err
+	}
+	if name != filepath.Base(name) {
+		return fmt.Errorf("%q is no copy of the records", name)
+	}
+	// Asked before anything is noted: a note of a copy that is gone would keep every build out.
+	if _, err := os.Stat(filepath.Join(BackupsDir(dir), name)); err != nil {
+		return fmt.Errorf("the copy to put back: %w", err)
+	}
+	if same(ctx, filepath.Join(BackupsDir(dir), name), records) {
+		return nil
+	}
+	if err := writeNote(dir, pendingNote{Copy: name, Failed: copyPrefix + "failed-" + time.Now().UTC().Format(copyStamp) + ".db"}); err != nil {
+		return err
+	}
+	return putBack(dir, hooks{})
+}
+
+// CopyTo writes a copy of the records of dir as the database of the empty data directory to. The
+// records may be open meanwhile.
+func CopyTo(ctx context.Context, dir, to string) error {
+	return vacuumInto(ctx, filepath.Join(dir, File), filepath.Join(to, File))
+}

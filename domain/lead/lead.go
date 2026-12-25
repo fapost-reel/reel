@@ -523,7 +523,8 @@ func (l *Leader) activate(ctx context.Context) {
 				continue
 			}
 			_, on, err := l.Engine.Activate(ctx, r.Project, r.ID)
-			if err != nil && !errors.Is(err, nodes.ErrNoSlot) {
+			// With the gate shut a ready run waits for its place in the next build.
+			if err != nil && !errors.Is(err, nodes.ErrNoSlot) && !errors.Is(err, nodes.ErrShut) {
 				l.log().Error("a ready run cannot go on", "project", r.Project, "error", err)
 				l.lookAgain()
 			}

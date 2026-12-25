@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html/template"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -79,11 +80,26 @@ type Deps struct {
 	Build    *buildinfo.Build
 	LastCopy func() (settings.Copy, bool, error)
 	Backups  string
+	// Builds switches between builds of Reel; nil where there are none, see settings.Builds.
+	Builds settings.Builds
 	// What the knowledge page asks of the leader; see knowledge.Handler. Each may be left out.
 	Decisions   knowledge.Decisions
 	NoDecisions string
 	// Inner is told the port Reverb listens on inside, when it is chosen; nil for nobody.
 	Inner func(port int)
+}
+
+// buildsMeta has the page ask how the builds stand, which only a Reel started by a parent can say.
+const buildsMeta = `<meta name="reel-builds" content="1">`
+
+func tagged(tags func(string) (template.HTML, error), d Deps) func(string) (template.HTML, error) {
+	if d.Builds == nil {
+		return tags
+	}
+	return func(entry string) (template.HTML, error) {
+		out, err := tags(entry)
+		return out + buildsMeta, err
+	}
 }
 
 // sendWithin bounds one message to Reverb, so that a Reverb that hangs does not stop the follower.
@@ -158,11 +174,11 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
 			Changes: d.Changes, NoChanges: d.NoChanges, Scripts: d.Scripts, NoScripts: d.NoRuns,
 			DefaultBranch: d.DefaultBranch, Words: d.Words, Tokens: d.Tokens, NoTokens: d.NoTokens, Messages: d.Messages, NoMessages: d.NoRuns, Address: origin, Data: d.Data,
-			Build: d.Build, LastCopy: d.LastCopy, Backups: d.Backups},
+			Build: d.Build, LastCopy: d.LastCopy, Backups: d.Backups, Builds: d.Builds},
 	}
 	app, err := laravel.New(bootstrap.Options(bootstrap.Settings{
 		Origin: origin, ReverbPort: port, Log: d.Log,
-		Vite: page.tags, Version: page.version,
+		Vite: tagged(page.tags, d), Version: page.version,
 		Reverb: in.guard(), Share: forgeWords(d), Web: handlers.Web, Channels: routes.Channels,
 	}))
 	if err != nil {

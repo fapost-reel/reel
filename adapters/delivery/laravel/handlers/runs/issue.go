@@ -210,7 +210,11 @@ func (h *Handler) readOne(r *web.Request, text string) (out oneReading) {
 	}
 
 	// In the way of a stop until its end is written.
-	defer h.Engine.Enter(nodes.Work{Kind: nodes.WorkIssue, Project: project.ID, What: number})()
+	leave, err := h.Engine.Enter(nodes.Work{Kind: nodes.WorkIssue, Project: project.ID, What: number})
+	if err != nil {
+		return refuse(frame.Said(err))
+	}
+	defer leave()
 	id, err := h.Engine.ReadingStarted(ctx, project.ID, number)
 	if err != nil {
 		out.failed = frame.Fail(err)

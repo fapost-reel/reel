@@ -2,6 +2,9 @@ package nodes
 
 import (
 	"cmp"
+	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"time"
@@ -34,33 +37,145 @@ type Work struct {
 	Since time.Time
 }
 
-// insideMu guards Engine.inside. It stands outside the engine, which is copied by value.
-var insideMu sync.Mutex
+// WorkGate is the one way in to every piece of work that begins, and the count of who is inside. It is
+// kept in memory: a process that ends takes its work with it, and after a crash it stands open. An
+// engine copied by value shares it.
+type WorkGate struct {
+	mu     sync.Mutex
+	state  GateState
+	why    string
+	inside map[*Work]struct{}
+}
+
+// GateState is how far the gate is shut.
+type GateState int
+
+const (
+	// GateOpen lets everything in.
+	GateOpen GateState = iota
+	// GateDraining lets in what finishes work under way: merges, updates of branches, scripts and
+	// sends. New runs, dialogs, readings of issues and whatever would set a waiting manual run going
+	// are refused. A run that runs may always be replaced.
+	GateDraining
+	// GateClosed lets nothing in.
+	GateClosed
+)
+
+// ErrShut says that work is not begun because the gate is shut. It comes with ErrRefused and the
+// reason the gate was shut with.
+var ErrShut = errors.New("nodes: Reel begins nothing new")
+
+// shutBy is a refusal by the gate, in the words it was shut with.
+type shutBy string
+
+func (s shutBy) Error() string        { return string(s) }
+func (s shutBy) Is(target error) bool { return target == ErrShut }
+
+// madeWay guards the making of an engine's gate, which stands outside the engine, a value that is
+// copied.
+var madeWay sync.Mutex
+
+func (e *Engine) way() *WorkGate {
+	madeWay.Lock()
+	defer madeWay.Unlock()
+	if e.Way == nil {
+		e.Way = &WorkGate{}
+	}
+	return e.Way
+}
+
+// refusal is why work of the kind may not begin, nil when it may. The caller holds mu.
+func (g *WorkGate) refusal(kind WorkKind) error {
+	switch {
+	case g.state == GateOpen,
+		g.state == GateDraining && kind != WorkRun && kind != WorkDialog && kind != WorkIssue:
+		return nil
+	}
+	return fmt.Errorf("%w: %w", ErrRefused, shutBy(g.why))
+}
+
+func (g *WorkGate) may(kind WorkKind) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.refusal(kind)
+}
 
 // Enter counts a piece of work as under way until the function it returns is called, once or more
-// often. Every way to begin work that the records do not show passes here, so that there is one
-// place that knows who is inside. It is kept in memory: a process that ends takes its work with it.
-func (e *Engine) Enter(w Work) (leave func()) {
+// often, and refuses it where the gate is shut to it. Every way to begin work that the records do
+// not show passes here, so that there is one place that knows who is inside. The END of work that is
+// under way asks nothing here.
+func (e *Engine) Enter(w Work) (leave func(), err error) {
 	w.Since = e.Now()
 	entry := &w
-	insideMu.Lock()
-	defer insideMu.Unlock()
-	if e.inside == nil {
-		e.inside = map[*Work]struct{}{}
+	g := e.way()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.refusal(w.Kind); err != nil {
+		return nil, err
 	}
-	in := e.inside
-	in[entry] = struct{}{}
+	if g.inside == nil {
+		g.inside = map[*Work]struct{}{}
+	}
+	g.inside[entry] = struct{}{}
 	return func() {
-		insideMu.Lock()
-		defer insideMu.Unlock()
-		delete(in, entry)
-	}
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		delete(g.inside, entry)
+	}, nil
+}
+
+// MayBegin says why work of the kind would not be let in now, without counting it: what is asked
+// before anything is spent. The gate is asked again where the work begins.
+func (e *Engine) MayBegin(kind WorkKind) error { return e.way().may(kind) }
+
+// Drain shuts the gate to everything new, and leaves what finishes work under way. why is what a
+// refusal says.
+func (e *Engine) Drain(why string) { e.shut(GateDraining, why) }
+
+// Reopen lets everything in again.
+func (e *Engine) Reopen() { e.shut(GateOpen, "") }
+
+// Shut closes the gate to everything, without looking who is inside: for a build that was started
+// and may not begin yet.
+func (e *Engine) Shut(why string) { e.shut(GateClosed, why) }
+
+func (e *Engine) shut(state GateState, why string) (before GateState, said string) {
+	g := e.way()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	before, said = g.state, g.why
+	g.state, g.why = state, why
+	return before, said
+}
+
+// GateState is how far the gate is shut now.
+func (e *Engine) GateState() GateState {
+	g := e.way()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.state
+}
+
+// CloseIfIdle closes the gate first and looks second, so that nothing begins in between. Where
+// something is in the way the gate is put back as it was and it is returned; with nothing inside the
+// gate stays closed. The look is one transaction that writes, so that no run changes under it.
+func (e *Engine) CloseIfIdle(ctx context.Context, why string) (inTheWay []Work, err error) {
+	err = e.Store.Write(ctx, func(tx Tx) error {
+		before, said := e.shut(GateClosed, why)
+		inTheWay, err = e.InTheWay(tx)
+		if err != nil || len(inTheWay) > 0 {
+			e.shut(before, said)
+		}
+		return err
+	})
+	return inTheWay, err
 }
 
 func (e *Engine) entered() (out []Work) {
-	insideMu.Lock()
-	defer insideMu.Unlock()
-	for w := range e.inside {
+	g := e.way()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for w := range g.inside {
 		out = append(out, *w)
 	}
 	return out

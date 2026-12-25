@@ -1,11 +1,15 @@
 <script setup lang="ts">
-/** "Reel itself" on This Mac: which build runs, what a stop would cut off and the last copy of the records. */
+/**
+ * "Reel itself" on This Mac: which build runs, what a stop would cut off and the last copy of the records. Where
+ * there are builds to switch between, it says which one runs, offers the newer one and the way back instead.
+ */
 import { Link } from '@inertiajs/vue3'
 import { computed } from 'vue'
 import { useClock } from '../clock'
 import { moment } from '../format'
 import type { Reel, UnderWay } from '../settings'
 import { execution } from '../status'
+import { short, useSwitching } from '../switching'
 import NoData from './NoData.vue'
 import SettingRow from './SettingRow.vue'
 import Status from './Status.vue'
@@ -13,6 +17,12 @@ import Status from './Status.vue'
 const props = defineProps<{ reel: Reel; now: string; project: string; going: boolean }>()
 
 const clock = useClock(() => props.now, () => props.going)
+const { switching, busy, refusal, press } = useSwitching()
+
+const managed = computed(() => (switching.value?.managed ? switching.value : null))
+/** Something is under way, so that the press waits for it. */
+const waits = computed(() => props.reel.inTheWay.length > 0 || !!managed.value?.busy)
+const failedOffer = computed(() => !!managed.value?.failed && managed.value.failed.commit === managed.value.offer?.commit)
 
 function lasted(since: string): string {
     const minutes = Math.floor((clock.value - Date.parse(since)) / 60_000)
@@ -52,7 +62,75 @@ const unsafe = { ...execution('running'), label: 'No' }
 <template>
     <section aria-labelledby="reel-itself">
         <h2 id="reel-itself">Reel itself</h2>
-        <table class="set-table">
+        <table v-if="managed" class="set-table">
+            <tbody>
+                <SettingRow name="Runs now">
+                    <span>Stable<template v-if="reel.build">, <code>{{ reel.build.commit }}</code></template></span>
+                    <template #means>
+                        <template v-if="reel.build">Built from main as it was on {{ moment(reel.build.at) }}.</template>
+                    </template>
+                </SettingRow>
+                <SettingRow name="Newer build" :refusal="refusal">
+                    <template v-if="managed.offer">
+                        <code>{{ short(managed.offer.commit) }}</code>
+                        <p v-if="managed.phase === 'waiting'">
+                            Waits for
+                            <template v-if="reel.inTheWay.length">
+                                <template v-for="(w, i) in reel.inTheWay" :key="w.kind + w.run + w.what + i">
+                                    {{ i ? ', ' : '' }}{{ said(w)[0] }}<Link v-if="w.run" :href="'/projects/' + w.project + '/runs/' + w.run">{{ w.task }}</Link>{{ said(w)[1] }}{{ where(w) }} for {{ lasted(w.since) }}</template>
+                            </template>
+                            <template v-else>what is under way</template>
+                        </p>
+                        <p v-else-if="managed.phase === 'trying'">
+                            <button type="button" class="btn primary" disabled>Trying it on a copy of your records</button>
+                        </p>
+                        <p v-else-if="managed.phase === 'stopping'">Switching</p>
+                        <template v-else-if="!managed.offer.missing.length">
+                            <p v-if="failedOffer" class="tone-fail">Did not start</p>
+                            <p>
+                                <button v-if="failedOffer" type="button" class="btn" :disabled="busy" @click="press('/reel/switch', { commit: managed.offer.commit, wait: waits })">Try again</button>
+                                <button v-else type="button" class="btn primary" :disabled="busy" @click="press('/reel/switch', { commit: managed.offer.commit, wait: waits })">
+                                    {{ waits ? 'Switch when it ends' : 'Switch to ' + short(managed.offer.commit) }}
+                                </button>
+                            </p>
+                        </template>
+                    </template>
+                    <template v-else>None</template>
+                    <template #means>
+                        <template v-if="!managed.offer">A build appears here after <code>make next</code> in Reel’s own repository.</template>
+                        <template v-else-if="failedOffer && managed.failed">{{ managed.failed.why.charAt(0).toUpperCase() + managed.failed.why.slice(1).replace(/\.$/, '') }}. What it said is in <code>builds/{{ managed.offer.commit }}/start.log</code> in Reel’s data folder.</template>
+                        <template v-else-if="managed.offer.missing.length">From main as it was on {{ moment(managed.offer.at) }}. It cannot be switched to: {{ managed.offer.missing.join(', and ') }}. Run <code>make next</code> again in Reel’s own repository to ask once more.</template>
+                        <template v-else>
+                            From main as it was on {{ moment(managed.offer.at) }}. Its checks passed on GitHub and on this Mac.
+                            <template v-if="managed.phase === 'waiting'"> To switch sooner, pause the run: its stage ends first, and it goes on after the switch when you resume it.</template>
+                            <template v-else-if="waits && !managed.phase">
+                                <b>Not now:</b>{{ ' ' }}
+                                <template v-if="reel.inTheWay.length">
+                                    <template v-for="(w, i) in reel.inTheWay" :key="w.kind + w.run + w.what + i">
+                                        {{ i ? ', ' : '' }}{{ said(w)[0] }}<Link v-if="w.run" :href="'/projects/' + w.project + '/runs/' + w.run">{{ w.task }}</Link>{{ said(w)[1] }}{{ where(w) }} for {{ lasted(w.since) }}</template>.
+                                </template>
+                                <template v-else>something is under way.</template>
+                                Until the switch no new run starts, also not by the autopilot.
+                            </template>
+                            <template v-else> Your records are copied first, and Reel tries the new build on a copy before it stops this one. This page opens again by itself.</template>
+                        </template>
+                    </template>
+                </SettingRow>
+                <SettingRow v-if="managed.previous" name="Earlier build">
+                    <code>{{ short(managed.previous.commit) }}</code>
+                    <p>
+                        <button type="button" class="btn" :disabled="busy || !!managed.phase || !!managed.previous.why" @click="press('/reel/back', { wait: waits })">
+                            {{ waits && !managed.previous.why ? 'Go back when it ends' : 'Go back to ' + short(managed.previous.commit) }}
+                        </button>
+                    </p>
+                    <template #means>
+                        <template v-if="managed.previous.why">{{ managed.previous.why }}</template>
+                        <template v-else>The build that ran before this one.</template>
+                    </template>
+                </SettingRow>
+            </tbody>
+        </table>
+        <table v-else class="set-table">
             <tbody>
                 <SettingRow name="Build">
                     <code v-if="reel.build">{{ reel.build.commit }}</code>

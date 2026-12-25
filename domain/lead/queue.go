@@ -140,6 +140,10 @@ func (l *Leader) open(ctx context.Context, t *taker, p nodes.Project) (queue []n
 // cheapest first: the database, the queue file, the forge for the base, git, GitHub, and then makes
 // the tree. An error is one that may pass by itself.
 func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, granted bool) error {
+	// While the gate is shut nothing is fetched and no tree is made.
+	if l.Engine.MayBegin(nodes.WorkRun) != nil {
+		return nil
+	}
 	if err := l.rescue(ctx, t, project.ID); err != nil {
 		return err
 	}
@@ -360,7 +364,8 @@ func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, bas
 	var fault interface{ Fault() executors.Failure }
 	switch {
 	// A level that moved says nothing of the task: the next look chooses a base for the new one.
-	case ctx.Err() != nil, errors.Is(err, nodes.ErrNoSlot), errors.Is(err, nodes.ErrLevelMoved):
+	// Nor does a gate that was shut while the tree was made.
+	case ctx.Err() != nil, errors.Is(err, nodes.ErrNoSlot), errors.Is(err, nodes.ErrLevelMoved), errors.Is(err, nodes.ErrShut):
 		return nil
 	case errors.Is(err, process.ErrInvalid):
 		return l.suspend(ctx, p, "The process of this project cannot be used", err, mend())

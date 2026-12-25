@@ -71,6 +71,8 @@ type Handler struct {
 	// of the copies. Without it the page says that there is no copy.
 	LastCopy func() (c Copy, ok bool, err error)
 	Backups  string
+	// Builds is nil where there are no builds to switch between.
+	Builds Builds
 }
 
 type token struct {

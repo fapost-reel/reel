@@ -390,7 +390,12 @@ func (l *Leader) landed(ctx context.Context, run string, end forge.Ending) {
 // base and recorded are those of an update that is done again, "" of a new one. What it does not
 // settle is for the next look.
 func (l *Leader) update(ctx context.Context, d due, pull artifacts.PullRequestContent, into, base, recorded string) {
-	defer l.Engine.Enter(nodes.Work{Kind: nodes.WorkUpdate, Run: d.run.ID})()
+	// With the gate shut the next look does it.
+	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkUpdate, Run: d.run.ID})
+	if err != nil {
+		return
+	}
+	defer leave()
 	record := func(commit, base string, held bool) error {
 		// Asked right before the push, as before a merge.
 		to, _, _, err := l.Engine.Sending(ctx, d.run.ID)
@@ -404,7 +409,7 @@ func (l *Leader) update(ctx context.Context, d due, pull artifacts.PullRequestCo
 		}
 		return l.Engine.UpdatePull(ctx, d.run.ID, pull.Commit, commit, base, held)
 	}
-	err := l.Outbox.Update(ctx, d.root, d.account, pull, into, base, record)
+	err = l.Outbox.Update(ctx, d.root, d.account, pull, into, base, record)
 	// A fault of the setup or a push that a rule of the forge refuses would meet the same again.
 	var fault interface{ Fault() executors.Failure }
 	lasting := func() bool {
@@ -593,7 +598,12 @@ func (l *Leader) mergeNow(ctx context.Context, d due, pull artifacts.PullRequest
 	if to != reach.Merge {
 		return
 	}
-	defer l.Engine.Enter(nodes.Work{Kind: nodes.WorkMerge, Run: d.run.ID})()
+	// With the gate shut the next look does it.
+	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkMerge, Run: d.run.ID})
+	if err != nil {
+		return
+	}
+	defer leave()
 	// Asked right before the merge, as the level is.
 	var standing nodes.PullStanding
 	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {

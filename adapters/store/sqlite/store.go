@@ -34,8 +34,12 @@ type Store struct{ db *db.DB }
 
 // Open opens the database in dir, creating both, and brings its schema up to date. Records of a
 // newer build are refused with ErrNewer, a migration that fails is a *MigrationError.
-func Open(ctx context.Context, dir string) (*Store, error) {
-	return open(ctx, dir, migrations(), hooks{})
+func Open(ctx context.Context, dir string, options ...Option) (*Store, error) {
+	var o opening
+	for _, set := range options {
+		set(&o)
+	}
+	return open(ctx, dir, append(migrations(), o.more...), hooks{hold: o.hold})
 }
 
 // open is Open with the migrations of the build and what a test puts in the way.
