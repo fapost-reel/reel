@@ -196,7 +196,7 @@ it on the OpenAI ones, as each protocol counts. It sends a cache-write count onl
 ## Constraints
 
 - Fixtures are never edited by hand: `adapters/runtime/testdata/tools/record.sh` rebuilds them, and
-  `go test ./adapters/runtime/fixtures_test.go` checks them and this matrix.
+  `scripts/in-turn go test ./adapters/runtime/fixtures_test.go` checks them and this matrix.
 - The sanitizer keeps keys and types; identifiers, paths, times (the provider's HTTP `date` header
   included), subscription state and init lists are replaced or cut. A time placeholder keeps its unit:
   Claude Code's `resetsAt` is in epoch **seconds** (`1000000000`), OpenCode's `timestamp` and

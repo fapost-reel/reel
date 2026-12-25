@@ -1,13 +1,13 @@
 UI := adapters/delivery/laravel
 NOTICES := adapters/desktop/macos
 
-.PHONY: build demo next stable
+.PHONY: build demo next stable mac
 
 build:
 	npm --prefix $(UI) ci
 	npm --prefix $(UI) run build
 	$(if $(filter Darwin,$(shell uname)),$(MAKE) notices)
-	go build -o bin/reel ./cmd/reel
+	go build -trimpath -o bin/reel ./cmd/reel
 
 # The program that shows macOS notifications, and its icon, which go build takes into reel. It is
 # signed where it is installed. Without it Reel says on its page that it was built without it.
@@ -42,3 +42,16 @@ next:
 
 stable:
 	go run ./cmd/reel-build stable $(if $(DATA),--data "$(DATA)")
+
+# The tests that `jig verify --files` leaves to once before a change is shipped: the heavy ones and
+# those Linux does not run (internal/verifymap holds the list). A pass is recorded, and
+# .claude/hooks/before-command.sh asks for it before `jig task ship`; so the list cannot be shortened on the command line.
+override MAC := ./cmd/reel/ ./adapters/runtime/ship/ ./adapters/runtime/claude-code/ ./adapters/tasks/jig/ ./adapters/project/git/ \
+	./adapters/delivery/laravel/handlers/runs/ \
+	./adapters/sandbox/seatbelt/ ./adapters/trees/apfs/ ./adapters/secrets/keychain/ ./adapters/desktop/macos/ \
+	./cmd/reel-build/ ./internal/turn/
+
+mac:
+	@before=$$(scripts/mac-passed hash) && \
+	scripts/in-turn go test $(MAC) && \
+	scripts/mac-passed record "$$before"

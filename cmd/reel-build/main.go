@@ -26,9 +26,6 @@ import (
 
 const usage = "Usage: reel-build next|stable [--data DIR]\n"
 
-// macTests are the packages with tests that Linux does not run, so the check on GitHub says nothing of them.
-var macTests = []string{"./adapters/runtime/claude-code/...", "./adapters/sandbox/...", "./adapters/trees/...", "./adapters/secrets/...", "./adapters/desktop/...", "./cmd/reel/..."}
-
 // check is the name of the check on GitHub that a build waits for.
 const check = "checks"
 
@@ -161,7 +158,7 @@ func (m maker) place(ctx context.Context, folder local.Folder, stable bool) erro
 	}
 	if b.Mac != builds.Passed {
 		b.Mac = builds.Passed
-		if _, err := m.run(ctx, clone, m.out, "go", append([]string{"test"}, macTests...)...); err != nil {
+		if _, err := m.run(ctx, clone, m.out, "make", "mac"); err != nil {
 			b.Mac = builds.Failed
 		}
 		// A test that was interrupted says nothing of the build.
