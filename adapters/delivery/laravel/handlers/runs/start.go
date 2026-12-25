@@ -112,48 +112,60 @@ func (h *Handler) Tasks(r *web.Request) *web.Response {
 	if h.Machine == nil {
 		out.Error = h.noMachine()
 	}
-	// The process the run would follow is the one of the commit the checkout stands on.
-	var proc process.Process
-	unread := ""
-	if h.Machine != nil {
-		proc, unread = h.checkoutProcess(r, project)
-	}
+	why := h.whyNot(r, project, unfinished)
 	for _, t := range tasks {
 		s := startable{ID: t.ID, Title: t.Title, Class: string(t.Class)}
-		for _, run := range unfinished {
-			switch {
-			case run.Task == t.ID:
-				s.Why = "A run of it is not finished."
-			case run.Mode == nodes.Manual && s.Why == "":
-				s.Why = "The run of " + run.Task + " works in the checkout."
-			}
-		}
-		// A task with no class has the route that judges it.
-		_, routed := proc.Route(t.Class, process.Full)
-		blocked := cannotStart(proc, t.Class)
-		switch {
-		case s.Why != "" || h.Machine == nil:
-		case unread != "":
-			s.Why = unread
-		case !routed && s.Class == "":
-			s.Why = "The task has no class."
-		case !routed:
-			s.Why = "No route for class " + s.Class + " at the checkout's commit."
-		case blocked != "":
-			s.Why = said(errors.New(blocked))
-		}
-		// What Jig's files hold against it, as the start itself asks.
-		if s.Why == "" && h.Machine != nil {
-			if err := h.Engine.Tasks.MayStart(project.Path, t.ID); err != nil {
-				s.Why = said(err)
-			}
-		}
+		s.Why = why(t.ID, t.Class)
 		if s.Why == "" && t.NoGoal {
 			s.Warning = "It has no goal. Write it under ## Goal in its task.md."
 		}
 		out.Tasks = append(out.Tasks, s)
 	}
 	return web.JSON(out)
+}
+
+// whyNot says of a task of the project why no run of it can be started by hand now, "" when one
+// can. unfinished are the project's runs that are not finished. Without a Machine it says only
+// what those runs hold against it.
+func (h *Handler) whyNot(ctx context.Context, project nodes.Project, unfinished []nodes.Run) func(task string, class process.Class) string {
+	// The process the run would follow is the one of the commit the checkout stands on.
+	var proc process.Process
+	unread := ""
+	if h.Machine != nil {
+		proc, unread = h.checkoutProcess(ctx, project)
+	}
+	return func(task string, class process.Class) string {
+		why := ""
+		for _, run := range unfinished {
+			switch {
+			case run.Task == task:
+				why = "A run of it is not finished."
+			case run.Mode == nodes.Manual && why == "":
+				why = "The run of " + run.Task + " works in the checkout."
+			}
+		}
+		if why != "" || h.Machine == nil {
+			return why
+		}
+		// A task with no class has the route that judges it.
+		_, routed := proc.Route(class, process.Full)
+		blocked := cannotStart(proc, class)
+		switch {
+		case unread != "":
+			return unread
+		case !routed && class == "":
+			return "The task has no class."
+		case !routed:
+			return "No route for class " + string(class) + " at the checkout's commit."
+		case blocked != "":
+			return said(errors.New(blocked))
+		}
+		// What Jig's files hold against it, as the start itself asks.
+		if err := h.Engine.Tasks.MayStart(project.Path, task); err != nil {
+			return said(err)
+		}
+		return ""
+	}
 }
 
 // cannotStart is why no run starts along the route of a class that the process has, "" when one may.

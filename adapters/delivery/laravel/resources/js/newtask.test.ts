@@ -413,8 +413,8 @@ describe('the way to the page', () => {
         const page = mount(Project, {
             props: { ...frame, run: null, node: null, waiting: null, journal: { run: '', events: [], cursor: 0, before: 0, older: false, replaced: false } },
         })
-        expect(page.find('.empty a').attributes('href')).toBe('/projects/p/tasks/new')
-        expect(page.find('.empty a').text()).toBe('New task')
+        expect(page.find('.first a.btn').attributes('href')).toBe('/projects/p/tasks/new')
+        expect(page.find('.first a.btn').text()).toBe('New task')
     })
 })
 
