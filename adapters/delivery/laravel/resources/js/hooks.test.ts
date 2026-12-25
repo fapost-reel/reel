@@ -13,12 +13,12 @@ const dock = (waiting: Waiting = stop, busy = false) => mount(Dock, { props: { w
 const names = (page: ReturnType<typeof dock>) => page.findAll('button').map((b) => b.text())
 
 describe('the stop at a script of the project', () => {
-    it('names the scripts as text and offers to send back, run again, set aside or close', async () => {
+    it('names the scripts as text and offers to send back, run again, set aside or cancel', async () => {
         const page = dock()
         expect(page.text()).toContain('A script of the project refused at ship.')
         expect(page.text()).toContain('<img src=x>.sh')
         expect(page.find('img').exists()).toBe(false)
-        expect(names(page)).toEqual(['Set aside', 'Set aside', 'Send back to implement', 'Run again', 'Close'])
+        expect(names(page)).toEqual(['Set aside', 'Set aside', 'Send back to implement', 'Run again', 'Cancel the run'])
         await page.findAll('button')[3].trigger('click')
         expect(page.emitted('act')).toEqual([['repeat', { node: 'n9', stop: 70 }]])
     })
@@ -38,8 +38,8 @@ describe('the stop at a script of the project', () => {
 
     it('keeps the buttons of a verification that did not pass', () => {
         expect(names(dock({ ...stop, need: 'verification', hooks: [{ gate: 'ready', path: 'a.sh' }] }))).toEqual([
-            'Set aside', 'Send back to implement', 'Verify again', 'Close',
+            'Set aside', 'Send back to implement', 'Verify again', 'Cancel the run',
         ])
-        expect(names(dock({ ...stop, need: 'verification', hooks: [] }))).toEqual(['Send back to implement', 'Verify again', 'Close'])
+        expect(names(dock({ ...stop, need: 'verification', hooks: [] }))).toEqual(['Send back to implement', 'Verify again', 'Cancel the run'])
     })
 })

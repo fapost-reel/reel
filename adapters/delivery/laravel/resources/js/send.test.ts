@@ -50,7 +50,9 @@ describe('the stop before ship', () => {
         await flushPromises()
         expect(page.text()).toContain('None will be opened')
         expect(button(page, 'Send').attributes('disabled')).toBeUndefined()
-        await button(page, 'Close').trigger('click')
+        await button(page, 'Cancel the run').trigger('click')
+        expect(page.emitted('act')).toBeUndefined()
+        await button(page, 'Cancel the run').trigger('click')
         expect(page.emitted('act')).toEqual([['cancel', { node: 'n5', stop: 40 }]])
     })
 

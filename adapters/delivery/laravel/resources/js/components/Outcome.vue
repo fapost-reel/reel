@@ -3,11 +3,12 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ask } from '../actions'
 import { useForge } from '../forge'
 import type { Held, Outcome } from '../types'
+import CancelAsk from './CancelAsk.vue'
 
 /** What is known of an attempt nobody knows the end of, and the ways on. */
 // cancelled: the run was asked to be cancelled, and Reel refuses a repeat of such a run.
 const props = defineProps<{ address: string; busy: boolean; cancelled: boolean; stillRuns?: boolean }>()
-defineEmits<{ repeat: []; close: [] }>()
+defineEmits<{ repeat: []; cancel: [data: Record<string, unknown>] }>()
 
 const shown = ref<Outcome>()
 const failed = ref('')
@@ -105,7 +106,7 @@ const hint = computed(() => {
 <template>
     <!-- The row of the process says it for a step; a sending has no such row. -->
     <p v-if="stillRuns && cancelled && (!shown || shown.sent)" class="c2">
-        Its process may still be running. Reel tries to stop it again when you close the run.
+        Its process may still be running. Reel tries to stop it again when you cancel the run.
     </p>
     <p v-else-if="stillRuns && (!shown || shown.sent)" class="c2">
         Its process may still be running, so nothing new was started in the same files. Reel tries to stop it again when you press Repeat. If this comes
@@ -139,11 +140,8 @@ const hint = computed(() => {
     </dl>
     <p v-if="hint" class="c2">{{ hint }}</p>
     <div class="actions stay">
-        <button v-if="cancelled" type="button" class="btn primary" :disabled="busy" @click="$emit('close')">Close the run</button>
-        <template v-else>
-            <button type="button" class="btn primary" :disabled="busy" @click="$emit('repeat')">Repeat</button>
-            <button type="button" class="btn" :disabled="busy" @click="$emit('close')">Close</button>
-        </template>
+        <button v-if="!cancelled" type="button" class="btn primary" :disabled="busy" @click="$emit('repeat')">Repeat</button>
+        <CancelAsk :busy="busy" :primary="cancelled" @cancel="$emit('cancel', $event)" />
         <button v-if="asAgain" type="button" class="btn ghost" @click="load()">Ask again</button>
     </div>
 </template>

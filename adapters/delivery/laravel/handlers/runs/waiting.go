@@ -139,7 +139,7 @@ func (h *Handler) withContent(ctx context.Context, w *Waiting) *Waiting {
 		h.Log.Warn("the document that asked for another class cannot be read", "digest", w.asked, "error", err)
 		w.Error = "The document that asked for another class cannot be read."
 		if w.class == "" {
-			w.Error = "The class the agent judged cannot be read. Close the run and start the task again."
+			w.Error = "The class the agent judged cannot be read. Cancel the run and start the task again."
 		}
 		return w
 	}
@@ -149,7 +149,7 @@ func (h *Handler) withContent(ctx context.Context, w *Waiting) *Waiting {
 	if err != nil {
 		w.Error = "The process of the project cannot be read, so no run of another class can be started."
 		if w.class == "" {
-			w.Error = "The process of the project cannot be read at the commit of this run, so it cannot go on. Close the run and start the task again from the current commit."
+			w.Error = "The process of the project cannot be read at the commit of this run, so it cannot go on. Cancel the run and start the task again from the current commit."
 		}
 		return w
 	}

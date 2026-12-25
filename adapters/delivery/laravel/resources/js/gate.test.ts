@@ -213,21 +213,24 @@ describe('a design that waits', () => {
         expect(shown.text()).toContain('Removed: Cache')
     })
 
-    it('that cannot be read says so and offers only to close', async () => {
+    it('that cannot be read says so and offers only to cancel', async () => {
         const page = show({ gate: null, error: 'The design cannot be read: its file was removed outside Reel.' })
         expect(page.find('.design').exists()).toBe(false)
         expect(page.find('.dock').text()).toContain('its file was removed outside Reel')
         expect(page.find('.dock').text()).not.toContain('Read the design above')
         expect(line(page).exists()).toBe(false)
         expect(page.find('.content .dock').exists()).toBe(false)
-        expect(page.findAll('.dock button').map((b) => b.text())).toEqual(['Close'])
+        expect(page.findAll('.dock button').map((b) => b.text())).toEqual(['Cancel the run'])
         await page.find('.dock button').trigger('click')
+        await page.find('.dock .btn.danger').trigger('click')
         expect(sent()).toEqual([['/projects/p/runs/r1/cancel', { node: 'n4', stop: 30 }]])
     })
 
-    it('closes from the gate too', async () => {
+    it('cancels from the gate too, once confirmed', async () => {
         const page = show()
-        await page.findAll('.dock button').find((b) => b.text() === 'Close')!.trigger('click')
+        await page.findAll('.dock button').find((b) => b.text() === 'Cancel the run')!.trigger('click')
+        expect(sent()).toEqual([])
+        await page.find('.dock .btn.danger').trigger('click')
         expect(sent()).toEqual([['/projects/p/runs/r1/cancel', { node: 'n4', stop: 30 }]])
     })
 })

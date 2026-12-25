@@ -198,7 +198,7 @@ func (h *Handler) stands(ctx context.Context, run string, needs ...nodes.Need) e
 	return h.Machine.Stands(ctx, run)
 }
 
-// Cancel asks for a run to be closed: the one of the header, whatever it does, or the "Close" of a
+// Cancel asks for a run to be closed: the one of the header, whatever it does, or the one of a
 // stop, which closes only a run that still waits there.
 func (h *Handler) Cancel(r *web.Request) *web.Response {
 	form, refused := h.told(r)

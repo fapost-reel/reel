@@ -131,7 +131,7 @@ describe('the word on the class of a run with none', () => {
         const page = dock()
         expect(page.text()).toContain('The agent judges this task T1.')
         expect(page.text()).toContain('one word changes')
-        expect(buttons(page)).toEqual(['Go on as T1', 'Start as T0', 'Start as T2', 'Close'])
+        expect(buttons(page)).toEqual(['Go on as T1', 'Start as T0', 'Start as T2', 'Cancel the run'])
         expect(page.findAll('.btn.primary').map((b) => b.text())).toEqual(['Go on as T1'])
         await page.find('.btn.primary').trigger('click')
         await page.findAll('button')[2].trigger('click')
@@ -143,14 +143,14 @@ describe('the word on the class of a run with none', () => {
 
     it('says that the judged class has no route, with no main button', () => {
         const page = dock({ raised: 'T3', higher: false })
-        expect(page.text()).toContain('There is no route for T3 in this project yet, so nothing was started. Choose another class or close the run.')
-        expect(buttons(page)).toEqual(['Start as T0', 'Start as T1', 'Start as T2', 'Close'])
+        expect(page.text()).toContain('There is no route for T3 in this project yet, so nothing was started. Choose another class or cancel the run.')
+        expect(buttons(page)).toEqual(['Start as T0', 'Start as T1', 'Start as T2', 'Cancel the run'])
         expect(page.findAll('.btn.primary')).toHaveLength(0)
     })
 
     it('leaves only the way out when the class cannot be read', () => {
         const page = dock({ raised: '', classes: [], error: 'The classification cannot be read.' })
-        expect(buttons(page)).toEqual(['Close'])
+        expect(buttons(page)).toEqual(['Cancel the run'])
         expect(page.text()).not.toContain('Continue as')
     })
 })
