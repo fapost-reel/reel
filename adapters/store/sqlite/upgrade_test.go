@@ -427,3 +427,42 @@ func TestAnOlderDatabaseAllowsNoScripts(t *testing.T) {
 		t.Errorf("the yes is not kept: %+v", p)
 	}
 }
+
+// Nothing of what happened before the update is told: the cursor of the messages starts at the end of the
+// journal, and a machine tells what a new one does.
+func TestAnUpdateTellsNothingOfThePast(t *testing.T) {
+	now := newFixture(t)
+	now.manual("a")
+	dir := dataDir(t)
+	now.must(os.MkdirAll(dir, 0o700))
+	d, err := db.Open(db.Config{URL: "sqlite://" + filepath.Join(dir, File)}, driver.Driver)
+	now.must(err)
+	_, err = (db.Migrator{DB: d, Migrations: migrations()[:10]}).Migrate(d.Context(now.ctx))
+	now.must(err)
+	copyRows(t, d, filepath.Join(now.dir, File))
+	now.must(d.Close())
+
+	s, engine := engineOn(t, dir)
+	var m nodes.Machine
+	var last int64
+	now.must(s.Read(now.ctx, func(tx nodes.Tx) (err error) {
+		if m, err = tx.Machine(); err != nil {
+			return err
+		}
+		last, err = tx.LastEvent()
+		return err
+	}))
+	if last == 0 || m.NoticesAfter != last || !m.NotifyMac || !m.NotifyAutopilot || m.NotifyManual || m.Chat != "" {
+		t.Fatalf("last %d, %+v", last, m)
+	}
+	now.must(engine.SetChat(now.ctx, "1", "Ada"))
+	_, _, err = engine.SelectNotices(now.ctx)
+	now.must(err)
+	now.must(s.Read(now.ctx, func(tx nodes.Tx) error {
+		list, err := tx.Notices(nodes.NoticeFilter{})
+		if len(list) != 0 {
+			t.Errorf("told of the past: %+v", list)
+		}
+		return err
+	}))
+}

@@ -1,18 +1,20 @@
 <script setup lang="ts">
 import AppLayout from '../components/AppLayout.vue'
 import Command from '../components/Command.vue'
+import Messages from '../components/Messages.vue'
 import NoData from '../components/NoData.vue'
 import SettingRow from '../components/SettingRow.vue'
 import { day } from '../format'
-import { useSetting, type Machine } from '../settings'
+import { useSetting, type Bot, type Machine, type Messages as Notices } from '../settings'
 import { frameProps, useLive } from '../socket'
 import type { Frame } from '../types'
 import '../../css/settings.css'
 
-const props = defineProps<Frame & { machine: Machine }>()
+const props = defineProps<Frame & { machine: Machine; notices?: Notices; bot?: Bot }>()
 
-// The token is asked of the Keychain when the page is loaded, not on every live refresh.
-const connection = useLive({ project: props.project.id, run: () => '', request: () => ({ only: frameProps }) })
+// The Keychain is asked about its tokens when the page is loaded, not on every live refresh, which
+// brings the messages: a new one gets through or does not while the page is open.
+const connection = useLive({ project: props.project.id, run: () => '', request: () => ({ only: [...frameProps, 'notices'] }) })
 
 const parallel = useSetting({ path: () => '/machine/parallel', body: (value) => ({ value }), error: 'machine_parallel', stored: () => String(props.machine.parallel) })
 const field = parallel.value
@@ -56,6 +58,7 @@ const date = (at: string) => day(at) + ' ' + new Date(at).getFullYear()
                     </tbody>
                 </table>
             </section>
+            <Messages v-if="notices && bot" :notices="notices" :bot="bot" />
         </div>
     </AppLayout>
 </template>

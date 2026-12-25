@@ -76,6 +76,44 @@ type Decision struct {
 	At       time.Time `json:"at"`
 }
 
+// Notice is the newest Telegram message when it did not certainly go out.
+type Notice struct {
+	// State is "failed" or "unknown", Where the project and the task.
+	State  string    `json:"state"`
+	Reason string    `json:"reason"`
+	Where  string    `json:"where"`
+	At     time.Time `json:"at"`
+}
+
+// LastNotice is the warning that stands over every page, nil when the newest message that ended got
+// through or no chat is chosen.
+func LastNotice(tx nodes.Tx) (*Notice, error) {
+	m, err := tx.Machine()
+	if err != nil || m.Chat == "" {
+		return nil, err
+	}
+	return Undelivered(tx, nodes.ChannelTelegram)
+}
+
+// Undelivered is the newest message of a channel that ended, when it did not certainly go out.
+func Undelivered(tx nodes.Tx, channel nodes.Channel) (*Notice, error) {
+	list, err := tx.Notices(nodes.NoticeFilter{Channel: channel, Newest: true, Limit: 1,
+		States: []nodes.NoticeState{nodes.NoticeSent, nodes.NoticeFailed, nodes.NoticeUnknown}})
+	if err != nil || len(list) == 0 || list[0].State == nodes.NoticeSent {
+		return nil, err
+	}
+	n := list[0]
+	p, err := tx.Project(n.Project)
+	if err != nil {
+		return nil, err
+	}
+	where := filepath.Base(p.Path)
+	if n.Task != "" {
+		where += " · " + n.Task
+	}
+	return &Notice{State: string(n.State), Reason: n.Note, At: n.Updated, Where: where}, nil
+}
+
 type Frame struct {
 	Projects  []Project
 	Project   Project
@@ -86,6 +124,8 @@ type Frame struct {
 	// Decided are the autopilot's newest decisions, DecidedCount all it ever made.
 	Decided      []Decision
 	DecidedCount int
+	// Notice is nil when there is nothing to warn of.
+	Notice *Notice
 	// Now is when this was read, by the server's clock.
 	Now time.Time
 }
@@ -94,7 +134,7 @@ type Frame struct {
 func (f Frame) Props() inertia.Props {
 	return inertia.Props{
 		"projects": f.Projects, "project": f.Project, "autopilot": f.Autopilot, "runs": f.Runs,
-		"decided": f.Decided, "decidedCount": f.DecidedCount, "now": f.Now,
+		"decided": f.Decided, "decidedCount": f.DecidedCount, "notice": f.Notice, "now": f.Now,
 	}
 }
 
@@ -124,6 +164,9 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 	f.Project = NewProject(p)
 	f.Autopilot = Autopilot{Position: string(p.Autopilot), Suspended: p.Suspended, Reach: string(p.Reach)}
 	if f.Projects, err = Projects(tx); err != nil {
+		return f, err
+	}
+	if f.Notice, err = LastNotice(tx); err != nil {
 		return f, err
 	}
 	all, err := tx.Runs(nodes.RunFilter{Project: project})

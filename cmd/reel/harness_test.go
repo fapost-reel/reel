@@ -23,7 +23,16 @@ var (
 	// personHome is the home of whoever runs the tests; the tests have another one.
 	personHome = os.Getenv("HOME")
 	// ownMachine makes what carries runs out as the program does.
-	ownMachine = newMachine
+	// It sends no message: a test tells nothing to the person at this Mac and asks no Telegram.
+	ownMachine = func(made func(string) (*machine, string)) func(string) (*machine, string) {
+		return func(data string) (*machine, string) {
+			m, why := made(data)
+			if m != nil {
+				m.telegram, m.desktop, m.keeper = nil, nil, nil
+			}
+			return m, why
+		}
+	}(newMachine)
 	// testMachines holds what a test puts in its place, by data directory.
 	testMachines sync.Map
 	// places bounds the daemons that run at a time: all of them at once are too slow for their

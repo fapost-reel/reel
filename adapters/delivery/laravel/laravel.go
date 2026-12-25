@@ -68,6 +68,8 @@ type Deps struct {
 	Words    func(ctx context.Context, root string) forge.Words
 	Tokens   settings.Tokens
 	NoTokens string
+	// Messages sends the messages to the person; without it NoRuns says why none is sent.
+	Messages settings.Messages
 	// Scripts runs the projects' scripts; nil leaves them out, for the reason NoRuns says.
 	Scripts Scripts
 	Data    string
@@ -137,7 +139,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Queue:     &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
 			Changes: d.Changes, NoChanges: d.NoChanges, Scripts: d.Scripts, NoScripts: d.NoRuns,
-			DefaultBranch: d.DefaultBranch, Words: d.Words, Tokens: d.Tokens, NoTokens: d.NoTokens, Address: origin, Data: d.Data},
+			DefaultBranch: d.DefaultBranch, Words: d.Words, Tokens: d.Tokens, NoTokens: d.NoTokens, Messages: d.Messages, NoMessages: d.NoRuns, Address: origin, Data: d.Data},
 	}
 	app, err := laravel.New(bootstrap.Options(bootstrap.Settings{
 		Origin: origin, ReverbPort: port, Log: d.Log,

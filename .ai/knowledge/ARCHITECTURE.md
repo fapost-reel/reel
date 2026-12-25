@@ -37,6 +37,9 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - **hooks** (`domain/hooks`) — the form of `.reel/hooks.yaml`, the project's scripts after a pull request is opened or merged, and the digest of what a
     person allows of it. `domain/lead` runs them on a loop of its own, their records are journal events that `nodes` writes
     (adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed);
+  - **notices** (`domain/notices`) — the text of a message to the person, what is cut out of it, and the ports `Telegram` and `Desktop`.
+    `nodes` says which events are told and keeps a record of each, `lead` sends them on a loop of its own
+    (adr-20261225-reel-tells-the-person-once-through-their-own-bot-and-a-program-of-its-own);
   - **release** (`domain/release`) — whether a change raises the version the project declares;
   - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks and its merge.
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL),
@@ -48,7 +51,9 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - `cmd/reel` — the program, and where the product's adapters are wired: the one command `serve`
     (adr-20261222-everything-is-done-on-the-page); running a task needs macOS, elsewhere the page only shows;
   - `adapters/delivery/daemon` — the door, the way in, the socket on which `reel serve` asks for a link, start and stop; no framework;
-  - `adapters/desktop/macos` — the system's window that chooses a project's folder, for the interface's `Folders`, macOS only;
+  - `adapters/desktop/macos` — the system's window that chooses a project's folder, for the interface's `Folders`, and Reel's notifications, shown by
+    `Reel.app`, a small Swift program that `make build` compiles into `reel`; macOS only;
+  - `adapters/channel/telegram` — messages through the person's own bot;
   - `adapters/delivery/laravel` — the framework application: pages, actions, Reverb and the Vue interface; `live`
     tells the pages of new events. It shows runs, adds projects, creates tasks (feature-new-task-page), starts, answers,
     repeats and cancels runs, moves the autopilot's switch, shows and arranges the queue (feature-queue-page), takes a person's
@@ -81,7 +86,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   for the receipt of a review. It also puts the knowledge of a consolidation together for judging and writes the
   finished documents into the run's tree, in a manual run the person's checkout (feature-knowledge).
 - **Secrets** (`domain/secrets`) — the port that gives a secret the person saved, and its adapter
-  `adapters/secrets/keychain`, macOS only, through `/usr/bin/security`. Reel reads; only the person saves.
+  `adapters/secrets/keychain`, macOS only, through `/usr/bin/security`. The token of the nodes
+  is saved by the person and only read. The token of the Telegram bot they type on the page, and Reel writes it through the port `Keeper`.
 - **Recorded runtime streams** (`adapters/runtime/<name>/testdata`, recorder in `adapters/runtime/testdata/tools`)
   — what Claude Code, Codex CLI and OpenCode really send, for the adapters' contract tests, and the matrix of
   what each can do (feature-cli-capabilities). The adapters of Codex CLI and OpenCode are not built.
@@ -123,10 +129,10 @@ Adapters live under `adapters/<port>/<name>/`.
 | provider | subscriptions, openrouter, ollama |
 | forge | github (its API, the token from `gh`): pull requests, checks, merge; gitlab (its API, the token from `glab`): merge requests, pipelines, merge; the address of `origin` chooses. Later requested reviewers, reviews, commits |
 | board | youtrack |
-| channel | slack |
+| channel | telegram: messages to the person themself; later slack, the team's channel |
 | sandbox | seatbelt |
 | trees | apfs |
-| desktop | macos: the window that chooses a folder |
+| desktop | macos: the window that chooses a folder, notifications |
 | secrets | keychain |
 | store | sqlite, files |
 | tasks | jig |
@@ -156,7 +162,8 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
    request
    → the artifact is checked and published → the journal records every step and the interface shows it
    live → ship takes the work as far as the level says, and a merge follows the run. On the routes of T3 and T4 the run stops at its design, at T4 with the specification and the alternatives, for a yes before anything is changed
-   (adr-20261224-a-design-waits-for-a-yes-to-the-text-that-was-shown). Still to come: a macOS notification of a stop.
+   (adr-20261224-a-design-waits-for-a-yes-to-the-text-that-was-shown). A stop is told to the
+   person by macOS and, when they set up a bot, by Telegram.
 2. **A fork.** From any node the person forks onto another executor or route → the new node reuses its
    parents' outputs → both branches run side by side → the person picks a result → the other trees are
    cleaned up.

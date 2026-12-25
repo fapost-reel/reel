@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/fapost-reel/reel/adapters/channel/telegram"
+	"github.com/fapost-reel/reel/adapters/desktop/macos"
 	forges "github.com/fapost-reel/reel/adapters/forge"
 	"github.com/fapost-reel/reel/adapters/forge/github"
 	"github.com/fapost-reel/reel/adapters/forge/gitlab"
@@ -19,6 +21,10 @@ import (
 var newMachine = func(data string) (*machine, string) {
 	if real, err := filepath.EvalSymlinks(data); err == nil {
 		data = real
+	}
+	// macOS takes no relative path for a program.
+	if abs, err := filepath.Abs(data); err == nil {
+		data = abs
 	}
 	box := seatbelt.New()
 	ports := &ownPorts{}
@@ -41,6 +47,9 @@ var newMachine = func(data string) (*machine, string) {
 		trees:    apfs.New(filepath.Join(data, "trees"), box),
 		forge:    forges.Forges{GitHub: &github.Forge{}, GitLab: &gitlab.Forge{}},
 		secrets:  keychain.Store{},
+		telegram: telegram.Bot{},
+		desktop:  &macos.Notices{Dir: filepath.Join(data, "notices")},
+		keeper:   keychain.Keeper{},
 		issues:   claude,
 	}, ""
 }

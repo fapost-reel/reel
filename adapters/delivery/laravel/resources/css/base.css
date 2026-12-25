@@ -87,6 +87,7 @@ button, select, input { font: inherit; color: inherit; }
 .banner-text { flex: 1 1 0; min-width: 0; }
 .banner > .icon { align-self: flex-start; margin-top: 3px; }
 .banner.fails { background: var(--failbg); }
+.banner.unsure { background: var(--unkbg); }
 .banner.quiet { background: var(--sunk); color: var(--ink2); }
 
 .empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 24px; }

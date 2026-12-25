@@ -33,10 +33,15 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   (adr-20261222-a-project-autopilot-has-two-modes)
 - No secret appears in a file, an argument, a log, an artifact or a configuration snapshot; provider keys and the
   token of the nodes live in the Keychain, and the nodes' token reaches the CLI only on a descriptor, never in its
-  environment.
-  Checked by the secret tests of `domain/artifacts`, `domain/nodes` and the runtime adapters, for known kinds of
-  keys, and by `TestTheCLITakesTheToken`.
-  (adr-20261221-macos-only-with-a-launchd-daemon, adr-20261222-a-node-runs-on-a-token-of-its-own)
+  environment. Reel writes one secret, the token of the person's Telegram bot, which they type on the page: to the Keychain alone, and it is never
+  shown, sent back or told in an error.
+  Checked by the secret tests of `domain/artifacts`, `domain/nodes`, the runtime adapters, `adapters/channel/telegram` and
+  `adapters/secrets/keychain`, for known kinds of keys, and by `TestTheCLITakesTheToken`.
+  (adr-20261221-macos-only-with-a-launchd-daemon, adr-20261222-a-node-runs-on-a-token-of-its-own,
+  adr-20261225-reel-tells-the-person-once-through-their-own-bot-and-a-program-of-its-own)
+- One event of the journal is at most one message to the person on a channel, also after a crash, and no message holds a run, a merge or the
+  daemon's stop. Checked by `domain/lead/notices_test.go`, `domain/nodes/notices_test.go` and `adapters/store/sqlite/notices_test.go`.
+  (adr-20261225-reel-tells-the-person-once-through-their-own-bot-and-a-program-of-its-own)
 
 ## Rules
 

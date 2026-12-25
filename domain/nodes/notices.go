@@ -1,0 +1,783 @@
+package nodes
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/notices"
+	"github.com/fapost-reel/reel/domain/reach"
+)
+
+// Reel tells the person, away from the page, that it waits for them or is done. Which event of the journal
+// says what is decided here; domain/lead carries the messages. One event is at most one message on a
+// channel: a row per event and channel is written from the records alone, claimed before it is sent and
+// never sent again.
+
+// Channel is a way a message reaches the person.
+type Channel string
+
+const (
+	ChannelTelegram Channel = "telegram"
+	ChannelMac      Channel = "mac"
+)
+
+// Channels are all of them.
+var Channels = []Channel{ChannelTelegram, ChannelMac}
+
+// NoticeState is how far one message got. It only moves forward.
+type NoticeState string
+
+const (
+	NoticeDue     NoticeState = "due"
+	NoticeSending NoticeState = "sending"
+	NoticeSent    NoticeState = "sent"
+	// NoticeFailed is one that certainly did not go, NoticeUnknown one of which that cannot be told.
+	NoticeFailed  NoticeState = "failed"
+	NoticeUnknown NoticeState = "unknown"
+	// NoticeDropped was not to be said any more when its turn came.
+	NoticeDropped NoticeState = "dropped"
+)
+
+// NoticeEnded is written when a message was sent or not, so that an open page sees it. Its reason names the
+// channel and the state, never the text.
+const NoticeEnded = "notice.ended"
+
+// noticeAge is how long after its event a message may still be sent.
+const noticeAge = 24 * time.Hour
+
+// noticeRead is how many events one transaction of the selection reads.
+const noticeRead = 1000
+
+// Notice is one message on one channel.
+type Notice struct {
+	// Event numbers the event of the journal it says.
+	Event   int64
+	Channel Channel
+	// Task and Run are "" of what a project says of itself.
+	Project, Task, Run string
+	// Kind is what it says of the event.
+	Kind  string
+	State NoticeState
+	// Note says why it did not go out, in Reel's words.
+	Note string
+	// At is when the event was recorded, Updated when the state last moved.
+	At, Updated time.Time
+}
+
+// NoticeFilter selects messages; an empty field selects all.
+type NoticeFilter struct {
+	Channel Channel
+	States  []NoticeState
+	// Newest gives the newest event first, else the oldest.
+	Newest bool
+	Limit  int
+}
+
+// The kinds of a message.
+const (
+	noticeStop          = "stop"
+	noticeMergeAsk      = "merge_ask"
+	noticeLeft          = "left"
+	noticeMaybeMerged   = "maybe_merged"
+	noticeFailed        = "failed"
+	noticeClosed        = "closed"
+	noticeEndedRun      = "ended"
+	noticeMerged        = "merged"
+	noticeDecided       = "decided"
+	noticeSuspended     = "suspended"
+	noticeScriptWaits   = "script_waits"
+	noticeScriptFailed  = "script_failed"
+	noticeScriptUnknown = "script_unknown"
+)
+
+// onMac are the kinds a person is waited for in: macOS tells of these alone.
+var onMac = []string{noticeStop, noticeMergeAsk, noticeLeft, noticeMaybeMerged, noticeSuspended,
+	noticeScriptWaits, noticeScriptFailed, noticeScriptUnknown}
+
+const suspendedEvent = "autopilot.suspended"
+
+// telling is what one event comes to.
+type telling struct {
+	kind string
+	// run is zero for what a project says of itself.
+	run    Run
+	manual bool
+}
+
+// channels are those a message goes to, by the settings of the machine as they are now.
+func (s telling) channels(m Machine) (out []Channel) {
+	if m.Chat != "" && (s.manual && m.NotifyManual || !s.manual && m.NotifyAutopilot) {
+		out = append(out, ChannelTelegram)
+	}
+	if m.NotifyMac && slices.Contains(onMac, s.kind) {
+		out = append(out, ChannelMac)
+	}
+	return out
+}
+
+// noticeOf is what an event says now, false when it says nothing: it is no moment of those, or what
+// it told of is past. It reads the records alone, never a file, so that no damaged text stops the
+// selection.
+func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
+	switch {
+	case e.Type == suspendedEvent:
+		p, err := tx.Project(e.Project)
+		if err != nil || p.Suspended == "" {
+			return out, false, err
+		}
+		// An event of a project stands under no run. Only the newest suspension is still so.
+		all, err := tx.RunEvents(EventFilter{Types: []string{suspendedEvent}, After: e.Seq})
+		if err != nil || slices.ContainsFunc(all, func(later journal.Event) bool { return later.Project == e.Project }) {
+			return out, false, err
+		}
+		return telling{kind: noticeSuspended}, true, nil
+	case e.Run == "":
+		return out, false, nil
+	}
+	var kind string
+	switch e.Type {
+	case "run." + string(RunWaiting), "run." + string(RunFailed), "run." + string(RunCancelled), "run." + string(RunCompleted),
+		PullReady, PullLeft, PullMerged, ScriptPlanned, ScriptHeldBack, ScriptEnded:
+	case "decision.answer", "decision." + gateDecision, "decision." + classDecision, "decision.retry":
+		if e.Actor != journal.Autopilot {
+			return out, false, nil
+		}
+	default:
+		return out, false, nil
+	}
+	r, err := tx.Run(e.Run)
+	if err != nil {
+		return out, false, err
+	}
+	switch e.Type {
+	case "run." + string(RunWaiting):
+		// A pause and a stopped stage are the person's own doing.
+		if r.Status != RunWaiting || r.Need == NeedPaused || r.Need == NeedStopped {
+			break
+		}
+		last, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{e.Type}, Limit: 1})
+		if err != nil {
+			return out, false, err
+		}
+		if len(last) == 1 && last[0].Seq == e.Seq {
+			kind = noticeStop
+		}
+	case "run." + string(RunFailed):
+		kind = noticeFailed
+	case "run." + string(RunCancelled):
+		// A person's cancel is theirs, whoever then wrote that the run is closed.
+		asked, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{"decision." + cancelDecision}, Limit: 1})
+		if err != nil {
+			return out, false, err
+		}
+		if len(asked) == 0 && e.Actor == journal.Reel {
+			kind = noticeClosed
+		}
+	case "run." + string(RunCompleted):
+		waits, err := waitsForMerge(tx, r, e.Seq)
+		if err != nil {
+			return out, false, err
+		}
+		if !waits {
+			kind = noticeEndedRun
+		}
+	case PullReady:
+		p, err := PullOf(tx, r.ID)
+		if err != nil {
+			return out, false, err
+		}
+		if p.Waits() && p.Commit == e.Reason {
+			kind = noticeMergeAsk
+		}
+	case PullLeft:
+		if kind, err = leftKind(tx, r, e); err != nil {
+			return out, false, err
+		}
+	case PullMerged:
+		if r.Reach != reach.Merge {
+			break
+		}
+		// One that was left open was said then, and a merge by somebody else is no news to them.
+		before, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{PullLeft, PullAgain}, Before: e.Seq, Limit: 1})
+		if err != nil {
+			return out, false, err
+		}
+		opened, err := pullOpened(tx, r.ID)
+		if err != nil {
+			return out, false, err
+		}
+		if opened != "" && (len(before) == 0 || before[0].Type == PullAgain) {
+			kind = noticeMerged
+		}
+	case ScriptPlanned, ScriptHeldBack, ScriptEnded:
+		if kind, _, err = scriptKind(tx, e); err != nil {
+			return out, false, err
+		}
+	default:
+		if r.Mode != AutopilotFree || r.Class == "" {
+			break
+		}
+		// Decisions taken at once are one message, the first one's.
+		before, err := tx.RunEvents(EventFilter{Run: r.ID, Before: e.Seq,
+			Types: []string{"decision.answer", "decision." + gateDecision, "decision." + classDecision, "decision.retry"}})
+		if err != nil {
+			return out, false, err
+		}
+		if !slices.ContainsFunc(before, func(x journal.Event) bool {
+			return x.Actor == journal.Autopilot && x.Node == e.Node && x.RecordedAt.Equal(e.RecordedAt)
+		}) {
+			kind = noticeDecided
+		}
+	}
+	return telling{kind: kind, run: r, manual: !r.Mode.Autopilot()}, kind != "", nil
+}
+
+// waitsForMerge reports whether the end of a run that completed is still to come: it was to be merged,
+// sent a pull request, and nothing had ended that wait when it completed.
+func waitsForMerge(tx Tx, r Run, completed int64) (bool, error) {
+	if r.Reach != reach.Merge {
+		return false, nil
+	}
+	opened, err := pullOpened(tx, r.ID)
+	if err != nil || opened == "" {
+		return false, err
+	}
+	ended, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{PullMerged, PullLeft}, Before: completed, Limit: 1})
+	return len(ended) == 0, err
+}
+
+// pullOpened is the address of the pull request a run sent, "" when it sent none.
+func pullOpened(tx Tx, run string) (string, error) {
+	e, _, err := eventOf(tx, run, PullOpened)
+	return e.Reason, err
+}
+
+// leftKind says whether an end of a merge is told. A person's own word, to hold it, to leave it open, to
+// lower the level or to close the pull request, is not told back to them.
+func leftKind(tx Tx, r Run, e journal.Event) (string, error) {
+	p, err := PullOf(tx, r.ID)
+	if err != nil || !p.Ended || p.End != e.Seq {
+		return "", err
+	}
+	opened, err := pullOpened(tx, r.ID)
+	if err != nil || opened == "" {
+		return "", err
+	}
+	switch why := e.Reason; {
+	case why == sentNearer || why == LeftHeld || why == LeftChosen || why == LeftLowered || strings.HasSuffix(why, leftClosed):
+		return "", nil
+	case MayBeMerged(why):
+		return noticeMaybeMerged, nil
+	}
+	return noticeLeft, nil
+}
+
+// scriptKind is what an event of a script says, with the moment it is of.
+func scriptKind(tx Tx, e journal.Event) (kind, moment string, err error) {
+	record, err := readScript(e)
+	if err != nil {
+		return "", "", err
+	}
+	moment = momentOf(record)
+	s, err := ScriptsOf(tx, e.Run, moment)
+	if err != nil {
+		return "", "", err
+	}
+	if e.Type == ScriptPlanned && s.Problem != "" && s.ProblemSeq == e.Seq && !s.ProblemLeft {
+		return noticeScriptWaits, moment, nil
+	}
+	for _, one := range s.List {
+		if one.Seq != e.Seq {
+			continue
+		}
+		switch {
+		case one.State == ScriptHeld && one.Held != HeldOff:
+			return noticeScriptWaits, moment, nil
+		case one.State == ScriptFailed:
+			return noticeScriptFailed, moment, nil
+		case one.State == ScriptUnknown:
+			return noticeScriptUnknown, moment, nil
+		}
+	}
+	return "", moment, nil
+}
+
+// SelectNotices reads a part of the journal after the cursor, writes the messages it asks for and moves
+// the cursor past it, all in one transaction. more says that the journal was not read to its end.
+// skipped are the events that could not be read: they are passed over, or one record would stop every
+// later message.
+func (e *Engine) SelectNotices(ctx context.Context) (more bool, skipped []error, err error) {
+	var waiting bool
+	if err := e.Store.Read(ctx, func(tx Tx) error {
+		m, err := tx.Machine()
+		if err != nil {
+			return err
+		}
+		next, err := tx.Events(m.NoticesAfter, 1)
+		waiting = len(next) > 0
+		return err
+	}); err != nil || !waiting {
+		return false, nil, err
+	}
+	err = e.write(ctx, journal.Reel, func(c *change) error {
+		skipped = nil
+		m, err := c.Machine()
+		if err != nil {
+			return err
+		}
+		events, err := c.Events(m.NoticesAfter, noticeRead)
+		if err != nil {
+			return err
+		}
+		for _, event := range events {
+			m.NoticesAfter = event.Seq
+			s, ok, err := noticeOf(c, event)
+			if err != nil {
+				skipped = append(skipped, fmt.Errorf("event %d: %w", event.Seq, err))
+				continue
+			}
+			if !ok {
+				continue
+			}
+			for _, channel := range s.channels(m) {
+				if err := c.InsertNotice(Notice{Event: event.Seq, Channel: channel, Project: event.Project, Task: event.Task,
+					Run: event.Run, Kind: s.kind, State: NoticeDue, At: event.RecordedAt, Updated: c.now}); err != nil {
+					return err
+				}
+			}
+		}
+		more = len(events) == noticeRead
+		return c.UpdateMachine(m)
+	})
+	return more, skipped, err
+}
+
+// ClaimNotice gives the oldest message of a channel that is still to be said, which is then this caller's
+// to send, with the settings as they are. What is past, switched off or older than a day is dropped.
+func (e *Engine) ClaimNotice(ctx context.Context, channel Channel) (claimed Notice, m Machine, ok bool, err error) {
+	filter := NoticeFilter{Channel: channel, States: []NoticeState{NoticeDue}, Limit: noticeRead}
+	var due bool
+	if err := e.Store.Read(ctx, func(tx Tx) error {
+		list, err := tx.Notices(filter)
+		due = len(list) > 0
+		return err
+	}); err != nil || !due {
+		return claimed, m, false, err
+	}
+	err = e.write(ctx, journal.Reel, func(c *change) error {
+		claimed, ok = Notice{}, false
+		if m, err = c.Machine(); err != nil {
+			return err
+		}
+		list, err := c.Notices(filter)
+		if err != nil {
+			return err
+		}
+		for _, n := range list {
+			events, err := c.Events(n.Event-1, 1)
+			if err != nil {
+				return err
+			}
+			stands := false
+			if len(events) == 1 && events[0].Seq == n.Event && c.now.Sub(n.At) < noticeAge {
+				s, is, err := noticeOf(c, events[0])
+				stands = err == nil && is && s.kind == n.Kind && slices.Contains(s.channels(m), channel)
+			}
+			n.Updated = c.now
+			if n.State = NoticeDropped; stands {
+				n.State = NoticeSending
+			}
+			if err := c.UpdateNotice(n); err != nil {
+				return err
+			}
+			if stands {
+				claimed, ok = n, true
+				return nil
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return Notice{}, m, false, err
+	}
+	return claimed, m, ok, nil
+}
+
+// EndNotice writes how a claimed message ended.
+func (e *Engine) EndNotice(ctx context.Context, n Notice, state NoticeState, note string) error {
+	return e.write(ctx, journal.Reel, func(c *change) error {
+		return c.endNotice(n, state, note)
+	})
+}
+
+func (c *change) endNotice(n Notice, state NoticeState, note string) error {
+	n.State, n.Note, n.Updated = state, note, c.now
+	if err := c.UpdateNotice(n); err != nil {
+		return err
+	}
+	return c.event(journal.Scope{Project: n.Project, Task: n.Task, Run: n.Run}, NoticeEnded, string(n.Channel)+" "+string(state))
+}
+
+// SweepNotices ends what an earlier daemon was sending: whether it went out cannot be told, and it is
+// not sent again.
+func (e *Engine) SweepNotices(ctx context.Context) error {
+	return e.write(ctx, journal.Reel, func(c *change) error {
+		list, err := c.Notices(NoticeFilter{States: []NoticeState{NoticeSending}})
+		if err != nil {
+			return err
+		}
+		for _, n := range list {
+			if err := c.endNotice(n, NoticeUnknown, "Reel stopped while it was being sent"); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// The settings of the machine that say what is told.
+const (
+	NotifyMac       = "mac"
+	NotifyAutopilot = "autopilot"
+	NotifyManual    = "manual"
+)
+
+const machineNotices = "machine.notices"
+
+// SetNotify switches one of what is told on or off. Only a person does.
+func (e *Engine) SetNotify(ctx context.Context, what string, on bool) error {
+	return e.write(ctx, journal.Person, func(c *change) error {
+		m, err := c.Machine()
+		if err != nil {
+			return err
+		}
+		var field *bool
+		switch what {
+		case NotifyMac:
+			field = &m.NotifyMac
+		case NotifyAutopilot:
+			field = &m.NotifyAutopilot
+		case NotifyManual:
+			field = &m.NotifyManual
+		default:
+			return fmt.Errorf("%w: there is no such setting of notifications", ErrRefused)
+		}
+		if *field == on {
+			return nil
+		}
+		*field = on
+		if err := c.UpdateMachine(m); err != nil {
+			return err
+		}
+		if !on {
+			if err := c.dropSwitchedOff(what); err != nil {
+				return err
+			}
+		}
+		word := what + " off"
+		if on {
+			word = what + " on"
+		}
+		return c.event(journal.Scope{}, machineNotices, word)
+	})
+}
+
+// SetChat chooses where Telegram messages go, "" for nowhere. With no chat what waits is dropped: it must
+// not go to a chat chosen later.
+func (e *Engine) SetChat(ctx context.Context, chat, name string) error {
+	if chat != "" && !notices.ChatOK(chat) {
+		return fmt.Errorf("%w: a chat id is digits, or @ and a name", ErrRefused)
+	}
+	return e.write(ctx, journal.Person, func(c *change) error {
+		m, err := c.Machine()
+		if err != nil {
+			return err
+		}
+		if chat == "" {
+			if err := c.dropDue(ChannelTelegram, nil); err != nil {
+				return err
+			}
+		}
+		if m.Chat == chat && m.ChatName == name {
+			return nil
+		}
+		m.Chat, m.ChatName = chat, name
+		if err := c.UpdateMachine(m); err != nil {
+			return err
+		}
+		word := "chat chosen"
+		if chat == "" {
+			word = "chat cleared"
+		}
+		return c.event(journal.Scope{}, machineNotices, word)
+	})
+}
+
+// dropSwitchedOff drops what waits to be said of what a person switched off: the Mac's messages, or
+// those on Telegram about the runs of one kind. What a project says of itself is the autopilot's.
+func (c *change) dropSwitchedOff(what string) error {
+	if what == NotifyMac {
+		return c.dropDue(ChannelMac, nil)
+	}
+	return c.dropDue(ChannelTelegram, func(n Notice) (bool, error) {
+		if n.Run == "" {
+			return what == NotifyAutopilot, nil
+		}
+		r, err := c.Run(n.Run)
+		return r.Mode.Autopilot() == (what == NotifyAutopilot), err
+	})
+}
+
+// dropDue drops what waits on a channel: all of it, or what of says.
+func (c *change) dropDue(channel Channel, of func(Notice) (bool, error)) error {
+	list, err := c.Notices(NoticeFilter{Channel: channel, States: []NoticeState{NoticeDue}})
+	if err != nil {
+		return err
+	}
+	for _, n := range list {
+		if of != nil {
+			drop, err := of(n)
+			if err != nil {
+				return err
+			}
+			if !drop {
+				continue
+			}
+		}
+		n.State, n.Updated = NoticeDropped, c.now
+		if err := c.UpdateNotice(n); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// stopLine is what a run waits for, in Reel's words: the reason itself may hold paths and the output of
+// commands. marked holds the signs Reel wrote since the run last ran.
+func stopLine(r Run, stage string, marked []journal.Event) string {
+	is := func(kind string) bool {
+		return slices.ContainsFunc(marked, func(e journal.Event) bool { return e.Type == kind })
+	}
+	switch r.Need {
+	case NeedGate:
+		return "The design waits for your yes"
+	case NeedAnswer:
+		return askedUnread
+	case NeedCircling:
+		return stage + " asks for the third time"
+	case NeedUnknown:
+		if r.Reason == StillRuns {
+			return "A lost process may still run"
+		}
+		return "Nobody knows how " + stage + " ended"
+	case NeedClass:
+		return "The class waits for your word"
+	case NeedAttempts:
+		if is("run.stuck") {
+			return stage + " goes round in circles"
+		}
+		return stage + " did not succeed"
+	case NeedAccess:
+		return "The agent cannot be reached"
+	case NeedVerification:
+		if is(runNotReady) {
+			return "The work is not ready to send"
+		}
+		return "The verification did not pass"
+	case NeedReview:
+		return "The review found a P0 or a P1"
+	case NeedSend:
+		return "The work waits for your yes to send it"
+	case NeedHooks:
+		return "A script of the project refused"
+	}
+	return "The run waits for you"
+}
+
+// askedUnread stands for a question that cannot be read.
+const askedUnread = "A stage asks you a question"
+
+var marks = map[string]string{
+	noticeStop: "⏸", noticeMergeAsk: "⏸", noticeLeft: "⏸", noticeMaybeMerged: "⏸", noticeSuspended: "⏸",
+	noticeScriptWaits: "⏸", noticeScriptFailed: "⏸", noticeScriptUnknown: "⏸",
+	noticeFailed: "⛔", noticeClosed: "⛔", noticeEndedRun: "✅", noticeMerged: "✅", noticeDecided: "🤖",
+}
+
+// NoticeMessage puts the text of a claimed message together. The records give what it is about; the
+// title and a question come from files, and what of those cannot be read is left out or said in
+// Reel's words.
+func (e *Engine) NoticeMessage(ctx context.Context, n Notice) (notices.Message, error) {
+	m := notices.Message{Mark: marks[n.Kind], Task: n.Task}
+	var root, questions string
+	err := e.Store.Read(ctx, func(tx Tx) error {
+		p, err := tx.Project(n.Project)
+		if err != nil {
+			return err
+		}
+		root, m.Project = p.Path, filepath.Base(p.Path)
+		if n.Kind == noticeSuspended {
+			m.Body = "The autopilot is suspended and takes no task"
+			return nil
+		}
+		r, err := tx.Run(n.Run)
+		if err != nil {
+			return err
+		}
+		events, err := tx.Events(n.Event-1, 1)
+		if err != nil || len(events) != 1 {
+			return errors.Join(err, ErrNotFound)
+		}
+		made, err := tx.Nodes(r.ID)
+		if err != nil {
+			return err
+		}
+		var last Node
+		if len(made) > 0 {
+			last = made[len(made)-1]
+		}
+		switch n.Kind {
+		case noticeStop:
+			marked, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{"run." + string(RunRunning), runNotReady, "run.stuck"}})
+			if err != nil {
+				return err
+			}
+			for i, mark := range slices.Backward(marked) {
+				if mark.Type == "run."+string(RunRunning) {
+					marked = marked[i+1:]
+					break
+				}
+			}
+			m.Body = stopLine(r, last.Stage, marked)
+			if r.Need == NeedAnswer && last.Output != "" {
+				a, err := tx.Artifact(last.Output)
+				if err != nil {
+					return err
+				}
+				if a.Kind == artifacts.Questions {
+					questions = a.Digest
+				}
+			}
+		case noticeMergeAsk:
+			m.Body = "The checks passed. Merge?"
+		case noticeLeft:
+			m.Body = "The pull request was left open"
+		case noticeMaybeMerged:
+			m.Body = "It is not known whether the pull request was merged"
+		case noticeFailed:
+			m.Body = "Failed at " + last.Stage
+		case noticeClosed:
+			m.Body = "Reel closed the run"
+		case noticeEndedRun:
+			m.Body = "Run ended"
+		case noticeMerged:
+			m.Body = "Merged"
+		case noticeDecided:
+			if m.Body, err = decidedLine(tx, events[0]); err != nil {
+				return err
+			}
+		case noticeScriptWaits, noticeScriptFailed, noticeScriptUnknown:
+			record, err := readScript(events[0])
+			if err != nil {
+				return err
+			}
+			after := "after the merge"
+			if momentOf(record) != ScriptMoments[len(ScriptMoments)-1] {
+				after = "after the pull request opened"
+			}
+			switch n.Kind {
+			case noticeScriptWaits:
+				m.Body = "A script " + after + " waits for you"
+			case noticeScriptFailed:
+				m.Body = "A script " + after + " failed"
+			default:
+				m.Body = "Nobody knows how a script " + after + " ended"
+			}
+		}
+		switch n.Kind {
+		case noticeEndedRun, noticeMerged:
+			findings, err := CurrentFindings(tx, r)
+			if err != nil {
+				return err
+			}
+			for _, f := range findings {
+				if f.Severity != "P2" && f.Severity != "P3" {
+					continue
+				}
+				switch f.Status {
+				case "open":
+					m.Open++
+				case "deferred":
+					m.Deferred++
+				}
+			}
+			m.URL, err = pullOpened(tx, r.ID)
+			return err
+		case noticeLeft, noticeMaybeMerged:
+			m.URL, err = pullOpened(tx, r.ID)
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return m, err
+	}
+	if n.Task != "" {
+		if files, err := e.Tasks.Read(root, n.Task); err == nil {
+			m.Title = notices.Plain(notices.Clean(notices.Title(n.Task, files.Brief)))
+		}
+	}
+	// The names of a project, a task and a stage leave the machine as the texts of a task do.
+	m.Project, m.Task, m.Body = notices.Clean(m.Project), notices.Clean(m.Task), notices.Clean(m.Body)
+	if questions != "" {
+		if content, err := e.Content.Get(ctx, questions); err == nil {
+			if asked, err := artifacts.ParseQuestions(content); err == nil {
+				// Cut here, so that a long question does not cut the count off.
+				m.Body = notices.Cut(notices.Plain(notices.Clean(asked[0].Text)), 260)
+				m.Body += more(len(asked)-1, "question")
+			}
+		}
+	}
+	return m, nil
+}
+
+func more(n int, what string) string {
+	switch {
+	case n == 1:
+		return "\nand 1 more " + what
+	case n > 1:
+		return fmt.Sprintf("\nand %d more %ss", n, what)
+	}
+	return ""
+}
+
+// decidedLine is what the autopilot took by itself at once: the question and its choice, or that it
+// approved the design.
+func decidedLine(tx Tx, first journal.Event) (string, error) {
+	all, err := tx.Decisions(first.Run)
+	if err != nil {
+		return "", err
+	}
+	var line string
+	count := 0
+	for _, d := range all {
+		if d.By != journal.Autopilot || d.Node != first.Node || !d.At.Equal(first.RecordedAt) {
+			continue
+		}
+		switch d.Kind {
+		case gateDecision:
+			return "The design was approved without you", nil
+		case "answer", classDecision, "retry":
+			if count++; count == 1 {
+				line = notices.Cut(notices.Plain(notices.Clean(d.Question+" "+d.Choice)), 260)
+			}
+		}
+	}
+	return line + more(count-1, "decision"), nil
+}

@@ -19,7 +19,10 @@ paths:
   - "adapters/forge/**"
   - domain/lead/lead.go
   - domain/tracker/tracker.go
-summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Trees, Forge and Secrets may, must and must not do.
+  - "domain/notices/**"
+  - "adapters/channel/**"
+  - "adapters/desktop/**"
+summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Trees, Forge, Secrets, Keeper, Telegram and Desktop may, must and must not do.
 reviewed_at: 2026-12-25
 ---
 # What the core's ports promise
@@ -40,6 +43,7 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST give the rows of a task's findings in the order they were added, and refuse an unknown severity or status and a
   deferred P0 or P1; it changes and removes none of them. Asked of the task `""`, `Findings` gives the rows of every task
   of the project, and of no other.
+- MUST keep one notice of an event on a channel, whoever inserts it again, and refuse a state of it that goes back.
 - MUST NOT decide which move is allowed, change what is finished, or put 0 for missing data.
 
 **Source** (`domain/nodes`)
@@ -140,6 +144,24 @@ An implementation of a port keeps these promises, and its tests show it.
   into an error.
 - MUST NOT write, change or search secrets, pass a value in an argument or an environment, or give a secret under
   another name.
+
+**Keeper** (`domain/secrets`)
+
+- MUST write and remove the token of the Telegram bot alone, check its form before anything else, and answer nil from `Save` only when what can be read
+  afterwards is what it was given.
+- MUST NOT put the value into an argument, an environment, a file, a log or an error, or pass on what the tool printed.
+
+**Telegram** (`domain/notices`)
+
+- MUST send a text once, in at most 10 seconds, follow no redirect, and answer `Sent` only for Telegram's own yes, `Failed` only when the
+  message certainly did not go, and `Unknown` for all else.
+- MUST mark nothing as read in `Chats`, and keep a stranger's name to one line.
+- MUST NOT pass on anything the HTTP client said, since it holds the token, or let a setting change the address.
+
+**Desktop** (`domain/notices`)
+
+- MUST say `Failed` with what to do when macOS may not show a notification, and `Unknown` while macOS still asks the person.
+- MUST give a text to a program so that it cannot be read as an option, and open no address but one of this machine.
 
 **Trees** (`domain/workspace`)
 

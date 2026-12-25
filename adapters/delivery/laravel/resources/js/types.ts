@@ -349,6 +349,15 @@ export interface TaskList {
     error: string
 }
 
+/** A message to the person that did not certainly go out. */
+export interface Notice {
+    state: 'failed' | 'unknown'
+    reason: string
+    /** The project and the task. */
+    where: string
+    at: string
+}
+
 export interface Frame {
     projects: Project[]
     project: Project
@@ -356,6 +365,8 @@ export interface Frame {
     runs: RunEntry[]
     decided: Decision[]
     decidedCount: number
+    /** Stands over every page while the newest Telegram message did not certainly go out. */
+    notice?: Notice | null
     /** When the server read this, by its clock. */
     now: string
     /** Absent only where the server has no forge. */

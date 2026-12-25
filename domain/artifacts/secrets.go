@@ -33,6 +33,10 @@ var secretShapes = []struct {
 		`(?:^|[^A-Za-z0-9_-]|\\[nrt])(gl(?:pat|ptt|dt|rt|oas|cbt|imt|ft|soat|agent|ffct|wt|rtr)-[A-Za-z0-9_-]{20,}(?:\.[A-Za-z0-9_-]+){0,2})`)},
 	{kind: "Slack token", hint: "xox", shape: regexp.MustCompile(`(xox[abposr]-[0-9]+-[A-Za-z0-9-]{10,})`)},
 	{kind: "AWS access key", hint: "IA", shape: regexp.MustCompile(`(?:^|[^A-Z0-9]|\\[nrt])(A[KS]IA[0-9A-Z]{16})(?:[^A-Z0-9]|$)`)},
+	// A bot token of Telegram: its whole form and nothing shorter, since this search also fails a stage
+	// and "12:30" or "file.go:12:5" must pass. In the address of the Bot API "bot" stands before it.
+	{kind: "Telegram bot token", hint: ":", shape: regexp.MustCompile(
+		`(?:^|[^A-Za-z0-9_-]|\\[nrt]|bot)([0-9]{8,10}:[A-Za-z0-9_-]{35})(?:[^A-Za-z0-9_-]|$)`)},
 	{kind: "JSON web token", hint: "eyJ", shape: regexp.MustCompile(`(eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})`)},
 }
 

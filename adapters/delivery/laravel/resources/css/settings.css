@@ -13,6 +13,10 @@
 .set-note + .set-note, .set-table + .set-note { margin-top: 8px; }
 .set-value select { max-width: 100%; }
 .set-table td.set-means { padding-top: 9px; }
+.set-value .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 2px 0; }
+.set-value .line .field { flex: 1; min-width: 120px; width: auto; }
+.set-value .chats { list-style: none; padding: 0; }
+.set-value .seg { vertical-align: middle; line-height: 1.4; }
 .set-table .field.set-number { width: 80px; text-align: right; }
 .set-unit { display: inline-flex; align-items: center; gap: 8px; }
 .set-commands { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 4px; }
