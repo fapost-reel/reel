@@ -162,6 +162,12 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 		l.sayHeld(t, p, held)
 		return nil
 	}
+	// The other Reel of this Mac may keep the project from this one. That passes by itself, so it
+	// suspends nothing and sets no task aside.
+	if err := l.Engine.Drivable(ctx, p.Path); err != nil {
+		l.sayHeld(t, p, []string{err.Error()})
+		return nil
+	}
 	// At the level commit nothing leaves the machine, so nothing is asked of the forge either.
 	level, _ := reach.Effective(p.Reach, p.Reach)
 	fetching := l.Bases != nil && level != reach.Commit
@@ -364,8 +370,9 @@ func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, bas
 	var fault interface{ Fault() executors.Failure }
 	switch {
 	// A level that moved says nothing of the task: the next look chooses a base for the new one.
-	// Nor does a gate that was shut while the tree was made.
-	case ctx.Err() != nil, errors.Is(err, nodes.ErrNoSlot), errors.Is(err, nodes.ErrLevelMoved), errors.Is(err, nodes.ErrShut):
+	// Nor does a gate that was shut while the tree was made, or the other line taking the project.
+	case ctx.Err() != nil, errors.Is(err, nodes.ErrNoSlot), errors.Is(err, nodes.ErrLevelMoved), errors.Is(err, nodes.ErrShut),
+		errors.Is(err, nodes.ErrElsewhere):
 		return nil
 	case errors.Is(err, process.ErrInvalid):
 		return l.suspend(ctx, p, "The process of this project cannot be used", err, mend())

@@ -75,10 +75,13 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 	if o.assets != "" {
 		assets = os.DirFS(o.assets)
 	}
+	// What the other line is told over the socket; Build sets it before the socket listens.
+	var about func(context.Context) (daemon.About, error)
 	var opening sync.WaitGroup
 	defer opening.Wait()
 	return daemon.Serve(ctx, daemon.Options{
 		Dir: o.data, Port: o.port, Log: log,
+		About: func(ctx context.Context) (daemon.About, error) { return about(ctx) },
 		// The database is opened here, where the daemon holds its lock.
 		Build: func(ctx context.Context, origin string) (http.Handler, func() error, error) {
 			var options []sqlite.Option
@@ -97,6 +100,11 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 				Version: buildinfo.Version(), Store: store, Content: content,
 				Tasks: jig.Tasks{Now: time.Now}, Source: git.Source{Copies: copies(o.data)}, Now: time.Now,
 			}
+			// Next asks stable whenever it takes a project up, stable asks next when it adds one.
+			made.MayAdd = keptByTheOther(o)
+			if o.line == daemon.Next {
+				made.MayDrive = made.MayAdd
+			}
 			wired(made)
 			// A path that begins with "~/" is the person's own.
 			home, _ := os.UserHomeDir()
@@ -107,8 +115,32 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 					c, ok, err := sqlite.LastCopy(o.data)
 					return settings.Copy{At: c.At, Size: c.Size}, ok, err
 				}}
+			said := daemon.About{Line: o.line, Address: origin}
 			if built, ok := buildinfo.Current(); ok {
-				deps.Build = &built
+				deps.Build, said.Build = &built, built.Commit
+			}
+			mine := &ownPorts{}
+			mine.serving(origin)
+			about = func(ctx context.Context) (daemon.About, error) {
+				out := said
+				out.Ports = mine.list()
+				return out, store.Read(ctx, func(tx nodes.Tx) error {
+					projects, err := tx.Projects()
+					for _, p := range projects {
+						out.Projects = append(out.Projects, p.Path)
+					}
+					return err
+				})
+			}
+			if o.line == daemon.Next {
+				deps.Next, deps.NoMessages, deps.ChecksClosed = true, noMessagesNext, closedNext
+				deps.Stable = func(ctx context.Context) settings.Stable {
+					stable, ok := askBeside(ctx, o)
+					if !ok {
+						return settings.Stable{}
+					}
+					return settings.Stable{Runs: true, Build: stable.Build, Address: stable.Address}
+				}
 			}
 			var carry *machine
 			if _, err := os.Stat(filepath.Join(o.data, daemon.DemoMark)); err == nil {
@@ -128,10 +160,16 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			}
 			var leading *starter
 			if carry != nil {
+				if o.line == daemon.Next {
+					mute(carry)
+				}
 				leading = newStarter(made, o.data, carry, log)
+				leading.leader.ChecksClosed = o.line == daemon.Next
 				// Where a press on a notification leads.
 				leading.leader.Page = origin
-				deps.Messages = leading.leader
+				if o.line == daemon.Stable {
+					deps.Messages = leading.leader
+				}
 				deps.Machine, deps.Changes, deps.Decisions = leading, leading, leading
 				deps.Specs = leading
 				deps.Scripts = leading.leader
@@ -146,9 +184,20 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			deps.NoTokens, deps.NoChanges, deps.NoDecisions = deps.NoRuns, deps.NoRuns, deps.NoRuns
 			deps.NoSpecs = deps.NoRuns
 			// Told before any run is led: an open project's checks close these.
+			deps.Inner = mine.inner
 			if carry != nil && carry.ports != nil {
 				carry.ports.serving(origin)
-				deps.Inner = carry.ports.inner
+				deps.Inner = func(port int) {
+					mine.inner(port)
+					carry.ports.inner(port)
+				}
+				if o.line == daemon.Stable {
+					// Asked as a check starts: next may have been started since.
+					carry.ports.beside = func() ([]int, bool) {
+						next, ok := askBeside(context.Background(), o)
+						return next.Ports, !ok || len(next.Ports) > 0
+					}
+				}
 			}
 			handler, closer, err := laravel.Build(ctx, deps, origin)
 			if err != nil {

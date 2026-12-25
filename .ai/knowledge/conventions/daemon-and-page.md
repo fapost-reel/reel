@@ -23,6 +23,13 @@ reviewed_at: 2026-12-25
 - MUST NOT put the token or a code in a log, a program's arguments or a body it answers a browser with, listen on anything but the
   loopback addresses, or have an exception other than the swap of a one-time code for the cookie.
 
+**The socket between two lines** (`adapters/delivery/daemon`, `cmd/reel`)
+
+- MUST answer `/about` with the line, the build, the page's address, the ports of the page and of Reverb, and the folders of
+  the projects. Who asks takes no answer, another line's name or an older daemon that does not know the question for silence:
+  next then takes no project, and stable goes on as with no next.
+- MUST NOT write anything into the other line's folder, or make it: it only dials the socket and reads its builds.
+
 **A build under a parent** (`cmd/reel`, convention-core-ports)
 
 - MUST answer every request with "Reel is starting" until its parent says "work".

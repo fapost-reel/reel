@@ -39,6 +39,7 @@ import (
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
 	"github.com/fapost-reel/reel/domain/workspace"
+	"github.com/fapost-reel/reel/internal/buildinfo"
 )
 
 // What the processes of these tests are told by their environment.
@@ -51,6 +52,8 @@ const (
 	// build writes what it did to.
 	pidsVar    = "REEL_TEST_PIDS"
 	touchedVar = "REEL_TEST_TOUCHED"
+	// ownVar is the time of the commit the played program says it was made from.
+	ownVar = "REEL_TEST_OWN"
 )
 
 const addedMigration = "9999_01_01_000000_added_by_a_newer_build"
@@ -124,6 +127,9 @@ func play(as string) int {
 	browser = func(string) error { return errors.New("a test opens no browser") }
 	folders = noFolders{}
 	running = func() (string, error) { return "", nil }
+	if at, err := time.Parse(time.RFC3339, os.Getenv(ownVar)); err == nil {
+		ownBuild = func() (buildinfo.Build, bool) { return buildinfo.Build{Commit: "ccccccc", At: at}, true }
+	}
 	unfit := as == "unfit" && switching
 	newMachine = func(string) (*machine, string) {
 		return &machine{sandbox: idleSandbox{unfit: unfit}, trees: loggedTrees{}, desktop: loggedDesktop{},

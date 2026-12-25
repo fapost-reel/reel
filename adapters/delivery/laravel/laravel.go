@@ -3,6 +3,7 @@
 package laravel
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -91,18 +92,35 @@ type Deps struct {
 	NoSpecs string
 	// Inner is told the port Reverb listens on inside, when it is chosen; nil for nobody.
 	Inner func(port int)
+	// Next says that this is the Reel of the line "next", which every page marks. NoMessages says why
+	// it has no Messages where NoRuns does not, ChecksClosed and Stable are settings.Handler's.
+	Next         bool
+	NoMessages   string
+	ChecksClosed string
+	Stable       func(context.Context) settings.Stable
 }
 
 // buildsMeta has the page ask how the builds stand, which only a Reel started by a parent can say.
 const buildsMeta = `<meta name="reel-builds" content="1">`
 
 func tagged(tags func(string) (template.HTML, error), d Deps) func(string) (template.HTML, error) {
-	if d.Builds == nil {
+	var meta template.HTML
+	if d.Builds != nil {
+		meta = buildsMeta
+	}
+	if d.Next {
+		commit := ""
+		if d.Build != nil {
+			commit = d.Build.Commit
+		}
+		meta += template.HTML(`<meta name="reel-line" content="next" data-commit="` + template.HTMLEscapeString(commit) + `">`)
+	}
+	if meta == "" {
 		return tags
 	}
 	return func(entry string) (template.HTML, error) {
 		out, err := tags(entry)
-		return out + buildsMeta, err
+		return out + meta, err
 	}
 }
 
@@ -178,8 +196,9 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Queue:     &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
 			Changes: d.Changes, NoChanges: d.NoChanges, Scripts: d.Scripts, NoScripts: d.NoRuns,
-			DefaultBranch: d.DefaultBranch, Words: d.Words, Tokens: d.Tokens, NoTokens: d.NoTokens, Messages: d.Messages, NoMessages: d.NoRuns, Address: origin, Data: d.Data,
-			Build: d.Build, LastCopy: d.LastCopy, Backups: d.Backups, Builds: d.Builds},
+			DefaultBranch: d.DefaultBranch, Words: d.Words, Tokens: d.Tokens, NoTokens: d.NoTokens, Messages: d.Messages, NoMessages: cmp.Or(d.NoMessages, d.NoRuns), Address: origin, Data: d.Data,
+			Build: d.Build, LastCopy: d.LastCopy, Backups: d.Backups, Builds: d.Builds,
+			Stable: d.Stable, ChecksClosed: d.ChecksClosed},
 	}
 	app, err := laravel.New(bootstrap.Options(bootstrap.Settings{
 		Origin: origin, ReverbPort: port, Log: d.Log,

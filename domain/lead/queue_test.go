@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -1201,4 +1202,48 @@ func TestTheQueueWaitsAtAShutGate(t *testing.T) {
 		synctest.Wait()
 		w.expectTaken("a")
 	})
+}
+
+// Where the other Reel of the Mac keeps the project from this one, the autopilot makes no tree, and
+// that sets no task aside and suspends nothing: it passes by itself.
+func TestTheQueueWaitsForTheOtherLine(t *testing.T) {
+	for name, late := range map[string]bool{"before the tree": false, "between the tree and its run": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.queue("a", 0)
+				w.autopilot(nodes.Free)
+				l := w.leader(w.store)
+				l.Aside = time.Hour
+				var away atomic.Bool
+				away.Store(!late)
+				l.Engine.MayDrive = func(context.Context, string) error {
+					if away.Load() {
+						return nodes.Elsewhere("Stable does not answer.")
+					}
+					return nil
+				}
+				if late {
+					w.trees.creating = func() { away.Store(true) }
+				}
+				stop := run(w, l)
+				defer stop()
+				time.Sleep(time.Minute)
+				synctest.Wait()
+				made := w.trees.made()
+				if late && (len(made) == 0 || !slices.Contains(w.trees.gone(), made[0])) || !late && len(made) != 0 {
+					t.Fatalf("trees %q, removed %q", made, w.trees.gone())
+				}
+				if len(w.runs()) != 0 || w.projectNow().Suspended != "" {
+					t.Fatalf("%d runs, %q", len(w.runs()), w.projectNow().Suspended)
+				}
+				// The same leader goes on: what it put aside it would still remember.
+				w.trees.creating = nil
+				away.Store(false)
+				time.Sleep(6 * time.Second)
+				synctest.Wait()
+				w.expectTaken("a")
+			})
+		})
+	}
 }

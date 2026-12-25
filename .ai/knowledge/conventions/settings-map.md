@@ -105,9 +105,9 @@ A decision is one of:
 | `machine_parallel` | machine | Autopilot runs at a time on the whole machine, 1 to 64, 16 unless set. A manual run is not counted |
 | `node_token` | machine | The token of the nodes, in the Keychain. The page shows whether and when it was saved, never its value |
 | `notify_mac` | machine | macOS notifications when a run waits for a person, on unless turned off |
-| `address` | machine | Where the page is served. Shown only; `reel serve --port` changes the port |
-| `data_dir` | machine | Reel's data directory. Shown only; `reel serve --data` changes it |
-| `check_access` | project | What the checks of a task reach on this machine: `closed`, the default, no port; `open`, every port but Reel's own, by checks that then run one at a time on the machine. Kept in Reel's database, changed by a person alone |
+| `address` | machine | Where the page is served: port 4747, and 4749 for next (`reel serve --next`). Shown only; `reel serve --port` changes the port |
+| `data_dir` | machine | Reel's data directory, `~/Library/Application Support/Reel`, and `Reel Next` for next. Shown only; `reel serve --data` changes it |
+| `check_access` | project | What the checks of a task reach on this machine: `closed`, the default, no port; `open`, every port but Reel's own and the page and Reverb of a Reel Next that runs when a check starts, by checks that then run one at a time on the machine. In next it is `closed` whatever is kept. Kept in Reel's database, changed by a person alone |
 | `conversations` | project | What the agent a person talks with about a task remembers: `one`, the default, one session for the whole task; `new`, each conversation anew, and nothing of what was said is kept. Kept in Reel's database, changed by a person alone |
 
 ## The list of the scripts after a merge
@@ -124,6 +124,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | Where | Numbers |
 |---|---|
 | `domain/settings/settings.go` | The defaults and ranges of the settings above |
+| `cmd/reel/cli.go`, `next.go` | `defaultPort` 4747; `nextPort` 4749; `peerWithin` 2 s for the Reel of the other line to answer over its socket |
 | `domain/lead/decisions.go` | `titleWidth` 72 characters, up to which the title of a set of decisions names the documents; `forgeWithin` 1 min for all that a reading of the knowledge, or of the specifications, asks of the forge |
 | `handlers/knowledge/knowledge.go` | `filesShown` 200 files of one glob go to the page; `within` 2 min for a request over all |
 | `resources/js/pages/Knowledge.vue` | `freshFor` 30 s between two readings the window's focus asks for; `endedFor` 1 day that a merged or failed set stands on the page |

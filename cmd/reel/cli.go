@@ -18,14 +18,15 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/daemon"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
 	"github.com/fapost-reel/reel/adapters/desktop/macos"
-	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	"github.com/fapost-reel/reel/internal/buildinfo"
 )
 
 const usage = `Usage:
-  reel serve [--port 4747] [--data DIR] [--assets DIR] [--no-open]
+  reel serve [--port 4747] [--data DIR] [--assets DIR] [--no-open] [--next]
       run the daemon until interrupted and open its page in the browser; when a daemon runs
       already, only open its page. --no-open leaves the browser alone.
+      --next runs the line "next" beside your stable Reel, for trying Reel itself: records of
+      its own, the port 4749 unless --port says another, no messages.
   reel version
   reel help
 `
@@ -85,29 +86,24 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	default:
 		return wrongUsage{fmt.Sprintf("unknown command %q", name)}
 	}
-	o := options{}
-	flags.IntVar(&o.port, "port", defaultPort, "")
-	flags.StringVar(&o.assets, "assets", "", "")
-	flags.StringVar(&o.data, "data", "", "")
-	flags.BoolVar(&o.noOpen, "no-open", false, "")
-	err := flags.Parse(args)
-	switch {
-	case errors.Is(err, flag.ErrHelp):
-		return err
-	case err != nil:
-		return wrongUsage{err.Error()}
-	case flags.NArg() != 0:
-		return wrongUsage{fmt.Sprintf("serve takes no %q", flags.Arg(0))}
-	case o.port < 0 || o.port > 65535:
-		return wrongUsage{fmt.Sprintf("%d is not a port", o.port)}
-	}
-	if o.data, err = dataDir(o.data); err != nil {
+	o, err := parseServe(flags, args)
+	if err != nil {
 		return err
 	}
 	// Where the program cannot be told, Reel serves all the same and keeps no copy of it.
 	if o.program, err = running(); err != nil {
 		o.program = ""
 		fmt.Fprintf(stderr, "reel: no copy of this program is kept: %v\n", err)
+	}
+	if err := keepApart(o); err != nil {
+		return err
+	}
+	// Next has no parent and no builds of its own.
+	if o.line == daemon.Next {
+		if err := runNewest(o, args, stdout); err != nil {
+			return err
+		}
+		return serveOnce(ctx, o, stdout, stderr)
 	}
 	// Started by a parent, this is one of its builds. On a directory with builds this is the parent.
 	if parent, ok := local.FromParent(); ok {
@@ -122,11 +118,71 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	return serveOnce(ctx, o, stdout, stderr)
 }
 
+// parseServe reads the options of "reel serve" and fills in what the line leaves to it. It touches
+// no folder.
+func parseServe(flags *flag.FlagSet, args []string) (o options, err error) {
+	var isNext bool
+	flags.IntVar(&o.port, "port", defaultPort, "")
+	flags.StringVar(&o.assets, "assets", "", "")
+	flags.StringVar(&o.data, "data", "", "")
+	flags.BoolVar(&o.noOpen, "no-open", false, "")
+	flags.BoolVar(&isNext, "next", false, "")
+	// The data folder of the other line, where it is not the usual one. It is not in the usage: it is
+	// there so that two Reels of temporary folders can be tried beside each other.
+	flags.StringVar(&o.beside, "beside", "", "")
+	err = flags.Parse(args)
+	switch {
+	case errors.Is(err, flag.ErrHelp):
+		return o, err
+	case err != nil:
+		return o, wrongUsage{err.Error()}
+	case flags.NArg() != 0:
+		return o, wrongUsage{fmt.Sprintf("serve takes no %q", flags.Arg(0))}
+	}
+	o.line = daemon.Stable
+	if isNext {
+		o.line = daemon.Next
+	}
+	flags.Visit(func(f *flag.Flag) {
+		o.besideGiven = o.besideGiven || f.Name == "beside"
+		if f.Name == "port" {
+			isNext = false
+		}
+	})
+	// Still true where --port was not given.
+	if isNext {
+		o.port = nextPort
+	}
+	if o.port < 0 || o.port > 65535 {
+		return o, wrongUsage{fmt.Sprintf("%d is not a port", o.port)}
+	}
+	own, other, err := usualDirs(o.line)
+	if err != nil {
+		return o, err
+	}
+	if o.data == "" {
+		o.data = own
+	}
+	if o.beside == "" {
+		o.beside = other
+	}
+	if o.data, err = filepath.Abs(o.data); err != nil {
+		return o, err
+	}
+	o.beside, err = filepath.Abs(o.beside)
+	return o, err
+}
+
 // options are those of "reel serve".
 type options struct {
 	data, assets string
 	port         int
 	noOpen       bool
+	// line is which of the two Reels of this Mac this one is.
+	line daemon.Line
+	// beside is the data folder of the other line, and besideGiven says that it was named.
+	beside      string
+	besideGiven bool
 	// program is the file of the running program, "" when none is to be kept.
 	program string
 	// parent is the process that started this build, nil when none did.
@@ -184,13 +240,6 @@ func openPage(link string, stdout io.Writer) error {
 		return fmt.Errorf("cannot start a browser: %w", err)
 	}
 	return nil
-}
-
-func dataDir(given string) (string, error) {
-	if given == "" {
-		return sqlite.DefaultDir()
-	}
-	return filepath.Abs(given)
 }
 
 // startsWithin is how long a serve waits for a daemon that holds the directory and does not answer yet.

@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"context"
 	"time"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
@@ -36,6 +37,15 @@ type shownCopy struct {
 	Size int64     `json:"size"`
 }
 
+// Stable is the stable Reel as next sees it.
+type Stable struct {
+	// Runs is false where it does not answer, and then nothing more is known.
+	Runs  bool   `json:"runs"`
+	Build string `json:"build"`
+	// Address is where its page is served.
+	Address string `json:"address"`
+}
+
 // reel is the section "Reel itself": which build runs, what a stop would cut off and the last copy
 // of the records.
 type reel struct {
@@ -47,9 +57,11 @@ type reel struct {
 	Copy    *shownCopy `json:"copy"`
 	Unread  string     `json:"unread"`
 	Backups string     `json:"backups"`
+	// Stable is null in stable itself.
+	Stable *Stable `json:"stable"`
 }
 
-func (h *Handler) reel(projects []frame.Project, underWay []nodes.Work) reel {
+func (h *Handler) reel(ctx context.Context, projects []frame.Project, underWay []nodes.Work) reel {
 	names := map[string]string{}
 	for _, p := range projects {
 		names[p.ID] = p.Name
@@ -61,6 +73,10 @@ func (h *Handler) reel(projects []frame.Project, underWay []nodes.Work) reel {
 	}
 	if b := h.Build; b != nil {
 		out.Build = &build{Commit: b.Commit, At: b.At, Changed: b.Changed}
+	}
+	if h.Stable != nil {
+		stable := h.Stable(ctx)
+		out.Stable = &stable
 	}
 	if h.LastCopy == nil {
 		return out

@@ -56,12 +56,15 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - `cmd/reel` — the program, which keeps the last build that served beside the records (`last-good/` of the data folder) and
     says on "This Mac" which build runs and what a stop would cut off; and where the product's adapters are wired: the one command `serve`
     (adr-20261222-everything-is-done-on-the-page); running a task needs macOS, elsewhere the page only shows;
+  - `serve --next` is the line *next* beside stable: a data folder marked `next`, no messages, checks closed, and no project
+    that stable has (`nodes.Engine.MayAdd` and `MayDrive`, asked over the other line's socket);
   - on a data folder with `builds.json` `cmd/reel serve` is a parent that runs the current build as a child and puts the previous
     one back when a new one does not start; the build that runs carries out a switch a person asked for;
   - `adapters/builds/local` — the folder of the builds, `builds.json`, the parent's lock and the child processes; no framework;
   - `cmd/reel-build` — `make next` and `make stable`: a build of origin's main in a clone of its own, its checks, and the folder
     put in place last;
-  - `adapters/delivery/daemon` — the door, the way in, the socket on which `reel serve` asks for a link, start and stop; no framework;
+  - `adapters/delivery/daemon` — the door, the way in, the socket on which `reel serve` asks for a link and the other line what to keep
+    away from, start and stop; no framework;
   - `adapters/desktop/macos` — the system's window that chooses a project's folder, for the interface's `Folders`, and Reel's notifications, shown by
     `Reel.app`, a small Swift program that `make build` compiles into `reel`; macOS only;
   - `adapters/channel/telegram` — messages through the person's own bot;

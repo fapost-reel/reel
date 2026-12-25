@@ -9,6 +9,8 @@ export interface Own {
     account: string
     depth?: string
     access?: string
+    /** Why the checks are closed whatever `access` says: in next. Empty elsewhere. */
+    accessClosedBy?: string
     /** What the agent a person talks with remembers: 'one' or 'new'. */
     conversations?: string
 }
@@ -167,4 +169,6 @@ export interface Reel {
     copy: { at: string; size: number } | null
     unread: string
     backups: string
+    /** The stable Reel as next sees it; null or absent in stable. */
+    stable?: { runs: boolean; build: string; address: string } | null
 }

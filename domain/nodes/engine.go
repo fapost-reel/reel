@@ -41,6 +41,10 @@ type Engine struct {
 	Talking func(run string) bool
 	// Way is the way in to all work that begins, see Enter. nil is one of the engine's own.
 	Way *WorkGate
+	// MayAdd and MayDrive say why the Reel of the other line on this Mac keeps the repository in a
+	// folder from this one, with Elsewhere: at adding it, and at the autopilot's work on it. nil is no
+	// other line. They are asked outside any transaction: they may wait for another program.
+	MayAdd, MayDrive func(ctx context.Context, path string) error
 
 	// stuck are the ready runs that cannot go on, see Stuck.
 	stuck map[string]bool
@@ -249,6 +253,9 @@ func (e *Engine) AddProject(ctx context.Context, path string) (Project, error) {
 	p := Project{ID: newID(), Path: filepath.Clean(path), Autopilot: Off, Reach: reach.Default,
 		Parallel: settings.DefaultParallel, ChecksWait: settings.DefaultChecksWait, Depth: process.Full, Access: Closed,
 		Conversations: OneConversation}
+	if err := notTaken(ctx, e.MayAdd, p.Path); err != nil {
+		return Project{}, err
+	}
 	return p, e.write(ctx, journal.Person, func(c *change) error {
 		if err := c.InsertProject(p); err != nil {
 			return err
@@ -261,6 +268,15 @@ func (e *Engine) AddProject(ctx context.Context, path string) (Project, error) {
 func (e *Engine) SetAutopilot(ctx context.Context, project string, to Switch) error {
 	if to != Off && to != Stops && to != Free {
 		return fmt.Errorf("%w: the autopilot switch has no position %q", ErrRefused, to)
+	}
+	if to != Off && e.MayDrive != nil {
+		p, err := e.project(ctx, project)
+		if err != nil {
+			return err
+		}
+		if err := e.Drivable(ctx, p.Path); err != nil {
+			return err
+		}
 	}
 	return e.write(ctx, journal.Person, func(c *change) error {
 		p, err := c.Project(project)
@@ -514,6 +530,15 @@ func (e *Engine) StartManual(ctx context.Context, project, task, baseCommit stri
 // project and the machine have a place for it. chosenFor, when given, is the level of the project
 // the base was chosen for: under another one the start is refused.
 func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, tree string, chosenFor ...reach.Level) (Run, error) {
+	if e.MayDrive != nil {
+		p, err := e.project(ctx, project)
+		if err != nil {
+			return Run{}, err
+		}
+		if err := e.Drivable(ctx, p.Path); err != nil {
+			return Run{}, err
+		}
+	}
 	return e.start(ctx, project, task, baseCommit, tree, func(c *change, p Project) (Mode, error) {
 		mode := Mode(p.Autopilot)
 		switch {

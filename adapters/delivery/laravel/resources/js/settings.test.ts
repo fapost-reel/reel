@@ -230,6 +230,14 @@ describe('the access of the checks', () => {
         await field.setValue('open')
         expect(sent()).toEqual([['/projects/p/settings/check_access', { value: 'open' }]])
     })
+
+    it('is Closed in next, with why, whatever was chosen', async () => {
+        const why = 'Next keeps this closed whatever is chosen.'
+        const page = mount(Settings, { props: { ...frame, own: { parallel: 1, checksWait: 30, account: '', access: 'open', accessClosedBy: why }, team: team() } })
+        await flushPromises()
+        expect(page.find('#set-access').exists()).toBe(false)
+        expect(page.text().replace(/\s+/g, ' ')).toContain('Access of checks Closed ' + why)
+    })
 })
 
 describe('what the agent you talk with remembers', () => {

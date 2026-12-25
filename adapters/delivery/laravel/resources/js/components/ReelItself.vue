@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * "Reel itself" on This Mac: which build runs, what a stop would cut off and the last copy of the records. Where
- * there are builds to switch between, it says which one runs, offers the newer one and the way back instead.
+ * there are builds to switch between, it says which one runs, offers the newer one and the way back instead. In
+ * next it says that this is next and where stable, which carries the work, is.
  */
 import { Link } from '@inertiajs/vue3'
 import { computed } from 'vue'
@@ -62,7 +63,26 @@ const unsafe = { ...execution('running'), label: 'No' }
 <template>
     <section aria-labelledby="reel-itself">
         <h2 id="reel-itself">Reel itself</h2>
-        <table v-if="managed" class="set-table">
+        <table v-if="reel.stable" class="set-table">
+            <tbody>
+                <SettingRow name="Runs now">
+                    <span>Next<template v-if="reel.build">, <code>{{ reel.build.commit }}</code></template></span>
+                    <template #means>
+                        <template v-if="reel.build">Built from main as it was on {{ moment(reel.build.at) }}<template v-if="reel.build.changed">, with changes that are in no commit</template>. </template>
+                        For trying Reel itself: it has its own records and sends no messages.
+                    </template>
+                </SettingRow>
+                <SettingRow name="Stable">
+                    <span v-if="reel.stable.runs"><template v-if="reel.stable.build"><code>{{ reel.stable.build }}</code>, runs</template><template v-else>Runs</template></span>
+                    <span v-else>Does not answer</span>
+                    <template #means>
+                        <template v-if="reel.stable.runs">Your work goes on there, at <code>{{ reel.stable.address }}</code>. A project that stable has cannot be added here.</template>
+                        <template v-else>Start it with <code>reel serve</code>; a stable of an earlier build cannot answer. Until it does, no project can be added here and the autopilot takes no task.</template>
+                    </template>
+                </SettingRow>
+            </tbody>
+        </table>
+        <table v-else-if="managed" class="set-table">
             <tbody>
                 <SettingRow name="Runs now">
                     <span>Stable<template v-if="reel.build">, <code>{{ reel.build.commit }}</code></template></span>
@@ -74,12 +94,12 @@ const unsafe = { ...execution('running'), label: 'No' }
                     <template v-if="managed.offer">
                         <code>{{ short(managed.offer.commit) }}</code>
                         <p v-if="managed.phase === 'waiting'">
-                            Waits for
                             <template v-if="reel.inTheWay.length">
+                                Waits:
                                 <template v-for="(w, i) in reel.inTheWay" :key="w.kind + w.run + w.what + i">
                                     {{ i ? ', ' : '' }}{{ said(w)[0] }}<Link v-if="w.run" :href="'/projects/' + w.project + '/runs/' + w.run">{{ w.task }}</Link>{{ said(w)[1] }}{{ where(w) }} for {{ lasted(w.since) }}</template>
                             </template>
-                            <template v-else>what is under way</template>
+                            <template v-else>Waits for what is under way</template>
                         </p>
                         <p v-else-if="managed.phase === 'trying'">
                             <button type="button" class="btn primary" disabled>Trying it on a copy of your records</button>

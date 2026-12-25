@@ -189,8 +189,13 @@ func (p *parent) run(ctx context.Context) error {
 			if err = p.free(ctx); err != nil {
 				return err
 			}
+			args := local.Args(p.o.data, p.o.port, p.o.assets, p.o.noOpen)
+			// Only where it was named: a build of before the flag would not start with it.
+			if p.o.besideGiven {
+				args = append(args, "--beside", p.o.beside)
+			}
 			child, err = local.Run(local.Start{Program: program, Switching: switching, Log: p.folder.Log(commit),
-				Args: local.Args(p.o.data, p.o.port, p.o.assets, p.o.noOpen), Stdout: p.stdout, Stderr: p.stderr})
+				Args: args, Stdout: p.stdout, Stderr: p.stderr})
 		}
 		if err == nil {
 			if switching {

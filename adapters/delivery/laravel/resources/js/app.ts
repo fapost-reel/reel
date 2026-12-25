@@ -1,9 +1,12 @@
 import { createInertiaApp } from '@inertiajs/vue3'
 import { createApp, h, type DefineComponent } from 'vue'
 import '../css/app.css'
+import { nextLine } from './line'
 import { configureSocket } from './socket'
 
 configureSocket()
+// Two tabs of two Reels are told apart by their titles.
+if (nextLine()) document.title = 'Reel Next'
 
 // Every page is in one bundle: the program carries them all, so nothing is gained by splitting.
 const pages = import.meta.glob<{ default: DefineComponent }>('./pages/*.vue', { eager: true })

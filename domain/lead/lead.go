@@ -111,8 +111,11 @@ type Leader struct {
 	Desktop  notices.Desktop
 	Keys     secrets.Store
 	Keeper   secrets.Keeper
-	Page     string
-	Log      *slog.Logger
+	// ChecksClosed keeps the checks of every project from this machine's ports, whatever the project
+	// says: in a Reel that stands beside the one that carries the work.
+	ChecksClosed bool
+	Page         string
+	Log          *slog.Logger
 	// Data is Reel's data directory, where what was said in a conversation is kept; "" keeps none.
 	Data string
 
@@ -911,6 +914,9 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 		}
 		// Read at each attempt. Only where a pull request is opened does anybody wait for CI.
 		if req.Checks != nil && stage.Access {
+			if l.ChecksClosed {
+				access = nodes.Closed
+			}
 			req.Checks.Access = string(cmp.Or(access, nodes.Closed))
 			req.Checks.ToCI = req.Run.Reach == reach.PullRequest || req.Run.Reach == reach.Merge
 		}

@@ -26,6 +26,7 @@ paths:
   - domain/nodes/external.go
   - "domain/builds/**"
   - "adapters/builds/**"
+  - domain/nodes/other.go
 summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Trees, Forge, Secrets, Keeper, Telegram and Desktop, and whoever signals the end of an external stage, may, must and must not do.
 reviewed_at: 2026-12-25
 ---
@@ -77,6 +78,13 @@ contract only grows and each side ignores what it does not know.
   itself. It alone, holding `parent.lock`, writes `builds.json`, returns a copy, and reads `trying` as a switch that failed. A
   `builds.json` that cannot be read, or a current program that is missing, starts nothing and is named.
 - After the confirmation there is no automatic way back.
+
+**The other line** (`MayAdd`, `MayDrive` of `nodes.Engine`)
+
+- MAY wait a moment for another program, and refuse where it cannot tell (`nodes.Elsewhere`, with what to do).
+- MUST be asked outside any transaction. A refusal suspends no autopilot and sets no task aside: it passes by itself.
+- MUST compare folders as adding a project does: the same path or the same file. A second clone of a repository is another
+  project to both lines.
 
 **Source** (`domain/nodes`)
 

@@ -23,6 +23,8 @@ type own struct {
 	Account    string `json:"account"`
 	Depth      string `json:"depth"`
 	Access     string `json:"access"`
+	// AccessClosedBy is why the checks are closed whatever Access says, "" where it holds.
+	AccessClosedBy string `json:"accessClosedBy"`
 	// Conversations is "one" or "new": what the agent the person talks with remembers.
 	Conversations string `json:"conversations"`
 }
@@ -45,7 +47,7 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		return frame.Fail(err)
 	}
 	props := f.Props()
-	props["own"] = own{Parallel: p.Parallel, ChecksWait: p.ChecksWait, Account: p.Account, Depth: string(p.Depth), Access: string(p.Access),
+	props["own"] = own{Parallel: p.Parallel, ChecksWait: p.ChecksWait, Account: p.Account, Depth: string(p.Depth), Access: string(p.Access), AccessClosedBy: h.ChecksClosed,
 		Conversations: string(p.Conversations)}
 	// Read from the database alone, so that a live refresh can ask for it.
 	props["teamChange"] = shown(changes)

@@ -73,6 +73,10 @@ type Handler struct {
 	Backups  string
 	// Builds is nil where there are no builds to switch between.
 	Builds Builds
+	// Stable says how the stable Reel stands beside this one; nil where this one is stable.
+	Stable func(context.Context) Stable
+	// ChecksClosed is why this Reel keeps the checks closed whatever a project says, "" where it does not.
+	ChecksClosed string
 }
 
 type token struct {
@@ -116,7 +120,7 @@ func (h *Handler) Machine(r *web.Request) *web.Response {
 	}
 	props := f.Props()
 	props["notices"] = messages
-	props["reel"] = h.reel(f.Projects, running)
+	props["reel"] = h.reel(r, f.Projects, running)
 	// Lazy, so that a live refresh of the frame asks the Keychain nothing.
 	props["machine"] = inertia.Lazy(func(ctx context.Context) (machine, error) {
 		return machine{Parallel: set.Parallel, Token: h.token(ctx), Address: h.Address, Data: h.Data}, nil

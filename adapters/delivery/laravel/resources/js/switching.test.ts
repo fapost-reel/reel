@@ -54,6 +54,11 @@ describe('This Mac with builds', () => {
         expect(posted[0]?.[1]).toEqual({ commit: offer.commit, wait: true })
     })
 
+    it('names what a waiting switch waits for', async () => {
+        const page = await itself({ offer, busy: true, phase: 'waiting', target: offer.commit }, { inTheWay: [run] })
+        expect(said(page)).toContain('Waits: payments-retry is at implement')
+    })
+
     it('has no button for a build that lacks a check, and says which', async () => {
         const page = await itself({ offer: { ...offer, missing: ['the tests on this Mac failed'] } })
         expect(page.find('button').exists()).toBe(false)
