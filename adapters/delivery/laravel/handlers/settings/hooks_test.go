@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
+	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/hooks"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -24,6 +25,9 @@ func (m *mainBranch) Fresh(context.Context, string, string) (string, error) {
 }
 func (m *mainBranch) Holding(_ context.Context, root, _ string) (string, error) { return root, nil }
 func (m *mainBranch) Mend(context.Context, string, string) (bool, error)        { return false, nil }
+func (m *mainBranch) Since(context.Context, string, string, map[string]string) (forge.Since, error) {
+	return forge.Since{}, nil
+}
 
 func (m *mainBranch) Hooks(context.Context, string, string) (hooks.Set, bool, error) {
 	m.mu.Lock()

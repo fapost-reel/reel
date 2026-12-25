@@ -76,6 +76,9 @@ type Bases interface {
 	// Mend is asked when the copy did not give what stands on the commit. A copy that cannot give it
 	// whole is given up, so that the next Fresh makes it anew, and mended says so.
 	Mend(ctx context.Context, root, commit string) (mended bool, err error)
+	// Since compares a commit of the checkout with the copy as it is: nothing is fetched. documents
+	// are the hashes, by path, of those to look up on the default branch.
+	Since(ctx context.Context, root, commit string, documents map[string]string) (forge.Since, error)
 }
 
 // Leader leads every running run. One leads a machine's database. Its fields are set before Run,
@@ -131,9 +134,17 @@ type Leader struct {
 	again bool
 	// later says that such a look is already asked for after a pause.
 	later bool
-	// outcomes are the looks at unknown outcomes under way, by tree; looksClosed lets no new one begin.
-	outcomes    map[string]*outcomeLook
+	// looks are those under way into the trees of waiting runs, by tree; looksClosed lets no new one
+	// begin.
+	looks       map[string]*treeLook
 	looksClosed bool
+	// noting are the runs whose pause is being taken down, with the stop of each; followed is the last
+	// event whose pauses the loop has seen to. fetches are those of the default branch a look asked
+	// for, by project, and life is what they end with.
+	noting   map[string]int64
+	followed atomic.Int64
+	fetches  map[string]*fetching
+	life     context.Context
 	// alone are the ready runs a hotfix holds, as the log was told; only the look touches it.
 	alone map[string]bool
 	wg    sync.WaitGroup
@@ -163,7 +174,8 @@ func (l *Leader) Run(ctx context.Context) error {
 	l.led, l.broken = map[string]context.CancelFunc{}, map[string]bool{}
 	l.stops = map[string]context.CancelFunc{}
 	l.mu.Lock()
-	l.outcomes, l.looksClosed = map[string]*outcomeLook{}, false
+	l.looks, l.looksClosed = map[string]*treeLook{}, false
+	l.noting, l.fetches, l.life = map[string]int64{}, map[string]*fetching{}, ctx
 	l.mu.Unlock()
 	cursor, err := l.lastEvent(ctx)
 	if err == nil {
@@ -175,6 +187,9 @@ func (l *Leader) Run(ctx context.Context) error {
 		}
 		return fmt.Errorf("lead: what an earlier daemon left cannot be dealt with: %w", err)
 	}
+	// A pause from before this daemon is not taken down late: what changed since it began would pass
+	// for what it found.
+	l.followed.Store(cursor)
 	// Not before: the sweep would take a new dialog for one that was left.
 	l.swept.Store(true)
 	// Their own goroutines: the forge takes its time, a tree is slow to make, and no run waits for
@@ -239,6 +254,8 @@ func (l *Leader) look(ctx context.Context, cursor *int64, first bool) {
 	l.stopAsked(ctx)
 	for _, e := range events {
 		switch e.Type {
+		case "run." + string(nodes.RunWaiting):
+			l.note(ctx, e.Run, e.Seq)
 		case "run." + string(nodes.RunCompleted), "run." + string(nodes.RunFailed), "run." + string(nodes.RunCancelled):
 			l.wg.Go(func() {
 				l.endLooks(context.WithoutCancel(ctx), e.Run)
@@ -252,6 +269,7 @@ func (l *Leader) look(ctx context.Context, cursor *int64, first bool) {
 			})
 		}
 	}
+	l.followed.Store(*cursor)
 	l.activate(ctx)
 	var running []nodes.Run
 	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
