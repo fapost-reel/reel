@@ -17,7 +17,10 @@ const (
 	// titleWidth and bodyWidth are Jig's cuts of the two lines that say something, outcomeWidth its cut
 	// of what another program said. In characters: a cut never splits one.
 	titleWidth, bodyWidth, outcomeWidth = 80, 300, 200
-	mask                                = "********"
+	// cleanWidth is what of a text is searched for paths: the search takes the square of the length, and
+	// no more than bodyWidth of it is ever sent.
+	cleanWidth = 2000
+	mask       = "********"
 )
 
 // Message is one message before it is put together.
@@ -96,7 +99,7 @@ var (
 	encoded = regexp.MustCompile(`(?i)(?:~|%7E)?%2F(?:` + roots + `)%2F[^&` + separators + `]*`)
 )
 
-// strong are the roots that no folder inside a project is named after.
+// strong are the roots cut even inside a relative path: a folder of a project is seldom named so.
 var strong = []string{"~", "$", "/Users/", "/private/", "/Volumes/"}
 
 // cutPaths cuts the paths of this machine out of what stands between the addresses of the web.
@@ -194,7 +197,7 @@ func cutOther(s string) string {
 }
 
 // Clean is a text of a task as it may leave the machine: no known secret and no absolute path.
-func Clean(s string) string { return cutPaths(string(artifacts.Redact([]byte(s)))) }
+func Clean(s string) string { return cutPaths(Cut(string(artifacts.Redact([]byte(s))), cleanWidth)) }
 
 // OneLine is what another program said, as one line that may be shown and kept: the token it was given
 // masked, whatever else is secret or a path cut out.

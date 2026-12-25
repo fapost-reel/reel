@@ -3,6 +3,7 @@ package notices_test
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/fapost-reel/reel/domain/notices"
 )
@@ -158,5 +159,12 @@ func TestCleanCutsAPathWhateverStandsBeforeIt(t *testing.T) {
 		if got := notices.Clean(kept); got != kept {
 			t.Errorf("Clean(%q) = %q", kept, got)
 		}
+	}
+}
+
+// A question has no limit of its own, and the search for paths takes the square of a text's length.
+func TestCleanReadsNoMoreThanAMessageCanHold(t *testing.T) {
+	if got := utf8.RuneCountInString(notices.Clean(strings.Repeat("a/b ", 1000))); got > 2100 {
+		t.Errorf("%d characters", got)
 	}
 }
