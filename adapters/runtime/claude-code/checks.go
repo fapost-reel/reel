@@ -81,6 +81,13 @@ func (a *attempt) checked() (node cli, end *executors.Result) {
 		box, release, why, err = a.enter(ctx)
 	} else if open.access, open.note, open.ports = a.access(); len(open.ports) > 0 {
 		release, err = a.alone(ctx, "", "waiting for the checks of another open run to end")
+		// Asked again: the wait may have been long, and another Reel started in it.
+		if err == nil {
+			if open.access, open.note, open.ports = a.access(); len(open.ports) == 0 {
+				release()
+				release = func() {}
+			}
+		}
 	}
 	if err != nil {
 		return cli{}, &executors.Result{Status: executors.Stopped}

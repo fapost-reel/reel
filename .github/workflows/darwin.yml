@@ -1,7 +1,8 @@
 name: darwin
 
 # By hand only: macOS minutes count tenfold on this private repository, and a pull request could wait
-# for a machine for a long time. Before a merge the same tests run on a developer's Mac, in jig verify.
+# for a machine for a long time. The tests that Linux does not run are run on a developer's Mac before a
+# change is shipped, by make mac.
 on:
   workflow_dispatch:
 

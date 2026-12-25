@@ -113,8 +113,11 @@ type Leader struct {
 	Desktop  notices.Desktop
 	Keys     secrets.Store
 	Keeper   secrets.Keeper
-	Page     string
-	Log      *slog.Logger
+	// ChecksClosed keeps the checks of every project from this machine's ports, whatever the project
+	// says: in a Reel that stands beside the one that carries the work.
+	ChecksClosed bool
+	Page         string
+	Log          *slog.Logger
 	// Data is Reel's data directory, where what was said in a conversation is kept; "" keeps none.
 	Data string
 
@@ -527,7 +530,13 @@ func (l *Leader) activate(ctx context.Context) {
 				continue
 			}
 			_, on, err := l.Engine.Activate(ctx, r.Project, r.ID)
-			if err != nil && !errors.Is(err, nodes.ErrNoSlot) {
+			switch {
+			case err == nil, errors.Is(err, nodes.ErrNoSlot):
+			case errors.Is(err, nodes.ErrShut):
+				// It waits for its place in the next build, or for a gate that opens again, which writes
+				// no event.
+				l.lookLater(ctx)
+			default:
 				l.log().Error("a ready run cannot go on", "project", r.Project, "error", err)
 				l.lookAgain()
 			}
@@ -937,6 +946,9 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 		}
 		// Read at each attempt. Only where a pull request is opened does anybody wait for CI.
 		if req.Checks != nil && stage.Access {
+			if l.ChecksClosed {
+				access = nodes.Closed
+			}
 			req.Checks.Access = string(cmp.Or(access, nodes.Closed))
 			req.Checks.ToCI = req.Run.Reach == reach.PullRequest || req.Run.Reach == reach.Merge
 		}

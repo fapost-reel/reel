@@ -33,7 +33,7 @@ elif [ ! -d "$dir/node_modules" ]; then
 elif ! jp_have npm; then
   jp_skip "$label" "npm is not installed"
 else
-  jp_run "$label" "" npm --prefix "$dir" run check
+  jp_run "$label" "" scripts/in-turn npm --prefix "$dir" run check
 fi
 
 jp_end

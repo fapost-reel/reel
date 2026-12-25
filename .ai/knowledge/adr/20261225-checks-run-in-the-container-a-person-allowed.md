@@ -103,7 +103,11 @@ are searched for.
   which Jig writes meanwhile. A person's own git may run what was planted before they look.
 - A Laravel test that needs the application key needs it in `phpunit.xml`, or `.env` in `worktree.carry`, which an agent then reads.
 - While Reel has never seen Devilbox and Docker is off, an unchosen project starts and is checked on this Mac.
-- A second Reel, and `jig verify` beside it, do not wait for each other in the container.
+- A second Reel, and `jig verify` beside it, do not wait for each other in the container. The line next
+  (adr-20261225-stable-and-next-are-two-lines-and-a-parent-switches-the-builds) is one too: it keeps its checks on this Mac closed, but
+  a check in a container that a person allowed in next's own settings reaches this Mac and stable's page as any other does.
+- A build that its parent may still take back compares git's files only once it is told to work: the record it ends lies outside the
+  database, and a returned copy would lose what was found.
 - Not ported yet: Sail, a compose service, Lando, devcontainer and DDEV (`port-container-detectors`), risk tests in a container
   (`container-risk-tests`), Herd and `run.path` (`port-herd-and-host-runtime`).
 

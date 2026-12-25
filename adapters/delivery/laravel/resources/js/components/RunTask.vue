@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { ask } from '../actions'
 import { useForge } from '../forge'
 import { useStart } from '../start'
+import { useSwitching } from '../switching'
 import type { Accounts, Project, TaskList } from '../types'
 import ChooseAccount from './ChooseAccount.vue'
 import Window from './Window.vue'
@@ -56,10 +57,13 @@ async function change() {
         refusal.value = 'The accounts could not be read. Try again.'
     }
 }
+
+const { switching } = useSwitching()
 </script>
 
 <template>
-    <button type="button" class="btn run-task-button" @click="show">Run a task</button>
+    <!-- While a switch waits no run starts. -->
+    <button type="button" class="btn run-task-button" :disabled="switching?.phase === 'waiting'" @click="show">Run a task</button>
     <Window v-if="open" title="Run a task" @close="open = false">
         <p v-if="refusal" class="tone-fail" role="alert">{{ refusal }}</p>
         <ChooseAccount v-if="logins.length" :logins="logins" :current="list?.account" :busy="busy" @choose="choose" />

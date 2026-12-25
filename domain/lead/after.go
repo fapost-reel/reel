@@ -187,7 +187,10 @@ func (l *Leader) dispatch(ctx context.Context, w *afterWork) {
 		l.wg.Go(func() {
 			wait := time.Duration(0)
 			if err := l.runScripts(ctx, project); err != nil && ctx.Err() == nil {
-				l.log().Warn("a script of a project cannot be run yet", "project", project, "error", err)
+				// A shut gate is no failure: the scripts stay due.
+				if !errors.Is(err, nodes.ErrShut) {
+					l.log().Warn("a script of a project cannot be run yet", "project", project, "error", err)
+				}
 				wait = pause
 			}
 			w.end(w.running, "run ", project, wait)
@@ -291,6 +294,13 @@ func (l *Leader) startScript(ctx context.Context, run string, due nodes.Script) 
 	}
 	id := workspace.ScriptPrefix + strings.ToLower(rand.Text())
 	live := context.WithoutCancel(ctx)
+	// From before the claim until its end is written.
+	// With the gate shut nothing is claimed, so the script stays due.
+	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkScript, Run: run, What: due.Path})
+	if err != nil {
+		return err
+	}
+	defer leave()
 	s, ok, err := l.Engine.StartScript(live, run, due.Path, due.Seq, id)
 	if err != nil || !ok {
 		return err

@@ -42,17 +42,29 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     (adr-20261225-reel-tells-the-person-once-through-their-own-bot-and-a-program-of-its-own);
   - **external** (`domain/external`) — the stages of a route that happen outside Reel, the signals that end them, and how long each waited. `nodes`
     begins and ends them after ship, as events of the completed run (adr-20261225-an-external-stage-is-events-after-a-completed-run);
+  - **builds** (`domain/builds`) — what `builds.json` holds, which build may take over the records, which builds are kept and when
+    going back is allowed (convention-core-ports);
   - **release** (`domain/release`) — whether a change raises the version the project declares;
   - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks and its merge.
-- **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL),
+- **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL; it copies them before a migration,
+  puts the copy back when one fails and refuses those of a newer build, convention-core-ports),
   `adapters/store/files` (contents of artifacts and texts of instructions), `adapters/tasks/jig` (task folders
   and the queue, through `jigformat`; it asks git whether the project ignores them, and whether an epic's branch is merged), `adapters/project/git` (a
   project's process, knowledge, specifications and team settings at a commit, and which repository holds it: the person's or Reel's copy of the default
   branch). What the ports promise: convention-core-ports.
 - **The daemon and the interface** (adr-20261222-one-door-in-front-of-the-daemon, convention-daemon-and-page):
-  - `cmd/reel` — the program, and where the product's adapters are wired: the one command `serve`
+  - `cmd/reel` — the program, which keeps the last build that served beside the records (`last-good/` of the data folder) and
+    says on "This Mac" which build runs and what a stop would cut off; and where the product's adapters are wired: the one command `serve`
     (adr-20261222-everything-is-done-on-the-page); running a task needs macOS, elsewhere the page only shows;
-  - `adapters/delivery/daemon` — the door, the way in, the socket on which `reel serve` asks for a link, start and stop; no framework;
+  - `serve --next` is the line *next* beside stable: a data folder marked `next`, no messages, checks closed, and no project
+    that stable has (`nodes.Engine.MayAdd` and `MayDrive`, asked over the other line's socket);
+  - on a data folder with `builds.json` `cmd/reel serve` is a parent that runs the current build as a child and puts the previous
+    one back when a new one does not start; the build that runs carries out a switch a person asked for;
+  - `adapters/builds/local` — the folder of the builds, `builds.json`, the parent's lock and the child processes; no framework;
+  - `cmd/reel-build` — `make next` and `make stable`: a build of origin's main in a clone of its own, its checks, and the folder
+    put in place last;
+  - `adapters/delivery/daemon` — the door, the way in, the socket on which `reel serve` asks for a link and the other line what to keep
+    away from, start and stop; no framework;
   - `adapters/desktop/macos` — the system's window that chooses a project's folder, for the interface's `Folders`, and Reel's notifications, shown by
     `Reel.app`, a small Swift program that `make build` compiles into `reel`; macOS only;
   - `adapters/channel/telegram` — messages through the person's own bot;
@@ -96,8 +108,9 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **Recorded runtime streams** (`adapters/runtime/<name>/testdata`, recorder in `adapters/runtime/testdata/tools`)
   — what Claude Code, Codex CLI and OpenCode really send, for the adapters' contract tests, and the matrix of
   what each can do (feature-cli-capabilities). The adapters of Codex CLI and OpenCode are not built.
-- **Which tests a short check runs** (`.ai/verify/go.map`, held to the imports by `internal/verifymap`) — tests only, nothing of the
-  program (convention-continuous-integration).
+- **Which tests run when** — tests only, nothing of the program: `.ai/verify/go.map`, held to the imports by
+  `internal/verifymap`, for a short check; `make mac` for the heavy tests; `scripts/in-turn`, which every check on a Mac goes
+  through, held by `internal/turn` (convention-checks-on-this-mac, convention-continuous-integration).
 - **Sandbox experiment** (`spikes/parallel-sandbox`) — a Seatbelt profile, a proxy with a host list and a run of
   two real CLIs at once, as evidence for the sandbox adapter (feature-seatbelt-sandbox). It is not the adapter,
   and its tests run by hand on macOS, not in CI. `spikes/` holds such experiments; no product code uses them.
@@ -155,7 +168,7 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
 - `adapters/*` depend on `domain/*` and on their outside world (a CLI, the Keychain, SQLite, the
   framework).
 - `cmd/reel` depends on both and is the only place that wires them for the product; `cmd/reel-demo` wires what its fake
-  runs need.
+  runs need, and `cmd/reel-build` what places a build.
 - The interface (Inertia + Vue) receives server props and journal events; it never owns state
   (adr-20261221-one-repository-with-an-inertia-vue-interface). The exceptions are the unsent draft of a new task
   (feature-new-task-page), the marks on knowledge that are not sent yet (feature-knowledge-page) and the edited text of an agreement

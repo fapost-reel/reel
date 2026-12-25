@@ -108,7 +108,11 @@ watch(
                                 time: it knows only what you agreed on before, and nothing said is kept.
                             </template>
                         </SettingRow>
-                        <SettingRow name="Access of checks" field="set-access" :refusal="access.refusal()">
+                        <SettingRow v-if="own.accessClosedBy" name="Access of checks">
+                            Closed
+                            <template #means>{{ own.accessClosedBy }}</template>
+                        </SettingRow>
+                        <SettingRow v-else name="Access of checks" field="set-access" :refusal="access.refusal()">
                             <select id="set-access" v-model="fields.access.value" class="field" :disabled="access.busy.value" @change="access.save()">
                                 <option value="closed">Closed</option>
                                 <option value="open">Open</option>
@@ -117,7 +121,7 @@ watch(
                                 What the checks of a task reach on this Mac when they run on it; checks in a container do not use it. Closed: no port. Open: every port but Reel's own, so code of a task
                                 can read and change what listens there without a password, such as a local database, and a port its test opens
                                 answers on your local network too. Through a service on this Mac that has a way out, that code may reach the
-                                internet. A second Reel on this Mac is not closed to it. Open checks run one at a time, and the agent's rights
+                                internet. A second Reel on this Mac, Reel Next, is closed to it, but for the proxies of its agents. Open checks run one at a time, and the agent's rights
                                 stay as they are. A check the sandbox refuses is left to CI, and Reel asks you before it merges such a run.
                             </template>
                         </SettingRow>

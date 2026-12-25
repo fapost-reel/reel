@@ -70,7 +70,7 @@ adr-20261224-reel-sees-a-risk-test-fail-without-the-change, where such a refusal
 - A test that listens on every address answers in the local network: Seatbelt has no rule that lets a node listen and forbids that.
 - The checks of a second open project wait, up to 30 minutes for each one before them.
 - A refusal is known by what a check prints. A test that prints such words when it fails is left to CI; the person is asked before the merge.
-- Reel's own tests of the sandbox cannot run inside a sandbox and are always left. A full `jig verify` on a Mac runs them before a merge
+- Reel's own tests of the sandbox cannot run inside a sandbox and never run in a run of Reel. `make mac` runs them
   (convention-continuous-integration).
 - The scripts of `hooks.*` that need a port are still blocked (adr-20261224-the-projects-scripts-guard-three-gates).
 - Docker's socket stays closed. From an allowed container Reel's ports may be reachable, `check_access` does not apply there,

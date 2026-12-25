@@ -3,6 +3,25 @@
 Canonical ubiquitous language for this project. One entry per term. Use the canonical
 term in source code, database schema, APIs, documentation and commit messages.
 
+## Build
+
+One compiled Reel, named by the commit it was made from, seven characters of it, and that commit's time. A build made from
+a tree with changes in no commit says so; one made outside a checkout names none. The builds a line can switch to stand in
+`builds/<commit>/` of its data folder, each with its program, its checks and what it said when it was last started.
+
+Informal synonyms: version (avoid: that of a journal event, or of a project's release), release.
+Use in: source code, documentation.
+
+## Line
+
+A Reel on a data folder and a port of its own: `stable`, which carries the work and moves to another build only when a
+person presses for it, and `next`, started with `reel serve --next` beside it for trying Reel itself. Next runs the newest
+build of stable's folder, has records of its own, sends no message and takes no project of stable's. The word *channel* is
+taken by the channels of messages.
+
+Informal synonyms: channel (avoid).
+Use in: source code, documentation.
+
 ## Route
 
 The ordered stages a task goes through, chosen by its risk class (T0–T4) and its depth, defined in the project's process

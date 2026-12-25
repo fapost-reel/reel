@@ -100,6 +100,10 @@ func (l *Leader) Stands(ctx context.Context, run string) error {
 // commit it would start from. may says what Jig's files hold against the start, and is asked before
 // git and the forge. class is the task's, read once the checkout has passed.
 func (l *Leader) ready(ctx context.Context, project, task string, may func(root string) error, class func(root string) process.Class) (string, error) {
+	// Asked before anything is made or fetched, and again where the run is written.
+	if err := l.Engine.MayBegin(nodes.WorkRun); err != nil {
+		return "", err
+	}
 	var p nodes.Project
 	var unfinished []nodes.Run
 	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {

@@ -10,6 +10,7 @@ paths:
   - "domain/reach/**"
   - "domain/external/**"
   - domain/nodes/external.go
+  - cmd/reel/switcher.go
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
 reviewed_at: 2026-12-25
 ---
@@ -31,6 +32,19 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 
 ## Constraints
 
+- What a stop of the daemon would cut off is `Engine.InTheWay`: the running runs, read from the store, and what is counted in
+  memory while it is under way (a script after a merge, a dialog, a conversation about a step, the reading of an issue, a merge, an update of a branch, the
+  sending of a change). A new way to begin such work passes `Engine.Enter`, or "This Mac" says that a stop is safe when it is not.
+- The same entry is a gate that a switch of builds shuts (`nodes.WorkGate`, shared by copies of the engine, in memory only). While
+  Reel waits to switch (`Drain`) new runs, dialogs, conversations, readings of issues and whatever would set a waiting manual run
+  going are refused with the reason; merges, updates, scripts and sends of finished runs go on, and a run that runs may be replaced by
+  one of another class. Closed, it lets nothing in; it is closed first and looked at second (`CloseIfIdle`, one writing
+  transaction). A run asks twice: early (`MayBegin`, before the task's folder, the fetch and the tree) and in the transaction that
+  writes it running (`domain/nodes/gatekeeper.go`), which every write of a run's row passes. The end of work under way is never
+  refused: the end of a conversation is written, and a manual run it held stays held while the gate is shut. A refusal is
+  `ErrShut`, sets no task aside and suspends nothing. A gate that opens again writes no event, so whoever was refused has to look
+  again by itself (`lookLater`). A wait for a merge is not stretched by a closed gate, which is closed only
+  for as long as a switch takes.
 - When the store fails to give or take something, the leader has to look again without a new event (`lookAgain`). A
   run would otherwise stand still until something else happens.
 - A result is written on a context that outlives the daemon's stop. A stop waits up to 15 seconds for an agent and 30
@@ -321,5 +335,5 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Where an autopilot run starts from: adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps.
 - What the autopilot takes, the level, and who is asked: adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks.
 - One command: adr-20261222-everything-is-done-on-the-page.
-- `REEL_REAL=1 go test -run TestARealAgentTakesATaskToAPullRequest ./cmd/reel` takes a small task through the route with the
+- `REEL_REAL=1 scripts/in-turn go test -run TestARealAgentTakesATaskToAPullRequest ./cmd/reel` takes a small task through the route with the
   person's Claude Code and a local repository. It spends their subscription, so it never runs by itself.

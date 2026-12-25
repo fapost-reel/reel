@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -1155,4 +1156,119 @@ func TestATaskWhoseRouteCannotStartHoldsNoOther(t *testing.T) {
 			t.Error("the autopilot is suspended")
 		}
 	})
+}
+
+// While Reel waits to switch, the autopilot makes no tree and fetches nothing, and a refusal by the
+// gate sets no task aside: it is taken as soon as the gate is open.
+func TestTheQueueWaitsAtAShutGate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.queue("a", 0)
+		w.autopilot(nodes.Free)
+		l := w.leader(w.store)
+		l.Aside = time.Hour
+		l.Engine.Drain(switching)
+		stop := run(w, l)
+		defer stop()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if n := len(w.trees.made()); n != 0 || len(w.runs()) != 0 || w.projectNow().Suspended != "" {
+			t.Fatalf("%d trees, %d runs, %q", n, len(w.runs()), w.projectNow().Suspended)
+		}
+		l.Engine.Reopen()
+		time.Sleep(6 * time.Second)
+		synctest.Wait()
+		w.expectTaken("a")
+	})
+	// The gate shuts between the tree and its run: the tree goes, and the task is not put aside.
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.queue("a", 0)
+		w.autopilot(nodes.Free)
+		l := w.leader(w.store)
+		l.Aside = time.Hour
+		w.trees.creating = func() { l.Engine.Drain(switching) }
+		stop := run(w, l)
+		defer stop()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		made := w.trees.made()
+		if len(w.runs()) != 0 || len(made) != 1 || !slices.Contains(w.trees.gone(), made[0]) || w.projectNow().Suspended != "" {
+			t.Fatalf("%d runs, trees %q, removed %q, %q", len(w.runs()), made, w.trees.gone(), w.projectNow().Suspended)
+		}
+		w.trees.creating = nil
+		l.Engine.Reopen()
+		time.Sleep(6 * time.Second)
+		synctest.Wait()
+		w.expectTaken("a")
+	})
+}
+
+// A run answered while a switch waits goes on once the switch is given up, with nothing else happening.
+func TestAnAnsweredRunGoesOnWhenTheGateOpens(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.asking()
+		r := w.auto("first", nodes.Stops)
+		l := w.leader(w.store)
+		stop := run(w, l)
+		defer stop()
+		settle()
+		l.Engine.Drain(switching)
+		w.answer(r.ID)
+		settle()
+		if got := w.run(r.ID).Status; got != nodes.RunReady {
+			t.Fatalf("while the gate is shut: %s", got)
+		}
+		l.Engine.Reopen()
+		time.Sleep(2 * time.Minute)
+		synctest.Wait()
+		if got := w.run(r.ID).Status; got == nodes.RunReady {
+			t.Error("it stands still")
+		}
+	})
+}
+
+// Where the other Reel of the Mac keeps the project from this one, the autopilot makes no tree, and
+// that sets no task aside and suspends nothing: it passes by itself.
+func TestTheQueueWaitsForTheOtherLine(t *testing.T) {
+	for name, late := range map[string]bool{"before the tree": false, "between the tree and its run": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.queue("a", 0)
+				w.autopilot(nodes.Free)
+				l := w.leader(w.store)
+				l.Aside = time.Hour
+				var away atomic.Bool
+				away.Store(!late)
+				l.Engine.MayDrive = func(context.Context, string) error {
+					if away.Load() {
+						return nodes.Elsewhere("Stable does not answer.")
+					}
+					return nil
+				}
+				if late {
+					w.trees.creating = func() { away.Store(true) }
+				}
+				stop := run(w, l)
+				defer stop()
+				time.Sleep(time.Minute)
+				synctest.Wait()
+				made := w.trees.made()
+				if late && (len(made) == 0 || !slices.Contains(w.trees.gone(), made[0])) || !late && len(made) != 0 {
+					t.Fatalf("trees %q, removed %q", made, w.trees.gone())
+				}
+				if len(w.runs()) != 0 || w.projectNow().Suspended != "" {
+					t.Fatalf("%d runs, %q", len(w.runs()), w.projectNow().Suspended)
+				}
+				// The same leader goes on: what it put aside it would still remember.
+				w.trees.creating = nil
+				away.Store(false)
+				time.Sleep(6 * time.Second)
+				synctest.Wait()
+				w.expectTaken("a")
+			})
+		})
+	}
 }

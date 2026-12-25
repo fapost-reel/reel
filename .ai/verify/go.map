@@ -1,6 +1,7 @@
-# Which tests a narrowed `jig verify --files` runs: each package and its direct importers, without
-# cmd/* and the sandbox, whose tests are slow. It is for macOS: on Linux `go vet` stops at the packages
-# that build only there. A full `jig verify`, here or in CI, reads no map.
+# Which tests a narrowed `jig verify` runs, `--files` or under verify.full_run: ci: each package and its
+# direct importers, without cmd/* and the heavy packages, MAC in the Makefile, which `make mac` runs once
+# before a change is shipped. It is for macOS: on Linux `go vet` stops at the packages that build only
+# there. A full `jig verify`, here or in CI, reads no map.
 #
 # Each path ends in "/" on purpose: Jig then takes it as it is, and without it adds every package
 # that depends on it, cmd/reel among them. After an upgrade of Jig, look at the package list again.
@@ -11,63 +12,77 @@
 adapters/delivery/laravel/handlers/autopilot/*.go  ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/ ./internal/verifymap/
 adapters/delivery/laravel/handlers/decisions/*.go  ./adapters/delivery/laravel/handlers/decisions/ ./adapters/delivery/laravel/ ./internal/verifymap/
 adapters/delivery/laravel/handlers/knowledge/*.go  ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/delivery/laravel/ ./internal/verifymap/
-adapters/delivery/laravel/handlers/frame/*.go  ./adapters/delivery/laravel/handlers/frame/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/handlers/decisions/ ./adapters/delivery/laravel/handlers/projects/ ./adapters/delivery/laravel/handlers/queue/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/delivery/laravel/handlers/specs/ ./internal/verifymap/
+adapters/delivery/laravel/handlers/frame/*.go  ./adapters/delivery/laravel/handlers/frame/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/handlers/decisions/ ./adapters/delivery/laravel/handlers/projects/ ./adapters/delivery/laravel/handlers/queue/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/delivery/laravel/handlers/specs/ ./internal/verifymap/
 adapters/delivery/laravel/handlers/projects/*.go  ./adapters/delivery/laravel/handlers/projects/ ./adapters/delivery/laravel/ ./internal/verifymap/
-adapters/delivery/laravel/handlers/queue/*.go  ./adapters/delivery/laravel/handlers/queue/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/runs/ ./internal/verifymap/
+adapters/delivery/laravel/handlers/queue/*.go  ./adapters/delivery/laravel/handlers/queue/ ./adapters/delivery/laravel/ ./internal/verifymap/
 adapters/delivery/laravel/handlers/runs/*.go  ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/terminal/ ./internal/verifymap/
 adapters/delivery/laravel/handlers/settings/*.go  ./adapters/delivery/laravel/handlers/settings/ ./adapters/delivery/laravel/ ./internal/verifymap/
 adapters/delivery/laravel/handlers/specs/*.go  ./adapters/delivery/laravel/handlers/specs/ ./adapters/delivery/laravel/ ./internal/verifymap/
 adapters/delivery/laravel/bootstrap/*.go  ./adapters/delivery/laravel/bootstrap/ ./adapters/delivery/laravel/ ./internal/verifymap/
 adapters/delivery/laravel/live/*.go  ./adapters/delivery/laravel/live/ ./adapters/delivery/laravel/ ./internal/verifymap/
-adapters/delivery/laravel/terminal/*.go  ./adapters/delivery/laravel/terminal/ ./adapters/delivery/daemon/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/runs/ ./internal/verifymap/
-adapters/delivery/laravel/reeltest/*.go  ./adapters/delivery/laravel/reeltest/ ./adapters/delivery/daemon/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/handlers/decisions/ ./adapters/delivery/laravel/handlers/frame/ ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/delivery/laravel/handlers/projects/ ./adapters/delivery/laravel/handlers/queue/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/delivery/laravel/live/ ./adapters/delivery/laravel/terminal/ ./adapters/delivery/laravel/handlers/specs/ ./internal/verifymap/
+adapters/delivery/laravel/terminal/*.go  ./adapters/delivery/laravel/terminal/ ./adapters/delivery/daemon/ ./adapters/delivery/laravel/ ./internal/verifymap/
+adapters/delivery/laravel/reeltest/*.go  ./adapters/delivery/laravel/reeltest/ ./adapters/delivery/daemon/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/handlers/decisions/ ./adapters/delivery/laravel/handlers/frame/ ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/delivery/laravel/handlers/projects/ ./adapters/delivery/laravel/handlers/queue/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/delivery/laravel/live/ ./adapters/delivery/laravel/terminal/ ./adapters/delivery/laravel/handlers/specs/ ./internal/verifymap/
 adapters/delivery/laravel/resources/*.go  ./adapters/delivery/laravel/resources/ ./adapters/delivery/laravel/bootstrap/ ./internal/verifymap/
 adapters/delivery/laravel/routes/*.go  ./adapters/delivery/laravel/routes/ ./adapters/delivery/laravel/ ./internal/verifymap/
 adapters/delivery/daemon/**  ./adapters/delivery/daemon/ ./internal/verifymap/
-adapters/delivery/laravel/*.go  ./adapters/delivery/laravel/ ./adapters/delivery/daemon/ ./adapters/delivery/laravel/handlers/projects/ ./adapters/delivery/laravel/handlers/runs/ ./internal/verifymap/
+adapters/delivery/laravel/*.go  ./adapters/delivery/laravel/ ./adapters/delivery/daemon/ ./adapters/delivery/laravel/handlers/projects/ ./internal/verifymap/
+adapters/builds/local/**  ./adapters/builds/local/ ./internal/verifymap/
 adapters/container/docker/**  ./adapters/container/docker/ ./internal/verifymap/
 adapters/channel/telegram/**  ./adapters/channel/telegram/ ./internal/verifymap/
 adapters/desktop/macos/**  ./adapters/desktop/macos/ ./internal/verifymap/
 adapters/forge/forgetest/**  ./adapters/forge/forgetest/ ./adapters/forge/github/ ./adapters/forge/gitlab/ ./internal/verifymap/
-adapters/forge/gitlab/gitlabtest/**  ./adapters/forge/gitlab/gitlabtest/ ./adapters/forge/ ./adapters/forge/gitlab/ ./adapters/runtime/ship/ ./internal/verifymap/
-adapters/forge/gitlab/**  ./adapters/forge/gitlab/ ./adapters/forge/ ./adapters/runtime/ship/ ./internal/verifymap/
-adapters/forge/github/**  ./adapters/forge/github/ ./adapters/forge/ ./adapters/runtime/ship/ ./internal/verifymap/
-adapters/forge/**  ./adapters/forge/ ./adapters/runtime/ship/ ./internal/verifymap/
-adapters/project/git/**  ./adapters/project/git/ ./adapters/runtime/claude-code/ ./adapters/runtime/ship/ ./adapters/store/sqlite/ ./internal/verifymap/
+adapters/forge/gitlab/gitlabtest/**  ./adapters/forge/gitlab/gitlabtest/ ./adapters/forge/ ./adapters/forge/gitlab/ ./internal/verifymap/
+adapters/forge/gitlab/**  ./adapters/forge/gitlab/ ./adapters/forge/ ./internal/verifymap/
+adapters/forge/github/**  ./adapters/forge/github/ ./adapters/forge/ ./internal/verifymap/
+adapters/forge/**  ./adapters/forge/ ./internal/verifymap/
+adapters/project/git/**  ./adapters/project/git/ ./adapters/store/sqlite/ ./internal/verifymap/
 adapters/runtime/claude-code/**  ./adapters/runtime/claude-code/ ./adapters/runtime/ ./domain/artifacts/ ./internal/verifymap/
 adapters/runtime/ship/**  ./adapters/runtime/ship/ ./internal/verifymap/
-adapters/sandbox/seatbelt/**  ./adapters/sandbox/seatbelt/ ./adapters/runtime/claude-code/ ./adapters/trees/apfs/ ./internal/verifymap/
-adapters/secrets/keychain/**  ./adapters/secrets/keychain/ ./adapters/runtime/claude-code/ ./internal/verifymap/
-adapters/store/files/**  ./adapters/store/files/ ./adapters/runtime/claude-code/ ./adapters/store/sqlite/ ./internal/verifymap/
-adapters/store/sqlite/**  ./adapters/store/sqlite/ ./adapters/runtime/claude-code/ ./internal/verifymap/
-adapters/tasks/jig/**  ./adapters/tasks/jig/ ./adapters/runtime/claude-code/ ./adapters/store/sqlite/ ./internal/verifymap/
-adapters/trees/apfs/**  ./adapters/trees/apfs/ ./adapters/runtime/claude-code/ ./internal/verifymap/
+adapters/sandbox/seatbelt/**  ./adapters/sandbox/seatbelt/ ./internal/verifymap/
+adapters/secrets/keychain/**  ./adapters/secrets/keychain/ ./internal/verifymap/
+adapters/store/files/**  ./adapters/store/files/ ./adapters/store/sqlite/ ./internal/verifymap/
+adapters/store/sqlite/**  ./adapters/store/sqlite/ ./internal/verifymap/
+adapters/tasks/jig/**  ./adapters/tasks/jig/ ./adapters/store/sqlite/ ./internal/verifymap/
+adapters/trees/apfs/**  ./adapters/trees/apfs/ ./internal/verifymap/
 domain/executors/executorstest/**  ./domain/executors/executorstest/ ./adapters/store/sqlite/ ./internal/verifymap/
-domain/nodes/nodestest/**  ./domain/nodes/nodestest/ ./adapters/store/sqlite/ ./adapters/tasks/jig/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
-domain/process/processtest/**  ./domain/process/processtest/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/runtime/claude-code/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./domain/process/ ./internal/verifymap/
+domain/nodes/nodestest/**  ./domain/nodes/nodestest/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
+domain/process/processtest/**  ./domain/process/processtest/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./domain/process/ ./internal/verifymap/
 adapters/runtime/**  ./adapters/runtime/ ./domain/artifacts/ ./internal/verifymap/
 cmd/reel/**  ./cmd/reel/ ./internal/verifymap/
+cmd/reel-build/**  ./cmd/reel-build/ ./internal/verifymap/
 cmd/reel-demo/**  ./cmd/reel-demo/ ./internal/verifymap/
-domain/artifacts/**  ./domain/artifacts/ ./adapters/delivery/laravel/handlers/decisions/ ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/forge/github/ ./adapters/forge/gitlab/ ./adapters/runtime/claude-code/ ./adapters/runtime/ship/ ./adapters/store/files/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./domain/notices/ ./domain/process/ ./domain/tracker/ ./domain/verify/ ./adapters/delivery/laravel/handlers/specs/ ./internal/verifymap/
-domain/executors/**  ./domain/executors/ ./adapters/delivery/daemon/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/terminal/ ./adapters/forge/ ./adapters/forge/github/ ./adapters/forge/gitlab/ ./adapters/project/git/ ./adapters/runtime/claude-code/ ./adapters/runtime/ship/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./domain/process/ ./domain/tracker/ ./internal/verifymap/
-domain/external/**  ./domain/external/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/project/git/ ./adapters/store/sqlite/ ./domain/nodes/ ./domain/process/ ./internal/verifymap/
-domain/forge/**  ./domain/forge/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/frame/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/forge/ ./adapters/forge/github/ ./adapters/forge/gitlab/ ./adapters/runtime/ship/ ./domain/lead/ ./internal/verifymap/
-domain/jigformat/**  ./domain/jigformat/ ./adapters/delivery/laravel/handlers/queue/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/delivery/laravel/handlers/specs/ ./adapters/project/git/ ./adapters/runtime/ship/ ./adapters/store/sqlite/ ./adapters/tasks/jig/ ./domain/artifacts/ ./domain/knowledge/ ./domain/lead/ ./domain/nodes/ ./domain/settings/ ./domain/tracker/ ./domain/verify/ ./internal/verifymap/
-domain/hooks/**  ./domain/hooks/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/project/git/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
-domain/journal/**  ./domain/journal/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/live/ ./adapters/runtime/claude-code/ ./adapters/store/sqlite/ ./domain/artifacts/ ./domain/external/ ./domain/lead/ ./domain/nodes/ ./domain/tracker/ ./internal/verifymap/
-domain/knowledge/**  ./domain/knowledge/ ./adapters/project/git/ ./adapters/runtime/ship/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./adapters/delivery/laravel/handlers/knowledge/ ./internal/verifymap/
-domain/lead/**  ./domain/lead/ ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/delivery/laravel/handlers/specs/ ./internal/verifymap/
-domain/nodes/**  ./domain/nodes/ ./adapters/delivery/daemon/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/handlers/decisions/ ./adapters/delivery/laravel/handlers/frame/ ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/delivery/laravel/handlers/projects/ ./adapters/delivery/laravel/handlers/queue/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/delivery/laravel/live/ ./adapters/project/git/ ./adapters/runtime/claude-code/ ./adapters/runtime/ship/ ./adapters/store/sqlite/ ./adapters/tasks/jig/ ./domain/lead/ ./adapters/delivery/laravel/handlers/specs/ ./internal/verifymap/
-domain/notices/**  ./domain/notices/ ./adapters/channel/telegram/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/desktop/macos/ ./adapters/secrets/keychain/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
-domain/process/**  ./domain/process/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/handlers/decisions/ ./adapters/delivery/laravel/handlers/queue/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/project/git/ ./adapters/runtime/claude-code/ ./adapters/store/sqlite/ ./adapters/tasks/jig/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
-domain/reach/**  ./domain/reach/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/handlers/frame/ ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/runtime/ship/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./domain/settings/ ./internal/verifymap/
-domain/release/**  ./domain/release/ ./adapters/runtime/ship/ ./internal/verifymap/
-domain/secrets/**  ./domain/secrets/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/runtime/claude-code/ ./adapters/secrets/keychain/ ./domain/lead/ ./internal/verifymap/
-domain/settings/**  ./domain/settings/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/project/git/ ./adapters/runtime/ship/ ./adapters/trees/apfs/ ./domain/lead/ ./domain/nodes/ ./domain/verify/ ./internal/verifymap/
-domain/verify/**  ./domain/verify/ ./adapters/project/git/ ./adapters/runtime/claude-code/ ./domain/lead/ ./internal/verifymap/
-domain/workspace/**  ./domain/workspace/ ./adapters/container/docker/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/project/git/ ./adapters/runtime/claude-code/ ./adapters/runtime/ship/ ./adapters/store/sqlite/ ./adapters/tasks/jig/ ./adapters/trees/apfs/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
-internal/buildinfo/**  ./internal/buildinfo/ ./internal/verifymap/
+domain/artifacts/**  ./domain/artifacts/ ./adapters/delivery/laravel/handlers/decisions/ ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/delivery/laravel/handlers/specs/ ./adapters/forge/github/ ./adapters/forge/gitlab/ ./adapters/store/files/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./domain/notices/ ./domain/process/ ./domain/tracker/ ./domain/verify/ ./internal/verifymap/
+domain/builds/**  ./domain/builds/ ./adapters/builds/local/ ./internal/verifymap/
+domain/executors/**  ./domain/executors/ ./adapters/delivery/daemon/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/terminal/ ./adapters/forge/ ./adapters/forge/github/ ./adapters/forge/gitlab/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./domain/process/ ./domain/tracker/ ./internal/verifymap/
+domain/external/**  ./domain/external/ ./adapters/store/sqlite/ ./domain/nodes/ ./domain/process/ ./internal/verifymap/
+domain/forge/**  ./domain/forge/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/frame/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/forge/ ./adapters/forge/github/ ./adapters/forge/gitlab/ ./domain/lead/ ./internal/verifymap/
+domain/jigformat/**  ./domain/jigformat/ ./adapters/delivery/laravel/handlers/queue/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/delivery/laravel/handlers/specs/ ./adapters/store/sqlite/ ./domain/artifacts/ ./domain/knowledge/ ./domain/lead/ ./domain/nodes/ ./domain/settings/ ./domain/tracker/ ./domain/verify/ ./internal/verifymap/
+domain/hooks/**  ./domain/hooks/ ./adapters/delivery/laravel/handlers/settings/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
+domain/journal/**  ./domain/journal/ ./adapters/delivery/laravel/live/ ./adapters/store/sqlite/ ./domain/artifacts/ ./domain/external/ ./domain/lead/ ./domain/nodes/ ./domain/tracker/ ./internal/verifymap/
+domain/knowledge/**  ./domain/knowledge/ ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
+domain/lead/**  ./domain/lead/ ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/delivery/laravel/handlers/specs/ ./internal/verifymap/
+domain/nodes/**  ./domain/nodes/ ./adapters/delivery/daemon/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/handlers/decisions/ ./adapters/delivery/laravel/handlers/frame/ ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/delivery/laravel/handlers/projects/ ./adapters/delivery/laravel/handlers/queue/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/delivery/laravel/handlers/specs/ ./adapters/delivery/laravel/live/ ./adapters/store/sqlite/ ./domain/lead/ ./internal/verifymap/
+domain/notices/**  ./domain/notices/ ./adapters/channel/telegram/ ./adapters/delivery/laravel/handlers/settings/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
+domain/process/**  ./domain/process/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/handlers/decisions/ ./adapters/delivery/laravel/handlers/queue/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
+domain/reach/**  ./domain/reach/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/handlers/frame/ ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./domain/settings/ ./internal/verifymap/
+domain/release/**  ./domain/release/ ./internal/verifymap/
+domain/secrets/**  ./domain/secrets/ ./adapters/delivery/laravel/handlers/settings/ ./domain/lead/ ./internal/verifymap/
+domain/settings/**  ./domain/settings/ ./adapters/delivery/laravel/handlers/settings/ ./domain/lead/ ./domain/nodes/ ./domain/verify/ ./internal/verifymap/
+domain/verify/**  ./domain/verify/ ./domain/lead/ ./internal/verifymap/
+domain/workspace/**  ./domain/workspace/ ./adapters/container/docker/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
+internal/buildinfo/**  ./internal/buildinfo/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/settings/ ./internal/verifymap/
+internal/turn/**  ./internal/turn/ ./internal/verifymap/
 internal/verifymap/**  ./internal/verifymap/
-domain/tracker/**  ./domain/tracker/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/project/git/ ./adapters/runtime/claude-code/ ./adapters/store/sqlite/ ./domain/nodes/ ./internal/verifymap/
+domain/tracker/**  ./domain/tracker/ ./adapters/delivery/laravel/ ./adapters/store/sqlite/ ./domain/nodes/ ./internal/verifymap/
 domain/**  ./domain/ ./internal/verifymap/
 .ai/verify/go.map  ./internal/verifymap/
+Makefile  ./internal/turn/ ./internal/verifymap/ ./cmd/reel-build/
+scripts/**  ./internal/turn/ ./internal/verifymap/
+.claude/settings.json  ./internal/turn/ ./internal/verifymap/
+.claude/hooks/**  ./internal/turn/ ./internal/verifymap/
+.ai/profiles/**  ./internal/turn/ ./internal/verifymap/
+# Documents: no test reads them.
+.ai/**  -
+*.md  -
+# Any other file. Without this rule one of them leaves every test of the change to CI.
+**  ./internal/verifymap/

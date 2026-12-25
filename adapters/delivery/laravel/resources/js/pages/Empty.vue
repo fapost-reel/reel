@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from 'vue'
 import AddProject from '../components/AddProject.vue'
+import LineMark from '../components/LineMark.vue'
 import Rail from '../components/Rail.vue'
 import { reload } from '../socket'
 
@@ -28,6 +29,7 @@ onBeforeUnmount(() => {
         <Rail />
         <main class="main">
             <div class="empty">
+                <LineMark />
                 <h1>No projects yet</h1>
                 <p>Reel works on the git repositories you add. Choose the folder of one.</p>
                 <AddProject />
