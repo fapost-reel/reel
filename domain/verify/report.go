@@ -366,6 +366,9 @@ var refusals = []*regexp.Regexp{
 	// A database of PHP, and a manager that may fetch nothing, say it their own way.
 	regexp.MustCompile(`SQLSTATE\[\w+\] \[2002\] Operation not permitted|connection to server .* failed: Operation not permitted`),
 	regexp.MustCompile(`Network access disabled by the environment`),
+	// python names no port it may not open, and a path only of one it may not reach.
+	regexp.MustCompile(`PermissionError: \[Errno 1\] Operation not permitted(: '(/private)?/(Users|Volumes|tmp|var/folders)/[^']*')?\s*$`),
+	regexp.MustCompile(`nodename nor servname provided`),
 }
 
 // noise is what Apple's tools say in a node beside a build that goes on all the same.

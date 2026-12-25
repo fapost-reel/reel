@@ -33,6 +33,15 @@ func TestARefusalIsKnown(t *testing.T) {
 		// What Apple's tools say beside every build in a node, which refuses nothing the build needs.
 		"clang: error: couldn't create cache file '/var/folders/x/T/xcrun_db-a1' (errno=Operation not permitted)": false,
 		"xcrun: error: couldn't create cache file '/var/folders/x/T/xcrun_db': Operation not permitted":           false,
+		// What python says of a port it may not open and of a place it may not reach.
+		"E   PermissionError: [Errno 1] Operation not permitted\n":                               true,
+		"PermissionError: [Errno 1] Operation not permitted: '/tmp/x'":                           true,
+		"PermissionError: [Errno 1] Operation not permitted: '/private/var/folders/a/T/x'\n":     true,
+		"socket.gaierror: [Errno 8] nodename nor servname provided, or not known":                true,
+		"PermissionError: [Errno 1] Operation not permitted: '/etc/x'":                           false,
+		"PermissionError: [Errno 1] Operation not permitted: '/opt/Users/x'":                     false,
+		"PermissionError: [Errno 1] Operation not permitted: 'x'":                                false,
+		"AssertionError: 'PermissionError: [Errno 1] Operation not permitted' != 'no such file'": false,
 		"want bind to fail":    false,
 		"--- FAIL: TestListen": false,
 	} {

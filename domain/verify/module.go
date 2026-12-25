@@ -14,12 +14,24 @@ import (
 
 // modules are the profiles Reel runs without a script of the project's.
 var modules = map[string]func(*checks, context.Context, *result, []row, *scope) error{
-	"go": (*checks).goModule, "node": (*checks).nodeModule, "php": (*checks).phpModule, "shell": (*checks).shellModule,
+	"go": (*checks).goModule, "node": (*checks).nodeModule, "php": (*checks).phpModule, "python": (*checks).pythonModule,
+	"shell": (*checks).shellModule,
 }
 
 const (
 	haveScript  = `command -v "$1" >/dev/null 2>&1`
 	thereScript = `for p; do if [ -d "$p" ]; then echo "d $p"; elif [ -f "$p" ] && [ -x "$p" ]; then echo "x $p"; elif [ -e "$p" ]; then echo "f $p"; fi; done`
+)
+
+var (
+	// docFiles are read by no test.
+	docFiles = []string{"*.md", "*.rst", "docs/*", ".ai/*"}
+	// assetFiles are how the front end is built, whose result a browser test loads.
+	assetFiles = []string{"package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb",
+		"vite.config.*", "webpack.config.*", "rollup.config.*", "tailwind.config.*", "postcss.config.*"}
+	// sourceFiles of a front end are neither built nor served by a test run of another language.
+	sourceFiles = []string{"*.vue", "*.svelte", "*.js", "*.mjs", "*.cjs", "*.jsx", "*.ts", "*.mts", "*.cts", "*.tsx", "*.css", "*.scss",
+		"*.sass", "*.less", "*.styl"}
 )
 
 // module is one run of such a profile. An error stops it: nothing is run or asked after it.
@@ -39,6 +51,10 @@ type module struct {
 	unmet string
 	cause func(output string) string
 	keep  *regexp.Regexp
+	// dirs are variables that every command gets with an empty folder of its own. judged gives the
+	// verdict of a command that ended where the module reads it itself.
+	dirs   []string
+	judged func(label, note string, done Done) bool
 }
 
 // manifest is what a module reads of the project. A link is not followed in a snapshot, so what
@@ -55,7 +71,11 @@ func (c *checks) manifest(r *result, name string) (text string, ok bool, err err
 // command is one of the module's. Its home folder is an empty one: the person's is closed to it,
 // and pnpm, yarn and composer break on that.
 func (m *module) command(args []string) Command {
-	return Command{Args: args, Env: m.env, Keep: m.keep, Dirs: map[string]map[string][]byte{"HOME": {}}}
+	dirs := map[string]map[string][]byte{"HOME": {}}
+	for _, name := range m.dirs {
+		dirs[name] = map[string][]byte{}
+	}
+	return Command{Args: args, Env: m.env, Keep: m.keep, Dirs: dirs}
 }
 
 // ask puts a question; ok is false when nothing was learnt, the command killed or late.
@@ -170,7 +190,7 @@ func (m *module) lacking(check, why string) {
 // which is no pass; beside a check that the scope skips it is no gap.
 func (m *module) absent(check, why string) {
 	m.r.skip(check, why)
-	code := func(name string) bool { return !matches(name, nodeDocs...) && !matches(name, phpDocs...) }
+	code := func(name string) bool { return !matches(name, nodeDocs...) && !matches(name, docFiles...) }
 	m.r.empty, m.r.documents = true, m.s != nil && !slices.ContainsFunc(m.req.Changed, code)
 }
 
@@ -184,9 +204,27 @@ func (m *module) wide(check, why string) {
 	m.r.skip(check, "scope: "+why+", full set left to CI")
 }
 
-// check runs a check of the table: the full set for no selection.
-func (m *module) check(role, label, note string, standard, selected []string) {
+// narrowed runs the tests that the changed files reach, or says why the full set is left to CI.
+func (m *module) narrowed(label, version string, reaches func(string) []string, why func(string) string, run func(note string, filters []string)) {
+	filters, note := m.s.selected(reaches)
+	gone := m.missingFile(filters)
+	switch {
+	case len(filters) == 0:
+		m.r.skip(label, "scope: no changed file maps to a test")
+	case slices.Equal(filters, []string{all}):
+		m.wide(label, why(m.s.cause(reaches)))
+	case gone != "":
+		m.wide(label, fmt.Sprintf("filter '%s' selects no tests", quoted(gone)))
+	default:
+		run(fmt.Sprintf("%s, scope: %d test files%s", version, len(filters), note), arguments(filters))
+	}
+}
+
+// check runs a check of the table: the full set for no selection. after are words the table cannot
+// hold, which follow its own.
+func (m *module) check(role, label, note string, standard, selected []string, after ...string) {
 	args, why := command(m.rows, role, standard, selected)
+	args = append(args, after...)
 	switch {
 	case why != "":
 		m.r.line(label, "fail", why)
@@ -199,6 +237,9 @@ func (m *module) check(role, label, note string, standard, selected []string) {
 	case m.err == nil:
 		done, err := m.run.Run(m.ctx, m.command(args))
 		if m.err = err; err != nil {
+			return
+		}
+		if m.judged != nil && !done.Late && m.judged(label, note, done) {
 			return
 		}
 		if m.cause != nil && !done.Late && done.Code > 0 && done.Code < 126 && !done.Refused {
