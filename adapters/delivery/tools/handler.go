@@ -15,7 +15,6 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/daemon"
-	"github.com/fapost-reel/reel/adapters/project/git"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -26,6 +25,8 @@ type Handler struct {
 	Acts *acts.Acts
 	// Specs reads the specifications of a project's default branch; nil where this Reel cannot.
 	Specs func(ctx context.Context, project string) (lead.Specs, error)
+	// CommonDir names the repository of a folder: two folders of one repository are of one project.
+	CommonDir func(ctx context.Context, dir string) (string, error)
 	// Origin is the address of the page, for the link to a run: an address alone, with no code.
 	Origin string
 	Log    *slog.Logger
@@ -142,10 +143,10 @@ func (h *Handler) run(r *http.Request, name string) (string, error) {
 
 // projectOf is the project whose repository the folder is a working copy of.
 func (h *Handler) projectOf(ctx context.Context, dir string) (nodes.Project, error) {
-	if !filepath.IsAbs(dir) {
+	if !filepath.IsAbs(dir) || h.CommonDir == nil {
 		return nodes.Project{}, noProject
 	}
-	mine, err := git.CommonDir(ctx, dir)
+	mine, err := h.CommonDir(ctx, dir)
 	if err != nil {
 		return nodes.Project{}, noProject
 	}
@@ -154,7 +155,7 @@ func (h *Handler) projectOf(ctx context.Context, dir string) (nodes.Project, err
 		return nodes.Project{}, err
 	}
 	for _, p := range projects {
-		if theirs, err := git.CommonDir(ctx, p.Path); err == nil && theirs == mine {
+		if theirs, err := h.CommonDir(ctx, p.Path); err == nil && theirs == mine {
 			return p, nil
 		}
 	}

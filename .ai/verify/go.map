@@ -24,7 +24,7 @@ adapters/delivery/laravel/reeltest/*.go  ./adapters/delivery/laravel/reeltest/ .
 adapters/delivery/laravel/resources/*.go  ./adapters/delivery/laravel/resources/ ./adapters/delivery/laravel/bootstrap/ ./internal/verifymap/
 adapters/delivery/laravel/routes/*.go  ./adapters/delivery/laravel/routes/ ./adapters/delivery/laravel/ ./internal/verifymap/
 adapters/delivery/acts/**  ./adapters/delivery/acts/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/delivery/tools/ ./internal/verifymap/
-adapters/delivery/tools/mcp/**  ./adapters/delivery/tools/mcp/ ./internal/verifymap/
+adapters/delivery/tools/mcp/**  ./adapters/delivery/tools/mcp/ ./adapters/delivery/tools/ ./internal/verifymap/
 adapters/delivery/tools/**  ./adapters/delivery/tools/ ./internal/verifymap/
 adapters/delivery/daemon/**  ./adapters/delivery/daemon/ ./adapters/delivery/tools/ ./internal/verifymap/
 adapters/delivery/laravel/*.go  ./adapters/delivery/laravel/ ./adapters/delivery/daemon/ ./adapters/delivery/laravel/handlers/projects/ ./adapters/delivery/laravel/handlers/runs/ ./internal/verifymap/
@@ -35,7 +35,7 @@ adapters/forge/gitlab/gitlabtest/**  ./adapters/forge/gitlab/gitlabtest/ ./adapt
 adapters/forge/gitlab/**  ./adapters/forge/gitlab/ ./adapters/forge/ ./adapters/runtime/ship/ ./internal/verifymap/
 adapters/forge/github/**  ./adapters/forge/github/ ./adapters/forge/ ./adapters/runtime/ship/ ./internal/verifymap/
 adapters/forge/**  ./adapters/forge/ ./adapters/runtime/ship/ ./internal/verifymap/
-adapters/project/git/**  ./adapters/project/git/ ./adapters/delivery/tools/ ./adapters/runtime/claude-code/ ./adapters/runtime/ship/ ./adapters/store/sqlite/ ./internal/verifymap/
+adapters/project/git/**  ./adapters/project/git/ ./adapters/runtime/claude-code/ ./adapters/runtime/ship/ ./adapters/store/sqlite/ ./internal/verifymap/
 adapters/runtime/claude-code/**  ./adapters/runtime/claude-code/ ./adapters/runtime/ ./domain/artifacts/ ./internal/verifymap/
 adapters/runtime/ship/**  ./adapters/runtime/ship/ ./internal/verifymap/
 adapters/sandbox/seatbelt/**  ./adapters/sandbox/seatbelt/ ./adapters/runtime/claude-code/ ./adapters/trees/apfs/ ./internal/verifymap/

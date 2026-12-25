@@ -51,6 +51,15 @@ func git(t *testing.T, dir string, args ...string) {
 	}
 }
 
+// commonDir does for the fixture what cmd/reel wires in from the project's adapter.
+func commonDir(ctx context.Context, dir string) (string, error) {
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(strings.TrimSpace(string(out)))
+}
+
 func repository(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "app")
@@ -89,7 +98,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f.project = p.ID
-	h := &tools.Handler{Acts: acts.New(engine, machine{engine}, ""), Origin: "http://reel.localhost:4747"}
+	h := &tools.Handler{Acts: acts.New(engine, machine{engine}, ""), Origin: "http://reel.localhost:4747", CommonDir: commonDir}
 	f.handler = h.HTTP()
 	return f
 }
