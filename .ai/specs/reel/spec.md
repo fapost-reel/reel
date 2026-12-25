@@ -126,6 +126,16 @@ models, model routing, the A/B/C/D experiment), `evaluation-engine-idea.md` (202
   - conversations and runs spend one subscription → talking about the work stalls it → limit events across
     unrelated runs;
   - the agent's proposals pile up → the press stops being a review → seconds between presses, stale drafts sent.
+- Reaching other people has failure modes of its own (an independent failure hunt, 2026-12-26; the full list is in
+  `research.md`):
+  - a project without checks Reel knows → only the agent's word stands before a merge → a verification that names no check
+    run by Reel, then a broken `main`;
+  - the person's tools live in the home folder, closed to the sandbox → runs fail after the tokens are spent → "not
+    found in $PATH";
+  - every Mac, toolchain and forge is a case of its own and one person answers → Reel stops growing → a report that needs
+    three questions back, a circle member with no run for a week;
+  - a bad release works for a day → there is no way back over work done → people wait for the next release;
+  - Claude Code changes how it takes the token → every person stops on one day → 401 on fresh tokens after its update.
 - Other shapes considered, and why this one:
   - Jig extended in place (harness on Jig's core) — rejected: Jig's constraints (one task, one branch;
     route in prose; checks reconstructed from transcripts) would leak into the harness as workarounds.
@@ -371,6 +381,29 @@ Leading a project by conversation (decided with the owner, 2026-12-25)
   adr-20261224-one-terminal-is-one-socket-and-one-agent (a conversation outlives its page and ends in no single
   artifact), adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks (one yes for a small fix).
 
+Reel for other people (decided with the owner, 2026-12-25 and 2026-12-26)
+
+- Reel reaches people in three steps: colleagues who develop it, now, building from the sources; a closed circle of
+  three to five engineers on Macs, after the cutover, with a ready program; everybody, once the circle works without the
+  owner's help. Rejected: everybody at once — the first faults in full view and one person to answer; colleagues only —
+  nobody would learn whether Reel works on a stranger's project.
+- Colleagues develop Reel first; it moves onto work projects gradually, one at a time.
+- The code opens at the third step under MIT, as Jig and Jig UI are. Rejected: FSL, which keeps a business open; AGPL,
+  which many companies forbid; closed code, which asks for trust in a program that starts agents. This replaces "public
+  when the free plan's limits bite".
+- Everybody runs on a Claude subscription of their own, on their own Mac, with the unmodified Claude Code and a token
+  they make themselves. Rejected: an API key for everybody but the owner, as
+  adr-20261222-a-node-runs-on-a-token-of-its-own has it — paying for each task would turn people away. Keys stay in phase 5.
+- Reel sends nothing out about its use. A fault is reported by a button: the person reads the report and sends it.
+  Rejected: automatic crash reports — a server, rules for keeping data, and less trust.
+- An Apple Developer account (99 USD a year, in the owner's legal name, opened by the owner only) is needed for the
+  closed circle and not before. Rejected: an unsigned program — people would have to go around their Mac's protection.
+- No epic: each step gives people something by itself.
+- These accepted decisions change with the tasks that build it, each at its own gate, and stand until then:
+  adr-20261222-a-node-runs-on-a-token-of-its-own (whose token), adr-20261222-reel-is-developed-with-jig-until-it-develops-itself
+  (when the repository opens, the licence), adr-20261225-stable-and-next-are-two-lines-and-a-parent-switches-the-builds
+  (Reel downloads a release), adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks (work without checks waits).
+
 The external contour (`architecture.md`, ADR `adr-20261221-the-external-contour-is-ports-for-board-channel-and-forge`)
 
 - A route may hold **external stages**: steps done by people or services outside Reel — review of the pull
@@ -434,9 +467,8 @@ Development
 - No epic: a new product that only the owner sees, so every task's pull request goes to `main`;
   revisited at the MVP.
 - The repository (`fapost-reel/reel`) starts private, so that it holds working code and not only an idea
-  when it opens; it goes public when the free plan's limits bite — Actions minutes (macOS runners count ten
-  times) or branch protection, which the free plan gives public repositories only. The licence is chosen
-  when it opens. Until then CI keeps macOS minutes for darwin-only code, and `main` is unprotected.
+  when it opens; when it opens and under which licence is in "Reel for other people". Until then CI keeps
+  macOS minutes for darwin-only code, and `main` is unprotected.
 
 Borrowed from others (details in `research.md`)
 
@@ -464,6 +496,10 @@ Borrowed from others (details in `research.md`)
 
 - What a stopped stage may hand to the node that replaces it (its unfinished tree, or nothing) — the price of
   changing the course of a long stage depends on it; decided in the task that builds the conversations.
+- Whether Anthropic counts a program that reads the person's own token on their own Mac as one that stores or
+  intermediates it; its page allows signing in to the unmodified Claude Code with one's own subscription. Asked before
+  the repository opens.
+- What the owner promises in support, and who answers when they cannot — decided with the closed circle.
 
 ## Set aside
 
@@ -480,8 +516,6 @@ Borrowed from others (details in `research.md`)
 - Importing Jig's metric history — only if the metrics-db epic is ever finished.
 - Adaptive model routing and automated adaptation — after enough experiments.
 - An OpenTelemetry export — optional, later.
-- unexplored: distribution (Homebrew, and a Developer ID with notarization for the desktop app — until then it
-  is signed ad hoc for the owner alone) and the licence, chosen when the repository goes public.
 - unexplored: the migration guide for Jig users, and what to tell those who stay on Jig.
 - unexplored: publications from the experiments' results.
 
@@ -508,3 +542,7 @@ Borrowed from others (details in `research.md`)
   either — tested by the first conversation with tools.
 - Codex can ask before a tool and read the same skills as Claude Code does — taken from its documentation; tested by
   the task that builds the tools.
+- macOS stays the only system in this phase — taken by the agent; tested by who asks to join.
+- Three people with five tasks each are enough to open to everybody — taken by the agent; tested by the circle.
+- The first work project comes after the cutover, and a person merges in it — taken by the agent from "gradually".
+- The releases can stand in a public repository while the code is private — taken by the agent.
