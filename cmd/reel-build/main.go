@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -161,7 +163,7 @@ func (m maker) place(ctx context.Context, folder local.Folder, stable bool) erro
 	}
 	if b.Mac != builds.Passed {
 		b.Mac = builds.Passed
-		if _, err := m.run(ctx, clone, m.out, "go", append([]string{"test"}, macTests...)...); err != nil {
+		if !m.tested(ctx, clone) {
 			b.Mac = builds.Failed
 		}
 		// A test that was interrupted says nothing of the build.
@@ -215,6 +217,49 @@ func (m maker) place(ctx context.Context, folder local.Folder, stable bool) erro
 	}
 	fmt.Fprintf(m.out, "%s is stable. `reel serve` runs it from now on; a Reel that runs goes on until it is stopped.\n", commit)
 	return nil
+}
+
+// sayEvery is how often the tests of this Mac say what still runs.
+const sayEvery = 30 * time.Second
+
+// tested runs the tests of this Mac side by side and reports whether all passed. They take minutes, so
+// it says what it waits for; what a set printed is shown once it is over, and only where it failed.
+func (m maker) tested(ctx context.Context, clone string) (passed bool) {
+	type ending struct {
+		set  string
+		said *bytes.Buffer
+		err  error
+	}
+	began := time.Now()
+	left := slices.Clone(macTests)
+	fmt.Fprintf(m.out, "Testing on this Mac, which takes several minutes: %s\n", strings.Join(left, " "))
+	ended := make(chan ending, len(left))
+	for _, set := range left {
+		go func() {
+			said := &bytes.Buffer{}
+			_, err := m.run(ctx, clone, said, "go", "test", set)
+			ended <- ending{set, said, err}
+		}()
+	}
+	still := time.NewTicker(sayEvery)
+	defer still.Stop()
+	passed = true
+	for len(left) > 0 {
+		took := func() time.Duration { return time.Since(began).Round(time.Second) }
+		select {
+		case e := <-ended:
+			left = slices.DeleteFunc(left, func(set string) bool { return set == e.set })
+			if e.err == nil {
+				fmt.Fprintf(m.out, "passed after %s: %s\n", took(), e.set)
+				continue
+			}
+			passed = false
+			fmt.Fprintf(m.out, "%sfailed after %s: %s: %v\n", e.said, took(), e.set, e.err)
+		case <-still.C:
+			fmt.Fprintf(m.out, "still testing after %s: %s\n", took(), strings.Join(left, " "))
+		}
+	}
+	return passed
 }
 
 func errorIf(is bool, why string) error {

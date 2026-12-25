@@ -1,15 +1,20 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/fapost-reel/reel/adapters/builds/local"
 	"github.com/fapost-reel/reel/domain/builds"
@@ -23,12 +28,18 @@ type world struct {
 	ghFail error
 	mac    error
 	broken error
-	ran    []string
+	// tests, where given, answers for the tests of a set in place of mac.
+	tests func(set string, out io.Writer) error
+
+	mu  sync.Mutex
+	ran []string
 }
 
-func (w *world) run(_ context.Context, dir string, _ io.Writer, name string, args ...string) ([]byte, error) {
+func (w *world) run(_ context.Context, dir string, out io.Writer, name string, args ...string) ([]byte, error) {
 	what := filepath.Base(name) + " " + args[0]
+	w.mu.Lock()
 	w.ran = append(w.ran, what)
+	w.mu.Unlock()
 	switch what {
 	case "git show":
 		return []byte(sha + " 2026-12-25T15:40:00+02:00\n"), nil
@@ -45,6 +56,9 @@ func (w *world) run(_ context.Context, dir string, _ io.Writer, name string, arg
 	case "jig gh":
 		return []byte(w.github), w.ghFail
 	case "go test":
+		if w.tests != nil {
+			return nil, w.tests(args[1], out)
+		}
 		return nil, w.mac
 	}
 	return nil, nil
@@ -131,6 +145,44 @@ func TestStableIsMadeOnce(t *testing.T) {
 	if err := place(t, again, data, "stable"); err == nil || !strings.Contains(err.Error(), "button") || len(again.ran) != 0 {
 		t.Error(err, again.ran)
 	}
+}
+
+// The tests take minutes: what is tested is said at once, what still runs now and then, and what a set
+// printed only where it failed.
+func TestTheTestsSayHowFarTheyAre(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		slow, broken := macTests[0], macTests[1]
+		w := &world{tests: func(set string, out io.Writer) error {
+			fmt.Fprintln(out, "output of "+set)
+			switch set {
+			case slow:
+				time.Sleep(70 * time.Second)
+			case broken:
+				time.Sleep(10 * time.Second)
+				return errors.New("exit status 1")
+			}
+			return nil
+		}}
+		var out bytes.Buffer
+		if (maker{run: w.run, out: &out}).tested(context.Background(), t.TempDir()) {
+			t.Error("a set that failed passed")
+		}
+		said := out.String()
+		for _, want := range []string{
+			"Testing on this Mac, which takes several minutes: " + strings.Join(macTests, " ") + "\n",
+			"output of " + broken + "\nfailed after 10s: " + broken + ": exit status 1\n",
+			"still testing after 30s: " + slow + "\n",
+			"still testing after 1m0s: " + slow + "\n",
+			"passed after 1m10s: " + slow + "\n",
+		} {
+			if !strings.Contains(said, want) {
+				t.Errorf("%q is not said:\n%s", want, said)
+			}
+		}
+		if strings.Contains(said, "output of "+slow) || len(w.ran) != len(macTests) {
+			t.Errorf("%d sets ran:\n%s", len(w.ran), said)
+		}
+	})
 }
 
 // Every package with tests that Linux leaves out is tested on this Mac before a build may take over.
