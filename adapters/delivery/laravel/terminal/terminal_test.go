@@ -60,6 +60,9 @@ func (c *conversation) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+func (c *conversation) Cost() (float64, bool)   { return 0, false }
+func (c *conversation) Memory() ([]byte, error) { return nil, nil }
+
 func (c *conversation) Resize(cols, rows int) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()

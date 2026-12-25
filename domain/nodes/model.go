@@ -32,6 +32,16 @@ const (
 	Open Access = "open"
 )
 
+// Conversations is what the person a project talks with remembers, a person's setting.
+type Conversations string
+
+const (
+	// OneConversation is one session for the whole task, gone on with at every talk.
+	OneConversation Conversations = "one"
+	// NewConversation starts each talk anew and keeps nothing of what was said.
+	NewConversation Conversations = "new"
+)
+
 // Project is a repository on this machine.
 type Project struct {
 	ID, Path  string
@@ -51,6 +61,8 @@ type Project struct {
 	Depth process.Depth
 	// Access is what the project's checks reach on this machine beside their tree.
 	Access Access
+	// Conversations is what the agent a person talks with remembers.
+	Conversations Conversations
 	// TrackerConsent is the digest of what the person allowed of the project's tracker.File, "" for
 	// nothing.
 	TrackerConsent string
@@ -190,6 +202,8 @@ const (
 	NeedPaused Need = "paused"
 	// NeedStopped: a person stopped the stage, so it is theirs to run again.
 	NeedStopped Need = "stopped"
+	// NeedDiscussed: a person talks about a step, or did and has not said what comes of it.
+	NeedDiscussed Need = "discussed"
 )
 
 // Run is one passage of a task through a route.

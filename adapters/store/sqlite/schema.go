@@ -117,6 +117,8 @@ func migrations() []db.Migration {
 		statements("0010_scripts",
 			"alter table projects add column scripts_digest text not null default ''",
 			"alter table projects add column scripts_since integer not null default 0"),
+		// One session for the whole task unless a person says otherwise.
+		statements("0011_conversations", "alter table projects add column conversations text not null default 'one' check (conversations in ('one', 'new'))"),
 	}
 }
 

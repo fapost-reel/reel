@@ -57,7 +57,8 @@ func (l *Leader) Talk(ctx context.Context, project, opening string) (executors.C
 	}
 	started, err := talker.Talk(ctx, executors.Talk{
 		Attempt: name, Executor: executor, Tree: tree.Path,
-		Instruction: process.Dialog(), Opening: []byte(opening), Check: l.checkDraft(project),
+		Instruction: process.Dialog(), Files: []executors.File{{Name: "1-opening.md", Content: []byte(opening)}},
+		Result: "brief.json", Check: l.checkDraft(project),
 	})
 	if err != nil {
 		// The tree stays where a process may still work in it: the next start deals with it.

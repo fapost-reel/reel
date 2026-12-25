@@ -3,6 +3,7 @@ package lead_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -65,6 +66,10 @@ func (a *talker) Left(context.Context) ([]string, error) {
 	defer a.mu.Unlock()
 	return slices.Clone(a.left), nil
 }
+
+func (a *talker) Remember(context.Context, string) ([]byte, error) { return nil, nil }
+
+func (a *talker) Unfinished(context.Context, executors.Request) ([]byte, error) { return nil, nil }
 
 func (a *talker) Discard(_ context.Context, name string) error {
 	a.mu.Lock()
@@ -221,7 +226,8 @@ func TestADialog(t *testing.T) {
 		talk := d.talker.talks[0]
 		classify := d.source.Proc.Unclassed.Stages[0].Executor
 		if talk.Executor != classify || talk.Tree != made[0] || "/work/trees/"+talk.Attempt != made[0] ||
-			string(talk.Opening) != "Title: a filter\n" || string(talk.Instruction) != string(process.Dialog()) {
+			!reflect.DeepEqual(talk.Files, []executors.File{{Name: "1-opening.md", Content: []byte("Title: a filter\n")}}) ||
+			talk.Result != "brief.json" || talk.Keep || talk.Memory != nil || talk.Patch != nil || string(talk.Instruction) != string(process.Dialog()) {
 			t.Errorf("told %+v", talk)
 		}
 		if got := d.journalled(); !slices.Equal(got, []string{"dialog.started"}) {

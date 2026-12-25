@@ -29,7 +29,8 @@ while [ $# -gt 1 ]; do
 	[ "$1" = --append-system-prompt-file ] && prompt=$2
 	shift
 done
-result=$(sed -n 's/^Result file: //p' "$prompt")
+# The instruction of this conversation lies beside the system prompt.
+result=$(sed -n 's/^Result file: //p' "$(dirname "$prompt")/instruction.md")
 /usr/bin/perl -e 'use POSIX; exit if fork; POSIX::setsid(); exit if fork;
 	open(F, ">", "talk.tmp"); print F $$; close F; rename "talk.tmp", "talk.pid"; sleep 120'
 while [ ! -f talk.pid ]; do sleep 0.05; done

@@ -126,6 +126,13 @@ func (e *Engine) move(c *change, r *Run, n *Node) error {
 		// The route goes on from the stage that wrote what there is now.
 		_, at = r.Route.Stage(steps[wrote].Stage)
 	}
+	// A stage before the change that ran again, as a conversation asks, has it written again along the
+	// route: what was found in the old one stays in the ledger and holds no repair past the plan.
+	if wrote >= 0 {
+		if _, written := r.Route.Stage(steps[wrote].Stage); at < written {
+			wrote = -1
+		}
+	}
 	if wrote >= 0 && steps[wrote].ID == n.ID {
 		before := slices.ContainsFunc(steps[:wrote], func(s step) bool { return s.Run == r.ID && s.made.Kind == artifacts.Review })
 		if before || blocking(list) && !slices.ContainsFunc(stages, reader) {
@@ -143,7 +150,7 @@ func (e *Engine) move(c *change, r *Run, n *Node) error {
 		return err
 	}
 	// A plan is read once, and what a reader has read the reader of a repair reads for it.
-	for at+1 < len(stages) && (stages[at+1].Output == artifacts.PlanCheck && slices.ContainsFunc(nodes, func(x Node) bool { return x.Stage == stages[at+1].Name }) ||
+	for at+1 < len(stages) && (stages[at+1].Output == artifacts.PlanCheck && slices.ContainsFunc(nodes, func(x Node) bool { return x.Stage == stages[at+1].Name && x.Status != NodeCancelled }) ||
 		reader(stages[at+1]) && read(stages[at+1].Name)) {
 		at++
 	}

@@ -110,7 +110,7 @@ func TestADirectoryInUseIsNotMarked(t *testing.T) {
 	}
 	err = store.Write(context.Background(), func(tx nodes.Tx) error {
 		return tx.InsertProject(nodes.Project{ID: "p", Path: home, Autopilot: nodes.Off, Reach: reach.Default,
-			Parallel: settings.DefaultParallel, ChecksWait: settings.DefaultChecksWait, Depth: process.Full, Access: nodes.Closed})
+			Parallel: settings.DefaultParallel, ChecksWait: settings.DefaultChecksWait, Depth: process.Full, Access: nodes.Closed, Conversations: nodes.OneConversation})
 	})
 	if err := errors.Join(err, store.Close()); err != nil {
 		t.Fatal(err)
