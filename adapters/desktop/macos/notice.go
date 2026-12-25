@@ -43,12 +43,14 @@ var _ notices.Desktop = (*Notices)(nil)
 
 const (
 	openTool, signTool = "/usr/bin/open", "/usr/bin/codesign"
-	// shownWithin is how long the program is waited for; it ends itself sooner.
+	// shownWithin is how long the program is waited for. It ends itself sooner, but for one that waits
+	// for the person's answer to macOS: that one stays without Reel, or the question goes with it.
 	shownWithin = 30 * time.Second
 	// The words the page shows for a notification that was not shown.
 	notBuilt = "Reel was built without its notification program: build it with make build"
 	notAllow = "macOS does not allow Reel to show notifications: allow them in System Settings, Notifications"
 	saidNone = "the notification program did not say whether macOS showed it"
+	asksYou  = "macOS asks whether Reel may show notifications: allow them in its window or in System Settings, Notifications"
 )
 
 // installed are the files of the program: where each is in what is shipped and where it goes in Reel.app.
@@ -101,20 +103,22 @@ func (n *Notices) Show(ctx context.Context, a notices.Alert) notices.Ended {
 	cmd := exec.CommandContext(asking, orElse(n.open, openTool), "-n", "-W", "--stdout", answer.Name(), app, "--args", base64.StdEncoding.EncodeToString(asked))
 	cmd.WaitDelay = waitDelay
 	err = cmd.Run()
-	if asking.Err() != nil {
-		return unknown
-	}
-	if err != nil {
+	late := asking.Err() != nil
+	if err != nil && !late {
 		return failed("macOS could not start the notification program")
 	}
 	said, err := os.ReadFile(answer.Name())
 	if err != nil {
 		return unknown
 	}
+	// The last line stands: "asks" comes before what the person then answered.
 	line := strings.TrimSpace(string(said[:min(len(said), 1024)]))
+	line = line[strings.LastIndexByte(line, '\n')+1:]
 	switch why, refused := strings.CutPrefix(line, "failed: "); {
 	case line == "shown":
 		return notices.Ended{Outcome: notices.Sent}
+	case line == "asks":
+		return notices.Ended{Outcome: notices.Unknown, Why: asksYou}
 	case line == "denied":
 		return failed(notAllow)
 	case refused:

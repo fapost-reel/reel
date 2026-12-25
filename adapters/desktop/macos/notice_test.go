@@ -113,6 +113,9 @@ func TestWhatTheProgramAnswers(t *testing.T) {
 		"says nonsense": {`echo hello > "$4"`, notices.Unknown, "did not say"},
 		"cannot start":  {`exit 1`, notices.Failed, "could not start"},
 		"hangs":         {`exec sleep 30`, notices.Unknown, "did not say"},
+		// The program stays, so that the question of macOS stays on the screen; Reel does not wait for it.
+		"asks":            {`echo asks > "$4"; exec sleep 30`, notices.Unknown, "macOS asks whether Reel may show notifications"},
+		"asks and is let": {`printf 'asks\nshown\n' > "$4"`, notices.Sent, ""},
 	} {
 		n, _ := stubbed(t, c.open)
 		n.bound = time.Second

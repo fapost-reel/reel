@@ -93,8 +93,7 @@ function post(path: string, data: Record<string, string> = {}) {
         <span class="banner-text">
             <b>{{ frame.notice.state === 'failed' ? 'A Telegram message did not go out.' : 'It is not known whether a Telegram message went out.' }}</b>
             {{ frame.notice.where }}, {{ minutes(Date.parse(frame.notice.at)) }}: {{ frame.notice.reason.replace(/\.$/, '') }}.
-            {{ frame.notice.state === 'failed' ? 'The run is not affected.' : 'Reel does not send it twice.' }}
-            <template v-if="machine && frame.notice.state === 'failed'">Look at the run on this page.</template>
+            {{ frame.notice.state === 'failed' ? 'The work is not affected.' : 'Reel does not send it twice.' }}
         </span>
         <Link v-if="!machine" class="btn" :href="'/projects/' + frame.project.id + '/machine'">This Mac</Link>
     </div>

@@ -190,7 +190,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/notices/text.go` | A message: a title of 80 characters, a line of 300, a reason of 200 |
 | `domain/nodes/notices.go` | A message is sent within a day of its event (`noticeAge` 24 h) or dropped; `noticeRead` 1000 events read at once; a question or a decision is cut at 260, so that the count of the others stands |
 | `adapters/channel/telegram/telegram.go` | One request within 10 s; 64 KiB of an answer to a message, 1 MiB of the updates a chat is found in |
-| `adapters/desktop/macos/notice.go`, `program/main.swift` | The notification program is waited for 30 s; it ends by itself after 25 s, or 10 s when started by a press |
+| `adapters/desktop/macos/notice.go`, `program/main.swift` | The notification program is waited for 30 s; it ends by itself after 25 s, 10 s when started by a press, and 10 min while macOS asks the person for permission |
 | `adapters/desktop/macos/folder.go` | The window that chooses a folder is closed after 4 min; `waitDelay` 1 s; `quoted` 300 |
 | `adapters/tasks/jig/standing.go` | 10 s for git to say whether the branch of an epic is merged |
 | `adapters/tasks/jig/gate.go` | 10 s for git to say which hash the repository uses |

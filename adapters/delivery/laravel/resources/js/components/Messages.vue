@@ -98,7 +98,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).r
                     {{ ' ' }}<button type="button" class="btn" :disabled="asking !== ''" @click="test('/machine/mac/test', 'mac')">Show a test</button>
                     <p v-if="done === 'mac'" class="c2" role="status">Given to macOS.</p>
                     <p v-if="notices.desktop && !failed.mac" class="tone-fail">{{ capital(notices.desktop.reason) }}</p>
-                    <template #means>A macOS notification when a run waits for you. macOS does not tell Reel whether it showed it: if the test does not appear, look in System Settings, Notifications.</template>
+                    <template #means>A macOS notification when a run waits for you. The first time macOS asks whether Reel may show them. If the test does not appear, look in System Settings, Notifications.</template>
                 </SettingRow>
 
                 <SettingRow name="Telegram bot" :refusal="said.telegram_token">

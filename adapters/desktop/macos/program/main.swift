@@ -10,10 +10,15 @@ struct Alert: Decodable {
     let url: String
 }
 
-// answer is read by Reel: "shown", "denied" or "failed: " and why.
-func answer(_ line: String) {
+func say(_ line: String) {
     print(line)
     fflush(stdout)
+}
+
+// answer is read by Reel: "shown", "denied" or "failed: " and why. "asks" before it says that macOS put
+// its question to the person.
+func answer(_ line: String) {
+    say(line)
     DispatchQueue.main.async { NSApp.terminate(nil) }
 }
 
@@ -27,9 +32,31 @@ final class Program: NSObject, NSApplicationDelegate, UNUserNotificationCenterDe
         let asked = CommandLine.arguments.dropFirst().first
             .flatMap { Data(base64Encoded: $0) }
             .flatMap { try? JSONDecoder().decode(Alert.self, from: $0) }
-        // No press comes for ever, and no answer of the person's to macOS's question either.
-        DispatchQueue.main.asyncAfter(deadline: .now() + (asked == nil ? 10 : 25)) { NSApp.terminate(nil) }
-        if let asked { show(asked) }
+        // No press comes for ever.
+        end(after: asked == nil ? 10 : 25)
+        guard let asked else { return }
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            DispatchQueue.main.async {
+                guard settings.authorizationStatus == .notDetermined else { return self.show(asked) }
+                // macOS takes its question off the screen when the program that asked ends: it stays for
+                // somebody who is away.
+                self.end(after: 600)
+                say("asks")
+                // A program installed a moment ago has no icon in that question yet: have it drawn first.
+                _ = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath).tiffRepresentation
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.show(asked) }
+            }
+        }
+    }
+
+    var ending: DispatchWorkItem?
+
+    // Only the last limit given holds.
+    func end(after seconds: Double) {
+        ending?.cancel()
+        let item = DispatchWorkItem { NSApp.terminate(nil) }
+        ending = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: item)
     }
 
     func show(_ alert: Alert) {
