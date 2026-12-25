@@ -17,7 +17,7 @@ const container = (over: Partial<PlaceContainer> = {}): PlaceContainer => ({
 })
 const place = (over: Partial<Place> = {}): Place => ({
     choice: '', found: 'container', signs: '', error: '', container: container(), shared: '~/sites', trees: '~/sites/shop.worktrees/reel-runs',
-    allowedAt: null, changed: false, known: false, tampered: [], ...over,
+    allowedAt: null, changed: false, known: false, closed: '', tampered: [], ...over,
 })
 
 async function shown(answer: Place | Error) {
@@ -55,6 +55,15 @@ describe('where the checks run', () => {
         expect(buttons(view)).toEqual(['Allow the checks in this container', 'Run them on this Mac'])
         await view.findAll('button')[0].trigger('click')
         expect(vi.mocked(router.post).mock.calls[0].slice(0, 2)).toEqual(['/projects/p/settings/place/allow', { digest: 'd1' }])
+    })
+
+    it('offers no container where this Reel runs no checks in one', async () => {
+        for (const choice of ['', 'container'] as const) {
+            const view = await shown(place({ choice, closed: 'this Reel stands beside another', allowedAt: '2026-12-25T10:00:00Z' }))
+            expect(view.text()).toContain('No checks run yet. Choose this Mac: this Reel stands beside another.')
+            expect(view.text()).not.toContain('In the container')
+            expect(buttons(view)).toEqual(choice ? ['Turn off', 'Run them on this Mac'] : ['Run them on this Mac'])
+        }
     })
 
     it('shows what was allowed and where the trees go', async () => {

@@ -678,6 +678,8 @@ type world struct {
 	project string
 	// containers finds the container the project lives in, nil for none.
 	containers workspace.Containers
+	// closed is a leader of the line that stands beside the one that carries the work.
+	closed bool
 }
 
 // newWorld has a project whose route of T1 ends in ship.
@@ -711,7 +713,7 @@ func (w *world) leader(store nodes.Store) *lead.Leader {
 	return &lead.Leader{
 		Engine:   w.engine(store),
 		Runtimes: map[string]executors.Runtime{"claude-code": w.agent, executors.Reel: w.agent},
-		Sandbox:  w.box, Trees: w.trees, Outbox: w.outbox, Containers: w.containers,
+		Sandbox:  w.box, Trees: w.trees, Outbox: w.outbox, Containers: w.containers, ChecksClosed: w.closed,
 		Head: func(context.Context, string) (string, error) { return head, nil },
 		Base: func(context.Context, string) (string, error) { return base, nil },
 		Log:  slog.New(slog.NewTextHandler(w.t.Output(), nil)),

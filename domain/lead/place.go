@@ -23,6 +23,9 @@ import (
 
 const inSettings = "in the project's settings"
 
+// besideAnother is why a Reel with ChecksClosed runs no check in a container.
+const besideAnother = "this Reel stands beside the one that carries the work, and runs no checks in a container: the two would share its databases and projects"
+
 // checkable says whether Reel runs any check of a project with these settings.
 func checkable(team settings.Team) bool {
 	return slices.ContainsFunc(team.Profiles, func(name string) bool { return name != "generic" })
@@ -94,6 +97,10 @@ func (l *Leader) place(ctx context.Context, p nodes.Project, commit string) (exe
 		return here, err
 	}
 	switch {
+	case l.ChecksClosed:
+		// Said to the attempt too, which else goes by the digest of an earlier yes.
+		there.Digest, there.Why = "", besideAnother+". Choose this Mac for its checks "+inSettings
+		return refused("%s", there.Why)
 	case !chosen:
 		return refused("the project lives in the container %s (Devilbox), and where its checks run is not chosen: choose %s", c.Name, inSettings)
 	case c.Digest() != p.PlaceDigest:
@@ -159,6 +166,8 @@ type PlaceView struct {
 	// Silent says that Docker did not answer, Problem why what was found cannot be told.
 	Silent  bool
 	Problem string
+	// Closed says why no container may be allowed here, "" where one may.
+	Closed string
 	// Known says that Devilbox was seen to share the project's folder before: without a choice no
 	// check of it runs on this Mac.
 	Known bool
@@ -183,6 +192,9 @@ func (l *Leader) LookPlace(ctx context.Context, project string) (PlaceView, erro
 		return PlaceView{}, err
 	}
 	view := PlaceView{Choice: p.CheckPlace, Tampered: p.TamperedFiles(), Trees: runsBeside(p.Path)}
+	if l.ChecksClosed {
+		view.Closed = besideAnother
+	}
 	if len(view.Tampered) == 0 {
 		// A project with no commit has no signs yet.
 		if head, err := l.Head(ctx, p.Path); err == nil {
@@ -231,6 +243,9 @@ func (l *Leader) AllowPlace(ctx context.Context, project, digest string) error {
 	p, err := l.project(ctx, project)
 	if err != nil {
 		return err
+	}
+	if l.ChecksClosed {
+		return fmt.Errorf("%w: %s", nodes.ErrRefused, besideAnother)
 	}
 	if l.Containers == nil {
 		return fmt.Errorf("%w: this Reel runs no checks in a container", nodes.ErrRefused)

@@ -234,5 +234,5 @@ func (s withoutBot) Read(ctx context.Context, name secrets.Name) ([]byte, error)
 
 const (
 	noMessagesNext = "Next sends no messages, neither to macOS nor to Telegram. The bot’s token stays stable’s, which the two would share: it is saved and removed there."
-	closedNext     = "Next keeps this closed whatever is chosen, so that its checks cannot reach your stable Reel."
+	closedNext     = "Next keeps this closed whatever is chosen, so that its checks cannot reach your stable Reel. It runs none in a container either."
 )

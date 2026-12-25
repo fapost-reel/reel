@@ -143,6 +143,46 @@ func TestNoTaskIsStartedThatHasNowhereToBeChecked(t *testing.T) {
 	}
 }
 
+// A Reel beside the one that carries the work runs no check in a container, an earlier yes to it or
+// not, and takes no yes: the two would share its databases and projects. This Mac stays open to it.
+func TestAReelBesideAnotherChecksInNoContainer(t *testing.T) {
+	for name, allow := range map[string]bool{"not chosen": false, "allowed before": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := placing(t, &docks{found: devilbox()})
+				r := w.manual("a")
+				w.closed = true
+				if allow {
+					w.must(w.engine(w.store).AllowContainer(w.ctx, w.project, *devilbox()))
+				}
+				if err := w.leader(w.store).AllowPlace(w.ctx, w.project, devilbox().Digest()); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "stands beside") {
+					t.Errorf("a yes: %v", err)
+				}
+				if view, err := w.leader(w.store).LookPlace(w.ctx, w.project); err != nil || view.Closed == "" {
+					t.Errorf("the page is told %+v, %v", view, err)
+				}
+				stop := w.daemon(w.store)
+				defer stop()
+				settle()
+				if places := w.checked(); len(places) == 0 || places[0].Digest != "" || !strings.Contains(places[0].Why, "stands beside") {
+					t.Errorf("a run begun before is checked in %+v: %v", places, w.state(r.ID))
+				}
+				w.queued("b")
+				settle()
+				if p := w.now(); !strings.Contains(p.Suspended, "stands beside") || len(w.trees.made()) != 0 {
+					t.Errorf("suspended %q, trees %v", p.Suspended, w.trees.made())
+				}
+				w.must(w.engine(w.store).SetCheckPlace(w.ctx, w.project, nodes.PlaceMac))
+				w.must(w.engine(w.store).ResumeAutopilot(w.ctx, w.project))
+				settle()
+				if len(w.trees.made()) == 0 {
+					t.Errorf("nothing is taken for this Mac: %q", w.now().Suspended)
+				}
+			})
+		})
+	}
+}
+
 // Docker that is silent does not send a project that Devilbox is known to hold to this Mac. A project
 // elsewhere runs as before: a stopped Docker stops nothing that does not need it.
 func TestASilentDockerDoesNotSendADevilboxProjectToTheMac(t *testing.T) {

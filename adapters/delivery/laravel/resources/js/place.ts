@@ -16,6 +16,8 @@ export interface Place {
     changed: boolean
     /** Devilbox shared the project's folder before: without a choice no check of it runs on this Mac. */
     known: boolean
+    /** Why this Reel runs no check in a container, "" where a person may allow one. */
+    closed: string
     /** Files that changed during a check, which hold git off the project until a person has looked. */
     tampered: string[]
 }

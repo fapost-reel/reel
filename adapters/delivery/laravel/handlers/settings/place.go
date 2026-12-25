@@ -33,6 +33,7 @@ type placeShown struct {
 	AllowedAt *time.Time `json:"allowedAt"`
 	Changed   bool       `json:"changed"`
 	Known     bool       `json:"known"`
+	Closed    string     `json:"closed"`
 	Tampered  []string   `json:"tampered"`
 }
 
@@ -75,7 +76,7 @@ func (h *Handler) Place(r *web.Request) *web.Response {
 	}
 	out := placeShown{
 		Choice: string(read.Choice), Found: "none", Signs: read.Signs, Error: h.homeless(read.Problem),
-		Trees: h.homeless(read.Trees), Changed: read.Changed, Known: read.Known, Tampered: append([]string{}, read.Tampered...),
+		Trees: h.homeless(read.Trees), Changed: read.Changed, Known: read.Known, Closed: read.Closed, Tampered: append([]string{}, read.Tampered...),
 	}
 	if !read.AllowedAt.IsZero() {
 		out.AllowedAt = &read.AllowedAt

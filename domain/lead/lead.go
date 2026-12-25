@@ -114,7 +114,7 @@ type Leader struct {
 	Keys     secrets.Store
 	Keeper   secrets.Keeper
 	// ChecksClosed keeps the checks of every project from this machine's ports, whatever the project
-	// says: in a Reel that stands beside the one that carries the work.
+	// says, and out of every container: in a Reel that stands beside the one that carries the work.
 	ChecksClosed bool
 	Page         string
 	Log          *slog.Logger

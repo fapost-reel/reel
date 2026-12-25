@@ -30,11 +30,11 @@ const choose = (value: '' | 'mac') => post(props.address + '/settings/place', { 
 const looked = () => post(props.address + '/settings/place/looked', {}, after)
 
 const box = computed(() => place.value?.container ?? null)
-const allowed = computed(() => place.value?.choice === 'container' && !place.value.changed)
+const allowed = computed(() => place.value?.choice === 'container' && !place.value.changed && !place.value.closed)
 const ssh = computed(() => box.value?.mounts.find((m) => /(^|\/)\.ssh(\/|$)/.test(m.source))?.source)
 const allows = computed(() => {
     const c = box.value
-    return !!c && place.value?.found === 'container' && !allowed.value && c.running && !c.socket
+    return !!c && !place.value?.closed && place.value?.found === 'container' && !allowed.value && c.running && !c.socket
 })
 </script>
 
@@ -73,6 +73,7 @@ const allows = computed(() => {
                 <b>No container was found.</b> Devilbox shared this folder before, so Reel runs no checks until it does again, or you choose this Mac.
             </p>
             <p v-else-if="place.found === 'none'">On this Mac. No container was found.</p>
+            <p v-else-if="place.closed"><b>No checks run yet.</b> Choose this Mac: {{ place.closed }}.</p>
             <p v-else-if="place.changed">
                 <b>The container has changed since you allowed it.</b> Reel runs no checks there until you allow it again.
             </p>
@@ -81,7 +82,7 @@ const allows = computed(() => {
                 <b>Not chosen.</b> This project lives in a container, so Reel runs none of its checks and starts no task until you choose.
             </p>
 
-            <template v-if="box && place.choice !== 'mac' && !place.signs">
+            <template v-if="box && place.choice !== 'mac' && !place.signs && !place.closed">
                 <dl class="pairs">
                     <dt>Container</dt>
                     <dd><code>{{ box.name }}</code>, Devilbox, {{ box.running ? 'running' : 'stopped' }}</dd>
