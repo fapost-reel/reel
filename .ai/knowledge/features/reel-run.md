@@ -42,7 +42,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   transaction). A run asks twice: early (`MayBegin`, before the task's folder, the fetch and the tree) and in the transaction that
   writes it running (`domain/nodes/gatekeeper.go`), which every write of a run's row passes. The end of work under way is never
   refused: the end of a conversation is written, and a manual run it held stays held while the gate is shut. A refusal is
-  `ErrShut`, sets no task aside and suspends nothing. A wait for a merge is not stretched by a closed gate, which is closed only
+  `ErrShut`, sets no task aside and suspends nothing. A gate that opens again writes no event, so whoever was refused has to look
+  again by itself (`lookLater`). A wait for a merge is not stretched by a closed gate, which is closed only
   for as long as a switch takes.
 - When the store fails to give or take something, the leader has to look again without a new event (`lookAgain`). A
   run would otherwise stand still until something else happens.

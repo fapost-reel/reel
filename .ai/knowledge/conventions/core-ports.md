@@ -77,6 +77,8 @@ contract only grows and each side ignores what it does not know.
 - The parent MUST record a build as current before it says "work", open no database while a build lives, and switch nothing by
   itself. It alone, holding `parent.lock`, writes `builds.json`, returns a copy, and reads `trying` as a switch that failed. A
   `builds.json` that cannot be read, or a current program that is missing, starts nothing and is named.
+- The parent MUST compare the journal's last event again once the build is gone, before it puts a copy back: a build takes answers
+  until it ends. With a newer one the newer build starts again, on its own records.
 - After the confirmation there is no automatic way back.
 
 **The other line** (`MayAdd`, `MayDrive` of `nodes.Engine`)
