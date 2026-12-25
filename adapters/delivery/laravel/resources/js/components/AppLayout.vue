@@ -56,7 +56,7 @@ onBeforeUnmount(() => {
         <Rail :href="'/projects/' + frame.project.id" :section="section" />
         <SideList id="side-list" :frame="frame" :current="run" :class="{ open: list }" @close="close" />
         <main class="main">
-            <TopBar :key="frame.project.id" :frame="frame" :connection="connection" :list="list" @list="toggle">
+            <TopBar :key="frame.project.id" :frame="frame" :connection="connection" :list="list" :machine="section === 'machine'" @list="toggle">
                 <slot name="title" />
             </TopBar>
             <div class="content">

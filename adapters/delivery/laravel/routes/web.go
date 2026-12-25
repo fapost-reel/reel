@@ -103,6 +103,14 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/settings/scripts/allow", h.Settings.AllowScripts).Timeout(0)
 	r.Post("/projects/{project}/settings/scripts/off", h.Settings.ScriptsOff)
 	r.Post("/machine/parallel", h.Settings.MachineParallel)
+	r.Post("/machine/notices", h.Settings.Notify)
+	r.Post("/machine/telegram/token", h.Settings.SaveToken)
+	r.Post("/machine/telegram/remove", h.Settings.RemoveToken)
+	r.Post("/machine/telegram/chats", h.Settings.Chats)
+	r.Post("/machine/telegram/chat", h.Settings.Chat)
+	r.Post("/machine/telegram/test", h.Settings.TestTelegram)
+	// The program that shows the notification has a limit of its own, at the framework's 30 s.
+	r.Post("/machine/mac/test", h.Settings.TestDesktop).Timeout(0)
 }
 
 // Channel is the private channel of a project.

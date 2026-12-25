@@ -56,6 +56,9 @@ type Handler struct {
 	// Tokens is nil where no Keychain is read, and NoTokens says why.
 	Tokens   Tokens
 	NoTokens string
+	// Messages is nil where Reel sends no message to the person, and NoMessages says why.
+	Messages   Messages
+	NoMessages string
 	// Scripts is nil where Reel runs none, and NoScripts says why.
 	Scripts   Scripts
 	NoScripts string
@@ -85,20 +88,26 @@ type machine struct {
 func (h *Handler) Machine(r *web.Request) *web.Response {
 	var f frame.Frame
 	var set nodes.Machine
+	var messages notifications
 	if err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
 		if f, err = frame.Load(tx, r.PathValue("project"), h.Now()); err != nil {
 			return err
 		}
-		set, err = tx.Machine()
+		if set, err = tx.Machine(); err != nil {
+			return err
+		}
+		messages, err = h.notifications(tx)
 		return err
 	}); err != nil {
 		return frame.Fail(err)
 	}
 	props := f.Props()
+	props["notices"] = messages
 	// Lazy, so that a live refresh of the frame asks the Keychain nothing.
 	props["machine"] = inertia.Lazy(func(ctx context.Context) (machine, error) {
 		return machine{Parallel: set.Parallel, Token: h.token(ctx), Address: h.Address, Data: h.Data}, nil
 	})
+	props["bot"] = inertia.Lazy(h.bot)
 	return inertia.Render("Machine", props)
 }
 

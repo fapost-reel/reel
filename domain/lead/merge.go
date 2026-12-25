@@ -423,13 +423,13 @@ func (l *Leader) update(ctx context.Context, d due, pull artifacts.PullRequestCo
 }
 
 const (
-	lowered   = "the level of the project is no longer Merge"
+	lowered   = nodes.LeftLowered
 	conflicts = "it conflicts with its base branch"
 	isBehind  = "it is behind its base branch"
-	youHeld   = "you held it"
+	youHeld   = nodes.LeftHeld
 	// The page tells an end by these first words from one that is certain.
-	unasked  = "it may have been merged: you held it, and %s could not be asked"
-	unproven = "it may have been merged: what was merged does not hold the commit Reel sent, or went into another branch"
+	unasked  = nodes.LeftUnasked
+	unproven = nodes.LeftUnproven
 )
 
 // wait is what a look judges a pull request by.
@@ -461,7 +461,7 @@ const mergesFor = 10 * time.Minute
 // underway is what a look comes to that found the forge merging.
 func (w wait) underway(before look) verdict {
 	if before == underway && w.waited >= w.within+mergesFor {
-		return over(w.words().Service + " was still merging it when Reel stopped waiting: look there")
+		return over(w.words().Service + nodes.LeftStillMerging)
 	}
 	return verdict{next: underway}
 }
@@ -513,7 +513,7 @@ func judge(w wait, state forge.State, err error, before look) verdict {
 	case err != nil:
 		// One is not enough: a machine that has just woken up has no network yet.
 		if w.over() && before == silent {
-			return verdict{act: end, reason: w.words().Service + " could not be asked", next: silent}
+			return verdict{act: end, reason: w.words().Service + nodes.LeftNotAsked, next: silent}
 		}
 		return verdict{next: silent}
 	case state.Merged:

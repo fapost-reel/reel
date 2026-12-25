@@ -117,8 +117,9 @@ func migrations() []db.Migration {
 		statements("0010_scripts",
 			"alter table projects add column scripts_digest text not null default ''",
 			"alter table projects add column scripts_since integer not null default 0"),
+		statements("0011_notices", noticeRecords...),
 		// One session for the whole task unless a person says otherwise.
-		statements("0011_conversations", "alter table projects add column conversations text not null default 'one' check (conversations in ('one', 'new'))"),
+		statements("0012_conversations", "alter table projects add column conversations text not null default 'one' check (conversations in ('one', 'new'))"),
 	}
 }
 
@@ -190,6 +191,30 @@ var decisionRecords = []string{
 	"drop index one_team_change",
 	"create unique index one_team_change on team_changes (project_id, kind) where state in ('sending', 'waiting')",
 	"create trigger team_changes_kind_identity before update on team_changes when new.kind is not old.kind or new.files is not old.files or new.decisions is not old.decisions begin select raise(abort, 'written once'); end",
+}
+
+// noticeRecords are the messages to the person, one of an event on a channel, and what the machine says
+// of them. The cursor starts at the end of the journal: nothing of the past is told after an update.
+var noticeRecords = []string{
+	`create table notices (
+		event_seq integer not null, channel text not null check (channel in ('telegram', 'mac')),
+		project_id text not null, task_id text not null, run_id text not null, kind text not null,
+		state text not null check (state in ('due', 'sending', 'sent', 'failed', 'unknown', 'dropped')), note text not null,
+		at text not null, updated_at text not null,
+		primary key (event_seq, channel)) strict`,
+	"create index notices_by_state on notices (channel, state, event_seq)",
+	"create trigger notices_kept before delete on notices begin select raise(abort, 'nothing is deleted'); end",
+	"create trigger notices_identity before update on notices when new.event_seq is not old.event_seq or new.channel is not old.channel or new.project_id is not old.project_id or new.task_id is not old.task_id or new.run_id is not old.run_id or new.kind is not old.kind or new.at is not old.at begin select raise(abort, 'written once'); end",
+	"create trigger notices_finished before update on notices when old.state not in ('due', 'sending') begin select raise(abort, 'the message has ended'); end",
+	// Claimed before it is sent, and never back: one event is one message.
+	"create trigger notices_forward before update on notices when new.state = 'due' and old.state <> 'due' or new.state in ('sent', 'failed', 'unknown') and old.state <> 'sending' begin select raise(abort, 'a status does not go back'); end",
+	"alter table machine add column notify_mac integer not null default 1 check (notify_mac in (0, 1))",
+	"alter table machine add column notify_autopilot integer not null default 1 check (notify_autopilot in (0, 1))",
+	"alter table machine add column notify_manual integer not null default 0 check (notify_manual in (0, 1))",
+	"alter table machine add column telegram_chat text not null default ''",
+	"alter table machine add column telegram_chat_name text not null default ''",
+	"alter table machine add column notices_after integer not null default 0",
+	"update machine set notices_after = (select coalesce(max(seq), 0) from events)",
 }
 
 // findingRecords are the states of the findings of review, only appended. Its constraints are what

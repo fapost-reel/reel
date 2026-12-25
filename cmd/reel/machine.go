@@ -20,6 +20,7 @@ import (
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/notices"
 	"github.com/fapost-reel/reel/domain/secrets"
 	rules "github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/tracker"
@@ -39,6 +40,11 @@ type machine struct {
 	forge forge.Forge
 	// secrets is what the nodes take their token from; the page asks it only when it was saved.
 	secrets secrets.Store
+	// telegram, desktop and keeper carry the messages to the person and keep their bot's token; with
+	// neither of the first two none is sent.
+	telegram notices.Telegram
+	desktop  notices.Desktop
+	keeper   secrets.Keeper
 	// issues reads an issue of a project's tracker; nil leaves that out.
 	issues issueReader
 	// poll, grace and outsideGrace are the leader's; zero takes its own.
@@ -97,7 +103,9 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 		Publisher: shipping,
 		Scripts:   m.scripts, HookFiles: git.Source{Copies: copies(data)},
 		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Outbox: shipping,
-		Head: git.Head, Base: git.Base, Bases: shipping, Log: log, Poll: m.poll, Grace: m.grace, OutsideGrace: m.outsideGrace,
+		Head: git.Head, Base: git.Base, Bases: shipping, Log: log,
+		Telegram: m.telegram, Desktop: m.desktop, Keys: m.secrets, Keeper: m.keeper,
+		Poll: m.poll, Grace: m.grace, OutsideGrace: m.outsideGrace,
 		MergePoll: m.mergePoll, WatchPoll: m.watchPoll, QueuePoll: m.queuePoll, MergeNoChecks: m.mergeNoChecks,
 	}
 	// A run waits while somebody talks about it in this process.

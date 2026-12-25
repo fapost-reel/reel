@@ -41,6 +41,9 @@ The parts live apart on purpose. `domain/nodes/discuss.go` and `agreement.go` wr
 - The next conversation about a run waits until the end of the last one is written and what it held is let go of (`settled`, at most 15 seconds): two
   ends at once would settle each other's hold. `TalkStarted` writes the missing end of a lost one first. `letting` is taken before `talkMu`, and
   neither is held over a wait.
+- A message goes out when a conversation broke off and what it held waits, or when the run begins to wait after it (`brokenKind`,
+  `talksAt` in `domain/nodes/notices.go`). While somebody talks, and at an end the person was there for, none does. A pull request left open for a hold
+  of a conversation that broke off is told too; one the person held is not.
 - A resumed session keeps the system prompt it began with. The instruction of each conversation is therefore a file named in its first message, and the
   system prompt holds only what is true for all.
 - The words of `talkQuestion` in `domain/nodes/discuss.go` are matched by `resources/js/history.ts`.

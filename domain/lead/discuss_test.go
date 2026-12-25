@@ -508,6 +508,106 @@ func TestTheNextTalkWaitsForTheEndOfTheLast(t *testing.T) {
 	}
 }
 
+// failing refuses one write, the nth from when it is armed.
+type failing struct {
+	nodes.Store
+	at     atomic.Int32
+	during func()
+}
+
+func (f *failing) Write(ctx context.Context, fn func(nodes.Tx) error) error {
+	if f.at.Load() > 0 && f.at.Add(-1) == 0 {
+		if f.during != nil {
+			f.during()
+		}
+		return errors.New("the store does not answer")
+	}
+	return f.Store.Write(ctx, fn)
+}
+
+// A conversation whose start cannot be written hands the merge it took over back before another may
+// begin, and one whose hold of the merge cannot be written does not begin.
+func TestAStartThatCannotBeWritten(t *testing.T) {
+	waiting := func(t *testing.T) (*dialogs, *lead.Leader, *failing, nodes.Run, func()) {
+		d, l := newTalks(t)
+		d.reach(reach.Merge)
+		d.outbox.set(func(o *outbox) { o.state.Pending = 1 })
+		store := &failing{Store: d.store}
+		l.Engine.Store = store
+		r := d.auto("a", nodes.Free)
+		stop := run(d.world, l)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		return d, l, store, r, stop
+	}
+	merged := func(d *dialogs) (n int) {
+		d.outbox.set(func(o *outbox) { n = len(o.merged) })
+		return n
+	}
+	t.Run("another begins at once", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			d, l, store, r, stop := waiting(t)
+			defer stop()
+			_, first := d.discuss(l, r.ID, "implement")
+			d.outbox.set(green)
+			d.must(l.EndTalk(d.ctx, r.ID, first))
+			node := d.node(r.ID, "implement").ID
+			// While the merge is handed back the run is still taken: one that began now would not hold it.
+			reads := &readAfter{Store: store}
+			l.Engine.Store = reads
+			why := "never asked"
+			reads.next = func() { why = l.CanDiscuss(d.ctx, r.ID, node) }
+			store.during = func() { reads.armed.Store(true) }
+			store.at.Store(1)
+			if _, err := l.Discuss(d.ctx, r.ID, node, "dialog-SECOND"); err == nil {
+				t.Fatal("it began")
+			}
+			if !strings.Contains(why, "is open already") {
+				t.Errorf("another could begin: %q", why)
+			}
+			settle()
+			if merged(d) != 1 || l.Talking(r.ID) {
+				t.Errorf("the merge is lost: %+v", d.events(r.ID, "pull."))
+			}
+		})
+	})
+	t.Run("the hold of the merge", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			d, l, store, r, stop := waiting(t)
+			defer stop()
+			// The start is the first write, the hold the second.
+			store.at.Store(2)
+			c, err := l.Discuss(d.ctx, r.ID, d.node(r.ID, "implement").ID, "dialog-ONE")
+			if err == nil {
+				d.must(c.Close(d.ctx))
+				t.Fatal("it began with nothing held")
+			}
+			if l.Talking(r.ID) || d.talkOf(r.ID).End != nodes.TalkFailed {
+				t.Errorf("%+v", d.talkOf(r.ID))
+			}
+			d.outbox.set(green)
+			settle()
+			if merged(d) != 1 {
+				t.Errorf("the merge is lost: %+v", d.events(r.ID, "pull."))
+			}
+		})
+	})
+}
+
+// readAfter calls next once, before the first read after it is armed: that of a release.
+type readAfter struct {
+	nodes.Store
+	armed atomic.Bool
+	next  func()
+}
+
+func (r *readAfter) Read(ctx context.Context, fn func(nodes.Tx) error) error {
+	if r.armed.CompareAndSwap(true, false) {
+		r.next()
+	}
+	return r.Store.Read(ctx, fn)
+}
+
 func TestALostTalkLocksNothing(t *testing.T) {
 	t.Run("an end that cannot be written", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {

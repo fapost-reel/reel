@@ -19,8 +19,7 @@ import (
 )
 
 const (
-	tool    = "/usr/bin/security"
-	service = "reel.node-token"
+	tool = "/usr/bin/security"
 	// notFound is the exit code of security for an item that is not there.
 	notFound = 44
 	// answerLimit is well over anything security prints for one item.
@@ -29,6 +28,10 @@ const (
 
 // modified is the line of an item's attributes that says when it was saved, in UTC.
 var modified = regexp.MustCompile(`(?m)^ *"mdat"<timedate>=0x[0-9A-F]+ +"(\d{14})Z\\000"$`)
+
+// services are where each secret stands, under the account of its name. A name that is not here is
+// no secret of Reel's.
+var services = map[secrets.Name]string{secrets.ClaudeCode: "reel.node-token", secrets.TelegramBot: "reel.telegram-bot"}
 
 // Store reads the secrets a person saved. Its zero value asks the person's own keychains.
 type Store struct {
@@ -76,9 +79,10 @@ func (s Store) limit() time.Duration {
 // find runs security for one item and returns what it printed. Nothing it printed goes into an
 // error: it may hold the value.
 func (s Store) find(ctx context.Context, name secrets.Name, flags ...string) ([]byte, error) {
-	// An empty name would match any item of the service.
-	if name == "" {
-		return nil, errors.New("keychain: a secret with no name")
+	// An empty name would match any item of a service.
+	service := services[name]
+	if service == "" {
+		return nil, errors.New("keychain: there is no secret of this name")
 	}
 	program := s.program
 	if program == "" {

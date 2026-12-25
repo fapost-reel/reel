@@ -81,6 +81,12 @@ func All() []Setting {
 		{Name: "conversations", Owner: OfProject, Default: "one"},
 		number("machine_parallel", OfMachine, DefaultMachineParallel, MaxMachineParallel),
 		{Name: "node_token", Owner: OfMachine},
+		{Name: "telegram_token", Owner: OfMachine, Keys: []string{"notify.telegram.token"}},
+		{Name: "telegram_chat", Owner: OfMachine, Keys: []string{"notify.telegram.chat_id"}},
+		{Name: "notify_autopilot", Owner: OfMachine, Keys: []string{"notify.autopilot"}, Default: "on"},
+		{Name: "notify_manual", Owner: OfMachine, Keys: []string{"notify.interactive"}, Default: "off"},
+		// Jig has none: it shows nothing on the desktop.
+		{Name: "notify_mac", Owner: OfMachine, Default: "on"},
 		{Name: "address", Owner: OfMachine},
 		{Name: "data_dir", Owner: OfMachine},
 	}

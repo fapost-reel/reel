@@ -693,3 +693,98 @@ func TestAHoldForAConversationIsTold(t *testing.T) {
 		t.Fatalf("not held for the conversation: %+v", h.run(r.ID))
 	}
 }
+
+// A run that waits after a conversation is told to a person who is away from it: when the conversation
+// broke off, or when the stage under way ends later. While they talk they are told nothing.
+func TestARunLeftByAConversationIsTold(t *testing.T) {
+	const line = "The conversation about the run is over, and it waits for you"
+	said := func(h *talker, want ...string) {
+		t.Helper()
+		var got []string
+		for _, text := range h.heard(nodes.ChannelMac) {
+			got = append(got, lastLine(text))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("told %q, want %q", got, want)
+		}
+	}
+	idle := func(t *testing.T) (*talker, nodes.Run) {
+		h, r := analysed(t)
+		h.listen()
+		h.heard(nodes.ChannelMac)
+		h.open(r.ID, "analyze")
+		h.is(r.ID, nodes.RunWaiting, nodes.NeedDiscussed)
+		said(h)
+		return h, r
+	}
+	for how, want := range map[nodes.TalkEnd][]string{nodes.TalkBroke: {line}, nodes.TalkDone: nil, nodes.TalkDrafted: nil} {
+		t.Run(string(how), func(t *testing.T) {
+			h, r := idle(t)
+			h.close(r.ID, how, "Keep it short.")
+			said(h, want...)
+			said(h)
+		})
+	}
+	t.Run("the stage ends later", func(t *testing.T) {
+		h, r := analysed(t)
+		h.listen()
+		implement := h.claim(r.ID)
+		h.open(r.ID, "analyze")
+		h.close(r.ID, nodes.TalkBroke, "")
+		said(h)
+		h.must(h.engine.Finish(h.ctx, implement.ID, output(artifacts.Change)))
+		if _, err := h.engine.Claim(h.ctx, h.node(r.ID).ID); err == nil {
+			t.Fatal("the next stage began")
+		}
+		h.is(r.ID, nodes.RunWaiting, nodes.NeedDiscussed)
+		said(h, line)
+	})
+	t.Run("talked about again before it is said", func(t *testing.T) {
+		h, r := idle(t)
+		h.close(r.ID, nodes.TalkBroke, "")
+		h.selected()
+		h.open(r.ID, "analyze")
+		said(h)
+	})
+}
+
+// A pull request that a conversation held is left open when it broke off, and that is told once,
+// whichever comes first; what the person held themself is not.
+func TestAPullRequestLeftByAConversationIsTold(t *testing.T) {
+	for name, c := range map[string]struct {
+		hold  string
+		how   nodes.TalkEnd
+		first bool
+		want  int
+	}{
+		"left while they talk":       {nodes.TalkHold, nodes.TalkBroke, true, 1},
+		"left after it broke off":    {nodes.TalkHold, nodes.TalkBroke, false, 1},
+		"the person ended it":        {nodes.TalkHold, nodes.TalkDone, true, 0},
+		"the person held the merge":  {"not today", nodes.TalkBroke, true, 0},
+		"held by them, left at last": {"not today", nodes.TalkBroke, false, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			plain, r := sentRun(t, nil)
+			h := talking(plain)
+			h.heard(nodes.ChannelMac)
+			h.open(r.ID, "analyze")
+			h.wrote(r, "pull.hold", c.hold)
+			left := func() { h.wrote(r, nodes.PullLeft, nodes.LeftHeld) }
+			if c.first {
+				left()
+				if got := h.heard(nodes.ChannelMac); len(got) != 0 {
+					t.Errorf("told %q while they talk", got)
+				}
+			}
+			h.close(r.ID, c.how, "")
+			if !c.first {
+				h.selected()
+				left()
+			}
+			got := h.heard(nodes.ChannelMac)
+			if len(got) != c.want || c.want == 1 && !strings.Contains(got[0], "The pull request was left open") {
+				t.Errorf("told %q", got)
+			}
+		})
+	}
+}

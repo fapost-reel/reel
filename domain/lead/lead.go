@@ -26,8 +26,10 @@ import (
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/notices"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/secrets"
 	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
@@ -103,7 +105,14 @@ type Leader struct {
 	// Bases nil, none runs. No runtime is given Scripts.
 	Scripts   workspace.Scripts
 	HookFiles ScriptFiles
-	Log       *slog.Logger
+	// Telegram and Desktop carry the messages to the person; with neither, none is made. Keys holds
+	// the bot's token, which Keeper writes, and Page is the address the daemon's page is served at.
+	Telegram notices.Telegram
+	Desktop  notices.Desktop
+	Keys     secrets.Store
+	Keeper   secrets.Keeper
+	Page     string
+	Log      *slog.Logger
 	// Data is Reel's data directory, where what was said in a conversation is kept; "" keeps none.
 	Data string
 
@@ -223,6 +232,9 @@ func (l *Leader) Run(ctx context.Context) error {
 	}
 	if l.runsAfter() {
 		l.wg.Go(func() { l.afterMerges(ctx) })
+	}
+	if l.tells() {
+		l.wg.Go(func() { l.noticing(ctx) })
 	}
 	ticker := time.NewTicker(orElse(l.Poll, 250*time.Millisecond))
 	defer ticker.Stop()

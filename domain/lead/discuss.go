@@ -220,7 +220,8 @@ func (l *Leader) Discuss(ctx context.Context, run, node, name string) (executors
 		err = l.Engine.TalkStarted(live, run, node, name)
 	}
 	if err != nil {
-		l.letGo(t)
+		// As in over: room for the next only once what this one took over is handed back.
+		defer l.letGo(t)
 		if due {
 			l.releaseMerge(live, run)
 		}
@@ -229,9 +230,12 @@ func (l *Leader) Discuss(ctx context.Context, run, node, name string) (executors
 	l.talkMu.Lock()
 	t.live = true
 	l.talkMu.Unlock()
-	t.held = l.holdMerge(live, run) || due
-
-	started, err := l.openStep(starting, s, name)
+	held, err := l.holdMerge(live, run)
+	t.held = held || due
+	var started *stepTalk
+	if err == nil {
+		started, err = l.openStep(starting, s, name)
+	}
 	if err != nil {
 		l.talkMu.Lock()
 		ending := t.ending
@@ -524,8 +528,9 @@ func (l *Leader) written(ctx context.Context, what string, write func(context.Co
 }
 
 // holdMerge holds the merge of a finished run that waits for one, and says whether it did: what a
-// person held, and what is asked about or over, is left as it is.
-func (l *Leader) holdMerge(ctx context.Context, run string) bool {
+// person held, and what is asked about or over, is left as it is. With an error nobody knows, and the
+// conversation must not begin: once it broke off, nothing would keep the merge.
+func (l *Leader) holdMerge(ctx context.Context, run string) (bool, error) {
 	var due bool
 	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
 		r, err := tx.Run(run)
@@ -536,17 +541,17 @@ func (l *Leader) holdMerge(ctx context.Context, run string) bool {
 		due = !p.Held && !p.Ended && !p.Waits()
 		return err
 	}); err != nil || !due {
-		if err != nil {
-			l.log().Error("the merge of a run cannot be read", "run", run, "error", err)
-		}
-		return false
+		return false, err
 	}
-	// A run that sent nothing has no merge to hold.
-	if err := l.Engine.HoldMerge(ctx, run, nodes.TalkHold); err != nil {
+	switch err := l.Engine.HoldMerge(ctx, run, nodes.TalkHold); {
+	case errors.Is(err, nodes.ErrRefused):
+		// A run that sent nothing has no merge to hold.
 		l.log().Info("no merge is held for a conversation", "run", run, "error", err)
-		return false
+		return false, nil
+	case err != nil:
+		return false, err
 	}
-	return true
+	return true, nil
 }
 
 func (l *Leader) heldByTalk(ctx context.Context, run string) (held bool) {
@@ -612,6 +617,11 @@ func (l *Leader) releaseOne(ctx context.Context, run string) {
 	}
 	if p.Ended && p.Left && ours {
 		if err := l.Engine.CheckAgain(context.WithoutCancel(ctx), run, p.End); err != nil {
+			if !errors.Is(err, nodes.ErrRefused) {
+				// The next turn of the merges tries again.
+				l.log().Error("a merge held for a conversation cannot be let go of", "run", run, "error", err)
+				return
+			}
 			l.log().Info("a pull request held for a conversation is left open", "run", run, "error", err)
 		}
 	}

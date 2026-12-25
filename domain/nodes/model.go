@@ -76,6 +76,13 @@ type Project struct {
 type Machine struct {
 	// Parallel is how many autopilot runs run at a time on the whole machine.
 	Parallel int
+	// NotifyMac turns notifications of macOS on, NotifyAutopilot and NotifyManual the Telegram messages
+	// about the runs of the autopilot and about those a person started.
+	NotifyMac, NotifyAutopilot, NotifyManual bool
+	// Chat is where Telegram messages go, "" for nowhere, ChatName what the page calls it.
+	Chat, ChatName string
+	// NoticesAfter is the last event of the journal the selection of messages has read.
+	NoticesAfter int64
 }
 
 // Task is a task folder of Jig and Reel's record of it. Its text and class are the file's.

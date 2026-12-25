@@ -74,6 +74,12 @@ type Tx interface {
 	Machine() (Machine, error)
 	UpdateMachine(Machine) error
 
+	// InsertNotice does nothing when the event already has a message on the channel. UpdateNotice
+	// moves its state, never back and never a message that ended.
+	InsertNotice(Notice) error
+	UpdateNotice(Notice) error
+	Notices(NoticeFilter) ([]Notice, error)
+
 	Task(project, id string) (Task, error)
 	InsertTask(Task) error
 
