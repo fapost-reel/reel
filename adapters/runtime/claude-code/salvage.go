@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 )
 
@@ -54,6 +55,27 @@ func (r *Runtime) TreeFiles(ctx context.Context, req executors.Request) (listing
 		return executors.Listing{}, err
 	}
 	return listing, nil
+}
+
+// Unfinished gives the patch from the base commit to a tree as it stands, for a conversation about a
+// stage that is at work or was stopped. It is taken as a change is, so what git ignores is not in
+// it, and nothing of the tree or its .git is written.
+func (r *Runtime) Unfinished(ctx context.Context, req executors.Request) (patch []byte, err error) {
+	err = r.looking(ctx, req, func(a *attempt) error {
+		_, taken, refusal := a.patch(ctx)
+		if refusal != nil {
+			return errors.New(refusal.Failure.Message)
+		}
+		if kinds := artifacts.FindSecrets(taken); len(kinds) > 0 {
+			return fmt.Errorf("the unfinished change holds a secret: %s", strings.Join(kinds, ", "))
+		}
+		patch = taken
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return patch, nil
 }
 
 // looking reads the tree of a request in a state directory of its own. Git runs what the tree tells

@@ -78,6 +78,17 @@ export interface Stage {
     nodes: NodeBrief[]
 }
 
+/** A stage of the route that people carry out outside Reel, once the run sent its pull request. */
+export interface Outside {
+    name: string
+    /** What ends its wait: "person" is the person's word on this page. */
+    signal: string
+    /** Names the wait for the press that ends it, 0 before it began. */
+    wait: number
+    /** null before it began. */
+    span: Span | null
+}
+
 export interface Sum {
     metric: string
     unit: string
@@ -187,6 +198,7 @@ export interface Run extends RunEntry {
     /** When the run's figures were read, by the server's clock. */
     readAt: string
     stages: Stage[]
+    outside?: Outside[]
     /** What review found, what blocks first. */
     findings?: Finding[]
     sums: Sum[]
@@ -298,6 +310,52 @@ export interface Node {
     maxAttempts: number
     attempts: Attempt[]
     sums: Sum[]
+    /** The conversations about the node; absent where none can be had. */
+    discuss?: Discuss
+}
+
+/** What a node's "Discuss" can do. */
+export interface Discuss {
+    /** Why no terminal can be opened, "" when it can. */
+    no: string
+    /** Why the stage cannot be run again, as a sentence, so it is only asked about; "" when it can. */
+    ask: string
+    /** The attempt at work is stopped before the stage runs again. */
+    stops: boolean
+    /** The stages that run again after it. */
+    then: string[]
+    /** A kept conversation goes on. */
+    continues: boolean
+    /** The known cost in USD of the talks about this node; null when none is known. */
+    cost: number | null
+    talks: number
+}
+
+/** The last conversation about the run and the agreement that waits. */
+export interface Talk {
+    name: string
+    node: string
+    stage: string
+    /** Somebody talks now, in this or another window. */
+    live: boolean
+    started: string
+    ended: string
+    /** "" only while live. */
+    how: '' | 'ended' | 'agreement' | 'broken off' | 'not started'
+    /** The run waits on it. */
+    holds: boolean
+    /** The stage that does not begin meanwhile, "" for none. */
+    before: string
+    note: string
+    draft: Agreed | null
+}
+
+/** An agreement the agent wrote, which waits for the person. */
+export interface Agreed {
+    digest: string
+    text: string
+    node: string
+    stage: string
 }
 
 export interface JournalEvent {
@@ -430,12 +488,15 @@ export type DocumentKind = 'specification' | 'alternatives' | 'design'
 
 export interface GateDocument {
     kind: DocumentKind
+    /** The node that wrote it. */
+    node: string
     text: string
     /** Against the text of the last answer, null before one. */
     changes: { changed: { title: string; text: string }[]; same: string[]; gone: string[] } | null
 }
 
-type RouteStages = { name: string; writes: string; executor: Executor }[]
+/** outside marks a stage that people carry out outside Reel. */
+type RouteStages = { name: string; writes: string; executor: Executor; outside?: boolean }[]
 
 export interface ClassRoute {
     class: string

@@ -12,6 +12,7 @@ import (
 	knowing "github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/knowledge"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
 	"github.com/fapost-reel/reel/adapters/project/git"
 	"github.com/fapost-reel/reel/adapters/runtime/ship"
 	"github.com/fapost-reel/reel/domain/executors"
@@ -97,7 +98,8 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 	maps.Copy(runtimes, m.runtimes)
 	// The scripts before a send run in the sandbox of an agent's attempt, with no agent.
 	shipping.Gates, _ = m.runtimes["claude-code"].(executors.Gates)
-	return &starter{shipping: shipping, leader: &lead.Leader{
+	leader := &lead.Leader{
+		Data:      data,
 		Publisher: shipping,
 		Scripts:   m.scripts, HookFiles: git.Source{Copies: copies(data)},
 		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Outbox: shipping,
@@ -105,7 +107,10 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 		Telegram: m.telegram, Desktop: m.desktop, Keys: m.secrets, Keeper: m.keeper,
 		Poll: m.poll, Grace: m.grace, OutsideGrace: m.outsideGrace,
 		MergePoll: m.mergePoll, WatchPoll: m.watchPoll, QueuePoll: m.queuePoll, MergeNoChecks: m.mergeNoChecks,
-	}}
+	}
+	// A run waits while somebody talks about it in this process.
+	engine.Talking = leader.Talking
+	return &starter{shipping: shipping, leader: leader}
 }
 
 // run leads until ctx ends, and then returns once what it ran has stopped and its results are kept.
@@ -138,12 +143,16 @@ func (s *starter) starting(start func() (nodes.Run, error)) (nodes.Run, error) {
 	return run, err
 }
 
-// Talk starts a conversation about a new task, while there is a leader that swept what was left.
-func (s *starter) Talk(ctx context.Context, project, opening string) (executors.Conversation, error) {
+// Talk starts a conversation, about a new task or a step of a run, while there is a leader that
+// swept what was left.
+func (s *starter) Talk(ctx context.Context, what terminal.What) (executors.Conversation, error) {
 	if s.lost.Load() {
 		return nil, errors.New("Reel could not take up its work when it started: stop it and run `reel serve` again")
 	}
-	return s.leader.Talk(ctx, project, opening)
+	if what.Run != "" {
+		return s.leader.Discuss(ctx, what.Run, what.Node, what.Name)
+	}
+	return s.leader.Talk(ctx, what.Project, what.Name, what.Previous, what.Opening)
 }
 
 // The team's file is changed through the same leader, which carries out what a person said yes to.

@@ -380,20 +380,35 @@ func PullOf(tx Tx, run string) (p PullStanding, err error) {
 	return p, nil
 }
 
+// TalkHold is the reason of a merge held for a conversation: what such a talk held, its end may let
+// go, and nothing else of a person's.
+const TalkHold = "for a conversation"
+
+// HeldByTalk reports whether the last hold of a run's merge was for a conversation.
+func HeldByTalk(tx Tx, run string) (bool, error) {
+	held, err := tx.RunEvents(EventFilter{Run: run, Types: []string{pullHeld}, Limit: 1})
+	return len(held) == 1 && held[0].Reason == TalkHold, err
+}
+
 // holdForPause holds the merge of a run that finished while a pause was asked of it: the merge comes
 // after the run, so this is where it is held.
 func (c *change) holdForPause(r *Run) error {
 	if r.Reach != reach.Merge {
 		return nil
 	}
-	if _, stands, err := PauseOf(c, *r); err != nil || !stands {
+	asked, stands, err := PauseOf(c, *r)
+	if err != nil || !stands {
 		return err
+	}
+	why := ""
+	if talkPause(asked) {
+		why = TalkHold
 	}
 	said, err := c.RunEvents(EventFilter{Run: r.ID, Types: []string{PullLeft}, Limit: 1})
 	if err != nil || len(said) > 0 {
 		return err
 	}
-	return c.AppendEvent(journal.Event{Scope: runScope(r), Type: pullHeld, Actor: journal.Reel, OccurredAt: c.now, RecordedAt: c.now})
+	return c.AppendEvent(journal.Event{Scope: runScope(r), Type: pullHeld, Actor: journal.Reel, Reason: why, OccurredAt: c.now, RecordedAt: c.now})
 }
 
 // pauseForStop asks for a pause in Reel's name when a stop came too late to stop anything.

@@ -44,7 +44,7 @@ func TestSettingsSurviveTheUpdate(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		want := nodes.Project{ID: "p", Path: "/work/p", Autopilot: nodes.Stops, Account: "ada", Reach: reach.Branch, Parallel: 1, ChecksWait: 30, Depth: process.Full, Access: nodes.Closed}
+		want := nodes.Project{ID: "p", Path: "/work/p", Autopilot: nodes.Stops, Account: "ada", Reach: reach.Branch, Parallel: 1, ChecksWait: 30, Depth: process.Full, Access: nodes.Closed, Conversations: nodes.OneConversation}
 		if p != want {
 			t.Errorf("%+v", p)
 		}

@@ -63,12 +63,16 @@ func (a *attempt) snapshot(ctx context.Context) (hash string, git gitRun, err er
 // git runs git on the tree in the sandbox, with no network, over the index and the new objects a
 // snapshot keeps in the state directory.
 func (a *attempt) git(ctx context.Context, program string) gitRun {
+	return a.gitIn(ctx, program, a.limits)
+}
+
+// gitIn is git under limits of its own.
+func (a *attempt) gitIn(ctx context.Context, program string, limits workspace.Limits) gitRun {
 	dir := filepath.Join(a.limits.State, "git")
 	env := override(nodeEnv(a.program, a.home, a.limits.State),
 		"HOME="+dir, "XDG_CONFIG_HOME="+os.DevNull, "GIT_ATTR_NOSYSTEM=1",
 		"GIT_INDEX_FILE="+filepath.Join(dir, "index"), "GIT_OBJECT_DIRECTORY="+filepath.Join(dir, "objects"),
 		"GIT_ALTERNATE_OBJECT_DIRECTORIES="+filepath.Join(a.limits.Tree, ".git", "objects"))
-	limits := a.limits
 	limits.Hosts = nil
 	return func(args ...string) ([]byte, error) {
 		return a.runtime.Sandbox.Run(ctx, limits, workspace.Command{Path: program, Args: args, Env: env})
@@ -118,6 +122,28 @@ func (a *attempt) change(ctx context.Context, summary string) ([]byte, *executor
 		res := failed(kind, message)
 		return nil, &res
 	}
+	tree, patch, refusal := a.patch(ctx)
+	switch {
+	case refusal != nil:
+		return nil, refusal
+	case patch == nil:
+		return refuse(a.nothing(), "the tree does not differ from the base commit")
+	}
+	content, err := artifacts.EncodeChange(artifacts.ChangeContent{Summary: summary, Base: a.request.BaseCommit, Tree: tree, Patch: string(patch)})
+	if err != nil {
+		return refuse(executors.Validation, err.Error())
+	}
+	return content, nil
+}
+
+// patch names the tree as it is now and gives the patch to it from the base commit, nil when they do
+// not differ. A secret in a file the patch keeps as bytes is searched for here; in its text it is
+// the caller's to find.
+func (a *attempt) patch(ctx context.Context) (string, []byte, *executors.Result) {
+	refuse := func(kind executors.ErrorKind, message string) (string, []byte, *executors.Result) {
+		res := failed(kind, message)
+		return "", nil, &res
+	}
 	tree, git, err := a.snapshot(ctx)
 	if err != nil {
 		return refuse(executors.Validation, err.Error())
@@ -146,7 +172,7 @@ func (a *attempt) change(ctx context.Context, summary string) ([]byte, *executor
 		blobs = append(blobs, entry[2], entry[3])
 	}
 	if len(blobs) == 0 {
-		return refuse(a.nothing(), "the tree does not differ from the base commit")
+		return tree, nil, nil
 	}
 	shape := []string{"--binary", "--full-index", "--unified=3"}
 	patch, err := diff(nil, shape...)
@@ -178,11 +204,7 @@ func (a *attempt) change(ctx context.Context, summary string) ([]byte, *executor
 			return refuse(executors.Validation, "the change holds a secret: "+strings.Join(kinds, ", "))
 		}
 	}
-	content, err := artifacts.EncodeChange(artifacts.ChangeContent{Summary: summary, Base: base, Tree: tree, Patch: string(patch)})
-	if err != nil {
-		return refuse(executors.Validation, err.Error())
-	}
-	return content, nil
+	return tree, patch, nil
 }
 
 // sizeOf adds up the sizes of the named blobs of two trees.

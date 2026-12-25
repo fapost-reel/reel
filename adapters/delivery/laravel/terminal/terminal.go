@@ -22,8 +22,11 @@ import (
 // Terminals serves the terminals of a daemon. Its fields are set before the first request.
 type Terminals struct {
 	// Open starts a conversation; nil where none can be, and No says why.
-	Open func(ctx context.Context, project, opening string) (executors.Conversation, error)
+	Open func(context.Context, What) (executors.Conversation, error)
 	No   string
+	// Can says why no terminal can be opened about a step of a run of the project, "" when one can; nil
+	// where none is.
+	Can func(ctx context.Context, project, run, node string) string
 	// Known fails for a project Reel does not have.
 	Known func(ctx context.Context, project string) error
 	// Stop ends with the daemon.

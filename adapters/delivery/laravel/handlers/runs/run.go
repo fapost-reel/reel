@@ -33,6 +33,8 @@ type Run struct {
 	ReadAt time.Time `json:"readAt"`
 	// Stages are all of the route, those not started included.
 	Stages []Stage `json:"stages"`
+	// Outside are the stages that people carry out outside Reel once the run sent its pull request.
+	Outside []Outside `json:"outside"`
 	// Findings are what review found, what blocks first.
 	Findings []Finding `json:"findings"`
 	// Approved is the yes to the design, null while there is none.
@@ -211,6 +213,16 @@ type Span struct {
 	Outcome string    `json:"outcome"`
 }
 
+// Outside is a stage of the route that happens outside Reel.
+type Outside struct {
+	Name string `json:"name"`
+	// Signal is what ends it.
+	Signal string `json:"signal"`
+	// Wait names its wait for the press that ends it. Before the stage began it is 0, and Span null.
+	Wait int64 `json:"wait"`
+	Span *Span `json:"span"`
+}
+
 // Sum is a metric added up over finished attempts. Value is null when nothing was counted.
 type Sum struct {
 	Metric   string   `json:"metric"`
@@ -295,6 +307,19 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		l.History = append(l.History, Intervention{
 			At: i.At, By: string(i.By), Stage: i.Stage, Kind: i.Kind, Question: i.Question, Choice: i.Choice, Reason: i.Reason, For: i.For,
 		})
+	}
+
+	outside, err := nodes.WaitsOf(tx, run)
+	if err != nil {
+		return l, err
+	}
+	l.Outside = []Outside{}
+	for _, w := range outside {
+		out := Outside{Name: w.Name, Signal: string(w.Signal), Wait: w.Seq}
+		if w.Seq != 0 {
+			out.Span = &Span{From: w.Began, To: w.Began.Add(w.Lasted(now)), Open: w.Open()}
+		}
+		l.Outside = append(l.Outside, out)
 	}
 
 	left, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{nodes.CheckoutLeft}, Limit: 1})
@@ -453,7 +478,12 @@ func (l *loaded) loadControl(tx nodes.Tx, run nodes.Run) error {
 	if err != nil {
 		return err
 	}
-	if stands {
+	// The pause of a conversation is nothing a person resumes: the page shows the conversation.
+	talk, err := nodes.TalkOf(tx, run.ID)
+	if err != nil {
+		return err
+	}
+	if stands && !talk.Holds {
 		l.Pause = &Pause{Said: word(asked), Honoured: run.Status == nodes.RunWaiting && run.Need == nodes.NeedPaused}
 	}
 	if len(l.nodes) == 0 {
