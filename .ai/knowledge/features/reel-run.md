@@ -215,6 +215,16 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   to what stands before it, as in `log./work/x`, and one inside a web address.
 - A test message leaves no record and takes no warning away: it says nothing of the message that was lost.
 
+## Checks in a container
+
+- Where the checks run is asked before a tree is made (`take`, `ready`) and at each attempt (`request`); the stage's mark `Place`
+  says whether a run asks at all (adr-20261225-checks-run-in-the-container-a-person-allowed).
+- The set of held projects is filled at the daemon's start from the store before anything runs git, and what a check of a lost
+  attempt changed is compared then (`CompareGuards`), again after its processes are proved gone, and by `Recover`.
+- While git is held: the autopilot is suspended, a start by hand is refused, a stage of a running run fails as a configuration
+  fault and waits, and the loops of merges, watches and changes of the team's file pass the project over.
+- A tree of a run placed beside the project is left there after a failed or cancelled run, as in the data folder.
+
 ## Review files
 
 - What review finds reaches Jig as two files of the task's folder, `findings` and `receipt`, for a run whose route has
@@ -278,8 +288,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
     clean: only a reader of its repair or a person ends one
     (adr-20261223-a-review-is-repaired-twice-before-a-person-is-asked). A person closes such a task after
     `jig task finding set <id> <F-id> dismissed --reason <text>`; Reel leaves a row changed so as it is;
-  - of Jig's profiles it runs `go`, `node`, `php`, `python`, `ruby`, `rust`, `shell`, the layers over them and those with a `verify.sh` of the project's; no
-    container; a risk test of Python, Ruby or Rust is "not proved", since no report of their runners is read;
+  - of Jig's profiles it runs `go`, `node`, `php`, `python`, `ruby`, `rust`, `shell`, the layers over them and those with a `verify.sh` of the project's; of
+    containers Devilbox alone, with no risk test and no `verify.sh` there; a risk test of Python, Ruby or Rust is "not proved", since no report of their runners is read;
     a green result is carried over an edit of documents alone, not of comment lines. Under `verify.full_run: ci` a script with no test named after it leaves
     `tests/run.sh` to CI, unless the functions it edits tell who calls them (adr-20261224-a-covered-check-runs-once);
   - a pull request that conflicts with the main branch stays open for the person;

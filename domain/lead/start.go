@@ -121,6 +121,9 @@ func (l *Leader) ready(ctx context.Context, project, task string, may func(root 
 	if err != nil {
 		return "", err
 	}
+	if p.Tampered != "" {
+		return "", fmt.Errorf("%w: %w", nodes.ErrRefused, workspace.ErrGitHeld)
+	}
 	for _, r := range unfinished {
 		if r.Task == task {
 			return "", fmt.Errorf("%w: %s has a run that is not finished: answer it or cancel it first", nodes.ErrRefused, task)
@@ -145,6 +148,11 @@ func (l *Leader) ready(ctx context.Context, project, task string, may func(root 
 		return "", fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 	} else if err != nil {
 		return "", err
+	}
+	if checkable(team) {
+		if _, err := l.place(ctx, p, head); err != nil {
+			return "", err
+		}
 	}
 	// Asked here and not only at the start: a new task's folder is made in between, and stays.
 	if err := l.Engine.CheckBranch(ctx, project, task, head); errors.Is(err, settings.ErrInvalid) {

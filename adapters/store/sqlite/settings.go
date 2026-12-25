@@ -6,14 +6,14 @@ import "github.com/fapost-reel/reel/domain/nodes"
 
 func (t *tx) Machine() (nodes.Machine, error) {
 	return one(t, func(s scanner) (m nodes.Machine, err error) {
-		err = s.Scan(&m.Parallel, &m.NotifyMac, &m.NotifyAutopilot, &m.NotifyManual, &m.Chat, &m.ChatName, &m.NoticesAfter)
+		err = s.Scan(&m.Parallel, &m.NotifyMac, &m.NotifyAutopilot, &m.NotifyManual, &m.Chat, &m.ChatName, &m.NoticesAfter, &m.SharedFolder)
 		return m, err
-	}, "select parallel, notify_mac, notify_autopilot, notify_manual, telegram_chat, telegram_chat_name, notices_after from machine where id = 1")
+	}, "select parallel, notify_mac, notify_autopilot, notify_manual, telegram_chat, telegram_chat_name, notices_after, shared_folder from machine where id = 1")
 }
 
 func (t *tx) UpdateMachine(m nodes.Machine) error {
-	return t.update("update machine set parallel = ?, notify_mac = ?, notify_autopilot = ?, notify_manual = ?, telegram_chat = ?, telegram_chat_name = ?, notices_after = ? where id = 1",
-		m.Parallel, m.NotifyMac, m.NotifyAutopilot, m.NotifyManual, m.Chat, m.ChatName, m.NoticesAfter)
+	return t.update("update machine set parallel = ?, notify_mac = ?, notify_autopilot = ?, notify_manual = ?, telegram_chat = ?, telegram_chat_name = ?, notices_after = ?, shared_folder = ? where id = 1",
+		m.Parallel, m.NotifyMac, m.NotifyAutopilot, m.NotifyManual, m.Chat, m.ChatName, m.NoticesAfter, m.SharedFolder)
 }
 
 // LastStarted goes by the rowid, which is the order of insertion: runs are never deleted.

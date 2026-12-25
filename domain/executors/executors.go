@@ -112,6 +112,19 @@ type Checks struct {
 	Carries bool
 	// Evidence is what the verification is asked to prove of the tests, nil for nothing.
 	Evidence *artifacts.Evidence
+	// Place is where the checks run, as the project is set; the zero value is the sandbox of this
+	// Mac, as for a run begun before Reel ran checks in containers.
+	Place Place
+}
+
+// Place is where the checks of an attempt run.
+type Place struct {
+	// Kind is "" for the sandbox of this Mac and "container" for the project's container.
+	Kind string
+	// Digest is of the container a person allowed, "" while none was.
+	Digest string
+	// Why says why no checks can run there, where the lead knows it and the runtime cannot.
+	Why string
 }
 
 // RunInfo is what a stage of Reel's own knows of the run.

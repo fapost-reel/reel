@@ -76,7 +76,7 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
 - **An agent CLI's own sandbox or permission checks are switched off, and only under this profile.** Codex cannot
   start its sandbox inside another; Claude Code, unable to read `~/.claude`, refuses every write and exits 0.
 - **A script after a merge runs under a profile that allows all but the marks** (`(allow default)`, no name of `reel.` but its
-  own). It is the one unconfined start (adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed), of a type of its own made beside the sandbox. `gh`, the Keychain, ssh
+  own). Beside `StartDocker` (below) it is the one unconfined start (adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed), of a type of its own made beside the sandbox. `gh`, the Keychain, ssh
   and docker work under it (tried on macOS 27); a program that raises its rights does not: `ps` did not start, and `sudo` is
   expected not to. Nor does a sandbox inside it (`sandbox_apply: Operation not permitted`), because the profile denies
   something: a build that sandboxes itself, as `swift build` or `brew` from source, is expected to fail in a script. What it hands to `open`, `launchctl` or docker carries no mark.
@@ -84,6 +84,12 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   `.git`; a copy of the folder would bring `.env`, `.ai/config.local.yaml` and the remotes; a clone of all objects
   would bring stashes and other branches. Ignored directories a project needs are carried by name, which
   the team or a profile gives.
+
+- **Docker's client starts with the marks alone** (`StartDocker`): the profile of the scripts after a merge, for one of the fixed
+  paths of `docker` and no other program, never one in a home folder. What it runs in a container carries no kernel mark; the
+  adapter of the containers marks it with a variable (adr-20261225-checks-run-in-the-container-a-person-allowed).
+- **A tree is not always in the data folder.** One of a run checked in a container is moved beside its project, with its record left
+  behind (`Trees.Place`).
 
 ## Known limits
 
