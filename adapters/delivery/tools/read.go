@@ -61,7 +61,8 @@ func (c call) projects() (any, error) {
 			for _, r := range runs {
 				if !r.Status.Finished() {
 					line.Unfinished++
-					if r.Status == nodes.RunWaiting {
+					// A paused run asks for nothing, as on the page.
+					if r.Status == nodes.RunWaiting && r.Need != nodes.NeedPaused {
 						line.Waiting++
 					}
 				}
