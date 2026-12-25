@@ -182,8 +182,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   no other. The title and a question are read only when the message is sent, and Reel's own words stand in for what cannot be read.
 - A run that is to be merged by Reel says nothing when it completes: its end is the merge, or a pull request left open.
 - `notices_after` started at the end of the journal when the table was made: an update of Reel tells nothing of the past.
-- A path is told by its beginning, so some of it can stay in a message: what follows a space in the last name of an unquoted path, a path in no known root
-  that is joined to a word by `|`, `_` or `-`, and one inside a web address.
+- A path is told by its beginning, so some of it can stay in a message: what follows a space in an unquoted path, a path in no known root that is joined
+  to what stands before it, as in `log./work/x`, and one inside a web address.
 - A test message leaves no record and takes no warning away: it says nothing of the message that was lost.
 
 ## Review files
