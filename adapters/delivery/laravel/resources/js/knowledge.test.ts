@@ -462,3 +462,15 @@ describe('the states of the page', () => {
         expect(document.activeElement).toBe(row(page, RULES).element)
     })
 })
+
+describe('the way back to the list', () => {
+    const sheets = import.meta.glob('../css/{base,knowledge}.css', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+
+    it('stands on a narrow screen only, though the style of a button comes later', () => {
+        const style = document.head.appendChild(document.createElement('style'))
+        style.textContent = sheets['../css/knowledge.css'] + sheets['../css/base.css']
+        document.body.innerHTML = '<div class="know"><button class="btn know-back">Back to the list</button></div>'
+        expect(getComputedStyle(document.querySelector('button')!).display).toBe('none')
+        style.remove()
+    })
+})

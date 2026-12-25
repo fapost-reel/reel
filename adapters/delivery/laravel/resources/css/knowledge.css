@@ -24,7 +24,7 @@
 .know-binds li { font: 400 12.5px/1.5 var(--font-mono); }
 .know-binds summary { cursor: pointer; color: var(--acc); }
 .know-text { display: flex; flex-direction: column; gap: 8px; }
-.know-back { display: none; }
+.know .know-back { display: none; }
 .know-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; flex: none; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--pane); }
 .know-choose, .know-send { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .know-choose .btn[aria-pressed='true'] { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
@@ -39,7 +39,7 @@
     .know { grid-template-columns: minmax(0, 1fr); align-content: start; }
     .know-list { border-right: 0; }
     .know.reading .know-list, .know:not(.reading) .know-doc { display: none; }
-    .know-back { display: inline-flex; align-self: flex-start; }
+    .know .know-back { display: inline-flex; align-self: flex-start; }
     .know-binds dl { grid-template-columns: minmax(0, 1fr); gap: 4px; }
     .know-binds dd { margin-bottom: 8px; }
     .know-bar { padding: 8px 18px; }

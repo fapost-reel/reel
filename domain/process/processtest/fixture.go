@@ -8,6 +8,7 @@ import (
 
 	a "github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/settings"
@@ -257,4 +258,8 @@ func (s *Source) Derived(context.Context, string, string, []string) (settings.De
 
 func (s *Source) BranchTaken(_ context.Context, _, name string) (bool, error) {
 	return slices.Contains(s.Branches, name), s.BranchErr
+}
+
+func (s *Source) Specs(context.Context, string, string) ([]jigformat.SpecFiles, error) {
+	return nil, nil
 }

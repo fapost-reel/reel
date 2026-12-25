@@ -37,8 +37,11 @@ type tasks map[string]nodes.TaskFiles
 func (t tasks) SetGate(string, string, nodes.GateRecord) error { return nil }
 func (t tasks) List(string) ([]nodes.TaskInfo, error)          { return nil, nil }
 func (t tasks) Queue(string) (nodes.Queue, error)              { return nodes.Queue{}, nil }
-func (t tasks) Enqueue(string, string, int) error              { return nil }
-func (t tasks) MayStart(string, string) error                  { return nil }
+func (t tasks) Standing(string) (map[string]nodes.TaskStanding, error) {
+	return nil, nil
+}
+func (t tasks) Enqueue(string, string, int) error { return nil }
+func (t tasks) MayStart(string, string) error     { return nil }
 func (t tasks) MayStartNew(string, nodes.NewTask) error {
 	return nil
 }

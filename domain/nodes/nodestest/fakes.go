@@ -294,6 +294,8 @@ func (t *Tasks) List(string) ([]nodes.TaskInfo, error) {
 	return out, nil
 }
 
+func (t *Tasks) Standing(string) (map[string]nodes.TaskStanding, error) { return nil, nil }
+
 func (t *Tasks) Queue(root string) (nodes.Queue, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()

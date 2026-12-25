@@ -1,6 +1,7 @@
 package jigformat
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -92,3 +93,157 @@ func (r *Roadmap) Check(task string) int {
 
 // Bytes returns the file.
 func (r *Roadmap) Bytes() []byte { return r.lines.bytes() }
+
+// What follows reads a roadmap as Jig's counting and its plan do (spec_phase_counts and
+// _spec_plan_parse): on bytes, a blank being one of the six ASCII ones. Items and Check above stay
+// what they were: they name the line to mark.
+
+var (
+	section     = regexp.MustCompile(`^##` + space)
+	sectionLead = regexp.MustCompile(`^##` + space + `+`)
+	phaseWord   = regexp.MustCompile(`^Phase` + space + `+[0-9]+`)
+	phaseLead   = regexp.MustCompile(`^Phase` + space + `+`)
+	phaseNumber = regexp.MustCompile(`^[0-9]+` + space + `*`)
+	phaseDash   = regexp.MustCompile(`^(—|--|-|:)` + space + `*`)
+	itemLead    = regexp.MustCompile(`^` + space + `*[-*]` + space + `+\[[ xX]\]` + space + `*`)
+	mark        = regexp.MustCompile(`\[[xX]\]`)
+	countFiled  = regexp.MustCompile("^`([A-Za-z0-9._-]+)`" + space + `+(—|-|--)` + space)
+	filedLead   = regexp.MustCompile("^`[A-Za-z0-9._-]+`" + space + `+(—|--|-)` + space + `+`)
+	fogLead     = regexp.MustCompile(`^fog:` + space + `*`)
+	spaces      = regexp.MustCompile(space + `+`)
+)
+
+// asciiBlanks is [[:space:]] in the C locale.
+const asciiBlanks = " \t\n\v\f\r"
+
+// awk is the lines as awk reads them: split at "\n", a CR staying with its line.
+func (ls lines) awk() []string {
+	out := make([]string, len(ls))
+	for i, l := range ls {
+		out[i] = l.text + strings.TrimSuffix(l.end, "\n")
+	}
+	return out
+}
+
+// continues reports a line that goes on an item: indented and not blank.
+func continues(line string) bool {
+	return line != "" && strings.IndexByte(asciiBlanks, line[0]) >= 0 && strings.Trim(line, asciiBlanks) != ""
+}
+
+// sectionHead is a section's phase, -1 for one that is no phase, and its title.
+func sectionHead(line string) (phase int, title string) {
+	title = strings.ReplaceAll(sectionLead.ReplaceAllString(line, ""), "\t", " ")
+	if !phaseWord.MatchString(title) {
+		return -1, title
+	}
+	rest := phaseLead.ReplaceAllString(title, "")
+	number := rest[:len(rest)-len(strings.TrimLeft(rest, "0123456789"))]
+	phase, err := strconv.Atoi(number)
+	if err != nil {
+		phase = -1
+	}
+	return phase, phaseDash.ReplaceAllString(phaseNumber.ReplaceAllString(rest, ""), "")
+}
+
+// Section is a part of a roadmap under a "##" heading, or before the first one, with its items as
+// `jig spec list` counts them. Phase is -1 for a section that is no phase.
+type Section struct {
+	Phase                   int
+	Title                   string
+	Done, Total, Filed, Fog int
+	Items                   []Counted
+}
+
+// Counted is an item as Jig counts it. Line is its checkbox's, counted from 0. Handle is the name
+// `jig spec list --json` gives it: it survives a move, a check, a task id and "fog:", and a repeat
+// of the text gets a number. Task is the id it is filed under, and Done says that it is checked or
+// that its task is known to have merged.
+type Counted struct {
+	Line               int
+	Handle, Text, Task string
+	Checked, Done, Fog bool
+}
+
+// Count is the roadmap by sections. merged are the tasks known to have merged. A phase is listed
+// with no items too, another section only with them.
+func (r *Roadmap) Count(merged map[string]bool) []Section {
+	var out []Section
+	current := Section{Phase: -1}
+	open := false
+	flush := func() {
+		if open {
+			item := &current.Items[len(current.Items)-1]
+			item.Text = strings.TrimRight(strings.ReplaceAll(item.Text, "\t", " "), asciiBlanks)
+			open = false
+		}
+	}
+	end := func() {
+		flush()
+		if current.Phase >= 0 || len(current.Items) > 0 {
+			out = append(out, current)
+		}
+	}
+	for n, line := range r.lines.awk() {
+		switch {
+		case section.MatchString(line):
+			end()
+			current = Section{}
+			current.Phase, current.Title = sectionHead(line)
+			current.Title = strings.TrimSuffix(current.Title, "\r")
+		case itemLead.MatchString(line):
+			flush()
+			text := itemLead.ReplaceAllString(line, "")
+			item := Counted{Line: n, Text: text, Checked: mark.MatchString(line)}
+			if m := countFiled.FindStringSubmatch(text); m != nil {
+				item.Task = m[1]
+			} else {
+				item.Fog = strings.HasPrefix(text, "fog:")
+			}
+			item.Done = item.Checked || item.Task != "" && merged[item.Task]
+			current.Total++
+			switch {
+			case item.Done:
+				current.Done++
+			case item.Task != "":
+				current.Filed++
+			case item.Fog:
+				current.Fog++
+			}
+			current.Items, open = append(current.Items, item), true
+		case open && continues(line):
+			item := &current.Items[len(current.Items)-1]
+			item.Text = strings.TrimRight(item.Text, asciiBlanks) + " " + strings.TrimLeft(line, asciiBlanks)
+		default:
+			flush()
+		}
+	}
+	end()
+	seen := map[string]int{}
+	for s := range out {
+		for i := range out[s].Items {
+			item := &out[s].Items[i]
+			k := handle(item.Text)
+			if seen[k]++; seen[k] > 1 {
+				k += "-" + strconv.Itoa(seen[k])
+			}
+			item.Handle = k
+		}
+	}
+	return out
+}
+
+// handle is Jig's digest of an item's text without its filing, over its bytes.
+func handle(text string) string {
+	if countFiled.MatchString(text) {
+		text = filedLead.ReplaceAllString(text, "")
+	} else {
+		text = fogLead.ReplaceAllString(text, "")
+	}
+	text = strings.TrimSuffix(strings.TrimPrefix(spaces.ReplaceAllString(text, " "), " "), " ")
+	a, b := 0, 0
+	for _, c := range []byte(text) {
+		a = (a*257 + int(c) + 1) % 16777213
+		b = (b*263 + int(c) + 1) % 16777183
+	}
+	return fmt.Sprintf("i-%06x%06x", a, b)
+}
