@@ -343,7 +343,9 @@ Use in: source code, documentation.
 What Reel tells the person away from the page about one event of the journal: a Telegram message or a macOS notification. The page calls
 them messages and notifications.
 
-Informal synonyms: alert, push.
+In code `notices.Message` is its text and `notices.Alert` the form macOS is given.
+
+Informal synonyms: push.
 Use in: source code, schema, documentation.
 
 ## Attach

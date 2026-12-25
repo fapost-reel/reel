@@ -621,3 +621,118 @@ func TestAScriptHeldAtItsStart(t *testing.T) {
 		}
 	}
 }
+
+// F1: the name of the project and of a stage leave the machine too, and pass the same cleaning.
+func TestTheNameOfAProjectAndAStageAreCleaned(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	h.listen()
+	key := "ghp_" + strings.Repeat("Ab1", 13)
+	p, err := h.engine.AddProject(h.ctx, "/work/"+key)
+	h.must(err)
+	h.project = p.ID
+	r := h.manual("a")
+	h.must(h.store.Write(h.ctx, func(tx nodes.Tx) error {
+		list, err := tx.Nodes(r.ID)
+		if err != nil {
+			return err
+		}
+		n := list[len(list)-1]
+		n.Stage = "read /Users/ada/notes"
+		return tx.UpdateNode(n)
+	}))
+	h.wrote(r, "run.failed", "x")
+	got := h.heard(nodes.ChannelTelegram)
+	if len(got) != 1 || strings.Contains(got[0], key) || strings.Contains(got[0], "/Users") {
+		t.Errorf("%q", got)
+	}
+}
+
+// F2: a run that stopped, was answered and stopped again before the first stop was sent gives one
+// message on each channel, about the stop that is.
+func TestOnlyTheNewestStopOfARunIsSaid(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	h.listen()
+	r := h.manual("a")
+	h.end(r.ID, ask)
+	h.selected()
+	h.must(h.engine.Answer(h.ctx, r.ID, []artifacts.Answer{{ID: "q1", Choice: "sqlite"}}))
+	h.end(r.ID, ask)
+	for _, channel := range nodes.Channels {
+		if got := h.heard(channel); len(got) != 1 {
+			t.Errorf("%s: %q", channel, got)
+		}
+	}
+}
+
+// F4: what waits to be said on Telegram of the runs a person switched off is dropped, and the others stay.
+func TestSwitchingARunsMessagesOffDropsWhatWaits(t *testing.T) {
+	for what, kept := range map[string]string{nodes.NotifyManual: "⏸ app · b", nodes.NotifyAutopilot: "⏸ app · a"} {
+		h := newHarness(t, nodes.Stops)
+		h.listen()
+		h.end(h.manual("a").ID, ask)
+		h.end(h.auto("b").ID, ask)
+		h.selected()
+		h.must(h.engine.SetNotify(h.ctx, what, false))
+		h.must(h.engine.SetNotify(h.ctx, what, true))
+		if got := h.heard(nodes.ChannelTelegram); len(got) != 1 || !strings.HasPrefix(got[0], kept+"\n") {
+			t.Errorf("%s off and on: %q", what, got)
+		}
+		if got := h.heard(nodes.ChannelMac); len(got) != 2 {
+			t.Errorf("%s: the Mac tells %q", what, got)
+		}
+	}
+}
+
+// kinds are the values of the kinds of a message as the code declares them: a new one is checked here
+// without being named.
+func kinds(t *testing.T) (out []string) {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), "notices.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ast.Inspect(file, func(n ast.Node) bool {
+		spec, ok := n.(*ast.ValueSpec)
+		if ok && len(spec.Values) == 1 && len(spec.Names[0].Name) > 6 && strings.HasPrefix(spec.Names[0].Name, "notice") {
+			if value, ok := spec.Values[0].(*ast.BasicLit); ok && value.Kind == token.STRING {
+				text, _ := strconv.Unquote(value.Value)
+				out = append(out, text)
+			}
+		}
+		return true
+	})
+	if len(out) < 13 {
+		t.Fatalf("only %v", out)
+	}
+	return out
+}
+
+// F8: every kind of message has a mark and a body.
+func TestEveryKindOfMessageHasItsMarkAndBody(t *testing.T) {
+	h := hooked(t)
+	h.must(h.engine.AllowScripts(h.ctx, h.project, "d1"))
+	landed := h.landed("a")
+	h.must(h.engine.PlanScripts(h.ctx, landed.ID, listed("d1", deploy)))
+	h.must(h.engine.SetAutopilot(h.ctx, h.project, nodes.Free))
+	free := h.auto("b")
+	h.end(free.ID, ask)
+	of := func(kind string) (e journal.Event) {
+		for _, x := range h.said(kind) {
+			return x
+		}
+		h.Fatalf("no event %s", kind)
+		return e
+	}
+	decided, script := of("decision.answer"), of(nodes.ScriptPlanned)
+	for _, kind := range kinds(t) {
+		e := decided
+		if strings.HasPrefix(kind, "script_") {
+			e = script
+		}
+		m, err := h.engine.NoticeMessage(h.ctx, nodes.Notice{Event: e.Seq, Kind: kind, Project: e.Project, Task: e.Task, Run: e.Run})
+		h.must(err)
+		if m.Mark == "" || m.Body == "" {
+			t.Errorf("%s: mark %q, body %q", kind, m.Mark, m.Body)
+		}
+	}
+}

@@ -108,3 +108,55 @@ func TestTheTitle(t *testing.T) {
 		}
 	}
 }
+
+// F1: a path goes out nowhere, whatever stands before it. Each case names what must not be left.
+func TestCleanCutsAPathWhateverStandsBeforeIt(t *testing.T) {
+	for in, gone := range map[string][]string{
+		"Compare docs/a.md ~/work/acme/secret.md":   {"acme", "secret"},
+		"docs/a.md path:/Users/ada/work/x.go":       {"ada", "x.go"},
+		"see https://a.b/c file:/Users/ada/work/x":  {"ada"},
+		"Fix build with -I/Users/ada/include":       {"ada"},
+		"//Users/ada/acme":                          {"ada", "acme"},
+		"-L/opt/acme/lib and -I/work/acme/include":  {"acme"},
+		"and/or/Users/ada/x":                        {"ada"},
+		"src_/Users/ada/x, v2-/home/ada/y":          {"ada"},
+		"a_/tmp/acme b-/var/acme":                   {"acme"},
+		"(see:/Volumes/acme/x) [/private/var/acme]": {"acme"},
+		`"/etc/acme/key" '/Library/Acme/x'`:         {"acme", "Acme"},
+		"HOME=/Users/ada --root=/srv/acme/x":        {"ada", "acme"},
+		"/tmp/one.txt then /Users/ada/two.txt":      {"one", "ada", "two"},
+		"tab\t/Users/ada/x\tdocs/a.md\t~/acme/y":    {"ada", "acme"},
+		"file:/Users/ada/x":                         {"ada"},
+		"file:///Users/ada/x":                       {"ada"},
+		"file://localhost/Users/ada/x":              {"ada"},
+		"vscode://file/Users/ada/x.go":              {"ada"},
+		"file:///Users/ada%20smith/My%20Acme/x":     {"ada", "Acme"},
+		"open %2FUsers%2Fada%2Facme now":            {"ada", "acme"},
+		"q=file%3A%2F%2F%2Fhome%2Fada%2Fx":          {"ada"},
+		"log in /Users/ada/My Documents/secret.txt": {"ada", "Documents", "secret"},
+		"at /Users/ada/My Secret Folder/plan.md":    {"ada", "Secret", "Folder", "plan"},
+		"open '/Users/ada/Secret Plans.txt' now":    {"ada", "Plans"},
+		"см.é/home/ada/x и файл/Users/bob/y":        {"ada", "bob"},
+		"docs/a.md:/work/acme/x":                    {"acme"},
+		"see docs/a.md ~ada/acme/x":                 {"acme"},
+		"Why /Applications/Acme.app/Contents?":      {"Acme"},
+		"read $HOME/acme/x and ${HOME}/bcme/y":      {"acme", "bcme"},
+		"src_/users/ada/x":                          {"ada"},
+	} {
+		got := notices.Clean(in)
+		for _, g := range gone {
+			if strings.Contains(got, g) {
+				t.Errorf("Clean(%q) = %q still has %q", in, got, g)
+			}
+		}
+	}
+	for _, kept := range []string{
+		"Move src/tmp/a.go", "Read docs/home/x.md and ./tmp/y", "../var/z.go is read", "the app/Library/x.kt file",
+		"https://github.com/example/shop/pull/7", "see http://x.example/home/tmp/a?d=/Users/list, then merge",
+		"takes ~5/10 minutes", "and/or either way",
+	} {
+		if got := notices.Clean(kept); got != kept {
+			t.Errorf("Clean(%q) = %q", kept, got)
+		}
+	}
+}

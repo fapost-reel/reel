@@ -30,6 +30,8 @@ type sender struct {
 	token []byte
 	sent  []string
 	shown int
+	// asked counts the questions to the Keychain of when the token was saved.
+	asked int
 	// kept fails every change of the Keychain, send every send.
 	kept error
 	send string
@@ -65,9 +67,12 @@ func (s *sender) Read(context.Context, secrets.Name) ([]byte, error) {
 	return slices.Clone(s.token), nil
 }
 
-func (s *sender) SavedAt(context.Context, secrets.Name) (time.Time, error) {
+func (s *sender) SavedAt(_ context.Context, name secrets.Name) (time.Time, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if name == secrets.TelegramBot {
+		s.asked++
+	}
 	if s.token == nil {
 		return time.Time{}, secrets.ErrMissing
 	}
@@ -95,10 +100,11 @@ func (s *sender) Remove(context.Context, secrets.Name) error {
 type sending struct {
 	Reason                 string
 	Mac, Autopilot, Manual bool
-	Bot                    struct {
+	// Bot is a prop of its own: the only one that asks the Keychain.
+	Bot struct {
 		State, Reason string
 		Saved         *time.Time
-	}
+	} `json:"-"`
 	Chat              struct{ ID, Name string }
 	Telegram, Desktop *struct {
 		State, Reason, Where string
@@ -128,7 +134,9 @@ func thisMac(t *testing.T) *page {
 
 func (p *page) now() (got sending) {
 	p.Helper()
-	p.Get(p.at).Prop(p.T, "notices", &got)
+	page := p.Get(p.at)
+	page.Prop(p.T, "notices", &got)
+	page.Prop(p.T, "bot", &got.Bot)
 	return got
 }
 
@@ -282,7 +290,9 @@ func TestAReelThatSendsNothingSaysWhy(t *testing.T) {
 	e.Serve(d)
 	var got sending
 	at := "/projects/" + e.Project.ID + "/machine"
-	e.Get(at).Prop(t, "notices", &got)
+	full := e.Get(at)
+	full.Prop(t, "notices", &got)
+	full.Prop(t, "bot", &got.Bot)
 	if got.Reason != "Runs need macOS." || got.Bot.State != "unknown" {
 		t.Errorf("%+v", got)
 	}
@@ -319,5 +329,38 @@ func TestARefusedTokenIsNotCarriedBackInTheCookie(t *testing.T) {
 	}
 	if short, long := size(8), size(1200); short == 0 || long > short+200 {
 		t.Errorf("the cookie has %d bytes for a short text and %d for a long one", short, long)
+	}
+}
+
+// F5: a live refresh brings the undelivered messages, the switches and the chat up to date with the frame,
+// and asks the Keychain nothing.
+func TestALiveRefreshBringsTheMessagesAndAsksTheKeychainNothing(t *testing.T) {
+	p := thisMac(t)
+	r := p.Start("fix-login")
+	p.Must(p.Engine.SetChat(p.Ctx, "42", "Ada"))
+	full := p.Get(p.at)
+	asked := p.s.asked
+	at := time.Date(2026, 12, 25, 14, 2, 0, 0, time.UTC)
+	p.Must(p.Store.Write(p.Ctx, func(tx nodes.Tx) error {
+		n := nodes.Notice{Event: 1, Channel: nodes.ChannelTelegram, Project: p.Project.ID, Task: r.Task, Run: r.ID, Kind: "stop", State: nodes.NoticeDue, At: at, Updated: at}
+		if err := tx.InsertNotice(n); err != nil {
+			return err
+		}
+		n.State = nodes.NoticeSending
+		if err := tx.UpdateNotice(n); err != nil {
+			return err
+		}
+		n.State, n.Note = nodes.NoticeFailed, "no connection to Telegram"
+		return tx.UpdateNotice(n)
+	}))
+	part := p.Get(p.at, "X-Inertia: true", "X-Inertia-Version: "+full.Version,
+		"X-Inertia-Partial-Component: Machine", "X-Inertia-Partial-Data: notice,notices")
+	var got sending
+	part.Prop(t, "notices", &got)
+	if got.Telegram == nil || got.Telegram.Where != "app · fix-login" || got.Chat.ID != "42" {
+		t.Errorf("%+v", got)
+	}
+	if _, ok := part.Props["bot"]; ok || p.s.asked != asked {
+		t.Errorf("the refresh asked the Keychain %d times", p.s.asked-asked)
 	}
 }

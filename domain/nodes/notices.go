@@ -476,8 +476,8 @@ func (e *Engine) SetNotify(ctx context.Context, what string, on bool) error {
 		if err := c.UpdateMachine(m); err != nil {
 			return err
 		}
-		if what == NotifyMac && !on {
-			if err := c.dropDue(ChannelMac); err != nil {
+		if !on {
+			if err := c.dropSwitchedOff(what); err != nil {
 				return err
 			}
 		}
@@ -501,7 +501,7 @@ func (e *Engine) SetChat(ctx context.Context, chat, name string) error {
 			return err
 		}
 		if chat == "" {
-			if err := c.dropDue(ChannelTelegram); err != nil {
+			if err := c.dropDue(ChannelTelegram, nil); err != nil {
 				return err
 			}
 		}
@@ -520,12 +520,37 @@ func (e *Engine) SetChat(ctx context.Context, chat, name string) error {
 	})
 }
 
-func (c *change) dropDue(channel Channel) error {
+// dropSwitchedOff drops what waits to be said of what a person switched off: the Mac's messages, or
+// those on Telegram about the runs of one kind. What a project says of itself is the autopilot's.
+func (c *change) dropSwitchedOff(what string) error {
+	if what == NotifyMac {
+		return c.dropDue(ChannelMac, nil)
+	}
+	return c.dropDue(ChannelTelegram, func(n Notice) (bool, error) {
+		if n.Run == "" {
+			return what == NotifyAutopilot, nil
+		}
+		r, err := c.Run(n.Run)
+		return r.Mode.Autopilot() == (what == NotifyAutopilot), err
+	})
+}
+
+// dropDue drops what waits on a channel: all of it, or what of says.
+func (c *change) dropDue(channel Channel, of func(Notice) (bool, error)) error {
 	list, err := c.Notices(NoticeFilter{Channel: channel, States: []NoticeState{NoticeDue}})
 	if err != nil {
 		return err
 	}
 	for _, n := range list {
+		if of != nil {
+			drop, err := of(n)
+			if err != nil {
+				return err
+			}
+			if !drop {
+				continue
+			}
+		}
 		n.State, n.Updated = NoticeDropped, c.now
 		if err := c.UpdateNotice(n); err != nil {
 			return err
@@ -708,6 +733,8 @@ func (e *Engine) NoticeMessage(ctx context.Context, n Notice) (notices.Message, 
 			m.Title = notices.Plain(notices.Clean(notices.Title(n.Task, files.Brief)))
 		}
 	}
+	// The names of a project, a task and a stage leave the machine as the texts of a task do.
+	m.Project, m.Task, m.Body = notices.Clean(m.Project), notices.Clean(m.Task), notices.Clean(m.Body)
 	if questions != "" {
 		if content, err := e.Content.Get(ctx, questions); err == nil {
 			if asked, err := artifacts.ParseQuestions(content); err == nil {

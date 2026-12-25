@@ -95,13 +95,18 @@ export interface Machine {
     data: string
 }
 
+export interface Bot {
+    state: 'saved' | 'missing' | 'unreadable' | 'unknown'
+    saved: string | null
+    reason: string
+}
+
 export interface Messages {
     /** Why this Reel sends nothing, or "". */
     reason: string
     mac: boolean
     autopilot: boolean
     manual: boolean
-    bot: { state: 'saved' | 'missing' | 'unreadable' | 'unknown'; saved: string | null; reason: string }
     chat: { id: string; name: string }
     /** The newest message of each channel when it did not certainly go out. */
     telegram: Notice | null

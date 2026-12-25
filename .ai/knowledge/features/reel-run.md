@@ -176,7 +176,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 
 ## Messages to the person
 
-- Which event is told, on which channel and in which words is one table in `domain/nodes/notices.go`; a new `Need` without a line of its own
+- Which event is told, on which channel and in which words is decided in `domain/nodes/notices.go` alone; a new `Need` without a line of its own
   fails `TestEveryNeedHasItsLineAndThePersonsOwnStopsAreSilent`. A person's own act (a pause, a cancel, "leave it open", a held merge) is told back to nobody.
 - The selection reads the records alone, never a file, and always moves its cursor: a damaged text or event costs its own message and
   no other. The title and a question are read only when the message is sent, and Reel's own words stand in for what cannot be read.

@@ -5,6 +5,7 @@ package notices
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -72,32 +73,124 @@ func Cut(s string, max int) string {
 	return strings.TrimRight(s, "\n")
 }
 
-// path is an absolute path, or one of the person's home. A space goes on with it when what follows has a
-// "/" of its own, as in "Application Support/Reel".
-var path = regexp.MustCompile("(?:file://)?~?/[^\\s\"'`()\\[\\]<>,;]+(?: [^\\s\"'`()\\[\\]<>,;/]+/[^\\s\"'`()\\[\\]<>,;]*)*")
+// What is cut as a path. Too much is cut rather than too little: a title that lost a word says less, a
+// path that stayed has left the machine.
+const (
+	// separators end a path.
+	separators = `\s"'` + "`" + `()\[\]<>,;`
+	// A space goes on with a path when what follows has a "/" of its own, as in "Application Support/Reel";
+	// words before it that begin with a capital are a folder's name too, as in "My Secret Folder/".
+	goesOn = `(?: (?:\p{Lu}[^` + separators + `/]* ){0,3}[^` + separators + `/]+/[^` + separators + `]*)*`
+	// roots are the folders a path of this machine begins in.
+	roots = `Users|users|private|Volumes|home|var|tmp|opt|etc|Library|Applications|System|usr|root|srv|mnt`
+)
 
+var (
+	// address is one of the web: what stands in it is no path of this machine.
+	address = regexp.MustCompile(`(?i)\bhttps?://[^/` + separators + `][^` + separators + `]*`)
+	path    = regexp.MustCompile(`(?:file://)?~?/[^` + separators + `]+` + goesOn)
+	// known is the beginning of a path that is cut whatever stands before it.
+	known = regexp.MustCompile(`\$\{?HOME\}?/|~(?:[A-Za-z_][A-Za-z0-9._-]*)?/|/(?:` + roots + `)/`)
+	tail  = regexp.MustCompile(`^[^` + separators + `]+` + goesOn)
+	// encoded is a known one with its "/" written as %2F.
+	encoded = regexp.MustCompile(`(?i)(?:~|%7E)?%2F(?:` + roots + `)%2F[^&` + separators + `]*`)
+)
+
+// strong are the roots that no folder inside a project is named after.
+var strong = []string{"~", "$", "/Users/", "/private/", "/Volumes/"}
+
+// cutPaths cuts the paths of this machine out of what stands between the addresses of the web.
 func cutPaths(s string) string {
 	var out strings.Builder
 	done := 0
-	for _, at := range path.FindAllStringIndex(s, -1) {
+	for _, at := range address.FindAllStringIndex(s, -1) {
+		out.WriteString(cutBetween(s[done:at[0]]))
+		out.WriteString(s[at[0]:at[1]])
+		done = at[1]
+	}
+	out.WriteString(cutBetween(s[done:]))
+	return out.String()
+}
+
+func cutBetween(s string) string {
+	return cutOther(cutKnown(encoded.ReplaceAllString(s, "…")))
+}
+
+// cut replaces what find gives, from the start of s on. A find that is left is searched again from resume,
+// since another path may begin inside it.
+func cut(s string, find *regexp.Regexp, take func(at []int) (end, resume int)) string {
+	var out strings.Builder
+	done := 0
+	for from := 0; from < len(s); {
+		at := find.FindStringIndex(s[from:])
+		if at == nil {
+			break
+		}
+		at[0], at[1] = at[0]+from, at[1]+from
+		end, resume := take(at)
+		if end > 0 {
+			out.WriteString(s[done:at[0]])
+			out.WriteString("…")
+			done, resume = end, end
+		}
+		from = resume
+	}
+	out.WriteString(s[done:])
+	return out.String()
+}
+
+// wordBefore is what stands before at since the last separator.
+func wordBefore(s string, at int) string {
+	return s[strings.LastIndexAny(s[:at], " \t\r\n\"'`()[]<>,;=:")+1 : at]
+}
+
+func cutKnown(s string) string {
+	return cut(s, known, func(at []int) (int, int) {
+		root, word := s[at[0]:at[1]], wordBefore(s, at[0])
+		if !slices.ContainsFunc(strong, func(r string) bool { return strings.HasPrefix(root, r) }) && relative(word) {
+			return 0, at[0] + 1
+		}
+		// A quoted path goes on to its quote, whatever spaces it has.
+		if start := at[0] - len(word); start > 0 && strings.IndexByte("\"'`", s[start-1]) >= 0 {
+			line, _, _ := strings.Cut(s[at[0]:], "\n")
+			if n := strings.IndexByte(line, s[start-1]); n > 0 {
+				return at[0] + n, 0
+			}
+		}
+		return at[0] + len(tail.FindString(s[at[0]:])), 0
+	})
+}
+
+// relative reports whether word is the beginning of a path inside a folder, as "src" of "src/tmp/a.go".
+func relative(word string) bool {
+	if word == "" || strings.HasPrefix(word, "-") || strings.HasPrefix(word, "/") || strings.HasSuffix(word, "-") || strings.HasSuffix(word, "_") {
+		return false
+	}
+	return !strings.ContainsFunc(word, func(r rune) bool { return r > unicode.MaxASCII })
+}
+
+// flag is an option of a compiler with its path against it, as "-I/work/include".
+var flag = regexp.MustCompile(`^-[A-Za-z]{1,2}$`)
+
+// cutOther cuts the absolute paths that begin in no known root.
+func cutOther(s string) string {
+	return cut(s, path, func(at []int) (int, int) {
 		found := s[at[0]:at[1]]
 		before, _ := utf8.DecodeLastRuneInString(s[:at[0]])
 		switch {
 		// "and/or" and "./x" are no absolute path, "//" is that of an address.
-		case unicode.IsLetter(before) || unicode.IsDigit(before) || strings.ContainsRune("_.-", before):
-			continue
-		case strings.HasPrefix(found, "//"):
-			continue
-		// One name after a "/", as in "/health", says nothing of this machine.
-		case strings.HasPrefix(found, "/") && !strings.Contains(found[1:], "/"):
-			continue
+		case (unicode.IsLetter(before) || unicode.IsDigit(before) || strings.ContainsRune("_.-", before)) && !flag.MatchString(wordBefore(s, at[0])),
+			strings.HasPrefix(found, "//"),
+			// One name after a "/", as in "/health", says nothing of this machine.
+			strings.HasPrefix(found, "/") && !strings.Contains(found[1:], "/"):
+			next := strings.IndexAny(s[at[0]+1:], " \t\r\n\"'`()[]<>,;=:")
+			if next < 0 {
+				return 0, len(s)
+			}
+			return 0, at[0] + 1 + next
 		}
-		out.WriteString(s[done:at[0]])
-		out.WriteString("…")
-		done = at[1]
-	}
-	out.WriteString(s[done:])
-	return out.String()
+		return at[1], 0
+	})
 }
 
 // Clean is a text of a task as it may leave the machine: no known secret and no absolute path.

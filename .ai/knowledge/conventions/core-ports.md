@@ -43,6 +43,7 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST give the rows of a task's findings in the order they were added, and refuse an unknown severity or status and a
   deferred P0 or P1; it changes and removes none of them. Asked of the task `""`, `Findings` gives the rows of every task
   of the project, and of no other.
+- MUST keep one notice of an event on a channel, whoever inserts it again, and refuse a state of it that goes back.
 - MUST NOT decide which move is allowed, change what is finished, or put 0 for missing data.
 
 **Source** (`domain/nodes`)

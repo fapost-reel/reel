@@ -1,14 +1,14 @@
 <script setup lang="ts">
 /** The section of This Mac for the messages to the person: macOS and their own Telegram bot. */
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { tell, useAction } from '../actions'
 import { day, minutes } from '../format'
-import type { Messages } from '../settings'
+import type { Bot, Messages } from '../settings'
 import Icon from './Icon.vue'
 import NoData from './NoData.vue'
 import SettingRow from './SettingRow.vue'
 
-const props = defineProps<{ notices: Messages }>()
+const props = defineProps<{ notices: Messages; bot: Bot }>()
 
 const date = (at: string) => day(at) + ' ' + new Date(at).getFullYear()
 
@@ -23,6 +23,10 @@ function send(path: string, data: Record<string, unknown>, field: string, done?:
         onSuccess: done,
     })
 }
+
+// A refusal of a field stands under its own row; what failed with no field to name stands under the
+// first one.
+const elsewhere = computed(() => (Object.keys(said.value).length > 0 ? '' : refusal.value))
 
 const set = (name: string, on: boolean) => send('/machine/notices', { name, value: on ? 'on' : 'off' }, 'notices')
 
@@ -50,18 +54,26 @@ function use(chat: string, name: string) {
 const asking = ref('')
 const failed = ref<Record<string, string>>({})
 const done = ref('')
-const away = new AbortController()
-onBeforeUnmount(() => away.abort())
+// Leaving ends what waits: a browser may keep a page it left, with its requests, for the way back.
+let away: AbortController | undefined
+const leave = () => away?.abort()
+onMounted(() => window.addEventListener('pagehide', leave))
+onBeforeUnmount(() => {
+    window.removeEventListener('pagehide', leave)
+    leave()
+})
 
 async function request<T extends { error: string }>(path: string, field: string): Promise<T | null> {
     asking.value = field
     failed.value = {}
     done.value = ''
+    const { signal } = (away = new AbortController())
     try {
-        const answer = await tell<T>(path, away.signal)
+        const answer = await tell<T>(path, signal)
         if (answer.error) failed.value = { [field]: answer.error }
         return answer
     } catch {
+        if (signal.aborted) return null
         failed.value = { [field]: 'Reel does not answer; nothing is known to have been sent.' }
         return null
     } finally {
@@ -90,7 +102,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).r
         <p v-if="notices.reason" class="set-note c2">{{ notices.reason }}</p>
         <table v-else class="set-table">
             <tbody>
-                <SettingRow name="On this Mac" :refusal="said.notices ?? failed.mac ?? refusal">
+                <SettingRow name="On this Mac" :refusal="said.notices ?? failed.mac ?? elsewhere">
                     <span class="seg" role="group" aria-label="Notifications on this Mac">
                         <button type="button" :aria-pressed="notices.mac" :disabled="busy" @click="set('mac', true)">On</button>
                         <button type="button" :aria-pressed="!notices.mac" :disabled="busy" @click="set('mac', false)">Off</button>
@@ -102,9 +114,9 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).r
                 </SettingRow>
 
                 <SettingRow name="Telegram bot" :refusal="said.telegram_token">
-                    <NoData v-if="notices.bot.state === 'unknown'" :why="notices.bot.reason" />
-                    <template v-else-if="notices.bot.state === 'saved' && !replacing">
-                        Saved {{ date(notices.bot.saved!) }}
+                    <NoData v-if="bot.state === 'unknown'" :why="bot.reason" />
+                    <template v-else-if="bot.state === 'saved' && !replacing">
+                        Saved {{ date(bot.saved!) }}
                         <span class="line">
                             <button type="button" class="btn" @click="replacing = true">Replace</button>
                             <button type="button" class="btn danger" :disabled="busy" @click="send('/machine/telegram/remove', {}, 'telegram_token')">Remove</button>
@@ -116,14 +128,14 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).r
                         <button v-if="replacing" type="button" class="btn" @click="(replacing = false), (token = '')">Keep the old one</button>
                     </form>
                     <template #means>
-                        <span v-if="notices.bot.state === 'unreadable'">{{ notices.bot.reason }}</span>
-                        <span v-else-if="notices.bot.state === 'saved' && !replacing">Kept in the Keychain and never shown here.</span>
+                        <span v-if="bot.state === 'unreadable'">{{ bot.reason }}</span>
+                        <span v-else-if="bot.state === 'saved' && !replacing">Kept in the Keychain and never shown here.</span>
                         <span v-else>Make a bot with @BotFather in Telegram and paste its token. It is kept in the Keychain and never shown again.</span>
                     </template>
                 </SettingRow>
 
                 <SettingRow name="Chat" :refusal="said.telegram_chat ?? failed.chats ?? failed.telegram">
-                    <span v-if="notices.bot.state !== 'saved'" class="c3">Save the bot first</span>
+                    <span v-if="bot.state !== 'saved'" class="c3">Save the bot first</span>
                     <template v-else-if="chosen">
                         {{ notices.chat.name || notices.chat.id }}
                         <span class="line">
@@ -147,7 +159,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).r
                         </form>
                     </template>
                     <template #means>
-                        <span v-if="notices.bot.state === 'saved' && !chosen">Send your bot any message, then press the button and choose yourself. A chat id can be typed too.</span>
+                        <span v-if="bot.state === 'saved' && !chosen">Send your bot any message, then press the button and choose yourself. A chat id can be typed too.</span>
                         <span v-else>Where the messages go.</span>
                     </template>
                 </SettingRow>

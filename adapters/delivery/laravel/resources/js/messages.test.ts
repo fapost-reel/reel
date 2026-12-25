@@ -3,7 +3,7 @@ import { router } from '@inertiajs/vue3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Messages from './components/Messages.vue'
 import TopBar from './components/TopBar.vue'
-import type { Messages as Props } from './settings'
+import type { Bot, Messages as Props } from './settings'
 
 const answers = vi.hoisted(() => ({ tell: vi.fn() }))
 vi.mock('./actions', async (original) => ({ ...(await original<typeof import('./actions')>()), tell: answers.tell }))
@@ -18,16 +18,17 @@ beforeEach(() => {
 })
 
 const sent = () => vi.mocked(router.post).mock.calls.map(([path, data]) => [path, data])
+const missing: Bot = { state: 'missing', saved: null, reason: '' }
 const notices = (more: Partial<Props> = {}): Props => ({
     reason: '', mac: true, autopilot: true, manual: false,
-    bot: { state: 'missing', saved: null, reason: '' }, chat: { id: '', name: '' }, telegram: null, desktop: null, ...more,
+    chat: { id: '', name: '' }, telegram: null, desktop: null, ...more,
 })
 const saved = { state: 'saved' as const, saved: '2026-12-25T09:00:00Z', reason: '' }
 const button = (page: ReturnType<typeof mount>, label: string) => page.findAll('button').find((b) => b.text() === label)!
 
 describe('the messages of This Mac', () => {
     it('clears the token as it is sent, and keeps it nowhere on the page', async () => {
-        const page = mount(Messages, { props: { notices: notices() } })
+        const page = mount(Messages, { props: { notices: notices(), bot: missing } })
         const field = page.find('input[type="password"]')
         await field.setValue('typed-by-hand')
         await page.find('form').trigger('submit')
@@ -38,7 +39,7 @@ describe('the messages of This Mac', () => {
     })
 
     it('has the person choose a chat that was found', async () => {
-        const page = mount(Messages, { props: { notices: notices({ bot: saved }) } })
+        const page = mount(Messages, { props: { notices: notices(), bot: saved } })
         await button(page, 'Find my chat').trigger('click')
         await flushPromises()
         expect(sent()).toEqual([])
@@ -46,8 +47,35 @@ describe('the messages of This Mac', () => {
         expect(sent()).toEqual([['/machine/telegram/chat', { chat: '7', name: 'Ada, private chat' }]])
     })
 
+    it('says a refusal of another row under that row alone', async () => {
+        vi.mocked(router.post).mockImplementation((_path, _data, options) => {
+            options?.onError?.({ telegram_token: 'This has not the form of a bot token.' })
+            options?.onFinish?.({} as never)
+        })
+        const page = mount(Messages, { props: { notices: notices(), bot: missing } })
+        await page.find('input[type="password"]').setValue('abc')
+        await page.find('form').trigger('submit')
+        expect(page.findAll('[role="alert"]').map((a) => a.text())).toEqual(['This has not the form of a bot token.'])
+    })
+
+    it('ends a request that waits when the page is left, and can ask again', async () => {
+        const signals: AbortSignal[] = []
+        answers.tell.mockImplementation((_path: string, signal: AbortSignal) => {
+            signals.push(signal)
+            return new Promise(() => {})
+        })
+        const page = mount(Messages, { props: { notices: notices(), bot: missing } })
+        await button(page, 'Show a test').trigger('click')
+        window.dispatchEvent(new Event('pagehide'))
+        expect(signals[0]!.aborted).toBe(true)
+        const again = mount(Messages, { props: { notices: notices(), bot: missing } })
+        window.dispatchEvent(new Event('pagehide'))
+        await button(again, 'Show a test').trigger('click')
+        expect(signals[1]!.aborted).toBe(false)
+    })
+
     it('says why nothing is sent', () => {
-        const page = mount(Messages, { props: { notices: notices({ reason: 'Runs need macOS.' }) } })
+        const page = mount(Messages, { props: { notices: notices({ reason: 'Runs need macOS.' }), bot: missing } })
         expect(page.find('table').exists()).toBe(false)
         expect(page.text()).toContain('Runs need macOS.')
     })

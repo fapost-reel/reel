@@ -27,8 +27,8 @@ cannot be taken back, and it needs a secret. Approved by the owner at the gate o
 - **An event of the journal is at most one message on a channel.** A row per event and channel is written from the records, claimed before
   the send and never sent again. A message that may have gone out and was not confirmed is "unknown"; a restart makes it so too.
 - **Before the send it is asked again whether there is still something to say**: the stop still stands, the channel is on, the event is not a day old.
-- **No run waits for a message.** The messages have a loop of their own and a worker per channel. A failed one is said on every page
-  until the next gets through, and changes no run.
+- **No run waits for a message.** The messages have a loop of their own and a worker per channel. A failed Telegram message is said on every page
+  until the next gets through, while a chat is chosen; a macOS notification that was not shown is said beside its setting. Neither changes a run.
 - **The person types the bot's token on Reel's page, and Reel writes it into the Keychain**, through a port of its own (`secrets.Keeper`)
   that takes this one secret alone. It goes to `security` on its standard input and is read back. The page never shows it, and no text of
   the HTTP client is passed on, since the token stands in the address of every request.

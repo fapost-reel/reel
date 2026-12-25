@@ -29,7 +29,6 @@ type notifications struct {
 	Mac       bool   `json:"mac"`
 	Autopilot bool   `json:"autopilot"`
 	Manual    bool   `json:"manual"`
-	Bot       bot    `json:"bot"`
 	Chat      chat   `json:"chat"`
 	// Telegram and Desktop are the newest message of each channel that did not certainly go out.
 	Telegram *frame.Notice `json:"telegram"`
@@ -48,43 +47,49 @@ type chat struct {
 	Name string `json:"name"`
 }
 
-// notifications are what "This Mac" shows of the messages. The Keychain is asked when the page is
-// loaded and never for the value.
-func (h *Handler) notifications(ctx context.Context) (notifications, error) {
-	out := notifications{Bot: bot{State: "unknown"}}
+// notifications are what "This Mac" shows of the messages, read inside the page's one read so that a
+// live refresh shows them as of the same moment as the rest.
+func (h *Handler) notifications(tx nodes.Tx) (out notifications, err error) {
 	if h.Messages == nil {
-		if out.Reason = h.NoMessages; out.Reason == "" {
-			out.Reason = "This Reel sends no messages."
-		}
-		out.Bot.Reason = out.Reason
+		out.Reason = h.noMessages()
 	}
-	if err := h.Store.Read(ctx, func(tx nodes.Tx) error {
-		m, err := tx.Machine()
-		if err != nil {
-			return err
-		}
-		out.Mac, out.Autopilot, out.Manual = m.NotifyMac, m.NotifyAutopilot, m.NotifyManual
-		out.Chat = chat{ID: m.Chat, Name: m.ChatName}
-		if out.Telegram, err = frame.Undelivered(tx, nodes.ChannelTelegram); err != nil {
-			return err
-		}
-		out.Desktop, err = frame.Undelivered(tx, nodes.ChannelMac)
-		return err
-	}); err != nil {
+	m, err := tx.Machine()
+	if err != nil {
 		return out, err
 	}
-	if h.Messages == nil || h.Tokens == nil {
-		return out, nil
+	out.Mac, out.Autopilot, out.Manual = m.NotifyMac, m.NotifyAutopilot, m.NotifyManual
+	out.Chat = chat{ID: m.Chat, Name: m.ChatName}
+	if out.Telegram, err = frame.Undelivered(tx, nodes.ChannelTelegram); err != nil {
+		return out, err
+	}
+	out.Desktop, err = frame.Undelivered(tx, nodes.ChannelMac)
+	return out, err
+}
+
+func (h *Handler) noMessages() string {
+	if h.NoMessages != "" {
+		return h.NoMessages
+	}
+	return "This Reel sends no messages."
+}
+
+// bot says whether the token of the bot is saved. The Keychain is asked when the page is loaded, never
+// on a live refresh and never for the value.
+func (h *Handler) bot(ctx context.Context) (bot, error) {
+	switch {
+	case h.Messages == nil:
+		return bot{State: "unknown", Reason: h.noMessages()}, nil
+	case h.Tokens == nil:
+		return bot{State: "unknown"}, nil
 	}
 	switch saved, err := h.Tokens.SavedAt(ctx, secrets.TelegramBot); {
 	case errors.Is(err, secrets.ErrMissing):
-		out.Bot.State = "missing"
+		return bot{State: "missing"}, nil
 	case err != nil:
-		out.Bot.State, out.Bot.Reason = "unreadable", "The Keychain could not be asked. It may be locked: unlock it, then open this page again."
+		return bot{State: "unreadable", Reason: "The Keychain could not be asked. It may be locked: unlock it, then open this page again."}, nil
 	default:
-		out.Bot.State, out.Bot.Saved = "saved", &saved
+		return bot{State: "saved", Saved: &saved}, nil
 	}
-	return out, nil
 }
 
 // refused answers a change that was not taken, at its field.
