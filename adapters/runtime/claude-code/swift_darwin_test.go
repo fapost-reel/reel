@@ -211,6 +211,54 @@ func TestASwiftProjectInTheRealSandbox(t *testing.T) {
 		untouched(t, f, "Package.resolved", filepath.Join(".build", "arm64-apple-macosx", "debug"))
 	})
 
+	// SwiftPM knows the project by the name of its folder, and a run's is another. A binary comes by https
+	// alone, so the state is written here as SwiftPM leaves it.
+	t.Run("a carried binary of the project's own", func(t *testing.T) {
+		t.Parallel()
+		const url, sum = "https://dep.invalid/B.zip", "73d48693ae5a942c5866c95d9bd31131879406092450c92205d39c45087de069"
+		f := swiftRun(t, swiftPackage(`let package = Package(name: "Tiny", targets: [.binaryTarget(name: "B", url: "`+url+`", checksum: "`+sum+`"),
+    .target(name: "Tiny"), .executableTarget(name: "tiny-tool", dependencies: ["Tiny"]), .testTarget(name: "TinyTests", dependencies: ["Tiny"])])`,
+			twoLibrary, "2"))
+		write(t, filepath.Join(f.request.Tree, ".build", "artifacts", "myapp", "B", "B.xcframework", "Info.plist"), `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>AvailableLibraries</key><array/><key>CFBundlePackageType</key><string>XFWK</string>
+<key>XCFrameworkFormatVersion</key><string>1.0</string></dict></plist>
+`)
+		write(t, filepath.Join(f.request.Tree, ".build", "workspace-state.json"), `{
+  "object" : {
+    "artifacts" : [
+      {
+        "kind" : {
+          "xcframework" : {
+
+          }
+        },
+        "packageRef" : {
+          "identity" : "myapp",
+          "kind" : "root",
+          "location" : "/Users/x/MyApp",
+          "name" : "Tiny"
+        },
+        "path" : "/Users/x/MyApp/.build/artifacts/myapp/B/B.xcframework",
+        "source" : {
+          "checksum" : "`+sum+`",
+          "type" : "remote",
+          "url" : "`+url+`"
+        },
+        "targetName" : "B"
+      }
+    ],
+    "dependencies" : [
+
+    ],
+    "prebuilts" : [
+
+    ]
+  },
+  "version" : 7
+}`)
+		verdict(t, f, tests+"pass (", "passed")
+	})
+
 	t.Run("the set-up fails", func(t *testing.T) {
 		t.Parallel()
 		f := swiftRun(t, swiftPackage("", twoLibrary, "2"))

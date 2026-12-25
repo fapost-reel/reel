@@ -58,6 +58,7 @@ for f in checkouts repositories registry artifacts prebuilts; do
 done
 # Its state names by absolute paths of the folder it was made in the binary artifacts, which lead to the copy, and
 # the packages inside the project, which lead to the tree: SwiftPM asks the network about all when one has moved.
+# The project itself it names by its folder, in small letters, and downloads its binaries again under another name.
 if [ -f .build/workspace-state.json ]; then
 	to=$(printf %s "$own/build" | sed 's/[&#\\]/\\&/g')
 	grep -oE '"/[^"]+"' .build/workspace-state.json | tr -d '"' | sort -u | while IFS= read -r old; do
@@ -67,7 +68,8 @@ if [ -f .build/workspace-state.json ]; then
 		[ ! -f "$here/Package.swift" ] || printf 's#"%s"#"%s"#\n' "$(printf %s "$old" | sed 's/[].[\*^$+?(){}|#]/\\&/g')" \
 			"$(printf %s "$(pwd -P)/$here" | sed 's/[&#\\]/\\&/g')"
 	done > "$own/moved" || stop "the packages of .build"
-	sed -E -f "$own/moved" -e "s#\"/[^\"]*/\\.build/(artifacts|prebuilts)/#\"$to/\\1/#" .build/workspace-state.json > "$own/build/workspace-state.json" || stop "the packages of .build"
+	root=$(pwd -P | tr '[:upper:]' '[:lower:]' | sed 's/.*\///; s/[&#\]/\\&/g')
+	sed -E -f "$own/moved" -e '/"identity" : /N' -e "s#\"identity\" : \"[^\"]*\"(,\n *\"kind\" : \"root\")#\"identity\" : \"$root\"\1#" -e "s#\"/[^\"]*/\\.build/(artifacts|prebuilts)/#\"$to/\\1/#" .build/workspace-state.json > "$own/build/workspace-state.json" || stop "the packages of .build"
 fi
 # SwiftPM's own sandbox does not start inside Reel's, which closes the process already. A command of the table
 # that is not swift's gets no flags. The index is for an editor, and clang is refused when it writes one.
