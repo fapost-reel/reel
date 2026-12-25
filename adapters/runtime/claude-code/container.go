@@ -170,11 +170,13 @@ func guardedFiles(tree, repository string) map[string]string {
 		folders = map[string]string{tree: "<tree>/", repository: ""}
 	}
 	for folder, prefix := range folders {
+		// Two files may be told by one name: what stands there is then all that was found under it.
+		tell := func(at, state string) { out[prefix+at] += state + "\n" }
 		for _, name := range guardedPaths {
-			look(folder, name, func(at, state string) { out[prefix+at] = state })
+			look(folder, name, tell)
 		}
 		for _, name := range []string{"config", "config.worktree"} {
-			included(folder, filepath.Join(folder, ".git", name), map[string]bool{}, func(at, state string) { out[prefix+at] = state })
+			included(folder, filepath.Join(folder, ".git", name), map[string]bool{}, tell)
 		}
 	}
 	return out
@@ -349,9 +351,11 @@ func databaseRefusal(profiles []string, tree string) (string, error) {
 	}
 	defer root.Close()
 	files := diskTree{root: root, files: map[string]bool{}}
-	for _, name := range []string{".env", ".env.testing", "phpunit.xml", "phpunit.xml.dist"} {
+	for _, name := range verify.DatabaseFiles {
 		if info, err := root.Lstat(name); err == nil {
 			files.files[name] = !info.Mode().IsRegular()
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			files.files[name] = true
 		}
 	}
 	if _, ok := files.files[".env"]; !ok {

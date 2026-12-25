@@ -51,7 +51,9 @@ are searched for.
   service that does not answer is `blocked` and never left to CI. No green result is carried over. A project's own `verify.sh` is
   `blocked` there, and risk tests are "not proved".
 - **Tests that could empty the development database run nothing**: `.env` in the tree, tests that rebuild a database, and no
-  database of their own in `phpunit.xml` or `.env.testing`. One of the same name as in `.env`, or whose name cannot be told, is not their own.
+  database of their own in `phpunit.xml` or `.env.testing`. It is their own only when its name is
+  known and other than every name `.env` may mean: an address, a variable, a link, a cached config of Laravel, and a `.env.testing` that
+  `phpunit.xml` does not have read, prove nothing. The server is not compared.
 - **What the container can change on this Mac is compared.** Before the first and after the last command Reel reads, with no git,
   `.git/{config,config.worktree,commondir,hooks,info,objects/info/alternates}`, the files those configs include, and `.reel` of the tree and
   of the project. A difference is

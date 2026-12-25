@@ -281,6 +281,14 @@ func TestAChangeOfWhatGitRunsIsSeen(t *testing.T) {
 		}, write: func(_, project string) error {
 			return os.WriteFile(filepath.Join(project, "more"), []byte("[core]\n\tsshCommand = x\n"), 0o644)
 		}, want: []string{"more"}},
+		"one of two included files of a name": {prepare: func(project string) error {
+			beside := filepath.Dir(project)
+			return errors.Join(os.MkdirAll(filepath.Join(beside, "p"), 0o755), os.MkdirAll(filepath.Join(beside, "q"), 0o755),
+				os.WriteFile(filepath.Join(beside, "p", "gitconfig"), []byte("[a]\n"), 0o644), os.WriteFile(filepath.Join(beside, "q", "gitconfig"), []byte("[b]\n"), 0o644),
+				appendTo(filepath.Join(project, ".git", "config"), "[include]\n\tpath = ../../p/gitconfig\n\tpath = ../../q/gitconfig\n"))
+		}, write: func(_, project string) error {
+			return appendTo(filepath.Join(filepath.Dir(project), "p", "gitconfig"), "[core]\n\tfsmonitor = x\n")
+		}, want: []string{"included gitconfig"}},
 		"a planted commondir": {placed: true, write: func(_, project string) error {
 			return os.WriteFile(filepath.Join(project, ".git", "commondir"), []byte("../x\n"), 0o644)
 		}, want: []string{".git/commondir"}},

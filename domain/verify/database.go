@@ -1,6 +1,9 @@
 package verify
 
 import (
+	"maps"
+	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -15,68 +18,101 @@ var (
 	envLine      = regexp.MustCompile(`(?m)^[ \t]*(?:export[ \t]+)?(DB_\w+|DATABASE_URL)[ \t]*=[ \t]*(?:"([^"\n]*)"|'([^'\n]*)'|([^ \t\r\n#]*))`)
 )
 
-// TestsFolder is the folder whose files DatabaseRefusal reads beside .env, phpunit.xml,
-// phpunit.xml.dist and .env.testing.
+// TestsFolder is the folder whose files DatabaseRefusal reads beside DatabaseFiles.
 const TestsFolder = "tests/"
 
+// cachedConfig is Laravel's cached config: with it neither .env nor phpunit.xml is read.
+const cachedConfig = "bootstrap/cache/config.php"
+
+// DatabaseFiles are the files that say which database the tests of a project use.
+var DatabaseFiles = []string{".env", ".env.testing", "phpunit.xml", "phpunit.xml.dist", cachedConfig}
+
 // DatabaseRefusal says why the tests of a project on PHP may not run where its database is within
-// reach, "" when they may: the tree has a .env, its tests rebuild a database, and nothing names
-// another one for them than .env does. It guards against an ordinary mistake, not against code that means harm.
-// tree holds the files on the disk, ignored ones among them.
+// reach, "" when they may: the tree has a .env, its tests rebuild a database, and that one is not
+// known to have another name than any .env may mean. It guards against an ordinary mistake, not
+// against code that means harm. tree holds the files on the disk, ignored ones among them.
 func DatabaseRefusal(profiles []string, tree Tree) (string, error) {
 	files := tree.Files()
 	if _, ok := files[".env"]; !ok || !slices.Contains(profiles, "php") && !slices.Contains(profiles, "laravel") {
 		return "", nil
 	}
-	read := func(name string) (string, error) {
-		if link, ok := files[name]; !ok || link {
-			return "", nil
+	var rebuild bool
+	for name, link := range files {
+		if !strings.HasPrefix(name+"/", TestsFolder) || !link && !strings.HasSuffix(name, ".php") {
+			continue
 		}
-		content, err := tree.Read(name)
-		return string(content), err
+		// What a link leads to is not read, and may be such a test.
+		if link {
+			rebuild = true
+			break
+		}
+		text, err := tree.Read(name)
+		if err != nil {
+			return "", err
+		}
+		if rebuild = rebuilds.Match(text); rebuild {
+			break
+		}
+	}
+	if !rebuild {
+		return "", nil
+	}
+	const could = "the tests could empty the database that .env names: they rebuild it, and "
+	if _, ok := files[cachedConfig]; ok {
+		return could + "with " + cachedConfig + " there they read no other settings; remove it with php artisan config:clear", nil
 	}
 	// PHPUnit reads the .dist file only where there is no other.
 	config := "phpunit.xml"
 	if _, ok := files[config]; !ok {
 		config += ".dist"
 	}
-	xml, err := read(config)
-	if err != nil {
-		return "", err
-	}
-	xml = xmlComment.ReplaceAllString(xml, "")
-	testing, err := read(".env.testing")
-	if err != nil {
-		return "", err
-	}
-	env, err := read(".env")
-	if err != nil {
-		return "", err
-	}
-	if ownDatabase(envValues(env), envValues(testing), phpunitValues(xml)) {
-		return "", nil
-	}
-	for name := range files {
-		if !strings.HasPrefix(name, TestsFolder) || !strings.HasSuffix(name, ".php") {
+	refused := could + "neither " + config + " nor .env.testing, which counts where " + config +
+		" sets APP_ENV to testing, surely names another one; name one there (DB_DATABASE, or DB_CONNECTION=sqlite with DB_DATABASE=:memory:)"
+	text := map[string]string{}
+	for _, name := range []string{".env", ".env.testing", config} {
+		link, ok := files[name]
+		if !ok {
 			continue
 		}
-		text, err := read(name)
+		if link {
+			return refused + "; " + name + " is a link, which is not read", nil
+		}
+		content, err := tree.Read(name)
 		if err != nil {
 			return "", err
 		}
-		if rebuilds.MatchString(text) {
-			return "the tests could empty the database that .env names: they rebuild it, and neither " + config +
-				" nor .env.testing names a database of another name; name one there (DB_DATABASE, or DB_CONNECTION=sqlite)", nil
-		}
+		text[name] = string(content)
 	}
-	return "", nil
+	phpunit := phpunitValues(xmlComment.ReplaceAllString(text[config], ""))
+	env := envValues(text[".env"])
+	tests := env
+	if _, ok := files[".env.testing"]; ok && phpunit["APP_ENV"] == "testing" {
+		tests = envValues(text[".env.testing"])
+	}
+	tests = maps.Clone(tests)
+	maps.Copy(tests, phpunit)
+	if ownDatabase(env, tests) {
+		return "", nil
+	}
+	return refused, nil
 }
 
-// envValues are the variables of a database a .env file sets, the last of a name counting.
+// untold stands for a value that cannot be told.
+const untold = "$"
+
+func set(values map[string]string, name, value string) {
+	// Which of two counts depends on who reads them.
+	if was, ok := values[name]; ok && was != value {
+		value = untold
+	}
+	values[name] = value
+}
+
+// envValues are the variables of a database a .env file sets.
 func envValues(text string) map[string]string {
 	values := map[string]string{}
 	for _, m := range envLine.FindAllStringSubmatch(text, -1) {
-		values[m[1]] = m[2] + m[3] + m[4]
+		set(values, m[1], m[2]+m[3]+m[4])
 	}
 	return values
 }
@@ -93,33 +129,65 @@ func phpunitValues(text string) map[string]string {
 				value = m[2] + m[3]
 			}
 		}
-		values[name] = value
+		set(values, name, value)
 	}
 	return values
 }
 
-// ownDatabase says whether the tests, which read .env.testing in place of .env where there is one,
-// and phpunit.xml over both, name another database than .env. What cannot be told apart is the same
-// one: an empty value, one made of a variable, another case of the letters.
-func ownDatabase(env, testing, phpunit map[string]string) bool {
-	if len(testing) == 0 {
-		testing = env
+var addresses = []string{"DB_URL", "DATABASE_URL"}
+
+// databases are the names of a database that values may mean, in small letters, and whether all of
+// them can be told. An address goes before DB_DATABASE where it names one; with every, both count.
+func databases(values map[string]string, every bool) (names []string, told bool) {
+	told = true
+	add := func(name string) {
+		told = told && !strings.Contains(name, untold)
+		names = append(names, strings.ToLower(name))
 	}
-	asked := func(name string) string {
-		if value, ok := phpunit[name]; ok {
-			return value
+	named := false
+	for _, variable := range addresses {
+		value := values[variable]
+		if value == "" {
+			continue
 		}
-		return testing[name]
-	}
-	other := func(name string) bool {
-		value := asked(name)
-		return value != "" && !strings.Contains(value, "$") && !strings.EqualFold(value, env[name])
-	}
-	// An address holds the name of the database and goes before all else.
-	for _, name := range []string{"DB_URL", "DATABASE_URL"} {
-		if asked(name) != "" {
-			return other(name)
+		at, err := url.Parse(value)
+		if err != nil || strings.ContainsAny(value, untold+"#") {
+			return nil, false
+		}
+		if name := strings.Trim(at.Path, "/"); name != "" {
+			named = true
+			add(name)
 		}
 	}
-	return other("DB_DATABASE") || strings.EqualFold(asked("DB_CONNECTION"), "sqlite") && !strings.EqualFold(env["DB_CONNECTION"], "sqlite")
+	if name := values["DB_DATABASE"]; name != "" && (every || !named) {
+		add(name)
+	}
+	return names, told
+}
+
+// ownDatabase says whether the tests are known to use another database than .env names.
+func ownDatabase(env, tests map[string]string) bool {
+	theirs, told := databases(tests, false)
+	if !told {
+		return false
+	}
+	addressed := slices.ContainsFunc(addresses, func(name string) bool { return tests[name] != "" })
+	if !addressed && strings.EqualFold(tests["DB_CONNECTION"], "sqlite") {
+		// A file of its own, or in memory, whatever a server in .env is called.
+		connection := env["DB_CONNECTION"]
+		if connection != "" && !strings.Contains(connection, untold) && !strings.EqualFold(connection, "sqlite") {
+			return true
+		}
+	}
+	working, told := databases(env, true)
+	if !told || len(theirs) == 0 {
+		return false
+	}
+	if len(working) == 0 {
+		// What Laravel's own config falls back to.
+		working = []string{"laravel", "forge", "database.sqlite"}
+	}
+	return !slices.ContainsFunc(theirs, func(name string) bool {
+		return slices.ContainsFunc(working, func(other string) bool { return path.Base(name) == path.Base(other) })
+	})
 }
