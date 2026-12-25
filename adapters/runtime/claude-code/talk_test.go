@@ -2,14 +2,18 @@ package claudecode
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -36,6 +40,28 @@ type talkSandbox struct {
 	slave   *os.File
 	ended   chan struct{}
 	stops   int
+	// code is what the process that ends now ended with.
+	code int
+	// started is every command that was started, on a terminal.
+	started []workspace.Command
+}
+
+// Run runs git for real: the patch of a conversation is applied by it.
+func (s *talkSandbox) Run(ctx context.Context, l workspace.Limits, c workspace.Command) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, c.Path, c.Args...)
+	cmd.Dir, cmd.Env = l.Tree, c.Env
+	out, err := cmd.Output()
+	var failed *exec.ExitError
+	if errors.As(err, &failed) {
+		err = fmt.Errorf("%w: %s", err, failed.Stderr)
+	}
+	return out, err
+}
+
+func (s *talkSandbox) starts() []workspace.Command {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.started)
 }
 
 func (s *talkSandbox) Check(context.Context) error { return nil }
@@ -53,7 +79,8 @@ func (s *talkSandbox) Start(_ context.Context, l workspace.Limits, c workspace.C
 	defer s.mu.Unlock()
 	s.limits, s.command, s.handed = append(s.limits, l), c, string(handed)
 	s.slave, s.ended = os.NewFile(uintptr(fd), "slave"), make(chan struct{})
-	return talkProcess{s.ended}, nil
+	s.started, s.code = append(s.started, c), 0
+	return talkProcess{s.ended, s}, nil
 }
 
 func (s *talkSandbox) Stop(context.Context, string) error {
@@ -98,11 +125,18 @@ func (r *startsOnly) Start(ctx context.Context, l workspace.Limits, c workspace.
 	return r.Sandbox.Start(ctx, l, c)
 }
 
-type talkProcess struct{ ended chan struct{} }
+type talkProcess struct {
+	ended chan struct{}
+	of    *talkSandbox
+}
 
 func (p talkProcess) Interrupt() error { return nil }
 func (p talkProcess) Wait() error      { <-p.ended; return nil }
-func (p talkProcess) Code() int        { return 0 }
+func (p talkProcess) Code() int {
+	p.of.mu.Lock()
+	defer p.of.mu.Unlock()
+	return p.of.code
+}
 
 type talking struct {
 	*testing.T
@@ -125,7 +159,7 @@ func newTalking(t *testing.T) *talking {
 	k.runtime.Sandbox, k.runtime.look = k.box, 10*time.Millisecond
 	k.talk = executors.Talk{
 		Attempt: "dialog-ONE", Executor: f.request.Executor, Tree: f.request.Tree,
-		Instruction: []byte("# A conversation\n"), Opening: []byte("Title: a filter\n"),
+		Instruction: []byte("# A conversation\n"), Files: []executors.File{{Name: "1-opening.md", Content: []byte("Title: a filter\n")}}, Result: "brief.json",
 		Check: func(_ context.Context, content []byte) error {
 			k.mu.Lock()
 			defer k.mu.Unlock()
@@ -207,7 +241,7 @@ func (k *talking) goesOn(c executors.Conversation) {
 
 func (k *talking) refused() string {
 	k.Helper()
-	b, err := os.ReadFile(filepath.Join(k.state, "in", "brief-refused.md"))
+	b, err := os.ReadFile(filepath.Join(k.state, "refused.md"))
 	if err != nil {
 		k.Fatal(err)
 	}
@@ -281,30 +315,43 @@ func TestATalkIsBoundAsAStage(t *testing.T) {
 		return "absent"
 	}
 	prompt := filepath.Join(k.state, "prompt.md")
+	instruction := filepath.Join(k.state, "instruction.md")
 	for flag, want := range map[string]string{
 		"--model": "haiku", "--setting-sources": "", "--permission-mode": "bypassPermissions",
-		"--tools":    "Bash,Read,Edit,Write,Glob,Grep",
-		"--settings": `{"skipDangerousModePermissionPrompt":true}`, "--append-system-prompt-file": prompt,
+		"--tools": "Bash,Read,Edit,Write,Glob,Grep", "--append-system-prompt-file": prompt,
+		"--session-id": "absent", "--resume": "absent",
 	} {
 		if got := value(flag); got != want {
 			t.Errorf("%s is %q, want %q", flag, got, want)
 		}
 	}
+	// The settings are Reel's two and no more: the greeting of the mode, and where the CLI notes
+	// what the conversation cost.
+	var settings map[string]any
+	if err := json.Unmarshal([]byte(value("--settings")), &settings); err != nil || len(settings) != 2 ||
+		settings["skipDangerousModePermissionPrompt"] != true || !strings.Contains(fmt.Sprint(settings["statusLine"]), filepath.Join(k.state, "status.json")) {
+		t.Errorf("the settings are %s", value("--settings"))
+	}
 	// --tools takes several values: a flag stands between it and the first line. A directory added
 	// with --add-dir has the CLI ask the person whether they trust it.
 	if n := len(c.Args); !slices.Contains(c.Args, "--strict-mcp-config") || !slices.Contains(c.Args, "--disable-slash-commands") ||
-		slices.Contains(c.Args, "-p") || slices.Contains(c.Args, "--add-dir") || c.Args[n-3] != "--append-system-prompt-file" || strings.HasPrefix(c.Args[n-1], "-") {
+		slices.Contains(c.Args, "-p") || slices.Contains(c.Args, "--add-dir") || c.Args[n-3] != "--append-system-prompt-file" ||
+		!strings.Contains(c.Args[n-1], instruction) || strings.HasPrefix(c.Args[n-1], "-") {
 		t.Errorf("the arguments: %q", c.Args)
 	}
 
-	said, err := os.ReadFile(prompt)
+	// The system prompt says nothing of this conversation: a session that goes on keeps it.
+	if said, err := os.ReadFile(prompt); err != nil || strings.Contains(string(said), k.state) || strings.Contains(string(said), "# A conversation\n\n## This") {
+		t.Errorf("the system prompt is %q, %v", said, err)
+	}
+	said, err := os.ReadFile(instruction)
 	if err != nil {
 		t.Fatal(err)
 	}
 	opening := filepath.Join(k.state, "in", "1-opening.md")
-	for _, want := range []string{"# A conversation\n", opening, "Result file: " + k.out, filepath.Join(k.state, "in", "brief-refused.md")} {
+	for _, want := range []string{"# A conversation\n", opening, "Result file: " + k.out, filepath.Join(k.state, "refused.md")} {
 		if !strings.Contains(string(said), want) {
-			t.Errorf("the prompt lacks %q:\n%s", want, said)
+			t.Errorf("the instruction lacks %q:\n%s", want, said)
 		}
 	}
 	if b, _ := os.ReadFile(opening); string(b) != "Title: a filter\n" {
@@ -451,7 +498,7 @@ func TestTheRefusalIsWrittenOverNothing(t *testing.T) {
 	c := k.start()
 	outside := filepath.Join(realDir(t), "outside")
 	write(t, outside, "kept")
-	if err := os.Symlink(outside, filepath.Join(k.state, "in", "brief-refused.md")); err != nil {
+	if err := os.Symlink(outside, filepath.Join(k.state, "refused.md")); err != nil {
 		t.Fatal(err)
 	}
 	k.leave(`refuse me`)
@@ -459,7 +506,7 @@ func TestTheRefusalIsWrittenOverNothing(t *testing.T) {
 	if b, _ := os.ReadFile(outside); string(b) != "kept" || k.refused() == "" {
 		t.Errorf("outside holds %q", b)
 	}
-	if err := errors.Join(os.Remove(filepath.Join(k.state, "in", "brief-refused.md")), syscall.Mkfifo(filepath.Join(k.state, "in", "brief-refused.md"), 0o600)); err != nil {
+	if err := errors.Join(os.Remove(filepath.Join(k.state, "refused.md")), syscall.Mkfifo(filepath.Join(k.state, "refused.md"), 0o600)); err != nil {
 		t.Fatal(err)
 	}
 	k.leave(`refuse me again`)
@@ -563,7 +610,22 @@ func TestATalkThatCannotStart(t *testing.T) {
 		"a tree that is no repository":    func(k *talking) { k.talk.Tree = k.TempDir() },
 		"a name that is no name":          func(k *talking) { k.talk.Attempt = "../x" },
 		// It would stand in a file, and the agent would send it on.
-		"a key in the opening": func(k *talking) { k.talk.Opening = []byte("the key is AKIAABCDEFGHIJKLMNOP") },
+		"a key in the opening": func(k *talking) { k.talk.Files[0].Content = []byte("the key is AKIAABCDEFGHIJKLMNOP") },
+		"a key in a second file": func(k *talking) {
+			k.talk.Files = append(k.talk.Files, executors.File{Name: "log.md", Content: []byte("AKIAABCDEFGHIJKLMNOP")})
+		},
+		"a key in the patch":        func(k *talking) { k.talk.Patch = patchOf(k.T, k.talk.Tree, "leak", "key AKIAABCDEFGHIJKLMNOP\n") },
+		"a key in bytes of a patch": func(k *talking) { k.talk.Patch = patchOf(k.T, k.talk.Tree, "leak", "\x00 AKIAABCDEFGHIJKLMNOP \x00") },
+		"a patch that does not apply": func(k *talking) {
+			k.talk.Patch = []byte("diff --git a/note.txt b/note.txt\n--- a/note.txt\n+++ b/note.txt\n@@ -1 +1 @@\n-never there\n+new\n")
+		},
+		"a patch that leaves the tree": func(k *talking) {
+			k.talk.Patch = []byte("diff --git a/../out b/../out\nnew file mode 100644\n--- /dev/null\n+++ b/../out\n@@ -0,0 +1 @@\n+x\n")
+		},
+		"a file in a folder":    func(k *talking) { k.talk.Files[0].Name = "a/b" },
+		"a file above":          func(k *talking) { k.talk.Files[0].Name = ".." },
+		"two files of one name": func(k *talking) { k.talk.Files = append(k.talk.Files, k.talk.Files[0]) },
+		"a result in a folder":  func(k *talking) { k.talk.Result = "../brief.json" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			k := newTalking(t)
@@ -585,17 +647,374 @@ func TestLeftNamesTheConversations(t *testing.T) {
 	if names, err := k.runtime.Left(context.Background()); err != nil || len(names) != 0 {
 		t.Errorf("of no data: %q, %v", names, err)
 	}
-	for _, name := range []string{"dialog-B", "dialog-A", "attempt-1", "other-dialog-C"} {
+	// The last is what a look at a tree left, for the first.
+	for _, name := range []string{"dialog-B", "dialog-A", "attempt-1", "other-dialog-C", "dialog-A.tree", "dialog-C.tree"} {
 		write(t, filepath.Join(k.runtime.Data, "state", name, "x"), "")
 	}
 	names, err := k.runtime.Left(context.Background())
-	if err != nil || !slices.Equal(names, []string{"dialog-A", "dialog-B"}) {
+	if err != nil || !slices.Equal(names, []string{"dialog-A", "dialog-B", "dialog-C"}) {
 		t.Errorf("%q, %v", names, err)
 	}
 	if err := k.runtime.Discard(context.Background(), "dialog-A"); err != nil {
 		t.Fatal(err)
 	}
-	if names, _ := k.runtime.Left(context.Background()); !slices.Equal(names, []string{"dialog-B"}) {
+	if names, _ := k.runtime.Left(context.Background()); !slices.Equal(names, []string{"dialog-B", "dialog-C"}) {
 		t.Errorf("after a discard: %q", names)
+	}
+}
+
+// patchOf is the patch that writes a file into a tree, which it leaves as it was.
+func patchOf(t *testing.T, tree, name, content string) []byte {
+	t.Helper()
+	other := filepath.Join(realDir(t), "other")
+	git(t, tree, "clone", "--quiet", "--no-hardlinks", tree, other)
+	write(t, filepath.Join(other, name), content)
+	git(t, other, "add", "-A")
+	// A binary patch ends in an empty line, which the helper trims away with the rest.
+	return []byte(git(t, other, "diff", "--cached", "--binary", "--full-index") + "\n\n")
+}
+
+func TestAPatchIsAppliedBeforeTheAgentStarts(t *testing.T) {
+	k := newTalking(t)
+	head := git(t, k.talk.Tree, "rev-parse", "HEAD")
+	k.talk.Patch = patchOf(t, k.talk.Tree, "new.bin", "\x00\x01")
+	k.start()
+	if b, _ := os.ReadFile(filepath.Join(k.talk.Tree, "new.bin")); string(b) != "\x00\x01" {
+		t.Errorf("the copy holds %q", b)
+	}
+	if got := git(t, k.talk.Tree, "rev-parse", "HEAD"); got != head || git(t, k.talk.Tree, "diff", "--cached", "--name-only") != "" {
+		t.Error("the patch touched .git")
+	}
+}
+
+// A conversation that only answers has no result file, and nothing the agent writes ends it.
+func TestATalkThatOnlyAnswers(t *testing.T) {
+	k := newTalking(t)
+	k.talk.Result = ""
+	c := k.start()
+	said, err := os.ReadFile(filepath.Join(k.state, "instruction.md"))
+	if err != nil || strings.Contains(string(said), "Result file:") || !strings.Contains(string(said), "no result file") {
+		t.Errorf("the instruction is %q, %v", said, err)
+	}
+	k.leave(`{"title":"t"}`)
+	k.goesOn(c)
+	k.box.exit()
+	if got, err := k.ended(c); got != nil || err != nil || len(k.judged) != 0 {
+		t.Errorf("the result is %q, %v", got, err)
+	}
+}
+
+// valueOf is what follows a flag of a command, "" when the flag is not there.
+func valueOf(c workspace.Command, flag string) string {
+	if i := slices.Index(c.Args, flag); i >= 0 && i+1 < len(c.Args) {
+		return c.Args[i+1]
+	}
+	return ""
+}
+
+// session is where the CLI of a test keeps the session of an id.
+func (k *talking) session(id string) string {
+	return filepath.Join(k.state, "claude", "projects", regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(k.talk.Tree, "-"), id+".jsonl")
+}
+
+func (k *talking) closed(c executors.Conversation) ([]byte, error) {
+	k.Helper()
+	if err := c.Close(context.Background()); err != nil {
+		k.Fatal(err)
+	}
+	return c.Memory()
+}
+
+var sessionID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// keeping starts a conversation that keeps its session and gives the id the CLI was started with.
+func keeping(t *testing.T, memory []byte) (*talking, executors.Conversation, string) {
+	t.Helper()
+	k := newTalking(t)
+	k.talk.Keep, k.talk.Memory = true, memory
+	c := k.start()
+	command := k.box.starts()[0]
+	id := valueOf(command, "--session-id") + valueOf(command, "--resume")
+	if !sessionID.MatchString(id) {
+		t.Fatalf("the session is %q: %q", id, command.Args)
+	}
+	for _, pair := range command.Env {
+		if strings.HasPrefix(pair, "CLAUDE_CODE_SKIP_PROMPT_HISTORY=") {
+			t.Errorf("the CLI keeps no history: %s", pair)
+		}
+	}
+	return k, c, id
+}
+
+func TestATalkHandsBackItsSession(t *testing.T) {
+	k, c, id := keeping(t, nil)
+	write(t, k.session(id), "{\"said\":\"a word\"}\n")
+	memory, err := k.closed(c)
+	if err != nil || string(memory) != "reel-session "+id+"\n{\"said\":\"a word\"}\n" || !gone(k.state) {
+		t.Errorf("the memory is %q, %v", memory, err)
+	}
+
+	// Gone on with: the same id, and the file where the CLI of the new tree looks for it.
+	again, c, resumed := keeping(t, memory)
+	command := again.box.starts()[0]
+	if resumed != id || valueOf(command, "--resume") != id || valueOf(command, "--session-id") != "" {
+		t.Errorf("the arguments: %q", command.Args)
+	}
+	if b, err := os.ReadFile(again.session(id)); string(b) != "{\"said\":\"a word\"}\n" {
+		t.Errorf("the session is laid as %q, %v", b, err)
+	}
+	// The CLI never wrote, so it is as it was.
+	if got, err := again.closed(c); err != nil || !bytes.Equal(got, memory) {
+		t.Errorf("the memory is %q, %v", got, err)
+	}
+
+	// Nothing said.
+	k, c, _ = keeping(t, nil)
+	if got, err := k.closed(c); got != nil || err != nil {
+		t.Errorf("the memory of nothing is %q, %v", got, err)
+	}
+}
+
+func TestASessionThatIsNotKept(t *testing.T) {
+	outside := filepath.Join(realDir(t), "outside")
+	write(t, outside, "somebody else's\n")
+	for name, tt := range map[string]struct {
+		leave func(k *talking, id string)
+		why   string
+	}{
+		"it holds a key": {func(k *talking, id string) { write(k.T, k.session(id), `{"said":"`+fakeToken()+`"}`) }, "secret"},
+		"a link": {func(k *talking, id string) {
+			if err := errors.Join(os.MkdirAll(filepath.Dir(k.session(id)), 0o700), os.Symlink(outside, k.session(id))); err != nil {
+				k.Fatal(err)
+			}
+		}, "not a plain file"},
+		"too long": {func(k *talking, id string) {
+			write(k.T, k.session(id), "x")
+			if err := os.Truncate(k.session(id), 33<<20); err != nil {
+				k.Fatal(err)
+			}
+		}, "not a plain file"},
+		// The folder is a link: nothing is read through it.
+		"a linked folder": {func(k *talking, id string) {
+			other := filepath.Join(k.T.TempDir(), "other")
+			write(k.T, filepath.Join(other, id+".jsonl"), "somebody else's\n")
+			folder := filepath.Dir(k.session(id))
+			if err := errors.Join(os.MkdirAll(filepath.Dir(folder), 0o700), os.Symlink(other, folder)); err != nil {
+				k.Fatal(err)
+			}
+		}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			k, c, id := keeping(t, nil)
+			tt.leave(k, id)
+			memory, err := k.closed(c)
+			if memory != nil || (err == nil) != (tt.why == "") || err != nil && (!strings.Contains(err.Error(), tt.why) || strings.Contains(err.Error(), "sk-ant")) {
+				t.Errorf("the memory is %q, %v", memory, err)
+			}
+		})
+	}
+	t.Run("not asked for", func(t *testing.T) {
+		k := newTalking(t)
+		c := k.start()
+		write(t, k.session("0b6f7f3e-1111-4222-8333-444455556666"), "a word\n")
+		if got, err := k.closed(c); got != nil || err != nil {
+			t.Errorf("the memory is %q, %v", got, err)
+		}
+		if !slices.Contains(k.box.starts()[0].Env, "CLAUDE_CODE_SKIP_PROMPT_HISTORY=1") {
+			t.Error("the CLI keeps a history")
+		}
+	})
+	t.Run("a stop that is not proven", func(t *testing.T) {
+		k, c, id := keeping(t, nil)
+		write(t, k.session(id), "a word\n")
+		k.box.stopErr = errors.New("one is left")
+		if err := c.Close(context.Background()); !errors.Is(err, workspace.ErrAlive) {
+			t.Errorf("Close: %v", err)
+		}
+		if got, err := c.Memory(); got != nil || err == nil {
+			t.Errorf("the memory is %q, %v", got, err)
+		}
+	})
+}
+
+func TestAMemoryThatIsNoneStartsAnew(t *testing.T) {
+	for name, memory := range map[string]string{
+		"no head":        "{\"said\":1}\n",
+		"a path for id":  "reel-session ../../../x\nline\n",
+		"an id and more": "reel-session 0b6f7f3e-1111-4222-8333-444455556666/x\nline\n",
+		"empty":          "",
+		"a key":          "reel-session 0b6f7f3e-1111-4222-8333-444455556666\nAKIAABCDEFGHIJKLMNOP\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			k, c, _ := keeping(t, []byte(memory))
+			if valueOf(k.box.starts()[0], "--session-id") == "" {
+				t.Errorf("it goes on: %q", k.box.starts()[0].Args)
+			}
+			if n := k.notice(c); !strings.Contains(n, "starts anew") {
+				t.Errorf("the notice is %q", n)
+			}
+		})
+	}
+}
+
+// A CLI that ends without having taken the session is started anew, on a terminal that goes on for
+// the page.
+func TestASessionTheCLICannotGoOnWith(t *testing.T) {
+	const id = "0b6f7f3e-1111-4222-8333-444455556666"
+	memory := []byte("reel-session " + id + "\nold\n")
+	ends := func(k *talking, code int) {
+		k.box.mu.Lock()
+		defer k.box.mu.Unlock()
+		k.box.code = code
+		k.box.end()
+	}
+	says := func(k *talking, word string) {
+		k.box.mu.Lock()
+		defer k.box.mu.Unlock()
+		_, _ = k.box.slave.WriteString(word + "\n")
+	}
+
+	k, c, _ := keeping(t, memory)
+	lines := bufio.NewReader(c)
+	heard := make(chan string, 4)
+	go func() {
+		defer close(heard)
+		for {
+			line, err := lines.ReadString('\n')
+			if line != "" {
+				heard <- strings.TrimSpace(line)
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	says(k, "first")
+	if got := <-heard; got != "first" {
+		t.Errorf("read %q", got)
+	}
+	ends(k, 1)
+	if n := k.notice(c); !strings.Contains(n, "starts anew") {
+		t.Errorf("the notice is %q", n)
+	}
+	starts := k.box.starts()
+	if len(starts) != 2 || valueOf(starts[1], "--resume") != "" || valueOf(starts[1], "--session-id") == id || valueOf(starts[1], "--session-id") == "" {
+		t.Fatalf("started %d times: %q", len(starts), starts[len(starts)-1].Args)
+	}
+	says(k, "second")
+	if got := <-heard; got != "second" {
+		t.Errorf("read %q", got)
+	}
+	if err := c.Resize(120, 40); err != nil {
+		t.Error(err)
+	}
+	// The new one is not started a third time.
+	ends(k, 1)
+	k.ended(c)
+	if len(k.box.starts()) != 2 {
+		t.Error("started again")
+	}
+
+	for name, tt := range map[string]struct {
+		code int
+		took bool
+	}{"ended well": {0, false}, "ended badly after it took the session": {1, true}} {
+		t.Run(name, func(t *testing.T) {
+			k, c, _ := keeping(t, memory)
+			if tt.took {
+				// The first message of this conversation stands in it.
+				write(t, k.session(id), "old\n"+filepath.Join(k.state, "instruction.md")+"\n")
+			}
+			ends(k, tt.code)
+			k.ended(c)
+			if len(k.box.starts()) != 1 {
+				t.Error("started again")
+			}
+		})
+	}
+}
+
+func TestTheCostOfATalk(t *testing.T) {
+	outside := filepath.Join(realDir(t), "outside")
+	write(t, outside, `{"cost":{"total_cost_usd":9}}`)
+	for name, tt := range map[string]struct {
+		status string
+		usd    float64
+		known  bool
+	}{
+		"given":          {`{"model":{},"cost":{"total_cost_usd":0.042,"total_lines_added":0}}`, 0.042, true},
+		"none written":   {"", 0, false},
+		"no cost":        {`{"cost":{}}`, 0, false},
+		"nothing yet":    {`{"cost":{"total_cost_usd":0}}`, 0, false},
+		"less than none": {`{"cost":{"total_cost_usd":-1}}`, 0, false},
+		"a word":         {`{"cost":{"total_cost_usd":"1"}}`, 0, false},
+		"over any":       {`{"cost":{"total_cost_usd":1e999}}`, 0, false},
+		"half a file":    {`{"cost":{"total_`, 0, false},
+		"a link":         {"link", 0, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			k := newTalking(t)
+			c := k.start()
+			status := filepath.Join(k.state, "status.json")
+			switch tt.status {
+			case "":
+			case "link":
+				if err := os.Symlink(outside, status); err != nil {
+					t.Fatal(err)
+				}
+			default:
+				write(t, status, tt.status)
+			}
+			if err := c.Close(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if usd, known := c.Cost(); usd != tt.usd || known != tt.known {
+				t.Errorf("the cost is %v, known %v", usd, known)
+			}
+		})
+	}
+}
+
+// What a killed daemon left is read before it is removed.
+func TestALostTalkIsRemembered(t *testing.T) {
+	const id = "0b6f7f3e-1111-4222-8333-444455556666"
+	lost := func(t *testing.T, content string) (*talking, string) {
+		k := newTalking(t)
+		data, err := filepath.EvalSymlinks(k.runtime.Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		state := filepath.Join(data, "state", "dialog-LOST")
+		write(t, filepath.Join(state, "session"), id+"\n")
+		write(t, filepath.Join(state, "claude", "projects", "-a-tree", id+".jsonl"), content)
+		return k, state
+	}
+	ctx := context.Background()
+	k, state := lost(t, "a word\n")
+	got, err := k.runtime.Remember(ctx, "dialog-LOST")
+	if err != nil || string(got) != "reel-session "+id+"\na word\n" {
+		t.Errorf("the memory is %q, %v", got, err)
+	}
+	if k.box.stops == 0 || gone(state) {
+		t.Errorf("stops %d, the state is gone: %v", k.box.stops, gone(state))
+	}
+	if got, err := k.runtime.Remember(ctx, "dialog-NEVER"); got != nil || err != nil {
+		t.Errorf("of nothing: %q, %v", got, err)
+	}
+	if _, err := k.runtime.Remember(ctx, "../x"); err == nil {
+		t.Error("a name that is no name was taken")
+	}
+	k.box.stopErr = errors.New("one is left")
+	if got, err := k.runtime.Remember(ctx, "dialog-LOST"); got != nil || !errors.Is(err, workspace.ErrAlive) {
+		t.Errorf("beside a process: %q, %v", got, err)
+	}
+	k, _ = lost(t, "AKIAABCDEFGHIJKLMNOP\n")
+	if got, err := k.runtime.Remember(ctx, "dialog-LOST"); got != nil || err == nil || !strings.Contains(err.Error(), "secret") {
+		t.Errorf("with a key: %q, %v", got, err)
+	}
+	k, state = lost(t, "a word\n")
+	write(t, filepath.Join(state, "session"), "../../x\n")
+	if got, err := k.runtime.Remember(ctx, "dialog-LOST"); got != nil || err == nil {
+		t.Errorf("with an id that is none: %q, %v", got, err)
 	}
 }

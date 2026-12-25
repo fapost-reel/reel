@@ -36,6 +36,9 @@ func (l *Leader) recover(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Before the sandbox is needed for anything: a conversation is over with the daemon that held it,
+	// whether or not its processes can be looked for.
+	l.breakTalks(ctx)
 	for _, a := range gone {
 		if salvager, ok := l.Runtimes[a.Requested.Runtime].(interface {
 			Discard(context.Context, string) error
@@ -53,7 +56,25 @@ func (l *Leader) recover(ctx context.Context) error {
 		l.sweepDialogs(ctx)
 		l.recoverScripts(ctx)
 	}
+	l.forget(ctx)
 	return ctx.Err()
+}
+
+// breakTalks records as broken off every conversation that an earlier daemon left without an end.
+func (l *Leader) breakTalks(ctx context.Context) {
+	var open []nodes.OpenTalk
+	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		open, err = nodes.OpenTalks(tx)
+		return err
+	}); err != nil {
+		l.log().Error("the conversations left open cannot be read", "error", err)
+		return
+	}
+	for _, o := range open {
+		if err := l.Engine.TalkEnded(ctx, o.Run.ID, o.Talk.Name, nodes.TalkBroke, nil); err != nil {
+			l.log().Error("the end of a conversation could not be written", "run", o.Run.ID, "error", err)
+		}
+	}
 }
 
 // clean reports whether the tree of a lost attempt is as the attempt found it. It is asked only

@@ -16,6 +16,7 @@ import (
 
 	delivery "github.com/fapost-reel/reel/adapters/delivery/laravel"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
 	"github.com/fapost-reel/reel/domain/executors"
 )
 
@@ -49,7 +50,7 @@ func startTalking(t *testing.T) *talking {
 	r := &talking{real: real{env: reeltest.New(t)}}
 	r.daemon = start(t, Options{Build: func(ctx context.Context, origin string) (http.Handler, func() error, error) {
 		deps := r.env.Deps()
-		deps.Dialog = func(context.Context, string, string) (executors.Conversation, error) {
+		deps.Talk = func(context.Context, terminal.What) (executors.Conversation, error) {
 			r.started.Add(1)
 			c := &talk{}
 			c.output, c.agent = io.Pipe()

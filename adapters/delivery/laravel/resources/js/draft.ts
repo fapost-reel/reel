@@ -29,16 +29,18 @@ export interface Draft {
     priority: number
     /** Names what was kept of the issue that filled the form; "" when none did. */
     card: string
+    /** Names the conversation had about it, "" for none; the created task takes over what was said. */
+    talk: string
 }
 
-export const emptyDraft = (): Draft => ({ title: '', id: '', goal: '', depth: '', priority: 4, card: '' })
+export const emptyDraft = (): Draft => ({ title: '', id: '', goal: '', depth: '', priority: 4, card: '', talk: '' })
 
 /** What was kept, as far as it can be read; anything else is as in an empty draft. */
 function read(key: string): Draft {
     const draft = emptyDraft()
     try {
         const kept = JSON.parse(sessionStorage.getItem(key) ?? '{}') as Record<string, unknown>
-        for (const name of ['title', 'id', 'goal', 'card'] as const) {
+        for (const name of ['title', 'id', 'goal', 'card', 'talk'] as const) {
             const value = kept[name]
             if (typeof value === 'string') draft[name] = value
         }
@@ -67,6 +69,12 @@ export function useDraft(project: string) {
     const key = 'reel.new-task.' + project
     const draft = reactive(read(key))
     // At once, not on the next tick: the page may be gone or reloaded before it.
+    // A form the person emptied is another task's: what was said about this one does not go with it.
+    watch(
+        () => !draft.title && !draft.id && !draft.goal,
+        (empty) => empty && (draft.talk = ''),
+        { flush: 'sync' },
+    )
     watch(draft, () => {
         // An emptied form is another task's: what was read for this one does not go with it.
         if (!draft.title && !draft.id && !draft.goal) draft.card = ''

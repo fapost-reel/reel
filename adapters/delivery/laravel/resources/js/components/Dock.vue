@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { minutes } from '../format'
 import { saidBy } from '../status'
-import type { Finding, Question, Said, Waiting } from '../types'
+import type { Finding, Question, Said, Talk, Waiting } from '../types'
 import GateAsk from './GateAsk.vue'
 import Icon from './Icon.vue'
 import Outcome from './Outcome.vue'
@@ -12,8 +12,8 @@ import SendPreview from './SendPreview.vue'
 // address is the run's, where what it would send is asked for.
 // inline: the decision of a gate stands in the page, after the documents it is about.
 // pause: a pause that was asked for and is honoured after the answer. stopped: who stopped the stage.
-const props = defineProps<{ waiting: Waiting; runClass: string; busy: boolean; address?: string; findings?: Finding[]; inline?: boolean; pause?: boolean; stopped?: Said | null }>()
-const emit = defineEmits<{ act: [path: string, data: Record<string, unknown>] }>()
+const props = defineProps<{ waiting: Waiting; runClass: string; busy: boolean; address?: string; findings?: Finding[]; inline?: boolean; pause?: boolean; stopped?: Said | null; talk?: Talk | null; talking?: boolean }>()
+const emit = defineEmits<{ act: [path: string, data: Record<string, unknown>]; discuss: [node: string, stage: string] }>()
 
 /** The run waits for the word on the class the agent judged; it has none of its own yet. */
 const unjudged = computed(() => props.waiting.need === 'class' && !props.runClass)
@@ -42,6 +42,7 @@ const sentence = computed(() => {
         send: 'Look at what goes out before it is sent.',
         verification: 'The verification did not pass.',
         hooks: 'A script of the project refused at ' + stage + '.',
+        discussed: 'The run waits for what comes of a conversation about ' + stage + '.',
         stopped: (props.stopped?.by === 'reel' ? 'Reel' : 'You') + ' stopped ' + stage + '.',
     }
     // A stage that goes round in circles has attempts left, and its reason says so.
@@ -196,6 +197,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             :key="[waiting.node, waiting.stop, waiting.gate.digest].join()"
             :gate="waiting.gate"
             :busy="busy"
+            :agreement="talk?.draft ?? null"
+            :agreed-at="talk?.ended ?? ''"
+            :talking="!!talking"
+            @discuss="(node, stage) => emit('discuss', node, stage)"
             @approve="(digest) => send('approve', { digest })"
             @answer="send('design-answer', $event)"
             @close="send('cancel')"

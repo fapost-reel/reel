@@ -7,7 +7,7 @@ paths:
   - "adapters/runtime/**"
   - "domain/executors/**"
 summary: What Claude Code, Codex CLI and OpenCode do headless (events, usage, cancel, permissions, provider, isolation), per recorded stream, with versions.
-reviewed_at: 2026-12-24
+reviewed_at: 2026-12-25
 ---
 # CLI capabilities: Claude Code, Codex CLI, OpenCode
 
@@ -82,7 +82,10 @@ every CLI starts from: `env -i` with only `PATH` (the CLIs' directories, Homebre
   beforehand by `hasCompletedOnboarding` (not documented) and `projects[<tree>].hasTrustDialogAccepted` in its `.claude.json`,
   and by `skipDangerousModePermissionPrompt` in `--settings`. `--add-dir` brings another such question and stops the first line, so it
   is left out. `--no-session-persistence` is for `-p` alone; `CLAUDE_CODE_SKIP_PROMPT_HISTORY=1` takes its place. Tokens used
-  are not reported.
+  are not reported; the cost is, to the command of `statusLine` in `--settings`, as `cost.total_cost_usd`, and a resumed session counts from zero.
+  Without that variable and with `--session-id` the session is one file, `projects/<tree path, each other character as ->/<id>.jsonl` in the configuration directory. It
+  survives a SIGKILL and goes on with `--resume` under another configuration directory, tree and model, once it is copied there; its first system prompt
+  stands whatever a later start passes (`TestATalkGoesOn`).
 - `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` forces the permission mode back to `default`, so a headless write is refused.
 
 **Codex CLI**

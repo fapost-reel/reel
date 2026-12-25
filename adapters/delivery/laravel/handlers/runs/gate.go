@@ -28,6 +28,8 @@ type DesignGate struct {
 // GateDocument is one of those texts: the design and, at T4, what it stands on.
 type GateDocument struct {
 	Kind string `json:"kind"`
+	// Node is the step that wrote it, the one a conversation about it is about.
+	Node string `json:"node"`
 	Text string `json:"text"`
 	// Changes is null until the person has answered once.
 	Changes *GateChanges `json:"changes"`
@@ -122,18 +124,18 @@ func (h *Handler) readGate(ctx context.Context, g nodes.Gate) (*DesignGate, erro
 		}
 	}
 	shown, before := artifacts.DecodeGate(text), artifacts.DecodeGate(answered)
-	add := func(kind artifacts.Kind, now, was []byte) {
-		d := GateDocument{Kind: string(kind), Text: string(now)}
+	add := func(kind artifacts.Kind, by artifacts.Envelope, now, was []byte) {
+		d := GateDocument{Kind: string(kind), Node: by.Producer.Node, Text: string(now)}
 		if g.Answered != "" {
 			d.Changes = compared(was, now)
 		}
 		out.Documents = append(out.Documents, d)
 	}
 	if len(shown.Alternatives) > 0 {
-		add(artifacts.Specification, shown.Specification, before.Specification)
-		add(artifacts.Alternatives, shown.Alternatives, before.Alternatives)
+		add(artifacts.Specification, g.Specification, shown.Specification, before.Specification)
+		add(artifacts.Alternatives, g.Alternatives, shown.Alternatives, before.Alternatives)
 	}
-	add(artifacts.Design, shown.Design, before.Design)
+	add(artifacts.Design, g.Design, shown.Design, before.Design)
 	return out, nil
 }
 
@@ -170,6 +172,9 @@ func (h *Handler) Approve(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	return h.act(r, &form.Named, "", func(ctx context.Context, run string) error {
+		if err := h.lifts(ctx, run); err != nil {
+			return err
+		}
 		return h.Engine.ApproveDesign(ctx, run, form.Digest)
 	})
 }
@@ -184,6 +189,8 @@ type designAnswerForm struct {
 	Remark string `json:"remark"`
 	// About names the document the remark is on, the design when it is empty.
 	About string `json:"about"`
+	// Draft names the agreement of a conversation that the remark carries, "" for none.
+	Draft string `json:"draft"`
 }
 
 // DesignAnswer sends a gate back with choices for the design's questions and a remark on one of its
@@ -218,6 +225,9 @@ func (h *Handler) DesignAnswer(r *web.Request) *web.Response {
 		return web.Invalid("action", "A remark is on the specification, the alternatives or the design.")
 	}
 	return h.act(r, &form.Named, "", func(ctx context.Context, run string) error {
-		return h.Engine.AnswerDesign(ctx, run, form.Digest, list, form.Remark, about...)
+		if err := h.lifts(ctx, run); err != nil {
+			return err
+		}
+		return h.Engine.AnswerDraft(ctx, run, form.Digest, form.Draft, list, form.Remark, about...)
 	})
 }

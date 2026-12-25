@@ -43,6 +43,8 @@ It extends adr-20261222-a-project-autopilot-has-two-modes: an attempt a person a
 Differences from Jig: a run that waits for a person takes no new pause; nothing is stashed; a pause in Jig's files or queue does not reach a run of
 Reel; a pause holds the merge; a second pause does nothing instead of being refused.
 
+A conversation holds a run by a second kind of pause, whose end lifts it (adr-20261225-a-person-talks-about-a-step-and-the-stage-runs-again).
+
 ## Alternatives
 
 - A status `paused` of the run: rejected. It needs the table rebuilt, and every reader of a status would have to learn it.

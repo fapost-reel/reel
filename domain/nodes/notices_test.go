@@ -126,7 +126,8 @@ func TestEveryNeedHasItsLineAndThePersonsOwnStopsAreSilent(t *testing.T) {
 		nodes.NeedClass: "The class waits for your word", nodes.NeedAttempts: "analyze did not succeed",
 		nodes.NeedAccess: "The agent cannot be reached", nodes.NeedVerification: "The verification did not pass",
 		nodes.NeedReview: "The review found a P0 or a P1", nodes.NeedSend: "The work waits for your yes to send it",
-		nodes.NeedHooks: "A script of the project refused", nodes.NeedPaused: "", nodes.NeedStopped: "",
+		nodes.NeedHooks:     "A script of the project refused",
+		nodes.NeedDiscussed: "The conversation about the run is over, and it waits for you", nodes.NeedPaused: "", nodes.NeedStopped: "",
 		nodes.NeedNothing: "",
 	}
 	for _, need := range needs(t) {
@@ -734,5 +735,45 @@ func TestEveryKindOfMessageHasItsMarkAndBody(t *testing.T) {
 		if m.Mark == "" || m.Body == "" {
 			t.Errorf("%s: mark %q, body %q", kind, m.Mark, m.Body)
 		}
+	}
+}
+
+// A stage outside that Reel began waits for the person's word: each channel says it once, beside the end
+// of the run. One that their own press began, or that is over before its turn, is not told.
+func TestAStageOutsideIsTold(t *testing.T) {
+	const line = "⏸ app · a\nThe work waits outside: team-review. Tell Reel when it is over\nhttps://example.invalid/pull/1"
+	const ended = "✅ app · a\nRun ended\nhttps://example.invalid/pull/1"
+	h := newHarness(t, nodes.Off)
+	h.listen()
+	h.outside()
+	h.must(h.engine.SetReach(h.ctx, h.project, reach.PullRequest))
+	r := h.manual("a")
+	h.follow(r.ID)
+	if got := h.heard(nodes.ChannelMac); !slices.Equal(got, []string{line}) {
+		t.Errorf("on the Mac: %q", got)
+	}
+	if got := h.heard(nodes.ChannelTelegram); len(got) != 2 || !slices.Contains(got, ended) || !slices.Contains(got, line) {
+		t.Errorf("on Telegram: %q", got)
+	}
+	h.must(h.engine.EndExternal(h.ctx, r.ID, h.waits(r.ID)[0].Seq))
+	for _, channel := range nodes.Channels {
+		if got := h.heard(channel); len(got) != 0 {
+			t.Errorf("begun by the person, on %s: %q", channel, got)
+		}
+	}
+
+	h = newHarness(t, nodes.Off)
+	h.listen()
+	h.outside()
+	h.must(h.engine.SetReach(h.ctx, h.project, reach.PullRequest))
+	r = h.manual("a")
+	h.follow(r.ID)
+	h.selected()
+	h.must(h.engine.EndExternal(h.ctx, r.ID, h.waits(r.ID)[0].Seq))
+	if got := h.heard(nodes.ChannelMac); len(got) != 0 {
+		t.Errorf("over before its turn: %q", got)
+	}
+	if got := h.heard(nodes.ChannelTelegram); !slices.Equal(got, []string{ended}) {
+		t.Errorf("over before its turn: %q", got)
 	}
 }

@@ -11,6 +11,7 @@ paths:
   - "domain/lead/**"
   - "adapters/runtime/**"
 summary: "One WebSocket is one terminal and one agent: opened with a one-time ticket, stopped with the socket, bound as a stage, ending in a result that is only offered to the person."
+reviewed_at: 2026-12-25
 ---
 # One terminal is one socket and one agent, and the conversation ends in what the agent wrote
 
@@ -38,6 +39,9 @@ boundary. Approved by the agent of an unattended run (`agent-dialog`, 2026-12-24
 - **The result is an offer.** It fills an empty form; over typed text it waits for a yes. It creates and starts nothing.
 - A text with a known kind of key starts no conversation, since the agent reads it from a file. What was said is kept nowhere. The project's journal says that a conversation was held and how it ended; of
   one cut off by a killed daemon it has only the beginning. Its use of tokens is not known: the CLI does not report it in a terminal.
+
+Changed in four things by adr-20261225-a-person-talks-about-a-step-and-the-stage-runs-again: what a copy may hold, where the result is kept, whether
+what was said is kept, and that the cost may be known.
 
 ## Alternatives
 

@@ -13,7 +13,7 @@ const classes = computed(() =>
             const stages = stagesOf(props.routes, c.class, props.depth)
             const texts = holdsThree(c.class, stages) ? 'the specification, the alternatives and the design' : 'the design'
             // The gate is no stage of an agent: it is where the person is asked.
-            return { class: c.class, why: c.why, stages: stages.map((s) => (s.executor.runtime === 'person' ? 'your yes to ' + texts : s.name)) }
+            return { class: c.class, why: c.why, stages: stages.map((s) => (s.executor.runtime === 'person' ? 'your yes to ' + texts : s.name + (s.outside ? ' (outside Reel)' : ''))) }
         })
         .filter((c) => c.stages.length || c.why),
 )

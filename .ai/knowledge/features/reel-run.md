@@ -8,6 +8,8 @@ paths:
   - "cmd/reel/**"
   - "adapters/runtime/ship/**"
   - "domain/reach/**"
+  - "domain/external/**"
+  - domain/nodes/external.go
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
 reviewed_at: 2026-12-25
 ---
@@ -159,6 +161,17 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   Whoever compares times of `pull.merged` has to choose between the two of the event.
 - The records of scripts carry their moment; none means `merged`, as records from before `opened` have none.
 
+## Stages outside Reel
+
+- An external stage begins and ends as events of a completed run (adr-20261225-an-external-stage-is-events-after-a-completed-run). No loop looks at it: a
+  restart changes nothing, and its time counts from the event.
+- It begins only where the run opened a pull request. When the outcome of ship was unknown, it begins with the end of the repeat, and never
+  in a run a person closed, though a pull request may be open.
+- A merge, a closed pull request, a conversation about the run, a closed task or a new run of the task leaves the wait as it is: only its signal
+  ends it.
+- Its beginning is told beside "Run ended", not in its place, since that one carries the count of the findings; at the level Merge, where
+  "Run ended" is silent, it is told all the same. One begun by the person's own press is not told, nor one that ended before the message was sent.
+
 ## Scripts after a merge
 
 - A loop of its own (`domain/lead/after.go`) looks when the journal tells of a merge, a pull request opened, a script or the yes. For each project it fetches and writes what runs for
@@ -178,9 +191,11 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 
 - Which event is told, on which channel and in which words is decided in `domain/nodes/notices.go` alone; a new `Need` without a line of its own
   fails `TestEveryNeedHasItsLineAndThePersonsOwnStopsAreSilent`. A person's own act (a pause, a cancel, "leave it open", a held merge) is told back to nobody.
+  A conversation about the run is their act while it lasts; one that broke off is told (feature-stage-conversations).
 - The selection reads the records alone, never a file, and always moves its cursor: a damaged text or event costs its own message and
   no other. The title and a question are read only when the message is sent, and Reel's own words stand in for what cannot be read.
-- A run that is to be merged by Reel says nothing when it completes: its end is the merge, or a pull request left open.
+- A run that is to be merged by Reel says nothing of its end when it completes: that is the merge, or a pull request left open. A stage outside that begins
+  then is told.
 - `notices_after` started at the end of the journal when the table was made: an update of Reel tells nothing of the past.
 - A path is told by its beginning, so some of it can stay in a message: what follows a space in an unquoted path, a path in no known root that is joined
   to what stands before it, as in `log./work/x`, and one inside a web address.

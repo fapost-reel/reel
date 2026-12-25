@@ -37,6 +37,8 @@ type StageFile struct {
 	Executor    *ExecutorFile `yaml:"executor"`
 	MaxAttempts *int          `yaml:"max_attempts"`
 	ActsOutside *bool         `yaml:"acts_outside"`
+	// Signal makes the stage an external one, which has no other field.
+	Signal *string `yaml:"signal"`
 }
 
 // ExecutorFile names an executor. It is overridden whole, so all three parts are required.

@@ -22,6 +22,7 @@ same change.
 - The project's tracker is in `.reel/tracker.md`, beside the process, and a person's consent to it in the database
   (adr-20261224-an-issue-is-read-by-a-short-step).
 - The project's scripts after a pull request is opened or merged are listed in `.reel/hooks.yaml`, and a person's yes to their text is in the database.
+- The stages of a route that happen outside Reel are in `.reel/process.yaml`, each with its `signal`; the one signal is `person`.
 - A setting of Reel is listed in `settings.All()` (`domain/settings/settings.go`).
 - `TestEverySettingHasARow` (`domain/settings/map_test.go`) holds the first two tables to `jig config keys --json` and to
   `settings.All()`. It does not see a number written into code: that is for review.
@@ -107,6 +108,7 @@ A decision is one of:
 | `address` | machine | Where the page is served. Shown only; `reel serve --port` changes the port |
 | `data_dir` | machine | Reel's data directory. Shown only; `reel serve --data` changes it |
 | `check_access` | project | What the checks of a task reach on this machine: `closed`, the default, no port; `open`, every port but Reel's own, by checks that then run one at a time on the machine. Kept in Reel's database, changed by a person alone |
+| `conversations` | project | What the agent a person talks with about a task remembers: `one`, the default, one session for the whole task; `new`, each conversation anew, and nothing of what was said is kept. Kept in Reel's database, changed by a person alone |
 
 ## The list of the scripts after a merge
 
@@ -155,7 +157,11 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/lead/merge.go` | A pull request looked at every 30 s; no check at all after 2 min means none runs; `mergesFor` 10 min past the limit for a forge that is still merging |
 | `domain/executors/talk.go` | `ConversationLimit` 4 hours, the longest a conversation in a terminal lasts |
 | `domain/nodes/draft.go` | The agent's brief is at most 64 KiB and its title 200 characters |
-| `adapters/runtime/claude-code/talk.go` | The result of a conversation is looked for every 500 ms; its terminal starts with 100 columns and 30 rows |
+| `adapters/runtime/claude-code/talk.go` | The result of a conversation is looked for every 500 ms; its terminal starts with 100 columns and 30 rows; `againWithin` 1 min in which a session the CLI does not take is started anew |
+| `adapters/runtime/claude-code/session.go` | `memoryLimit` 32 MiB of a session that is kept |
+| `domain/nodes/discuss.go` | `agreementLimit` 4000 characters of an agreement |
+| `domain/lead/discuss.go` | `journalShown` 2000 events of a step its conversation is given; 5 s before the end of one is written again |
+| `domain/lead/memory.go` | `memoryLimit` 64 MiB of a file of what was said; `dialogKept` 24 h for that of a dialog that made no task |
 | `terminal/ticket.go` | 4 terminals at once on the machine; a ticket for one lives 30 s |
 | `terminal/socket.go` | A frame of the page is at most 64 KiB, 1 MiB may wait to be typed; 30 s to send a frame, 5 s to read out an ended agent; at most 500 columns and 300 rows |
 | `resources/js/terminal.ts` | Input is sent in pieces of 16 KiB; the same bounds of the size |

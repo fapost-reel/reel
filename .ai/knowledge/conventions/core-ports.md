@@ -22,7 +22,9 @@ paths:
   - "domain/notices/**"
   - "adapters/channel/**"
   - "adapters/desktop/**"
-summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Trees, Forge, Secrets, Keeper, Telegram and Desktop may, must and must not do.
+  - "domain/external/**"
+  - domain/nodes/external.go
+summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Trees, Forge, Secrets, Keeper, Telegram and Desktop, and whoever signals the end of an external stage, may, must and must not do.
 reviewed_at: 2026-12-25
 ---
 # What the core's ports promise
@@ -110,9 +112,12 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST give the agent the limits, tools and token of a stage and nothing more, and no instruction of the project.
 - MUST stop every process before it reads the result it returns. The one exception: while the agent lives it may look at the
   file, with the same guards, to learn whether it can be taken. Only a reason why not leaves such a look.
-- MUST refuse an opening text with a known secret; return nil from `Close` only when no process and no state directory is left,
+- MUST refuse a file or a patch it is given that holds a known secret; return nil from `Close` only when no process and no state directory is left,
   remove that directory only after a proven stop, and name in `Left` every conversation whose directory is still there.
-- MUST NOT keep what was said, or put it or the token into a file.
+- MAY not know the cost, and not be able to go on with a session: it then starts anew and says so.
+- MUST lay a patch on its tree before the agent starts, or start nothing; take the snapshot of `Unfinished` without writing to the tree it reads;
+  and give what `Memory` and `Remember` return only after every process has stopped, never with a known secret.
+- MUST NOT leave what was said in a file after the end unless it was asked to keep it (`Keep`), and never the token.
 
 **Sandbox** (`domain/workspace`)
 
@@ -311,6 +316,14 @@ attempt alone.
   the receipt left in the folder is one Jig signed.
 - MUST skip in `Ledgers` a task whose ledger cannot be read.
 - MUST NOT put Reel's own data into Jig's files, or change the queue while reading it.
+
+**Signals of external stages** (`Engine.EndExternal` in `domain/nodes`), whoever tells Reel that a stage outside is over; so far the page alone
+
+- MAY tell it late, twice or never.
+- MUST name the wait it answers by the number of its event `external.waiting`, give the time it happened outside where that is
+  known, no earlier than the wait began and no later than now, and take "that wait has ended already" for an end, not a failure.
+- MUST NOT end a stage of another signal, which only a person may; begin a stage, or end one that has not begun; change the run's
+  status, its evaluation or acceptance; merge the pull request or close the task. A signal says what happened outside, not that the work is good.
 
 **KnowledgeKeeper** (`domain/nodes`)
 

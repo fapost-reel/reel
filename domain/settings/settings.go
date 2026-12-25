@@ -79,6 +79,8 @@ func All() []Setting {
 		{Name: "check_access", Owner: OfProject, Default: "closed"},
 		// Not Jig's command: where the checks run, which a person chooses from what Reel found.
 		{Name: "check_place", Owner: OfProject, Keys: []string{"run.exec"}},
+		// Jig has none: whoever talks with a person there is the one session that does everything.
+		{Name: "conversations", Owner: OfProject, Default: "one"},
 		number("machine_parallel", OfMachine, DefaultMachineParallel, MaxMachineParallel),
 		{Name: "node_token", Owner: OfMachine},
 		{Name: "telegram_token", Owner: OfMachine, Keys: []string{"notify.telegram.token"}},

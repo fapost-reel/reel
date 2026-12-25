@@ -1,7 +1,8 @@
 // The rows of the route table: what each one says in words and where its bars stand.
 import { duration } from './format'
 import { bar, duration as lasted, scale, type Bar, type Scale } from './timeline'
-import type { NodeBrief, RouteAttempt, Span, Stage, Sum } from './types'
+import { execution, outsideStatus, type Said } from './status'
+import type { NodeBrief, Outside, RouteAttempt, Span, Stage, Sum } from './types'
 
 export interface Row {
     key: string
@@ -10,7 +11,7 @@ export interface Row {
     node: string
     /** Set for the row of one attempt, under its node's. */
     attempt?: RouteAttempt
-    status: string
+    said: Said
     /** "after an answer", "again" or "". */
     note: string
     tokens: Sum | null
@@ -19,7 +20,7 @@ export interface Row {
     /** How many attempts ran for a time nobody knows. */
     unknown: number
     bars: Bar[]
-    /** The words beside the last bar. */
+    /** The words beside the last bar, and of a stage outside Reel, which has no bar, all there is. */
     label: string
     words: string
 }
@@ -80,7 +81,7 @@ export function rows(stages: Stage[], now: number, chosen: string): { scale: Sca
         if (stage.nodes.length === 0) {
             const made = stage.before
             out.push({
-                key: stage.name, stage: stage.name, node: '', status: made ? 'completed' : 'pending',
+                key: stage.name, stage: stage.name, node: '', said: execution(made ? 'completed' : 'pending'),
                 note: made ? 'from the run before' : '', tokens: null,
                 ms: null, unknown: 0, bars: [], label: '', words: made ? 'done in the run before' : 'not started',
             })
@@ -91,18 +92,32 @@ export function rows(stages: Stage[], now: number, chosen: string): { scale: Sca
             const parts = [...node.attempts.flatMap(ran), ...node.waits.map((span) => ({ span, wait: true }))]
             const whole = timed(on, parts, now)
             out.push({
-                key: node.id, stage: stage.name, node: node.id, status: node.status, note: origin(stage, node),
+                key: node.id, stage: stage.name, node: node.id, said: execution(node.status), note: origin(stage, node),
                 tokens: tokens(node.sums), ...whole, words: whole.words || 'has not run',
             })
             if (!each) continue
             for (const attempt of node.attempts) {
                 const one = timed(on, ran(attempt), now)
                 out.push({
-                    key: attempt.id, stage: stage.name, node: node.id, attempt, status: attempt.status, note: '',
+                    key: attempt.id, stage: stage.name, node: node.id, attempt, said: execution(attempt.status), note: '',
                     tokens: tokens(attempt.sums), ...one, words: one.words || 'did not run',
                 })
             }
         }
     }
     return { scale: on, rows: out }
+}
+
+/** The rows of the stages outside Reel. They stand apart from the scale: days outside would leave the work no room. */
+export function rowsOutside(stages: Outside[], completed: boolean, now: number, request: string): Row[] {
+    const none = completed && stages.every((s) => !s.span)
+    return stages.map((stage) => {
+        const words = stage.span
+            ? (stage.span.open ? 'waiting outside for ' : 'completed in ') + duration(lasted(stage.span, now) ?? 0)
+            : none ? 'no ' + request + ' was opened' : 'not started'
+        return {
+            key: 'outside ' + stage.name, stage: stage.name, node: '', said: outsideStatus(stage), note: '', tokens: null,
+            ms: null, unknown: 0, bars: [], label: words, words,
+        }
+    })
 }

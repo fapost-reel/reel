@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
@@ -55,6 +56,15 @@ func TestTheStoredShapes(t *testing.T) {
 		t.Errorf("a stored literal: %+v, %v", got, err)
 	}
 
+	one.External = []external.Stage{{Name: "qa", Signal: external.Person}}
+	outside := strings.TrimSuffix(literal, "}") + `,"external":[{"name":"qa","signal":"person"}]}`
+	if got := encodeRoute(one); got != outside {
+		t.Errorf("a route with an external stage:\n%s", got)
+	}
+	if got, err := decodeRoute(outside); err != nil || !reflect.DeepEqual(got, one) {
+		t.Errorf("read back: %+v, %v", got, err)
+	}
+
 	f.read(func(tx nodes.Tx) error {
 		got, err := tx.Run(run.ID)
 		if !reflect.DeepEqual(got.Route, processtest.Route(process.T1)) {
@@ -96,7 +106,8 @@ func TestEveryFieldOfARouteIsStored(t *testing.T) {
 	route.Depth = process.Lean
 	route.ReReview = route.Stages[0]
 	route.ReReview.Name = process.ReReview
-	for _, v := range []any{route, route.Stages[0], route.Stages[0].Executor} {
+	route.External = []external.Stage{{Name: "team-review", Signal: external.Person}, {Name: "qa", Signal: external.Person}}
+	for _, v := range []any{route, route.Stages[0], route.Stages[0].Executor, route.External[0]} {
 		value := reflect.ValueOf(v)
 		for i := range value.NumField() {
 			if value.Field(i).IsZero() {

@@ -88,8 +88,15 @@ func (e *Engine) settle(c *change, r *Run, n *Node, s Situation, p pending) (Act
 			return action, err
 		}
 	}
-	if action == StartNewRun && !p.higher.found {
-		action = Wait
+	if action == StartNewRun {
+		// A run is not replaced under a conversation or a draft that waits.
+		held, err := e.talkHolds(c, r.ID)
+		if err != nil {
+			return action, err
+		}
+		if held || !p.higher.found {
+			action = Wait
+		}
 	}
 	return action, e.apply(c, r, n, s, p, action)
 }
@@ -222,7 +229,7 @@ func (c *change) goOn(r *Run) error {
 		// A run asked to pause does not stand ready in front of new tasks. One that runs is held where
 		// its attempt would be taken.
 		if to == RunReady {
-			_, stands, err := PauseOf(c, *r)
+			asked, stands, err := PauseOf(c, *r)
 			if err != nil {
 				return err
 			}
@@ -231,7 +238,7 @@ func (c *change) goOn(r *Run) error {
 				if err != nil {
 					return err
 				}
-				return c.wait(r, &n, NeedPaused)
+				return c.wait(r, &n, heldAs(asked))
 			}
 		}
 		return c.moveRun(r, to, "")
@@ -251,7 +258,7 @@ func (e *Engine) advance(c *change, r *Run, n *Node) error {
 	}
 	// A plan is read once.
 	for at+1 < len(r.Route.Stages) && r.Route.Stages[at+1].Output == artifacts.PlanCheck &&
-		slices.ContainsFunc(list, func(x Node) bool { return x.Stage == r.Route.Stages[at+1].Name }) {
+		slices.ContainsFunc(list, func(x Node) bool { return x.Stage == r.Route.Stages[at+1].Name && x.Status != NodeCancelled }) {
 		at++
 	}
 	if at+1 >= len(r.Route.Stages) {
@@ -266,6 +273,9 @@ func (c *change) completed(r *Run) error {
 	}
 	c.touch(r.ID)
 	if err := c.moveRun(r, RunCompleted, ""); err != nil {
+		return err
+	}
+	if err := c.beginExternal(r); err != nil {
 		return err
 	}
 	return c.holdForPause(r)
@@ -459,11 +469,23 @@ func (e *Engine) ConfirmClass(ctx context.Context, run string, take bool) error 
 		if err := before.still(r, n); err != nil {
 			return err
 		}
+		if err := e.classFree(c, run); err != nil {
+			return err
+		}
 		if err := c.decide(Decision{Scope: nodeScope(&r, &n), Kind: classDecision, Question: "The work is of another class. Start again along its route?", Options: []string{string(p.asked), string(r.Class)}, Choice: string(r.Class)}); err != nil {
 			return err
 		}
 		return e.advance(c, &r, &n)
 	})
+}
+
+// classFree refuses a word on a class while a conversation holds the run.
+func (e *Engine) classFree(tx Tx, run string) error {
+	held, err := e.talkHolds(tx, run)
+	if err == nil && held {
+		err = fmt.Errorf("%w: a conversation about the run is open, or what it agreed waits: decide that first", ErrRefused)
+	}
+	return err
 }
 
 // takeClass replaces a run that waits on a class by one along its route, on a person's word, and
@@ -479,6 +501,9 @@ func (e *Engine) takeClass(ctx context.Context, before seen, p pending) error {
 			return err
 		}
 		if err := before.still(r, n); err != nil {
+			return err
+		}
+		if err := e.classFree(c, r.ID); err != nil {
 			return err
 		}
 		if p.higher.unstartable {
@@ -526,11 +551,21 @@ func (e *Engine) Repeat(ctx context.Context, run string) error {
 		if err != nil {
 			return err
 		}
-		if r.Need == NeedReview && r.Route.HasReReview() {
+		_, due, err := c.unmet(&r)
+		if err != nil {
+			return err
+		}
+		if !due && r.Need == NeedReview && r.Route.HasReReview() {
 			return fmt.Errorf("%w: a second reader of the same change could only overrule the finding: send the change back, dismiss the finding or close the run", ErrRefused)
 		}
 		if err := c.decide(Decision{Scope: nodeScope(&r, &n), Kind: "retry", Question: "Repeat the stage?", Options: []string{"retry", "close"}, Choice: "retry"}); err != nil {
 			return err
+		}
+		// An agreement that could not be carried out yet takes a new node, attempts left or not.
+		if from, owed, err := c.unmet(&r); err != nil {
+			return err
+		} else if owed {
+			return e.redo(c, &r, &from)
 		}
 		list, err := c.Attempts(n.ID)
 		if err != nil {
@@ -671,7 +706,7 @@ func (e *Engine) SetRunMode(ctx context.Context, run string, mode Mode) error {
 		// Nobody has checked the process here, and nobody but the person may say yes to sending:
 		// both stay for a person.
 		// Nor does a mode lift what a person asked for.
-		if r.Need == NeedUnknown || r.Need == NeedSend || r.Need == NeedPaused || r.Need == NeedStopped {
+		if r.Need == NeedUnknown || r.Need == NeedSend || r.Need == NeedPaused || r.Need == NeedStopped || r.Need == NeedDiscussed {
 			return nil
 		}
 		if strings.HasPrefix(r.Reason, circles) {

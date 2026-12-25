@@ -78,7 +78,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 				deps.Messages = leading.leader
 				deps.Machine, deps.Changes, deps.Decisions = leading, leading, leading
 				deps.Scripts, deps.Places = leading.leader, leading.leader
-				deps.Dialog = leading.Talk
+				deps.Talk, deps.Talks = leading.Talk, leading.leader
 				deps.Tokens, deps.DefaultBranch, deps.Words = carry.secrets, leading.leader.Outbox.DefaultBranch, leading.leader.Outbox.Words
 			}
 			// Before the page and the runs, which start git: what a check changed and nobody looked at, one of

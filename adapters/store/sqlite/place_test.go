@@ -62,7 +62,7 @@ func TestAnOlderDatabaseAllowsNoContainer(t *testing.T) {
 	now.must(os.MkdirAll(dir, 0o700))
 	d, err := db.Open(db.Config{URL: "sqlite://" + filepath.Join(dir, File)}, driver.Driver)
 	now.must(err)
-	_, err = (db.Migrator{DB: d, Migrations: migrations()[:11]}).Migrate(d.Context(now.ctx))
+	_, err = (db.Migrator{DB: d, Migrations: migrations()[:12]}).Migrate(d.Context(now.ctx))
 	now.must(err)
 	copyRows(t, d, filepath.Join(now.dir, File))
 	now.must(d.Close())

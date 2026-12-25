@@ -3,6 +3,8 @@ package lead_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -30,6 +32,19 @@ type talker struct {
 	left       []string
 	discardErr map[string]error
 	last       *spoken
+	// all are the conversations in the order they began, memory is what each hands back and memoryErr
+	// why it does not; said is what each ends with and cost what each says it cost.
+	all       []*spoken
+	memory    []byte
+	memoryErr error
+	// remembered is what Remember finds of a lost conversation; asked are the names it was asked about.
+	remembered []byte
+	// unfinished is the change of a tree at work, snapshots the requests for it.
+	unfinished    []byte
+	unfinishedErr error
+	snapshots     []executors.Request
+	// starting runs while a conversation starts.
+	starting func(context.Context)
 }
 
 type steps struct {
@@ -49,14 +64,21 @@ func (s *steps) all() []string {
 	return slices.Clone(s.list)
 }
 
-func (a *talker) Talk(_ context.Context, t executors.Talk) (executors.Conversation, error) {
+func (a *talker) Talk(ctx context.Context, t executors.Talk) (executors.Conversation, error) {
+	if a.starting != nil {
+		a.starting(ctx)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.talks = append(a.talks, t)
 	if a.talkErr != nil {
 		return nil, a.talkErr
 	}
-	a.last = &spoken{of: a, done: make(chan struct{})}
+	a.last = &spoken{of: a, done: make(chan struct{}), memory: a.memory, memoryErr: a.memoryErr}
+	a.all = append(a.all, a.last)
 	return a.last, nil
 }
 
@@ -64,6 +86,20 @@ func (a *talker) Left(context.Context) ([]string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return slices.Clone(a.left), nil
+}
+
+func (a *talker) Remember(_ context.Context, name string) ([]byte, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.does.add("remember " + name)
+	return a.remembered, nil
+}
+
+func (a *talker) Unfinished(_ context.Context, req executors.Request) ([]byte, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.snapshots = append(a.snapshots, req)
+	return a.unfinished, a.unfinishedErr
 }
 
 func (a *talker) Discard(_ context.Context, name string) error {
@@ -76,11 +112,26 @@ func (a *talker) Discard(_ context.Context, name string) error {
 // spoken is one conversation of a talker.
 type spoken struct {
 	executors.Conversation
-	of     *talker
-	done   chan struct{}
-	result []byte
-	err    error
+	of        *talker
+	done      chan struct{}
+	ends      sync.Once
+	result    []byte
+	err       error
+	memory    []byte
+	memoryErr error
+	cost      float64
+	priced    bool
 }
+
+// end is the agent ending by itself, or its result being taken.
+func (c *spoken) end(result []byte) {
+	c.ends.Do(func() {
+		c.result = result
+		close(c.done)
+	})
+}
+func (c *spoken) Cost() (float64, bool)   { <-c.done; return c.cost, c.priced }
+func (c *spoken) Memory() ([]byte, error) { <-c.done; return c.memory, c.memoryErr }
 
 func (c *spoken) Done() <-chan struct{}   { return c.done }
 func (c *spoken) Result() ([]byte, error) { return c.result, c.err }
@@ -89,6 +140,7 @@ func (c *spoken) Close(ctx context.Context) error {
 		return ctx.Err()
 	}
 	c.of.does.add("stop")
+	c.end(nil)
 	return c.of.closeErr
 }
 
@@ -130,6 +182,7 @@ type dialogs struct {
 	*world
 	talker *talker
 	does   *steps
+	talked int
 }
 
 func newDialogs(t *testing.T) (*dialogs, *lead.Leader) {
@@ -162,7 +215,8 @@ func (d *dialogs) journalled() (out []string) {
 
 // talk asks the running leader for a conversation.
 func (d *dialogs) talk(l *lead.Leader) (executors.Conversation, error) {
-	return l.Talk(d.ctx, d.project, "Title: a filter\n")
+	d.talked++
+	return l.Talk(d.ctx, d.project, fmt.Sprintf("dialog-T%d", d.talked), "", "Title: a filter\n")
 }
 
 func TestADialogWaitsForTheStartUpSweep(t *testing.T) {
@@ -221,7 +275,8 @@ func TestADialog(t *testing.T) {
 		talk := d.talker.talks[0]
 		classify := d.source.Proc.Unclassed.Stages[0].Executor
 		if talk.Executor != classify || talk.Tree != made[0] || "/work/trees/"+talk.Attempt != made[0] ||
-			string(talk.Opening) != "Title: a filter\n" || string(talk.Instruction) != string(process.Dialog()) {
+			!reflect.DeepEqual(talk.Files, []executors.File{{Name: "1-opening.md", Content: []byte("Title: a filter\n")}}) ||
+			talk.Result != "brief.json" || talk.Keep || talk.Memory != nil || talk.Patch != nil || string(talk.Instruction) != string(process.Dialog()) {
 			t.Errorf("told %+v", talk)
 		}
 		if got := d.journalled(); !slices.Equal(got, []string{"dialog.started"}) {
@@ -268,8 +323,8 @@ func TestHowADialogEndedIsJournalled(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				d.talker.last.result, d.talker.last.err = tt.result, tt.err
-				close(d.talker.last.done)
+				d.talker.last.err = tt.err
+				d.talker.last.end(tt.result)
 				if err := c.Close(d.ctx); err != nil {
 					t.Error(err)
 				}
@@ -289,7 +344,7 @@ func TestAKeyInTheOpeningStartsNothing(t *testing.T) {
 		d, l := newDialogs(t)
 		defer run(d.world, l)()
 		settle()
-		_, err := l.Talk(d.ctx, d.project, "What and why:\n\nthe key is AKIAABCDEFGHIJKLMNOP")
+		_, err := l.Talk(d.ctx, d.project, "dialog-K", "", "What and why:\n\nthe key is AKIAABCDEFGHIJKLMNOP")
 		if err == nil || !strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "AKIA") {
 			t.Errorf("the refusal is %v", err)
 		}

@@ -71,16 +71,17 @@ func (c *change) askPause(r *Run, n *Node, choice, why string) error {
 
 // holdIfAsked stops a run for the pause that stands before anything of it begins.
 func (e *Engine) holdIfAsked(c *change, r *Run, n *Node) (bool, error) {
-	_, stands, err := PauseOf(c, *r)
+	asked, stands, err := PauseOf(c, *r)
 	if err != nil || !stands {
 		return false, err
 	}
-	_, err = e.settle(c, r, n, Situation{Need: NeedPaused}, pending{})
+	_, err = e.settle(c, r, n, Situation{Need: heldAs(asked)}, pending{})
 	return true, err
 }
 
 // Pause asks for a run to begin nothing more. With no attempt active it waits at once, otherwise when
-// the next one would be taken. Asked again it does nothing.
+// the next one would be taken. Asked again it does nothing. Over the pause of a conversation it is
+// written all the same: the run is then the person's to resume, and no end of a talk lifts it.
 func (e *Engine) Pause(ctx context.Context, run, why string) error {
 	return e.write(ctx, journal.Person, func(c *change) error {
 		r, err := c.Run(run)
@@ -90,13 +91,15 @@ func (e *Engine) Pause(ctx context.Context, run, why string) error {
 		if r.Status.Finished() {
 			return fmt.Errorf("%w: the run is %s", ErrRefused, r.Status)
 		}
-		if _, stands, err := PauseOf(c, r); err != nil || stands {
+		asked, stands, err := PauseOf(c, r)
+		talk := stands && talkPause(asked)
+		if err != nil || stands && !talk {
 			return err
 		}
 		if err := c.notCancelled(run); err != nil {
 			return err
 		}
-		if r.Status == RunWaiting {
+		if r.Status == RunWaiting && !talk {
 			return fmt.Errorf("%w: the run waits for you, so nothing of it runs that could be paused", ErrRefused)
 		}
 		n, err := c.lastNode(run)
@@ -109,6 +112,13 @@ func (e *Engine) Pause(ctx context.Context, run, why string) error {
 		}
 		if err := c.askPause(&r, &n, pauseDecision, why); err != nil {
 			return err
+		}
+		if r.Status == RunWaiting {
+			// What it waits for besides stays what it asks of the person.
+			if r.Need != NeedDiscussed {
+				return nil
+			}
+			return c.wait(&r, &n, NeedPaused)
 		}
 		if slices.ContainsFunc(list, func(a Attempt) bool { return !a.Status.Finished() }) {
 			return nil
@@ -135,12 +145,22 @@ func (e *Engine) resume(ctx context.Context, run, why string, honoured bool) err
 		if err != nil || r.Status.Finished() {
 			return err
 		}
+		if e.talking(run) {
+			return fmt.Errorf("%w: a conversation about the run is open", ErrRefused)
+		}
+		asked, stands, err := PauseOf(c, r)
+		if err != nil {
+			return err
+		}
+		if stands && talkPause(asked) {
+			return fmt.Errorf("%w: the run waits on a conversation: go on from there", ErrRefused)
+		}
 		paused := r.Status == RunWaiting && r.Need == NeedPaused
 		if paused && !honoured {
 			return fmt.Errorf("%w: the run has paused in the meantime: resume it", ErrRefused)
 		}
-		if _, stands, err := PauseOf(c, r); err != nil || !stands && !paused {
-			return err
+		if !stands && !paused {
+			return nil
 		}
 		if err := c.notCancelled(run); err != nil {
 			return err
@@ -197,8 +217,14 @@ func (e *Engine) StopRequested(ctx context.Context, attempt string) (requested b
 	return requested, err
 }
 
-// stopped ends the stage a person stopped: its node is over and the run is theirs.
+// stopped ends the stage a person stopped: its node is over and the run is theirs, or the stage runs
+// again where it was stopped for an agreement.
 func (e *Engine) stopped(c *change, r *Run, n *Node) error {
+	if from, owed, err := c.unmet(r); err != nil {
+		return err
+	} else if owed {
+		return e.redo(c, r, &from)
+	}
 	if err := c.moveNode(r, n, NodeCancelled, string(NeedStopped)); err != nil {
 		return err
 	}

@@ -9,6 +9,8 @@ export interface Own {
     account: string
     depth?: string
     access?: string
+    /** What the agent a person talks with remembers: 'one' or 'new'. */
+    conversations?: string
 }
 
 export interface TeamSetting {

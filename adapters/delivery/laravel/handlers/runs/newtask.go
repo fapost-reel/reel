@@ -43,6 +43,8 @@ type routeStage struct {
 	Name     string   `json:"name"`
 	Writes   string   `json:"writes"`
 	Executor Executor `json:"executor"`
+	// Outside marks a stage people carry out outside Reel.
+	Outside bool `json:"outside"`
 }
 
 // queuedTask is the task the address says was filed, as the queue has it.
@@ -123,6 +125,9 @@ func stagesAt(proc process.Process, class process.Class, depth process.Depth) []
 			Executor: Executor{Runtime: s.Executor.Runtime, Provider: s.Executor.Provider, Model: s.Executor.Model},
 		})
 	}
+	for _, s := range route.External {
+		out = append(out, routeStage{Name: s.Name, Outside: true})
+	}
 	return out
 }
 
@@ -159,6 +164,8 @@ type newTaskForm struct {
 	Start    bool `json:"start"`
 	// Card names what was read of the task's issue for this form, "" for none.
 	Card string `json:"card"`
+	// Talk is the dialog held about the form, whose memory the task takes over, "" for none.
+	Talk string `json:"talk"`
 }
 
 // task is what the form asks to create. A title is one line of task.md. The class and the criteria
@@ -303,18 +310,20 @@ func (h *Handler) Create(r *web.Request) *web.Response {
 	defer h.starting.Unlock()
 	page := "/projects/" + id + "/tasks/new?queued=" + url.QueryEscape(task.ID)
 	if !form.Start {
-		return h.file(r, id, task, *form.Priority, page)
+		return h.file(r, id, task, form, page)
 	}
 	run, err := h.Machine.StartNew(r, id, task)
 	var choose *ChooseAccount
 	switch {
 	case err == nil:
+		h.adopt(r, id, task.ID, form.Talk)
 		return web.Redirect("/projects/" + id + "/runs/" + run.ID)
 	case errors.Is(err, nodes.ErrTaskSaved):
+		h.adopt(r, id, task.ID, form.Talk)
 		h.Log.Warn("a new task was saved and not started", "project", id, "task", task.ID, "error", err)
 		return saved(task, "its run did not start", `Start it with "Run a task".`, err)
 	case errors.Is(err, nodes.ErrCheckoutTaken):
-		return h.file(r, id, task, *form.Priority, page+"&taken=1")
+		return h.file(r, id, task, form, page+"&taken=1")
 	case errors.As(err, &choose):
 		return web.InvalidErrors(chooseAccount(choose))
 	}
@@ -326,9 +335,20 @@ func (h *Handler) Create(r *web.Request) *web.Response {
 	return reasons.response()
 }
 
+// adopt gives a created task what was said about its form.
+func (h *Handler) adopt(ctx context.Context, project, task, talk string) {
+	if h.Talks != nil && talk != "" {
+		h.Talks.Adopt(ctx, project, task, talk)
+	}
+}
+
 // file creates the task and files it in the queue, and leads to the page that says so.
-func (h *Handler) file(r *web.Request, project string, task nodes.NewTask, priority int, page string) *web.Response {
+func (h *Handler) file(r *web.Request, project string, task nodes.NewTask, form newTaskForm, page string) *web.Response {
+	priority := *form.Priority
 	err := h.Engine.FileTask(r, project, task, priority)
+	if err == nil || errors.Is(err, nodes.ErrTaskSaved) {
+		h.adopt(r, project, task.ID, form.Talk)
+	}
 	if err == nil {
 		return web.Redirect(page)
 	}
