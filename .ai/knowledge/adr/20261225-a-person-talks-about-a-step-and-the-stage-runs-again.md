@@ -11,6 +11,7 @@ paths:
   - "adapters/runtime/**"
   - "adapters/delivery/laravel/terminal/**"
 summary: A conversation about a step holds the run by a pause of its own; only the text a person confirms goes on, into a new node; one session for the whole task is a setting of the project.
+reviewed_at: 2026-12-25
 ---
 # A person talks about a step, the run waits, and only what they confirm runs the stage again
 

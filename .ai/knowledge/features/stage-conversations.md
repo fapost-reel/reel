@@ -12,6 +12,7 @@ paths:
   - "adapters/delivery/laravel/handlers/runs/**"
   - "adapters/delivery/laravel/resources/js/**"
 summary: How a conversation about a step is held, ended, remembered and carried out, and the orders of calls that must not be turned round.
+reviewed_at: 2026-12-25
 ---
 # A conversation about a step of a run
 

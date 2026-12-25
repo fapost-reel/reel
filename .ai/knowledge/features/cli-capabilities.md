@@ -7,7 +7,7 @@ paths:
   - "adapters/runtime/**"
   - "domain/executors/**"
 summary: What Claude Code, Codex CLI and OpenCode do headless (events, usage, cancel, permissions, provider, isolation), per recorded stream, with versions.
-reviewed_at: 2026-12-24
+reviewed_at: 2026-12-25
 ---
 # CLI capabilities: Claude Code, Codex CLI, OpenCode
 

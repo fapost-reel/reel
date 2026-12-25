@@ -11,6 +11,7 @@ paths:
   - "domain/lead/**"
   - "adapters/runtime/**"
 summary: "One WebSocket is one terminal and one agent: opened with a one-time ticket, stopped with the socket, bound as a stage, ending in a result that is only offered to the person."
+reviewed_at: 2026-12-25
 ---
 # One terminal is one socket and one agent, and the conversation ends in what the agent wrote
 
