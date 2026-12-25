@@ -149,3 +149,36 @@ call, in every permission mode; it cuts a server's instructions at 4,096 charact
 (https://code.claude.com/docs/en/mcp.md, https://code.claude.com/docs/en/channels.md). Codex takes MCP servers and a
 mode of approval per tool from a project's `.codex/config.toml` (https://developers.openai.com/codex/config-reference);
 whether such a server runs outside its sandbox is not documented.
+
+## Reel for other people (2026-12-26)
+
+An independent failure hunt over the code, ranked by likelihood × cost: 1 the subscription token used by others, against an
+accepted decision · 2 a project without checks Reel knows goes towards a merge on the agent's word · 3 tools in the home
+folder are closed to the sandbox · 4 one person is the help desk for every Mac, toolchain and forge · 5 a bad update has no
+way back once work was done on it · 6 a CLI update breaks everyone on one day · 7 the update path for a downloaded release
+does not exist, and the present one points the other way · 8 `make stable` needs the Mac tests to pass on a colleague's
+Mac · 9 commits meet no rule on signatures or message, and local hooks are skipped · 10 Reel is not there when expected,
+or started by launchd without the person's `PATH` · 11 a binary for one processor and macOS version only · 12 opened
+history cannot be recalled · 13 GitHub Enterprise, submodules, partial clones and monorepos without root scripts are
+refused or blocked · 14 a manual run works in the person's own folder · 15 large repositories fill the disk and time out.
+Checked in the code by a second look: 2 (`checks` in `domain/lead/lead.go`, `Default` in `domain/reach/reach.go`, and
+`domain/lead/merge.go`, where a manual run asks), 3 (`adapters/sandbox/seatbelt/profile_darwin.go`,
+`cmd/reel/wire_darwin.go`). The others rest on the hunt alone.
+
+A first look at the history of `main` for keys and home paths found only what looks like test values; the authors' e-mail
+addresses stand in the commits. Comments of pull requests, logs and other branches were not looked at.
+
+Facts, looked up on 2026-12-25 and 2026-12-26:
+
+- Apple: the Developer Program costs 99 USD a year, or its local price, in the person's legal name; a program given out
+  beside the App Store needs its Developer ID and notarization
+  (https://developer.apple.com/support/enrollment/, https://developer.apple.com/support/developer-id).
+- Homebrew's own catalogue takes programs that pass Gatekeeper without going around it, and by how known they are; no rule
+  on signatures was found for a tap of one's own (https://docs.brew.sh/Acceptable-Casks, https://docs.brew.sh/Taps).
+- GitHub Free gives private repositories 12 USD of Actions a month; macOS costs 0.062 USD a minute, about 190 minutes, and
+  Linux 0.006. Standard runners are free for public repositories
+  (https://docs.github.com/en/billing/reference/actions-runner-pricing,
+  https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+- Anthropic: a person may sign in to the unmodified Claude Code with a subscription of their own; developers of products
+  are told to use API keys and may not "collect, store, or intermediate" tokens. Whether a program on the person's own Mac
+  does that is not said (https://code.claude.com/docs/en/legal-and-compliance).
