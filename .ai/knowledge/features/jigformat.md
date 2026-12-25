@@ -45,6 +45,8 @@ add keys and record kinds, so the safe assumption is that a file always holds so
   which Jig does not see (adr-20261223-a-merge-releases-the-tasks-that-wait). A move with a priority is `queue set` and `queue move` in
   one write.
 - The level of a queued item comes from the brief's `Spec:` line and the roadmap's `Epic:` line, as in Jig.
+- A roadmap is counted (`Roadmap.Count`, `Roadmap.Plan`) by the line rules of `jig spec list` and `jig spec plan`, on bytes:
+  blanks are the six ASCII ones and a handle hashes the UTF-8 bytes. `Roadmap.Items`, which edits an item, has its own rules.
 - Jig 1.4.0 has no version of its format as a whole; only the queue names one (`# jig queue 1`), and another one
   is refused. The check of the format's major version that the ADR asks for needs that version from Jig first.
 

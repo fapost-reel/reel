@@ -162,6 +162,10 @@ func (s *starter) ReadKnowledge(ctx context.Context, project string) (lead.Knowl
 	return s.leader.ReadKnowledge(ctx, project)
 }
 
+func (s *starter) ReadSpecs(ctx context.Context, project string) (lead.Specs, error) {
+	return s.leader.ReadSpecs(ctx, project)
+}
+
 func (s *starter) SendDecisions(ctx context.Context, project string, decisions []knowledge.Decision) (nodes.FileChange, error) {
 	if s.lost.Load() {
 		return nodes.FileChange{}, errors.New("Reel could not take up its work when it started: stop it and run `reel serve` again")

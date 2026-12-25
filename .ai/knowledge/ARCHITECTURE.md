@@ -13,7 +13,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 ## Built
 
 - **jigformat** (`domain/jigformat`) — lossless reading and one-field edits of Jig's knowledge, specs, task files
-  and queue (feature-jigformat). The format version check covers the queue only; attach and detach are not built.
+  and queue, and the counting of a roadmap as Jig counts it (feature-jigformat). The format version check covers the queue only; attach and detach are not built.
 - **The core** (feature-core-model) — plain Go packages; `nodes` depends on the others, never the reverse:
   - **process** (`domain/process`) — a project's process: routes and stages, Reel's default process file and stage
     instructions, a project's override of them, and the versions of both (feature-process-file);

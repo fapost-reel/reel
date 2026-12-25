@@ -77,6 +77,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 				leading.leader.Page = origin
 				deps.Messages = leading.leader
 				deps.Machine, deps.Changes, deps.Decisions = leading, leading, leading
+				deps.Specs = leading
 				deps.Scripts = leading.leader
 				deps.Dialog = leading.Talk
 				deps.Tokens, deps.DefaultBranch, deps.Words = carry.secrets, leading.leader.Outbox.DefaultBranch, leading.leader.Outbox.Words
@@ -87,6 +88,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			}
 			// Without a machine to carry runs out, no Keychain is asked either.
 			deps.NoTokens, deps.NoChanges, deps.NoDecisions = deps.NoRuns, deps.NoRuns, deps.NoRuns
+			deps.NoSpecs = deps.NoRuns
 			// Told before any run is led: an open project's checks close these.
 			if carry != nil && carry.ports != nil {
 				carry.ports.serving(origin)
