@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/forge"
@@ -47,9 +48,8 @@ type Handler struct {
 
 	// One reading of an issue at a time.
 	reading sync.Mutex
-	// One start at a time, so that of two presses the second is told of the run the first made,
-	// and one action on a run at a time.
-	starting, acting sync.Mutex
+	// Acts are the checks and the locks the buttons share with the tools of an agent.
+	Acts *acts.Acts
 }
 
 // Close waits for the reading of an issue in flight to write its end, and lets no further one start:

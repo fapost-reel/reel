@@ -15,6 +15,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/broadcast"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/bootstrap"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/autopilot"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/decisions"
@@ -81,6 +82,9 @@ type Deps struct {
 	// What the specs page asks of the leader; see specs.Handler. It may be left out.
 	Specs   specs.Reader
 	NoSpecs string
+	// Acts are the checks and locks the buttons share with an agent's tools; made here when the daemon
+	// gives none.
+	Acts *acts.Acts
 	// Inner is told the port Reverb listens on inside, when it is chosen; nil for nobody.
 	Inner func(port int)
 }
@@ -145,9 +149,12 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 			return d.Talks.CanDiscuss(ctx, run, node)
 		}
 	}
+	if d.Acts == nil {
+		d.Acts = acts.New(d.Engine, d.Machine, d.NoRuns)
+	}
 	handlers := routes.Handlers{
 		Terminals: terminals,
-		Runs: &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns, Scripts: d.Scripts, Words: d.Words,
+		Runs: &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns, Scripts: d.Scripts, Words: d.Words, Acts: d.Acts,
 			Issues: d.Issues, Stop: ctx, Talks: d.Talks, Full: terminals.Full},
 		Projects:  &projects.Handler{Store: d.Store, Engine: d.Engine, Home: d.Home, Folders: d.Folders, Stop: ctx, Log: d.Log},
 		Decisions: &decisions.Handler{Store: d.Store, Now: time.Now},

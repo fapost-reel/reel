@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { minutes } from '../format'
-import { saidBy } from '../status'
+import { asked, saidBy } from '../status'
 import type { Finding, Question, Said, Talk, Waiting } from '../types'
 import GateAsk from './GateAsk.vue'
 import Icon from './Icon.vue'
@@ -43,7 +43,7 @@ const sentence = computed(() => {
         verification: 'The verification did not pass.',
         hooks: 'A script of the project refused at ' + stage + '.',
         discussed: 'The run waits for what comes of a conversation about ' + stage + '.',
-        stopped: (props.stopped?.by === 'reel' ? 'Reel' : 'You') + ' stopped ' + stage + '.',
+        stopped: asked(props.stopped) + ' stopped ' + stage + '.',
     }
     // A stage that goes round in circles has attempts left, and its reason says so.
     if (props.waiting.need === 'attempts' && props.waiting.reason.startsWith('going in circles: ')) return ''

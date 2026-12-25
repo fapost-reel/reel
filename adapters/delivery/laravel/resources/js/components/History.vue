@@ -19,7 +19,7 @@ const newestFirst = computed(() => props.entries.map((entry, i) => ({ entry, tal
             <li v-for="({ entry, talk }, i) in newestFirst" :key="entries.length - i">
                 <time class="c3" :datetime="entry.at">{{ when(entry.at) }}</time>
                 <span>
-                    <b>{{ who(entry.by) }}</b> {{ what(entry, forge, talk) }}<span v-if="entry.stage" class="c3"> · {{ entry.stage }}</span>
+                    <b :title="entry.client ? 'In a ' + entry.client + ' conversation' : undefined">{{ who(entry.by) }}</b> {{ what(entry, forge, talk) }}<span v-if="entry.stage" class="c3"> · {{ entry.stage }}</span>
                     <span v-if="why(entry, talk)" class="c2 history-why">{{ why(entry, talk) }}</span>
                 </span>
             </li>

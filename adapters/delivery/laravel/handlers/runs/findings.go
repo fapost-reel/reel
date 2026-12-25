@@ -9,12 +9,14 @@ import (
 
 	"go.laravel.com/web"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
+
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
 // reasonLimit is how many characters the reason for dismissing a finding, or setting a refusal aside,
 // takes.
-const reasonLimit = 1000
+const reasonLimit = acts.ReasonLimit
 
 // Finding is a finding of review as it stands.
 type Finding struct {
