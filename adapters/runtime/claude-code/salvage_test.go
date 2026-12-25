@@ -3,8 +3,10 @@ package claudecode
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -111,5 +113,51 @@ func TestARefusalSaysWhy(t *testing.T) {
 	_, err := f.runtime.Start(context.Background(), f.request)
 	if got := executors.FailureOf(err); got.Kind != executors.Configuration || got.Message == "" {
 		t.Errorf("%+v", got)
+	}
+}
+
+// What a pause keeps of the files is each one that differs from the base, by its name as it is, and
+// listing them leaves nothing behind.
+func TestTreeFilesNamesWhatDiffersFromTheBase(t *testing.T) {
+	t.Parallel()
+	f := newRun(t, recording(t, "success"), artifacts.Specification)
+	list := func() executors.Listing {
+		t.Helper()
+		got, err := f.runtime.TreeFiles(context.Background(), f.request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	before := list()
+	if len(before.Files) != 0 || before.Tree == "" {
+		t.Fatalf("an untouched tree: %+v", before)
+	}
+	names := []string{"with space.txt", `a "quoted".txt`, "line\nbreak.txt", "файл.txt"}
+	for _, name := range names {
+		write(t, filepath.Join(f.request.Tree, name), "more\n")
+	}
+	write(t, filepath.Join(f.request.Tree, ".gitignore"), "ignored.log\n")
+	write(t, filepath.Join(f.request.Tree, "ignored.log"), "noise\n")
+	stops := f.sandbox.stops
+	got := list()
+	want := append(slices.Clone(names), ".gitignore")
+	slices.Sort(want)
+	if listed := slices.Sorted(maps.Keys(got.Files)); !slices.Equal(listed, want) || got.Tree == before.Tree {
+		t.Errorf("%q", listed)
+	}
+	if f.sandbox.stops == stops {
+		t.Error("nothing was stopped after git ran in the tree")
+	}
+	if left, _ := os.ReadDir(filepath.Join(f.runtime.Data, "state")); len(left) != 0 {
+		t.Errorf("state directories stayed: %v", left)
+	}
+	write(t, filepath.Join(f.request.Tree, names[0]), "other\n")
+	if again := list(); again.Files[names[0]] == got.Files[names[0]] || again.Files[names[1]] != got.Files[names[1]] {
+		t.Errorf("%+v", again.Files)
+	}
+	f.sandbox.stopErr = errors.New("still there")
+	if _, err := f.runtime.TreeFiles(context.Background(), f.request); err == nil {
+		t.Error("a listing while a process may still write the tree")
 	}
 }

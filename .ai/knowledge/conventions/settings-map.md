@@ -144,7 +144,9 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/nodes/suspend.go` | `failuresToSuspend` 3 failed autopilot runs in a row |
 | `domain/nodes/findings.go`, `circles.go`, `rounds.go` | `repairLimit` 2 repairs before a person is asked; `minorLimit` 5 P2 and P3 of a report, or of the first report's Noticed; `circleLimit` 3 refusals the same way, told apart by 200 characters; `ignoredLimit` 300 characters of an ignored line |
 | `domain/lead/lead.go` | Store looked at every 250 ms; 30 s pause after a network or provider failure; grace at stop 15 s, 30 s for a stage that acts outside; `finishing` 30 s to write a result |
-| `domain/lead/outcome.go` | `lookWithin` 1 min for one look at an unknown outcome |
+| `domain/lead/outcome.go` | `lookWithin` 1 min for one look at an unknown outcome or at a pause |
+| `domain/lead/changes.go` | `fetchWait` 15 s that a look at a pause waits for the copy of the default branch |
+| `domain/nodes/pausefiles.go` | `filesNamed` 2000 files the record of a pause names; past it the tree alone |
 | `domain/lead/queue.go` | Queues looked at every 5 s; 30 s pause after a failure; a task whose start was refused is left 10 min |
 | `domain/lead/watch.go` | A pull request Reel does not merge: one look every 30 s at the most, at the same one again after a 50th of its age, no sooner than 5 min and no later than 24 h; a look ends after 2 min |
 | `domain/lead/merge.go` | A pull request looked at every 30 s; no check at all after 2 min means none runs; `mergesFor` 10 min past the limit for a forge that is still merging |
@@ -199,6 +201,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/delivery/laravel/handlers/frame/frame.go` | `wordsWithin` 2 s to ask a forge for the words of a page, which may start git, ssh or glab |
 | `adapters/delivery/laravel/live/live.go` | Journal looked at every 250 ms, in a `batch` of 500 |
 | `adapters/delivery/laravel/handlers` | `runsShown` 50, `decidedShown` 3, `listed` 50 decisions, `journalShown` 200, `textShown` 200 KiB; `reasonLimit` 1000 characters for the reason of a dismissed finding; `answerLimit` 4000 characters for a remark on a design and for each answer there |
+| `resources/js/components/FileNames.vue` | `few` 5 names of a list are shown, the rest counted |
 | `resources/js/live.ts` | `settle` 100 ms, `patience` 3 s, `again` 3 s, `afterRestart` 10 s |
 | `resources/js/pages/Empty.vue` | Asks for projects every 3 s |
 | `resources/js/components/TaskForm.vue`, `taskId.ts` | The goal is 5 to 24 rows high; an id made of a title has at most 60 characters |

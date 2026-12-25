@@ -167,7 +167,7 @@ function loadOlder() {
         <template #dock>
             <p v-if="refusal" class="banner fails" role="alert"><Icon name="failed" class="tone-fail" /><span class="banner-text">{{ refusal }}</span></p>
             <GateLine v-if="gate" :documents="gate.documents.length" />
-            <Paused v-else-if="run && waiting?.need === 'paused'" :run="run" :waiting="waiting" :busy="busy" :clock="clock" @act="act" />
+            <Paused v-else-if="run && waiting?.need === 'paused'" :run="run" :waiting="waiting" :busy="busy" :clock="clock" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
             <Dock v-else-if="run && waiting" :pause="pauseAsked" :stopped="run.stopped" :waiting="waiting" :run-class="run.class" :busy="busy" :findings="run.findings" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
             <MergeAsk v-else-if="run?.asked" :asked="run.asked" :busy="busy" @answer="act('merge', $event)" />
         </template>

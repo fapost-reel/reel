@@ -189,6 +189,10 @@ func (s *starter) Outcome(ctx context.Context, run string) (lead.Outcome, error)
 	return s.leader.Outcome(ctx, run)
 }
 
+func (s *starter) Changes(ctx context.Context, run string) (lead.Changes, error) {
+	return s.leader.Changes(ctx, run)
+}
+
 func (s *starter) Preview(ctx context.Context, run string) (forge.Preview, error) {
 	return s.leader.Preview(ctx, run)
 }
