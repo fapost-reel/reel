@@ -65,7 +65,7 @@ Goal: Reel is its own development tool. Done when: `reel attach` replaced Jig in
 losing knowledge, specs or tasks; a detached copy passes `jig status`; tasks are filed from this spec in
 Reel (M1, M7).
 
-- [ ] reel attach and detach — remove Jig's machinery by its manifest, ask about edited files; the round-trip test in CI (after: Phase 2 — without it attaching loses features)
+- [ ] `attach-and-detach` — reel attach and detach — remove Jig's machinery by its manifest, ask about edited files; the round-trip test in CI (after: Phase 2 — without it attaching loses features)
 - [ ] `specs-in-reel` — Specs in Reel — port: read specs, file tasks from a roadmap (after: Queue order and dependencies — filed tasks carry their dependencies)
 - [ ] All projects page — every project on the machine with its running tasks, its queue and what waits for the person; the entry page of the interface (after: Observation screen — it links into each project)
 - [ ] Stable and next channels — work runs on a stable build, development on next, an explicit switch with no run in progress
