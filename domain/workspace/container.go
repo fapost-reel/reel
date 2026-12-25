@@ -56,6 +56,9 @@ type Container struct {
 	Started time.Time
 	// Socket says that the container holds Docker's socket: whatever runs there has Docker.
 	Socket bool
+	// Sets are the names of the variables that lead a Laravel to its database and that the container itself
+	// gives to whatever runs in it. Their values are not read.
+	Sets []string
 }
 
 // Digest is what a person allows: the container's name, its user and its mounts. A restart changes
@@ -100,7 +103,8 @@ type ContainerCommand struct {
 
 // Containers runs a project's checks in the container the project lives in.
 //
-// It MAY refuse, and read from Docker the containers, their folders, labels, state and MY_USER.
+// It MAY refuse, and read from Docker the containers, their folders, labels, state, MY_USER and
+// the names of the variables that lead a Laravel to its database.
 //
 // It MUST run only commands that it built, by a container's full id; write down an attempt before
 // its first command; find its processes by the attempt's mark, and by the folder only for a tree

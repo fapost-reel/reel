@@ -363,12 +363,77 @@ func TestAHoldThatCannotBeKeptFailsTheAttempt(t *testing.T) {
 
 func TestTestsThatCouldEmptyTheDatabaseStartNothing(t *testing.T) {
 	t.Parallel()
-	f, b := inBox(t, false, map[string]string{"composer.json": "{}\n", "tests/ATest.php": "<?php use RefreshDatabase;\n", ".gitignore": ".env\n"})
+	f, b := inBox(t, false, map[string]string{"composer.json": "{}\n", "artisan": "", ".gitignore": ".env\n"})
 	write(t, filepath.Join(f.request.Tree, ".env"), "DB_DATABASE=shop\n")
 	f.request.Checks.Profiles = []string{"generic", "php"}
 	res := result(t, f.start(t))
 	if doc := string(res.Artifact); !strings.Contains(doc, "checks: blocked (the tests could empty the database") || len(b.commands) != 0 {
 		t.Errorf("%s %+v\n%s\n%q", res.Status, res.Failure, doc, b.lines())
+	}
+}
+
+// A variable of the container's own goes before .env and before phpunit.xml.
+func TestAContainerThatNamesTheDatabaseRunsNoTestOfLaravel(t *testing.T) {
+	t.Parallel()
+	for require, refused := range map[string]bool{"laravel/framework": true, "symfony/console": false} {
+		f, b := inBox(t, false, map[string]string{"composer.json": `{"require": {"` + require + `": "*"}}`, ".gitignore": ".env\n",
+			"phpunit.xml": `<phpunit><php><env name="DB_DATABASE" value="shop_test"/></php></phpunit>`})
+		write(t, filepath.Join(f.request.Tree, ".env"), "DB_DATABASE=shop\n")
+		f.request.Checks.Profiles = []string{"generic", "php"}
+		b.container.Sets = []string{"DB_DATABASE"}
+		doc := string(result(t, f.start(t)).Artifact)
+		if strings.Contains(doc, "the container itself sets DB_DATABASE") != refused || len(b.commands) != 0 {
+			t.Errorf("%q: %s\n%q", require, doc, b.lines())
+		}
+	}
+}
+
+// Every file that may name the database is found on the disk, and one that cannot be looked at is
+// told for that.
+func TestTheFilesThatNameTheDatabaseAreFound(t *testing.T) {
+	t.Parallel()
+	const named = `<phpunit><php><env name="APP_ENV" value="ci"/><env name="DB_DATABASE" value="shop_test"/></php></phpunit>`
+	for name, c := range map[string]struct {
+		files map[string]string
+		links []string
+		want  string
+	}{
+		"its own":                       {files: map[string]string{"phpunit.xml": named}},
+		"the file of its environment":   {files: map[string]string{"phpunit.xml": named, ".env.ci": "DB_URL=mysql://db/shop\n"}, want: "their DB_URL names that very one"},
+		"phpunit.dist.xml":              {files: map[string]string{"phpunit.dist.xml": named}, want: "PHPUnit before version 10 does not read phpunit.dist.xml"},
+		"a linked environment":          {files: map[string]string{"phpunit.xml": named}, links: []string{".env.ci"}, want: ".env.ci is a link or cannot be read"},
+		"a linked bootstrap":            {files: map[string]string{"phpunit.xml": named}, links: []string{"bootstrap"}, want: "bootstrap/cache/config.php is a link or cannot be read"},
+		"packages":                      {files: map[string]string{"phpunit.xml": named, "vendor/autoload.php": "<?php\n"}},
+		"linked packages":               {files: map[string]string{"phpunit.xml": named}, links: []string{"vendor"}, want: "vendor is a link"},
+		"a bootstrap that is no folder": {files: map[string]string{"phpunit.xml": named, "bootstrap": "x\n"}},
+	} {
+		tree := t.TempDir()
+		write(t, filepath.Join(tree, ".env"), "DB_CONNECTION=mysql\nDB_DATABASE=shop\n")
+		write(t, filepath.Join(tree, "composer.json"), `{"require": {"laravel/framework": "^11.0"}}`)
+		for file, content := range c.files {
+			write(t, filepath.Join(tree, file), content)
+		}
+		for _, link := range c.links {
+			if err := os.Symlink(t.TempDir(), filepath.Join(tree, link)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		why, err := databaseRefusal([]string{"php"}, tree, tree, nil)
+		if err != nil || (why == "") != (c.want == "") || !strings.Contains(why, c.want) {
+			t.Errorf("%s: %q %v", name, why, err)
+		}
+	}
+}
+
+// The tests of a run's own tree, which has no .env, are held against the .env of the project's folder.
+func TestAPlacedTreeIsHeldAgainstTheProjectsDatabase(t *testing.T) {
+	t.Parallel()
+	f, b := inBox(t, true, map[string]string{"artisan": "", ".gitignore": ".env\n", ".env.testing": "DB_DATABASE=shop\n",
+		"phpunit.xml": `<phpunit><php><env name="APP_ENV" value="testing"/></php></phpunit>`})
+	write(t, filepath.Join(f.request.Run.Repository, ".env"), "DB_DATABASE=shop\n")
+	f.request.Checks.Profiles = []string{"generic", "php"}
+	if doc := string(result(t, f.start(t)).Artifact); !strings.Contains(doc, "their DB_DATABASE names that very one") || len(b.commands) != 0 {
+		t.Errorf("%s\n%q", doc, b.lines())
 	}
 }
 

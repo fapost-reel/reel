@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"text/template"
@@ -109,8 +110,9 @@ func TestADockerThatIsNotThereOrDoesNotAnswer(t *testing.T) {
 }
 
 // What the client is asked to print is run here as Docker runs it, over a container with secrets in
-// its environment: of the environment only MY_USER comes out.
-func TestInspectPrintsNothingOfTheEnvironmentButMyUser(t *testing.T) {
+// its environment: of the environment only MY_USER comes out, and the names of what leads a Laravel to
+// its database.
+func TestInspectPrintsNoSecretOfTheEnvironment(t *testing.T) {
 	t.Parallel()
 	form, err := template.New("inspect").Funcs(template.FuncMap{"split": strings.Split}).Parse(inspectFormat)
 	if err != nil {
@@ -123,7 +125,8 @@ func TestInspectPrintsNothingOfTheEnvironmentButMyUser(t *testing.T) {
 		"Mounts": []map[string]any{{"Source": "/data", "Destination": workspace.Shared, "RW": true}},
 		"Config": map[string]any{
 			"Labels": map[string]string{"com.docker.compose.project.working_dir": "/stack"},
-			"Env":    []string{"MYSQL_ROOT_PASSWORD=lantern", "MY_USER=web", "MY_USERS=lantern", "TOKEN=MY_USER=lantern"},
+			"Env": []string{"MYSQL_ROOT_PASSWORD=lantern", "MY_USER=web", "MY_USERS=lantern", "TOKEN=MY_USER=lantern",
+				"DB_PASSWORD=lantern", "DB_DATABASE=lantern", "DATABASE_URL=mysql://a:lantern@db/lantern", "APP_ENV=lantern"},
 		},
 	})
 	if err != nil {
@@ -133,8 +136,18 @@ func TestInspectPrintsNothingOfTheEnvironmentButMyUser(t *testing.T) {
 		t.Errorf("%q", out.String())
 	}
 	c, _, err := parse(out.String())
-	if err != nil || c.User != "web" || c.Name != "box-php-1" || c.StackDir != "/stack" || c.Shares() != "/data" || !c.Running {
+	if err != nil || c.User != "web" || c.Name != "box-php-1" || c.StackDir != "/stack" || c.Shares() != "/data" || !c.Running ||
+		!slices.Equal(c.Sets, []string{"DB_DATABASE", "DATABASE_URL", "APP_ENV"}) {
 		t.Errorf("%+v %v", c, err)
+	}
+}
+
+// A container that compose did not make has no label of its folder, and Docker prints words for that.
+func TestAContainerWithoutComposeHasNoStack(t *testing.T) {
+	t.Parallel()
+	c, _, err := parse(boxID + "\t/box\ttrue\tfalse\t2026-12-25T10:00:00Z\t<no value>\n")
+	if err != nil || c.StackDir != "" {
+		t.Errorf("%q %v", c.StackDir, err)
 	}
 }
 

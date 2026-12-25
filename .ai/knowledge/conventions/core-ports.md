@@ -172,7 +172,7 @@ An implementation of a port keeps these promises, and its tests show it.
 
 **Containers** (`domain/workspace`), the container a project lives in
 
-- MAY refuse, and read from Docker the containers, their folders, labels, state and `MY_USER`.
+- MAY refuse, and read from Docker the containers, their folders, labels, state, `MY_USER` and the names, not the values, of the variables that lead a Laravel to its database.
 - MUST run only commands it built, by a container's full id; write down an attempt before its first command; give an exit code
   only when the wrapper wrote it in the container and the container did not start again, -1 else; find an attempt's processes by
   its mark, and by folder only for a tree Reel placed; report a stop only when a search answered that none is left, or the

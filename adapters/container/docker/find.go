@@ -18,12 +18,13 @@ import (
 // phpService marks Devilbox's PHP container, which holds the projects.
 const phpService = "label=com.docker.compose.service=php"
 
-// inspectFormat is what is asked of a container. Of its environment it prints MY_USER alone: the
-// rest holds passwords.
+// inspectFormat is what is asked of a container. Of its environment it prints MY_USER and which
+// of the variables that lead a Laravel to its database are there: the values hold passwords.
 const inspectFormat = `{{.Id}}{{"\t"}}{{.Name}}{{"\t"}}{{.State.Running}}{{"\t"}}{{.State.Paused}}{{"\t"}}{{.State.StartedAt}}{{"\t"}}` +
 	`{{index .Config.Labels "com.docker.compose.project.working_dir"}}{{"\n"}}` +
 	`{{range .Mounts}}M{{"\t"}}{{.Source}}{{"\t"}}{{.Destination}}{{"\t"}}{{.RW}}{{"\n"}}{{end}}` +
-	`{{range .Config.Env}}{{$kv := split . "="}}{{if eq (index $kv 0) "MY_USER"}}U{{"\t"}}{{index $kv 1}}{{"\n"}}{{end}}{{end}}`
+	`{{range .Config.Env}}{{$kv := split . "="}}{{if eq (index $kv 0) "MY_USER"}}U{{"\t"}}{{index $kv 1}}{{"\n"}}{{end}}` +
+	`{{if eq (index $kv 0) "DB_CONNECTION" "DB_DATABASE" "DB_URL" "DATABASE_URL" "APP_ENV"}}E{{"\t"}}{{index $kv 0}}{{"\n"}}{{end}}{{end}}`
 
 // Find gives the Devilbox whose data folder holds folder: a running one before a stopped one, then
 // by name, as Jig picks it.
@@ -118,6 +119,9 @@ func parse(out string) (c workspace.Container, paused bool, err error) {
 		return c, false, unread
 	}
 	c.ID, c.Name, c.StackDir, c.User = head[0], strings.TrimPrefix(head[1], "/"), head[5], "devilbox"
+	if c.StackDir == "<no value>" {
+		c.StackDir = ""
+	}
 	paused = head[3] == "true"
 	c.Running = head[2] == "true" && !paused
 	if c.Started, err = time.Parse(time.RFC3339Nano, head[4]); err != nil {
@@ -127,6 +131,8 @@ func parse(out string) (c workspace.Container, paused bool, err error) {
 		switch f := strings.Split(line, "\t"); {
 		case len(f) == 2 && f[0] == "U" && f[1] != "":
 			c.User = f[1]
+		case len(f) == 2 && f[0] == "E":
+			c.Sets = append(c.Sets, f[1])
 		case len(f) == 4 && f[0] == "M":
 			write, err := strconv.ParseBool(f[3])
 			if err != nil {

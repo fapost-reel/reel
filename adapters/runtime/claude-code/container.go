@@ -101,7 +101,7 @@ func (a *attempt) enter(ctx context.Context) (box *boxed, release func(), why st
 // seen says why the checks may not start in the container: it does not read this tree, or the tests
 // could empty a database that the project's .env names.
 func (a *attempt) seen(ctx context.Context, box *boxed) string {
-	why, err := databaseRefusal(a.request.Checks.Profiles, a.limits.Tree)
+	why, err := databaseRefusal(a.request.Checks.Profiles, a.limits.Tree, a.request.Run.Repository, box.Sets)
 	switch {
 	case err != nil:
 		return "the tree cannot be read to see which database its tests use: " + a.clear(err.Error())
@@ -343,8 +343,9 @@ func (a *attempt) unguard() error {
 }
 
 // databaseRefusal reads of the tree on the disk, ignored files too, what verify.DatabaseRefusal
-// asks. No link leads it out of the tree.
-func databaseRefusal(profiles []string, tree string) (string, error) {
+// asks, and of the project's folder its .env. No
+// link leads it out of either. sets are the variables of the container that go before the files.
+func databaseRefusal(profiles []string, tree, repository string, sets []string) (string, error) {
 	root, err := os.OpenRoot(tree)
 	if err != nil {
 		return "", err
@@ -353,27 +354,37 @@ func databaseRefusal(profiles []string, tree string) (string, error) {
 	files := diskTree{root: root, files: map[string]bool{}}
 	for _, name := range verify.DatabaseFiles {
 		if info, err := root.Lstat(name); err == nil {
-			files.files[name] = !info.Mode().IsRegular()
-		} else if !errors.Is(err, fs.ErrNotExist) {
+			files.files[name] = !info.Mode().IsRegular() && (name != verify.Packages || !info.IsDir())
+		} else if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
 			files.files[name] = true
 		}
 	}
-	if _, ok := files.files[".env"]; !ok {
-		return "", nil
-	}
-	err = fs.WalkDir(root.FS(), strings.TrimSuffix(verify.TestsFolder, "/"), func(name string, d fs.DirEntry, err error) error {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
-		if err == nil && !d.IsDir() {
-			files.files[name] = !d.Type().IsRegular()
-		}
-		return err
-	})
+	entries, err := fs.ReadDir(root.FS(), ".")
 	if err != nil {
 		return "", err
 	}
-	return verify.DatabaseRefusal(profiles, files)
+	for _, d := range entries {
+		// As this Mac finds them, whatever the case.
+		if strings.HasPrefix(strings.ToLower(d.Name()), verify.EnvironmentFiles) {
+			files.files[d.Name()] = !d.Type().IsRegular()
+		}
+	}
+	var project verify.Tree
+	if repository = real(repository); repository != "" && repository != real(tree) {
+		own, err := os.OpenRoot(repository)
+		if err != nil {
+			return "", err
+		}
+		defer own.Close()
+		of := diskTree{root: own, files: map[string]bool{}}
+		if info, err := own.Lstat(".env"); err == nil {
+			of.files[".env"] = !info.Mode().IsRegular()
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			of.files[".env"] = true
+		}
+		project = of
+	}
+	return verify.DatabaseRefusal(profiles, files, project, sets)
 }
 
 // diskTree is the files of a tree as they lie on the disk.

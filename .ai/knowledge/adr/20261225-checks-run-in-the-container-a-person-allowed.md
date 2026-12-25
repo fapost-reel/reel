@@ -50,10 +50,18 @@ are searched for.
 - **What is believed**: an exit code only when the wrapper inside wrote it down and the container did not start again since; a
   service that does not answer is `blocked` and never left to CI. No green result is carried over. A project's own `verify.sh` is
   `blocked` there, and risk tests are "not proved".
-- **Tests that could empty the development database run nothing**: `.env` in the tree, tests that rebuild a database, and no
-  database of their own in `phpunit.xml` or `.env.testing`. It is their own only when its name is
-  known and other than every name `.env` may mean: an address, a variable, a link, a cached config of Laravel, and a `.env.testing` that
-  `phpunit.xml` does not have read, prove nothing. The server is not compared.
+- **Tests that could empty the development database run nothing**: a project on Laravel, or a package for it, with a `.env` in the tree
+  or in its own folder, or a variable of the container, that may name one, and no database of the tests' own in `phpunit.xml` or
+  `.env.testing`. It is asked of every such project, whatever its tests do: a search for tests that rebuild a database missed some in
+  three reviews, as their text does not tell. A run's tree has no `.env` as a rule, so the tests are held against the project's too, of
+  which nothing is kept (both approved by the owner on 2026-12-25, after the gate). It is their own only when its name is
+  known and other than every name `.env` may mean: a variable, a link, a cached config of Laravel, and a `.env.testing` that
+  `phpunit.xml` does not have read, prove nothing. No setting proves it alone, as which ones are read depends on versions: Laravel up
+  to 10 reads `DATABASE_URL` and from 11 `DB_URL`, and PHPUnit before 10 knows no `phpunit.dist.xml`. So `DB_DATABASE` has to name
+  another one, and each address another one or none. A connection that is not Laravel's own is refused, and so is a container that itself
+  sets one of these variables, which goes before the files; Docker is asked for their names, not their values (approved by the owner on 2026-12-25, after the gate). The server is not
+  compared, and a project's own `config/database.php` that reads other variables is not seen, nor another folder
+  or cached config that the container itself names with `APP_BASE_PATH` or `APP_CONFIG_CACHE`.
 - **What the container can change on this Mac is compared.** Before the first and after the last command Reel reads, with no git,
   `.git/{config,config.worktree,commondir,hooks,info,objects/info/alternates}`, the files those configs include, and `.reel` of the tree and
   of the project. A difference is
