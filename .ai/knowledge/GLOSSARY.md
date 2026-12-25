@@ -338,6 +338,14 @@ A pull request of a finished run that a person asked Reel not to merge. It stays
 Informal synonyms: merge on hold.
 Use in: source code, documentation.
 
+## Notice
+
+What Reel tells the person away from the page about one event of the journal: a Telegram message or a macOS notification. The page calls
+them messages and notifications.
+
+Informal synonyms: alert, push.
+Use in: source code, schema, documentation.
+
 ## Attach
 
 Moving a Jig project to Reel: Jig's machinery removed, its data kept. Its reverse is detach.
