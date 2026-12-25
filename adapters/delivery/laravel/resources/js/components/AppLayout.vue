@@ -5,6 +5,7 @@ import type { State } from '../live'
 import type { Frame } from '../types'
 import Rail from './Rail.vue'
 import SideList from './SideList.vue'
+import SwitchBar from './SwitchBar.vue'
 import TopBar from './TopBar.vue'
 
 /** The shell of a project's pages: the rail, the list and the page under its header. */
@@ -59,6 +60,7 @@ onBeforeUnmount(() => {
             <TopBar :key="frame.project.id" :frame="frame" :connection="connection" :list="list" :machine="section === 'machine'" @list="toggle">
                 <slot name="title" />
             </TopBar>
+            <SwitchBar />
             <div class="content">
                 <slot />
             </div>

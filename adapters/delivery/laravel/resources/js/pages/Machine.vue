@@ -2,19 +2,28 @@
 import AppLayout from '../components/AppLayout.vue'
 import Command from '../components/Command.vue'
 import Messages from '../components/Messages.vue'
+import ReelItself from '../components/ReelItself.vue'
 import NoData from '../components/NoData.vue'
 import SettingRow from '../components/SettingRow.vue'
 import { day } from '../format'
-import { useSetting, type Bot, type Machine, type Messages as Notices } from '../settings'
-import { frameProps, useLive } from '../socket'
+import { onBeforeUnmount } from 'vue'
+import { useSetting, type Bot, type Machine, type Messages as Notices, type Reel } from '../settings'
+import { frameProps, reload, useLive } from '../socket'
 import type { Frame } from '../types'
 import '../../css/settings.css'
 
-const props = defineProps<Frame & { machine: Machine; notices?: Notices; bot?: Bot }>()
+const props = defineProps<Frame & { reel: Reel; machine: Machine; notices?: Notices; bot?: Bot }>()
 
 // The Keychain is asked about its tokens when the page is loaded, not on every live refresh, which
 // brings the messages: a new one gets through or does not while the page is open.
-const connection = useLive({ project: props.project.id, run: () => '', request: () => ({ only: [...frameProps, 'notices'] }) })
+const connection = useLive({ project: props.project.id, run: () => '', request: () => ({ only: [...frameProps, 'notices', 'reel'] }) })
+
+// A merge or a sending begins and ends with no event of the journal, so what a stop would cut off is
+// also asked for every few seconds.
+const asking = setInterval(() => {
+    if (connection.value === 'live' && document.visibilityState === 'visible') void reload(['reel'])
+}, 3000)
+onBeforeUnmount(() => clearInterval(asking))
 
 const parallel = useSetting({ path: () => '/machine/parallel', body: (value) => ({ value }), error: 'machine_parallel', stored: () => String(props.machine.parallel) })
 const field = parallel.value
@@ -27,6 +36,7 @@ const date = (at: string) => day(at) + ' ' + new Date(at).getFullYear()
     <AppLayout :frame="$props" :connection="connection" section="machine">
         <template #title><h1>This Mac</h1></template>
         <div class="settings">
+            <ReelItself :reel="reel" :now="now" :project="project.id" :going="connection === 'live'" />
             <section aria-labelledby="machine-settings">
                 <h2 id="machine-settings">For every project on this Mac</h2>
                 <table class="set-table">

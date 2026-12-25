@@ -49,6 +49,8 @@ func (h *Handler) Level(r *web.Request) *web.Response {
 // answer sends the page back where it was, with the reason when the move was refused.
 func answer(err error) *web.Response {
 	switch {
+	case errors.Is(err, nodes.ErrElsewhere):
+		return web.Invalid("autopilot", frame.Said(err))
 	case errors.Is(err, nodes.ErrRefused):
 		return web.Invalid("autopilot", err.Error())
 	case err != nil:

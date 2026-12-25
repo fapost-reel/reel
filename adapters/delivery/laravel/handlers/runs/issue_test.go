@@ -465,3 +465,29 @@ func TestAPageThatLeavesEndsTheReading(t *testing.T) {
 	<-done
 	eventually(t, "the reading goes on", func() bool { return slices.Contains(d.events(), "issue.read stopped") })
 }
+
+// A reading goes past the leader, and is in the way of a stop all the same.
+func TestAReadingIsInTheWayOfAStop(t *testing.T) {
+	r := &reader{answer: found(), held: make(chan struct{})}
+	d := newDesk(t, r)
+	d.allowed()
+	press, done := d.ask("SRD-12"), make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = press(d.Ctx)
+	}()
+	eventually(t, "no reading", func() bool { return len(r.calls()) == 1 })
+	inTheWay := func() (out []nodes.Work) {
+		d.Must(d.Store.Read(d.Ctx, func(tx nodes.Tx) (err error) { out, err = d.Engine.InTheWay(tx); return err }))
+		return out
+	}
+	got := inTheWay()
+	close(r.held)
+	if len(got) != 1 || got[0].Kind != nodes.WorkIssue || got[0].Project != d.Project.ID || got[0].What != "SRD-12" {
+		t.Errorf("%+v", got)
+	}
+	<-done
+	if got := inTheWay(); len(got) != 0 {
+		t.Errorf("after it: %+v", got)
+	}
+}

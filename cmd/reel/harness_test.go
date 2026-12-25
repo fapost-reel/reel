@@ -43,8 +43,14 @@ var (
 // TestMain keeps every test away from the person's own browser, screen and home, and hands each daemon
 // the machine its test made. All of that is set once, so that tests can run side by side.
 func TestMain(m *testing.M) {
+	// As a parent or a build of switch_test.go.
+	if as := os.Getenv(playVar); as != "" {
+		os.Exit(play(as))
+	}
 	browser = func(string) error { return errors.New("a test opens no browser") }
 	folders = noFolders{}
+	// No test copies the test binary into each of its data directories.
+	running = func() (string, error) { return "", nil }
 	newMachine = func(data string) (*machine, string) {
 		if made, ok := testMachines.Load(data); ok {
 			return made.(func(string) *machine)(data), ""
