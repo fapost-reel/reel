@@ -3,6 +3,7 @@ package claudecode
 import (
 	"crypto/rand"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -127,5 +128,25 @@ if echo x > `+outside+`; then echo written > tmp.txt; else echo refused > tmp.tx
 	}
 	if _, err := os.Stat(outside); !os.IsNotExist(err) || read("tmp.txt") != "refused" {
 		t.Errorf("/tmp was not refused: %v, %s", err, read("tmp.txt"))
+	}
+}
+
+// Apple's tools in /usr/bin search for the real one, and remember it only where a node may write.
+func TestAppleToolsAreLookedForOnce(t *testing.T) {
+	t.Parallel()
+	if err := exec.Command("/usr/bin/xcrun", "--find", "git").Run(); err != nil {
+		t.Skip("no tools of Apple's here")
+	}
+	f := scripted(t, `
+		/usr/bin/git --version > first 2>&1 || exit 1
+		test -s "$TMPDIR/xcrun_db" && echo kept >> first
+		echo "Looks." > "$out/change.md"`)
+	res := result(t, f.start(t))
+	change, err := artifacts.ParseChange(res.Artifact)
+	if err != nil {
+		t.Fatalf("%v %+v", err, res.Failure)
+	}
+	if !strings.Contains(change.Patch, "+kept") || strings.Contains(change.Patch, "cache file") {
+		t.Errorf("the search is not remembered:\n%s", change.Patch)
 	}
 }

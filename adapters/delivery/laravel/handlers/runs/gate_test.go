@@ -17,6 +17,7 @@ import (
 
 // A discovery or a design that asks for another class is shown with the class and the reason.
 func TestADesignThatAsksForAnotherClassSaysWhichAndWhy(t *testing.T) {
+	t.Parallel()
 	const asks = "---\nclass: T2\nclass_reason: one file\n---\n# Found\n"
 	for _, c := range []struct {
 		kind    artifacts.Kind
@@ -99,6 +100,7 @@ func named(w *gateShown, more map[string]any) string {
 
 // The gate shows the whole text, however long, with its questions, and nothing changed the first time.
 func TestTheGateShowsTheWholeDesign(t *testing.T) {
+	t.Parallel()
 	long := strings.Replace(designed, "A table.", "A table.\n\n"+strings.Repeat("<b>a long line</b> of the design\n", 8000), 1)
 	e, r := toTheGate(t, long)
 	e.Serve(e.Deps())
@@ -123,6 +125,7 @@ func TestTheGateShowsTheWholeDesign(t *testing.T) {
 
 // A second press, a second tab, a page from before a rework and another digest approve nothing.
 func TestAStalePageApprovesNothing(t *testing.T) {
+	t.Parallel()
 	e, r := toTheGate(t, designed)
 	url := e.Serve(e.Deps())
 	w, _ := gateOf(e, r)
@@ -173,6 +176,7 @@ func TestAStalePageApprovesNothing(t *testing.T) {
 
 // An answer is never a yes: an empty or too long one is refused, and the next gate shows what changed.
 func TestAnAnswerAtTheGateSendsTheDesignBack(t *testing.T) {
+	t.Parallel()
 	e, r := toTheGate(t, designed)
 	e.Serve(e.Deps())
 	w, _ := gateOf(e, r)
@@ -223,6 +227,7 @@ func TestAnAnswerAtTheGateSendsTheDesignBack(t *testing.T) {
 
 // Without stops Reel says yes, and the run says that it was Reel.
 func TestARunWithoutStopsSaysThatReelApproved(t *testing.T) {
+	t.Parallel()
 	for _, findings := range []string{"0", "1"} {
 		reelApproves(t, findings)
 	}
@@ -265,6 +270,7 @@ func (lostContent) Get(context.Context, string) ([]byte, error) { return nil, fs
 
 // What cannot be read says so and cannot be approved: there is no digest to send.
 func TestADesignThatCannotBeReadCannotBeApproved(t *testing.T) {
+	t.Parallel()
 	e, r := toTheGate(t, designed)
 	d := e.Deps()
 	d.Content = lostContent{e.Content}
@@ -277,6 +283,7 @@ func TestADesignThatCannotBeReadCannotBeApproved(t *testing.T) {
 
 // A route that cannot start is as none, and says why; a gated one shows its gate as a step.
 func TestARouteThatCannotStartIsNoRoute(t *testing.T) {
+	t.Parallel()
 	for _, gated := range []bool{false, true} {
 		e := reeltest.New(t)
 		proc := processtest.Classes()
@@ -334,6 +341,7 @@ func TestARouteThatCannotStartIsNoRoute(t *testing.T) {
 
 // A higher class whose route cannot start is not offered, and the reason is said.
 func TestAHigherClassThatCannotStartIsNotOffered(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	e.Engine.Source = &processtest.Source{Proc: processtest.Classes()}
 	task(e, "small", process.T2)
@@ -354,6 +362,7 @@ func TestAHigherClassThatCannotStartIsNotOffered(t *testing.T) {
 
 // The route of T3 has no specification: its design states the criteria.
 func TestTheCriteriaOfADesignAreShown(t *testing.T) {
+	t.Parallel()
 	e, r := toTheGate(t, strings.Replace(designed, "## Gate questions", "## Acceptance\n\n| | Criterion | Check |\n|---|---|---|\n| AC-01 | An order is found by its note | a test |\n\n## Gate questions", 1))
 	e.Serve(e.Deps())
 	run, _, _ := judgedPage(e, path(e, r))

@@ -71,6 +71,9 @@ func nodeEnv(program, home, state string) []string {
 	// zsh names its temporary files, a here-document's among them, from TMPPREFIX and never reads
 	// TMPDIR for them. It is the beginning of a file's name, not a directory.
 	return append(personalEnv(program, home),
+		// Where Apple's git, clang, python3 and ruby in /usr/bin remember which tool each name stands for.
+		// Their own place is closed to a node, and without one every start searches again, for 1 to 3 seconds.
+		"xcrun_db="+filepath.Join(tmp, "xcrun_db"),
 		"TMPDIR="+tmp, "CLAUDE_CODE_TMPDIR="+tmp, "TMPPREFIX="+filepath.Join(tmp, "zsh"),
 		"ZDOTDIR="+filepath.Join(state, filepath.Dir(loginFile)),
 		"XDG_CONFIG_HOME="+filepath.Join(state, "config"), "GOCACHE="+filepath.Join(state, "gocache"))

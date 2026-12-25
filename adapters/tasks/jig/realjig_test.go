@@ -33,6 +33,7 @@ func project(t *testing.T) (root string, run func(args ...string) string) {
 		"PATH=" + os.Getenv("PATH"), "HOME=" + home, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
 		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.invalid",
 		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.invalid",
+		"NODE_COMPILE_CACHE=" + nodeCache,
 	}
 	command := func(name string, args ...string) string {
 		t.Helper()

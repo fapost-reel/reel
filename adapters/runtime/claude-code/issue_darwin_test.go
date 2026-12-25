@@ -19,6 +19,8 @@ import (
 	"time"
 	_ "unsafe" // for go:linkname
 
+	"golang.org/x/sys/unix"
+
 	"github.com/fapost-reel/reel/adapters/sandbox/seatbelt"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/tracker"
@@ -189,14 +191,26 @@ func (p *provider) serve(w http.ResponseWriter, r *http.Request) {
 	event("message_stop", map[string]any{})
 }
 
-// buildTrackerServer builds the MCP server of the tests into a directory of its own, so that its
-// processes can be told from all others by its path.
+// trackerServerBuilt is the MCP server of the tests, compiled once.
+var trackerServerBuilt = sync.OnceValues(func() (string, error) {
+	program := filepath.Join(builtDir, "trackerserver")
+	if out, err := exec.Command("go", "build", "-o", program, "./testdata/trackerserver").CombinedOutput(); err != nil {
+		return "", fmt.Errorf("%w: %s", err, out)
+	}
+	return program, nil
+})
+
+// buildTrackerServer gives the server in a directory of its own, so that its processes can be told
+// from all others by its path. It is a clone, which no other process holds open for writing.
 func buildTrackerServer(t *testing.T) string {
 	t.Helper()
+	built, err := trackerServerBuilt()
+	if err != nil {
+		t.Fatal(err)
+	}
 	program := realDir(t) + "/trackerserver"
-	cmd := exec.Command("go", "build", "-o", program, "./testdata/trackerserver")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, out)
+	if err := unix.Clonefile(built, program, 0); err != nil {
+		t.Fatal(err)
 	}
 	return program
 }
@@ -224,10 +238,9 @@ func newBox(t *testing.T, script []call, args ...string) *box {
 	if err != nil {
 		t.Skip("Claude Code is not installed")
 	}
-	// Built before the home is changed: Go keeps what it has built in it.
 	server := buildTrackerServer(t)
 	f := newIssue(t, nil)
-	home, _ := homeDir()
+	home, _ := f.runtime.homeDir()
 	login := filepath.Join(home, ".tracker", "login")
 	write(t, login, "a login of the test")
 	f.server = server
@@ -283,6 +296,7 @@ func (p *provider) results(t *testing.T) map[string]string {
 }
 
 func TestTheRealCLIReadsAnIssue(t *testing.T) {
+	t.Parallel()
 	script := []call{
 		{"mcp__tracker__delete_issue", map[string]string{"id": "SRD-1"}},
 		{"Bash", map[string]string{"command": "id"}},
@@ -364,8 +378,10 @@ func waitUntil(t *testing.T, what string, done func() bool) {
 }
 
 func TestNothingOfARealReadingStays(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"cancel", "limit"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			b := newBox(t, []call{read, answer}, "-mode", "slow")
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -398,6 +414,7 @@ func TestNothingOfARealReadingStays(t *testing.T) {
 
 // A Reel that died left its reading running: the next one finds it by the name of its directory.
 func TestSweepStopsWhatACrashLeft(t *testing.T) {
+	t.Parallel()
 	b := newBox(t, []call{read, answer}, "-mode", "slow")
 	b.sandbox.leave, b.runtime.issueLimit = true, 8*time.Second
 	if reading := b.read(t, context.Background()); reading.Outcome != tracker.Refused || reading.Failure.Kind != executors.Unknown {
@@ -416,6 +433,7 @@ func TestSweepStopsWhatACrashLeft(t *testing.T) {
 }
 
 func TestARealServerThatFails(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		args []string
 		want tracker.Outcome
@@ -429,6 +447,7 @@ func TestARealServerThatFails(t *testing.T) {
 		"answers an error":                {[]string{"-mode", "error"}, tracker.Malformed},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			b := newBox(t, []call{read, answer}, c.args...)
 			if reading := b.read(t, context.Background()); reading.Outcome != c.want {
 				t.Errorf("%+v", reading)
@@ -442,6 +461,7 @@ func TestARealServerThatFails(t *testing.T) {
 
 // Another tracker is another file alone: other names of tools and another shape of answer.
 func TestARealServerOfAnotherShape(t *testing.T) {
+	t.Parallel()
 	script := []call{{"mcp__tracker__fetch_ticket", map[string]string{"id": "OPS-7"}}, {"StructuredOutput", map[string]any{
 		"status": "found", "number": "OPS-7", "title": "Login is slow", "link": "", "text": "It takes a minute.",
 		"comments": []any{map[string]any{"author": "a", "at": "", "text": "Since Monday.", "restricted": "unknown"}}, "changed_at": "", "attachments": 0,

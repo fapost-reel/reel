@@ -54,11 +54,11 @@ func newLive(t *testing.T) *live {
 	if err != nil {
 		t.Skip("Claude Code is not installed")
 	}
-	// An empty home: nothing of the person's can take part.
-	t.Setenv("HOME", realDir(t))
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	t.Cleanup(cancel)
 	f := newRun(t, nil, artifacts.Specification)
+	// An empty home: nothing of the person's can take part.
+	f.runtime.home = realDir(t)
 	l := &live{T: t, run: f, token: string(f.store.value), ctx: ctx, requests: make(chan asked, 64)}
 	api := httptest.NewServer(http.HandlerFunc(l.serve))
 	t.Cleanup(api.Close)

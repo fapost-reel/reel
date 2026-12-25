@@ -36,11 +36,7 @@ const (
 // Process is the project's process at a commit: Reel's defaults with what .reel/ says.
 func (s Source) Process(ctx context.Context, root, commit string) (process.Process, error) {
 	var none process.Process
-	root, err := s.Copies.Holding(ctx, root, commit)
-	if err != nil {
-		return none, err
-	}
-	sha, err := resolve(ctx, root, commit)
+	root, sha, err := s.Copies.holding(ctx, root, commit)
 	if err != nil {
 		return none, err
 	}
@@ -117,11 +113,7 @@ func (s Source) Process(ctx context.Context, root, commit string) (process.Proce
 // tree they are judged against.
 func (s Source) Knowledge(ctx context.Context, root, commit string) (knowledge.Base, error) {
 	var none knowledge.Base
-	root, err := s.Copies.Holding(ctx, root, commit)
-	if err != nil {
-		return none, err
-	}
-	sha, err := resolve(ctx, root, commit)
+	root, sha, err := s.Copies.holding(ctx, root, commit)
 	if err != nil {
 		return none, err
 	}

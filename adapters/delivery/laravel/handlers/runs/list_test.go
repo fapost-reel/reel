@@ -33,6 +33,7 @@ func getJSON(e *reeltest.Env, url string, into any) {
 
 // AC-05: the list of tasks says of each one that cannot be started why.
 func TestTheTasksToStart(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	m := &machine{e: e, logins: []string{"ada", "bob"}}
 	d := e.Deps()
@@ -80,6 +81,7 @@ func TestTheTasksToStart(t *testing.T) {
 
 // A start that cannot be is refused in words, and several accounts are offered to choose from.
 func TestAStartThatIsRefused(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	task(e, "small", process.T1)
 	m := &machine{e: e, err: &runs.ChooseAccount{Logins: []string{"ada", "bob"}, Service: "GitHub", Err: errors.New("choose")}}
@@ -96,6 +98,7 @@ func TestAStartThatIsRefused(t *testing.T) {
 }
 
 func TestAStartWithoutAMachine(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	task(e, "small", process.T1)
 	url := e.Serve(e.Deps())
@@ -112,6 +115,7 @@ func TestAStartWithoutAMachine(t *testing.T) {
 
 // What the page needs to answer a raised class, to cancel and to show where the work went.
 func TestTheStopsAndTheResult(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	r := e.Start("small-change")
 	e.Finish(e.Claim(r.ID).ID, artifacts.Specification, []byte("---\nclass: T3\n---\nBigger than it looked.\n"))
@@ -157,6 +161,7 @@ func lastAttempt(e *reeltest.Env, run string) (id string) {
 
 // A task with no class can be started from the list: its run judges the class first.
 func TestATaskWithNoClassIsStarted(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	d := e.Deps()
 	d.Machine = &machine{e: e}

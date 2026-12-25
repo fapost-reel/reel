@@ -670,7 +670,7 @@ func TestNextRunsTheNewestBuild(t *testing.T) {
 			_ = cmd.Process.Signal(os.Interrupt)
 			select {
 			case <-done:
-			case <-time.After(30 * time.Second):
+			case <-time.After(patience):
 				_ = cmd.Process.Kill()
 				<-done
 				t.Error("it does not stop:", out.String())

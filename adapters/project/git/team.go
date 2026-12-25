@@ -25,11 +25,7 @@ func (s Source) Team(ctx context.Context, root, commit string) (settings.Team, e
 // Derived is what the profiles of a commit ask a run's tree to be given.
 func (s Source) Derived(ctx context.Context, root, commit string, profiles []string) (settings.Derived, error) {
 	var none settings.Derived
-	root, err := s.Copies.Holding(ctx, root, commit)
-	if err != nil {
-		return none, err
-	}
-	sha, err := resolve(ctx, root, commit)
+	root, sha, err := s.Copies.holding(ctx, root, commit)
 	if err != nil {
 		return none, err
 	}
@@ -83,11 +79,7 @@ func (s Source) Tracker(ctx context.Context, root, commit string) (tracker.Confi
 // committed is a file of a folder of the repository as the commit holds it. What is no regular
 // file, or stands in what is no folder, is refused with invalid.
 func (s Source) committed(ctx context.Context, root, commit, name string, invalid error) (content []byte, found bool, err error) {
-	root, err = s.Copies.Holding(ctx, root, commit)
-	if err != nil {
-		return nil, false, err
-	}
-	sha, err := resolve(ctx, root, commit)
+	root, sha, err := s.Copies.holding(ctx, root, commit)
 	if err != nil {
 		return nil, false, err
 	}

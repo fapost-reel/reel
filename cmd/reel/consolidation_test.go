@@ -93,9 +93,8 @@ func settledAndClosed(t *testing.T, class process.Class) {
 	v.post(at, at+"/autopilot", map[string]string{"to": "free"})
 
 	var runs []struct{ ID, Status, Reason string }
-	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(50 * time.Millisecond) {
-		page := v.get(at)
-		if err := json.Unmarshal(page.Props["runs"], &runs); err != nil {
+	for deadline := time.Now().Add(patience); ; time.Sleep(50 * time.Millisecond) {
+		if err := json.Unmarshal(v.look(at, "runs").Props["runs"], &runs); err != nil {
 			t.Fatal(err)
 		}
 		if len(runs) > 0 && runs[0].Status == "completed" {
@@ -127,7 +126,7 @@ func settledAndClosed(t *testing.T, class process.Class) {
 		t.Errorf("a document nobody touched: %q", got)
 	}
 	state := filepath.Join(repo.path, ".ai", "workspace", "tasks", task, "state")
-	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); ; time.Sleep(50 * time.Millisecond) {
 		closed, err := os.ReadFile(state)
 		if err != nil {
 			t.Fatal(err)
@@ -145,7 +144,7 @@ func settledAndClosed(t *testing.T, class process.Class) {
 	}
 	defer func() { _ = store.Close() }()
 	var closing []journal.Event
-	for deadline := time.Now().Add(30 * time.Second); len(closing) == 0 && time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); len(closing) == 0 && time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
 		if err := store.Read(context.Background(), func(tx nodes.Tx) (err error) {
 			closing, err = tx.RunEvents(nodes.EventFilter{Run: runs[0].ID, Types: []string{nodes.TaskClosed}})
 			return err

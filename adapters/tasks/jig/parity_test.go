@@ -49,7 +49,7 @@ func newJigProject(t *testing.T, now time.Time) jigAt {
 
 // env is all that Jig and git are given: nothing of the person's, and no session of an agent.
 func (p jigAt) env() []string {
-	return []string{"PATH=" + os.Getenv("PATH"), "HOME=" + p.home, "JIG_NOW=" + strconv.FormatInt(p.now.Unix(), 10)}
+	return []string{"PATH=" + os.Getenv("PATH"), "HOME=" + p.home, "JIG_NOW=" + strconv.FormatInt(p.now.Unix(), 10), "NODE_COMPILE_CACHE=" + nodeCache}
 }
 
 func (p jigAt) git(args ...string) string {

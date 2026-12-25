@@ -21,6 +21,7 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/secrets"
 	"github.com/fapost-reel/reel/domain/workspace"
+	"github.com/fapost-reel/reel/internal/prepared"
 )
 
 // fakeSandbox runs no CLI: it replays a stream, does in the tree and the state directory what
@@ -322,6 +323,14 @@ func realDir(t testing.TB) string {
 // git runs git with nothing of the person's own configuration.
 func git(t testing.TB, dir string, args ...string) string {
 	t.Helper()
+	out, err := tryGit(dir, args...)
+	if err != nil {
+		t.Fatalf("git %v: %v", args, err)
+	}
+	return out
+}
+
+func tryGit(dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
@@ -330,9 +339,9 @@ func git(t testing.TB, dir string, args ...string) string {
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("git %v: %v: %s", args, err, stderr.String())
+		return "", fmt.Errorf("%w: %s", err, stderr.String())
 	}
-	return strings.TrimSpace(string(out))
+	return strings.TrimSpace(string(out)), nil
 }
 
 // stub writes a program to be run at once. No other test may fork meanwhile: its child would hold
@@ -356,11 +365,43 @@ func write(t testing.TB, path, content string) {
 	}
 }
 
+// noted is a repository that holds the note alone, built once: nearly every test starts with one.
+var noted = sync.OnceValues(func() (built struct{ tree, base string }, err error) {
+	built.tree = filepath.Join(builtDir, "noted")
+	if err = os.MkdirAll(built.tree, 0o700); err != nil {
+		return built, err
+	}
+	err = os.WriteFile(filepath.Join(built.tree, "note.txt"), []byte(note), 0o644)
+	for _, args := range [][]string{{"init", "-q", "--template="}, {"add", "-A"}, {"commit", "-q", "-m", "base"}, {"rev-parse", "HEAD"}} {
+		if err == nil {
+			built.base, err = tryGit(built.tree, args...)
+		}
+	}
+	return built, err
+})
+
+const note = "The word is lantern.\n"
+
 func repository(t testing.TB, files map[string]string) (tree, base string) {
 	t.Helper()
 	tree = realDir(t)
+	if len(files) == 0 {
+		built, err := noted()
+		for _, name := range []string{".git", "note.txt"} {
+			if err == nil {
+				err = prepared.Copy(filepath.Join(built.tree, name), filepath.Join(tree, name))
+			}
+		}
+		if err == nil {
+			err = prepared.Refresh(tree)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tree, built.base
+	}
 	git(t, tree, "init", "-q")
-	write(t, filepath.Join(tree, "note.txt"), "The word is lantern.\n")
+	write(t, filepath.Join(tree, "note.txt"), note)
 	for name, content := range files {
 		write(t, filepath.Join(tree, name), content)
 	}

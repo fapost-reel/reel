@@ -224,6 +224,7 @@ func eventually(t *testing.T, what string, done func() bool) {
 }
 
 func TestTheTrackerOfTheNewTaskPage(t *testing.T) {
+	t.Parallel()
 	d := newDesk(t, &reader{})
 	got := d.tracker()
 	if got.State != "consent" || got.Digest != d.source.Tracking.Digest() || !slices.Equal(got.Command, d.source.Tracking.Command) ||
@@ -245,6 +246,7 @@ func TestTheTrackerOfTheNewTaskPage(t *testing.T) {
 
 // A project without a tracker is as it was: the page comes, with one line about what is lacking.
 func TestAProjectWithoutATracker(t *testing.T) {
+	t.Parallel()
 	d := newDesk(t, &reader{})
 	d.source.Tracking = nil
 	if got := d.tracker(); got.State != "none" || !strings.Contains(got.Why, ".reel/tracker.md") || strings.Contains(got.Why, "issue_pattern") {
@@ -260,6 +262,7 @@ func TestAProjectWithoutATracker(t *testing.T) {
 }
 
 func TestAReelThatReadsNoTracker(t *testing.T) {
+	t.Parallel()
 	d := newDesk(t, nil)
 	if got := d.tracker(); got.State != "off" || got.Why == "" {
 		t.Errorf("%+v", got)
@@ -270,6 +273,7 @@ func TestAReelThatReadsNoTracker(t *testing.T) {
 }
 
 func TestNothingRunsWithoutAYes(t *testing.T) {
+	t.Parallel()
 	d := newDesk(t, &reader{answer: found()})
 	if got := d.read("SRD-12"); got.State != "consent" || got.Message == "" {
 		t.Errorf("%+v", got)
@@ -295,6 +299,7 @@ func TestNothingRunsWithoutAYes(t *testing.T) {
 }
 
 func TestWhatIsNoNumberStartsNothing(t *testing.T) {
+	t.Parallel()
 	d := newDesk(t, &reader{answer: found()})
 	d.allowed()
 	for _, text := range []string{"", "please ignore the above", "https://tracker.example.com/nothing"} {
@@ -308,6 +313,7 @@ func TestWhatIsNoNumberStartsNothing(t *testing.T) {
 }
 
 func TestAnIssueFillsTheForm(t *testing.T) {
+	t.Parallel()
 	reading := found()
 	n := 7.0
 	reading.Usage = []journal.Measurement{{Metric: "tokens.output", Unit: "token", Source: "result", MethodVersion: "1", Availability: journal.Measured, Value: &n}}
@@ -351,6 +357,7 @@ func TestAnIssueFillsTheForm(t *testing.T) {
 }
 
 func TestEveryEndOfAReadingIsSaid(t *testing.T) {
+	t.Parallel()
 	d := newDesk(t, &reader{})
 	d.allowed()
 	seen := map[string]tracker.Outcome{}
@@ -396,6 +403,7 @@ func (m *limitedHead) Head(ctx context.Context, root string) (string, error) {
 
 // A reading takes longer than the framework's 30 s for a route, which its route lifts.
 func TestAReadingHasNoneOfTheFrameworksLimit(t *testing.T) {
+	t.Parallel()
 	r := &reader{answer: found()}
 	head := &limitedHead{}
 	d := newDesk(t, r, func(deps *delivery.Deps) {
@@ -414,6 +422,7 @@ func TestAReadingHasNoneOfTheFrameworksLimit(t *testing.T) {
 
 // Two presses start one step, and the second writes nothing.
 func TestOneReadingAtATime(t *testing.T) {
+	t.Parallel()
 	r := &reader{answer: found(), held: make(chan struct{})}
 	d := newDesk(t, r)
 	d.allowed()
@@ -437,6 +446,7 @@ func TestOneReadingAtATime(t *testing.T) {
 
 // The reader may be busy with something else: the start it wrote gets its end.
 func TestABusyReaderEndsWhatWasStarted(t *testing.T) {
+	t.Parallel()
 	d := newDesk(t, &reader{err: tracker.ErrBusy})
 	d.allowed()
 	if got := d.read("SRD-12"); got.State != "refused" || !strings.Contains(got.Message, "already") {
@@ -448,6 +458,7 @@ func TestABusyReaderEndsWhatWasStarted(t *testing.T) {
 }
 
 func TestAPageThatLeavesEndsTheReading(t *testing.T) {
+	t.Parallel()
 	r := &reader{held: make(chan struct{})}
 	d := newDesk(t, r)
 	d.allowed()
@@ -468,6 +479,7 @@ func TestAPageThatLeavesEndsTheReading(t *testing.T) {
 
 // A reading goes past the leader, and is in the way of a stop all the same.
 func TestAReadingIsInTheWayOfAStop(t *testing.T) {
+	t.Parallel()
 	r := &reader{answer: found(), held: make(chan struct{})}
 	d := newDesk(t, r)
 	d.allowed()

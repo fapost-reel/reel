@@ -69,6 +69,7 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	preparedDir = home
 	code := m.Run()
 	_ = os.RemoveAll(home)
 	os.Exit(code)
@@ -100,7 +101,7 @@ func (o *output) String() string {
 // reel runs one command to its end.
 func reel(args ...string) (code int, stdout, stderr string) {
 	var out, errs output
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), patience)
 	defer cancel()
 	code = run(ctx, args, &out, &errs)
 	return code, out.String(), errs.String()
@@ -166,12 +167,12 @@ func start(t *testing.T, data string, args ...string) *server {
 			if code != 0 {
 				t.Errorf("serve ended with %d: %s", code, s.errs.String())
 			}
-		case <-time.After(60 * time.Second):
+		case <-time.After(patience):
 			t.Error("serve does not stop")
 		}
 	})
 	t.Cleanup(s.stop)
-	for deadline := time.Now().Add(10 * time.Second); !strings.Contains(s.out.String(), "http://reel.localhost:"); {
+	for deadline := time.Now().Add(patience); !strings.Contains(s.out.String(), "http://reel.localhost:"); {
 		select {
 		case code := <-done:
 			done <- code
@@ -201,7 +202,7 @@ func (o *opened) all() []string {
 // wait returns the links once there are n of them.
 func (o *opened) wait(t *testing.T, n int) []string {
 	t.Helper()
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); ; time.Sleep(5 * time.Millisecond) {
 		if got := o.all(); len(got) >= n {
 			return got
 		}
@@ -241,7 +242,7 @@ func enter(t *testing.T, link string) (client *http.Client, origin string) {
 	// The name is not looked up: the daemon listens on the loopback address.
 	transport := &http.Transport{DisableKeepAlives: true}
 	transport.DialContext = dialLoopback
-	client = &http.Client{Jar: jar, Transport: transport, Timeout: 30 * time.Second,
+	client = &http.Client{Jar: jar, Transport: transport, Timeout: patience,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := client.Get(link)
 	if err != nil {

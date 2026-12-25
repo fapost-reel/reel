@@ -23,6 +23,7 @@ func shownScripts(e *reeltest.Env, r nodes.Run) (w *hooksStop) {
 
 // A stop at a script names what refused, and a person sets it aside from there with a reason.
 func TestAScriptIsSetAsideFromThePage(t *testing.T) {
+	t.Parallel()
 	e, r := routed(t, "T1", "")
 	done(e, r.ID, "")
 	done(e, r.ID, "")

@@ -23,7 +23,13 @@ if { mkdir -p "$turn" && : >>"$turn/turn"; } 2>/dev/null; then
 	if ! /usr/bin/lockf -s -t 0 9; then
 		echo "in-turn: waiting for the turn, held by $(cat "$turn/holder" 2>/dev/null || echo "another run")" >&2
 		began=$SECONDS
-		/usr/bin/lockf -s 9 || exit
+		# Asked once a second: a lockf that waits by itself asks without a pause and takes a whole core. 75 is "held".
+		while sleep 1; do
+			/usr/bin/lockf -s -t 0 9
+			code=$?
+			[ $code -eq 0 ] && break
+			[ $code -eq 75 ] || exit $code
+		done
 		echo "in-turn: waited $((SECONDS - began)) s" >&2
 	fi
 	{ echo "$PWD since $(date +%H:%M:%S)" >"$turn/holder"; } 2>/dev/null
