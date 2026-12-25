@@ -45,6 +45,22 @@ a task or a document there, and all the metadata.)
 (Attaching Reel to a project uninstalls Jig: knowledge, tasks and specs stay; Jig's scripts and skills
 go.)
 
+The owner, 2026-12-25, on leading a project from an agent's session:
+
+> рил сможет как джиг создавать задачи и обновлять спеки в ходе обсуждения? […] В риле все меняется, я сейчас
+> боюсь потерять гибкость и управляемость
+
+(Will Reel create tasks and update specs in the course of a discussion, as Jig does? Everything changes in Reel,
+and I am afraid of losing flexibility and control.)
+
+> я хочу сделать систему так, чтобы из рила выходить в крайних случаях. Скилы и тулы это как страховка на
+> переходный период. Возможно есть смысл сделать работу в терминале в риле как отдельным окном, со списком
+> сессий, полное подобие текущих агентов, и перенаправлять оттуда на нужную задачу или спеку
+
+(I want to leave Reel only in extreme cases. The skills and tools are insurance for the transition. Perhaps the
+work in a terminal should be a window of its own in Reel, with a list of sessions, just like today's agents, and
+lead from there to the task or the spec.)
+
 Inputs written before this conversation, outside the repository: `jig-harness-engineering.md` (local
 models, model routing, the A/B/C/D experiment), `evaluation-engine-idea.md` (2026-12-17) and
 `AI-Engineering-Harness-Master.md` (v0.2, 2026-12-21). What this spec took from them is in
@@ -101,6 +117,15 @@ models, model routing, the A/B/C/D experiment), `evaluation-engine-idea.md` (202
     reconcile difference at daemon start;
   - a localhost daemon that starts agents with shell access is reachable from a browser tab → runs
     started by a foreign page → WebSocket connections from foreign origins.
+- Leading a project by conversation has failure modes of its own (an independent failure hunt, 2026-12-25; the full
+  list is in `research.md`):
+  - an agent outside Reel with a shell acts as the person → an approval nobody made → the journal says "person" at a
+    time nobody was at the page;
+  - text written by others (an issue, a finding) steers an agent that may file tasks → the autopilot merges work
+    nobody asked for → a merged pull request whose brief matches no conversation;
+  - conversations and runs spend one subscription → talking about the work stalls it → limit events across
+    unrelated runs;
+  - the agent's proposals pile up → the press stops being a review → seconds between presses, stale drafts sent.
 - Other shapes considered, and why this one:
   - Jig extended in place (harness on Jig's core) — rejected: Jig's constraints (one task, one branch;
     route in prose; checks reconstructed from transcripts) would leak into the harness as workarounds.
@@ -290,6 +315,62 @@ The model
   estimated, unavailable, not applicable) and method version; medians and p95, numerator and denominator.
   Evals run only on an API key or with an explicit limit budget.
 
+Leading a project by conversation (decided with the owner, 2026-12-25)
+
+- The person leads the whole project by free conversation, and the program leads the stages, the gates and the merges.
+  Before the cutover these work by words, as they do with Jig today: file several tasks at once; edit the spec and the
+  roadmap; change priorities and dependencies and close what is not needed; start the next task or a named one; ask
+  what goes on, why it takes long and what to expect; answer a run's question and decide; discuss an idea before it is
+  a task; stop, put off, change the mode. Releases, the review of a colleague's pull request and handing tasks to
+  colleagues may come later. After the cutover a colleague needs Reel too, since Jig and Reel never run on one project.
+- The main place is **Conversations**, a section of Reel's page: a list of sessions, and a terminal with the real
+  Claude Code, later Codex. Several run at once; one goes on when its page is closed and can be returned to. After a
+  restart of the daemon it can be resumed, but does not go on by itself. Links lead from it to the task, the spec or
+  the gate it touched. Rejected: a chat of Reel's own instead of the CLI; a full copy of an agent's application (its
+  side panels, answers from the phone), a race with somebody else's product.
+- The agent works through **Reel's tools**, an MCP server in the `reel` binary, and a few short skills that say which
+  tool to take and do not teach the process. The same ones serve an ordinary Claude Code or Codex session outside
+  Reel, which is the insurance for the transition and not the main place. Attaching puts the skills and the connection
+  into the project where Jig's skills were, committed. Rejected: commands in a terminal, because rights are hard to
+  divide by action and the skills would have to teach commands again; both at once, two ways to keep right — commands
+  may come when a script needs them.
+- The tools go through the same checks as the page's buttons. They enter through the daemon's local socket by an entry
+  of their own, narrower than the one that opens the page: it gives no way in to the page. The journal names the agent
+  and its conversation as the actor, never the person.
+- Rights follow the price of a mistake:
+  - **the agent alone**: reads everything (the queue, runs, the spec, costs, why something stands); files tasks, edits
+    those not started, changes priorities and dependencies; starts a task; pauses a run and resumes one, unless the
+    person paused it; stops a stage; prepares edits of the spec;
+  - **only by the person's press on Reel's page**: approving a gate, the answer to a run's question, sending the
+    spec's edits, closing a task, cancelling a run, sending and merging a run, switching the autopilot on;
+  - **closed to the agent**: raising the project's level, waiving a review finding, allowing the project's scripts,
+    ports and tracker, keys and accounts.
+  Rejected: approving by words in the chat, because Reel cannot tell them from the agent's own; a confirmation in the
+  window of the agent's client, no longer needed once the page stands beside the conversation. An agent outside Reel
+  gives a link to the page.
+- Several tasks are filed in one step with their priorities and dependencies, so the autopilot never takes the first
+  before the rest is known. That a task filed by the agent may reach `main` under the autopilot without the person
+  reading it is accepted: switching the autopilot on is the yes.
+- A live list **Waiting for you** stands beside the terminal, one for all conversations: runs' questions, gates, and
+  what the agent proposes, ready for a press. The person may answer in the list, or think the answer over with the
+  agent, who writes a draft; the person edits and sends it. A proposal made for a state that has passed is refused.
+  What matters (a gate) stands apart from small things. Reel follows the runs, not the agent. Rejected: the agent
+  sends an answer by the person's words — one misunderstood shows only in the result.
+- The agent of a conversation reads the code and never changes it; code changes by a task alone. A small fix becomes a
+  T0 task that starts at once in a tree of its own, leaves the person's checkout alone, and asks for one yes: to the
+  change, for sending it and merging it after green checks. It never slips into the queue unasked. This changes, for
+  such a run, the two questions of adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks. Rejected: merging
+  without the person, who would see the change only in `main`; the way of today, which needs a clean and free
+  checkout and two presses, so that small things would be edited past Reel. An agent outside Reel edits files as it
+  likes; the skill advises a task.
+- The cutover waits for all of this, Conversations included. Rejected: moving after the tools, the proposals and the
+  spec by words alone — the person would get used to sitting in somebody else's application.
+- These accepted decisions change with the tasks that build it, each at its own gate, and stand until then:
+  adr-20261222-everything-is-done-on-the-page (an agent's tool starts a run),
+  adr-20261222-one-door-in-front-of-the-daemon (a second entry on the socket),
+  adr-20261224-one-terminal-is-one-socket-and-one-agent (a conversation outlives its page and ends in no single
+  artifact), adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks (one yes for a small fix).
+
 The external contour (`architecture.md`, ADR `adr-20261221-the-external-contour-is-ports-for-board-channel-and-forge`)
 
 - A route may hold **external stages**: steps done by people or services outside Reel — review of the pull
@@ -378,12 +459,8 @@ Borrowed from others (details in `research.md`)
   first profile, or the board adapter needs scripting — settled by the second team's board.
 - How incoming requests are found when a team has no channel: only through the forge's requested
   reviewers — decided when the first such project attaches.
-- What an agent started in an attached project by hand, outside Reel (a plain Claude Code or Codex
-  session), knows about the project. Attaching removes Jig's AGENTS.md section and skills, so without an
-  answer such an agent sees none of the knowledge, rules or process. Options: Reel leaves nothing and such
-  sessions work bare; Reel writes a short pointer to the knowledge into AGENTS.md, with no machinery;
-  Reel offers these sessions a CLI or an MCP server to ask for context — what attaching writes into a
-  project depends on it.
+- Whether the conversations need a share of the subscription's limit of their own, so that talking never stalls the
+  runs — decided once their use is measured.
 
 - What a stopped stage may hand to the node that replaces it (its unfinished tree, or nothing) — the price of
   changing the course of a long stage depends on it; decided in the task that builds the conversations.
@@ -394,6 +471,12 @@ Borrowed from others (details in `research.md`)
 - Jig's epics, releases, pull-request review and related repositories in Reel — after the MVP. Doing a
   colleague's pull-request review in Reel waits with them; the contour only shows the request.
 - More adapters: Jira, Linear, GitHub Projects, GitLab, Teams, Telegram — after the first three work.
+- The agent of a conversation edits code in a copy of its own and Reel takes the change as a task — back to it if
+  small tasks prove too slow.
+- Commands in a terminal beside the tools — when a script needs them.
+- unexplored: answering a conversation or a run from the phone.
+- unexplored: one conversation about several projects (the idea of a project group touches it).
+- unexplored: handing tasks to colleagues after the cutover.
 - Importing Jig's metric history — only if the metrics-db epic is ever finished.
 - Adaptive model routing and automated adaptation — after enough experiments.
 - An OpenTelemetry export — optional, later.
@@ -419,3 +502,9 @@ Borrowed from others (details in `research.md`)
 - The first profile's flow (board columns, move rule, review request in a channel) is one case of the model
   rather than its shape — taken from the owner's "we build a universal system"; tested by the second
   team's board.
+- A press on Reel's page is the person's: held for an agent inside Reel by the sandbox; outside it guards against a
+  mistake only, not against an agent with a shell — tested by the design of the tools' entry.
+- The real CLI can carry Reel's tools and skills inside the sandbox, though today's conversation starts it without
+  either — tested by the first conversation with tools.
+- Codex can ask before a tool and read the same skills as Claude Code does — taken from its documentation; tested by
+  the task that builds the tools.

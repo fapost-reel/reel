@@ -126,3 +126,26 @@ closed. Found: App Transport Security blocks plain HTTP to `reel.localhost` desp
 loads allowed fixed it. Not checked: the agent's terminal (xterm.js on its own WebSocket), the folder picker
 behind "Add project", a press on a notification leading into the window, registering the daemon with
 `SMAppService`, signing for anyone but the owner.
+
+## Leading a project by conversation (2026-12-25)
+
+What the owner does by words, read from their messages to a coordinating agent session, 2026-12-22 to 2026-12-25:
+starting the next task or several, filing tasks out of a discussion, accepting a set of decisions, approving a design,
+changing the mode and the level, asking why something stands or takes long and what to expect today, arguing about the
+product itself. That list became the eight things that work before the cutover.
+
+An independent failure hunt of the idea, ranked by likelihood × cost: 1 "only the person's press" has nothing behind it
+outside Reel's sandbox (the socket's `/open` gives a full way in) · 2 the journal cannot tell the agent from the person ·
+3 the autopilot takes a task before the rest of its batch is filed · 4 text by others steers an agent with writing tools ·
+5 one conversation resumes what the person paused in another · 6 a small fix is neither small nor at once (a manual run
+needs a clean, free checkout and two presses) · 7 the insurance becomes the main path · 8 a conversation does not
+survive the daemon · 9 conversations and runs drain one subscription · 10 "Waiting for you" becomes a pile of blind
+presses. Checked in the code: the actors in `domain/journal/journal.go`, `ready` in `domain/lead/start.go`, the CLI's
+flags `--strict-mcp-config` and `--disable-slash-commands` in `adapters/runtime/claude-code/command.go`.
+
+Facts about the clients: Claude Code shows a tool marked `anthropic/requiresUserInteraction` to the person at every
+call, in every permission mode; it cuts a server's instructions at 4,096 characters; messages pushed into a session
+(channels) are a research preview for an allowed list of plugins, so Reel does not rest on them
+(https://code.claude.com/docs/en/mcp.md, https://code.claude.com/docs/en/channels.md). Codex takes MCP servers and a
+mode of approval per tool from a project's `.codex/config.toml` (https://developers.openai.com/codex/config-reference);
+whether such a server runs outside its sandbox is not documented.
