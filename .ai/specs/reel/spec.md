@@ -266,6 +266,17 @@ The model
   critical task can be finished on another provider without starting over.
 - The daemon notifies the person through macOS notifications when a gate waits, a stage asks a question,
   or an outcome is unknown — unattended runs do not stand still unseen.
+- A desktop app, after the page works: a menu bar app with no Dock icon, a native Swift shell (AppKit and
+  WKWebView) around the daemon's own page, built, signed and shipped the way the notification program is.
+  The page stays the only control, so there is no second interface to keep right. The daemon stays a launchd
+  service the app registers as a login item (`SMAppService`); closing the window or quitting the app never
+  stops a run. The app enters by a one-time code over the daemon's socket, as `reel open` does, and the
+  door's checks are unchanged. App Transport Security needs an exception for `localhost` and its
+  subdomains: `NSAllowsLocalNetworking` does not cover `reel.localhost`, and without it the window stays
+  blank. It is not part of the cutover: Reel can move to itself from the browser. Rejected: Wails and Tauri,
+  which make the daemon and the window one process, while closing the interface must not stop a run;
+  Electron, a whole Chromium for one window; a Dock icon, which the owner does not want for an app open all
+  day. Checked by a spike on 2026-12-25 (`research.md`).
 - Adapters are guarded against CLI drift: contract tests on event streams recorded in phase 0 run in CI;
   the daemon checks each CLI's version at start and warns on a version not yet verified; a live smoke run
   on the real CLIs runs regularly, and what changed between versions is tracked and adapted to.
@@ -386,7 +397,8 @@ Borrowed from others (details in `research.md`)
 - Importing Jig's metric history — only if the metrics-db epic is ever finished.
 - Adaptive model routing and automated adaptation — after enough experiments.
 - An OpenTelemetry export — optional, later.
-- unexplored: distribution (Homebrew) and the licence, chosen when the repository goes public.
+- unexplored: distribution (Homebrew, and a Developer ID with notarization for the desktop app — until then it
+  is signed ad hoc for the owner alone) and the licence, chosen when the repository goes public.
 - unexplored: the migration guide for Jig users, and what to tell those who stay on Jig.
 - unexplored: publications from the experiments' results.
 

@@ -70,6 +70,7 @@ Reel (M1, M7).
 - [ ] `all-projects-page` — All projects page — every project on the machine with its running tasks, its queue and what waits for the person; the entry page of the interface (after: Observation screen — it links into each project)
 - [ ] `stable-and-next-channels` — Stable and next channels — work runs on a stable build, development on next, an explicit switch with no run in progress
 - [ ] `connect-a-project` — Connect a project — "Connect project" in the interface: pick a folder, Reel does the rest; with Jig, the attach path; without Jig, Reel's own init (`.ai/` skeleton in Jig's format, process file, knowledge populated by an interactive node), one commit (after: reel attach and detach — a folder with Jig goes there; after: All projects page — the button lives there)
+- [ ] Desktop app — a menu bar app, a native Swift shell around the daemon's page: a WKWebView window entered by a one-time code over the daemon's socket, the menu bar item showing what waits for the person and opening the window, no Dock icon; the daemon registered as a login item through `SMAppService`, so `reel serve` is no longer run by hand; a press on a notification opens the window (after: Stable and next channels — the app starts only the stable daemon; after: All projects page — the window opens on it; after: Notifications — a press leads into the window)
 - [ ] `the-cutover` — The cutover — Reel's own repository moves from Jig to Reel (after: reel attach and detach — the cutover is the attach; after: Codex CLI executor; after: OpenCode executor — the MVP needs all three; after: Stable and next channels — Reel must not replace itself mid-run)
 
 ## Phase 4 — External contour
@@ -138,7 +139,7 @@ from `research.md` (local vs cloud implementer) ran on reference tasks with seve
 7. All routes and gates
 8. Review rounds; Verify and consolidation; Conversation at every stage and gate
 9. reel attach and detach; Specs in Reel; Stable and next channels; All projects page; External stage nodes
-10. The cutover; Connect a project; Forge reviews and rounds; Board adapter and move policy
+10. The cutover; Connect a project; Desktop app; Forge reviews and rounds; Board adapter and move policy
 11. Review channel adapter; Forks; Multi-review; Evaluators and gates; Dashboards
 12. Incoming review requests; Reference tasks and experiments; Review quality and instruction regression
 13. Review and board screen
