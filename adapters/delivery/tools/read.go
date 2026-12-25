@@ -122,6 +122,8 @@ type runLine struct {
 	Task   string `json:"task"`
 	Status string `json:"status"`
 	Mode   string `json:"mode"`
+	// Stage is the one an unfinished run stands at.
+	Stage  string `json:"stage,omitempty"`
 	Need   string `json:"need,omitempty"`
 	Reason string `json:"reason,omitempty"`
 }
@@ -135,25 +137,34 @@ func (c call) runs() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var all []nodes.Run
-	if err := c.h.Acts.Engine.Store.Read(c.ctx, func(tx nodes.Tx) (err error) {
-		all, err = tx.Runs(nodes.RunFilter{Project: p.ID})
-		return err
-	}); err != nil {
-		return nil, err
-	}
 	out, finished := []runLine{}, 0
-	// Newest first.
-	for _, r := range slices.Backward(all) {
-		if r.Status.Finished() {
-			if finished == finishedShown {
-				continue
-			}
-			finished++
+	err = c.h.Acts.Engine.Store.Read(c.ctx, func(tx nodes.Tx) error {
+		all, err := tx.Runs(nodes.RunFilter{Project: p.ID})
+		if err != nil {
+			return err
 		}
-		out = append(out, runLine{ID: r.ID, Task: r.Task, Status: string(r.Status), Mode: string(r.Mode), Need: string(r.Need), Reason: r.Reason})
-	}
-	return map[string]any{"project": p.ID, "runs": out}, nil
+		// Newest first.
+		for _, r := range slices.Backward(all) {
+			line := runLine{ID: r.ID, Task: r.Task, Status: string(r.Status), Mode: string(r.Mode), Need: string(r.Need), Reason: r.Reason}
+			if r.Status.Finished() {
+				if finished == finishedShown {
+					continue
+				}
+				finished++
+			} else {
+				made, err := tx.Nodes(r.ID)
+				if err != nil {
+					return err
+				}
+				if len(made) > 0 {
+					line.Stage = made[len(made)-1].Stage
+				}
+			}
+			out = append(out, line)
+		}
+		return nil
+	})
+	return map[string]any{"project": p.ID, "runs": out}, err
 }
 
 func (c call) viewRun() (any, error) {
@@ -295,6 +306,8 @@ func (c call) spec() (any, error) {
 		Wave  int    `json:"wave"`
 		Next  string `json:"next,omitempty"`
 		Run   string `json:"run,omitempty"`
+		// Status is what Jig's files say of the filed task.
+		Status string `json:"status,omitempty"`
 	}
 	type phase struct {
 		Title string `json:"title"`
@@ -304,7 +317,7 @@ func (c call) spec() (any, error) {
 	for _, p := range s.Phases {
 		line := phase{Title: p.Title, Items: []item{}}
 		for _, i := range p.Items {
-			line.Items = append(line.Items, item{Title: i.Title, Task: i.Task, Done: i.Done, Wave: i.Wave, Next: i.Next, Run: string(i.Run)})
+			line.Items = append(line.Items, item{Title: i.Title, Task: i.Task, Done: i.Done, Wave: i.Wave, Next: i.Next, Run: string(i.Run), Status: i.Standing.Status})
 		}
 		phases = append(phases, line)
 	}

@@ -70,7 +70,7 @@ func TestASessionLeadsAProjectThroughTheDaemon(t *testing.T) {
 	if err := json.Unmarshal([]byte(said[3]), &started); err != nil || started.Task != "first" || started.Run == "" || !strings.HasPrefix(started.Page, "http://reel.localhost:") {
 		t.Fatalf("%v %s", err, said[3])
 	}
-	if !strings.Contains(said[4], started.Run) {
+	if !strings.Contains(said[4], started.Run) || !strings.Contains(said[4], `"stage":"`) {
 		t.Errorf("%s", said[4])
 	}
 	if seen := ask(t, data, [2]string{"run", `{"run":"` + started.Run + `"}`}); !strings.Contains(seen[0], `"stages"`) {
