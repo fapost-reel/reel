@@ -1,0 +1,52 @@
+---
+id: feature-stage-conversations
+type: feature
+status: active
+domains: []
+paths:
+  - "domain/nodes/**"
+  - "domain/lead/**"
+  - "domain/executors/**"
+  - "adapters/runtime/claude-code/**"
+  - "adapters/delivery/laravel/terminal/**"
+  - "adapters/delivery/laravel/handlers/runs/**"
+  - "adapters/delivery/laravel/resources/js/**"
+summary: How a conversation about a step is held, ended, remembered and carried out, and the orders of calls that must not be turned round.
+---
+# A conversation about a step of a run
+
+## What
+
+"Discuss" at a node or a gate opens a terminal with an agent that knows the step. The run waits meanwhile; what the person confirms runs the
+stage again as a new node. The decision is adr-20261225-a-person-talks-about-a-step-and-the-stage-runs-again.
+
+## Why
+
+The parts live apart on purpose. `domain/nodes/discuss.go` and `agreement.go` write what a conversation means for a run and know no process;
+`domain/lead/discuss.go` starts and ends one; `domain/lead/memory.go` keeps what was said; the runtime knows the CLI's session.
+
+## Constraints
+
+- `Engine.Talking` is asked inside transactions, so it reads no store. It is true only after `TalkStarted` has returned and false before
+  `TalkEnded` is called: the other way round a class that was held back is never decided.
+- That the person meant the end is recorded by a request of its own (`talk/end`) before the agent is stopped. The socket cannot tell a press from a
+  closed page.
+- Whatever may lift the pause of a conversation asks first whether a manual checkout still stands on the run's base: its end, "Go on",
+  dropping, confirming, and both answers of a gate.
+- An agreement is owed until some node of its stage was given it. `Finish`, `stopped` and `Repeat` ask that first (`unmet`), so it outlives an
+  attempt that was faster than its stop and one of unknown outcome.
+- `Talker.Unfinished` stops every process under the name it is given: it gets the conversation's name, never the attempt's.
+- A hold of the merge made for a conversation carries the reason `TalkHold`. Only such a hold is let go by a conversation's end, through
+  "Check again", so the wait for the checks begins anew. After a deliberate end that takes until the next turn of the loop of merges, up to 30 seconds.
+- A resumed session keeps the system prompt it began with. The instruction of each conversation is therefore a file named in its first message, and the
+  system prompt holds only what is true for all.
+- The words of `talkQuestion` in `domain/nodes/discuss.go` are matched by `resources/js/history.ts`.
+
+## Known limits
+
+- Files that look like keys, such as fixtures of a test, make a session unkept once the agent has read them. The page says so.
+- Why nothing was kept is told by this process alone: a restart forgets it.
+- `talks/` is closed to the agents of stages because the data directory lies in the person's home, as the database does. One placed
+  elsewhere by `--data` is not closed.
+- Large results of tools that the CLI keeps beside its session are not carried.
+- The cost is what the CLI last told its status line; an end right after an answer may miss the last turn.

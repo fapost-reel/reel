@@ -306,12 +306,12 @@ export interface Node {
 export interface Discuss {
     /** Why no terminal can be opened, "" when it can. */
     no: string
-    /** Why the stage cannot be run again, so it is only asked about; "" when it can. */
+    /** Why the stage cannot be run again, as a sentence, so it is only asked about; "" when it can. */
     ask: string
     /** The attempt at work is stopped before the stage runs again. */
     stops: boolean
     /** The stages that run again after it. */
-    then: string[] | null
+    then: string[]
     /** A kept conversation goes on. */
     continues: boolean
     /** The known cost in USD of the talks about this node; null when none is known. */
@@ -328,6 +328,7 @@ export interface Talk {
     live: boolean
     started: string
     ended: string
+    /** "" only while live. */
     how: '' | 'ended' | 'agreement' | 'broken off' | 'not started'
     /** The run waits on it. */
     holds: boolean
@@ -464,6 +465,8 @@ export type DocumentKind = 'specification' | 'alternatives' | 'design'
 
 export interface GateDocument {
     kind: DocumentKind
+    /** The node that wrote it. */
+    node: string
     text: string
     /** Against the text of the last answer, null before one. */
     changes: { changed: { title: string; text: string }[]; same: string[]; gone: string[] } | null

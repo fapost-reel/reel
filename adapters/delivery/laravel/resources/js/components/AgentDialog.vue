@@ -20,8 +20,8 @@ const offered = ref<Brief>()
 const outcome = ref<'' | 'written' | 'kept' | 'unreadable'>('')
 
 const terminal = useTerminal((signal) => {
-    const { title, id, goal } = props.draft
-    return tell<Ticket & { talk?: string }>('/projects/' + props.project + '/tasks/dialog', signal, { title, id, goal }).then((given) => {
+    const { title, id, goal, talk } = props.draft
+    return tell<Ticket & { talk?: string }>('/projects/' + props.project + '/tasks/dialog', signal, { title, id, goal, ...(talk && { talk }) }).then((given) => {
         // The task made of this form takes over what was said.
         if (given.talk) props.draft.talk = given.talk
         return given

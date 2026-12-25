@@ -116,10 +116,10 @@ describe('discussing a step', () => {
     })
 
     it('stands beside Stop this stage, and says why it cannot be redone or opened', async () => {
-        const page = show({ node: node({ discuss: discuss({ ask: 'the run is completed' }) }), run: { status: 'completed' } })
+        const page = show({ node: node({ discuss: discuss({ ask: 'The run is completed.' }) }), run: { status: 'completed' } })
         await open(page)
         expect(chat(page).text()).toContain('The agent answers and changes nothing.')
-        expect(chat(page).text()).toContain('Nothing can be run again from here: the run is completed.')
+        expect(chat(page).text()).toContain('The run is completed. Nothing can be run again from here, so you can only ask.')
 
         const off = show({ node: node({ discuss: discuss({ no: 'This data directory shows a demo.' }) }) })
         expect(button(off, 'Discuss')!.attributes('disabled')).toBeDefined()
@@ -221,6 +221,26 @@ describe('a conversation that broke off', () => {
         expect(bodies()).toEqual([['/projects/p/runs/r1/talk', { node: 'n2' }]])
     })
 
+    it('says why, when the socket of this window said so', async () => {
+        const page = show()
+        await open(page)
+        await ended('The agent stopped with an error.')
+        await page.setProps({ talk: broke(), run: { ...run, ...paused }, waiting: waiting() })
+        expect(page.find('.dock').text()).toContain('The agent stopped with an error.')
+        expect(page.findAll('[role="alert"]')).toHaveLength(0)
+        // Another conversation's end is not this one's.
+        await page.setProps({ talk: talk({ ...broke(), name: 'talk-2' }) })
+        expect(page.find('.dock').text()).not.toContain('The agent stopped with an error.')
+        expect(page.find('.dock').text()).toContain('It broke off at')
+    })
+
+    it('says that the run is still held where ending it did not let it go', () => {
+        const page = show({ talk: talk({ how: 'ended', holds: true, ended: at, note: 'The checkout moved, so the run stays held.' }) })
+        expect(page.text()).toContain('The run is still held after the conversation about implement.')
+        expect(page.text()).toContain('The checkout moved, so the run stays held.')
+        expect(button(page, 'Go on')).toBeDefined()
+    })
+
     it('does not say nothing works while the stage still does', () => {
         const page = show({ run: { stoppable: { attempt: 'a1', node: 'n2', asked: false } }, talk: broke() })
         expect(page.text()).toContain('implement is still working. When it has finished, the run waits.')
@@ -310,9 +330,16 @@ describe('what was agreed', () => {
     })
 
     it('is only asked about where the stage cannot run again', () => {
-        const page = held({ ask: 'the run is being cancelled' })
-        expect(page.text()).toContain('It cannot be run again: the run is being cancelled.')
+        const page = held({ ask: 'The run is being cancelled.' })
+        expect(page.text()).toContain('It cannot be run again. The run is being cancelled.')
         expect(button(page, 'Run implement again')).toBeUndefined()
+        expect(button(page, 'Drop it')).toBeDefined()
+    })
+
+    it('says why when the text cannot be read', () => {
+        const unread = agreed({ note: 'The agreement cannot be read.', draft: { ...draft, text: '' } })
+        const page = show({ run: { status: 'waiting', need: 'discussed' }, waiting: waiting(), talk: unread })
+        expect(page.find('.agreement').text()).toContain('The agreement cannot be read.')
         expect(button(page, 'Drop it')).toBeDefined()
     })
 
@@ -322,7 +349,7 @@ describe('what was agreed', () => {
     })
 })
 
-const gate: Gate = { digest: 'g1', documents: [{ kind: 'design', text: '# Design', changes: null }], questions: [] }
+const gate: Gate = { digest: 'g1', documents: [{ kind: 'design', node: 'n7', text: '# Design', changes: null }], questions: [] }
 const atGate = waiting({ need: 'gate', stage: 'design', node: 'n2', gate })
 const designed: Partial<Run> = { class: 'T3', status: 'waiting', need: 'gate', stages: [brief('design', 'n7')] }
 const fromTalk = agreed({ stage: 'design', node: 'n7', draft: { digest: 'd-agreed', text: 'Notes are searched too.', node: 'n7', stage: 'design' } })
@@ -342,11 +369,18 @@ describe('at a gate', () => {
     it('has a button for each document of a T4 gate', () => {
         const three: Gate = {
             ...gate,
-            documents: (['specification', 'alternatives', 'design'] as const).map((kind) => ({ kind, text: kind, changes: null })),
+            documents: (['specification', 'alternatives', 'design'] as const).map((kind) => ({ kind, node: 'wrote-' + kind, text: kind, changes: null })),
         }
-        const stages = [brief('specify', 'n5'), brief('alternatives', 'n6'), brief('design', 'n7')]
-        const page = atDesign({ run: { ...designed, class: 'T4', stages }, waiting: { ...atGate, gate: three } })
-        for (const name of ['Discuss the specification', 'Discuss the alternatives', 'Discuss the design']) expect(button(page, name)).toBeDefined()
+        const page = atDesign({ run: { ...designed, class: 'T4' }, waiting: { ...atGate, gate: three } })
+        // In the order the documents are read above.
+        expect(page.findAll('.discuss-gate button').map((b) => b.text())).toEqual(['Discuss the specification', 'Discuss the alternatives', 'Discuss the design'])
+    })
+
+    it('talks about the node that wrote the document, whatever ran since', async () => {
+        const gateOf: Gate = { ...gate, documents: [{ kind: 'design', node: 'wrote-it', text: '# Design', changes: null }] }
+        const page = atDesign({ waiting: { ...atGate, gate: gateOf } })
+        await open(page, 'Discuss the design')
+        expect(bodies()).toEqual([['/projects/p/runs/r1/talk', { node: 'wrote-it' }]])
     })
 
     it('puts what was agreed into the empty remark, and sends it back naming it', async () => {

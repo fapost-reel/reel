@@ -152,7 +152,11 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/lead/merge.go` | A pull request looked at every 30 s; no check at all after 2 min means none runs; `mergesFor` 10 min past the limit for a forge that is still merging |
 | `domain/executors/talk.go` | `ConversationLimit` 4 hours, the longest a conversation in a terminal lasts |
 | `domain/nodes/draft.go` | The agent's brief is at most 64 KiB and its title 200 characters |
-| `adapters/runtime/claude-code/talk.go` | The result of a conversation is looked for every 500 ms; its terminal starts with 100 columns and 30 rows |
+| `adapters/runtime/claude-code/talk.go` | The result of a conversation is looked for every 500 ms; its terminal starts with 100 columns and 30 rows; `againWithin` 1 min in which a session the CLI does not take is started anew |
+| `adapters/runtime/claude-code/session.go` | `memoryLimit` 32 MiB of a session that is kept |
+| `domain/nodes/discuss.go` | `agreementLimit` 4000 characters of an agreement |
+| `domain/lead/discuss.go` | `journalShown` 2000 events of a step its conversation is given; 5 s before the end of one is written again |
+| `domain/lead/memory.go` | `memoryLimit` 64 MiB of a file of what was said; `dialogKept` 24 h for that of a dialog that made no task |
 | `terminal/ticket.go` | 4 terminals at once on the machine; a ticket for one lives 30 s |
 | `terminal/socket.go` | A frame of the page is at most 64 KiB, 1 MiB may wait to be typed; 30 s to send a frame, 5 s to read out an ended agent; at most 500 columns and 300 rows |
 | `resources/js/terminal.ts` | Input is sent in pieces of 16 KiB; the same bounds of the size |

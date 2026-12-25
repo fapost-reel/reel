@@ -90,7 +90,7 @@ onBeforeUnmount(() => {
             <button v-else ref="ender" type="button" class="btn" :disabled="busy || ending" @click="end">{{ ending ? 'Ending' : 'End the conversation' }}</button>
         </div>
         <p v-if="refusal" class="conversation-line tone-fail" role="alert">{{ refusal }}</p>
-        <p v-if="ask" class="conversation-line c2"><Icon name="pending" />Nothing can be run again from here: {{ ask }}. You can only ask.</p>
+        <p v-if="ask" class="conversation-line c2"><Icon name="pending" />{{ ask }} Nothing can be run again from here, so you can only ask.</p>
         <p v-if="continues && state !== 'failed'" class="conversation-line c2">The conversation goes on from where it stopped.</p>
         <p v-if="state === 'opening'" class="conversation-line c2" role="status">Starting the agent. Reel makes a copy of the code first.</p>
         <p v-if="state === 'failed'" class="conversation-line tone-fail" role="alert">{{ why }}</p>

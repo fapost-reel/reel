@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -251,6 +253,45 @@ func TestDemoShowsEveryState(t *testing.T) {
 				t.Errorf("%s: %d questions, settled %+v", r.Task, len(said.Questions), said.Settled)
 			}
 		}
+		// What can come of a conversation: a text that waits at a gate, one about a stage still at work,
+		// and a talk that broke off before the next stage.
+		talks := map[string]string{}
+		for _, r := range runs {
+			talk, err := nodes.TalkOf(tx, r.ID)
+			if err != nil {
+				return err
+			}
+			if talk.Name == "" {
+				continue
+			}
+			made, err := tx.Nodes(r.ID)
+			if err != nil {
+				return err
+			}
+			stage := ""
+			for _, n := range made {
+				if n.ID == talk.Node {
+					stage = n.Stage
+				}
+			}
+			said := fmt.Sprintf("%s %s holds=%t", stage, talk.End, talk.Holds)
+			if talk.Draft != "" {
+				content, err := files.New(dir).Get(ctx, talk.Draft)
+				if err != nil {
+					return err
+				}
+				first, _, _ := strings.Cut(string(content), "\n")
+				said += ": " + first
+			}
+			talks[r.Task] = said
+		}
+		if want := map[string]string{
+			"search-orders": "design agreement holds=true: Support notes are searched too, but only for managers.",
+			"rename-cart":   "implement agreement holds=true: Leave the database as it is: no table and no column is renamed.",
+			"delivery-date": "implement broken off holds=true",
+		}; !maps.Equal(talks, want) {
+			t.Errorf("conversations %q, want %q", talks, want)
+		}
 		if !seen[nodes.PullReady] {
 			t.Error("no run waits for the answer about its merge")
 		}
@@ -285,6 +326,7 @@ func TestDemoShowsEveryState(t *testing.T) {
 		"reading-progress": "stops running",
 		"card-payments":    "stops waiting class",
 		"search-orders":    "stops waiting gate",
+		"delivery-date":    "stops waiting discussed",
 		"monthly-bill":     "stops waiting gate",
 		"delete-accounts":  "stops waiting gate",
 	} {

@@ -28,7 +28,7 @@ const run: Run = {
 }
 const text = '# Design\n\n<img src=x onerror=alert(1)> **bold**\n' + 'one more line\n'.repeat(4000) + 'the very end\n'
 const gate: Gate = {
-    digest: 'd1', documents: [{ kind: 'design', text, changes: null }],
+    digest: 'd1', documents: [{ kind: 'design', node: 'n-design', text, changes: null }],
     questions: [
         { text: 'Which store?', context: 'Both <b>work</b>.', options: ['sqlite', 'files'], recommended: 'sqlite, it is there' },
         { text: 'A page?', context: '', options: [], recommended: 'yes, a small one' },
@@ -57,9 +57,9 @@ const altsText = '# Alternatives\n\n**Delete** the row.\n'
 const three: Gate = {
     ...gate,
     documents: [
-        { kind: 'specification', text: specText, changes: null },
-        { kind: 'alternatives', text: altsText, changes: null },
-        { kind: 'design', text, changes: null },
+        { kind: 'specification', node: 'n-specification', text: specText, changes: null },
+        { kind: 'alternatives', node: 'n-alternatives', text: altsText, changes: null },
+        { kind: 'design', node: 'n-design', text, changes: null },
     ],
 }
 const critical = (part: Partial<Waiting> = {}) => show({ gate: three, ...part }, { class: 'T4' })
@@ -198,7 +198,7 @@ describe('a design that waits', () => {
 
     it('shows what changed since the answer, and the whole on a press', async () => {
         const page = show({
-            gate: { ...gate, documents: [{ kind: 'design', text, changes: { changed: [{ title: 'Storage', text: '## Storage\n\n<i>Files.</i>' }], same: ['the opening', 'Cost'], gone: ['Cache'] } }] },
+            gate: { ...gate, documents: [{ kind: 'design', node: 'n-design', text, changes: { changed: [{ title: 'Storage', text: '## Storage\n\n<i>Files.</i>' }], same: ['the opening', 'Cost'], gone: ['Cache'] } }] },
         })
         const shown = page.find('.design')
         expect(shown.find('h2').text()).toBe('Design, changed since your answer')
@@ -290,9 +290,9 @@ describe('three texts that wait', () => {
             gate: {
                 ...three,
                 documents: [
-                    { kind: 'specification', text: specText, changes: { changed: [{ title: 'Behaviour', text: '## Behaviour\n\nNew.' }], same: [], gone: [] } },
-                    { kind: 'alternatives', text: altsText, changes: same },
-                    { kind: 'design', text, changes: { changed: [], same: [], gone: ['Cache'] } },
+                    { kind: 'specification', node: 'n-specification', text: specText, changes: { changed: [{ title: 'Behaviour', text: '## Behaviour\n\nNew.' }], same: [], gone: [] } },
+                    { kind: 'alternatives', node: 'n-alternatives', text: altsText, changes: same },
+                    { kind: 'design', node: 'n-design', text, changes: { changed: [], same: [], gone: ['Cache'] } },
                 ],
             },
         })

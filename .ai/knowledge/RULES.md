@@ -76,7 +76,8 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   that sends anything starts from an older commit than the forge gave for it. Checked by `adapters/runtime/ship/base_test.go`, `adapters/runtime/ship/update_test.go` and
   `domain/lead/queue_test.go`. (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps)
 - No process of a run is left after a stage, after a cancel or while the run waits. Checked by
-  `TestNothingIsLeftRunning` in `cmd/reel`. (adr-20261222-everything-is-done-on-the-page) A script after a merge is no part of
+  `TestNothingIsLeftRunning` in `cmd/reel`. (adr-20261222-everything-is-done-on-the-page) The agent of an open conversation is no process of the
+  run: it works in a copy and ends with its terminal. Checked by `cmd/reel/dialog_darwin_test.go`. (adr-20261225-a-person-talks-about-a-step-and-the-stage-runs-again) A script after a merge is no part of
   the run: it has its own limit and stop, and no process of it is left once it ended or Reel stopped. (adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed)
 - Stage agents get no Jig or project agent instructions; the project's knowledge reaches them only through
   the stage request. (adr-20261221-an-executor-is-runtime-provider-and-model)

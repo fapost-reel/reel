@@ -9,7 +9,7 @@ import Icon from './Icon.vue'
  * A conversation that holds the run without a terminal here: open in another window, or broken off.
  * The dock of another stop would offer to close the run, so this stands in its place.
  */
-const props = defineProps<{ address: string; run: Run; waiting: Waiting | null; talk: Talk | null; elsewhere: boolean }>()
+const props = defineProps<{ address: string; run: Run; waiting: Waiting | null; talk: Talk | null; elsewhere: boolean; why?: string }>()
 const emit = defineEmits<{ again: [] }>()
 
 const { busy, refusal, post } = useAction()
@@ -18,9 +18,14 @@ const stage = computed(() => props.talk?.stage || props.waiting?.stage || 'this 
 const waits = computed(() => props.run.status === 'waiting')
 const before = computed(() => props.talk?.before || (waits.value ? props.waiting?.stage : '') || '')
 const working = computed(() => props.run.stages.find((s) => s.nodes.some((n) => n.id === props.run.stoppable?.node))?.name ?? '')
+/** Ended and agreed nothing, and yet the run could not be let go. */
+const held = computed(() => props.talk?.how === 'ended')
 const happened = computed(() => {
-    const ended = props.talk?.ended ? 'It ' + (props.talk.how === 'not started' ? 'was tried' : 'broke off') + ' at ' + minutes(Date.parse(props.talk.ended)) + '. ' : ''
-    return ended + (working.value
+    const verb = props.talk?.how === 'not started' ? 'was tried' : held.value ? 'ended' : 'broke off'
+    const ended = props.talk?.ended ? 'It ' + verb + ' at ' + minutes(Date.parse(props.talk.ended)) + '. ' : ''
+    // Why is known where this window's own socket said it.
+    const said = props.why ? props.why.replace(/\.?$/, '. ') : ''
+    return ended + said + (working.value
         ? 'Nothing was agreed. ' + working.value + ' is still working. When it has finished, the run waits.'
         : 'Nothing was agreed, and nothing of this run is working.')
 })
@@ -33,7 +38,8 @@ const happened = computed(() => {
     </section>
     <section v-else class="dock" :class="{ quiet: !waits }" aria-label="Conversation broke off">
         <p v-if="waits" class="dock-kicker tone-wait"><Icon name="waiting" />Waiting for you<template v-if="before"> before {{ before }}</template></p>
-        <p><b>The conversation about {{ stage }} {{ talk?.how === 'not started' ? 'did not start' : 'broke off' }}.</b></p>
+        <p v-if="held"><b>The run is still held after the conversation about {{ stage }}.</b></p>
+        <p v-else><b>The conversation about {{ stage }} {{ talk?.how === 'not started' ? 'did not start' : 'broke off' }}.</b></p>
         <p class="c2">{{ happened }}</p>
         <p v-if="talk?.note" class="c2">{{ talk.note }}</p>
         <p v-if="refusal" class="tone-fail" role="alert">{{ refusal }}</p>

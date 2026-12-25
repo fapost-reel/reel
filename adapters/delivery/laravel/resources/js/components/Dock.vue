@@ -13,7 +13,7 @@ import SendPreview from './SendPreview.vue'
 // inline: the decision of a gate stands in the page, after the documents it is about.
 // pause: a pause that was asked for and is honoured after the answer. stopped: who stopped the stage.
 const props = defineProps<{ waiting: Waiting; runClass: string; busy: boolean; address?: string; findings?: Finding[]; inline?: boolean; pause?: boolean; stopped?: Said | null; talk?: Talk | null; talking?: boolean }>()
-const emit = defineEmits<{ act: [path: string, data: Record<string, unknown>]; discuss: [stage: string] }>()
+const emit = defineEmits<{ act: [path: string, data: Record<string, unknown>]; discuss: [node: string, stage: string] }>()
 
 /** The run waits for the word on the class the agent judged; it has none of its own yet. */
 const unjudged = computed(() => props.waiting.need === 'class' && !props.runClass)
@@ -200,7 +200,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             :agreement="talk?.draft ?? null"
             :agreed-at="talk?.ended ?? ''"
             :talking="!!talking"
-            @discuss="emit('discuss', $event)"
+            @discuss="(node, stage) => emit('discuss', node, stage)"
             @approve="(digest) => send('approve', { digest })"
             @answer="send('design-answer', $event)"
             @close="send('cancel')"

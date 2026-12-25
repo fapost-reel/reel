@@ -106,9 +106,12 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST give the agent the limits, tools and token of a stage and nothing more, and no instruction of the project.
 - MUST stop every process before it reads the result it returns. The one exception: while the agent lives it may look at the
   file, with the same guards, to learn whether it can be taken. Only a reason why not leaves such a look.
-- MUST refuse an opening text with a known secret; return nil from `Close` only when no process and no state directory is left,
+- MUST refuse a file or a patch it is given that holds a known secret; return nil from `Close` only when no process and no state directory is left,
   remove that directory only after a proven stop, and name in `Left` every conversation whose directory is still there.
-- MUST NOT keep what was said, or put it or the token into a file.
+- MAY not know the cost, and not be able to go on with a session: it then starts anew and says so.
+- MUST lay a patch on its tree before the agent starts, or start nothing; take the snapshot of `Unfinished` without writing to the tree it reads;
+  and give what `Memory` and `Remember` return only after every process has stopped, never with a known secret.
+- MUST NOT leave what was said in a file after the end unless it was asked to keep it (`Keep`), and never the token.
 
 **Sandbox** (`domain/workspace`)
 

@@ -13,7 +13,7 @@ const props = defineProps<{ gate: Gate; busy: boolean; agreement?: Agreed | null
 const emit = defineEmits<{
     approve: [digest: string]
     answer: [data: { digest: string; choices: { id: string; choice: string }[]; remark: string; about: string; draft: string }]
-    discuss: [stage: string]
+    discuss: [node: string, stage: string]
     close: []
 }>()
 
@@ -44,7 +44,7 @@ const about = ref<DocumentKind>('design')
 const on = computed(() => (several.value && remark.value.trim() ? about.value : ''))
 const backTo = computed(() => documents.find((d) => d.kind === on.value)?.stage ?? 'design')
 /** The documents a conversation can be had about: those the gate shows. */
-const shown = computed(() => documents.filter((d) => props.gate.documents.some((g) => g.kind === d.kind)))
+const shown = computed(() => props.gate.documents.map((g) => ({ ...documents.find((d) => d.kind === g.kind)!, node: g.node })))
 /** The digest of the agreement whose text the remark holds, "" for none, and that text as it came. */
 const taken = ref('')
 let came = ''
@@ -176,7 +176,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
         <button type="button" class="btn" :class="{ primary: changed }" :disabled="busy || !changed" @click="sendBack">Send back to {{ backTo }}</button>
         <button type="button" class="btn" :disabled="busy" @click="emit('close')">Close</button>
         <span class="discuss-gate">
-            <button v-for="d in shown" :key="d.kind" type="button" class="btn" :disabled="busy || talking" @click="emit('discuss', d.stage)">Discuss the {{ d.kind }}</button>
+            <button v-for="d in shown" :key="d.kind" type="button" class="btn" :disabled="busy || talking" @click="emit('discuss', d.node, d.stage)">Discuss the {{ d.kind }}</button>
         </span>
     </div>
 </template>

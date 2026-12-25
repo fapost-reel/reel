@@ -310,10 +310,17 @@ Use in: source code, documentation.
 ## Conversation
 
 A person talking with an agent in a terminal on the page, from the opening of the terminal until the agent has written its
-result or either of them ends it. The dialog about a new task is one and is no node, for no task exists yet.
+result or either of them ends it. It is about a new task or about a step of a run, and is no node itself.
 
 Informal synonyms: dialog, chat, session.
 Use in: source code, documentation.
+
+## Agreement
+
+What a person confirmed of a conversation about a step: a text the stage is given as an answer when it runs again. Until then it is a draft.
+
+Informal synonyms: outcome, conclusion.
+Use in: source code, schema, documentation.
 
 ## Pause
 

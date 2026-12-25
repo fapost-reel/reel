@@ -48,6 +48,8 @@ The result file, named below, is one JSON object and nothing else, without a cod
 - At most 4000 characters.
 - Only what was agreed, as instructions that stand on their own: the agent that reads them has not seen this
   conversation. Never a retelling of what was said.
+- Nothing of your own: no steps, checks or limits the two of you did not speak about, however sensible. The stage has its
+  instruction and its inputs and knows how to work. When the person gives the wording themself, write that wording.
 - No key, token or password, and no personal data the task does not need.
 
 Write the file under a temporary name beside the result file and rename it into place. Writing it ends the

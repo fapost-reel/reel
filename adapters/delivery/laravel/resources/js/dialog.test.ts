@@ -285,6 +285,18 @@ describe('a conversation the new task takes over', () => {
         expect((await created(page)).talk).toBe('talk-9')
     })
 
+    it('is named to the next dialog, which goes on from it and may move the name', async () => {
+        named()
+        const page = show()
+        await discuss(page)
+        await close(page)
+        asked = daemon(async () => ({ id: 't2', talk: 'talk-10', error: '' }))
+        await discuss(page)
+        expect(JSON.parse(asked[0].init.body as string)).toEqual({ title: '', id: '', goal: '', talk: 'talk-9' })
+        await close(page)
+        expect((await created(page)).talk).toBe('talk-10')
+    })
+
     it('is kept over a reload, as the form is, and gone with the task', async () => {
         named()
         const page = show()

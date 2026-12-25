@@ -119,11 +119,6 @@ function discuss(node: string, stage: string) {
     broke.value = ''
     chat.value = { n: ++opened, node, stage, ask: known?.ask ?? '', continues: !!known?.continues }
 }
-/** A document of a gate is talked about with the node that wrote it. */
-function discussStage(name: string) {
-    const last = props.run?.stages.find((s) => s.name === name)?.nodes.at(-1)
-    if (last) discuss(last.id, name)
-}
 function chatOver(why = '') {
     chat.value = null
     broke.value = why
@@ -131,7 +126,7 @@ function chatOver(why = '') {
 
 const draft = computed(() => props.talk?.draft ?? null)
 /** At a gate what was agreed about one of its documents goes into the remark, not into a text of its own. */
-const gateDraft = computed(() => (gate.value && draft.value && ['design', 'specify', 'alternatives'].includes(draft.value.stage) ? draft.value : null))
+const gateDraft = computed(() => (gate.value && draft.value?.text && ['design', 'specify', 'alternatives'].includes(draft.value.stage) ? draft.value : null))
 const address = computed(() => '/projects/' + props.project.id + '/runs/' + props.run?.id)
 
 /** What the conversations put in the dock's place; "" leaves the dock as it is. */
@@ -143,7 +138,7 @@ const talking = computed<'' | 'chat' | 'agreement' | 'ending' | 'elsewhere' | 'b
     // This window's own, with no end written yet: it has not broken off.
     if (!draft.value && talk && talk.name === mine.value && !talk.how) return 'ending'
     if (talk?.live && talk.name !== mine.value) return 'elsewhere'
-    if (!draft.value && talk?.holds && !talk.live && (talk.how === 'broken off' || talk.how === 'not started')) return 'broken'
+    if (!draft.value && talk?.holds && !talk.live && talk.how !== 'agreement' && talk.how) return 'broken'
     // The dock of another stop would offer to close the run.
     return props.waiting?.need === 'discussed' && !draft.value ? 'broken' : ''
 })
@@ -207,7 +202,7 @@ function loadOlder() {
             </p>
             <!-- First, so that it is what the person sees above the question. -->
             <Design v-if="waiting?.gate" :key="[waiting.node, waiting.stop, waiting.gate.digest].join()" :gate="waiting.gate" />
-            <Dock v-if="gate && waiting" inline :waiting="waiting" :run-class="run.class" :busy="busy" :pause="pauseAsked" :talk="talk" :talking="!!chat || !!talk?.live" @act="act" @discuss="discussStage" />
+            <Dock v-if="gate && waiting" inline :waiting="waiting" :run-class="run.class" :busy="busy" :pause="pauseAsked" :talk="talk" :talking="!!chat || !!talk?.live" @act="act" @discuss="discuss" />
             <RouteTable :stages="run.stages" :clock="clock" :node="node?.id" :stage="stage?.name" @node="showNode" @stage="chosen = $event" />
             <AfterMerge
                 v-if="run.scripts"
@@ -250,6 +245,7 @@ function loadOlder() {
                 :draft="draft!"
                 :discuss="node?.id === draft!.node ? node.discuss : undefined"
                 :stops="run!.stoppable?.node === draft!.node"
+                :note="talk!.note"
                 @again="discuss(draft!.node, draft!.stage)"
             />
             <section v-else-if="talking === 'ending'" class="dock quiet" aria-label="Conversation">
@@ -262,6 +258,7 @@ function loadOlder() {
                 :waiting="waiting"
                 :talk="talk ?? null"
                 :elsewhere="talking === 'elsewhere'"
+                :why="talk?.name === mine ? broke : ''"
                 @again="discuss(talk!.node, talk!.stage)"
             />
             <GateLine v-if="gate" :documents="gate.documents.length" />

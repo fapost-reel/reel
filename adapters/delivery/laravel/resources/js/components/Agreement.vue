@@ -5,7 +5,7 @@ import type { Agreed, Discuss } from '../types'
 import Icon from './Icon.vue'
 
 /** What was agreed, for the person to change and confirm. Its parent keys it by the digest. */
-const props = defineProps<{ address: string; draft: Agreed; discuss?: Discuss; stops: boolean }>()
+const props = defineProps<{ address: string; draft: Agreed; discuss?: Discuss; stops: boolean; note: string }>()
 const emit = defineEmits<{ again: [] }>()
 
 // What the person changed outlasts a reload, and another conversation about the same text.
@@ -51,12 +51,13 @@ onMounted(() => {
         <p class="dock-kicker tone-wait"><Icon name="waiting" />What you agreed about {{ stage }}</p>
         <p class="c2">The agent wrote it. Change it as you like: the stage gets this text and nothing else of the conversation.</p>
         <textarea ref="field" v-model="text" class="field agreed" rows="6" maxlength="4000" :aria-label="'What you agreed about ' + stage" :disabled="busy" />
-        <p v-if="ask" class="c2">It cannot be run again: {{ ask }}.</p>
+        <p v-if="ask" class="c2">It cannot be run again. {{ ask }}</p>
         <template v-else>
             <p v-if="stopping" class="c2">{{ stage }} is still working. It is stopped, and a new run of it goes on from the files as they are, with this text beside its inputs. The stopped one stays in the list.</p>
             <p v-else class="c2">A new run of {{ stage }} gets this text beside its inputs. The former one stays in the list.</p>
             <p v-if="then.length" class="c2">After it these run again: {{ then.join(', ') }}.</p>
         </template>
+        <p v-if="note" class="c2" role="status">{{ note }}</p>
         <p v-if="refusal" class="tone-fail" role="alert">{{ refusal }}</p>
         <div class="actions stay">
             <button v-if="!ask" type="button" class="btn primary" :disabled="busy || !text.trim()" @click="confirm">{{ stopping ? 'Stop ' + stage + ' and run it again' : 'Run ' + stage + ' again' }}</button>
