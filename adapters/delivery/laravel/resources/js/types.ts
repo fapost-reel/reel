@@ -304,6 +304,16 @@ export interface Frame {
     decidedCount: number
     /** When the server read this, by its clock. */
     now: string
+    /** Absent only where the server has no forge. */
+    forge?: Forge
+}
+
+/** What the project's forge calls itself and a pull request, and the program that signs in. */
+export interface Forge {
+    service: string
+    request: string
+    /** "" where none was read. */
+    tool: string
 }
 
 export interface Question {

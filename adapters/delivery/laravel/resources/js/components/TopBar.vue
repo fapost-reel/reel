@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
+import { useForge } from '../forge'
 import { time } from '../format'
 import { levels } from '../levels'
 import type { State } from '../live'
@@ -25,8 +26,9 @@ const refusal = ref('')
 const busy = ref(false)
 
 // The level is set in Settings; here it is only said, beside the switch it goes with.
+const forge = useForge()
 const reaches = computed(() => {
-    const name = levels.find((l) => l.level === props.frame.autopilot.reach)?.name
+    const name = levels(forge.value).find((l) => l.level === props.frame.autopilot.reach)?.name
     return props.frame.autopilot.reach === 'ask' ? name : 'up to ' + name
 })
 

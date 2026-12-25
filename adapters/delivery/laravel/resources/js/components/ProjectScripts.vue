@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ask, useAction } from '../actions'
+import { useForge } from '../forge'
 import { limit, moment, type ProjectScripts } from '../scripts'
 
 /**
@@ -30,6 +31,7 @@ async function read() {
 onMounted(read)
 
 const { busy, refusal, post } = useAction()
+const forge = useForge()
 // The yes names the text that was shown: another one by now is refused, and shown.
 const allow = () => post(props.address + '/settings/scripts/allow', { digest: scripts.value!.digest }, { onFinish: read })
 const off = () => post(props.address + '/settings/scripts/off', {}, { onFinish: read })
@@ -66,7 +68,7 @@ const none = computed(() => scripts.value && !scripts.value.found && !scripts.va
         <p v-else-if="scripts.problem" class="tone-fail" role="alert">{{ scripts.problem }}</p>
         <template v-else>
             <p v-if="scripts.allowed" class="c2">Allowed on {{ moment(scripts.allowedAt) }}. Merges since then run them.</p>
-            <p v-else class="c2">After Reel merges a run's pull request, it runs these scripts of <code>.reel/hooks.yaml</code> on this Mac.</p>
+            <p v-else class="c2">After Reel merges a run's {{ forge.request }}, it runs these scripts of <code>.reel/hooks.yaml</code> on this Mac.</p>
             <ul class="script-list">
                 <li v-for="row in rows" :key="row.path">
                     <div class="script-row">
@@ -84,7 +86,7 @@ const none = computed(() => scripts.value && !scripts.value.found && !scripts.va
             </ul>
             <template v-if="!scripts.allowed">
                 <p class="script-warning">
-                    They run with your rights: the network, your files, the Keychain, <code>gh</code> and ssh. A script that starts code of the project gives
+                    They run with your rights: the network, your files, the Keychain, <code>{{ forge.tool }}</code> and ssh. A script that starts code of the project gives
                     your rights to that code too, also when the autopilot merged it. Other programs see its arguments and environment, so keep tokens out of
                     both. If a file in <code>.reel/hooks/</code> or the list changes, Reel asks again.
                 </p>

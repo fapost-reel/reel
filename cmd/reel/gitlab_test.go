@@ -53,6 +53,10 @@ func TestTheChainOnGitLab(t *testing.T) {
 			v := visit(t, data)
 			at := addProject(t, v, repo, "change-word")
 			v.post(at, at+"/reach", map[string]any{"level": level})
+			// The page speaks as the adapter of origin does.
+			if words := string(v.get(at).Props["forge"]); words != `{"service":"GitLab","request":"merge request","tool":"glab"}` {
+				t.Errorf("the page's forge: %s", words)
+			}
 			runAt := v.post(at, at+"/runs", map[string]string{"task": "change-word"}).url
 			v.seeAndSend(runAt)
 			_, run := v.until(runAt, "completed", func(r shownRun) bool {

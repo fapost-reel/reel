@@ -7,6 +7,7 @@ import KnowledgeDocument from '../components/KnowledgeDocument.vue'
 import NoData from '../components/NoData.vue'
 import SentDecisions from '../components/SentDecisions.vue'
 import Status from '../components/Status.vue'
+import { forgeWords } from '../forge'
 import {
     choices, decisions as counted, fell, files, groups, kind, link, means, sends, settle, standing, useMarks,
     type Doc, type Fallen, type Held, type Read, type SentSet, type Verdict,
@@ -18,11 +19,12 @@ import '../../css/settings.css'
 
 const props = defineProps<Frame & { set?: SentSet | null }>()
 
+const forge = computed(() => forgeWords(props.forge))
 const address = computed(() => '/projects/' + props.project.id + '/knowledge')
 const connection = useLive({
     project: props.project.id,
     run: () => '',
-    // The documents are read from git and GitHub, so a live message leaves them alone.
+    // The documents are read from git and the forge, so a live message leaves them alone.
     request: () => ({ only: [...frameProps, 'set'] }),
 })
 
@@ -190,10 +192,10 @@ const off = computed(() => !chosen.value.length || busy.value || underWay.value 
 
 const line = computed(() => {
     if (busy.value) return 'Reel is writing the decisions.'
-    if (underWay.value) return 'The next ones can be sent when this pull request is merged.'
-    if (stale.value) return 'GitHub did not answer, so nothing can be sent now.'
+    if (underWay.value) return `The next ones can be sent when this ${forge.value.request} is merged.`
+    if (stale.value) return `${forge.value.Service} did not answer, so nothing can be sent now.`
     if (failed.value || read.value?.why) return 'Nothing can be sent now.'
-    return chosen.value.length ? sends[read.value!.level] : 'Nothing is written until you send.'
+    return chosen.value.length ? sends(forge.value)[read.value!.level] : 'Nothing is written until you send.'
 })
 
 /** The last sending that was refused: the documents the refusal names, as they were sent, or its words. */
@@ -271,8 +273,8 @@ const shownSet = computed(() => {
                 </div>
                 <div v-if="stale" class="banner quiet" role="status">
                     <Icon name="pause" />
-                    <span v-if="silent" class="banner-text"><b>GitHub did not answer.</b> The page is as it was read before, and your choices are kept.</span>
-                    <span v-else class="banner-text"><b>GitHub did not answer.</b> This is the main branch as it was last seen. {{ read!.why }}</span>
+                    <span v-if="silent" class="banner-text"><b>{{ forge.Service }} did not answer.</b> The page is as it was read before, and your choices are kept.</span>
+                    <span v-else class="banner-text"><b>{{ forge.Service }} did not answer.</b> This is the main branch as it was last seen. {{ read!.why }}</span>
                     <button type="button" class="btn small" @click="load">Try again</button>
                 </div>
                 <p v-if="told.length" class="banner quiet" role="status">
@@ -310,11 +312,11 @@ const shownSet = computed(() => {
                     <button type="button" class="btn" @click="show(doc.path)">{{ met?.path === doc.path ? 'Read it again' : 'Read it' }}</button>
                 </div>
                 <div v-else-if="decided" class="know-choose">
-                    <p v-if="held!.underWay" class="c2">You decided this one. It is in force once the pull request is merged.</p>
+                    <p v-if="held!.underWay" class="c2">You decided this one. It is in force once the {{ forge.request }} is merged.</p>
                     <template v-else>
                         <p class="c2">
                             An earlier set decided this one, and it is not merged. {{ held!.reason }}
-                            <a v-if="link(held!.url)" :href="link(held!.url)" target="_blank" rel="noreferrer">Pull request #{{ held!.number }}</a>
+                            <a v-if="link(held!.url)" :href="link(held!.url)" target="_blank" rel="noreferrer">{{ forge.Request }} #{{ held!.number }}</a>
                             <code v-else>{{ held!.branch }}</code>
                         </p>
                         <button v-if="!read!.stale && !forbidden" type="button" class="btn" @click="decideAgain">Decide again</button>

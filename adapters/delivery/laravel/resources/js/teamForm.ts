@@ -65,7 +65,7 @@ export function useTeamForm(address: () => string, team: () => Team) {
         clear()
     }
 
-    // Reel asks git and GitHub for it, which takes seconds. An answer that comes late is dropped.
+    // Reel asks git and the forge for it, which takes seconds. An answer that comes late is dropped.
     async function show() {
         addTyped()
         const mine = ++asked

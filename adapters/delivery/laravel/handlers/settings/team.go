@@ -120,7 +120,11 @@ func (h *Handler) team(ctx context.Context, p nodes.Project) team {
 	} else {
 		out.AskBase = t.BaseBranch != "" && sends(level(p)) && h.DefaultBranch != nil
 	}
-	out.Rows = rows(t)
+	request := "pull request"
+	if h.Words != nil {
+		request = frame.Words(ctx, h.Words, p.Path).Request
+	}
+	out.Rows = rows(t, request)
 	out.Template = cmp.Or(t.BranchTemplate, rules.DefaultBranchTemplate)
 	out.Carry = append(out.Carry, t.Carry...)
 	if h.Changes != nil {
@@ -133,8 +137,9 @@ func (h *Handler) team(ctx context.Context, p nodes.Project) team {
 	return out
 }
 
-// rows are the settings of the team that are read from a commit, in the order of the domain's list.
-func rows(t rules.Team) []row {
+// rows are the settings of the team that are read from a commit, in the order of the domain's list. request is
+// what the forge calls a pull request.
+func rows(t rules.Team, request string) []row {
 	// Only what the file turns off is told as set.
 	optional := ""
 	if t.FrontmatterOptional {
@@ -143,9 +148,9 @@ func rows(t rules.Team) []row {
 	said := map[string]struct{ value, unset, means string }{
 		"branch_template": {t.BranchTemplate, "", "The name of a run's branch."},
 		"carry":           {strings.Join(t.Carry, ", "), "nothing", "Ignored paths copied into the tree of an autopilot run, beside what the profiles name."},
-		"base_branch":     {t.BaseBranch, "the default branch of origin", "Where a pull request goes."},
+		"base_branch":     {t.BaseBranch, "the default branch of origin", "Where a " + request + " goes."},
 		"flow":            {t.Flow, "", "With staging Reel starts no run here yet."},
-		"forge":           {t.Forge, "", "With none Reel opens no pull request."},
+		"forge":           {t.Forge, "", "With none Reel opens no " + request + "."},
 		"hooks_ready": {strings.Join(t.HooksReady, ", "), "none", scripts(t.HooksReady,
 			"Scripts Reel runs after the project's checks. One that refuses is repaired or waits for you.")},
 		"hooks_consolidate": {strings.Join(t.HooksConsolidate, ", "), "none", scripts(t.HooksConsolidate,

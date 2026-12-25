@@ -25,7 +25,7 @@ export interface Team {
     commit: string
     /** Why the team's rules keep a run from starting or from being sent, or "". */
     holds: string
-    /** Only GitHub can tell whether git.base_branch holds runs back. */
+    /** Only the forge can tell whether git.base_branch holds runs back. */
     askBase: boolean
     rows: TeamSetting[]
     /** What the form starts with, and the ignored folders of packages found in the project's folder. */

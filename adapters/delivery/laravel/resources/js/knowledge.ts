@@ -1,5 +1,6 @@
 // What a person decides about in a project's knowledge: what the handler answers, the words for it,
 // and the marks that wait to be sent.
+import type { ForgeWords } from './forge'
 import { ref } from 'vue'
 import type { Said } from './status'
 import type { Level } from './types'
@@ -129,13 +130,13 @@ export function standing(d: Doc, held: Held | null, mark: Mark | undefined, agai
 }
 
 /** What a yes does at each level. */
-export const sends: Record<Level, string> = {
+export const sends = ({ service, request }: ForgeWords): Record<Level, string> => ({
     ask: 'Reel takes it as far as the level of the project says.',
     commit: 'Reel keeps the commit in a branch of your repository and sends nothing.',
-    branch: 'Reel pushes one branch to GitHub and opens no pull request.',
-    pull_request: 'Reel opens one pull request and leaves it for you to merge.',
-    merge: 'Reel opens one pull request and merges it once its checks pass.',
-}
+    branch: `Reel pushes one branch to ${service} and opens no ${request}.`,
+    pull_request: `Reel opens one ${request} and leaves it for you to merge.`,
+    merge: `Reel opens one ${request} and merges it once its checks pass.`,
+})
 
 export interface Mark {
     verdict: Verdict

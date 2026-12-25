@@ -4,6 +4,7 @@
 package frame
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
 )
@@ -300,4 +302,14 @@ func Said(err error) string {
 		text += "."
 	}
 	return Short(text)
+}
+
+// wordsWithin bounds the asking of a forge for its words: it may start git, ssh or glab.
+const wordsWithin = 2 * time.Second
+
+// Words are those ask gives for the checkout's origin, waited for no longer than wordsWithin.
+func Words(ctx context.Context, ask func(context.Context, string) forge.Words, root string) forge.Words {
+	ctx, cancel := context.WithTimeout(ctx, wordsWithin)
+	defer cancel()
+	return ask(ctx, root)
 }

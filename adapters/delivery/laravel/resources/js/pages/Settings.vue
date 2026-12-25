@@ -6,6 +6,7 @@ import Command from '../components/Command.vue'
 import ProjectScripts from '../components/ProjectScripts.vue'
 import SettingRow from '../components/SettingRow.vue'
 import TeamSettings from '../components/TeamSettings.vue'
+import { forgeWords } from '../forge'
 import { levelMeans, levels } from '../levels'
 import { useSetting, type Own, type Team, type TeamChange } from '../settings'
 import { frameProps, reload, useLive } from '../socket'
@@ -15,8 +16,10 @@ import '../../css/settings.css'
 const props = defineProps<Frame & { own: Own; team: Team; teamChange?: TeamChange | null }>()
 
 const address = (path: string) => '/projects/' + props.project.id + path
+// The words of the project's forge; `forge` below is what came with the logins.
+const said = computed(() => forgeWords(props.forge))
 
-// The team's part is read from git and GitHub, so a refresh of the frame leaves it alone.
+// The team's part is read from git and the forge, so a refresh of the frame leaves it alone.
 const connection = useLive({
     project: props.project.id,
     run: () => '',
@@ -59,7 +62,7 @@ async function askBase() {
     try {
         base.value = (await ask<{ holds: string }>(address('/settings/base'))).holds
     } catch {
-        base.value = 'git.base_branch could not be compared with the default branch on GitHub. Reload the page to try again.'
+        base.value = `git.base_branch could not be compared with the default branch on ${said.value.service}. Reload the page to try again.`
     }
 }
 watch(() => [props.team.askBase, props.team.commit, props.autopilot.reach], askBase, { immediate: true })
@@ -81,7 +84,7 @@ watch(
                     <tbody>
                         <SettingRow name="Level" field="set-level" :refusal="level.refusal()">
                             <select id="set-level" v-model="fields.level.value" class="field" :disabled="level.busy.value" @change="level.save()">
-                                <option v-for="l in levels" :key="l.level" :value="l.level">{{ l.name }}</option>
+                                <option v-for="l in levels(said)" :key="l.level" :value="l.level">{{ l.name }}</option>
                             </select>
                             <template #means>How far Reel takes the work. {{ levelMeans(autopilot.reach) }}</template>
                         </SettingRow>
@@ -114,7 +117,7 @@ watch(
                                 <input id="set-wait" v-model="fields.wait.value" type="text" inputmode="numeric" class="field set-number" autocomplete="off" :disabled="wait.busy.value" @change="wait.save()" />
                                 <span class="c3">minutes</span>
                             </span>
-                            <template #means>How long a pull request's checks are waited on before a merge is given up, 1 to 1440.</template>
+                            <template #means>How long a {{ said.request }}'s checks are waited on before a merge is given up, 1 to 1440.</template>
                         </SettingRow>
                         <SettingRow :name="forge.service ? `${forge.service} account` : 'Account'" field="set-account" :refusal="account.refusal()">
                             <p v-if="logins === null" class="c2" role="status">Reading the accounts</p>

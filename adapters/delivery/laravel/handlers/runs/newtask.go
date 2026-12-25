@@ -193,13 +193,13 @@ func (w wrong) response() *web.Response {
 }
 
 // fields are the reasons that can be seen in the form itself.
-func (f newTaskForm) fields(t nodes.NewTask) wrong {
+func (f newTaskForm) fields(t nodes.NewTask, request func() string) wrong {
 	w := wrong{}
 	if t.ID == "" {
 		w.add("id", "Give the task an id. It names the task's folder.")
 	}
 	if t.Title == "" {
-		w.add("title", "Give the task a title. It names the run and the pull request.")
+		w.add("title", "Give the task a title. It names the run and the "+request()+".")
 	}
 	if t.Goal == "" {
 		w.add("goal", "Say what to do and why. The agents work from it.")
@@ -283,7 +283,7 @@ func (h *Handler) Create(r *web.Request) *web.Response {
 	}
 	id := r.PathValue("project")
 	task := form.task()
-	reasons := form.fields(task)
+	reasons := form.fields(task, func() string { return h.request(r) })
 	if form.Start && h.Machine == nil {
 		reasons.add("start", h.noMachine())
 	}
