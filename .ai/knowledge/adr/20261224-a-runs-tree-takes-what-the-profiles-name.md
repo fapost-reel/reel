@@ -61,3 +61,4 @@ them into `worktree.carry`, and every such run waited for a person. In Jig a pro
 - What is carried is as old as the project's folder. Reel compares the names of PHP's packages, not their versions: tests may run on
   older ones than the lock asks for, and a tool that comes with a newer version of an installed package is still a skip where the project has no lock.
 - An agent can change the packages of its tree. That is in no change that is sent, and a check after it uses them.
+- The filled tree of a run checked in a container is then moved beside the project (adr-20261225-checks-run-in-the-container-a-person-allowed).

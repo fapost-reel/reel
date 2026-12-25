@@ -76,10 +76,11 @@ Reel (M1, M7); the person leads the project by conversation inside Reel.
 - [ ] `conversations-live-on` — Conversations live on — a conversation goes on when its page is closed, several run at once, and one cut off by a restart is offered to be resumed (after: Conversations — it changes how they live)
 - [ ] `all-projects-page` — All projects page — every project on the machine with its running tasks, its queue and what waits for the person; the entry page of the interface (after: Observation screen — it links into each project)
 - [x] `stable-and-next-channels` — Stable and next channels — work runs on a stable build, development on next, an explicit switch with no run in progress
-- [ ] Reel starts at login — a launchd agent runs `reel serve`, with a `PATH` of its own; first what macOS asks of the person is tried on their Mac (after: Stable and next channels — the agent starts the current build)
+- [ ] `stable-comes-from-releases` — Stable comes from releases — a version, a tag and notes for people; stable takes only a release, next goes on taking `main` (after: Stable and next channels — it changes what stable accepts)
+- [ ] `reel-at-login` — Reel starts at login — a launchd agent runs `reel serve`, with a `PATH` of its own; first what macOS asks of the person is tried on their Mac (after: Stable and next channels — the agent starts the current build)
 - [ ] `connect-a-project` — Connect a project — "Connect project" in the interface: pick a folder, Reel does the rest; with Jig, the attach path; without Jig, Reel's own init (`.ai/` skeleton in Jig's format, process file, knowledge populated by an interactive node), one commit (after: reel attach and detach — a folder with Jig goes there; after: All projects page — the button lives there)
 - [ ] Desktop app — a menu bar app, a native Swift shell around the daemon's page: a WKWebView window entered by a one-time code over the daemon's socket, the menu bar item showing what waits for the person and opening the window, no Dock icon; the daemon registered as a login item through `SMAppService`, so `reel serve` is no longer run by hand; a press on a notification opens the window (after: Stable and next channels — the app starts only the stable daemon; after: All projects page — the window opens on it; after: Notifications — a press leads into the window)
-- [ ] `the-cutover` — The cutover — Reel's own repository moves from Jig to Reel (after: reel attach and detach — the cutover is the attach; after: Codex CLI executor; after: OpenCode executor — the MVP needs all three; after: Stable and next channels — Reel must not replace itself mid-run; after: The spec by words, Small fix from a conversation, Conversations live on — without them the person loses the way they lead the project today)
+- [ ] `the-cutover` — The cutover — Reel's own repository moves from Jig to Reel (after: reel attach and detach — the cutover is the attach; after: Codex CLI executor; after: OpenCode executor — the MVP needs all three; after: Stable and next channels — Reel must not replace itself mid-run; after: Stable comes from releases — Reel moves to itself on a released version; after: The spec by words, Small fix from a conversation, Conversations live on — without them the person loses the way they lead the project today)
 
 ## Phase 4 — External contour
 
@@ -136,6 +137,37 @@ from `research.md` (local vs cloud implementer) ran on reference tasks with seve
 - [ ] fog: teams and a shared server — after the first version
 - [ ] fog: Jig's epics, releases and pull-request review in Reel — after the MVP
 
+## Phase 9 — Reel for other people
+
+Goal: people other than the owner use Reel, a wider circle at each step. Done when: a colleague gets from a clone to a
+first run by the README alone; three people of a closed circle each led five tasks to a merge in projects of their own
+without the owner's help; the repository is open under MIT.
+
+The number is a name, not an order: the first four items come now, beside phase 3, the rest after the cutover.
+
+Now, for colleagues who build from the sources:
+
+- [ ] `readme-and-licence` — README and licence — what to install, the build, the first run, the token, where to report a fault, changes by pull request only; `LICENSE` (MIT), the notices of what Reel carries from others; the ADR on the node's token says that everybody runs on a subscription of their own
+- [ ] `reel-names-its-programs` — Reel names what it lacks — the build and This Mac say which program Reel itself needs is missing or too old (Go, Node, Xcode's tools, git, gh or glab, Claude Code, the token) and how to get it; what a project asks for is `old-programs-are-told-before-a-run`
+
+Before the first work project of a colleague:
+
+- [ ] `unproven-work-waits` — Unproven work waits for a person — where Reel ran no check of its own, no run is merged without a person's yes, the autopilot's too, and the page says why
+- [ ] `tools-in-the-home-folder` — Tools in the home folder — a person lets a project's runs read the tools kept there (nvm, pyenv, rustup, Maven, Gradle), read only and by name; keys and logins stay closed
+- [ ] `what-reel-cannot-carry` — What Reel cannot carry — connecting a project says before the first run what will not work: a forge that is not supported, submodules, LFS, required signatures, no checks, a history too large (after: Connect a project — it is said there)
+
+For the closed circle:
+
+- [ ] `signed-release` — A signed release — a release is a ready program, signed and notarized, its notification program too, for named processors and macOS versions, in a public repository of releases and instructions only (after: Stable comes from releases — it is what is signed; after: The cutover — strangers get Reel once it has led its own work)
+- [ ] `update-by-button` — Update by a button — This Mac shows a new release, downloads it, checks its signature and switches as it does today; a bad release is withdrawn, and a fix goes out the same way (after: A signed release — there is nothing to download before it)
+- [ ] `report-a-fault` — Report a fault — a button prepares a report (versions, the step, the error; no code, task texts, keys or paths), the person reads and edits it word for word and sends it to GitHub Issues themself (after: A signed release — the circle reports in its repository)
+- [ ] `first-run-guide` — The first run is led — the page leads from an empty Mac to a first finished task: programs, the token, a first project, the first run by hand (after: Reel names what it lacks — it shows that list; after: Connect a project — it is a step of it; after: A signed release — it starts from the download)
+
+For everybody:
+
+- [ ] `open-the-repository` — Open the repository — a full audit of the history, branches, pull requests and logs; the other authors' consent to MIT; the owner decides whether the history opens as it is; Anthropic asked about the token; protection of `main`; then the owner opens it (after: Update by a button, Report a fault, The first run is led — the circle tries Reel with them)
+- [ ] `homebrew-tap` — Homebrew — `brew install` from a tap of Reel's own; Reel goes on updating itself (after: Open the repository — before it nobody but the circle installs)
+
 ## Waves
 
 1. S1 CLI capabilities; S2 Jig corpus; S4 Parallel sandbox; Decisions as ADRs; CI
@@ -146,13 +178,15 @@ from `research.md` (local vs cloud implementer) ran on reference tasks with seve
 6. Parity check of what is built; Stage instructions, all classes; Task from the tracker; Limits and live executor switch; CLI drift guard; Instruction variants per executor
 7. All routes and gates
 8. Review rounds; Verify and consolidation; Conversation at every stage and gate
-9. Tools and skills for an agent; Specs in Reel; Stable and next channels; All projects page; External stage nodes
-10. reel attach and detach; File tasks from a roadmap; The agent's proposals; Small fix from a conversation; Reel starts at login; Desktop app; Forge reviews and rounds; Board adapter and move policy
+9. Tools and skills for an agent; Specs in Reel; Stable and next channels; All projects page; External stage nodes; README and licence; Reel names what it lacks; Unproven work waits for a person; Tools in the home folder
+10. reel attach and detach; File tasks from a roadmap; The agent's proposals; Small fix from a conversation; Reel starts at login; Desktop app; Forge reviews and rounds; Board adapter and move policy; Stable comes from releases
 11. The spec by words; Conversations; Connect a project; Review channel adapter
-12. Conversations live on; Incoming review requests
+12. Conversations live on; Incoming review requests; What Reel cannot carry
 13. The cutover; Review and board screen
-14. Forks; Multi-review; Evaluators and gates; Dashboards
-15. Reference tasks and experiments; Review quality and instruction regression
+14. Forks; Multi-review; Evaluators and gates; Dashboards; A signed release
+15. Reference tasks and experiments; Review quality and instruction regression; Update by a button; Report a fault; The first run is led
+16. Open the repository
+17. Homebrew
 
 <!--
 Rules (jig-idea §8):

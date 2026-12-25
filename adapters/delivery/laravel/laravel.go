@@ -76,6 +76,8 @@ type Deps struct {
 	NoTokens string
 	// Messages sends the messages to the person; without it NoRuns says why none is sent.
 	Messages settings.Messages
+	// Places finds the containers projects live in; nil leaves that out, for the reason NoRuns says.
+	Places settings.Places
 	// Scripts runs the projects' scripts; nil leaves them out, for the reason NoRuns says.
 	Scripts Scripts
 	Data    string
@@ -203,6 +205,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Queue:     &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
 			Changes: d.Changes, NoChanges: d.NoChanges, Scripts: d.Scripts, NoScripts: d.NoRuns,
+			Places: d.Places, NoPlaces: d.NoRuns, Home: d.Home,
 			DefaultBranch: d.DefaultBranch, Words: d.Words, Tokens: d.Tokens, NoTokens: d.NoTokens, Messages: d.Messages, NoMessages: cmp.Or(d.NoMessages, d.NoRuns), Address: origin, Data: d.Data,
 			Build: d.Build, LastCopy: d.LastCopy, Backups: d.Backups, Builds: d.Builds,
 			Stable: d.Stable, ChecksClosed: d.ChecksClosed},

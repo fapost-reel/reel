@@ -70,6 +70,14 @@ type Project struct {
 	// ScriptsSince numbers the event after which merges run them.
 	ScriptsDigest string
 	ScriptsSince  int64
+	// CheckPlace is where the person set the checks to run, PlaceDigest the container they allowed
+	// and PlaceConsent what they saw of it, as JSON.
+	CheckPlace   CheckPlace
+	PlaceDigest  string
+	PlaceConsent string
+	// Tampered are the files a check in a container changed that the person has not looked at, one
+	// to a line. While there is one, git is held off the project.
+	Tampered string
 }
 
 // Machine is what holds for every project of the machine.
@@ -83,6 +91,8 @@ type Machine struct {
 	Chat, ChatName string
 	// NoticesAfter is the last event of the journal the selection of messages has read.
 	NoticesAfter int64
+	// SharedFolder is the folder of this Mac that Devilbox was last seen to share, "" when none was.
+	SharedFolder string
 }
 
 // Task is a task folder of Jig and Reel's record of it. Its text and class are the file's.

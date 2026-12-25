@@ -30,6 +30,7 @@ adapters/delivery/tools/**  ./adapters/delivery/tools/ ./internal/verifymap/
 adapters/delivery/daemon/**  ./adapters/delivery/daemon/ ./adapters/delivery/tools/ ./internal/verifymap/
 adapters/delivery/laravel/*.go  ./adapters/delivery/laravel/ ./adapters/delivery/daemon/ ./adapters/delivery/laravel/handlers/projects/ ./internal/verifymap/
 adapters/builds/local/**  ./adapters/builds/local/ ./internal/verifymap/
+adapters/container/docker/**  ./adapters/container/docker/ ./internal/verifymap/
 adapters/channel/telegram/**  ./adapters/channel/telegram/ ./internal/verifymap/
 adapters/desktop/macos/**  ./adapters/desktop/macos/ ./internal/verifymap/
 adapters/forge/forgetest/**  ./adapters/forge/forgetest/ ./adapters/forge/github/ ./adapters/forge/gitlab/ ./internal/verifymap/
@@ -70,8 +71,8 @@ domain/reach/**  ./domain/reach/ ./adapters/delivery/laravel/handlers/autopilot/
 domain/release/**  ./domain/release/ ./internal/verifymap/
 domain/secrets/**  ./domain/secrets/ ./adapters/delivery/laravel/handlers/settings/ ./domain/lead/ ./internal/verifymap/
 domain/settings/**  ./domain/settings/ ./adapters/delivery/laravel/handlers/settings/ ./domain/lead/ ./domain/nodes/ ./domain/verify/ ./internal/verifymap/
-domain/verify/**  ./domain/verify/ ./internal/verifymap/
-domain/workspace/**  ./domain/workspace/ ./domain/lead/ ./internal/verifymap/
+domain/verify/**  ./domain/verify/ ./domain/lead/ ./internal/verifymap/
+domain/workspace/**  ./domain/workspace/ ./adapters/container/docker/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
 internal/buildinfo/**  ./internal/buildinfo/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/settings/ ./internal/verifymap/
 internal/turn/**  ./internal/turn/ ./internal/verifymap/
 internal/verifymap/**  ./internal/verifymap/

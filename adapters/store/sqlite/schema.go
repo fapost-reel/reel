@@ -120,8 +120,9 @@ func migrations() []db.Migration {
 		statements("0011_notices", noticeRecords...),
 		// One session for the whole task unless a person says otherwise.
 		statements("0012_conversations", "alter table projects add column conversations text not null default 'one' check (conversations in ('one', 'new'))"),
+		statements("0013_check_place", placeRecords...),
 		// Which conversation an agent acted in. Null for every other actor and every record before.
-		statements("0013_agents",
+		statements("0014_agents",
 			"alter table events add column conversation text", "alter table events add column client text",
 			"alter table decisions add column conversation text", "alter table decisions add column client text"),
 	}
@@ -243,6 +244,17 @@ var trackerRecords = []string{
 	"alter table projects add column tracker_consent text not null default ''",
 	"alter table runs add column issue text not null default ''",
 	"create trigger runs_issue_identity before update on runs when new.issue is not old.issue begin select raise(abort, 'written once'); end",
+}
+
+// placeRecords are where a person set a project's checks to run, what a check changed that nobody
+// has looked at, and the folder Devilbox was last seen to share. Nothing is chosen for any project
+// there is: a container is allowed by a person.
+var placeRecords = []string{
+	"alter table projects add column check_place text not null default '' check (check_place in ('', 'container', 'mac'))",
+	"alter table projects add column place_digest text not null default ''",
+	"alter table projects add column place_consent text not null default ''",
+	"alter table projects add column tampered text not null default ''",
+	"alter table machine add column shared_folder text not null default ''",
 }
 
 func statements(name string, all ...string) db.Migration {

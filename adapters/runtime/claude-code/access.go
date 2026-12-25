@@ -22,20 +22,30 @@ func (a *attempt) access() (access, note string, ports []int) {
 	return asked, "", ports
 }
 
-// alone waits until no other open checks run: all share this machine's loopback, and two that take
-// one port fail each other. The wait ends with ctx.
-func (a *attempt) alone(ctx context.Context) (release func(), err error) {
+// alone waits until no other attempt holds what is named: all open checks share this machine's
+// loopback, and two that take one port fail each other; two in one container share its databases.
+// The wait ends with ctx.
+func (a *attempt) alone(ctx context.Context, what, waiting string) (release func(), err error) {
 	r := a.runtime
-	r.openOnce.Do(func() { r.openSlot = make(chan struct{}, 1) })
-	release = func() { <-r.openSlot }
+	r.slotsMu.Lock()
+	if r.slots == nil {
+		r.slots = map[string]chan struct{}{}
+	}
+	slot := r.slots[what]
+	if slot == nil {
+		slot = make(chan struct{}, 1)
+		r.slots[what] = slot
+	}
+	r.slotsMu.Unlock()
+	release = func() { <-slot }
 	select {
-	case r.openSlot <- struct{}{}:
+	case slot <- struct{}{}:
 		return release, nil
 	default:
 	}
-	a.emit("checks", "waiting for the checks of another open run to end")
+	a.emit("checks", waiting)
 	select {
-	case r.openSlot <- struct{}{}:
+	case slot <- struct{}{}:
 		return release, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
