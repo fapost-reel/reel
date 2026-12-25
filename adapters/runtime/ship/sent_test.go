@@ -57,7 +57,7 @@ func TestWhatIsThereIsToldByItsCommit(t *testing.T) {
 		t.Parallel()
 		w, req, pr := shipped(t)
 		w.forge.stands.Head = w.another()
-		sent(t, w, req, pr.Commit, forge.Sent{Local: forge.HeldNone, Remote: forge.HeldOther, Pull: forge.PullNone})
+		sent(t, w, req, pr.Commit, forge.Sent{Local: forge.HeldNone, Remote: forge.HeldOther, Pull: forge.PullUnattributed})
 	})
 
 	for name, c := range map[string]struct {
@@ -77,11 +77,19 @@ func TestWhatIsThereIsToldByItsCommit(t *testing.T) {
 		})
 	}
 
+	t.Run("merged with a commit that somebody put on top", func(t *testing.T) {
+		t.Parallel()
+		w, req, pr := shipped(t)
+		w.forge.over = map[int]forge.State{1: {Merged: true, Head: w.another()}}
+		w.forge.ended, w.forge.commits = &forge.Ending{Merged: true, Base: "main"}, []string{pr.Commit}
+		sent(t, w, req, pr.Commit, forge.Sent{Local: forge.HeldNone, Remote: forge.HeldOther, Pull: forge.PullMerged, PullRequest: openPR})
+	})
+
 	t.Run("somebody else's merged one of the same name", func(t *testing.T) {
 		t.Parallel()
 		w, req, pr := shipped(t)
 		w.forge.over = map[int]forge.State{1: {Merged: true, Head: w.another()}}
-		sent(t, w, req, pr.Commit, forge.Sent{Local: forge.HeldNone, Remote: forge.HeldOther, Pull: forge.PullNone})
+		sent(t, w, req, pr.Commit, forge.Sent{Local: forge.HeldNone, Remote: forge.HeldOther, Pull: forge.PullUnattributed})
 	})
 
 	t.Run("an open one whose checks cannot be read", func(t *testing.T) {
@@ -91,7 +99,7 @@ func TestWhatIsThereIsToldByItsCommit(t *testing.T) {
 		sent(t, w, req, pr.Commit, forge.Sent{Local: forge.HeldNone, Remote: forge.HeldOurs, Pull: forge.PullOpen, PullRequest: openPR})
 		// A refusal says that it is open, and an open one holds what its branch does: not the run's.
 		w.another()
-		sent(t, w, req, pr.Commit, forge.Sent{Local: forge.HeldNone, Remote: forge.HeldOther, Pull: forge.PullNone})
+		sent(t, w, req, pr.Commit, forge.Sent{Local: forge.HeldNone, Remote: forge.HeldOther, Pull: forge.PullUnattributed})
 		// Any other answer that is none says nothing.
 		w.forge.unread = forge.ErrMerging
 		sent(t, w, req, pr.Commit, forge.Sent{Local: forge.HeldNone, Remote: forge.HeldOther, Pull: forge.PullUnknown})

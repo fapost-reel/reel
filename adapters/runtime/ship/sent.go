@@ -59,7 +59,7 @@ func heldBeside(held, commit string) forge.Held {
 }
 
 // pullOf is the pull request of the branch that holds the commit: an open one before a merged one
-// before a closed one. remote is what the branch on the forge is to the commit: an open pull request
+// before a closed one. That there is none is said only of a branch that never had any. remote is what the branch on the forge is to the commit: an open pull request
 // of a branch that holds it is the run's.
 func (r *Runtime) pullOf(ctx context.Context, repository forge.Repository, account, branch, commit string, remote forge.Held) (forge.PullState, forge.PullRequest) {
 	var none, merged, closed forge.PullRequest
@@ -88,6 +88,15 @@ func (r *Runtime) pullOf(ctx context.Context, repository forge.Repository, accou
 		case errors.Is(err, forge.ErrRefused) && remote != forge.HeldUnknown && remote != forge.HeldNone:
 		case err != nil:
 			unread = true
+		case state.Head != commit && state.Merged:
+			// Somebody may have added to it before the merge.
+			end, err := r.Forge.Ending(ctx, repository, account, pr.Number, commit)
+			switch {
+			case err != nil:
+				unread = true
+			case end.Merged && end.Holds:
+				merged = pr
+			}
 		case state.Head != commit:
 		case state.Merged:
 			merged = pr
@@ -106,5 +115,6 @@ func (r *Runtime) pullOf(ctx context.Context, repository forge.Repository, accou
 	case closed != none:
 		return forge.PullClosed, closed
 	}
-	return forge.PullNone, none
+	// Each holds more or other than the commit: somebody may have added to the run's own.
+	return forge.PullUnattributed, none
 }
