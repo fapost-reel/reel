@@ -140,7 +140,7 @@ from `research.md` (local vs cloud implementer) ran on reference tasks with seve
 6. Parity check of what is built; Stage instructions, all classes; Task from the tracker; Limits and live executor switch; CLI drift guard; Instruction variants per executor
 7. All routes and gates
 8. Review rounds; Verify and consolidation; Conversation at every stage and gate
-9. reel attach and detach; Specs in Reel; Stable and next channels; All projects page; External stage nodes
+9. reel attach and detach; Specs in Reel; File tasks from a roadmap; Stable and next channels; All projects page; External stage nodes
 10. The cutover; Connect a project; Desktop app; Forge reviews and rounds; Board adapter and move policy
 11. Review channel adapter; Forks; Multi-review; Evaluators and gates; Dashboards
 12. Incoming review requests; Reference tasks and experiments; Review quality and instruction regression
