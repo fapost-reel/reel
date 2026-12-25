@@ -217,6 +217,25 @@ func TestAnotherTalkKeepsTheHoldOfABrokenOne(t *testing.T) {
 	}
 }
 
+// The end of a conversation may be written late, when another has begun.
+func TestALateEndSettlesNothingOfTheNext(t *testing.T) {
+	for how, next := range map[nodes.TalkEnd]nodes.TalkEnd{nodes.TalkDone: nodes.TalkBroke, nodes.TalkBroke: nodes.TalkFailed} {
+		t.Run(string(how), func(t *testing.T) {
+			h, r := analysed(t)
+			first := h.open(r.ID, "analyze")
+			h.live[r.ID] = ""
+			h.open(r.ID, "analyze")
+			h.close(r.ID, next, "")
+			h.is(r.ID, nodes.RunWaiting, nodes.NeedDiscussed)
+			h.must(h.engine.TalkEnded(h.ctx, r.ID, first, how, nil))
+			h.is(r.ID, nodes.RunWaiting, nodes.NeedDiscussed)
+			if got := h.talkOf(r.ID).End; got != next {
+				t.Errorf("the last one ended as %q", got)
+			}
+		})
+	}
+}
+
 func TestATalkIsJournalledWithoutItsWords(t *testing.T) {
 	h, r := analysed(t)
 	name := h.open(r.ID, "analyze")

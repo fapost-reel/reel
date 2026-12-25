@@ -120,9 +120,9 @@ func (l *Leader) recall(m memorySlot) (memory []byte, why string) {
 		defer shelf.Close()
 		memory, _, err = stored(shelf, m.file())
 	}
-	if missed := l.unkept[m.file()]; missed != "" && memory == nil {
+	if missed := l.unkept[m.file()]; missed != "" {
 		delete(l.unkept, m.file())
-		return nil, "Of the dialog that made this task: " + missed
+		return memory, "Of the dialog that made this task: " + missed
 	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		l.log().Warn("what was said before cannot be read", "error", err)

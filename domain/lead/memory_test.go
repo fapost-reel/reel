@@ -273,6 +273,27 @@ func TestATaskIsToldThatItsDialogWasNotKept(t *testing.T) {
 	}
 }
 
+// One that went on from an earlier dialog leaves what was said before, and it is said that the rest is
+// missing.
+func TestATaskIsToldThatTheEndOfItsDialogIsMissing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d, l := newTalks(t)
+		defer run(d.world, l)()
+		settle()
+		d.dialog(l, "dialog-ONE", "", "of the first")
+		d.talker.memoryErr = errors.New("the session is too large")
+		d.dialog(l, "dialog-TWO", "dialog-ONE", "")
+		l.Adopt(d.ctx, d.project, "a", "dialog-TWO")
+		d.talker.memoryErr = nil
+		r := d.manual("a")
+		settle()
+		d.discuss(l, r.ID, "analyze")
+		if note := l.TalkNote(r.ID); !strings.Contains(note, "too large") || string(d.heard().Memory) != "of the first" {
+			t.Errorf("told %q, given %q", note, d.heard().Memory)
+		}
+	})
+}
+
 func TestABrokenMemoryStartsAnew(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		d, l, r, done := talkedAbout(t)

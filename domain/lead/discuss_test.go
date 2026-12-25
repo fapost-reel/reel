@@ -3,6 +3,7 @@ package lead_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -394,6 +395,117 @@ func TestAMergeWaitsForTheTalk(t *testing.T) {
 			}
 		})
 	})
+}
+
+// interrupted calls next once after a write.
+type interrupted struct {
+	nodes.Store
+	next func()
+}
+
+func (a *interrupted) Write(ctx context.Context, fn func(nodes.Tx) error) error {
+	err := a.Store.Write(ctx, fn)
+	if next := a.next; next != nil {
+		a.next = nil
+		next()
+	}
+	return err
+}
+
+// A conversation begins only once the end of the one before is written and settled, however long the
+// store takes: a merge or a run held for the second never goes on the word of the first.
+func TestTheNextTalkWaitsForTheEndOfTheLast(t *testing.T) {
+	type begun struct {
+		c   executors.Conversation
+		err error
+	}
+	next := func(d *dialogs, l *lead.Leader, run, stage string) chan begun {
+		node, got := d.node(run, stage).ID, make(chan begun, 1)
+		go func() {
+			c, err := l.Discuss(d.ctx, run, node, "dialog-NEXT")
+			got <- begun{c, err}
+		}()
+		return got
+	}
+	for _, failing := range []bool{false, true} {
+		t.Run("a merge, the store failing "+fmt.Sprint(failing), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d, l := newTalks(t)
+				d.reach(reach.Merge)
+				d.outbox.set(func(o *outbox) { o.state.Pending = 1 })
+				hook := &interrupted{Store: d.store}
+				store := &full{Store: hook}
+				l.Engine.Store = store
+				r := d.auto("a", nodes.Free)
+				defer run(d.world, l)()
+				time.Sleep(time.Minute)
+				synctest.Wait()
+				_, first := d.discuss(l, r.ID, "implement")
+				d.outbox.set(green)
+				var second chan begun
+				if failing {
+					store.full.Store(true)
+					done := make(chan error, 1)
+					go func() { done <- l.EndTalk(d.ctx, r.ID, first) }()
+					synctest.Wait()
+					store.full.Store(false)
+					second = next(d, l, r.ID, "implement")
+					d.must(<-done)
+				} else {
+					hook.next = func() { second = next(d, l, r.ID, "implement") }
+					d.must(l.EndTalk(d.ctx, r.ID, first))
+				}
+				got := <-second
+				d.must(got.err)
+				settle()
+				d.must(got.c.Close(d.ctx))
+				settle()
+				var merged int
+				d.outbox.set(func(o *outbox) { merged = len(o.merged) })
+				if merged != 0 || d.talkOf(r.ID).End != nodes.TalkBroke {
+					t.Errorf("merged %d times: %+v", merged, d.events(r.ID, "pull."))
+				}
+			})
+		})
+	}
+	for _, starts := range []bool{true, false} {
+		t.Run("a run, the next starts "+fmt.Sprint(starts), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d, l := newTalks(t)
+				d.unasked()
+				release := d.gate("analyze")
+				store := &full{Store: d.store}
+				l.Engine.Store = store
+				r := d.manual("a")
+				defer run(d.world, l)()
+				defer release()
+				settle()
+				c, _ := d.discuss(l, r.ID, "analyze")
+				release()
+				settle()
+				store.full.Store(true)
+				done := make(chan error, 1)
+				go func() { done <- c.Close(d.ctx) }()
+				synctest.Wait()
+				store.full.Store(false)
+				if !starts {
+					d.talker.talkErr = errors.New("no token is saved")
+				}
+				got := <-next(d, l, r.ID, "analyze")
+				if (got.err == nil) != starts {
+					t.Fatal(got.err)
+				}
+				if starts {
+					d.must(got.c.Close(d.ctx))
+				}
+				d.must(<-done)
+				settle()
+				if d.run(r.ID).Need != nodes.NeedDiscussed {
+					t.Errorf("went on: %s", d.state(r.ID))
+				}
+			})
+		})
+	}
 }
 
 func TestALostTalkLocksNothing(t *testing.T) {

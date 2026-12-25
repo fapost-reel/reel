@@ -38,6 +38,9 @@ The parts live apart on purpose. `domain/nodes/discuss.go` and `agreement.go` wr
 - `Talker.Unfinished` stops every process under the name it is given: it gets the conversation's name, never the attempt's.
 - A hold of the merge made for a conversation carries the reason `TalkHold`. Only such a hold is let go by a conversation's end, through
   "Check again", so the wait for the checks begins anew. After a deliberate end that takes until the next turn of the loop of merges, up to 30 seconds.
+- The next conversation about a run waits until the end of the last one is written and what it held is let go of (`settled`, at most 15 seconds): two
+  ends at once would settle each other's hold. `TalkStarted` writes the missing end of a lost one first. `letting` is taken before `talkMu`, and
+  neither is held over a wait.
 - A resumed session keeps the system prompt it began with. The instruction of each conversation is therefore a file named in its first message, and the
   system prompt holds only what is true for all.
 - The words of `talkQuestion` in `domain/nodes/discuss.go` are matched by `resources/js/history.ts`.

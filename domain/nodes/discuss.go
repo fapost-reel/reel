@@ -193,6 +193,11 @@ func (e *Engine) TalkStarted(ctx context.Context, run, node, name string) error 
 		if len(open) > 0 && e.talking(run) {
 			return fmt.Errorf("%w: a conversation about the run is open already", ErrRefused)
 		}
+		// Nobody talks, so an earlier one with no end was lost. Its end is written first: one that is
+		// told later must find nothing to end.
+		if err := c.breakOff(open); err != nil {
+			return err
+		}
 		if err := c.event(nodeScope(&r, &n), talkStarted, name); err != nil || r.Status.Finished() {
 			return err
 		}
@@ -203,9 +208,9 @@ func (e *Engine) TalkStarted(ctx context.Context, run, node, name string) error 
 		if _, cancelled, err := c.cancelRequest(run); err != nil || cancelled {
 			return err
 		}
-		// The hold of an earlier one that has ended stays that one's: should this one fail to start, it
-		// has nothing of its own to lift.
-		if !stands || len(open) > 0 {
+		// The hold of an earlier one stays that one's: should this one fail to start, it has nothing of
+		// its own to lift.
+		if !stands {
 			if err := c.askTalkPause(&r, &n, name); err != nil {
 				return err
 			}
@@ -224,6 +229,16 @@ func (e *Engine) TalkStarted(ctx context.Context, run, node, name string) error 
 		_, err = e.holdIfAsked(c, &r, &last)
 		return err
 	})
+}
+
+// breakOff writes the end of conversations that have none.
+func (c *change) breakOff(open []journal.Event) error {
+	for _, ev := range open {
+		if err := c.event(ev.Scope, talkEnded, ev.Reason+" "+string(TalkBroke)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // atWork reports whether a node has an attempt that has not ended, and which.
@@ -343,9 +358,9 @@ func (e *Engine) TalkEnded(ctx context.Context, run, name string, how TalkEnd, d
 			}
 			c.by = by
 		}
-		// One that took place speaks for the hold it began over too, unless another is still open.
+		// One that took place speaks for the hold it began over too.
 		held := name
-		if how != TalkFailed && len(open) == 1 {
+		if how != TalkFailed {
 			held = ""
 		}
 		return c.lift(&r, held, how == TalkBroke)
@@ -393,10 +408,8 @@ func (e *Engine) LeaveTalk(ctx context.Context, run string) error {
 		if err != nil {
 			return err
 		}
-		for _, ev := range open {
-			if err := c.event(ev.Scope, talkEnded, ev.Reason+" "+string(TalkBroke)); err != nil {
-				return err
-			}
+		if err := c.breakOff(open); err != nil {
+			return err
 		}
 		t, err := TalkOf(c, run)
 		if err != nil {

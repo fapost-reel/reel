@@ -27,6 +27,8 @@ type liveTalk struct {
 	run, node, name string
 	// live says that the run is held for it: its start is journalled and its end is not begun.
 	live bool
+	// quiet says that its end is being written.
+	quiet bool
 	// ending says that the person ended it.
 	ending bool
 	// stop breaks off a start that is under way.
@@ -35,6 +37,9 @@ type liveTalk struct {
 	// held says that this conversation held the merge, unfinished that the run had not ended when it
 	// began, so that its end may have held it.
 	held, unfinished bool
+	// settled is closed once its end is written and what it held is let go of: until then no other
+	// conversation about the run begins, or the two ends would settle each other's hold.
+	settled chan struct{}
 	// over says that it began over the hold of an earlier conversation.
 	over bool
 }
@@ -42,6 +47,8 @@ type liveTalk struct {
 const (
 	// journalShown is how many events of a step its conversation is given, the newest.
 	journalShown = 2000
+	// settlesWithin is how long the next conversation waits for the end of the last one.
+	settlesWithin = 15 * time.Second
 	// agreementFile is what the agent writes; a conversation about a stage that cannot be run again has
 	// none.
 	agreementFile = "agreement.json"
@@ -49,6 +56,7 @@ const (
 
 var (
 	errStarting = errors.New("Reel is still starting. Try again in a moment.")
+	errSettling = fmt.Errorf("%w: the end of the last conversation is still being written: try again in a moment", nodes.ErrRefused)
 	errTalking  = fmt.Errorf("%w: a conversation about this run is open already, here or in another window: end it there", nodes.ErrRefused)
 )
 
@@ -148,7 +156,8 @@ func (l *Leader) CanDiscuss(ctx context.Context, run, node string) string {
 		return errStarting.Error()
 	}
 	l.talkMu.Lock()
-	open := l.talks[run] != nil
+	// One whose end is being written is no obstacle: the next waits for it.
+	open := l.talks[run] != nil && !l.talks[run].quiet
 	l.talkMu.Unlock()
 	if open {
 		return "A conversation about this run is open already, here or in another window. End it there, then try again."
@@ -174,7 +183,10 @@ func (l *Leader) Discuss(ctx context.Context, run, node, name string) (executors
 	}
 	starting, stop := context.WithCancel(ctx)
 	defer stop()
-	t := &liveTalk{run: run, node: node, name: name, stop: stop, unfinished: !s.run.Status.Finished()}
+	t := &liveTalk{run: run, node: node, name: name, stop: stop, settled: make(chan struct{})}
+	if err := l.afterTheLast(ctx, run); err != nil {
+		return nil, err
+	}
 	l.letting.Lock()
 	l.talkMu.Lock()
 	if l.talks[run] != nil {
@@ -196,8 +208,12 @@ func (l *Leader) Discuss(ctx context.Context, run, node, name string) (executors
 	// What is written stays true whatever becomes of the page.
 	live := context.WithoutCancel(ctx)
 	err = l.Engine.Store.Read(live, func(tx nodes.Tx) error {
+		r, err := tx.Run(run)
+		if err != nil {
+			return err
+		}
 		before, err := nodes.TalkOf(tx, run)
-		t.over = before.Holds
+		t.unfinished, t.over = !r.Status.Finished(), before.Holds
 		return err
 	})
 	if err == nil {
@@ -243,12 +259,40 @@ func (l *Leader) Discuss(ctx context.Context, run, node, name string) (executors
 	return started, nil
 }
 
+// afterTheLast waits while the end of the conversation before is being written, for a moment only.
+func (l *Leader) afterTheLast(ctx context.Context, run string) error {
+	l.talkMu.Lock()
+	t := l.talks[run]
+	ending := t != nil && t.quiet
+	l.talkMu.Unlock()
+	if !ending {
+		return nil
+	}
+	select {
+	case <-t.settled:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(settlesWithin):
+		return errSettling
+	}
+}
+
+// quiet says that nobody talks any more: the run is free to go where the end lets it.
+func (l *Leader) quiet(t *liveTalk) {
+	l.talkMu.Lock()
+	defer l.talkMu.Unlock()
+	t.live, t.quiet = false, true
+}
+
+// letGo makes room for the next conversation about the run.
 func (l *Leader) letGo(t *liveTalk) {
 	l.talkMu.Lock()
 	defer l.talkMu.Unlock()
 	t.live = false
 	if l.talks[t.run] == t {
 		delete(l.talks, t.run)
+		close(t.settled)
 	}
 }
 
@@ -426,7 +470,8 @@ func (l *Leader) over(ctx context.Context, t *liveTalk, how nodes.TalkEnd, draft
 		}
 	}
 	// Nobody talks from here on, so an end that cannot be written locks nothing.
-	l.letGo(t)
+	l.quiet(t)
+	defer l.letGo(t)
 	l.written(ctx, "the end of a conversation", func(ctx context.Context) error {
 		return l.Engine.TalkEnded(ctx, t.run, t.name, how, draft)
 	})
