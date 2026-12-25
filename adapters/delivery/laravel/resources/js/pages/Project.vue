@@ -16,6 +16,7 @@ import IssueChange from '../components/IssueChange.vue'
 import Judged from '../components/Judged.vue'
 import MergeAsk from '../components/MergeAsk.vue'
 import NodePanel from '../components/NodePanel.vue'
+import OutsidePanel from '../components/OutsidePanel.vue'
 import Paused from '../components/Paused.vue'
 import RouteTable from '../components/RouteTable.vue'
 import RunControl from '../components/RunControl.vue'
@@ -63,7 +64,7 @@ watch(
     },
 )
 
-/** A stage not started that the person looks at instead of a node. */
+/** A stage not started, or one outside Reel, that the person looks at instead of a node. */
 const chosen = ref<string>()
 watch(
     () => props.run?.id,
@@ -71,6 +72,7 @@ watch(
 )
 // A stage that has started since shows its node.
 const stage = computed(() => props.run?.stages.find((s) => s.name === chosen.value && s.nodes.length === 0))
+const outside = computed(() => props.run?.outside?.find((s) => s.name === chosen.value))
 
 const connection = useLive({
     project: props.project.id,
@@ -203,7 +205,7 @@ function loadOlder() {
             <!-- First, so that it is what the person sees above the question. -->
             <Design v-if="waiting?.gate" :key="[waiting.node, waiting.stop, waiting.gate.digest].join()" :gate="waiting.gate" />
             <Dock v-if="gate && waiting" inline :waiting="waiting" :run-class="run.class" :busy="busy" :pause="pauseAsked" :talk="talk" :talking="!!chat || !!talk?.live" @act="act" @discuss="discuss" />
-            <RouteTable :stages="run.stages" :clock="clock" :node="node?.id" :stage="stage?.name" @node="showNode" @stage="chosen = $event" />
+            <RouteTable :stages="run.stages" :outside="run.outside" :completed="run.status === 'completed'" :clock="clock" :node="node?.id" :stage="(stage ?? outside)?.name" @node="showNode" @stage="chosen = $event" />
             <AfterMerge
                 v-if="run.scripts"
                 :key="run.id"
@@ -216,7 +218,8 @@ function loadOlder() {
             <!-- Keyed by the task: an answer about one issue never stands under another. -->
             <IssueChange v-if="issue" :key="project.id + '/' + run.task" :project="project.id" :task="run.task" :issue="issue" :tracker="tracker" />
             <div class="detail">
-                <NodePanel :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" :busy="busy" :talking="!!chat" @again="act('check-again', { left: $event })" @stop="act('stop', $event)" @hold="act('hold-merge', $event)" @discuss="discuss($event, node!.stage)" />
+                <OutsidePanel v-if="outside" :stage="outside" :clock="clock" :busy="busy" @end="act('end-external', $event)" />
+                <NodePanel v-else :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" :busy="busy" :talking="!!chat" @again="act('check-again', { left: $event })" @stop="act('stop', $event)" @hold="act('hold-merge', $event)" @discuss="discuss($event, node!.stage)" />
                 <SidePanel :key="run.id" :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" :history="run.history ?? []" @older="loadOlder" />
             </div>
         </template>

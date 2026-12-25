@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
@@ -159,5 +160,17 @@ func TestARunNobodyDecidedAbout(t *testing.T) {
 	h := newHarness(t, nodes.Off)
 	if got := h.history(h.manual("a").ID); len(got) != 0 {
 		t.Errorf("%q", told(got))
+	}
+}
+
+// The person's word that a stage outside is over is told at that stage.
+func TestTheEndOfAStageOutsideIsTold(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	r := h.manual("a")
+	h.happened(r, journal.Reel, external.Waiting, "team-review")
+	h.happened(r, journal.Person, external.Ended, "team-review")
+	h.happened(r, journal.Person, external.Waiting, "qa")
+	if got := told(h.history(r.ID)); !slices.Equal(got, []string{"person external.ended  team-review"}) {
+		t.Errorf("%q", got)
 	}
 }

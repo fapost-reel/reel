@@ -22,7 +22,9 @@ paths:
   - "domain/notices/**"
   - "adapters/channel/**"
   - "adapters/desktop/**"
-summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Trees, Forge, Secrets, Keeper, Telegram and Desktop may, must and must not do.
+  - "domain/external/**"
+  - domain/nodes/external.go
+summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Trees, Forge, Secrets, Keeper, Telegram and Desktop, and whoever signals the end of an external stage, may, must and must not do.
 reviewed_at: 2026-12-25
 ---
 # What the core's ports promise
@@ -299,6 +301,14 @@ An implementation of a port keeps these promises, and its tests show it.
   the receipt left in the folder is one Jig signed.
 - MUST skip in `Ledgers` a task whose ledger cannot be read.
 - MUST NOT put Reel's own data into Jig's files, or change the queue while reading it.
+
+**Signals of external stages** (`Engine.EndExternal` in `domain/nodes`), whoever tells Reel that a stage outside is over; so far the page alone
+
+- MAY tell it late, twice or never.
+- MUST name the wait it answers by the number of its event `external.waiting`, give the time it happened outside where that is
+  known, no earlier than the wait began and no later than now, and take "that wait has ended already" for an end, not a failure.
+- MUST NOT end a stage of another signal, which only a person may; begin a stage, or end one that has not begun; change the run's
+  status, its evaluation or acceptance; merge the pull request or close the task. A signal says what happened outside, not that the work is good.
 
 **KnowledgeKeeper** (`domain/nodes`)
 

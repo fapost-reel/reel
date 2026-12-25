@@ -3,7 +3,6 @@ import { computed } from 'vue'
 import { duration } from '../format'
 import type { Row } from '../route'
 import { labelPlace } from '../timeline'
-import { execution } from '../status'
 import Amount from './Amount.vue'
 import NoData from './NoData.vue'
 import Status from './Status.vue'
@@ -12,6 +11,8 @@ const props = defineProps<{ row: Row; selected: boolean; track: number }>()
 defineEmits<{ choose: [] }>()
 
 const label = computed(() => {
+    // With no bar the words stand where the track begins.
+    if (props.row.label && !props.row.bars.length) return { kind: props.row.said.tone === 'wait' ? 'waiting' : '', side: 'after', at: { left: '0' } }
     const place = props.row.label ? labelPlace(props.row.bars, props.row.label, props.track) : null
     if (!place) return null
     const at = place.side === 'after' ? { left: place.at + '%' } : { right: 100 - place.at + '%' }
@@ -22,7 +23,7 @@ const label = computed(() => {
 <template>
     <div class="row" :class="{ sub: row.attempt, on: selected }" role="row">
         <span class="name" role="cell">
-            <Status :said="execution(row.status)" wordless />
+            <Status :said="row.said" wordless />
             <span v-if="row.attempt">Attempt {{ row.attempt.number }}</span>
             <button v-else type="button" class="row-button" :aria-current="selected ? 'true' : undefined" @click="$emit('choose')">
                 {{ row.stage }}

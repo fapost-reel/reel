@@ -275,6 +275,9 @@ func (c *change) completed(r *Run) error {
 	if err := c.moveRun(r, RunCompleted, ""); err != nil {
 		return err
 	}
+	if err := c.beginExternal(r); err != nil {
+		return err
+	}
 	return c.holdForPause(r)
 }
 

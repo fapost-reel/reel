@@ -43,6 +43,8 @@ type routeStage struct {
 	Name     string   `json:"name"`
 	Writes   string   `json:"writes"`
 	Executor Executor `json:"executor"`
+	// Outside marks a stage people carry out outside Reel.
+	Outside bool `json:"outside"`
 }
 
 // queuedTask is the task the address says was filed, as the queue has it.
@@ -122,6 +124,9 @@ func stagesAt(proc process.Process, class process.Class, depth process.Depth) []
 			Name: s.Name, Writes: string(s.Output),
 			Executor: Executor{Runtime: s.Executor.Runtime, Provider: s.Executor.Provider, Model: s.Executor.Model},
 		})
+	}
+	for _, s := range route.External {
+		out = append(out, routeStage{Name: s.Name, Outside: true})
 	}
 	return out
 }

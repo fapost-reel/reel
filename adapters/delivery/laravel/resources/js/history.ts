@@ -77,6 +77,8 @@ export function what(entry: Intervention, forge: ForgeWords, talk = false): stri
             return ('stopped a script ' + choice).trim()
         case 'script.left':
             return ('left a script alone ' + choice).trim()
+        case 'external.ended':
+            return 'ended the wait outside'
         case 'class.kept':
             return 'kept the class'
         case 'plan.unchecked':
@@ -94,5 +96,5 @@ export function why(entry: Intervention, talk = false): string {
     if (entry.for) return 'for ' + entry.for.slice(0, 7)
     // Only a pause has Reel hold a merge by itself.
     if (entry.kind === 'pull.hold' && entry.by === 'reel') return 'the run was paused'
-    return entry.kind === 'pull.merged' || entry.kind.startsWith('script.') ? '' : 'No reason named'
+    return ['pull.merged', 'external.ended'].includes(entry.kind) || entry.kind.startsWith('script.') ? '' : 'No reason named'
 }

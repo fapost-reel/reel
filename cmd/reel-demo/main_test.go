@@ -253,6 +253,19 @@ func TestDemoShowsEveryState(t *testing.T) {
 				t.Errorf("%s: %d questions, settled %+v", r.Task, len(said.Questions), said.Settled)
 			}
 		}
+		// One stage outside Reel is over and the next one waits.
+		for _, r := range runs {
+			if r.Task != "night-theme" {
+				continue
+			}
+			waits, err := nodes.WaitsOf(tx, r)
+			if err != nil {
+				return err
+			}
+			if len(waits) != 2 || waits[0].Seq == 0 || waits[0].Open() || !waits[1].Open() {
+				t.Errorf("outside Reel: %+v", waits)
+			}
+		}
 		// What can come of a conversation: a text that waits at a gate, one about a stage still at work,
 		// and a talk that broke off before the next stage.
 		talks := map[string]string{}
@@ -329,6 +342,7 @@ func TestDemoShowsEveryState(t *testing.T) {
 		"delivery-date":    "stops waiting discussed",
 		"monthly-bill":     "stops waiting gate",
 		"delete-accounts":  "stops waiting gate",
+		"night-theme":      "stops completed",
 	} {
 		if states[task] != want {
 			t.Errorf("%s is %q, want %q", task, states[task], want)

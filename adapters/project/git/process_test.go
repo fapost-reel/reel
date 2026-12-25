@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/process"
 )
 
@@ -171,5 +173,29 @@ func TestACommentDoesNotChangeTheRouteVersion(t *testing.T) {
 		if got := load(t, r.root, r.commit()).Routes[process.T1].Version; got != plain {
 			t.Errorf("%q: %s, not %s", content, got, plain)
 		}
+	}
+}
+
+// The stages after ship reach a run from the commit, and a mistake in one is named with its field.
+func TestExternalStagesAreReadFromTheCommit(t *testing.T) {
+	t.Parallel()
+	const file = `schema: 1
+stages:
+  team-review:
+    signal: person
+  qa:
+    signal: %s
+routes:
+  T1: [analyze, implement, verify, consolidate, ship, team-review, qa]
+`
+	r, commit := newRepo(t, map[string]string{".reel/process.yaml": fmt.Sprintf(file, "person")})
+	want := []external.Stage{{Name: "team-review", Signal: external.Person}, {Name: "qa", Signal: external.Person}}
+	if got := load(t, r.root, commit).Routes[process.T1].External; !slices.Equal(got, want) {
+		t.Errorf("%+v", got)
+	}
+	r.write(".reel/process.yaml", fmt.Sprintf(file, "forge"))
+	_, err := Source{}.Process(context.Background(), r.root, r.commit())
+	if !errors.Is(err, process.ErrInvalid) || !strings.Contains(err.Error(), ".reel/process.yaml: stages.qa.signal") {
+		t.Errorf("%v", err)
 	}
 }

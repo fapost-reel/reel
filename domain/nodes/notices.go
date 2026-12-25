@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/notices"
 	"github.com/fapost-reel/reel/domain/reach"
@@ -95,11 +96,12 @@ const (
 	noticeScriptWaits   = "script_waits"
 	noticeScriptFailed  = "script_failed"
 	noticeScriptUnknown = "script_unknown"
+	noticeOutside       = "outside"
 )
 
 // onMac are the kinds a person is waited for in: macOS tells of these alone.
 var onMac = []string{noticeStop, noticeMergeAsk, noticeLeft, noticeMaybeMerged, noticeSuspended,
-	noticeScriptWaits, noticeScriptFailed, noticeScriptUnknown}
+	noticeScriptWaits, noticeScriptFailed, noticeScriptUnknown, noticeOutside}
 
 const suspendedEvent = "autopilot.suspended"
 
@@ -150,6 +152,11 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 		PullReady, PullLeft, PullMerged, ScriptPlanned, ScriptHeldBack, ScriptEnded, talkEnded:
 	case "decision.answer", "decision." + gateDecision, "decision." + classDecision, "decision.retry":
 		if e.Actor != journal.Autopilot {
+			return out, false, nil
+		}
+	case external.Waiting:
+		// One that a person's press began is on the page they pressed on.
+		if e.Actor == journal.Person {
 			return out, false, nil
 		}
 	default:
@@ -233,6 +240,14 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 	case ScriptPlanned, ScriptHeldBack, ScriptEnded:
 		if kind, _, err = scriptKind(tx, e); err != nil {
 			return out, false, err
+		}
+	case external.Waiting:
+		waits, err := WaitsOf(tx, r)
+		if err != nil {
+			return out, false, err
+		}
+		if slices.ContainsFunc(waits, func(w external.Wait) bool { return w.Open() && w.Seq == e.Seq }) {
+			kind = noticeOutside
 		}
 	default:
 		if r.Mode != AutopilotFree || r.Class == "" {
@@ -715,7 +730,7 @@ const askedUnread = "A stage asks you a question"
 
 var marks = map[string]string{
 	noticeStop: "⏸", noticeMergeAsk: "⏸", noticeLeft: "⏸", noticeMaybeMerged: "⏸", noticeSuspended: "⏸",
-	noticeScriptWaits: "⏸", noticeScriptFailed: "⏸", noticeScriptUnknown: "⏸",
+	noticeScriptWaits: "⏸", noticeScriptFailed: "⏸", noticeScriptUnknown: "⏸", noticeOutside: "⏸",
 	noticeFailed: "⛔", noticeClosed: "⛔", noticeEndedRun: "✅", noticeMerged: "✅", noticeDecided: "🤖",
 }
 
@@ -779,6 +794,8 @@ func (e *Engine) NoticeMessage(ctx context.Context, n Notice) (notices.Message, 
 			m.Body = "The pull request was left open"
 		case noticeMaybeMerged:
 			m.Body = "It is not known whether the pull request was merged"
+		case noticeOutside:
+			m.Body = "The work waits outside: " + events[0].Reason + ". Tell Reel when it is over"
 		case noticeFailed:
 			m.Body = "Failed at " + last.Stage
 		case noticeClosed:
@@ -828,7 +845,7 @@ func (e *Engine) NoticeMessage(ctx context.Context, n Notice) (notices.Message, 
 			}
 			m.URL, err = pullOpened(tx, r.ID)
 			return err
-		case noticeLeft, noticeMaybeMerged:
+		case noticeLeft, noticeMaybeMerged, noticeOutside:
 			m.URL, err = pullOpened(tx, r.ID)
 			return err
 		}

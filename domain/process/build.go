@@ -10,6 +10,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/external"
 )
 
 var stageName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
@@ -92,6 +93,9 @@ func (l *layered) lay(name string, f File) error {
 		if s.ActsOutside != nil {
 			merged.ActsOutside = s.ActsOutside
 		}
+		if s.Signal != nil {
+			merged.Signal = s.Signal
+		}
 		l.stages[stage], l.stageFrom[stage] = merged, name
 	}
 	for _, class := range slices.Sorted(maps.Keys(f.Routes)) {
@@ -115,7 +119,8 @@ func (f *File) ownBeforeT4(name string) bool {
 	return described && (name == "specify" || name == "alternatives") && s.Output != nil && s.Inputs == nil
 }
 
-// fixed names the first field of the ship stage that a file sets and a project may not.
+// fixed names the first field, the inputs aside, that a file sets: for the stage ship a project may
+// set none of them.
 func fixed(s StageFile) string {
 	switch {
 	case s.Executor != nil:
@@ -128,6 +133,40 @@ func fixed(s StageFile) string {
 		return "output"
 	}
 	return ""
+}
+
+// external checks the stages with a signal, in a route or not: one that nothing ends would wait for
+// ever. base is Reel's own file, whose stages all run in Reel.
+func (l *layered) external(base File, instructions map[string][]byte) error {
+	for _, name := range slices.Sorted(maps.Keys(l.stages)) {
+		s, from, at := l.stages[name], l.stageFrom[name], "stages."+name+"."
+		if s.Signal == nil {
+			continue
+		}
+		if _, own := base.Stages[name]; own {
+			return invalid(from, "%ssignal: the stage %s is Reel's own and does not happen outside it", at, name)
+		}
+		if !external.Signal(*s.Signal).Known() {
+			return invalid(from, "%ssignal: there is no signal %q, only %s", at, *s.Signal, external.Person)
+		}
+		if field := besideSignal(s); field != "" {
+			return invalid(from, "%s%s: a stage with a signal happens outside Reel and has no other field", at, field)
+		}
+		for _, file := range []string{name + ".md", name + sectionsSuffix} {
+			if _, ok := instructions[file]; ok {
+				return invalid(InstructionsDir+"/"+file, "the stage %s happens outside Reel and takes no instruction", name)
+			}
+		}
+	}
+	return nil
+}
+
+// besideSignal names the first field that a stage has beside its signal.
+func besideSignal(s StageFile) string {
+	if s.Inputs != nil {
+		return "inputs"
+	}
+	return fixed(s)
 }
 
 func check(name, at string, e *ExecutorFile, maxAttempts *int) error {
@@ -165,9 +204,15 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 	if reels && !l.sends(T0, T1, T2, T3) {
 		l.routes[string(T4)] = slices.DeleteFunc(slices.Clone(l.routes[string(T4)]), func(name string) bool { return name == Ship })
 	}
+	if err := l.external(base, instructions); err != nil {
+		return Process{}, err
+	}
 	// Every name a route or a description gives needs a text, used or not.
 	outputs := map[string]artifacts.Kind{}
 	for name, s := range l.stages {
+		if s.Signal != nil {
+			continue
+		}
 		outputs[name] = ""
 		if s.Output != nil {
 			outputs[name] = artifacts.Kind(*s.Output)
@@ -195,6 +240,14 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 			s, ok := l.stages[name]
 			if !ok {
 				return Process{}, invalid(from, "routes.%s: the stage %q is not described", class, name)
+			}
+			if s.Signal != nil {
+				route.External = append(route.External, external.Stage{Name: name, Signal: external.Signal(*s.Signal)})
+				from = ProjectPath
+				continue
+			}
+			if n := len(route.External); n > 0 {
+				return Process{}, invalid(from, "routes.%s: the stage %s stands after %s, which happens outside Reel: such stages come last, after %s", class, name, route.External[n-1].Name, Ship)
 			}
 			if l.routeFrom[class] == ProjectPath && project.ownBeforeT4(name) {
 				s.Inputs = nil
@@ -232,7 +285,7 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 			if DepthFor(depth, "", class) != depth {
 				continue
 			}
-			route := Route{Class: class, Stages: readable(trimmed(class, depth, written[class].Stages), known)}
+			route := Route{Class: class, Stages: readable(trimmed(class, depth, written[class].Stages), known), External: written[class].External}
 			if class == T4 {
 				route.Stages = widened(route.Stages, func(name string) bool { return project != nil && project.Stages[name].Inputs != nil })
 			}
@@ -344,17 +397,18 @@ func version(r Route) string {
 		Runtime, Provider, Model string
 		Instruction              string
 		ActsOutside              bool
-		Checks                   bool `json:",omitempty"`
-		Evidence                 bool `json:",omitempty"`
-		Hooks                    bool `json:",omitempty"`
-		Settles                  bool `json:",omitempty"`
-		Knowledge                bool `json:",omitempty"`
-		Stacks                   bool `json:",omitempty"`
-		Inert                    bool `json:",omitempty"`
-		Access                   bool `json:",omitempty"`
-		Covers                   bool `json:",omitempty"`
-		Proves                   bool `json:",omitempty"`
-		Carries                  bool `json:",omitempty"`
+		Checks                   bool            `json:",omitempty"`
+		Evidence                 bool            `json:",omitempty"`
+		Hooks                    bool            `json:",omitempty"`
+		Settles                  bool            `json:",omitempty"`
+		Knowledge                bool            `json:",omitempty"`
+		Stacks                   bool            `json:",omitempty"`
+		Inert                    bool            `json:",omitempty"`
+		Access                   bool            `json:",omitempty"`
+		Covers                   bool            `json:",omitempty"`
+		Proves                   bool            `json:",omitempty"`
+		Carries                  bool            `json:",omitempty"`
+		Signal                   external.Signal `json:",omitempty"`
 	}
 	var stages []stage
 	all := r.Stages
@@ -363,7 +417,10 @@ func version(r Route) string {
 	}
 	for _, s := range all {
 		stages = append(stages, stage{s.Name, s.Inputs, s.Output, s.MaxAttempts,
-			s.Executor.Runtime, s.Executor.Provider, s.Executor.Model, s.InstructionVersion, s.ActsOutside, s.Checks, s.Evidence, s.Hooks, s.Settles, s.Knowledge, s.Stacks, s.Inert, s.Access, s.Covers, s.Proves, s.Carries})
+			s.Executor.Runtime, s.Executor.Provider, s.Executor.Model, s.InstructionVersion, s.ActsOutside, s.Checks, s.Evidence, s.Hooks, s.Settles, s.Knowledge, s.Stacks, s.Inert, s.Access, s.Covers, s.Proves, s.Carries, ""})
+	}
+	for _, s := range r.External {
+		stages = append(stages, stage{Name: s.Name, Signal: s.Signal})
 	}
 	encoded, err := json.Marshal(stages)
 	if err != nil {

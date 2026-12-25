@@ -60,6 +60,9 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   to be among them: a verification asked for there would stop the run for good.
 - The severities and the lines Reel reads of a review and of a change stand in `defaults/forms/`. A project that replaced the section `Severity`
   of a review text has to take that section out, or its process does not build.
+- A stage with the field `signal` happens outside Reel: it has no other field and no instruction, and stands in a route after ship, whatever
+  the depth (adr-20261225-an-external-stage-is-events-after-a-completed-run). The check reads the stage as merged from both files, in a route
+  or not, and refuses a signal on a stage of Reel's own. The version of a route without such stages is what it was before there were any.
 - The gate stands in no process file: Reel puts it before the first stage of a T3 or T4 route that writes a change. A route of
   such a class with no design before that still builds, so that it does not take the other routes with it, and is refused at every start.
 - An agent is not told the class of its task, but for the first stage after a classification, which is given that. What Jig asks at T4 only, such as undoing a repair to see its test

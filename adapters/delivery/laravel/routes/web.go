@@ -88,6 +88,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/runs/{run}/resume", h.Runs.Resume)
 	r.Post("/projects/{project}/runs/{run}/stop", h.Runs.StopStage)
 	r.Post("/projects/{project}/runs/{run}/hold-merge", h.Runs.HoldMerge)
+	r.Post("/projects/{project}/runs/{run}/end-external", h.Runs.EndExternal)
 	r.Get("/projects/{project}/machine", h.Settings.Machine)
 	r.Get("/projects/{project}/settings", h.Settings.Show)
 	r.Get("/projects/{project}/settings/base", h.Settings.Base)
