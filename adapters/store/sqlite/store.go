@@ -32,8 +32,14 @@ func DefaultDir() (string, error) {
 // Store is the database. It implements nodes.Store.
 type Store struct{ db *db.DB }
 
-// Open opens the database in dir, creating both, and brings its schema up to date.
+// Open opens the database in dir, creating both, and brings its schema up to date. Records of a
+// newer build are refused with ErrNewer, a migration that fails is a *MigrationError.
 func Open(ctx context.Context, dir string) (*Store, error) {
+	return open(ctx, dir, migrations(), hooks{})
+}
+
+// open is Open with the migrations of the build and what a test puts in the way.
+func open(ctx context.Context, dir string, list []db.Migration, h hooks) (*Store, error) {
 	if !filepath.IsAbs(dir) || strings.Contains(dir, "?") {
 		// The driver reads what follows "?" as its options.
 		return nil, fmt.Errorf("sqlite: the data directory %q must be an absolute path without \"?\"", dir)
@@ -41,17 +47,17 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	// Recursive triggers make "insert or replace" fire the triggers that forbid a delete.
-	url := "sqlite://" + filepath.Join(dir, File) + "?_pragma=recursive_triggers(1)"
-	d, err := db.Open(db.Config{URL: url}, driver.Driver)
+	d, err := upgrade(ctx, dir, list, h)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := (db.Migrator{DB: d, Migrations: migrations()}).Migrate(d.Context(ctx)); err != nil {
-		_ = d.Close()
-		return nil, err
-	}
 	return &Store{d}, nil
+}
+
+func writer(dir string) (*db.DB, error) {
+	// Recursive triggers make "insert or replace" fire the triggers that forbid a delete.
+	url := "sqlite://" + filepath.Join(dir, File) + "?_pragma=recursive_triggers(1)"
+	return db.Open(db.Config{URL: url}, driver.Driver)
 }
 
 // Close closes the database.

@@ -42,13 +42,15 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     (adr-20261225-reel-tells-the-person-once-through-their-own-bot-and-a-program-of-its-own);
   - **release** (`domain/release`) — whether a change raises the version the project declares;
   - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks and its merge.
-- **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL),
+- **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL; it copies them before a migration,
+  puts the copy back when one fails and refuses those of a newer build, convention-core-ports),
   `adapters/store/files` (contents of artifacts and texts of instructions), `adapters/tasks/jig` (task folders
   and the queue, through `jigformat`; it asks git whether the project ignores them, and whether an epic's branch is merged), `adapters/project/git` (a
   project's process, knowledge and team settings at a commit, and which repository holds it: the person's or Reel's copy of the default
   branch). What the ports promise: convention-core-ports.
 - **The daemon and the interface** (adr-20261222-one-door-in-front-of-the-daemon, convention-daemon-and-page):
-  - `cmd/reel` — the program, and where the product's adapters are wired: the one command `serve`
+  - `cmd/reel` — the program, which keeps the last build that served beside the records (`last-good/` of the data folder) and
+    says on "This Mac" which build runs and what a stop would cut off; and where the product's adapters are wired: the one command `serve`
     (adr-20261222-everything-is-done-on-the-page); running a task needs macOS, elsewhere the page only shows;
   - `adapters/delivery/daemon` — the door, the way in, the socket on which `reel serve` asks for a link, start and stop; no framework;
   - `adapters/desktop/macos` — the system's window that chooses a project's folder, for the interface's `Folders`, and Reel's notifications, shown by

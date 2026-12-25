@@ -50,6 +50,14 @@ func (l *Leader) Talk(ctx context.Context, project, opening string) (executors.C
 	if !ok {
 		return nil, fmt.Errorf("the runtime %s of the classify stage cannot hold a conversation: choose another for that stage in .reel/process.yaml", executor.Runtime)
 	}
+	// In the way of a stop from before its copy is made until it is closed.
+	leave := l.Engine.Enter(nodes.Work{Kind: nodes.WorkDialog, Project: project})
+	talking := false
+	defer func() {
+		if !talking {
+			leave()
+		}
+	}()
 	name := executors.ConversationPrefix + rand.Text()
 	tree, err := l.Trees.Create(ctx, name, p.Path, p.Path, commit, nil)
 	if err != nil {
@@ -69,7 +77,8 @@ func (l *Leader) Talk(ctx context.Context, project, opening string) (executors.C
 	if err := l.Engine.DialogStarted(context.WithoutCancel(ctx), project); err != nil {
 		l.log().Error("a dialog could not be journalled", "project", project, "error", err)
 	}
-	return &dialog{Conversation: started, leader: l, project: project, tree: tree}, nil
+	talking = true
+	return &dialog{Conversation: started, leader: l, project: project, tree: tree, leave: leave}, nil
 }
 
 func (l *Leader) removeDialogTree(ctx context.Context, tree workspace.Tree) {
@@ -115,6 +124,8 @@ type dialog struct {
 	tree    workspace.Tree
 	mu      sync.Mutex
 	closed  bool
+	// leave counts the conversation out of the way of a stop.
+	leave func()
 	// journalled says that the journal has its end.
 	journalled bool
 }
@@ -127,6 +138,8 @@ func (d *dialog) Close(ctx context.Context) error {
 	if d.closed {
 		return nil
 	}
+	// Also when a process could not be stopped: the next start of the daemon is what cleans up.
+	defer d.leave()
 	ctx = context.WithoutCancel(ctx)
 	how := d.how()
 	err := d.Conversation.Close(ctx)

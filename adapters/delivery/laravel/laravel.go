@@ -30,6 +30,7 @@ import (
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/tracker"
+	"github.com/fapost-reel/reel/internal/buildinfo"
 )
 
 // Scripts is what the pages ask of the projects' scripts; lead.Leader does.
@@ -73,6 +74,10 @@ type Deps struct {
 	// Scripts runs the projects' scripts; nil leaves them out, for the reason NoRuns says.
 	Scripts Scripts
 	Data    string
+	// Build, LastCopy and Backups are what "This Mac" says of Reel itself; see settings.Handler.
+	Build    *buildinfo.Build
+	LastCopy func() (settings.Copy, bool, error)
+	Backups  string
 	// What the knowledge page asks of the leader; see knowledge.Handler. Each may be left out.
 	Decisions   knowledge.Decisions
 	NoDecisions string
@@ -139,7 +144,8 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Queue:     &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
 			Changes: d.Changes, NoChanges: d.NoChanges, Scripts: d.Scripts, NoScripts: d.NoRuns,
-			DefaultBranch: d.DefaultBranch, Words: d.Words, Tokens: d.Tokens, NoTokens: d.NoTokens, Messages: d.Messages, NoMessages: d.NoRuns, Address: origin, Data: d.Data},
+			DefaultBranch: d.DefaultBranch, Words: d.Words, Tokens: d.Tokens, NoTokens: d.NoTokens, Messages: d.Messages, NoMessages: d.NoRuns, Address: origin, Data: d.Data,
+			Build: d.Build, LastCopy: d.LastCopy, Backups: d.Backups},
 	}
 	app, err := laravel.New(bootstrap.Options(bootstrap.Settings{
 		Origin: origin, ReverbPort: port, Log: d.Log,

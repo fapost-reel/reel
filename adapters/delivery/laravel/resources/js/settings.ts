@@ -145,3 +145,24 @@ export function useSetting(setting: Setting) {
 
     return { value, busy, save, refusal: () => said.value || refusal.value }
 }
+
+/** One thing a stop would cut off; run is "" where it belongs to no run. */
+export interface UnderWay {
+    kind: 'run' | 'script' | 'dialog' | 'issue' | 'merge' | 'update' | 'send'
+    project: string
+    name: string
+    task: string
+    run: string
+    stage: string
+    what: string
+    since: string
+}
+
+/** Reel itself, on This Mac. */
+export interface Reel {
+    build: { commit: string; at: string; changed: boolean } | null
+    inTheWay: UnderWay[]
+    copy: { at: string; size: number } | null
+    unread: string
+    backups: string
+}

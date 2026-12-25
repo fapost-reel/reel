@@ -402,6 +402,7 @@ var errLowered = errors.New("the level of the project was lowered meanwhile")
 // publish takes a change from its record to where its level ends. An error is one that may pass by
 // itself; anything else ends the change with its reason.
 func (l *Leader) publish(ctx context.Context, c nodes.FileChange) error {
+	defer l.Engine.Enter(nodes.Work{Kind: nodes.WorkSend, Project: c.Project, What: whatChanges(c)})()
 	p, _, err := l.levelNow(ctx, c)
 	if err != nil {
 		return err
@@ -514,6 +515,14 @@ func (l *Leader) publish(ctx context.Context, c nodes.FileChange) error {
 	return end(nodes.ChangeWaiting, "")
 }
 
+// whatChanges names what a change that is no run changes.
+func whatChanges(c nodes.FileChange) string {
+	if c.Kind == nodes.KnowledgeDecisions {
+		return "decisions on knowledge"
+	}
+	return "the team's settings"
+}
+
 // errUnread is a level that could not be read, which says nothing of the change.
 var errUnread = errors.New("the level of the project cannot be read")
 
@@ -560,6 +569,7 @@ func (l *Leader) mergeChange(ctx context.Context, c nodes.FileChange, before loo
 		if _, to, err := l.levelNow(ctx, c); err != nil || to != reach.Merge || ctx.Err() != nil {
 			return v.next
 		}
+		defer l.Engine.Enter(nodes.Work{Kind: nodes.WorkMerge, Project: c.Project, What: whatChanges(c)})()
 		switch err := l.Publisher.MergeUnchecked(ctx, p.Path, p.Account, pull); {
 		case err == nil:
 			ended(true, "")

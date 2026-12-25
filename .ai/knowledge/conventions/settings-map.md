@@ -197,6 +197,8 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/tasks/jig/queue.go` | `writeTries` 5; Jig's `revisionsKept` 16 and `bumpTries` 64 |
 | `adapters/delivery/daemon` | `codeLife` 30 s of a one-time code; `grace` 5 s, `readHeader` 10 s; `attempts` 10 for a port free on both loopbacks |
 | `cmd/reel/cli.go` | `defaultPort` 4747 (`--port` changes it); `startsWithin` 10 s for a daemon that is starting |
+| `adapters/store/sqlite/backup.go` | `keptCopies` 5 copies of the records made before migrations, in `backups/` of the data folder, and one broken database of a failed one |
+| `resources/js/pages/Machine.vue` | What a stop would cut off is asked for every 3 s, beside the live refresh |
 | `adapters/delivery/laravel/laravel.go`, `reverb.go` | `sendWithin` 2 s; `reverbStarts` 10 s, `reverbPause` 1 s |
 | `adapters/delivery/laravel/handlers/frame/frame.go` | `wordsWithin` 2 s to ask a forge for the words of a page, which may start git, ssh or glab |
 | `adapters/delivery/laravel/live/live.go` | Journal looked at every 250 ms, in a `batch` of 500 |

@@ -383,6 +383,7 @@ func (l *Leader) landed(ctx context.Context, run string, end forge.Ending) {
 // base and recorded are those of an update that is done again, "" of a new one. What it does not
 // settle is for the next look.
 func (l *Leader) update(ctx context.Context, d due, pull artifacts.PullRequestContent, into, base, recorded string) {
+	defer l.Engine.Enter(nodes.Work{Kind: nodes.WorkUpdate, Run: d.run.ID})()
 	record := func(commit, base string, held bool) error {
 		// Asked right before the push, as before a merge.
 		to, _, _, err := l.Engine.Sending(ctx, d.run.ID)
@@ -585,6 +586,7 @@ func (l *Leader) mergeNow(ctx context.Context, d due, pull artifacts.PullRequest
 	if to != reach.Merge {
 		return
 	}
+	defer l.Engine.Enter(nodes.Work{Kind: nodes.WorkMerge, Run: d.run.ID})()
 	// Asked right before the merge, as the level is.
 	var standing nodes.PullStanding
 	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {

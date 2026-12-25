@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -101,6 +102,11 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	if o.data, err = dataDir(o.data); err != nil {
 		return err
 	}
+	// Where the program cannot be told, Reel serves all the same and keeps no copy of it.
+	if o.program, err = running(); err != nil {
+		o.program = ""
+		fmt.Fprintf(stderr, "reel: no copy of this program is kept: %v\n", err)
+	}
 	return serveOnce(ctx, o, stdout, stderr)
 }
 
@@ -109,7 +115,12 @@ type options struct {
 	data, assets string
 	port         int
 	noOpen       bool
+	// program is the file of the running program, "" when none is to be kept.
+	program string
 }
+
+// running is the file of the running program.
+var running = os.Executable
 
 // serveOnce runs the daemon, unless one runs on the data directory already: then it only opens that
 // one's page. A daemon that holds the directory and does not answer yet is starting, or one that is

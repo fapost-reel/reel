@@ -3,6 +3,14 @@
 Canonical ubiquitous language for this project. One entry per term. Use the canonical
 term in source code, database schema, APIs, documentation and commit messages.
 
+## Build
+
+One compiled Reel, named by the commit it was made from, seven characters of it, and that commit's time. A build made from
+a tree with changes in no commit says so; one made outside a checkout names none.
+
+Informal synonyms: version (avoid: that of a journal event, or of a project's release), release.
+Use in: source code, documentation.
+
 ## Route
 
 The ordered stages a task goes through, chosen by its risk class (T0–T4) and its depth, defined in the project's process

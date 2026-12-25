@@ -45,6 +45,8 @@ var (
 func TestMain(m *testing.M) {
 	browser = func(string) error { return errors.New("a test opens no browser") }
 	folders = noFolders{}
+	// No test copies the test binary into each of its data directories.
+	running = func() (string, error) { return "", nil }
 	newMachine = func(data string) (*machine, string) {
 		if made, ok := testMachines.Load(data); ok {
 			return made.(func(string) *machine)(data), ""

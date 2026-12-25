@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
 	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -268,5 +270,34 @@ func TestTheAccessOfTheChecksIsSavedAndRefused(t *testing.T) {
 	e.Get(at).Prop(t, "own", &shown)
 	if p, _ := kept(e); p.Access != nodes.Open || shown.Access != "open" {
 		t.Errorf("kept %q, shown %q", p.Access, shown.Access)
+	}
+}
+
+// "This Mac" says what a stop would cut off and the last copy of the records, and asks for both
+// again on a live refresh.
+func TestThisMacSaysWhatReelItselfIsAt(t *testing.T) {
+	e := reeltest.New(t)
+	r := e.Start("payments-retry")
+	deps := e.Deps()
+	at := time.Date(2026, 12, 25, 15, 58, 0, 0, time.UTC)
+	deps.Backups = "/data/backups"
+	deps.LastCopy = func() (settings.Copy, bool, error) { return settings.Copy{At: at, Size: 148_000}, true, nil }
+	e.Serve(deps)
+	var shown struct {
+		Build    any
+		InTheWay []struct{ Kind, Task, Run, Stage, Name string }
+		Copy     struct {
+			At   time.Time
+			Size int64
+		}
+		Backups string
+	}
+	e.Get("/projects/"+e.Project.ID+"/machine").Prop(t, "reel", &shown)
+	if len(shown.InTheWay) != 1 || shown.InTheWay[0].Task != "payments-retry" || shown.InTheWay[0].Run != r.ID ||
+		shown.InTheWay[0].Stage == "" || shown.InTheWay[0].Name == "" {
+		t.Errorf("in the way: %+v", shown.InTheWay)
+	}
+	if shown.Build != nil || !shown.Copy.At.Equal(at) || shown.Copy.Size != 148_000 || shown.Backups != "/data/backups" {
+		t.Errorf("%+v", shown)
 	}
 }

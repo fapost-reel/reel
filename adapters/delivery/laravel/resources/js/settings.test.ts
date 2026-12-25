@@ -153,7 +153,8 @@ describe('the team settings', () => {
 const token = (more: Partial<Token>): Token => ({ state: 'saved', saved: '2026-12-01T10:00:00Z', until: '2027-11-26T10:00:00Z', reason: '', commands: ['claude setup-token', 'security add'], ...more })
 const machine = (more: Partial<Token> = {}) => {
     const props: MachineProps = { parallel: 16, token: token(more), address: 'http://reel.localhost:4747', data: '/data' }
-    return mount(Machine, { props: { ...frame, machine: props } })
+    const reel = { build: { commit: 'abc1234', at: '2026-12-22T10:00:00Z', changed: false }, inTheWay: [], copy: null, unread: '', backups: '/data/backups' }
+    return mount(Machine, { props: { ...frame, machine: props, reel } })
 }
 
 describe('this Mac', () => {

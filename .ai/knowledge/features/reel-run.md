@@ -29,6 +29,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 
 ## Constraints
 
+- What a stop of the daemon would cut off is `Engine.InTheWay`: the running runs, read from the store, and what is counted in
+  memory while it is under way (a script after a merge, a dialog, the reading of an issue, a merge, an update of a branch, the
+  sending of a change). A new way to begin such work passes `Engine.Enter`, or "This Mac" says that a stop is safe when it is not.
 - When the store fails to give or take something, the leader has to look again without a new event (`lookAgain`). A
   run would otherwise stand still until something else happens.
 - A result is written on a context that outlives the daemon's stop. A stop waits up to 15 seconds for an agent and 30

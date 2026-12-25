@@ -19,6 +19,7 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/daemon"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/project/git"
 	"github.com/fapost-reel/reel/adapters/store/files"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
@@ -49,7 +50,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 		Build: func(ctx context.Context, origin string) (http.Handler, func() error, error) {
 			store, err := sqlite.Open(ctx, o.data)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, withLastGood(o.data, err)
 			}
 			content := files.New(o.data)
 			made := &nodes.Engine{
@@ -60,7 +61,14 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			home, _ := os.UserHomeDir()
 			deps := laravel.Deps{Store: store, Engine: made, Content: content, Assets: assets, Log: log, Home: home,
 				Folders:    folders,
-				Repository: git.Source{Copies: copies(o.data)}, Data: o.data}
+				Repository: git.Source{Copies: copies(o.data)}, Data: o.data,
+				Backups: sqlite.BackupsDir(o.data), LastCopy: func() (settings.Copy, bool, error) {
+					c, ok, err := sqlite.LastCopy(o.data)
+					return settings.Copy{At: c.At, Size: c.Size}, ok, err
+				}}
+			if built, ok := buildinfo.Current(); ok {
+				deps.Build = &built
+			}
 			var carry *machine
 			if _, err := os.Stat(filepath.Join(o.data, daemon.DemoMark)); err == nil {
 				deps.NoRuns = "This data directory shows a demo, so no run is started here."
@@ -128,6 +136,14 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 		},
 		Ready: func(origin string) {
 			fmt.Fprintf(stdout, "Reel serves %s\n", origin)
+			// A build that got this far opened the records. Beside the daemon, which goes on.
+			if o.program != "" {
+				opening.Go(func() {
+					if err := keepLastGood(o.data, o.program); err != nil {
+						log.Warn("no copy of this program is kept", "error", err)
+					}
+				})
+			}
 			if o.noOpen {
 				fmt.Fprintln(stdout, "Run `reel serve` again to open it.")
 				return

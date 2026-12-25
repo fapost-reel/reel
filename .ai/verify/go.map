@@ -63,7 +63,7 @@ domain/secrets/**  ./domain/secrets/ ./adapters/delivery/laravel/handlers/settin
 domain/settings/**  ./domain/settings/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/project/git/ ./adapters/runtime/ship/ ./adapters/trees/apfs/ ./domain/lead/ ./domain/nodes/ ./domain/verify/ ./internal/verifymap/
 domain/verify/**  ./domain/verify/ ./adapters/project/git/ ./adapters/runtime/claude-code/ ./internal/verifymap/
 domain/workspace/**  ./domain/workspace/ ./adapters/runtime/claude-code/ ./adapters/trees/apfs/ ./domain/lead/ ./internal/verifymap/
-internal/buildinfo/**  ./internal/buildinfo/ ./internal/verifymap/
+internal/buildinfo/**  ./internal/buildinfo/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/settings/ ./internal/verifymap/
 internal/verifymap/**  ./internal/verifymap/
 domain/tracker/**  ./domain/tracker/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/runs/ ./adapters/project/git/ ./adapters/runtime/claude-code/ ./adapters/store/sqlite/ ./domain/nodes/ ./internal/verifymap/
 domain/**  ./domain/ ./internal/verifymap/

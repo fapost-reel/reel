@@ -45,6 +45,18 @@ An implementation of a port keeps these promises, and its tests show it.
   of the project, and of no other.
 - MUST keep one notice of an event on a channel, whoever inserts it again, and refuse a state of it that goes back.
 - MUST NOT decide which move is allowed, change what is finished, or put 0 for missing data.
+- A change that writes what an older build would not understand brings a migration, even an empty one. An older build refuses
+  records by the names of the migrations alone, so without one it opens them and writes over what it cannot read.
+
+**The records on disk** (`adapters/store/sqlite`)
+
+- MUST refuse records that name a migration this build does not have (`ErrNewer`), before anything of them is written. The check
+  reads the journal of the database too: a newer build that was killed may have left the name there alone.
+- MUST copy records that are there before their first pending migration, and migrate nothing without the copy. A fresh database
+  needs none. No new copy is made while the records are those of the newest one.
+- MUST, when a migration fails or was cut off, put the copy back before anything else is read, keep the broken database beside, and
+  never let its `-wal`, `-shm` or journal be read into another one. A kill at any step is finished by the next start.
+- MUST NOT remove the copy a return needs, whatever its age by its name says.
 
 **Source** (`domain/nodes`)
 

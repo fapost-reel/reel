@@ -282,6 +282,8 @@ func (l *Leader) startScript(ctx context.Context, run string, due nodes.Script) 
 	}
 	id := workspace.ScriptPrefix + strings.ToLower(rand.Text())
 	live := context.WithoutCancel(ctx)
+	// From before the claim until its end is written.
+	defer l.Engine.Enter(nodes.Work{Kind: nodes.WorkScript, Run: run, What: due.Path})()
 	s, ok, err := l.Engine.StartScript(live, run, due.Path, due.Seq, id)
 	if err != nil || !ok {
 		return err

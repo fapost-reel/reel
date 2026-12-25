@@ -38,6 +38,8 @@ type Engine struct {
 
 	// stuck are the ready runs that cannot go on, see Stuck.
 	stuck map[string]bool
+	// inside is the work under way that the records do not show, see Enter.
+	inside map[*Work]struct{}
 }
 
 func newID() string { return uuid.NewV7().String() }
