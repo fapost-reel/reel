@@ -1,0 +1,56 @@
+#!/bin/bash
+# Usage: scripts/mac-passed hash | record <hash> | check
+#
+# Keeps which code `make mac` passed on. record takes the hash read before the tests. check exits 0
+# where this code passed, or differs from origin's main in documents alone, 1 where it did not, and 2
+# where it cannot tell. The record is of this checkout. Documents are the *.md at the top and those of
+# the agents' folders: others are test data or are built into the program.
+set -u
+cd "$(git rev-parse --show-toplevel)" || exit 2
+gitdir=$(git rev-parse --absolute-git-dir) || exit 2
+record="$gitdir/reel-mac-passed"
+real=$(git rev-parse --git-path index) || exit 2
+# A scratch index of its own for each run. The real one is only read.
+scratch=$(mktemp -d) || exit 2
+trap 'rm -rf "$scratch"' EXIT
+export GIT_INDEX_FILE="$scratch/index"
+
+# code_of prints the hash of the files in the scratch index, documents left out.
+code_of() {
+	files=$(git ls-files -s) || return
+	printf '%s\n' "$files" | grep -vE $'\t''"?([^/]*|\.(ai|claude|codex)/.*)\.md"?$' | git hash-object --stdin
+}
+
+# now is the code of the working tree, files in no commit included.
+now() {
+	# -p: git reads the time of the index file to see which files to look into again.
+	cp -p "$real" "$GIT_INDEX_FILE" && git add -A && code_of
+}
+
+case "${1:-}" in
+hash)
+	now || exit 2
+	;;
+record)
+	after=$(now) || exit 2
+	if [ "$after" != "${2:-}" ]; then
+		echo "mac-passed: the code changed while the tests ran, so nothing is recorded: run make mac again" >&2
+		exit 0
+	fi
+	echo "$after" >"$record" || exit 2
+	;;
+check)
+	code=$(now) || exit 2
+	[ "$(cat "$record" 2>/dev/null)" = "$code" ] && exit 0
+	if base=$(git merge-base HEAD origin/main 2>/dev/null); then
+		git read-tree "$base" || exit 2
+		[ "$(code_of)" = "$code" ] && exit 0
+	fi
+	echo "mac-passed: the heavy tests have not passed on this code: run make mac" >&2
+	exit 1
+	;;
+*)
+	echo "usage: scripts/mac-passed hash | record <hash> | check" >&2
+	exit 2
+	;;
+esac

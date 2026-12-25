@@ -1,0 +1,7 @@
+# A layer over go: its checks run through scripts/in-turn, which takes the Mac's turn, shares the build
+# cache between checkouts and keeps the Mac usable. In CI the script runs go as it is.
+name: reel-go
+description: The Go checks of Reel, one run at a time on a Mac.
+extends: go
+checks.static.command: scripts/in-turn go
+checks.tests.command: scripts/in-turn go

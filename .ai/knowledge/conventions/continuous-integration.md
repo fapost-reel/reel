@@ -14,30 +14,34 @@ paths:
   - ".ai/verify/**"
   - "internal/verifymap/**"
 summary: What CI runs on Linux and what a short check of an edit runs by .ai/verify/go.map, why macOS-only code is verified on a developer's Mac before a merge, and why a new check belongs to a Jig profile.
-reviewed_at: 2026-12-24
+reviewed_at: 2026-12-25
 ---
 # Continuous integration
 
 ## Practice
 
 - `.github/workflows/checks.yml` runs `.ai/scripts/jig verify` on Linux for every pull request and every
-  push to `main`. A new check goes into a Jig profile, not into the workflow, so a developer and CI always
-  run the same set.
+  push to `main`. A new check goes into a Jig profile, not into the workflow, so a developer and CI run
+  the same checks; on a Mac they are narrowed to the change.
 - Code that builds or runs only on macOS lives in files named `*_darwin.go` and `*_darwin_test.go`, so the
   Linux run skips it.
-- **A change that touches such a file, or code it uses, is merged only after a full `.ai/scripts/jig verify` on a
-  Mac, on the code being merged.** The pull request says so and names the macOS version. CI does not check this:
-  a green Linux run says nothing about the sandbox. Reel's own checks of such a change leave these tests to CI and name them, since a
-  sandbox does not start in another: the person who is asked before the merge runs them.
+- **A change is shipped only after `make mac` passed on it, on a Mac.** CI does not check this: a green Linux run says
+  nothing about the sandbox. The pull request says so and names the macOS version. Claude Code has a hook that
+  refuses `jig task ship` without it; Codex, a terminal and Reel do not.
+- **In a run of Reel these tests do not run:** a sandbox does not start in another. Where the change is inside one of
+  their packages, the checks name them as left to CI and the person asked before the merge runs `make mac`. A change that
+  reaches them through other packages is not named: `make next` and `make stable` run `make mac` on the build before it
+  may be switched to.
 - `.github/workflows/darwin.yml` runs the tests on GitHub's macOS and is started by hand only.
-- **While working, `.ai/scripts/jig verify --files <files>` is quick on purpose.** `.ai/verify/go.map` gives it the
-  package of the change and the direct importers that have tests, without `cmd/*` and the sandbox; an edit inside one of
-  those runs that one. It proves the edit, not the task, and is for macOS: on Linux `go vet` stops at the packages that
-  build only there.
-- **Before a task is done, a full `.ai/scripts/jig verify`** runs every package, and so does CI. It reads no map.
+- **`jig verify --files`, and `jig verify` under `verify.full_run: ci`, run what `.ai/verify/go.map` gives:** the package
+  of the change and the direct importers that have tests, without `cmd/*` and the packages of `MAC` in the `Makefile`; an
+  edit inside one of those runs that one. It is for macOS: on Linux `go vet` stops at the packages that build only there.
+  CI runs every package and reads no map (convention-checks-on-this-mac).
 - `internal/verifymap/map_test.go` holds the map to the imports and is in every rule: after a new, moved or removed
   package, or a new import, the short check fails and prints the line to write. A package whose tests read the files of
   another without importing it is named in `readers` there, by hand.
+- The map ends with a rule for any other file: one with no rule makes Jig leave every test of the change to CI. Documents
+  no test reads have `-`, so a change of them alone passes without a check.
 - Each path of the map ends in `/`, or Jig adds every package that depends on it. After an upgrade of Jig, look at the
   package list of `jig verify --files domain/lead/lead.go`: a Jig that reads the path otherwise makes short checks slow
   again, never weaker. The setting that would say "take the filter as it is" is Jig's to add.
@@ -45,17 +49,17 @@ reviewed_at: 2026-12-24
 ## Example
 
 A Seatbelt test calls `sandbox-exec`: it goes into `adapters/sandbox/seatbelt/run_darwin_test.go`. CI on its pull
-request is green without running it, so the author runs `jig verify` on a Mac and writes that into the pull request.
+request is green without running it, so the author runs `make mac` and writes that into the pull request.
 
 ## Rationale
 
 - `cmd/reel` imports everything and runs the whole program, so with all importers each edit of the core waited for it
   (about two minutes of one test package, one `jig verify` at a time in a clone). The price of the map: a break that only
-  `cmd/reel`, the sandbox or a package that depends on the edited one through others would show is found by the full run,
-  not by the edit.
+  a heavy package or one that depends on the edited one through others would show is found by `make mac` or CI, not by
+  the edit.
 - The repository is private on the free plan, and a macOS minute counts as ten. GitHub's macOS machines can also keep
-  a pull request waiting, while Reel is developed on Macs anyway. The price: nothing but this rule stops a change whose
-  macOS tests nobody ran. A Mac of our own as a GitHub runner would bring the automatic check back.
+  a pull request waiting, while Reel is developed on Macs anyway. The price: outside Claude Code nothing but this rule stops a
+  change whose macOS tests nobody ran. A Mac of our own as a GitHub runner would bring the automatic check back.
 - `main` cannot be protected on that plan, so nothing but the wait in `jig task ship` keeps a red change out
   of it: merge through that command, not by hand.
 - The file name is a build constraint, not a second platform: Reel still targets macOS only (`RULES.md`).
