@@ -104,6 +104,11 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/settings/route_depth", h.Settings.Depth)
 	r.Post("/projects/{project}/settings/check_access", h.Settings.Access)
 	r.Post("/projects/{project}/settings/conversations", h.Settings.Conversations)
+	// Both ask Docker, a call of which alone may take 10 s.
+	r.Get("/projects/{project}/settings/place", h.Settings.Place).Timeout(0)
+	r.Post("/projects/{project}/settings/place/allow", h.Settings.AllowPlace).Timeout(0)
+	r.Post("/projects/{project}/settings/place", h.Settings.SetPlace)
+	r.Post("/projects/{project}/settings/place/looked", h.Settings.Looked)
 	// Both ask the forge for the default branch, which may take longer than the framework's 30 s.
 	r.Get("/projects/{project}/settings/scripts", h.Settings.ReadScripts).Timeout(0)
 	r.Post("/projects/{project}/settings/scripts/allow", h.Settings.AllowScripts).Timeout(0)

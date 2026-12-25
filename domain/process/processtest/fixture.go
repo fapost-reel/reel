@@ -197,6 +197,8 @@ func stage(name string, out a.Kind, in ...a.Kind) process.Stage {
 
 // Source is a source of processes and knowledge that reads no repository.
 type Source struct {
+	// InContainer are the signs of a container every commit has.
+	InContainer string
 	// Proc is every project's process, unless Roots has one for its path.
 	Proc  process.Process
 	Roots map[string]process.Process
@@ -251,6 +253,9 @@ func (s *Source) Tracker(context.Context, string, string) (tracker.Config, bool,
 	}
 	return *s.Tracking, true, nil
 }
+
+// Signs answers InContainer.
+func (s *Source) Signs(context.Context, string, string) (string, error) { return s.InContainer, nil }
 
 func (s *Source) Derived(context.Context, string, string, []string) (settings.Derived, error) {
 	return s.Untracked, s.UntrackedErr

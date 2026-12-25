@@ -76,3 +76,4 @@ the checks again.", and leaves the rest of it standing.
 - Every verification reads every file of the tree and every folder of the `PATH` before its checks, and the tree once more after a green
   or a carried result.
 - There is no `--rerun`. Removing `green/` in Reel's data folder, or any change, runs the checks.
+- No green result of checks in a container is kept or carried (adr-20261225-checks-run-in-the-container-a-person-allowed).

@@ -31,7 +31,7 @@ func (t *Trees) Fill(ctx context.Context, tree workspace.Tree, project string, d
 	if !runID.MatchString(tree.Run) || tree.Path != filepath.Join(root, tree.Run, "tree") {
 		return nil, fmt.Errorf("apfs: %q is not the tree of run %q", tree.Path, tree.Run)
 	}
-	if err := made(tree); err != nil {
+	if _, err := made(root, tree); err != nil {
 		return nil, err
 	}
 	if len(d.Carry) == 0 && len(d.Locks) == 0 {

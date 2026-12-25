@@ -71,6 +71,8 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 	// What is looked at before "ready".
 	var records *sqlite.Store
 	var carried *machine
+	// compare looks at what an earlier check in a container changed, before the page and the runs.
+	compare := func() {}
 	var assets fs.FS
 	if o.assets != "" {
 		assets = os.DirFS(o.assets)
@@ -172,9 +174,22 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 				}
 				deps.Machine, deps.Changes, deps.Decisions = leading, leading, leading
 				deps.Specs = leading
-				deps.Scripts = leading.leader
+				deps.Scripts, deps.Places = leading.leader, leading.leader
 				deps.Talk, deps.Talks = leading.Talk, leading.leader
 				deps.Tokens, deps.DefaultBranch, deps.Words = carry.secrets, leading.leader.Outbox.DefaultBranch, leading.leader.Outbox.Words
+			}
+			// Before the page and the runs, which start git: what a check changed and nobody looked at, one of
+			// an attempt Reel died in too, holds git off its project.
+			if err := made.HoldStored(ctx); err != nil {
+				return nil, nil, errors.Join(err, store.Close())
+			}
+			if leading != nil {
+				compare = func() { leading.leader.CompareGuards(ctx) }
+			}
+			// The comparison ends a record that lies outside the database, so a build that its parent may
+			// still take back leaves it until it is told to work.
+			if o.parent == nil {
+				compare()
 			}
 			var issues issueReader
 			if carry != nil && carry.issues != nil {
@@ -235,7 +250,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 		},
 		Ready: func(origin string) {
 			if o.parent != nil {
-				opening.Go(func() { underParent(ctx, o, said, switching, records, carried, work, origin, stdout, stderr) })
+				opening.Go(func() { underParent(ctx, o, said, switching, records, carried, compare, work, origin, stdout, stderr) })
 				return
 			}
 			fmt.Fprintf(stdout, "Reel serves %s\n", origin)
@@ -310,7 +325,7 @@ func heed(ctx context.Context, cancel context.CancelFunc, parent *local.Parent, 
 
 // underParent says that the build is ready and then does what the parent says until the daemon ends.
 func underParent(ctx context.Context, o options, said <-chan local.Message, switching *switcher,
-	records *sqlite.Store, carry *machine, work chan struct{}, origin string, stdout, stderr io.Writer) {
+	records *sqlite.Store, carry *machine, compare func(), work chan struct{}, origin string, stdout, stderr io.Writer) {
 	ready := local.Message{Say: local.SayReady}
 	if err := records.Read(ctx, func(tx nodes.Tx) (err error) { ready.Event, err = tx.LastEvent(); return err }); err != nil {
 		ready.Unfit = "its journal cannot be read: " + err.Error()
@@ -332,6 +347,7 @@ func underParent(ctx context.Context, o options, said <-chan local.Message, swit
 			switch {
 			case m.Say == local.SayWork && !worked:
 				worked = true
+				compare()
 				switching.engine.Reopen()
 				close(work)
 				fmt.Fprintf(stdout, "Reel serves %s\n", origin)

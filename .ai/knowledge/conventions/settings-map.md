@@ -55,7 +55,7 @@ A decision is one of:
 | `git.staging_stale_after` | Later | — | With the staging flow |
 | `agent.git_staging` | Later | — | With the staging flow |
 | `git.branch_per_task` | Not needed | — | A run always has a branch of its own |
-| `git.worktree_root` | Not needed | — | Trees are in Reel's data directory |
+| `git.worktree_root` | Not needed | — | Trees are in Reel's data directory; one of a run checked in a container lies in `<project>.worktrees/reel-runs` |
 | `git.delete_merged_branches` | Later | — | With Reel's cleanup |
 | `task.issue_pattern` | Reads | `issue_pattern` | The number in a task's id: written into `state` and named by the commit and the pull request. Read from the checkout, as `jig task new` does. A pattern POSIX does not have, such as `\d`, is told on the New task page and gives no number, where Jig reads a letter |
 | `worktree.share` | Not needed | — | An agent writes only in its own tree, and a shared directory would break that |
@@ -72,7 +72,7 @@ A decision is one of:
 | `release.merge` | Not needed | — | Every raise of the version waits for a person, a minor one too, where Jig may let the agent merge it: adr-20261223-a-raised-version-waits-for-a-person |
 | `route.depth` | Own | `route_depth` | "Route depth" of the project, `full` or `lean`, `full` unless set. A task's own `route_depth` in its `state` wins; `hotfix` is a task's alone and such a task runs alone |
 | `verify.full_run` | Reads | `full_run` | `local`, the default: the checks Reel runs before a verification are the full set, but for a change of documents no check reads, which runs none, and for a repeat of a green run, which is carried under both values. `ci`: what changed since the run's base, and the full set is left to CI. Read at the base commit |
-| `verify.busy_ttl` | Not needed | — | It guards `jig verify`, which Reel does not run |
+| `verify.busy_ttl` | Not needed | — | It guards `jig verify`, which Reel does not run. Reel queues its own checks of one container in memory |
 | `housekeeping.cadence` | Not needed | — | Task folders are Jig's to clean |
 | `housekeeping.fetch` | Not needed | — | Reel fetches the default branch into its own copy before each autopilot run |
 | `housekeeping.trash_ttl` | Not needed | — | Task folders are Jig's to clean |
@@ -87,7 +87,7 @@ A decision is one of:
 | `profiles` | Reads | `profiles` | Which of Jig's profiles Reel runs before a verification, read at the run's base commit; `generic` alone checks nothing. Run without a script: `go`, `node`, `php`, `python`, `ruby`, `rust`, `shell` and layers over them; of another one the document says that Reel does not run it. Their `carry`, `lock` and `install` say what a run's tree is given; `covers` hands a check to another profile and `requires` only warns |
 | `adapters` | Not needed | — | Jig's own installation |
 | `upgrade.merge` | Not needed | — | Jig's own upgrade |
-| `run.exec` | Not needed | — | Where Jig runs its checks |
+| `run.exec` | Own | `check_place` | Not Jig's command, since any command of a person's outside the sandbox would be all of this Mac. Where the checks run: not chosen, the default, in the container a person allowed (with the digest of its name, user and mounts), or on this Mac. Kept in Reel's database, changed by a person alone |
 | `run.path` | Not needed | — | Where Jig runs its checks |
 | `claude.implement_model` | Not needed | — | Executors are a topic of their own, phase 5 of the roadmap |
 | `claude.review_model` | Not needed | — | As above |
@@ -133,6 +133,10 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `resources/js/pages/Specs.vue` | `freshFor` 30 s before the window's focus reads the default branch again, the tasks alone before it |
 | `resources/js/components/KnowledgeDocument.vue` | `few` 4 files of a glob stand open, the others behind "more"; `compared` 4 million, lines of the one text times lines of the other, above which no difference is shown |
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `spareProxies` 32 listeners held back, so that a proxy opened after a check began is still closed to it |
+| `adapters/container/docker/docker.go` | `callLimit` 10 s for a call of Docker but the check's own command; `answerLimit` 256 MB of an answer |
+| `adapters/container/docker/sweep.go` | `clientGrace` 2 s a client is given to end before the search; 2 s between TERM and KILL in the container |
+| `adapters/runtime/claude-code/container.go` | `includeLimit` 50 files a config of git is followed to, `configLimit` 1 MiB of each |
+| `adapters/project/git/signs.go` | `envLimit` 1 MiB of a `.env` read for `DB_HOST` |
 | `domain/verify/access.go` | `packagesNamed` 30 packages a line of a check left to CI names |
 | `adapters/store/sqlite/schema.go` | `personalSettings` repeats the defaults 1, 30 and 16 and the ranges in the database; they change with `settings.go`, by a new migration |
 | `domain/jigformat/taken.go` | `checkout.busy_ttl` when the file sets none: 12 hours |
