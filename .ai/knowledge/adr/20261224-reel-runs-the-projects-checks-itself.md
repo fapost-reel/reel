@@ -95,7 +95,9 @@ where Reel ran the checks.
   its tools, or has no check beside them, waits for a person at every verification of an autopilot whose change they check. One made with `uv venv --relocatable`, on a Python outside the home folder, does
   move and can be named in `worktree.carry`. A manual run in the project's own folder uses the one there.
 - The poetry environment and `$VIRTUAL_ENV`, where Jig looks too, are not used: the first lies in the closed home folder, the second is of a person's shell.
-- A new package that the change asks for and nobody installed blocks a check of Python, as for node and php.
+- A new package that the change asks for and nobody installed blocks a check of Python, as for node and php. So does a plugin, or another version
+  of pytest or ruff. It is told from the words of the tools, read in their sources on 2026-12-25; an unknown option of pytest counts as a missing plugin
+  when the change edits the packages, so a mistyped one asks a person too. With `--tb=no` pytest cuts the name short, and the check fails instead.
 - With mypy configured, a change of documents alone never passes as one no check reads, as in Jig. A project with an ordinary `.venv` never carries a green result:
   the link to its interpreter leads out of the tree.
 - `python` was tried on stubs of ruff, mypy and pytest and a real Python, not on the real tools.

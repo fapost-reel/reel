@@ -367,7 +367,7 @@ var refusals = []*regexp.Regexp{
 	regexp.MustCompile(`SQLSTATE\[\w+\] \[2002\] Operation not permitted|connection to server .* failed: Operation not permitted`),
 	regexp.MustCompile(`Network access disabled by the environment`),
 	// python names no port it may not open, and a path only of one it may not reach.
-	regexp.MustCompile(`PermissionError: \[Errno 1\] Operation not permitted(: '(/private)?/(Users|Volumes|tmp|var/folders)/[^']*')?\s*$`),
+	regexp.MustCompile(`PermissionError: \[Errno 1\] Operation not permitted(: '(/private)?/(Users|Volumes|tmp|var/folders)/[^']*')?(\s|\x1b\[[\d;]*m)*$`),
 	regexp.MustCompile(`nodename nor servname provided`),
 }
 

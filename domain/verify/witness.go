@@ -73,7 +73,7 @@ var framed = regexp.MustCompile(`^at \S.*:\d+$`)
 var data = []string{"*.json", "*.txt", "*.xml", "*.yml", "*.yaml", "*.csv", "*.html", "*.md", "*.snap", "*.sql",
 	"*.test.*", "*.spec.*", "*Test.php", "*.t.sh", "*_test.go"}
 
-var ansi = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b.`)
+var ansi = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[()].|\x1b.`)
 
 // tested is what a report says of the tests of one file.
 type tested struct {

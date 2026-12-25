@@ -32,10 +32,16 @@ var (
 
 	// unstarted is a Python that lacks its own modules, or its shared library, by which a signal ends it.
 	unstarted = regexp.MustCompile(`Fatal Python error: init_|dyld\[\d+\]: Library not loaded`)
-	// notThere is a module that is not installed, as Python says it and as mypy does.
-	notThere = regexp.MustCompile(`ModuleNotFoundError: No module named '([^'.\n]+)'|` +
-		`Cannot find implementation or library stub for module named "([^".\n]+)|Library stubs not installed for "([^".\n]+)`)
-	pythonSetUp = regexp.MustCompile(unstarted.String() + "|" + notThere.String())
+	// notThere is a module that is not installed, as Python, pytest and mypy say it, in a text without
+	// line ends: mypy breaks a long message between any two words. It writes JSON too.
+	notThere = regexp.MustCompile(`(?:ModuleNotFoundError|Error importing plugin "[^"]*"): No module named '([^\s'.]+)'|` +
+		`Missing required plugins: ([^\s,]+)|` +
+		`(?:Cannot find implementation or library stub for module named|Library stubs not installed for) \\?"([^\s".\\]+)`)
+	otherVersion  = regexp.MustCompile(`'minversion' requires pytest-|does not match the running version`)
+	unknownOption = regexp.MustCompile(`\bpytest: error: unrecognized arguments: -`)
+	// pythonSetUp are the lines of a long output that may hold a part of any of these.
+	pythonSetUp = regexp.MustCompile(unstarted.String() + "|" + otherVersion.String() + "|" + unknownOption.String() +
+		`|No module named|Missing required plugins|Cannot find implementation|library stub|Library stubs|\[import-`)
 	mypyTool    = regexp.MustCompile(`(?m)^\[tool\.mypy\]`)
 	mypySection = regexp.MustCompile(`(?m)^\[mypy\]`)
 )
@@ -155,6 +161,8 @@ func (c *checks) pythonModule(ctx context.Context, r *result, rows []row, s *sco
 
 	const tests = "tests (pytest)"
 	m := &module{checks: c, ctx: ctx, r: r, rows: rows, s: s, keep: pythonSetUp,
+		// Wide enough that mypy breaks no line of a message that is read.
+		env:  []string{"MYPY_FORCE_TERMINAL_WIDTH=1000"},
 		dirs: []string{"PYTHONPYCACHEPREFIX", "RUFF_CACHE_DIR", "MYPY_CACHE_DIR"}}
 	m.judged = func(label, note string, done Done) bool {
 		switch {
@@ -174,10 +182,20 @@ func (c *checks) pythonModule(ctx context.Context, r *result, rows []row, s *sco
 		if !c.changedAny(slices.Concat(pythonManifests, pythonLocks)...) {
 			return ""
 		}
+		output = strings.Join(strings.Fields(plain(output)), " ")
+		because := func(why string) string {
+			return "the change edits its packages, and " + why + "; a check installs nothing"
+		}
 		for _, found := range notThere.FindAllStringSubmatch(output, -1) {
 			if name := found[1] + found[2] + found[3]; !c.ownModule(name) {
-				return fmt.Sprintf(`the change edits its packages, and the module "%s" or its types are not installed; a check installs nothing`, quoted(name))
+				return because(fmt.Sprintf(`the module "%s" or its types are not installed`, quoted(name)))
 			}
+		}
+		switch {
+		case otherVersion.MatchString(output):
+			return because("the project asks for another version of the tool than the one installed")
+		case unknownOption.MatchString(output):
+			return because("pytest does not know an option it is given, as when its plugin is not installed")
 		}
 		return ""
 	}

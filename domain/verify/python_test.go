@@ -469,7 +469,17 @@ func TestMypyLacksANewPackage(t *testing.T) {
 		"a submodule":    {`pkg/foo.py:1: error: Cannot find implementation or library stub for module named "google.cloud"  [import-not-found]`, "google", []string{"uv.lock"}},
 		"its types":      {`pkg/foo.py:1: error: Library stubs not installed for "requests"  [import-untyped]`, "requests", []string{"requirements.txt"}},
 		"no new package": {`pkg/foo.py:1: error: Cannot find implementation or library stub for module named "httpx"  [import-not-found]`, "", []string{"pkg/foo.py"}},
-		"its own":        {`pkg/foo.py:1: error: Cannot find implementation or library stub for module named "pkg.gone"  [import-not-found]`, "", []string{"pyproject.toml"}},
+		// pretty = true breaks a long message between any two words, and never inside the quotes.
+		"wrapped before the name": {"pkg/foo.py:1: error: Cannot find implementation or library stub for module named\n\"httpx\"  [import-not-found]\n    import httpx\n    ^", "httpx", []string{"pyproject.toml"}},
+		"wrapped in the words":    {"pkg/a_long_name.py:1:1: error: Cannot find implementation or library\n    stub for module named \"httpx\"", "httpx", []string{"pyproject.toml"}},
+		"its types, wrapped":      {"pkg/foo.py:1:1:1:9: error: Library stubs not installed for\n\"requests\"  [import-untyped]", "requests", []string{"pyproject.toml"}},
+		"in colour": {"pkg/foo.py:1: \x1b[1m\x1b[31merror:\x1b(B\x1b[m Cannot find implementation or library stub for module named \x1b(B\x1b[m\x1b[1m\"httpx\"\x1b(B\x1b[m",
+			"httpx", []string{"pyproject.toml"}},
+		"with the context": {"pkg/foo.py: note: In function \"f\":\npkg/foo.py:1: error: Cannot find implementation or library stub for module named \"httpx\"", "httpx", []string{"pyproject.toml"}},
+		"as JSON":          {`{"file": "pkg/foo.py", "message": "Cannot find implementation or library stub for module named \"httpx\"", "code": "import-not-found"}`, "httpx", []string{"pyproject.toml"}},
+		"a plugin of mypy": {`pyproject.toml:1: error: Error importing plugin "pydantic.mypy": No module named 'pydantic'  [misc]`, "pydantic", []string{"pyproject.toml"}},
+		"a fault of types": {`pkg/foo.py:1: error: Module "httpx" has no attribute "x"  [attr-defined]`, "", []string{"pyproject.toml"}},
+		"its own":          {`pkg/foo.py:1: error: Cannot find implementation or library stub for module named "pkg.gone"  [import-not-found]`, "", []string{"pyproject.toml"}},
 	} {
 		p := pythonProject(nil, "mypy")
 		p.answer = versions(map[string]verify.Done{".venv/bin/mypy . --exclude (^|/)(\\.venv|venv)/": {Code: 1, Output: []byte(c.output + "\n")}})
@@ -478,6 +488,51 @@ func TestMypyLacksANewPackage(t *testing.T) {
 			want = `python: typecheck (mypy): blocked (the change edits its packages, and the module "` + c.module + `" or its types are not installed; a check installs nothing)`
 		}
 		if got := p.stacked(t, "local", c.changed, "python").Lines(); !slices.Contains(got, want) {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+		for _, command := range p.got {
+			if command.Args[0] == ".venv/bin/mypy" && !slices.Contains(command.Env, "MYPY_FORCE_TERMINAL_WIDTH=1000") {
+				t.Errorf("%q may wrap its lines: %q", command.Args, command.Env)
+			}
+		}
+	}
+}
+
+// What a tool asks for and nobody installed is told by each in its own words.
+func TestPythonAToolAsksForWhatIsNotInstalled(t *testing.T) {
+	t.Parallel()
+	const pytest, ruff = "tests (pytest)", "lint (ruff)"
+	lacks := func(name string) string {
+		return `the change edits its packages, and the module "` + name + `" or its types are not installed; a check installs nothing`
+	}
+	older := "the change edits its packages, and the project asks for another version of the tool than the one installed; a check installs nothing"
+	option := "the change edits its packages, and pytest does not know an option it is given, as when its plugin is not installed; a check installs nothing"
+	for name, c := range map[string]struct {
+		check, output, why string
+		changed            string
+	}{
+		"in colour":            {pytest, "\x1b[31mE   ModuleNotFoundError: No module named 'httpx'\x1b[0m", lacks("httpx"), "uv.lock"},
+		"one line":             {pytest, "/x/t.py:1: ModuleNotFoundError: No module named 'httpx'", lacks("httpx"), "uv.lock"},
+		"a plugin":             {pytest, `ImportError: Error importing plugin "pytest_cov": No module named 'pytest_cov'`, lacks("pytest_cov"), "pyproject.toml"},
+		"plugins it needs":     {pytest, "ERROR: Missing required plugins: pytest-cov, pytest-xdist", lacks("pytest-cov"), "pyproject.toml"},
+		"its option":           {pytest, "ERROR: usage: pytest [options]\npytest: error: unrecognized arguments: --cov=pkg", option, "pyproject.toml"},
+		"an option of its own": {pytest, "FAILED tests/test_cli.py\nmytool: error: unrecognized arguments: --verbose", "", "pyproject.toml"},
+		"its option alone":     {pytest, "pytest: error: unrecognized arguments: --cov=pkg", "", "pytest.ini"},
+		"pytest's version":     {pytest, "ERROR: /x/pyproject.toml: 'minversion' requires pytest-9, actual pytest-8.0.0'", older, "pyproject.toml"},
+		"ruff's version":       {ruff, "ruff failed\n  Cause: Required version `>=9` does not match the running version `0.1.0`", older, "pyproject.toml"},
+		"a fault of ruff":      {ruff, "pkg/foo.py:1:8: F401 `httpx` imported but unused", "", "pyproject.toml"},
+	} {
+		p := pythonProject(nil, "ruff", "pytest")
+		failed := verify.Done{Code: 4, Output: []byte(c.output + "\n")}
+		p.answer = versions(map[string]verify.Done{".venv/bin/pytest": failed})
+		if c.check == ruff {
+			p.answer = versions(map[string]verify.Done{".venv/bin/ruff check .": failed})
+		}
+		want := "python: " + c.check + ": fail (1.2.3)"
+		if c.why != "" {
+			want = "python: " + c.check + ": blocked (" + c.why + ")"
+		}
+		if got := p.stacked(t, "local", []string{c.changed}, "python").Lines(); !slices.Contains(got, want) {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}
 	}

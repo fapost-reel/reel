@@ -34,6 +34,7 @@ func TestARefusalIsKnown(t *testing.T) {
 		"clang: error: couldn't create cache file '/var/folders/x/T/xcrun_db-a1' (errno=Operation not permitted)": false,
 		"xcrun: error: couldn't create cache file '/var/folders/x/T/xcrun_db': Operation not permitted":           false,
 		// What python says of a port it may not open and of a place it may not reach.
+		"\x1b[31mE   PermissionError: [Errno 1] Operation not permitted\x1b[0m\n":                true,
 		"E   PermissionError: [Errno 1] Operation not permitted\n":                               true,
 		"PermissionError: [Errno 1] Operation not permitted: '/tmp/x'":                           true,
 		"PermissionError: [Errno 1] Operation not permitted: '/private/var/folders/a/T/x'\n":     true,
