@@ -15,9 +15,11 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/queue"
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/tracker"
 )
 
@@ -148,6 +150,10 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 	}
 	props := s.frame.Props()
 	props["journal"] = s.journal
+	if s.run == nil {
+		// Jig's files, so read after the snapshot like every file.
+		props["first"] = inertia.Lazy(func(ctx context.Context) (firstRun, error) { return h.firstRun(ctx, s.frame.Project), nil })
+	}
 	// The files are read only when the answer carries what is made of them.
 	props["run"] = inertia.Lazy(func(ctx context.Context) (*Run, error) {
 		return h.withOutputs(ctx, h.withCriteria(ctx, s.run, s.criteria)), nil
@@ -167,6 +173,30 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		return h.trackerOf(ctx, project).trackerProp, nil
 	})
 	return inertia.Render("Project", props)
+}
+
+// firstRun is what a project without runs shows in their place.
+type firstRun struct {
+	Queue queue.View `json:"queue"`
+	// Why says why the next task of the queue cannot be started by hand now, "" when it can.
+	Why string `json:"why"`
+}
+
+func (h *Handler) firstRun(ctx context.Context, project frame.Project) firstRun {
+	out := firstRun{Queue: queue.Read(ctx, h.Engine, h.Log, project)}
+	switch {
+	case out.Queue.Next == "":
+	case h.Machine == nil:
+		out.Why = h.noMachine()
+	default:
+		why := h.whyNot(ctx, nodes.Project{ID: project.ID, Path: project.Path}, nil)
+		for _, i := range out.Queue.Items {
+			if i.ID == out.Queue.Next {
+				out.Why = why(i.ID, process.Class(i.Class))
+			}
+		}
+	}
+	return out
 }
 
 // withCriteria reads the criteria of the run. A file that cannot be read says so in their place.

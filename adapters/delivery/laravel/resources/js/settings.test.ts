@@ -153,7 +153,8 @@ describe('the team settings', () => {
 const token = (more: Partial<Token>): Token => ({ state: 'saved', saved: '2026-12-01T10:00:00Z', until: '2027-11-26T10:00:00Z', reason: '', commands: ['claude setup-token', 'security add'], ...more })
 const machine = (more: Partial<Token> = {}) => {
     const props: MachineProps = { parallel: 16, token: token(more), address: 'http://reel.localhost:4747', data: '/data' }
-    return mount(Machine, { props: { ...frame, machine: props } })
+    const reel = { build: { commit: 'abc1234', at: '2026-12-22T10:00:00Z', changed: false }, inTheWay: [], copy: null, unread: '', backups: '/data/backups' }
+    return mount(Machine, { props: { ...frame, machine: props, reel } })
 }
 
 describe('this Mac', () => {
@@ -228,6 +229,14 @@ describe('the access of the checks', () => {
         for (const word of ['local network', "Reel's own", 'one at a time', 'may reach the internet', 'A second Reel', "agent's rights stay as they are"]) expect(page.text()).toContain(word)
         await field.setValue('open')
         expect(sent()).toEqual([['/projects/p/settings/check_access', { value: 'open' }]])
+    })
+
+    it('is Closed in next, with why, whatever was chosen', async () => {
+        const why = 'Next keeps this closed whatever is chosen.'
+        const page = mount(Settings, { props: { ...frame, own: { parallel: 1, checksWait: 30, account: '', access: 'open', accessClosedBy: why }, team: team() } })
+        await flushPromises()
+        expect(page.find('#set-access').exists()).toBe(false)
+        expect(page.text().replace(/\s+/g, ' ')).toContain('Access of checks Closed ' + why)
     })
 })
 

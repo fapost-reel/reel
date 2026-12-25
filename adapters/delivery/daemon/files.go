@@ -72,6 +72,17 @@ func lockDir(dir string) (unlock func(), err error) {
 	return func() { _ = f.Close() }, nil
 }
 
+// Free returns ErrRunning while a daemon holds the data directory, also one that serves no more and
+// is still ending.
+func Free(dir string) error {
+	unlock, err := lockDir(dir)
+	if err != nil {
+		return err
+	}
+	unlock()
+	return nil
+}
+
 // listenSocket listens at path, over a socket a daemon that crashed left there. The caller holds
 // the lock, so no living daemon owns it.
 func listenSocket(path string) (net.Listener, error) {

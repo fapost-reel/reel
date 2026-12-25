@@ -16,6 +16,7 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/secrets"
 	rules "github.com/fapost-reel/reel/domain/settings"
+	"github.com/fapost-reel/reel/internal/buildinfo"
 )
 
 // Repository is what the page asks git about a project's checkout.
@@ -64,6 +65,18 @@ type Handler struct {
 	NoScripts string
 	// Address and Data are where the daemon listens and keeps its data.
 	Address, Data string
+	// Build is the commit this Reel was built from, nil when it carries none.
+	Build *buildinfo.Build
+	// LastCopy is the newest copy of the records, ok false when there is none; Backups is the folder
+	// of the copies. Without it the page says that there is no copy.
+	LastCopy func() (c Copy, ok bool, err error)
+	Backups  string
+	// Builds is nil where there are no builds to switch between.
+	Builds Builds
+	// Stable says how the stable Reel stands beside this one; nil where this one is stable.
+	Stable func(context.Context) Stable
+	// ChecksClosed is why this Reel keeps the checks closed whatever a project says, "" where it does not.
+	ChecksClosed string
 }
 
 type token struct {
@@ -89,6 +102,7 @@ func (h *Handler) Machine(r *web.Request) *web.Response {
 	var f frame.Frame
 	var set nodes.Machine
 	var messages notifications
+	var running []nodes.Work
 	if err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
 		if f, err = frame.Load(tx, r.PathValue("project"), h.Now()); err != nil {
 			return err
@@ -96,13 +110,17 @@ func (h *Handler) Machine(r *web.Request) *web.Response {
 		if set, err = tx.Machine(); err != nil {
 			return err
 		}
-		messages, err = h.notifications(tx)
+		if messages, err = h.notifications(tx); err != nil {
+			return err
+		}
+		running, err = h.Engine.InTheWay(tx)
 		return err
 	}); err != nil {
 		return frame.Fail(err)
 	}
 	props := f.Props()
 	props["notices"] = messages
+	props["reel"] = h.reel(r, f.Projects, running)
 	// Lazy, so that a live refresh of the frame asks the Keychain nothing.
 	props["machine"] = inertia.Lazy(func(ctx context.Context) (machine, error) {
 		return machine{Parallel: set.Parallel, Token: h.token(ctx), Address: h.Address, Data: h.Data}, nil

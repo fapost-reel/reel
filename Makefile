@@ -1,13 +1,13 @@
 UI := adapters/delivery/laravel
 NOTICES := adapters/desktop/macos
 
-.PHONY: build demo
+.PHONY: build demo next stable mac
 
 build:
 	npm --prefix $(UI) ci
 	npm --prefix $(UI) run build
 	$(if $(filter Darwin,$(shell uname)),$(MAKE) notices)
-	go build -o bin/reel ./cmd/reel
+	go build -trimpath -o bin/reel ./cmd/reel
 
 # The program that shows macOS notifications, and its icon, which go build takes into reel. It is
 # signed where it is installed. Without it Reel says on its page that it was built without it.
@@ -31,3 +31,27 @@ demo: build
 	trap 'kill $$pid 2>/dev/null' EXIT; \
 	sleep 1; kill -0 $$pid || exit 1; \
 	go run ./cmd/reel-demo --data "$$dir" --delay $(DELAY) && wait $$pid
+
+# A build of origin's main, made in a clone of its own, checked and put among the builds of the data
+# folder. "next" offers it on This Mac; "stable" makes the first one, which "reel serve" runs from then
+# on. DATA names another data folder than the usual one.
+DATA ?=
+
+next:
+	go run ./cmd/reel-build next $(if $(DATA),--data "$(DATA)")
+
+stable:
+	go run ./cmd/reel-build stable $(if $(DATA),--data "$(DATA)")
+
+# The tests that `jig verify --files` leaves to once before a change is shipped: the heavy ones and
+# those Linux does not run (internal/verifymap holds the list). A pass is recorded, and
+# .claude/hooks/before-command.sh asks for it before `jig task ship`; so the list cannot be shortened on the command line.
+override MAC := ./cmd/reel/ ./adapters/runtime/ship/ ./adapters/runtime/claude-code/ ./adapters/tasks/jig/ ./adapters/project/git/ \
+	./adapters/delivery/laravel/handlers/runs/ \
+	./adapters/sandbox/seatbelt/ ./adapters/trees/apfs/ ./adapters/secrets/keychain/ ./adapters/desktop/macos/ \
+	./cmd/reel-build/ ./internal/turn/
+
+mac:
+	@before=$$(scripts/mac-passed hash) && \
+	scripts/in-turn go test $(MAC) && \
+	scripts/mac-passed record "$$before"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useAction } from '../actions'
 import AfterMerge from '../components/AfterMerge.vue'
 import Agreement from '../components/Agreement.vue'
@@ -10,6 +10,7 @@ import Conversation from '../components/Conversation.vue'
 import Design from '../components/Design.vue'
 import Dock from '../components/Dock.vue'
 import Findings from '../components/Findings.vue'
+import FirstRunBlock from '../components/FirstRun.vue'
 import GateLine from '../components/GateLine.vue'
 import Icon from '../components/Icon.vue'
 import IssueChange from '../components/IssueChange.vue'
@@ -26,10 +27,10 @@ import TalkWaits from '../components/TalkWaits.vue'
 import { useClock } from '../clock'
 import { holdsThree } from '../gate'
 import { merge } from '../live'
-import { choose, frameProps, useLive } from '../socket'
-import type { Frame, IssueSeen, JournalPart, Node, Run, Talk, Tracker, Waiting } from '../types'
+import { choose, frameProps, reload, useLive } from '../socket'
+import type { FirstRun, Frame, IssueSeen, JournalPart, Node, Run, Talk, Tracker, Waiting } from '../types'
 
-const props = defineProps<Frame & { run: Run | null; node: Node | null; journal: JournalPart; waiting: Waiting | null; issue?: IssueSeen | null; tracker?: Tracker; talk?: Talk | null }>()
+const props = defineProps<Frame & { run: Run | null; node: Node | null; journal: JournalPart; waiting: Waiting | null; issue?: IssueSeen | null; tracker?: Tracker; talk?: Talk | null; first?: FirstRun }>()
 
 const held = shallowRef(merge(null, props.journal))
 watch(
@@ -74,13 +75,26 @@ watch(
 const stage = computed(() => props.run?.stages.find((s) => s.name === chosen.value && s.nodes.length === 0))
 const outside = computed(() => props.run?.outside?.find((s) => s.name === chosen.value))
 
+/** What brings the run of the page up to date, or the queue while there is none. */
+const runRequest = () => ({
+    only: [...frameProps, 'run', 'node', 'journal', 'waiting', 'issue', 'talk', ...(props.run ? [] : ['first'])],
+    headers: { 'X-Reel-After': String(held.value.cursor) },
+})
+
+// Jig changes the queue's file too, and writes no event of it. The run is asked for along with
+// it: a project that has one by now answers with that run's page, without the queue.
+function reread() {
+    if (props.run) return
+    const { only, headers } = runRequest()
+    void reload(only, headers)
+}
+onMounted(() => window.addEventListener('focus', reread))
+onBeforeUnmount(() => window.removeEventListener('focus', reread))
+
 const connection = useLive({
     project: props.project.id,
     run: () => props.run?.id ?? '',
-    request: (part) =>
-        part === 'run'
-            ? { only: [...frameProps, 'run', 'node', 'journal', 'waiting', 'issue', 'talk'], headers: { 'X-Reel-After': String(held.value.cursor) } }
-            : { only: frameProps },
+    request: (part) => (part === 'run' ? runRequest() : { only: frameProps }),
 })
 
 // Bars grow only while the page hears from Reel.
@@ -182,11 +196,7 @@ function loadOlder() {
             <h1 v-else>{{ project.name }}</h1>
         </template>
 
-        <div v-if="!run" class="empty">
-            <h2>No runs yet</h2>
-            <p>Describe the work and Reel makes a task of it.</p>
-            <Link class="btn" :href="'/projects/' + project.id + '/tasks/new'">New task</Link>
-        </div>
+        <FirstRunBlock v-if="!run" :key="project.id" :project="project.id" :autopilot="autopilot" :first="first" />
         <template v-else>
             <RunStatus :run="run" :clock="clock" />
             <p v-if="run.status === 'superseded' && run.next" class="banner quiet superseded">

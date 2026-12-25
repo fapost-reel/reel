@@ -3,6 +3,9 @@ package main
 import (
 	"encoding/json"
 	"io"
+	"net"
+	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -45,5 +48,29 @@ func TestTheToolsSayThatReelIsNotRunning(t *testing.T) {
 	// It is a command of an agent's client, and the help says so.
 	if _, help, _ := reel("help"); !strings.Contains(help, "reel mcp") || !strings.Contains(help, "not by hand") {
 		t.Errorf("%s", help)
+	}
+}
+
+// A build that may not begin yet answers its tools socket as its page does, and the agent is told to
+// ask again, not that the versions differ.
+func TestTheToolsSayThatReelIsStarting(t *testing.T) {
+	data := filepath.Join(shortDir(t), "data")
+	if err := os.MkdirAll(data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("unix", filepath.Join(data, "tools.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	served := &http.Server{Handler: starting(http.NotFoundHandler(), make(chan struct{}))}
+	go func() { _ = served.Serve(l) }()
+	t.Cleanup(func() { _ = served.Close() })
+
+	old := stdin
+	t.Cleanup(func() { stdin = old })
+	stdin = io.Reader(strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"queue","arguments":{}}}` + "\n"))
+	code, stdout, stderr := reel("mcp", "--data", data)
+	if code != 0 || stderr != "" || !strings.Contains(stdout, "Reel is starting") {
+		t.Errorf("%d %q %s", code, stderr, stdout)
 	}
 }

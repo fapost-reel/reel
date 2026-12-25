@@ -15,7 +15,7 @@ const old = (run: RunEntry) => age(run.createdAt, Date.parse(props.now))
 
 <template>
     <nav class="runs" aria-label="Runs">
-        <p v-if="runs.length === 0" class="c3 runs-none">No runs yet</p>
+        <p v-if="runs.length === 0" class="c3 runs-none">No runs yet. <Link class="nowrap" :href="'/projects/' + project.id + '/queue'">Open the queue</Link></p>
         <ul v-else>
             <li v-for="run in runs" :key="run.id">
                 <Link

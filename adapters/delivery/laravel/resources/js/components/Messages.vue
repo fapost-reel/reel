@@ -98,7 +98,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).r
 <template>
     <section aria-labelledby="messages">
         <h2 id="messages">Notifications</h2>
-        <p class="set-note c3">For every project on this Mac. Each one is saved as soon as you change it.</p>
+        <p v-if="!notices.reason" class="set-note c3">For every project on this Mac. Each one is saved as soon as you change it.</p>
         <p v-if="notices.reason" class="set-note c2">{{ notices.reason }}</p>
         <table v-else class="set-table">
             <tbody>

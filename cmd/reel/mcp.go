@@ -50,6 +50,8 @@ func serveTools(ctx context.Context, data string, stdout io.Writer) error {
 				return notRunning, true
 			case err != nil:
 				return "Reel did not answer: " + err.Error(), true
+			case status == http.StatusServiceUnavailable:
+				return "Reel is starting. Ask again in a moment.", true
 			case status != http.StatusOK || json.Unmarshal(body, &reply) != nil:
 				return "Reel did not answer: it may be another version than this `reel mcp`. Start the session again.", true
 			}

@@ -30,6 +30,9 @@ type Options struct {
 	Tools func() http.Handler
 	Log   *slog.Logger
 	Ready func(origin string) // called once it serves; may be nil
+	// About answers the other line over the socket; nil does not know the question. It is asked only
+	// after Build returned.
+	About func(context.Context) (About, error)
 
 	now    func() time.Time // for tests
 	listen listener         // for tests
@@ -121,7 +124,7 @@ func Serve(ctx context.Context, o Options) (err error) {
 	errorLog := slog.NewLogLogger(o.Log.Handler(), slog.LevelError)
 	// The server would answer "OPTIONS *" itself, past the door.
 	page := &http.Server{Handler: d, ReadHeaderTimeout: readHeader, ErrorLog: errorLog, DisableGeneralOptionsHandler: true}
-	control := &http.Server{Handler: commandsOf(d), ReadHeaderTimeout: readHeader, ErrorLog: errorLog}
+	control := &http.Server{Handler: commandsOf(d, o.About), ReadHeaderTimeout: readHeader, ErrorLog: errorLog}
 	served := len(web) + 1
 	servers := []*http.Server{control, page}
 	if toolsListener != nil {

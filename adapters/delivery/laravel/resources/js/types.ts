@@ -629,3 +629,10 @@ export interface Queue {
     alone: string[]
     notQueued: number
 }
+
+/** What a project without runs says of its queue. */
+export interface FirstRun {
+    queue: Queue
+    /** Why the next task of the queue cannot be run by hand now, "" when it can. */
+    why: string
+}
