@@ -154,9 +154,9 @@ func TestACoverThatDoesNotHold(t *testing.T) {
 		"a bad check": {files: own("upper", "covers: [lower:Bad]\n"), note: "profile 'upper' covers 'lower:Bad', which is not <profile>:<check>; ignored"},
 		"an unknown profile": {files: own("upper", "covers: [ghost:tests]\n"),
 			note: "profile 'upper' covers 'ghost:tests', but 'ghost' is not in this run, so nothing is covered"},
-		"a profile with no program": {files: map[string]string{".ai/profiles/upper/verify.sh": "", ".ai/profiles/upper/profile.yaml": "covers: [rust:tests]\n",
-			".ai/profiles/rust/profile.yaml": lower}, profiles: []string{"upper", "rust", "lower"},
-			note: "profile 'upper' covers 'rust:tests', but Reel does not run 'rust', so nothing is covered"},
+		"a profile with no program": {files: map[string]string{".ai/profiles/upper/verify.sh": "", ".ai/profiles/upper/profile.yaml": "covers: [dart:tests]\n",
+			".ai/profiles/dart/profile.yaml": lower}, profiles: []string{"upper", "dart", "lower"},
+			note: "profile 'upper' covers 'dart:tests', but Reel does not run 'dart', so nothing is covered"},
 	} {
 		p := owning(own("lower", lower), c.files)
 		p.links = c.links

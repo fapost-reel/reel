@@ -266,13 +266,13 @@ func TestWhatDecidesTheChecksIsNeverUnread(t *testing.T) {
 func TestAnUnreadChangeHidesNoGap(t *testing.T) {
 	t.Parallel()
 	changed := []string{"README.md"}
-	unknown := goProject(map[string]string{".ai/profiles/rust/profile.yaml": "name: rust\n", "README.md": ""})
-	report, _ := unknown.judged(t, verify.Request{}, changed, "rust")
+	unknown := goProject(map[string]string{".ai/profiles/dart/profile.yaml": "name: dart\n", "README.md": ""})
+	report, _ := unknown.judged(t, verify.Request{}, changed, "dart")
 	if document := verify.Document(report, nil); isUnread(report) || artifacts.ChecksOf(document) != "none" {
 		t.Errorf("an unknown profile:\n%s", document)
 	}
-	beside := goProject(map[string]string{".ai/profiles/rust/profile.yaml": "name: rust\n", "README.md": ""})
-	if report, _ := beside.judged(t, verify.Request{}, changed, "go", "rust"); isUnread(report) {
+	beside := goProject(map[string]string{".ai/profiles/dart/profile.yaml": "name: dart\n", "README.md": ""})
+	if report, _ := beside.judged(t, verify.Request{}, changed, "go", "dart"); isUnread(report) {
 		t.Errorf("an unknown profile beside go:\n%s", report.Section())
 	}
 	noGo := goProject(map[string]string{"README.md": ""})
@@ -357,7 +357,7 @@ func (e explaining) Run(ctx context.Context, c verify.Command) (verify.Done, err
 func ownProject(table string) *project {
 	return &project{files: map[string]string{
 		".ai/profiles/own/verify.sh": "", ".ai/profiles/own/profile.yaml": table, "README.md": "", "a.sh": "",
-		".ai/profiles/rust/profile.yaml": "name: rust\n",
+		".ai/profiles/dart/profile.yaml": "name: dart\n",
 	}}
 }
 
@@ -405,7 +405,7 @@ func TestTwoPlansDecide(t *testing.T) {
 		"a failed plan":         {narrowed: answer(skips), whole: verify.Done{Code: 1, Output: []byte(runs + "\n")}},
 		"a late plan":           {narrowed: verify.Done{Late: true, Output: []byte(skips + "\n")}, whole: answer(runs)},
 		"an empty plan":         {narrowed: verify.Done{}, whole: answer(runs)},
-		"an unknown profile":    {narrowed: answer(skips), whole: answer(runs), profiles: []string{"own", "rust"}},
+		"an unknown profile":    {narrowed: answer(skips), whole: answer(runs), profiles: []string{"own", "dart"}},
 		"no explain":            {narrowed: answer(skips), whole: answer(runs), table: "scope: [changed]\n"},
 		"no narrowing":          {narrowed: answer(skips), whole: answer(runs), table: "scope: [explain]\n"},
 	} {

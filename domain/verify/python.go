@@ -46,8 +46,8 @@ var (
 	mypySection = regexp.MustCompile(`(?m)^\[mypy\]`)
 )
 
-// PythonReads says whether the python module reads the text of a file of the tree.
-func PythonReads(name string) bool {
+// pythonReads says whether the python module reads the text of a file of the tree.
+func pythonReads(name string) bool {
 	return matches(name, pythonManifests...) || name == "tox.ini"
 }
 
@@ -80,19 +80,7 @@ func (c *checks) pythonTests(name string) []string {
 	return []string{all}
 }
 
-func pythonWhy(name string) string {
-	switch {
-	case name == "":
-		return "not narrowable"
-	case matches(name, assetFiles...):
-		return quoted(name) + " changes the asset build, which browser tests load"
-	case matches(name, pythonWide...):
-		return quoted(name) + " can affect any test"
-	case strings.HasSuffix(name, ".py"):
-		return "no test is named after " + quoted(name)
-	}
-	return "the profile cannot map " + quoted(name) + " to tests"
-}
+func pythonWhy(name string) string { return whyAll(name, ".py", assetFiles, pythonWide) }
 
 // ownModule says whether the project has a module or a package of the name, at any depth, or had one
 // that the change took away.
@@ -143,7 +131,7 @@ func (c *checks) pythonModule(ctx context.Context, r *result, rows []row, s *sco
 	// written is what the files that name the project's tools say.
 	var written strings.Builder
 	for name, link := range c.files {
-		if !link && PythonReads(name) {
+		if !link && pythonReads(name) {
 			text, err := c.read(name)
 			if err != nil {
 				return err
