@@ -63,17 +63,23 @@ ports.
 
 Goal: Reel is its own development tool. Done when: `reel attach` replaced Jig in this repository without
 losing knowledge, specs or tasks; a detached copy passes `jig status`; tasks are filed from this spec in
-Reel (M1, M7).
+Reel (M1, M7); the person leads the project by conversation inside Reel.
 
-- [ ] `attach-and-detach` — reel attach and detach — remove Jig's machinery by its manifest, ask about edited files; the round-trip test in CI (after: Phase 2 — without it attaching loses features)
+- [ ] `attach-and-detach` — reel attach and detach — remove Jig's machinery by its manifest, ask about edited files; the round-trip test in CI (after: Phase 2 — without it attaching loses features; after: Tools and skills for an agent — it puts them where Jig's skills were)
 - [x] `specs-in-reel` — Specs in Reel — port: read specs, file tasks from a roadmap (after: Queue order and dependencies — filed tasks carry their dependencies)
 - [ ] `specs-file-tasks` — File tasks from a roadmap — a task filed from an item with its priority and dependencies, a merged item checked, the edits sent together as one pull request (after: Specs in Reel — it is done from that page)
+- [ ] `agent-tools` — Tools and skills for an agent — an MCP server in Reel and a few short skills: an agent reads everything about the project, files several tasks in one step with their order, starts, pauses and stops, from a session outside Reel; an entry of its own on the socket, the agent named in the journal
+- [ ] `agent-proposals` — The agent's proposals — what needs the person's press lies ready in "Waiting for you": the draft of an answer, closing a task, cancelling a run; one made for a state that has passed is refused (after: Tools and skills for an agent — it proposes through them)
+- [ ] `small-fix-run` — Small fix from a conversation — a T0 task that starts at once in a tree of its own, leaves the person's checkout alone and asks for one yes, for sending and for merging after green checks (after: Tools and skills for an agent — it is started through them)
+- [ ] `spec-by-words` — The spec by words — an idea discussed, the spec and the roadmap edited by the agent, the text shown word for word and sent by a press (after: File tasks from a roadmap — the edits go the same way; after: The agent's proposals — the sending is one of them)
+- [ ] `project-conversations` — Conversations — a section of the page: a list of sessions and a terminal with the real Claude Code and Reel's tools, "Waiting for you" beside it, links to what it touched; an earlier session can be gone on with (after: Tools and skills for an agent — the agent works through them; after: The agent's proposals — they stand beside the terminal)
+- [ ] `conversations-live-on` — Conversations live on — a conversation goes on when its page is closed, several run at once, and one cut off by a restart is offered to be resumed (after: Conversations — it changes how they live)
 - [ ] `all-projects-page` — All projects page — every project on the machine with its running tasks, its queue and what waits for the person; the entry page of the interface (after: Observation screen — it links into each project)
 - [ ] `stable-and-next-channels` — Stable and next channels — work runs on a stable build, development on next, an explicit switch with no run in progress
 - [ ] Reel starts at login — a launchd agent runs `reel serve`, with a `PATH` of its own; first what macOS asks of the person is tried on their Mac (after: Stable and next channels — the agent starts the current build)
 - [ ] `connect-a-project` — Connect a project — "Connect project" in the interface: pick a folder, Reel does the rest; with Jig, the attach path; without Jig, Reel's own init (`.ai/` skeleton in Jig's format, process file, knowledge populated by an interactive node), one commit (after: reel attach and detach — a folder with Jig goes there; after: All projects page — the button lives there)
 - [ ] Desktop app — a menu bar app, a native Swift shell around the daemon's page: a WKWebView window entered by a one-time code over the daemon's socket, the menu bar item showing what waits for the person and opening the window, no Dock icon; the daemon registered as a login item through `SMAppService`, so `reel serve` is no longer run by hand; a press on a notification opens the window (after: Stable and next channels — the app starts only the stable daemon; after: All projects page — the window opens on it; after: Notifications — a press leads into the window)
-- [ ] `the-cutover` — The cutover — Reel's own repository moves from Jig to Reel (after: reel attach and detach — the cutover is the attach; after: Codex CLI executor; after: OpenCode executor — the MVP needs all three; after: Stable and next channels — Reel must not replace itself mid-run)
+- [ ] `the-cutover` — The cutover — Reel's own repository moves from Jig to Reel (after: reel attach and detach — the cutover is the attach; after: Codex CLI executor; after: OpenCode executor — the MVP needs all three; after: Stable and next channels — Reel must not replace itself mid-run; after: The spec by words, Small fix from a conversation, Conversations live on — without them the person loses the way they lead the project today)
 
 ## Phase 4 — External contour
 
@@ -140,11 +146,13 @@ from `research.md` (local vs cloud implementer) ran on reference tasks with seve
 6. Parity check of what is built; Stage instructions, all classes; Task from the tracker; Limits and live executor switch; CLI drift guard; Instruction variants per executor
 7. All routes and gates
 8. Review rounds; Verify and consolidation; Conversation at every stage and gate
-9. reel attach and detach; Specs in Reel; File tasks from a roadmap; Stable and next channels; All projects page; External stage nodes
-10. The cutover; Connect a project; Desktop app; Forge reviews and rounds; Board adapter and move policy
-11. Review channel adapter; Forks; Multi-review; Evaluators and gates; Dashboards
-12. Incoming review requests; Reference tasks and experiments; Review quality and instruction regression
-13. Review and board screen
+9. Tools and skills for an agent; Specs in Reel; Stable and next channels; All projects page; External stage nodes
+10. reel attach and detach; File tasks from a roadmap; The agent's proposals; Small fix from a conversation; Reel starts at login; Desktop app; Forge reviews and rounds; Board adapter and move policy
+11. The spec by words; Conversations; Connect a project; Review channel adapter
+12. Conversations live on; Incoming review requests
+13. The cutover; Review and board screen
+14. Forks; Multi-review; Evaluators and gates; Dashboards
+15. Reference tasks and experiments; Review quality and instruction regression
 
 <!--
 Rules (jig-idea §8):
