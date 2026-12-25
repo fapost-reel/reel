@@ -75,6 +75,12 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/runs/{run}/rework", h.Runs.Rework)
 	r.Post("/projects/{project}/runs/{run}/dismiss", h.Runs.Dismiss)
 	r.Post("/projects/{project}/runs/{run}/waive", h.Runs.Waive)
+	r.Post("/projects/{project}/runs/{run}/talk", h.Terminals.Talk)
+	// The agent is stopped and its processes proved gone before the answer.
+	r.Post("/projects/{project}/runs/{run}/talk/end", h.Runs.EndTalk).Timeout(0)
+	r.Post("/projects/{project}/runs/{run}/talk/confirm", h.Runs.ConfirmTalk)
+	r.Post("/projects/{project}/runs/{run}/talk/drop", h.Runs.DropTalk)
+	r.Post("/projects/{project}/runs/{run}/talk/leave", h.Runs.LeaveTalk)
 	r.Post("/projects/{project}/runs/{run}/approve", h.Runs.Approve)
 	r.Post("/projects/{project}/runs/{run}/design-answer", h.Runs.DesignAnswer)
 	r.Post("/projects/{project}/runs/{run}/cancel", h.Runs.Cancel)
@@ -91,6 +97,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/settings/checks_wait", h.Settings.ChecksWait)
 	r.Post("/projects/{project}/settings/route_depth", h.Settings.Depth)
 	r.Post("/projects/{project}/settings/check_access", h.Settings.Access)
+	r.Post("/projects/{project}/settings/conversations", h.Settings.Conversations)
 	// Both ask the forge for the default branch, which may take longer than the framework's 30 s.
 	r.Get("/projects/{project}/settings/scripts", h.Settings.ReadScripts).Timeout(0)
 	r.Post("/projects/{project}/settings/scripts/allow", h.Settings.AllowScripts).Timeout(0)

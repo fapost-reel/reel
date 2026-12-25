@@ -178,6 +178,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 
 - Which event is told, on which channel and in which words is decided in `domain/nodes/notices.go` alone; a new `Need` without a line of its own
   fails `TestEveryNeedHasItsLineAndThePersonsOwnStopsAreSilent`. A person's own act (a pause, a cancel, "leave it open", a held merge) is told back to nobody.
+  A conversation about the run is their act while it lasts; one that broke off is told (feature-stage-conversations).
 - The selection reads the records alone, never a file, and always moves its cursor: a damaged text or event costs its own message and
   no other. The title and a question are read only when the message is sent, and Reel's own words stand in for what cannot be read.
 - A run that is to be merged by Reel says nothing when it completes: its end is the merge, or a pull request left open.

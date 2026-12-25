@@ -96,3 +96,22 @@ func (e *Engine) SetDepth(ctx context.Context, project string, depth process.Dep
 		return c.event(journal.Scope{Project: p.ID}, "project.depth", string(depth))
 	})
 }
+
+// SetConversations moves what the agent a person talks with remembers. Only a person does, and a
+// conversation under way goes on as it began.
+func (e *Engine) SetConversations(ctx context.Context, project string, v Conversations) error {
+	if v != OneConversation && v != NewConversation {
+		return fmt.Errorf("%w: conversations are one or new, not %q", ErrRefused, v)
+	}
+	return e.write(ctx, journal.Person, func(c *change) error {
+		p, err := c.Project(project)
+		if err != nil || p.Conversations == v {
+			return err
+		}
+		p.Conversations = v
+		if err := c.UpdateProject(p); err != nil {
+			return err
+		}
+		return c.event(journal.Scope{Project: p.ID}, "project.conversations", string(v))
+	})
+}

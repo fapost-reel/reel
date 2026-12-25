@@ -72,8 +72,9 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   (adr-20261222-a-node-runs-on-a-token-of-its-own).
 - **Conversations** (adr-20261224-one-terminal-is-one-socket-and-one-agent) — a person talks with an agent in a terminal on the
   page: the port `Talker` (`domain/executors`), which Claude Code fills; `domain/lead` gives the agent a copy of the project and
-  cleans up; `adapters/delivery/laravel/terminal` is the ticket and the WebSocket. The first is the dialog about a new task, no node:
-  no task exists yet. Those at stages and gates are not built.
+  cleans up; `adapters/delivery/laravel/terminal` is the ticket and the WebSocket. One is the dialog about a new task, no node:
+  no task exists yet. The others are about a step of a run or a gate (adr-20261225-a-person-talks-about-a-step-and-the-stage-runs-again,
+  feature-stage-conversations).
 - **Ship** (`adapters/runtime/ship`, `adapters/forge`) — the last stage, to GitHub or a GitLab
   (adr-20261224-reel-asks-a-gitlab-itself-with-the-token-glab-holds): Reel builds the commit from the
   artifacts and takes it as far as the level says (adr-20261222-reel-ships-the-work-itself,
@@ -152,7 +153,8 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
   runs need.
 - The interface (Inertia + Vue) receives server props and journal events; it never owns state
   (adr-20261221-one-repository-with-an-inertia-vue-interface). The exceptions are the unsent draft of a new task
-  (feature-new-task-page) and the marks on knowledge that are not sent yet (feature-knowledge-page), which the browser tab keeps.
+  (feature-new-task-page), the marks on knowledge that are not sent yet (feature-knowledge-page) and the edited text of an agreement
+  that is not confirmed yet (feature-stage-conversations), which the browser tab keeps.
 
 ### Runtime flows
 

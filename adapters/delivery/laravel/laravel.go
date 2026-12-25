@@ -49,9 +49,10 @@ type Deps struct {
 	NoRuns string
 	// Issues reads an issue of a project's tracker; nil leaves that out.
 	Issues tracker.Reader
-	// Dialog starts a conversation with an agent about a new task; nil leaves that out, for the
-	// reason NoRuns says.
-	Dialog func(ctx context.Context, project, opening string) (executors.Conversation, error)
+	// Talk starts a conversation with an agent, about a new task or a step of a run, and Talks is what
+	// the page of a run asks of those; nil leaves them out, for the reason NoRuns says.
+	Talk  func(context.Context, terminal.What) (executors.Conversation, error)
+	Talks runs.Talks
 	// Home is the person's home directory, for a path that begins with "~/".
 	Home string
 	// Folders opens the window that chooses a project's folder; nil where there is none.
@@ -120,7 +121,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 	}
 	// It ends with the context Build was given and when the application is closed.
 	ctx, cancel := context.WithCancel(ctx)
-	terminals := &terminal.Terminals{Open: d.Dialog, No: d.NoRuns, Stop: ctx, Log: d.Log,
+	terminals := &terminal.Terminals{Open: d.Talk, No: d.NoRuns, Stop: ctx, Log: d.Log,
 		Known: func(ctx context.Context, project string) error {
 			return d.Store.Read(ctx, func(tx nodes.Tx) error {
 				_, err := tx.Project(project)
@@ -128,10 +129,22 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 			})
 		},
 	}
+	if d.Talks != nil {
+		terminals.Can = func(ctx context.Context, project, run, node string) string {
+			var r nodes.Run
+			if err := d.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+				r, err = tx.Run(run)
+				return err
+			}); err != nil || r.Project != project {
+				return "Reel does not know this run."
+			}
+			return d.Talks.CanDiscuss(ctx, run, node)
+		}
+	}
 	handlers := routes.Handlers{
 		Terminals: terminals,
 		Runs: &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns, Scripts: d.Scripts, Words: d.Words,
-			Issues: d.Issues, Stop: ctx},
+			Issues: d.Issues, Stop: ctx, Talks: d.Talks, Full: terminals.Full},
 		Projects:  &projects.Handler{Store: d.Store, Engine: d.Engine, Home: d.Home, Folders: d.Folders, Stop: ctx, Log: d.Log},
 		Decisions: &decisions.Handler{Store: d.Store, Now: time.Now},
 		Autopilot: &autopilot.Handler{Engine: d.Engine},

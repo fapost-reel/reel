@@ -3,8 +3,10 @@ import { Link, router, usePage } from '@inertiajs/vue3'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useAction } from '../actions'
 import AfterMerge from '../components/AfterMerge.vue'
+import Agreement from '../components/Agreement.vue'
 import AppLayout from '../components/AppLayout.vue'
 import CancelRun from '../components/CancelRun.vue'
+import Conversation from '../components/Conversation.vue'
 import Design from '../components/Design.vue'
 import Dock from '../components/Dock.vue'
 import Findings from '../components/Findings.vue'
@@ -19,13 +21,14 @@ import RouteTable from '../components/RouteTable.vue'
 import RunControl from '../components/RunControl.vue'
 import RunStatus from '../components/RunStatus.vue'
 import SidePanel from '../components/SidePanel.vue'
+import TalkWaits from '../components/TalkWaits.vue'
 import { useClock } from '../clock'
 import { holdsThree } from '../gate'
 import { merge } from '../live'
 import { choose, frameProps, useLive } from '../socket'
-import type { Frame, IssueSeen, JournalPart, Node, Run, Tracker, Waiting } from '../types'
+import type { Frame, IssueSeen, JournalPart, Node, Run, Talk, Tracker, Waiting } from '../types'
 
-const props = defineProps<Frame & { run: Run | null; node: Node | null; journal: JournalPart; waiting: Waiting | null; issue?: IssueSeen | null; tracker?: Tracker }>()
+const props = defineProps<Frame & { run: Run | null; node: Node | null; journal: JournalPart; waiting: Waiting | null; issue?: IssueSeen | null; tracker?: Tracker; talk?: Talk | null }>()
 
 const held = shallowRef(merge(null, props.journal))
 watch(
@@ -74,7 +77,7 @@ const connection = useLive({
     run: () => props.run?.id ?? '',
     request: (part) =>
         part === 'run'
-            ? { only: [...frameProps, 'run', 'node', 'journal', 'waiting', 'issue'], headers: { 'X-Reel-After': String(held.value.cursor) } }
+            ? { only: [...frameProps, 'run', 'node', 'journal', 'waiting', 'issue', 'talk'], headers: { 'X-Reel-After': String(held.value.cursor) } }
             : { only: frameProps },
 })
 
@@ -94,6 +97,60 @@ function showNode(id: string) {
         ),
     )
 }
+
+// The conversation this window has open. It stays while the person looks at another node.
+const chat = ref<{ n: number; node: string; stage: string; ask: string; continues: boolean } | null>(null)
+let opened = 0
+/** The name of this window's last conversation: it is not "another window" while the props catch up. */
+const mine = ref('')
+/** Why this window's terminal ended, where the run's own state does not say it. */
+const broke = ref('')
+watch(
+    () => props.run?.id,
+    () => {
+        chat.value = null
+        broke.value = mine.value = ''
+    },
+)
+
+function discuss(node: string, stage: string) {
+    // What is known of a node is what was shown of it.
+    const known = props.node?.id === node ? props.node.discuss : undefined
+    broke.value = ''
+    chat.value = { n: ++opened, node, stage, ask: known?.ask ?? '', continues: !!known?.continues }
+}
+function chatOver(why = '') {
+    chat.value = null
+    broke.value = why
+}
+
+const draft = computed(() => props.talk?.draft ?? null)
+/** At a gate what was agreed about one of its documents goes into the remark, not into a text of its own. */
+const gateDraft = computed(() => (gate.value && draft.value?.text && ['design', 'specify', 'alternatives'].includes(draft.value.stage) ? draft.value : null))
+const address = computed(() => '/projects/' + props.project.id + '/runs/' + props.run?.id)
+
+/** What the conversations put in the dock's place; "" leaves the dock as it is. */
+const talking = computed<'' | 'chat' | 'agreement' | 'ending' | 'elsewhere' | 'broken'>(() => {
+    const talk = props.talk
+    if (!props.run) return ''
+    if (chat.value) return 'chat'
+    if (draft.value && !gateDraft.value) return 'agreement'
+    // This window's own, with no end written yet: it has not broken off.
+    if (!draft.value && talk && talk.name === mine.value && !talk.how) return 'ending'
+    if (talk?.live && talk.name !== mine.value) return 'elsewhere'
+    if (!draft.value && talk?.holds && !talk.live && talk.how !== 'agreement' && talk.how) return 'broken'
+    // The dock of another stop would offer to close the run.
+    return props.waiting?.need === 'discussed' && !draft.value ? 'broken' : ''
+})
+
+// The agreement is about one node: what it says of running again is there.
+watch(
+    () => (talking.value === 'agreement' ? draft.value?.digest : ''),
+    (digest) => {
+        if (digest && draft.value && props.node?.id !== draft.value.node) showNode(draft.value.node)
+    },
+    { immediate: true },
+)
 
 const page = usePage()
 
@@ -145,7 +202,7 @@ function loadOlder() {
             </p>
             <!-- First, so that it is what the person sees above the question. -->
             <Design v-if="waiting?.gate" :key="[waiting.node, waiting.stop, waiting.gate.digest].join()" :gate="waiting.gate" />
-            <Dock v-if="gate && waiting" inline :waiting="waiting" :run-class="run.class" :busy="busy" :pause="pauseAsked" @act="act" />
+            <Dock v-if="gate && waiting" inline :waiting="waiting" :run-class="run.class" :busy="busy" :pause="pauseAsked" :talk="talk" :talking="!!chat || !!talk?.live" @act="act" @discuss="discuss" />
             <RouteTable :stages="run.stages" :clock="clock" :node="node?.id" :stage="stage?.name" @node="showNode" @stage="chosen = $event" />
             <AfterMerge
                 v-if="run.scripts"
@@ -159,14 +216,53 @@ function loadOlder() {
             <!-- Keyed by the task: an answer about one issue never stands under another. -->
             <IssueChange v-if="issue" :key="project.id + '/' + run.task" :project="project.id" :task="run.task" :issue="issue" :tracker="tracker" />
             <div class="detail">
-                <NodePanel :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" :busy="busy" @again="act('check-again', { left: $event })" @stop="act('stop', $event)" @hold="act('hold-merge', $event)" />
+                <NodePanel :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" :busy="busy" :talking="!!chat" @again="act('check-again', { left: $event })" @stop="act('stop', $event)" @hold="act('hold-merge', $event)" @discuss="discuss($event, node!.stage)" />
                 <SidePanel :key="run.id" :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" :history="run.history ?? []" @older="loadOlder" />
             </div>
         </template>
 
         <template #dock>
             <p v-if="refusal" class="banner fails" role="alert"><Icon name="failed" class="tone-fail" /><span class="banner-text">{{ refusal }}</span></p>
+            <p v-if="broke && talking !== 'broken'" class="banner fails" role="alert"><Icon name="failed" class="tone-fail" /><span class="banner-text">{{ broke }}</span></p>
+            <Conversation
+                v-if="run && chat"
+                :key="chat.n"
+                :address="address"
+                :run="run"
+                :node="chat.node"
+                :stage="chat.stage"
+                :ask="chat.ask"
+                :continues="chat.continues"
+                :note="talk?.name === mine ? talk.note : ''"
+                @started="mine = $event"
+                @ended="chatOver()"
+                @broke="chatOver"
+            />
+            <Agreement
+                v-else-if="talking === 'agreement'"
+                :key="draft!.digest"
+                :address="address"
+                :draft="draft!"
+                :discuss="node?.id === draft!.node ? node.discuss : undefined"
+                :stops="run!.stoppable?.node === draft!.node"
+                :note="talk!.note"
+                @again="discuss(draft!.node, draft!.stage)"
+            />
+            <section v-else-if="talking === 'ending'" class="dock quiet" aria-label="Conversation">
+                <p role="status">The conversation is ending.</p>
+            </section>
+            <TalkWaits
+                v-else-if="talking === 'elsewhere' || talking === 'broken'"
+                :address="address"
+                :run="run!"
+                :waiting="waiting"
+                :talk="talk ?? null"
+                :elsewhere="talking === 'elsewhere'"
+                :why="talk?.name === mine ? broke : ''"
+                @again="discuss(talk!.node, talk!.stage)"
+            />
             <GateLine v-if="gate" :documents="gate.documents.length" />
+            <template v-else-if="talking" />
             <Paused v-else-if="run && waiting?.need === 'paused'" :run="run" :waiting="waiting" :busy="busy" :clock="clock" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
             <Dock v-else-if="run && waiting" :pause="pauseAsked" :stopped="run.stopped" :waiting="waiting" :run-class="run.class" :busy="busy" :findings="run.findings" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
             <MergeAsk v-else-if="run?.asked" :asked="run.asked" :busy="busy" @answer="act('merge', $event)" />

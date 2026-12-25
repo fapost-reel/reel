@@ -113,6 +113,8 @@ type Leader struct {
 	Keeper   secrets.Keeper
 	Page     string
 	Log      *slog.Logger
+	// Data is Reel's data directory, where what was said in a conversation is kept; "" keeps none.
+	Data string
 
 	// Poll is how often the store is looked at, 250 ms when zero; Pause comes before the next
 	// attempt after a failure of the network or a provider's limit, 30 s when zero.
@@ -161,6 +163,25 @@ type Leader struct {
 	tidying sync.Mutex
 	// swept says that what an earlier daemon left is dealt with, so that a dialog may start.
 	swept atomic.Bool
+
+	// talkMu guards the conversations about steps. It is never held over a call of the engine, which
+	// asks Talking inside its transactions.
+	talkMu sync.Mutex
+	// talks are the conversations about steps under way, by run; notes what the person is to be told
+	// about the last one of a run.
+	talks map[string]*liveTalk
+	notes map[string]string
+	// releases are the runs whose merge a conversation held and lets go of.
+	releases map[string]bool
+	// letting is held while a merge is let go of and while a conversation begins, before talkMu.
+	letting sync.Mutex
+	// keeping keeps one hand at a time on the memories of conversations; adopted are the dialogs a
+	// created task has taken over.
+	keeping sync.Mutex
+	adopted map[string]string
+	// unkept is why nothing was kept of a dialog, by the memory it would have been, until the first
+	// conversation about its task says so.
+	unkept map[string]string
 }
 
 func (l *Leader) log() *slog.Logger {
@@ -268,6 +289,9 @@ func (l *Leader) look(ctx context.Context, cursor *int64, first bool) {
 		switch e.Type {
 		case "run." + string(nodes.RunWaiting):
 			l.note(ctx, e.Run, e.Seq)
+		// What was said is kept as long as its task goes on, and as the setting says.
+		case "project.conversations", nodes.PullMerged, nodes.PullLeft:
+			l.wg.Go(func() { l.forget(context.WithoutCancel(ctx)) })
 		case "run." + string(nodes.RunCompleted), "run." + string(nodes.RunFailed), "run." + string(nodes.RunCancelled):
 			l.wg.Go(func() {
 				l.endLooks(context.WithoutCancel(ctx), e.Run)
@@ -278,6 +302,7 @@ func (l *Leader) look(ctx context.Context, cursor *int64, first bool) {
 					}
 				}
 				l.tidy(ctx, e.Run)
+				l.forget(context.WithoutCancel(ctx))
 			})
 		}
 	}

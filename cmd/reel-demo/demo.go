@@ -92,6 +92,10 @@ func play(ctx context.Context, dir string, delay time.Duration, out io.Writer) e
 		func() error { return d.atGate(shop) },
 		func() error { return d.atGateAgain(shop) },
 		func() error { return d.atGateCritical(shop) },
+		// What can come of a conversation about a step.
+		func() error { return d.agreedAtGate() },
+		func() error { return d.agreedWhileRunning() },
+		func() error { return d.brokenOff(shop) },
 		func() error { return d.suspended(notes) },
 		func() error { return d.classAsked(bookshelf) },
 		func() error { return d.classJudged(bookshelf) },

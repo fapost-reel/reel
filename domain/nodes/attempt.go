@@ -289,6 +289,28 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			return err
 		}
 		if stop {
+			// A result that was faster than the stop for an agreement stays on its node, and the stage
+			// runs again all the same.
+			if status == AttemptCompleted {
+				from, owed, err := c.unmet(&r)
+				if err != nil {
+					return err
+				}
+				if owed {
+					if err := c.deliver(&r, &n, &a, out); err != nil {
+						return err
+					}
+					if r.Route.HasReReview() {
+						if err := c.record(&r, &n, out.kind); err != nil {
+							return err
+						}
+					}
+					if from.ID == n.ID {
+						from = n
+					}
+					return e.redo(c, &r, &from)
+				}
+			}
 			switch status {
 			case AttemptFailed, AttemptCancelled:
 				return e.stopped(c, &r, &n)

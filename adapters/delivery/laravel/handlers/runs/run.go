@@ -453,7 +453,12 @@ func (l *loaded) loadControl(tx nodes.Tx, run nodes.Run) error {
 	if err != nil {
 		return err
 	}
-	if stands {
+	// The pause of a conversation is nothing a person resumes: the page shows the conversation.
+	talk, err := nodes.TalkOf(tx, run.ID)
+	if err != nil {
+		return err
+	}
+	if stands && !talk.Holds {
 		l.Pause = &Pause{Said: word(asked), Honoured: run.Status == nodes.RunWaiting && run.Need == nodes.NeedPaused}
 	}
 	if len(l.nodes) == 0 {

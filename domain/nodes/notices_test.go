@@ -126,7 +126,8 @@ func TestEveryNeedHasItsLineAndThePersonsOwnStopsAreSilent(t *testing.T) {
 		nodes.NeedClass: "The class waits for your word", nodes.NeedAttempts: "analyze did not succeed",
 		nodes.NeedAccess: "The agent cannot be reached", nodes.NeedVerification: "The verification did not pass",
 		nodes.NeedReview: "The review found a P0 or a P1", nodes.NeedSend: "The work waits for your yes to send it",
-		nodes.NeedHooks: "A script of the project refused", nodes.NeedPaused: "", nodes.NeedStopped: "",
+		nodes.NeedHooks:     "A script of the project refused",
+		nodes.NeedDiscussed: "The conversation about the run is over, and it waits for you", nodes.NeedPaused: "", nodes.NeedStopped: "",
 		nodes.NeedNothing: "",
 	}
 	for _, need := range needs(t) {

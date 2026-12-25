@@ -27,6 +27,9 @@ type snapshot struct {
 	node        *Node
 	journal     Journal
 	waiting     *Waiting
+	talk        *Talk
+	// task is that of the run shown.
+	task string
 	// newest is the run a project's address leads to; nothing else is loaded then.
 	newest string
 }
@@ -54,7 +57,10 @@ func (h *Handler) load(tx nodes.Tx, a ask) (s snapshot, err error) {
 	if err != nil {
 		return s, err
 	}
-	s.run, s.sent, s.criteria = &made.Run, made.sent, made.criteria
+	s.run, s.sent, s.criteria, s.task = &made.Run, made.sent, made.criteria, run.Task
+	if s.talk, err = loadTalk(tx, run, made); err != nil {
+		return s, err
+	}
 	if s.issue = run.Issue; s.issue != "" {
 		if s.card, err = cardDigest(tx, a.project, run.Task); err != nil {
 			return s, err

@@ -81,6 +81,14 @@ func interventions(tx Tx, run string) (out []Intervention, err error) {
 			_, i.Reason, _ = strings.Cut(d.Reason, " ")
 		case sendDecision, mergeDecision:
 			i.For, i.Reason = d.Reason, ""
+		case pauseDecision:
+			// The reason of a conversation's pause is its name, which tells a person nothing.
+			if d.Question == talkQuestion {
+				i.Reason = ""
+			}
+		case agreementDecision:
+			i.For, _, _ = strings.Cut(d.Reason, " ")
+			i.Reason = ""
 		case cancelDecision:
 			// Asked again after the attempt was lost, it closes the run.
 			if cancelled {

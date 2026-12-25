@@ -81,7 +81,11 @@ func TestABranchThatFellBehindIsUpdatedAndWaitedFor(t *testing.T) {
 		w.green()
 		time.Sleep(10 * time.Second)
 		synctest.Wait()
-		if len(w.outbox.merged) != 0 {
+		// The leader may merge later: what it merged so far is read as the fake writes it.
+		w.outbox.mu.Lock()
+		early := len(w.outbox.merged)
+		w.outbox.mu.Unlock()
+		if early != 0 {
 			t.Fatal("merged at the first green look of the new commit")
 		}
 		settle()
