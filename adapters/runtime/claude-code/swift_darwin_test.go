@@ -80,7 +80,7 @@ func primed(t *testing.T, f *fixtureRun, address string) {
 	})
 	git(t, dep, "tag", "1.0.0")
 	other, own := realDir(t), realDir(t)
-	for _, name := range []string{"Package.swift", "Sources/Tiny/Tiny.swift", "Sources/tiny-tool/main.swift", "Tests/TinyTests/T.swift"} {
+	for _, name := range strings.Split(git(t, f.request.Tree, "ls-files", "*.swift"), "\n") {
 		text, err := os.ReadFile(filepath.Join(f.request.Tree, name))
 		if err != nil {
 			t.Fatal(err)
@@ -143,6 +143,13 @@ func TestASwiftProjectInTheRealSandbox(t *testing.T) {
 		}
 	})
 
+	t.Run("a release build", func(t *testing.T) {
+		t.Parallel()
+		files := swiftPackage("", twoLibrary, "2")
+		files[".ai/profiles/swift/profile.yaml"] = strings.Replace(swiftProfile, "checks.build.full: build", "checks.build.full: build -c release", 1)
+		verdict(t, swiftRun(t, files), build+"pass (", "passed")
+	})
+
 	// The build system starts clang too with the environment cleared, and the assembler's step writes a
 	// temporary file.
 	t.Run("C, C++ and assembler", func(t *testing.T) {
@@ -179,7 +186,13 @@ func TestASwiftProjectInTheRealSandbox(t *testing.T) {
 	// of the project's own, which looks at what the script set up and gets no flags of swift's.
 	t.Run("carried packages", func(t *testing.T) {
 		t.Parallel()
-		files := swiftPackage(outside, "import Dep\npublic func two() -> Int { one() + one() }\n", "2")
+		// SwiftPM's state names the package by path as it was in the other folder.
+		files := swiftPackage(strings.NewReplacer(`dependencies: [.package(url`, `dependencies: [.package(path: "In (a)/Local"), .package(url`,
+			`[.product(name: "Dep", package: "dep")]`, `[.product(name: "Dep", package: "dep"), .product(name: "Local", package: "Local")]`).Replace(outside),
+			"import Dep\nimport Local\npublic func two() -> Int { one() + here() }\n", "2")
+		files["In (a)/Local/Package.swift"] = "// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: \"Local\", " +
+			"products: [.library(name: \"Local\", targets: [\"Local\"])], targets: [.target(name: \"Local\")])\n"
+		files["In (a)/Local/Sources/Local/L.swift"] = "public func here() -> Int { 1 }\n"
 		files[".ai/profiles/swift/profile.yaml"] = strings.Replace(swiftProfile,
 			"checks.build.command: swift", "checks.build.command: /bin/sh look.sh", 1)
 		files["look.sh"] = `[ "$*" = build ] || { echo "it was given: $*"; exit 1; }

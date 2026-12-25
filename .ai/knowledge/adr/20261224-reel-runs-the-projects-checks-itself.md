@@ -59,8 +59,8 @@ and the agent closes the task. In Reel a program leads the route, so the program
 - **A stack joins when an ordinary project of it can pass in the sandbox as it is.** What its tools write outside is first moved into the state directory by
   their own variables; one that could still only block is left out until the owner opens more: `dart`, `dotnet` and `jvm` (feature-seatbelt-sandbox).
 - **`swift` runs with nothing of the sandbox opened** (accepted by the owner, 2026-12-25). A script of the check moves the person's temporary folder of macOS and
-  the caches into an empty folder of the command, and wraps `swiftc` and `clang`, since Swift's build system starts them without the variables. Each command builds from
-  nothing; of the project's `.build` it takes the sources of the packages and never what was built. A Swift that a check does not find, or that does not start, blocks, where Jig skips.
+  the caches into an empty folder of the command, and wraps the tools of the toolchain, since Swift's build system starts them without the variables. Each command builds from
+  nothing; of the project's `.build` it takes what SwiftPM fetched, binary artifacts among it, and never what the project built. A Swift that a check does not find, or that does not start, blocks, where Jig skips.
 - **The commands of `node`, `php`, `python`, `ruby`, `rust`, `shell` and `swift` have an empty home folder** in the state directory. The person's is closed, and pnpm, yarn and
   composer break on that or make every red test look refused.
 - **Where nothing passed and Reel does not know a profile, the document says `checks: none`**, never `passed`. The run goes on, and the
@@ -130,7 +130,7 @@ where Reel ran the checks.
 - A project on Swift with packages from outside waits for a person in an autopilot until `worktree.carry` names `.build`. A manual run in the project's own folder uses the one there.
 - `DIRHELPER_USER_DIR_SUFFIX` and `xcrun_db`, which move the folders, are not documented by Apple. On a macOS that ignores them the check is `blocked`, and a test in the real sandbox turns red.
 - A `Package.resolved` that was not there before is removed after a check of Swift; one that the change left behind is rewritten, which the change has to hold.
-- `swift` was tried with Xcode's Swift 6.4.4, a small package, a package from outside, a binary one, targets of C, C++, Objective-C and assembler, resources, and a plugin of the build. A plugin's generator that writes a file "atomically" is refused, as the build system starts it without the variables too, and the check is `blocked`. With the Command Line Tools alone there is no XCTest, and it blocks. `xcodebuild` and simulators are not used, as in Jig.
+- `swift` was tried with Xcode's Swift 6.4.4, a small package, a package from outside, a binary one, targets of C, C++, Objective-C and assembler, resources, a macro, a release build, and a plugin of the build. A package of a registry was tried only as one that is not there. A plugin's generator that writes a file "atomically" is refused, as the build system starts it without the variables too, and the check is `blocked`. With the Command Line Tools alone there is no XCTest, and it blocks. `xcodebuild` and simulators are not used, as in Jig.
 - A project's own `verify.sh` keeps the person's closed home folder: a red test of pnpm in it may be told as `blocked`.
 - `.env` comes into an autopilot's tree only when `worktree.carry` names it, never by a profile, and then an agent can read it. Without it a Laravel test
   that needs the key of the application is `blocked`; a key for the tests in `phpunit.xml` mends that.

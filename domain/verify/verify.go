@@ -296,7 +296,7 @@ var decidedBy = map[string][]string{
 	"rust": {"Cargo.toml", "*/Cargo.toml", ".cargo/*", "rust-toolchain*", "rustfmt.toml", ".rustfmt.toml", "clippy.toml",
 		".clippy.toml", "*/rustfmt.toml", "*/.rustfmt.toml", "*/clippy.toml", "*/.clippy.toml"},
 	"shell": {runner, ".shellcheckrc", "*/.shellcheckrc"},
-	"swift": {"Package.swift", "Package@swift-*.swift", "Package.resolved", ".swift-version", ".swiftpm/*"},
+	"swift": {"Package.swift", "*/Package.swift", "Package@swift-*.swift", "*/Package@swift-*.swift", "Package.resolved", ".swift-version", ".swiftpm/*"},
 }
 
 // profile runs one profile: the project's verify.sh, a module of Reel's, or nothing.

@@ -222,7 +222,7 @@ func TestSwiftAPlanAndWhatDecidesItsChecks(t *testing.T) {
 	}
 
 	p = swiftProject(nil)
-	const decides = "Package.swift, Package@swift-5.9.swift, Package.resolved, .swift-version, .swiftpm/configuration/mirrors.json"
+	const decides = "Package.swift, Package@swift-5.9.swift, Package.resolved, .swift-version, .swiftpm/configuration/mirrors.json, Local/Package.swift"
 	report = p.stacked(t, "local", append(strings.Split(decides, ", "), "Sources/App/main.swift"), "swift")
 	if want := "The change touches what decides the checks: " + decides; !strings.Contains(report.Section(), want) {
 		t.Errorf("%s", report.Section())
@@ -280,17 +280,20 @@ func TestSwiftWhatTheSetUpLacks(t *testing.T) {
 			"'https://dep.invalid/dep.git/': Could not resolve host: dep.invalid", refused},
 		"a mirror gone": {"error: Git command 'git -C <state>/checks/HOME/Library/Caches/org.swift.swiftpm/repositories/dep-b159a02d config " +
 			"--get remote.origin.url' failed: fatal: cannot change to '<state>/x': No such file or directory", packages},
-		"a fetch":    {"error: 'tree': failed to fetch updates from remote repositories", packages},
-		"a binary":   {"error: failed downloading 'https://dep.invalid/b.zip' which is required by binary target 'B': badResponseStatusCode(404)", packages},
-		"a version":  {"error: 'tree': package 'tree' is using Swift tools version 9.0.0 but the installed version is 6.4.4", version},
-		"no XCTest":  {"<tree>/Tests/TinyTests/T.swift:1:8: error: no such module 'XCTest'", noTests},
-		"no Testing": {"<tree>/Tests/TinyTests/T.swift:1:8: \x1b[1;31merror: \x1b[1;39mno such module 'Testing'\x1b[0;0m", noTests},
-		"no system":  {"error: Could not initialize build system", noSystem},
-		"a license":  {"You have not agreed to the Xcode license agreements.", noTools},
-		"a path":     {"xcrun: error: invalid active developer path (/Library/Developer/CommandLineTools)", noTools},
-		"a utility":  {"xcrun: error: unable to find utility \"xctest\", not a developer tool or in PATH", noTools},
-		"the set-up": {"ln: <state>/checks/REEL_SWIFT/usr/bin/x: File exists\nreel: swift is not set up: a link", setUp},
-		"denied":     {"[64 / 124]\nerror: permissionDenied\nerror: Build failed\nerror: fatalError", refused},
+		"a fetch":            {"error: 'tree': failed to fetch updates from remote repositories", packages},
+		"a binary":           {"error: failed downloading 'https://dep.invalid/b.zip' which is required by binary target 'B': badResponseStatusCode(404)", packages},
+		"a registry":         {"error: failed fetching mona.dep releases list from https://reg.invalid: A server with the specified hostname could not be found.", packages},
+		"a registry version": {"error: failed downloading mona.dep version 1.0.0 source archive from https://reg.invalid: badResponseStatusCode(404)", packages},
+		"a tool":             {"error: Operation not permitted\nerror: GenerateDSYMFile x.dSYM failed with a nonzero exit code.", refused},
+		"a version":          {"error: 'tree': package 'tree' is using Swift tools version 9.0.0 but the installed version is 6.4.4", version},
+		"no XCTest":          {"<tree>/Tests/TinyTests/T.swift:1:8: error: no such module 'XCTest'", noTests},
+		"no Testing":         {"<tree>/Tests/TinyTests/T.swift:1:8: \x1b[1;31merror: \x1b[1;39mno such module 'Testing'\x1b[0;0m", noTests},
+		"no system":          {"error: Could not initialize build system", noSystem},
+		"a license":          {"You have not agreed to the Xcode license agreements.", noTools},
+		"a path":             {"xcrun: error: invalid active developer path (/Library/Developer/CommandLineTools)", noTools},
+		"a utility":          {"xcrun: error: unable to find utility \"xctest\", not a developer tool or in PATH", noTools},
+		"the set-up":         {"ln: <state>/checks/REEL_SWIFT/usr/bin/x: File exists\nreel: swift is not set up: a link", setUp},
+		"denied":             {"[64 / 124]\nerror: permissionDenied\nerror: Build failed\nerror: fatalError", refused},
 		"foundation": {"error: unexpected service error: build aborted due to an internal error: unable to write manifest to " +
 			`'/private/tmp/x/manifest.json': Error Domain=NSCocoaErrorDomain Code=513 "no" UserInfo={NSUnderlyingError=0x1 ` +
 			`{Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"}}`, refused},

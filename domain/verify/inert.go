@@ -25,7 +25,7 @@ var (
 	plainTest = regexp.MustCompile("^(vitest|jest)([ \t][^&|;<>`$\n\r]*)?$")
 	// toolFolders hold what Jig, the agents and CI are told. All of them name documents.
 	toolFolders = []string{".ai/", ".claude/", ".codex/", ".agents/", ".cursor/", ".github/workflows/"}
-	otherLocks  = []string{"composer.lock", "go.sum", "Gemfile.lock", "Cargo.lock"}
+	otherLocks  = []string{"composer.lock", "go.sum", "Gemfile.lock", "Cargo.lock", "Package.resolved"}
 )
 
 // embedPattern finds the directive by which go puts files into the program.

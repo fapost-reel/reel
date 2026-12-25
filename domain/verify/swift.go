@@ -28,36 +28,46 @@ case $swift in
 *) swiftc=$(readlink -f "$swift") && swiftc=${swiftc%/*}/swiftc ;;
 esac
 [ -x "$swiftc" ] || stop "no swiftc beside swift"
-# A toolchain of links around a swiftc and a clang of our own: the build system starts the compilers, and so the
-# linker, with the environment cleared, and the wrappers give the variables back.
-bin=${swiftc%/*}
-for f in "$bin"/* "${bin%/*}"/*; do
-	case $f in
-	"$bin"|"$swiftc"|"$bin/clang") ;;
-	"$bin"/*) ln -s "$f" "$own/usr/bin/" || stop "a link" ;;
-	*) ln -s "$f" "$own/usr/" || stop "a link" ;;
-	esac
-done
 # The state lies under Application Support, so its paths are quoted.
 quoted() { printf "'"; printf %s "$1" | sed "s/'/'\\\\''/g"; printf "'"; }
-wrapped() {
-	{
-		echo '#!/bin/sh'
-		echo "export TMPDIR=$(quoted "$TMPDIR") DIRHELPER_USER_DIR_SUFFIX=$(quoted "$DIRHELPER_USER_DIR_SUFFIX")"
-		echo "exec $(quoted "$1") \"\$@\""
-	} > "$own/usr/bin/${1##*/}" && chmod +x "$own/usr/bin/${1##*/}" || stop "the compiler's wrapper"
-}
-wrapped "$swiftc"
-[ ! -x "$bin/clang" ] || { wrapped "$bin/clang"; export CC="$own/usr/bin/clang"; }
+# A toolchain that holds, of each tool, a wrapper which starts it: the build system starts the compilers, the linker
+# and the rest with the environment cleared, and the wrapper gives the variables back.
+bin=${swiftc%/*}
+wrapper=$(
+	echo '#!/bin/sh'
+	echo "export TMPDIR=$(quoted "$TMPDIR") DIRHELPER_USER_DIR_SUFFIX=$(quoted "$DIRHELPER_USER_DIR_SUFFIX")"
+	echo "exec $(quoted "$bin")/\"\${0##*/}\" \"\$@\""
+)
+for f in "$bin"/* "${bin%/*}"/*; do
+	if [ "$f" = "$bin" ]; then
+		continue
+	elif [ "${f%/*}" != "$bin" ]; then
+		ln -s "$f" "$own/usr/" || stop "a link"
+	elif [ -f "$f" ] && [ -x "$f" ]; then
+		printf '%s\n' "$wrapper" > "$own/usr/bin/${f##*/}" || stop "a wrapper of a tool"
+	else
+		ln -s "$f" "$own/usr/bin/" || stop "a link"
+	fi
+done
+chmod +x "$own/usr/bin/swiftc" && find "$own/usr/bin" -type f -exec chmod +x {} + || stop "a wrapper of a tool"
+[ ! -x "$own/usr/bin/clang" ] || export CC="$own/usr/bin/clang"
 export SWIFT_EXEC="$own/usr/bin/swiftc" PATH="$bin:$PATH"
-# Of .build the sources of the packages alone: what was built there is not believed.
-for f in checkouts repositories artifacts prebuilts; do
+# Of .build what SwiftPM fetched, binary artifacts among it: what the project built there is not believed.
+for f in checkouts repositories registry artifacts prebuilts; do
 	[ ! -d ".build/$f" ] || cp -R ".build/$f" "$own/build/" || stop "the packages of .build"
 done
-# It names binary artifacts by absolute paths, which lead to the copy.
+# Its state names by absolute paths of the folder it was made in the binary artifacts, which lead to the copy, and
+# the packages inside the project, which lead to the tree: SwiftPM asks the network about all when one has moved.
 if [ -f .build/workspace-state.json ]; then
 	to=$(printf %s "$own/build" | sed 's/[&#\\]/\\&/g')
-	sed -E "s#\"/[^\"]*/\\.build/(artifacts|prebuilts)/#\"$to/\\1/#" .build/workspace-state.json > "$own/build/workspace-state.json" || stop "the packages of .build"
+	grep -oE '"/[^"]+"' .build/workspace-state.json | tr -d '"' | sort -u | while IFS= read -r old; do
+		case $old in */.build/*) continue ;; esac
+		here=${old#/}
+		while [ ! -f "$here/Package.swift" ] && [ "$here" != "${here#*/}" ]; do here=${here#*/}; done
+		[ ! -f "$here/Package.swift" ] || printf 's#"%s"#"%s"#\n' "$(printf %s "$old" | sed 's/[].[\*^$+?(){}|#]/\\&/g')" \
+			"$(printf %s "$(pwd -P)/$here" | sed 's/[&#\\]/\\&/g')"
+	done > "$own/moved" || stop "the packages of .build"
+	sed -E -f "$own/moved" -e "s#\"/[^\"]*/\\.build/(artifacts|prebuilts)/#\"$to/\\1/#" .build/workspace-state.json > "$own/build/workspace-state.json" || stop "the packages of .build"
 fi
 # SwiftPM's own sandbox does not start inside Reel's, which closes the process already. A command of the table
 # that is not swift's gets no flags. The index is for an editor, and clang is refused when it writes one.
@@ -81,7 +91,7 @@ var (
 	// swiftSetUpFailed is what the script says of a step of its own.
 	swiftSetUpFailed = regexp.MustCompile(`(?m)^reel: swift is not set up: .*`)
 	swiftNoPackage   = regexp.MustCompile(`Failed to clone repository|fetch updates from remote repositories|` +
-		`org\.swift\.swiftpm/repositories/|failed downloading '`)
+		`org\.swift\.swiftpm/repositories/|failed downloading '|failed (fetching|downloading) \S+ (releases list|version \S+ .{1,40}) from `)
 	swiftOtherSwift    = regexp.MustCompile(`is using Swift tools version .{1,40}? but the installed version is`)
 	swiftNoTests       = regexp.MustCompile(`no such module '(XCTest|Testing)'`)
 	swiftNoBuildSystem = regexp.MustCompile(`Could not initialize build system`)
