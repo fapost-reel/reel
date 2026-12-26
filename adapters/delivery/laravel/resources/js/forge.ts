@@ -18,6 +18,8 @@ export function forgeWords(forge: Forge = github) {
         Service: first(service),
         Request: first(request),
         tool: forge.tool || github.tool,
+        // What stands before a request's number.
+        sigil: request === github.request ? '#' : '!',
         /** A kind of artifact, or a list of them, as a person reads it. */
         kind: (value: string) => words(value).replaceAll(github.request, request),
     }

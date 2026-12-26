@@ -189,7 +189,7 @@ describe('this Mac', () => {
 })
 
 describe('the rail', () => {
-    it('leads to all projects, the runs, what waits, the conversations, the queue, the specs, the knowledge, the settings and this Mac, and marks where you are', () => {
+    it('leads to all projects, the runs, what waits, the conversations, the queue, the release, the specs, the knowledge, the settings and this Mac, and marks where you are', () => {
         const links = mount(Rail, { props: { href: '/projects/p', section: 'settings' } }).findAll('a')
         expect(links.map((l) => [l.attributes('aria-label'), l.attributes('href'), l.attributes('aria-current')])).toEqual([
             ['All projects', '/', undefined],
@@ -197,6 +197,7 @@ describe('the rail', () => {
             ['Waiting for you', '/projects/p/waiting', undefined],
             ['Conversations', '/projects/p/conversations', undefined],
             ['Queue', '/projects/p/queue', undefined],
+            ['Release', '/projects/p/release', undefined],
             ['Specs', '/projects/p/specs', undefined],
             ['Knowledge', '/projects/p/knowledge', undefined],
             ['Settings', '/projects/p/settings', 'page'],

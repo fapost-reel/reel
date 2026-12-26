@@ -2,13 +2,14 @@
 import { Link } from '@inertiajs/vue3'
 import Icon from './Icon.vue'
 
-withDefaults(defineProps<{ href?: string; waiting?: number; section?: 'runs' | 'waiting' | 'conversations' | 'queue' | 'specs' | 'knowledge' | 'settings' | 'machine' }>(), { section: 'runs' })
+withDefaults(defineProps<{ href?: string; waiting?: number; section?: 'runs' | 'waiting' | 'conversations' | 'queue' | 'release' | 'specs' | 'knowledge' | 'settings' | 'machine' }>(), { section: 'runs' })
 
 const entries = [
     { section: 'runs', path: '', name: 'Runs' },
     { section: 'waiting', path: '/waiting', name: 'Waiting for you' },
     { section: 'conversations', path: '/conversations', name: 'Conversations' },
     { section: 'queue', path: '/queue', name: 'Queue' },
+    { section: 'release', path: '/release', name: 'Release' },
     { section: 'specs', path: '/specs', name: 'Specs' },
     { section: 'knowledge', path: '/knowledge', name: 'Knowledge' },
     { section: 'settings', path: '/settings', name: 'Settings' },

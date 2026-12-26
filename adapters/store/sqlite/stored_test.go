@@ -80,7 +80,7 @@ func TestAnUnknownStoredVersionIsNotRead(t *testing.T) {
 	insert := func(route, artifactVersion string) {
 		t.Helper()
 		_, err := f.store.db.ExecContext(f.ctx, `insert into runs select 'other', project_id, task_id, mode, 'cancelled', need, reason,
-			class, ?, brief, base_commit, tree, previous, created_at, reach, branch, issue, fix from runs where id = ?`, route, run.ID)
+			class, ?, brief, base_commit, tree, previous, created_at, reach, branch, issue, fix, release from runs where id = ?`, route, run.ID)
 		f.must(err)
 		_, err = f.store.db.ExecContext(f.ctx, `insert into artifacts select 'new', project_id, task_id, kind, `+artifactVersion+`, producer,
 			producer_node, producer_attempt, inputs, digest, size, created_at from artifacts where id = ?`, run.Brief)
@@ -103,7 +103,7 @@ func TestEveryFieldOfARouteIsStored(t *testing.T) {
 	route.Stages = route.Stages[1:2]
 	route.Stages[0].ActsOutside, route.Stages[0].Checks, route.Stages[0].Evidence, route.Stages[0].Hooks, route.Stages[0].Settles = true, true, true, true, true
 	route.Stages[0].Knowledge, route.Stages[0].Stacks, route.Stages[0].Inert, route.Stages[0].Access, route.Stages[0].Covers, route.Stages[0].Proves, route.Stages[0].Carries, route.Stages[0].Place, route.Stages[0].Compares = true, true, true, true, true, true, true, true, true
-	route.Depth = process.Lean
+	route.Depth, route.NoKnowledge = process.Lean, true
 	route.ReReview = route.Stages[0]
 	route.ReReview.Name = process.ReReview
 	route.External = []external.Stage{{Name: "team-review", Signal: external.Person}, {Name: "qa", Signal: external.Person}}

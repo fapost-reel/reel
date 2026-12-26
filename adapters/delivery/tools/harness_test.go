@@ -25,13 +25,28 @@ import (
 
 type machine struct{ engine *nodes.Engine }
 
+// StartManual asks Jig's files first, as the leader does.
 func (m machine) StartManual(ctx context.Context, project, task string) (nodes.Run, error) {
+	var p nodes.Project
+	if err := m.engine.Store.Read(ctx, func(tx nodes.Tx) (err error) { p, err = tx.Project(project); return err }); err != nil {
+		return nodes.Run{}, err
+	}
+	if err := m.engine.Tasks.MayStart(p.Path, task); err != nil {
+		return nodes.Run{}, err
+	}
 	return m.engine.StartManual(ctx, project, task, "abc")
 }
 
 // StartFix does as the leader does, but for the network and the tree.
 func (m machine) StartFix(ctx context.Context, project string, task nodes.NewTask, existing bool, hold func() func()) (nodes.Run, error) {
 	defer hold()()
+	var p nodes.Project
+	if err := m.engine.Store.Read(ctx, func(tx nodes.Tx) (err error) { p, err = tx.Project(project); return err }); err != nil {
+		return nodes.Run{}, err
+	}
+	if err := m.engine.Tasks.MayFix(p.Path, task); err != nil {
+		return nodes.Run{}, err
+	}
 	if !existing {
 		if err := m.engine.CreateFix(ctx, project, task); err != nil {
 			return nodes.Run{}, err
@@ -39,10 +54,6 @@ func (m machine) StartFix(ctx context.Context, project string, task nodes.NewTas
 	}
 	chosen, err := m.engine.PrepareFix(ctx, project, task.ID, "abc")
 	if err != nil {
-		return nodes.Run{}, err
-	}
-	var p nodes.Project
-	if err := m.engine.Store.Read(ctx, func(tx nodes.Tx) (err error) { p, err = tx.Project(project); return err }); err != nil {
 		return nodes.Run{}, err
 	}
 	return m.engine.StartFix(ctx, project, task.ID, chosen, filepath.Join(os.TempDir(), "reel-fix", task.ID), nodes.Begun{Level: p.Reach})

@@ -137,8 +137,10 @@ type due struct {
 	left []string
 	// own is what is known of the checks Reel ran itself.
 	own nodes.OwnChecks
-	// within is the project's wait for checks.
+	// within is the project's wait for checks, freed when a release last let go of the merges: the
+	// wait of what it held begins there.
 	within time.Duration
+	freed  time.Time
 }
 
 func (l *Leader) due(ctx context.Context) (out []due, err error) {
@@ -241,6 +243,14 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 		}
 		return ""
 	}
+	// Nothing else is merged while a release is under way, and no limit runs out meanwhile.
+	if !d.run.Release {
+		held, ended := l.heldNow(ctx, d.run.Project, d.within)
+		if held {
+			return ""
+		}
+		d.freed = ended
+	}
 	content, err := l.Engine.Content.Get(ctx, d.output)
 	var pull artifacts.PullRequestContent
 	if err == nil {
@@ -260,7 +270,8 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 		pull.Commit = last.Commit
 		w.quiet = min(w.quiet, l.Engine.Now().Sub(last.At))
 	}
-	w.renews = true
+	// A release's branch is never brought up to date: its notes would not tell what joined it.
+	w.renews = !d.run.Release
 	if err != nil {
 		l.log().Error("what a run sent cannot be read", "run", d.run.ID, "error", err)
 		if w.over() {
@@ -292,11 +303,16 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 		if v.merged {
 			l.landed(ctx, d.run.ID, proof)
 		} else {
+			if d.run.Release && v.reason == isBehind {
+				v.reason = nodes.LeftMoved
+			}
 			l.ended(ctx, d.run.ID, false, v.reason)
 		}
 	case mergeIt:
 		// A release is the person's in every mode, and so is work that Reel did not check itself.
-		if (d.manual && !d.oneYes || pull.Version.Holds() || last.Held || len(d.left) > 0 || !d.own.All()) && d.pull.Yes.IsZero() {
+		// A release raises the version by what it is, and the yes to its notes was to that.
+		raised := pull.Version.Holds() && !(d.run.Release && d.oneYes)
+		if (d.manual && !d.oneYes || raised || last.Held || len(d.left) > 0 || !d.own.All()) && d.pull.Yes.IsZero() {
 			l.ask(ctx, d.run.ID, pull.Commit)
 			// The looks after the yes are counted anew.
 			return ""
@@ -319,6 +335,9 @@ func (l *Leader) waitFor(ctx context.Context, d due) wait {
 	since := d.shipped
 	if !d.pull.Answered.IsZero() {
 		since = d.pull.Answered
+	}
+	if d.freed.After(since) {
+		since = d.freed
 	}
 	w := l.waiting(d.within, since, d.now)
 	w.words = func() forge.Words { return l.Outbox.Words(ctx, d.root) }
@@ -602,9 +621,36 @@ func judge(w wait, state forge.State, err error, before look) verdict {
 	return verdict{}
 }
 
+// movedOn reports whether the default branch holds anything after the commit, as the forge gives it
+// in this very call. An error says that it is not known, which is never "nothing".
+func (l *Leader) movedOn(ctx context.Context, root, account, commit string) (bool, error) {
+	if l.Bases == nil {
+		return false, errors.New("this Reel cannot ask the forge for the default branch")
+	}
+	tip, err := l.Bases.Fresh(ctx, root, account)
+	if err != nil {
+		return false, err
+	}
+	return tip != commit, nil
+}
+
 // mergeNow merges, unless the level was lowered while the forge was asked. Whatever the answer does
 // not settle is for the next look, which asks how the pull request stands before anything else.
 func (l *Leader) mergeNow(ctx context.Context, d due, pull artifacts.PullRequestContent) {
+	// The forge is asked about a release's branch first: what can change while it answers, the level and
+	// a person's hold, is asked after it, and nothing slow comes between them and the merge.
+	if d.run.Release {
+		switch moved, err := l.movedOn(ctx, d.root, d.account, d.run.BaseCommit); {
+		case ctx.Err() != nil:
+			return
+		case err != nil:
+			l.log().Warn("a release is not merged: it is not known what its branch holds", "run", d.run.ID, "error", err)
+			return
+		case moved:
+			l.ended(ctx, d.run.ID, false, nodes.LeftMoved)
+			return
+		}
+	}
 	to, _, _, err := l.Engine.Sending(ctx, d.run.ID)
 	if err != nil || ctx.Err() != nil {
 		return
@@ -625,6 +671,12 @@ func (l *Leader) mergeNow(ctx context.Context, d due, pull artifacts.PullRequest
 		return err
 	}); err != nil || standing.Held || l.Talking(d.run.ID) {
 		return
+	}
+	// A release may have been pressed since the look began.
+	if !d.run.Release {
+		if held, _ := l.heldNow(ctx, d.run.Project, d.within); held {
+			return
+		}
 	}
 	switch err := l.Outbox.Merge(ctx, d.root, d.account, pull); {
 	case err == nil:

@@ -101,6 +101,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   question, also in a manual run, and merged only after a yes to that commit where one is asked for. It runs no script of the project (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch,
   checked by `adapters/runtime/ship/update_test.go` and `domain/lead/update_test.go`). A manual run sends and merges only after the person's yes, a small fix after one yes to both for the commit that was shown
   (adr-20261226-a-small-fix-runs-in-a-tree-of-its-own-and-asks-one-yes, checked by `domain/lead/fix_test.go`),
+  a release after one yes to its notes, given only while the forge says that the default branch holds nothing after what they tell, which is asked again right before
+  the push and right before the merge, and whose branch is never brought up to date (adr-20261226-a-release-is-a-queued-task-whose-notes-reach-the-tip-of-main,
+  checked by `domain/lead/send_release_test.go` and `adapters/runtime/ship/release_test.go`),
   and a change that raises the version is merged only after it in every mode (adr-20261223-a-raised-version-waits-for-a-person, checked by
   `domain/lead/release_test.go`). Checked by `adapters/runtime/ship/ship_test.go` and
   `domain/lead/reach_test.go`. (adr-20261222-reel-ships-the-work-itself, adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks)

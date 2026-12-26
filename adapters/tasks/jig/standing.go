@@ -133,6 +133,11 @@ func (f *facts) leaves(id string, seen bool) (status string, ok bool) {
 	return status, status == "consolidated" || status == "abandoned" || status == "archived"
 }
 
+// isRelease tells a release's task, as Jig's planning of a release names it or its state marks it.
+func isRelease(id, through string) bool {
+	return strings.HasPrefix(id, "release-notes-") || through != ""
+}
+
 // stop is why a watcher could not start or go on with a task: stopped, not merged, a stub, a
 // release, or "".
 func (f *facts) stop(id string) nodes.Hold {
@@ -145,7 +150,7 @@ func (f *facts) stop(id string) nodes.Hold {
 		return nodes.HoldNotMerged
 	case f.of(id, "status") != "active" || f.started(id):
 		return ""
-	case strings.HasPrefix(id, "release-notes-") || f.of(id, "notes_through") != "":
+	case isRelease(id, f.of(id, "notes_through")):
 		return nodes.HoldVersion
 	}
 	if brief, err := os.ReadFile(filepath.Join(tasksDir(f.root), id, briefFile)); err == nil && !hasGoal(brief) {

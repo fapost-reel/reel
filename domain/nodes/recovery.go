@@ -88,7 +88,8 @@ func (e *Engine) writeClasses(ctx context.Context) error {
 				return err
 			}
 			for _, r := range runs {
-				if r.Previous != "" {
+				// Notes written again replace a run of the same class: there is none to write.
+				if r.Previous != "" && !r.Release {
 					replaced = append(replaced, r.Previous)
 				}
 				if r.Class == "" && r.Status == RunWaiting && r.Need == NeedClass {

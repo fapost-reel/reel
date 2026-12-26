@@ -71,7 +71,7 @@
     :root { --control-height: 36px; }
     .shell { flex-direction: column; }
     .main { order: 1; min-height: 0; border-left: 0; }
-    .rail { order: 2; flex-direction: row; justify-content: center; gap: 18px; width: auto; padding: 4px 0; border-top: 1px solid var(--line); }
+    .rail { order: 2; flex-direction: row; justify-content: center; gap: 6px; width: auto; padding: 4px 0; border-top: 1px solid var(--line); }
     .side.open { left: 0; }
     .autopilot { flex-wrap: wrap; }
 }

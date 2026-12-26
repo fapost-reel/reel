@@ -74,7 +74,7 @@ func TestARunWithoutAClassIsKept(t *testing.T) {
 	f := newFixture(t)
 	run := f.manual("a")
 	_, err := f.store.db.ExecContext(f.ctx, `insert into runs select 'other', project_id, task_id, mode, 'cancelled', need, reason,
-		'', replace(route, '"class":"T1"', '"class":""'), brief, base_commit, tree, previous, created_at, reach, branch, issue, fix from runs where id = ?`, run.ID)
+		'', replace(route, '"class":"T1"', '"class":""'), brief, base_commit, tree, previous, created_at, reach, branch, issue, fix, release from runs where id = ?`, run.ID)
 	f.must(err)
 	f.read(func(tx nodes.Tx) error {
 		got, err := tx.Run("other")
