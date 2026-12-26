@@ -28,6 +28,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/builds/local"
 	"github.com/fapost-reel/reel/adapters/delivery/daemon"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
+	"github.com/fapost-reel/reel/adapters/desktop/launchd"
 	"github.com/fapost-reel/reel/adapters/store/files"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	jig "github.com/fapost-reel/reel/adapters/tasks/jig"
@@ -58,6 +59,11 @@ const (
 	ownVar = "REEL_TEST_OWN"
 	// keptVar is the file the played program says it runs from.
 	keptVar = "REEL_TEST_KEPT"
+	// loginHomeVar and launchctlVar are the temporary home and the fake launchctl of a start at login,
+	// openedVar a file the played parent writes what its browser is given.
+	loginHomeVar = "REEL_TEST_LOGIN_HOME"
+	launchctlVar = "REEL_TEST_LAUNCHCTL"
+	openedVar    = "REEL_TEST_OPENED"
 )
 
 // lateEvent in killVar has something written into the journal while the build that runs is asked to
@@ -140,6 +146,11 @@ func touched(what string) {
 // play is the test binary as a program that a parent or a test started. A build behaves as told
 // only where a switch starts it for good, so that its trial on a copy of the records passes.
 func play(as string) int {
+	// Nothing, unless the test gave a temporary home and a launchctl of its own.
+	loginAgent = launchd.Agent{}
+	if home, fake := os.Getenv(loginHomeVar), os.Getenv(launchctlVar); home != "" && fake != "" {
+		loginAgent = launchd.Agent{Home: home, Launchctl: fake, UID: 501}
+	}
 	switching := os.Getenv(local.SwitchVar) == "1"
 	if as != "parent" {
 		if f, err := os.OpenFile(os.Getenv(pidsVar), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
@@ -166,6 +177,16 @@ func play(as string) int {
 	nothing := func() error { return nil }
 	switch {
 	case as == "parent":
+		if file := os.Getenv(openedVar); file != "" {
+			browser = func(link string) error {
+				f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+				if err == nil {
+					_, err = fmt.Fprintln(f, link)
+					err = errors.Join(err, f.Close())
+				}
+				return err
+			}
+		}
 		step := os.Getenv(killVar)
 		parentAt = func(at string) {
 			if at == "trying" && step == lateEvent {
@@ -307,6 +328,10 @@ func (l line) install(commit, plays string, at time.Time) {
 		l.t.Fatal(err)
 	}
 	if err := local.Describe(dir, builds.Build{Commit: commit, At: at, GitHub: builds.Passed, Mac: builds.Passed}); err != nil {
+		l.t.Fatal(err)
+	}
+	// Stable takes only a release: the number follows the day of the commit.
+	if err := local.DescribeRelease(dir, builds.Release{Version: fmt.Sprintf("0.%d.0", at.Day())}); err != nil {
 		l.t.Fatal(err)
 	}
 }
@@ -512,6 +537,29 @@ func TestASecondServeWaitsForASwitch(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 	p.serving(t, 2)
+}
+
+// A press for a build of main that is no release is refused by the Reel that runs, and the page says
+// that such a build is there and names the release it offers by its number.
+func TestABuildThatIsNoReleaseIsNotSwitchedTo(t *testing.T) {
+	t.Parallel()
+	l := newLine(t, "newer")
+	const main = "ddddddd"
+	l.install(main, "newer", time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC))
+	must(t, os.Remove(filepath.Join(l.folder().Dir(main), "release.json")))
+	p := l.serve("")
+	p.serving(t, 1)
+	got := l.shows()
+	if got.Offer == nil || got.Offer.Commit != later || got.Offer.Version != "0.2.0" || got.Versions[older] != "0.1.0" ||
+		got.Unreleased == nil || got.Unreleased.Commit != main {
+		t.Fatalf("%+v %+v %+v", got, got.Offer, got.Unreleased)
+	}
+	if why := l.ask("/reel/switch", map[string]any{"commit": main}); !strings.Contains(why, "not a release") {
+		t.Error(why)
+	}
+	if s := l.state(); s.Current != older || s.Trying != nil {
+		t.Errorf("%+v", s)
+	}
 }
 
 // A build that does not start leaves the previous one working on the records as they were, and says

@@ -1,4 +1,4 @@
-// Package projects takes the folders a person adds as projects.
+// Package projects is the page of all projects, and takes the folders a person adds as projects.
 package projects
 
 import (
@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"go.laravel.com/web"
 
@@ -28,7 +29,10 @@ type Handler struct {
 	// Stop ends when the daemon stops, and the window with it.
 	Stop context.Context
 	Log  *slog.Logger
+	Now  func() time.Time
 
+	// reading are the folders being read, by project.
+	reading reading
 	// choosing holds while a window is open.
 	choosing sync.Mutex
 	// One at a time, so that two requests cannot both find a project missing.

@@ -97,6 +97,9 @@ var builtRepository = sync.OnceValues(func() (built repository, err error) {
 	}
 	run(root, nil, "init", "-q", "--template=", "--bare", built.bare)
 	run(root, nil, "init", "-q", "--template=", built.path)
+	if err == nil {
+		err = errors.Join(prepared.Quiet(built.bare), prepared.Quiet(filepath.Join(built.path, ".git")))
+	}
 	put(".gitignore", ".ai/workspace\n.ai/runtime\n*.pid\n")
 	put("code.txt", "before\n")
 	for _, name := range []string{"GLOSSARY.md", "ARCHITECTURE.md", "RULES.md"} {

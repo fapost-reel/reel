@@ -122,7 +122,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 					c, ok, err := sqlite.LastCopy(o.data)
 					return settings.Copy{At: c.At, Size: c.Size}, ok, err
 				}}
-			said := daemon.About{Line: o.line, Address: origin}
+			said := daemon.About{Line: o.line, Address: origin, Version: buildinfo.Version()}
 			if built, ok := buildinfo.Current(); ok {
 				deps.Build, said.Build = &built, built.Commit
 			}
@@ -130,6 +130,8 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			mine.serving(origin)
 			about = func(ctx context.Context) (daemon.About, error) {
 				out := said
+				// Read at each question: "make stable" writes it beside a build that already runs.
+				out.Release, _ = local.ReleaseBeside(o.program)
 				out.Ports = mine.list()
 				return out, store.Read(ctx, func(tx nodes.Tx) error {
 					projects, err := tx.Projects()
@@ -139,6 +141,10 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 					return err
 				})
 			}
+			// Next is not started at login.
+			if o.line == daemon.Stable {
+				deps.Login = loginPage(o, origin)
+			}
 			if o.line == daemon.Next {
 				deps.Next, deps.NoMessages, deps.ChecksClosed = true, noMessagesNext, closedNext
 				deps.Stable = func(ctx context.Context) settings.Stable {
@@ -146,7 +152,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 					if !ok {
 						return settings.Stable{}
 					}
-					return settings.Stable{Runs: true, Build: stable.Build, Address: stable.Address}
+					return stableOf(stable)
 				}
 			}
 			var carry *machine
@@ -372,4 +378,9 @@ func underParent(ctx context.Context, o options, said <-chan local.Message, swit
 			return
 		}
 	}
+}
+
+// stableOf is what next's page says of the stable that answered.
+func stableOf(about daemon.About) settings.Stable {
+	return settings.Stable{Runs: true, Build: about.Build, Version: about.Version, Release: about.Release, Address: about.Address}
 }

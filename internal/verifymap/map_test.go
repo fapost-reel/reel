@@ -47,6 +47,9 @@ var held = []struct {
 	{".claude/settings.json", ".claude/settings.json", []string{"./internal/turn/", "./" + self + "/"}},
 	{".claude/hooks/before-command.sh", ".claude/hooks/**", []string{"./internal/turn/", "./" + self + "/"}},
 	{".ai/profiles/reel-go/profile.yaml", ".ai/profiles/**", []string{"./internal/turn/", "./" + self + "/"}},
+	{"VERSION", "VERSION", []string{"./internal/buildinfo/", "./" + self + "/"}},
+	{"CHANGELOG.md", "CHANGELOG.md", []string{"./internal/buildinfo/", "./" + self + "/"}},
+	{"version.go", "version.go", []string{"./internal/buildinfo/", "./" + self + "/"}},
 }
 
 // macTests are the folders of `make mac`: the heavy tests and those Linux does not run.

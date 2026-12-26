@@ -117,3 +117,39 @@ func TestARaise(t *testing.T) {
 		}
 	}
 }
+
+// The numbers are numbers: ten is later than nine.
+func TestALaterNumber(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"0.9.0", "0.10.0", true}, {"0.10.0", "0.9.0", false}, {"1.0.0", "1.0.0", false}, {"0.0.0", "0.1.0", true},
+		{"9.0.0", "10.0.0", true}, {"1.0.9", "1.0.10", true}, {"2.0.0", "1.9.9", false},
+		// What is no number is not later than anything.
+		{"", "1.0.0", false}, {"1.0.0", "2.0", false}, {"1.0.0", "v2.0.0", false},
+	} {
+		if got := Later(c.a, c.b); got != c.want {
+			t.Errorf("Later(%q, %q) = %v", c.a, c.b, got)
+		}
+	}
+}
+
+// A release tag is "vX.Y.Z" and nothing else; 0.0.0 says that there is none yet.
+func TestOfATag(t *testing.T) {
+	for tag, want := range map[string]string{
+		"v0.1.0": "0.1.0", "v10.20.30": "10.20.30",
+		"v1.2": "", "v1.2.3-rc1": "", "v1.2.3+a": "", "1.2.3": "", "v01.2.3": "", "v1.02.3": "", "v1.2.3 ": "",
+		"v0.0.0": "", "vv1.2.3": "", "v1.2.3.4": "", "next": "", "": "",
+	} {
+		got, ok := Of(tag)
+		if got != want && ok || ok != (want != "") {
+			t.Errorf("Of(%q) = %q, %v", tag, got, ok)
+		}
+	}
+	for v, want := range map[string]bool{"0.0.0": true, "1.2.3": true, "v1.2.3": false, "1.2": false, "1.2.3\n": false, "01.0.0": false, "": false} {
+		if Valid(v) != want {
+			t.Errorf("Valid(%q) = %v", v, !want)
+		}
+	}
+}

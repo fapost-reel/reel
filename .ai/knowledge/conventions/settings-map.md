@@ -105,8 +105,9 @@ A decision is one of:
 | `machine_parallel` | machine | Autopilot runs at a time on the whole machine, 1 to 64, 16 unless set. A manual run is not counted |
 | `node_token` | machine | The token of the nodes, in the Keychain. The page shows whether and when it was saved, never its value |
 | `notify_mac` | machine | macOS notifications when a run waits for a person, on unless turned off |
-| `address` | machine | Where the page is served: port 4747, and 4749 for next (`reel serve --next`). Shown only; `reel serve --port` changes the port |
-| `data_dir` | machine | Reel's data directory, `~/Library/Application Support/Reel`, and `Reel Next` for next. Shown only; `reel serve --data` changes it |
+| `address` | machine | Where the page is served: port 4747, and 4749 for next (`reel serve --next`). Shown only; `reel serve --port` changes the port, and `reel login on --port` the one a start at login uses |
+| `data_dir` | machine | Reel's data directory, `~/Library/Application Support/Reel`, and `Reel Next` for next. Shown only; `reel serve --data` changes it, and `reel login on --data` the one a start at login uses |
+| `start_at_login` | machine | Whether launchd starts stable's Reel when the person logs in and after a crash, off unless turned on. It is the file `~/Library/LaunchAgents/com.fapost.reel.plist`, no record of the database; turned on and off on "This Mac" and by `reel login`, by a person alone |
 | `check_access` | project | What the checks of a task reach on this machine: `closed`, the default, no port; `open`, every port but Reel's own and the page and Reverb of a Reel Next that runs when a check starts, by checks that then run one at a time on the machine. In next it is `closed` whatever is kept. Kept in Reel's database, changed by a person alone |
 | `home_tools` | project | Which versions of tools in the person's home folder the project's runs may read: none, the default, or one version each of nvm's Node and pyenv's Python (`nvm/v20.12.2 pyenv/3.12.1`), chosen by name from what lies there. Kept in Reel's database, changed by a person alone; the repository's files do not ask for it |
 | `conversations` | project | What the agent a person talks with about a task remembers: `one`, the default, one session for the whole task; `new`, each conversation anew, and nothing of what was said is kept. Kept in Reel's database, changed by a person alone |
@@ -125,6 +126,8 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | Where | Numbers |
 |---|---|
 | `scripts/in-turn` | A check of this repository runs at most 4 processes of Go (`-p`), at niceness 10 |
+| `adapters/desktop/launchd` | A failed start at login is made again no sooner than 30 s after the last one, and a Reel is given 60 s to end; Reel gives up after 5 starts in 15 minutes, or 20 in 24 hours, that did not end well; `launchctl` is waited for 5 s; the log of these starts is up to 1 MB and the one before it |
+| `cmd/reel/atlogin.go` | A start at login waits 10 minutes for the data folder and 60 s for a build that lost its parent |
 | `domain/settings/settings.go` | The defaults and ranges of the settings above |
 | `cmd/reel/cli.go`, `next.go` | `defaultPort` 4747; `nextPort` 4749; `peerWithin` 2 s for the Reel of the other line to answer over its socket |
 | `domain/lead/decisions.go` | `titleWidth` 72 characters, up to which the title of a set of decisions names the documents; `forgeWithin` 1 min for all that a reading of the knowledge, or of the specifications, asks of the forge |
@@ -223,7 +226,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `cmd/reel/cli.go` | `defaultPort` 4747 (`--port` changes it); `startsWithin` 10 s for a daemon that is starting |
 | `cmd/reel/parent.go` | A build has 60 s to say that it is ready (`readyWithin`) and 45 s to end before it is killed (`stopGrace`); a second `reel serve` waits 2 min for a switch, and a new build as long for the data folder to be free (`waitSwitch`) |
 | `cmd/reel/switcher.go` | A switch that waits looks every 500 ms whether anything is under way (`waitingPoll`); the trial on a copy of the records has the parent's 60 s and 45 s |
-| `domain/builds/builds.go` | The current build, the previous one, the one being tried and the 3 newest stay (`kept`) |
+| `domain/builds/builds.go` | The current build, the previous one, the one being tried, the release that is offered and the 3 newest stay (`kept`) |
 | `adapters/builds/local/process.go` | The last 8 KB of what a build wrote are kept to say why it did not start (`tail`); its output is waited for 1 s after it ended |
 | `resources/js/switching.ts` | How the builds stand is asked every 5 s, and every second while a switch is under way |
 | `cmd/reel-build/main.go` | The check on GitHub is the one named `checks`; the tests of this Mac are `make mac`, and every 30 s it says what they are at (`sayEvery`) |
@@ -233,6 +236,9 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/delivery/laravel/handlers/frame/frame.go` | `wordsWithin` 2 s to ask a forge for the words of a page, which may start git, ssh or glab |
 | `adapters/delivery/laravel/live/live.go` | Journal looked at every 250 ms, in a `batch` of 500 |
 | `adapters/delivery/laravel/handlers` | `decidedShown` 3, `listed` 50 decisions, `journalShown` 200, `textShown` 200 KiB; `reasonLimit`, which is `acts.ReasonLimit`, for the reason of a dismissed finding; `answerLimit` 4000 characters for a remark on a design and for each answer there |
+| `handlers/projects/overview.go` | `answerWithin` 3 s for the folder of one project on the page of all of them |
+| `resources/js/pages/Projects.vue` | `pause` 1 s between two refreshes of the page of all projects |
+| `resources/js/components/ProjectList.vue` | `goingShown` 5 runs of a project have a line, the rest counted; a run with a script that wants the person always has one |
 | `adapters/delivery/acts` | `SettledShown` 20 proposals decided lately, on the page "Waiting for you" and in the tool `waiting` |
 | `resources/js/components/CopyId.vue` | "Copied" stands for 2 s after a task's id was copied |
 | `resources/js/components/FileNames.vue` | `few` 5 names of a list are shown, the rest counted |

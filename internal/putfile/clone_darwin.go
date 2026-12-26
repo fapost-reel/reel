@@ -1,4 +1,4 @@
-package main
+package putfile
 
 import "golang.org/x/sys/unix"
 

@@ -352,14 +352,14 @@ func TestBytesThatAreNotText(t *testing.T) {
 	}
 }
 
-// AC-01: the start leads to a project, and each names itself by its folder.
-func TestHomeAndProjects(t *testing.T) {
+// AC-01: a project's page names every project by its folder.
+func TestAProjectAndTheOthers(t *testing.T) {
 	t.Parallel()
 	e := reeltest.New(t)
 	other := e.AddProject("other")
 	e.Serve(e.Deps())
 
-	page := e.Get("/")
+	page := e.Get("/projects/" + e.Project.ID)
 	var project struct{ ID, Name string }
 	page.Prop(t, "project", &project)
 	if project.ID != e.Project.ID || project.Name != "app" {
@@ -426,16 +426,6 @@ func TestThePageStaysOnItsRun(t *testing.T) {
 	// Asking for the project anew leads to the newest run, with what was asked for.
 	if page := e.Get(at + "?before=9"); shown(page) != second.ID || page.URL != path(e, second)+"?before=9" {
 		t.Errorf("the project anew: %q at %s", shown(page), page.URL)
-	}
-}
-
-// AC-01: with no project the start says how to add one.
-func TestHomeWithoutAProject(t *testing.T) {
-	t.Parallel()
-	e := reeltest.Empty(t)
-	e.Serve(e.Deps())
-	if page := e.Get("/"); page.Status != 200 || page.Component != "Empty" {
-		t.Errorf("%d %q", page.Status, page.Component)
 	}
 }
 
@@ -569,27 +559,6 @@ func TestOldRunsStayInTheList(t *testing.T) {
 	// The project's address still leads to the newest run.
 	if page := e.Get("/projects/" + e.Project.ID); page.URL != path(e, last) {
 		t.Errorf("at %s", page.URL)
-	}
-}
-
-// The page without projects asks for them again. The first project must lead to its whole page,
-// not to a part of it under the name of the empty one.
-func TestTheEmptyPageReachesTheFirstProject(t *testing.T) {
-	t.Parallel()
-	e := reeltest.Empty(t)
-	e.Serve(e.Deps())
-	if page := e.Get("/"); page.Component != "Empty" {
-		t.Fatalf("%q", page.Component)
-	}
-	p := e.AddProject("app")
-	page := e.Get("/", "X-Inertia: true", "X-Inertia-Version: "+e.Get("/").Version, "X-Inertia-Partial-Component: Empty", "X-Inertia-Partial-Data: projects")
-	for _, prop := range []string{"project", "runs", "autopilot", "journal", "now"} {
-		if _, ok := page.Props[prop]; !ok {
-			t.Errorf("no %q in %q", prop, page.Component)
-		}
-	}
-	if page.Component != "Project" || page.URL != "/projects/"+p.ID {
-		t.Errorf("%q at %q", page.Component, page.URL)
 	}
 }
 

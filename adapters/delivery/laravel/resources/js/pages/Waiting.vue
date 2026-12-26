@@ -85,7 +85,7 @@ function merge(item: WaitingItem, data: { commit: string; merge: boolean }) {
             </section>
 
             <ul v-if="list.rest.length" aria-label="Everything else">
-                <li v-for="item in list.rest" :key="key(item)" class="waits">
+                <li v-for="item in list.rest" :id="item.kind === 'proposal' ? undefined : 'waits-' + item.run" :key="key(item)" class="waits">
                     <p v-if="item.task" class="waits-line">
                         <Icon name="waiting" class="tone-wait" /><b>{{ item.task }}</b>
                         <CopyId :id="item.task" />

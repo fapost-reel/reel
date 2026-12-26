@@ -262,6 +262,9 @@ var builtWorld = sync.OnceValues(func() (built struct{ dir, base string }, err e
 	}
 	run(built.dir, "init", "-q", "--template=", "--bare", origin)
 	run(built.dir, "init", "-q", "--template=", person)
+	if err == nil {
+		err = errors.Join(prepared.Quiet(origin), prepared.Quiet(filepath.Join(person, ".git")))
+	}
 	for name, content := range map[string]string{
 		"code.go": "package a\n", "crlf.txt": "a\r\nb\r\n", "bin": "\x00\x01\x02\xff", "old.txt": "old\n",
 		"run.sh": "#!/bin/sh\n", "moving.txt": "one\ntwo\nthree\n",
@@ -280,6 +283,9 @@ var builtWorld = sync.OnceValues(func() (built struct{ dir, base string }, err e
 	run(person, "push", "-q", "origin", "main")
 	run(person, "remote", "set-url", "origin", "https://ada:"+password+"@github.com/owner/name.git")
 	run(built.dir, "clone", "-q", "--template=", person, node)
+	if err == nil {
+		err = prepared.Quiet(filepath.Join(node, ".git"))
+	}
 	return built, err
 })
 

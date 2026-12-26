@@ -116,6 +116,28 @@ export interface Machine {
     data: string
 }
 
+/** How starting at login stands for the Reel that shows the page. */
+export interface Login {
+    /** Why it cannot be told, "" when it can. */
+    unknown: string
+    on: boolean
+    broken: boolean
+    /** This Reel is the one started at login. */
+    mine: boolean
+    /** This Reel has builds, so it can be turned on. */
+    builds: boolean
+    /** The data folder it is on for, where that is another one than this Reel's. */
+    folder: string
+    loaded: 'yes' | 'no' | 'unknown' | ''
+    pending: boolean
+    missing: string[] | null
+    leftOut: string[] | null
+    gaveUp: boolean
+    failure: { why: string; at: string } | null
+    log: string
+    commit: string
+}
+
 export interface Bot {
     state: 'saved' | 'missing' | 'unreadable' | 'unknown'
     saved: string | null
@@ -181,11 +203,12 @@ export interface UnderWay {
 
 /** Reel itself, on This Mac. */
 export interface Reel {
-    build: { commit: string; at: string; changed: boolean } | null
+    /** version is what the program says of itself, "0.1.0+abc1234". */
+    build: { commit: string; at: string; changed: boolean; version?: string } | null
     inTheWay: UnderWay[]
     copy: { at: string; size: number } | null
     unread: string
     backups: string
     /** The stable Reel as next sees it; null or absent in stable. */
-    stable?: { runs: boolean; build: string; address: string } | null
+    stable?: { runs: boolean; build: string; address: string; version?: string; release?: string } | null
 }

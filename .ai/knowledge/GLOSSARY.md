@@ -7,9 +7,18 @@ term in source code, database schema, APIs, documentation and commit messages.
 
 One compiled Reel, named by the commit it was made from, seven characters of it, and that commit's time. A build made from
 a tree with changes in no commit says so; one made outside a checkout names none. The builds a line can switch to stand in
-`builds/<commit>/` of its data folder, each with its program, its checks and what it said when it was last started.
+`builds/<commit>/` of its data folder, each with its program, its checks, its release where it is one, and what it said when it was last started.
 
-Informal synonyms: version (avoid: that of a journal event, or of a project's release), release.
+Informal synonyms: version (avoid: that of a journal event, or of a release).
+Use in: source code, documentation.
+
+## Release
+
+A commit of Reel's `main` with the tag `vX.Y.Z`, that number in `VERSION` and a section of `CHANGELOG.md` that says what is new.
+Stable takes nothing else. A build of a release has `release.json` beside it and is named by the number alone; `X.Y.Z+abc1234` is any
+build, and does not claim to be that release. That a *project's* version is raised is another matter
+(adr-20261223-a-raised-version-waits-for-a-person).
+
 Use in: source code, documentation.
 
 ## Line
@@ -49,12 +58,20 @@ its state has passed (`refused`). It is no decision of the run: what the press d
 Informal synonyms: suggestion (avoid).
 Use in: source code, schema, documentation.
 
+## All projects
+
+The entry page of Reel: what waits for the person in every project of this Mac, and a row for each project with what goes on and its queue.
+It leads to the place where a thing is decided and decides nothing itself.
+
+Informal synonyms: overview, home, dashboard (avoid).
+Use in: source code, documentation.
+
 ## Waiting for you
 
 A project's page, with its section in the rail and the count beside it, of everything that waits for the person's
 press: gates first and apart, then runs' questions, sends, merge questions, other stops and the proposals that stand
 alone, then proposals whose state has passed and the last ones decided. Its list and count are `acts.ForPerson`, which
-the rail and the tools `projects` and `waiting` read too.
+the rail, the page "All projects" and the tools `projects` and `waiting` read too.
 
 Informal synonyms: inbox (avoid).
 Use in: source code, documentation.

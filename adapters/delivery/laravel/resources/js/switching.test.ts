@@ -7,7 +7,8 @@ import type { Switching } from './switching'
 
 enableAutoUnmount(afterEach)
 
-const state: Switching = { managed: true, phase: '', target: '', current: '930049dbbbb', waitsFor: null, busy: false, problem: '', offer: null, previous: null, failed: null }
+const state: Switching = { managed: true, phase: '', target: '', current: '930049dbbbb', waitsFor: null, busy: false, problem: '', offer: null, previous: null, failed: null,
+    versions: {}, news: [], unreleased: null }
 let answer: Switching
 const posted: [string, unknown][] = []
 
@@ -31,18 +32,26 @@ async function itself(more: Partial<Switching>, under: Partial<Reel> = {}) {
     return page
 }
 const said = (page: { text: () => string }) => page.text().replace(/\s+/g, ' ')
-const offer = { commit: 'c0ec2d5aaaa', at: '2026-12-25T15:40:00Z', missing: [] as string[] }
+const offer = { commit: 'c0ec2d5aaaa', at: '2026-12-25T15:40:00Z', missing: [] as string[], version: '0.2.0', news: [{ version: '0.2.0', text: '- Runs can be paused.' }] }
+const versions = { '930049dbbbb': '0.1.0', 'c0ec2d5aaaa': '0.2.0' }
 const run = { kind: 'run' as const, project: 'p', name: 'app', task: 'payments-retry', run: 'r1', stage: 'implement', what: '', since: '2026-12-25T13:48:00Z' }
 
 describe('This Mac with builds', () => {
-    it('offers the newer build and switches to it', async () => {
-        const page = await itself({ offer })
-        expect(said(page)).toContain('Stable, 930049d')
+    it('offers the newer release by its number and switches to it', async () => {
+        const page = await itself({ offer, versions, news: [{ version: '0.1.0', text: '- The first.' }] })
+        expect(said(page)).toContain('Stable, 0.1.0')
+        expect(said(page)).toContain('What is new in 0.1.0')
+        expect(page.findAll('li').map((li) => li.text())).toEqual(['The first.', 'Runs can be paused.'])
         const button = page.find('button')
-        expect(button.text()).toBe('Switch to c0ec2d5')
+        expect(button.text()).toBe('Switch to 0.2.0')
         await button.trigger('click')
         await flushPromises()
         expect(posted).toEqual([['/reel/switch', { commit: offer.commit, wait: false }]])
+    })
+
+    it('reads a wrapped line of the notes as one', async () => {
+        const page = await itself({ offer: { ...offer, news: [{ version: '0.2.0', text: '- Runs can be paused\n  and stopped.\n- More.' }] } })
+        expect(page.findAll('li').map((li) => li.text())).toEqual(['Runs can be paused and stopped.', 'More.'])
     })
 
     it('offers to wait while a run is in the way, and names it', async () => {
@@ -59,16 +68,46 @@ describe('This Mac with builds', () => {
         expect(said(page)).toContain('Waits: payments-retry is at implement')
     })
 
-    it('has no button for a build that lacks a check, and says which', async () => {
+    it('has no button for a release that lacks a check, says which and how to ask again', async () => {
         const page = await itself({ offer: { ...offer, missing: ['the tests on this Mac failed'] } })
         expect(page.find('button').exists()).toBe(false)
         expect(said(page)).toContain('the tests on this Mac failed')
+        expect(said(page)).toContain('Run make stable again')
+        expect(said(page)).not.toContain('make next')
+    })
+
+    it('says why the newest build of main is not offered', async () => {
+        const page = await itself({ versions, unreleased: { commit: 'abc1234ffff', at: '2026-12-26T10:00:00Z' } })
+        expect(said(page)).toContain('The newest build of main, abc1234, runs in next alone: it is not a release.')
+        expect(page.find('button').exists()).toBe(false)
+    })
+
+    it('shows what a release says as text, never as markup', async () => {
+        const text = '- <img src=x onerror="x()"> and **this**\n\n<b>bold</b>'
+        const page = await itself({ offer: { ...offer, news: [{ version: '0.2.0', text }] } })
+        expect(page.find('img').exists()).toBe(false)
+        expect(page.findAll('li').map((li) => li.text())).toEqual(['<img src=x onerror="x()"> and **this**'])
+        expect(said(page)).toContain('<b>bold</b>')
+    })
+
+    it('names a stable with no number as the build it is', async () => {
+        const page = await itself({}, { build: { commit: '930049d', at: '2026-12-24T14:28:00Z', changed: false, version: '0.0.0+930049d' } })
+        expect(said(page)).toContain('Stable, 0.0.0+930049d')
+    })
+
+    it('names the earlier build by its number, else by its commit', async () => {
+        const previous = { commit: '930049dbbbb', why: '' }
+        let page = await itself({ previous, versions })
+        expect(page.find('button').text()).toBe('Go back to 0.1.0')
+        page.unmount()
+        page = await itself({ previous })
+        expect(page.find('button').text()).toBe('Go back to 930049d')
     })
 
     it('says None with the command, and why there is no way back', async () => {
         const page = await itself({ previous: { commit: '930049dbbbb', why: 'Going back would lose work.' } })
         expect(said(page)).toContain('None')
-        expect(said(page)).toContain('make next')
+        expect(said(page)).toContain('make stable')
         expect(said(page)).toContain('Going back would lose work.')
         expect(page.find('button').attributes('disabled')).toBeDefined()
     })
@@ -92,6 +131,18 @@ describe('The bar over every page', () => {
         await page.find('button').trigger('click')
         await flushPromises()
         expect(posted[0]?.[0]).toBe('/reel/cancel')
+    })
+
+    it('names builds by their releases', async () => {
+        answer = { ...state, versions, failed: { commit: offer.commit, why: 'it ended', at: '2026-12-25T16:02:00Z' } }
+        let page = mount(SwitchBar, link)
+        await flushPromises()
+        expect(said(page)).toContain('0.2.0 did not start, so 0.1.0 goes on')
+        page.unmount()
+        answer = { ...state, versions, phase: 'stopping', target: offer.commit }
+        page = mount(SwitchBar, link)
+        await flushPromises()
+        expect(said(page)).toContain('Reel is switching to 0.2.0.')
     })
 
     it('says that a build did not start until it is closed', async () => {

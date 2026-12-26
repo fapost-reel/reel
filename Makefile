@@ -1,7 +1,7 @@
 UI := adapters/delivery/laravel
 NOTICES := adapters/desktop/macos
 
-.PHONY: build demo next stable mac
+.PHONY: build demo next stable release mac
 
 build:
 	npm --prefix $(UI) ci
@@ -32,9 +32,10 @@ demo: build
 	sleep 1; kill -0 $$pid || exit 1; \
 	go run ./cmd/reel-demo --data "$$dir" --delay $(DELAY) && wait $$pid
 
-# A build of origin's main, made in a clone of its own, checked and put among the builds of the data
-# folder. "next" offers it on This Mac; "stable" makes the first one, which "reel serve" runs from then
-# on. DATA names another data folder than the usual one.
+# A build made in a clone of its own, checked and put among the builds of the data folder. "next" takes
+# origin's main, which "reel serve --next" runs. "stable" takes the newest release: the first one is what
+# "reel serve" runs from then on, a later one is offered on This Mac. DATA names another data folder than
+# the usual one.
 DATA ?=
 
 next:
@@ -43,12 +44,17 @@ next:
 stable:
 	go run ./cmd/reel-build stable $(if $(DATA),--data "$(DATA)")
 
+# A release: the tag "vX.Y.Z" of VERSION on origin's main, or on its earlier commit COMMIT. It shows what
+# would be released and tags only after a person typed the number at the terminal.
+release:
+	go run ./cmd/reel-build release $(if $(COMMIT),--commit "$(COMMIT)")
+
 # The tests that `jig verify --files` leaves to once before a change is shipped: the heavy ones and
 # those Linux does not run (internal/verifymap holds the list). A pass is recorded, and
 # .claude/hooks/before-command.sh asks for it before `jig task ship`; so the list cannot be shortened on the command line.
 override MAC := ./cmd/reel/ ./adapters/runtime/ship/ ./adapters/runtime/claude-code/ ./adapters/tasks/jig/ ./adapters/project/git/ \
 	./adapters/delivery/laravel/handlers/runs/ \
-	./adapters/sandbox/seatbelt/ ./adapters/trees/apfs/ ./adapters/secrets/keychain/ ./adapters/desktop/macos/ \
+	./adapters/sandbox/seatbelt/ ./adapters/trees/apfs/ ./adapters/secrets/keychain/ ./adapters/desktop/macos/ ./adapters/desktop/launchd/ \
 	./cmd/reel-build/ ./internal/turn/
 
 mac:
