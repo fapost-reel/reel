@@ -121,6 +121,14 @@ describe('the ship node of a run that merges', () => {
         }
     })
 
+    it('promises the question to an autopilot run whose work Reel did not check itself', () => {
+        const own = { known: true, ran: false, without: null }
+        expect(show({ own }).find('.merge').text()).toBe('Waiting for the checks, 1m 35s. Then it asks you before the merge.')
+        expect(show({ own, allowed: true }).find('.merge').text()).toBe('Waiting for the checks to merge, 1m 35s')
+        const asked = { commit: 'c', number: 7, url: 'https://github.com/o/n/pull/7', version: { known: true, file: '', old: '', new: '' }, updated: false }
+        expect(show({ own, asked }).find('.merge').text()).toBe('The checks on GitHub passed, but Reel ran none of its own. It waits for your answer before the merge.')
+    })
+
     it('runs no time while the person is waited for, and says what comes before and after their yes', () => {
         const manual = show({ mode: 'manual' })
         expect(manual.find('.merge').text()).toBe('Waiting for the checks, 1m 35s. Then it asks you before the merge.')

@@ -186,6 +186,9 @@ type Result struct {
 	Kind     artifacts.Kind
 	Artifact []byte
 	Usage    []journal.Measurement
+	// Checked says that the runtime was asked to run the checks of a profile that has some. Whoever
+	// asked sets it, and no runtime does.
+	Checked bool
 }
 
 // Runtime runs attempts with one agent CLI or a script.

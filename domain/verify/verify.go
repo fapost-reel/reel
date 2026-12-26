@@ -228,6 +228,10 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 		}
 		report.notes = append(report.notes, fmt.Sprintf(of+"; the full set is left to CI (verify.full_run: ci).", req.Base))
 	}
+	if req.FullRun == "ci" && unread == nil && reused == nil && len(results) > 0 && report.Verdict == Passed && !report.passedAny() &&
+		!slices.ContainsFunc(req.Changed, func(name string) bool { return !IsDocument(name) }) {
+		report.notes = append(report.notes, artifacts.OnlyDocuments)
+	}
 	var rules []string
 	for _, name := range req.Changed {
 		if c.judges(name) {

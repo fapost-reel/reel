@@ -73,7 +73,7 @@ func (a *fakeAgent) Start(_ context.Context, req executors.Request) (executors.E
 	case "verify":
 		// The person's, made meanwhile.
 		put(a.t, filepath.Join(req.Tree, "notes.txt"), "mine\n")
-		res.Artifact = []byte("---\nresult: passed\n---\nIt is.\n")
+		res.Artifact = []byte("---\nresult: passed\n---\n\n## Checks run by Reel\n\ngo: tests (go test): pass\n\n## The agent's report\n\nIt is.\n")
 	case "consolidate":
 		put(a.t, filepath.Join(req.Tree, ".ai", "knowledge", "word.md"), knowledgeDoc("word", "paths: [code.txt]\nsummary: The word.\n"))
 		res.Artifact = a.change(req, "The word is written down.")
