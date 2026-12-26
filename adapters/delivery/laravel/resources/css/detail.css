@@ -61,7 +61,6 @@
 .design-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .artifact-text.whole { max-height: none; overflow: visible; }
 .design .artifact-text + .artifact-text { padding-top: 12px; border-top: 1px solid var(--line); }
-.gate-jumps { padding: 12px 18px; border-bottom: 1px solid var(--line); }
 .remark { flex: none; max-width: 68ch; }
 .input-name, .input-file { display: flex; align-items: center; min-height: calc(var(--control-height) - 4px); }
 .input-file { gap: 12px; }

@@ -57,7 +57,7 @@ func serve(t *testing.T, source ...*processtest.Source) page {
 	deps := e.Deps()
 	deps.Acts = acts.New(e.Engine, nil, "")
 	e.Serve(deps)
-	return page{e: e, at: "/projects/" + e.Project.ID + "/waiting", acts: deps.Acts,
+	return page{e: e, at: "/projects/" + e.Project.ID + "/conversations", acts: deps.Acts,
 		agent: nodes.As(e.Ctx, journal.Who{Actor: journal.Agent, Conversation: "c-1", Client: "claude-code"})}
 }
 
@@ -71,7 +71,7 @@ func (p page) show() (l list, count int, refusal string) {
 
 func (p page) read(got reeltest.Page) (l list, refusal string) {
 	p.e.Helper()
-	if got.Component != "Waiting" {
+	if got.Component != "Conversations" {
 		p.e.Fatalf("%d %q", got.Status, got.Component)
 	}
 	got.Prop(p.e, "list", &l)
@@ -302,5 +302,15 @@ func TestTheDraftOfASpecIsCarriedToThePage(t *testing.T) {
 	if len(after.Decided) != 1 || !strings.Contains(after.Decided[0].Outcome, "Nothing was sent") || after.Decided[0].Spec == nil ||
 		len(after.Decided[0].Spec.Files) != 1 || after.Decided[0].Spec.Files[0].Before != "" || after.Decided[0].Spec.Files[0].After != "" {
 		t.Errorf("%+v", after.Decided)
+	}
+}
+
+// The page of its own is gone; its address, kept in an agent's words, still leads to the list.
+func TestTheOldAddressLeadsToTheList(t *testing.T) {
+	t.Parallel()
+	p := serve(t)
+	got := p.e.Get("/projects/" + p.e.Project.ID + "/waiting")
+	if got.Status != 200 || got.Component != "Conversations" || got.URL != p.at {
+		t.Errorf("%d %q at %q", got.Status, got.Component, got.URL)
 	}
 }

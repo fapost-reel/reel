@@ -30,7 +30,7 @@ paths:
   - "adapters/hometools/**"
   - domain/nodes/files.go
 summary: What implementations of Store, Content, Source, Bases, Releases, Files, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram and Desktop, and whoever signals the end of an external stage, may, must and must not do.
-reviewed_at: 2026-12-26
+reviewed_at: 2026-12-27
 ---
 # What the core's ports promise
 
@@ -46,6 +46,8 @@ An implementation of a port keeps these promises, and its tests show it.
   unfinished runs in one tree.
 - MUST, under a limit, give the oldest events after the cursor from `Events`, which a follower reads on from, and the
   newest ones from `RunEvents`, which a page shows. Both come oldest first.
+- MUST leave a disconnected project out of `Project` (`ErrNotFound`) and `Projects`, and give those alone in `Disconnected`; its runs and events are given
+  as before (feature-disconnect-a-project).
 - MUST give for `EventFilter.Every` the events of every run and none that has no run, in the same order and under the same limit.
 - MUST refuse a second change under way of the same kind for a project, and give the changes of the kind it is asked for alone.
 - MUST give in `TaskEvents` every event of one task of a project, with a run or without, oldest first, and keep the

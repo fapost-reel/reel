@@ -12,10 +12,7 @@ import ProposalRow from './ProposalRow.vue'
 import QuestionCard from './QuestionCard.vue'
 import SendPreview from './SendPreview.vue'
 
-/**
- * Everything that waits for the person in a project, with the proposals of agents and the person's
- * presses on them: on the page "Waiting for you" and beside a conversation.
- */
+/** What waits for the person in a project, with the proposals of agents and the person's presses on them, beside the conversations. */
 const props = defineProps<{ project: string; list: WaitingList }>()
 
 const at = computed(() => '/projects/' + props.project)

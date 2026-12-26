@@ -420,18 +420,6 @@ export interface JournalPart {
     repairs?: number
 }
 
-export interface Decision {
-    seq: number
-    run: string
-    task: string
-    kind: string
-    question: string
-    options: string[]
-    choice: string
-    reason: string
-    at: string
-}
-
 export interface Startable {
     id: string
     title: string

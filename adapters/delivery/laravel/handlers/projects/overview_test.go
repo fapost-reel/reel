@@ -32,29 +32,20 @@ type queued struct {
 }
 
 type overview struct {
-	ID, Name, Path, Suspended, Error, Unread, Next string
-	Going                                          []row
-	Waiting                                        int
-	Queue                                          []queued
+	ID, Name, Path, Suspended, Error, Unread string
+	Going                                    []row
+	Waiting                                  int
+	Queue                                    []queued
 }
 
-type wait struct {
-	Project, Name, Kind, Run, Task, Need string
-	Proposal                             *struct {
-		ID   int64
-		Kind string
-	}
-}
-
-func show(e *reeltest.Env) (list []overview, waits []wait) {
+func show(e *reeltest.Env) (list []overview) {
 	e.Helper()
 	page := e.Get("/")
 	if page.Status != 200 || page.Component != "Projects" {
 		e.Fatalf("%d %q", page.Status, page.Component)
 	}
 	page.Prop(e, "projects", &list)
-	page.Prop(e, "waits", &waits)
-	return list, waits
+	return list
 }
 
 func tasks(of []row) (out []string) {
@@ -135,26 +126,21 @@ func TestTheNumbersAreThoseOfTheProject(t *testing.T) {
 		e.Must(e.Engine.Enqueue(e.Ctx, e.Project.ID, id, 3))
 	}
 
-	list, waits := show(e)
+	list := show(e)
 	if len(list) != 1 || list[0].Name != "app" || list[0].Error+list[0].Unread != "" {
 		t.Fatalf("%+v", list)
 	}
 	one := list[0]
 
-	own := e.Get("/projects/" + e.Project.ID + "/waiting")
+	own := e.Get("/projects/" + e.Project.ID + "/conversations")
 	var count int
 	var rows []row
-	var waiting struct{ Important, Rest []struct{ Kind, Run string } }
+	var waiting struct{ Important, Rest []struct{ Kind string } }
 	own.Prop(t, "waitingCount", &count)
 	own.Prop(t, "runs", &rows)
 	own.Prop(t, "list", &waiting)
-	if count != 4 || one.Waiting != count || len(waits) != count {
-		t.Errorf("%d wait on its page, %d here in %+v", count, one.Waiting, waits)
-	}
-	for i, w := range slices.Concat(waiting.Important, waiting.Rest) {
-		if waits[i].Kind != w.Kind || waits[i].Run != w.Run || waits[i].Project != one.ID || (w.Kind == "proposal") != (waits[i].Proposal != nil) {
-			t.Errorf("%d: %+v, on its page %+v", i, waits[i], w)
-		}
+	if shown := len(waiting.Important) + len(waiting.Rest); count != 4 || one.Waiting != count || shown != count {
+		t.Errorf("%d wait on its page in a list of %d, %d here", count, shown, one.Waiting)
 	}
 	// What goes on is the top of the list of runs, less the runs that ask above.
 	rows = slices.DeleteFunc(rows, func(r row) bool { return r.Finished || r.ID == asks.ID || r.ID == merge.ID })
@@ -162,34 +148,11 @@ func TestTheNumbersAreThoseOfTheProject(t *testing.T) {
 		t.Errorf("%+v, in the list %+v", one.Going, rows)
 	}
 	var q struct {
-		Next  string
 		Items []queued
 	}
 	e.Get("/projects/"+e.Project.ID+"/queue").Prop(t, "queue", &q)
-	if !slices.Equal(one.Queue, q.Items) || len(q.Items) != 3 || one.Next != q.Next || q.Next != "later" {
-		t.Errorf("%+v next %q, on its page %+v", one.Queue, one.Next, q)
-	}
-}
-
-// AC-02: over all projects a design comes first, then the newest.
-func TestWhatWaitsIsOneList(t *testing.T) {
-	t.Parallel()
-	e := reeltest.New(t)
-	first := e.Start("old")
-	e.Finish(e.Claim(first.ID).ID, artifacts.Questions, []byte(question))
-	e.Project = e.AddProject("other")
-	second := e.Start("gate")
-	e.Must(e.Engine.Cancel(e.Ctx, second.ID, "not needed"))
-	stands(e, second, "design", nodes.RunWaiting, nodes.NeedGate)
-	stands(e, second, "stop", nodes.RunWaiting, nodes.NeedAttempts, "run.waiting")
-	e.Serve(e.Deps())
-	_, waits := show(e)
-	var got []string
-	for _, w := range waits {
-		got = append(got, w.Name+" "+w.Task+" "+w.Kind)
-	}
-	if !slices.Equal(got, []string{"other design gate", "other stop stop", "app old question"}) {
-		t.Errorf("%q", got)
+	if !slices.Equal(one.Queue, q.Items) || len(q.Items) != 3 {
+		t.Errorf("%+v, on its page %+v", one.Queue, q)
 	}
 }
 
@@ -216,7 +179,7 @@ func TestAProjectThatCannotBeRead(t *testing.T) {
 
 	for again := range 2 {
 		began := time.Now()
-		list, _ := show(e)
+		list := show(e)
 		if len(list) != 4 || list[0].Unread != "" || len(list[0].Going) != 1 || list[0].Going[0].ID != run.ID {
 			t.Fatalf("%+v", list)
 		}
@@ -241,7 +204,7 @@ func TestAProjectWhoseRunsCannotBeRead(t *testing.T) {
 	e.Project = e.AddProject("other")
 	e.Start("fine")
 	e.Serve(e.Deps())
-	list, _ := show(e)
+	list := show(e)
 	if len(list) != 2 || !strings.HasPrefix(list[0].Error, "Its runs cannot be read. ") || list[1].Error != "" || len(list[1].Going) != 1 {
 		t.Errorf("%+v", list)
 	}
@@ -301,12 +264,50 @@ func TestTheEmptyPageReachesTheFirstProject(t *testing.T) {
 	}
 	e.AddProject("app")
 	page := e.Get("/", "X-Inertia: true", "X-Inertia-Version: "+e.Get("/").Version, "X-Inertia-Partial-Component: Empty", "X-Inertia-Partial-Data: projects")
-	for _, prop := range []string{"projects", "waits", "notice", "now"} {
+	for _, prop := range []string{"projects", "notice", "now"} {
 		if _, ok := page.Props[prop]; !ok {
 			t.Errorf("no %q in %q", prop, page.Component)
 		}
 	}
 	if page.Component != "Projects" || page.URL != "/" {
 		t.Errorf("%q at %q", page.Component, page.URL)
+	}
+}
+
+// A project a person disconnects is off the list and its pages, and comes back with its folder.
+func TestAProjectIsDisconnected(t *testing.T) {
+	t.Parallel()
+	e := reeltest.New(t)
+	run := e.Start("goes-on")
+	other := e.AddProject("other")
+	e.Serve(e.Deps())
+	at := "/projects/" + e.Project.ID
+	disconnect := func() (refusal string) {
+		var errs map[string]string
+		e.Post("/", at+"/disconnect", `{}`).Prop(t, "errors", &errs)
+		return errs["action"]
+	}
+	if got := disconnect(); got != "The run of goes-on is not finished: cancel it or let it end first." || len(show(e)) != 2 {
+		t.Fatalf("%q, %+v", got, show(e))
+	}
+	e.Must(e.Engine.Cancel(e.Ctx, run.ID, "not needed"))
+	if got := disconnect(); got != "" {
+		t.Fatal(got)
+	}
+	if list := show(e); len(list) != 1 || list[0].ID != other.ID {
+		t.Errorf("%+v", list)
+	}
+	for _, page := range []string{"", "/queue", "/settings", "/conversations", "/runs/" + run.ID} {
+		if got := e.Get(at + page); got.Status != 404 {
+			t.Errorf("%s: %d", page, got.Status)
+		}
+	}
+	if got := e.Post("/", at+"/disconnect", `{}`); got.Status != 404 {
+		t.Errorf("again: %d", got.Status)
+	}
+	e.Must(os.MkdirAll(filepath.Join(e.Project.Path, ".git"), 0o700))
+	e.Post("/", "/projects", `{"path":"`+e.Project.Path+`"}`)
+	if list := show(e); len(list) != 2 || !slices.ContainsFunc(list, func(p overview) bool { return p.ID == e.Project.ID }) {
+		t.Errorf("%+v", list)
 	}
 }

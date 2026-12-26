@@ -10,11 +10,11 @@ paths:
   - adapters/delivery/acts/waiting.go
   - adapters/delivery/tools/waiting.go
   - "adapters/delivery/laravel/handlers/waiting/**"
-  - adapters/delivery/laravel/resources/js/pages/Waiting.vue
   - adapters/delivery/laravel/resources/js/components/ProposalRow.vue
   - adapters/delivery/laravel/resources/js/proposal.ts
   - adapters/store/sqlite/proposals.go
-summary: An agent lays a step only the person presses ready with propose, as a record that changes nothing; the person takes, edits or declines it on the page Waiting for you, the one list and count of what waits.
+  - adapters/delivery/laravel/resources/js/components/WaitingList.vue
+summary: An agent lays a step only the person presses ready with propose, as a record that changes nothing; the person takes, edits or declines it beside the conversations; one list and count of what waits.
 reviewed_at: 2026-12-26
 ---
 # An agent proposes and only a person's press carries it out

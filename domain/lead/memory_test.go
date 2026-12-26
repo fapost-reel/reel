@@ -319,3 +319,25 @@ func TestABrokenMemoryStartsAnew(t *testing.T) {
 		}
 	})
 }
+
+// What was said in a disconnected project waits for it, as its records do.
+func TestAMemoryOutlivesADisconnection(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d, l := newTalks(t)
+		stop := run(d.world, l)
+		settle()
+		d.dialog(l, "dialog-ONE", "", "of the first")
+		files := kept(t, l)
+		if len(files) != 1 {
+			t.Fatal(files)
+		}
+		stop()
+		d.must(d.engine(d.store).DisconnectProject(d.ctx, d.project))
+		stop = run(d.world, l)
+		settle()
+		stop()
+		if left := kept(t, l); len(left) != 1 {
+			t.Errorf("%q", left)
+		}
+	})
+}
