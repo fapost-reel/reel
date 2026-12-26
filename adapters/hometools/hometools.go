@@ -1,5 +1,5 @@
 // Package hometools finds the versions of tools that a version manager keeps in the person's home
-// folder. It reads names of folders and no file.
+// folder. It reads names and what an entry is, and the content of no file.
 package hometools
 
 import (
@@ -71,7 +71,7 @@ func below(dir, names string) (string, error) {
 
 // Versions are what Open would open.
 func (h Home) Versions(manager string) ([]string, error) {
-	m, err := workspace.HomeTool{Manager: manager, Version: "any"}.Of()
+	m, err := workspace.HomeManagerOf(manager)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +100,7 @@ func (h Home) Versions(manager string) ([]string, error) {
 	return out, nil
 }
 
-// Open checks the tool's folder from the home folder down.
+// Open checks the tool's folder, or its one file, from the home folder down.
 func (h Home) Open(tool workspace.HomeTool) (workspace.HomeFolder, error) {
 	none := workspace.HomeFolder{}
 	refused := func(err error) (workspace.HomeFolder, error) {
@@ -125,6 +125,18 @@ func (h Home) Open(tool workspace.HomeTool) (workspace.HomeFolder, error) {
 	}
 	if !slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return e.Name() == tool.Version }) {
 		return none, workspace.ErrNoHomeTool
+	}
+	if m.Command != "" {
+		file := filepath.Join(place, tool.Version)
+		// Lstat: a link is no program of its own, wherever it leads.
+		info, err := os.Lstat(file)
+		switch {
+		case err != nil:
+			return refused(err)
+		case !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0:
+			return refused(fmt.Errorf("%s is not a file of its own that can be run", tool.Version))
+		}
+		return workspace.HomeFolder{Program: file, Command: m.Command, Read: []string{file}}, nil
 	}
 	version, err := below(place, tool.Version)
 	if err != nil {

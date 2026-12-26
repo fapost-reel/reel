@@ -199,7 +199,7 @@ contract only grows and each side ignores what it does not know.
 - MUST give in `Code` the exit code of a command that ended, and -1 when a signal ended it or nobody knows.
 - MUST hand a command only the files the command names (`Extra`), and no other command any of them; a terminal (`Terminal`) opens nothing in the limits.
 - MUST, with `Sockets`, let a command connect to these unix sockets and no other, and refuse them together with `Loopback`.
-- MUST, with `Tools`, let a node read these folders and in them no name that logins are kept under, and refuse a folder that is no real
+- MUST, with `Tools`, let a node read these folders, or single files, and in them no name that logins are kept under, and refuse a folder that is no real
   path or holds the tree or the state directory.
 - MUST NOT run anything without the limits in force (a script a person allowed goes through `Scripts`, Docker's client through `StartDocker`), stop a process of anybody else, or give a process the Keychain,
   the task port of anybody else's process or a debugger on it.
@@ -215,9 +215,9 @@ contract only grows and each side ignores what it does not know.
 **HomeShelf** (`domain/workspace`), the versions of tools in the person's home folder
 
 - MAY find fewer than there are.
-- MUST take a name that is listed there and nothing else, look anew at each call, give only folders within that one version, and refuse one
-  with a link anywhere between the home folder and it.
-- MUST NOT read a file, or give the home folder, one above it or the manager's own.
+- MUST take a name that is listed there and nothing else, look anew at each call, give only folders within that one version,
+  or the one file of a version that is a single program, and refuse one with a link anywhere between the home folder and it.
+- MUST NOT read what a file holds, or give the home folder, one above it or the manager's own.
 
 **Scripts** (`domain/workspace`), a script of a project that a person allowed
 

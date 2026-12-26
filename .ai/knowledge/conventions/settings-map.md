@@ -88,7 +88,7 @@ A decision is one of:
 | `adapters` | Not needed | — | Jig's own installation |
 | `upgrade.merge` | Not needed | — | Jig's own upgrade |
 | `run.exec` | Own | `check_place` | Not Jig's command, since any command of a person's outside the sandbox would be all of this Mac. Where the checks run: not chosen, the default, in the container a person allowed (with the digest of its name, user and mounts), or on this Mac. Kept in Reel's database, changed by a person alone |
-| `run.path` | Not needed | — | Where Jig runs its checks |
+| `run.path` | Not needed | — | A folder Jig puts first on `PATH` for its checks, made for the PHP of Laravel Herd. Reel takes no path a person types; Herd's PHP is chosen in `home_tools` |
 | `claude.implement_model` | Not needed | — | Executors are a topic of their own, phase 5 of the roadmap |
 | `claude.review_model` | Not needed | — | As above |
 | `codex.implement_model` | Not needed | — | As above |
@@ -109,7 +109,7 @@ A decision is one of:
 | `data_dir` | machine | Reel's data directory, `~/Library/Application Support/Reel`, and `Reel Next` for next. Shown only; `reel serve --data` changes it, and `reel login on --data` the one a start at login uses |
 | `start_at_login` | machine | Whether launchd starts stable's Reel when the person logs in and after a crash, off unless turned on. It is the file `~/Library/LaunchAgents/com.fapost.reel.plist`, no record of the database; turned on and off on "This Mac" and by `reel login`, by a person alone |
 | `check_access` | project | What the checks of a task reach on this machine: `closed`, the default, no port; `open`, every port but Reel's own and the page and Reverb of a Reel Next that runs when a check starts, by checks that then run one at a time on the machine. In next it is `closed` whatever is kept. Kept in Reel's database, changed by a person alone |
-| `home_tools` | project | Which versions of tools in the person's home folder the project's runs may read: none, the default, or one version each of nvm's Node and pyenv's Python (`nvm/v20.12.2 pyenv/3.12.1`), chosen by name from what lies there. Kept in Reel's database, changed by a person alone; the repository's files do not ask for it |
+| `home_tools` | project | Which versions of tools in the person's home folder the project's runs may read: none, the default, or one version each of nvm's Node, pyenv's Python and Herd's PHP (`nvm/v20.12.2 pyenv/3.12.1 herd/php84`), chosen by name from what lies there. Kept in Reel's database, changed by a person alone; the repository's files do not ask for it |
 | `conversations` | project | What the agent a person talks with about a task remembers: `one`, the default, one session for the whole task; `new`, each conversation anew, and nothing of what was said is kept. It decides too whether a conversation about the project is kept, for 30 days, to be gone on with; a change to `new` erases those. Kept in Reel's database, changed by a person alone |
 
 ## The list of the scripts after a merge

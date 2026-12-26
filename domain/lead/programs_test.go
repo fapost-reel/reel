@@ -15,12 +15,15 @@ import (
 )
 
 // mac is what the sandbox finds: one version of whatever it is asked for, "" for none, and home of a
-// project whose person allowed a tool of the home folder.
+// project whose person allowed a tool of the home folder. by holds the answers of single programs, and
+// deaf the ones that do not answer.
 type mac struct {
 	mu    sync.Mutex
 	has   string
 	home  string
 	err   error
+	by    map[string]string
+	deaf  map[string]bool
 	asked []string
 }
 
@@ -28,6 +31,12 @@ func (m *mac) ProgramVersion(_ context.Context, program string, tools []workspac
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.asked = append(m.asked, program)
+	if m.deaf[program] {
+		return "", false, errors.New("no answer")
+	}
+	if said, ok := m.by[program]; ok {
+		return said, said != "", nil
+	}
 	if len(tools) > 0 {
 		return m.home, true, nil
 	}
@@ -264,4 +273,108 @@ func TestAFittingOrUnknownVersionHoldsNobody(t *testing.T) {
 			})
 		})
 	}
+}
+
+// several is a world whose project names a Node, a PHP and a Python, with checks that start the first two.
+func several(t *testing.T, m *mac, node string) *world {
+	w := placing(t, &docks{})
+	w.source.Settings.Profiles = []string{"generic", "node", "php"}
+	files := commit{
+		".ai/profiles/node/profile.yaml": "name: node\nchecks: [tests]\n",
+		".ai/profiles/php/profile.yaml":  "name: php\nchecks: [tests]\n",
+		"package.json":                   `{"engines": {"node": "` + node + `"}, "scripts": {"test": "node t.js"}}`,
+		"composer.json":                  `{"require": {"php": "^8.4"}, "require-dev": {"phpunit/phpunit": "^11"}}`,
+		".python-version":                "3.12\n",
+	}
+	var err error
+	w.source.Asks, err = verify.Programs(w.source.Settings.Profiles, files)
+	w.must(err)
+	w.programs = m
+	return w
+}
+
+const (
+	oldPHP    = "the project asks for PHP ^8.4 (require.php in composer.json), and the sandbox finds 8.1.0"
+	oldPython = "the project asks for Python 3.12 (.python-version), and the sandbox finds 3.11.4"
+)
+
+// Each program a project names is asked once, and each that stops the run is named with what mends it.
+// Another Python is told and stops nothing.
+func TestEveryProgramAProjectNamesIsAsked(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := &mac{by: map[string]string{"node": "v22.3.0", "php": "PHP 8.1.0 (cli)", "python3": "Python 3.11.4"}}
+		w := several(t, m, ">=22")
+		w.task("b")
+		_, err := w.leader(w.store).StartManual(w.ctx, w.project, "b")
+		if !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), oldPHP+": ") || !strings.Contains(err.Error(), "brew install php") ||
+			!strings.Contains(err.Error(), "brew install composer") || !strings.Contains(err.Error(), "Herd") || !strings.Contains(err.Error(), "Tools in your home folder") ||
+			strings.Contains(err.Error(), "Node") || strings.Contains(err.Error(), "Python") {
+			t.Errorf("an old PHP: %v", err)
+		}
+		if !slices.Equal(m.asked, []string{"node", "php", "python3"}) {
+			t.Errorf("asked %q", m.asked)
+		}
+
+		m.by["node"] = "v18.0.0"
+		_, err = w.leader(w.store).StartManual(w.ctx, w.project, "b")
+		if err == nil || !strings.Contains(err.Error(), wantedNode+"18.0.0: install a newer one with `brew install node`") ||
+			!strings.Contains(err.Error(), "read; "+oldPHP+": ") {
+			t.Errorf("an old Node too: %v", err)
+		}
+
+		m.by = map[string]string{"node": "v22.3.0", "php": "PHP 8.4.1 (cli)", "python3": "Python 3.11.4"}
+		r, err := w.leader(w.store).StartManual(w.ctx, w.project, "b")
+		w.must(err)
+		w.told(r.ID, "3.11.4")
+	})
+}
+
+// What is only told is told whole, and a question that fails says nothing of its program.
+func TestWhatIsToldOfSeveralPrograms(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := &mac{by: map[string]string{"node": "v26.0.0", "php": "PHP 8.4.1 (cli)", "python3": "Python 3.11.4"}}
+		w := several(t, m, "^22")
+		w.task("b")
+		r, err := w.leader(w.store).StartManual(w.ctx, w.project, "b")
+		w.must(err)
+		said := w.events(r.ID, "run.programs")
+		want := "the project asks for Node ^22 (engines.node in package.json), and the sandbox finds 26.0.0; " + oldPython
+		if len(said) != 1 || said[0].Reason != want {
+			t.Errorf("told %+v", said)
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		m := &mac{by: map[string]string{"php": "PHP 8.1.0 (cli)", "python3": "Python 3.12.1"}, deaf: map[string]bool{"node": true}}
+		w := several(t, m, ">=22")
+		w.task("b")
+		_, err := w.leader(w.store).StartManual(w.ctx, w.project, "b")
+		if err == nil || !strings.Contains(err.Error(), oldPHP) || strings.Contains(err.Error(), "Node") {
+			t.Errorf("beside a question that failed: %v", err)
+		}
+	})
+}
+
+// Where a PHP of Herd's is allowed already, it goes before any that is installed: another choice there
+// is what mends an old one.
+func TestAnOldPHPOfHerdsIsMendedByAnotherChoice(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := several(t, &mac{by: map[string]string{"node": "v22.3.0", "php": "PHP 8.1.0 (cli)", "python3": "Python 3.12.1"}}, ">=22")
+		w.fixes()
+		w.must(w.engine(w.store).SetHomeTool(w.ctx, w.project, "herd", "php81"))
+		l := w.fixer()
+		l.HomeTools = phps{}
+		w.task("b")
+		_, err := l.StartManual(w.ctx, w.project, "b")
+		if err == nil || !strings.Contains(err.Error(), oldPHP+": choose a newer version of Herd's") || strings.Contains(err.Error(), "brew install") {
+			t.Errorf("an old PHP of Herd's: %v", err)
+		}
+	})
+}
+
+// phps is a home folder whose every PHP of Herd's is there.
+type phps struct{}
+
+func (phps) Versions(string) ([]string, error) { return nil, nil }
+func (phps) Open(workspace.HomeTool) (workspace.HomeFolder, error) {
+	return workspace.HomeFolder{Program: "/h/php81", Command: "php", Read: []string{"/h/php81"}}, nil
 }

@@ -1,6 +1,8 @@
 package sqlite
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -53,4 +55,22 @@ func TestAnOlderDatabaseAllowsNoToolOfTheHomeFolder(t *testing.T) {
 		return err
 	})
 	upgraded.must(engine.SetHomeTool(now.ctx, now.project.ID, "nvm", "v20.1.0"))
+}
+
+// Records that may name a PHP of Herd's are left alone by a build that knows no such manager: it would
+// read the choice as one it cannot, and write over it.
+func TestABuildFromBeforeHerdRefusesTheRecords(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.must(f.engine.SetHomeTool(f.ctx, f.project.ID, "herd", "php84"))
+	known := migrations()
+	for i, m := range known {
+		if m.Name == "0020_php_of_herd" {
+			known = known[:i]
+			break
+		}
+	}
+	if _, err := open(context.Background(), f.dir, known, hooks{}); !errors.Is(err, ErrNewer) {
+		t.Error("an older build opened the records", err)
+	}
 }

@@ -189,3 +189,65 @@ func (s *counted) Stop(ctx context.Context, attempt string) error {
 	}
 	return s.Sandbox.Stop(ctx, attempt)
 }
+
+// herdPHP makes a home folder with Laravel Herd's bin, where each version is one program. The script is
+// that of php84; php83 is the current one, which Herd's link names, and a composer lies beside them.
+func herdPHP(t *testing.T, script string) (home, bin string) {
+	t.Helper()
+	home = realDir(t)
+	bin = filepath.Join(home, "Library/Application Support/Herd/bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stub(t, filepath.Join(bin, "php84"), script)
+	stub(t, filepath.Join(bin, "php83"), "#!/bin/sh\necho 'PHP 8.3.0 (cli)'\n")
+	stub(t, filepath.Join(bin, "composer"), "#!/bin/sh\necho 'Composer 2.8.0'\n")
+	if err := os.Symlink("php83", filepath.Join(bin, "php")); err != nil {
+		t.Fatal(err)
+	}
+	return home, bin
+}
+
+var herd84 = []workspace.HomeTool{{Manager: "herd", Version: "php84"}}
+
+// The PHP of Herd's that a person allowed is the one the question finds under the name "php", and
+// without their word it is not seen.
+func TestTheHerdPHPAPersonAllowedIsTheOneAsked(t *testing.T) {
+	t.Parallel()
+	f := newRun(t, nil, "")
+	f.runtime.Sandbox = seatbelt.New()
+	stub(t, filepath.Join(filepath.Dir(f.runtime.Program), "php"), "#!/bin/sh\necho 'PHP 8.1.0 (cli)'\n")
+	home, _ := herdPHP(t, "#!/bin/sh\necho 'PHP 8.4.1 (cli)'\n")
+	f.runtime.HomeTools = hometools.Home{Dir: home}
+	for _, c := range []struct {
+		tools []workspace.HomeTool
+		said  string
+	}{{nil, "PHP 8.1.0 (cli)"}, {herd84, "PHP 8.4.1 (cli)"}} {
+		if said, found, err := f.runtime.ProgramVersion(context.Background(), "php", c.tools); said != c.said || !found || err != nil {
+			t.Errorf("%v: %q %v %v", c.tools, said, found, err)
+		}
+	}
+}
+
+// PHP warns before it says its version. The line that begins with a version is the answer, and where
+// none does, the first line is, as before.
+func TestAWarningBeforeAVersionIsPassedOver(t *testing.T) {
+	t.Parallel()
+	const warned = "#!/bin/sh\necho\necho \"Warning: PHP Startup: Unable to load '/opt/x/8.1.2/y.so' in Unknown on line 0\"\n" +
+		"echo 'Deprecated: something of 7.4.0'\n"
+	for name, c := range map[string]struct{ text, said string }{
+		"then its version": {warned + "echo 'PHP 8.4.1 (cli) (built: x)'\n", "PHP 8.4.1 (cli) (built: x)"},
+		"a bare one":       {warned + "echo 'v22.3.0'\n", "v22.3.0"},
+		"and nothing else": {warned, "Warning: PHP Startup: Unable to load '/opt/x/8.1.2/y.so' in Unknown on line 0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newRun(t, nil, "")
+			f.runtime.Sandbox = seatbelt.New()
+			stub(t, filepath.Join(filepath.Dir(f.runtime.Program), "php"), c.text)
+			if said, found, err := f.runtime.ProgramVersion(context.Background(), "php", nil); said != c.said || !found || err != nil {
+				t.Errorf("%q %v %v", said, found, err)
+			}
+		})
+	}
+}

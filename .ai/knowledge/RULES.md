@@ -75,7 +75,7 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   state directory beside it, and never push. Checked by
   `adapters/sandbox/seatbelt/run_darwin_test.go`. (adr-20261222-a-node-runs-on-a-token-of-its-own)
 - Nothing of the person's home folder is read by a run beyond what Reel lists itself, but for one version from each version manager that a
-  person chose for that project: its own folders, for reading, no link followed, names that hold logins closed. No agent and no file of a
+  person chose for that project: its own folders, or its one file where a version is a single program, for reading, no link followed, names that hold logins closed. No agent and no file of a
   repository chooses it. Checked by `adapters/sandbox/seatbelt/hometools_darwin_test.go`, `adapters/hometools/hometools_test.go`,
   `domain/nodes/hometools_test.go` and `adapters/runtime/claude-code/hometools_test.go`. (adr-20261226-a-person-lets-runs-read-one-tool-of-the-home-folder)
 - A project's checks run outside the sandbox in one case alone: in the container a person allowed for that project, started by
