@@ -121,6 +121,12 @@ func TestAnEditedDraftIsWhatIsSent(t *testing.T) {
 	if count != 1 || len(l.Rest) != 1 || l.Rest[0].Kind != "question" || len(l.Rest[0].Questions) != 1 || l.Rest[0].Questions[0].Text != "Which way?" {
 		t.Fatalf("%d %+v", count, l)
 	}
+	// The rail counts it beside the conversations, though it stands with a run's question.
+	var proposed int
+	p.e.Get(p.at).Prop(p.e, "proposedCount", &proposed)
+	if proposed != 1 {
+		t.Errorf("%d proposals", proposed)
+	}
 	got := l.Rest[0].Proposals
 	if len(got) != 1 || got[0].ID != draft.ID || got[0].Reason != "long is safer" || got[0].Client != "Claude Code" || len(got[0].Answers) != 1 || got[0].Answers[0].Choice != "long" {
 		t.Fatalf("%+v", got)

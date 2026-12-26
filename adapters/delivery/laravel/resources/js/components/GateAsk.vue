@@ -9,10 +9,12 @@ import CancelAsk from './CancelAsk.vue'
  * it is offered only while nothing differs from them; what differs sends the design back.
  */
 // Another stop or text is another component: its parent keys it by both.
+// unread are the documents nobody opened since the gate stands: a yes is to what was read.
 // agreement is what a conversation left, talking that one is open somewhere.
-const props = defineProps<{ gate: Gate; busy: boolean; agreement?: Agreed | null; agreedAt?: string; talking?: boolean }>()
+const props = defineProps<{ gate: Gate; busy: boolean; agreement?: Agreed | null; agreedAt?: string; talking?: boolean; unread?: DocumentKind[] }>()
 const emit = defineEmits<{
     approve: [digest: string]
+    read: [document: DocumentKind]
     answer: [data: { digest: string; choices: { id: string; choice: string }[]; remark: string; about: string; draft: string }]
     discuss: [node: string, stage: string]
     cancel: [data: Record<string, unknown>]
@@ -95,7 +97,8 @@ function write(question: number) {
     active.value = question
 }
 
-const approve = () => !props.busy && !changed.value && emit('approve', props.gate.digest)
+const left = computed(() => documents.filter((d) => props.unread?.includes(d.kind)))
+const approve = () => !props.busy && !changed.value && !left.value.length && emit('approve', props.gate.digest)
 /** The agreement the answer confirms: the one whose text the remark holds. */
 const confirms = () => (agreed.value && agreed.value.digest === taken.value && remark.value.trim() ? taken.value : '')
 const sendBack = () => !props.busy && changed.value && emit('answer', { digest: props.gate.digest, choices: choices.value, remark: remark.value.trim(), about: on.value, draft: confirms() })
@@ -172,8 +175,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
         :disabled="busy"
     />
     <p v-if="agreement" class="c2">Approving drops what you agreed in the conversation.</p>
+    <p v-if="left.length && !changed" class="c2 gate-unread">
+        Open {{ several ? 'each text' : 'the design' }} before you approve it:
+        <button v-for="d in left" :key="d.kind" type="button" class="btn small" @click="emit('read', d.kind)">Open the {{ d.kind }}</button>
+    </p>
     <div class="actions">
-        <button type="button" class="btn" :class="{ primary: !changed }" :disabled="busy || changed" @click="approve">{{ several ? 'Approve all three' : 'Approve the design' }}</button>
+        <button type="button" class="btn" :class="{ primary: !changed }" :disabled="busy || changed || !!left.length" @click="approve">{{ several ? 'Approve all three' : 'Approve the design' }}</button>
         <button type="button" class="btn" :class="{ primary: changed }" :disabled="busy || !changed" @click="sendBack">Send back to {{ backTo }}</button>
         <CancelAsk :busy="busy" @cancel="emit('cancel', $event)" />
         <span class="discuss-gate">

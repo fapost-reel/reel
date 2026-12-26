@@ -111,6 +111,8 @@ type Frame struct {
 	Newest string
 	// Waiting is how many things wait for the person in the project.
 	Waiting int
+	// Proposed is how many proposals of agents are open, those about something that waits too.
+	Proposed int
 	// Notice is nil when there is nothing to warn of.
 	Notice *Notice
 	// Now is when this was read, by the server's clock.
@@ -121,7 +123,7 @@ type Frame struct {
 func (f Frame) Props() inertia.Props {
 	return inertia.Props{
 		"projects": f.Projects, "project": f.Project, "autopilot": f.Autopilot, "runs": f.Runs,
-		"waitingCount": f.Waiting, "notice": f.Notice, "now": f.Now,
+		"waitingCount": f.Waiting, "proposedCount": f.Proposed, "notice": f.Notice, "now": f.Now,
 	}
 }
 
@@ -170,7 +172,7 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 	if err != nil {
 		return f, err
 	}
-	f.Waiting = waits.Count()
+	f.Waiting, f.Proposed = waits.Count(), waits.Proposed()
 	return f, nil
 }
 

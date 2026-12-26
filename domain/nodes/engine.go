@@ -93,6 +93,13 @@ func (c *change) touch(run string) {
 // AppendEvent is the one way an event is written, so that each says which Reel wrote it, and an
 // agent's in which conversation.
 func (c *change) AppendEvent(ev journal.Event) error {
+	// Every move of a project is written here, so none is made in one that was disconnected, whatever
+	// it began with: a run, a change, a page left open.
+	if ev.Project != "" {
+		if _, err := c.Project(ev.Project); err != nil {
+			return err
+		}
+	}
 	ev.Version = c.version
 	if ev.Actor == journal.Agent {
 		who := whoOf(c.ctx)

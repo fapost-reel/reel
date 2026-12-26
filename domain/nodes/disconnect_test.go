@@ -116,3 +116,47 @@ func TestAProjectBesideOneAtWorkIsDisconnected(t *testing.T) {
 		t.Errorf("%+v", projects)
 	}
 }
+
+// A project whose pull request Reel is to merge, or asks about, stays: back again, it would be merged by itself.
+func TestAProjectWithAMergeAheadIsNotDisconnected(t *testing.T) {
+	for name, asked := range map[string]bool{"waits for its checks": false, "waits for a yes": true} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, nodes.Free)
+			r := h.verified(nodes.Free)
+			h.follow(r.ID)
+			if asked {
+				h.must(h.engine.AskMerge(h.ctx, r.ID, "c1"))
+			}
+			if err := h.engine.DisconnectProject(h.ctx, h.project); !refused(err) || !strings.Contains(err.Error(), "the pull request of "+r.Task+" waits to be merged") {
+				t.Fatal(err)
+			}
+			if !asked {
+				h.must(h.engine.AskMerge(h.ctx, r.ID, "c1"))
+			}
+			h.must(h.engine.LeaveOpen(h.ctx, r.ID, "c1"))
+			h.must(h.engine.DisconnectProject(h.ctx, h.project))
+		})
+	}
+}
+
+// What begins with a run or a change, and not with the project, is held off too: a page may still stand open.
+func TestNothingIsWrittenOfADisconnectedProject(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	r := h.manual("a")
+	h.must(h.engine.Cancel(h.ctx, r.ID, "not needed"))
+	h.must(h.engine.DisconnectProject(h.ctx, h.project))
+	before := len(h.events())
+	for name, act := range map[string]func() error{
+		"a question about a merge": func() error { return h.engine.AskMerge(h.ctx, r.ID, "c1") },
+		"a change of the team's file": func() error {
+			return h.engine.RecordFileChange(h.ctx, nodes.FileChange{ID: "c1", Project: h.project, Kind: nodes.TeamSettings, State: nodes.ChangeSending}, nodes.Anew{})
+		},
+	} {
+		if err := act(); err == nil {
+			t.Errorf("%s was written", name)
+		}
+	}
+	if got := len(h.events()); got != before {
+		t.Errorf("%d events more", got-before)
+	}
+}

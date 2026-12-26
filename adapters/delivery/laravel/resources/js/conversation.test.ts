@@ -423,6 +423,7 @@ describe('at a gate', () => {
 
     it('is approved by its button alone, and no agreement goes with a yes', async () => {
         const page = atDesign({ talk: fromTalk })
+        await page.findAll('.run-tab').find((b) => b.text() === 'Artifacts')!.trigger('click')
         await remark(page).setValue('')
         await press(page, 'Approve the design')
         expect(sent()).toEqual([['/projects/p/runs/r1/approve', { node: 'n2', stop: 3, digest: 'g1' }]])

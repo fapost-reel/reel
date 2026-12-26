@@ -64,6 +64,12 @@ const three: Gate = {
 }
 const critical = (part: Partial<Waiting> = {}) => show({ gate: three, ...part }, { class: 'T4' })
 const turn = (page: Page, name: string) => page.findAll('.run-tab').find((b) => b.text() === name)!.trigger('click')
+/** Has every text of the gate on the screen once, without which there is no yes. */
+async function readAll(page: Page) {
+    await turn(page, 'Artifacts')
+    for (const item of items(page)) await item.trigger('click')
+    await turn(page, 'Your decision')
+}
 const items = (page: Page) => page.findAll('.arts-branch')[0].findAll('.arts-item')
 
 describe('a design that waits', () => {
@@ -111,6 +117,7 @@ describe('a design that waits', () => {
 
     it('asks each question with the recommendation chosen, and approves as it is', async () => {
         const page = show()
+        await readAll(page)
         const dock = page.find('.dock')
         expect(dock.text()).toContain('Both <b>work</b>.')
         expect(dock.text()).toContain('Recommended: sqlite, it is there')
@@ -130,6 +137,7 @@ describe('a design that waits', () => {
             (page: Page) => remark(page).setValue('say what it costs'),
         ]) {
             const page = show()
+            await readAll(page)
             await change(page)
             expect(off(page, 'Approve the design')).toBe(true)
             expect(off(page, 'Send back to design')).toBe(false)
@@ -137,6 +145,7 @@ describe('a design that waits', () => {
             page.unmount()
         }
         const page = show()
+        await readAll(page)
         // Back to the recommendation and a blank remark: nothing differs.
         await page.findAll('.dock .option')[1].trigger('click')
         await page.findAll('.dock .option')[0].trigger('click')
@@ -152,6 +161,7 @@ describe('a design that waits', () => {
 
     it('is never approved by the keyboard, and digits only choose', async () => {
         const page = show()
+        await readAll(page)
         press('Enter')
         press('Enter', own(page, 'Which store?').element)
         press('Enter', remark(page).element)
@@ -246,14 +256,37 @@ describe('three texts that wait', () => {
 
     it('are approved together, under one digest', async () => {
         const page = critical()
+        await readAll(page)
         expect(primary(page)).toEqual(['Approve all three'])
         await button(page, 'Approve all three').trigger('click')
         expect(sent()).toEqual([['/projects/p/runs/r1/approve', { node: 'n4', stop: 30, digest: 'd1' }]])
     })
 
+    it('get no yes before each was on the screen, and the decision leads to those left', async () => {
+        const page = critical()
+        await turn(page, 'Your decision')
+        const left = () => page.findAll('.gate-unread button').map((b) => b.text())
+        expect(off(page, 'Approve all three')).toBe(true)
+        expect(left()).toEqual(['Open the design', 'Open the specification', 'Open the alternatives'])
+        await button(page, 'Approve all three').trigger('click')
+        expect(sent()).toEqual([])
+        await button(page, 'Open the alternatives').trigger('click')
+        expect(page.findAll('.design').filter((d) => d.isVisible()).map((d) => d.find('pre').element.textContent)).toEqual([altsText])
+        await turn(page, 'Your decision')
+        expect(left()).toEqual(['Open the design', 'Open the specification'])
+        await readAll(page)
+        expect(page.find('.gate-unread').exists()).toBe(false)
+        expect(off(page, 'Approve all three')).toBe(false)
+        // Other texts are read anew.
+        await page.setProps({ waiting: { ...waiting, gate: { ...three, digest: 'd2' } } })
+        expect(off(page, 'Approve all three')).toBe(true)
+        expect(left()).toHaveLength(3)
+    })
+
     it('are sent back to the one the remark is on', async () => {
         const sentBack = async (on: number, said: string, button_: string) => {
             const page = critical()
+            await readAll(page)
             const about = page.find('.dock .seg')
             expect(about.findAll('button').map((b) => [b.text(), b.attributes('aria-pressed')])).toEqual([['Design', 'true'], ['Specification', 'false'], ['Alternatives', 'false']])
             await about.findAll('button')[on].trigger('click')

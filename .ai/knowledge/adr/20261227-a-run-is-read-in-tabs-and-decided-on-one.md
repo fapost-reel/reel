@@ -48,4 +48,6 @@ one by one. What is written here is what they decided about the run's page.
   whose digest was shown.
 - It replaces, of adr-20261226-an-agent-proposes-and-only-a-persons-press-carries-it-out, the page "Waiting for you": a stop is decided on its run's page,
   and what has a proposal stands on the page of conversations. `acts.ForPerson` stays the one list and count.
-- A text at a gate is not in sight while the person decides, so the decision names the texts and the tab beside it holds them.
+- A text at a gate is not in sight while the person decides. Tabs were rejected for that once: a text nobody opened would be approved. So "Approve" stays
+  off until each text of the gate was on the screen since it came to stand there, and the decision has a button for each one left. Sending back asks for none of it.
+  The page alone sees to this: the server cannot tell what was read, and holds as before that the yes names the digest that was shown.

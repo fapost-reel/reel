@@ -29,17 +29,18 @@ A project added by mistake, or done with, stayed in the list, in the count of wh
 - `Tx.Project` and `Tx.Projects` know the connected projects alone. So every page, tool, loop and write that begins with the project is held off at one place, and no
   caller has to remember it. `Tx.Disconnected` is for the few that must know the others: connecting again, holding git off a tampered folder, and
   keeping what was said.
+- A write that begins with a run or with a change of a file does not read the project first, and a page may still stand open. So `change.AppendEvent`, through which
+  every move of the core is written, refuses an event of a disconnected project, and the whole write with it.
 - What goes over **runs** of every project asks `connectedRuns`, or passes over a project that is not found. A new loop over runs has to do the same, or it writes into
   the folder of a project the person took out.
-- It is refused while a run is ready, runs or waits, while anything of the project has entered the gate of work, while a script after a merge is due or runs, and
-  while a change of the project's files is on its way. The refusal says which.
-- The autopilot goes off with it and is off when the project is back: a return must not start work by itself.
+- It is refused while a run is ready, runs or waits, while anything of the project has entered the gate of work, while a script after a merge is due or runs, while
+  Reel is to merge a pull request or asks whether to, and while a change of the project's files is on its way. The refusal says which.
+- The autopilot goes off with it and is off when the project is back: a return must not start work or a merge by itself.
 - An older build would lead such a project on, so the migration that adds it makes such a build refuse the records.
 
 ## Known limits
 
-- A pull request that Reel left open is watched no more. Merged meanwhile, it is recorded once the project is back. One that Reel was to merge after
-  CI is merged only then: the yes to it was given before.
+- A pull request that waits for somebody else's merge is watched no more. Merged meanwhile, it is recorded once the project is back.
 - There is no list of the disconnected projects: the way back is the folder.
 - A message about the project that has not gone out by then is not sent.
 

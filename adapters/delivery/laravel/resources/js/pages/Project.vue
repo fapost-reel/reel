@@ -31,7 +31,7 @@ import { stepOf } from '../route'
 import { merge } from '../live'
 import { mark } from '../scripts'
 import { choose, frameProps, reload, useLive } from '../socket'
-import type { FirstRun, Frame, IssueSeen, JournalPart, Node, Run, Talk, Tracker, Waiting } from '../types'
+import type { DocumentKind, FirstRun, Frame, IssueSeen, JournalPart, Node, Run, Talk, Tracker, Waiting } from '../types'
 
 const props = defineProps<Frame & { run: Run | null; node: Node | null; journal: JournalPart; waiting: Waiting | null; issue?: IssueSeen | null; tracker?: Tracker; talk?: Talk | null; first?: FirstRun }>()
 
@@ -89,6 +89,8 @@ const item = computed({
     },
     set: (to) => (chosenItem.value = to),
 })
+/** The documents of the gate that were on the screen. A yes is given only once each was. */
+const seen = ref(new Set<string>())
 // Another run, or another thing to decide, starts from the stages again.
 watch(
     () => [props.run?.id, props.waiting?.node, props.waiting?.stop, props.waiting?.gate?.digest].join(),
@@ -96,6 +98,7 @@ watch(
         // To discuss a stage may stop it, and the conversation stays in sight.
         if (picked.value !== 'talk') picked.value = 'work'
         chosenItem.value = ''
+        seen.value.clear()
     },
 )
 /** A cancelled manual run whose task has not been run again since. */
@@ -221,6 +224,16 @@ const talking = computed<'' | 'chat' | 'agreement' | 'ending' | 'elsewhere' | 'b
 
 /** Whether something waits for the person's word. A conversation holds the run and stands before any stop but a gate. */
 const decides = computed(() => !!props.run && (!!gate.value || (!talking.value && (!!props.waiting || !!props.run.asked))))
+
+// Watched here, for the tabs ask what is above.
+watch([view, item, gate], () => {
+    if (view.value === 'artifacts' && gate.value?.documents.some((d) => d.kind === item.value)) seen.value.add(item.value)
+}, { flush: 'post' })
+const unread = computed(() => (gate.value?.documents ?? []).map((d) => d.kind).filter((kind) => !seen.value.has(kind)))
+function read(document: DocumentKind) {
+    picked.value = 'artifacts'
+    chosenItem.value = document
+}
 
 // The agreement is about one node: what it says of running again is there.
 watch(
@@ -356,7 +369,7 @@ function loadOlder() {
             </div>
             <div v-if="decides" v-show="view === 'decision'" class="run-window">
                 <Paused v-if="waiting?.need === 'paused'" :run="run" :waiting="waiting" :busy="busy" :clock="clock" :address="address" @act="act" />
-                <Dock v-else-if="waiting" :away="view !== 'decision'" :waiting="waiting" :run-class="run.class" :busy="busy" :pause="pauseAsked" :stopped="run.stopped" :findings="run.findings" :address="address" :talk="talk" :talking="!!chat || !!talk?.live" @act="act" @discuss="discuss" />
+                <Dock v-else-if="waiting" :away="view !== 'decision'" :waiting="waiting" :run-class="run.class" :busy="busy" :pause="pauseAsked" :stopped="run.stopped" :findings="run.findings" :address="address" :talk="talk" :talking="!!chat || !!talk?.live" :unread="unread" @read="read" @act="act" @discuss="discuss" />
                 <MergeAsk v-else-if="run.asked" :asked="run.asked" :own="run.own" :busy="busy" @answer="act('merge', $event)" />
             </div>
         </div>

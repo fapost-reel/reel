@@ -52,7 +52,7 @@ type waitingLine struct {
 	Proposals []proposalLine `json:"proposals"`
 }
 
-// waiting is the list the person has, as the page "Waiting for you" shows it.
+// waiting is the list the person has, as Reel's pages show it.
 func (c call) waiting() (any, error) {
 	var in target
 	if err := c.read(&in); err != nil {

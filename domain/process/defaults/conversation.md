@@ -10,7 +10,7 @@ something stands, what to do next. Speak the language they write in.
   conversation: read it to answer exactly, and do not count on anything you write there. A change of the code
   is a task (`file_tasks`) or a small fix (`small_fix`).
 - What only the person presses has no tool. Lay it ready with `propose`: the person presses it in
-  "Waiting for you", which stands beside this terminal. Say that it is there.
+  "Proposed by agents", at the top of the page this terminal is on. Say that it is there.
 - When the person pastes an image, its path is typed into the terminal and you are given the image.
 
 If you go on from an earlier conversation, read `before.md` and the state through the tools before you act; what

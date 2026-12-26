@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { minutes } from '../format'
 import { asked, saidBy } from '../status'
-import type { Finding, Question, Said, Talk, Waiting } from '../types'
+import type { DocumentKind, Finding, Question, Said, Talk, Waiting } from '../types'
 import CancelAsk from './CancelAsk.vue'
 import GateAsk from './GateAsk.vue'
 import Icon from './Icon.vue'
@@ -13,8 +13,8 @@ import SendPreview from './SendPreview.vue'
 // address is the run's, where what it would send is asked for.
 // away: its tab is not the one that is shown, so no key may answer here.
 // pause: a pause that was asked for and is honoured after the answer. stopped: who stopped the stage.
-const props = defineProps<{ waiting: Waiting; runClass: string; busy: boolean; address?: string; findings?: Finding[]; away?: boolean; pause?: boolean; stopped?: Said | null; talk?: Talk | null; talking?: boolean }>()
-const emit = defineEmits<{ act: [path: string, data: Record<string, unknown>]; discuss: [node: string, stage: string] }>()
+const props = defineProps<{ waiting: Waiting; runClass: string; busy: boolean; address?: string; findings?: Finding[]; away?: boolean; pause?: boolean; stopped?: Said | null; talk?: Talk | null; talking?: boolean; unread?: DocumentKind[] }>()
+const emit = defineEmits<{ act: [path: string, data: Record<string, unknown>]; discuss: [node: string, stage: string]; read: [document: DocumentKind] }>()
 
 /** The run waits for the word on the class the agent judged; it has none of its own yet. */
 const unjudged = computed(() => props.waiting.need === 'class' && !props.runClass)
@@ -200,6 +200,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             :talking="!!talking"
             @discuss="(node, stage) => emit('discuss', node, stage)"
             @approve="(digest) => send('approve', { digest })"
+            :unread="unread"
+            @read="emit('read', $event)"
             @answer="send('design-answer', $event)"
             @cancel="send('cancel', $event)"
         />

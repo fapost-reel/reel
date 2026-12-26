@@ -40,7 +40,7 @@ function pick(e: Entry) {
     item.value = place(e)
     if (props.node?.id !== e.node) emit('node', e.node)
 }
-const on = (e: Entry) => item.value === place(e) && (!!e.file || props.node?.id === e.node)
+const on = (e: Entry) => item.value === place(e) && props.node?.id === e.node
 /** The file to read, null while it is on its way. */
 const read = computed(() => (item.value === 'node' ? props.node?.output : props.node?.inputs.find((a) => 'file:' + a.id === item.value)) ?? null)
 const shown = computed(() => documents.value.find((d) => d.kind === item.value)?.kind)

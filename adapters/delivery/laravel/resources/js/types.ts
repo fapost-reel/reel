@@ -454,6 +454,8 @@ export interface Frame {
     runs: RunEntry[]
     /** How many things wait for the person in the project. */
     waitingCount?: number
+    /** The open proposals of agents, those about something that waits too. */
+    proposedCount?: number
     /** Stands over every page while the newest Telegram message did not certainly go out. */
     notice?: Notice | null
     /** When the server read this, by its clock. */

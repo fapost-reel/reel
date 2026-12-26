@@ -128,7 +128,7 @@ function request(only: string[], headers: Record<string, string>) {
     })
 }
 
-export const frameProps = ['projects', 'autopilot', 'runs', 'waitingCount', 'notice', 'now']
+export const frameProps = ['projects', 'autopilot', 'runs', 'waitingCount', 'proposedCount', 'notice', 'now']
 
 interface Followed {
     /** "" for every project. */

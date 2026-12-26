@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // A project is disconnected, never deleted: its records and its folder stay as they are, and the store
@@ -19,7 +20,8 @@ const (
 )
 
 // DisconnectProject is a person's word that Reel leaves a project alone. It is refused while anything
-// of it goes on or waits: nobody would see how that ended. A pull request it sent is watched no more.
+// of it goes on or waits: nobody would see how that ended, and a merge would begin by itself once the project is back. A pull
+// request that waits for somebody else's merge is watched no more.
 func (e *Engine) DisconnectProject(ctx context.Context, project string) error {
 	return e.write(ctx, journal.Person, func(c *change) error {
 		p, err := c.Project(project)
@@ -29,11 +31,12 @@ func (e *Engine) DisconnectProject(ctx context.Context, project string) error {
 		if err := e.idle(c, p.ID); err != nil {
 			return err
 		}
-		p.Disconnected, p.Autopilot = true, Off
-		if err := c.UpdateProject(p); err != nil {
+		// Told first: once it is disconnected nothing is written of it.
+		if err := c.event(journal.Scope{Project: p.ID}, projectDisconnected, p.Path); err != nil {
 			return err
 		}
-		return c.event(journal.Scope{Project: p.ID}, projectDisconnected, p.Path)
+		p.Disconnected, p.Autopilot = true, Off
+		return c.UpdateProject(p)
 	})
 }
 
@@ -60,6 +63,9 @@ func (e *Engine) idle(tx Tx, project string) error {
 	if at := slices.IndexFunc(work, func(w Work) bool { return w.Project == project }); at >= 0 {
 		return fmt.Errorf("%w: %s", ErrRefused, underWay[work[at].Kind])
 	}
+	if err := unmerged(tx, project); err != nil {
+		return err
+	}
 	scripts, err := openScripts(tx, project)
 	if err != nil {
 		return err
@@ -74,6 +80,24 @@ func (e *Engine) idle(tx Tx, project string) error {
 		}
 		if slices.ContainsFunc(sent, func(c FileChange) bool { return c.State.UnderWay() }) {
 			return fmt.Errorf("%w: %s", ErrRefused, underWay[WorkSend])
+		}
+	}
+	return nil
+}
+
+// unmerged refuses while Reel is to merge a pull request of the project, or asks whether to.
+func unmerged(tx Tx, project string) error {
+	runs, err := tx.Runs(RunFilter{Project: project, Status: RunCompleted})
+	if err != nil {
+		return err
+	}
+	for _, r := range runs {
+		pull, err := PullOf(tx, r.ID)
+		if err != nil {
+			return err
+		}
+		if pull.Waits() || r.Reach == reach.Merge && pull.Sent && !pull.Ended && !pull.Unwatched {
+			return fmt.Errorf("%w: the pull request of %s waits to be merged: let it be merged or leave it open first", ErrRefused, r.Task)
 		}
 	}
 	return nil
