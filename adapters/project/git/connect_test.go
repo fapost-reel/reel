@@ -148,6 +148,10 @@ func TestReadingChangesNothing(t *testing.T) {
 	if p, err = Propose(t.Context(), root); err != nil || len(p.Unpushed) != 1 || p.Unpushed[0].Title != "not pushed yet" || p.Uncommitted != 0 {
 		t.Errorf("%+v %v", p.Unpushed, err)
 	}
+	// What is committed after a branch was made does not travel with it.
+	if got, err := Unpushed(t.Context(), root, "main", "HEAD~1"); err != nil || len(got) != 0 {
+		t.Errorf("up to the commit before: %+v %v", got, err)
+	}
 }
 
 func TestARefusalOrAnotherPlanMakesNothing(t *testing.T) {

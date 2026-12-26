@@ -6,6 +6,7 @@ import { web, type Look, type Request, type Sent } from '../connect'
 import { forgeWords } from '../forge'
 import ChooseAccount from './ChooseAccount.vue'
 import Command from './Command.vue'
+import Icon from './Icon.vue'
 
 /**
  * A folder that has its branch, or needs none any more: how the branch gets into the default one, and
@@ -40,7 +41,8 @@ async function askForge() {
     }
 }
 onMounted(() => {
-    if (waiting.value) void askForge()
+    // Where nothing can be sent from here, the reason is said already.
+    if (waiting.value && !props.look.barred) void askForge()
 })
 
 const link = computed(() => opened.value || (request.value?.pull === 'open' ? web(request.value.url) : ''))
@@ -143,9 +145,10 @@ async function forget() {
             </section>
         </template>
     </div>
-    <div class="cn-bar">
+    <div :class="waiting ? 'dock cn-dock' : 'cn-bar'">
         <div>
             <template v-if="waiting">
+                <p class="dock-kicker tone-wait"><Icon name="waiting" />Waiting for the merge</p>
                 <p v-if="asking" class="c2" role="status">Asking what the forge holds</p>
                 <p v-else-if="sending" class="c2" role="status">Opening the {{ forge.request }}</p>
                 <p v-else-if="link" role="status">The {{ forge.request }} is open. Your team merges it, Reel never does.</p>

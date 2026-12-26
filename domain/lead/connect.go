@@ -35,7 +35,7 @@ type ConnectionSent struct {
 var errNoConnector = fmt.Errorf("%w: this Reel sends no branch of a connection", nodes.ErrRefused)
 
 // byHand is what a person can do instead of a pull request.
-const byHand = "merge it here with `git merge --ff-only " + attach.AttachBranch + "`"
+const byHand = "merge it here with `git merge " + attach.AttachBranch + "`"
 
 // errNoOrigin is a folder with no forge to open a pull request on.
 var errNoOrigin = fmt.Errorf("%w: the folder has no remote named origin, so no pull request can be opened: %s", nodes.ErrRefused, byHand)

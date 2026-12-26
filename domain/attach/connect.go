@@ -80,8 +80,8 @@ type Folder interface {
 	Free(ctx context.Context, root string) error
 	Branch(ctx context.Context, root string) (Branch, error)
 	Propose(ctx context.Context, root string) (Proposal, error)
-	// Unpushed are the commits of the default branch that origin, as last fetched, lacks.
-	Unpushed(ctx context.Context, root, on string) ([]Commit, error)
+	// Unpushed are the commits up to of that origin's branch on, as last fetched, lacks.
+	Unpushed(ctx context.Context, root, on, of string) ([]Commit, error)
 	// Commit plans again and commits only the plan of that base and digest; else ErrMoved, nothing done.
 	Commit(ctx context.Context, root, base, digest string, yes map[string]bool) (string, error)
 }

@@ -37,8 +37,8 @@ func (f *folder) Propose(ctx context.Context, root string) (attach.Proposal, err
 	return git.Propose(ctx, root)
 }
 
-func (f *folder) Unpushed(ctx context.Context, root, on string) ([]attach.Commit, error) {
-	return git.Unpushed(ctx, root, on)
+func (f *folder) Unpushed(ctx context.Context, root, on, of string) ([]attach.Commit, error) {
+	return git.Unpushed(ctx, root, on, of)
 }
 
 func (f *folder) Commit(ctx context.Context, root, base, digest string, yes map[string]bool) (string, error) {

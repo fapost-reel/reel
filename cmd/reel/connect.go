@@ -77,8 +77,8 @@ func (f connectFolder) Propose(ctx context.Context, root string) (attach.Proposa
 	return p, err
 }
 
-func (f connectFolder) Unpushed(ctx context.Context, root, on string) ([]attach.Commit, error) {
-	return git.Unpushed(ctx, root, on)
+func (f connectFolder) Unpushed(ctx context.Context, root, on, of string) ([]attach.Commit, error) {
+	return git.Unpushed(ctx, root, on, of)
 }
 
 func (f connectFolder) Commit(ctx context.Context, root, base, digest string, yes map[string]bool) (string, error) {

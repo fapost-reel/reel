@@ -147,7 +147,7 @@ func TestAConnectionKeepsToTheLevelAndTheTeamsRules(t *testing.T) {
 	w := newConnecting(t)
 	for _, level := range []reach.Level{reach.Commit, reach.Branch} {
 		w.level(level)
-		w.refused(root, "git merge --ff-only reel/attach")
+		w.refused(root, "git merge reel/attach")
 	}
 	w.level(reach.Merge)
 	for words, team := range map[string]string{
@@ -158,11 +158,11 @@ func TestAConnectionKeepsToTheLevelAndTheTeamsRules(t *testing.T) {
 	} {
 		w.pub.files[base] = team
 		w.refused(root, words)
-		w.refused(root, "git merge --ff-only reel/attach")
+		w.refused(root, "git merge reel/attach")
 	}
 	w.pub.files[base] = teamFile
 	w.pub.origin = false
-	w.refused(root, "git merge --ff-only reel/attach")
+	w.refused(root, "git merge reel/attach")
 	w.pub.origin = true
 	for _, state := range []attach.BranchState{attach.BranchNone, attach.BranchOld, attach.BranchForeign, attach.Connected} {
 		w.c.branch.State = state

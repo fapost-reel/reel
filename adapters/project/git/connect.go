@@ -142,7 +142,7 @@ func Propose(ctx context.Context, root string) (attach.Proposal, error) {
 	if p.Uncommitted, err = Uncommitted(ctx, root); err != nil {
 		return none, err
 	}
-	p.Unpushed, err = Unpushed(ctx, root, m.On)
+	p.Unpushed, err = Unpushed(ctx, root, m.On, m.Base)
 	return p, err
 }
 
@@ -164,15 +164,15 @@ func Uncommitted(ctx context.Context, root string) (int, error) {
 	return bytes.Count(out, []byte{0}), err
 }
 
-// Unpushed are the commits of the branch that origin's, as last fetched, lacks: none where nothing
+// Unpushed are the commits up to of that origin's branch on, as last fetched, lacks: none where nothing
 // was fetched.
-func Unpushed(ctx context.Context, root, on string) ([]attach.Commit, error) {
+func Unpushed(ctx context.Context, root, on, of string) ([]attach.Commit, error) {
 	a := &asking{ctx: ctx, root: root}
 	origin := a.commit("refs/remotes/origin/" + on)
 	if a.failed != nil || origin == "" {
 		return nil, a.failed
 	}
-	out, err := git(ctx, root, nil, "log", "-z", "--format=%H %s", origin+"..refs/heads/"+on, "--")
+	out, err := git(ctx, root, nil, "log", "-z", "--format=%H %s", origin+".."+of, "--")
 	if err != nil {
 		return nil, err
 	}

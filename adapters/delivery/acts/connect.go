@@ -213,7 +213,7 @@ func (a *Acts) Look(ctx context.Context, home, path string) (Looked, error) {
 	switch out.Branch.State {
 	case attach.BranchNone:
 	case attach.BranchWaits, attach.BranchBehind:
-		if out.Unpushed, err = a.Folder.Unpushed(ctx, path, out.Branch.On); err != nil {
+		if out.Unpushed, err = a.Folder.Unpushed(ctx, path, out.Branch.On, out.Branch.Parent); err != nil {
 			out.Why = err
 		}
 		if a.Sender == nil {
