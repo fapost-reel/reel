@@ -116,7 +116,8 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   `domain/lead/queue_test.go` and `domain/lead/fix_test.go`. (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps)
 - No process of a run is left after a stage, after a cancel or while the run waits. Checked by
   `TestNothingIsLeftRunning` in `cmd/reel`. (adr-20261222-everything-is-done-on-the-page) The agent of an open conversation is no process of the
-  run: it works in a copy and ends with its terminal. Checked by `cmd/reel/dialog_darwin_test.go`. (adr-20261225-a-person-talks-about-a-step-and-the-stage-runs-again) In a container the promise is weaker: a
+  run: it works in a copy and ends with its terminal; a conversation about a project ends when it is ended, at its limits or
+  with the daemon, not with its page. Checked by `cmd/reel/dialog_darwin_test.go` (`TestADetachedConversationLeavesNothing` too). (adr-20261225-a-person-talks-about-a-step-and-the-stage-runs-again, adr-20261226-a-project-conversation-lives-in-the-daemon) In a container the promise is weaker: a
   process that dropped its mark and left the run's folder is not found (adr-20261225-checks-run-in-the-container-a-person-allowed). A script after a merge is no part of
   the run: it has its own limit and stop, and no process of it is left once it ended or Reel stopped. (adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed)
 - Stage agents get no Jig or project agent instructions; the project's knowledge reaches them only through
@@ -132,8 +133,10 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   cookie of the page. Checked by `adapters/delivery/daemon/tools_test.go`.
   (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
 - A terminal on the page runs one agent, in the sandbox and with the limits of a stage, and nothing the page sends can name a
-  program or a folder. No process of it is left when its page is gone. Checked by the tests of
-  `adapters/delivery/laravel/terminal`, `adapters/delivery/daemon/terminal_test.go`, `TestATalkIsBoundAsAStage` and
-  `TestAClosedDialogLeavesNothing`. (adr-20261224-one-terminal-is-one-socket-and-one-agent)
+  program or a folder. No process of it is left when its page is gone; of a conversation about a project, when it has ended
+  (a press, the agent's exit, 4 hours, an hour with no page, the daemon's stop), and the daemon's stop waits for that. Checked by the tests of
+  `adapters/delivery/laravel/terminal` (`live_test.go` among them), `adapters/delivery/daemon/terminal_test.go`, `TestATalkIsBoundAsAStage`,
+  `TestAClosedDialogLeavesNothing` and `TestADetachedConversationLeavesNothing`. (adr-20261224-one-terminal-is-one-socket-and-one-agent,
+  adr-20261226-a-project-conversation-lives-in-the-daemon)
 - The Laravel for Go version is pinned; an upgrade is a task of its own.
 - Code targets macOS only; no Linux or Windows branches until a decision says otherwise.

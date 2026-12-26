@@ -179,7 +179,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `terminal/ticket.go` | 4 agents of terminals at once on the machine: open dialogs and conversations about steps, live conversations about projects and the unused tickets for a new one; a ticket lives 30 s, and one that returns to a live conversation takes no place |
 | `terminal/live.go` | `liveLimit` 3 live conversations about projects at once, unused tickets for a new one counted |
 | `terminal/live.go` | `aloneLimit` 1 h that a conversation about a project runs with no page |
-| `terminal/live.go` | `replayLimit` 1 MiB of what the agent wrote, kept in memory for a page that returns, sent in frames of 32 KiB; a page with over 4 MiB waiting for it is disconnected; 20 notices are told again |
+| `terminal/live.go` | `replayLimit` 1 MiB of what the agent wrote, kept in memory for a page that returns, sent in frames of 32 KiB; a page with over 4 MiB waiting for it is disconnected; 20 notices are told again; `redrawPause` 100 ms that the agent of a returning page has another size, so that it draws anew |
 | `domain/lead/converse.go` | `conversationKept` 30 days that what was said in a conversation about a project stays |
 | `domain/executors/talk.go` | `PasteLimit` 10 MiB of an image pasted into a terminal |
 | `handlers/conversations/conversations.go` | `spentWindow` 30 days over which the cost of a project's conversations is summed on the page |

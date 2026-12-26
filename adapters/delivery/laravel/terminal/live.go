@@ -31,6 +31,9 @@ const (
 	behindLimit = 4 << 20
 	// noticesKept are those a page that returns is told again.
 	noticesKept = 20
+	// redrawPause is how long the agent of a page that returns has another size before the page's, so
+	// that it reads a change and draws anew.
+	redrawPause = 100 * time.Millisecond
 )
 
 // What a page is told when a conversation is not there to return to.
@@ -126,6 +129,8 @@ type link struct {
 	stopped,
 	// shown is closed once the replay is written, done when nothing more is.
 	shown, done chan struct{}
+	// replayed says that there was something to replay; set before shown is closed.
+	replayed bool
 }
 
 type outgoing struct {
@@ -215,7 +220,9 @@ func (l *live) greet(k *link) {
 	for _, text := range l.notices {
 		k.say(message{Type: "notice", Text: text})
 	}
-	for replay := l.replay(); len(replay) > 0; {
+	replay := l.replay()
+	k.replayed = len(replay) > 0
+	for len(replay) > 0 {
 		n := min(len(replay), replayPiece)
 		k.push(outgoing{kind: websocket.MessageBinary, data: replay[:n]})
 		replay = replay[n:]
@@ -356,13 +363,18 @@ func (t *Terminals) connect(p *page, l *live, k *link) {
 	go l.typeInto(k)
 	// The size comes after the replay, so that what the agent draws anew follows it.
 	var sizes chan size
+	redraw := false
 	shown, full := k.shown, p.full
 	for {
 		select {
 		case <-shown:
-			shown, sizes = nil, p.size
+			shown, sizes, redraw = nil, p.size, k.replayed
 		case s := <-sizes:
 			if c, mine := l.current(k); mine {
+				if redraw {
+					redraw = false
+					nudge(c, s)
+				}
 				_ = c.Resize(s.cols, s.rows)
 			}
 		case <-full:
@@ -379,6 +391,17 @@ func (t *Terminals) connect(p *page, l *live, k *link) {
 			return
 		}
 	}
+}
+
+// nudge gives the agent a size next to the page's for a moment. A pty tells of a size only when it
+// changes, and a page often returns at the size it left.
+func nudge(c executors.Conversation, s size) {
+	rows := s.rows - 1
+	if rows < 1 {
+		rows = s.rows + 1
+	}
+	_ = c.Resize(s.cols, rows)
+	time.Sleep(redrawPause)
 }
 
 // run starts the agent of a conversation and holds it to its end.

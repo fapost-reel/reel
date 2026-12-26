@@ -178,6 +178,16 @@ func TestAReturningPageSeesWhatWasWrittenThenRedraws(t *testing.T) {
 	if got := shown(t, s, "one\n"); got != "one\n" {
 		t.Fatalf("%q", got)
 	}
+	// The page that returns has the same size, so only a change forced by the daemon redraws.
+	s.send(websocket.MessageText, `{"cols":90,"rows":20}`)
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		if _, sizes := c.heard(); len(sizes) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no size reached the agent")
+		}
+	}
 	_ = s.conn.CloseNow()
 	d.alone("one")
 	written(t, c, "two\n")
@@ -192,8 +202,15 @@ func TestAReturningPageSeesWhatWasWrittenThenRedraws(t *testing.T) {
 	if got := shown(t, back, "redrawn\n"); got != "one\ntwo\nredrawn\n" {
 		t.Errorf("shown %q", got)
 	}
-	if _, sizes := c.heard(); len(sizes) == 0 || sizes[len(sizes)-1] != [2]int{90, 20} {
-		t.Errorf("sizes %v", sizes)
+	// The page's own size is the one that stays.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		_, sizes := c.heard()
+		if len(sizes) > 2 && sizes[len(sizes)-1] == [2]int{90, 20} {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("sizes %v", sizes)
+		}
 	}
 	// What is said from now on follows.
 	written(t, c, "three\n")

@@ -61,11 +61,14 @@ adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
 **A terminal** (`adapters/delivery/laravel/terminal`, adr-20261224-one-terminal-is-one-socket-and-one-agent)
 
 - MUST start an agent only for a ticket that was never used, and stop it with its socket, however that ends; the daemon's stop
-  waits for the cleaning.
+  waits for the cleaning. A conversation about a project is the exception: the daemon holds it (`terminal.live`) and a socket
+  attaches to it by a ticket of its own; it MUST end only on a press, the agent's exit, 4 hours, an hour with no page or the
+  daemon's stop, and the daemon's stop waits for it too (adr-20261226-a-project-conversation-lives-in-the-daemon).
 - MUST read the socket all the time, so that a page that goes is seen while a copy is made or the agent hangs.
-- MUST NOT take from the page anything but typed bytes and a size, or let two sockets reach one agent.
+- MUST NOT take from the page anything but typed bytes and a size, or let two sockets reach one agent at once: a second page
+  that attaches to a conversation about a project takes it over, and the first is told.
 - A pasted or dropped image is the one other thing, and never on the socket: `POST /terminal/{name}/paste` behind the door and the
-  token of the form, for a terminal open in that page, its body limited before it is read (`executors.PasteLimit`, 10 MiB). The runtime
+  token of the form, for a terminal open in that page or a live conversation about a project by its name, its body limited before it is read (`executors.PasteLimit`, 10 MiB). The runtime
   takes png, jpeg, gif and webp by their content into the conversation's own state directory, and the page pastes the path. The
   sandbox's pasteboard and temporary folders stay closed.
 - On the page the output is drawn as text: links (OSC 8) and the clipboard (OSC 52) are swallowed, the title is not taken.

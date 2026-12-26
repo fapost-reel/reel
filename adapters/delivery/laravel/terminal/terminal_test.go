@@ -103,8 +103,10 @@ func (c *conversation) Memory() ([]byte, error) { return nil, nil }
 func (c *conversation) Resize(cols, rows int) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	// As a pty: the agent hears of a size only when it changes.
+	changed := len(c.sizes) == 0 || c.sizes[len(c.sizes)-1] != [2]int{cols, rows}
 	c.sizes = append(c.sizes, [2]int{cols, rows})
-	if c.redraws != "" {
+	if changed && c.redraws != "" {
 		go func(text string) { _, _ = c.agent.Write([]byte(text)) }(c.redraws)
 		c.redraws = ""
 	}
