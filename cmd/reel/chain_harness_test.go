@@ -88,6 +88,17 @@ func newRepository(t *testing.T) repository {
 	return r
 }
 
+// checked names a profile that Reel runs: what Reel did not check itself is not merged unasked.
+func (r *repository) checked(t *testing.T) {
+	t.Helper()
+	put(t, filepath.Join(r.path, ".ai", "config.yaml"), "profiles: [go]\n")
+	gitOut(t, r.path, nil, "add", "-A")
+	gitOut(t, r.path, nil, "commit", "-qm", "profiles")
+	gitOut(t, r.path, nil, "push", "-q", r.bare, "main")
+	gitOut(t, r.path, nil, "update-ref", "refs/remotes/origin/main", "HEAD")
+	r.base = strings.TrimSpace(gitOut(t, r.path, nil, "rev-parse", "HEAD"))
+}
+
 // gitFiles is every file of the checkout's .git with its mode and content.
 func (r repository) gitFiles(t *testing.T) map[string]string {
 	t.Helper()

@@ -48,6 +48,7 @@ func TestTheAutopilotTakesATaskToAMerge(t *testing.T) {
 	t.Parallel()
 	data := sandbox(t)
 	repo := newRepository(t)
+	repo.checked(t)
 	forge := &fakeForge{address: repo.bare}
 	agent := &recording{fakeAgent: newAgent(t, repo)}
 	machines(t, data, func(string) *machine {

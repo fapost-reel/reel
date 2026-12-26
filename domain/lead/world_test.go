@@ -46,7 +46,7 @@ func content(kind artifacts.Kind) []byte {
 	var err error
 	switch kind {
 	case artifacts.Verification:
-		return []byte("---\nresult: passed\n---\n" + text)
+		return []byte("---\nresult: passed\n---\n\n## Checks run by Reel\n\ngo: tests (go test): pass (go version go9)\n\n## The agent's report\n\n" + text)
 	case artifacts.Review:
 		return []byte("---\nresult: passed\nfindings: 0\n---\n" + text + "## Findings\nNone\n")
 	case artifacts.Classification:
@@ -686,6 +686,11 @@ type world struct {
 func newWorld(t *testing.T) *world {
 	source := processtest.New()
 	source.Proc.Routes[process.T1] = processtest.Shipping(process.T1)
+	// A project with checks that Reel runs: what Reel did not check itself is not merged unasked.
+	source.Settings = settings.Team{Profiles: []string{"generic", "go"}}
+	for i, stage := range source.Proc.Routes[process.T1].Stages {
+		source.Proc.Routes[process.T1].Stages[i].Checks = stage.Output == artifacts.Verification
+	}
 	w := &world{
 		t: t, ctx: context.Background(), store: &nodestest.Memory{}, content: &contents{}, tasks: &nodestest.Tasks{},
 		source: source, agent: &agent{tree: "as-it-was"}, box: &box{}, trees: &trees{},
@@ -696,6 +701,13 @@ func newWorld(t *testing.T) *world {
 	w.project = p.ID
 	w.must(w.engine(w.store).SetAccount(w.ctx, p.ID, "octocat"))
 	return w
+}
+
+// unmarked gives the world a route from before Reel ran the checks of a project.
+func (w *world) unmarked() {
+	for i := range w.source.Proc.Routes[process.T1].Stages {
+		w.source.Proc.Routes[process.T1].Stages[i].Checks = false
+	}
 }
 
 func (w *world) must(err error) {

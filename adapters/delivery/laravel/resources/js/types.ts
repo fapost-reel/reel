@@ -222,10 +222,19 @@ export interface Run extends RunEntry {
     allowed: boolean
     /** Who said yes to the design; null while nobody did. */
     approved?: { by: 'person' | 'reel'; at: string } | null
+    /** What is known of the checks Reel ran itself; null when it ran them all, or nothing is sent. */
+    own?: OwnChecks | null
     /** What the person is asked about merging; null while they are not. */
     asked: { commit: string; number: number; url: string; version: Version; updated: boolean; left?: string[] | null } | null
     /** How the wait for a merge ended; null while it has not. left names an end that left it open. */
     merge: { merged: boolean; reason: string; left: number } | null
+}
+
+/** The checks of the project that Reel itself ran; without are the profiles it does not run. */
+export interface OwnChecks {
+    known: boolean
+    ran: boolean
+    without: string[] | null
 }
 
 /** How far Reel takes the work of a run by itself. */

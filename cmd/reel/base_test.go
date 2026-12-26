@@ -75,6 +75,7 @@ func TestTheNextTaskStartsWithWhatWasMerged(t *testing.T) {
 	t.Parallel()
 	data := sandbox(t)
 	repo := newRepository(t)
+	repo.checked(t)
 	// The checks take a while, in which the second task has a free slot to be taken into.
 	forge := &fakeForge{address: repo.bare, pending: 20}
 	agent := &started{fakeAgent: newAgent(t, repo), forge: repo.bare, base: map[string]string{}, word: map[string]string{}}

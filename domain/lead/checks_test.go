@@ -71,6 +71,7 @@ func TestWhoIsToldOfTheChecks(t *testing.T) {
 func TestARunBegunWithoutChecksGoesOnAsItDid(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
+		w.unmarked()
 		w.source.Settings = settings.Team{Profiles: []string{"generic", "go"}}
 		w.manual("a")
 		stop := w.daemon(w.store)

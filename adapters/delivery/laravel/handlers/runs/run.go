@@ -66,6 +66,8 @@ type Run struct {
 	Allowed bool `json:"allowed"`
 	// Asked is what the person is asked about merging; null while they are not.
 	Asked *Asked `json:"asked"`
+	// Own is what is known of the checks Reel ran itself, null when it ran them all or nothing is sent.
+	Own *nodes.OwnChecks `json:"own"`
 	// Merge says how the wait for a merge ended; null while it has not.
 	Merge *Merge `json:"merge"`
 	// Scripts are the project's scripts of the run's merge; null when there are none.
@@ -369,6 +371,16 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 				l.MergeSince = &e.RecordedAt
 				l.sent = out.Digest
 			}
+		}
+	}
+
+	if l.sent != "" {
+		own, err := nodes.OwnChecksOf(tx, run.ID)
+		if err != nil {
+			return l, err
+		}
+		if !own.All() {
+			l.Own = &own
 		}
 	}
 

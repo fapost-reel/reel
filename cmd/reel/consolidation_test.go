@@ -54,7 +54,7 @@ func settledAndClosed(t *testing.T, class process.Class) {
 	git := func(args ...string) string { return gitOut(t, repo.path, identity, args...) }
 	untouched := knowledgeDoc("still", "paths: [moved.txt]\nsummary: S.\n")
 	for path, content := range map[string]string{
-		".ai/config.yaml":                 "git.base_branch: main\n",
+		".ai/config.yaml":                 "git.base_branch: main\nprofiles: [go]\n",
 		".ai/knowledge/features/code.md":  knowledgeDoc("code", "paths: [code.txt]\n"),
 		".ai/knowledge/features/late.md":  knowledgeDoc("late", "paths: [nothing.txt]\n"),
 		".ai/knowledge/features/still.md": untouched,

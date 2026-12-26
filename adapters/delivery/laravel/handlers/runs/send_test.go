@@ -3,12 +3,14 @@ package runs_test
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
@@ -369,5 +371,30 @@ func TestTheQuestionAfterAnUpdate(t *testing.T) {
 				t.Errorf("the yes: %q", said)
 			}
 		})
+	}
+}
+
+// The page says of sent work what Reel did not check itself, and nothing where it checked all.
+func TestThePageSaysWhatReelDidNotCheck(t *testing.T) {
+	for word, want := range map[string]*nodes.OwnChecks{
+		"":          {Known: true},
+		"none":      {Known: true},
+		"later":     {},
+		"part dart": {Known: true, Ran: true, Without: []string{"dart"}},
+		"all":       nil,
+	} {
+		e, _ := shipping(t, reach.Merge)
+		r := shippedForMerge(e, "a", strings.Repeat("0", 40))
+		if word != "" {
+			e.Must(e.Store.Write(e.Ctx, func(tx nodes.Tx) error {
+				return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: r.Project, Task: r.Task, Run: r.ID},
+					Type: "checks.ran", Actor: journal.Reel, Reason: word, Version: "t", OccurredAt: r.CreatedAt, RecordedAt: r.CreatedAt})
+			}))
+		}
+		var run struct{ Own *nodes.OwnChecks }
+		e.Get("/projects/"+e.Project.ID+"/runs/"+r.ID).Prop(e, "run", &run)
+		if !reflect.DeepEqual(run.Own, want) {
+			t.Errorf("%q: %+v, want %+v", word, run.Own, want)
+		}
 	}
 }
