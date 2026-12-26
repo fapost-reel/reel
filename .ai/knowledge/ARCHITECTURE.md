@@ -115,7 +115,10 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   feature-stage-conversations). A conversation about a project (`lead.Converse`, the page's section Conversations,
   `handlers/conversations`) acts through Reel's tools on a socket of its own that `cmd/reel` opens behind
   `tools.Handler.Bound` through the port `lead.ToolSockets`, bound to its project and name; any terminal takes a pasted image
-  into its own state directory (adr-20261226-a-project-conversation-acts-through-a-socket-of-its-own).
+  into its own state directory (adr-20261226-a-project-conversation-acts-through-a-socket-of-its-own). A conversation about a
+  project is held by the daemon (`terminal.live`, with its replay in memory) and its page only attaches: up to three live, it
+  ends on a press, the agent's exit, its limits or the daemon's stop, and one cut off by a killed daemon is offered to be
+  continued, never resumed by itself (adr-20261226-a-project-conversation-lives-in-the-daemon).
 - **Ship** (`adapters/runtime/ship`, `adapters/forge`) — the last stage, to GitHub or a GitLab
   (adr-20261224-reel-asks-a-gitlab-itself-with-the-token-glab-holds): Reel builds the commit from the
   artifacts and takes it as far as the level says (adr-20261222-reel-ships-the-work-itself,

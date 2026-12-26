@@ -8,55 +8,6 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 )
 
-// What a second conversation of a project is told.
-const (
-	openElsewhere = "A conversation of this project is open in another tab."
-	stillClosing  = "The earlier conversation of this project is still closing. Try again in a moment."
-)
-
-// place is the one conversation of a project, from the ticket that was used to the end of its
-// cleaning.
-type place struct{ closing bool }
-
-// taken says why the project has no place for a conversation, "" when it has. The caller holds mu.
-func (t *Terminals) taken(project string) string {
-	switch held := t.talks[project]; {
-	case held == nil:
-		return ""
-	case held.closing:
-		return stillClosing
-	}
-	return openElsewhere
-}
-
-// hold takes the project's place, or says why it cannot. free gives it up, and closing says that
-// whoever has it is being cleaned up; neither touches the place of a later one.
-func (t *Terminals) hold(project string) (free, closing func(), why string) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if why := t.taken(project); why != "" {
-		return func() {}, func() {}, why
-	}
-	mine := &place{}
-	if t.talks == nil {
-		t.talks = map[string]*place{}
-	}
-	t.talks[project] = mine
-	free = func() {
-		t.mu.Lock()
-		defer t.mu.Unlock()
-		if t.talks[project] == mine {
-			delete(t.talks, project)
-		}
-	}
-	closing = func() {
-		t.mu.Lock()
-		defer t.mu.Unlock()
-		mine.closing = true
-	}
-	return free, closing, ""
-}
-
 // name makes a running terminal known under the name of its conversation, nil forgets it.
 func (t *Terminals) name(name string, c executors.Conversation) {
 	t.mu.Lock()

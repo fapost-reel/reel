@@ -50,6 +50,7 @@ func (q *quiet) Notices() <-chan string       { return nil }
 func (q *quiet) Done() <-chan struct{}        { return q.done }
 func (q *quiet) Result() ([]byte, error)      { return nil, nil }
 func (q *quiet) Cost() (float64, bool)        { return 0, false }
+func (q *quiet) Spent() (float64, bool)       { return 0, false }
 func (q *quiet) Memory() ([]byte, error)      { return nil, nil }
 func (q *quiet) Paste([]byte) (string, error) { return "", nil }
 func (q *quiet) Close(context.Context) error  { return q.agent.Close() }
@@ -139,7 +140,20 @@ func TestAConversationLeadsAProjectThroughItsSocket(t *testing.T) {
 		t.Errorf("%v %s %s", err, said[0], said[1])
 	}
 
+	// The page goes and the conversation, with its socket, goes on; ending it takes the socket away.
 	_ = conn.CloseNow()
+	time.Sleep(200 * time.Millisecond)
+	if _, err := os.Lstat(socket); err != nil {
+		t.Errorf("the conversation ended with its page: %v", err)
+	}
+	res, err := v.client.Do(v.request(at, at+"/conversations/"+talk.Attempt+"/end", `{}`))
+	must(t, err)
+	var ended struct{ Error string }
+	must(t, json.NewDecoder(res.Body).Decode(&ended))
+	_ = res.Body.Close()
+	if ended.Error != "" {
+		t.Fatalf("not ended: %s", ended.Error)
+	}
 	for deadline := time.Now().Add(patience); ; time.Sleep(20 * time.Millisecond) {
 		if _, err := os.Lstat(socket); os.IsNotExist(err) {
 			break

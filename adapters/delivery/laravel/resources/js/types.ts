@@ -497,6 +497,18 @@ export interface ConversationRow {
     /** The CLI's estimate, null where it said none. */
     cost: number | null
     links: ConversationLink[]
+    /** How a live one stands, null for an ended one. */
+    alive?: Alive | null
+}
+
+export interface Alive {
+    /** A page has it. */
+    attached: boolean
+    /** When it ends for want of a page, null while one has it, and by its hours. */
+    aloneEndsAt: string | null
+    endsAt: string
+    /** The CLI's estimate of what it cost so far, null where it said none. */
+    spent: number | null
 }
 
 /** What the conversations of the last 30 days cost, apart from the runs. */

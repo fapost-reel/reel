@@ -95,6 +95,24 @@ describe('the states', () => {
         expect(socket().closed).toBe(true)
     })
 
+    it.each([
+        ['taken by another tab', { type: 'taken' }, 'taken', ''],
+        ['let go of by the daemon', { type: 'detached', why: 'The agent does not take what is typed.' }, 'detached', 'The agent does not take what is typed.'],
+    ])('say that a conversation which goes on was %s', async (_, frame, state, why) => {
+        const { terminal } = await connected()
+        socket().tell({ type: 'started' })
+        socket().tell(frame)
+        socket().drop()
+        expect([terminal.state.value, terminal.why.value, socket().closed, terminal.busy()]).toEqual([state, why, true, false])
+    })
+
+    it('know the name of the conversation the ticket was for', async () => {
+        daemon()
+        const terminal = useTerminal(async () => ({ id: 't1', error: '', talk: 'dialog-a' }), vi.fn())
+        await terminal.open()
+        expect(terminal.talk.value).toBe('dialog-a')
+    })
+
     it('fail with what the ticket was refused with', async () => {
         const { terminal } = await connected(ticket)
         terminal.close()

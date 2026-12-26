@@ -1081,3 +1081,42 @@ func TestAConversationWithoutReelsTools(t *testing.T) {
 		t.Errorf("tools %q, args %v", got, command.Args)
 	}
 }
+
+// What a conversation has cost so far is read without waiting for its end.
+func TestSpentDoesNotWait(t *testing.T) {
+	k := newTalking(t)
+	c := k.start()
+	if usd, known := spentWithin(t, c); known || usd != 0 {
+		t.Errorf("before the CLI said anything: %v %v", usd, known)
+	}
+	write(t, filepath.Join(k.state, "status.json"), `{"cost":{"total_cost_usd":0.042}}`)
+	if usd, known := spentWithin(t, c); !known || usd != 0.042 {
+		t.Errorf("while it goes on: %v %v", usd, known)
+	}
+	if err := c.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if usd, known := spentWithin(t, c); !known || usd != 0.042 {
+		t.Errorf("after its end: %v %v", usd, known)
+	}
+}
+
+func spentWithin(t *testing.T, c executors.Conversation) (float64, bool) {
+	t.Helper()
+	type answer struct {
+		usd   float64
+		known bool
+	}
+	got := make(chan answer, 1)
+	go func() {
+		usd, known := c.Spent()
+		got <- answer{usd, known}
+	}()
+	select {
+	case a := <-got:
+		return a.usd, a.known
+	case <-time.After(5 * time.Second):
+		t.Fatal("Spent waits for the end")
+		return 0, false
+	}
+}
