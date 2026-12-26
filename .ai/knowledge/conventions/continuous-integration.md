@@ -59,9 +59,10 @@ request is green without running it, so the author runs `make mac` and writes th
   (about two minutes of one test package, one `jig verify` at a time in a clone). The price of the map: a break that only
   a heavy package or one that depends on the edited one through others would show is found by `make mac` or CI, not by
   the edit.
-- The repository is private on the free plan, and a macOS minute counts as ten. GitHub's macOS machines can also keep
-  a pull request waiting, while Reel is developed on Macs anyway. The price: outside Claude Code nothing but this rule stops a
-  change whose macOS tests nobody ran. A Mac of our own as a GitHub runner would bring the automatic check back.
-- `main` cannot be protected on that plan, so nothing but the wait in `jig task ship` keeps a red change out
-  of it: merge through that command, not by hand.
+- GitHub's macOS machines can keep a pull request waiting, while Reel is developed on Macs anyway. The price: outside
+  Claude Code nothing but this rule stops a change whose macOS tests nobody ran. A Mac of our own as a GitHub runner is not the
+  way out: the repository is open, and a pull request from a fork could run its code on that Mac.
+- `main` is protected and takes no change whose `checks` did not pass. They may have passed on a branch behind `main`: it is not
+  asked to be up to date, since each merge would then send every other open pull request back to its checks. Nor does the
+  protection know of `make mac`. So merge through `jig task ship`, not by hand.
 - The file name is a build constraint, not a second platform: Reel still targets macOS only (`RULES.md`).

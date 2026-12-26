@@ -44,8 +44,8 @@ What holds that a person decides, now that no number is typed:
 What does not hold it:
 
 - In another contributor's clone Jig's default is `release.merge: agent`: its autopilot may merge a minor raise by itself, and CI then tags it.
-- `main` cannot be protected on this plan of GitHub. Whoever may push to it, a person or an agent with their access, can raise `VERSION` past any
-  pull request, and could send a tag as well. That was so before.
+- `main` takes pull requests only (adr-20261222-reel-is-developed-with-jig-until-it-develops-itself), but whoever may write to the repository, a person or
+  an agent with their access, can merge a raise once its checks passed, and could send a tag as well.
 - The job checks neither who merged nor whether there was a pull request.
 
 ## Alternatives
@@ -54,8 +54,7 @@ What does not hold it:
 - Both ways side by side — rejected: two places that decide the same.
 - A tag on the tip, as in Jig — rejected: it releases what the notes do not tell.
 - A workflow of its own, started when `checks` ends — rejected, as in Jig: `needs` gives the same guarantee without asking for the outcome.
-- A question in CI before the tag, by an environment with a reviewer — not taken: the merge is the decision, and this plan has no such
-  reviewers for a private repository.
+- A question in CI before the tag, by an environment with a reviewer — not taken: the merge is the decision.
 
 ## Consequences
 
