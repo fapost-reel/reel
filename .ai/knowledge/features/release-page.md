@@ -46,6 +46,20 @@ git and the queue and keeps nothing of its own.
   asked again and never guessed. They are written through Reel's own text, shown before the yes.
 - A project whose number is in the tag only and which keeps no notes cannot be prepared yet: a release would change no file.
 
+## States
+
+| The page | Comes from | Goes to |
+|---|---|---|
+| Next release | no plan, or the last release is tagged | planned, by "Plan the release" |
+| Planned | a task chosen or the plan pressed | preparing, by "Prepare the release"; next release, by "Drop the plan" |
+| Number asked | the changes were read | writing, by a person's number; planned, by a cancel |
+| Writing | the number, or "Add them to the notes" | ready; ended, when the run fails |
+| Ready | the notes passed the check | sent, by the one yes; moved, by a commit after the notes; planned, by a cancel |
+| Moved | the branch passed the notes, before or after the yes | writing, by "Add them to the notes" |
+| Sent | the yes | merged; moved; ended |
+| Ended | the run is over and not merged | preparing, by "Prepare it anew"; writing, by "Add them" where the branch moved; next release, by "Drop the plan" |
+| Merged | Reel's merge, the branch's proof, or the forge's answer | next release, once tagged; at once where the project has no tags |
+
 ## Decisions and rejected alternatives
 
 - A build of Reel is released by `make release`, which sets a tag at a terminal; this page knows nothing of it.

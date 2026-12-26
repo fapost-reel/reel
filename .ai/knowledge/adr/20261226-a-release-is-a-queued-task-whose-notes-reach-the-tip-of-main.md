@@ -59,8 +59,13 @@ of the first in one transaction, keeps the number the person chose unless the ne
 reported before. The
 branch of a release is never brought up to date by itself. `Release-Notes-Through:` in the commit and in the request's text says
 what was described, for Jig and for the next release; both read the first such line, so one written by an agent is sent quoted. Reel's
-own record of the last release it merged stands before the line, which a squash may lose. The record finds its commit as the one that
-brought what was sent, and after a squash as the oldest later one with the request's number; it counts only for the prefix it was made for.
+own record of the last release it merged stands before the line, which a squash may lose. The record counts only for the prefix it was made for.
+
+**What proves which commit was the release** is the sent commit on the branch, or the oldest later commit at which the files the release
+changed hold exactly what was sent. A number in a title proves nothing: on GitLab it is an issue's, and anybody may write it. Without
+proof everything after the notes is listed, the release's own commit too: a list that is too long costs a line, one that is too short
+a change nobody hears of. That a release Reel did not merge was merged is recorded on the same proof or on the forge's own answer
+about the request, never on a guess.
 
 **One yes sends and merges** the commit that was shown, a raised version included. It is asked again when the commit changes, the
 branch moves, a check was left to CI or Reel did not check the work itself. A release waits for a person even where Reel sees no
@@ -98,5 +103,5 @@ It replaces, for a release alone:
 - A merge by somebody else between the last look and the merge itself is not seen: no forge merges only where the branch stands
   still. That commit is told in the next release.
 - An older build does not open a store once a release was prepared in it.
-- After a squash the record rests on the request's number alone, so a "(#N)" written by hand can be taken for it.
+- Where the sent commit is no longer at hand, a squashed release stands in the next list as one change more.
 - A person sets the tag, by the rule of their project; Reel says when.
