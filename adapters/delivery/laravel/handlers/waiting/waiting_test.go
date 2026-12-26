@@ -65,8 +65,7 @@ func (p page) show() (l list, count int, refusal string) {
 	p.e.Helper()
 	got := p.e.Get(p.at)
 	l, refusal = p.read(got)
-	got.Prop(p.e, "waitingCount", &count)
-	return l, count, refusal
+	return l, len(l.Important) + len(l.Rest), refusal
 }
 
 func (p page) read(got reeltest.Page) (l list, refusal string) {
@@ -224,7 +223,7 @@ func TestTheSwitchIsSeenAsAPair(t *testing.T) {
 	}
 }
 
-// Every page of a project carries the count.
+// Every page of a project carries the count of its runs that wait, and apart from it what agents proposed.
 func TestEveryPageCountsWhatWaits(t *testing.T) {
 	p := serve(t)
 	p.asking()
@@ -232,6 +231,15 @@ func TestEveryPageCountsWhatWaits(t *testing.T) {
 	p.e.Get("/projects/"+p.e.Project.ID+"/queue").Prop(p.e, "waitingCount", &count)
 	if count != 1 {
 		t.Errorf("%d", count)
+	}
+	_, err := p.acts.Propose(p.agent, p.e.Project.ID, acts.ProposeInput{Kind: nodes.ProposeAutopilot, Position: nodes.Stops, Reason: "it is calm"})
+	p.e.Must(err)
+	var proposed int
+	page := p.e.Get("/projects/" + p.e.Project.ID + "/queue")
+	page.Prop(p.e, "waitingCount", &count)
+	page.Prop(p.e, "proposedCount", &proposed)
+	if count != 1 || proposed != 2 {
+		t.Errorf("%d wait, %d proposed", count, proposed)
 	}
 }
 

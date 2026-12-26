@@ -5,6 +5,7 @@ import { useAction } from '../actions'
 import { queued, underWay } from '../queue'
 import { mark } from '../scripts'
 import type { Overview } from '../types'
+import CopyId from './CopyId.vue'
 import Icon from './Icon.vue'
 import NoData from './NoData.vue'
 import Status from './Status.vue'
@@ -47,7 +48,7 @@ const disconnect = () => post(at(left.value!) + '/disconnect', {}, { onSuccess: 
                     <template v-for="why in [p.error, p.unread]" :key="why">
                         <p v-if="why" class="project-fault"><Icon name="failed" class="tone-fail" /><span>{{ why }}</span></p>
                     </template>
-                    <p v-for="m in marked(p)" :key="m.run.id" class="project-fault"><Status :said="m.said" /><Link :href="at(p) + '/runs/' + m.run.id">{{ m.run.task }}</Link></p>
+                    <p v-for="m in marked(p)" :key="m.run.id" class="project-fault"><Status :said="m.said" /><Link :href="at(p) + '/runs/' + m.run.id">{{ m.run.task }}</Link><CopyId :id="m.run.task" /></p>
                 </div>
                 <div class="project-acts">
                     <Link class="btn" :href="at(p)" :aria-label="'Open ' + p.name">Open</Link>

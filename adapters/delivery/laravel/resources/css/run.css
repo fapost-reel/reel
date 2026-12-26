@@ -11,6 +11,7 @@
 .run-tab:hover { color: var(--ink); background: var(--sel); }
 .run-tab[aria-pressed='true'] { border-bottom-color: var(--acc); color: var(--ink); font-weight: 600; }
 .run-tab.asks { color: var(--wait); }
+:is(.run-tab, .arts-item).asks > .icon { margin-right: 6px; vertical-align: -2px; }
 .run-tab:focus-visible { outline-offset: -2px; }
 .run-view > .run-window { flex: 1; min-height: 0; overflow: auto; }
 

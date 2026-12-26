@@ -454,7 +454,7 @@ export interface Frame {
     project: Project
     autopilot: Autopilot
     runs: RunEntry[]
-    /** How many things wait for the person in the project. */
+    /** How many runs of the project wait for the person. */
     waitingCount?: number
     /** The open proposals of agents, those about something that waits too. */
     proposedCount?: number

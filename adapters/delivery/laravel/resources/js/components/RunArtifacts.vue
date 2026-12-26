@@ -64,7 +64,7 @@ const shown = computed(() => documents.value.find((d) => d.kind === item.value)?
                         <button type="button" class="arts-item" :aria-pressed="on(e)" @click="pick(e)">{{ e.name }}</button>
                     </li>
                     <li v-for="o in others" :key="o.item">
-                        <button type="button" class="arts-item" :class="{ asks: o.asks }" :aria-pressed="item === o.item" @click="item = o.item">{{ o.name }}</button>
+                        <button type="button" class="arts-item" :class="{ asks: o.asks }" :aria-label="o.asks ? o.name + ', waits for you' : undefined" :aria-pressed="item === o.item" @click="item = o.item"><Icon v-if="o.asks" name="waiting" />{{ o.name }}</button>
                     </li>
                 </ul>
             </details>

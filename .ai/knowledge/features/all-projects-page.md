@@ -18,7 +18,7 @@ reviewed_at: 2026-12-27
 
 `/` shows a card for each project of this Mac, two in a row, with three numbers: what waits for the person, what is under way, what is in the queue.
 Each leads to its place, and "Open" to the project. A project is added here (`AddProject.vue` in a window) and disconnected here
-(feature-disconnect-a-project). The Reel logo in the rail leads back here from any page. With no project it is the page that adds the first one.
+(feature-disconnect-a-project). The Reel logo in the rail, or in the title in a narrow window, leads back here from any page. With no project it is the page that adds the first one.
 
 ## Why
 

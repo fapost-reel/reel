@@ -90,6 +90,7 @@ chose light or dark, which the browser keeps (`theme.ts`).
 | Text | Size / weight |
 |---|---|
 | screen title | 16 / 600 |
+| number on the card of a project | 24 / 600 |
 | question to the person | 15 / 600 |
 | everything else | 14 / 400, line 1.4 |
 | name, block title | 14 / 600 |

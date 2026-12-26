@@ -121,6 +121,16 @@ describe('the list of runs', () => {
         expect(tasks(list())).toEqual(['alpha', 'gamma'])
     })
 
+    it('has beside it, in the rail, the numbers the server counted', () => {
+        const frame: Frame = {
+            projects: [], project: project(), autopilot: { position: 'off', suspended: '', reach: 'merge' },
+            runs, now, waitingCount: 4, proposedCount: 2,
+        }
+        const rail = mount(AppLayout, { props: { frame, connection: 'live' } }).find('.rail').text()
+        expect(rail).toContain('4')
+        expect(rail).toContain('2')
+    })
+
     it('is told the task of the open run by the shell', () => {
         const frame: Frame = {
             projects: [], project: project(), autopilot: { position: 'off', suspended: '', reach: 'merge' },

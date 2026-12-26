@@ -188,6 +188,11 @@ describe('answering', () => {
         expect(show({ waiting: { ...waiting, questions: [], need: 'verification' } }).text()).toContain('The verification did not pass.')
     })
 
+    it('marks the tab that asks by a sign and in words, not by colour alone', () => {
+        const tabs = show().findAll('.run-tab').map((b) => [b.text(), b.attributes('aria-label'), b.find('.icon').exists()])
+        expect(tabs).toEqual([['Stages and journal', undefined, false], ['Artifacts', undefined, false], ['Your decision', 'Your decision, waits for you', true]])
+    })
+
     it('names the stop with each action', async () => {
         for (const [label, path, more] of [
             ['Send back to implement', 'rework', {}],

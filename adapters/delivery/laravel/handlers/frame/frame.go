@@ -109,7 +109,7 @@ type Frame struct {
 	// first. Newest is the id of the newest run of all, or "".
 	Runs   []Run
 	Newest string
-	// Waiting is how many things wait for the person in the project.
+	// Waiting is how many runs of the project wait for the person.
 	Waiting int
 	// Proposed is how many proposals of agents are open, those about something that waits too.
 	Proposed int
@@ -172,7 +172,7 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 	if err != nil {
 		return f, err
 	}
-	f.Waiting, f.Proposed = waits.Count(), waits.Proposed()
+	f.Waiting, f.Proposed = waits.Stops(), waits.Proposed()
 	return f, nil
 }
 

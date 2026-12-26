@@ -28,7 +28,7 @@
 .runs-fold.shut .icon { transform: rotate(-90deg); }
 .run-task { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .run-steps { grid-column: 2 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; }
-.run-class { flex: none; font-size: 12px; line-height: 1.2; color: var(--ink2); }
+.run-class { flex: none; font-size: 12.5px; line-height: 1.2; color: var(--ink2); }
 .strip { display: inline-flex; gap: 2px; }
 .strip i { width: 9px; height: 4px; border-radius: 1px; background: var(--line2); }
 .strip i.running { background: var(--clipr); }
