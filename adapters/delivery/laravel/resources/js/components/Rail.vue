@@ -2,11 +2,12 @@
 import { Link } from '@inertiajs/vue3'
 import Icon from './Icon.vue'
 
-withDefaults(defineProps<{ href?: string; waiting?: number; section?: 'runs' | 'waiting' | 'queue' | 'specs' | 'knowledge' | 'settings' | 'machine' }>(), { section: 'runs' })
+withDefaults(defineProps<{ href?: string; waiting?: number; section?: 'runs' | 'waiting' | 'conversations' | 'queue' | 'specs' | 'knowledge' | 'settings' | 'machine' }>(), { section: 'runs' })
 
 const entries = [
     { section: 'runs', path: '', name: 'Runs' },
     { section: 'waiting', path: '/waiting', name: 'Waiting for you' },
+    { section: 'conversations', path: '/conversations', name: 'Conversations' },
     { section: 'queue', path: '/queue', name: 'Queue' },
     { section: 'specs', path: '/specs', name: 'Specs' },
     { section: 'knowledge', path: '/knowledge', name: 'Knowledge' },
@@ -29,7 +30,7 @@ const entries = [
                 :aria-current="e.section === section ? 'page' : undefined"
                 :title="e.name"
             >
-                <Icon :name="e.section === 'waiting' ? 'inbox' : e.section" />
+                <Icon :name="e.section === 'waiting' ? 'inbox' : e.section === 'conversations' ? 'talk' : e.section" />
                 <span v-if="e.section === 'waiting' && waiting" class="rail-count" aria-hidden="true">{{ waiting }}</span>
             </Link>
         </template>
