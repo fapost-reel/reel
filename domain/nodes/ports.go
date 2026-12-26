@@ -377,6 +377,9 @@ type Tasks interface {
 	EnqueueAll(root string, batch []Queueing) error
 	// Unstarted refuses (ErrRefused) a task that Jig has started, holds or does not call active.
 	Unstarted(root, id string) error
+	// Abandon gives up a release's task as "jig task abandon" does, with the reason. One that is
+	// abandoned already is left as it is; ErrRefused where it is under way or not for Reel to give up.
+	Abandon(root, id, reason string) error
 	// EditBrief changes the title and sections of task.md and keeps the rest of it, and gives the file
 	// as it was and as it is now. It refuses (ErrFileChanged) a file whose digest is not the expected
 	// one, and what Unstarted refuses. ReplaceBrief puts content in place of a brief with that digest.

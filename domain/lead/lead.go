@@ -111,6 +111,8 @@ type Leader struct {
 	Publisher Publisher
 	// Releases reads what a project's next release holds; the page of releases asks it.
 	Releases Releases
+	// planning holds one change of a release's plan at a time.
+	planning sync.Mutex
 	// Scripts runs the scripts a project has for a merge or an opened pull request, HookFiles reads them. With one of them or
 	// Bases nil, none runs. No runtime is given Scripts.
 	Scripts   workspace.Scripts

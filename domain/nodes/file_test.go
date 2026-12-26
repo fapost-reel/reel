@@ -196,6 +196,48 @@ func TestExistingTakesOnlyWhatAToolLeftBehind(t *testing.T) {
 	}
 }
 
+// A release that a planning made and did not queue is queued by its own mark, and nothing else
+// passes by it: not what a tool left, not a release that was queued and taken out.
+func TestAReleaseLeftOutIsQueuedByItsOwnMark(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	q := filing(h)
+	person := context.Background()
+	release := func(id string, existing bool) error {
+		e := filed(id)
+		e.Release, e.Existing = true, existing
+		return h.engine.FileTasks(person, h.project, []nodes.Filed{e})
+	}
+	q.full = errors.New("full")
+	if err := release("release-notes-1", false); !errors.Is(err, nodes.ErrTaskSaved) {
+		t.Fatal(err)
+	}
+	if err := h.engine.FileTasks(h.agentCtx(), h.project, []nodes.Filed{filed("tools")}); !errors.Is(err, nodes.ErrTaskSaved) {
+		t.Fatal(err)
+	}
+	q.full = nil
+	e := filed("release-notes-1")
+	e.Existing = true
+	if err := h.engine.FileTasks(h.agentCtx(), h.project, []nodes.Filed{e}); !refused(err) {
+		t.Errorf("a tool queued a person's release: %v", err)
+	}
+	if err := release("tools", true); !refused(err) {
+		t.Errorf("a tool's task passed for a release: %v", err)
+	}
+	for _, want := range []struct{ planned, queued bool }{{true, false}, {true, true}} {
+		planned, queued, err := h.engine.PlannedRelease(person, h.project, "release-notes-1")
+		if err != nil || planned != want.planned || queued != want.queued {
+			t.Fatalf("planned %v, queued %v, %v: want %+v", planned, queued, err, want)
+		}
+		if !want.queued {
+			h.must(release("release-notes-1", true))
+		}
+	}
+	delete(q.items, "release-notes-1")
+	if err := release("release-notes-1", true); !refused(err) {
+		t.Errorf("a release taken out of the queue came back: %v", err)
+	}
+}
+
 // edits counts the briefs that reach Jig to be changed.
 type edits struct {
 	*queued

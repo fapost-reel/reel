@@ -39,6 +39,10 @@ type Release struct {
 	// Plan is nil while no release is planned.
 	Plan  *ReleasePlan
 	Queue []ReleaseTask
+	// Revision is the queue's, which a change of the plan is made against.
+	Revision int64
+	// Next is the name the task of a plan would have, "" while one is planned.
+	Next string
 	// QueueErr is why the queue cannot be read; Plan and Queue are then empty.
 	QueueErr error
 }
@@ -79,6 +83,10 @@ type ReleasePlan struct {
 	Waits  []ReleaseWait
 	// Others are further release tasks in the queue, which a project should not have.
 	Others []string
+	// Started says that the release's task is under way, so that the plan is not changed any more.
+	Started bool
+	// Left says that the task was taken out of the queue and not given up: a drop finishes it.
+	Left bool
 }
 
 // ReadRelease reads what the next release of a project holds. known, when set, is an earlier
@@ -218,8 +226,15 @@ func (l *Leader) planOfRelease(ctx context.Context, p nodes.Project, out *Releas
 	if err != nil {
 		return err
 	}
-	var plan nodes.Queued
+	out.Revision = q.Revision
+	found, err := l.releaseTasks(ctx, p, q)
+	if err != nil {
+		return err
+	}
 	planned := map[string]bool{}
+	for _, i := range found.queued {
+		planned[i.ID] = true
+	}
 	tasks, place := map[string]ReleaseTask{}, 0
 	for _, i := range q.Items {
 		task := ReleaseTask{ID: i.ID, Title: i.Title, Priority: i.Priority, Queued: true, Started: i.Started, Hold: i.Hold, Run: i.Run, Mode: i.Mode}
@@ -233,18 +248,27 @@ func (l *Leader) planOfRelease(ctx context.Context, p nodes.Project, out *Releas
 			task.Place = place
 		}
 		tasks[i.ID] = task
-		over := i.Finished || i.Hold == nodes.HoldClosed || i.Hold == nodes.HoldGone
-		if !over && (strings.HasPrefix(i.ID, releaseTask) || i.Hold == nodes.HoldVersion) {
-			planned[i.ID] = true
-			if out.Plan == nil {
-				plan, out.Plan = i, &ReleasePlan{Task: i.ID}
-			} else {
-				out.Plan.Others = append(out.Plan.Others, i.ID)
+	}
+	var plan nodes.Queued
+	switch {
+	case len(found.queued) > 0:
+		plan = found.queued[0]
+		out.Plan = &ReleasePlan{Task: plan.ID, Started: plan.Started}
+		for _, other := range found.queued[1:] {
+			out.Plan.Others = append(out.Plan.Others, other.ID)
+		}
+	case found.left != "":
+		out.Plan = &ReleasePlan{Task: found.left, Left: true}
+	default:
+		if out.Next = found.made; out.Next == "" {
+			out.Next, err = l.releaseName(ctx, p.ID)
+			if err != nil {
+				return err
 			}
 		}
 	}
 	chosen := map[string]bool{}
-	if out.Plan != nil {
+	if len(plan.Waits) > 0 {
 		titles, err := l.Engine.Tasks.List(p.Path)
 		if err != nil {
 			return err
@@ -265,7 +289,7 @@ func (l *Leader) planOfRelease(ctx context.Context, p nodes.Project, out *Releas
 		}
 	}
 	for _, i := range q.Items {
-		if !i.Finished && i.Hold != nodes.HoldClosed && i.Hold != nodes.HoldGone && !planned[i.ID] && !chosen[i.ID] {
+		if choosable(i) && !planned[i.ID] && !chosen[i.ID] {
 			out.Queue = append(out.Queue, tasks[i.ID])
 		}
 	}

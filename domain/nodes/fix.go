@@ -96,5 +96,5 @@ func (e *Engine) Unqueued(ctx context.Context, project, task string) error {
 	for _, item := range queue.Items {
 		queued[item.ID] = true
 	}
-	return e.leftOut(ctx, project, p.Path, task, queued)
+	return e.leftOut(ctx, project, p.Path, task, queued, false)
 }

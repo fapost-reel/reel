@@ -29,7 +29,13 @@ type Filed struct {
 	// Existing files a task that an earlier batch of a tool made and did not queue. Of Task only the
 	// id is read.
 	Existing bool
+	// Release says that the task is a release's, which a planning files: left outside the queue, a
+	// planning files it again, and no tool does.
+	Release bool
 }
+
+// releaseFiled is what the journal keeps with the filing of a release's task.
+const releaseFiled = "release"
 
 // FileTasks creates the tasks of a batch and files all of them in the queue in one write, with what
 // each waits for. Anything wrong writes nothing and all of it is said. A failure after folders were
@@ -70,7 +76,7 @@ func (e *Engine) FileTasks(ctx context.Context, project string, batch []Filed) e
 		}
 		entries[i] = Queueing{ID: f.Task.ID, Priority: priority, After: f.After}
 		if f.Existing {
-			if err := e.leftOut(ctx, project, p.Path, f.Task.ID, queuedNow); err != nil {
+			if err := e.leftOut(ctx, project, p.Path, f.Task.ID, queuedNow, f.Release); err != nil {
 				refused = append(refused, err)
 			}
 		} else {
@@ -109,7 +115,11 @@ func (e *Engine) FileTasks(ctx context.Context, project string, batch []Filed) e
 			made = append(made, f.Task.ID)
 			// Said at once: it is what lets a task that does not reach the queue be filed again.
 			err = errors.Join(err, e.write(ctx, journal.Person, func(c *change) error {
-				return c.event(journal.Scope{Project: project, Task: f.Task.ID}, taskFiled, "")
+				mark := ""
+				if f.Release {
+					mark = releaseFiled
+				}
+				return c.event(journal.Scope{Project: project, Task: f.Task.ID}, taskFiled, mark)
 			}))
 		}
 		if err != nil {
@@ -144,41 +154,58 @@ func unqueued(made []string, err error) error {
 	return fmt.Errorf("%w, and not in the queue: %s. File them again with existing: %w", ErrTaskSaved, strings.Join(made, ", "), err)
 }
 
-// leftOut says why a task is not one a tool made and did not queue: only such a task is filed as
-// existing. So nothing that runs, that Jig works on or that was once queued and taken out comes back
-// this way.
-func (e *Engine) leftOut(ctx context.Context, project, root, task string, queued map[string]bool) error {
+// leftOut says why a task is not one that was made and not queued, by a tool, or by a planning of a
+// release where release says so: only such a task is filed as existing. So nothing that runs, that
+// Jig works on or that was once queued and taken out comes back this way.
+func (e *Engine) leftOut(ctx context.Context, project, root, task string, queued map[string]bool, release bool) error {
 	if queued[task] {
 		return fmt.Errorf("%w: %s is in the queue already", ErrRefused, task)
 	}
 	if _, err := e.Tasks.Read(root, task); err != nil {
 		return err
 	}
-	var byTool, wasQueued, ran bool
-	err := e.Store.Read(ctx, func(tx Tx) error {
+	filed, err := e.filing(ctx, project, task)
+	switch {
+	case err != nil:
+		return err
+	case release && !filed.byPlanning:
+		return fmt.Errorf("%w: %s was not made by a planning of a release", ErrRefused, task)
+	case !release && !filed.byTool:
+		return fmt.Errorf("%w: %s was not made by a tool: it is the person's to queue", ErrRefused, task)
+	case filed.queued:
+		return fmt.Errorf("%w: %s was in the queue and was taken out: it is the person's to queue again", ErrRefused, task)
+	case filed.ran:
+		return fmt.Errorf("%w: %s has had a run", ErrRefused, task)
+	}
+	return e.Tasks.Unstarted(root, task)
+}
+
+// filing is what Reel's records say of how a task was filed.
+type filing struct{ byTool, byPlanning, queued, ran bool }
+
+func (e *Engine) filing(ctx context.Context, project, task string) (out filing, err error) {
+	err = e.Store.Read(ctx, func(tx Tx) error {
 		events, err := tx.TaskEvents(project, task)
 		if err != nil {
 			return err
 		}
 		for _, ev := range events {
-			byTool = byTool || ev.Type == taskFiled && ev.Actor == journal.Agent
-			wasQueued = wasQueued || ev.Type == taskQueued || ev.Type == queueSaid
+			out.byTool = out.byTool || ev.Type == taskFiled && ev.Actor == journal.Agent
+			out.byPlanning = out.byPlanning || ev.Type == taskFiled && ev.Reason == releaseFiled
+			out.queued = out.queued || ev.Type == taskQueued || ev.Type == queueSaid
 		}
 		runs, err := tx.Runs(RunFilter{Project: project, Task: task})
-		ran = len(runs) > 0
+		out.ran = len(runs) > 0
 		return err
 	})
-	switch {
-	case err != nil:
-		return err
-	case !byTool:
-		return fmt.Errorf("%w: %s was not made by a tool: it is the person's to queue", ErrRefused, task)
-	case wasQueued:
-		return fmt.Errorf("%w: %s was in the queue and was taken out: it is the person's to queue again", ErrRefused, task)
-	case ran:
-		return fmt.Errorf("%w: %s has had a run", ErrRefused, task)
-	}
-	return e.Tasks.Unstarted(root, task)
+	return out, err
+}
+
+// PlannedRelease reports whether a planning of a release made the task, and whether it ever reached
+// the queue.
+func (e *Engine) PlannedRelease(ctx context.Context, project, task string) (planned, queued bool, err error) {
+	filed, err := e.filing(ctx, project, task)
+	return filed.byPlanning, filed.queued, err
 }
 
 // EditBrief changes the brief of a task no run has read. expected is the digest of the brief as it

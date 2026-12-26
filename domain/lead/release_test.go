@@ -2,8 +2,10 @@ package lead_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -12,6 +14,8 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/process/processtest"
 	"github.com/fapost-reel/reel/domain/reach"
 	releasing "github.com/fapost-reel/reel/domain/release"
 )
@@ -279,4 +283,221 @@ func TestWhatTheReleaseWaitsForAndWhatTheQueueHolds(t *testing.T) {
 	if want := []string{"running", "other"}; !slices.Equal(rest, want) {
 		t.Errorf("queue %q, want %q", rest, want)
 	}
+}
+
+// planning is a world with a queue and a leader that plans releases over it.
+func planning(t *testing.T, ids ...string) (*world, *lead.Leader, string) {
+	t.Helper()
+	w := newWorld(t)
+	w.source.Proc.Routes[process.T2] = processtest.Route(process.T2)
+	for _, id := range ids {
+		w.task(id)
+		w.must(w.tasks.Enqueue(root, id, 2))
+	}
+	l := w.leader(w.store)
+	l.Releases = &releases{}
+	return w, l, "release-notes-" + time.Now().Format(time.DateOnly)
+}
+
+// releaseRead is what the page reads, without the main branch.
+func releaseRead(w *world, l *lead.Leader) lead.Release {
+	w.t.Helper()
+	got, err := l.ReadRelease(w.ctx, w.project, &lead.Release{}, nil)
+	w.must(err)
+	w.must(got.QueueErr)
+	return got
+}
+
+func waitsOf(r lead.Release) (out []string) {
+	if r.Plan != nil {
+		for _, on := range r.Plan.Waits {
+			out = append(out, on.ID+" "+on.State)
+		}
+	}
+	return out
+}
+
+func TestAReleaseIsPlannedAsOneTaskWithItsWaits(t *testing.T) {
+	w, l, name := planning(t, "a", "b", "c")
+	if got := releaseRead(w, l); got.Plan != nil || got.Next != name {
+		t.Fatalf("before: %+v", got)
+	}
+	// Nothing that is not queued can be chosen, and then nothing at all is made.
+	w.task("loose")
+	if err := l.PlanRelease(w.ctx, w.project, []string{"a", "loose"}); !errors.Is(err, nodes.ErrRefused) {
+		t.Errorf("an unqueued task was chosen: %v", err)
+	}
+	if _, err := w.tasks.Read(root, name); !errors.Is(err, nodes.ErrNotFound) {
+		t.Errorf("made all the same: %v", err)
+	}
+
+	w.must(l.PlanRelease(w.ctx, w.project, []string{"a", "b", "a"}))
+	got := releaseRead(w, l)
+	if got.Plan == nil || got.Plan.Task != name || got.Plan.Chosen != 2 || !slices.Equal(waitsOf(got), []string{"a not_started", "b not_started"}) {
+		t.Fatalf("%+v", got.Plan)
+	}
+	if files, err := w.tasks.Read(root, name); err != nil || files.Class != process.T2 {
+		t.Errorf("%+v, %v", files, err)
+	}
+	// A second press, or a second tab, makes none.
+	if err := l.PlanRelease(w.ctx, w.project, nil); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), name) {
+		t.Errorf("a second plan: %v", err)
+	}
+	if _, err := w.tasks.Read(root, name+"-2"); !errors.Is(err, nodes.ErrNotFound) {
+		t.Errorf("a second task: %v", err)
+	}
+}
+
+func TestTwoPressesAtOncePlanOneRelease(t *testing.T) {
+	w, l, name := planning(t)
+	var wg sync.WaitGroup
+	said := make([]error, 8)
+	for i := range said {
+		wg.Go(func() { said[i] = l.PlanRelease(w.ctx, w.project, nil) })
+	}
+	wg.Wait()
+	if planned := len(slices.DeleteFunc(said, func(err error) bool { return err != nil })); planned != 1 {
+		t.Errorf("%d plans", planned)
+	}
+	if _, err := w.tasks.Read(root, name+"-2"); !errors.Is(err, nodes.ErrNotFound) {
+		t.Errorf("a second task: %v", err)
+	}
+}
+
+// A task that is made and did not reach the queue is queued, never made twice.
+func TestAHalfMadePlanIsFinished(t *testing.T) {
+	w, l, name := planning(t, "a")
+	full := errors.New("the disk is full")
+	w.tasks.RefuseEnqueue(full)
+	if err := l.PlanRelease(w.ctx, w.project, []string{"a"}); !errors.Is(err, full) {
+		t.Fatal(err)
+	}
+	w.tasks.RefuseEnqueue(nil)
+	if got := releaseRead(w, l); got.Plan != nil || got.Next != name {
+		t.Fatalf("half-made: %+v, next %q", got.Plan, got.Next)
+	}
+	w.must(l.PlanRelease(w.ctx, w.project, []string{"a"}))
+	if got := releaseRead(w, l); got.Plan == nil || got.Plan.Task != name || !slices.Equal(waitsOf(got), []string{"a not_started"}) {
+		t.Fatalf("%+v", got.Plan)
+	}
+	if _, err := w.tasks.Read(root, name+"-2"); !errors.Is(err, nodes.ErrNotFound) {
+		t.Errorf("made twice: %v", err)
+	}
+}
+
+func TestTheWaitsOfAPlanAreAddedAndTakenOut(t *testing.T) {
+	w, l, name := planning(t, "a", "b")
+	w.must(l.PlanRelease(w.ctx, w.project, []string{"a"}))
+	seen := releaseRead(w, l).Revision
+	w.must(l.ChangeRelease(w.ctx, w.project, "b", true, seen))
+	// The queue moved since it was read.
+	if err := l.ChangeRelease(w.ctx, w.project, "a", false, seen); !errors.Is(err, nodes.ErrFileChanged) {
+		t.Errorf("over a queue that moved: %v", err)
+	}
+	w.must(l.ChangeRelease(w.ctx, w.project, "a", false, releaseRead(w, l).Revision))
+	got := releaseRead(w, l)
+	if !slices.Equal(waitsOf(got), []string{"b not_started"}) || !slices.ContainsFunc(got.Queue, func(q lead.ReleaseTask) bool { return q.ID == "a" }) {
+		t.Fatalf("taken out stays in the queue: %+v, %+v", got.Plan, got.Queue)
+	}
+	for _, task := range []string{"nobody", name} {
+		if err := l.ChangeRelease(w.ctx, w.project, task, true, got.Revision); !errors.Is(err, nodes.ErrRefused) {
+			t.Errorf("%s was added: %v", task, err)
+		}
+	}
+}
+
+func TestADroppedPlanDoesNotComeBack(t *testing.T) {
+	w, l, name := planning(t, "a")
+	w.must(l.PlanRelease(w.ctx, w.project, []string{"a"}))
+	if err := l.DropRelease(w.ctx, w.project, "a", releaseRead(w, l).Revision); !errors.Is(err, nodes.ErrRefused) {
+		t.Errorf("a task that is not the release was dropped: %v", err)
+	}
+	w.must(l.DropRelease(w.ctx, w.project, name, releaseRead(w, l).Revision))
+	if got := releaseRead(w, l); got.Plan != nil || got.Next != name+"-2" {
+		t.Fatalf("after the drop: %+v, next %q", got.Plan, got.Next)
+	}
+	if files, err := w.tasks.Read(root, name); err != nil || files.Status != "abandoned" {
+		t.Errorf("%+v, %v", files, err)
+	}
+	// The same day again.
+	w.must(l.PlanRelease(w.ctx, w.project, nil))
+	if got := releaseRead(w, l); got.Plan == nil || got.Plan.Task != name+"-2" {
+		t.Fatalf("%+v", got.Plan)
+	}
+}
+
+// Out of the queue and not given up: the page still shows it, and a second Drop finishes it.
+func TestASecondDropFinishesOne(t *testing.T) {
+	w, l, name := planning(t)
+	w.must(l.PlanRelease(w.ctx, w.project, nil))
+	w.tasks.RefuseAbandon(errors.New("the disk is full"))
+	if err := l.DropRelease(w.ctx, w.project, name, releaseRead(w, l).Revision); err == nil || !strings.Contains(err.Error(), "Drop the plan") {
+		t.Fatalf("%v", err)
+	}
+	got := releaseRead(w, l)
+	if got.Plan == nil || got.Plan.Task != name || !got.Plan.Left {
+		t.Fatalf("%+v", got.Plan)
+	}
+	if err := l.PlanRelease(w.ctx, w.project, nil); !errors.Is(err, nodes.ErrRefused) {
+		t.Errorf("a plan beside it: %v", err)
+	}
+	w.tasks.RefuseAbandon(nil)
+	w.must(l.DropRelease(w.ctx, w.project, name, got.Revision))
+	if got := releaseRead(w, l); got.Plan != nil {
+		t.Errorf("%+v", got.Plan)
+	}
+}
+
+func TestAReleaseUnderWayIsNotDropped(t *testing.T) {
+	w, l, name := planning(t, "a")
+	w.must(l.PlanRelease(w.ctx, w.project, []string{"a"}))
+	w.tasks.Alter(func(_ string, q *nodes.Queue) {
+		for i := range q.Items {
+			q.Items[i].Started = q.Items[i].ID == name
+		}
+	})
+	got := releaseRead(w, l)
+	if got.Plan == nil || !got.Plan.Started {
+		t.Fatalf("%+v", got.Plan)
+	}
+	for what, err := range map[string]error{
+		"drop": l.DropRelease(w.ctx, w.project, name, got.Revision),
+		"add":  l.ChangeRelease(w.ctx, w.project, "a", false, got.Revision),
+	} {
+		if !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "started in Jig") {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	w.tasks.Alter(nil)
+	_, err := w.engine(w.store).StartManual(w.ctx, w.project, name, head)
+	w.must(err)
+	if err := l.DropRelease(w.ctx, w.project, name, got.Revision); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "run") {
+		t.Errorf("with a run: %v", err)
+	}
+	if files, _ := w.tasks.Read(root, name); files.Status != "active" {
+		t.Errorf("%+v", files)
+	}
+}
+
+// The queue says of a release that nothing may take it, and the autopilot does not.
+func TestTheAutopilotTakesNoRelease(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, l, name := planning(t)
+		w.must(l.PlanRelease(w.ctx, w.project, nil))
+		w.tasks.Alter(func(_ string, q *nodes.Queue) {
+			for i := range q.Items {
+				q.Items[i].Hold = nodes.HoldVersion
+			}
+		})
+		w.must(w.engine(w.store).SetAutopilot(w.ctx, w.project, nodes.Free))
+		defer w.daemon(w.store)()
+		settle()
+		w.read(func(tx nodes.Tx) error {
+			runs, err := tx.Runs(nodes.RunFilter{Project: w.project})
+			if len(runs) != 0 {
+				t.Errorf("%s was taken: %+v", name, runs)
+			}
+			return err
+		})
+	})
 }

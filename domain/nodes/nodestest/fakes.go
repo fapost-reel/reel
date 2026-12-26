@@ -127,11 +127,14 @@ type Tasks struct {
 	// unstartable is what a start of a task is refused with.
 	unstartable map[string]error
 	uncreatable map[string]error
-	revision    int64
-	asked       map[string]bool
-	alter       func(string, *nodes.Queue)
-	gates       map[string]gate
-	review      reviewFiles
+	// unqueuable is what a batch is refused with, unabandonable an abandon.
+	unqueuable    error
+	unabandonable error
+	revision      int64
+	asked         map[string]bool
+	alter         func(string, *nodes.Queue)
+	gates         map[string]gate
+	review        reviewFiles
 }
 
 // gate are the files of a task's gate.
@@ -330,6 +333,16 @@ func (t *Tasks) Queue(root string) (nodes.Queue, error) {
 		case f.Status != "active":
 			item.Hold, item.Why = nodes.HoldClosed, "its status is "+f.Status
 		}
+		for _, on := range t.waits[q.id] {
+			state := nodes.DepNotStarted
+			switch t.all[on].Status {
+			case "consolidated":
+				state = nodes.DepFinished
+			case "abandoned":
+				state = nodes.DepBroken
+			}
+			item.Waits = append(item.Waits, nodes.Dependency{Ref: "task:" + q.id, On: "task:" + on, State: state})
+		}
 		out.Items = append(out.Items, item)
 	}
 	if t.alter != nil {
@@ -348,6 +361,36 @@ func (t *Tasks) Enqueue(_, id string, priority int) error {
 	t.queue = append(t.queue, queued{id, priority})
 	t.revision++
 	return nil
+}
+
+// Abandon gives a task up, once what RefuseAbandon says is nil.
+func (t *Tasks) Abandon(_, id, _ string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.unabandonable != nil {
+		return t.unabandonable
+	}
+	f, ok := t.all[id]
+	if !ok {
+		return nodes.ErrNotFound
+	}
+	f.Status = "abandoned"
+	t.all[id] = f
+	return nil
+}
+
+// RefuseEnqueue makes every batch fail to reach the queue with err, until it is nil again.
+func (t *Tasks) RefuseEnqueue(err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.unqueuable = err
+}
+
+// RefuseAbandon makes every abandon fail with err, until it is nil again.
+func (t *Tasks) RefuseAbandon(err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.unabandonable = err
 }
 
 // MayStart refuses, as the adapter does, a task that is not there or not active, and what
@@ -444,6 +487,7 @@ func (t *Tasks) ChangeQueue(_ string, c nodes.QueueChange) error {
 			return nodes.ErrNotFound
 		}
 		t.queue = slices.DeleteFunc(t.queue, func(q queued) bool { return q.id == id })
+		delete(t.waits, id)
 	default:
 		return nodes.ErrRefused
 	}
@@ -753,14 +797,28 @@ func (t *Tasks) SetIssue(id, issue string) {
 }
 
 // CheckAll, EnqueueAll, Unstarted, EditBrief and ReplaceBrief serve a batch and an edit with no
-// waits and no sections: the adapter's tests hold those.
+// sections and no refusals of a batch: the adapter's tests hold those.
 func (t *Tasks) CheckAll(string, []nodes.Queueing) error { return nil }
 
 func (t *Tasks) EnqueueAll(root string, batch []nodes.Queueing) error {
+	t.mu.Lock()
+	err := t.unqueuable
+	t.mu.Unlock()
+	if err != nil {
+		return err
+	}
 	for _, e := range batch {
 		if err := t.Enqueue(root, e.ID, e.Priority); err != nil {
 			return err
 		}
+		t.mu.Lock()
+		for _, after := range e.After {
+			if t.waits == nil {
+				t.waits = map[string][]string{}
+			}
+			t.waits[e.ID] = append(t.waits[e.ID], after.Task)
+		}
+		t.mu.Unlock()
 	}
 	return nil
 }
