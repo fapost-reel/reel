@@ -32,8 +32,8 @@ git and the queue and keeps nothing of its own.
 - The branch and the tags are the forge's at the moment of the reading. A silent forge leaves the branch as last seen, says so, and
   nothing is prepared or sent. A live message reads the queue and the tasks again over the branch already read.
 - The last release is the nearer to the tip of the greatest tag `X.Y.Z` and the last merged release, by Reel's record or by a commit
-  with `Release-Notes-Through:`. A tag on a later commit than the release it is of says only that it is tagged, as `make release` tags the
-  tip: what was merged between the two is listed.
+  with `Release-Notes-Through:`. A tag on a later commit than the release it is of says only that it is tagged, as in a project that tags
+  the tip: what was merged between the two is listed.
 - Tags of several prefixes are several things released apart: the rules' `Tag:` line picks one, or the person does on the page. A
   release that is merged and not tagged is then not recognised, and its changes are listed again. A `Release-Notes-Through:` line names no
   prefix: where such lines stand between two tags of one prefix, and no other prefix's tag stands
@@ -69,5 +69,6 @@ git and the queue and keeps nothing of its own.
 
 ## Decisions and rejected alternatives
 
-- A build of Reel is released by `make release`, which sets a tag at a terminal; this page knows nothing of it.
+- A build of Reel is released by CI, which tags the merge that raised `VERSION`
+  (adr-20261226-ci-tags-the-merge-that-raised-the-version); this page knows nothing of it.
 - The number and the notes also wait on the run's own page, as every stop of a run does; there is no second list of stops.

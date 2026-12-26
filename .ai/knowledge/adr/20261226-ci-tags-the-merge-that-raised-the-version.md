@@ -1,7 +1,7 @@
 ---
 id: adr-20261226-ci-tags-the-merge-that-raised-the-version
 type: adr
-status: proposed
+status: accepted
 date: 2026-12-26
 domains: []
 paths:
@@ -9,7 +9,7 @@ paths:
   - "cmd/reel-build/**"
   - VERSION
   - CHANGELOG.md
-summary: "Proposed: CI, not a person, tags a release: the merge that raised VERSION, once its checks passed; what then still holds that a person decides."
+summary: "CI, not a person, tags a release: the merge that raised VERSION, once its checks passed; what then still holds that a person decides."
 ---
 # CI tags the merge that raised the version
 
@@ -50,7 +50,8 @@ What does not hold it:
 
 ## Alternatives
 
-- `make release` at a terminal, as before — rejected by the owner: a step by hand after each merge, which is forgotten.
+- `make release` at a terminal, as before — rejected by the owner, who said that CI is to tag, as in Jig. Jig's own reason, in its ADR-0034: a tag
+  by hand is the discipline the framework exists to remove, and a version and its tag could disagree.
 - Both ways side by side — rejected: two places that decide the same.
 - A tag on the tip, as in Jig — rejected: it releases what the notes do not tell.
 - A workflow of its own, started when `checks` ends — rejected, as in Jig: `needs` gives the same guarantee without asking for the outcome.
