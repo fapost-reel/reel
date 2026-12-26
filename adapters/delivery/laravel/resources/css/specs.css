@@ -15,18 +15,32 @@
 .phase-head .n { margin-left: auto; font-weight: 400; white-space: nowrap; }
 .phase-head .icon { color: var(--ink3); }
 .phase-head.shut .icon { transform: rotate(-90deg); }
-.item { display: grid; grid-template-columns: minmax(200px, 1.5fr) 148px minmax(0, 1.2fr); gap: 4px 18px; align-items: start; padding: 8px 18px; min-height: 40px; border-bottom: 1px solid var(--line); }
+.item { display: grid; grid-template-columns: minmax(200px, 1.5fr) 148px minmax(0, 1.2fr) 112px; gap: 4px 18px; align-items: start; padding: 8px 18px; min-height: 40px; border-bottom: 1px solid var(--line); }
 .item > * { min-width: 0; }
 .item code { color: var(--ink3); }
 .item .goal { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding: 0; background: none; border: 0; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .item .goal.whole { display: block; }
+.item .act { justify-self: end; }
+.item.picked { box-shadow: inset 3px 0 var(--acc); }
+.item > .file-form { grid-column: 1 / -1; max-width: none; margin: 0; padding: 18px; border: 1px solid var(--line); background: var(--sunk); }
+.file-form .field { max-width: 680px; }
+.file-form .banner { border: 0; padding: 8px; }
+.unnamed { display: flex; flex-wrap: wrap; gap: 8px; }
+.file-form .waits { display: flex; flex-direction: column; gap: 8px; }
+.file-form .waits li:not(.loose) { color: var(--ink2); }
+.road-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; flex: none; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--pane); }
+.road-bar p { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; }
 .specs .more { padding: 4px 18px; border-bottom: 1px solid var(--line); }
 .spec-text { margin: 0; padding: 18px; max-width: calc(68ch + 36px); font: 400 15px/1.6 var(--font-ui); white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 1099px) {
     .know.specs { grid-template-columns: 240px minmax(0, 1fr); }
-    .item { grid-template-columns: minmax(0, 1fr); }
+    .item { grid-template-columns: minmax(0, 1fr) 112px; }
+    .item > .why, .item > .status, .item > div:first-child { grid-column: 1 / -1; }
+    .item > div:first-child { grid-column: 1; grid-row: 1; }
+    .item > .act { grid-row: 1; grid-column: 2; }
 }
 @media (max-width: 719px) {
     .know.specs { grid-template-columns: minmax(0, 1fr); }
+    .road-bar { padding: 8px 18px; }
     .know.specs.reading .know-list, .know.specs:not(.reading) .spec-body { display: none; }
 }

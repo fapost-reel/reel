@@ -116,3 +116,50 @@ func (a Tasks) ReplaceBrief(root, id string, content []byte, expected string) er
 	}
 	return replace(path, content)
 }
+
+// LinkSpec adds the line "Spec: <spec>" under the title of a task's brief and keeps every other byte.
+func (a Tasks) LinkSpec(root, id, spec, expected string) error {
+	dir, err := filed(root, id)
+	if err != nil {
+		return err
+	}
+	if !specValue(spec) {
+		return fmt.Errorf("%w: %q is not what a Spec: line says", nodes.ErrInvalidTask, spec)
+	}
+	path := filepath.Join(dir, briefFile)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		return notFound(err)
+	}
+	if digest(before) != expected {
+		return fmt.Errorf("%w: the brief of %s is not the one that was read: read it again", nodes.ErrFileChanged, id)
+	}
+	line := "Spec: " + spec
+	for text := range strings.SplitSeq(string(before), "\n") {
+		if strings.TrimRight(text, "\r") == line {
+			return nil
+		}
+	}
+	if linked, conflict := jigformat.SpecLink(before); linked != "" || conflict {
+		return fmt.Errorf("%w: %s has another Spec: line", nodes.ErrRefused, id)
+	}
+	if err := a.Unstarted(root, id); err != nil {
+		return err
+	}
+	after := jigformat.AddSpecLine(before, spec)
+	was, err := levelOf(root, before)
+	if err != nil {
+		return err
+	}
+	now, err := levelOf(root, after)
+	if err != nil {
+		return err
+	}
+	if was != now {
+		return fmt.Errorf("%w: the line would move %s to another part of the queue", nodes.ErrRefused, id)
+	}
+	if err := a.sharedIssue(root, id, after); err != nil {
+		return err
+	}
+	return replace(path, after)
+}

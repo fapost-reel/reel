@@ -20,7 +20,8 @@ import (
 	"github.com/fapost-reel/reel/domain/settings"
 )
 
-// Publisher takes a change of the team's file, or a set of decisions on knowledge, out of the daemon:
+// Publisher takes a change of the team's file, or a set of decisions on knowledge or of roadmap edits,
+// out of the daemon:
 // into a branch of the person's repository or to the forge. A commit of it holds what nodes.Commit
 // allows, and it never writes a working file.
 type Publisher interface {
@@ -369,8 +370,11 @@ func teamCommit(c nodes.FileChange, before []byte) nodes.Commit {
 // commitOf is the commit of a recorded change. It comes from the record and the base alone, so that it
 // is the same after a restart.
 func (l *Leader) commitOf(ctx context.Context, root string, c nodes.FileChange) (nodes.Commit, error) {
-	if c.Kind == nodes.KnowledgeDecisions {
+	switch c.Kind {
+	case nodes.KnowledgeDecisions:
 		return decisionsCommit(c), nil
+	case nodes.RoadmapEdits:
+		return roadmapCommit(c), nil
 	}
 	before, _, err := l.Publisher.TeamFile(ctx, root, c.Base)
 	return teamCommit(c, before), err
@@ -378,8 +382,11 @@ func (l *Leader) commitOf(ctx context.Context, root string, c nodes.FileChange) 
 
 // pullText is the title and the body of a change's pull request.
 func pullText(c nodes.FileChange) (title, body string) {
-	if c.Kind == nodes.KnowledgeDecisions {
+	switch c.Kind {
+	case nodes.KnowledgeDecisions:
 		return decisionsText(c)
+	case nodes.RoadmapEdits:
+		return roadmapText(c)
 	}
 	return teamTitle(c), teamBody(c)
 }
@@ -419,7 +426,7 @@ func (l *Leader) publishing(ctx context.Context) {
 
 func (l *Leader) changes(ctx context.Context, state nodes.ChangeState) (out []nodes.FileChange, err error) {
 	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
-		for _, kind := range []nodes.ChangeKind{nodes.TeamSettings, nodes.KnowledgeDecisions} {
+		for _, kind := range []nodes.ChangeKind{nodes.TeamSettings, nodes.KnowledgeDecisions, nodes.RoadmapEdits} {
 			all, err := tx.FileChanges("", kind)
 			if err != nil {
 				return err
@@ -575,8 +582,11 @@ func (l *Leader) publish(ctx context.Context, c nodes.FileChange) error {
 
 // whatChanges names what a change that is no run changes.
 func whatChanges(c nodes.FileChange) string {
-	if c.Kind == nodes.KnowledgeDecisions {
+	switch c.Kind {
+	case nodes.KnowledgeDecisions:
 		return "decisions on knowledge"
+	case nodes.RoadmapEdits:
+		return "edits of a roadmap"
 	}
 	return "the team's settings"
 }
@@ -656,8 +666,11 @@ func (l *Leader) unseen(ctx context.Context, p nodes.Project, c nodes.FileChange
 	if err != nil {
 		return unread(err)
 	}
-	if c.Kind == nodes.KnowledgeDecisions {
+	switch c.Kind {
+	case nodes.KnowledgeDecisions:
 		return l.unseenSet(ctx, p, c, tip)
+	case nodes.RoadmapEdits:
+		return l.unseenRoadmap(ctx, p, c, tip)
 	}
 	changed := settings.TeamFile + " has changed on the default branch since you saw it, so it was not merged"
 	old, had, err := l.Publisher.TeamFile(ctx, p.Path, c.Base)

@@ -245,6 +245,8 @@ type NewTask struct {
 	Class process.Class
 	// Depth is the task's own, "" for the person's setting.
 	Depth process.Depth
+	// Spec is what the brief's "Spec:" line says, "" for a task that names no specification.
+	Spec string
 	// Card is what was read of the task's issue for the form, kept beside the brief; nil without one.
 	Card *tracker.Card
 }
@@ -382,6 +384,16 @@ type Tasks interface {
 	// one, and what Unstarted refuses. ReplaceBrief puts content in place of a brief with that digest.
 	EditBrief(root, id string, edit BriefEdit, expected string) (before, after []byte, err error)
 	ReplaceBrief(root, id string, content []byte, expected string) error
+	// LinkSpec links a task that is there to a specification; spec is what the line says.
+	//
+	//	MAY:      add one "Spec:" line under the title of task.md.
+	//	MUST:     keep every other byte; write nothing when the same line is there.
+	//	MUST NOT: touch a task Jig started or holds, or a file whose digest is not expected
+	//	          (ErrFileChanged); replace another Spec: line; move the task to another level of the
+	//	          queue; link a task whose id lacks the issue the specification's items share.
+	//
+	// A run reads its brief once, and Jig reads the line.
+	LinkSpec(root, id, spec, expected string) error
 	MayStart(root, id string) error
 	MayStartNew(root string, task NewTask) error
 	MayFix(root string, task NewTask) error

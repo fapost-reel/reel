@@ -205,3 +205,156 @@ func TestRoadmapCountsNothingButItems(t *testing.T) {
 		}
 	}
 }
+
+// filing is a roadmap with what an item may look like: plain, fog, with continuation lines, a CRLF
+// ending, fog whose whole text is on the line below, a repeat of a text.
+const filing = "# Roadmap\n" +
+	"\n" +
+	"## Phase 1 — Build\r\n" +
+	"- [ ] the reader — read it (after: the parser)\r\n" +
+	"  and keep it\r\n" +
+	"  * [ ] fog:  the page — show it\n" +
+	"- [ ] fog:\n" +
+	"  the queue — fill it\n" +
+	"- [x] `done` — the parser\n" +
+	"- [ ] `taken` — the writer\n" +
+	"- [ ] twice — once\n" +
+	"- [ ] twice — once\n" +
+	"prose - [ ] not an item\n" +
+	"- [ ] last — no newline"
+
+func itemsOf(t *testing.T, b []byte) (out []Counted) {
+	t.Helper()
+	for _, s := range ParseRoadmap(b).Count(nil) {
+		out = append(out, s.Items...)
+	}
+	return out
+}
+
+// changedLine is the one line two files differ in, -1 where they are alike and -2 for more.
+func changedLine(a, b []byte) int {
+	x, y := strings.SplitAfter(string(a), "\n"), strings.SplitAfter(string(b), "\n")
+	if len(x) != len(y) {
+		return -2
+	}
+	at := -1
+	for i := range x {
+		if x[i] != y[i] {
+			if at >= 0 {
+				return -2
+			}
+			at = i
+		}
+	}
+	return at
+}
+
+// Filing writes the id on the item's own line: the line's ending, the continuation lines and every
+// other line stay, and the name of the item with it.
+func TestFileChangesTheItemsLineAlone(t *testing.T) {
+	want := []string{
+		"- [ ] `new` — the reader — read it (after: the parser)\r\n",
+		"  * [ ] `new` — the page — show it\n",
+		"- [ ] `new` — \n",
+		"", "",
+		"- [ ] `new` — twice — once\n",
+		"- [ ] `new` — twice — once\n",
+		"- [ ] `new` — last — no newline",
+	}
+	items := itemsOf(t, []byte(filing))
+	if len(items) != len(want) {
+		t.Fatalf("%d items", len(items))
+	}
+	for i, item := range items {
+		if want[i] == "" {
+			continue
+		}
+		r := ParseRoadmap([]byte(filing))
+		if err := r.File(item.Line, "new"); err != nil {
+			t.Fatalf("%d: %v", i, err)
+		}
+		out := r.Bytes()
+		if at := changedLine([]byte(filing), out); at != item.Line || strings.SplitAfter(string(out), "\n")[at] != want[i] {
+			t.Errorf("%d: line %d is %q", i, at, out)
+		}
+		after := itemsOf(t, out)[i]
+		if after.Handle != item.Handle || after.Task != "new" || after.Fog {
+			t.Errorf("%d: %+v, was %+v", i, after, item)
+		}
+		title, _, _ := Parts(item.Text)
+		if planned := ParseRoadmap(out).Plan().Items[i]; planned.Task != "new" || planned.Title != title {
+			t.Errorf("%d: the plan reads %+v", i, planned)
+		}
+	}
+}
+
+func TestFileRefuses(t *testing.T) {
+	items := itemsOf(t, []byte(filing))
+	for name, c := range map[string]struct {
+		line int
+		task string
+	}{
+		"a checked item":     {items[3].Line, "new"},
+		"a filed item":       {items[4].Line, "new"},
+		"a continuation":     {items[0].Line + 1, "new"},
+		"prose":              {items[7].Line - 1, "new"},
+		"no such line":       {1000, "new"},
+		"a line before all":  {-1, "new"},
+		"no id":              {items[0].Line, ""},
+		"an id with a blank": {items[0].Line, "a b"},
+		"a path":             {items[0].Line, "../a"},
+		"a dotted id":        {items[0].Line, ".a"},
+	} {
+		r := ParseRoadmap([]byte(filing))
+		if err := r.File(c.line, c.task); err == nil || string(r.Bytes()) != filing {
+			t.Errorf("%s: %v, %q", name, err, r.Bytes())
+		}
+	}
+}
+
+// A check changes the mark of one line, and a repeat changes nothing.
+func TestCheckLineChecksOnce(t *testing.T) {
+	items := itemsOf(t, []byte(filing))
+	for _, i := range []int{0, 1, 4, 7} {
+		r := ParseRoadmap([]byte(filing))
+		changed, err := r.CheckLine(items[i].Line)
+		if err != nil || !changed {
+			t.Fatalf("%d: %t, %v", i, changed, err)
+		}
+		out := r.Bytes()
+		if at := changedLine([]byte(filing), out); at != items[i].Line {
+			t.Errorf("%d: line %d changed: %q", i, at, out)
+		}
+		if after := itemsOf(t, out)[i]; !after.Checked || after.Handle != items[i].Handle {
+			t.Errorf("%d: %+v", i, after)
+		}
+		if changed, err := r.CheckLine(items[i].Line); err != nil || changed || string(r.Bytes()) != string(out) {
+			t.Errorf("%d again: %t, %v", i, changed, err)
+		}
+	}
+	r := ParseRoadmap([]byte(filing))
+	if changed, err := r.CheckLine(items[3].Line); err != nil || changed {
+		t.Errorf("a checked one: %t, %v", changed, err)
+	}
+	for _, line := range []int{0, items[0].Line + 1, -1, 1000} {
+		if _, err := r.CheckLine(line); err == nil || string(r.Bytes()) != filing {
+			t.Errorf("line %d: %v", line, err)
+		}
+	}
+}
+
+// An item is found by its name, with its phase; a name of no item finds nothing.
+func TestFindByHandle(t *testing.T) {
+	r := ParseRoadmap([]byte(filing + "\n## Waves\n1. taken\n\n## Later\n- [ ] outside\n"))
+	for _, s := range r.Count(nil) {
+		for _, item := range s.Items {
+			got, phase, ok := r.Find(item.Handle)
+			if !ok || phase != s.Phase || got.Line != item.Line || got.Text != item.Text {
+				t.Errorf("%s: %+v in %d, %t", item.Handle, got, phase, ok)
+			}
+		}
+	}
+	if _, _, ok := r.Find("i-000000000000"); ok {
+		t.Error("found an item nobody has")
+	}
+}

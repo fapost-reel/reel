@@ -4,16 +4,21 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
 	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/lead"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 const commit = "abababababababababababababababababababab"
@@ -23,6 +28,12 @@ type leader struct {
 	read  lead.Specs
 	err   error
 	asked int
+	sent  []lead.RoadmapSet
+}
+
+func (l *leader) SendRoadmap(_ context.Context, _ string, s lead.RoadmapSet) (nodes.FileChange, error) {
+	l.sent = append(l.sent, s)
+	return nodes.FileChange{}, l.err
 }
 
 func (l *leader) ReadSpecs(context.Context, string) (lead.Specs, error) {
@@ -31,14 +42,15 @@ func (l *leader) ReadSpecs(context.Context, string) (lead.Specs, error) {
 }
 
 func given() lead.Specs {
-	return lead.Specs{Commit: commit, Files: []jigformat.SpecFiles{
-		{ID: "broken", Spec: []byte("# B\n")},
-		{ID: "epic", Spec: []byte("# E\n"), Roadmap: []byte("Epic: epic/e\n## Phase 1\n- [ ] a\n")},
-		{ID: "reel", Spec: []byte("# Reel — a tool\n\nSummary: Does <b>things</b>.\n"), Roadmap: []byte("## Phase 0 — Done before\n- [x] Old thing — was done\n" +
-			"## Phase 1 — Start\n- [x] `first` — Done thing — was done\n- [ ] `merged` — Merged thing — goal <script>x</script>\n" +
-			"- [ ] `going` — Going thing — goal\n- [ ] `filed` — Filed thing — goal (after: Going thing — reason)\n- [ ] Free thing — goal\n- [ ] fog: Far thing — unclear\n" +
-			"## Waves\n1. Done thing; Merged thing; Going thing; Free thing\n2. Filed thing\n3. ghost\n")},
-	}}
+	return lead.Specs{Commit: commit, Level: reach.Merge, Blocked: map[string]string{"epic": "an open epic holds the roadmap of epic"},
+		Unnamed: map[string][]string{"reel": {"stray"}}, Files: []jigformat.SpecFiles{
+			{ID: "broken", Spec: []byte("# B\n")},
+			{ID: "epic", Spec: []byte("# E\n"), Roadmap: []byte("Epic: epic/e\n## Phase 1\n- [ ] a\n")},
+			{ID: "reel", Spec: []byte("# Reel — a tool\n\nSummary: Does <b>things</b>.\n"), Roadmap: []byte("## Phase 0 — Done before\n- [x] Old thing — was done\n" +
+				"## Phase 1 — Start\n- [x] `first` — Done thing — was done\n- [ ] `merged` — Merged thing — goal <script>x</script>\n" +
+				"- [ ] `going` — Going thing — goal\n- [ ] `filed` — Filed thing — goal (after: Going thing — reason)\n- [ ] Free thing — goal\n- [ ] fog: Far thing — unclear\n" +
+				"## Waves\n1. Done thing; Merged thing; Going thing; Free thing\n2. Filed thing\n3. ghost\n")},
+		}}
 }
 
 func served(t *testing.T, l *leader) (e *reeltest.Env, at string) {
@@ -77,7 +89,8 @@ func read(e *reeltest.Env, at string) (out map[string]any) {
 	return out
 }
 
-// The answer the tests of the page read is the handler's own, but for the handles.
+// The answer the tests of the page read is the handler's own, but for the handles, which stand here
+// for the item's title.
 func TestTheAnswerIsWhatThePageReads(t *testing.T) {
 	e, at := served(t, &leader{read: given()})
 	got := read(e, at)
@@ -92,7 +105,7 @@ func TestTheAnswerIsWhatThePageReads(t *testing.T) {
 				if h := i["handle"].(string); !strings.HasPrefix(h, "i-") {
 					e.Errorf("handle %q", h)
 				}
-				i["handle"] = "H"
+				i["handle"] = "h:" + i["title"].(string)
 			}
 		}
 	}
@@ -174,5 +187,205 @@ func TestSpecsThatAreNotRead(t *testing.T) {
 	e, at = served(t, nil)
 	if got := read(e, at); got["error"] != "Runs need macOS." {
 		e.Errorf("%v", got)
+	}
+}
+
+// handleOf is the handle of the item of a roadmap whose title is title.
+func handleOf(t *testing.T, roadmap []byte, title string) string {
+	t.Helper()
+	for _, s := range jigformat.ParseRoadmap(roadmap).Count(nil) {
+		for _, i := range s.Items {
+			if got, _, _ := jigformat.Parts(i.Text); got == title {
+				return i.Handle
+			}
+		}
+	}
+	t.Fatalf("no item %q", title)
+	return ""
+}
+
+func itemOf(t *testing.T, got map[string]any, spec int, title string) map[string]any {
+	t.Helper()
+	for _, phase := range got["specs"].([]any)[spec].(map[string]any)["phases"].([]any) {
+		for _, item := range phase.(map[string]any)["items"].([]any) {
+			if i := item.(map[string]any); i["title"] == title {
+				return i
+			}
+		}
+	}
+	t.Fatalf("no item %q", title)
+	return nil
+}
+
+// An item is sent with the text it was shown as, held by the newest set that keeps it, and its task
+// is said to be in the queue only where a task of the set could wait for it.
+func TestWhatAnItemIsSentWith(t *testing.T) {
+	roadmap := []byte("## Phase 1 — Start\n- [ ] `fresh` — Fresh thing — goal\n- [ ] Free thing — goal\n- [ ] Bad \xff thing\n")
+	free := handleOf(t, roadmap, "Free thing")
+	// Each set also filed the item that names its task by now: it holds that one no longer.
+	filed := handleOf(t, roadmap, "Fresh thing")
+	set := func(id, url string, at time.Time, state nodes.ChangeState) nodes.FileChange {
+		return nodes.FileChange{ID: id, Kind: nodes.RoadmapEdits, Branch: "task/" + id, State: state, At: at, PullURL: url, PullNumber: 7,
+			Edits: []nodes.RoadmapEdit{{Spec: "a", Handle: free, Action: nodes.EditFile, Task: "free-" + id},
+				{Spec: "a", Handle: filed, Action: nodes.EditFile, Task: "fresh"}}}
+	}
+	then := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
+	l := &leader{read: lead.Specs{Commit: commit, Level: reach.Merge, Unsendable: "the last set of roadmap edits is still under way",
+		Files:   []jigformat.SpecFiles{{ID: "a", Spec: []byte("# A\n"), Roadmap: roadmap}},
+		Waiting: []nodes.FileChange{set("new", "https://github.com/o/r/pull/7", then.Add(time.Hour), nodes.ChangeWaiting), set("old", "", then, nodes.ChangePushed)},
+	}}
+	e, at := served(t, l)
+	e.Must(e.Engine.FileTasks(e.Ctx, e.Project.ID, []nodes.Filed{{Task: nodes.NewTask{ID: "fresh", Title: "Fresh", Goal: "A goal."}, Priority: 4}}))
+	got := read(e, at)
+	if got["level"] != string(reach.Merge) || got["unsendable"] != "The last set of roadmap edits is still under way." {
+		e.Errorf("%v %v", got["level"], got["unsendable"])
+	}
+	if h := got["holding"].([]any); len(h) != 2 || h[0] != "new" || h[1] != "old" {
+		e.Errorf("holding %v", h)
+	}
+	held := itemOf(t, got, 0, "Free thing")["held"]
+	want := map[string]any{"action": "file", "task": "free-new", "url": "https://github.com/o/r/pull/7", "number": float64(7), "branch": "task/new", "underWay": true}
+	if !reflect.DeepEqual(held, want) {
+		e.Errorf("held %v", held)
+	}
+	fresh := itemOf(t, got, 0, "Fresh thing")
+	if fresh["held"] != nil || fresh["queued"] != true || fresh["text"] != "`fresh` — Fresh thing — goal" {
+		e.Errorf("%v", fresh)
+	}
+	if itemOf(t, got, 0, "Free thing")["queued"] != false {
+		e.Errorf("queued without a task")
+	}
+	// What is no text cannot be sent back as it was, so it is sent as nothing and offers no edit.
+	if bad := itemOf(t, got, 0, "Bad \uFFFD thing"); bad["text"] != "" {
+		e.Errorf("%v", bad["text"])
+	}
+}
+
+// The page is told of the last set of roadmap edits, and of no other kind of change.
+func TestTheLastSetIsOnThePage(t *testing.T) {
+	e, at := served(t, &leader{read: given()})
+	page := func() map[string]any {
+		var set map[string]any
+		e.Get(strings.TrimSuffix(at, "/documents")).Prop(e, "set", &set)
+		return set
+	}
+	if got := page(); got != nil {
+		e.Errorf("%v", got)
+	}
+	then := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
+	e.Must(e.Store.Write(e.Ctx, func(tx nodes.Tx) error {
+		return tx.InsertFileChange(nodes.FileChange{ID: "s1", Project: e.Project.ID, Kind: nodes.RoadmapEdits, Branch: "task/roadmap-s1", Base: commit,
+			BaseBranch: "main", Level: reach.Commit, State: nodes.ChangeKept, Commit: commit, At: then, UpdatedAt: then,
+			Files: []nodes.WrittenFile{{Path: ".ai/specs/reel/roadmap.md", Before: []byte("a"), After: []byte("b")}},
+			Edits: []nodes.RoadmapEdit{{Spec: "reel", Handle: "i-1", Text: "Free thing", Phase: 1, Action: nodes.EditFile, Task: "free"}}})
+	}))
+	got := page()
+	var keys []string
+	for k := range got {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	// The page's tests make their own sets: a renamed field is seen here alone.
+	if want := []string{"at", "branch", "changedAt", "command", "edits", "id", "number", "reason", "state", "underWay", "url"}; !slices.Equal(keys, want) {
+		e.Errorf("%v", keys)
+	}
+	edits, _ := got["edits"].([]any)
+	if got["state"] != "kept" || got["underWay"] != false || got["command"] != "git merge task/roadmap-s1" || len(edits) != 1 ||
+		!reflect.DeepEqual(edits[0], map[string]any{"spec": "reel", "handle": "i-1", "action": "file", "task": "free"}) {
+		e.Errorf("%v", got)
+	}
+}
+
+const sending = `{"spec":"reel","items":[{"handle":"i-1","text":"Free thing — goal","phase":1,"checked":false,"task":"","action":"file",` +
+	`"title":"Free thing","id":"free-thing","goal":"Goal.","priority":3,"after":[{"task":"going"}],"linked":""},` +
+	`{"handle":"i-2","text":"Filed thing","phase":1,"checked":false,"task":"","action":"link","priority":4,"after":[],"linked":"stray"},` +
+	`{"handle":"i-3","text":"` + "`merged` — Merged thing" + `","phase":1,"checked":false,"task":"merged","action":"check"}]}`
+
+func refused(e *reeltest.Env, page reeltest.Page) (errs map[string]string) {
+	e.Helper()
+	page.Prop(e, "errors", &errs)
+	return errs
+}
+
+// A set goes out as the person made it, and each refusal comes back under its own key: a refusal
+// never looks like a sending.
+func TestASendingOfRoadmapEdits(t *testing.T) {
+	l := &leader{read: given()}
+	e, at := served(t, l)
+	from := strings.TrimSuffix(at, "/documents")
+	send := func() map[string]string { return refused(e, e.Post(from, from+"/send", sending)) }
+	want := lead.RoadmapSet{Spec: "reel", Items: []lead.RoadmapMark{
+		{Handle: "i-1", Text: "Free thing — goal", Phase: 1, Action: lead.MarkFile, Priority: 3,
+			New: &nodes.NewTask{ID: "free-thing", Title: "Free thing", Goal: "Goal."}, After: []nodes.After{{Task: "going"}}},
+		{Handle: "i-2", Text: "Filed thing", Phase: 1, Action: lead.MarkLink, Priority: 4, Linked: "stray"},
+		{Handle: "i-3", Text: "`merged` — Merged thing", Phase: 1, Task: "merged", Action: lead.MarkCheck},
+	}}
+	if got := send(); len(got) != 0 || len(l.sent) != 1 || !reflect.DeepEqual(l.sent[0], want) {
+		t.Fatalf("%q %+v", got, l.sent)
+	}
+	moved := &lead.RoadmapMovedError{Handles: []string{"i-1", "i-3"}}
+	for _, c := range []struct {
+		err       error
+		key, says string
+	}{
+		{moved, "changed", "i-1\ni-3"},
+		{&nodes.ItemsHeldError{Handles: []string{"i-2"}}, "held", "i-2"},
+		// Tasks were made, whatever stopped the roadmap: it is said so before anything else.
+		{&lead.TasksFiledError{IDs: []string{"free-thing"}, Err: moved}, "filed",
+			"The task free-thing is filed and in the queue; the roadmap was not sent: the roadmap changed since it was read: i-1, i-3. Link each to its item to send it again."},
+		{fmt.Errorf("%w: Nothing to send: every item is as asked already", nodes.ErrRefused), "roadmap", "Nothing to send: every item is as asked already."},
+		{fmt.Errorf("%w: free-thing is taken", nodes.ErrTaskExists), "roadmap", "The task already exists: free-thing is taken."},
+		// Folders were made and the queue or the next task failed: it never reads as nothing done.
+		{fmt.Errorf("%w, and not in the queue: free-thing. File them again with existing: %w", nodes.ErrTaskSaved, errors.New("disk full")), "saved",
+			"The task is saved, and not in the queue: free-thing: disk full."},
+		{errors.New("ship: the forge was not reached"), "roadmap", "The forge was not reached."},
+	} {
+		l.err = c.err
+		got := send()
+		if len(got) != 1 || got[c.key] != c.says {
+			t.Errorf("%v: %q", c.err, got)
+		}
+	}
+	l.err, l.sent = nil, nil
+	if got := refused(e, e.Post(from, from+"/send", `{"spec":"reel","items":[]}`)); got["roadmap"] != "Nothing was sent: no edit was given." || l.sent != nil {
+		t.Errorf("%q %+v", got, l.sent)
+	}
+	if page := e.Post(from, "/projects/no/specs/send", `{"spec":"reel","items":[]}`); page.Status != 404 {
+		t.Errorf("%d", page.Status)
+	}
+	e, at = served(t, nil)
+	from = strings.TrimSuffix(at, "/documents")
+	if got := refused(e, e.Post(from, from+"/send", sending)); got["roadmap"] != "Runs need macOS." {
+		t.Errorf("%q", got)
+	}
+}
+
+// A refusal reaches the page however long it is and however many items it names: the session that
+// carries it is a cookie. A key in it is taken out before the words are cut.
+func TestALongRefusalOfASending(t *testing.T) {
+	l := &leader{}
+	e, at := served(t, l)
+	e.CookiesFit()
+	from := strings.TrimSuffix(at, "/documents")
+	var handles []string
+	for i := range 60 {
+		handles = append(handles, fmt.Sprintf("i-%040d", i))
+	}
+	key := "ghp_" + strings.Repeat("a1B2", 9)
+	long := errors.New(strings.Repeat("x", 880) + " " + key + strings.Repeat(" y", 3000))
+	for name, err := range map[string]error{"changed": &lead.RoadmapMovedError{Handles: handles}, "held": &nodes.ItemsHeldError{Handles: handles},
+		"filed": &lead.TasksFiledError{IDs: handles, Err: long}, "roadmap": long} {
+		l.err = err
+		got := refused(e, e.Post(from, from+"/send", sending))
+		if got[name] == "" || strings.Contains(got[name], "ghp_") {
+			t.Errorf("%s: %q", name, got)
+		}
+		if name == "changed" || name == "held" {
+			for _, h := range strings.Split(got[name], "\n") {
+				if !slices.Contains(handles, h) {
+					t.Errorf("%s names %q", name, h)
+				}
+			}
+		}
 	}
 }
