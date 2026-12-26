@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -25,25 +26,30 @@ import (
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/internal/prepared"
 )
 
 // gitOut runs git with nothing of the person's configuration. It never refreshes an index, so
 // that looking at a repository changes nothing in it.
 func gitOut(t *testing.T, dir string, env []string, args ...string) string {
 	t.Helper()
+	out, err := tryGit(dir, env, args...)
+	if err != nil {
+		t.Errorf("git %v: %v", args, err)
+	}
+	return out
+}
+
+func tryGit(dir string, env []string, args ...string) (string, error) {
 	cmd := exec.Command("git", append([]string{"-c", "core.hooksPath=/dev/null", "-c", "init.defaultBranch=main"}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
 		"GIT_OPTIONAL_LOCKS=0"}, env...)
 	out, err := cmd.Output()
-	if err != nil {
-		if exit, ok := err.(*exec.ExitError); ok {
-			t.Errorf("git %v: %v: %s", args, err, exit.Stderr)
-		} else {
-			t.Errorf("git %v: %v", args, err)
-		}
+	if exit, ok := err.(*exec.ExitError); ok {
+		err = fmt.Errorf("%w: %s", err, exit.Stderr)
 	}
-	return string(out)
+	return string(out), err
 }
 
 func put(t *testing.T, path, content string) {
@@ -62,29 +68,70 @@ type repository struct {
 	path, bare, base string
 }
 
+// preparedDir is where what the tests of this package build once is kept; TestMain sets it.
+var preparedDir string
+
+// builtRepository is the checkout and the origin, built once: each test gets copies of its own.
+var builtRepository = sync.OnceValues(func() (built repository, err error) {
+	root, err := os.MkdirTemp(preparedDir, "repository")
+	if err == nil {
+		root, err = filepath.EvalSymlinks(root)
+	}
+	if err != nil {
+		return built, err
+	}
+	built = repository{path: filepath.Join(root, "app"), bare: filepath.Join(root, "origin.git")}
+	run := func(dir string, env []string, args ...string) (out string) {
+		if err == nil {
+			if out, err = tryGit(dir, env, args...); err != nil {
+				err = fmt.Errorf("git %v: %w", args, err)
+			}
+		}
+		return out
+	}
+	put := func(name, content string) {
+		path := filepath.Join(built.path, name)
+		if err == nil {
+			err = errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte(content), 0o644))
+		}
+	}
+	run(root, nil, "init", "-q", "--template=", "--bare", built.bare)
+	run(root, nil, "init", "-q", "--template=", built.path)
+	put(".gitignore", ".ai/workspace\n.ai/runtime\n*.pid\n")
+	put("code.txt", "before\n")
+	for _, name := range []string{"GLOSSARY.md", "ARCHITECTURE.md", "RULES.md"} {
+		put(filepath.Join(".ai", "knowledge", name), "# "+name+"\n")
+	}
+	run(built.path, nil, "add", "-A")
+	run(built.path, []string{"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@example.invalid", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@example.invalid"},
+		"commit", "-qm", "first")
+	run(built.path, nil, "config", "user.name", "Ada Person")
+	run(built.path, nil, "config", "user.email", "ada@example.invalid")
+	run(built.path, nil, "remote", "add", "origin", built.bare)
+	run(built.path, nil, "push", "-q", "origin", "main")
+	run(built.path, nil, "remote", "set-url", "origin", "https://github.com/owner/name.git")
+	built.base = strings.TrimSpace(run(built.path, nil, "rev-parse", "HEAD"))
+	return built, err
+})
+
 func newRepository(t *testing.T) repository {
 	t.Helper()
+	built, err := builtRepository()
+	if err != nil {
+		t.Fatal(err)
+	}
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := repository{path: filepath.Join(root, "app"), bare: filepath.Join(root, "origin.git")}
-	gitOut(t, root, nil, "init", "-q", "--bare", r.bare)
-	gitOut(t, root, nil, "init", "-q", r.path)
-	put(t, filepath.Join(r.path, ".gitignore"), ".ai/workspace\n.ai/runtime\n*.pid\n")
-	put(t, filepath.Join(r.path, "code.txt"), "before\n")
-	for _, name := range []string{"GLOSSARY.md", "ARCHITECTURE.md", "RULES.md"} {
-		put(t, filepath.Join(r.path, ".ai", "knowledge", name), "# "+name+"\n")
+	r := repository{path: filepath.Join(root, "app"), bare: filepath.Join(root, "origin.git"), base: built.base}
+	err = errors.Join(prepared.Copy(built.path, r.path), prepared.Copy(built.bare, r.bare))
+	if err == nil {
+		err = prepared.Refresh(r.path)
 	}
-	gitOut(t, r.path, nil, "add", "-A")
-	gitOut(t, r.path, []string{"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@example.invalid", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@example.invalid"},
-		"commit", "-qm", "first")
-	gitOut(t, r.path, nil, "config", "user.name", "Ada Person")
-	gitOut(t, r.path, nil, "config", "user.email", "ada@example.invalid")
-	gitOut(t, r.path, nil, "remote", "add", "origin", r.bare)
-	gitOut(t, r.path, nil, "push", "-q", "origin", "main")
-	gitOut(t, r.path, nil, "remote", "set-url", "origin", "https://github.com/owner/name.git")
-	r.base = strings.TrimSpace(gitOut(t, r.path, nil, "rev-parse", "HEAD"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	return r
 }
 
@@ -270,6 +317,8 @@ type visitor struct {
 	t      *testing.T
 	client *http.Client
 	origin string
+	// whole is the last whole load of each path, which a refresh of it names.
+	whole sync.Map
 }
 
 func visit(t *testing.T, data string) *visitor {
@@ -279,7 +328,7 @@ func visit(t *testing.T, data string) *visitor {
 		t.Fatal(err)
 	}
 	client, origin := enter(t, link)
-	return &visitor{t, client, origin}
+	return &visitor{t: t, client: client, origin: origin}
 }
 
 var (
@@ -290,6 +339,8 @@ var (
 type shown struct {
 	// url is the path the browser ends at.
 	url, token string
+	Component  string                     `json:"component"`
+	Version    string                     `json:"version"`
 	Props      map[string]json.RawMessage `json:"props"`
 }
 
@@ -316,7 +367,60 @@ func (v *visitor) read(res *http.Response, err error) (out shown) {
 
 func (v *visitor) get(path string) shown {
 	v.t.Helper()
-	return v.read(v.client.Get(v.origin + path))
+	page := v.read(v.client.Get(v.origin + path))
+	v.whole.Store(path, page)
+	return page
+}
+
+// patience is how long a test waits for what the daemon or a program of it is to do. A busy Mac does
+// not reach it, and a hang is told before go test gives up at ten minutes.
+const patience = 3 * time.Minute
+
+// refresh reads props of a page again as its live refresh does, which asks neither git nor the forge
+// for the page's words. An answer that lacks one of them is no answer: a wait would look at nothing.
+func (v *visitor) refresh(of shown, props ...string) (out shown, err error) {
+	req, err := http.NewRequest(http.MethodGet, v.origin+of.url, nil)
+	if err != nil {
+		return out, err
+	}
+	req.Header.Set("X-Inertia", "true")
+	req.Header.Set("X-Inertia-Version", of.Version)
+	req.Header.Set("X-Inertia-Partial-Component", of.Component)
+	req.Header.Set("X-Inertia-Partial-Data", strings.Join(props, ","))
+	res, err := v.client.Do(req)
+	if err != nil {
+		return out, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	raw, err := io.ReadAll(res.Body)
+	if err != nil {
+		return out, err
+	}
+	if err := json.Unmarshal(raw, &out); res.StatusCode != http.StatusOK || err != nil {
+		return out, fmt.Errorf("a refresh of %s answers %d: %.300s", of.url, res.StatusCode, raw)
+	}
+	for _, name := range props {
+		if _, ok := out.Props[name]; !ok {
+			return out, fmt.Errorf("a refresh of %s holds no %s: %.300s", of.url, name, raw)
+		}
+	}
+	out.url, out.token = of.url, of.token
+	return out, nil
+}
+
+// look is what the page at path shows of props, for a wait that asks again and again: whole the first
+// time, then as the page's refresh reads it.
+func (v *visitor) look(path string, props ...string) shown {
+	v.t.Helper()
+	whole, ok := v.whole.Load(path)
+	if !ok {
+		return v.get(path)
+	}
+	out, err := v.refresh(whole.(shown), props...)
+	if err != nil {
+		v.t.Fatal(err)
+	}
+	return out
 }
 
 // post sends what a button of the page at from would, and fails the test on a refusal.
@@ -389,14 +493,17 @@ func (r shownRun) attempts() (ids []string) {
 // until reads the page until ok says so.
 func (v *visitor) until(path, what string, ok func(shownRun) bool) (shown, shownRun) {
 	v.t.Helper()
-	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(50 * time.Millisecond) {
-		page := v.get(path)
-		run := page.run(v.t)
+	for deadline := time.Now().Add(patience); ; time.Sleep(50 * time.Millisecond) {
+		run := v.look(path, "run").run(v.t)
 		if ok(run) {
-			return page, run
+			// What the test reads next is of the whole page.
+			page := v.get(path)
+			if run = page.run(v.t); ok(run) {
+				return page, run
+			}
 		}
 		if time.Now().After(deadline) {
-			v.t.Fatalf("the run is never %s: %+v, journal %s", what, run, page.Props["journal"])
+			v.t.Fatalf("the run is never %s: %+v, journal %s", what, run, v.get(path).Props["journal"])
 		}
 	}
 }

@@ -12,6 +12,7 @@ import (
 // An action names the stop it was shown: once the run has moved on it is refused, says so and shows
 // how things stand now.
 func TestAStaleAnswerIsRefused(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	r := e.Start("small-change")
 	ask(e, r.ID)

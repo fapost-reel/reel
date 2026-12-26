@@ -236,7 +236,7 @@ func wholeChain(t *testing.T, where func(data string) (workspace.Sandbox, worksp
 	}
 
 	// The checkout is as it was, but for the person's own file, and its .git untouched.
-	for deadline := time.Now().Add(30 * time.Second); gitOut(t, repo.path, nil, "status", "--porcelain", "--untracked-files=all") != "?? notes.txt\n"; time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); gitOut(t, repo.path, nil, "status", "--porcelain", "--untracked-files=all") != "?? notes.txt\n"; time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the checkout stays changed: %s", gitOut(t, repo.path, nil, "status", "--porcelain"))
 		}
@@ -257,4 +257,26 @@ func wholeChain(t *testing.T, where func(data string) (workspace.Sandbox, worksp
 func TestARunFromThePageToThePullRequest(t *testing.T) {
 	t.Parallel()
 	wholeChain(t, func(string) (workspace.Sandbox, workspace.Trees) { return openSandbox{}, plainTrees{t} })
+}
+
+// A wait reads what it looks at as the page's live refresh does, which asks neither git nor the forge
+// for the page's words. An answer that lacks it fails the wait: it would else never end, or pass at once.
+func TestAWaitReadsThePageAsItsRefreshDoes(t *testing.T) {
+	t.Parallel()
+	repo := newRepository(t)
+	v, _ := daemonWithForge(t, repo)
+	at := addProject(t, v, repo, "change-word")
+	whole := v.get(at)
+	again, err := v.refresh(whole, "runs")
+	if err != nil || again.Props["runs"] == nil || whole.Props["forge"] == nil || again.Props["forge"] != nil {
+		t.Errorf("%v: runs %s, forge %s", err, again.Props["runs"], again.Props["forge"])
+	}
+	if _, err := v.refresh(whole, "runs", "nothing"); err == nil {
+		t.Error("an answer without a prop passed")
+	}
+	other := whole
+	other.Version = "another"
+	if _, err := v.refresh(other, "runs"); err == nil {
+		t.Error("an answer of another page passed")
+	}
 }

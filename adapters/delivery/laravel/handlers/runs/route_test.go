@@ -75,6 +75,7 @@ func shownRun(e *reeltest.Env, r nodes.Run) (run routedRun, w *classStop) {
 // A plan and a change may ask for another class, and each stop still has its button, its direction
 // and its reason.
 func TestAClassStopSaysItsDirection(t *testing.T) {
+	t.Parallel()
 	t.Run("a plan that asks for less", func(t *testing.T) {
 		e, r := routed(t, process.T2, "")
 		done(e, r.ID, "")
@@ -98,6 +99,7 @@ func TestAClassStopSaysItsDirection(t *testing.T) {
 // A run that replaced another takes what was made: those stages are done, not "not started", and
 // the page says the class was lowered and why.
 func TestARunThatStartsInTheMiddle(t *testing.T) {
+	t.Parallel()
 	e, r := routed(t, process.T2, "")
 	done(e, r.ID, "")
 	done(e, r.ID, "class: T1\nclass_reason: one file and a test")
@@ -129,6 +131,7 @@ func TestARunThatStartsInTheMiddle(t *testing.T) {
 }
 
 func TestTheDepthOfARunIsShown(t *testing.T) {
+	t.Parallel()
 	for depth, want := range map[process.Depth]string{"": "", process.Lean: "lean", process.Hotfix: "hotfix"} {
 		e, r := routed(t, process.T2, depth)
 		e.Serve(e.Deps())
@@ -141,6 +144,7 @@ func TestTheDepthOfARunIsShown(t *testing.T) {
 // A run is sent back from the stop its two repairs led to, and a run with no reader of repairs from
 // the first failed report.
 func TestAReviewStopCanBeSentBack(t *testing.T) {
+	t.Parallel()
 	sendBack := func(t *testing.T, e *reeltest.Env, r nodes.Run) {
 		serveWith(e, &machine{e: e})
 		_, w := shownRun(e, r)

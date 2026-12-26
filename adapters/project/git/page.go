@@ -14,11 +14,7 @@ func (Source) Base(ctx context.Context, root string) (string, error) { return Ba
 // HasTeamFile reports whether the commit holds the team's file. Team sets nothing both for no file
 // and for one that names none of the keys, and the page says which it is.
 func (s Source) HasTeamFile(ctx context.Context, root, commit string) (bool, error) {
-	root, err := s.Copies.Holding(ctx, root, commit)
-	if err != nil {
-		return false, err
-	}
-	sha, err := resolve(ctx, root, commit)
+	root, sha, err := s.Copies.holding(ctx, root, commit)
 	if err != nil {
 		return false, err
 	}

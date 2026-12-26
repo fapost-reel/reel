@@ -88,10 +88,10 @@ func carries(t *testing.T, team map[string]string) {
 		if got != "dep\n" {
 			t.Errorf("the tree holds %q", got)
 		}
-	case <-time.After(60 * time.Second):
+	case <-time.After(patience):
 		t.Fatalf("never implemented: %s", v.get(at).Props["autopilot"])
 	}
-	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); ; time.Sleep(50 * time.Millisecond) {
 		if merged, _ := forge.merges(); len(merged) == 1 {
 			sent := gitOut(t, repo.bare, nil, "ls-tree", "-r", "--name-only", merged[0])
 			if strings.Contains(sent, "node_modules") || !strings.Contains(sent, "change-word.txt") {

@@ -26,6 +26,7 @@ func TestTheChainOnGitLab(t *testing.T) {
 	t.Parallel()
 	for _, level := range []string{"branch", "pull_request", "merge", "held"} {
 		t.Run(level, func(t *testing.T) {
+			t.Parallel()
 			held := level == "held"
 			if held {
 				level = "merge"
@@ -46,7 +47,8 @@ func TestTheChainOnGitLab(t *testing.T) {
 						GitHub: &github.Forge{GH: "/nonexistent/gh", SSH: "/nonexistent/ssh"},
 						GitLab: &gitlab.Forge{BaseURL: server.URL, Glab: glab.Program, SSH: "/nonexistent/ssh"},
 					},
-					poll: 20 * time.Millisecond, mergePoll: 20 * time.Millisecond,
+					// Each look at a merge request starts glab three times.
+					poll: 20 * time.Millisecond, mergePoll: 200 * time.Millisecond,
 				}
 			})
 			daemon := start(t, data, "--no-open")
@@ -106,7 +108,25 @@ func TestTheChainOnGitLab(t *testing.T) {
 				commit := strings.TrimSpace(gitOut(t, there, nil, "rev-parse", pushed[0]))
 				// Several looks find it running, though GitLab itself would merge.
 				pipe("running")
-				time.Sleep(500 * time.Millisecond)
+				looks := func() (n int) {
+					server.Lock()
+					defer server.Unlock()
+					for _, r := range server.Requests {
+						if strings.HasSuffix(r.Path, "/merge_requests/1") {
+							n++
+						}
+					}
+					return n
+				}
+				before := looks()
+				for deadline := time.Now().Add(patience); looks() < before+4; time.Sleep(20 * time.Millisecond) {
+					if n := pipe("running"); n != 0 {
+						t.Fatalf("asked to merge %d times past a running pipeline", n)
+					}
+					if time.Now().After(deadline) {
+						t.Fatal("the merge request is not looked at")
+					}
+				}
 				if n := pipe("running"); n != 0 {
 					t.Fatalf("asked to merge %d times past a running pipeline", n)
 				}
@@ -118,14 +138,14 @@ func TestTheChainOnGitLab(t *testing.T) {
 				pipe("success")
 				if !held {
 					// The run is a person's own, so they are asked, for the very commit, once it is green.
-					for deadline := time.Now().Add(30 * time.Second); len(ended(nodes.PullReady)) == 0; time.Sleep(50 * time.Millisecond) {
+					for deadline := time.Now().Add(patience); len(ended(nodes.PullReady)) == 0; time.Sleep(50 * time.Millisecond) {
 						if time.Now().After(deadline) {
 							t.Fatal("nobody was asked about the merge")
 						}
 					}
 					v.post(runAt, runAt+"/merge", map[string]any{"commit": commit, "merge": true})
 				}
-				for deadline := time.Now().Add(30 * time.Second); len(ended(want)) == 0; time.Sleep(50 * time.Millisecond) {
+				for deadline := time.Now().Add(patience); len(ended(want)) == 0; time.Sleep(50 * time.Millisecond) {
 					if time.Now().After(deadline) {
 						t.Fatalf("the wait did not end: %+v", ended("pull.left"))
 					}
