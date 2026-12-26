@@ -24,7 +24,7 @@ func checking(t *testing.T, profile string, files map[string]string, cli string)
 	t.Helper()
 	f := checkingCold(t, profile, files, cli)
 	if _, ok := files["go.mod"]; ok {
-		f.runtime.Sandbox = warmed{f.runtime.Sandbox, goCache(t)}
+		f.runtime.Sandbox = warmed{f.runtime.Sandbox, goCachePath, goCache(t)}
 	}
 	return f
 }
