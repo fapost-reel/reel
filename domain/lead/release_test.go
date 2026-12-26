@@ -19,6 +19,7 @@ import (
 	"github.com/fapost-reel/reel/domain/process/processtest"
 	"github.com/fapost-reel/reel/domain/reach"
 	releasing "github.com/fapost-reel/reel/domain/release"
+	"github.com/fapost-reel/reel/domain/workspace"
 )
 
 // release is a commit of its own, so that a merge of it can be told from one of any other.
@@ -152,11 +153,16 @@ type releases struct {
 	err    error
 	asked  int
 	prefix *string
+	// chosen is what is answered once a prefix is named, where that differs.
+	chosen *releasing.Since
 }
 
 func (r *releases) SinceRelease(_ context.Context, _, _ string, prefix *string) (releasing.Since, error) {
 	r.asked++
 	r.prefix = prefix
+	if prefix != nil && r.chosen != nil {
+		return *r.chosen, r.err
+	}
 	return r.since, r.err
 }
 
@@ -515,4 +521,250 @@ func TestTheAutopilotTakesNoRelease(t *testing.T) {
 			return err
 		})
 	})
+}
+
+// releaseBase are the files of the default branch; "unreadable" is one that cannot be read.
+type releaseBase map[string]string
+
+func (f releaseBase) AtCommit(_ context.Context, _, commit, name string) ([]byte, bool, error) {
+	text, ok := f[name]
+	switch {
+	case commit != base:
+		return nil, false, errors.New("another commit")
+	case text == "unreadable":
+		return nil, false, errors.New("it is a link")
+	}
+	return []byte(text), ok, nil
+}
+
+func (releaseBase) InTree(context.Context, string, string) ([]byte, bool, error) {
+	return nil, false, errors.New("no tree is read at a start")
+}
+
+const releaseRules = "Number: VERSION\nNotes: CHANGES.txt\nTag: vX.Y.Z by a person\n"
+
+// preparing is a planned release with all that a press needs: what is merged and the project's rules.
+type preparing struct {
+	*world
+	origin *releases
+	files  releaseBase
+}
+
+func newPreparing(t *testing.T, chosen ...string) *preparing {
+	t.Helper()
+	w, l, _ := planning(t, chosen...)
+	w.must(l.PlanRelease(w.ctx, w.project, chosen))
+	w.source.Proc.Release = processtest.Shipping(process.T2)
+	for _, s := range w.source.Proc.Release.Stages {
+		w.source.Proc.Instructions[s.InstructionVersion] = processtest.Instruction(s.Name)
+	}
+	merge := func(sha, subject string) releasing.Commit {
+		return releasing.Commit{SHA: strings.Repeat(sha, 40), Parents: []string{"a", "b"}, Subject: subject, Body: "A title"}
+	}
+	return &preparing{world: w,
+		origin: &releases{since: releasing.Since{Tip: base, Release: strings.Repeat("f", 40), Tag: releasing.Tag{Name: "v1.0.0", Prefix: "v", Number: "1.0.0"},
+			Commits: []releasing.Commit{merge("c", "Merge pull request #2 from o/task/second"), merge("d", "Merge pull request #1 from o/task/first")}}},
+		files: releaseBase{artifacts.ReleaseRulesFile: releaseRules, "VERSION": "1.0.0\n"},
+	}
+}
+
+func (p *preparing) leading() *lead.Leader {
+	l := p.leader(p.store)
+	l.Releases, l.Engine.Files = p.origin, p.files
+	l.Swept()
+	return l
+}
+
+func (p *preparing) prepare(ask lead.ReleaseAsk) (nodes.Run, error) {
+	return p.leading().PrepareRelease(p.ctx, p.project, ask, nil)
+}
+
+// told is what the run is told of the release.
+func (p *preparing) told(run string) artifacts.ReleaseContent {
+	p.t.Helper()
+	var digest string
+	p.must(p.store.Read(p.ctx, func(tx nodes.Tx) error {
+		r, err := tx.Run(run)
+		if err != nil {
+			return err
+		}
+		all, err := tx.Artifacts(r.Project, r.Task)
+		for _, a := range all {
+			if a.Kind == artifacts.Release {
+				digest = a.Digest
+			}
+		}
+		return err
+	}))
+	b, err := p.content.Get(p.ctx, digest)
+	p.must(err)
+	got, err := artifacts.ParseRelease(b)
+	p.must(err)
+	return got
+}
+
+func TestAReleaseIsPreparedFromTheBranchAsItIsAtThePress(t *testing.T) {
+	p := newPreparing(t)
+	// What the person has checked out is nothing to it.
+	p.trees.main = workspace.ErrBusy
+	run, err := p.prepare(lead.ReleaseAsk{})
+	p.must(err)
+	if !run.Release || run.Mode != nodes.Manual || run.BaseCommit != base || run.Tree == root || run.Tree == "" || p.origin.asked != 1 {
+		t.Fatalf("%+v, asked %d", run, p.origin.asked)
+	}
+	got := p.told(run.ID)
+	want := artifacts.ReleaseContent{
+		Last:  artifacts.ReleaseLast{Number: "1.0.0", Tag: "v1.0.0", Commit: strings.Repeat("f", 40)},
+		Rules: artifacts.ReleaseRules{Number: "VERSION", Notes: "CHANGES.txt", Tag: "vX.Y.Z by a person"},
+		Changes: []artifacts.ReleaseInputChange{
+			{Commit: strings.Repeat("c", 40), Title: "A title", Request: 2, Task: "second"},
+			{Commit: strings.Repeat("d", 40), Title: "A title", Request: 1, Task: "first"},
+		},
+	}
+	if fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", want) {
+		t.Errorf("told %+v\nwant %+v", got, want)
+	}
+}
+
+// While Reel prepares it the plan is not changed, a second press starts nothing and the page does not
+// say Jig has it. A cancelled run leaves the plan to be prepared again.
+func TestAReleaseUnderPreparationIsHeld(t *testing.T) {
+	p := newPreparing(t, "a")
+	p.tasks.Alter(func(_ string, q *nodes.Queue) {
+		for i := range q.Items {
+			for n := range q.Items[i].Waits {
+				q.Items[i].Waits[n].State = nodes.DepFinished
+			}
+		}
+	})
+	run, err := p.prepare(lead.ReleaseAsk{})
+	p.must(err)
+	l := p.leading()
+	got := releaseRead(p.world, l)
+	if got.Plan == nil || got.Plan.Started || got.Plan.Run != run.ID {
+		t.Fatalf("%+v", got.Plan)
+	}
+	if _, err := p.prepare(lead.ReleaseAsk{}); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "being prepared") {
+		t.Errorf("a second press: %v", err)
+	}
+	q, err := p.tasks.Queue(root)
+	p.must(err)
+	if err := l.ChangeRelease(p.ctx, p.project, "a", false, q.Revision); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "cancel") {
+		t.Errorf("changed under the run: %v", err)
+	}
+	if err := l.DropRelease(p.ctx, p.project, got.Plan.Task, q.Revision); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "cancel") {
+		t.Errorf("dropped under the run: %v", err)
+	}
+	p.must(l.Engine.Cancel(p.ctx, run.ID, "not now"))
+	again, err := p.prepare(lead.ReleaseAsk{})
+	p.must(err)
+	if again.ID == run.ID {
+		t.Errorf("no new run")
+	}
+}
+
+// Whatever stops a press stops it with words and leaves no run and no tree.
+func TestAReleaseThatCannotBeMadeStartsNothing(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(*preparing)
+		chosen []string
+		ask    lead.ReleaseAsk
+		says   string
+	}{
+		"the level Commit":          {change: func(p *preparing) { p.must(p.engine(p.store).SetReach(p.ctx, p.project, reach.Commit)) }, says: "level Commit"},
+		"a task not merged":         {chosen: []string{"a"}, says: "waits for"},
+		"a silent origin":           {change: func(p *preparing) { p.origin.err = fault{executors.Network} }, says: "try again"},
+		"nothing merged":            {change: func(p *preparing) { p.origin.since.Commits = nil }, says: "nothing was merged"},
+		"not tagged":                {change: func(p *preparing) { p.origin.since.Untagged = true }, says: "tag it first"},
+		"a from on a later release": {ask: lead.ReleaseAsk{From: strings.Repeat("d", 40)}, says: "first release"},
+		"a from off the line": {change: func(p *preparing) { p.origin.since.Release, p.origin.since.Tag = "", releasing.Tag{} },
+			ask: lead.ReleaseAsk{From: strings.Repeat("e", 40)}, says: "first-parent"},
+		"no route":               {change: func(p *preparing) { p.source.Proc.Release, p.source.Proc.ReleaseWhy = process.Route{}, "no reader" }, says: "no reader"},
+		"the send cannot be":     {change: func(p *preparing) { p.outbox.refuse = errors.New("no token") }, says: "could not be sent"},
+		"the number's file gone": {change: func(p *preparing) { delete(p.files, "VERSION") }, says: "VERSION"},
+		"the notes are a link":   {change: func(p *preparing) { p.files["CHANGES.txt"] = "unreadable" }, says: "CHANGES.txt"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newPreparing(t, c.chosen...)
+			if c.change != nil {
+				c.change(p)
+			}
+			_, err := p.prepare(c.ask)
+			if !errors.Is(err, nodes.ErrRefused) && !errors.Is(err, p.outbox.refuse) || err == nil || !strings.Contains(err.Error(), c.says) {
+				t.Errorf("%v, want it to say %q", err, c.says)
+			}
+			if len(p.runs()) != 0 || len(p.trees.created) != 0 {
+				t.Errorf("runs %d, trees %v", len(p.runs()), p.trees.created)
+			}
+		})
+	}
+}
+
+func TestAnAgentPreparesNoRelease(t *testing.T) {
+	p := newPreparing(t)
+	if _, err := p.leading().PrepareRelease(p.agentCtx(), p.project, lead.ReleaseAsk{}, nil); !errors.Is(err, nodes.ErrRefused) || len(p.runs()) != 0 {
+		t.Errorf("%v", err)
+	}
+	// The tree made for it does not stay.
+	if len(p.trees.list) != 0 {
+		t.Errorf("trees %v", p.trees.list)
+	}
+}
+
+// Rules that are not there or cannot be read are asked, never guessed; the answers become the text
+// the run adds, and a first release may count from a commit of the line.
+func TestTheRulesOfAReleaseAreAsked(t *testing.T) {
+	for name, text := range map[string]string{"none": "", "half": "Number: VERSION\n", "a link": "unreadable"} {
+		t.Run(name, func(t *testing.T) {
+			p := newPreparing(t)
+			p.origin.since.Release, p.origin.since.Tag = "", releasing.Tag{}
+			if text == "" {
+				delete(p.files, artifacts.ReleaseRulesFile)
+			} else {
+				p.files[artifacts.ReleaseRulesFile] = text
+			}
+			if _, err := p.prepare(lead.ReleaseAsk{}); !errors.Is(err, lead.ErrReleaseRules) || !errors.Is(err, nodes.ErrRefused) || len(p.runs()) != 0 {
+				t.Fatalf("%v", err)
+			}
+			rules := releasing.Rules{Number: "VERSION", Tag: "vX.Y.Z by CI"}
+			run, err := p.prepare(lead.ReleaseAsk{Rules: &rules, Raises: "A fix raises the last part.", From: strings.Repeat("d", 40)})
+			p.must(err)
+			got := p.told(run.ID)
+			if got.Rules != (artifacts.ReleaseRules{Number: "VERSION", Tag: "vX.Y.Z by CI"}) || !strings.Contains(got.Document, "A fix raises the last part.") ||
+				len(got.Changes) != 1 || got.Last != (artifacts.ReleaseLast{}) {
+				t.Errorf("%+v", got)
+			}
+		})
+	}
+	// Nothing in the project would change, so there is nothing to send.
+	p := newPreparing(t)
+	p.files[artifacts.ReleaseRulesFile] = "Number: only in the tag\nNotes: none\nTag: vX.Y.Z by a person\n"
+	if _, err := p.prepare(lead.ReleaseAsk{}); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "notes file") || len(p.runs()) != 0 {
+		t.Errorf("%v", err)
+	}
+}
+
+// Several prefixes take two readings, which have to be of one tip.
+func TestTheRulesPickTheTagsOfARelease(t *testing.T) {
+	for name, moved := range map[string]bool{"one tip": false, "moved": true} {
+		t.Run(name, func(t *testing.T) {
+			p := newPreparing(t)
+			p.origin.since.Prefixes = []string{"api-", "v"}
+			picked := p.origin.since
+			p.origin.since = releasing.Since{Prefixes: picked.Prefixes}
+			if moved {
+				picked.Tip = strings.Repeat("9", 40)
+			}
+			p.origin.chosen = &picked
+			run, err := p.prepare(lead.ReleaseAsk{})
+			switch {
+			case moved:
+				if !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "moved") || len(p.runs()) != 0 {
+					t.Errorf("%v", err)
+				}
+			case err != nil || run.BaseCommit != base || p.origin.prefix == nil || *p.origin.prefix != "v":
+				t.Errorf("%v %+v", err, run)
+			}
+		})
+	}
 }

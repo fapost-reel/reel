@@ -166,6 +166,9 @@ func (l *Leader) ChangeRelease(ctx context.Context, project, task string, wait b
 		return fmt.Errorf("%w: no release is planned any more, so nothing was changed: reload the page", nodes.ErrRefused)
 	}
 	plan := found.queued[0]
+	if plan.Run != "" {
+		return fmt.Errorf("%w: Reel prepares %s: cancel its run first", nodes.ErrRefused, plan.ID)
+	}
 	if plan.Started {
 		return fmt.Errorf("%w: %s was started in Jig: finish it there", nodes.ErrRefused, plan.ID)
 	}

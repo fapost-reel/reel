@@ -168,12 +168,12 @@ func (l *Leader) fixTree(ctx context.Context, p nodes.Project, team settings.Tea
 	}
 	tree, err = l.Trees.Create(ctx, uuid.NewV7().String(), from, p.Path, base, team.Carry)
 	if err != nil {
-		return tree, nil, fmt.Errorf("a tree for the fix could not be made: %w", err)
+		return tree, nil, fmt.Errorf("a tree of the run could not be made: %w", err)
 	}
 	left, err := l.Trees.Fill(ctx, tree, p.Path, beyond(derived, team.Carry))
 	if err != nil {
 		l.removeTree(ctx, tree)
-		return tree, nil, fmt.Errorf("a tree for the fix could not be made: %w", err)
+		return tree, nil, fmt.Errorf("a tree of the run could not be made: %w", err)
 	}
 	for _, x := range left {
 		l.log().Warn("a tree is made without something", "project", p.Path, "what", x.What, "error", x.Err)
@@ -184,7 +184,7 @@ func (l *Leader) fixTree(ctx context.Context, p nodes.Project, team settings.Tea
 		placed, err := l.Trees.Place(ctx, tree, runsBeside(p.Path))
 		if err != nil {
 			l.removeTree(ctx, tree)
-			return tree, nil, fmt.Errorf("a tree for the fix could not be put beside the project: %w", err)
+			return tree, nil, fmt.Errorf("a tree of the run could not be put beside the project: %w", err)
 		}
 		tree = placed
 	}

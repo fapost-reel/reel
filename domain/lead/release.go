@@ -83,8 +83,10 @@ type ReleasePlan struct {
 	Waits  []ReleaseWait
 	// Others are further release tasks in the queue, which a project should not have.
 	Others []string
-	// Started says that the release's task is under way, so that the plan is not changed any more.
+	// Started says that the release's task is under way in Jig, so that the plan is not changed any more.
 	Started bool
+	// Run is Reel's own unfinished run of the release, "" for none.
+	Run string
 	// Left says that the task was taken out of the queue and not given up: a drop finishes it.
 	Left bool
 }
@@ -253,7 +255,8 @@ func (l *Leader) planOfRelease(ctx context.Context, p nodes.Project, out *Releas
 	switch {
 	case len(found.queued) > 0:
 		plan = found.queued[0]
-		out.Plan = &ReleasePlan{Task: plan.ID, Started: plan.Started}
+		// A run of Reel makes the queue call the task started: it is said as what it is.
+		out.Plan = &ReleasePlan{Task: plan.ID, Started: plan.Started && plan.Run == "", Run: plan.Run}
 		for _, other := range found.queued[1:] {
 			out.Plan.Others = append(out.Plan.Others, other.ID)
 		}

@@ -12,6 +12,7 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // releasing starts a run that prepares a release whose last number is 0.9.0.
@@ -208,4 +209,39 @@ func TestAReportOfAReleaseIsHeldToTheFiles(t *testing.T) {
 			t.Errorf("%s: %s %q, want %q", name, a.Status, a.Failure.Message, c.says)
 		}
 	}
+}
+
+// A release is started by a person alone, told nothing secret, in a tree of its own and only at the
+// level its base was chosen for.
+func TestWhatARunOfAReleaseIsNotStartedWith(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	h.source.Proc.Release = processtest.Shipping(process.T2)
+	for _, s := range h.source.Proc.Release.Stages {
+		h.source.Proc.Instructions[s.InstructionVersion] = processtest.Instruction(s.Name)
+	}
+	h.must(h.engine.CreateTask(h.ctx, h.project, nodes.NewTask{ID: "release-notes-1", Title: "Release", Class: process.T2}))
+	chosen, err := h.engine.PrepareRelease(h.ctx, h.project, "release-notes-1", "abc")
+	h.must(err)
+	plain, err := artifacts.EncodeRelease(artifacts.ReleaseContent{})
+	h.must(err)
+	secret, err := artifacts.EncodeRelease(artifacts.ReleaseContent{Document: "token ghp_" + strings.Repeat("a1B2", 9)})
+	h.must(err)
+	level := h.projectNow().Reach
+	for name, c := range map[string]struct {
+		ctx     context.Context
+		tree    string
+		level   reach.Level
+		content []byte
+	}{
+		"an agent":      {ctx: h.agentCtx(), tree: "/work/trees/release", level: level, content: plain},
+		"a secret":      {ctx: h.ctx, tree: "/work/trees/release", level: level, content: secret},
+		"the checkout":  {ctx: h.ctx, tree: "/work/app", level: level, content: plain},
+		"a moved level": {ctx: h.ctx, tree: "/work/trees/release", level: reach.Commit, content: plain},
+	} {
+		if _, err := h.engine.StartRelease(c.ctx, h.project, "release-notes-1", chosen, c.tree, nodes.Begun{Level: c.level}, c.content); !refused(err) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	_, err = h.engine.StartRelease(h.ctx, h.project, "release-notes-1", chosen, "/work/trees/release", nodes.Begun{Level: level}, plain)
+	h.must(err)
 }
