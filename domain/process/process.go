@@ -80,6 +80,9 @@ type Stage struct {
 	// Compares has the checks of such a stage test a red package of go again without the change, and take one that was
 	// red there for the same reason for blocked. A run begun before Reel did has it false.
 	Compares bool
+	// Grounds holds a verification of such a stage to say what its result rests on, and lets it say "unproven". A run
+	// begun before Reel did has it false.
+	Grounds bool
 	// Hooks has the project's scripts guard such a stage, one that writes a verification, the
 	// knowledge or a pull request. A run begun before Reel ran them has it false.
 	Hooks bool

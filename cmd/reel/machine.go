@@ -180,8 +180,8 @@ func (s *starter) ConnectionBarred(ctx context.Context, path string) error {
 }
 
 // SendConnection and ConnectionRequest are the leader's, for the page that connects a folder.
-func (s *starter) SendConnection(ctx context.Context, path, account string) (lead.ConnectionSent, error) {
-	sent, err := s.leader.SendConnection(ctx, path, account)
+func (s *starter) SendConnection(ctx context.Context, path, account, commit string) (lead.ConnectionSent, error) {
+	sent, err := s.leader.SendConnection(ctx, path, account, commit)
 	return sent, choosing(err)
 }
 

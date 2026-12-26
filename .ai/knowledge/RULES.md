@@ -66,6 +66,10 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   (`TestAProposedSpecEditSendsNothing`, `TestAPressOnAMovedSpecSpendsTheDraft`, `TestAMovedDraftIsNotDismissedAsThePersons`) and
   `domain/lead/specedit_test.go` (`TestAMovedSpecIsNotSent`).
   (adr-20261226-an-agent-proposes-and-only-a-persons-press-carries-it-out, adr-20261226-a-specification-is-edited-by-an-agents-draft-and-a-persons-press)
+- A fault report holds only closed fields that Reel computes on request (Reel's version, the system, and for a stage its id, its runtime
+  and the kind of its error), never an error's message, a path, a task's text or a key; the title is made of them alone; Reel sends nothing, and the
+  person reads, edits and sends it themself. The edit is checked and never stored or logged. Checked by `domain/report/report_test.go`,
+  `adapters/delivery/laravel/handlers/report/report_test.go` and `adapters/delivery/laravel/resources/js/faultreport.test.ts`. (adr-20261226-a-fault-is-reported-by-the-persons-own-press)
 
 ## Rules
 

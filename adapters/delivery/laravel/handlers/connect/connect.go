@@ -244,6 +244,8 @@ type form struct {
 	Base    string `json:"base"`
 	Digest  string `json:"digest"`
 	Account string `json:"account"`
+	// Commit is the one the page showed on the branch.
+	Commit string `json:"commit"`
 	// Yes are the IDs of the questions that were answered.
 	Yes []string `json:"yes"`
 }
@@ -288,7 +290,7 @@ func (h *Handler) Send(r *web.Request) *web.Response {
 	}
 	ctx, cancel := context.WithTimeout(r, sendWithin)
 	defer cancel()
-	pr, err := h.Acts.SendConnection(ctx, h.Home, in.Path, in.Account)
+	pr, err := h.Acts.SendConnection(ctx, h.Home, in.Path, in.Account, in.Commit)
 	var choose *runs.ChooseAccount
 	switch {
 	case errors.As(err, &choose) && len(choose.Logins) > 0:

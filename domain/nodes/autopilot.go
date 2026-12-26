@@ -34,6 +34,8 @@ type Situation struct {
 	Interrupted bool
 	// Reader says that the stage checks a plan: its work may be done without.
 	Reader bool
+	// Ungrounded says that the last attempt was refused for a result of a verification that nothing bears out.
+	Ungrounded bool
 	// Of a class that is asked for. Lower is one below the run's, Unfounded a lower one with no reason
 	// or from the report of a change, Raised a run whose class was raised before, BelowGate a T3 or a
 	// T4 asked to go under T3, Declined one a person said no to in this run.
@@ -73,6 +75,8 @@ func Decide(mode Mode, s Situation) Action {
 		return Repair
 	case s.Need == NeedHooks || s.Need == NeedVerification && s.Repairable:
 		return Wait // as with a review: a closed run could not be sent back
+	case s.Need == NeedAttempts && s.Ungrounded:
+		return Wait // no fault of the change was shown, and a closed run could not go on
 	}
 	if mode != AutopilotFree {
 		return Wait

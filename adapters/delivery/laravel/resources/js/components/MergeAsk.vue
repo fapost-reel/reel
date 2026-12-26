@@ -52,6 +52,9 @@ function answer(merge: boolean) {
                     <ul>
                         <li v-for="name in asked.left" :key="name"><code>{{ name }}</code></li>
                     </ul>
+                    <ul v-if="asked.proven?.length">
+                        <li v-for="(p, i) in asked.proven" :key="i">{{ p.what }}: proven by the check <code>{{ p.check }}</code></li>
+                    </ul>
                     A green CI does not say that it ran them. If CI does not run on macOS, nobody checked the tests that are for macOS alone.
                 </dd>
             </template>

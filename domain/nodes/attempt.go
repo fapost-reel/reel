@@ -131,6 +131,8 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 	var checked string
 	// released is the digest of what a release's run is told, changed that of its change so far.
 	var released, changed string
+	// agreed says that the node was given what a person agreed about its stage.
+	var agreed bool
 	if err := e.Store.Read(ctx, func(tx Tx) error {
 		a, err := tx.Attempt(attempt)
 		if err != nil {
@@ -144,6 +146,9 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			return err
 		}
 		stage, _ = run.Route.Stage(n.Stage)
+		if agreed, err = agreedOn(tx, run, n); err != nil {
+			return err
+		}
 		for _, id := range n.Inputs {
 			in, err := tx.Artifact(id)
 			if err != nil {
@@ -165,7 +170,7 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 	}); err != nil {
 		return err
 	}
-	status, failure := Judge(stage, res)
+	status, failure := Judge(stage, res, agreed)
 	if status == AttemptCompleted && run.Route.HasReReview() && stage.Output == artifacts.Review && res.Kind == artifacts.Review {
 		// A list that cannot be read is Reel's fault and not the report's.
 		listed, err := e.listed(ctx, given)
@@ -403,6 +408,8 @@ type output struct {
 	notPassed bool
 	// left are the names of what a verification says was left to CI.
 	left []string
+	// named are the criteria a verification leaves to checks of the pull request.
+	named []artifacts.CIRow
 	// ran is what a verification says of the checks Reel ran itself (checksRan).
 	ran string
 	// findings is how many a check of a plan reports.
@@ -435,6 +442,7 @@ func (e *Engine) keep(ctx context.Context, kind artifacts.Kind, content []byte) 
 		out.notPassed = artifacts.DidNotPass(kind, content)
 		if kind == artifacts.Verification {
 			out.left = artifacts.LeftToCI(content)
+			out.named = artifacts.CIRows(content)
 		}
 	case artifacts.PullRequest:
 		if sent, err := artifacts.ParsePullRequest(content); err == nil && sent.Number > 0 {
@@ -606,6 +614,9 @@ func (c *change) deliver(r *Run, n *Node, a *Attempt, out output) error {
 	}
 	if out.kind == artifacts.Verification {
 		if err := c.keepLeft(r, out.left); err != nil {
+			return err
+		}
+		if err := c.keepNamed(r, out.named); err != nil {
 			return err
 		}
 		if err := c.event(runScope(r), checksRan, out.ran); err != nil {

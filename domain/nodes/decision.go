@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/process"
 )
@@ -47,6 +48,13 @@ func (e *Engine) settle(c *change, r *Run, n *Node, s Situation, p pending) (Act
 	stage, _ := r.Route.Stage(n.Stage)
 	s.OwnTreeOnly, s.Reader = !stage.ActsOutside, stage.Output == artifacts.PlanCheck
 	switch s.Need {
+	case NeedAttempts:
+		refused, err := c.ungrounded(n)
+		if err != nil {
+			return "", err
+		}
+		s.Ungrounded = refused != ""
+		p.stuck = cmp.Or(p.stuck, refused)
 	case NeedClass:
 		if err := c.classFacts(r, p, &s); err != nil {
 			return "", err
@@ -186,6 +194,20 @@ func (e *Engine) passBy(c *change, r *Run, n *Node, s Situation, p pending) erro
 
 // planUnchecked says that a plan went on without its reader.
 const planUnchecked = "plan.unchecked"
+
+// ungrounded is why the last attempt of a node was refused for a result that nothing bears out, "" when it
+// was not.
+func (c *change) ungrounded(n *Node) (string, error) {
+	attempts, err := c.Attempts(n.ID)
+	if err != nil || len(attempts) == 0 {
+		return "", err
+	}
+	if last := attempts[len(attempts)-1]; last.Status == AttemptFailed && last.Failure.Kind == executors.Validation &&
+		strings.Contains(last.Failure.Message, artifacts.NoGrounds) {
+		return cutTo(last.Failure.Message, ignoredLimit), nil
+	}
+	return "", nil
+}
 
 // wait stops the run for a person; why stands for the need as its reason when there is more to say.
 func (c *change) wait(r *Run, n *Node, need Need, why ...string) error {
@@ -359,6 +381,14 @@ func (c *change) waiting(run string, needs ...Need) (Run, Node, error) {
 	}
 	if err := c.notCancelled(run); err != nil {
 		return r, Node{}, err
+	}
+	list, err := c.Nodes(run)
+	if err != nil {
+		return r, Node{}, err
+	}
+	// What a person does to a run held at ship for a lowered level, they do to its verification.
+	if n, ok := LoweredAt(r, list); ok {
+		return r, n, nil
 	}
 	n, err := c.lastNode(run)
 	return r, n, err
@@ -723,7 +753,10 @@ func (e *Engine) SetRunMode(ctx context.Context, run string, mode Mode) error {
 		}
 		// Nobody has checked the process here, and nobody but the person may say yes to sending:
 		// both stay for a person.
-		// Nor does a mode lift what a person asked for.
+		// Nor does a mode lift what a person asked for, or raise a level.
+		if r.Need == NeedVerification && n.Stage == process.Ship {
+			return nil
+		}
 		if r.Need == NeedUnknown || r.Need == NeedSend || r.Need == NeedPaused || r.Need == NeedStopped || r.Need == NeedDiscussed {
 			return nil
 		}

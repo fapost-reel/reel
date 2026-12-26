@@ -70,7 +70,7 @@ func newConnecting(t *testing.T) *connecting {
 // refused sends and holds that it was refused with the words, and that nothing went out.
 func (w *connecting) refused(path, words string) {
 	w.t.Helper()
-	_, err := w.l.SendConnection(w.ctx, path, "")
+	_, err := w.l.SendConnection(w.ctx, path, "", connection)
 	if err == nil || !strings.Contains(err.Error(), words) {
 		w.t.Errorf("%q: %v", words, err)
 	}
@@ -93,6 +93,16 @@ func TestCommitsThatWereNeverPushedDoNotGoOutWithAConnection(t *testing.T) {
 	}
 }
 
+// The press is a yes to the commit that was shown: one that was put in its place since stays here.
+func TestOnlyTheCommitThatWasShownIsSent(t *testing.T) {
+	w := newConnecting(t)
+	w.c.branch.Commit = strings.Repeat("d", 40)
+	w.refused(root, "another commit")
+	if _, err := w.l.SendConnection(w.ctx, root, "", ""); err == nil || len(w.c.pushes) != 0 {
+		t.Errorf("without a commit: %v %v", err, w.c.pushes)
+	}
+}
+
 func TestAProjectConnectedOnTheForgeIsNotConnectedAgain(t *testing.T) {
 	w := newConnecting(t)
 	w.c.attached = true
@@ -102,7 +112,7 @@ func TestAProjectConnectedOnTheForgeIsNotConnectedAgain(t *testing.T) {
 func TestAConnectionIsNeverMerged(t *testing.T) {
 	w := newConnecting(t)
 	w.level(reach.Merge)
-	sent, err := w.l.SendConnection(w.ctx, root, "")
+	sent, err := w.l.SendConnection(w.ctx, root, "", connection)
 	w.must(err)
 	if sent.Number != 7 || sent.URL == "" {
 		t.Errorf("%+v", sent)
@@ -124,7 +134,7 @@ func TestAConnectionIsNeverMerged(t *testing.T) {
 
 func TestAConnectionGoesOutAsTheAccountThatHolds(t *testing.T) {
 	w := newConnecting(t)
-	_, err := w.l.SendConnection(w.ctx, root, "somebody-else")
+	_, err := w.l.SendConnection(w.ctx, root, "somebody-else", connection)
 	w.must(err)
 	if len(w.c.pushes) != 1 || !strings.Contains(w.c.pushes[0], " octocat ") {
 		t.Errorf("a project has its own account: %v", w.c.pushes)
@@ -132,9 +142,9 @@ func TestAConnectionGoesOutAsTheAccountThatHolds(t *testing.T) {
 	// A folder that is no project takes the one chosen, and keeps it for the next press.
 	other := t.TempDir()
 	w.must(w.engine(w.store).KeepConnection(w.ctx, other, ""))
-	_, err = w.l.SendConnection(w.ctx, other, "ada")
+	_, err = w.l.SendConnection(w.ctx, other, "ada", connection)
 	w.must(err)
-	_, err = w.l.SendConnection(w.ctx, other, "")
+	_, err = w.l.SendConnection(w.ctx, other, "", connection)
 	w.must(err)
 	var kept []nodes.Connection
 	w.must(w.store.Read(w.ctx, func(tx nodes.Tx) (err error) { kept, err = tx.Connections(); return err }))
@@ -173,13 +183,13 @@ func TestAConnectionKeepsToTheLevelAndTheTeamsRules(t *testing.T) {
 func TestARepeatedSendingOpensOnePullRequest(t *testing.T) {
 	w := newConnecting(t)
 	w.pub.fails["open"] = errors.New("GitHub did not answer")
-	if _, err := w.l.SendConnection(w.ctx, root, ""); err == nil {
+	if _, err := w.l.SendConnection(w.ctx, root, "", connection); err == nil {
 		t.Fatal("sent")
 	}
 	delete(w.pub.fails, "open")
 	w.c.branch.State = attach.BranchBehind
 	for range 2 {
-		sent, err := w.l.SendConnection(w.ctx, root, "")
+		sent, err := w.l.SendConnection(w.ctx, root, "", connection)
 		w.must(err)
 		if sent.Number != 7 {
 			t.Errorf("%+v", sent)
@@ -206,7 +216,7 @@ func TestAClosedOrMergedRequestIsNotOpenedAgain(t *testing.T) {
 func TestNoConnectionIsSentWhileReelDrains(t *testing.T) {
 	w := newConnecting(t)
 	w.l.Engine.Drain("Reel is about to switch builds")
-	if _, err := w.l.SendConnection(w.ctx, root, ""); !errors.Is(err, nodes.ErrShut) || len(w.c.pushes) != 0 {
+	if _, err := w.l.SendConnection(w.ctx, root, "", connection); !errors.Is(err, nodes.ErrShut) || len(w.c.pushes) != 0 {
 		t.Errorf("%v %v", err, w.c.pushes)
 	}
 }

@@ -712,6 +712,9 @@ func stopLine(r Run, stage string, marked []journal.Event) string {
 		if is(runNotReady) {
 			return "The work is not ready to send"
 		}
+		if strings.HasPrefix(r.Reason, unprovenHere) || strings.HasPrefix(r.Reason, levelLowered) {
+			return "The work could not be proven here"
+		}
 		return "The verification did not pass"
 	case NeedReview:
 		return "The review found a P0 or a P1"

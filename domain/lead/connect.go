@@ -136,7 +136,7 @@ func (l *Leader) connectionAllowed(ctx context.Context, c connected, commit stri
 // SendConnection sends the branch of the connection of the folder and opens its pull request. It
 // merges nothing at any level: whether the project leaves Jig is the team's to decide. A repeat finds
 // the branch and the pull request the last try left.
-func (l *Leader) SendConnection(ctx context.Context, path, account string) (ConnectionSent, error) {
+func (l *Leader) SendConnection(ctx context.Context, path, account, commit string) (ConnectionSent, error) {
 	var none ConnectionSent
 	c, err := l.connectionOf(ctx, path, account)
 	if err != nil {

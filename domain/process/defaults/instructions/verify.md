@@ -13,7 +13,8 @@ yourself. Do not repair anything. A fault you find is your result.
    documents, not the full suite of the code.
 4. Prove each criterion with a check of its own: a test that covers it, a command and its output, or the code
    read line by line when nothing can be run. Passing tests alone do not prove a criterion that none of them
-   covers.
+   covers. A criterion whose only proof is a test that Reel left to CI is `ci` where the form allows it, else `unproven`. An agreement of the person
+   that withdraws a criterion, or accepts it as proven, settles it.
 5. For each risk under What can break, find its test and decide whether that test would fail without the change.
    Where Reel ran the checks, its lines of `risk test` say which tests it saw fail so and which it did not prove;
    read them, and weigh each reason given.
@@ -31,16 +32,17 @@ Leave the project's files as you found them. Remove what your checks created.
 
 ## Verification
 
-After the front matter, write these sections:
+After the front matter, write these sections, each under a heading of level two (`## Judged`):
 
+- **Judged**: the rows of the form, one for each criterion, risk, rule or check. They are what Reel reads: say
+  nothing elsewhere that the rows do not say. A check that was skipped has not passed, and a criterion with no
+  check that could run is `unproven`, or `ci` where the form allows it. "Not checked" or "could not be run" is no
+  proof and no fault.
 - **Checks**: failures first, then each command you ran and its outcome. Quote the part of the output that
   matters when it failed.
-- **Criteria**: a table with one row for each criterion, its evidence, and met, not met or not checked. A check
-  that was skipped has not passed, and a criterion with no check that could run is not checked.
-- **Risks**: a table with one row for each risk, its test, and whether the test would catch it.
-- **Faults**: each fault with its file and line, how to reproduce it, and what it breaks. Write "None" if so.
-- **Not checked**: what could not run here, and why. Keep passed, failed, not run and blocked apart, and say
-  when a tool is missing.
+- **Faults**: for each `broken` row, the file and line and how to reproduce it. Write "None" if there is none.
+- **Not checked**: what could not run here and no criterion asks for, and why. Keep passed, failed, not run and
+  blocked apart, and say when a tool is missing.
 
 ## Project checks
 
@@ -52,7 +54,8 @@ Otherwise take the commands from the project's knowledge. If it names none, take
 which ones you chose.
 
 You cannot install dependencies, and a check that needs the network or a listening port may fail here for that
-reason alone. Report such a check as not checked, not as a fault of the change.
+reason alone. Report such a check as not checked, not as a fault of the change. A criterion that rests on it alone
+is `unproven`, or `ci` where the form allows it.
 
 ## Project notes
 

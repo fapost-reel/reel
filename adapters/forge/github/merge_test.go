@@ -9,6 +9,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -184,14 +185,14 @@ func TestMergesOnlyAVerifiedCommit(t *testing.T) {
 	ctx := context.Background()
 	state := func(t *testing.T, h *hub) (forge.State, error) {
 		t.Helper()
-		return h.client(t).State(ctx, repo, "first", 7)
+		return h.client(t).State(ctx, repo, "first", 7, nil)
 	}
 	merge := func(t *testing.T, h *hub) error {
 		t.Helper()
 		if h.runs == nil {
 			h.runs = []object{run("build", "completed", "success", 1, 1, 1)}
 		}
-		return h.client(t).Merge(ctx, repo, "first", 7, head)
+		return h.client(t).Merge(ctx, repo, "first", 7, head, nil)
 	}
 
 	t.Run("how checks count", func(t *testing.T) {
@@ -209,7 +210,7 @@ func TestMergesOnlyAVerifiedCommit(t *testing.T) {
 			said("d", "pending", 1), said("e", "of its own", 5)}
 		got, err := state(t, h)
 		want := forge.State{Head: head, Base: "main", Passed: 1 + 1, Failed: 5 + 2, Pending: 3 + 5 + 2}
-		if err != nil || got != want {
+		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("%+v, want %+v: %v", got, want, err)
 		}
 	})
@@ -270,7 +271,7 @@ func TestMergesOnlyAVerifiedCommit(t *testing.T) {
 			t.Parallel()
 			h := newHub()
 			spoil(h)
-			if got, err := state(t, h); err == nil || got != (forge.State{}) {
+			if got, err := state(t, h); err == nil || !reflect.DeepEqual(got, forge.State{}) {
 				t.Errorf("%+v %v", got, err)
 			}
 		})
@@ -297,7 +298,7 @@ func TestMergesOnlyAVerifiedCommit(t *testing.T) {
 			if !c.want.Closed && !c.want.Merged {
 				c.want.Base = "main"
 			}
-			if got, err := state(t, h); err != nil || got != c.want {
+			if got, err := state(t, h); err != nil || !reflect.DeepEqual(got, c.want) {
 				t.Errorf("%s: %+v %v", name, got, err)
 			}
 		}
@@ -364,7 +365,7 @@ func TestMergesOnlyAVerifiedCommit(t *testing.T) {
 		}
 		for _, commit := range []string{"", "main", head[:12]} {
 			h := newHub()
-			if err := h.client(t).Merge(ctx, repo, "first", 7, commit); err == nil || len(h.asked) != 0 {
+			if err := h.client(t).Merge(ctx, repo, "first", 7, commit, nil); err == nil || len(h.asked) != 0 {
 				t.Errorf("%q: %v, asked %v", commit, err, h.asked)
 			}
 		}
@@ -483,7 +484,7 @@ func TestMergesWithoutAnyCheckOnlyWhenAsked(t *testing.T) {
 		}
 	}
 	h := newHub()
-	if err := h.client(t).Merge(ctx, repo, "first", 7, head); !errors.Is(err, forge.ErrRefused) || len(h.puts()) != 0 {
+	if err := h.client(t).Merge(ctx, repo, "first", 7, head, nil); !errors.Is(err, forge.ErrRefused) || len(h.puts()) != 0 {
 		t.Errorf("a run's merge: %v, sent %v", err, h.puts())
 	}
 }
@@ -612,5 +613,50 @@ func TestWhetherChecksRun(t *testing.T) {
 				t.Errorf("%+v %v", got, err)
 			}
 		})
+	}
+}
+
+// A required name is proven only where every check of that name on the commit succeeded, of whatever app and
+// a status too, and it is read again right before the merge.
+func TestARequiredCheckHasToSucceed(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	other := run("build", "completed", "success", 2, 2, 2)
+	ok := run("checks", "completed", "success", 1, 1, 1)
+	for name, c := range map[string]struct {
+		runs, statuses []object
+		missing        bool
+	}{
+		"it passed":            {runs: []object{ok}},
+		"none of that name":    {runs: []object{other}, missing: true},
+		"skipped":              {runs: []object{other, run("checks", "completed", "skipped", 1, 1, 1)}, missing: true},
+		"neutral":              {runs: []object{other, run("checks", "completed", "neutral", 1, 1, 1)}, missing: true},
+		"one of two skipped":   {runs: []object{ok, run("checks", "completed", "skipped", 3, 3, 3)}, missing: true},
+		"two that passed":      {runs: []object{ok, run("checks", "completed", "success", 3, 3, 3)}},
+		"a repeat that passed": {runs: []object{run("checks", "completed", "failure", 1, 1, 1), run("checks", "completed", "success", 2, 1, 1)}},
+		"a status of the name": {runs: []object{other}, statuses: []object{said("checks", "success", 1)}},
+		"a status beside it":   {runs: []object{ok}, statuses: []object{said("checks", "neutral", 1)}, missing: true},
+		"the name in a longer": {runs: []object{run("checks (linux)", "completed", "success", 1, 1, 1)}, missing: true},
+	} {
+		h := newHub()
+		h.runs, h.statuses = c.runs, c.statuses
+		var want []string
+		if c.missing {
+			want = []string{"checks"}
+		}
+		got, err := h.client(t).State(ctx, repo, "first", 7, []string{"checks"})
+		if err != nil || !reflect.DeepEqual(got.Missing, want) {
+			t.Errorf("%s: %+v %v", name, got, err)
+		}
+		err = h.client(t).Merge(ctx, repo, "first", 7, head, []string{"checks"})
+		if c.missing != errors.Is(err, forge.ErrRefused) || c.missing != (len(h.puts()) == 0) {
+			t.Errorf("%s: merge %v, sent %v", name, err, h.puts())
+		}
+	}
+	// One that still runs is waited for, and is no refusal.
+	h := newHub()
+	h.runs = []object{other, run("checks", "in_progress", nil, 1, 1, 1)}
+	if err := h.client(t).Merge(ctx, repo, "first", 7, head, []string{"checks"}); err == nil || errors.Is(err, forge.ErrRefused) || len(h.puts()) != 0 {
+		t.Errorf("running: %v", err)
 	}
 }

@@ -268,6 +268,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - A red `go test` is repeated in a copy without the change (`domain/verify/before.go`), and what was red there for the same reason is `blocked` and waits for a person with that reason
   (adr-20261226-a-check-red-without-the-change-is-for-a-person). The stage's mark `Compares` says so; with it the base's changed files are read before the first check of every verification.
 - After a red one the agent does not run, and the change goes back within the repairs of review. The section `Nothing to repair` of an author who left the tree alone ends them early.
+- A verification says in rows what its result rests on, and Reel reads the fields alone. A row `unproven` waits for a person with no repair; with only rows `ci` open the work is sent (`artifacts.DidNotPass` alone says what may go on), and
+  the check each names (`checks.named` in the journal) has to pass on the commit before a merge. A result its rows do not bear out is refused (`artifacts.CheckGrounds`, the stage's mark `Grounds`;
+  adr-20261226-what-cannot-be-proven-here-is-no-fault, proposed). Reel's section says itself whether a port was refused that the setting would open (`artifacts.NeedsPort`).
 - The project's scripts of `hooks.ready` run after green checks in the same attempt, those of `hooks.consolidate` after its agent, and those
   of `hooks.ship` before anything is sent (`hooks.go` beside each; adr-20261224-the-projects-scripts-guard-three-gates). The stage's mark
   `Hooks` says so. The leader tells the request the lists, the limit, what was set aside and the task's documents.

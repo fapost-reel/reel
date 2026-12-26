@@ -23,8 +23,8 @@ type merging struct {
 	t *testing.T
 }
 
-func (f merging) Merge(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
-	if err := f.fakeForge.Merge(ctx, r, account, number, commit); err != nil {
+func (f merging) Merge(ctx context.Context, r forge.Repository, account string, number int, commit string, required []string) error {
+	if err := f.fakeForge.Merge(ctx, r, account, number, commit, required); err != nil {
 		return err
 	}
 	gitOut(f.t, f.address, nil, "update-ref", "refs/heads/main", commit)

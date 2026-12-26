@@ -50,7 +50,7 @@ type sender struct{ sentAs []string }
 
 func (s *sender) ConnectionBarred(context.Context, string) error { return nil }
 
-func (s *sender) SendConnection(_ context.Context, _, account string) (lead.ConnectionSent, error) {
+func (s *sender) SendConnection(_ context.Context, _, account, _ string) (lead.ConnectionSent, error) {
 	if account == "" {
 		return lead.ConnectionSent{}, &runs.ChooseAccount{Logins: []string{"ada", "bob"}, Service: "GitHub", Err: errors.New("choose")}
 	}
@@ -188,6 +188,18 @@ func TestAnEditedFileGoesOnlyWithItsOwnYes(t *testing.T) {
 	got := e.connect(root, seen, q.ID)
 	if got.State != "waits" || got.Error != "" || !got.Noted || branches(t, root) != "refs/heads/reel/attach" {
 		t.Errorf("%+v %q", got, branches(t, root))
+	}
+}
+
+// A yes is for what was shown, so a file that is no plain text is shown too, with nothing in it hidden.
+func TestAnEditThatIsNoPlainTextIsShown(t *testing.T) {
+	e := serve(t, false)
+	seen := e.look(jigs(t, "#!/bin/sh\necho caf\xe9\x00 \u202e\n"))
+	if seen.Plan == nil || len(seen.Plan.Questions) != 1 {
+		t.Fatalf("%+v", seen)
+	}
+	if now := seen.Plan.Questions[0].Now; now != "#!/bin/sh\necho caf\\xe9\\x00 \\u202e\n" {
+		t.Errorf("%q", now)
 	}
 }
 

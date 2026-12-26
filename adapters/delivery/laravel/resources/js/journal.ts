@@ -86,6 +86,18 @@ const proposal = () =>
         return { parts: [who(e.actor) + ' ' + what(entry, a.forge) + (because && because !== 'No reason named' ? ': ' + because : '')] }
     })
 
+// The criteria a verification left to checks of the pull request, as Reel keeps them.
+const namedInCI = (reason: string): Part[] => {
+    if (!reason) return ['No criterion waits for a check of the pull request']
+    let rows: { what: string; check: string }[]
+    try {
+        rows = JSON.parse(reason)
+    } catch {
+        return ['Criteria wait for checks of the pull request']
+    }
+    return rows.flatMap((r, i): Part[] => [(i ? '; ' : 'Waits for CI: ') + r.what + ', check ', code(r.check)])
+}
+
 const leftToCI = (reason: string): Part[] => {
     const [check, ...rest] = reason.split(', packages ')
     return rest.length ? ['Left to CI: ' + check + ', ', code(short(rest.join(' ').split(' ')).join(', '))] : told('Left to CI', reason)
@@ -172,6 +184,7 @@ const kinds: Record<string, Row> = {
     'checkout.left': own('In the checkout'),
     'checkout.restored': plain('own', 'Reel put the checkout back as it was'),
     'checks.left': row('line', (e) => ({ parts: leftToCI(e.reason) })),
+    'checks.named': row('line', (e) => ({ parts: namedInCI(e.reason) })),
     'checks.ran': row('line', (e) => {
         const [much, ...profiles] = e.reason.split(' ')
         return { parts: [much === 'all' ? 'Reel ran all the checks itself' : much === 'none' ? 'Reel ran no check itself' : told('Reel ran a part of the checks itself, not those of', profiles.join(', ')).join('')] }
@@ -486,7 +499,7 @@ function stageEntry(
         parts.push('waiting')
     } else if (published?.reason === 'verification') {
         // As the verification says it: a guess from the lines of the checks would call a refusal a pass.
-        const { result: work, checks, failed = [], more } = published
+        const { result: work, checks, failed = [], more, waits = [] } = published
         const names = (of: RegExpExecArray[]): Part[] => (of.length ? [': ', code(of.map((r) => r[1]).join(', '))] : [])
         if (!work) {
             icon = 'unknown'
@@ -499,6 +512,12 @@ function stageEntry(
                 ...(refused.length || !was.length ? ['checks could not run', ...names(refused)] : []),
                 ...(was.length ? [(refused.length ? '; ' : '') + 'checks failed, without the change too', ...names(was)] : []),
             ])
+        }
+        else if (work === 'unproven' && waits.length) parts.push('waits for the ' + (waits.length > 1 ? 'checks ' : 'check '), code(waits.join(', ')), ' of the pull request')
+        else if (work === 'unproven') {
+            icon = 'unknown'
+            tone = 'unknown'
+            parts.push('not proven here')
         }
         else if (work === 'failed') fail([(checks === 'passed' ? 'the checks passed, but ' : '') + 'the agent found the work not done'])
         else parts.push(checks === 'passed' ? 'checks passed' : 'passed, though no check of Reel passed')

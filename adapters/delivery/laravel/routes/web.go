@@ -14,6 +14,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/queue"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/release"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/report"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/specs"
@@ -29,6 +30,7 @@ type Handlers struct {
 	Autopilot *autopilot.Handler
 	Knowledge *knowledge.Handler
 	Queue     *queue.Handler
+	Report    *report.Handler
 	Projects  *projects.Handler
 	Settings  *settings.Handler
 	Specs     *specs.Handler
@@ -73,6 +75,9 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/release/prepare", h.Release.Prepare).Timeout(0)
 	r.Post("/projects/{project}/release/add", h.Release.Add).Timeout(0)
 	r.Get("/projects/{project}/release/found", h.Release.Found).Timeout(0)
+	// The draft of a fault report and the check of the person's edit: nothing is sent, kept or logged.
+	r.Get("/projects/{project}/report", h.Report.Show)
+	r.Post("/projects/{project}/report/check", h.Report.Check)
 	r.Get("/projects/{project}/specs", h.Specs.Show)
 	// As for knowledge: the handler has its own limit.
 	r.Get("/projects/{project}/specs/documents", h.Specs.Documents).Timeout(0)

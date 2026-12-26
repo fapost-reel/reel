@@ -85,8 +85,9 @@ func Check(kind Kind, content []byte) error {
 			return fmt.Errorf("artifacts: the %s is empty or not text", kind)
 		}
 		front := jigformat.ParseDocument(content)
-		if result, _ := front.Get("result"); (kind == Verification || kind == Review) && result != "passed" && result != "failed" {
-			return fmt.Errorf("artifacts: the %s names no result, passed or failed, in its front matter", kind)
+		if result, _ := front.Get("result"); (kind == Verification || kind == Review) && result != "passed" && result != "failed" &&
+			!(kind == Verification && result == "unproven") {
+			return NoResult(kind)
 		}
 		if checks := ChecksOf(content); kind == Refusal && checks != "failed" && checks != "blocked" {
 			return fmt.Errorf("artifacts: the %s does not say in its front matter what the scripts came to, failed or blocked", kind)
@@ -97,6 +98,11 @@ func Check(kind Kind, content []byte) error {
 		return checkClass(kind, content)
 	}
 	return fmt.Errorf("artifacts: unknown kind %q", kind)
+}
+
+// NoResult is the refusal of a verification or a review that names no result Reel knows.
+func NoResult(kind Kind) error {
+	return fmt.Errorf("artifacts: the %s names no result, passed or failed, in its front matter", kind)
 }
 
 // findingsLimit is how many findings a check of a plan reports at most, as in Jig.
@@ -137,16 +143,27 @@ func AskedClass(kind Kind, content []byte) (class, reason string) {
 	return class, reason
 }
 
-// DidNotPass reports whether a verification or a review says that the work did not pass. A refusal
-// never passed.
+// DidNotPass reports whether a verification or a review says that the work may not go on. A refusal never
+// does. A verification of work that could not be proven here goes on only where nothing but checks of the
+// pull request is open.
 func DidNotPass(kind Kind, content []byte) bool {
-	result, _ := jigformat.ParseDocument(content).Get("result")
-	return kind == Refusal || (kind == Verification || kind == Review) && result == "failed"
+	switch kind {
+	case Refusal:
+		return true
+	case Review:
+		return resultWord(content) == "failed"
+	case Verification:
+		result := resultWord(content)
+		return result != "passed" && !(result == "unproven" && onlyCI(content))
+	}
+	return false
 }
 
-// ResultOf is what a verification says of the work, "passed" or "failed", and "" for one that says neither.
+// ResultOf is what a verification says of the work, "passed", "failed" or "unproven", and "" for one that
+// says none.
 func ResultOf(content []byte) string {
-	if result, _ := jigformat.ParseDocument(content).Get("result"); result == "passed" || result == "failed" {
+	switch result := resultWord(content); result {
+	case "passed", "failed", "unproven":
 		return result
 	}
 	return ""

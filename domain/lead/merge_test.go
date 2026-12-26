@@ -2,11 +2,13 @@ package lead_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/lead"
@@ -102,4 +104,71 @@ func TestAHeldMergeNamesTheForge(t *testing.T) {
 			t.Fatalf("%+v", w.events(r.ID, "pull."))
 		}
 	})
+}
+
+// named has each verification leave one criterion to the check "checks" of the pull request.
+func (w *world) named() {
+	w.accessed()
+	doc := "---\nresult: unproven\nchecks: none\nleft_to_ci: 1\njudged: 1\n---\n\n## Checks run by Reel\n\n" +
+		"go: tests (go test): left to CI (packages example.com/x/cmd/bar: not judged here)\n\ncheck seen in CI: checks\n\n" +
+		"## The agent's report\n\n## Judged\n\n- ci | AC-02 | " + leftOut[0] + " | checks\n"
+	w.agent.do = func(req executors.Request) turn {
+		if req.Stage == "verify" {
+			return turn{result: wrote(artifacts.Verification, doc)}
+		}
+		return turn{}
+	}
+}
+
+// Where only a named check proves a criterion, a green CI without it merges nothing and asks nobody, a yes
+// given before is no help, and at the limit the pull request is left open.
+func TestNothingIsMergedWithoutTheNamedCheck(t *testing.T) {
+	const left = "`checks` did not pass on this commit, so AC-02 is not proven"
+	for name, c := range map[string]struct {
+		// before says that the check is missing from the first look on, after that it goes once the person
+		// was asked and said yes.
+		before, after bool
+	}{"never there": {before: true}, "gone after the yes": {after: true}, "there": {}} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.named()
+				w.reach(reach.Merge)
+				w.outbox.state.Passed = 1
+				if c.before {
+					w.outbox.state.Missing = []string{"checks"}
+				}
+				r := w.auto("a", nodes.Free)
+				stop := w.daemon(w.store)
+				defer stop()
+				settle()
+				if !c.before {
+					w.asks(r.ID)
+					if c.after {
+						w.outbox.set(func(o *outbox) { o.state.Missing = []string{"checks"} })
+					}
+					w.allow(r.ID)
+				}
+				for range 6 {
+					settle()
+				}
+				if !slices.Equal(w.outbox.required, []string{"checks"}) {
+					t.Errorf("asked about %v", w.outbox.required)
+				}
+				if !c.before && !c.after {
+					if len(w.outbox.merged) != 1 {
+						t.Errorf("merged %v, %v", w.outbox.merged, w.events(r.ID, "pull."))
+					}
+					return
+				}
+				got := w.events(r.ID, lead.PullLeft)
+				if len(w.outbox.merged) != 0 || len(got) != 1 || got[0].Reason != left {
+					t.Errorf("merged %v, %+v", w.outbox.merged, w.events(r.ID, "pull."))
+				}
+				if c.before && len(w.events(r.ID, nodes.PullReady)) != 0 {
+					t.Errorf("asked: %v", w.events(r.ID, "pull."))
+				}
+			})
+		})
+	}
 }

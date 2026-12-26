@@ -149,7 +149,7 @@ func output(kind artifacts.Kind) executors.Result {
 func artifact(kind artifacts.Kind, title string) []byte {
 	text := "# " + title + "\n"
 	if kind == artifacts.Verification {
-		text = "---\nresult: passed\n---\n" + text
+		text = "---\nresult: passed\njudged: 1\n---\n" + text + "## Judged\n\n- proven | the brief | go test\n"
 	}
 	if kind == artifacts.Change || kind == artifacts.Knowledge {
 		hash := strings.Repeat("0", 40)

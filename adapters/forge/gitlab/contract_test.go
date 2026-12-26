@@ -36,7 +36,7 @@ func TestContract(t *testing.T) {
 			do(func() {
 				s.Add("work", "main", "opened", head, gitlabtest.ProjectID)
 				s.AddPipeline(gitlabtest.Pipeline{SHA: head, Ref: "work", Status: "success", Source: "push",
-					Jobs: []gitlabtest.Job{{Status: "success"}}})
+					Jobs: []gitlabtest.Job{{Name: "test", Status: "success"}}})
 			})
 		}
 		return forgetest.Stand{

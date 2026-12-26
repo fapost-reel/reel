@@ -30,6 +30,14 @@ func (h *Handler) withRefused(ctx context.Context, w *Waiting) *Waiting {
 		}
 		return w
 	}
+	if w.Need == string(nodes.NeedVerification) {
+		for _, u := range artifacts.UnprovenOf(content) {
+			w.Unproven = append(w.Unproven, Unproven{u.What, u.Why})
+		}
+		if len(w.Unproven) > 0 {
+			w.Advice, w.Ports = artifacts.Advice(content), artifacts.PortAdvice(content) != ""
+		}
+	}
 	for _, r := range artifacts.RefusedHooks(content) {
 		if !slices.ContainsFunc(w.waived, func(x nodes.Waiver) bool { return x.Gate == r.Gate && x.Path == r.Path }) {
 			w.Hooks = append(w.Hooks, Hook{r.Gate, r.Path})

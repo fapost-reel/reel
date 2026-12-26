@@ -23,6 +23,15 @@ func (r *Runtime) ChecksRun(ctx context.Context, root, account string) (forge.Ch
 	return r.Forge.ChecksRun(ctx, repository, account, base)
 }
 
+// CheckNames are the names of the checks seen on the pull requests into that branch.
+func (r *Runtime) CheckNames(ctx context.Context, root, account string) ([]string, error) {
+	repository, account, base, err := r.reached(ctx, root, account)
+	if err != nil {
+		return nil, err
+	}
+	return r.Forge.CheckNames(ctx, repository, account, base)
+}
+
 // reached is target for a checkout nobody has looked at yet.
 func (r *Runtime) reached(ctx context.Context, root, account string) (forge.Repository, string, string, error) {
 	var none forge.Repository

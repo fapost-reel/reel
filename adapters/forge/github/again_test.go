@@ -29,7 +29,7 @@ func TestAMovedBaseIsTriedAgain(t *testing.T) {
 		h := newHub()
 		h.runs = []object{run("build", "completed", "success", 1, 1, 1)}
 		h.merge = answer(c.code, c.body)
-		err := h.client(t).Merge(context.Background(), repo, "first", 7, head)
+		err := h.client(t).Merge(context.Background(), repo, "first", 7, head, nil)
 		if err == nil || errors.Is(err, forge.ErrRefused) != c.refused || errors.Is(err, forge.ErrUnknown) || len(h.puts()) != 1 {
 			t.Errorf("%s: %v, sent %v", name, err, h.puts())
 		}
@@ -340,9 +340,9 @@ func TestTheLatestRunOfACheckCounts(t *testing.T) {
 				h.workflows = concluded(h.workflows, h.runs)
 				return h
 			}
-			got, err := build().client(t).State(context.Background(), repo, "first", 7)
+			got, err := build().client(t).State(context.Background(), repo, "first", 7, nil)
 			h := build()
-			merged := h.client(t).Merge(context.Background(), repo, "first", 7, head)
+			merged := h.client(t).Merge(context.Background(), repo, "first", 7, head, nil)
 			if c.unread {
 				if err == nil || merged == nil || len(h.puts()) != 0 {
 					t.Errorf("read: %+v, merge %v, sent %v", got, merged, h.puts())
@@ -369,7 +369,7 @@ func TestSkippedChecksAloneMergeNothing(t *testing.T) {
 	t.Parallel()
 	h := newHub()
 	h.runs = []object{run("a", "completed", "skipped", 1, 1, 1), run("b", "completed", "neutral", 2, 1, 1)}
-	err := h.client(t).Merge(context.Background(), repo, "first", 7, head)
+	err := h.client(t).Merge(context.Background(), repo, "first", 7, head, nil)
 	if !errors.Is(err, forge.ErrRefused) || len(h.puts()) != 0 {
 		t.Errorf("%v, sent %v", err, h.puts())
 	}

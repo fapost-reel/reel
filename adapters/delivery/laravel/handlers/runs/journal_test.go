@@ -31,8 +31,9 @@ func TestTheJournalNamesWhatFailed(t *testing.T) {
 	for e.Node(r.ID).Stage != "verify" {
 		reviewed(e, r.ID, nil)
 	}
-	e.Finish(e.Claim(r.ID).ID, artifacts.Verification, []byte("---\nresult: failed\nchecks: failed\n---\n\n## Checks run by Reel\n\n"+
-		"go: tests (go test): fail\n\nOutput of go:\n\n    [9 bytes left out]\n    FAIL\tgithub.com/x/y/pkg\t1s\n"))
+	e.Finish(e.Claim(r.ID).ID, artifacts.Verification, []byte("---\nresult: failed\nchecks: failed\njudged: 1\n---\n\n## Checks run by Reel\n\n"+
+		"go: tests (go test): fail\n\nOutput of go:\n\n    [9 bytes left out]\n    FAIL\tgithub.com/x/y/pkg\t1s\n"+
+		"\n## The agent's report\n\n## Judged\n\n- broken | go test | pkg fails\n"))
 	run := theRun(e, r.ID)
 
 	named := func(j toldJournal) (failed []string, more bool) {

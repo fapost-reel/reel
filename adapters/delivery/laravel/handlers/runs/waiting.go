@@ -40,6 +40,14 @@ type Waiting struct {
 	Gate *DesignGate `json:"gate"`
 	// Hooks are the scripts of the project whose refusal waits and may be set aside.
 	Hooks []Hook `json:"hooks"`
+	// Unproven is what a verification could not prove here, Advice what a person can do about it, and Ports
+	// says that the advice is about the ports of this Mac.
+	Unproven []Unproven `json:"unproven"`
+	Advice   string     `json:"advice"`
+	Ports    bool       `json:"ports"`
+	// Lowered says that the run waits at its verification because the level was lowered below the pull
+	// request a criterion waits for.
+	Lowered bool `json:"lowered"`
 	// Error says why the questions cannot be shown.
 	Error string `json:"error"`
 
@@ -53,6 +61,11 @@ type Waiting struct {
 	// refused is the digest of the document that names the scripts, waived those set aside already.
 	refused string
 	waived  []nodes.Waiver
+}
+
+type Unproven struct {
+	What string `json:"what"`
+	Why  string `json:"why"`
 }
 
 type Question struct {
@@ -69,7 +82,7 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 		return nil, err
 	}
 	w := &Waiting{Need: at.Need, Reason: at.Reason, Stage: at.Stage, Node: at.Node, Stop: at.Stop, StillRuns: at.StillRuns,
-		Questions: []Question{}, project: run.Project, base: run.BaseCommit, class: run.Class, depth: run.Route.Depth, Classes: []string{}, Hooks: []Hook{}, ReReview: run.Route.HasReReview()}
+		Questions: []Question{}, project: run.Project, base: run.BaseCommit, class: run.Class, depth: run.Route.Depth, Classes: []string{}, Hooks: []Hook{}, Unproven: []Unproven{}, ReReview: run.Route.HasReReview()}
 	if at.Cancel != nil {
 		cancel := word(*at.Cancel)
 		w.Cancel = &cancel
@@ -78,6 +91,10 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 		return w, nil
 	}
 	last := made[len(made)-1]
+	if _, lowered := nodes.LoweredAt(run, made); lowered {
+		w.Lowered = true
+		return w, nil
+	}
 	if run.Need == nodes.NeedGate {
 		w.gate, err = nodes.GateOf(tx, run.ID)
 		return w, err

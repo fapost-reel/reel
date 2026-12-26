@@ -27,6 +27,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/queue"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/release"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/report"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/specs"
@@ -67,6 +68,10 @@ type Deps struct {
 	Conversations conversations.Talks
 	// Home is the person's home directory, for a path that begins with "~/".
 	Home string
+	// OS is what a fault report calls the system, such as "macOS 15"; "" is unknown.
+	OS string
+	// User is the name of the system's user, which a fault report is held against; "" is unknown.
+	User string
 	// Folders opens the window that chooses a project's folder; nil where there is none.
 	Folders projects.Folders
 	// Assets replaces the page embedded in the program.
@@ -167,6 +172,14 @@ func Build(ctx context.Context, d Deps, origin string) (http.Handler, func() err
 	return a.handler, a.close, nil
 }
 
+// reelVersion is the version of the running build, as a fault report says it.
+func reelVersion(d Deps) string {
+	if d.Build != nil {
+		return d.Build.Version()
+	}
+	return buildinfo.Version()
+}
+
 func build(ctx context.Context, d Deps, origin string) (*application, error) {
 	if d.Store == nil || d.Engine == nil || d.Content == nil {
 		return nil, errors.New("the interface needs a store, an engine and the contents")
@@ -233,6 +246,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Conversations: &conversations.Handler{Store: d.Store, Waiting: waits, Talks: d.Conversations, Lives: terminals, No: noTalks, Now: time.Now, Log: d.Log},
 		Release:       &release.Handler{Store: d.Store, Leader: d.Releases, NoLeader: d.NoReleases, Acts: d.Acts, Now: time.Now, Log: d.Log},
 		Queue:         &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
+		Report:        &report.Handler{Store: d.Store, Reel: reelVersion(d), OS: d.OS, Home: d.Home, User: d.User},
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
 			Changes: d.Changes, NoChanges: d.NoChanges, Scripts: d.Scripts, NoScripts: d.NoRuns,
 			Places: d.Places, HomeTools: d.HomeTools, NoPlaces: d.NoRuns, Home: d.Home,

@@ -24,7 +24,7 @@ type Sender interface {
 	// ConnectionBarred says why the branch can go out as no pull request, as far as is known without
 	// asking the forge.
 	ConnectionBarred(ctx context.Context, path string) error
-	SendConnection(ctx context.Context, path, account string) (lead.ConnectionSent, error)
+	SendConnection(ctx context.Context, path, account, commit string) (lead.ConnectionSent, error)
 	ConnectionRequest(ctx context.Context, path, account string) (forge.Sent, error)
 }
 
@@ -300,16 +300,16 @@ func (a *Acts) sendable(ctx context.Context, home, path string) (string, error) 
 	return path, a.Folder.Free(ctx, path)
 }
 
-// SendConnection sends the branch of the folder and opens its pull request. account is for a folder
-// that is no project; a project has its own.
-func (a *Acts) SendConnection(ctx context.Context, home, path, account string) (lead.ConnectionSent, error) {
+// SendConnection sends the branch of the folder, which was shown to hold the commit, and opens its pull
+// request. account is for a folder that is no project; a project has its own.
+func (a *Acts) SendConnection(ctx context.Context, home, path, account, commit string) (lead.ConnectionSent, error) {
 	a.sending.Lock()
 	defer a.sending.Unlock()
 	path, err := a.sendable(ctx, home, path)
 	if err != nil {
 		return lead.ConnectionSent{}, err
 	}
-	return a.Sender.SendConnection(ctx, path, account)
+	return a.Sender.SendConnection(ctx, path, account, commit)
 }
 
 // ConnectionRequest is what the forge and the checkout hold of the folder's branch.

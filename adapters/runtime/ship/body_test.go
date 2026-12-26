@@ -264,3 +264,24 @@ func TestTheTextForGitLabActsOnNothing(t *testing.T) {
 
 const pinned = "/merge\n/approve me\n  /assign\nsee !5 &6 %7 $8 ~bug GL-9 [issue:10] @ada #11 {x}\nCloses ABC-12 and DEF-13\n" +
 	"https://gitlab.example/g/p/-/merge_requests/14 and /work_items/15\n```sh\n/usr/bin/x 2>&1 $1 !2\n```\n~~~\n/merge\n~~~\nDraft: no title\n"
+
+// The text of the pull request names each criterion that waits for a check, and each the person accepted with
+// their words.
+func TestTheBodyNamesWhatWasNotProvenHere(t *testing.T) {
+	t.Parallel()
+	body := pullBody(bodyParts{run: "r", verification: judgedBy("- ci | AC-02 | go: tests | checks", `- accepted | AC-05 | "I looked, @ada"`)})
+	for _, want := range []string{"## Proof", "- AC-02: proven only by the check `checks` of this pull request; Reel merges only once it passed",
+		"Accepted by the person:\n- AC-05: \"I looked,"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %q in\n%s", want, body)
+		}
+	}
+	for _, call := range calls {
+		if found := call.FindString(body); found != "" {
+			t.Errorf("%q in\n%s", found, body)
+		}
+	}
+	if body := pullBody(bodyParts{run: "r", verification: []byte("---\nresult: passed\n---\nok\n")}); strings.Contains(body, "## Proof") {
+		t.Errorf("%s", body)
+	}
+}

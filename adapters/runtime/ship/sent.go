@@ -85,7 +85,7 @@ func (r *Runtime) pullOf(ctx context.Context, repository forge.Repository, accou
 	}
 	unread := false
 	for _, pr := range all {
-		state, err := r.Forge.State(ctx, repository, account, pr.Number)
+		state, err := r.Forge.State(ctx, repository, account, pr.Number, nil)
 		switch {
 		// Only an open one is refused. Its last commit is what the branch holds, and one of a branch
 		// that holds the run's commit was answered above.
