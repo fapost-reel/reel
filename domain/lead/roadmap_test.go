@@ -391,6 +391,34 @@ func TestAnEndedSetHoldsItsItems(t *testing.T) {
 	}
 }
 
+// A pull request left open and merged by a person has put its edits in place: the item is held no
+// longer, and is checked once its task has merged. The page and the sending agree.
+func TestAMergedByHandSetLetsItsItemBeChecked(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newRoadmapping(t)
+		w.reach(reach.PullRequest)
+		stop := w.daemon()
+		defer stop()
+		sent, err := w.send(w.filing("reader", "reader"))
+		w.must(err)
+		settle()
+		if got := w.change(sent.ID); got.State != nodes.ChangeOpened {
+			t.Fatalf("%s: %q", got.State, got.Reason)
+		}
+		w.pub.mu.Lock()
+		w.pub.ended[sent.Branch] = true
+		w.pub.mu.Unlock()
+		w.main(map[string]string{reelMap: string(sent.Files[0].After)})
+		w.tasks.SetStanding("reader", nodes.TaskStanding{There: true, Status: "consolidated", Merged: true})
+		if read := w.specs(); len(read.Waiting) != 0 {
+			t.Errorf("waiting: %+v", read.Waiting)
+		}
+		if _, err := w.send(w.mark("reel", "reader")); err != nil {
+			t.Errorf("check: %v", err)
+		}
+	})
+}
+
 // One set is under way at a time, and the page says so.
 func TestASetUnderWayTakesNoOther(t *testing.T) {
 	w := newRoadmapping(t)

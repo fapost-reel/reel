@@ -254,7 +254,7 @@ func (h *Handler) Documents(r *web.Request) *web.Response {
 		}
 		for _, p := range one.Phases {
 			for i := range p.Items {
-				by := holding(read.Waiting, s.ID, p.Items[i].Handle)
+				by := holding(read.Waiting, s.ID, p.Items[i].Handle, p.Items[i].Task, p.Items[i].Checked)
 				task := p.Items[i].Task
 				if by != nil {
 					// The task an earlier set filed for it is not named on the main branch yet.
@@ -277,10 +277,10 @@ func (h *Handler) project(ctx context.Context, id string) (p nodes.Project, err 
 }
 
 // holding is the newest of the sets that keep an item: they do not come in the order they were made in.
-func holding(sets []nodes.FileChange, spec, handle string) (out *held) {
+func holding(sets []nodes.FileChange, spec, handle, named string, checked bool) (out *held) {
 	var by time.Time
 	for _, s := range sets {
-		if !s.HoldsItem(spec, handle) || out != nil && !s.At.After(by) {
+		if !s.HoldsAsItStands(spec, handle, named, checked) || out != nil && !s.At.After(by) {
 			continue
 		}
 		i := slices.IndexFunc(s.Edits, func(e nodes.RoadmapEdit) bool { return e.Spec == spec && e.Handle == handle })

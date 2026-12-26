@@ -222,9 +222,12 @@ func itemOf(t *testing.T, got map[string]any, spec int, title string) map[string
 func TestWhatAnItemIsSentWith(t *testing.T) {
 	roadmap := []byte("## Phase 1 — Start\n- [ ] `fresh` — Fresh thing — goal\n- [ ] Free thing — goal\n- [ ] Bad \xff thing\n")
 	free := handleOf(t, roadmap, "Free thing")
+	// Each set also filed the item that names its task by now: it holds that one no longer.
+	filed := handleOf(t, roadmap, "Fresh thing")
 	set := func(id, url string, at time.Time, state nodes.ChangeState) nodes.FileChange {
 		return nodes.FileChange{ID: id, Kind: nodes.RoadmapEdits, Branch: "task/" + id, State: state, At: at, PullURL: url, PullNumber: 7,
-			Edits: []nodes.RoadmapEdit{{Spec: "a", Handle: free, Action: nodes.EditFile, Task: "free-" + id}}}
+			Edits: []nodes.RoadmapEdit{{Spec: "a", Handle: free, Action: nodes.EditFile, Task: "free-" + id},
+				{Spec: "a", Handle: filed, Action: nodes.EditFile, Task: "fresh"}}}
 	}
 	then := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
 	l := &leader{read: lead.Specs{Commit: commit, Level: reach.Merge, Unsendable: "the last set of roadmap edits is still under way",

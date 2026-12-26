@@ -196,13 +196,18 @@ func (l *Leader) free(ctx context.Context, p nodes.Project, spec string, edits [
 	if err != nil {
 		return nil, err
 	}
+	// done are the sets whose edits of the chosen items are in place already.
 	var holding []nodes.FileChange
+	var done []string
 	for _, s := range sets {
 		if s.State.UnderWay() {
 			return nil, fmt.Errorf("%w: the last set of roadmap edits is still under way: wait until it is merged or left open", nodes.ErrRefused)
 		}
-		if slices.ContainsFunc(edits, func(e chosen) bool { return s.HoldsItem(spec, e.Handle) }) {
+		switch {
+		case slices.ContainsFunc(edits, func(e chosen) bool { return s.HoldsAsItStands(spec, e.Handle, e.item.Task, e.item.Checked) }):
 			holding = append(holding, s)
+		case slices.ContainsFunc(edits, func(e chosen) bool { return s.HoldsItem(spec, e.Handle) }):
+			done = append(done, s.ID)
 		}
 	}
 	released = l.released(ctx, p, holding)
@@ -212,7 +217,7 @@ func (l *Leader) free(ctx context.Context, p nodes.Project, spec string, edits [
 			continue
 		}
 		for _, e := range edits {
-			if s.HoldsItem(spec, e.Handle) && !slices.Contains(held, e.Handle) {
+			if s.HoldsAsItStands(spec, e.Handle, e.item.Task, e.item.Checked) && !slices.Contains(held, e.Handle) {
 				held = append(held, e.Handle)
 			}
 		}
@@ -220,7 +225,7 @@ func (l *Leader) free(ctx context.Context, p nodes.Project, spec string, edits [
 	if len(held) > 0 {
 		return nil, &nodes.ItemsHeldError{Handles: held}
 	}
-	return released, nil
+	return append(released, done...), nil
 }
 
 // filings are what a set does with tasks: those to be filed or queued, and those that get a Spec:
@@ -662,11 +667,11 @@ func (l *Leader) heldSets(ctx context.Context, p nodes.Project, files []jigforma
 		// One whose items are all another text by now, or done, holds none that a person sees.
 		case slices.ContainsFunc(s.Edits, func(e nodes.RoadmapEdit) bool {
 			spec, ok := specOf(files, e.Spec)
-			if !ok || !s.HoldsItem(e.Spec, e.Handle) {
+			if !ok {
 				return false
 			}
 			item, _, found := jigformat.ParseRoadmap(spec.Roadmap).Find(e.Handle)
-			return found && !item.Checked && (e.Action != nodes.EditFile || item.Task == "")
+			return found && s.HoldsAsItStands(e.Spec, e.Handle, item.Task, item.Checked)
 		}):
 			ended = append(ended, s)
 		}

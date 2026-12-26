@@ -177,6 +177,16 @@ func (c FileChange) HoldsItem(spec, handle string) bool {
 		slices.ContainsFunc(c.Edits, func(e RoadmapEdit) bool { return e.Spec == spec && e.Handle == handle })
 }
 
+// HoldsAsItStands is HoldsItem for an item as the default branch has it now, with the task it names
+// there and whether it is checked. An edit that is in place is done with, however its set ended: a
+// person may have merged its pull request. A checked item takes no edit, and one that names a task
+// takes no other.
+func (c FileChange) HoldsAsItStands(spec, handle, task string, checked bool) bool {
+	return !checked && c.HoldsItem(spec, handle) && slices.ContainsFunc(c.Edits, func(e RoadmapEdit) bool {
+		return e.Spec == spec && e.Handle == handle && (e.Action == EditCheck || task == "")
+	})
+}
+
 // Anew is what a set of decisions or of roadmap edits is recorded against: when it began to be prepared, before the
 // default branch was read, and the earlier sets found to hold nothing any more.
 type Anew struct {
