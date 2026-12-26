@@ -22,6 +22,10 @@ var (
 	ErrRefused = errors.New("nothing was changed")
 	// ErrUnanswered is a plan with a question that has no yes.
 	ErrUnanswered = errors.New("an edited file has no answer")
+	// ErrMoved is a yes to a plan that is no longer the one there is. It is an ErrRefused.
+	ErrMoved = fmt.Errorf("%w: the default branch or its files changed since the plan was shown: look at it again", ErrRefused)
+	// ErrNoJig is a commit with no Jig to take out. It is an ErrRefused.
+	ErrNoJig = fmt.Errorf("%w: there is no Jig in this project: it has no %s", ErrRefused, jigformat.ManifestPath)
 )
 
 func refuse(format string, args ...any) error {
@@ -194,7 +198,7 @@ func (p *Plan) attach(tree Tree) error {
 	case attached:
 		return refuse("Reel is attached to this project already")
 	case !hasJig || !at.regular():
-		return refuse("there is no Jig in this project: it has no %s", jigformat.ManifestPath)
+		return ErrNoJig
 	}
 	text, err := tree.Read(jigformat.ManifestPath)
 	if err != nil {

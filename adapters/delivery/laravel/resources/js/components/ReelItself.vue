@@ -54,11 +54,12 @@ function said(w: UnderWay): [string, string] {
         case 'send': return ['A change of ' + w.what + ' is being sent', '']
         case 'dialog': return w.run ? ['A conversation about a step of ', ' is open'] : ['A dialog about a new task is open', '']
         case 'issue': return ['The issue ' + w.what + ' is being read', '']
+        case 'connect': return ['The folder ' + w.what + ' is being connected', '']
     }
 }
 
 // Another project than the page's is named, and so is the project of a line with no run to open.
-const where = (w: UnderWay) => (w.project !== props.project || !w.run ? ' in ' + w.name : '')
+const where = (w: UnderWay) => (w.name && (w.project !== props.project || !w.run) ? ' in ' + w.name : '')
 
 const runs = computed(() => props.reel.inTheWay.some((w) => w.kind === 'run'))
 

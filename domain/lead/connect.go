@@ -1,0 +1,212 @@
+package lead
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"slices"
+
+	"github.com/fapost-reel/reel/domain/attach"
+	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/settings"
+)
+
+// Connector is what sending a connection's branch asks of the repository and the forge, beside the
+// Publisher that opens its pull request.
+type Connector interface {
+	// Attached reports whether the commit holds Reel's record.
+	Attached(ctx context.Context, root, commit string) (bool, error)
+	// PushReady pushes a branch that holds one commit on parent, which adds the record, without force.
+	// It does nothing for a branch of the forge that holds the commit already. may is asked right
+	// before the push.
+	PushReady(ctx context.Context, root, account, branch, commit, parent string, may func() error) error
+	// BranchSent is what the checkout and the forge hold of a branch with the commit.
+	BranchSent(ctx context.Context, root, account, branch, commit string) forge.Sent
+}
+
+// ConnectionSent is the pull request a connection's branch went out as.
+type ConnectionSent struct {
+	URL    string
+	Number int
+}
+
+var errNoConnector = fmt.Errorf("%w: this Reel sends no branch of a connection", nodes.ErrRefused)
+
+// byHand is what a person can do instead of a pull request.
+const byHand = "merge it here with `git merge --ff-only " + attach.AttachBranch + "`"
+
+// connected is a folder as the sending of its branch works from.
+type connected struct {
+	// project is the one the folder is in the list, zero for a folder that is none.
+	project nodes.Project
+	path    string
+	// account is who it goes as: a project's own, else the one chosen now or before.
+	account string
+}
+
+func (l *Leader) connectionOf(ctx context.Context, path, account string) (connected, error) {
+	c := connected{path: path, account: account}
+	if l.Publisher == nil || l.Connector == nil || l.Folder == nil || l.Bases == nil {
+		return c, errNoConnector
+	}
+	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
+		projects, err := tx.Projects()
+		if err != nil {
+			return err
+		}
+		if i := slices.IndexFunc(projects, func(p nodes.Project) bool { return nodes.SameFolder(p.Path, path) }); i >= 0 {
+			c.project, c.account = projects[i], projects[i].Account
+			return nil
+		}
+		kept, err := tx.Connections()
+		if i := slices.IndexFunc(kept, func(k nodes.Connection) bool { return nodes.SameFolder(k.Path, path) }); i >= 0 {
+			c.account = cmp.Or(account, kept[i].Account)
+		}
+		return err
+	})
+	return c, err
+}
+
+// mayOpen refuses a project whose level stops before a pull request. A folder that is no project has
+// none: the press is the yes.
+func (l *Leader) mayOpen(ctx context.Context, c connected) error {
+	if c.project.ID == "" {
+		return nil
+	}
+	var p nodes.Project
+	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		p, err = tx.Project(c.project.ID)
+		return err
+	}); err != nil {
+		return err
+	}
+	if to, _ := reach.Effective(p.Reach, p.Reach); !opensPull(to) {
+		return fmt.Errorf("%w: the level of this project stops before a pull request. Raise it in the project's settings, or %s", nodes.ErrRefused, byHand)
+	}
+	return nil
+}
+
+// connectionAllowed asks the team's rules, as the commit of the default branch has them, of the pull
+// request, and names the branch it goes into. No script of the project ran over the connection, so
+// one that sets any gets none.
+func (l *Leader) connectionAllowed(ctx context.Context, c connected, commit string) (string, error) {
+	content, had, err := l.Publisher.TeamFile(ctx, c.path, commit)
+	if err != nil {
+		return "", err
+	}
+	want := changing{project: nodes.Project{Path: c.path, Account: c.account}, to: reach.PullRequest}
+	if had {
+		if want.team, err = settings.ParseTeam(content); err != nil {
+			return "", fmt.Errorf("%w: %w", nodes.ErrRefused, err)
+		}
+	}
+	err = permits(want.team, want.to, "", "")
+	if err == nil {
+		want, err = l.into(ctx, want)
+	}
+	// What the team's rules offer instead, a lower level, is not this press's to take.
+	if err != nil {
+		return "", fmt.Errorf("%w. You can still %s", err, byHand)
+	}
+	return want.baseBranch, nil
+}
+
+// SendConnection sends the branch of the connection of the folder and opens its pull request. It
+// merges nothing at any level: whether the project leaves Jig is the team's to decide. A repeat finds
+// the branch and the pull request the last try left.
+func (l *Leader) SendConnection(ctx context.Context, path, account string) (ConnectionSent, error) {
+	var none ConnectionSent
+	c, err := l.connectionOf(ctx, path, account)
+	if err != nil {
+		return none, err
+	}
+	if err := l.mayOpen(ctx, c); err != nil {
+		return none, err
+	}
+	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkConnect, Project: c.project.ID, What: path})
+	if err != nil {
+		return none, err
+	}
+	defer leave()
+	origin, err := l.Publisher.HasOrigin(ctx, path)
+	if err != nil {
+		return none, err
+	}
+	if !origin {
+		return none, fmt.Errorf("%w: the folder has no remote named origin, so no pull request can be opened: %s", nodes.ErrRefused, byHand)
+	}
+	branch, err := l.Folder.Branch(ctx, path)
+	if err != nil {
+		return none, err
+	}
+	if branch.State != attach.BranchWaits && branch.State != attach.BranchBehind {
+		return none, fmt.Errorf("%w: no branch %s of this folder waits to be sent. Look at the folder again", nodes.ErrRefused, attach.AttachBranch)
+	}
+	fresh, err := l.Bases.Fresh(ctx, path, c.account)
+	if err != nil {
+		return none, err
+	}
+	switch attached, err := l.Connector.Attached(ctx, path, fresh); {
+	case err != nil:
+		return none, err
+	case attached:
+		return none, fmt.Errorf("%w: the project is connected on the forge already. Bring your default branch up to date with `git pull`, then add the folder", nodes.ErrRefused)
+	}
+	into, err := l.connectionAllowed(ctx, c, fresh)
+	if err != nil {
+		return none, err
+	}
+	// Commits of the default branch that are not on the forge would go out with the branch.
+	if err := l.Outbox.Ready(ctx, path, c.account, branch.Parent, reach.PullRequest); err != nil {
+		return none, err
+	}
+	switch over, merged, found, err := l.Publisher.Ended(ctx, path, c.account, attach.AttachBranch, branch.Commit); {
+	case err != nil:
+		return none, err
+	case found && merged:
+		return none, fmt.Errorf("%w: %s is merged already. Bring your default branch up to date with `git pull`, then add the folder", nodes.ErrRefused, over.URL)
+	case found:
+		return none, fmt.Errorf("%w: %s was closed without a merge. To connect again, remove the branch with `git branch -D %[3]s` and `git push origin --delete %[3]s`",
+			nodes.ErrRefused, over.URL, attach.AttachBranch)
+	}
+	// The level may have been lowered while the forge was asked.
+	may := func() error { return l.mayOpen(ctx, c) }
+	if err := l.Connector.PushReady(ctx, path, c.account, attach.AttachBranch, branch.Commit, branch.Parent, may); err != nil {
+		return none, err
+	}
+	// The account that got the branch there is the one a repeat and the project go on with.
+	if c.project.ID == "" && c.account != "" {
+		if err := l.Engine.KeepConnection(ctx, path, c.account); err != nil {
+			return none, err
+		}
+	}
+	pr, err := l.Publisher.Open(ctx, path, c.account, forge.NewPullRequest{Title: connectTitle, Body: connectBody, Head: attach.AttachBranch, Base: into}, may)
+	if err != nil {
+		return none, err
+	}
+	return ConnectionSent{URL: pr.URL, Number: pr.Number}, nil
+}
+
+const connectTitle = "Run the project with Reel in place of Jig"
+
+const connectBody = `This takes Jig's scripts, skills and hooks out of the project and puts Reel's skill and tools in their place. Knowledge, specifications, tasks and the queue stay.
+
+Once it is merged Jig stops working for everyone in the project, and whoever works on it with an agent needs Reel. Finish what is started in Jig before the merge, or start it anew in Reel.
+
+Back to Jig: ` + "`reel detach`" + `.
+`
+
+// ConnectionRequest is what the checkout and the forge hold of the folder's branch. It changes nothing.
+func (l *Leader) ConnectionRequest(ctx context.Context, path, account string) (forge.Sent, error) {
+	c, err := l.connectionOf(ctx, path, account)
+	if err != nil {
+		return forge.Sent{}, err
+	}
+	branch, err := l.Folder.Branch(ctx, path)
+	if err != nil {
+		return forge.Sent{}, err
+	}
+	return l.Connector.BranchSent(ctx, path, c.account, attach.AttachBranch, branch.Commit), nil
+}

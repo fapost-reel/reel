@@ -162,11 +162,27 @@ func (s *starter) starting(start func() (nodes.Run, error)) (nodes.Run, error) {
 		return nodes.Run{}, errors.New("Reel could not take up its runs when it started: " + startAgain)
 	}
 	run, err := start()
+	return run, choosing(err)
+}
+
+// choosing says in the interface's words that an account has to be chosen.
+func choosing(err error) error {
 	var choose *ship.ChooseAccount
 	if errors.As(err, &choose) {
-		return run, &runs.ChooseAccount{Logins: choose.Logins, Service: choose.Service, Err: err}
+		return &runs.ChooseAccount{Logins: choose.Logins, Service: choose.Service, Err: err}
 	}
-	return run, err
+	return err
+}
+
+// SendConnection and ConnectionRequest are the leader's, for the page that connects a folder.
+func (s *starter) SendConnection(ctx context.Context, path, account string) (lead.ConnectionSent, error) {
+	sent, err := s.leader.SendConnection(ctx, path, account)
+	return sent, choosing(err)
+}
+
+func (s *starter) ConnectionRequest(ctx context.Context, path, account string) (forge.Sent, error) {
+	sent, err := s.leader.ConnectionRequest(ctx, path, account)
+	return sent, choosing(err)
 }
 
 // Talk starts a conversation, about a new task or a step of a run, while there is a leader that

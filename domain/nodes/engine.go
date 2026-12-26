@@ -279,12 +279,25 @@ func (e *Engine) AddProject(ctx context.Context, path string) (Project, error) {
 	if err := notTaken(ctx, e.MayAdd, p.Path); err != nil {
 		return Project{}, err
 	}
-	return p, e.write(ctx, journal.Person, func(c *change) error {
+	err := e.write(ctx, journal.Person, func(c *change) error {
+		// A folder that was being connected is a project now, and takes the account chosen for it.
+		kept, there, err := connection(c, p.Path)
+		if err != nil {
+			return err
+		}
+		if there {
+			p.Account = kept.Account
+			if err := c.DropConnection(kept.Path); err != nil {
+				return err
+			}
+		}
 		if err := c.InsertProject(p); err != nil {
 			return err
 		}
 		return c.event(journal.Scope{Project: p.ID}, "project.added", p.Path)
 	})
+	// Read after the write, which may give the project its account.
+	return p, err
 }
 
 // SetAutopilot moves a project's switch. Runs that have started keep their own mode.

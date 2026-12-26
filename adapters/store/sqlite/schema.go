@@ -144,6 +144,9 @@ func migrations() []db.Migration {
 		statements("0021_release",
 			"alter table runs add column release integer not null default 0 check (release in (0, 1))",
 			"create trigger runs_release_identity before update on runs when new.release is not old.release begin select raise(abort, 'written once'); end"),
+		// The folders being connected that are no projects yet. An older build would add such a folder
+		// and leave its row, so it refuses the records.
+		statements("0023_connections", "create table connections (path text primary key, account text not null, at text not null) strict"),
 	}
 }
 

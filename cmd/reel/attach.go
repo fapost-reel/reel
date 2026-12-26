@@ -19,7 +19,6 @@ import (
 	"github.com/fapost-reel/reel/adapters/project/git"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	"github.com/fapost-reel/reel/adapters/tasks/jig"
-	"github.com/fapost-reel/reel/domain/workspace"
 )
 
 // moving is one `reel attach` or `reel detach`.
@@ -130,25 +129,7 @@ func (m moving) run(ctx context.Context) error {
 // free refuses a project Reel holds git off, before anything starts git there, and for detaching one
 // that Reel still works on.
 func (m moving) free(ctx context.Context) error {
-	for _, dir := range m.records {
-		all, err := sqlite.Standings(ctx, dir)
-		if err != nil {
-			return fmt.Errorf("whether Reel works on this project is not known: %w. Start this Reel once, then try again", err)
-		}
-		for _, p := range all {
-			if !sameFolder(p.Path, m.folder) {
-				continue
-			}
-			if p.Held {
-				workspace.HoldGit(p.Path)
-				return workspace.GitHeld(p.Path)
-			}
-			if err := m.may(p); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	return connectFolder{records: m.records}.standing(ctx, m.folder, m.may)
 }
 
 // may refuses to give a project back while Reel works on it.
@@ -258,9 +239,8 @@ func (m moving) show(move git.Move, open []string) {
 		"Once this is merged Jig stops working for everyone in the project, and whoever works on it with an agent needs Reel. That is the team's decision.\n")
 	m.list("Open tasks; finish what is started in Jig before the merge, or start it anew in Reel", open)
 	m.list("These files still name Jig's scripts, which will be gone", move.Mentions)
-	const own = ".claude/settings.local.json"
-	if text, err := os.ReadFile(filepath.Join(m.folder, own)); err == nil && strings.Contains(string(text), ".ai/scripts/jig") {
-		m.say("Your own %s calls Jig's scripts too: take that out yourself after the merge.\n", own)
+	if git.OwnHooks(m.folder) {
+		m.say("Your own %s calls Jig's scripts too: take that out yourself after the merge.\n", git.OwnSettings)
 	}
 }
 

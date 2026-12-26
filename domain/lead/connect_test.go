@@ -1,0 +1,212 @@
+package lead_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/fapost-reel/reel/domain/attach"
+	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/lead"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
+)
+
+const connection = "cccccccccccccccccccccccccccccccccccccccc"
+
+// connectorFake stands for the repository and the forge of a connection, and for the folder's branch.
+type connectorFake struct {
+	attach.Folder
+	branch   attach.Branch
+	attached bool
+	// pushed are the branches of the forge, as the adapter keeps them: one that holds the commit is left.
+	pushed map[string]string
+	pushes []string
+}
+
+func (c *connectorFake) Branch(context.Context, string) (attach.Branch, error) { return c.branch, nil }
+
+func (c *connectorFake) Attached(context.Context, string, string) (bool, error) {
+	return c.attached, nil
+}
+
+func (c *connectorFake) PushReady(_ context.Context, root, account, branch, commit, parent string, may func() error) error {
+	if err := may(); err != nil {
+		return err
+	}
+	if c.pushed[root] != commit {
+		c.pushed[root] = commit
+		c.pushes = append(c.pushes, strings.Join([]string{root, account, branch, commit, parent}, " "))
+	}
+	return nil
+}
+
+func (c *connectorFake) BranchSent(_ context.Context, root, _, branch, commit string) forge.Sent {
+	held := forge.HeldNone
+	if c.pushed[root] == commit {
+		held = forge.HeldOurs
+	}
+	return forge.Sent{Branch: branch, Remote: held}
+}
+
+type connecting struct {
+	*publishing
+	c *connectorFake
+	l *lead.Leader
+}
+
+func newConnecting(t *testing.T) *connecting {
+	t.Helper()
+	w := &connecting{publishing: newPublishing(t), c: &connectorFake{pushed: map[string]string{},
+		branch: attach.Branch{State: attach.BranchWaits, On: "main", Commit: connection, Parent: base}}}
+	w.bases = &bases{commit: base}
+	w.l = w.publisherLeader()
+	w.l.Folder, w.l.Connector = w.c, w.c
+	return w
+}
+
+// refused sends and holds that it was refused with the words, and that nothing went out.
+func (w *connecting) refused(path, words string) {
+	w.t.Helper()
+	_, err := w.l.SendConnection(w.ctx, path, "")
+	if err == nil || !strings.Contains(err.Error(), words) {
+		w.t.Errorf("%q: %v", words, err)
+	}
+	if len(w.c.pushes) != 0 || len(w.pub.opened) != 0 {
+		w.t.Errorf("%q: it went out: %v %v", words, w.c.pushes, w.pub.opened)
+	}
+}
+
+func (w *connecting) level(level reach.Level) {
+	w.t.Helper()
+	w.must(w.engine(w.store).SetReach(w.ctx, w.project, level))
+}
+
+func TestCommitsThatWereNeverPushedDoNotGoOutWithAConnection(t *testing.T) {
+	w := newConnecting(t)
+	w.outbox.refuse = errors.New("the base is not known to be in main; push it")
+	w.refused(root, "push it")
+	if len(w.outbox.asked) == 0 || w.outbox.levels[len(w.outbox.levels)-1] != reach.PullRequest {
+		t.Errorf("asked %v %v", w.outbox.asked, w.outbox.levels)
+	}
+}
+
+func TestAProjectConnectedOnTheForgeIsNotConnectedAgain(t *testing.T) {
+	w := newConnecting(t)
+	w.c.attached = true
+	w.refused(root, "connected")
+}
+
+func TestAConnectionIsNeverMerged(t *testing.T) {
+	w := newConnecting(t)
+	w.level(reach.Merge)
+	sent, err := w.l.SendConnection(w.ctx, root, "")
+	w.must(err)
+	if sent.Number != 7 || sent.URL == "" {
+		t.Errorf("%+v", sent)
+	}
+	if len(w.merges()) != 0 {
+		t.Errorf("merged %v", w.merges())
+	}
+	if len(w.pub.opened) != 1 {
+		t.Fatalf("opened %v", w.pub.opened)
+	}
+	n := w.pub.opened[0]
+	if n.Head != "reel/attach" || n.Base != "main" || n.Title == "" || !strings.Contains(n.Body, "Jig") {
+		t.Errorf("%+v", n)
+	}
+	if got := w.c.pushes; !slices.Equal(got, []string{strings.Join([]string{root, "octocat", "reel/attach", connection, base}, " ")}) {
+		t.Errorf("pushed %v", got)
+	}
+}
+
+func TestAConnectionGoesOutAsTheAccountThatHolds(t *testing.T) {
+	w := newConnecting(t)
+	_, err := w.l.SendConnection(w.ctx, root, "somebody-else")
+	w.must(err)
+	if len(w.c.pushes) != 1 || !strings.Contains(w.c.pushes[0], " octocat ") {
+		t.Errorf("a project has its own account: %v", w.c.pushes)
+	}
+	// A folder that is no project takes the one chosen, and keeps it for the next press.
+	other := t.TempDir()
+	w.must(w.engine(w.store).KeepConnection(w.ctx, other, ""))
+	_, err = w.l.SendConnection(w.ctx, other, "ada")
+	w.must(err)
+	_, err = w.l.SendConnection(w.ctx, other, "")
+	w.must(err)
+	var kept []nodes.Connection
+	w.must(w.store.Read(w.ctx, func(tx nodes.Tx) (err error) { kept, err = tx.Connections(); return err }))
+	if len(w.c.pushes) != 2 || !strings.Contains(w.c.pushes[1], " ada ") || len(kept) != 1 || kept[0].Account != "ada" {
+		t.Errorf("%v %+v", w.c.pushes, kept)
+	}
+}
+
+func TestAConnectionKeepsToTheLevelAndTheTeamsRules(t *testing.T) {
+	w := newConnecting(t)
+	for _, level := range []reach.Level{reach.Commit, reach.Branch} {
+		w.level(level)
+		w.refused(root, "git merge --ff-only reel/attach")
+	}
+	w.level(reach.Merge)
+	for words, team := range map[string]string{
+		"forge: none":     "forge: none\n",
+		"git.base_branch": "git.base_branch: other\n",
+		"hooks.ship":      "hooks.ship: [\"check.sh\"]\n",
+		"staging":         "git.flow: staging\n",
+	} {
+		w.pub.files[base] = team
+		w.refused(root, words)
+		w.refused(root, "git merge --ff-only reel/attach")
+	}
+	w.pub.files[base] = teamFile
+	w.pub.origin = false
+	w.refused(root, "git merge --ff-only reel/attach")
+	w.pub.origin = true
+	for _, state := range []attach.BranchState{attach.BranchNone, attach.BranchOld, attach.BranchForeign, attach.Connected} {
+		w.c.branch.State = state
+		w.refused(root, "reel/attach")
+	}
+}
+
+func TestARepeatedSendingOpensOnePullRequest(t *testing.T) {
+	w := newConnecting(t)
+	w.pub.fails["open"] = errors.New("GitHub did not answer")
+	if _, err := w.l.SendConnection(w.ctx, root, ""); err == nil {
+		t.Fatal("sent")
+	}
+	delete(w.pub.fails, "open")
+	w.c.branch.State = attach.BranchBehind
+	for range 2 {
+		sent, err := w.l.SendConnection(w.ctx, root, "")
+		w.must(err)
+		if sent.Number != 7 {
+			t.Errorf("%+v", sent)
+		}
+	}
+	if steps := w.pub.steps(); len(w.c.pushes) != 1 || !slices.Equal(steps, []string{"open"}) {
+		t.Errorf("%v %v", w.c.pushes, steps)
+	}
+	at, err := w.l.ConnectionRequest(w.ctx, root, "")
+	w.must(err)
+	if at.Remote != forge.HeldOurs || at.Branch != "reel/attach" {
+		t.Errorf("%+v", at)
+	}
+}
+
+func TestAClosedOrMergedRequestIsNotOpenedAgain(t *testing.T) {
+	w := newConnecting(t)
+	w.pub.ended["reel/attach"] = false
+	w.refused(root, "git push origin --delete reel/attach")
+	w.pub.ended["reel/attach"] = true
+	w.refused(root, "merged")
+}
+
+func TestNoConnectionIsSentWhileReelDrains(t *testing.T) {
+	w := newConnecting(t)
+	w.l.Engine.Drain("Reel is about to switch builds")
+	if _, err := w.l.SendConnection(w.ctx, root, ""); !errors.Is(err, nodes.ErrShut) || len(w.c.pushes) != 0 {
+		t.Errorf("%v %v", err, w.c.pushes)
+	}
+}
