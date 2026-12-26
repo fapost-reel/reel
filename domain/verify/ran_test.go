@@ -12,10 +12,16 @@ import (
 // be what that reading knows.
 func TestTheReportSaysWhatRanHere(t *testing.T) {
 	t.Parallel()
+	mapped := map[string]string{}
 	goes := func(full string, changed ...string) verify.Report {
-		p := goProject(nil)
+		p := goProject(mapped)
 		p.answer = func(line string) verify.Done { return verify.Done{Output: []byte("go version go9\n")} }
 		return p.run(t, verify.Request{Profiles: []string{"generic", "go"}, FullRun: full, Changed: changed})
+	}
+	leaves := func() verify.Report {
+		mapped[".ai/verify/go.map"] = "other/** -\n"
+		defer delete(mapped, ".ai/verify/go.map")
+		return goes("ci", "other/o.go")
 	}
 	unknown := func(profiles ...string) verify.Report {
 		p := &project{files: map[string]string{".ai/profiles/dart/profile.yaml": "name: dart\n", ".ai/profiles/own/verify.sh": ""}}
@@ -30,7 +36,9 @@ func TestTheReportSaysWhatRanHere(t *testing.T) {
 	}{
 		"all of go":                   {goes("local"), true, nil},
 		"a package under ci":          {goes("ci", "other/o.go"), true, nil},
-		"nothing to do under ci":      {goes("ci", "README.md"), true, nil},
+		"documents under ci":          {goes("ci", "README.md"), true, nil},
+		"code no check knows":         {goes("ci", "README.md", "tool.sql"), false, nil},
+		"code the map leaves to CI":   {leaves(), false, nil},
 		"go.mod under ci":             {goes("ci", "go.mod"), false, nil},
 		"every check dropped":         {dropped.stacked(t, "ci", []string{"src/Foo.php"}, "own"), false, nil},
 		"generic alone":               {unknown(), false, nil},

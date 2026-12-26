@@ -15,11 +15,11 @@ const checksRan = "checks.ran"
 // the forge are none of them.
 type OwnChecks struct {
 	// Known is false for a run verified by a Reel that did not write it down.
-	Known bool `json:"known"`
-	// Ran says that a check ran and passed, or that the change gave them nothing to do.
-	Ran bool `json:"ran"`
+	Known bool
+	// Ran says that a check ran and passed, or that a change of documents gave them nothing to do.
+	Ran bool
 	// Without are the profiles that Reel does not run.
-	Without []string `json:"without"`
+	Without []string
 }
 
 // All reports whether the work was checked by Reel. Only such work is merged without a person's yes.

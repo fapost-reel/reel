@@ -3,7 +3,6 @@ package runs_test
 import (
 	"encoding/json"
 	"errors"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -376,12 +375,12 @@ func TestTheQuestionAfterAnUpdate(t *testing.T) {
 
 // The page says of sent work what Reel did not check itself, and nothing where it checked all.
 func TestThePageSaysWhatReelDidNotCheck(t *testing.T) {
-	for word, want := range map[string]*nodes.OwnChecks{
-		"":          {Known: true},
-		"none":      {Known: true},
-		"later":     {},
-		"part dart": {Known: true, Ran: true, Without: []string{"dart"}},
-		"all":       nil,
+	for word, want := range map[string]string{
+		"":          `{"known":true,"ran":false,"without":[]}`,
+		"none":      `{"known":true,"ran":false,"without":[]}`,
+		"later":     `{"known":false,"ran":false,"without":[]}`,
+		"part dart": `{"known":true,"ran":true,"without":["dart"]}`,
+		"all":       "null",
 	} {
 		e, _ := shipping(t, reach.Merge)
 		r := shippedForMerge(e, "a", strings.Repeat("0", 40))
@@ -391,10 +390,10 @@ func TestThePageSaysWhatReelDidNotCheck(t *testing.T) {
 					Type: "checks.ran", Actor: journal.Reel, Reason: word, Version: "t", OccurredAt: r.CreatedAt, RecordedAt: r.CreatedAt})
 			}))
 		}
-		var run struct{ Own *nodes.OwnChecks }
+		var run struct{ Own json.RawMessage }
 		e.Get("/projects/"+e.Project.ID+"/runs/"+r.ID).Prop(e, "run", &run)
-		if !reflect.DeepEqual(run.Own, want) {
-			t.Errorf("%q: %+v, want %+v", word, run.Own, want)
+		if got := string(run.Own); got != want {
+			t.Errorf("%q: %s, want %s", word, got, want)
 		}
 	}
 }

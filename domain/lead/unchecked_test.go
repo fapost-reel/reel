@@ -41,6 +41,8 @@ func TestTheAutopilotAsksBeforeItMergesUncheckedWork(t *testing.T) {
 		"one beside a profile it runs": {settings.Team{Profiles: []string{"generic", "go", "dart"}}, passed + dartLine},
 		"the whole set left to CI": {settings.Team{Profiles: []string{"generic", "go"}, FullRun: "ci"},
 			"go: tests (go test): skip (scope: module-wide file changed, whole project, full set left to CI)\n"},
+		"code the map leaves to CI": {settings.Team{Profiles: []string{"generic", "go"}, FullRun: "ci"},
+			"go: tests (go test): skip (scope: no changed file maps to a package)\n"},
 	} {
 		for _, mode := range []nodes.Switch{nodes.Stops, nodes.Free} {
 			t.Run(name+" "+string(mode), func(t *testing.T) {
@@ -78,7 +80,7 @@ func TestTheAutopilotMergesWhatReelChecked(t *testing.T) {
 	for name, lines := range map[string]string{
 		"all passed":                   "go: tests (go test): pass (go version go9)\n",
 		"some here and the rest in CI": "go: tests (go test): pass (go version go9, scope: 1 packages, full set left to CI)\n",
-		"nothing to do":                "go: tests (go test): skip (scope: no changed file maps to a package)\n",
+		"documents with nothing to do": "go: tests (go test): skip (scope: no changed file maps to a package)\n\n" + artifacts.OnlyDocuments + "\n",
 		"documents alone":              "verify: no check reads what changed: `README.md`\n",
 		"carried":                      "verify: carried the green run of 2026-12-26T00:00:00Z: nothing changed since\n",
 		"a tool that is not there":     "go: static (go vet): pass (go version go9)\nshell: lint: skip (shellcheck not found in $PATH)\n",

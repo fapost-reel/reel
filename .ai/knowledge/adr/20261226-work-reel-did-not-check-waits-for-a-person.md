@@ -33,8 +33,9 @@ its roadmap (Phase 9) asks that nothing be merged there without a person.
   is not asked about.
 - **A profile that Reel does not run holds the merge too**, beside others that passed: the report leaves its checks to the person. The question names it.
 - **What counts as checked** is written down with each verification, as `checks.ran` in the journal, and the last one decides. Reel had asked the
-  stage for the checks of a profile beside `generic`, and its own section of the verification shows a check that passed, or only checks that the
-  change gave nothing to do. A full set that was left to CI, a check that a layer dropped, a script of `hooks.*`, a risk test and a bug test are none.
+  stage for the checks of a profile beside `generic`, and its own section of the verification shows a check that passed, or a change of documents
+  alone that gave the checks nothing to do. Code that no check looked at, because a map leaves it to CI with `-` or no check knows it, a full set that was left to CI, a check
+  that a layer dropped, a script of `hooks.*`, a risk test and a bug test are none.
   The front matter counts for nothing: without checks of Reel's the agent writes it.
 - **Not known means held**: a run whose verification was written before Reel kept this, a word this Reel does not know, and a route with no
   verification.
@@ -42,9 +43,10 @@ its roadmap (Phase 9) asks that nothing be merged there without a person.
 - **Where no check at all runs on the pull request nothing changes**: it is left open with that reason, and a person merges it on the forge. A yes
   there would have Reel merge what it did not merge before.
 
-In a project all of whose profiles Reel runs nothing changes where a check passed or had nothing to do: a change of documents no check reads,
-one outside the scope of `verify.full_run: ci` and a carried green result are merged as before, and what the sandbox left to CI is asked about as
-before. Where `verify.full_run: ci` left the whole set to CI and nothing ran here, as for a change of `go.mod`, the person is asked now.
+In a project all of whose profiles Reel runs nothing changes where a check passed or only documents changed: a change of documents no check reads,
+one that gave the checks of `verify.full_run: ci` nothing to do and a carried green result are merged as before, and what the sandbox left to CI is asked about as
+before. Where code changed under `verify.full_run: ci` and nothing ran here, as for `go.mod`, for code a map leaves to CI and for every change of code
+in `swift`, the person is asked now.
 
 It replaces, for such a run alone and for its merge alone:
 
