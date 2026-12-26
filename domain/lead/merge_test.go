@@ -110,7 +110,7 @@ func TestAHeldMergeNamesTheForge(t *testing.T) {
 func (w *world) named() {
 	w.accessed()
 	doc := "---\nresult: unproven\nchecks: none\nleft_to_ci: 1\njudged: 1\n---\n\n## Checks run by Reel\n\n" +
-		"go: tests (go test): left to CI (packages example.com/x/cmd/bar: not judged here)\n\ncheck of a pull request: checks\n\n" +
+		"go: tests (go test): left to CI (packages example.com/x/cmd/bar: not judged here)\n\ncheck seen in CI: checks\n\n" +
 		"## The agent's report\n\n## Judged\n\n- ci | AC-02 | " + leftOut[0] + " | checks\n"
 	w.agent.do = func(req executors.Request) turn {
 		if req.Stage == "verify" {

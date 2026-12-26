@@ -32,21 +32,17 @@ Leave the project's files as you found them. Remove what your checks created.
 
 ## Verification
 
-After the front matter, write these sections, each under a heading of level two (`## Faults`):
+After the front matter, write these sections, each under a heading of level two (`## Judged`):
 
+- **Judged**: the rows of the form, one for each criterion, risk, rule or check. They are what Reel reads: say
+  nothing elsewhere that the rows do not say. A check that was skipped has not passed, and a criterion with no
+  check that could run is `unproven`, or `ci` where the form allows it. "Not checked" or "could not be run" is no
+  proof and no fault.
 - **Checks**: failures first, then each command you ran and its outcome. Quote the part of the output that
   matters when it failed.
-- **Criteria**: a table with one row for each criterion, its evidence, and `met`, `not met` or `not checked` in the
-  last cell, in these English words. A check that was skipped has not passed, and a criterion with no check that
-  could run is not checked.
-- **Risks**: a table with one row for each risk, its test, and whether the test would catch it.
-- **Faults**: one line for each fault, `- check | <the check> | <what it showed>` or
-  `- criterion | <the criterion, risk or rule> | <what proves it is broken>`, and under it, indented, the file and
-  line and how to reproduce it. "Not checked" or "could not be run" is no proof. Write "None" if so.
-- **Not proven**: one line for each criterion that cannot be proven here, `- <what> | <why it cannot be proven
-  here>`. Write "None" if so.
-- **Not checked**: what could not run here and no criterion asks for, and why. A criterion cannot stand here alone.
-  Keep passed, failed, not run and blocked apart, and say when a tool is missing.
+- **Faults**: for each `broken` row, the file and line and how to reproduce it. Write "None" if there is none.
+- **Not checked**: what could not run here and no criterion asks for, and why. Keep passed, failed, not run and
+  blocked apart, and say when a tool is missing.
 
 ## Project checks
 
@@ -59,7 +55,7 @@ which ones you chose.
 
 You cannot install dependencies, and a check that needs the network or a listening port may fail here for that
 reason alone. Report such a check as not checked, not as a fault of the change. A criterion that rests on it alone
-is not proven.
+is `unproven`, or `ci` where the form allows it.
 
 ## Project notes
 

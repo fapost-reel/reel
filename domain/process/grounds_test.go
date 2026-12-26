@@ -19,8 +19,10 @@ func TestTheFormAsksWhatReelReads(t *testing.T) {
 		p := build(t, nil, map[string]string{"verify.md": "# Verify\n\nMine.\n"})
 		s, _ := p.Routes[route.Class].Stage("verify")
 		text := string(p.Instructions[s.InstructionVersion])
-		for _, want := range []string{"## Faults", "## Not proven", "## Criteria", "`unproven`", "`not checked`",
-			"- check | <the check> | <what it showed>", "- criterion | <the criterion, risk or rule> | <what proves it is broken>", "- <what> | <why it cannot be proven here>"} {
+		for _, want := range []string{"## Judged", "judged: ", "`unproven`", "`broken`", "`accepted`", "`ci`", "check seen in CI:",
+			"- proven | <what> | <what proves it>", "- broken | <what> | <what showed it>", "- accepted | <what> | <the person's words>",
+			"- unproven | <what> | <why it cannot be proven here>",
+			"- ci | <what> | <the name left to CI, as Reel wrote it> | <the check that proves it>"} {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s: the form does not hold %q", route.Class, want)
 			}

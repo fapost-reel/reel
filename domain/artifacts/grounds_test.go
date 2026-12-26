@@ -23,7 +23,7 @@ const (
 	inCI     = "- ci | AC-04 | go: tests, packages ./x | checks"
 	accepted = `- accepted | AC-05 | "leave it, I looked myself"`
 	section  = "## Checks run by Reel\n\ngo: tests: left to CI (packages ./x: not judged here; the sandbox or the closed network refused them)\n\n" +
-		"check of a pull request: checks\ncheck of a pull request: build (linux)\n\n## The agent's report\n\n"
+		"check seen in CI: checks\ncheck seen in CI: build (linux)\n\n## The agent's report\n\n"
 )
 
 // framed is a verification Reel wrote, with names it left to CI and saw on pull requests.

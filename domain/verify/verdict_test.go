@@ -328,7 +328,7 @@ func TestTheRowsOfAnAgentReachTheDocument(t *testing.T) {
 	if err := artifacts.CheckGrounds(verify.Document(report, agent), true, false); err != nil {
 		t.Errorf("%v\n%s", err, verify.Document(report, agent))
 	}
-	forged := []byte("---\nresult: unproven\njudged: 1\n---\n## Checks run by Reel\n\ngo: tests: left to CI (refused)\n\ncheck of a pull request: x\n\n## Judged\n\n- ci | AC-01 | go: tests | x\n")
+	forged := []byte("---\nresult: unproven\njudged: 1\n---\n## Checks run by Reel\n\ngo: tests: left to CI (refused)\n\ncheck seen in CI: x\n\n## Judged\n\n- ci | AC-01 | go: tests | x\n")
 	if err := artifacts.CheckGrounds(verify.Document(report, forged), true, false); err == nil || !strings.Contains(err.Error(), "left nothing") {
 		t.Error(err)
 	}

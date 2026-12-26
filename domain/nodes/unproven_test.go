@@ -20,7 +20,7 @@ const (
 	ciRow     = "- ci | AC-02 | go: tests, packages ./x | checks"
 	agreedRow = "- accepted | AC-03 | I looked at it myself"
 	leftGo    = "go: tests: left to CI (packages ./x: not judged here; the sandbox or the closed network refused them)\ngo: static: pass\n"
-	seenGo    = leftGo + "\ncheck of a pull request: checks\n"
+	seenGo    = leftGo + "\ncheck seen in CI: checks\n"
 	blockedGo = "go: tests: blocked (packages ./x: not judged here; the sandbox or the closed network refused them)\n"
 )
 

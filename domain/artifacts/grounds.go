@@ -24,11 +24,11 @@ const (
 	// agentHeading is where the agent's part begins in a document Reel wrote.
 	agentHeading = "\n## The agent's report\n"
 	// seenCheck begins a line of Reel's section that names a check of a pull request.
-	seenCheck = "check of a pull request: "
+	seenCheck = "check seen in CI: "
 
 	rowForms = "write one row for each criterion, risk, rule or check under `## Judged`: `- proven | <what> | <what proves it>`, " +
 		"`- broken | <what> | <what showed it>`, `- accepted | <what> | <the person's words>`, `- unproven | <what> | <why it cannot be proven here>` or " +
-		"`- ci | <what> | <the name left to CI, as Reel wrote it> | <the check of the pull request>`, and `judged: <n>` in the front matter, n the number of rows"
+		"`- ci | <what> | <the name left to CI, as Reel wrote it> | <the check, as Reel lists it>`, and `judged: <n>` in the front matter, n the number of rows"
 )
 
 // Row is a row of a verification. Word is "proven", "broken", "accepted", "unproven" or "ci", Proof what the
