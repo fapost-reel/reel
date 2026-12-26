@@ -1,7 +1,9 @@
 // Package terminal serves the terminal of a conversation with an agent: the page asks the
 // application for a ticket, and with it opens a WebSocket beside the application's router
-// (adr-20261222-interactive-nodes-run-in-a-terminal-inside-reel). One socket is one terminal and one
-// agent: nothing is left to come back to, and everything that ends the socket ends the agent.
+// (adr-20261222-interactive-nodes-run-in-a-terminal-inside-reel). For a dialog about a new task and a
+// conversation about a step, one socket is one terminal and one agent: nothing is left to come back to,
+// and everything that ends the socket ends the agent. A conversation about a project is held by the
+// daemon, and a socket only connects to it.
 //
 // Who reaches either address has passed the daemon's door. The page says what it types and how
 // large its window is; a program, its arguments or a folder are in no message.
@@ -34,34 +36,39 @@ type Terminals struct {
 	Log  *slog.Logger
 	// Limit is how long a conversation may last, and Life how long a ticket waits to be used; a
 	// test shortens them.
-	Limit, Life time.Duration
+	Limit, Life, Alone time.Duration
 
 	mu      sync.Mutex
 	tickets map[string]ticket
-	// open are the sockets being served.
+	// open are the sockets of dialogs and steps being served, each with an agent of its own.
 	open    int
 	stopped bool
-	// talks are the places of the projects' conversations that are taken, one for a project, and named
-	// the running terminals by the name of their conversation.
-	talks  map[string]*place
+	// lives are the live conversations about projects by name, and named the running terminals by the
+	// name of their conversation.
+	lives  map[string]*live
 	named  map[string]executors.Conversation
 	served sync.WaitGroup
 }
 
 // ServeHTTP serves the terminal of one ticket, until it ends.
 func (t *Terminals) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	tk, ok := t.take(r.PathValue("id"))
+	tk, l, ok := t.take(r.PathValue("id"))
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	defer t.release()
+	defer t.release(tk.what)
+	starts := tk.what.Conversation && !tk.what.Attach
 	// The library compares the origin with the host once more, behind the door.
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
+		if starts {
+			l.leave()
+			t.served.Done()
+		}
 		return
 	}
-	t.serve(conn, tk)
+	t.serve(conn, tk, l)
 }
 
 // Wait refuses new terminals and returns when every conversation is cleaned up. Stop has ended.

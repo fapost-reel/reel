@@ -177,6 +177,8 @@ contract only grows and each side ignores what it does not know.
 - MUST refuse a file or a patch it is given that holds a known secret; return nil from `Close` only when no process and no state directory is left,
   remove that directory only after a proven stop, and name in `Left` every conversation whose directory is still there.
 - MAY not know the cost, and not be able to go on with a session: it then starts anew and says so.
+- MUST, in `Conversation.Spent`, give what the conversation has cost so far as the runtime estimates it without waiting for
+  its end, and `known` false where it cannot say: never a zero for a missing figure.
 - MUST lay a patch on its tree before the agent starts, or start nothing; take the snapshot of `Unfinished` without writing to the tree it reads;
   and give what `Memory` and `Remember` return only after every process has stopped, never with a known secret.
 - MUST NOT leave what was said in a file after the end unless it was asked to keep it (`Keep`), and never the token.

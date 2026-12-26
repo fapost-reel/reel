@@ -1,12 +1,14 @@
 package lead_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -280,4 +282,239 @@ func TestAConversationLeavesNoSocket(t *testing.T) {
 			t.Errorf("%v", err)
 		}
 	})
+}
+
+// Each way a conversation ends is what the journal says of it.
+func TestAConversationEndsWithItsReason(t *testing.T) {
+	for _, how := range []string{lead.EndLimit, lead.EndAlone, lead.EndStopped} {
+		t.Run(how, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d, l, _ := newConversations(t)
+				defer run(d.world, l)()
+				settle()
+				c, name := d.converse(l, "")
+				ender, ok := c.(interface {
+					End(context.Context, string) error
+				})
+				if !ok {
+					t.Fatal("a conversation cannot be told why it ends")
+				}
+				if err := ender.End(d.ctx, how); err != nil {
+					t.Fatal(err)
+				}
+				if got := d.told(); got[len(got)-1] != name+" conversation.ended reel "+how {
+					t.Errorf("journal %q", got)
+				}
+				// Once ended it stays so.
+				if err := c.Close(d.ctx); err != nil || len(d.told()) != 2 {
+					t.Errorf("%v %q", err, d.told())
+				}
+			})
+		})
+	}
+}
+
+// restarted is a daemon that starts over the same records and data folder.
+func restarted(d *dialogs, l *lead.Leader) *lead.Leader {
+	next := d.leader(d.store)
+	next.Runtimes, next.Trees, next.Sandbox = l.Runtimes, l.Trees, l.Sandbox
+	next.Data, next.Sockets, next.Program = l.Data, l.Sockets, l.Program
+	return next
+}
+
+// What a killed daemon cut off keeps what was said, where the project keeps any, and its row offers to
+// go on with it.
+func TestACutOffConversationIsRemembered(t *testing.T) {
+	for _, keeps := range []bool{true, false} {
+		t.Run(fmt.Sprintf("keeps %v", keeps), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d, l, _ := newConversations(t)
+				if !keeps {
+					if err := d.engine(d.store).SetConversations(d.ctx, d.project, nodes.NewConversation); err != nil {
+						t.Fatal(err)
+					}
+				}
+				stop := run(d.world, l)
+				settle()
+				_, name := d.converse(l, "")
+				stop()
+				d.talker.left, d.talker.remembered = []string{name}, []byte("cut off words")
+				defer run(d.world, restarted(d, l))()
+				settle()
+				said, ok := d.kept(l, name)
+				if ok != keeps || ok && !strings.HasSuffix(said, "cut off words") {
+					t.Errorf("kept %v %q", ok, said)
+				}
+				if l.Kept(d.ctx, d.project, name) != keeps {
+					t.Errorf("the page would offer to go on: %v", !keeps)
+				}
+			})
+		})
+	}
+}
+
+// A daemon that starts starts no conversation: the person goes on with one by a press.
+func TestNothingStartsAfterTheSweep(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d, l, _ := newConversations(t)
+		stop := run(d.world, l)
+		settle()
+		_, name := d.converse(l, "")
+		stop()
+		d.talker.left, d.talker.remembered = []string{name}, []byte("words")
+		before := len(d.talker.talks)
+		defer run(d.world, restarted(d, l))()
+		settle()
+		if len(d.talker.talks) != before {
+			t.Errorf("%d conversations were started", len(d.talker.talks)-before)
+		}
+		if got := d.told(); len(got) != 1 {
+			t.Errorf("journal %q", got)
+		}
+	})
+}
+
+// One conversation is gone on with once: a second press while the first one starts is refused.
+func TestAConversationIsContinuedOnce(t *testing.T) {
+	const refused = "It was continued in a later conversation."
+	synctest.Test(t, func(t *testing.T) {
+		d, l, _ := newConversations(t)
+		stop := run(d.world, l)
+		settle()
+		d.talker.memory = []byte("first")
+		c, first := d.converse(l, "")
+		if err := c.Close(d.ctx); err != nil {
+			t.Fatal(err)
+		}
+		// A start that fails holds nothing.
+		d.talker.talkErr = errors.New("no token is saved")
+		if _, err := l.Converse(d.ctx, d.project, "dialog-failed", first); err == nil {
+			t.Fatal("it started")
+		}
+		d.talker.talkErr = nil
+		gate := make(chan struct{})
+		var once sync.Once
+		d.talker.starting = func(context.Context) {
+			held := false
+			once.Do(func() { held = true })
+			if held {
+				<-gate
+			}
+		}
+		done := make(chan error, 1)
+		var one executors.Conversation
+		go func() {
+			var err error
+			one, err = l.Converse(d.ctx, d.project, "dialog-one", first)
+			done <- err
+		}()
+		synctest.Wait()
+		if _, err := l.Converse(d.ctx, d.project, "dialog-two", first); err == nil || err.Error() != refused {
+			t.Errorf("the second at once: %v", err)
+		}
+		close(gate)
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if got := string(d.talker.talks[len(d.talker.talks)-1].Memory); got != "first" {
+			t.Errorf("it goes on from %q", got)
+		}
+		// A page that was not read again is refused too.
+		if _, err := l.Converse(d.ctx, d.project, "dialog-three", first); err == nil || err.Error() != refused {
+			t.Errorf("a later one: %v", err)
+		}
+		if err := one.Close(d.ctx); err != nil {
+			t.Fatal(err)
+		}
+		// The journal says it too: a daemon started anew refuses a page it did not read.
+		stop()
+		next := restarted(d, l)
+		defer run(d.world, next)()
+		settle()
+		if _, err := next.Converse(d.ctx, d.project, "dialog-four", first); err == nil || err.Error() != refused {
+			t.Errorf("after a restart: %v", err)
+		}
+	})
+}
+
+// A continuation is given what the earlier ones did, by ids and states alone, and starts without the
+// file where it looks like a secret.
+func TestAContinuationIsToldWhatWasDone(t *testing.T) {
+	secretID := "sk-" + "ant-" + "abcdefghijklmnopqrst"
+	for name, tt := range map[string]struct {
+		task    string
+		withers bool
+	}{"ids and states": {"filed-one", false}, "a secret": {secretID, true}} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d, l, _ := newConversations(t)
+				defer run(d.world, l)()
+				settle()
+				d.talker.memory = []byte("words")
+				c, first := d.converse(l, "")
+				if len(d.talker.talks[0].Files) != 0 {
+					t.Errorf("a new conversation has files: %v", d.talker.talks[0].Files)
+				}
+				var made nodes.Run
+				var proposed nodes.Proposal
+				var err error
+				if tt.withers {
+					// No task of such a name can be filed through Reel, but the journal holds what Jig's files name.
+					d.must(d.store.Write(d.ctx, func(tx nodes.Tx) error {
+						return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: d.project, Task: tt.task}, Type: "task.filed",
+							Actor: journal.Agent, Conversation: first, Client: lead.ConversationClient, Version: "reel-test", OccurredAt: time.Now()})
+					}))
+				} else {
+					agent := nodes.As(d.ctx, journal.Who{Actor: journal.Agent, Conversation: first, Client: lead.ConversationClient})
+					engine := d.engine(d.store)
+					if err := engine.CreateTask(agent, d.project, nodes.NewTask{ID: tt.task, Title: "A title that stays out", Goal: "A goal that stays out.", Class: process.T1}); err != nil {
+						t.Fatal(err)
+					}
+					made, err = engine.StartManual(agent, d.project, tt.task, head)
+					if err != nil {
+						t.Fatal(err)
+					}
+					proposed, err = engine.Propose(agent, nodes.Proposal{Project: d.project, Kind: nodes.ProposeCancel, Run: made.ID, Reason: "A reason that stays out."})
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := c.Close(d.ctx); err != nil {
+					t.Fatal(err)
+				}
+				// Gone on with twice over: what the first one did is told to the third.
+				middle, second := d.converse(l, first)
+				if err := middle.Close(d.ctx); err != nil {
+					t.Fatal(err)
+				}
+				third, _ := d.converse(l, second)
+				talk := d.talker.talks[len(d.talker.talks)-1]
+				said := third.(interface{ Opening() []string }).Opening()
+				const notice = "What the earlier conversation did is not given to the agent: it looks like a secret."
+				if tt.withers {
+					if len(talk.Files) != 0 || !slices.Contains(said, notice) {
+						t.Errorf("files %v, said %q", talk.Files, said)
+					}
+					return
+				}
+				if len(talk.Files) != 1 || talk.Files[0].Name != "before.md" || slices.Contains(said, notice) {
+					t.Fatalf("files %v, said %q", talk.Files, said)
+				}
+				content := string(talk.Files[0].Content)
+				for _, want := range []string{tt.task, made.ID, fmt.Sprintf("proposal %d", proposed.ID), "cancel_run", string(nodes.ProposalOpen), string(nodes.RunRunning)} {
+					if !strings.Contains(content, want) {
+						t.Errorf("before.md lacks %q:\n%s", want, content)
+					}
+				}
+				for _, out := range []string{"stays out"} {
+					if strings.Contains(content, out) {
+						t.Errorf("before.md holds text of the task or proposal:\n%s", content)
+					}
+				}
+				if !strings.Contains(string(process.Conversation()), "before.md") {
+					t.Error("the instruction does not name before.md")
+				}
+			})
+		})
+	}
 }

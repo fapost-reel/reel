@@ -15,6 +15,7 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/waiting"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/lead"
@@ -23,7 +24,7 @@ import (
 
 const (
 	// client is what the journal names the agent of a conversation on the page.
-	client = "reel-conversation"
+	client = lead.ConversationClient
 	// spentWindow is what the sum of the conversations' cost covers.
 	spentWindow = 30 * 24 * time.Hour
 )
@@ -34,12 +35,19 @@ type Talks interface {
 	Open(name string) bool
 }
 
+// Lives says how the live conversations stand.
+type Lives interface {
+	Live(name string) (terminal.Live, bool)
+}
+
 type Handler struct {
 	Store nodes.Store
 	// Waiting reads the list beside the terminal, as the page "Waiting for you" shows it.
 	Waiting *waiting.Handler
 	// Talks is nil where no conversation is held, and No says why.
 	Talks Talks
+	// Lives is nil where no conversation is held.
+	Lives Lives
 	No    string
 	Now   func() time.Time
 	Log   *slog.Logger
@@ -70,8 +78,40 @@ type Session struct {
 	// Cost is the runtime's estimate, null where it said none.
 	Cost  *float64 `json:"cost"`
 	Links []Link   `json:"links"`
+	// Alive is how a live one stands, null for an ended one.
+	Alive *Alive `json:"alive"`
 	// notKept is the word of the journal for why nothing was kept.
 	notKept string
+}
+
+// Alive is how a live conversation stands.
+type Alive struct {
+	// Attached says that a page has it.
+	Attached bool `json:"attached"`
+	// AloneEndsAt is when it ends for want of a page, null while one has it; EndsAt when its hours do.
+	AloneEndsAt *time.Time `json:"aloneEndsAt"`
+	EndsAt      time.Time  `json:"endsAt"`
+	// Spent is what it cost so far, as the runtime estimates it, null where it said none.
+	Spent *float64 `json:"spent"`
+}
+
+// alive is how the live conversation of the name stands, nil when there is none.
+func (h *Handler) alive(name string) *Alive {
+	if h.Lives == nil {
+		return nil
+	}
+	live, ok := h.Lives.Live(name)
+	if !ok {
+		return nil
+	}
+	out := &Alive{Attached: live.Attached, EndsAt: live.Ends}
+	if !live.AloneEnds.IsZero() {
+		out.AloneEndsAt = &live.AloneEnds
+	}
+	if live.Known {
+		out.Spent = &live.Spent
+	}
+	return out
 }
 
 // Spent is what the conversations of the last 30 days cost, apart from the runs.
@@ -214,6 +254,7 @@ func (h *Handler) judge(ctx context.Context, project string, keeps bool, now tim
 	switch {
 	case s.Live:
 		s.End = ""
+		s.Alive = h.alive(s.Name)
 	case s.ContinuedIn != "":
 		s.Why = "It was continued in a later conversation."
 	case s.End == lead.EndNotStarted:

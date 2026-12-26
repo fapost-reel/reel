@@ -194,6 +194,8 @@ type Leader struct {
 	notes map[string]string
 	// conversations are those about a project that this process holds, by name; talkMu guards them.
 	conversations map[string]bool
+	// continued are the conversations gone on from, by project and name; talkMu guards them.
+	continued map[string]bool
 	// releases are the runs whose merge a conversation held and lets go of.
 	releases map[string]bool
 	// letting is held while a merge is let go of and while a conversation begins, before talkMu.

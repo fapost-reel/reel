@@ -328,7 +328,7 @@ func (l *Leader) leftOpen() map[string]memorySlot {
 		for _, talk := range names(shelf, path.Join(project, "open")) {
 			note, err := shelf.ReadFile(path.Join(project, "open", talk))
 			kind, id, ok := strings.Cut(string(note), " ")
-			if err == nil && ok && (kind == "task" || kind == "dialog") {
+			if err == nil && ok && (kind == "task" || kind == "dialog" || kind == "conversation") {
 				out[talk] = memorySlot{project, kind, id}
 			}
 		}

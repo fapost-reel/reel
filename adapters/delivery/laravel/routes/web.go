@@ -81,6 +81,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/tasks", h.Runs.Create)
 	r.Post("/projects/{project}/tasks/dialog", h.Terminals.Dialog)
 	r.Post("/projects/{project}/conversations/talk", h.Terminals.Conversation)
+	r.Post("/projects/{project}/conversations/{name}/end", h.Terminals.End).Timeout(0)
 	// The one body a terminal takes beside what is typed: an image, and no larger one is read.
 	r.Post("/terminal/{name}/paste", h.Terminals.Paste).Limits(web.Limits{Body: executors.PasteLimit})
 	r.Post("/projects/{project}/account", h.Runs.SetAccount)
