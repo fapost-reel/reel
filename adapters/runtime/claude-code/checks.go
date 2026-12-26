@@ -249,6 +249,7 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 		req.Search = a.searcher(git, before)
 	}
 	open.set(&req, a.request.Checks.ToCI)
+	req.Seen = a.request.Checks.Seen
 	runner := &checkRunner{a: a, until: until, base: base, known: files, ports: open.ports, box: box, paths: a.paths()}
 	if a.request.Checks.Compares && box == nil {
 		runner.stood, runner.unfit = a.stands(files)

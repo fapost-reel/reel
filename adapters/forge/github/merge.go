@@ -108,7 +108,51 @@ func (f *Forge) ChecksRun(ctx context.Context, r forge.Repository, account, base
 		return out, err
 	}
 	defer done()
-	var newest []struct {
+	heads, err := f.newest(ctx, r, account, base)
+	if err != nil {
+		return out, err
+	}
+	for _, sha := range heads {
+		names, running, err := f.ranBeside(ctx, r, account, sha, base)
+		if err != nil {
+			return forge.ChecksRun{}, err
+		}
+		out.Seen = running || len(names) > 0
+		out.Looked++
+		if out.Seen || out.Looked == forge.NewestPulls {
+			break
+		}
+	}
+	return out, nil
+}
+
+// CheckNames are the names of the checks that ran on the newest pull requests.
+func (f *Forge) CheckNames(ctx context.Context, r forge.Repository, account, base string) ([]string, error) {
+	ctx, done, err := f.once(ctx, account)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	heads, err := f.newest(ctx, r, account, base)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, sha := range heads[:min(len(heads), forge.NewestPulls)] {
+		names, _, err := f.ranBeside(ctx, r, account, sha, base)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, names...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
+// newest are the last commits of the newest pull requests of the repository's own branches into base,
+// open or not, the newest first.
+func (f *Forge) newest(ctx context.Context, r forge.Repository, account, base string) ([]string, error) {
+	var listed []struct {
 		Head struct {
 			SHA  string `json:"sha"`
 			Repo struct {
@@ -120,20 +164,14 @@ func (f *Forge) ChecksRun(ctx context.Context, r forge.Repository, account, base
 		} `json:"base"`
 	}
 	query := url.Values{"state": {"all"}, "base": {base}, "sort": {"created"}, "direction": {"desc"}, "per_page": {strconv.Itoa(forge.NewestListed)}}
-	if err := f.get(ctx, r, account, "/pulls?"+query.Encode(), &newest); err != nil {
-		return out, err
+	if err := f.get(ctx, r, account, "/pulls?"+query.Encode(), &listed); err != nil {
+		return nil, err
 	}
-	for _, p := range newest {
+	var out []string
+	for _, p := range listed {
 		// GitHub passes over a filter it cannot read and lists everything. A fork's may have to be let run first.
-		if p.Base.Ref != base || !strings.EqualFold(p.Head.Repo.FullName, r.Owner+"/"+r.Name) || !fullHash.MatchString(p.Head.SHA) {
-			continue
-		}
-		if out.Seen, err = f.ranBeside(ctx, r, account, p.Head.SHA, base); err != nil {
-			return forge.ChecksRun{}, err
-		}
-		out.Looked++
-		if out.Seen || out.Looked == forge.NewestPulls {
-			break
+		if p.Base.Ref == base && strings.EqualFold(p.Head.Repo.FullName, r.Owner+"/"+r.Name) && fullHash.MatchString(p.Head.SHA) {
+			out = append(out, p.Head.SHA)
 		}
 	}
 	return out, nil
@@ -193,33 +231,35 @@ func (f *Forge) holds(ctx context.Context, r forge.Repository, account string, n
 	return false, nil
 }
 
-// ranBeside reports whether a check ran or runs on the commit that was no workflow run of the branch
-// base: a pull request that was moved into base has base's own commit for its last. GitHub names the
-// branch of a workflow run alone, so another app's check always counts.
-func (f *Forge) ranBeside(ctx context.Context, r forge.Repository, account, sha, base string) (bool, error) {
+// ranBeside are the names of the checks that ran or run on the commit and were no workflow run of the
+// branch base: a pull request that was moved into base has base's own commit for its last. GitHub names
+// the branch of a workflow run alone, so another app's check always counts. running says that a run of a
+// workflow is not over, which may not have listed its checks yet.
+func (f *Forge) ranBeside(ctx context.Context, r forge.Repository, account, sha, base string) (names []string, running bool, err error) {
 	listed, err := counted[checkRun](ctx, f, r, account, "/commits/"+sha+"/check-runs?filter=all", "check_runs", "check runs")
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
 	flows, _, err := f.flows(ctx, r, account, sha, nil)
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
 	statuses, err := f.statuses(ctx, r, account, sha)
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
-	skipped := func(word string) bool { return word == "skipped" || word == "neutral" }
 	for _, w := range flows {
-		// It may not have listed its checks yet.
-		if w.Branch != base && !w.ended() {
-			return true, nil
+		running = running || w.Branch != base && !w.ended()
+	}
+	for _, c := range listed {
+		if w, known := flows[c.Suite.ID]; !(known && w.Branch == base) && c.Conclusion != "skipped" && c.Conclusion != "neutral" {
+			names = append(names, c.Name)
 		}
 	}
-	return len(statuses) > 0 || slices.ContainsFunc(listed, func(c checkRun) bool {
-		w, known := flows[c.Suite.ID]
-		return !(known && w.Branch == base) && !skipped(c.Conclusion)
-	}), nil
+	for _, s := range statuses {
+		names = append(names, s.name)
+	}
+	return names, running, nil
 }
 
 // checks counts the check runs and statuses of a commit by how they stand.
@@ -232,13 +272,13 @@ func (f *Forge) checks(ctx context.Context, r forge.Repository, account, sha str
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	for _, word := range append(words, statuses...) {
+	for _, s := range append(words, statuses...) {
 		switch {
-		case word == "success":
+		case s.word == "success":
 			passed++
-		case red(word):
+		case red(s.word):
 			broken++
-		case word == "skipped" || word == "neutral":
+		case s.word == "skipped" || s.word == "neutral":
 		default:
 			// Whatever is not known to be over is waited for.
 			pending++
@@ -246,6 +286,9 @@ func (f *Forge) checks(ctx context.Context, r forge.Repository, account, sha str
 	}
 	return passed, broken, pending, nil
 }
+
+// checkWord is how a check stands, under its name; "" is a workflow run that no check speaks for.
+type checkWord struct{ name, word string }
 
 // short refuses checks that cannot all be read: a part of them must never pass for all of them.
 func short(why string) error {
@@ -425,7 +468,7 @@ func (c check) word() string {
 // name of an app: of GitHub Actions within a group of workflow runs, of another app within a suite.
 // Every attempt is read, so that a failure a later attempt passed over is still seen. To these come
 // the words of workflow runs that no check speaks for.
-func (f *Forge) checkRuns(ctx context.Context, r forge.Repository, account, sha string) ([]string, error) {
+func (f *Forge) checkRuns(ctx context.Context, r forge.Repository, account, sha string) ([]checkWord, error) {
 	listed, err := counted[checkRun](ctx, f, r, account, "/commits/"+sha+"/check-runs?filter=all", "check_runs", "check runs")
 	if err != nil {
 		return nil, err
@@ -479,17 +522,17 @@ func (f *Forge) checkRuns(ctx context.Context, r forge.Repository, account, sha 
 			}
 		}
 	}
-	words := make([]string, 0, len(checks))
-	// said are the words of the checks of each group of runs, explained the runs with a red check
+	words := make([]checkWord, 0, len(checks))
+	// within are the words of the checks of each group of runs, explained the runs with a red check
 	// that the run did not answer itself: that check holds, or a later success of its own answered it.
-	said, explained := map[string][]string{}, map[int64]bool{}
+	within, explained := map[string][]string{}, map[int64]bool{}
 	for k, c := range checks {
 		word := c.word()
-		words = append(words, word)
+		words = append(words, checkWord{k.name, word})
 		if !c.actions {
 			continue
 		}
-		said[k.group] = append(said[k.group], word)
+		within[k.group] = append(within[k.group], word)
 		for _, i := range c.runs {
 			if red(i.word) && !slices.ContainsFunc(c.runs, func(s instance) bool { return s.run == i.run && c.answers(s, i) }) {
 				explained[i.run] = true
@@ -500,7 +543,10 @@ func (f *Forge) checkRuns(ctx context.Context, r forge.Repository, account, sha 
 	for id, list := range byRun {
 		ran[id] = ranAll(list)
 	}
-	return append(words, unlisted(flows, said, explained, ran)...), nil
+	for _, word := range unlisted(flows, within, explained, ran) {
+		words = append(words, checkWord{word: word})
+	}
+	return words, nil
 }
 
 // named is an instance under the name of its check.
@@ -602,7 +648,7 @@ func (f *Forge) flows(ctx context.Context, r forge.Repository, account, sha stri
 }
 
 // statuses are the states of the commit's statuses, the latest of each context.
-func (f *Forge) statuses(ctx context.Context, r forge.Repository, account, sha string) ([]string, error) {
+func (f *Forge) statuses(ctx context.Context, r forge.Repository, account, sha string) ([]checkWord, error) {
 	type one struct {
 		id    int64
 		state string
@@ -631,9 +677,9 @@ func (f *Forge) statuses(ctx context.Context, r forge.Repository, account, sha s
 			return nil, short(tooMany)
 		}
 	}
-	states := make([]string, 0, len(latest))
-	for _, s := range latest {
-		states = append(states, s.state)
+	states := make([]checkWord, 0, len(latest))
+	for name, s := range latest {
+		states = append(states, checkWord{name, s.state})
 	}
 	return states, nil
 }

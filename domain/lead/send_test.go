@@ -459,8 +459,8 @@ func TestALaterVerificationThatLeftNothingAsksNobody(t *testing.T) {
 			}
 			if turns++; turns == 1 {
 				first := leaving()
-				first.result.Artifact = []byte(strings.Replace(string(first.result.Artifact), "result: passed", "result: failed", 1) +
-					"\n## Faults\n\n- criterion | AC-01 | the second file is missed\n")
+				first.result.Artifact = []byte(strings.NewReplacer("result: passed", "result: failed",
+					"- proven | the brief | go test", "- broken | AC-01 | the second file is missed").Replace(string(first.result.Artifact)))
 				return first
 			}
 			return turn{}

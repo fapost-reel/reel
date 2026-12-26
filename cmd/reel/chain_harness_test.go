@@ -285,6 +285,10 @@ func (f *fakeForge) ChecksRun(context.Context, forge.Repository, string, string)
 }
 
 // Merge refuses a commit with no check as GitHub's adapter does; MergeUnchecked takes it.
+func (f *fakeForge) CheckNames(context.Context, forge.Repository, string, string) ([]string, error) {
+	return nil, nil
+}
+
 func (f *fakeForge) Merge(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
 	f.mu.Lock()
 	unchecked := f.unchecked

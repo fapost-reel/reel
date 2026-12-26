@@ -177,7 +177,7 @@ func SeenChecks(names []string) string {
 
 // namedChecks are the checks of pull requests that Reel's section names.
 func namedChecks(content []byte) (out []string) {
-	for _, line := range section(content) {
+	for _, line := range wholeSection(content) {
 		if name, ok := strings.CutPrefix(line, seenCheck); ok {
 			out = append(out, name)
 		}

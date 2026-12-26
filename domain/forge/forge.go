@@ -83,6 +83,10 @@ type Forge interface {
 	// open or not: at the newest ones, NewestPulls at the most, until one is found on whose last commit
 	// a check ran or runs. A skipped check is none, and so is a run of base itself. It changes nothing.
 	ChecksRun(ctx context.Context, r Repository, account, base string) (ChecksRun, error)
+	// CheckNames are the names of the checks that ran on the newest pull requests of the repository's
+	// own branches into base, NewestPulls of them at the most, sorted, each once. A skipped or neutral
+	// check is none, and so is a run of base itself. It changes nothing.
+	CheckNames(ctx context.Context, r Repository, account, base string) ([]string, error)
 	// Merge merges a pull request as the commit and as no other, in the way the repository sets, or
 	// where it leaves the choice with a merge commit, else squashed, else rebased. It passes by no
 	// protection of the branch. It returns nil only when the forge says that the commit is merged; any

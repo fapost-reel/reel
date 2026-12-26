@@ -44,6 +44,8 @@ type Request struct {
 	// the sandbox refused is left to it.
 	Access, AccessNote string
 	ToCI               bool
+	// Seen are the names of the checks seen on the pull requests of the project.
+	Seen []string
 	// Place is "" for checks in the sandbox of this Mac and InContainer for checks in the container
 	// named Container, where Root is the tree as the container has it. Nothing is left to CI then, a
 	// project's own verify.sh is blocked and no test is run in a copy.
@@ -277,6 +279,10 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 	}
 	if note := req.accessNote(); note != "" && unread == nil {
 		report.notes = append(report.notes, note)
+	}
+	// Named only where something was left to CI: a row of the verification may rest on one of them.
+	if names := artifacts.SeenChecks(req.Seen); names != "" && len(report.Left()) > 0 {
+		report.notes = append(report.notes, names)
 	}
 	// The setting is named only where changing it would help.
 	if port && unread == nil && req.Access == "closed" && req.AccessNote == "" && req.Place == "" &&

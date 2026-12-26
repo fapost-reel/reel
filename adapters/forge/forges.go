@@ -72,6 +72,10 @@ func (f Forges) Ending(ctx context.Context, r forge.Repository, a string, n int,
 func (f Forges) ChecksRun(ctx context.Context, r forge.Repository, a, b string) (forge.ChecksRun, error) {
 	return f.of(r).ChecksRun(ctx, r, a, b)
 }
+func (f Forges) CheckNames(ctx context.Context, r forge.Repository, a, b string) ([]string, error) {
+	return f.of(r).CheckNames(ctx, r, a, b)
+}
+
 func (f Forges) Merge(ctx context.Context, r forge.Repository, a string, n int, c string) error {
 	return f.of(r).Merge(ctx, r, a, n, c)
 }

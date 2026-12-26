@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 
@@ -153,17 +154,13 @@ func (f *Forge) ChecksRun(ctx context.Context, r forge.Repository, account, base
 	if _, err := s.get(ctx, s.project(), &p); err != nil {
 		return none, err
 	}
-	var newest []request
-	query := url.Values{"state": {"all"}, "target_branch": {base}, "order_by": {"created_at"}, "sort": {"desc"}, "per_page": {strconv.Itoa(forge.NewestListed)}}
-	if _, err := s.get(ctx, s.project()+"/merge_requests?"+query.Encode(), &newest); err != nil {
+	newest, err := s.newest(ctx, base)
+	if err != nil {
 		return none, err
 	}
 	for _, listed := range newest {
-		if listed.Target != base || listed.From != listed.Project || !fullHash.MatchString(listed.SHA) {
-			continue
-		}
 		// Only one asked for by itself names its pipeline.
-		m, err := s.request(ctx, listed.IID)
+		m, err := s.request(ctx, listed)
 		if err != nil {
 			return none, err
 		}
@@ -178,6 +175,82 @@ func (f *Forge) ChecksRun(ctx context.Context, r forge.Repository, account, base
 		}
 	}
 	return out, nil
+}
+
+// CheckNames are the names of the jobs that ran on the newest merge requests.
+func (f *Forge) CheckNames(ctx context.Context, r forge.Repository, account, base string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(f.looking, lookLimit))
+	defer cancel()
+	s, err := f.as(ctx, r, account)
+	if err != nil {
+		return nil, err
+	}
+	defer s.done()
+	var p project
+	if _, err := s.get(ctx, s.project(), &p); err != nil {
+		return nil, err
+	}
+	if p.CI == "disabled" {
+		return nil, nil
+	}
+	newest, err := s.newest(ctx, base)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, listed := range newest[:min(len(newest), forge.NewestPulls)] {
+		m, err := s.request(ctx, listed)
+		if err != nil {
+			return nil, err
+		}
+		ours, _, err := s.pipelines(ctx, m)
+		if err != nil {
+			return nil, err
+		}
+		for _, one := range ours {
+			if one.Ref == base {
+				continue
+			}
+			jobs, err := s.jobs(ctx, one.ID)
+			if err != nil {
+				return nil, err
+			}
+			for _, j := range jobs {
+				if j.Status != "skipped" && j.Status != "manual" && j.Status != "created" {
+					out = append(out, j.Name)
+				}
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
+// newest are the numbers of the newest merge requests of the project's own branches into base, open
+// or not, the newest first.
+func (s *session) newest(ctx context.Context, base string) ([]int, error) {
+	var listed []request
+	query := url.Values{"state": {"all"}, "target_branch": {base}, "order_by": {"created_at"}, "sort": {"desc"}, "per_page": {strconv.Itoa(forge.NewestListed)}}
+	if _, err := s.get(ctx, s.project()+"/merge_requests?"+query.Encode(), &listed); err != nil {
+		return nil, err
+	}
+	var out []int
+	for _, m := range listed {
+		if m.Target == base && m.From == m.Project && fullHash.MatchString(m.SHA) {
+			out = append(out, m.IID)
+		}
+	}
+	return out, nil
+}
+
+// job is one of a pipeline. GitLab lists the latest try of each alone.
+type job struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+}
+
+func (s *session) jobs(ctx context.Context, pipeline int) ([]job, error) {
+	return pages[job](ctx, s, s.project()+"/pipelines/"+strconv.Itoa(pipeline)+"/jobs", url.Values{}, "jobs of a pipeline")
 }
 
 // Ending is how a merge request ended, if it has.

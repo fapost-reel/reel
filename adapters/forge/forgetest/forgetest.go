@@ -180,6 +180,9 @@ func Run(t *testing.T, stand func(*testing.T) Stand) {
 		if got, err := s.Forge.ChecksRun(ctx, s.Repository, s.Account, "main"); err != nil || got != (forge.ChecksRun{}) {
 			t.Errorf("%+v %v", got, err)
 		}
+		if got, err := s.Forge.CheckNames(ctx, s.Repository, s.Account, "main"); err != nil || len(got) != 0 {
+			t.Errorf("%v %v", got, err)
+		}
 	})
 	with("a merged one still shows that checks run", func(t *testing.T, s Stand) {
 		s.Merging.ByHand([]string{s.Merging.Head}, "main")
@@ -195,6 +198,17 @@ func Run(t *testing.T, stand func(*testing.T) Stand) {
 		s.Merging.ChecksOf("main")
 		if got, err := s.Forge.ChecksRun(ctx, s.Repository, s.Account, "main"); err != nil || got != (forge.ChecksRun{Looked: 1}) {
 			t.Errorf("%+v %v", got, err)
+		}
+	})
+	with("the names of the checks are those of a merged one, none of the base's own", func(t *testing.T, s Stand) {
+		s.Merging.ByHand([]string{s.Merging.Head}, "main")
+		got, err := s.Forge.CheckNames(ctx, s.Repository, s.Account, "main")
+		if err != nil || len(got) != 1 || got[0] == "" {
+			t.Errorf("%q %v", got, err)
+		}
+		s.Merging.ChecksOf("main")
+		if got, err := s.Forge.CheckNames(ctx, s.Repository, s.Account, "main"); err != nil || len(got) != 0 {
+			t.Errorf("of the base: %v %v", got, err)
 		}
 	})
 	other := strings.Repeat("cd", 20)

@@ -333,3 +333,29 @@ func TestTheRowsOfAnAgentReachTheDocument(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// The checks seen on pull requests are listed only where something was left to CI, and a row may name one.
+func TestTheSeenChecksStandBesideWhatWasLeft(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		refused bool
+		listed  bool
+	}{"something left": {true, true}, "nothing left": {false, false}} {
+		p := &project{files: map[string]string{".ai/profiles/a/verify.sh": ""}}
+		p.answer = func(string) verify.Done {
+			if c.refused {
+				return verify.Done{Code: 1, Refused: true}
+			}
+			return verify.Done{}
+		}
+		report := p.run(t, verify.Request{Profiles: []string{"a"}, FullRun: "local", Access: "closed", ToCI: true, Seen: []string{"build: one: fail"}})
+		doc := verify.Document(report, []byte("---\nresult: unproven\njudged: 1\n---\n## Judged\n\n- ci | AC-01 | a: verify.sh | build: one: fail\n"))
+		if got := artifacts.CheckGrounds(doc, true, false) == nil; got != c.listed {
+			t.Errorf("%s: %v\n%s", name, got, doc)
+		}
+		// A check named like a failed one is none.
+		if red := artifacts.RedChecks(doc); len(red) != 0 {
+			t.Errorf("%s: %q", name, red)
+		}
+	}
+}

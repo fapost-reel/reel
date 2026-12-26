@@ -153,6 +153,10 @@ func (f *fakeForge) ChecksRun(_ context.Context, r forge.Repository, account, ba
 	return forge.ChecksRun{Seen: true, Looked: 1}, nil
 }
 
+func (f *fakeForge) CheckNames(context.Context, forge.Repository, string, string) ([]string, error) {
+	return nil, nil
+}
+
 func (f *fakeForge) MergeUnchecked(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
 	return f.Merge(ctx, r, account, number, commit)
 }

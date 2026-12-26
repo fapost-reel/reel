@@ -19,7 +19,7 @@ func (w *world) reports(lines string) {
 		if req.Stage != "verify" {
 			return turn{}
 		}
-		return turn{result: wrote(artifacts.Verification, "---\nresult: passed\nchecks: passed\n---\n\n## Checks run by Reel\n\n"+lines)}
+		return turn{result: wrote(artifacts.Verification, "---\nresult: passed\nchecks: passed\njudged: 1\n---\n\n## Checks run by Reel\n\n"+lines+judgedOne)}
 	}
 }
 
