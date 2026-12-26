@@ -4,9 +4,11 @@ package prepared
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 )
 
 // Copy copies the folder from to the path to, where nothing is yet, with modes and times. The copy
@@ -20,6 +22,19 @@ func Copy(from, to string) error {
 		return fmt.Errorf("copy %s: %w: %s", from, err, out)
 	}
 	return nil
+}
+
+// Quiet turns git's maintenance off in the repository whose git directory this is: started in the
+// background after a commit or a push, it changes files under a copy. The settings stand in the
+// repository's config, as the receiver of a push takes none from the command, and go with a copy.
+func Quiet(gitDir string) error {
+	// Without O_CREATE: a wrong path is an error, and the file keeps its mode.
+	f, err := os.OpenFile(filepath.Join(gitDir, "config"), os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString("[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n")
+	return errors.Join(err, f.Close())
 }
 
 // Refresh has git take the files of a copied checkout for unchanged again: a copy has other inodes,
