@@ -14,13 +14,29 @@ export interface Switching {
     /** Something is under way that a switch would cut off. */
     busy: boolean
     problem: string
-    offer: { commit: string; at: string; missing: string[] } | null
+    /** The release with the highest number past the current build. */
+    offer: { commit: string; at: string; missing: string[]; version: string; news: Section[] } | null
     previous: { commit: string; why: string } | null
     failed: { commit: string; why: string; at: string } | null
+    /** The release number of each build that is one, by its commit. */
+    versions: Record<string, string> | null
+    /** What the release that runs says of itself. */
+    news: Section[] | null
+    /** The newest build of main where stable does not take it. */
+    unreleased: { commit: string; at: string } | null
+}
+
+/** What the change log says of one release. */
+export interface Section {
+    version: string
+    text: string
 }
 
 /** How a commit is said to a person. */
 export const short = (commit: string) => commit.slice(0, 7)
+
+/** How a build is named: by its release number, else by its commit. */
+export const called = (commit: string, versions?: Record<string, string> | null) => versions?.[commit] ?? short(commit)
 
 /** How often the state is asked, while a switch is under way and otherwise. */
 export const busyPoll = 1000

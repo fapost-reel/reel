@@ -120,27 +120,36 @@ func TestABuildThatCannotBeMadeLeavesNothing(t *testing.T) {
 	}
 }
 
-// The first build becomes the current one, only once it has passed; from then on the button on the
-// page switches.
+// The first build becomes the current one, only once it has passed, and what it did pass is not
+// asked again; from then on the button on the page switches.
 func TestStableIsMadeOnce(t *testing.T) {
+	o := newOrigin(t)
+	release := o.release("0.1.0")
 	data := t.TempDir()
 	folder := local.Folder{Data: data}
-	failed := &world{github: green("completed", "success"), mac: errors.New("a test failed")}
-	if err := place(t, failed, data, "stable"); err == nil {
-		t.Fatal("an unchecked build is stable")
+	o.github = "failure"
+	if err := o.make(data, "stable"); err == nil || !strings.Contains(err.Error(), "make stable") {
+		t.Fatal("an unchecked build is stable:", err)
 	}
 	if _, ok, err := folder.Load(); ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	if err := place(t, &world{github: green("completed", "success")}, data, "stable"); err != nil {
+	if b, err := folder.Read(release); err != nil || b.Mac != builds.Passed || b.GitHub != builds.Failed || builds.Number(b) != "0.1.0" {
+		t.Fatalf("%+v %v", b, err)
+	}
+	o.github, o.ran = "success", nil
+	if err := o.make(data, "stable"); err != nil {
 		t.Fatal(err)
 	}
-	if s, ok, err := folder.Load(); !ok || err != nil || s.Current != sha {
+	if s, ok, err := folder.Load(); !ok || err != nil || s.Current != release {
 		t.Fatal(s, ok, err)
 	}
-	again := &world{}
-	if err := place(t, again, data, "stable"); err == nil || !strings.Contains(err.Error(), "button") || len(again.ran) != 0 {
-		t.Error(err, again.ran)
+	if o.did("make build") || o.did("make mac") {
+		t.Errorf("done again: %q", o.ran)
+	}
+	o.ran = nil
+	if err := o.make(data, "stable"); err != nil || o.did("make build") || !strings.Contains(o.said.String(), "0.1.0 is stable already") {
+		t.Error(err, o.ran, o.said.String())
 	}
 }
 

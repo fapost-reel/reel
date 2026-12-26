@@ -1,8 +1,8 @@
 // Package local keeps the builds of Reel in the data directory and starts them as child processes.
 //
-// The folder holds one folder for each build, builds/<commit>/ with its program, build.json and
-// what it said when it was last started (start.log), and builds.json, which says which build is the
-// current one. Whoever holds parent.lock alone writes builds.json.
+// The folder holds one folder for each build, builds/<commit>/ with its program, build.json,
+// release.json where the build is a release, and what it said when it was last started (start.log),
+// and builds.json, which says which build is the current one. Whoever holds parent.lock alone writes builds.json.
 package local
 
 import (
@@ -17,6 +17,7 @@ import (
 	"syscall"
 
 	"github.com/fapost-reel/reel/domain/builds"
+	"github.com/fapost-reel/reel/domain/release"
 )
 
 const (
@@ -25,6 +26,7 @@ const (
 	parentName  = "parent.lock"
 	programName = "reel"
 	buildName   = "build.json"
+	releaseName = "release.json"
 	logName     = "start.log"
 	version     = 1
 )
@@ -92,7 +94,7 @@ func (f Folder) Save(s builds.State) error {
 	return writeJSON(f.State(), s)
 }
 
-// Read reads the build.json of one build.
+// Read reads the build.json of one build, and the release.json beside it where there is one.
 func (f Folder) Read(commit string) (b builds.Build, err error) {
 	content, err := os.ReadFile(filepath.Join(f.Dir(commit), buildName))
 	if err == nil {
@@ -101,11 +103,57 @@ func (f Folder) Read(commit string) (b builds.Build, err error) {
 	if err == nil && b.Commit != commit {
 		err = fmt.Errorf("%s of %s names the commit %q", buildName, commit, b.Commit)
 	}
+	if err == nil {
+		b.Release, err = readRelease(f.Dir(commit))
+	}
 	return b, err
 }
 
 // Describe writes the build.json of the build in dir.
 func Describe(dir string, b builds.Build) error { return writeJSON(filepath.Join(dir, buildName), b) }
+
+// DescribeRelease writes the release.json of the build in dir. It is a file of its own, since
+// "make next", of an older Reel too, writes build.json anew.
+func DescribeRelease(dir string, r builds.Release) error {
+	return writeJSON(filepath.Join(dir, releaseName), r)
+}
+
+// readRelease is nil for a folder with no release.json, and an error for one that says no release.
+func readRelease(dir string) (*builds.Release, error) {
+	content, err := os.ReadFile(filepath.Join(dir, releaseName))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	var r builds.Release
+	if err == nil {
+		err = json.Unmarshal(content, &r)
+	}
+	if err == nil && (!release.Valid(r.Version) || r.Version == "0.0.0") {
+		err = fmt.Errorf("%s of %s names no release: %q", releaseName, dir, r.Version)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+// ReleaseBeside is the release number of the program of a build: what the release.json in its
+// folder says. ok is false for a program that is not of a build that is a release.
+func ReleaseBeside(program string) (string, bool) {
+	real, err := filepath.EvalSymlinks(program)
+	if err != nil || program == "" {
+		return "", false
+	}
+	dir := filepath.Dir(real)
+	if _, err := os.Stat(filepath.Join(dir, buildName)); err != nil {
+		return "", false
+	}
+	r, err := readRelease(dir)
+	if err != nil || r == nil {
+		return "", false
+	}
+	return r.Version, true
+}
 
 // List are the builds there are. A folder that is not a whole build is left out.
 func (f Folder) List() (out []builds.Build, err error) {
