@@ -276,6 +276,7 @@ Use in: source code, schema, API, documentation.
 
 A run a person starts, or an agent through Reel's tools, in the project's main checkout, outside the autopilot's limit. A
 small fix is a manual run too, in a tree of its own: "in the checkout" is `Run.InCheckout()`, not the mode.
+So is the run that prepares a release.
 
 Informal synonyms: run by hand.
 Use in: source code, schema, API, documentation.
@@ -451,6 +452,15 @@ run.
 
 Informal synonyms: abort, kill.
 Use in: source code, schema, documentation.
+
+## Release plan
+
+The queued task `release-notes-<date>` of a project's next release, which waits for the tasks chosen for it. The run that prepares it
+is a manual run marked `Run.Release`, in a tree of Reel's own, started on the page Release alone. While it is under way Reel holds its
+other merges in the project.
+
+Informal synonyms: next release.
+Use in: source code, documentation.
 
 ## Held merge
 

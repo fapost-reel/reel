@@ -202,3 +202,49 @@ func TestMayStartNewReadsTheBriefItWouldWrite(t *testing.T) {
 	}
 	nothingWritten(t, root)
 }
+
+// A release is prepared by Reel on its page: no run of it starts, by any way in.
+func TestAReleaseIsStartedByNoRun(t *testing.T) {
+	t.Parallel()
+	const says = "It is a release: it is prepared on the page Release."
+	release := nodes.NewTask{ID: "release-notes-2027-01-15", Title: "Release notes", Goal: "Write them.", Class: process.T2}
+	root := t.TempDir()
+	refusedWith(t, tasks.MayStartNew(root, release), says)
+	refusedWith(t, tasks.MayFix(root, release), says)
+	filedAs(t, root, release.ID, goal, "")
+	filedAs(t, root, "by-hand", goal, "notes_through: abc\n")
+	for _, id := range []string{release.ID, "by-hand"} {
+		refusedWith(t, tasks.MayStart(root, id), says)
+		refusedWith(t, tasks.MayFix(root, nodes.NewTask{ID: id}), says)
+	}
+}
+
+// A release task is given up only while nothing of it is under way.
+func TestAbandonRefuses(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ brief, state, says string }{
+		"started in Jig":     {state: "branch: task/it\nbase_commit: abc\n", says: "was started in Jig"},
+		"closed":             {state: "status: consolidated\n", says: "consolidated"},
+		"of a specification": {brief: goal + "\nSpec: .ai/specs/big/\n", says: "jig task abandon it"},
+		"a session on it":    {says: "a session of Jig"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			if c.brief == "" {
+				c.brief = goal
+			}
+			filedAs(t, root, "it", c.brief, c.state)
+			if name == "a session on it" {
+				took(t, root, "it", "session-1", "", time.Minute)
+			}
+			refusedWith(t, tasks.MayAbandon(root, "it"), c.says)
+			refusedWith(t, tasks.Abandon(root, "it", "dropped"), c.says)
+		})
+	}
+	root := t.TempDir()
+	filedAs(t, root, "it", goal, "status: abandoned\n")
+	if err := tasks.Abandon(root, "it", "dropped"); err != nil {
+		t.Errorf("given up already: %v", err)
+	}
+}

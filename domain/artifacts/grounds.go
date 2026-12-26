@@ -102,7 +102,9 @@ func rowOf(line string) (Row, string) {
 }
 
 // nameOf is the name of a check in a field, in backticks or not. A name is compared as it is.
-func nameOf(field string) string { return strings.TrimSpace(strings.Trim(strings.TrimSpace(field), "`")) }
+func nameOf(field string) string {
+	return strings.TrimSpace(strings.Trim(strings.TrimSpace(field), "`"))
+}
 
 // resultOfRows is the result that follows from rows, "" for none.
 func resultOfRows(rows []Row) string {

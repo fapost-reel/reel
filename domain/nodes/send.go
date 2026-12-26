@@ -2,7 +2,9 @@ package nodes
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
@@ -125,6 +127,9 @@ func (e *Engine) Send(ctx context.Context, run, digest string, merge bool) error
 	if !artifacts.IsDigest(digest) {
 		return fmt.Errorf("%w: %q names nothing that was shown", ErrRefused, digest)
 	}
+	if err := e.stillNoted(ctx, run); err != nil {
+		return err
+	}
 	return e.write(ctx, journal.Person, func(c *change) error {
 		r, n, err := c.waiting(run, NeedSend)
 		if err != nil {
@@ -148,9 +153,46 @@ func (e *Engine) Send(ctx context.Context, run, digest string, merge bool) error
 	})
 }
 
-// MergesOnYes reports whether a yes to sending the run's work names its merge too: a small fix of
-// class T0, at the level merge, whose checks Reel ran itself and left none to CI. What the merge
-// asks a person about for another reason, such as a raised version, it asks all the same.
+// askWithin is how long a press waits for the forge's word on the branch.
+const askWithin = time.Minute
+
+// stillNoted refuses the yes to a release's notes unless the forge says, in this very call, that the
+// default branch holds nothing after what they tell. It is asked here, so that every press takes it:
+// the run's own page, the release's and a proposal's. Ship and the merge ask again.
+func (e *Engine) stillNoted(ctx context.Context, run string) error {
+	var r Run
+	var p Project
+	if err := e.Store.Read(ctx, func(tx Tx) (err error) {
+		if r, err = tx.Run(run); err != nil {
+			return err
+		}
+		p, err = tx.Project(r.Project)
+		return err
+	}); err != nil || !r.Release {
+		return err
+	}
+	unknown := func(why error) error {
+		return fmt.Errorf("%w: it is not known whether anything was merged after the notes, so nothing is sent: %w: press again", ErrRefused, why)
+	}
+	if e.Branch == nil {
+		return unknown(errors.New("this Reel cannot ask the forge"))
+	}
+	// A press holds off every other one on a run meanwhile, so a silent forge is not waited for long.
+	asking, done := context.WithTimeout(ctx, askWithin)
+	defer done()
+	switch tip, err := e.Branch(asking, p.Path, p.Account); {
+	case err != nil:
+		return unknown(err)
+	case tip != r.BaseCommit:
+		return fmt.Errorf("%w: more was merged into the default branch after the notes were written, so nothing is sent: Add them to the notes", ErrRefused)
+	}
+	return nil
+}
+
+// MergesOnYes reports whether a yes to sending the run's work names its merge too: a release, or a
+// small fix of class T0, at the level merge, whose checks Reel ran itself and left none to CI. What the
+// merge asks a person about for another reason it asks all the same, such as a raised version of a
+// fix.
 func (e *Engine) MergesOnYes(ctx context.Context, run string) (merges bool, err error) {
 	err = e.Store.Read(ctx, func(tx Tx) error {
 		r, err := tx.Run(run)
@@ -164,7 +206,7 @@ func (e *Engine) MergesOnYes(ctx context.Context, run string) (merges bool, err 
 }
 
 func (c *change) mergesOnYes(r Run) (bool, error) {
-	if !r.Fix || r.Class != process.T0 {
+	if !r.Release && (!r.Fix || r.Class != process.T0) {
 		return false, nil
 	}
 	p, err := c.Project(r.Project)

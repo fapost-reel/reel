@@ -28,7 +28,8 @@ paths:
   - "adapters/builds/**"
   - domain/nodes/other.go
   - "adapters/hometools/**"
-summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram and Desktop, and whoever signals the end of an external stage, may, must and must not do.
+  - domain/nodes/files.go
+summary: What implementations of Store, Content, Source, Bases, Releases, Files, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram and Desktop, and whoever signals the end of an external stage, may, must and must not do.
 reviewed_at: 2026-12-26
 ---
 # What the core's ports promise
@@ -356,6 +357,16 @@ attempt alone.
   and the branch parted; say apart "no repository", "no copy of it" and "no history in common"; take a copy of another
   repository for none; and fail, never give an empty answer, for what it could not read.
 
+**Releases** (`domain/lead`)
+
+- MAY ask the checkout's origin for its branches and tags, and take one tag of it into Reel's own copy, under a ref of Reel's own.
+- MUST return every commit of the default branch's first-parent line that no release described, read at the branch as the forge gave
+  it in this very call; take the tags of one prefix alone where there are several, none without a choice; and fail where the forge
+  did not answer. A commit that is missed goes out untold, and a tag that is sent is not taken back.
+- MUST say in `Brought` only what the branch proves of a sent commit: that it is on the line or was merged into it, or that a later
+  commit holds exactly what it changed. It MUST NOT take a number in a title for either, and says "nothing" where it cannot tell.
+- MUST NOT write in the person's folder, make, move or delete a tag, or give a branch or tag seen before for the one that is there now.
+
 **Publisher** (`domain/lead`), a change of the team's file, a set of decisions on knowledge, a set of roadmap edits or a set of edits of a specification
 
 - MAY refuse (`ErrFileChanged`) when a file on the commit is another than the one it is given.
@@ -432,6 +443,16 @@ attempt alone.
   (adr-20261222-every-task-starts-with-an-immutable-brief), and Jig reads the line. `Create` writes `NewTask.Spec` as that
   line between the title and the goal.
 - MUST NOT put Reel's own data into Jig's files, or change the queue while reading it.
+
+- MUST write in `Abandon` what `jig task abandon` writes for a release's task, refusing beforehand (`MayAbandon`) one that is under way or
+  belongs to a specification; and in `SetNotesThrough` what `jig task set <id> notes_through` writes.
+
+**Files** (`domain/nodes`), a file of a project for a check that nothing of a run may talk round
+
+- MUST follow no link at any part of a name, refuse a name that leaves the root and what is no regular file, and refuse a file over
+  `MaxCheckedFile` rather than cut it; read `AtCommit` and `TopFiles` from the person's repository or Reel's copy, never from the git of
+  a run's tree; and keep "not there" apart from "could not be read".
+- MUST NOT write anything or run what the project names.
 
 **Signals of external stages** (`Engine.EndExternal` in `domain/nodes`), whoever tells Reel that a stage outside is over; so far the page alone
 

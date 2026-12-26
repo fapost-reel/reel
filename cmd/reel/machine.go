@@ -103,6 +103,8 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 	}
 	shipping := &ship.Runtime{Forge: m.forge, Data: data, Copies: copies(data), Sending: engine.Sending, Knows: git.KnowledgeOf}
 	engine.Forge, engine.Reader, engine.Keeper = shipping, shipping, shipping
+	// A yes to a release is taken only against the branch as the forge gives it then.
+	engine.Branch = shipping.Fresh
 	runtimes := map[string]executors.Runtime{executors.Reel: shipping}
 	maps.Copy(runtimes, m.runtimes)
 	// The scripts before a send run in the sandbox of an agent's attempt, with no agent.
@@ -115,6 +117,7 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 	leader := &lead.Leader{
 		Data:      data,
 		Publisher: shipping,
+		Releases:  shipping,
 		Scripts:   m.scripts, HookFiles: git.Source{Copies: copies(data)},
 		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Containers: m.containers, Programs: programs, HomeTools: m.homeTools, Outbox: shipping,
 		Head: git.Head, Base: git.Base, Bases: shipping, Log: log,
@@ -199,6 +202,49 @@ func (s *starter) ReadKnowledge(ctx context.Context, project string) (lead.Knowl
 
 func (s *starter) ReadSpecs(ctx context.Context, project string) (lead.Specs, error) {
 	return s.leader.ReadSpecs(ctx, project)
+}
+
+func (s *starter) ReadRelease(ctx context.Context, project string, known *lead.Release, prefix *string) (lead.Release, error) {
+	return s.leader.ReadRelease(ctx, project, known, prefix)
+}
+
+func (s *starter) PlanRelease(ctx context.Context, project string, chosen []string) error {
+	if s.lost.Load() {
+		return errors.New("Reel could not take up its work when it started: " + startAgain)
+	}
+	return s.leader.PlanRelease(ctx, project, chosen)
+}
+
+func (s *starter) ChangeRelease(ctx context.Context, project, task string, wait bool, revision int64) error {
+	if s.lost.Load() {
+		return errors.New("Reel could not take up its work when it started: " + startAgain)
+	}
+	return s.leader.ChangeRelease(ctx, project, task, wait, revision)
+}
+
+func (s *starter) DropRelease(ctx context.Context, project, task string, revision int64) error {
+	if s.lost.Load() {
+		return errors.New("Reel could not take up its work when it started: " + startAgain)
+	}
+	return s.leader.DropRelease(ctx, project, task, revision)
+}
+
+func (s *starter) PrepareRelease(ctx context.Context, project string, ask lead.ReleaseAsk, hold func() func()) (nodes.Run, error) {
+	if s.lost.Load() {
+		return nodes.Run{}, errors.New("Reel could not take up its work when it started: " + startAgain)
+	}
+	return s.leader.PrepareRelease(ctx, project, ask, hold)
+}
+
+func (s *starter) AddToNotes(ctx context.Context, project, run string, hold func() func()) (nodes.Run, error) {
+	if s.lost.Load() {
+		return nodes.Run{}, errors.New("Reel could not take up its work when it started: " + startAgain)
+	}
+	return s.leader.AddToNotes(ctx, project, run, hold)
+}
+
+func (s *starter) ReleaseFound(ctx context.Context, project string, prefix *string) (lead.Found, error) {
+	return s.leader.ReleaseFound(ctx, project, prefix)
 }
 
 func (s *starter) SendRoadmap(ctx context.Context, project string, set lead.RoadmapSet) (nodes.FileChange, error) {

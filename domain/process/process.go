@@ -123,6 +123,9 @@ type Route struct {
 	ReReview Stage
 	// External are the stages that happen outside Reel after Ship. No reader of Stages meets them.
 	External []external.Stage
+	// NoKnowledge marks Reel's own route that writes the notes of a release again: it writes no
+	// knowledge and ship asks for none. No file of a project sets it.
+	NoKnowledge bool `json:",omitempty"`
 }
 
 // Routes are the routes of a project by class.
@@ -348,6 +351,9 @@ func (r Route) sendsWhatWasVerified() error {
 		return nil
 	}
 	for _, kind := range []artifacts.Kind{artifacts.Brief, artifacts.Change, artifacts.Verification, artifacts.Knowledge} {
+		if kind == artifacts.Knowledge && r.NoKnowledge {
+			continue
+		}
 		if !slices.Contains(ship.Inputs, kind) {
 			return fmt.Errorf("process: the stage %s has to read a %s", Ship, kind)
 		}

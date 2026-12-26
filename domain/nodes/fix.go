@@ -18,11 +18,20 @@ import (
 type Prepared struct {
 	id, task, base string
 	names          names
+	// release is what the run of a release is told, nil for a fix.
+	release []byte
+	// previous is the run of a release this one takes the place of, "" for none.
+	previous string
 }
 
 // PrepareFix chooses the id and the branch names of the run of a fix of the task, which may not be
 // made yet. It runs git and may ask the forge.
 func (e *Engine) PrepareFix(ctx context.Context, project, task, base string) (Prepared, error) {
+	return e.prepare(ctx, project, task, base, process.T0)
+}
+
+// prepare chooses the names of a run in a tree of Reel's own along the route of a class.
+func (e *Engine) prepare(ctx context.Context, project, task, base string, class process.Class) (Prepared, error) {
 	p, err := e.project(ctx, project)
 	if err != nil {
 		return Prepared{}, err
@@ -33,7 +42,7 @@ func (e *Engine) PrepareFix(ctx context.Context, project, task, base string) (Pr
 	} else if err != nil {
 		return Prepared{}, err
 	}
-	id, branches, err := e.naming(ctx, p, proc, process.T0, task, base)
+	id, branches, err := e.naming(ctx, p, proc, class, task, base)
 	if err != nil {
 		return Prepared{}, err
 	}
@@ -97,4 +106,10 @@ func (e *Engine) Unqueued(ctx context.Context, project, task string) error {
 		queued[item.ID] = true
 	}
 	return e.leftOut(ctx, project, p.Path, task, queued, false)
+}
+
+// Replaces is p for a run that writes the notes of the run previous again.
+func (p Prepared) Replaces(previous string) Prepared {
+	p.previous = previous
+	return p
 }

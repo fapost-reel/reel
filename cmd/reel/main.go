@@ -105,7 +105,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			content := files.New(o.data)
 			made := &nodes.Engine{
 				Version: buildinfo.Version(), Store: store, Content: content,
-				Tasks: jig.Tasks{Now: time.Now}, Source: git.Source{Copies: copies(o.data)}, Now: time.Now,
+				Tasks: jig.Tasks{Now: time.Now}, Source: git.Source{Copies: copies(o.data)}, Files: git.Source{Copies: copies(o.data)}, Now: time.Now,
 			}
 			// Next asks stable whenever it takes a project up, stable asks next when it adds one.
 			made.MayAdd = keptByTheOther(o)
@@ -185,6 +185,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 				}
 				deps.Machine, deps.Changes, deps.Decisions = leading, leading, leading
 				deps.Specs = leading
+				deps.Releases = leading
 				deps.Scripts, deps.Places, deps.HomeTools = leading.leader, leading.leader, leading.leader
 				deps.Programs, deps.Missing = leading.leader.Programs, notOnPath
 				deps.Talk, deps.Talks = leading.Talk, leading.leader
@@ -210,7 +211,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			}
 			// Without a machine to carry runs out, no Keychain is asked either.
 			deps.NoTokens, deps.NoChanges, deps.NoDecisions = deps.NoRuns, deps.NoRuns, deps.NoRuns
-			deps.NoSpecs = deps.NoRuns
+			deps.NoSpecs, deps.NoReleases = deps.NoRuns, deps.NoRuns
 			// Told before any run is led: an open project's checks close these.
 			deps.Inner = mine.inner
 			if carry != nil && carry.ports != nil {

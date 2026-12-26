@@ -26,6 +26,11 @@ func (a Tasks) Close(root, id string) error {
 // under the claim of Jig's revision. A task in that status is left as it is; refuse says why one may
 // not be written.
 func (a Tasks) restate(root, id, status string, refuse func(dir string, state *jigformat.Flat) error, beside ...[2]string) error {
+	return a.rewrite(root, id, "status", status, refuse, beside...)
+}
+
+// rewrite sets one key of a task's state, and those beside it, unless it has the value already.
+func (a Tasks) rewrite(root, id, key, to string, refuse func(dir string, state *jigformat.Flat) error, beside ...[2]string) error {
 	dir, err := filed(root, id)
 	if err != nil {
 		return err
@@ -46,7 +51,7 @@ func (a Tasks) restate(root, id, status string, refuse func(dir string, state *j
 			return notFound(err)
 		}
 		state := jigformat.ParseFlat(before)
-		if value(state, "status") == status {
+		if value(state, key) == to {
 			return nil
 		}
 		if err := refuse(dir, state); err != nil {
@@ -56,7 +61,7 @@ func (a Tasks) restate(root, id, status string, refuse func(dir string, state *j
 		if a.holder(root, id, ttl) != nil {
 			return fmt.Errorf("a session of Jig works on %s", id)
 		}
-		for _, f := range append(beside, [2]string{"status", status}, [2]string{"updated_at", a.Now().Format(time.DateOnly)}) {
+		for _, f := range append(beside, [2]string{key, to}, [2]string{"updated_at", a.Now().Format(time.DateOnly)}) {
 			if err := state.Set(f[0], f[1]); err != nil {
 				return err
 			}

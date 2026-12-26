@@ -109,6 +109,10 @@ type Leader struct {
 	Bases Bases
 	// Publisher takes changes of the team's file and decisions on knowledge out; with nil none is made.
 	Publisher Publisher
+	// Releases reads what a project's next release holds; the page of releases asks it.
+	Releases Releases
+	// planning holds one change of a release's plan at a time.
+	planning sync.Mutex
 	// Scripts runs the scripts a project has for a merge or an opened pull request, HookFiles reads them. With one of them or
 	// Bases nil, none runs. No runtime is given Scripts.
 	Scripts   workspace.Scripts
@@ -892,7 +896,7 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 	req := executors.Request{
 		Attempt: attempt, Executor: node.Executor, Stage: node.Stage, InstructionVersion: node.InstructionVersion,
 		Output: stage.Output, Tree: run.Tree, BaseCommit: run.BaseCommit,
-		Run: executors.RunInfo{ID: run.ID, Task: run.Task, Branch: run.Branch, Issue: run.Issue, StartedAt: run.CreatedAt},
+		Run: executors.RunInfo{ID: run.ID, Task: run.Task, Branch: run.Branch, Issue: run.Issue, StartedAt: run.CreatedAt, Release: run.Release},
 	}
 	var inputs []artifacts.Envelope
 	var access nodes.Access
@@ -1091,6 +1095,12 @@ func (l *Leader) finish(ctx context.Context, run, attempt string, res executors.
 	defer done()
 	if err := l.Engine.Finish(ctx, attempt, res); err != nil {
 		return "", l.broke(ctx, run, attempt, nil, fmt.Errorf("the result cannot be recorded: %w", err), res.Usage...)
+	}
+	// What was sent says how far it goes by itself; Jig's state says it beside.
+	if res.Status == executors.Completed && res.Kind == artifacts.PullRequest {
+		if err := l.Engine.NoteThrough(ctx, run); err != nil {
+			l.log().Warn("how far the notes of a release go is not in Jig's state", "run", run, "error", err)
+		}
 	}
 	return res.Failure.Kind, true
 }

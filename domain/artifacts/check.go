@@ -60,6 +60,9 @@ func Check(kind Kind, content []byte) error {
 	case Findings:
 		_, err := ParseFindings(content)
 		return err
+	case Release:
+		_, err := ParseRelease(content)
+		return err
 	case Classification:
 		// Without both the answer is none: taken for anything, it would be the lowest class.
 		class, reason := AskedClass(kind, content)

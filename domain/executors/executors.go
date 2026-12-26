@@ -156,6 +156,9 @@ type RunInfo struct {
 	Deferred, Dismissed []string
 	// Waived are the refusals of the project's scripts a person set aside, one line each.
 	Waived []string
+	// Release says that the work is a release's notes: it is sent only while the default branch holds
+	// nothing after the base commit, and it says that they go that far.
+	Release bool
 }
 
 // Event is something a runtime saw while it worked. It is not the CLI's raw stream.

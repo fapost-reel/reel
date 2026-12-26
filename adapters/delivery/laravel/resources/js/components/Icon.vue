@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** The icons of the design. Each takes the colour of the text around it. */
 export type IconName =
-    | 'logo' | 'specs' | 'knowledge' | 'queue' | 'up' | 'down' | 'grip' | 'link' | 'runs' | 'settings' | 'machine' | 'chevron' | 'inbox' | 'talk' | 'pause' | 'paused'
+    | 'logo' | 'specs' | 'knowledge' | 'queue' | 'up' | 'down' | 'grip' | 'link' | 'runs' | 'release' | 'settings' | 'machine' | 'chevron' | 'inbox' | 'talk' | 'pause' | 'paused'
     | 'pending' | 'ready' | 'running' | 'waiting' | 'completed' | 'failed' | 'unknown' | 'cancelled' | 'superseded'
     | 'not_verified' | 'passed' | 'check_failed'
     | 'not_accepted' | 'accepted' | 'rejected' | 'copy' | 'check'
@@ -19,6 +19,7 @@ const flag = 'M3 13V1.6h8.2L9.4 4.7l1.8 3.1H3'
     </svg>
     <svg v-else class="icon" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path v-if="name === 'runs'" d="M4 2.6l7 4.4-7 4.4z" />
+        <path v-else-if="name === 'release'" d="M2 2.2h4.8L12 7.4 7.4 12 2 6.8zM4.8 5v.1" />
         <path v-else-if="name === 'inbox'" d="M2 8h3l1 1.8h2L9 8h3M2 8l1.6-5.2h6.8L12 8v3.2H2z" />
         <path v-else-if="name === 'talk'" d="M2 2.6h10v6.8H6.6L3.6 12V9.4H2z" />
         <path v-else-if="name === 'specs'" d="M3 2.2v9.6M3 3h7.5L9 5l1.5 2H3M6 10.6h5.5" />
