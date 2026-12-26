@@ -33,6 +33,11 @@ type Engine struct {
 	Forge Branches
 	// Reader reads what a review read; nil signs no receipt.
 	Reader ChangeReader
+	// Files reads what a release's report is held to; nil refuses every one.
+	Files Files
+	// Branch is the commit the forge gives as the default branch of the checkout at root in this very
+	// call; nil sends no release.
+	Branch func(ctx context.Context, root, account string) (string, error)
 	// Keeper judges the knowledge a stage wrote; nil judges nothing.
 	Keeper KnowledgeKeeper
 	// Talking says whether a conversation about the run is alive in this process; nil is "none".
@@ -231,6 +236,11 @@ func (c *change) newNode(r *Run, stage process.Stage, inputs []string, from stri
 	}
 	if r.Route.HasReReview() {
 		if inputs, err = c.inform(r, stage, inputs); err != nil {
+			return err
+		}
+	}
+	if r.Release {
+		if inputs, err = c.releaseInput(r, inputs); err != nil {
 			return err
 		}
 	}
@@ -613,9 +623,10 @@ func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, 
 	})
 }
 
-// start writes a run and its first node. fix, when given, is what was chosen for a small fix before
-// anything was made: the run is marked as one, and nothing of the forge is asked here.
-func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree string, begun []Begun, fix *Prepared, admit func(*change, Project) (Mode, error)) (Run, error) {
+// start writes a run and its first node. own, when given, is what was chosen for a run in a tree of
+// Reel's own before anything was made, a small fix or a release: the run is marked as one, and
+// nothing of the forge is asked here.
+func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree string, begun []Begun, own *Prepared, admit func(*change, Project) (Mode, error)) (Run, error) {
 	files, brief, err := e.SyncTask(ctx, project, task)
 	if err != nil {
 		return Run{}, err
@@ -631,7 +642,24 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 	if err != nil {
 		return Run{}, err
 	}
+	var told []byte
+	var previous string
+	if own != nil {
+		told, previous = own.release, own.previous
+	}
 	route, ok := proc.Route(files.Class, process.DepthFor(files.Depth, p.Depth, files.Class))
+	class := files.Class
+	// A release has one route, whatever the task says of its class and depth.
+	if told != nil {
+		route = proc.Release
+		if previous != "" {
+			route = proc.ReleaseAgain
+		}
+		ok, class = len(route.Stages) > 0, route.Class
+		if !ok {
+			return Run{}, fmt.Errorf("%w: a release cannot be run with the process of this project: %s", ErrRefused, proc.ReleaseWhy)
+		}
+	}
 	if !ok {
 		return Run{}, fmt.Errorf("%w: there is no route for the class %q of %s", ErrRefused, files.Class, task)
 	}
@@ -648,10 +676,16 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 	}
 	var id string
 	var branches names
-	if fix != nil {
-		id, branches = fix.id, fix.names
+	if own != nil {
+		id, branches = own.id, own.names
 	} else if id, branches, err = e.naming(ctx, p, proc, files.Class, task, baseCommit); err != nil {
 		return Run{}, err
+	}
+	var input string
+	if told != nil {
+		if input, err = e.Content.Put(ctx, told); err != nil {
+			return Run{}, err
+		}
 	}
 	var run Run
 	by := journal.Person
@@ -673,8 +707,17 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 		}
 		run = Run{
 			Reach: p.Reach, Branch: branch, Issue: issueOf(task, files.Issue),
-			ID: id, Project: project, Task: task, Mode: mode, Status: RunRunning, Class: files.Class,
-			Route: route, Brief: brief, BaseCommit: baseCommit, Tree: filepath.Clean(tree), Fix: fix != nil, CreatedAt: c.now,
+			ID: id, Project: project, Task: task, Mode: mode, Status: RunRunning, Class: class,
+			Route: route, Brief: brief, BaseCommit: baseCommit, Tree: filepath.Clean(tree), Fix: own != nil && told == nil, Release: told != nil, Previous: previous, CreatedAt: c.now,
+		}
+		if previous != "" {
+			// A run is not replaced under a conversation or a draft that waits.
+			if err := e.classFree(c, previous); err != nil {
+				return err
+			}
+			if err := c.replaceNotes(previous, project, task); err != nil {
+				return err
+			}
 		}
 		if err := c.InsertRun(run); err != nil {
 			return err
@@ -690,7 +733,15 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 				return err
 			}
 		}
-		return c.newNode(&run, route.Stages[0], []string{brief}, "")
+		inputs := []string{brief}
+		if told != nil {
+			id, err := c.publish(runScope(&run), artifacts.Release, artifacts.Producer{Actor: journal.Reel}, nil, input, len(told))
+			if err != nil {
+				return err
+			}
+			inputs = append(inputs, id)
+		}
+		return c.newNode(&run, route.Stages[0], inputs, "")
 	})
 	return run, err
 }

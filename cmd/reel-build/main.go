@@ -1,7 +1,7 @@
 // Command reel-build places a build of Reel in a data directory, for "make next" and "make stable",
-// and tags a release for "make release". It builds in a clone of its own, so that nothing
-// uncommitted gets in: origin's main for next, the newest release for stable. It checks the build and,
-// as its last act, puts the finished folder among the builds. A running Reel is not touched.
+// and in CI tags a release. It builds in a clone of its own, so that nothing uncommitted gets in:
+// origin's main for next, the newest release for stable. It checks the build and, as its last act,
+// puts the finished folder among the builds. A running Reel is not touched.
 package main
 
 import (
@@ -28,22 +28,17 @@ import (
 	"github.com/fapost-reel/reel/domain/builds"
 )
 
-const usage = "Usage: reel-build next|stable [--data DIR]\n       reel-build release [--commit SHA]\n"
+const usage = "Usage: reel-build next|stable [--data DIR]\n       reel-build tag --checked SHA\n"
 
 // check is the name of the check on GitHub that a build waits for.
 const check = "checks"
 
 func main() {
-	ctx := context.Background()
-	// Ctrl+C ends "release" at once, also while it waits for the number to be typed.
-	if len(os.Args) < 2 || os.Args[1] != "release" {
-		var stop context.CancelFunc
-		ctx, stop = signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
-		defer stop()
-	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	dir, err := os.Getwd()
 	if err == nil {
-		err = run(ctx, os.Args[1:], maker{repo: dir, run: command, out: os.Stdout, ask: terminal(os.Stdin, os.Stdout)})
+		err = run(ctx, os.Args[1:], maker{repo: dir, run: command, out: os.Stdout})
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "reel-build: %v\n", err)
@@ -73,19 +68,17 @@ type maker struct {
 	repo string
 	run  func(ctx context.Context, dir string, out io.Writer, name string, args ...string) ([]byte, error)
 	out  io.Writer
-	// ask asks the person at the terminal for a word; where there is none it refuses.
-	ask func(prompt string) (string, error)
 }
 
 func run(ctx context.Context, args []string, m maker) error {
-	if len(args) > 0 && args[0] == "release" {
+	if len(args) > 0 && args[0] == "tag" {
 		flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 		flags.SetOutput(io.Discard)
-		commit := flags.String("commit", "", "")
-		if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 {
+		checked := flags.String("checked", "", "")
+		if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 || *checked == "" {
 			return errors.New(usage)
 		}
-		return m.cut(ctx, *commit)
+		return m.tag(ctx, *checked)
 	}
 	if len(args) == 0 || args[0] != "next" && args[0] != "stable" {
 		return errors.New(usage)
@@ -440,8 +433,32 @@ func move(from, to string) error {
 // github is what the check on GitHub came to for exactly this commit. Where GitHub cannot be asked,
 // or has not finished, it is unknown, never passed. It asks as this clone's own account.
 func (m maker) github(ctx context.Context, commit string) builds.Check {
-	said, err := m.run(ctx, m.repo, nil, filepath.Join(m.repo, ".ai", "scripts", "jig"), "gh", "api",
-		"repos/{owner}/{repo}/commits/"+commit+"/check-runs?check_name="+check+"&per_page=100")
+	said, err := m.checkRuns(ctx, commit, filepath.Join(m.repo, ".ai", "scripts", "jig"), "gh")
+	var status, conclusion string
+	if err == nil {
+		status, conclusion, err = newestRun(said, commit)
+	}
+	switch {
+	case err != nil:
+		fmt.Fprintf(m.out, "GitHub cannot be asked: %v\n", err)
+		return builds.Unknown
+	case status != "completed":
+		return builds.Unknown
+	case conclusion == "success":
+		return builds.Passed
+	}
+	return builds.Failed
+}
+
+// checkRuns asks GitHub, through the given program, for the runs of the check on the commit.
+func (m maker) checkRuns(ctx context.Context, commit, program string, args ...string) ([]byte, error) {
+	return m.run(ctx, m.repo, nil, program, append(args, "api",
+		"repos/{owner}/{repo}/commits/"+commit+"/check-runs?check_name="+check+"&per_page=100")...)
+}
+
+// newestRun is the state of the check on the commit in GitHub's answer: a check that was run again
+// counts by its newest run. The status is "" where it has no run.
+func newestRun(said []byte, commit string) (status, conclusion string, err error) {
 	var answer struct {
 		Runs []struct {
 			ID         int64  `json:"id"`
@@ -451,34 +468,14 @@ func (m maker) github(ctx context.Context, commit string) builds.Check {
 			Conclusion string `json:"conclusion"`
 		} `json:"check_runs"`
 	}
-	if err == nil {
-		err = json.Unmarshal(said, &answer)
+	if err := json.Unmarshal(said, &answer); err != nil {
+		return "", "", err
 	}
-	if err != nil {
-		fmt.Fprintf(m.out, "GitHub cannot be asked: %v\n", err)
-		return builds.Unknown
-	}
-	runs := answer.Runs[:0]
+	var newest int64
 	for _, r := range answer.Runs {
-		if r.Name == check && r.Head == commit {
-			runs = append(runs, r)
+		if r.Name == check && r.Head == commit && (status == "" || r.ID > newest) {
+			newest, status, conclusion = r.ID, r.Status, r.Conclusion
 		}
 	}
-	if len(runs) == 0 {
-		return builds.Unknown
-	}
-	// A check that was run again counts by its newest run.
-	newest := runs[0]
-	for _, r := range runs[1:] {
-		if r.ID > newest.ID {
-			newest = r
-		}
-	}
-	switch {
-	case newest.Status != "completed":
-		return builds.Unknown
-	case newest.Conclusion == "success":
-		return builds.Passed
-	}
-	return builds.Failed
+	return status, conclusion, nil
 }

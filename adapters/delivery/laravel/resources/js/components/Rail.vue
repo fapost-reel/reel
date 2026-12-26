@@ -4,12 +4,13 @@ import Icon from './Icon.vue'
 import ThemeSwitch from './ThemeSwitch.vue'
 
 // counts is what waits for the person in a section, by its name.
-withDefaults(defineProps<{ href?: string; counts?: { runs: number; conversations: number }; section?: 'runs' | 'conversations' | 'queue' | 'specs' | 'knowledge' | 'settings' | 'machine' }>(), { section: 'runs' })
+withDefaults(defineProps<{ href?: string; counts?: { runs: number; conversations: number }; section?: 'runs' | 'conversations' | 'queue' | 'release' | 'specs' | 'knowledge' | 'settings' | 'machine' }>(), { section: 'runs' })
 
 const entries = [
     { section: 'runs', path: '', name: 'Runs' },
     { section: 'conversations', path: '/conversations', name: 'Conversations' },
     { section: 'queue', path: '/queue', name: 'Queue' },
+    { section: 'release', path: '/release', name: 'Release' },
     { section: 'specs', path: '/specs', name: 'Specs' },
     { section: 'knowledge', path: '/knowledge', name: 'Knowledge' },
     { section: 'settings', path: '/settings', name: 'Settings' },

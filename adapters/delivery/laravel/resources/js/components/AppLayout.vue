@@ -9,7 +9,7 @@ import SwitchBar from './SwitchBar.vue'
 import TopBar from './TopBar.vue'
 
 /** The shell of a project's pages: the rail, the list and the page under its header. */
-const props = defineProps<{ frame: Frame; connection: State; run?: string; task?: string; section?: 'runs' | 'conversations' | 'queue' | 'specs' | 'knowledge' | 'settings' | 'machine' }>()
+const props = defineProps<{ frame: Frame; connection: State; run?: string; task?: string; section?: 'runs' | 'conversations' | 'queue' | 'release' | 'specs' | 'knowledge' | 'settings' | 'machine' }>()
 /** What waits in the runs, and beside them what agents proposed, which waits on the conversations' page. */
 const counts = computed(() => {
     const runs = props.frame.runs.filter((r) => (r.status === 'waiting' && r.need !== 'paused') || r.asksMerge).length

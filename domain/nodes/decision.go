@@ -114,6 +114,10 @@ func (e *Engine) apply(c *change, r *Run, n *Node, s Situation, p pending, actio
 		c.by = journal.Autopilot
 		return e.selfApprove(c, r, n)
 	case TakeRecommended:
+		// The number of a release is never taken by Reel, whatever the mode.
+		if r.Release && asksNumber(p.questions) {
+			return c.wait(r, n, s.Need)
+		}
 		c.by = journal.Autopilot
 		return e.answer(c, r, n, p.questions, p.answers)
 	case StartNewRun:
@@ -404,6 +408,9 @@ func (e *Engine) questions(ctx context.Context, s seen) ([]artifacts.Question, e
 
 // asked is the class the seen node's output asks for, when it is another than the run's.
 func (e *Engine) asked(ctx context.Context, s seen) (p pending, err error) {
+	if s.run.Release {
+		return p, nil
+	}
 	switch s.output.Kind {
 	case artifacts.Discovery, artifacts.Design, artifacts.Specification, artifacts.Alternatives, artifacts.Plan, artifacts.Change, artifacts.Classification:
 	default:
@@ -443,6 +450,11 @@ func (e *Engine) Answer(ctx context.Context, run string, list []artifacts.Answer
 		}) {
 			return fmt.Errorf("%w: every question needs one answer", ErrRefused)
 		}
+		if r.Release {
+			if err := e.laterNumber(ctx, c, n, list); err != nil {
+				return err
+			}
+		}
 		return e.answer(c, &r, &n, questions, a)
 	})
 }
@@ -452,6 +464,9 @@ func (e *Engine) ConfirmClass(ctx context.Context, run string, take bool) error 
 	before, err := e.look(ctx, run)
 	if err != nil {
 		return err
+	}
+	if before.run.Release {
+		return errReleaseClass
 	}
 	if before.run.Class == "" {
 		return fmt.Errorf("%w: the task has no class to keep: choose one", ErrRefused)

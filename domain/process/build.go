@@ -326,6 +326,9 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 			}
 		}
 	}
+	if err := p.release(l, texts, versions, known); err != nil {
+		return Process{}, err
+	}
 	if err := p.unclassed(l, base, texts); err != nil {
 		return Process{}, err
 	}

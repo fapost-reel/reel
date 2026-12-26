@@ -58,6 +58,9 @@ const (
 	LeftStillMerging = " was still merging it when Reel stopped waiting: look there"
 	LeftNotAsked     = " could not be asked"
 
+	// LeftMoved ends the merge of a release whose notes no longer tell all that is on the branch.
+	LeftMoved = "more was merged into the default branch after the notes"
+
 	maybeMerged = "it may have been merged"
 	leftClosed  = " was closed"
 )

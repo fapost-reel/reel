@@ -154,6 +154,10 @@ func (l *Leader) unused(tree workspace.Tree, runs []nodes.Run, orphans bool) boo
 			return false
 		}
 		last = r.Status
+		// The run that writes the notes again has a tree of its own, and nothing of this one is used.
+		if r.Release && r.Status == nodes.RunSuperseded {
+			last = nodes.RunCompleted
+		}
 	}
 	return last == nodes.RunCompleted || last == "" && orphans
 }

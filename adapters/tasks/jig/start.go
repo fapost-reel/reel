@@ -44,6 +44,8 @@ func (a Tasks) MayStart(root, id string) error {
 		return fmt.Errorf("%w: %s is paused in Jig: resume it with `jig task resume %s`, then run again", nodes.ErrRefused, id, id)
 	case value(state, "branch") != "" && value(state, "base_commit") != "":
 		return fmt.Errorf("%w: %s was started in Jig on the branch %s: finish it there", nodes.ErrRefused, id, value(state, "branch"))
+	case isRelease(id, value(state, "notes_through")):
+		return errRelease
 	case a.holder(root, id, ttl) != nil:
 		return fmt.Errorf("%w: a session of Jig works on %s: wait until it has finished, then run again", nodes.ErrRefused, id)
 	case (class == process.T3 || class == process.T4) && !hasGoal(text):
@@ -55,8 +57,14 @@ func (a Tasks) MayStart(root, id string) error {
 	return a.checkoutFree(root, id, ttl)
 }
 
+// errRelease refuses a run of a release's task: Reel prepares a release on a page of its own.
+var errRelease = fmt.Errorf("%w: It is a release: it is prepared on the page Release.", nodes.ErrRefused)
+
 // MayStartNew is MayStart of a task that is about to be made: what can be known of it before.
 func (a Tasks) MayStartNew(root string, t nodes.NewTask) error {
+	if isRelease(t.ID, "") {
+		return errRelease
+	}
 	if err := onNoEpic(root, brief(t), "add it to the queue and start it in Jig, or take the Spec: line out"); err != nil {
 		return err
 	}
@@ -77,8 +85,17 @@ func (a Tasks) MayFix(root string, t nodes.NewTask) error {
 		if text, err = os.ReadFile(filepath.Join(dir, briefFile)); err != nil {
 			return notFound(err)
 		}
+		state, err := os.ReadFile(filepath.Join(dir, stateFile))
+		if err != nil {
+			return notFound(err)
+		}
+		if isRelease(t.ID, value(jigformat.ParseFlat(state), "notes_through")) {
+			return errRelease
+		}
 	case !errors.Is(err, nodes.ErrNotFound):
 		return err
+	case isRelease(t.ID, ""):
+		return errRelease
 	}
 	return onNoEpic(root, text, "start the task in Jig, or take the Spec: line out")
 }

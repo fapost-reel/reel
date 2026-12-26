@@ -79,6 +79,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - The scheduler starts only after the recovery: the sweep takes a tree without a run for a leftover, and one is there
   between the making of a tree and the start of its run. The queue is read again after the tree is made, and `StartAutopilot`
   asks what the database knows once more in one transaction; a refusal removes the tree.
+  A press that makes a tree itself, for a small fix or a release, is refused until the recovery is over (`Leader.swept`). A test that
+  calls `Swept` says so too early while its leader starts: it waits for the start first (`started`).
 - Whether a run is shown first is decided in one place, `change.sending`, from the level and the run's mode.
 - In a manual run Reel writes its own fields of the consolidation into the documents of the person's checkout
   (feature-knowledge).

@@ -463,6 +463,8 @@ type bases struct {
 	asked  int
 	// slow holds a fetch of the project at this root until the daemon stops.
 	slow string
+	// during is what happens while the forge is asked.
+	during func()
 	// fail is what a fetch of the project at a root fails with.
 	fail map[string]error
 	// lost are commits neither repository has; back says that a fetch brings them again, holdErr
@@ -496,7 +498,11 @@ func (b *bases) Fresh(ctx context.Context, root, _ string) (string, error) {
 		clear(b.lost)
 	}
 	slow, commit, err := b.slow == root, b.commit, cmp.Or(b.fail[root], b.err)
+	during := b.during
 	b.mu.Unlock()
+	if during != nil {
+		during()
+	}
 	if slow {
 		<-ctx.Done()
 		return "", ctx.Err()

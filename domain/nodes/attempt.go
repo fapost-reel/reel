@@ -129,6 +129,8 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 	// given.
 	var given []string
 	var checked string
+	// released is the digest of what a release's run is told, changed that of its change so far.
+	var released, changed string
 	if err := e.Store.Read(ctx, func(tx Tx) error {
 		a, err := tx.Attempt(attempt)
 		if err != nil {
@@ -152,6 +154,10 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 				given = append(given, in.Digest)
 			case artifacts.PlanCheck:
 				checked = in.Digest
+			case artifacts.Release:
+				released = in.Digest
+			case artifacts.Change:
+				changed = in.Digest
 			}
 		}
 		project, err = tx.Project(run.Project)
@@ -175,6 +181,38 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 	if status == AttemptCompleted && run.Route.Class == process.T4 && run.Route.Writes(artifacts.Alternatives) && res.Kind == artifacts.Specification {
 		if err := artifacts.CheckShown(res.Kind, res.Artifact); err != nil {
 			status, failure = AttemptFailed, executors.Failure{Kind: executors.Validation, Message: err.Error()}
+		}
+	}
+	// The number of a release is a person's: an analysis that says what to do without their answer
+	// is refused.
+	if status == AttemptCompleted && run.Release && res.Kind == artifacts.Specification {
+		var answer string
+		if err := e.Store.Read(ctx, func(tx Tx) (err error) {
+			answer, err = NumberAnswered(ctx, tx, e.Content, run)
+			return err
+		}); err != nil {
+			return err
+		}
+		if answer == "" {
+			status, failure = AttemptFailed, executors.Failure{Kind: executors.Validation, Message: "no person has answered which number the release gets: ask the one question " + ReleaseNumber + ", and write the specification after the answer"}
+		}
+	}
+	// The report of a release is held to the files as the stage leaves them: the change's own, and
+	// again after the knowledge, which may write in them.
+	if status == AttemptCompleted && run.Release && (res.Kind == artifacts.Change || res.Kind == artifacts.Knowledge) {
+		change := res.Artifact
+		if res.Kind == artifacts.Knowledge {
+			var err error
+			if change, err = e.Content.Get(ctx, changed); err != nil {
+				return err
+			}
+		}
+		why, err := e.holds(ctx, run, project.Path, released, change)
+		if err != nil {
+			return err
+		}
+		if why != "" {
+			status, failure = AttemptFailed, executors.Failure{Kind: executors.Validation, Message: why}
 		}
 	}
 	// A design that was checked answers each finding of the check.
@@ -221,6 +259,10 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 		out.judged = judged
 		if out.kind == artifacts.Verification {
 			out.ran = ownChecks(res)
+		}
+		// A release has one route: the class a stage of it names counts for nothing.
+		if run.Release {
+			out.asked, out.reason = "", ""
 		}
 	}
 	// What the change binds takes git and the task's files, so it is read before the transaction.

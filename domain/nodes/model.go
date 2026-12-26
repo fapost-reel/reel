@@ -250,13 +250,16 @@ type Run struct {
 	// Fix is a small fix: a manual run, so a person decides for it, that works in a tree of Reel's own
 	// and not in the checkout.
 	Fix bool
+	// Release is the preparation of a release: a manual run in a tree of Reel's own, whose stages are
+	// told so.
+	Release bool
 	// Previous is the superseded run this one replaced.
 	Previous  string
 	CreatedAt time.Time
 }
 
 // InCheckout reports whether the run works in the person's checkout. Who decides for it is its Mode.
-func (r Run) InCheckout() bool { return r.Mode == Manual && !r.Fix }
+func (r Run) InCheckout() bool { return r.Mode == Manual && !r.Fix && !r.Release }
 
 // Node is one logical run of a stage. Its inputs and parameters are written once.
 type Node struct {

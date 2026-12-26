@@ -117,8 +117,10 @@ func TestTheTextsOfTheDefaultProcess(t *testing.T) {
 	}
 	// One of each stage, the one that judges a class and the reader of a repair, the analysis of a
 	// lean T1, the four stages of a hotfix with that reader, the three that T3 and T4 alone have, the
-	// two of T4 alone and its specification, which is told that a person reads it.
-	if len(p.Instructions) != len(defaultStages)+1+1+1+5+3+2+1 {
+	// two of T4 alone and its specification, which is told that a person reads it. The six stages of
+	// a release that write, and its reader of a repair, are told of the release, and so are the three
+	// that write notes again with theirs.
+	if len(p.Instructions) != len(defaultStages)+1+1+1+5+3+2+1+7+4 {
 		t.Errorf("%d texts", len(p.Instructions))
 	}
 }

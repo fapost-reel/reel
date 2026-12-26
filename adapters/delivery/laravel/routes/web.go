@@ -12,6 +12,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/knowledge"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/queue"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/release"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/specs"
@@ -30,6 +31,7 @@ type Handlers struct {
 	Projects  *projects.Handler
 	Settings  *settings.Handler
 	Specs     *specs.Handler
+	Release   *release.Handler
 	Waiting   *waiting.Handler
 	Terminals *terminal.Terminals
 	// Conversations is the page of a project's conversations.
@@ -50,6 +52,16 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}/queue", h.Queue.Show)
 	r.Post("/projects/{project}/queue/change", h.Queue.Change)
 	r.Post("/projects/{project}/queue/prune", h.Queue.Prune)
+	r.Get("/projects/{project}/release", h.Release.Show)
+	// The forge is asked; the handler has its own limit.
+	r.Get("/projects/{project}/release/read", h.Release.Read).Timeout(0)
+	r.Post("/projects/{project}/release/plan", h.Release.Plan)
+	r.Post("/projects/{project}/release/wait", h.Release.Wait)
+	r.Post("/projects/{project}/release/drop", h.Release.Drop)
+	// Both read the branch, make a tree or read files, within the handler's own limit.
+	r.Post("/projects/{project}/release/prepare", h.Release.Prepare).Timeout(0)
+	r.Post("/projects/{project}/release/add", h.Release.Add).Timeout(0)
+	r.Get("/projects/{project}/release/found", h.Release.Found).Timeout(0)
 	r.Get("/projects/{project}/specs", h.Specs.Show)
 	// As for knowledge: the handler has its own limit.
 	r.Get("/projects/{project}/specs/documents", h.Specs.Documents).Timeout(0)

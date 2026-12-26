@@ -607,6 +607,15 @@ func (l *Leader) mergeChange(ctx context.Context, c nodes.FileChange, before loo
 		l.log().Error("what waits to be merged cannot be read", "change", c.ID, "error", err)
 		return before
 	}
+	// Held for a release, as a run's merge is.
+	checks := time.Duration(p.ChecksWait) * time.Minute
+	held, since := l.heldNow(ctx, c.Project, checks)
+	if held {
+		return ""
+	}
+	if c.OpenedAt.After(since) {
+		since = c.OpenedAt
+	}
 	pull := artifacts.PullRequestContent{URL: c.PullURL, Number: c.PullNumber, Branch: c.Branch, Commit: c.Commit}
 	state, err := l.Outbox.State(ctx, p.Path, p.Account, pull)
 	if ctx.Err() != nil {
@@ -616,7 +625,7 @@ func (l *Leader) mergeChange(ctx context.Context, c nodes.FileChange, before loo
 		l.log().Warn("the pull request cannot be asked about", "change", c.ID, "error", err)
 	}
 	// The person saw everything it changes, so a repository with no check merges it.
-	w := l.waiting(time.Duration(p.ChecksWait)*time.Minute, c.OpenedAt, to)
+	w := l.waiting(checks, since, to)
 	w.commit, w.unchecked = c.Commit, true
 	w.words = func() forge.Words { return l.Outbox.Words(ctx, p.Path) }
 	v := judge(w, state, err, before)
@@ -642,6 +651,9 @@ func (l *Leader) mergeChange(ctx context.Context, c nodes.FileChange, before loo
 		// Read again right before, as for a run.
 		if _, to, err := l.levelNow(ctx, c); err != nil || to != reach.Merge || ctx.Err() != nil {
 			return v.next
+		}
+		if held, _ := l.heldNow(ctx, c.Project, checks); held {
+			return ""
 		}
 		leaveMerge, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkMerge, Project: c.Project, What: whatChanges(c)})
 		if err != nil {
