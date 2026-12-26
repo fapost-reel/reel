@@ -3,6 +3,7 @@ package seatbelt
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -171,6 +172,67 @@ func TestALinkOutOfAToolOpensNothing(t *testing.T) {
 	_ = p.Wait()
 	if got := read(t, out.Name()); !strings.HasPrefix(got, "lantern\n") || !strings.HasSuffix(got, "done\n") || strings.Contains(got, "secret") {
 		t.Errorf("after the swap: %q", got)
+	}
+}
+
+// A tool that is one file is run and read, and never written; what lies beside it stays closed, and a link
+// that takes its place opens nothing.
+func TestAToolOfOneFileOpensThatFileAlone(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	dir := filepath.Join(f.home, "Library/Application Support/Herd/bin")
+	tool, beside := filepath.Join(dir, "php84"), filepath.Join(dir, "php83")
+	const text = "#!/bin/sh\necho lantern\n"
+	for _, path := range []string{tool, beside} {
+		write(t, path, text)
+		if err := os.Chmod(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l := f.limits()
+	l.Tools = []string{tool}
+	if out, err := f.inside(l, `"$1"`, tool); err != nil || out != "lantern\n" {
+		t.Errorf("run: %v %q", err, out)
+	}
+	for _, script := range []string{`cat "$1"`, `"$1"`} {
+		if out, err := f.plain(script, beside); err != nil || !strings.Contains(out, "lantern") {
+			t.Fatalf("control: %s: %v %q", script, err, out)
+		}
+		if out, err := f.inside(l, script, beside); err == nil || strings.Contains(out, "lantern") {
+			t.Errorf("beside it, %s: %q", script, out)
+		}
+	}
+	if _, err := f.inside(l, `ls "$1"`, dir); err == nil {
+		t.Error("its folder was listed")
+	}
+	for _, script := range []string{`echo x >> "$1"`, `rm -f "$1"`, `mv "$1" "$1.old"`, `chmod 777 "$1"`} {
+		if out, err := f.inside(l, script, tool); err == nil {
+			t.Errorf("%s: %q", script, out)
+		}
+	}
+	if read(t, tool) != text {
+		t.Error("the tool was changed")
+	}
+
+	secret := filepath.Join(f.home, ".ssh/id")
+	write(t, secret, "secret lantern\n")
+	rules, params, err := profile(l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(tool); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, tool); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.inside(l, `cat "$1"`, tool); err == nil {
+		t.Error("a link in its place was taken")
+	}
+	// The rules of a command that runs already are those of before the swap.
+	args := append(append([]string{"-p", rules}, params...), "/bin/cat", tool)
+	if out, err := exec.Command("/usr/bin/sandbox-exec", args...).CombinedOutput(); err == nil || strings.Contains(string(out), "secret") {
+		t.Errorf("read through the link: %q", out)
 	}
 }
 

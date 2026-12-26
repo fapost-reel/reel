@@ -109,7 +109,7 @@ are searched for.
 - A build that its parent may still take back compares git's files only once it is told to work: the record it ends lies outside the
   database, and a returned copy would lose what was found.
 - Not ported yet: Sail, a compose service, Lando, devcontainer and DDEV (`port-container-detectors`), risk tests in a container
-  (`container-risk-tests`), Herd and `run.path` (`port-herd-and-host-runtime`).
+  (`container-risk-tests`).
 
 It changes, and leaves the rest standing: adr-20261222-a-node-runs-on-a-token-of-its-own,
 adr-20261224-reel-runs-the-projects-checks-itself, adr-20261224-a-person-opens-this-macs-ports-to-the-checks,

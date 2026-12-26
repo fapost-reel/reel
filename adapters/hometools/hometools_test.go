@@ -146,3 +146,68 @@ func TestTheVersionsToChooseFrom(t *testing.T) {
 		t.Errorf("no known manager: %q", got)
 	}
 }
+
+// herd is a made-up home of Laravel Herd: two versions of PHP, each one file, beside the programs Herd
+// keeps with them, its link to the current one and names that are no version of a PHP.
+func herd(t *testing.T) (dir, bin string) {
+	t.Helper()
+	dir, _ = home(t)
+	bin = filepath.Join(dir, "Library/Application Support/Herd/bin")
+	folders(t, bin, "php80")
+	for _, name := range []string{"php83", "php84", "composer", "expose", "php84-fpm", "php8", "php8400"} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(bin, "php81"), []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link(t, "php84", filepath.Join(bin, "php"))
+	link(t, "php84", filepath.Join(bin, "php85"))
+	link(t, filepath.Join(dir, ".ssh"), filepath.Join(bin, "php74"))
+	return dir, bin
+}
+
+// Of a PHP of Herd's the one file is opened and nothing beside it, and only a plain program under the
+// name of a version is one.
+func TestOnlyTheFileOfOnePHPOfHerdsIsOpened(t *testing.T) {
+	t.Parallel()
+	dir, bin := herd(t)
+	h := Home{Dir: dir}
+	if got, err := h.Versions("herd"); err != nil || !slices.Equal(got, []string{"php84", "php83"}) {
+		t.Errorf("to choose from: %q %v", got, err)
+	}
+	at := filepath.Join(bin, "php84")
+	got, err := h.Open(workspace.HomeTool{Manager: "herd", Version: "php84"})
+	if err != nil || got.Program != at || got.Command != "php" || got.Bin != "" || !slices.Equal(got.Read, []string{at}) {
+		t.Errorf("%+v %v", got, err)
+	}
+	for _, name := range []string{"composer", "expose", "php", "php84-fpm", "php8", "php8400", "PHP84", "php85", "php74", "php81", "php80", "php82",
+		"../bin/php84", ""} {
+		got, err := h.Open(workspace.HomeTool{Manager: "herd", Version: name})
+		if !errors.Is(err, workspace.ErrNoHomeTool) || got.Program != "" || got.Read != nil {
+			t.Errorf("%q: %+v %v", name, got, err)
+		}
+	}
+	// A link on the way to the versions is followed no more than one of them.
+	for _, folder := range []string{"Library/Application Support/Herd/bin", "Library/Application Support/Herd", "Library"} {
+		dir, _ := herd(t)
+		moved := filepath.Join(dir, "moved")
+		if err := os.Rename(filepath.Join(dir, folder), moved); err != nil {
+			t.Fatal(err)
+		}
+		link(t, moved, filepath.Join(dir, folder))
+		h := Home{Dir: dir}
+		if got, err := h.Open(workspace.HomeTool{Manager: "herd", Version: "php84"}); err == nil {
+			t.Errorf("%s is a link: %+v", folder, got)
+		}
+		if got, err := h.Versions("herd"); err == nil {
+			t.Errorf("%s is a link: %q", folder, got)
+		}
+	}
+	// A Mac without Herd has none, which is no problem.
+	without, _ := home(t)
+	if got, err := (Home{Dir: without}).Versions("herd"); err != nil || got != nil {
+		t.Errorf("no Herd: %q %v", got, err)
+	}
+}

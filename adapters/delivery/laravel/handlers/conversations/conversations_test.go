@@ -3,15 +3,21 @@ package conversations_test
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/coder/websocket"
 
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
 	"github.com/fapost-reel/reel/adapters/delivery/tools"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
@@ -27,6 +33,11 @@ type session struct {
 	Live, Continue                        bool
 	Cost                                  *float64
 	Links                                 []struct{ Kind, Task, Run string }
+	Alive                                 *struct {
+		Attached            bool
+		AloneEndsAt, EndsAt *time.Time
+		Spent               *float64
+	}
 }
 
 type page struct {
@@ -162,5 +173,88 @@ func TestNoneIsGoneOnWithWhereNoneIsKept(t *testing.T) {
 	s := byName(t, shown(t, e), "dialog-a")
 	if s.Continue || s.Why != "This project keeps no conversations: Settings → Conversations." {
 		t.Errorf("%+v", s)
+	}
+}
+
+// agent is a live conversation's agent that says nothing and has spent what it says.
+type agent struct {
+	executors.Conversation
+	closed chan struct{}
+}
+
+func (a agent) Read([]byte) (int, error) { <-a.closed; return 0, io.EOF }
+func (a agent) Spent() (float64, bool)   { return 0.07, true }
+func (a agent) Done() <-chan struct{}    { return nil }
+func (a agent) Notices() <-chan string   { return nil }
+func (a agent) Close(context.Context) error {
+	close(a.closed)
+	return nil
+}
+
+// open names the conversations that are open once the daemon has made them.
+type open struct{ names *[]string }
+
+func (o open) Kept(context.Context, string, string) bool { return false }
+func (o open) Open(name string) bool                     { return slices.Contains(*o.names, name) }
+
+// A live conversation says whether it has a page, when it ends for want of one and when by its
+// hours, and what it has cost so far; an ended one says none of it.
+func TestLiveConversationsShowTheirEndAndSpend(t *testing.T) {
+	e := reeltest.New(t)
+	deps := e.Deps()
+	var names []string
+	deps.Conversations = open{&names}
+	deps.Talk = func(context.Context, terminal.What) (executors.Conversation, error) {
+		return agent{closed: make(chan struct{})}, nil
+	}
+	url := e.Serve(deps)
+	var ticket struct{ ID, Talk string }
+	page := e.Post("/projects/"+e.Project.ID+"/conversations", "/projects/"+e.Project.ID+"/conversations/talk", `{"continue":""}`)
+	if err := json.Unmarshal([]byte(page.HTML), &ticket); err != nil || ticket.ID == "" {
+		t.Fatalf("%v %s", err, page.HTML)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, _, err := websocket.Dial(ctx, url+"/terminals/"+ticket.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.CloseNow() }()
+	if _, frame, err := conn.Read(ctx); err != nil || string(frame) != `{"type":"started"}` {
+		t.Fatalf("%v %s", err, frame)
+	}
+	names = []string{ticket.Talk}
+	e.Must(e.Engine.ConversationStarted(e.Ctx, e.Project.ID, ticket.Talk, ""))
+	e.Must(e.Engine.ConversationStarted(e.Ctx, e.Project.ID, "dialog-past", ""))
+	e.Must(e.Engine.ConversationEnded(e.Ctx, e.Project.ID, "dialog-past", "closed", 0, false))
+
+	got := byName(t, shown(t, e), ticket.Talk)
+	if got.Alive == nil || !got.Alive.Attached || got.Alive.AloneEndsAt != nil || got.Alive.EndsAt == nil ||
+		got.Alive.Spent == nil || *got.Alive.Spent != 0.07 {
+		t.Fatalf("with a page: %+v", got.Alive)
+	}
+	if left := time.Until(*got.Alive.EndsAt); left < 3*time.Hour || left > executors.ConversationLimit {
+		t.Errorf("it ends by its hours in %v", left)
+	}
+	if past := byName(t, shown(t, e), "dialog-past"); past.Alive != nil {
+		t.Errorf("an ended one: %+v", past.Alive)
+	}
+	_ = conn.CloseNow()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		got = byName(t, shown(t, e), ticket.Talk)
+		if got.Alive != nil && !got.Alive.Attached {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("still with a page: %+v", got.Alive)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got.Alive.AloneEndsAt == nil {
+		t.Fatalf("without a page: %+v", got.Alive)
+	}
+	if left := time.Until(*got.Alive.AloneEndsAt); left < 55*time.Minute || left > time.Hour {
+		t.Errorf("it ends without a page in %v", left)
 	}
 }

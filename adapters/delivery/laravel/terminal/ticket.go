@@ -13,12 +13,16 @@ import (
 )
 
 const (
-	// atOnce is how many terminals a daemon holds, tickets not yet used counted.
+	// atOnce is how many agents of terminals a daemon holds, tickets not yet used for a new one
+	// counted: those of open dialogs and steps and of live conversations about projects.
 	atOnce     = 4
 	ticketLife = 30 * time.Second
 )
 
-var full = fmt.Sprintf("Reel holds %d terminals at once. Close one, then try again.", atOnce)
+var (
+	full     = fmt.Sprintf("Reel holds %d terminals at once. Close a terminal or end a conversation, then try again.", atOnce)
+	liveFull = fmt.Sprintf("Reel holds %d conversations about projects at once. End one, then try again.", liveLimit)
+)
 
 // What is what one terminal is opened for: a dialog about a new task of a project, or a conversation
 // about a step of a run.
@@ -31,8 +35,10 @@ type What struct {
 	Run, Node string
 	// Name is the conversation's, made with its ticket.
 	Name string
-	// Conversation says that the terminal is the project's conversation, of which one is open at a time.
+	// Conversation says that the terminal is the project's conversation, which lives in the daemon.
 	Conversation bool
+	// Attach says that the page returns to the live conversation of that name: nothing is started.
+	Attach bool
 }
 
 // ticket is what one terminal is opened for. Nothing is started for it until it is used.
@@ -97,12 +103,13 @@ func (t *Terminals) issue(out *answer, what What) {
 	out.ID, out.Talk = id, what.Name
 }
 
-// Conversation answers the page with a ticket for a terminal of the project's conversation, one that
-// goes on from an earlier one where the page names it.
+// Conversation answers the page with a ticket for a terminal of a conversation about the project: a
+// new one, one that goes on from an earlier one, or the way back to a live one.
 func (t *Terminals) Conversation(r *web.Request) *web.Response {
 	var out answer
 	holds, err := r.Bind[struct {
 		Continue string `json:"continue"`
+		Attach   string `json:"attach"`
 	}]()
 	if err != nil {
 		return web.Fail(err)
@@ -113,8 +120,27 @@ func (t *Terminals) Conversation(r *web.Request) *web.Response {
 		out.Error = t.No
 	case t.Known(r, project) != nil:
 		out.Error = "Reel does not know this project."
+	case holds.Attach != "":
+		id, err := t.Issue(What{Project: project, Name: holds.Attach, Attach: true, Conversation: true})
+		if err != nil {
+			out.Error = err.Error()
+		} else {
+			out.ID, out.Talk = id, holds.Attach
+		}
 	default:
 		t.issue(&out, What{Project: project, Previous: holds.Continue, Conversation: true})
+	}
+	return web.JSON(out)
+}
+
+// End ends a live conversation about the project. The route is a change, so the door and the token of
+// the page stand before it.
+func (t *Terminals) End(r *web.Request) *web.Response {
+	var out struct {
+		Error string `json:"error"`
+	}
+	if !t.endOf(r.PathValue("project"), r.PathValue("name")) {
+		out.Error = over
 	}
 	return web.JSON(out)
 }
@@ -124,10 +150,32 @@ func (t *Terminals) Full() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.drop()
-	if t.open+len(t.tickets) >= atOnce {
+	if t.agents() >= atOnce {
 		return full
 	}
 	return ""
+}
+
+// agents are those held and those the unused tickets will start. The caller holds mu.
+func (t *Terminals) agents() int {
+	n := t.open + len(t.lives)
+	for _, tk := range t.tickets {
+		if !tk.what.Attach {
+			n++
+		}
+	}
+	return n
+}
+
+// conversations are the live ones and those the unused tickets will start. The caller holds mu.
+func (t *Terminals) conversations() int {
+	n := len(t.lives)
+	for _, tk := range t.tickets {
+		if tk.what.Conversation && !tk.what.Attach {
+			n++
+		}
+	}
+	return n
 }
 
 // drop takes away the tickets nobody used in time. The caller holds mu.
@@ -168,12 +216,19 @@ func (t *Terminals) Issue(what What) (string, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.drop()
-	if what.Conversation {
-		if why := t.taken(what.Project); why != "" {
-			return "", errors.New(why)
+	switch {
+	case what.Attach:
+		// The way back to a live one starts nothing and takes no place.
+		l := t.lives[what.Name]
+		switch {
+		case l == nil || l.project != what.Project:
+			return "", errors.New(over)
+		case l.isClosing():
+			return "", errors.New(stillClosing)
 		}
-	}
-	if t.open+len(t.tickets) >= atOnce {
+	case what.Conversation && t.conversations() >= liveLimit:
+		return "", errors.New(liveFull)
+	case t.agents() >= atOnce:
 		return "", errors.New(full)
 	}
 	if t.tickets == nil {
@@ -184,23 +239,45 @@ func (t *Terminals) Issue(what What) (string, error) {
 	return id, nil
 }
 
-// take uses a ticket up: whatever comes of it, it serves no other request.
-func (t *Terminals) take(id string) (ticket, bool) {
+// take uses a ticket up: whatever comes of it, it serves no other request. A new conversation about a
+// project has its place from here on, and one that returns to a live one gets it, nil when it ended.
+func (t *Terminals) take(id string) (ticket, *live, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	tk, ok := t.tickets[id]
 	delete(t.tickets, id)
 	if !ok || time.Now().After(tk.until) || t.stopped || t.Stop.Err() != nil {
-		return ticket{}, false
+		return ticket{}, nil, false
 	}
-	t.open++
 	t.served.Add(1)
-	return tk, true
+	var l *live
+	switch {
+	case tk.what.Attach:
+		l = t.lives[tk.what.Name]
+	case tk.what.Conversation:
+		lasts := t.Limit
+		if lasts == 0 {
+			lasts = executors.ConversationLimit
+		}
+		l = &live{t: t, name: tk.what.Name, project: tk.what.Project, ends: time.Now().Add(lasts),
+			ending: make(chan struct{}), started: make(chan struct{})}
+		if t.lives == nil {
+			t.lives = map[string]*live{}
+		}
+		t.lives[l.name] = l
+		// For its run.
+		t.served.Add(1)
+	default:
+		t.open++
+	}
+	return tk, l, true
 }
 
-func (t *Terminals) release() {
-	t.mu.Lock()
-	t.open--
-	t.mu.Unlock()
+func (t *Terminals) release(what What) {
+	if !what.Conversation {
+		t.mu.Lock()
+		t.open--
+		t.mu.Unlock()
+	}
 	t.served.Done()
 }

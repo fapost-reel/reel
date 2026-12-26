@@ -17,8 +17,11 @@ import (
 
 	claudecode "github.com/fapost-reel/reel/adapters/runtime/claude-code"
 	"github.com/fapost-reel/reel/adapters/sandbox/seatbelt"
+	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	"github.com/fapost-reel/reel/adapters/trees/apfs"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/lead"
+	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -261,6 +264,82 @@ func TestAClosedDialogLeavesNothing(t *testing.T) {
 	conn, name, pid := d.open()
 	_ = conn.CloseNow()
 	d.nothing(name, pid)
+}
+
+// A conversation about the project goes on without its page, in the sandbox, and the daemon's stop
+// leaves no process, copy or state of it and says so in the journal.
+func TestADetachedConversationLeavesNothing(t *testing.T) {
+	t.Parallel()
+	d := newDialogs(t)
+	d.serve()
+	var conn *websocket.Conn
+	// The daemon refuses until what an earlier one left is dealt with.
+	for deadline := time.Now().Add(patience); ; time.Sleep(50 * time.Millisecond) {
+		res, err := d.v.client.Do(d.v.request(d.at, d.at+"/conversations/talk", `{"continue":""}`))
+		must(t, err)
+		var ticket struct{ ID, Error string }
+		must(t, json.NewDecoder(res.Body).Decode(&ticket))
+		_ = res.Body.Close()
+		if ticket.ID == "" {
+			t.Fatalf("no ticket: %s", ticket.Error)
+		}
+		conn = d.dial(ticket.ID)
+		frame, _ := next(t, conn)
+		if frame == `{"type":"started"}` {
+			break
+		}
+		if !strings.Contains(frame, "still starting") || time.Now().After(deadline) {
+			t.Fatalf("no conversation: %s", frame)
+		}
+	}
+	var shown strings.Builder
+	for !detached.MatchString(shown.String()) {
+		frame, binary := next(t, conn)
+		if !binary {
+			t.Fatalf("the agent left no process: %q then %s", shown.String(), frame)
+		}
+		shown.WriteString(frame)
+	}
+	pid, err := strconv.Atoi(detached.FindStringSubmatch(shown.String())[1])
+	must(t, err)
+	left := d.left()
+	if len(left) != 2 {
+		t.Fatalf("control: a tree and a state are expected: %q", left)
+	}
+	name := filepath.Base(left[0])
+	t.Cleanup(func() {
+		if err := d.box.Stop(context.Background(), name); err != nil {
+			t.Error(err)
+		}
+	})
+	_ = conn.CloseNow()
+	// Longer than a socket takes to be seen gone.
+	time.Sleep(time.Second)
+	if alive, err := d.box.Alive(context.Background(), name); err != nil || !alive || gone(pid) || len(d.left()) != 2 {
+		t.Fatalf("the agent did not go on without its page: %v %v %q", alive, err, d.left())
+	}
+	d.server.stop()
+	// At once: the daemon does not end before the cleaning does.
+	if left := d.left(); len(left) != 0 || !gone(pid) {
+		t.Errorf("left: %q, the process is gone: %v", left, gone(pid))
+	}
+	d.nothing(name, pid)
+	// The journal is read from the records of the daemon that is gone.
+	store, err := sqlite.Open(context.Background(), d.data)
+	must(t, err)
+	defer func() { _ = store.Close() }()
+	var ends []string
+	must(t, store.Read(context.Background(), func(tx nodes.Tx) error {
+		events, err := tx.ProjectEvents(d.at[strings.LastIndex(d.at, "/")+1:], []string{nodes.ConversationEndedEvent})
+		for _, e := range events {
+			how, _, _ := strings.Cut(e.Reason, lead.NotKept)
+			ends = append(ends, e.Attempt+": "+how)
+		}
+		return err
+	}))
+	if len(ends) != 1 || ends[0] != name+": "+lead.EndStopped {
+		t.Errorf("the journal says %q", ends)
+	}
 }
 
 // AC-02: what the agent writes reaches the page as the brief, and nothing is created by it.

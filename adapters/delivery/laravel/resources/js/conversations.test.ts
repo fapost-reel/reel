@@ -8,7 +8,7 @@ import type { ConversationRow, Frame, Spent, WaitingList } from './types'
 vi.mock('./socket', () => ({ frameProps: ['runs'], useLive: () => ref('live') }))
 vi.mock('@inertiajs/vue3', () => ({
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
-    router: { post: vi.fn() },
+    router: { post: vi.fn(), reload: vi.fn() },
     usePage: () => ({ url: '/', props: {} }),
 }))
 vi.mock('./components/Terminal.vue', () => ({ default: { template: '<div class="screen"></div>' } }))
@@ -94,8 +94,12 @@ describe('the page of a project’s conversations', () => {
         await flushPromises()
         expect(page.find('.talk-row button').attributes('disabled')).toBeDefined()
         await button(page, 'End the conversation')!.trigger('click')
-        expect(socket().closed).toBe(true)
-        expect(page.find('.screen').exists()).toBe(false)
+        await flushPromises()
+        // The end is the daemon's to say: the page asked for it.
+        expect(socket().closed).toBe(false)
+        socket().tell({ type: 'ended', why: '' })
+        await flushPromises()
+        expect(page.text()).toContain('The conversation ended.')
     })
 
     it('links what the agent acted on', () => {
@@ -114,5 +118,82 @@ describe('the page of a project’s conversations', () => {
         expect(page.text()).toContain('$1.75')
         expect(page.text()).toContain('1 with no data')
         expect(page.text()).toContain('estimate, apart from runs')
+    })
+})
+
+const alive = (more: Partial<NonNullable<ConversationRow['alive']>> = {}): ConversationRow['alive'] => ({
+    attached: false, aloneEndsAt: '2026-01-01T13:00:00', endsAt: '2026-01-01T15:00:00', spent: 0.3, ...more,
+})
+const live = (name: string, more: Partial<NonNullable<ConversationRow['alive']>> = {}) =>
+    row(name, { live: true, end: '', endedAt: null, cost: null, alive: alive(more) })
+
+/** A page whose conversation is under way, under the name dialog-n. */
+async function talking(sessions: ConversationRow[] = []) {
+    const asked = daemon(async () => ({ id: 't1', talk: 'dialog-n', error: '' }))
+    const page = show(sessions)
+    await button(page, 'Start a conversation')!.trigger('click')
+    await flushPromises()
+    socket().accept()
+    socket().tell({ type: 'started' })
+    await flushPromises()
+    return { asked, page }
+}
+
+describe('a conversation that lives without its page', () => {
+    it('asks nothing before the page goes, and Close and another project leave it running', async () => {
+        const { asked, page } = await talking()
+        const leaving = new Event('beforeunload', { cancelable: true })
+        window.dispatchEvent(leaving)
+        expect(leaving.defaultPrevented).toBe(false)
+        await button(page, 'Close')!.trigger('click')
+        expect(socket().closed).toBe(true)
+        await button(page, 'Start a conversation')!.trigger('click')
+        await flushPromises()
+        socket().accept()
+        await page.setProps({ project: { id: 'q', name: 'other', path: '/other' } })
+        expect(socket().closed).toBe(true)
+        expect(asked.map((a) => a.path)).toEqual(['/projects/p/conversations/talk', '/projects/p/conversations/talk'])
+    })
+
+    it('says of a live one whether it has a page, when it ends and what it cost, and opens or ends it', async () => {
+        const asked = daemon(async () => ({ id: 't2', talk: 'dialog-a', error: '' }))
+        const page = show([live('dialog-a'), live('dialog-b', { attached: true, aloneEndsAt: null, spent: null })])
+        const [alone, elsewhere] = page.findAll('.talk-row')
+        expect(alone.text()).toContain('No page: it ends at 13:00 unless you open it')
+        expect(alone.text()).toContain('Ends at 15:00 at the latest')
+        expect(alone.text()).toContain('$0.30 so far')
+        expect(elsewhere.text()).toContain('Open in another tab')
+        expect(elsewhere.find('.nod').exists()).toBe(true)
+        await alone.findAll('button').find((b) => b.text() === 'Open')!.trigger('click')
+        await flushPromises()
+        expect(posted(asked)).toEqual([['/projects/p/conversations/talk', { attach: 'dialog-a' }]])
+        expect(socket().url).toContain('/terminals/t2')
+        await elsewhere.findAll('button').find((b) => b.text() === 'End')!.trigger('click')
+        await flushPromises()
+        expect(asked[1].path).toBe('/projects/p/conversations/dialog-b/end')
+        expect(socket().closed).toBe(false)
+    })
+
+    it('says that another tab took it, takes it back only at a press', async () => {
+        const { asked, page } = await talking()
+        socket().tell({ type: 'taken' })
+        socket().drop()
+        await flushPromises()
+        expect(page.text()).toContain('Another tab opened this conversation.')
+        expect(page.text()).not.toContain('Reel stopped the agent')
+        expect(Socket.all).toHaveLength(1)
+        await button(page, 'Open here')!.trigger('click')
+        await flushPromises()
+        expect(posted(asked.slice(1))).toEqual([['/projects/p/conversations/talk', { attach: 'dialog-n' }]])
+        expect(Socket.all).toHaveLength(2)
+    })
+
+    it('says that a broken connection leaves it running, and offers it again', async () => {
+        const { page } = await talking()
+        socket().drop()
+        await flushPromises()
+        expect(page.text()).toContain('The connection broke. The conversation goes on without a page.')
+        expect(page.text()).not.toContain('Reel stopped the agent')
+        expect(button(page, 'Open again')).toBeDefined()
     })
 })
