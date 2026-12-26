@@ -142,7 +142,7 @@ details[open] > .told-head .told-folded .icon { transform: none; }
 /* On the run's page it has a tab of its own, as tall as it needs. */
 .run-window > .dock { max-height: none; overflow: visible; animation: none; border-top: 0; border-bottom: 1px solid var(--clipw); }
 .run-window > .dock.quiet { border-bottom-color: var(--line2); }
-.remark-on { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.remark-on, .gate-unread { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .send-preview { display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }
 .send-title { font-weight: 600; }
 
