@@ -12,7 +12,7 @@ paths:
   - domain/nodes/external.go
   - cmd/reel/switcher.go
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
-reviewed_at: 2026-12-25
+reviewed_at: 2026-12-26
 ---
 # How the daemon carries a run
 
@@ -334,6 +334,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - What is sent and by whom: adr-20261222-reel-ships-the-work-itself.
 - Where an autopilot run starts from: adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps.
 - What the autopilot takes, the level, and who is asked: adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks.
-- One command: adr-20261222-everything-is-done-on-the-page.
+- One command for the person: adr-20261222-everything-is-done-on-the-page. `reel mcp` is started by an agent's client:
+  adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own.
 - `REEL_REAL=1 scripts/in-turn go test -run TestARealAgentTakesATaskToAPullRequest ./cmd/reel` takes a small task through the route with the
   person's Claude Code and a local repository. It spends their subscription, so it never runs by itself.

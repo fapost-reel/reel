@@ -8,7 +8,7 @@ paths:
   - "domain/nodes/**"
   - "domain/lead/**"
 summary: Pause, stop of one attempt and hold of a merge are recorded requests first; a pause is honoured at the next claim or before ready; nothing starts beside a lost process not proved stopped.
-reviewed_at: 2026-12-25
+reviewed_at: 2026-12-26
 ---
 # A person pauses a run between stages, stops one stage and holds a merge, and each is a request first
 
@@ -44,6 +44,9 @@ Differences from Jig: a run that waits for a person takes no new pause; nothing 
 Reel; a pause holds the merge; a second pause does nothing instead of being refused.
 
 A conversation holds a run by a second kind of pause, whose end lifts it (adr-20261225-a-person-talks-about-a-step-and-the-stage-runs-again).
+
+An agent pauses and stops too, through Reel's tools. A person's pause is written over an agent's, and an agent lifts only
+an agent's (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own).
 
 ## Alternatives
 
