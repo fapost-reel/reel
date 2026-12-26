@@ -31,7 +31,8 @@ git and the queue and keeps nothing of its own.
 - The branch and the tags are the forge's at the moment of the reading. A silent forge leaves the branch as last seen, says so, and
   nothing is prepared or sent. A live message reads the queue and the tasks again over the branch already read.
 - The last release is the nearer to the tip of the greatest tag `X.Y.Z` and the last merged release, by Reel's record or by a commit
-  with `Release-Notes-Through:`. Tags of several prefixes are several things released apart: the rules' `Tag:` line picks one, or the
+  with `Release-Notes-Through:`. A tag on a later commit than the release it is of says only that it is tagged, as `make release` tags the
+  tip: what was merged between the two is listed. Tags of several prefixes are several things released apart: the rules' `Tag:` line picks one, or the
   person does on the page; a release that is merged and not tagged is then not recognised, and its changes are listed again.
 - A release that ended without a merge is not a dead end: the page says how it ended and offers "Prepare it anew" or "Drop the plan",
   and asks to close the old request. Reel closes no request.
@@ -54,11 +55,12 @@ git and the queue and keeps nothing of its own.
 | Next release | no plan, or the last release is tagged | planned, by "Plan the release" |
 | Planned | a task chosen or the plan pressed | preparing, by "Prepare the release"; next release, by "Drop the plan" |
 | Number asked | the changes were read | writing, by a person's number; planned, by a cancel |
-| Writing | the number, or "Add them to the notes" | ready; ended, when the run fails |
+| Writing | the number, or "Add them to the notes" | ready; planned, by "Cancel the run" or when the run fails |
 | Ready | the notes passed the check | sent, by the one yes; moved, by a commit after the notes; planned, by a cancel |
 | Moved | the branch passed the notes, before or after the yes | writing, by "Add them to the notes" |
 | Sent | the yes | merged; moved; ended |
 | Ended | the run is over and not merged | preparing, by "Prepare it anew"; writing, by "Add them" where the branch moved; next release, by "Drop the plan" |
+| Not known | the run is over and Reel does not know whether its request was merged | merged, by the branch's proof or the forge's answer; ended, when the request was closed; next release, by "Drop the plan", which warns |
 | Merged | Reel's merge, the branch's proof, or the forge's answer | next release, once tagged; at once where the project has no tags |
 
 ## Decisions and rejected alternatives
