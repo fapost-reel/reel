@@ -324,6 +324,7 @@ func (l *Leader) planOfRelease(ctx context.Context, p nodes.Project, out *Releas
 func (l *Leader) described(ctx context.Context, project string) (release.Described, error) {
 	var out release.Described
 	var digest string
+	var last nodes.Run
 	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
 		runs, err := tx.Runs(nodes.RunFilter{Project: project})
 		if err != nil {
@@ -350,7 +351,7 @@ func (l *Leader) described(ctx context.Context, project string) (release.Describ
 				return err
 			}
 			if at >= 0 {
-				newest, out.Through, digest = merged[0].OccurredAt, run.BaseCommit, output.Digest
+				newest, out.Through, digest, last = merged[0].OccurredAt, run.BaseCommit, output.Digest, run
 			}
 		}
 		return nil
@@ -366,6 +367,16 @@ func (l *Leader) described(ctx context.Context, project string) (release.Describ
 		l.log().Warn("what a release sent cannot be read", "project", project, "error", err)
 		return release.Described{}, nil
 	}
-	out.Request = pull.Number
-	return out, nil
+	out.Request, out.Sent = pull.Number, pull.Commit
+	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
+		if out.Number, err = nodes.NumberAnswered(ctx, tx, l.Engine.Content, last); err != nil {
+			return err
+		}
+		told, err := nodes.ToldRelease(ctx, tx, l.Engine.Content, last)
+		if prefix, says := (release.Rules{Tag: told.Rules.Tag}).Prefix(); err == nil && says {
+			out.Prefix = &prefix
+		}
+		return err
+	})
+	return out, err
 }

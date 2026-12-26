@@ -295,3 +295,89 @@ func TestReelsRecordStandsWhereTheLineIsLost(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+// A later title that happens to carry the number of the release's request is not the release: the
+// forge's own word is taken first, and the release is what brought the commit that was sent.
+func TestReelsRecordIsNotTakenFromALaterTitle(t *testing.T) {
+	t.Parallel()
+	read := func(r *releasing, known release.Described) release.Since {
+		r.t.Helper()
+		r.push()
+		got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", nil, known)
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		return got
+	}
+	t.Run("merged", func(t *testing.T) {
+		t.Parallel()
+		r := newReleasing(t)
+		noted := r.commit("noted.txt", "Noted")
+		git(t, r.dir, "checkout", "-qb", "notes")
+		sent := r.commit("notes.txt", "Release notes")
+		git(t, r.dir, "checkout", "-q", "main")
+		git(t, r.dir, "merge", "-q", "--no-ff", "-m", "Merge branch 'notes' into 'main'\n\nRelease 0.2.0\n\nSee merge request o/p!12", "notes")
+		made := r.head()
+		after := r.commit("fix.txt", "Fix login (#12)")
+		got := read(r, release.Described{Through: noted, Request: 12, Sent: sent})
+		if got.Release != made || !got.Recorded || !slices.Equal(shas(got), []string{after}) {
+			t.Errorf("release %s, want %s: %v", got.Release, made, shas(got))
+		}
+	})
+	t.Run("squashed", func(t *testing.T) {
+		t.Parallel()
+		r := newReleasing(t)
+		noted := r.commit("noted.txt", "Noted")
+		made := r.commit("notes.txt", "Release 0.2.0 (#12)")
+		after := r.commit("fix.txt", "Follow up (#12)")
+		got := read(r, release.Described{Through: noted, Request: 12, Sent: strings.Repeat("f", 40)})
+		if got.Release != made || !slices.Equal(shas(got), []string{after}) {
+			t.Errorf("release %s, want %s: %v", got.Release, made, shas(got))
+		}
+	})
+}
+
+// Among several things released apart Reel's record counts for its own tags alone, and for none
+// where it does not know which those are.
+func TestReelsRecordCountsForItsOwnPrefix(t *testing.T) {
+	t.Parallel()
+	r := newReleasing(t)
+	r.tag("api-1.2.0", r.commit("a.txt", "a"))
+	r.tag("web-3.0.0", r.commit("b.txt", "b"))
+	noted := r.commit("noted.txt", "Noted")
+	made := r.commit("notes.txt", "Release (#7)")
+	after := r.commit("after.txt", "After")
+	r.push()
+	web, api := "web-", "api-"
+	for _, c := range []struct {
+		of, asked *string
+		counts    bool
+	}{{&web, &api, false}, {nil, &api, false}, {&api, &api, true}} {
+		got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", c.asked, release.Described{Through: noted, Request: 7, Prefix: c.of})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Recorded != c.counts || c.counts && (got.Release != made || !slices.Equal(shas(got), []string{after})) || !c.counts && got.Release == made {
+			t.Errorf("of %v: recorded %v, release %s, %v", c.of, got.Recorded, got.Release, shas(got))
+		}
+	}
+}
+
+// A release with no tag is untagged also where no tag came before it.
+func TestAReleaseWithNoTagAtAllIsUntagged(t *testing.T) {
+	t.Parallel()
+	r := newReleasing(t)
+	noted := r.commit("noted.txt", "Noted")
+	made := r.commit("notes.txt", "Release 0.1.0\n\nRelease-Notes-Through: "+noted)
+	if got := r.since(); got.Release != made || !got.Untagged || got.Tag.Name != "" {
+		t.Errorf("%+v", got)
+	}
+	r = newReleasing(t)
+	noted = r.commit("noted.txt", "Noted")
+	made = r.commit("notes.txt", "Release 0.1.0 (#7)")
+	r.push()
+	got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", nil, release.Described{Through: noted, Request: 7})
+	if err != nil || got.Release != made || !got.Untagged {
+		t.Errorf("%+v %v", got, err)
+	}
+}

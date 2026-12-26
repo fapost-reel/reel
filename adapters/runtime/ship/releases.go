@@ -94,18 +94,22 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix
 			return none, err
 		}
 		if described >= 0 && (at < 0 || described < at) {
-			out.Untagged, at = at >= 0, described
+			out.Untagged, at = true, described
 		}
 	}
 
-	// Reel's own record stands before the branch's words: of the commit it merged by that number, when
-	// no release was made after that one.
+	// Reel's own record stands before the branch's words, when no release was made after that one.
+	// Among several things released apart it counts for its own tags alone.
 	recorded := -1
-	if through, ok := line.at[known.Through]; ok && known.Request > 0 {
-		made := slices.IndexFunc(line.commits[:through], func(c release.Commit) bool { return release.Land(c).Request == known.Request })
+	ours := !several || known.Prefix != nil && *known.Prefix == *prefix
+	if through, ok := line.at[known.Through]; ok && known.Request > 0 && ours {
+		made, err := line.releaseOf(ctx, mine, through, known)
+		if err != nil {
+			return none, err
+		}
 		if made >= 0 && (at < 0 || made <= at) {
-			out.Untagged = out.Untagged || at > made
-			at, recorded = made, through
+			out.Untagged = out.Untagged || at != made
+			at, recorded, out.Recorded = made, through, true
 		}
 	}
 
@@ -319,6 +323,38 @@ func (l firstParentLine) through(ctx context.Context, mine repo, at int) (int, e
 			return n, nil
 		}
 		return -1, nil
+	}
+	return -1, nil
+}
+
+// releaseOf is where on the line the release of Reel's record came, after the commit its notes go
+// to: the first that brought the commit Reel sent, and, after a squash, the oldest with the number of
+// its request. -1 where none is.
+func (l firstParentLine) releaseOf(ctx context.Context, mine repo, through int, known release.Described) (int, error) {
+	after := l.commits[:through]
+	if fullCommit.MatchString(known.Sent) {
+		// A squash leaves the sent commit out of the branch, and out of a copy of it.
+		if _, err := mine.run(ctx, nil, "cat-file", "-e", known.Sent+"^{commit}"); err == nil {
+			var failed error
+			held := sort.Search(len(after), func(n int) bool {
+				ok, err := ancestor(ctx, mine, known.Sent, after[n].SHA)
+				failed = errors.Join(failed, err)
+				return !ok
+			})
+			if failed != nil {
+				return -1, failed
+			}
+			if held > 0 {
+				return held - 1, nil
+			}
+		} else if ctx.Err() != nil {
+			return -1, ctx.Err()
+		}
+	}
+	for n := len(after) - 1; n >= 0; n-- {
+		if release.Land(after[n]).Request == known.Request {
+			return n, nil
+		}
 	}
 	return -1, nil
 }

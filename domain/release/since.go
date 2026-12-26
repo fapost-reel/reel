@@ -72,10 +72,14 @@ var (
 // the request's own title.
 func Land(c Commit) Landed {
 	out := Landed{Commit: c.SHA, At: c.At}
+	// The forge's own word on the request comes first: a number in a title may be of anything.
 	title, number := strings.TrimSpace(c.Subject), ""
+	if m := gitlabNumber.FindStringSubmatch(c.Body); m != nil {
+		number = m[1]
+	}
 	if len(c.Parents) > 1 {
 		if m := githubMerge.FindStringSubmatch(title); m != nil {
-			number, out.Branch = m[1], m[2]
+			number, out.Branch = cmp.Or(number, m[1]), m[2]
 		} else if m := branchMerge.FindStringSubmatch(title); m != nil {
 			out.Branch = m[1]
 		}
@@ -85,9 +89,6 @@ func Land(c Commit) Landed {
 	}
 	if m := githubNumber.FindStringSubmatch(title); m != nil {
 		title, number = strings.TrimSuffix(title, m[0]), cmp.Or(number, m[1])
-	}
-	if m := gitlabNumber.FindStringSubmatch(c.Body); m != nil {
-		number = cmp.Or(number, m[1])
 	}
 	out.Title = title
 	// A number too long to be one is none.
@@ -121,6 +122,12 @@ func Through(message string) string {
 type Described struct {
 	Through string
 	Request int
+	// Sent is the commit that was sent for it, which the release's commit brought unless it was
+	// squashed. Number is the release's own.
+	Sent, Number string
+	// Prefix is that of the tags the release was of, nil where its rules do not say: among several
+	// things released apart the record counts only for its own.
+	Prefix *string
 }
 
 // Since is what the default branch of a project holds since its last release.
@@ -134,8 +141,11 @@ type Since struct {
 	// the release.
 	Tag    Tag
 	Tagged time.Time
-	// Untagged says that the last release is merged and has no tag yet: Tag is that of the one before.
+	// Untagged says that the last release is merged and has no tag yet: Tag is that of the one before,
+	// zero where there was none.
 	Untagged bool
+	// Recorded says that Release is the one Reel's record tells of.
+	Recorded bool
 	// Prefixes are those of the numbered tags when there are several. Until one of them is chosen no
 	// release is picked, and the rest is empty.
 	Prefixes []string

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -102,6 +101,7 @@ func (l *Leader) releaseFiles(ctx context.Context, root, commit string, rules re
 // at its tip.
 type releasePoint struct {
 	since release.Since
+	known release.Described
 	rules release.Rules
 	// document is the text of rules the branch does not have yet.
 	document string
@@ -173,7 +173,7 @@ func (l *Leader) releaseAt(ctx context.Context, p nodes.Project, task string, as
 	if rules.Number == "" && rules.Notes == "" {
 		return out, fmt.Errorf("%w: the number is in the tag only and no notes are kept, so a release would change nothing in the project: Reel cannot prepare it yet; keep a notes file, and it can", nodes.ErrRefused)
 	}
-	out.since, out.rules = since, rules
+	out.since, out.rules, out.known = since, rules, known
 	return out, nil
 }
 
@@ -216,6 +216,10 @@ func (l *Leader) releaseContent(ctx context.Context, p nodes.Project, at release
 	}
 	if since.Release != "" {
 		content.Last = artifacts.ReleaseLast{Number: since.Tag.Number, Tag: since.Tag.Name, Commit: since.Release}
+		// A tag of an earlier release says nothing of the number of this one: Reel's record does.
+		if since.Recorded && (since.Untagged || since.Tag.Name == "") {
+			content.Last.Number, content.Last.Tag = at.known.Number, ""
+		}
 	}
 	for _, c := range read.Changes {
 		content.Changes = append(content.Changes, artifacts.ReleaseInputChange{Commit: c.Commit, Title: c.Title, Request: c.Request, Task: c.Task})
@@ -398,11 +402,10 @@ type replaced struct {
 
 // ask chooses the tags the replaced run chose.
 func (r replaced) ask() ReleaseAsk {
-	if r.told.Last.Tag == "" {
-		return ReleaseAsk{}
+	if prefix, says := (release.Rules{Tag: r.told.Rules.Tag}).Prefix(); says {
+		return ReleaseAsk{Prefix: &prefix}
 	}
-	prefix := strings.TrimSuffix(r.told.Last.Tag, r.told.Last.Number)
-	return ReleaseAsk{Prefix: &prefix}
+	return ReleaseAsk{}
 }
 
 func (l *Leader) replacedRelease(ctx context.Context, project, run string) (*replaced, error) {
