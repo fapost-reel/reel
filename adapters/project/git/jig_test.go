@@ -34,7 +34,8 @@ func runJig(t *testing.T) func(root, stdin string, args ...string) (stdout, stde
 	return func(root, stdin string, args ...string) (string, string, bool) {
 		cmd := exec.Command(node, append([]string{script}, args...)...)
 		cmd.Dir = root
-		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + root, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + root, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
+			"NODE_COMPILE_CACHE=" + nodeCache}
 		var out, fault bytes.Buffer
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(stdin), &out, &fault
 		jigSlots <- struct{}{}

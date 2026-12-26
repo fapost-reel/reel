@@ -80,6 +80,7 @@ func (l lostOne) Get(ctx context.Context, digest string) ([]byte, error) {
 
 // AC-08: the page shows all three texts whole, and only a yes to what it shows approves.
 func TestThePageShowsTheThreeTexts(t *testing.T) {
+	t.Parallel()
 	e, r := criticalAtTheGate(t)
 	url := e.Serve(e.Deps())
 	from := path(e, r)
@@ -166,6 +167,7 @@ func TestThePageShowsTheThreeTexts(t *testing.T) {
 
 // A gate of T3 shows the design alone, so an answer cannot be about another text.
 func TestAnAnswerIsOnATextTheGateShows(t *testing.T) {
+	t.Parallel()
 	e, r := toTheGate(t, designed)
 	e.Serve(e.Deps())
 	w := threeOf(e, r)
@@ -189,6 +191,7 @@ func TestAnAnswerIsOnATextTheGateShows(t *testing.T) {
 
 // One text of the three that cannot be read leaves nothing to approve.
 func TestAMissingTextOfThreeGivesNoGate(t *testing.T) {
+	t.Parallel()
 	for _, lost := range []string{critSpec, critAlts, designed} {
 		e, r := criticalAtTheGate(t)
 		d := e.Deps()

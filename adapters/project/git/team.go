@@ -36,11 +36,7 @@ func (s Source) Derived(ctx context.Context, root, commit string, profiles []str
 // text is read, and those of which only the name is.
 func (s Source) profiles(ctx context.Context, root, commit string, texts, names []string) (profileFiles, error) {
 	var none profileFiles
-	root, err := s.Copies.Holding(ctx, root, commit)
-	if err != nil {
-		return none, err
-	}
-	sha, err := resolve(ctx, root, commit)
+	root, sha, err := s.Copies.holding(ctx, root, commit)
 	if err != nil {
 		return none, err
 	}
@@ -62,8 +58,7 @@ func (s Source) profiles(ctx context.Context, root, commit string, texts, names 
 	return profileFiles{entries, contents}, nil
 }
 
-// profileFiles are files of a commit, as verify reads a tree. Only the text
-// of regular ones is read.
+// profileFiles are files of a commit, as verify reads a tree. Only the text of regular ones is read.
 type profileFiles struct {
 	entries  []entry
 	contents map[string][]byte
@@ -94,11 +89,7 @@ func (s Source) Tracker(ctx context.Context, root, commit string) (tracker.Confi
 // committed is a file of a folder of the repository as the commit holds it. What is no regular
 // file, or stands in what is no folder, is refused with invalid.
 func (s Source) committed(ctx context.Context, root, commit, name string, invalid error) (content []byte, found bool, err error) {
-	root, err = s.Copies.Holding(ctx, root, commit)
-	if err != nil {
-		return nil, false, err
-	}
-	sha, err := resolve(ctx, root, commit)
+	root, sha, err := s.Copies.holding(ctx, root, commit)
 	if err != nil {
 		return nil, false, err
 	}

@@ -150,6 +150,25 @@ func TestOneRunAtATime(t *testing.T) {
 	}
 }
 
+// Several sessions wait at once, for minutes: a wait that asks for the turn without a pause takes a
+// whole core each. The test takes the 2 seconds it measures.
+func TestAWaitForTheTurnTakesNoCPU(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	env := world(home)
+	holder := hold(t, t.TempDir(), env)
+	c, _, said, _ := follower(t, t.TempDir(), env)
+	time.Sleep(2 * time.Second)
+	holder.release(t)
+	_, _ = io.Copy(io.Discard, said)
+	if err := c.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	if took := c.ProcessState.UserTime() + c.ProcessState.SystemTime(); took > 700*time.Millisecond {
+		t.Errorf("a wait of 2 s took %s of CPU", took)
+	}
+}
+
 func TestWhatARunIsGiven(t *testing.T) {
 	t.Parallel()
 	home, dir := t.TempDir(), t.TempDir()

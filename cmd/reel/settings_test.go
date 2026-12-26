@@ -98,7 +98,7 @@ func TestSettingsChangedOnThePageActAtOnce(t *testing.T) {
 	}
 	arrived := func(want ...string) {
 		t.Helper()
-		wait(30*time.Second, strings.Join(want, " ")+" at implement", func() bool { return slices.Equal(agent.at(), want) })
+		wait(patience, strings.Join(want, " ")+" at implement", func() bool { return slices.Equal(agent.at(), want) })
 	}
 	// none says that nothing more is taken while the queue is looked at many times.
 	none := func(why string, want ...string) {
@@ -116,15 +116,15 @@ func TestSettingsChangedOnThePageActAtOnce(t *testing.T) {
 
 	var runs []struct{ Status string }
 	list := func() {
-		if err := json.Unmarshal(v.get(at).Props["runs"], &runs); err != nil {
+		if err := json.Unmarshal(v.look(at, "runs").Props["runs"], &runs); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// Its pull request waits for the checks, up to the 30 minutes a project starts with.
 	close(agent.gate("a"))
-	wait(30*time.Second, "sent", func() bool { return len(forge.pulls()) == 1 })
+	wait(patience, "sent", func() bool { return len(forge.pulls()) == 1 })
 	// The wait counts from when ship was recorded, so the clock moves only after that.
-	wait(30*time.Second, "shipped", func() bool {
+	wait(patience, "shipped", func() bool {
 		list()
 		return slices.ContainsFunc(runs, func(r struct{ Status string }) bool { return r.Status == "completed" })
 	})
@@ -142,9 +142,9 @@ func TestSettingsChangedOnThePageActAtOnce(t *testing.T) {
 	v.post(at, at+"/reach", map[string]string{"level": "pull_request"})
 	close(agent.gate("b"))
 	// One after the other: the fake agent has one index for its changes.
-	wait(30*time.Second, "sent", func() bool { return len(forge.pulls()) == 2 })
+	wait(patience, "sent", func() bool { return len(forge.pulls()) == 2 })
 	close(agent.gate("c"))
-	wait(60*time.Second, "completed", func() bool {
+	wait(patience, "completed", func() bool {
 		list()
 		return len(runs) == 3 && !slices.ContainsFunc(runs, func(r struct{ Status string }) bool { return r.Status != "completed" })
 	})

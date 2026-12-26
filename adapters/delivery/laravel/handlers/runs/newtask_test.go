@@ -99,6 +99,7 @@ func fields(e *reeltest.Env, p reeltest.Page) (errs map[string]string) {
 }
 
 func TestTheNewTaskPage(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	serveWith(e, &machine{e: e})
 	at := "/projects/" + e.Project.ID
@@ -137,6 +138,7 @@ func TestTheNewTaskPage(t *testing.T) {
 }
 
 func TestANewTaskIsStarted(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	serveWith(e, &machine{e: e})
 	f := filled("a", true)
@@ -159,6 +161,7 @@ func TestANewTaskIsStarted(t *testing.T) {
 
 // Both buttons end in the queue file, the one that starts only while the checkout is taken.
 func TestANewTaskIsFiled(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	serveWith(e, &machine{e: e})
 	at := "/projects/" + e.Project.ID
@@ -187,6 +190,7 @@ func TestANewTaskIsFiled(t *testing.T) {
 // A run of Reel's own that is under way is no reason the autopilot leaves a task, so the page gives
 // none.
 func TestAFiledTaskReelRunsIsNotSaidToBeLeft(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	serveWith(e, &machine{e: e})
 	submit(e, filled("a", false))
@@ -199,6 +203,7 @@ func TestAFiledTaskReelRunsIsNotSaidToBeLeft(t *testing.T) {
 }
 
 func TestATakenCheckoutFilesTheTask(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	e.Start("busy")
 	serveWith(e, &machine{e: e})
@@ -221,6 +226,7 @@ func TestATakenCheckoutFilesTheTask(t *testing.T) {
 // Whatever else refuses a start, such as changes in the checkout, is shown and files nothing: the
 // autopilot would take the task a person meant to lead.
 func TestARefusedStartFilesNothing(t *testing.T) {
+	t.Parallel()
 	for name, refused := range map[string]error{
 		"changes": errors.New("the checkout /x is not clean: busy: commit or stash the changes, then run again"),
 		// The leader wraps a kind and its cause, which is one reason and no list of them.
@@ -244,6 +250,7 @@ func TestARefusedStartFilesNothing(t *testing.T) {
 }
 
 func TestAnAccountToChooseFilesNothing(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	serveWith(e, &machine{e: e, startNew: &runs.ChooseAccount{Logins: []string{"ada", "bob"}, Service: "GitHub", Err: errors.New("several")}})
 	page := submit(e, filled("a", true))
@@ -255,6 +262,7 @@ func TestAnAccountToChooseFilesNothing(t *testing.T) {
 
 // Every field that is wrong is told at once, and the id that is taken with them.
 func TestEveryWrongFieldIsTold(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	task(e, "a", process.T1)
 	serveWith(e, &machine{e: e})
@@ -305,6 +313,7 @@ func TestEveryWrongFieldIsTold(t *testing.T) {
 
 // A priority that is left out is not the most urgent one.
 func TestAMissingPriorityIsAnError(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	serveWith(e, &machine{e: e})
 	for _, start := range []bool{false, true} {
@@ -319,6 +328,7 @@ func TestAMissingPriorityIsAnError(t *testing.T) {
 // The session is a cookie of 4096 bytes: flashed as old input, a long text would take the errors
 // with it, and the page would read the answer as success.
 func TestALongBriefKeepsItsErrors(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	serveWith(e, &machine{e: e})
 	long := strings.Repeat("It changes, and here is why. ", 1800)
@@ -341,6 +351,7 @@ func TestALongBriefKeepsItsErrors(t *testing.T) {
 
 // A queue of another version takes no task, and none is made to be forgotten.
 func TestAQueueOfAnotherVersionSaysWhatToDo(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	e.Must(os.MkdirAll(filepath.Join(e.Project.Path, ".ai", "runtime"), 0o755))
 	e.Must(os.WriteFile(filepath.Join(e.Project.Path, ".ai", "runtime", "queue"), []byte("# jig queue 9\n"), 0o644))
@@ -353,6 +364,7 @@ func TestAQueueOfAnotherVersionSaysWhatToDo(t *testing.T) {
 
 // What fails after the folder is made is not an error of the form to send again.
 func TestASavedTaskIsSaidToBeSaved(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	// A file where the revisions of the queue are kept: it can be read and not written.
 	e.Must(os.MkdirAll(filepath.Join(e.Project.Path, ".ai", "runtime"), 0o755))
@@ -376,6 +388,7 @@ func TestASavedTaskIsSaidToBeSaved(t *testing.T) {
 
 // A start takes seconds, and a button pressed twice makes one task and one run.
 func TestCreateAndStartPressedTwice(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	m := &machine{e: e, takes: 300 * time.Millisecond}
 	d := e.Deps()
@@ -408,6 +421,7 @@ func TestCreateAndStartPressedTwice(t *testing.T) {
 // Two different tasks started at once: one gets the checkout, and the other is not left lying about
 // but waits in the queue.
 func TestTwoNewTasksStartedAtOnce(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	d := e.Deps()
 	d.Machine = &machine{e: e, takes: 300 * time.Millisecond}
@@ -438,6 +452,7 @@ func TestTwoNewTasksStartedAtOnce(t *testing.T) {
 // A long refusal in letters of three bytes still reaches the page: a browser drops a cookie of more
 // than 4096 bytes, which Go's own does not, so its size is looked at.
 func TestALongRefusalReachesThePage(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	d := e.Deps()
 	d.Machine = &machine{e: e, startNew: fmt.Errorf("%w: %s", nodes.ErrRefused, strings.Repeat("漢", 2000))}
@@ -463,6 +478,7 @@ func TestALongRefusalReachesThePage(t *testing.T) {
 
 // A Reel that starts no runs still files tasks.
 func TestANewTaskWithoutAMachine(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	d := e.Deps()
 	d.NoRuns = "This directory holds a demo."
@@ -496,6 +512,7 @@ type depthRoutes struct {
 
 // The page draws the route of the chosen class and depth, and says what "My setting" is now.
 func TestTheRoutesAtEachDepth(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	e.Engine.Source = &processtest.Source{Proc: processtest.Classes()}
 	e.Must(e.Engine.SetDepth(e.Ctx, e.Project.ID, process.Lean))
@@ -524,6 +541,7 @@ func TestTheRoutesAtEachDepth(t *testing.T) {
 }
 
 func TestANewTaskHasItsDepth(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	e.Engine.Source = &processtest.Source{Proc: processtest.Classes()}
 	serveWith(e, &machine{e: e})
@@ -545,6 +563,7 @@ func TestANewTaskHasItsDepth(t *testing.T) {
 }
 
 func TestADepthThatIsNoneIsRefusedAtItsField(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	serveWith(e, &machine{e: e})
 	f := filled("a", false)
@@ -558,6 +577,7 @@ func TestADepthThatIsNoneIsRefusedAtItsField(t *testing.T) {
 // What the route leaves to people is shown before the run starts, at every depth, and is no stage
 // an agent carries out.
 func TestTheRouteOfANewTaskNamesItsStagesOutside(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	goesOutside(e)
 	serveWith(e, &machine{e: e})

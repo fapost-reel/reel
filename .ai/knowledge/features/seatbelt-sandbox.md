@@ -64,6 +64,11 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   change of the size reaches the agent; `/dev/tty` stays closed even to a command that has one.
 - **`/tmp` stays closed, so each tool is told where its temporary files go, by its own variable.** `TMPDIR` is not
   enough: zsh, the shell of a node, names the file of a here-document from `TMPPREFIX` and by default puts it in `/tmp`.
+- **Apple's `git`, `clang`, `python3` and `ruby` in `/usr/bin` only look for the real tool**, and remember it in a file of the
+  person's temporary folder, which is closed. Without it each start searched again, for 1 to 3 seconds of CPU instead of 0.05. The
+  variable `xcrun_db`, not documented by Apple, puts that file into the attempt's own `tmp`. An agent can write there, so the state is emptied
+  before each check, and the git that Reel runs itself has a file of its own. Rejected: opening the person's file, and
+  `DEVELOPER_DIR`, which would take the choice of Xcode from the person.
 - **Seatbelt filters the network by port, not by name**, so a node reaches only its own proxy, which lets through
   exact host names on port 443.
 - **A check of an open project reaches this machine's ports** (`Limits.Loopback`,

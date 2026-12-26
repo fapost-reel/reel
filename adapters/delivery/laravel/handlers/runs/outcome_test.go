@@ -23,6 +23,7 @@ type shownCancel struct {
 // "Cancelling" stands while something is being stopped, and no longer: then the run says who asked
 // for it and why.
 func TestCancellingStandsWhileAnAttemptIsStopped(t *testing.T) {
+	t.Parallel()
 	e, _ := shipping(t, reach.PullRequest)
 	r := e.Start("a")
 	address := "/projects/" + e.Project.ID + "/runs/" + r.ID
@@ -57,6 +58,7 @@ func TestCancellingStandsWhileAnAttemptIsStopped(t *testing.T) {
 }
 
 func TestTheLookIsAskedOnItsOwn(t *testing.T) {
+	t.Parallel()
 	e, m := shipping(t, reach.PullRequest)
 	r := e.Start("a")
 	address := "/projects/" + e.Project.ID + "/runs/" + r.ID
@@ -98,6 +100,7 @@ func TestTheLookIsAskedOnItsOwn(t *testing.T) {
 // What changed around a pause is a request of its own: a load of the run's page asks nothing of git
 // or the forge, and its journal does not carry the record of the files.
 func TestWhatChangedIsAskedOnItsOwn(t *testing.T) {
+	t.Parallel()
 	e, m := shipping(t, reach.PullRequest)
 	r := e.Start("a")
 	address := "/projects/" + e.Project.ID + "/runs/" + r.ID

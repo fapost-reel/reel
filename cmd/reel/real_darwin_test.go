@@ -58,7 +58,7 @@ func TestARealAgentTakesATaskToAPullRequest(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Errorf("%v: %s", err, out)
 	}
-	for deadline := time.Now().Add(30 * time.Second); gitOut(t, repo.path, nil, "status", "--porcelain", "--untracked-files=all") != ""; time.Sleep(100 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); gitOut(t, repo.path, nil, "status", "--porcelain", "--untracked-files=all") != ""; time.Sleep(100 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the checkout stays changed: %s", gitOut(t, repo.path, nil, "status", "--porcelain"))
 		}

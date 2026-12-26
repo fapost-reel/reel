@@ -74,6 +74,7 @@ domain/settings/**  ./domain/settings/ ./adapters/delivery/laravel/handlers/sett
 domain/verify/**  ./domain/verify/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
 domain/workspace/**  ./domain/workspace/ ./adapters/container/docker/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
 internal/buildinfo/**  ./internal/buildinfo/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/settings/ ./internal/verifymap/
+internal/prepared/**  ./internal/prepared/ ./internal/verifymap/
 internal/turn/**  ./internal/turn/ ./internal/verifymap/
 internal/verifymap/**  ./internal/verifymap/
 domain/tracker/**  ./domain/tracker/ ./adapters/delivery/laravel/ ./adapters/store/sqlite/ ./domain/nodes/ ./internal/verifymap/

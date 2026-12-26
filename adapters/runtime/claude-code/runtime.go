@@ -63,6 +63,8 @@ type Runtime struct {
 	asking sync.Mutex
 
 	// Set only by tests.
+	// home stands for the person's home.
+	home string
 	// build stands for the running Reel in the key of a green run.
 	build     string
 	grace     time.Duration
@@ -191,7 +193,7 @@ func (r *Runtime) ready(ctx context.Context, attempt string, executor executors.
 
 // locate finds the person's home and the program that would run.
 func (r *Runtime) locate() (program, home string, err error) {
-	if home, err = homeDir(); err != nil || !filepath.IsAbs(home) {
+	if home, err = r.homeDir(); err != nil || !filepath.IsAbs(home) {
 		return "", "", misconfigured("the home directory is not known")
 	}
 	name := r.Program
@@ -208,6 +210,14 @@ func (r *Runtime) locate() (program, home string, err error) {
 		return "", "", misconfigured("the program %s is not found", name)
 	}
 	return program, home, nil
+}
+
+// homeDir is the home of the person the runtime works for.
+func (r *Runtime) homeDir() (string, error) {
+	if r.home != "" {
+		return r.home, nil
+	}
+	return homeDir()
 }
 
 func (r *Runtime) now() time.Time {

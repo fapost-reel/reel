@@ -106,6 +106,7 @@ func talk(e *reeltest.Env, run, node, name string, how nodes.TalkEnd, draft stri
 }
 
 func TestADiscussedRunWaitsForYou(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		how   nodes.TalkEnd
 		draft string
@@ -138,6 +139,7 @@ func TestADiscussedRunWaitsForYou(t *testing.T) {
 
 // Going on from a conversation asks where the checkout stands, as going on from a pause does.
 func TestGoingOnFromAConversation(t *testing.T) {
+	t.Parallel()
 	for _, action := range []string{"leave", "drop", "confirm"} {
 		t.Run(action, func(t *testing.T) {
 			e, m, talks, r, analyze := analysed(t)
@@ -178,6 +180,7 @@ func TestGoingOnFromAConversation(t *testing.T) {
 // The session that carries a refusal is a cookie: a long text flashed into it would take the reason
 // with it, and the page would drop what the person wrote.
 func TestALongAgreementIsRefusedAloud(t *testing.T) {
+	t.Parallel()
 	e, m, talks, r, analyze := analysed(t)
 	talk(e, r.ID, analyze.ID, "dialog-one", nodes.TalkDrafted, "Keep it short.")
 	serveTalks(e, m, talks)
@@ -195,6 +198,7 @@ func TestALongAgreementIsRefusedAloud(t *testing.T) {
 }
 
 func TestADraftOutlivesThePage(t *testing.T) {
+	t.Parallel()
 	e, m, talks, r, analyze := analysed(t)
 	talk(e, r.ID, analyze.ID, "dialog-one", nodes.TalkDrafted, "Keep it short.")
 	serveTalks(e, m, talks)
@@ -224,6 +228,7 @@ func TestADraftOutlivesThePage(t *testing.T) {
 }
 
 func TestATalkIsCountedApart(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	e.Engine.Talking = func(string) bool { return false }
 	r := e.Start("a")
@@ -268,6 +273,7 @@ func TestATalkIsCountedApart(t *testing.T) {
 }
 
 func TestWhyAStepCanOrCannotBeTalkedAbout(t *testing.T) {
+	t.Parallel()
 	e, m, talks, r, analyze := analysed(t)
 	talks.continues, talks.note = true, "What was said was not kept."
 	talk(e, r.ID, analyze.ID, "dialog-one", nodes.TalkDone, "")
@@ -312,6 +318,7 @@ func TestWhyAStepCanOrCannotBeTalkedAbout(t *testing.T) {
 }
 
 func TestEndingAConversation(t *testing.T) {
+	t.Parallel()
 	e, m, talks, r, _ := analysed(t)
 	serveTalks(e, m, talks)
 	at := path(e, r)
@@ -338,6 +345,7 @@ func TestEndingAConversation(t *testing.T) {
 
 // The agreement of a conversation at the gate travels with the answer that sends the design back.
 func TestSendingTheDesignBackSettlesTheDraft(t *testing.T) {
+	t.Parallel()
 	e, r := toTheGate(t, designed)
 	e.Engine.Talking = func(string) bool { return false }
 	m := &machine{e: e}
@@ -380,6 +388,7 @@ func TestSendingTheDesignBackSettlesTheDraft(t *testing.T) {
 
 // A task created from the form takes over what was said about it, whether it is started or filed.
 func TestATaskTakesTheTalkOfItsDialog(t *testing.T) {
+	t.Parallel()
 	for name, start := range map[string]bool{"started": true, "filed": false} {
 		t.Run(name, func(t *testing.T) {
 			e := reeltest.New(t)

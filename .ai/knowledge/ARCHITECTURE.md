@@ -115,7 +115,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   what each can do (feature-cli-capabilities). The adapters of Codex CLI and OpenCode are not built.
 - **Which tests run when** — tests only, nothing of the program: `.ai/verify/go.map`, held to the imports by
   `internal/verifymap`, for a short check; `make mac` for the heavy tests; `scripts/in-turn`, which every check on a Mac goes
-  through, held by `internal/turn` (convention-checks-on-this-mac, convention-continuous-integration).
+  through, held by `internal/turn`; `internal/prepared` copies a repository that a test package built once (convention-checks-on-this-mac, convention-continuous-integration).
 - **Sandbox experiment** (`spikes/parallel-sandbox`) — a Seatbelt profile, a proxy with a host list and a run of
   two real CLIs at once, as evidence for the sandbox adapter (feature-seatbelt-sandbox). It is not the adapter,
   and its tests run by hand on macOS, not in CI. `spikes/` holds such experiments; no product code uses them.

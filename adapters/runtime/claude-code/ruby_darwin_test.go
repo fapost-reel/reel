@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -18,20 +19,30 @@ checks.lint.narrowed: {selection}
 checks.tests.narrowed: {selection}
 `
 
+// gemVersions are asked of Ruby once: every case of every test names the same gems.
+var gemVersions = map[string]func() ([]byte, error){
+	"minitest": sync.OnceValues(func() ([]byte, error) { return askGem("minitest") }),
+	"rake":     sync.OnceValues(func() ([]byte, error) { return askGem("rake") }),
+}
+
 // gemVersion is the version of a gem of the Ruby a node finds; the test is skipped without it.
 func gemVersion(t *testing.T, name string) string {
 	t.Helper()
+	out, err := gemVersions[name]()
+	if err != nil {
+		t.Skip(name + " is no gem of this machine's Ruby")
+	}
+	return string(out)
+}
+
+func askGem(name string) ([]byte, error) {
 	ruby := "/opt/homebrew/bin/ruby"
 	if _, err := os.Stat(ruby); err != nil {
 		ruby = "/usr/bin/ruby"
 	}
 	cmd := exec.Command(ruby, "-e", "print Gem::Specification.find_by_name(ARGV[0]).version", name)
-	cmd.Env = []string{"HOME=" + t.TempDir()}
-	out, err := cmd.Output()
-	if err != nil {
-		t.Skip(name + " is no gem of this machine's Ruby")
-	}
-	return string(out)
+	cmd.Env = []string{"HOME=" + builtDir}
+	return cmd.Output()
 }
 
 // rubyRun is a verification of a minitest project whose lock names the gems of this machine. gemfile
