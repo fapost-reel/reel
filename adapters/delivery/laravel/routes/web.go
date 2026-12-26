@@ -16,6 +16,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/specs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/waiting"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
+	"github.com/fapost-reel/reel/domain/executors"
 )
 
 // Handlers answer the requests of the page.
@@ -61,6 +62,9 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}/tasks/new", h.Runs.New)
 	r.Post("/projects/{project}/tasks", h.Runs.Create)
 	r.Post("/projects/{project}/tasks/dialog", h.Terminals.Dialog)
+	r.Post("/projects/{project}/conversations/talk", h.Terminals.Conversation)
+	// The one body a terminal takes beside what is typed: an image, and no larger one is read.
+	r.Post("/terminal/{name}/paste", h.Terminals.Paste).Limits(web.Limits{Body: executors.PasteLimit})
 	r.Post("/projects/{project}/account", h.Runs.SetAccount)
 	r.Post("/projects/{project}/tracker", h.Runs.AllowTracker)
 	// The reading has a limit of its own, and the framework's 30 s would cut it.
