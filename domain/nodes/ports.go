@@ -380,6 +380,8 @@ type Tasks interface {
 	// Abandon gives up a release's task as "jig task abandon" does, with the reason. One that is
 	// abandoned already is left as it is; ErrRefused where it is under way or not for Reel to give up.
 	Abandon(root, id, reason string) error
+	// MayAbandon is what Abandon would refuse, asked before anything else is changed for it.
+	MayAbandon(root, id string) error
 	// EditBrief changes the title and sections of task.md and keeps the rest of it, and gives the file
 	// as it was and as it is now. It refuses (ErrFileChanged) a file whose digest is not the expected
 	// one, and what Unstarted refuses. ReplaceBrief puts content in place of a brief with that digest.

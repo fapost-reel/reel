@@ -3,6 +3,7 @@ package lead_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -423,6 +424,20 @@ func TestADroppedPlanDoesNotComeBack(t *testing.T) {
 	w.must(l.PlanRelease(w.ctx, w.project, nil))
 	if got := releaseRead(w, l); got.Plan == nil || got.Plan.Task != name+"-2" {
 		t.Fatalf("%+v", got.Plan)
+	}
+}
+
+// What Jig's files hold against it is asked before the queue is written.
+func TestADropThatCannotFinishChangesNothing(t *testing.T) {
+	w, l, name := planning(t)
+	w.must(l.PlanRelease(w.ctx, w.project, nil))
+	w.tasks.RefuseBeforeAbandon(fmt.Errorf("%w: it is linked to a specification", nodes.ErrRefused))
+	seen := releaseRead(w, l).Revision
+	if err := l.DropRelease(w.ctx, w.project, name, seen); !errors.Is(err, nodes.ErrRefused) {
+		t.Errorf("%v", err)
+	}
+	if got := releaseRead(w, l); got.Revision != seen || got.Plan == nil || got.Plan.Left {
+		t.Errorf("the queue was written: %+v", got.Plan)
 	}
 }
 

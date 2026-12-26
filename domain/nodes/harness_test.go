@@ -45,6 +45,7 @@ func (t tasks) CheckAll(string, []nodes.Queueing) error   { return nil }
 func (t tasks) EnqueueAll(string, []nodes.Queueing) error { return nil }
 func (t tasks) Unstarted(string, string) error            { return nil }
 func (t tasks) Abandon(string, string, string) error      { return nil }
+func (t tasks) MayAbandon(string, string) error           { return nil }
 func (t tasks) EditBrief(string, string, nodes.BriefEdit, string) ([]byte, []byte, error) {
 	return nil, nil, nil
 }

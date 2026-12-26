@@ -17,6 +17,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
@@ -312,6 +313,8 @@ func (h *Handler) write(r *web.Request, do func(project string) error) *web.Resp
 		return web.Back()
 	case errors.Is(err, nodes.ErrFileChanged):
 		return web.Invalid("action", "Nothing was changed: the queue moved since it was read. This is how it is now.")
+	case errors.Is(err, jigformat.ErrCycle):
+		return web.Invalid("action", "They would wait for each other. Choose another task.")
 	}
 	h.Log.Warn("the release cannot be changed", "project", project, "error", err)
 	return web.Invalid("action", plain(err))

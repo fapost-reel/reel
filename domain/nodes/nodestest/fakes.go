@@ -130,6 +130,7 @@ type Tasks struct {
 	// unqueuable is what a batch is refused with, unabandonable an abandon.
 	unqueuable    error
 	unabandonable error
+	notToAbandon  error
 	revision      int64
 	asked         map[string]bool
 	alter         func(string, *nodes.Queue)
@@ -361,6 +362,20 @@ func (t *Tasks) Enqueue(_, id string, priority int) error {
 	t.queue = append(t.queue, queued{id, priority})
 	t.revision++
 	return nil
+}
+
+// MayAbandon says what RefuseBeforeAbandon does.
+func (t *Tasks) MayAbandon(string, string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.notToAbandon
+}
+
+// RefuseBeforeAbandon makes MayAbandon say err.
+func (t *Tasks) RefuseBeforeAbandon(err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.notToAbandon = err
 }
 
 // Abandon gives a task up, once what RefuseAbandon says is nil.

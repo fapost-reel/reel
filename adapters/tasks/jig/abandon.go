@@ -15,11 +15,42 @@ import (
 // specification, its roadmap, and refuses that one. The task's folder stays.
 func (a Tasks) Abandon(root, id, reason string) error {
 	day := a.Now().Format(time.DateOnly)
-	ttl, err := busyTTL(root)
+	refuse, err := a.givable(root, id)
 	if err != nil {
 		return err
 	}
-	refuse := func(dir string, state *jigformat.Flat) error {
+	return a.restate(root, id, "abandoned", refuse, [2]string{"abandoned_at", day}, [2]string{"abandoned_reason", reason})
+}
+
+// MayAbandon says why Abandon would refuse the task as it stands.
+func (a Tasks) MayAbandon(root, id string) error {
+	refuse, err := a.givable(root, id)
+	if err != nil {
+		return err
+	}
+	dir, err := filed(root, id)
+	if err != nil {
+		return err
+	}
+	b, err := os.ReadFile(filepath.Join(dir, stateFile))
+	if err != nil {
+		return notFound(err)
+	}
+	state := jigformat.ParseFlat(b)
+	if value(state, "status") == "abandoned" {
+		return nil
+	}
+	return refuse(dir, state)
+}
+
+// givable refuses a task that is not for Reel to give up, and takes out of the state what Jig does
+// not keep beside it.
+func (a Tasks) givable(root, id string) (func(dir string, state *jigformat.Flat) error, error) {
+	ttl, err := busyTTL(root)
+	if err != nil {
+		return nil, err
+	}
+	return func(dir string, state *jigformat.Flat) error {
 		brief, err := os.ReadFile(filepath.Join(dir, briefFile))
 		if err != nil {
 			return notFound(err)
@@ -37,6 +68,5 @@ func (a Tasks) Abandon(root, id, reason string) error {
 		}
 		state.Delete("moved_to")
 		return nil
-	}
-	return a.restate(root, id, "abandoned", refuse, [2]string{"abandoned_at", day}, [2]string{"abandoned_reason", reason})
+	}, nil
 }

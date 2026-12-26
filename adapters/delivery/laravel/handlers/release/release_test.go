@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/release"
@@ -218,6 +219,10 @@ func TestWhatThePageWritesReachesTheLeader(t *testing.T) {
 	}
 	l.refuse = fmt.Errorf("%w: a release is planned already", nodes.ErrRefused)
 	if refusal := send("/plan", `{"tasks":[]}`); refusal != "A release is planned already." {
+		t.Errorf("%q", refusal)
+	}
+	l.refuse = jigformat.ErrCycle
+	if refusal := send("/wait", `{"task":"a","wait":true,"revision":7}`); refusal != "They would wait for each other. Choose another task." {
 		t.Errorf("%q", refusal)
 	}
 	l.refuse = nil

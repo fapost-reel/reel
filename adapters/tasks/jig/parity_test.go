@@ -1087,3 +1087,39 @@ func TestJigReadsAReleasePlanAndADroppedOne(t *testing.T) {
 		})
 	}
 }
+
+// A release that waits for a task which was given up keeps the wait, also after Jig's abandon has
+// pruned the queue: the page must not say that everything is in. The autopilot takes no release.
+func TestAPlanKeepsItsWaitForAGivenUpTask(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	reel := Tasks{Now: func() time.Time { return now }}
+	p := newJigProject(t, now)
+	const release = "release-notes-2027-01-15"
+	p.fill(sample{tasks: map[string]string{"a": "", release: "class: T2\n"}, queue: "# jig queue 1\n" + item("task:a", "-", 100, "2")})
+	if err := reel.EnqueueAll(p.root, []nodes.Queueing{{ID: release, Priority: nodes.NoPriority, After: []nodes.After{{Task: "a", Reason: "the notes describe it"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	waits := func() (said []string) {
+		q, err := reel.Queue(p.root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, i := range q.Items {
+			if i.ID != release {
+				continue
+			}
+			said = append(said, "hold "+string(i.Hold))
+			for _, w := range i.Waits {
+				said = append(said, w.On+" "+w.State)
+			}
+		}
+		return said
+	}
+	if got, want := waits(), []string{"hold version", "task:a " + nodes.DepNotStarted}; !slices.Equal(got, want) {
+		t.Fatalf("%q, want %q", got, want)
+	}
+	p.jig("task", "abandon", "a", "--reason", "not needed")
+	if got := waits(); !slices.Contains(got, "task:a "+nodes.DepBroken) {
+		t.Errorf("after the abandon: %q\n%s", got, read(t, p.root))
+	}
+}

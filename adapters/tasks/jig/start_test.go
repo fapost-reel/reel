@@ -238,6 +238,7 @@ func TestAbandonRefuses(t *testing.T) {
 			if name == "a session on it" {
 				took(t, root, "it", "session-1", "", time.Minute)
 			}
+			refusedWith(t, tasks.MayAbandon(root, "it"), c.says)
 			refusedWith(t, tasks.Abandon(root, "it", "dropped"), c.says)
 		})
 	}

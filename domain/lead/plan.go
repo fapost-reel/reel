@@ -202,6 +202,10 @@ func (l *Leader) DropRelease(ctx context.Context, project, task string, revision
 	if slices.ContainsFunc(runs, func(r nodes.Run) bool { return !r.Status.Finished() }) {
 		return fmt.Errorf("%w: a run of %s is not finished: cancel it first", nodes.ErrRefused, task)
 	}
+	// Asked before the queue is written: what Jig would not let be given up stays where it is.
+	if err := l.Engine.Tasks.MayAbandon(p.Path, task); err != nil {
+		return err
+	}
 	if queued {
 		switch item := found.queued[0]; {
 		case item.Started:
