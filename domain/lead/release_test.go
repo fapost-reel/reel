@@ -153,12 +153,14 @@ type releases struct {
 	err    error
 	asked  int
 	prefix *string
+	known  releasing.Described
 	// chosen is what is answered once a prefix is named, where that differs.
 	chosen *releasing.Since
 }
 
-func (r *releases) SinceRelease(_ context.Context, _, _ string, prefix *string) (releasing.Since, error) {
+func (r *releases) SinceRelease(_ context.Context, _, _ string, prefix *string, known releasing.Described) (releasing.Since, error) {
 	r.asked++
+	r.known = known
 	r.prefix = prefix
 	if prefix != nil && r.chosen != nil {
 		return *r.chosen, r.err
@@ -801,4 +803,28 @@ func TestTheRulesOfAReleaseAreAskedOnce(t *testing.T) {
 	if _, err := p.prepare(lead.ReleaseAsk{}); !errors.Is(err, lead.ErrReleaseRules) {
 		t.Errorf("%v", err)
 	}
+}
+
+// What Reel's own record says of the last release it merged goes to the reading of the branch.
+func TestReelsRecordOfTheLastReleaseIsRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, r, _, stop := sendingRelease(t, nil)
+		defer stop()
+		origin := &releases{since: sinceOne()}
+		l := p.leading()
+		l.Releases = origin
+		_, err := l.ReadRelease(p.ctx, p.project, nil, nil)
+		p.must(err)
+		if origin.known != (releasing.Described{}) {
+			t.Errorf("a release not merged: %+v", origin.known)
+		}
+		p.yes(r)
+		settle()
+		p.mergedUnasked(r.ID)
+		_, err = l.ReadRelease(p.ctx, p.project, nil, nil)
+		p.must(err)
+		if origin.known.Through != base || origin.known.Request == 0 {
+			t.Errorf("%+v", origin.known)
+		}
+	})
 }

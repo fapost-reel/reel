@@ -50,7 +50,7 @@ func (w *world) releasesBy(next func(executors.Request) turn) {
 
 // sendingRelease runs a release up to the question before its send, the number answered. tip is
 // Reel's copy of the default branch, which is what the forge says it holds.
-func sendingRelease(t *testing.T, then func(*preparing, nodes.Run)) (p *preparing, r nodes.Run, tip *bases, stop func()) {
+func sendingRelease(t *testing.T, then func(*preparing, nodes.Run), before ...func(*preparing)) (p *preparing, r nodes.Run, tip *bases, stop func()) {
 	t.Helper()
 	p = newPreparing(t)
 	route := processtest.Shipping(process.T2)
@@ -58,6 +58,9 @@ func sendingRelease(t *testing.T, then func(*preparing, nodes.Run)) (p *preparin
 	p.source.Proc.Release = route
 	for _, s := range route.Stages {
 		p.source.Proc.Instructions[s.InstructionVersion] = processtest.Instruction(s.Name)
+	}
+	for _, change := range before {
+		change(p)
 	}
 	r, err := p.prepare(lead.ReleaseAsk{})
 	p.must(err)
@@ -76,13 +79,20 @@ func sendingRelease(t *testing.T, then func(*preparing, nodes.Run)) (p *preparin
 	return p, r, tip, stop
 }
 
+// sender is the engine a yes goes to: tip is what the forge gives as the default branch.
+func (p *preparing) sender(tip *bases) *nodes.Engine {
+	e := p.engine(p.store)
+	e.Branch = tip.Fresh
+	return e
+}
+
 // yes is the person's to the notes: it sends and merges.
 func (p *preparing) yes(r nodes.Run) {
 	p.t.Helper()
 	if !p.mergesOnYes(r.ID) {
 		p.t.Error("the yes to a release does not name its merge")
 	}
-	p.must(p.engine(p.store).Send(p.ctx, r.ID, digest, p.mergesOnYes(r.ID)))
+	p.must(p.sender(&bases{commit: base}).Send(p.ctx, r.ID, digest, p.mergesOnYes(r.ID)))
 }
 
 // One yes to the notes is the yes to the merge: nothing more is asked, of the raised version neither.

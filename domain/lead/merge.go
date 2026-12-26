@@ -137,8 +137,10 @@ type due struct {
 	left []string
 	// own is what is known of the checks Reel ran itself.
 	own nodes.OwnChecks
-	// within is the project's wait for checks.
+	// within is the project's wait for checks, freed when a release last let go of the merges: the
+	// wait of what it held begins there.
 	within time.Duration
+	freed  time.Time
 }
 
 func (l *Leader) due(ctx context.Context) (out []due, err error) {
@@ -241,6 +243,14 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 		}
 		return ""
 	}
+	// Nothing else is merged while a release is under way, and no limit runs out meanwhile.
+	if !d.run.Release {
+		held, ended := l.heldNow(ctx, d.run.Project, d.within)
+		if held {
+			return ""
+		}
+		d.freed = ended
+	}
 	content, err := l.Engine.Content.Get(ctx, d.output)
 	var pull artifacts.PullRequestContent
 	if err == nil {
@@ -325,6 +335,9 @@ func (l *Leader) waitFor(ctx context.Context, d due) wait {
 	since := d.shipped
 	if !d.pull.Answered.IsZero() {
 		since = d.pull.Answered
+	}
+	if d.freed.After(since) {
+		since = d.freed
 	}
 	w := l.waiting(d.within, since, d.now)
 	w.words = func() forge.Words { return l.Outbox.Words(ctx, d.root) }
@@ -660,6 +673,12 @@ func (l *Leader) mergeNow(ctx context.Context, d due, pull artifacts.PullRequest
 		return err
 	}); err != nil || standing.Held || l.Talking(d.run.ID) {
 		return
+	}
+	// A release may have been pressed since the look began.
+	if !d.run.Release {
+		if held, _ := l.heldNow(ctx, d.run.Project, d.within); held {
+			return
+		}
 	}
 	switch err := l.Outbox.Merge(ctx, d.root, d.account, pull); {
 	case err == nil:

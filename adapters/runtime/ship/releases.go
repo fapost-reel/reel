@@ -22,7 +22,7 @@ const releaseRef = "refs/reel/release"
 // SinceRelease reads what the default branch of the project's origin holds since its last release.
 // The branch and the tags are asked of the forge in this call. The checkout at root is read for where
 // its origin is, and nothing is written there. prefix, when set, chooses among tags of several.
-func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix *string) (release.Since, error) {
+func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix *string, known release.Described) (release.Since, error) {
 	var none release.Since
 	tip, err := r.Fresh(ctx, root, account)
 	if err != nil {
@@ -98,13 +98,26 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix
 		}
 	}
 
+	// Reel's own record stands before the branch's words: of the commit it merged by that number, when
+	// no release was made after that one.
+	recorded := -1
+	if through, ok := line.at[known.Through]; ok && known.Request > 0 {
+		made := slices.IndexFunc(line.commits[:through], func(c release.Commit) bool { return release.Land(c).Request == known.Request })
+		if made >= 0 && (at < 0 || made <= at) {
+			out.Untagged = out.Untagged || at > made
+			at, recorded = made, through
+		}
+	}
+
 	// end is how much of the line, from its tip, no release described.
 	end := len(line.commits)
 	if at >= 0 {
 		out.Release, end = line.commits[at].SHA, at
-		through, err := line.through(ctx, mine, at)
-		if err != nil {
-			return none, err
+		through := recorded
+		if through < 0 {
+			if through, err = line.through(ctx, mine, at); err != nil {
+				return none, err
+			}
 		}
 		if through > at {
 			out.Through, end = line.commits[through].SHA, through

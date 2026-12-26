@@ -58,7 +58,7 @@ func (r *releasing) push() {
 func (r *releasing) since() release.Since {
 	r.t.Helper()
 	r.push()
-	got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", nil)
+	got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", nil, release.Described{})
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestTagsOfSeveralPrefixes(t *testing.T) {
 	after := r.commit("c.txt", "c")
 	r.push()
 	api := "api-"
-	got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", &api)
+	got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", &api, release.Described{})
 	if err != nil || got.Tag.Name != "api-1.2.0" || !slices.Equal(got.Prefixes, []string{"api-", "web-"}) || len(got.Commits) != 2 || got.Commits[0].SHA != after {
 		t.Errorf("%+v, %v", got, err)
 	}
@@ -253,8 +253,45 @@ func TestASilentOriginTellsNoRelease(t *testing.T) {
 	r.tag("v0.1.0", r.commit("a.txt", "a"))
 	r.since()
 	r.forge.address = "/nowhere.git"
-	got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", nil)
+	got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", nil, release.Described{})
 	if executors.FailureOf(err).Kind != executors.Network || got.Tip != "" || len(got.Commits) != 0 {
 		t.Errorf("%+v, %v", got, err)
+	}
+}
+
+// Reel's record of its own release says how far the notes went, though the squash lost the line: what
+// was merged between the notes and the release goes into the next one.
+func TestReelsRecordStandsWhereTheLineIsLost(t *testing.T) {
+	t.Parallel()
+	r := newReleasing(t)
+	noted := r.commit("noted.txt", "Noted")
+	between := r.commit("between.txt", "Merged while the request waited")
+	made := r.commit("release.txt", "Release 0.2.0 (#7)")
+	r.tag("v0.2.0", made)
+	after := r.commit("after.txt", "After")
+	r.push()
+	read := func(known release.Described) release.Since {
+		t.Helper()
+		got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", nil, known)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := read(release.Described{Through: noted, Request: 7}); got.Through != noted || got.Release != made || !slices.Equal(shas(got), []string{after, between}) {
+		t.Errorf("through %s: %v", got.Through, shas(got))
+	}
+	// A record of another release, or of none that is on the branch, says nothing.
+	for _, known := range []release.Described{{Through: noted, Request: 8}, {Through: strings.Repeat("e", 40), Request: 7}} {
+		if got := read(known); got.Through != "" || !slices.Equal(shas(got), []string{after}) {
+			t.Errorf("%+v: through %s: %v", known, got.Through, shas(got))
+		}
+	}
+	// Nor does it once a later release was made by hand.
+	later := r.commit("later.txt", "Release 0.3.0")
+	r.tag("v0.3.0", later)
+	r.push()
+	if got := read(release.Described{Through: noted, Request: 7}); got.Release != later || len(got.Commits) != 0 {
+		t.Errorf("%+v", got)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -22,7 +23,7 @@ import (
 // tag, or give a branch or tag as it was seen before for the one that is there now: a commit that is
 // missed goes out in a release untold, and a tag that is sent is not taken back.
 type Releases interface {
-	SinceRelease(ctx context.Context, root, account string, prefix *string) (release.Since, error)
+	SinceRelease(ctx context.Context, root, account string, prefix *string, known release.Described) (release.Since, error)
 }
 
 // releaseTask is how the id of a release's task begins, as Jig's planning of a release names it.
@@ -111,7 +112,11 @@ func (l *Leader) ReadRelease(ctx context.Context, project string, known *Release
 	default:
 		forge, cancel := context.WithTimeout(ctx, forgeWithin)
 		defer cancel()
-		since, err := l.Releases.SinceRelease(forge, p.Path, p.Account, prefix)
+		known, err := l.described(ctx, p.ID)
+		if err != nil {
+			return out, err
+		}
+		since, err := l.Releases.SinceRelease(forge, p.Path, p.Account, prefix, known)
 		switch {
 		case err == nil:
 			out.Since = since
@@ -297,4 +302,55 @@ func (l *Leader) planOfRelease(ctx context.Context, p nodes.Project, out *Releas
 		}
 	}
 	return nil
+}
+
+// described is what Reel's record says of the last release it merged, zero where it has none. The line
+// that says how far notes go may be lost on the way to the branch, as a squash loses it.
+func (l *Leader) described(ctx context.Context, project string) (release.Described, error) {
+	var out release.Described
+	var digest string
+	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
+		runs, err := tx.Runs(nodes.RunFilter{Project: project})
+		if err != nil {
+			return err
+		}
+		var newest time.Time
+		for _, run := range runs {
+			if !run.Release {
+				continue
+			}
+			merged, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{PullMerged}, Limit: 1})
+			if err != nil {
+				return err
+			}
+			if len(merged) == 0 || merged[0].OccurredAt.Before(newest) {
+				continue
+			}
+			made, err := tx.Nodes(run.ID)
+			if err != nil {
+				return err
+			}
+			at, output, err := sentBy(tx, made)
+			if err != nil {
+				return err
+			}
+			if at >= 0 {
+				newest, out.Through, digest = merged[0].OccurredAt, run.BaseCommit, output.Digest
+			}
+		}
+		return nil
+	}); err != nil || digest == "" {
+		return release.Described{}, err
+	}
+	content, err := l.Engine.Content.Get(ctx, digest)
+	var pull artifacts.PullRequestContent
+	if err == nil {
+		pull, err = artifacts.ParsePullRequest(content)
+	}
+	if err != nil {
+		l.log().Warn("what a release sent cannot be read", "project", project, "error", err)
+		return release.Described{}, nil
+	}
+	out.Request = pull.Number
+	return out, nil
 }

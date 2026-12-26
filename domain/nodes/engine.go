@@ -35,6 +35,9 @@ type Engine struct {
 	Reader ChangeReader
 	// Files reads what a release's report is held to; nil refuses every one.
 	Files Files
+	// Branch is the commit the forge gives as the default branch of the checkout at root in this very
+	// call; nil sends no release.
+	Branch func(ctx context.Context, root, account string) (string, error)
 	// Keeper judges the knowledge a stage wrote; nil judges nothing.
 	Keeper KnowledgeKeeper
 	// Talking says whether a conversation about the run is alive in this process; nil is "none".

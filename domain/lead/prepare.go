@@ -109,10 +109,14 @@ type releasePoint struct {
 // releaseAt reads the branch and the rules anew. The commits, the rules and the base of the run are
 // all of one tip.
 func (l *Leader) releaseAt(ctx context.Context, p nodes.Project, task string, ask ReleaseAsk) (out releasePoint, err error) {
+	known, err := l.described(ctx, p.ID)
+	if err != nil {
+		return out, err
+	}
 	read := func(prefix *string) (release.Since, error) {
 		forge, cancel := context.WithTimeout(ctx, forgeWithin)
 		defer cancel()
-		since, err := l.Releases.SinceRelease(forge, p.Path, p.Account, prefix)
+		since, err := l.Releases.SinceRelease(forge, p.Path, p.Account, prefix, known)
 		if err != nil {
 			return since, fmt.Errorf("%w: the default branch could not be read, so nothing was started: %w: try again", nodes.ErrRefused, err)
 		}

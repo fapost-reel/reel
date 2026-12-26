@@ -116,6 +116,13 @@ func Through(message string) string {
 	return ""
 }
 
+// Described is what Reel's own record says of the last release it merged: the commit its notes
+// describe the branch up to and the number of its request. Zero where it has none.
+type Described struct {
+	Through string
+	Request int
+}
+
 // Since is what the default branch of a project holds since its last release.
 type Since struct {
 	// Tip is the commit of the branch that all of it is read at.
