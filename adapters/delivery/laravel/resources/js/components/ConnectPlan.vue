@@ -39,8 +39,7 @@ function connect() {
             <h2 class="queue-head">Changed by hand <span class="c3">{{ plan.questions.length }}</span><span class="c2 queue-note">Each goes only with your yes, and stays in the history.</span></h2>
             <div v-for="q in plan.questions" :key="q.id" class="cn-ask">
                 <p><code>{{ q.path }}</code>: {{ q.what }}.</p>
-                <p v-if="q.binary" class="c2">It is no text, so it is not shown here.</p>
-                <p v-else-if="!q.now" class="c2">It is empty now.</p>
+                <p v-if="!q.now" class="c2">It is empty now.</p>
                 <template v-else>
                     <p v-if="q.unknown" class="c2">How it was installed is not known here. It holds now:</p>
                     <TeamDiff :old="q.was" :new="q.now" />

@@ -17,7 +17,7 @@ enableAutoUnmount(afterEach)
 
 const plan: Plan = {
     jig: '1.5.0', base: 'b07f3aa000', on: 'main', branch: 'reel/attach', digest: 'd1',
-    questions: [{ id: 'q1', path: '.claude/skills/x/SKILL.md', what: 'was changed', was: 'a\n', now: '<img src=x>\n', unknown: false, binary: false }],
+    questions: [{ id: 'q1', path: '.claude/skills/x/SKILL.md', what: 'was changed', was: 'a\n', now: '<img src=x>\n', unknown: false }],
     goes: [{ path: '.ai/scripts/', count: 19 }], cleared: [], comes: ['AGENTS.md'], notes: [], mentions: [], openTasks: [],
     uncommitted: 0, unpushed: [], ownHooks: false,
 }
@@ -128,7 +128,7 @@ describe('connecting a folder', () => {
         await flushPromises()
         await button(page, 'bob').trigger('click')
         await flushPromises()
-        expect(asked.at(-1)!.body).toEqual({ path: '/work/a b', account: 'bob' })
+        expect(asked.at(-1)!.body).toEqual({ path: '/work/a b', account: 'bob', commit: look('waits').branch!.commit })
         expect(primary(page)[0]!.attributes('href')).toBe('https://x/pr/1')
     })
 

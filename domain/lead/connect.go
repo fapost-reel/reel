@@ -134,7 +134,7 @@ func (l *Leader) connectionAllowed(ctx context.Context, c connected, commit stri
 }
 
 // SendConnection sends the branch of the connection of the folder and opens its pull request. It
-// merges nothing at any level: whether the project leaves Jig is the team's to decide. A repeat finds
+// sends only the commit that was shown and merges nothing at any level: whether the project leaves Jig is the team's to decide. A repeat finds
 // the branch and the pull request the last try left.
 func (l *Leader) SendConnection(ctx context.Context, path, account, commit string) (ConnectionSent, error) {
 	var none ConnectionSent
@@ -163,6 +163,10 @@ func (l *Leader) SendConnection(ctx context.Context, path, account, commit strin
 	}
 	if branch.State != attach.BranchWaits && branch.State != attach.BranchBehind {
 		return none, fmt.Errorf("%w: no branch %s of this folder waits to be sent. Look at the folder again", nodes.ErrRefused, attach.AttachBranch)
+	}
+	// The press was a yes to the commit that was shown, and to none put in its place since.
+	if branch.Commit != commit {
+		return none, fmt.Errorf("%w: the branch %s holds another commit than the one that was shown. Look at the folder again", nodes.ErrRefused, attach.AttachBranch)
 	}
 	fresh, err := l.Bases.Fresh(ctx, path, c.account)
 	if err != nil {

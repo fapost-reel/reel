@@ -50,4 +50,22 @@ func TestAConnectionIsKeptUntilItsFolderIsAProject(t *testing.T) {
 		}
 		return err
 	})
+
+	// A send that ends after its folder became a project leaves no row, and gives the account it went out as.
+	late, err := f.engine.AddProject(f.ctx, other)
+	f.must(err)
+	f.must(f.engine.KeepConnection(f.ctx, other, "bob"))
+	f.must(f.engine.KeepConnection(f.ctx, folder, "bob"))
+	if all := connections(); len(all) != 0 {
+		t.Errorf("a project is being connected: %+v", all)
+	}
+	f.read(func(tx nodes.Tx) error {
+		first, err := tx.Project(p.ID)
+		f.must(err)
+		second, err := tx.Project(late.ID)
+		if first.Account != "ada" || second.Account != "bob" {
+			t.Errorf("accounts %q %q", first.Account, second.Account)
+		}
+		return err
+	})
 }

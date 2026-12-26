@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { tell } from './actions'
 import type { Forge } from './types'
 
-export interface Question { id: string; path: string; what: string; was: string; now: string; unknown: boolean; binary: boolean }
+export interface Question { id: string; path: string; what: string; was: string; now: string; unknown: boolean }
 export interface Commit { hash: string; title: string }
 
 export interface Plan {

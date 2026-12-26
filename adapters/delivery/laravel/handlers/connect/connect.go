@@ -2,15 +2,17 @@
 package connect
 
 import (
-	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"go.laravel.com/inertia"
@@ -54,8 +56,6 @@ type question struct {
 	Was     string `json:"was"`
 	Now     string `json:"now"`
 	Unknown bool   `json:"unknown"`
-	// Binary says that the file is no text: neither content is sent.
-	Binary bool `json:"binary"`
 }
 
 // gone is a folder whose files are taken away, with how many, or one file, with none.
@@ -188,10 +188,7 @@ func planned(p attach.Proposal) *plan {
 		Questions: []question{}, Goes: []gone{}, Cleared: []string{}, Comes: []string{}, Unpushed: commits(p.Unpushed),
 		Notes: append([]string{}, p.Notes...), Mentions: append([]string{}, p.Mentions...), OpenTasks: append([]string{}, p.OpenTasks...)}
 	for _, q := range p.Questions {
-		asked := question{ID: q.ID, Path: q.Path, What: q.What, Unknown: q.Was == nil, Binary: !text(q.Was) || !text(q.Now)}
-		if !asked.Binary {
-			asked.Was, asked.Now = string(q.Was), string(q.Now)
-		}
+		asked := question{ID: q.ID, Path: q.Path, What: q.What, Unknown: q.Was == nil, Was: visible(q.Was), Now: visible(q.Now)}
 		out.Questions = append(out.Questions, asked)
 	}
 	var removed []string
@@ -209,7 +206,24 @@ func planned(p attach.Proposal) *plan {
 	return out
 }
 
-func text(content []byte) bool { return utf8.Valid(content) && !bytes.ContainsRune(content, 0) }
+// visible is a file as a person can read it whole: what is no text, or would hide or turn around what
+// stands beside it, is written out. A yes to an edited file is a yes to what was shown of it.
+func visible(content []byte) string {
+	var b strings.Builder
+	for len(content) > 0 {
+		r, size := utf8.DecodeRune(content)
+		switch {
+		case r == utf8.RuneError && size == 1:
+			fmt.Fprintf(&b, `\x%02x`, content[0])
+		case r == '\n' || r == '\t' || unicode.IsPrint(r):
+			b.WriteRune(r)
+		default:
+			b.WriteString(strings.Trim(strconv.QuoteRune(r), "'"))
+		}
+		content = content[size:]
+	}
+	return b.String()
+}
 
 // grouped puts the files of one of a project's folders, such as .ai/scripts/, on one line.
 func grouped(paths []string) []gone {

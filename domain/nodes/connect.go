@@ -47,9 +47,21 @@ func connection(tx Tx, path string) (Connection, bool, error) {
 	return all[at], true, err
 }
 
-// KeepConnection notes that the folder is being connected; an account "" keeps the one there is.
+// KeepConnection notes that the folder is being connected; an account "" keeps the one there is. A
+// folder that became a project meanwhile gets no note, and the account where it has none.
 func (e *Engine) KeepConnection(ctx context.Context, path, account string) error {
 	return e.Store.Write(ctx, func(tx Tx) error {
+		projects, err := tx.Projects()
+		if err != nil {
+			return err
+		}
+		if i := slices.IndexFunc(projects, func(p Project) bool { return SameFolder(p.Path, path) }); i >= 0 {
+			if p := projects[i]; account != "" && p.Account == "" {
+				p.Account = account
+				return tx.UpdateProject(p)
+			}
+			return nil
+		}
 		c, there, err := connection(tx, path)
 		if err != nil {
 			return err

@@ -57,7 +57,7 @@ async function send(account = '') {
     failed.value = ''
     logins.value = []
     try {
-        const got = await tell<Sent>('/connect/send', gone.signal, { path: props.look.path, account })
+        const got = await tell<Sent>('/connect/send', gone.signal, { path: props.look.path, account, commit: props.look.branch?.commit ?? '' })
         if (got.accounts?.length) {
             logins.value = got.accounts
             service.value = got.service
@@ -109,6 +109,8 @@ async function forget() {
                 <p>The branch <code>reel/attach</code> holds a connection made before: it was merged and taken back, or it was made from a commit that <code>{{ on }}</code> does not have. Reel leaves it as it is.</p>
                 <p>Remove it, then look again:</p>
                 <Command text="git branch -D reel/attach" />
+                <p class="c2">If it was sent to the server and is still there, remove it there too:</p>
+                <Command text="git push origin --delete reel/attach" />
             </template>
             <template v-else-if="state === 'foreign'">
                 <h2>{{ look.name }} cannot be connected yet</h2>
@@ -176,6 +178,7 @@ async function forget() {
         </div>
         <div class="actions">
             <button v-if="look.add && state !== 'connected' && !waiting" type="button" class="btn" :disabled="adding" @click="emit('add')">{{ adding ? 'Adding' : 'Add without changing it' }}</button>
+            <button v-if="waiting && failed" type="button" class="btn" @click="emit('again')">Look again</button>
             <button v-if="look.noted" type="button" class="btn" :disabled="forgetting || sending" @click="forget">{{ forgetting ? 'Forgetting' : 'Forget it' }}</button>
             <button v-if="canOpen" type="button" class="btn primary" :disabled="sending || asking || !!held" @click="send()">{{ sending ? 'Opening' : 'Open a ' + forge.request }}</button>
             <a v-else-if="link" class="btn primary" :href="link" target="_blank" rel="noopener">See the {{ forge.request }}</a>
