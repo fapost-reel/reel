@@ -260,7 +260,8 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 		pull.Commit = last.Commit
 		w.quiet = min(w.quiet, l.Engine.Now().Sub(last.At))
 	}
-	w.renews = true
+	// A release's branch is never brought up to date: its notes would not tell what joined it.
+	w.renews = !d.run.Release
 	if err != nil {
 		l.log().Error("what a run sent cannot be read", "run", d.run.ID, "error", err)
 		if w.over() {
@@ -292,11 +293,16 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 		if v.merged {
 			l.landed(ctx, d.run.ID, proof)
 		} else {
+			if d.run.Release && v.reason == isBehind {
+				v.reason = mergedAfter
+			}
 			l.ended(ctx, d.run.ID, false, v.reason)
 		}
 	case mergeIt:
 		// A release is the person's in every mode, and so is work that Reel did not check itself.
-		if (d.manual && !d.oneYes || pull.Version.Holds() || last.Held || len(d.left) > 0 || !d.own.All()) && d.pull.Yes.IsZero() {
+		// A release raises the version by what it is, and the yes to its notes was to that.
+		raised := pull.Version.Holds() && !(d.run.Release && d.oneYes)
+		if (d.manual && !d.oneYes || raised || last.Held || len(d.left) > 0 || !d.own.All()) && d.pull.Yes.IsZero() {
 			l.ask(ctx, d.run.ID, pull.Commit)
 			// The looks after the yes are counted anew.
 			return ""
@@ -447,6 +453,8 @@ const (
 	conflicts = "it conflicts with its base branch"
 	isBehind  = "it is behind its base branch"
 	youHeld   = nodes.LeftHeld
+	// mergedAfter ends the merge of a release whose notes no longer tell all that is on the branch.
+	mergedAfter = "more was merged into the default branch after the notes"
 	// The page tells an end by these first words from one that is certain.
 	unasked  = nodes.LeftUnasked
 	unproven = nodes.LeftUnproven
@@ -602,9 +610,36 @@ func judge(w wait, state forge.State, err error, before look) verdict {
 	return verdict{}
 }
 
+// movedOn reports whether the default branch holds anything after the commit, as the forge gives it
+// in this very call. An error says that it is not known, which is never "nothing".
+func (l *Leader) movedOn(ctx context.Context, root, account, commit string) (bool, error) {
+	if l.Bases == nil {
+		return false, errors.New("this Reel cannot ask the forge for the default branch")
+	}
+	tip, err := l.Bases.Fresh(ctx, root, account)
+	if err != nil {
+		return false, err
+	}
+	return tip != commit, nil
+}
+
 // mergeNow merges, unless the level was lowered while the forge was asked. Whatever the answer does
 // not settle is for the next look, which asks how the pull request stands before anything else.
 func (l *Leader) mergeNow(ctx context.Context, d due, pull artifacts.PullRequestContent) {
+	// The forge is asked about a release's branch first: what can change while it answers, the level and
+	// a person's hold, is asked after it, and nothing slow comes between them and the merge.
+	if d.run.Release {
+		switch moved, err := l.movedOn(ctx, d.root, d.account, d.run.BaseCommit); {
+		case ctx.Err() != nil:
+			return
+		case err != nil:
+			l.log().Warn("a release is not merged: it is not known what its branch holds", "run", d.run.ID, "error", err)
+			return
+		case moved:
+			l.ended(ctx, d.run.ID, false, mergedAfter)
+			return
+		}
+	}
 	to, _, _, err := l.Engine.Sending(ctx, d.run.ID)
 	if err != nil || ctx.Err() != nil {
 		return

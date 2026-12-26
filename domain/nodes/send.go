@@ -148,9 +148,10 @@ func (e *Engine) Send(ctx context.Context, run, digest string, merge bool) error
 	})
 }
 
-// MergesOnYes reports whether a yes to sending the run's work names its merge too: a small fix of
-// class T0, at the level merge, whose checks Reel ran itself and left none to CI. What the merge
-// asks a person about for another reason, such as a raised version, it asks all the same.
+// MergesOnYes reports whether a yes to sending the run's work names its merge too: a release, or a
+// small fix of class T0, at the level merge, whose checks Reel ran itself and left none to CI. What the
+// merge asks a person about for another reason it asks all the same, such as a raised version of a
+// fix.
 func (e *Engine) MergesOnYes(ctx context.Context, run string) (merges bool, err error) {
 	err = e.Store.Read(ctx, func(tx Tx) error {
 		r, err := tx.Run(run)
@@ -164,7 +165,7 @@ func (e *Engine) MergesOnYes(ctx context.Context, run string) (merges bool, err 
 }
 
 func (c *change) mergesOnYes(r Run) (bool, error) {
-	if !r.Fix || r.Class != process.T0 {
+	if !r.Release && (!r.Fix || r.Class != process.T0) {
 		return false, nil
 	}
 	p, err := c.Project(r.Project)
