@@ -73,3 +73,6 @@ Difference from Jig: `jig verify` passes with `generic` alone, and `jig task shi
 - With one task at a time, the autopilot of a project without checks stops after each task until its pull request is merged or left open.
 - Work of a project with checks that was verified by an older Reel and not yet merged at the update asks once.
 - A project ends the waiting by naming a profile Reel runs, or one with a `verify.sh` of its own.
+- What is a document is told by the name, `.txt` among them. So `requirements.txt` that a map leaves to CI is merged unasked, as before.
+- Under `verify.full_run: ci` some changes of documents ask too: a picture, and a document that a file of the project names where a layer
+  drops a check.
