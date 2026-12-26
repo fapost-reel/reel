@@ -27,9 +27,13 @@ const (
 <script>alert("an artifact must not run")</script>
 <img src="x" onerror="alert(1)"> **bold** stays as written.
 `
-	verification = "---\nresult: passed\n---\n# Verification\n\n12 tests passed.\n"
-	knowledge    = "# Knowledge\n\nNO_DURABLE_KNOWLEDGE\n"
-	questions    = `{"questions":[{"id":"rounding","text":"How is a half cent rounded?","options":["to even","away from zero"],` +
+	verification = "---\nresult: passed\njudged: 1\n---\n# Verification\n\n## Judged\n\n- proven | prices are shown in both currencies | 12 tests passed\n"
+	// leftToCheck leaves a criterion to a check of the pull request.
+	leftToCheck = "---\nresult: unproven\nchecks: none\nleft_to_ci: 1\njudged: 1\n---\n\n## Checks run by Reel\n\n" +
+		"go: tests (go test): left to CI (packages shop/price: the sandbox refused them)\n\ncheck seen in CI: checks\n\n" +
+		"## The agent's report\n\n## Judged\n\n- ci | AC-02, the sum of both currencies | go: tests (go test), packages shop/price | checks\n"
+	knowledge = "# Knowledge\n\nNO_DURABLE_KNOWLEDGE\n"
+	questions = `{"questions":[{"id":"rounding","text":"How is a half cent rounded?","options":["to even","away from zero"],` +
 		`"recommended":"to even","reason":"the sums of many lines stay right"}]}`
 )
 
@@ -140,7 +144,12 @@ func (d *demo) askedAndAnswered(r repository) error {
 	if err := d.engine.Answer(d.ctx, run.ID, []artifacts.Answer{answer}); err != nil {
 		return err
 	}
-	if err := d.stages(run.ID, rest()...); err != nil {
+	// The question about the merge names what waits for CI.
+	left := done(artifacts.Verification, leftToCheck)
+	left.Checked, left.Framed = true, true
+	results := rest()
+	results[2] = left
+	if err := d.stages(run.ID, results...); err != nil {
 		return err
 	}
 	return d.engine.AskMerge(d.ctx, run.ID, sentCommit)
@@ -233,11 +242,11 @@ func (d *demo) notProven(r repository) error {
 	if err != nil {
 		return err
 	}
-	document := "---\nresult: unproven\nchecks: passed\nleft_to_ci: 1\n---\n\n## Checks run by Reel\n\n" +
+	document := "---\nresult: unproven\nchecks: passed\nleft_to_ci: 1\njudged: 2\n---\n\n## Checks run by Reel\n\n" +
 		"go: tests (go test): pass (the other packages)\ngo: tests (go test): left to CI (packages shop/report: the sandbox refused them)\n\n" +
-		artifacts.NeedsPort + "\n\n## The agent's report\n\n## Not proven\n\n" +
-		"- AC-02, the report is sent once | its test opens a port, and the checks of this project get none\n" +
-		"- AC-04, the page says that it was sent | nothing here can open the page\n"
+		artifacts.NeedsPort + "\n\n## The agent's report\n\n## Judged\n\n" +
+		"- unproven | AC-02, the report is sent once | its test opens a port, and the checks of this project get none\n" +
+		"- unproven | AC-04, the page says that it was sent | nothing here can open the page\n"
 	said := done(artifacts.Verification, document)
 	said.Checked, said.Framed = true, true
 	return d.stages(run.ID, done(artifacts.Specification, specification), change(), said)

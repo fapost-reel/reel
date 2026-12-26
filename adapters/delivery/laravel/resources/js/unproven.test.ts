@@ -1,6 +1,7 @@
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Dock from './components/Dock.vue'
+import MergeAsk from './components/MergeAsk.vue'
 import { forgeWords } from './forge'
 import { entries, text } from './journal'
 import type { JournalEvent, Stage, Waiting } from './types'
@@ -54,8 +55,8 @@ describe('a stop for what could not be proven here', () => {
 })
 
 describe('the journal of a stage that could not prove the work', () => {
-    const headline = (result: 'unproven' | 'failed') => {
-        const event = { seq: 1, type: 'artifact.published', actor: 'reel', reason: 'verification', at: '2026-01-01T12:00:00Z', node: 'h', attempt: '', result, checks: 'passed' } as JournalEvent
+    const headline = (result: 'unproven' | 'failed', waits?: string[]) => {
+        const event = { seq: 1, type: 'artifact.published', actor: 'reel', reason: 'verification', at: '2026-01-01T12:00:00Z', node: 'h', attempt: '', result, checks: 'passed', waits } as JournalEvent
         const stage = { name: 'verify', nodes: [{ id: 'h', status: 'completed', attempts: [] }] } as unknown as Stage
         const [one] = entries([event], { stages: [stage], history: [], root: '/w', repairs: 2, forge: forgeWords() }).slice(-1)
         return { words: text(one.parts), tone: one.tone }
@@ -65,5 +66,27 @@ describe('the journal of a stage that could not prove the work', () => {
         expect(headline('unproven').words).toBe('verify: not proven here')
         expect(headline('unproven').tone).not.toBe('fail')
         expect(headline('failed').tone).toBe('fail')
+    })
+
+    it('says which check it waits for where nothing else is open', () => {
+        const one = headline('unproven', ['checks'])
+        expect(one.words).toBe('verify: waits for the check checks of the pull request')
+        expect(one.tone).not.toBe('fail')
+    })
+})
+
+describe('what waits for a check of the pull request', () => {
+    const asked = { commit: 'c'.repeat(40), number: 7, url: '', version: { known: true, file: '', old: '', new: '' }, updated: false }
+
+    it('is named in the question about the merge', () => {
+        const page = mount(MergeAsk, { props: { busy: false, asked: { ...asked, left: ['go: tests'], proven: [{ what: 'AC-02', check: 'checks' }] } } })
+        expect(page.text()).toContain('AC-02: proven by the check checks')
+    })
+
+    it('waits at its verification where the level was lowered, and verifies again first', () => {
+        const page = show({ stage: 'verify', lowered: true, reason: 'the level is commit now' })
+        expect(page.text()).toContain('The work could not be proven here.')
+        expect(page.text()).toContain('the level is commit now')
+        expect(primary(page)).toEqual(['Verify again'])
     })
 })
