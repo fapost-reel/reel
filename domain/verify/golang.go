@@ -209,8 +209,10 @@ func (c *checks) goModule(ctx context.Context, r *result, rows []row, s *scope) 
 				return err
 			}
 			// Above that it did not end by itself.
-			if seen != nil && !done.Late && done.Code > 0 && done.Code < 126 && seen.judge(c, r, check.label, why, done) {
-				return nil
+			if seen != nil && !done.Late && done.Code > 0 && done.Code < 126 {
+				if judged, err := seen.judge(ctx, c, r, cmd, check.label, why, done); judged || err != nil {
+					return err
+				}
 			}
 			c.judge(r, check.label, why, done)
 			return nil

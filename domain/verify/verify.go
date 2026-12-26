@@ -53,6 +53,9 @@ type Request struct {
 	Main Tree
 	// Proves has the tests of node, php and shell proven; a run begun before Reel did has it false.
 	Proves bool
+	// Compares has a red package of go tested again in a copy without the change, so that what was red there
+	// already is not repaired; a run begun before Reel did has it false. It needs Before.
+	Compares bool
 	// Carried is what differs since Reel saw these checks pass on this tree, nil for nothing to carry.
 	Carried *Carried
 	// Clean clears a text that is quoted from a report of secrets and places of this machine; nil
@@ -82,6 +85,9 @@ type Command struct {
 	// Without are paths that are put back to the base in a copy of the tree, in which the command
 	// then runs; nil means the tree itself, an empty slice still the copy.
 	Without []string
+	// Untouched refuses that copy where it would differ from the base by more than the change: the run wrote
+	// a file git does not know, or the tree is not as it was before the first check.
+	Untouched bool
 	// Keep are lines of the output that are all kept, however long it is.
 	Keep *regexp.Regexp
 	// Dirs are folders of files made as Files are, each with its path in the variable.
@@ -217,6 +223,10 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 	}
 	if req.Stacks {
 		report.saysWhatWasNotChecked()
+	}
+	// After the evidence, which leaves tests to CI too.
+	if len(report.Left()) > 0 {
+		report.notes = append(report.notes, artifacts.MacUnchecked)
 	}
 	if note := req.accessNote(); note != "" && unread == nil {
 		report.notes = append(report.notes, note)

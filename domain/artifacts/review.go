@@ -245,6 +245,32 @@ var reportSections = map[string]bool{
 	"evidence": true, "repairs": true, "found and fixed outside the scope": true, "differences from the specification": true,
 	skipSection:    true,
 	"what changed": false, "assumptions": false, "unfinished": false, "noticed": false,
+	nothingSection: false,
+}
+
+// nothingSection is where an author says why no change of the tree mends what they were sent back for.
+const nothingSection = "nothing to repair"
+
+// noReason is a section that says there is none, as the other sections of a report may.
+var noReason = regexp.MustCompile(`(?i)^[\W_]*(none|nothing|n/a)[\W_]*$`)
+
+// NothingToRepair is the reason a change report gives for having nothing to repair, "" for none. A
+// section that only says None gives none.
+func NothingToRepair(summary string) string {
+	var said []string
+	for _, p := range parts(summary) {
+		if p.name != nothingSection {
+			continue
+		}
+		for _, l := range p.lines[1:] {
+			said = append(said, l.text)
+		}
+	}
+	reason := oneLine(strings.Join(said, " "))
+	if noReason.MatchString(reason) {
+		return ""
+	}
+	return reason
 }
 
 // part is a section of a change report, of level two or three, with its heading. What stands

@@ -795,6 +795,10 @@ func TestARefusedRiskTest(t *testing.T) {
 		if got := said(report); report.Verdict != c.verdict || !slices.Equal(got, []string{c.line}) || !slices.Equal(report.Left(), c.left) {
 			t.Errorf("%s: %s %q left %q, want %s %q left %q", name, report.Verdict, got, report.Left(), c.verdict, c.line, c.left)
 		}
+		// A test that was left is named among what nobody may have checked too.
+		if strings.Contains(report.Section(), artifacts.MacUnchecked) != (c.left != nil) {
+			t.Errorf("%s: %s", name, report.Section())
+		}
 	}
 }
 

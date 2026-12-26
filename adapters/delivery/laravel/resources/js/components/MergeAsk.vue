@@ -49,7 +49,7 @@ function answer(merge: boolean) {
                     <ul>
                         <li v-for="name in asked.left" :key="name"><code>{{ name }}</code></li>
                     </ul>
-                    A green CI does not say that it ran them.
+                    A green CI does not say that it ran them. If CI does not run on macOS, nobody checked the tests that are for macOS alone.
                 </dd>
             </template>
         </dl>

@@ -158,7 +158,8 @@ func (e *Engine) Notes(ctx context.Context, run string) (notes []string, err err
 		}
 		// Names alone: what the checks wrote stays on this machine.
 		if len(left) > 0 {
-			notes = append(notes, "Left to CI, not checked here: "+strings.Join(left, "; ")+".")
+			// Which system CI runs on Reel does not know.
+			notes = append(notes, "Left to CI, not checked here: "+strings.Join(left, "; ")+". "+artifacts.MacUnchecked)
 		}
 		proven, err := (&change{Tx: tx, ctx: ctx, content: e.Content}).evidenceNotes(&r)
 		notes = append(notes, proven...)

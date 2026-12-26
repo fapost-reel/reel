@@ -236,7 +236,7 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 		Root: a.limits.Tree, Base: a.request.BaseCommit, Changed: splitZero(changed),
 		Evidence: a.request.Checks.Evidence, Before: filepath.Join(a.limits.State, copyDir), Stacks: a.request.Checks.Stacks,
 		Main:   main,
-		Proves: a.request.Checks.Proves, Clean: a.clear,
+		Proves: a.request.Checks.Proves, Compares: a.request.Checks.Compares, Clean: a.clear,
 	}
 	if a.request.Hooks != nil {
 		req.Scripts = a.request.Hooks.All
@@ -246,7 +246,10 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 		req.Search = a.searcher(git, before)
 	}
 	open.set(&req, a.request.Checks.ToCI)
-	runner := &checkRunner{a: a, until: until, base: base, ports: open.ports, box: box, paths: a.paths()}
+	runner := &checkRunner{a: a, until: until, base: base, known: files, ports: open.ports, box: box, paths: a.paths()}
+	if a.request.Checks.Compares && box == nil {
+		runner.stood, runner.unfit = a.stands(files)
+	}
 	var guarded map[string]string
 	if box != nil {
 		// Before the first command in the container.
@@ -510,6 +513,11 @@ type checkRunner struct {
 	paths *strings.Replacer
 	// base are the changed files as the base commit has them, for the copy without the change.
 	base map[string]baseFile
+	// known are the files of the snapshot: what else the tree holds git does not know.
+	known map[string]blob
+	// stood is the tree before the first check, unfit why no copy of it would be the base.
+	stood map[string]time.Time
+	unfit error
 	// ports are Reel's own when the checks reach the loopback, nil when they do not.
 	ports []int
 	// box is the container the checks run in, nil for the sandbox of this Mac. A script of the
@@ -664,7 +672,7 @@ func (r *checkRunner) sandboxed(ctx context.Context, c verify.Command) (ready sa
 	}
 	if c.Without != nil {
 		copying, stop := context.WithDeadline(ctx, r.until)
-		err := r.copyBefore(copying, c.Without)
+		err := r.copyBefore(copying, c)
 		late := errors.Is(copying.Err(), context.DeadlineExceeded)
 		stop()
 		a.stopErr = a.stop()
