@@ -37,7 +37,8 @@ reviewed_at: 2026-12-26
 - `.github/workflows/darwin.yml` runs the tests on GitHub's macOS and is started by hand only.
 - **`jig verify --files`, and `jig verify` under `verify.full_run: ci`, run what `.ai/verify/go.map` gives:** the package
   of the change and the direct importers that have tests, without `cmd/*` and the packages of `MAC` in the `Makefile`; an
-  edit inside one of those runs that one. It is for macOS: on Linux `go vet` stops at the packages that build only there.
+  edit inside one of those runs that one, and so does an edit of a file whose own rule names it, as those of
+  `.github/workflows/**` and the `Makefile` name `cmd/reel-build`. It is for macOS: on Linux `go vet` stops at the packages that build only there.
   CI runs every package and reads no map (convention-checks-on-this-mac).
 - `internal/verifymap/map_test.go` holds the map to the imports and is in every rule: after a new, moved or removed
   package, or a new import, the short check fails and prints the line to write. A package whose tests read the files of
