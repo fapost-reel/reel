@@ -6,6 +6,7 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -237,24 +238,24 @@ func (c call) task() (any, error) {
 }
 
 // specsOf are the specifications of a project's default branch with what stands of each.
-func (c call) specsOf(named string) (nodes.Project, []nodes.Spec, map[string]any, error) {
+func (c call) specsOf(named string) (lead.Specs, []nodes.Spec, map[string]any, error) {
+	var read lead.Specs
 	p, err := c.of(named)
 	if err != nil {
-		return p, nil, nil, err
+		return read, nil, nil, err
 	}
 	if c.h.Specs == nil {
-		return p, nil, nil, fmt.Errorf("%w: this Reel cannot read the specifications here", nodes.ErrRefused)
+		return read, nil, nil, fmt.Errorf("%w: this Reel cannot read the specifications here", nodes.ErrRefused)
 	}
-	read, err := c.h.Specs(c.ctx, p.ID)
-	if err != nil {
-		return p, nil, nil, err
+	if read, err = c.h.Specs(c.ctx, p.ID); err != nil {
+		return read, nil, nil, err
 	}
 	specs, err := c.h.Acts.Engine.Specs(c.ctx, p.ID, read.Files)
 	at := map[string]any{"commit": read.Commit}
 	if read.Stale {
 		at["stale"] = read.Why
 	}
-	return p, specs, at, err
+	return read, specs, at, err
 }
 
 type specLine struct {
@@ -291,11 +292,12 @@ func (c call) spec() (any, error) {
 	var in struct {
 		target
 		Spec string `json:"spec"`
+		Text bool   `json:"text"`
 	}
 	if err := c.read(&in); err != nil {
 		return nil, err
 	}
-	_, specs, out, err := c.specsOf(in.Project)
+	read, specs, out, err := c.specsOf(in.Project)
 	if err != nil {
 		return nil, err
 	}
@@ -327,5 +329,33 @@ func (c call) spec() (any, error) {
 		phases = append(phases, line)
 	}
 	out["id"], out["title"], out["summary"], out["phases"], out["waves"] = s.ID, s.Title, s.Summary, phases, s.Waves
+	if in.Text {
+		files, err := specText(read, s.ID)
+		if err != nil {
+			return nil, err
+		}
+		out["files"] = files
+	}
+	return out, nil
+}
+
+// specText are the files of a specification as the commit holds them, those it holds.
+func specText(read lead.Specs, id string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, f := range read.Files {
+		if f.ID != id {
+			continue
+		}
+		for name, content := range map[string][]byte{"spec.md": f.Spec, "roadmap.md": f.Roadmap} {
+			if content == nil {
+				continue
+			}
+			// As a brief: a key somebody pasted goes to no model.
+			if kinds := artifacts.FindSecrets(content); len(kinds) > 0 {
+				return nil, fmt.Errorf("%w: %s holds what looks like a secret, so it is not given to an agent", nodes.ErrRefused, name)
+			}
+			out[name] = string(content)
+		}
+	}
 	return out, nil
 }

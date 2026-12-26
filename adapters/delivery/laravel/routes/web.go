@@ -39,6 +39,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}/runs/{run}", h.Runs.Show)
 	r.Get("/projects/{project}/decisions", h.Decisions.Index)
 	r.Get("/projects/{project}/waiting", h.Waiting.Show)
+	r.Get("/projects/{project}/waiting/proposals/{proposal}/standing", h.Waiting.Standing).Timeout(0)
 	r.Post("/projects/{project}/proposals/{proposal}/take", h.Waiting.Take)
 	r.Post("/projects/{project}/proposals/{proposal}/decline", h.Waiting.Decline)
 	r.Get("/projects/{project}/queue", h.Queue.Show)

@@ -94,7 +94,8 @@ func All() []Tool {
 			reading(map[string]any{"task": str("Task id.")}, "task")},
 		{"specs", "The specifications of the default branch with their roadmap progress." + untrusted, reading(map[string]any{})},
 		{"spec", "One specification: phases, items, waves, and the state of the tasks filed from it." + untrusted,
-			reading(map[string]any{"spec": str("Id from `specs`.")}, "spec")},
+			reading(map[string]any{"spec": str("Id from `specs`."),
+				"text": map[string]any{"type": "boolean", "description": "Give spec.md and roadmap.md too, exactly as the commit has them: what `propose` spec_edit replaces text of."}}, "spec")},
 		{"waiting", "Everything that waits for the person's press in a project, with the open proposals, and the last proposals that were decided." + untrusted, reading(map[string]any{})},
 		{"file_tasks", "Create one or several tasks and queue them all in one write, with priorities and dependencies. Anything wrong writes nothing.",
 			schema([]string{"tasks"}, map[string]any{"tasks": map[string]any{"type": "array", "minItems": 1, "items": map[string]any{
@@ -141,7 +142,15 @@ func All() []Tool {
 					"properties": map[string]any{"id": str("Question id."), "choice": str("An option, or your own words.")},
 				}},
 				"position": map[string]any{"type": "string", "enum": []string{"stops", "free"}, "description": "For autopilot."},
-				"reason":   str("Why, for the person to judge it."),
+				"spec":     str("For spec_edit: the specification's id from `specs`."),
+				"edits": map[string]any{"type": "array", "description": "For spec_edit: replacements in order, each of text that is in the file exactly once.", "items": map[string]any{
+					"type": "object", "additionalProperties": false, "required": []string{"file", "old", "new"},
+					"properties": map[string]any{
+						"file": map[string]any{"type": "string", "enum": []string{"spec.md", "roadmap.md"}},
+						"old":  str("Exact text of `spec` with text."), "new": str("What takes its place."),
+					},
+				}},
+				"reason": str("Why, for the person to judge it."),
 			})},
 	}
 }

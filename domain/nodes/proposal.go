@@ -23,10 +23,11 @@ const (
 	ProposeMerge     ProposalKind = "merge"
 	ProposeCloseTask ProposalKind = "close_task"
 	ProposeAutopilot ProposalKind = "autopilot"
+	ProposeSpec      ProposalKind = "spec_edit"
 )
 
 // ProposalKinds are every kind there is.
-var ProposalKinds = []ProposalKind{ProposeAnswer, ProposeCancel, ProposeSend, ProposeMerge, ProposeCloseTask, ProposeAutopilot}
+var ProposalKinds = []ProposalKind{ProposeAnswer, ProposeCancel, ProposeSend, ProposeMerge, ProposeCloseTask, ProposeAutopilot, ProposeSpec}
 
 // OfRun reports whether a proposal of the kind is about a run.
 func (k ProposalKind) OfRun() bool {
@@ -72,6 +73,16 @@ type Proposal struct {
 type ProposalBody struct {
 	Answers  []artifacts.Answer `json:"answers,omitempty"`
 	Position Switch             `json:"position,omitempty"`
+	// Spec is the draft of an edit of a specification.
+	Spec *SpecDraft `json:"spec,omitempty"`
+}
+
+// specID is the specification of a draft, "" for a proposal of another kind.
+func (b ProposalBody) specID() string {
+	if b.Spec == nil {
+		return ""
+	}
+	return b.Spec.ID
 }
 
 // ProposalFilter selects the proposals of a project. Open and Settled select by state, neither
@@ -133,6 +144,8 @@ func (e *Engine) Propose(ctx context.Context, p Proposal) (Proposal, error) {
 		return p, fmt.Errorf("%w: name the run", ErrRefused)
 	case p.Kind == ProposeCloseTask && p.Task == "":
 		return p, fmt.Errorf("%w: name the task", ErrRefused)
+	case p.Kind == ProposeSpec && (p.Body.specID() == "" || len(p.Body.Spec.Files) == 0):
+		return p, fmt.Errorf("%w: an edit of a specification names it and the files it changes", ErrRefused)
 	case p.Kind == ProposeAutopilot && p.Body.Position != Stops && p.Body.Position != Free:
 		return p, fmt.Errorf("%w: the autopilot is switched on with stops or without", ErrRefused)
 	}
@@ -169,8 +182,9 @@ func (e *Engine) Propose(ctx context.Context, p Proposal) (Proposal, error) {
 			return err
 		}
 		for _, old := range open {
-			// Of one kind, the run or the task names the target; the autopilot's is the project's.
-			if old.Kind != p.Kind || old.Run != p.Run || old.Task != p.Task {
+			// Of one kind, the run, the task or the specification names the target; the autopilot's is the
+			// project's.
+			if old.Kind != p.Kind || old.Run != p.Run || old.Task != p.Task || old.Body.specID() != p.Body.specID() {
 				continue
 			}
 			if err := c.settleProposal(old, ProposalReplaced, strconv.FormatInt(p.ID, 10)); err != nil {

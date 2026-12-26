@@ -79,7 +79,7 @@ function merge(item: WaitingItem, data: { commit: string; merge: boolean }) {
                             <Link class="btn" :href="run(item.run)">Read the design</Link>
                         </p>
                         <!-- A run at its gate may still be proposed for cancelling; nothing here approves. -->
-                        <ProposalRow v-for="p in others(item)" :key="p.id" :proposal="p" :busy="busy" @take="take(p)" @dismiss="dismiss(p)" />
+                        <ProposalRow v-for="p in others(item)" :key="p.id" :proposal="p" :address="at" :busy="busy" @take="take(p)" @dismiss="dismiss(p)" />
                     </li>
                 </ul>
             </section>
@@ -125,7 +125,7 @@ function merge(item: WaitingItem, data: { commit: string; merge: boolean }) {
                         <MergeAsk v-else-if="item.asked" :asked="item.asked" :busy="busy" @answer="merge(item, $event)" />
                     </template>
 
-                    <ProposalRow v-for="p in others(item)" :key="p.id" :proposal="p" :busy="busy" @take="take(p)" @dismiss="dismiss(p)" />
+                    <ProposalRow v-for="p in others(item)" :key="p.id" :proposal="p" :address="at" :busy="busy" @take="take(p)" @dismiss="dismiss(p)" />
                 </li>
             </ul>
 

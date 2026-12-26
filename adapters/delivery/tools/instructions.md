@@ -18,6 +18,11 @@ Which tool when:
 - `pause_run` lets the stage under way finish. `resume_run` takes the `node` and `stop` that `run` showed.
   `stop_stage` takes the `attempt` that `run` showed as stoppable.
 
+An idea or a change of a specification: talk it over first, then `spec` with `text`, and one `propose` of kind
+`spec_edit` for a specification, with `edits` that each replace text that is there exactly once. Nothing is written or
+sent: the person reads the edit on the page and sends it as one pull request. Never edit `.ai/specs/` by hand. Once it is
+merged, its items are filed as tasks on the specs page.
+
 What only the person does, on Reel's page, has no tool. `propose` can lay some of it ready for their press: a
 draft answer to a run's question, cancelling a run, sending or merging a run, taking an unneeded task out of the
 queue, switching the autopilot on. It changes nothing by itself: give the person the `page` it answers with. A

@@ -159,3 +159,34 @@ func TestAProposalIsNoDecisionOfTheRun(t *testing.T) {
 		t.Errorf("history %q, want %q", history, want)
 	}
 }
+
+// A newer edit of a specification takes the place of the older one of the same specification alone,
+// and an agent settles none.
+func TestAnEditOfASpecificationReplacesItsOwn(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	draft := func(spec string) nodes.Proposal {
+		return nodes.Proposal{Kind: nodes.ProposeSpec, Reason: "why", Body: nodes.ProposalBody{Spec: &nodes.SpecDraft{ID: spec, Commit: "c",
+			Files: []nodes.DraftFile{{Path: ".ai/specs/" + spec + "/spec.md", Before: "a", After: "b"}}}}}
+	}
+	old, other := h.propose(draft("reel")), h.propose(draft("other"))
+	newer := h.propose(draft("reel"))
+	for id, want := range map[int64]nodes.ProposalState{old.ID: nodes.ProposalReplaced, other.ID: nodes.ProposalOpen, newer.ID: nodes.ProposalOpen} {
+		if got := h.proposal(id); got.State != want {
+			t.Errorf("%d is %s, want %s", id, got.State, want)
+		}
+	}
+	if got := h.proposal(newer.ID); got.Run != "" || got.Task != "" || got.Body.Spec == nil || got.Body.Spec.Files[0].After != "b" {
+		t.Errorf("%+v", got)
+	}
+	if err := h.engine.SettleProposal(h.agentCtx(), newer.ID, nodes.ProposalTaken, ""); !errors.Is(err, nodes.ErrRefused) {
+		t.Errorf("an agent took it: %v", err)
+	}
+	for name, body := range map[string]nodes.ProposalBody{
+		"no draft": {}, "no files": {Spec: &nodes.SpecDraft{ID: "reel"}}, "no specification": {Spec: &nodes.SpecDraft{Files: draft("reel").Body.Spec.Files}},
+	} {
+		p := nodes.Proposal{Project: h.project, Kind: nodes.ProposeSpec, Reason: "why", Body: body}
+		if _, err := h.engine.Propose(h.agentCtx(), p); !errors.Is(err, nodes.ErrRefused) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

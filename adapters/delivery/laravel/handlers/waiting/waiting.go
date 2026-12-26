@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"path"
 	"strconv"
 	"time"
 
@@ -39,13 +40,31 @@ type Proposal struct {
 	MadeAt   time.Time          `json:"madeAt"`
 	Answers  []artifacts.Answer `json:"answers"`
 	Position string             `json:"position"`
-	State    string             `json:"state"`
+	// Spec is the draft of an edit of a specification; only an open one carries the texts.
+	Spec  *specDraft `json:"spec"`
+	State string     `json:"state"`
 	// Why says why an open one no longer stands.
 	Why string `json:"why"`
 	// Outcome and By say how a settled one ended: By is "you", "reel" or "agent".
 	Outcome   string     `json:"outcome"`
 	By        string     `json:"by"`
 	SettledAt *time.Time `json:"settledAt"`
+}
+
+type specDraft struct {
+	ID     string            `json:"id"`
+	Commit string            `json:"commit"`
+	Files  []nodes.DraftFile `json:"files"`
+}
+
+// standing is how a draft of a specification compares with the default branch. Error says why that
+// could not be asked, Stale why it was not compared.
+type standing struct {
+	Moved   []string `json:"moved"`
+	Already bool     `json:"already"`
+	Blocked string   `json:"blocked"`
+	Stale   string   `json:"stale"`
+	Error   string   `json:"error"`
 }
 
 type question struct {
@@ -181,6 +200,15 @@ func shown(p nodes.Proposal) Proposal {
 	out := Proposal{ID: p.ID, Kind: string(p.Kind), Run: p.Run, Task: p.Task, Reason: p.Reason, Client: acts.ClientName(p.Client),
 		MadeAt: p.MadeAt, Answers: append([]artifacts.Answer{}, p.Body.Answers...), Position: string(p.Body.Position),
 		State: string(p.State), Outcome: p.Outcome, By: string(p.SettledBy)}
+	if d := p.Body.Spec; d != nil {
+		out.Spec = &specDraft{ID: d.ID, Commit: d.Commit, Files: []nodes.DraftFile{}}
+		for _, f := range d.Files {
+			if p.State != nodes.ProposalOpen {
+				f.Before, f.After = "", ""
+			}
+			out.Spec.Files = append(out.Spec.Files, f)
+		}
+	}
 	if p.SettledBy == journal.Person {
 		out.By = "you"
 	}
@@ -228,4 +256,30 @@ func (h *Handler) press(r *web.Request, do func(project string, id int64) error)
 		return frame.Fail(err)
 	}
 	return web.Back()
+}
+
+// Standing says how the draft of a specification compares with the default branch now. It is asked
+// when the row is shown, and changes nothing.
+func (h *Handler) Standing(r *web.Request) *web.Response {
+	id, err := strconv.ParseInt(r.PathValue("proposal"), 10, 64)
+	if err != nil {
+		return web.Abort(404)
+	}
+	out := standing{Moved: []string{}}
+	found, err := h.Acts.SpecStanding(r, r.PathValue("project"), id)
+	switch {
+	case errors.Is(err, nodes.ErrNotFound):
+		return web.Abort(404)
+	case errors.Is(err, nodes.ErrRefused):
+		out.Error = frame.Said(err)
+	case err != nil:
+		h.Log.Warn("a draft of a specification cannot be compared", "proposal", id, "error", err)
+		out.Error = "Reel could not read the default branch."
+	default:
+		for _, f := range found.Moved {
+			out.Moved = append(out.Moved, path.Base(f))
+		}
+		out.Already, out.Blocked, out.Stale = found.Already, found.Blocked, found.Stale
+	}
+	return web.JSON(out)
 }
