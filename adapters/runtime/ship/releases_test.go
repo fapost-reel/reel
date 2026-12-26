@@ -464,12 +464,120 @@ func TestATagStandsAgainstARecordWithNoEvidence(t *testing.T) {
 			got, _ := r.read(noted, strings.Repeat("f", 40))
 			listed := shas(got)
 			switch {
-			case tag == "v1.1.0" && (got.Release != made || got.Untagged || !slices.Equal(listed, []string{between})):
+			case tag == "v1.1.0" && (got.Release != "" || got.Untagged || got.Tag.Name != tag || !slices.Equal(listed, []string{made, between})):
 				t.Errorf("its own tag: %+v", got)
 			case tag == "v1.2.0" && (got.Recorded || got.Release != made || len(listed) != want):
 				t.Errorf("a later one: %+v", got)
 			case tag == "v1.0.0" && (got.Release != "" || !got.Untagged || !slices.Equal(listed, []string{made, between})):
 				t.Errorf("an earlier one: %+v", got)
+			}
+		})
+	}
+}
+
+// A tag says that a release is tagged, never which commit it was: one set on a later commit hides
+// nothing.
+func TestATagOnALaterCommitHidesNothing(t *testing.T) {
+	t.Parallel()
+	r := newReleasing(t)
+	noted := r.commit("noted.txt", "Noted")
+	made := r.commit("release.txt", "Release")
+	after := r.commit("fix.txt", "Fix")
+	r.tag("v1.1.0", after)
+	got, _ := r.read(noted, strings.Repeat("f", 40))
+	if got.Release != "" || got.Untagged || got.Tag.Name != "v1.1.0" || got.Tagged.IsZero() || !slices.Equal(shas(got), []string{after, made}) {
+		t.Errorf("%+v", got)
+	}
+}
+
+// A release that says how far its notes go, tagged at the tip after more was merged: the tag is its
+// own, and what was merged since is still to be told. Another tag at it or after it keeps the
+// greatest a release of its own.
+func TestATagSetAfterAReleaseThatSaysItsNotes(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"the tip", "an older tag below", "tagged itself"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newReleasing(t)
+			old := r.commit("old.txt", "Old")
+			if name == "an older tag below" {
+				r.tag("v1.0.0", old)
+			}
+			noted := r.commit("noted.txt", "Noted")
+			made := r.commit("release.txt", "Release 1.2.0\n\nRelease-Notes-Through: "+noted)
+			if name == "tagged itself" {
+				r.tag("v1.1.0", made)
+			}
+			between := r.commit("between.txt", "Between")
+			tagged := r.commit("x.txt", "Tagged")
+			r.tag("v1.2.0", tagged)
+			got := r.since()
+			release, listed := made, []string{tagged, between}
+			if name == "tagged itself" {
+				release, listed = tagged, nil
+			}
+			if got.Release != release || got.Untagged || got.Tag.Name != "v1.2.0" || !slices.Equal(shas(got), listed) {
+				t.Errorf("release %s, want %s: %v, %+v", got.Release, release, shas(got), got.Tag)
+			}
+			if name != "the tip" {
+				return
+			}
+			// The same with Reel's record, which nothing but the line of the notes bears out.
+			got, _ = r.read(noted, strings.Repeat("f", 40))
+			if got.Release != made || got.Untagged || !got.Recorded || !slices.Equal(shas(got), listed) {
+				t.Errorf("with the record: %+v", got)
+			}
+		})
+	}
+}
+
+// A greater tag after a release of Reel's that says nothing of itself is not handed to an older one.
+func TestATagIsNotHandedBehindReelsRecord(t *testing.T) {
+	t.Parallel()
+	r := newReleasing(t)
+	before := r.commit("old.txt", "Old")
+	r.commit("release.txt", "Release 1.0.0\n\nRelease-Notes-Through: "+before)
+	noted := r.commit("noted.txt", "Noted")
+	r.commit("notes.txt", "Release")
+	later := r.commit("later.txt", "Release by hand")
+	r.tag("v1.3.0", later)
+	got, _ := r.read(noted, strings.Repeat("f", 40))
+	if got.Release != later || got.Recorded || len(got.Commits) != 0 {
+		t.Errorf("%+v", got)
+	}
+}
+
+// A commit proven to be the release may hold more than what was sent: it is then listed too.
+func TestAReleaseThatBroughtMoreThanWasSentIsListed(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		merge    func(r *releasing) string
+		evidence release.Evidence
+	}{
+		"a branch cut from the release's": {func(r *releasing) string {
+			git(r.t, r.dir, "checkout", "-qb", "feature", "notes")
+			r.commit("feature.txt", "Feature")
+			git(r.t, r.dir, "checkout", "-q", "main")
+			git(r.t, r.dir, "merge", "-q", "--no-ff", "-m", "Merge branch 'feature'", "feature")
+			return r.head()
+		}, release.ByCommit},
+		"squashed with one more file": {func(r *releasing) string {
+			git(r.t, r.dir, "merge", "-q", "--squash", "notes")
+			write(r.t, r.dir, "extra.txt", "extra\n")
+			git(r.t, r.dir, "add", "-A")
+			git(r.t, r.dir, "commit", "-qm", "Release")
+			return r.head()
+		}, release.ByContent},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newReleasing(t)
+			noted, sent := r.drafted("VERSION", "CHANGES.txt")
+			made := c.merge(r)
+			after := r.commit("fix.txt", "Fix")
+			got, brought := r.read(noted, sent)
+			if brought != c.evidence || got.Release != made || got.Through != noted || !slices.Equal(shas(got), []string{after, made}) {
+				t.Errorf("evidence %d, release %s, want %s: %v", brought, got.Release, made, shas(got))
 			}
 		})
 	}

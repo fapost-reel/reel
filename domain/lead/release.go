@@ -414,48 +414,30 @@ func (l *Leader) shipped(ctx context.Context, p nodes.Project, tip, task string)
 	if tip == "" {
 		return false, nil
 	}
-	type sent struct {
-		run    nodes.Run
-		digest string
+	runs, err := l.sentReleases(ctx, p.ID, task)
+	if err != nil {
+		return false, err
 	}
-	var runs []sent
+	var open []sentRelease
 	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
-		all, err := tx.Runs(nodes.RunFilter{Project: p.ID, Task: task})
-		if err != nil {
-			return err
-		}
-		// Newest first.
-		for _, r := range slices.Backward(all) {
-			if !r.Release || r.Status != nodes.RunCompleted {
-				continue
-			}
-			merged, err := tx.RunEvents(nodes.EventFilter{Run: r.ID, Types: []string{nodes.PullMerged}, Limit: 1})
+		for _, s := range runs {
+			merged, err := tx.RunEvents(nodes.EventFilter{Run: s.run.ID, Types: []string{nodes.PullMerged}, Limit: 1})
 			if err != nil {
 				return err
 			}
-			if len(merged) > 0 {
-				continue
-			}
-			made, err := tx.Nodes(r.ID)
-			if err != nil {
-				return err
-			}
-			at, output, err := sentBy(tx, made)
-			if err != nil {
-				return err
-			}
-			if at >= 0 {
-				runs = append(runs, sent{r, output.Digest})
+			if len(merged) == 0 {
+				open = append(open, s)
 			}
 		}
 		return nil
-	}); err != nil || len(runs) == 0 {
+	}); err != nil || len(open) == 0 {
 		return false, err
 	}
 	forge, cancel := context.WithTimeout(ctx, forgeWithin)
 	defer cancel()
 	var held []string
-	for _, s := range runs {
+	var number string
+	for _, s := range open {
 		known, err := l.recordOf(ctx, s.run, s.digest)
 		if err != nil {
 			return false, err
@@ -469,14 +451,21 @@ func (l *Leader) shipped(ctx context.Context, p nodes.Project, tip, task string)
 		case release.ByCommit:
 			return true, l.Engine.Landed(ctx, s.run.ID, time.Time{})
 		case release.ByContent:
-			held = append(held, s.run.ID)
+			held, number = append(held, s.run.ID), known.Number
 		}
 	}
-	// Two runs that sent the same files are not told apart by them.
+	// Two runs that sent the same files are not told apart by them, and nor is one of another task
+	// with the same number, such as a release that was dropped.
 	if len(held) == 1 {
-		return true, l.Engine.Landed(ctx, held[0], time.Time{})
+		other, err := l.anotherShows(forge, p, tip, task, number)
+		if err != nil {
+			return false, err
+		}
+		if !other {
+			return true, l.Engine.Landed(ctx, held[0], time.Time{})
+		}
 	}
-	for _, s := range runs {
+	for _, s := range open {
 		content, err := l.Engine.Content.Get(ctx, s.digest)
 		var pull artifacts.PullRequestContent
 		if err == nil {
@@ -487,6 +476,66 @@ func (l *Leader) shipped(ctx context.Context, p nodes.Project, tip, task string)
 		}
 		if end, err := l.Outbox.Ending(forge, p.Path, p.Account, pull); err == nil && !end.Open && end.Merged && end.Holds {
 			return true, l.Engine.Landed(ctx, s.run.ID, end.At)
+		}
+	}
+	return false, nil
+}
+
+// sentRelease is a completed run of a release with what it sent, by digest.
+type sentRelease struct {
+	run    nodes.Run
+	digest string
+}
+
+// sentReleases are the completed release runs of the project that sent something, newest first: of the
+// task, or with "" of all.
+func (l *Leader) sentReleases(ctx context.Context, project, task string) (out []sentRelease, err error) {
+	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
+		runs, err := tx.Runs(nodes.RunFilter{Project: project, Task: task})
+		if err != nil {
+			return err
+		}
+		for _, r := range slices.Backward(runs) {
+			if !r.Release || r.Status != nodes.RunCompleted {
+				continue
+			}
+			made, err := tx.Nodes(r.ID)
+			if err != nil {
+				return err
+			}
+			at, output, err := sentBy(tx, made)
+			if err != nil {
+				return err
+			}
+			if at >= 0 {
+				out = append(out, sentRelease{r, output.Digest})
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+// anotherShows reports whether the branch may show a release of the number that is of another task.
+// What cannot be asked counts as shown. Nothing is recorded of those runs.
+func (l *Leader) anotherShows(ctx context.Context, p nodes.Project, tip, task, number string) (bool, error) {
+	runs, err := l.sentReleases(ctx, p.ID, "")
+	if err != nil {
+		return false, err
+	}
+	for _, s := range runs {
+		if s.run.Task == task {
+			continue
+		}
+		known, err := l.recordOf(ctx, s.run, s.digest)
+		if err != nil {
+			return false, err
+		}
+		if known.Number != number {
+			continue
+		}
+		if how, err := l.Releases.Brought(ctx, p.Path, p.Account, tip, known); err != nil || how != release.NoEvidence {
+			return true, nil
 		}
 	}
 	return false, nil

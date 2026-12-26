@@ -288,6 +288,27 @@ func TestADroppedReleaseMergedLaterIsNotTheNewOne(t *testing.T) {
 	})
 }
 
+// Another release of the same number that the branch shows may be what holds those files: the
+// content then takes nothing for merged, and the forge decides.
+func TestContentProvesNothingWhereAnotherReleaseOfTheNumberShowsIt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, old, l, stop := sentAt(t, reach.PullRequest, 1)
+		defer func() { stop() }()
+		p.must(l.DropRelease(p.ctx, p.project, old.Task, p.read(l).Revision))
+		next := p.next(l, old)
+		settle()
+		p.must(p.engine(p.store).Answer(p.ctx, next.ID, []artifacts.Answer{{ID: "release_number", Choice: "1.1.0"}}))
+		p.waitingToSend(next)
+		p.must(p.sender(&bases{commit: base}).Send(p.ctx, next.ID, digest, false))
+		settle()
+		p.must(p.engine(p.store).Landed(p.ctx, old.ID, time.Time{}))
+		p.origin.since.Tip, p.origin.brought = base, map[int]releasing.Evidence{0: releasing.ByContent}
+		if got := p.read(l); got.Plan == nil || got.Run.Merged || len(p.events(next.ID, lead.PullMerged)) != 0 {
+			t.Errorf("%+v %+v", got.Plan, got.Run)
+		}
+	})
+}
+
 // While it is not known whether the request was merged nothing is prepared again: what was released
 // would be told twice.
 func TestAReleaseThatMayBeMergedIsNotPreparedAnew(t *testing.T) {

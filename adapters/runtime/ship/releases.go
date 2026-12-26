@@ -66,24 +66,17 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix
 		return none, err
 	}
 
-	// at is where on the line the last release came, -1 for none.
-	at := -1
-	for _, tag := range tags {
+	// at is where on the line the last release came, -1 for none; last is the place of its tag among
+	// the tags, -1 where no tag stands on the line.
+	at, last := -1, -1
+	for i, tag := range tags {
 		if at, err = line.beside(ctx, there, mine, dir, tag); err != nil {
 			return none, err
 		}
-		if at < 0 {
-			continue
+		if at >= 0 {
+			last, out.Tag = i, tag
+			break
 		}
-		if err := fetchTag(ctx, there, dir, tag.Name); err != nil {
-			return none, err
-		}
-		made, err := mine.text(ctx, "for-each-ref", "--format=%(creatordate:unix)", releaseRef)
-		if err != nil {
-			return none, refuse(executors.Configuration, "%w", err)
-		}
-		out.Tag, out.Tagged = tag, unix(made)
-		break
 	}
 	// A release that is merged and not yet tagged tells of itself in its commit, and the nearer the
 	// tip of the two is the last. Among several things released apart such a commit does not say
@@ -93,23 +86,48 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix
 		if err != nil {
 			return none, err
 		}
-		if described >= 0 && (at < 0 || described < at) {
+		through, noted := line.at[known.Through]
+		switch {
+		case described < 0:
+		case at < 0 || described < at:
 			out.Untagged, at = true, described
+		// A tag set after more was merged is still of the release before it, unless another tag says
+		// that release was tagged by itself, or Reel's record that a later one was cut since.
+		case described > at && !(noted && through <= described):
+			tagged, err := line.taggedSince(ctx, there, mine, dir, tags[last+1:], described)
+			if err != nil {
+				return none, err
+			}
+			if !tagged {
+				at = described
+			}
 		}
+	}
+	// Read after the other tags were looked at, which use the same ref.
+	if last >= 0 {
+		if err := fetchTag(ctx, there, dir, out.Tag.Name); err != nil {
+			return none, err
+		}
+		made, err := mine.text(ctx, "for-each-ref", "--format=%(creatordate:unix)", releaseRef)
+		if err != nil {
+			return none, refuse(executors.Configuration, "%w", err)
+		}
+		out.Tagged = unix(made)
 	}
 
 	// recorded is the commit Reel's record says the notes of the last release go to, -1 where the
 	// record does not stand. Among several things released apart it counts for its own tags alone.
-	recorded := -1
+	// unsent is the place of a release's commit that brought more than was sent, which is told too.
+	recorded, unsent := -1, -1
 	ours := !several || known.Prefix != nil && *known.Prefix == *prefix
 	if through, ok := line.at[known.Through]; ok && ours {
-		made := -1
+		made, more := -1, false
 		has, err := r.take(ctx, there, mine, root, dir, known.Sent, known.Through)
 		if err != nil {
 			return none, err
 		}
 		if has {
-			if made, _, err = line.sentAt(ctx, mine, through, known.Sent); err != nil {
+			if made, _, more, err = line.sentAt(ctx, mine, through, known.Sent); err != nil {
 				return none, err
 			}
 		}
@@ -126,18 +144,19 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix
 			if at < 0 || made <= at || tagged {
 				out.Untagged = !tagged && (out.Untagged || at != made)
 				at, recorded = made, through
+				if more {
+					unsent = made
+				}
 			}
 		// The branch's own release says it was cut with the same notes.
 		case named == through:
 			out.Untagged, recorded = out.Untagged && !tagged, through
 		// A greater tag, or notes that go further, are of a release made since.
 		case at >= 0 && at < through && !tagged && (!out.Untagged && release.Later(known.Number, out.Tag.Number) || out.Untagged && named >= 0 && named < through):
-		// Nothing shows which commit the release is: all since its notes is listed.
+		// Nothing shows which commit the release is, a tag of its number included: all since its notes
+		// is listed.
 		default:
-			if !tagged || at >= through {
-				at = -1
-			}
-			out.Untagged, recorded = !tagged, through
+			at, out.Untagged, recorded = -1, !tagged, through
 		}
 		out.Recorded = recorded >= 0
 	}
@@ -156,7 +175,7 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix
 		out.Through, end = line.commits[through].SHA, through
 	}
 	for i, c := range line.commits[:end] {
-		if i != at {
+		if i != at || i == unsent {
 			out.Commits = append(out.Commits, c)
 		}
 	}
@@ -282,6 +301,28 @@ func (l firstParentLine) beside(ctx context.Context, there remote, mine repo, di
 	return -1, ctx.Err()
 }
 
+// taggedSince reports whether one of the tags stands on the line at the place or nearer the tip. The
+// tags come greatest first: past the first that stands further back the others are not fetched for.
+func (l firstParentLine) taggedSince(ctx context.Context, there remote, mine repo, dir string, tags []release.Tag, place int) (bool, error) {
+	// Those whose commit is named by the line are known without asking.
+	for _, tag := range tags {
+		at, ok := l.at[tag.Commit]
+		if !ok {
+			at, ok = l.brought[tag.Commit]
+		}
+		if ok && at <= place {
+			return true, nil
+		}
+	}
+	for _, tag := range tags {
+		at, err := l.beside(ctx, there, mine, dir, tag)
+		if err != nil || at >= 0 {
+			return err == nil && at <= place, err
+		}
+	}
+	return false, nil
+}
+
 // described is where on the line the newest commit that says what a release describes came, -1 when
 // none says it.
 func (l firstParentLine) described(ctx context.Context, mine repo) (int, error) {
@@ -362,11 +403,11 @@ func (l firstParentLine) through(ctx context.Context, mine repo, at int) (int, e
 
 // sentAt is where on the line what was sent came into the branch, after the commit at through, and
 // how that is seen: the sent commit itself, or what it holds. No word of a message is read. -1 where
-// the branch does not show it.
-func (l firstParentLine) sentAt(ctx context.Context, mine repo, through int, sent string) (int, release.Evidence, error) {
+// the branch does not show it. more says that the commit there holds more than what was sent.
+func (l firstParentLine) sentAt(ctx context.Context, mine repo, through int, sent string) (at int, how release.Evidence, more bool, err error) {
 	after := l.commits[:through]
 	if len(after) == 0 {
-		return -1, release.NoEvidence, nil
+		return -1, release.NoEvidence, false, nil
 	}
 	var failed error
 	held := sort.Search(len(after), func(n int) bool {
@@ -375,25 +416,28 @@ func (l firstParentLine) sentAt(ctx context.Context, mine repo, through int, sen
 		return !ok
 	})
 	if failed != nil {
-		return -1, release.NoEvidence, failed
+		return -1, release.NoEvidence, false, failed
 	}
 	if held > 0 {
-		return held - 1, release.ByCommit, nil
+		// Alone where it is the sent commit or the merge of it and nothing else.
+		c := after[held-1]
+		alone := c.SHA == sent || len(c.Parents) == 2 && c.Parents[1] == sent
+		return held - 1, release.ByCommit, !alone, nil
 	}
 	// A squash or a rebase makes new commits. What was sent is then known by the files it changed.
 	base := l.commits[through].SHA
 	changed, err := mine.run(ctx, nil, "diff", "--name-only", "--no-renames", "-z", base, sent, "--")
 	if err != nil {
-		return -1, release.NoEvidence, refuse(executors.Configuration, "%w", err)
+		return -1, release.NoEvidence, false, refuse(executors.Configuration, "%w", err)
 	}
 	// With no file named, git would compare whole trees.
 	if len(changed) == 0 {
-		return -1, release.NoEvidence, nil
+		return -1, release.NoEvidence, false, nil
 	}
 	paths := append([]string{"--"}, strings.Split(strings.TrimSuffix(string(changed), "\x00"), "\x00")...)
 	touched, err := mine.run(ctx, nil, append([]string{"--literal-pathspecs", "rev-list", "--first-parent", base + ".." + l.commits[0].SHA}, paths...)...)
 	if err != nil {
-		return -1, release.NoEvidence, refuse(executors.Configuration, "%w", err)
+		return -1, release.NoEvidence, false, refuse(executors.Configuration, "%w", err)
 	}
 	same := func(commit string) (bool, error) {
 		_, err := mine.run(ctx, nil, append([]string{"--literal-pathspecs", "diff", "--quiet", "--no-ext-diff", commit, sent}, paths...)...)
@@ -407,20 +451,27 @@ func (l firstParentLine) sentAt(ctx context.Context, mine repo, through int, sen
 		}
 		now, err := same(commit)
 		if err != nil {
-			return -1, release.NoEvidence, err
+			return -1, release.NoEvidence, false, err
 		}
 		if !now {
 			continue
 		}
 		before, err := same(l.commits[n+1].SHA)
 		if err != nil {
-			return -1, release.NoEvidence, err
+			return -1, release.NoEvidence, false, err
 		}
 		if !before {
-			return n, release.ByContent, nil
+			own, err := mine.run(ctx, nil, "diff", "--name-only", "--no-renames", "-z", l.commits[n+1].SHA, commit, "--")
+			if err != nil {
+				return -1, release.NoEvidence, false, refuse(executors.Configuration, "%w", err)
+			}
+			beyond := slices.ContainsFunc(strings.Split(strings.TrimSuffix(string(own), "\x00"), "\x00"), func(name string) bool {
+				return !slices.Contains(paths[1:], name)
+			})
+			return n, release.ByContent, beyond, nil
 		}
 	}
-	return -1, release.NoEvidence, nil
+	return -1, release.NoEvidence, false, nil
 }
 
 // take brings the sent commit into the copy at dir, from the person's repository or from the forge,
@@ -478,6 +529,6 @@ func (r *Runtime) Brought(ctx context.Context, root, account, tip string, sent r
 	if has, err := r.take(ctx, r.remote(git, "/", repository, account), mine, root, dir, sent.Sent, sent.Through); !has {
 		return release.NoEvidence, err
 	}
-	_, how, err := line.sentAt(ctx, mine, through, sent.Sent)
+	_, how, _, err := line.sentAt(ctx, mine, through, sent.Sent)
 	return how, err
 }
