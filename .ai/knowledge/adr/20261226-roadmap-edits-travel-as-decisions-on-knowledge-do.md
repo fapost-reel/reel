@@ -64,5 +64,6 @@ of both stands.
 - A crash between filing the tasks and recording the set leaves tasks no item names; the page offers them under "One that is
   there".
 - The commit message carries no item text: what the roadmap says can name people or close issues.
-- A set merged and then reverted by hand keeps holding its items until its branch is removed.
+- A set merged and then reverted by hand keeps holding its items: at the level Commit or Branch until its branch is removed, at
+  the levels Pull request and Merge for good, since its merged pull request answers for it. Jig can still edit those items.
 - An older Reel refuses a database that holds the new kind.
