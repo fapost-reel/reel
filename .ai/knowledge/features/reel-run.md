@@ -59,7 +59,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Before a token is spent, a manual start asks everything that is known to stop it: the checkout is clean and,
   unless the level is a commit, its commit is in the remote's main branch and the account can push. What Jig's files hold
   against it (`Tasks.MayStart`) is asked before git and the forge. The list of tasks on the page asks the same.
-- Which version of Node the project asks for, and which the sandbox finds, is compared at the same moment, by hand and for the queue
+- Which version of Node the project asks for, and which the sandbox finds, is compared at the same moment, by hand, for the queue and for a small fix
   (`domain/lead/programs.go`, adr-20261226-an-old-program-stops-a-run-before-it-starts). What is only told is `run.programs`.
 - Ship refuses a change with a file under `.ai/workspace/` or `.ai/runtime/`, or with `.ai/config.local.yaml`, which may hold a
   token, instead of leaving it out: a tracked one is a mistake of the project that a person has to see.

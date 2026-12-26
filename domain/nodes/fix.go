@@ -8,7 +8,6 @@ import (
 
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/process"
-	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // A small fix is a manual run, so a person decides for it, that works in a tree of Reel's own and
@@ -41,9 +40,9 @@ func (e *Engine) PrepareFix(ctx context.Context, project, task, base string) (Pr
 	return Prepared{id: id, task: task, base: base, names: branches}, nil
 }
 
-// StartFix starts the run of a fix in the tree made for it. chosenFor is the level of the project
-// the base was chosen for: under another one the start is refused.
-func (e *Engine) StartFix(ctx context.Context, project, task string, chosen Prepared, tree string, chosenFor reach.Level) (Run, error) {
+// StartFix starts the run of a fix in the tree made for it. begun.Level is the level of the
+// project the base was chosen for: under another one the start is refused.
+func (e *Engine) StartFix(ctx context.Context, project, task string, chosen Prepared, tree string, begun Begun) (Run, error) {
 	if task != chosen.task {
 		return Run{}, fmt.Errorf("%w: what was prepared is of another task", ErrRefused)
 	}
@@ -54,11 +53,11 @@ func (e *Engine) StartFix(ctx context.Context, project, task string, chosen Prep
 	if err := e.Drivable(ctx, p.Path); err != nil {
 		return Run{}, err
 	}
-	return e.start(ctx, project, task, chosen.base, tree, nil, &chosen, func(c *change, p Project) (Mode, error) {
+	return e.start(ctx, project, task, chosen.base, tree, []Begun{begun}, &chosen, func(c *change, p Project) (Mode, error) {
 		switch {
 		case !filepath.IsAbs(tree) || filepath.Clean(tree) == p.Path:
 			return "", fmt.Errorf("%w: a small fix needs a tree of its own", ErrRefused)
-		case p.Reach != chosenFor:
+		case p.Reach != begun.Level:
 			return "", fmt.Errorf("%w: %w while the fix was being prepared: start it again as existing", ErrRefused, ErrLevelMoved)
 		}
 		return Manual, nil

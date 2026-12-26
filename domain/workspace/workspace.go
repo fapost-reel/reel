@@ -97,7 +97,7 @@ type Programs interface {
 	// ProgramVersion is the first line a program says of itself when asked for its version. found is
 	// false when the sandbox finds no such program; one that is there and does not answer is an error,
 	// and so is whatever keeps the question from being asked.
-	ProgramVersion(ctx context.Context, program string) (said string, found bool, err error)
+	ProgramVersion(ctx context.Context, program string, tools []HomeTool) (said string, found bool, err error)
 }
 
 // Tree is where a run works.

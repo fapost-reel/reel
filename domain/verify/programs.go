@@ -36,6 +36,8 @@ type Asked struct {
 	ranges []versions
 	// pinned says that the file names the version people work with, and not the oldest that will do.
 	pinned bool
+	// npm says that npm runs the scripts: it comes with Node, while pnpm and yarn may be there without one.
+	npm bool
 	// doubt says that a file of the project names a version that is not understood.
 	doubt bool
 }
@@ -102,8 +104,9 @@ func Programs(profiles []string, tree Tree) ([]Asked, error) {
 	if err != nil {
 		return nil, err
 	}
+	npm := c.manager(texts["package.json"]) == "npm"
 	for i := range out {
-		out[i].Needed, out[i].doubt = needed, doubt
+		out[i].Needed, out[i].doubt, out[i].npm = needed, doubt, npm
 	}
 	return out, nil
 }
@@ -260,13 +263,13 @@ func (v version) next(n int) version {
 // what the program said is no version. held says that no run can pass as it is: a check needs the program,
 // and there is none or it is older than anything the project asks for. said is what the program answered.
 // narrowed says that the checks run only what a change reaches, which may be nothing that starts the
-// program; one that is not there blocks them all the same.
+// program; without Node an npm that is not there blocks them all the same.
 func Unmet(asked []Asked, said string, found, narrowed bool) (line string, held bool) {
 	if len(asked) == 0 {
 		return "", false
 	}
 	if !found {
-		return asked[0].unmet("none"), asked[0].Needed
+		return asked[0].unmet("none"), asked[0].Needed && (!narrowed || asked[0].npm)
 	}
 	m := saidVersion.FindStringSubmatch(said)
 	if m == nil {
@@ -293,7 +296,3 @@ func (a Asked) older(v version) bool {
 func (a Asked) unmet(has string) string {
 	return fmt.Sprintf("the project asks for Node %s (%s), and the sandbox finds %s", a.Wants, a.Where, has)
 }
-
-// HowToInstall says how a Node comes to where the sandbox finds it.
-const HowToInstall = "install a newer one with `brew install node`, or `brew upgrade node` where Homebrew has one; " +
-	"what is installed in the home folder, as by nvm, the sandbox does not read"

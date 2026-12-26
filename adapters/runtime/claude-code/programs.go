@@ -31,13 +31,17 @@ var plainProgram = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]*$`)
 const askVersion = `at=$(whence -p -- "$1") || { print -r -- absent; exit 0; }; print -r -- found; exec "$at" --version`
 
 // ProgramVersion asks a program for its version in the sandbox, by the shell and the PATH of a check,
-// with no project, no network and no token.
-func (r *Runtime) ProgramVersion(ctx context.Context, program string) (said string, found bool, err error) {
+// with no project, no network and no token. tools are those of the home folder that the project's checks get.
+func (r *Runtime) ProgramVersion(ctx context.Context, program string, tools []workspace.HomeTool) (said string, found bool, err error) {
 	if r.Sandbox == nil || !filepath.IsAbs(r.Data) {
 		return "", false, misconfigured("the runtime has no sandbox or no data directory")
 	}
 	if !plainProgram.MatchString(program) {
 		return "", false, misconfigured("%q is no name of a program", program)
+	}
+	folders, err := r.open(tools)
+	if err != nil {
+		return "", false, misconfigured("%w", err)
 	}
 	r.asking.Lock()
 	defer r.asking.Unlock()
@@ -60,7 +64,11 @@ func (r *Runtime) ProgramVersion(ctx context.Context, program string) (said stri
 			return "", false, err
 		}
 	}
-	if err := os.WriteFile(filepath.Join(state, loginFile), loginText(cli), 0o600); err != nil {
+	var bins []string
+	for _, f := range folders {
+		bins = append(bins, f.Bin)
+	}
+	if err := os.WriteFile(filepath.Join(state, loginFile), loginText(cli, bins...), 0o600); err != nil {
 		return "", false, err
 	}
 	// The sandbox knows real paths only.
@@ -76,8 +84,11 @@ func (r *Runtime) ProgramVersion(ctx context.Context, program string) (said stri
 	}
 	limits := r.limits(id, cli, home, tree, state)
 	limits.Hosts = nil
+	for _, f := range folders {
+		limits.Tools = append(limits.Tools, f.Read...)
+	}
 	out, err := r.Sandbox.Run(ctx, limits, workspace.Command{
-		Path: "/bin/zsh", Args: []string{"-lc", askVersion, "zsh", program}, Env: nodeEnv(cli, home, state),
+		Path: "/bin/zsh", Args: []string{"-lc", askVersion, "zsh", program}, Env: nodeEnv(cli, home, state, bins...),
 	})
 	if err != nil {
 		return "", false, fmt.Errorf("%s does not say its version: %w", program, err)

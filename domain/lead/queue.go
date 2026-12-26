@@ -17,7 +17,6 @@ import (
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
-	"github.com/fapost-reel/reel/domain/verify"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -295,29 +294,15 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 			return l.suspend(ctx, p, "The work could not be sent", err, "Put that right")
 		}
 	}
-	if _, err := l.homeTools(p); err != nil {
-		return l.suspend(ctx, p, "No task was started", err, "See the settings of the project")
-	}
-	// Before the tree: a task whose checks have nowhere to run is not started.
-	var where executors.Place
-	if checkable(team) {
-		where, err = l.place(ctx, p, base)
-		switch {
-		case ctx.Err() != nil:
-			return nil
-		case errors.Is(err, nodes.ErrRefused):
-			return l.suspend(ctx, p, "No task was started", err, "See the settings of the project")
-		case err != nil:
-			return err
-		}
-	}
-	begun := nodes.Begun{Level: p.Reach}
-	begun.Programs, err = l.programs(ctx, p, base, team, where)
+	// Before the tree: a task whose checks have nowhere to run, or cannot pass there, is not started.
+	contained, programs, err := l.surroundings(ctx, p, base, team)
 	switch {
 	case ctx.Err() != nil:
 		return nil
+	case errors.Is(err, nodes.ErrRefused):
+		return l.suspend(ctx, p, "No task was started", err, "See the settings of the project")
 	case err != nil:
-		return l.suspend(ctx, p, "No task was started", err, "Put that right")
+		return err
 	}
 	derived, err := l.Engine.Source.Derived(ctx, p.Path, base, team.Profiles)
 	if err != nil {
@@ -326,7 +311,7 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 		}
 		return fmt.Errorf("what the profiles ask a tree to be given cannot be read: %w", err)
 	}
-	return l.start(ctx, t, p, task, base, mend, team.Carry, beyond(derived, team.Carry), where.Kind == verify.InContainer, begun)
+	return l.start(ctx, t, p, task, base, mend, team.Carry, beyond(derived, team.Carry), contained, nodes.Begun{Level: p.Reach, Programs: programs})
 }
 
 // beyond is what the profiles ask a tree to be given but for what the team names itself, which Create

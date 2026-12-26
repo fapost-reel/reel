@@ -11,6 +11,7 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
 	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
 )
@@ -58,7 +59,7 @@ func TestAFixLeavesTheCheckoutFree(t *testing.T) {
 	task(e, "other", process.T1)
 	chosen, err := e.Engine.PrepareFix(e.Ctx, e.Project.ID, "fix", "abc")
 	e.Must(err)
-	_, err = e.Engine.StartFix(e.Ctx, e.Project.ID, "fix", chosen, filepath.Join(t.TempDir(), "tree"), e.Project.Reach)
+	_, err = e.Engine.StartFix(e.Ctx, e.Project.ID, "fix", chosen, filepath.Join(t.TempDir(), "tree"), nodes.Begun{Level: e.Project.Reach})
 	e.Must(err)
 	d := e.Deps()
 	d.Machine = &machine{e: e}

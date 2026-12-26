@@ -191,7 +191,8 @@ contract only grows and each side ignores what it does not know.
 **Programs** (`domain/workspace`), the programs of this Mac as a stage finds them
 
 - MAY take a few seconds, and answer one question at a time.
-- MUST ask the program itself, in the sandbox, by the shell and the `PATH` of a check, with no project, network or token; tell one that
+- MUST ask the program itself, in the sandbox, by the shell and the `PATH` of a check, with the tools of the home folder it is
+  given and no project, network or token; tell one that
   is not there from one that does not answer, which is an error; end by itself; and leave no process and no folder.
 - MUST NOT know what version anybody needs.
 

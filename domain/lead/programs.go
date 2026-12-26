@@ -11,12 +11,36 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/verify"
+	"github.com/fapost-reel/reel/domain/workspace"
 )
+
+// howToMend says how a Node comes to where a stage finds it.
+const howToMend = "install a newer one with `brew install node`, or `brew upgrade node` where Homebrew has one, or allow one of nvm's " +
+	inSettings + ", under \"Tools in your home folder\"; nothing else there is read"
+
+// surroundings asks what of this Mac would stop a run from the commit, before anything is made for it: the
+// tools of the home folder, where its checks run and the versions of the programs they need. contained says that
+// the checks run in a container, programs is for nodes.Begun. What a person has to mend wraps nodes.ErrRefused.
+func (l *Leader) surroundings(ctx context.Context, p nodes.Project, commit string, team settings.Team) (contained bool, programs string, err error) {
+	tools, err := l.homeTools(p)
+	if err != nil {
+		return false, "", err
+	}
+	var where executors.Place
+	if checkable(team) {
+		if where, err = l.place(ctx, p, commit); err != nil {
+			return false, "", err
+		}
+	}
+	contained = where.Kind == verify.InContainer
+	programs, err = l.programs(ctx, p, commit, team, tools, contained)
+	return contained, programs, err
+}
 
 // programs is what a run from the commit is to say of a program of another version than the project asks
 // for, "" for nothing. An error, which wraps nodes.ErrRefused, says why no run can pass its checks. What
 // cannot be learnt holds no run. The sandbox is asked only where the project names a version.
-func (l *Leader) programs(ctx context.Context, p nodes.Project, commit string, team settings.Team, where executors.Place) (string, error) {
+func (l *Leader) programs(ctx context.Context, p nodes.Project, commit string, team settings.Team, tools []workspace.HomeTool, contained bool) (string, error) {
 	if l.Programs == nil {
 		return "", nil
 	}
@@ -28,15 +52,15 @@ func (l *Leader) programs(ctx context.Context, p nodes.Project, commit string, t
 	if len(asked) == 0 {
 		return "", nil
 	}
-	said, found, err := l.Programs.ProgramVersion(ctx, asked[0].Program)
+	said, found, err := l.Programs.ProgramVersion(ctx, asked[0].Program, tools)
 	if err != nil {
 		l.log().Warn("the version of a program is not known", "project", p.Path, "program", asked[0].Program, "error", err)
 		return "", nil
 	}
 	line, held := verify.Unmet(asked, said, found, team.FullRun == "ci")
 	// In a container the checks have programs of its own; the agents alone use this Mac's.
-	if held && where.Kind != verify.InContainer {
-		return "", fmt.Errorf("%w: %s: %s", nodes.ErrRefused, line, verify.HowToInstall)
+	if held && !contained {
+		return "", fmt.Errorf("%w: %s: %s", nodes.ErrRefused, line, howToMend)
 	}
 	return line, nil
 }

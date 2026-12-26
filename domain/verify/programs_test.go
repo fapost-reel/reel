@@ -108,6 +108,11 @@ func TestWhatIsToldNamesBothVersionsAndTheFile(t *testing.T) {
 		files[".nvmrc"] = pin
 		return files
 	}
+	locked := func(lock string) map[string]string {
+		files := engines(">=22")
+		files[lock] = ""
+		return files
+	}
 	for name, c := range map[string]struct {
 		files    map[string]string
 		profiles []string
@@ -137,6 +142,9 @@ func TestWhatIsToldNamesBothVersionsAndTheFile(t *testing.T) {
 		"older, checks narrowed":   {files: engines(">=22"), said: "v20.19.0", narrowed: true, want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds 20.19.0"},
 		"none, checks narrowed":    {files: engines(">=22"), missing: true, narrowed: true, want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds none", held: true},
 		"beside a link":            {files: both(">=22", "20"), link: ".nvmrc", said: "v20.19.0", want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds 20.19.0"},
+		"none, narrowed, on pnpm":  {files: locked("pnpm-lock.yaml"), missing: true, narrowed: true, want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds none"},
+		"none, narrowed, on yarn":  {files: locked("yarn.lock"), missing: true, narrowed: true, want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds none"},
+		"none, on pnpm":            {files: locked("pnpm-lock.yaml"), missing: true, want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds none", held: true},
 		"none, beside a doubt":     {files: both("latest", "22"), missing: true, want: "the project asks for Node 22 (.nvmrc), and the sandbox finds none", held: true},
 		"no check needs it":        {files: engines(">=22"), profiles: []string{"go"}, said: "v18.0.0", want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds 18.0.0"},
 		"none, and no need of it":  {files: engines(">=22"), profiles: []string{"generic"}, missing: true, want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds none"},

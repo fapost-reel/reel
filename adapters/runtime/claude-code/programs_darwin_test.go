@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fapost-reel/reel/adapters/hometools"
 	"github.com/fapost-reel/reel/adapters/sandbox/seatbelt"
+	"github.com/fapost-reel/reel/domain/workspace"
 )
 
 // The version is that of the program a check would start: the person's own shell may find another, in a
@@ -53,7 +55,7 @@ func TestAProgramIsAskedForItsVersionInTheRealSandbox(t *testing.T) {
 			}
 			// Finder leaves a file of its own in any folder it shows.
 			write(t, filepath.Join(f.runtime.Data, "programs", ".DS_Store"), "")
-			said, found, err := f.runtime.ProgramVersion(context.Background(), c.program)
+			said, found, err := f.runtime.ProgramVersion(context.Background(), c.program, nil)
 			if said != c.said || found != c.found || (err != nil) != c.fails {
 				t.Errorf("%q %v %v", said, found, err)
 			}
@@ -76,7 +78,7 @@ func TestTheNextQuestionClearsWhatAKilledReelLeft(t *testing.T) {
 	box := &counted{Sandbox: seatbelt.New(), keep: true}
 	f.runtime.Sandbox, f.runtime.programLimit = box, 2*time.Second
 	stub(t, filepath.Join(filepath.Dir(f.runtime.Program), "node"), "#!/bin/sh\n[ -e "+f.runtime.Program+".on ] || sleep 302\necho v20.0.0\n")
-	if _, _, err := f.runtime.ProgramVersion(context.Background(), "node"); err == nil {
+	if _, _, err := f.runtime.ProgramVersion(context.Background(), "node", nil); err == nil {
 		t.Fatal("control: the first question was answered")
 	}
 	left, err := os.ReadDir(filepath.Join(f.runtime.Data, "programs"))
@@ -85,7 +87,7 @@ func TestTheNextQuestionClearsWhatAKilledReelLeft(t *testing.T) {
 	}
 	stub(t, f.runtime.Program+".on", "")
 	box.keep, f.runtime.programLimit = false, 0
-	if said, found, err := f.runtime.ProgramVersion(context.Background(), "node"); said != "v20.0.0" || !found || err != nil {
+	if said, found, err := f.runtime.ProgramVersion(context.Background(), "node", nil); said != "v20.0.0" || !found || err != nil {
 		t.Errorf("%q %v %v", said, found, err)
 	}
 	if left, err := os.ReadDir(filepath.Join(f.runtime.Data, "programs")); err != nil || len(left) != 0 {
@@ -93,6 +95,33 @@ func TestTheNextQuestionClearsWhatAKilledReelLeft(t *testing.T) {
 	}
 	if out, _ := exec.Command("/bin/ps", "-axo", "command").Output(); strings.Contains(string(out), "sleep 302") {
 		t.Error("a process of the first question stays")
+	}
+}
+
+// The version is the one the project's own checks find: that of the home folder a person allowed goes
+// before the others, and without their word it is not seen.
+func TestTheVersionAPersonAllowedIsTheOneAsked(t *testing.T) {
+	t.Parallel()
+	f := newRun(t, nil, "")
+	f.runtime.Sandbox = seatbelt.New()
+	stub(t, filepath.Join(filepath.Dir(f.runtime.Program), "node"), "#!/bin/sh\necho v18.1.0\n")
+	home := realDir(t)
+	f.runtime.HomeTools = hometools.Home{Dir: home}
+	allowed := filepath.Join(home, ".nvm/versions/node/v22.3.0/bin/node")
+	if err := os.MkdirAll(filepath.Dir(allowed), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stub(t, allowed, "#!/bin/sh\necho v22.3.0\n")
+	for _, c := range []struct {
+		tools []workspace.HomeTool
+		said  string
+	}{{nil, "v18.1.0"}, {[]workspace.HomeTool{{Manager: "nvm", Version: "v22.3.0"}}, "v22.3.0"}} {
+		if said, found, err := f.runtime.ProgramVersion(context.Background(), "node", c.tools); said != c.said || !found || err != nil {
+			t.Errorf("%v: %q %v %v", c.tools, said, found, err)
+		}
+	}
+	if _, found, err := f.runtime.ProgramVersion(context.Background(), "node", []workspace.HomeTool{{Manager: "nvm", Version: "v23.0.0"}}); found || err == nil {
+		t.Errorf("a version that is gone: %v %v", found, err)
 	}
 }
 

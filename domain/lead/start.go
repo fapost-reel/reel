@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
@@ -153,16 +152,7 @@ func (l *Leader) ready(ctx context.Context, project, task string, begun *nodes.B
 	} else if err != nil {
 		return "", err
 	}
-	if _, err := l.homeTools(p); err != nil {
-		return "", err
-	}
-	var where executors.Place
-	if checkable(team) {
-		if where, err = l.place(ctx, p, head); err != nil {
-			return "", err
-		}
-	}
-	if begun.Programs, err = l.programs(ctx, p, head, team, where); err != nil {
+	if _, begun.Programs, err = l.surroundings(ctx, p, head, team); err != nil {
 		return "", err
 	}
 	// Asked here and not only at the start: a new task's folder is made in between, and stays.
