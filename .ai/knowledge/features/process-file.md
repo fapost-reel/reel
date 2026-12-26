@@ -82,7 +82,8 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   that Reel's text no longer has, an instruction for no stage, any other file in `.reel/` but a
   `README.md`, `tracker.md`, which is no part of the process and is read when an issue is
   (adr-20261224-an-issue-is-read-by-a-short-step), and `hooks.yaml` with `hooks/`, read after a pull request is opened or merged
-  (adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed). A fault in either stops no run. A person would otherwise believe that their setting works.
+  (adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed). A fault in either stops no run. The
+  record `attached.json` is let through too: `reel attach` writes it, and it is no part of the process. A person would otherwise believe that their setting works.
 - The headings of the default texts and the fields of the process file are an interface: projects refer to them.
   Renaming one breaks their overrides, with an error.
 - A stage is given only those of its inputs that a stage of the same route writes before it. An input is left out only when

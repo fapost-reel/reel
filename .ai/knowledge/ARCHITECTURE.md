@@ -13,7 +13,10 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 ## Built
 
 - **jigformat** (`domain/jigformat`) — lossless reading and one-field edits of Jig's knowledge, specs, task files
-  and queue, and the counting of a roadmap as Jig counts it (feature-jigformat). The format version check covers the queue only; attach and detach are not built.
+  and queue, and the counting of a roadmap as Jig counts it (feature-jigformat). It reads Jig's manifest and refuses an unknown major version.
+- **attach** (`domain/attach`) — which files the next commit has when Reel takes Jig's place and when it leaves, and what a person
+  is asked first. It works on the files of a commit and touches nothing; `adapters/project/git` makes the commit on a branch of
+  its own, and `reel attach` and `reel detach` in `cmd/reel` show it and ask.
 - **The core** (feature-core-model) — plain Go packages; `nodes` depends on the others, never the reverse:
   - **process** (`domain/process`) — a project's process: routes and stages, Reel's default process file and stage
     instructions, a project's override of them, and the versions of both (feature-process-file);
@@ -144,7 +147,6 @@ Plain Go packages under `domain/<module>/`; none imports the framework
   (adr-20261221-an-executor-is-runtime-provider-and-model).
 - **workspace** — still to come: one shared reading tree per commit, port offsets and the fork limit
   (adr-20261221-macos-only-with-a-launchd-daemon).
-- **jigformat** — still to come: the version check of the whole format, attach and detach.
 - **evaluation** — checkers, evaluators, verdicts, evidence, reference tasks and experiments.
 - **external** — still to come: the signals of the forge, the board and the channel, external review rounds per
   reviewer and pull request, incoming review requests by state and their macOS notification, the board's
@@ -201,8 +203,9 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
 2. **A fork.** From any node the person forks onto another executor or route → the new node reuses its
    parents' outputs → both branches run side by side → the person picks a result → the other trees are
    cleaned up.
-3. **Attach.** `reel attach` reads Jig's manifest, removes Jig's machinery (asking about edited files),
-   keeps knowledge, specs, tasks and the queue, and commits; `reel detach` leaves a valid Jig project.
+3. **Attach.** `reel attach` reads Jig's manifest, asks about edited files and makes a commit on the branch `reel/attach` that
+   removes Jig's machinery, puts Reel's skill and tools there and keeps knowledge, specs, tasks and the queue. It holds once it is
+   merged. `reel detach` does the same the other way, from the project's history, and leaves a valid Jig project.
 
 ## System-wide constraints and invariants
 
