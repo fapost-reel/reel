@@ -228,7 +228,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/delivery/laravel/laravel.go`, `reverb.go` | `sendWithin` 2 s; `reverbStarts` 10 s, `reverbPause` 1 s |
 | `adapters/delivery/laravel/handlers/frame/frame.go` | `wordsWithin` 2 s to ask a forge for the words of a page, which may start git, ssh or glab |
 | `adapters/delivery/laravel/live/live.go` | Journal looked at every 250 ms, in a `batch` of 500 |
-| `adapters/delivery/laravel/handlers` | `runsShown` 50, `decidedShown` 3, `listed` 50 decisions, `journalShown` 200, `textShown` 200 KiB; `reasonLimit`, which is `acts.ReasonLimit`, for the reason of a dismissed finding; `answerLimit` 4000 characters for a remark on a design and for each answer there |
+| `adapters/delivery/laravel/handlers` | `decidedShown` 3, `listed` 50 decisions, `journalShown` 200, `textShown` 200 KiB; `reasonLimit`, which is `acts.ReasonLimit`, for the reason of a dismissed finding; `answerLimit` 4000 characters for a remark on a design and for each answer there |
 | `adapters/delivery/acts` | `SettledShown` 20 proposals decided lately, on the page "Waiting for you" and in the tool `waiting` |
 | `resources/js/components/CopyId.vue` | "Copied" stands for 2 s after a task's id was copied |
 | `resources/js/components/FileNames.vue` | `few` 5 names of a list are shown, the rest counted |

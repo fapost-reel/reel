@@ -15,6 +15,12 @@
 .judged details ul { margin-top: 8px; }
 .judged p > a { margin-left: 8px; }
 
+/* The runs of the task, folded under the run's line. */
+.task-runs { padding: 8px 18px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.task-runs summary { font-weight: 600; }
+.task-runs ul { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.task-runs li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+
 /* Whether the issue of the task has changed. Its texts are long and other people's. */
 .issue-change { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .issue-change > * { max-width: 100ch; }
