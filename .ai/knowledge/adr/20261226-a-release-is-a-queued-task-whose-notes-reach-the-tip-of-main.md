@@ -64,7 +64,7 @@ own record of the last release it merged stands before the line, which a squash 
 **What proves which commit was the release** is the sent commit on the branch, or the oldest later commit at which the files the release
 changed hold exactly what was sent. Where what was sent is known, a commit that brought more than that is listed all the same; one
 known only by its `Release-Notes-Through:` line is not. A tag proves only that the release is
-tagged, not which commit it was. A number in a title proves nothing: on GitLab it is an issue's, and anybody may write it. Without
+tagged, not which commit it was, with tags of one prefix or of several. A number in a title proves nothing: on GitLab it is an issue's, and anybody may write it. Without
 proof everything after the notes is listed, the release's own commit too: a list that is too long costs a line, one that is too short
 a change nobody hears of. That a release Reel did not merge was merged is recorded on the same proof or on the forge's own answer
 about the request, never on a guess.

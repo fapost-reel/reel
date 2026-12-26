@@ -32,8 +32,10 @@ git and the queue and keeps nothing of its own.
   nothing is prepared or sent. A live message reads the queue and the tasks again over the branch already read.
 - The last release is the nearer to the tip of the greatest tag `X.Y.Z` and the last merged release, by Reel's record or by a commit
   with `Release-Notes-Through:`. A tag on a later commit than the release it is of says only that it is tagged, as `make release` tags the
-  tip: what was merged between the two is listed. Tags of several prefixes are several things released apart: the rules' `Tag:` line picks one, or the
-  person does on the page; a release that is merged and not tagged is then not recognised, and its changes are listed again.
+  tip: what was merged between the two is listed.
+- Tags of several prefixes are several things released apart: the rules' `Tag:` line picks one, or the person does on the page. A
+  release that is merged and not tagged is then not recognised, and its changes are listed again. A `Release-Notes-Through:` line names no
+  prefix: between two tags of one prefix the list goes from the oldest such line that no other prefix's tag stands on, so it may be long.
 - A release that ended without a merge is not a dead end: the page says how it ended and offers "Prepare it anew" or "Drop the plan",
   and asks to close the old request. Reel closes no request.
 - Where Reel does not know whether a release was merged, the page says so and offers no second one; "Drop the plan" stays, and warns.
