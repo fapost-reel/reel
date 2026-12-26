@@ -15,6 +15,7 @@ paths:
   - domain/lead/roadmap.go
   - adapters/delivery/laravel/resources/js/components/FileItemForm.vue
   - adapters/delivery/laravel/resources/js/components/SentRoadmap.vue
+  - adapters/delivery/laravel/resources/js/components/SentSpec.vue
 summary: "What the specs page shows and promises: the default branch's roadmaps counted as Jig counts them, task states from the working folder, and the roadmap edits a person sends from it with one press."
 reviewed_at: 2026-12-26
 ---
@@ -62,6 +63,9 @@ A roadmap is where a person sees how far an idea is built and what may go next, 
   that the queue cannot hold the task back for it.
 - Tasks of the specification that no item names — left by a press whose set was not recorded or not merged — are offered first under
   "One that is there", and the form for a new task names them.
+- The text of a specification changes only by an agent's draft that the person sends from "Waiting for you"
+  (adr-20261226-a-specification-is-edited-by-an-agents-draft-and-a-persons-press). The page shows, under each specification, the newest
+  such set with its state and its pull request, so the person sees where their press went.
 
 ## Decisions and rejected alternatives
 

@@ -305,7 +305,7 @@ attempt alone.
 - MUST merge only the commit it is given, and refuse (`ErrRefused`) when a rule of the branch still asks for something, also
   for an account that could pass it by; report checks it cannot read in full as an error, never as passed.
 - MUST refuse in `Merge` a commit on which no check ran. `MergeUnchecked` takes such a commit and differs in nothing
-  else: a failed or pending check holds it too. It is for a change the person saw in full, of the team's file or of decisions on knowledge, never for a run's work.
+  else: a failed or pending check holds it too. It is for a change the person saw in full, of the team's file, of decisions on knowledge, of a roadmap or of a specification's text, never for a run's work.
 - MUST count a check that failed until a later success of the same check answers for it, never a skipped, cancelled or running
   one; read every attempt; wait for a workflow run that has not ended, whatever it has listed; and let what it cannot tell count as
   failed, or fail itself (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch). On GitLab the pipeline is what counts, and only its own jobs run again answer for it
@@ -354,11 +354,11 @@ attempt alone.
   and the branch parted; say apart "no repository", "no copy of it" and "no history in common"; take a copy of another
   repository for none; and fail, never give an empty answer, for what it could not read.
 
-**Publisher** (`domain/lead`), a change of the team's file, a set of decisions on knowledge or a set of roadmap edits
+**Publisher** (`domain/lead`), a change of the team's file, a set of decisions on knowledge, a set of roadmap edits or a set of edits of a specification
 
 - MAY refuse (`ErrFileChanged`) when a file on the commit is another than the one it is given.
 - MUST commit exactly the files it is given with exactly their bytes, on the commit it is given, as the person: the team's file alone, documents
-  that are regular files under `.ai/knowledge/` of that commit already, or one `.ai/specs/<id>/roadmap.md` that is there.
+  that are regular files under `.ai/knowledge/` of that commit already, one `.ai/specs/<id>/roadmap.md` that is there, or `spec.md`, `roadmap.md` or both of one specification that are there.
 - MUST give the same
   hash for the same arguments and send no commit under another; ask `may` right before a step takes effect; and do
   nothing for a step that took effect already, so that a restart opens no second pull request.
