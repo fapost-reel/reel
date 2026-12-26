@@ -99,3 +99,4 @@ The page and Reverb of next, asked for as a check starts, are closed to stable's
 - A second clone of one repository is another project to both lines.
 - Nothing tests that a change of what is written came with a migration; the review looks for it (convention-core-ports).
 - A build that ends after it was confirmed stops Reel, and it does not fall back: something may have been sent already.
+  Where Reel starts at login, launchd starts the same build again (adr-20261226-reel-starts-at-login-through-a-fixed-copy).
