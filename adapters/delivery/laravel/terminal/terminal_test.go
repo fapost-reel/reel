@@ -35,6 +35,13 @@ type conversation struct {
 	// deaf takes nothing of what is typed; slow is how long the cleaning takes.
 	deaf bool
 	slow time.Duration
+	// spent is what it says it has cost so far, redraws what a new size makes it write, and gate holds
+	// its first write until it is closed.
+	spent   float64
+	redraws string
+	gate    chan struct{}
+	inWrite bool
+	ended   string
 
 	mu     sync.Mutex
 	typed  string
@@ -71,18 +78,36 @@ func (c *conversation) Write(p []byte) (int, error) {
 		return 0, errors.New("gone")
 	}
 	c.mu.Lock()
+	gate, first := c.gate, !c.inWrite
+	c.inWrite = true
+	c.mu.Unlock()
+	if gate != nil && first {
+		<-gate
+	}
+	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.typed += string(p)
 	return len(p), nil
 }
 
+func (c *conversation) writing() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.inWrite
+}
+
 func (c *conversation) Cost() (float64, bool)   { return 0, false }
+func (c *conversation) Spent() (float64, bool)  { return c.spent, c.spent > 0 }
 func (c *conversation) Memory() ([]byte, error) { return nil, nil }
 
 func (c *conversation) Resize(cols, rows int) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.sizes = append(c.sizes, [2]int{cols, rows})
+	if c.redraws != "" {
+		go func(text string) { _, _ = c.agent.Write([]byte(text)) }(c.redraws)
+		c.redraws = ""
+	}
 	return nil
 }
 
@@ -700,78 +725,27 @@ func TestWhatAConversationSaysAsItOpens(t *testing.T) {
 	}
 }
 
-// talk asks for a terminal of a project's conversation.
-func (d *desk) talk(project string) (string, error) {
-	return d.terminals.Issue(terminal.What{Project: project, Name: executors.ConversationPrefix + project, Conversation: true})
-}
-
-// One conversation of a project is open at a time, from the ticket that is used to the end of its
-// cleaning, and each refusal says which of the two it is.
-func TestOneConversationOfAProject(t *testing.T) {
-	const open, closing = "A conversation of this project is open in another tab.", "The earlier conversation of this project is still closing. Try again in a moment."
-	d := newDesk(t)
-	d.prepare = func(c *conversation) { c.slow = time.Second }
-	first, err := d.talk("p1")
-	if err != nil {
-		t.Fatal(err)
+// The dialog about a new task and a conversation about a step end with their page, as before.
+func TestOtherTerminalsStillEndWithTheirPage(t *testing.T) {
+	for name, what := range map[string]terminal.What{
+		"a dialog":                 {Project: "p1"},
+		"a conversation of a step": {Project: "p1", Run: "r", Node: "n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDesk(t)
+			id, err := d.terminals.Issue(what)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, _ := d.dial(id)
+			if got := s.next(); got != `{"type":"started"}` {
+				t.Fatal(got)
+			}
+			c := <-d.opened
+			_ = s.conn.CloseNow()
+			if !c.isClosed() {
+				t.Error("the agent was not stopped")
+			}
+		})
 	}
-	// A ticket that nobody used holds nothing.
-	second, err := d.talk("p1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, _ := d.dial(first)
-	if got := s.next(); got != `{"type":"started"}` {
-		t.Fatal(got)
-	}
-	running := <-d.opened
-	if _, err := d.talk("p1"); err == nil || err.Error() != open {
-		t.Errorf("a second ticket: %v", err)
-	}
-	// The other ticket, issued before, is refused as it is used, with the same words.
-	late, _ := d.dial(second)
-	if why := late.ended(); why != open {
-		t.Errorf("the second socket: %q", why)
-	}
-	if len(d.opened) != 0 {
-		t.Fatal("a second agent was started")
-	}
-	// Another project and a dialog are not held.
-	if _, err := d.talk("p2"); err != nil {
-		t.Errorf("another project: %v", err)
-	}
-	if _, err := d.terminals.Issue(terminal.What{Project: "p1"}); err != nil {
-		t.Errorf("a dialog: %v", err)
-	}
-	// The page is reloaded: the earlier one is still being cleaned up.
-	_ = s.conn.CloseNow()
-	eventually(t, "the closing is told", func() bool {
-		_, err := d.talk("p1")
-		return err != nil && err.Error() == closing
-	})
-	eventually(t, "the place is free", func() bool {
-		_, err := d.talk("p1")
-		return err == nil
-	})
-	if !running.isClosed() {
-		t.Error("freed before the cleaning")
-	}
-}
-
-// A start that fails frees the place.
-func TestAConversationThatDidNotStartHoldsNothing(t *testing.T) {
-	d := newDesk(t)
-	d.opening = func(context.Context) error { return errors.New("no agent") }
-	id, err := d.talk("p1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, _ := d.dial(id)
-	if why := s.ended(); why != "no agent" {
-		t.Fatal(why)
-	}
-	eventually(t, "the place is free", func() bool {
-		_, err := d.talk("p1")
-		return err == nil
-	})
 }

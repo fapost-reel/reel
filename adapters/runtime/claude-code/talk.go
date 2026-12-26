@@ -670,6 +670,16 @@ func (c *conversation) Cost() (float64, bool) {
 	return c.usd, c.priced
 }
 
+// Spent reads what the CLI last told its status line, and after the end what it cost.
+func (c *conversation) Spent() (float64, bool) {
+	select {
+	case <-c.done:
+		return c.usd, c.priced
+	default:
+	}
+	return c.attempt.cost()
+}
+
 // Memory waits for the end of the conversation.
 func (c *conversation) Memory() ([]byte, error) {
 	<-c.done

@@ -104,6 +104,9 @@ type Conversation interface {
 	// Cost waits for the end of the conversation and gives what it cost as the runtime estimates it,
 	// known false where it cannot say.
 	Cost() (usd float64, known bool)
+	// Spent gives what the conversation has cost so far, as the runtime estimates it, without waiting
+	// for its end; known is false where it cannot say.
+	Spent() (usd float64, known bool)
 	// Memory waits for the end of the conversation and gives its session for a later one, nil when
 	// Keep was false or nothing was said. Its bytes mean something to the runtime alone. A session that
 	// holds a known secret is not given: the error says so.

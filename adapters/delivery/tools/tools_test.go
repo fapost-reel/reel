@@ -365,3 +365,30 @@ func (f *fixture) classed(task string) {
 		f.Fatal(err)
 	}
 }
+
+// A conversation that goes on may try again what it did not see answered: the tools file and start
+// nothing twice, and refuse a proposal for a state that has passed.
+func TestARepeatedActIsRefused(t *testing.T) {
+	f := newFixture(t)
+	f.must(f.root, "file_tasks", two)
+	refused := func(name, args string) {
+		t.Helper()
+		if text, failed := f.call(f.root, name, args); !failed {
+			t.Errorf("%s again: %s", name, text)
+		}
+	}
+	refused("file_tasks", two)
+	const fix = `{"id":"word","title":"The word","goal":"Change the word in a.go."}`
+	var fixed struct{ Run string }
+	if err := json.Unmarshal([]byte(f.must(f.root, "small_fix", fix)), &fixed); err != nil || fixed.Run == "" {
+		t.Fatalf("%v %+v", err, fixed)
+	}
+	refused("small_fix", fix)
+	f.classed("a")
+	f.must(f.root, "start_task", `{"task":"a"}`)
+	refused("start_task", `{"task":"a"}`)
+	if err := f.engine.Cancel(f.ctx, fixed.Run, "no"); err != nil {
+		t.Fatal(err)
+	}
+	refused("propose", `{"kind":"cancel_run","run":"`+fixed.Run+`","reason":"x"}`)
+}
