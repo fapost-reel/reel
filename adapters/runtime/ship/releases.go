@@ -81,9 +81,6 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix
 			break
 		}
 	}
-	// A release that is merged and not yet tagged tells of itself in its commit, and the nearer the
-	// tip of the two is the last. Among several things released apart such a commit does not say
-	// whose it is, and taking another's would leave changes untold.
 	// Among several things released apart a tag set after more was merged leaves unknown which commit
 	// its release was, and from is then where what is to be told ends, -1 otherwise.
 	tagAt, from := at, -1
@@ -92,6 +89,9 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix
 			return none, err
 		}
 	}
+	// A release that is merged and not yet tagged tells of itself in its commit, and the nearer the
+	// tip of the two is the last. Among several things released apart such a commit does not say
+	// whose it is, and taking another's would leave changes untold.
 	if !several {
 		places, err := line.described(ctx, mine, len(line.commits), 1)
 		if err != nil {
