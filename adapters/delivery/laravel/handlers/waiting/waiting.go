@@ -88,43 +88,56 @@ type List struct {
 // Show is the page of what waits for the person in a project.
 func (h *Handler) Show(r *web.Request) *web.Response {
 	var f frame.Frame
-	list := List{Important: []*Item{}, Rest: []*Item{}, Outdated: []Proposal{}, Decided: []Proposal{}}
+	var list List
 	now := h.Now()
 	err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
 		if f, err = frame.Load(tx, r.PathValue("project"), now); err != nil {
 			return err
 		}
-		waits, err := acts.ForPerson(tx, f.Project.ID)
-		if err != nil {
-			return err
-		}
-		if list.Important, err = items(tx, waits.Important, now); err != nil {
-			return err
-		}
-		if list.Rest, err = items(tx, waits.Rest, now); err != nil {
-			return err
-		}
-		for _, o := range waits.Outdated {
-			p := shown(o.Proposal)
-			p.Why = o.Why
-			list.Outdated = append(list.Outdated, p)
-		}
-		settled, err := tx.Proposals(nodes.ProposalFilter{Project: f.Project.ID, Settled: true, Limit: acts.SettledShown})
-		for _, p := range settled {
-			list.Decided = append(list.Decided, shown(p))
-		}
+		list, err = Read(tx, f.Project.ID, now)
 		return err
 	})
 	if err != nil {
 		return frame.Fail(err)
 	}
-	// The files are read after the snapshot, like every file.
-	for _, item := range append(append([]*Item{}, list.Important...), list.Rest...) {
-		h.fill(r, item)
-	}
+	h.Fill(r, list)
 	props := f.Props()
 	props["list"] = list
 	return inertia.Render("Waiting", props)
+}
+
+// Read is what waits for the person in a project, as every page that shows it has it, inside the
+// transaction of that page. Fill completes it.
+func Read(tx nodes.Tx, project string, now time.Time) (List, error) {
+	list := List{Important: []*Item{}, Rest: []*Item{}, Outdated: []Proposal{}, Decided: []Proposal{}}
+	waits, err := acts.ForPerson(tx, project)
+	if err != nil {
+		return list, err
+	}
+	if list.Important, err = items(tx, waits.Important, now); err != nil {
+		return list, err
+	}
+	if list.Rest, err = items(tx, waits.Rest, now); err != nil {
+		return list, err
+	}
+	for _, o := range waits.Outdated {
+		p := shown(o.Proposal)
+		p.Why = o.Why
+		list.Outdated = append(list.Outdated, p)
+	}
+	settled, err := tx.Proposals(nodes.ProposalFilter{Project: project, Settled: true, Limit: acts.SettledShown})
+	for _, p := range settled {
+		list.Decided = append(list.Decided, shown(p))
+	}
+	return list, err
+}
+
+// Fill reads what the items' questions are about: files, which are read after the snapshot, like
+// every file.
+func (h *Handler) Fill(ctx context.Context, list List) {
+	for _, item := range append(append([]*Item{}, list.Important...), list.Rest...) {
+		h.fill(ctx, item)
+	}
 }
 
 func items(tx nodes.Tx, list []acts.Item, now time.Time) ([]*Item, error) {

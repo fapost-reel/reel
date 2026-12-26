@@ -127,15 +127,18 @@ type Tasks struct {
 	// unstartable is what a start of a task is refused with.
 	unstartable map[string]error
 	uncreatable map[string]error
+	revision    int64
+	asked       map[string]bool
+	alter       func(string, *nodes.Queue)
+	gates       map[string]gate
+	review      reviewFiles
+	standing    map[string]nodes.TaskStanding
+	// reasons are why a task waits for another, by "task on".
+	reasons map[string]string
 	// unqueuable is what a batch is refused with, unabandonable an abandon.
 	unqueuable    error
 	unabandonable error
 	notToAbandon  error
-	revision      int64
-	asked         map[string]bool
-	alter         func(string, *nodes.Queue)
-	gates         map[string]gate
-	review        reviewFiles
 }
 
 // gate are the files of a task's gate.
@@ -256,7 +259,11 @@ func (t *Tasks) Create(_ string, n nodes.NewTask) error {
 	}
 	// An unreadable pattern files the task without an issue.
 	pattern, _ := jigformat.ParseIssuePattern(t.Pattern)
-	t.all[n.ID] = nodes.TaskFiles{Brief: []byte("# " + n.Title + "\n"), Class: n.Class, Status: "active", Depth: n.Depth, Issue: pattern.Of(n.ID)}
+	brief := "# " + n.Title + "\n"
+	if n.Spec != "" {
+		brief += "\nSpec: " + n.Spec + "\n\n## Goal\n\n" + n.Goal + "\n"
+	}
+	t.all[n.ID] = nodes.TaskFiles{Brief: []byte(brief), Class: n.Class, Status: "active", Depth: n.Depth, Issue: pattern.Of(n.ID)}
 	return nil
 }
 
@@ -302,7 +309,22 @@ func (t *Tasks) List(string) ([]nodes.TaskInfo, error) {
 	return out, nil
 }
 
-func (t *Tasks) Standing(string) (map[string]nodes.TaskStanding, error) { return nil, nil }
+// Standing is what SetStanding said, nil while nothing was said.
+func (t *Tasks) Standing(string) (map[string]nodes.TaskStanding, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return maps.Clone(t.standing), nil
+}
+
+// SetStanding is what Jig's files say of a task a roadmap may name.
+func (t *Tasks) SetStanding(id string, s nodes.TaskStanding) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.standing == nil {
+		t.standing = map[string]nodes.TaskStanding{}
+	}
+	t.standing[id] = s
+}
 
 func (t *Tasks) Queue(root string) (nodes.Queue, error) {
 	t.mu.Lock()
@@ -811,35 +833,140 @@ func (t *Tasks) SetIssue(id, issue string) {
 	t.all[id] = f
 }
 
-// CheckAll, EnqueueAll, Unstarted, EditBrief and ReplaceBrief serve a batch and an edit with no
-// sections and no refusals of a batch: the adapter's tests hold those.
-func (t *Tasks) CheckAll(string, []nodes.Queueing) error { return nil }
-
-func (t *Tasks) EnqueueAll(root string, batch []nodes.Queueing) error {
+// CheckAll refuses as the adapter does a wait for a task that is neither in the batch nor queued,
+// and a circle of waits. It keeps no levels.
+func (t *Tasks) CheckAll(_ string, batch []nodes.Queueing) error {
 	t.mu.Lock()
-	err := t.unqueuable
-	t.mu.Unlock()
-	if err != nil {
-		return err
+	defer t.mu.Unlock()
+	return t.checkAll(batch)
+}
+
+// checkAll is CheckAll with the lock held.
+func (t *Tasks) checkAll(batch []nodes.Queueing) error {
+	waits := map[string][]string{}
+	for id, on := range t.waits {
+		waits[id] = slices.Clone(on)
+	}
+	there := map[string]bool{}
+	for _, q := range t.queue {
+		there[q.id] = true
 	}
 	for _, e := range batch {
-		if err := t.Enqueue(root, e.ID, e.Priority); err != nil {
-			return err
+		there[e.ID] = true
+	}
+	var reaches func(from, to string, seen map[string]bool) bool
+	reaches = func(from, to string, seen map[string]bool) bool {
+		if from == to {
+			return true
 		}
-		t.mu.Lock()
-		for _, after := range e.After {
-			if t.waits == nil {
-				t.waits = map[string][]string{}
+		if seen[from] {
+			return false
+		}
+		seen[from] = true
+		return slices.ContainsFunc(waits[from], func(on string) bool { return reaches(on, to, seen) })
+	}
+	for _, e := range batch {
+		for _, w := range e.After {
+			if !there[w.Task] || reaches(w.Task, e.ID, map[string]bool{}) {
+				return fmt.Errorf("%w: %s after %s", nodes.ErrRefused, e.ID, w.Task)
 			}
-			t.waits[e.ID] = append(t.waits[e.ID], after.Task)
+			waits[e.ID] = append(waits[e.ID], w.Task)
 		}
-		t.mu.Unlock()
 	}
 	return nil
 }
 
-func (t *Tasks) Unstarted(string, string) error { return nil }
+// EnqueueAll files every task of the batch with what it waits for, or none.
+func (t *Tasks) EnqueueAll(_ string, batch []nodes.Queueing) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.unqueuable != nil {
+		return t.unqueuable
+	}
+	if err := t.checkAll(batch); err != nil {
+		return err
+	}
+	for _, e := range batch {
+		if _, ok := t.all[e.ID]; !ok {
+			return nodes.ErrNotFound
+		}
+	}
+	for _, e := range batch {
+		t.queue = slices.DeleteFunc(t.queue, func(q queued) bool { return q.id == e.ID })
+		t.queue = append(t.queue, queued{e.ID, e.Priority})
+		for _, w := range e.After {
+			if t.waits == nil {
+				t.waits, t.reasons = map[string][]string{}, map[string]string{}
+			}
+			if t.reasons == nil {
+				t.reasons = map[string]string{}
+			}
+			t.waits[e.ID] = append(t.waits[e.ID], w.Task)
+			t.reasons[e.ID+" "+w.Task] = w.Reason
+		}
+	}
+	t.revision++
+	return nil
+}
 
+// Waits are what a queued task waits for, with why.
+func (t *Tasks) Waits(id string) (out []nodes.After) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, on := range t.waits[id] {
+		out = append(out, nodes.After{Task: on, Reason: t.reasons[id+" "+on]})
+	}
+	return out
+}
+
+// Unstarted refuses a task that is not active or that Standing calls started.
+func (t *Tasks) Unstarted(_, id string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.unstarted(id)
+}
+
+func (t *Tasks) unstarted(id string) error {
+	f, ok := t.all[id]
+	switch {
+	case !ok:
+		return nodes.ErrNotFound
+	case f.Status != "active" || t.standing[id].Started:
+		return fmt.Errorf("%w: %s was started or is not active", nodes.ErrRefused, id)
+	}
+	return nil
+}
+
+// LinkSpec adds the Spec: line under the title as the adapter does, and refuses what it refuses but
+// for the levels of the queue, which the fake does not keep.
+func (t *Tasks) LinkSpec(_, id, spec, expected string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	f, ok := t.all[id]
+	if !ok {
+		return nodes.ErrNotFound
+	}
+	if artifacts.Digest(f.Brief) != expected {
+		return nodes.ErrFileChanged
+	}
+	for line := range strings.SplitSeq(string(f.Brief), "\n") {
+		if strings.HasPrefix(line, "Spec: ") {
+			if line == "Spec: "+spec {
+				return nil
+			}
+			return fmt.Errorf("%w: %s names another specification", nodes.ErrRefused, id)
+		}
+	}
+	if err := t.unstarted(id); err != nil {
+		return err
+	}
+	title, rest, _ := strings.Cut(string(f.Brief), "\n")
+	f.Brief = []byte(title + "\n\nSpec: " + spec + "\n" + rest)
+	t.all[id] = f
+	return nil
+}
+
+// EditBrief and ReplaceBrief serve an edit with no sections: the adapter's tests hold those.
 func (t *Tasks) EditBrief(string, string, nodes.BriefEdit, string) ([]byte, []byte, error) {
 	return nil, nil, nodes.ErrRefused
 }

@@ -57,7 +57,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   branch). What the ports promise: convention-core-ports.
 - **The daemon and the interface** (adr-20261222-one-door-in-front-of-the-daemon, convention-daemon-and-page):
   - `cmd/reel` — the program, which keeps the last build that served beside the records (`last-good/` of the data folder) and
-    says on "This Mac" which build runs and what a stop would cut off; and where the product's adapters are wired: the command `serve`
+    says on "This Mac" which build runs and what a stop would cut off, and lists the programs Reel itself uses: whether
+    each is there by Reel's own `PATH`, its version as the sandbox finds it; and where the product's adapters are wired: the command `serve`
     (adr-20261222-everything-is-done-on-the-page), `login`, which starts stable when the person logs in, and `mcp`, which an agent's client starts
     (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own); running a task needs macOS, elsewhere the page only shows;
   - `serve --next` is the line *next* beside stable: a data folder marked `next`, no messages, checks closed and in no container, and no project
@@ -67,9 +68,11 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - `adapters/builds/local` — the folder of the builds, `builds.json`, the parent's lock and the child processes; no framework;
   - `cmd/reel-build` — `make next` and `make stable`: a build of origin's main, or of its newest release, in a clone of its own, its checks, and
     the folder put in place last; `make release` tags a release once a person typed its number;
+  - `scripts/build-tools` — what `make build`, `next` and `stable` run first: it names all a build lacks. The versions asked are stated
+    in `go.mod` and the page's `package.json` alone;
   - `VERSION` and `CHANGELOG.md` at the root — the number, which `version.go` embeds, and what each release brings, for people;
   - `adapters/delivery/daemon` — the door, the way in, the socket on which `reel serve` asks for a link and the other line what to keep
-    away from, the socket of an agent's tools, start and stop; no framework;
+    away from, the socket of an agent's tools (and `reel mcp --socket` to a conversation's own), start and stop; no framework;
   - `adapters/delivery/acts` — the checks, locks and reading of a run that the page's handlers and an agent's tools share, an
     agent's proposals and the person's press on them (`Propose`, `Take`, `Decline`), and the one list and count of what waits for the
     person (`ForPerson`), which the page "Waiting for you", the page of all projects, the rail, the `projects` tool and the `waiting` tool read
@@ -102,12 +105,16 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   the project's checks and its scripts at the gates too, for ship through the port `Gates`
   (adr-20261224-the-projects-scripts-guard-three-gates), and the short step that reads an issue, outside any run. An
   agent runs on a token of its own, read through the secrets port when an attempt starts, never on the person's login
-  (adr-20261222-a-node-runs-on-a-token-of-its-own). It also asks a program for its version as a check would find it.
+  (adr-20261222-a-node-runs-on-a-token-of-its-own). It also asks a program for its version as a check would find it, whether
+  Claude Code is installed or not.
 - **Conversations** (adr-20261224-one-terminal-is-one-socket-and-one-agent) — a person talks with an agent in a terminal on the
   page: the port `Talker` (`domain/executors`), which Claude Code fills; `domain/lead` gives the agent a copy of the project and
   cleans up; `adapters/delivery/laravel/terminal` is the ticket and the WebSocket. One is the dialog about a new task, no node:
-  no task exists yet. The others are about a step of a run or a gate (adr-20261225-a-person-talks-about-a-step-and-the-stage-runs-again,
-  feature-stage-conversations).
+  no task exists yet. Others are about a step of a run or a gate (adr-20261225-a-person-talks-about-a-step-and-the-stage-runs-again,
+  feature-stage-conversations). A conversation about a project (`lead.Converse`, the page's section Conversations,
+  `handlers/conversations`) acts through Reel's tools on a socket of its own that `cmd/reel` opens behind
+  `tools.Handler.Bound` through the port `lead.ToolSockets`, bound to its project and name; any terminal takes a pasted image
+  into its own state directory (adr-20261226-a-project-conversation-acts-through-a-socket-of-its-own).
 - **Ship** (`adapters/runtime/ship`, `adapters/forge`) — the last stage, to GitHub or a GitLab
   (adr-20261224-reel-asks-a-gitlab-itself-with-the-token-glab-holds): Reel builds the commit from the
   artifacts and takes it as far as the level says (adr-20261222-reel-ships-the-work-itself,
@@ -116,7 +123,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch). The same adapter fetches the default branch into Reel's copy for the runs of the autopilot
   (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps), and sends a person's change of the team's
   file (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel) or a set of their decisions on knowledge
-  (adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does), and reads a change from its patch
+  (adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does) or a set of their roadmap edits
+  (adr-20261226-roadmap-edits-travel-as-decisions-on-knowledge-do), and reads a change from its patch
   for the receipt of a review. It also puts the knowledge of a consolidation together for judging and writes the
   finished documents into the run's tree, in a manual run the person's checkout (feature-knowledge).
 - **Secrets** (`domain/secrets`) — the port that gives a secret the person saved, and its adapter
@@ -187,7 +195,8 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
   runs need, and `cmd/reel-build` what places a build.
 - The interface (Inertia + Vue) receives server props and journal events; it never owns state
   (adr-20261221-one-repository-with-an-inertia-vue-interface). The exceptions are the unsent draft of a new task
-  (feature-new-task-page), the marks on knowledge that are not sent yet (feature-knowledge-page) and the edited text of an agreement
+  (feature-new-task-page), the marks on knowledge that are not sent yet (feature-knowledge-page), the roadmap edits chosen and not sent yet
+  (feature-specs-page) and the edited text of an agreement
   that is not confirmed yet (feature-stage-conversations), which the browser tab keeps.
 
 ### Runtime flows

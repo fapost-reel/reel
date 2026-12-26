@@ -50,8 +50,23 @@ func (t tasks) EditBrief(string, string, nodes.BriefEdit, string) ([]byte, []byt
 	return nil, nil, nil
 }
 func (t tasks) ReplaceBrief(string, string, []byte, string) error { return nil }
-func (t tasks) MayStart(string, string) error                     { return nil }
-func (t tasks) MayFix(string, nodes.NewTask) error                { return nil }
+
+// LinkSpec puts the line under the title, as the adapter does, over the brief that was read alone.
+func (t tasks) LinkSpec(_, id, spec, expected string) error {
+	f, ok := t[id]
+	if !ok {
+		return nodes.ErrNotFound
+	}
+	if artifacts.Digest(f.Brief) != expected {
+		return nodes.ErrFileChanged
+	}
+	title, rest, _ := strings.Cut(string(f.Brief), "\n")
+	f.Brief = []byte(title + "\n\nSpec: " + spec + "\n" + rest)
+	t[id] = f
+	return nil
+}
+func (t tasks) MayStart(string, string) error      { return nil }
+func (t tasks) MayFix(string, nodes.NewTask) error { return nil }
 func (t tasks) MayStartNew(string, nodes.NewTask) error {
 	return nil
 }

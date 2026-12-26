@@ -30,8 +30,8 @@ func runsAs(t *testing.T, path string) {
 	running = func() (string, error) { return path, nil }
 }
 
-// spoil makes the next migration of the database fail: its last one is forgotten, and finds its
-// tables there already.
+// spoil makes the next migration of the database fail: its first one is forgotten, and finds its
+// tables there already. The last one may rebuild a table, which succeeds a second time.
 func spoil(t *testing.T, data string) {
 	t.Helper()
 	d, err := sql.Open("sqlite", filepath.Join(data, sqlite.File))
@@ -39,7 +39,7 @@ func spoil(t *testing.T, data string) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if _, err := d.Exec("delete from migrations where migration = (select max(migration) from migrations)"); err != nil {
+	if _, err := d.Exec("delete from migrations where migration = (select min(migration) from migrations)"); err != nil {
 		t.Fatal(err)
 	}
 }

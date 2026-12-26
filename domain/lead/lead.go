@@ -130,6 +130,10 @@ type Leader struct {
 	Log          *slog.Logger
 	// Data is Reel's data directory, where what was said in a conversation is kept; "" keeps none.
 	Data string
+	// Sockets give a conversation about a project Reel's tools, and Program is the file of this Reel
+	// that serves them to the agent; with either missing none is held.
+	Sockets ToolSockets
+	Program string
 
 	// Poll is how often the store is looked at, 250 ms when zero; Pause comes before the next
 	// attempt after a failure of the network or a provider's limit, 30 s when zero.
@@ -151,6 +155,8 @@ type Leader struct {
 	mu sync.Mutex
 	// led are the runs a goroutine leads now, each with what stops its execution.
 	led map[string]context.CancelFunc
+	// roadmapping holds, by project, one sending of roadmap edits at a time.
+	roadmapping map[string]*sync.Mutex
 	// stops are the attempts at work, each with what stops it alone.
 	stops map[string]context.CancelFunc
 	// broken are runs where not even a failure could be written. This process leaves them alone.
@@ -186,6 +192,8 @@ type Leader struct {
 	// about the last one of a run.
 	talks map[string]*liveTalk
 	notes map[string]string
+	// conversations are those about a project that this process holds, by name; talkMu guards them.
+	conversations map[string]bool
 	// releases are the runs whose merge a conversation held and lets go of.
 	releases map[string]bool
 	// letting is held while a merge is let go of and while a conversation begins, before talkMu.

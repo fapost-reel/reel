@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"github.com/fapost-reel/reel/domain/jigformat"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // Specs are a project's specifications as its default branch holds them.
@@ -14,6 +16,17 @@ type Specs struct {
 	Stale bool
 	Why   string
 	Files []jigformat.SpecFiles
+	// Level is how far a set of roadmap edits would go now.
+	Level reach.Level
+	// Unsendable says why no set of roadmap edits can be sent now, "" when one can.
+	Unsendable string
+	// Blocked says by specification why its roadmap is not Reel's to edit now.
+	Blocked map[string]string
+	// Unnamed are by specification the tasks whose Spec: line names it and no item of its roadmap
+	// names them.
+	Unnamed map[string][]string
+	// Waiting are the sets that are under way or still hold an item of this commit.
+	Waiting []nodes.FileChange
 }
 
 // ReadSpecs reads the specifications of a project's default branch.
@@ -25,9 +38,41 @@ func (l *Leader) ReadSpecs(ctx context.Context, project string) (Specs, error) {
 	if err != nil {
 		return out, err
 	}
-	out.Commit, out.Stale, out.Why = c.base, stale, why
-	out.Files, err = l.Engine.Source.Specs(ctx, c.project.Path, c.base)
-	return out, err
+	out.Commit, out.Stale, out.Why, out.Level = c.base, stale, why, c.to
+	if out.Files, err = l.Engine.Source.Specs(ctx, c.project.Path, c.base); err != nil {
+		return out, err
+	}
+	// A stale branch is sent from by nobody, so the forge is not asked more of it.
+	to := c.to
+	if stale {
+		to = reach.Commit
+	} else if _, err := l.ruledSet(forge, c); err != nil {
+		out.Unsendable = err.Error()
+	}
+	out.Blocked = map[string]string{}
+	for _, f := range out.Files {
+		if f.Roadmap == nil {
+			continue
+		}
+		switch why, err := l.blocked(forge, c.project, to, f); {
+		case err != nil:
+			out.Blocked[f.ID] = err.Error()
+		case why != "":
+			out.Blocked[f.ID] = why
+		}
+	}
+	if out.Unnamed, err = l.unnamed(c.project, out.Files); err != nil {
+		return out, err
+	}
+	waiting, underWay, err := l.heldSets(forge, c.project, out.Files)
+	if err != nil {
+		return out, err
+	}
+	out.Waiting = waiting
+	if underWay && out.Unsendable == "" {
+		out.Unsendable = "the last set of roadmap edits is still under way"
+	}
+	return out, nil
 }
 
 // lastMain is the default branch for a person to read: as the forge has it now, or, when forge ends

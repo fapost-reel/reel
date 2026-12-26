@@ -12,6 +12,18 @@ import (
 // token, has to live that long.
 const ConversationLimit = 4 * time.Hour
 
+// PasteLimit is the largest image a person pastes into a conversation.
+const PasteLimit = 10 << 20
+
+// SecretSaid is why Memory gives no session that holds a known secret.
+type SecretSaid struct{ Why string }
+
+func (e SecretSaid) Error() string { return e.Why }
+
+// ReelTools are Reel's tools for one conversation: the socket that serves them and the program of
+// this Reel, which the agent's client runs as their server.
+type ReelTools struct{ Socket, Program string }
+
 // ConversationPrefix begins the name of every conversation. Whatever bears it is cleaned up by
 // the rules of a conversation, never by those of a run.
 const ConversationPrefix = "dialog-"
@@ -70,6 +82,10 @@ type Talk struct {
 	Keep bool
 	// Tools are as those of a Request. They hold until the conversation ends.
 	Tools []workspace.HomeTool
+	// ReadOnly leaves out the agent's tools that write files.
+	ReadOnly bool
+	// Reel gives the agent Reel's tools, nil for none.
+	Reel *ReelTools
 }
 
 // Conversation is one started agent: what it writes to its terminal is read from it, and what the
@@ -92,6 +108,10 @@ type Conversation interface {
 	// Keep was false or nothing was said. Its bytes mean something to the runtime alone. A session that
 	// holds a known secret is not given: the error says so.
 	Memory() ([]byte, error)
+	// Paste lays an image the person pasted where the agent reads it and gives its absolute path,
+	// which is typed into the terminal. It refuses what is no png, jpeg, gif or webp, what is larger
+	// than PasteLimit and a conversation that is over, and writes nothing then.
+	Paste(image []byte) (string, error)
 	// Close ends the conversation. It returns nil only when no process and no file of it outside its
 	// tree is left, and wraps workspace.ErrAlive when a process may be. Closing again does nothing more.
 	Close(context.Context) error

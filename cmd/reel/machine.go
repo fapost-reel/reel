@@ -173,6 +173,9 @@ func (s *starter) Talk(ctx context.Context, what terminal.What) (executors.Conve
 	if s.lost.Load() {
 		return nil, errors.New("Reel could not take up its work when it started: " + startAgain)
 	}
+	if what.Conversation {
+		return s.leader.Converse(ctx, what.Project, what.Name, what.Previous)
+	}
 	if what.Run != "" {
 		return s.leader.Discuss(ctx, what.Run, what.Node, what.Name)
 	}
@@ -222,6 +225,13 @@ func (s *starter) DropRelease(ctx context.Context, project, task string, revisio
 		return errors.New("Reel could not take up its work when it started: " + startAgain)
 	}
 	return s.leader.DropRelease(ctx, project, task, revision)
+}
+
+func (s *starter) SendRoadmap(ctx context.Context, project string, set lead.RoadmapSet) (nodes.FileChange, error) {
+	if s.lost.Load() {
+		return nodes.FileChange{}, errors.New("Reel could not take up its work when it started: " + startAgain)
+	}
+	return s.leader.SendRoadmap(ctx, project, set)
 }
 
 func (s *starter) SendDecisions(ctx context.Context, project string, decisions []knowledge.Decision) (nodes.FileChange, error) {

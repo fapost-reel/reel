@@ -1018,3 +1018,66 @@ func TestALostTalkIsRemembered(t *testing.T) {
 		t.Errorf("with an id that is none: %q, %v", got, err)
 	}
 }
+
+// A conversation about a project gets Reel's tools as one MCP server over its own socket, and no
+// tool that writes files.
+func TestAConversationGetsReelsToolsAndNoneThatWrite(t *testing.T) {
+	k := newTalking(t)
+	program := filepath.Join(t.TempDir(), "reel")
+	if err := os.WriteFile(program, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := filepath.EvalSymlinks(program)
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket := "/private/tmp/reel-test/c/one.sock"
+	k.talk.ReadOnly, k.talk.Reel = true, &executors.ReelTools{Socket: socket, Program: program}
+	k.start()
+	command := k.box.starts()[0]
+	if got := valueOf(command, "--tools"); got != "Bash,Read,Glob,Grep" {
+		t.Errorf("tools = %q", got)
+	}
+	if !slices.Contains(command.Args, "--strict-mcp-config") || !slices.Contains(command.Args, "--disable-slash-commands") {
+		t.Errorf("args = %v", command.Args)
+	}
+	config := valueOf(command, "--mcp-config")
+	if config != filepath.Join(k.state, "mcp.json") {
+		t.Fatalf("--mcp-config %q", config)
+	}
+	// It takes several values: a flag stands after it, never the first line.
+	if at := slices.Index(command.Args, "--mcp-config"); !strings.HasPrefix(command.Args[at+2], "--") {
+		t.Errorf("after the config comes %q", command.Args[at+2])
+	}
+	var written struct {
+		Servers map[string]struct {
+			Command string   `json:"command"`
+			Args    []string `json:"args"`
+		} `json:"mcpServers"`
+	}
+	content, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(content, &written); err != nil {
+		t.Fatal(err)
+	}
+	server := written.Servers["reel"]
+	if len(written.Servers) != 1 || server.Command != resolved || !slices.Equal(server.Args, []string{"mcp", "--socket", socket}) {
+		t.Errorf("mcp.json = %s", content)
+	}
+	limits := k.box.limits[0]
+	if !slices.Equal(limits.Sockets, []string{socket}) || !slices.Contains(limits.Read, resolved) {
+		t.Errorf("sockets %v, read %v", limits.Sockets, limits.Read)
+	}
+}
+
+// Without them a conversation has every tool and no MCP server, as before.
+func TestAConversationWithoutReelsTools(t *testing.T) {
+	k := newTalking(t)
+	k.start()
+	command := k.box.starts()[0]
+	if got := valueOf(command, "--tools"); got != tools || slices.Contains(command.Args, "--mcp-config") || len(k.box.limits[0].Sockets) != 0 {
+		t.Errorf("tools %q, args %v", got, command.Args)
+	}
+}

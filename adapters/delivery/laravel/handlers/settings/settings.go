@@ -16,6 +16,7 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/secrets"
 	rules "github.com/fapost-reel/reel/domain/settings"
+	"github.com/fapost-reel/reel/domain/workspace"
 	"github.com/fapost-reel/reel/internal/buildinfo"
 )
 
@@ -54,6 +55,12 @@ type Handler struct {
 	DefaultBranch func(ctx context.Context, root, account string) (string, error)
 	// Words are those of the forge of a checkout's origin; nil where there is none.
 	Words func(ctx context.Context, root string) forge.Words
+	// Programs says the versions of the programs Reel uses, and Missing which of them are not on
+	// Reel's own PATH; where either is nil, the page has no list of them.
+	Programs workspace.Programs
+	Missing  func() []string
+	// Accounts are the logins known for the forge of a checkout's origin; nil asks none.
+	Accounts func(ctx context.Context, root string) ([]string, forge.Words, error)
 	// Tokens is nil where no Keychain is read, and NoTokens says why.
 	Tokens   Tokens
 	NoTokens string
@@ -135,6 +142,15 @@ func (h *Handler) Machine(r *web.Request) *web.Response {
 		return machine{Parallel: set.Parallel, Token: h.token(ctx), Address: h.Address, Data: h.Data}, nil
 	})
 	props["bot"] = inertia.Lazy(h.bot)
+	if h.Programs != nil && h.Missing != nil {
+		// Which programs are there is told at once. Their versions and accounts take a sandbox and may
+		// take the network, so they are asked after the page is shown, and kept for a minute, so that a
+		// setting saved on the page asks nothing again.
+		props["programs"] = inertia.Lazy(func(context.Context) ([]program, error) { return h.programs(), nil })
+		props["answers"] = inertia.Defer(func(ctx context.Context) (map[string]programAnswer, error) {
+			return h.answers(ctx, f.Projects), nil
+		}).For(time.Minute)
+	}
 	if login := h.login(); login != nil {
 		// Lazy as the token is: launchd is asked when the page is loaded and after a press.
 		props["login"] = inertia.Lazy(func(ctx context.Context) (AtLogin, error) { return login.Login(ctx), nil })

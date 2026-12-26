@@ -21,6 +21,23 @@ function theme(): ITheme {
     return { background: token('--term') || undefined, foreground: ink, cursor: ink }
 }
 
+/** The images a paste or a drop holds, none for one that is text with a picture of it. */
+function images(data: DataTransfer | null): File[] {
+    const files = Array.from(data?.files ?? []).filter((file) => file.type.startsWith('image/'))
+    const text = data?.getData('text/plain') ?? ''
+    // A file copied in the Finder comes with its name as text.
+    return text && !files.some((file) => file.name === text) ? [] : files
+}
+
+// Before xterm's own listener, which takes the text of a paste alone: its textarea lies inside.
+function take(data: DataTransfer | null, event: Event, term: { paste(data: string): void }) {
+    const files = images(data)
+    if (!files.length) return
+    event.preventDefault()
+    event.stopPropagation()
+    for (const file of files) props.terminal.paste(file, (path) => term.paste(path))
+}
+
 async function show() {
     // Loaded here, so that the other pages do not pay for it.
     const [{ Terminal }, { FitAddon }] = await Promise.all([
@@ -59,6 +76,22 @@ async function show() {
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.open(box.value)
+    const screen = box.value
+    const pasted = (event: ClipboardEvent) => take(event.clipboardData, event, term)
+    // Without both, a browser opens a file that is dropped in place of the page.
+    const over = (event: DragEvent) => event.dataTransfer?.types.includes('Files') && event.preventDefault()
+    const dropped = (event: DragEvent) => {
+        if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
+        take(event.dataTransfer, event, term)
+    }
+    screen.addEventListener('paste', pasted, true)
+    screen.addEventListener('dragover', over, true)
+    screen.addEventListener('drop', dropped, true)
+    undo.push(() => {
+        screen.removeEventListener('paste', pasted, true)
+        screen.removeEventListener('dragover', over, true)
+        screen.removeEventListener('drop', dropped, true)
+    })
     term.textarea?.setAttribute('aria-label', 'Terminal of the agent')
     term.textarea?.setAttribute('aria-describedby', hint)
     fit.fit()
@@ -75,7 +108,7 @@ async function show() {
     undo.push(props.terminal.read((bytes) => term.write(bytes)))
     // Not out of a field the person went on typing in while the agent started.
     const at = document.activeElement
-    if (at === document.body || box.value.closest('.agent-dialog, .conversation')?.contains(at)) term.focus()
+    if (at === document.body || box.value.closest('.agent-dialog, .conversation, .talks-main')?.contains(at)) term.focus()
 }
 
 onMounted(() => show().catch(() => !gone && props.terminal.fail('The terminal could not be loaded. Reload the page.')))
@@ -86,6 +119,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+    <p v-if="terminal.refused.value" class="terminal-refused tone-fail" role="alert">{{ terminal.refused.value }}</p>
     <div class="terminal-frame">
         <div ref="box" class="terminal-box"></div>
     </div>

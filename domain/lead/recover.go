@@ -52,6 +52,11 @@ func (l *Leader) recover(ctx context.Context) error {
 	// is there.
 	l.CompareGuards(ctx)
 	l.sweep(ctx)
+	if l.Sockets != nil {
+		if err := l.Sockets.Sweep(); err != nil {
+			l.log().Error("what conversations left of their sockets cannot be removed", "error", err)
+		}
+	}
 	if sandboxed {
 		l.sweepDialogs(ctx)
 		l.recoverScripts(ctx)

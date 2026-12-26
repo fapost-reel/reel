@@ -156,7 +156,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - A tree is made from the repository that has the base, which may be Reel's copy; what `worktree.carry` and the profiles name is
   always taken from the project's folder, the only one that has it (adr-20261224-a-runs-tree-takes-what-the-profiles-name).
   What the profiles name and the tree did not get is written after the start as `run.left_out`; when that fails, the daemon's log has it.
-- A change of the team's file, and a set of decisions on knowledge, is no run. It is recorded with its commit and branch before the first outside step, and each
+- A change of the team's file, a set of decisions on knowledge and a set of roadmap edits are no runs. Each is recorded with its commit and branch before the first outside step, and each
   step does nothing when it took effect already, so a restart goes on with it. How its pull request stands is judged by the
   same function as a run's (`judge`), and right before the merge the default branch is read anew: when it no longer holds what the
   person saw, the pull request stays open (adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does).
@@ -278,7 +278,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 
 - A listing of a tree that a crash of the daemon cut off leaves its state directory until the next look at that run.
 
-- The merges of the team's file and of decisions on knowledge are no runs and start no script.
+- The merges of the team's file, of decisions on knowledge and of roadmap edits are no runs and start no script.
 - A merge by a person of a branch that was rebased or force-pushed is unknown, and starts nothing. A pull request at the level Pull request that was
   closed is not watched any more, also when it is reopened. The commits of GitLab's merge request and the time of its merge were read in its documents in part, never on
   a GitLab.
@@ -321,7 +321,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - Nothing on GitLab was tried against a real one. What holds a merge there and what does not is in
   adr-20261225-a-gitlab-merge-waits-for-every-pipeline-of-the-commit.
 - "Do not merge" or a lower level that comes while Reel reads the forge for the last time before a merge, up to two minutes on GitLab, comes too late.
-  So does a change of the default branch under a change of the team's file or of decisions on knowledge.
+  So does a change of the default branch under a change of the team's file, of decisions on knowledge or of roadmap edits.
 - A waiting merge is stopped by "Do not merge" for one run, or by lowering the project's level. A pull request that was
   left is tried again only after "Check again".
 - When the daemon is killed during a push, git may finish it. It ends by its own limit of 120 seconds without progress,

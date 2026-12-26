@@ -106,10 +106,14 @@ func profile(l workspace.Limits) (string, []string, error) {
 	if !plainID.MatchString(l.Attempt) {
 		return "", nil, fmt.Errorf("seatbelt: %q is not an attempt id", l.Attempt)
 	}
-	for _, path := range slices.Concat([]string{l.Tree, l.State}, l.Read, l.Tools) {
+	for _, path := range slices.Concat([]string{l.Tree, l.State}, l.Read, l.Tools, l.Sockets) {
 		if err := real(path); err != nil {
 			return "", nil, err
 		}
+	}
+	// An allowance must not stand before a denial of the loopback profile that has to hold.
+	if l.Loopback && len(l.Sockets) > 0 {
+		return "", nil, errors.New("seatbelt: a command that reaches the loopback gets no sockets")
 	}
 	// A tool's folder holds a tool. One with the node's own folders in it is somebody's home, or more.
 	for _, path := range l.Tools {
@@ -142,6 +146,10 @@ func profile(l workspace.Limits) (string, []string, error) {
 		return `(param "` + name + `")`
 	}
 	define("TREE", l.Tree)
+	// After the denial of the network, which they are the only unix sockets to pass.
+	for i, path := range l.Sockets {
+		fmt.Fprintf(&text, "(allow network-outbound (remote unix-socket (path-literal %s)))\n", define(fmt.Sprint("SOCKET", i), path))
+	}
 	define("STATE", l.State)
 	define("GIT", git)
 	define("MARK", markPrefix+l.Attempt)

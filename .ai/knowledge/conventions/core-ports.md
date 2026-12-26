@@ -49,6 +49,10 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST refuse a second change under way of the same kind for a project, and give the changes of the kind it is asked for alone.
 - MUST give in `TaskEvents` every event of one task of a project, with a run or without, oldest first, and keep the
   conversation and client of an agent's events and decisions.
+- MUST give in `ProjectEvents` only the events of the project that have neither task nor run, of the types asked for as
+  `EventFilter.Types` names them; in `ClientEvents` the events of the project whose client is the one asked for; and in
+  `ProjectObservations` only the observations of the project that have no run, so that the cost of a conversation about the
+  project never counts in a run's. All oldest first.
 - MUST give the rows of a task's findings in the order they were added, and refuse an unknown severity or status and a
   deferred P0 or P1; it changes and removes none of them. Asked of the task `""`, `Findings` gives the rows of every task
   of the project, and of no other.
@@ -162,7 +166,11 @@ contract only grows and each side ignores what it does not know.
 **Talker** (`domain/executors`), a conversation in a terminal
 
 - MAY refuse where a stage would be refused, and end a conversation by itself when its result is taken.
-- MUST give the agent the limits, tools and token of a stage and nothing more, and no instruction of the project.
+- MUST give the agent the limits, tools and token of a stage and nothing more, and no instruction of the project; the one
+  addition is a project conversation's own tools socket (`Talk.Reel`), and nothing of the data folder with it.
+- MUST, with `ReadOnly`, leave out every tool of the agent's that writes files.
+- MUST, in `Conversation.Paste`, lay the image only in the conversation's own state directory and give its absolute path;
+  refuse what is not an image by its content, what is larger than `PasteLimit` and a conversation that is over, and write nothing then.
 - MUST stop every process before it reads the result it returns. The one exception: while the agent lives it may look at the
   file, with the same guards, to learn whether it can be taken. Only a reason why not leaves such a look.
 - MUST refuse a file or a patch it is given that holds a known secret; return nil from `Close` only when no process and no state directory is left,
@@ -171,6 +179,13 @@ contract only grows and each side ignores what it does not know.
 - MUST lay a patch on its tree before the agent starts, or start nothing; take the snapshot of `Unfinished` without writing to the tree it reads;
   and give what `Memory` and `Remember` return only after every process has stopped, never with a known secret.
 - MUST NOT leave what was said in a file after the end unless it was asked to keep it (`Keep`), and never the token.
+
+**ToolSockets** (`domain/lead`), the daemon's sockets of project conversations
+
+- MUST bind each socket to one project and one conversation's name: what is asked through it acts on that project alone, and no
+  header the caller sends widens it.
+- MUST be shut before the conversation's processes are stopped, and `Sweep` MUST remove what an earlier daemon left.
+- MUST NOT lead to the daemon's own socket, the page or its token.
 
 **Sandbox** (`domain/workspace`)
 
@@ -183,6 +198,7 @@ contract only grows and each side ignores what it does not know.
 - MUST NOT, as the runtime, ask for `Loopback` for anything but a project's check and a risk test: never for the agent, git or a script.
 - MUST give in `Code` the exit code of a command that ended, and -1 when a signal ended it or nobody knows.
 - MUST hand a command only the files the command names (`Extra`), and no other command any of them; a terminal (`Terminal`) opens nothing in the limits.
+- MUST, with `Sockets`, let a command connect to these unix sockets and no other, and refuse them together with `Loopback`.
 - MUST, with `Tools`, let a node read these folders and in them no name that logins are kept under, and refuse a folder that is no real
   path or holds the tree or the state directory.
 - MUST NOT run anything without the limits in force (a script a person allowed goes through `Scripts`, Docker's client through `StartDocker`), stop a process of anybody else, or give a process the Keychain,
@@ -192,7 +208,7 @@ contract only grows and each side ignores what it does not know.
 
 - MAY take a few seconds, and answer one question at a time.
 - MUST ask the program itself, in the sandbox, by the shell and the `PATH` of a check, with the tools of the home folder it is
-  given and no project, network or token; tell one that
+  given and no project, network or token; ask Claude Code by the path a stage starts it with, and the others where there is no Claude Code too; tell one that
   is not there from one that does not answer, which is an error; end by itself; and leave no process and no folder.
 - MUST NOT know what version anybody needs.
 
@@ -338,11 +354,11 @@ attempt alone.
   and the branch parted; say apart "no repository", "no copy of it" and "no history in common"; take a copy of another
   repository for none; and fail, never give an empty answer, for what it could not read.
 
-**Publisher** (`domain/lead`), a change of the team's file or a set of decisions on knowledge
+**Publisher** (`domain/lead`), a change of the team's file, a set of decisions on knowledge or a set of roadmap edits
 
 - MAY refuse (`ErrFileChanged`) when a file on the commit is another than the one it is given.
-- MUST commit exactly the files it is given with exactly their bytes, on the commit it is given, as the person: the team's file alone, or documents
-  that are regular files under `.ai/knowledge/` of that commit already.
+- MUST commit exactly the files it is given with exactly their bytes, on the commit it is given, as the person: the team's file alone, documents
+  that are regular files under `.ai/knowledge/` of that commit already, or one `.ai/specs/<id>/roadmap.md` that is there.
 - MUST give the same
   hash for the same arguments and send no commit under another; ask `may` right before a step takes effect; and do
   nothing for a step that took effect already, so that a restart opens no second pull request.
@@ -408,6 +424,11 @@ attempt alone.
 - MUST in `EditBrief` change the title and the named sections and keep every other line; refuse a file whose digest is not
   the expected one (`ErrFileChanged`), what `Unstarted` refuses, and an edit that would leave no goal, open a heading of a
   section's level or move the task to another level of the queue. `ReplaceBrief` puts bytes back only over the digest given.
+- MUST in `LinkSpec` add one `Spec:` line under the title of task.md and keep every other byte, and write nothing when the
+  same line is there; refuse what `Unstarted` refuses, a file whose digest is not the expected one (`ErrFileChanged`), another
+  `Spec:` line, what Jig refuses of the `Issue:` line of the specification, and a line that would move the task to another level of the queue: a run reads its brief once
+  (adr-20261222-every-task-starts-with-an-immutable-brief), and Jig reads the line. `Create` writes `NewTask.Spec` as that
+  line between the title and the goal.
 - MUST NOT put Reel's own data into Jig's files, or change the queue while reading it.
 
 **Signals of external stages** (`Engine.EndExternal` in `domain/nodes`), whoever tells Reel that a stage outside is over; so far the page alone

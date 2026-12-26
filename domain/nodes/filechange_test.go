@@ -101,3 +101,83 @@ func TestDecideAgainFreesThatDocumentAlone(t *testing.T) {
 	}
 	h.must(h.set("three", nodes.Anew{}, a))
 }
+
+// A commit of roadmap edits holds the roadmap of one specification that is there, and nothing else.
+func TestARoadmapCommitHoldsOneRoadmap(t *testing.T) {
+	file := func(path string, had bool) nodes.FileEdit { return nodes.FileEdit{Path: path, Had: had} }
+	map1 := file(".ai/specs/reel/roadmap.md", true)
+	if err := (nodes.Commit{Files: []nodes.FileEdit{map1}}).Allowed(); err != nil {
+		t.Error(err)
+	}
+	for name, files := range map[string][]nodes.FileEdit{
+		"a new roadmap":       {file(".ai/specs/reel/roadmap.md", false)},
+		"two roadmaps":        {map1, file(".ai/specs/other/roadmap.md", true)},
+		"the same one twice":  {map1, map1},
+		"beside a document":   {map1, file(".ai/knowledge/RULES.md", true)},
+		"beside the team":     {map1, file(".ai/config.yaml", true)},
+		"the specification":   {file(".ai/specs/reel/spec.md", true)},
+		"a way out":           {file(".ai/specs/../roadmap.md", true)},
+		"an unclean path":     {file(".ai/specs/reel//roadmap.md", true)},
+		"a folder below":      {file(".ai/specs/reel/x/roadmap.md", true)},
+		"no specification id": {file(".ai/specs/.hidden/roadmap.md", true)},
+		"elsewhere":           {file("docs/roadmap.md", true)},
+	} {
+		if err := (nodes.Commit{Files: files}).Allowed(); !errors.Is(err, nodes.ErrRefused) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func roadmapEdit(spec, handle string) nodes.RoadmapEdit {
+	return nodes.RoadmapEdit{Spec: spec, Handle: handle, Action: nodes.EditCheck, Task: "t"}
+}
+
+func (h *harness) edits(id string, anew nodes.Anew, edits ...nodes.RoadmapEdit) error {
+	h.Helper()
+	return h.engine.RecordFileChange(h.ctx, nodes.FileChange{ID: id, Project: h.project, Kind: nodes.RoadmapEdits,
+		Edits: edits, State: nodes.ChangeSending}, anew)
+}
+
+func heldHandles(err error) []string {
+	var held *nodes.ItemsHeldError
+	if errors.As(err, &held) {
+		return held.Handles
+	}
+	return nil
+}
+
+// A set of roadmap edits holds its items however it ended, but for a merge, until it is released;
+// one of another kind is not held, and one set is under way at a time.
+func TestASetOfRoadmapEditsHoldsItsItems(t *testing.T) {
+	for _, state := range []nodes.ChangeState{nodes.ChangeOpened, nodes.ChangePushed, nodes.ChangeKept, nodes.ChangeFailed} {
+		h := newHarness(t, nodes.Off)
+		h.must(h.edits("one", nodes.Anew{}, roadmapEdit("reel", "i-1")))
+		if err := h.edits("two", nodes.Anew{}, roadmapEdit("reel", "i-2")); !errors.Is(err, nodes.ErrRefused) {
+			t.Errorf("while the first is under way: %v", err)
+		}
+		h.must(h.set("knowledge", nodes.Anew{}, decision("a", "1")))
+		h.endSet("one", state)
+		if err := h.edits("two", nodes.Anew{}, roadmapEdit("reel", "i-2"), roadmapEdit("reel", "i-1")); !errors.Is(err, nodes.ErrRefused) || !slices.Equal(heldHandles(err), []string{"i-1"}) {
+			t.Errorf("after %s: %v", state, err)
+		}
+		h.must(h.edits("other", nodes.Anew{}, roadmapEdit("other", "i-1")))
+		h.endSet("other", state)
+		if err := h.edits("released", nodes.Anew{Released: []string{"one"}}, roadmapEdit("reel", "i-1")); err != nil {
+			t.Errorf("released after %s: %v", state, err)
+		}
+	}
+}
+
+// A merged set holds nothing, but none is recorded that was prepared before it was merged.
+func TestAMergeOfRoadmapEditsSinceTheSetBeganRefusesIt(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	h.must(h.edits("one", nodes.Anew{}, roadmapEdit("reel", "i-1")))
+	now := h.engine.Now()
+	h.endSet("one", nodes.ChangeMerged)
+	if err := h.edits("two", nodes.Anew{Since: now.Add(-time.Second)}, roadmapEdit("reel", "i-1")); !errors.Is(err, nodes.ErrFileChanged) {
+		t.Errorf("prepared before the merge: %v", err)
+	}
+	if err := h.edits("three", nodes.Anew{Since: now.Add(time.Second)}, roadmapEdit("reel", "i-1")); err != nil {
+		t.Errorf("prepared after it: %v", err)
+	}
+}

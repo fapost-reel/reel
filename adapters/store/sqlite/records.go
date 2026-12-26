@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -245,19 +244,8 @@ func (t *tx) RunEvents(f nodes.EventFilter) ([]journal.Event, error) {
 	if f.Before != 0 {
 		where, args = where+" and seq < ?", append(args, f.Before)
 	}
-	var types []string
-	for _, kind := range f.Types {
-		// Not "like": "_", which types have, would match any letter.
-		if strings.HasSuffix(kind, ".") {
-			types = append(types, "substr(type, 1, length(?)) = ?")
-			args = append(args, kind, kind)
-		} else {
-			types = append(types, "type = ?")
-			args = append(args, kind)
-		}
-	}
-	if len(types) > 0 {
-		where += " and (" + strings.Join(types, " or ") + ")"
+	if clause, more := typesOf(f.Types); clause != "" {
+		where, args = where+" and ("+clause+")", append(args, more...)
 	}
 	limit := f.Limit
 	if limit <= 0 {

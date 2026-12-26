@@ -10,7 +10,12 @@ export type TerminalState = 'none' | 'opening' | 'working' | 'lost' | 'ended' | 
 export interface Ticket {
     id: string
     error: string
+    /** The name of the conversation, under which an image is pasted into it. */
+    talk?: string
 }
+
+/** The types of image the daemon lays for an agent. */
+const images = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 
 /** A frame of input is at most this, so that a big paste stays under the daemon's limit of a frame. */
 const chunkLimit = 16 * 1024
@@ -33,6 +38,9 @@ export function useTerminal(ticket: (signal: AbortSignal) => Promise<Ticket>, re
     const state = ref<TerminalState>('none')
     const why = ref('')
     const notice = ref('')
+    /** Why the last image pasted into the terminal was not taken. */
+    const refused = ref('')
+    let name = ''
     /** A number for each conversation: the screen starts anew with it. */
     const session = ref(0)
 
@@ -65,7 +73,8 @@ export function useTerminal(ticket: (signal: AbortSignal) => Promise<Ticket>, re
         drop()
         early = []
         screen = undefined
-        why.value = notice.value = ''
+        why.value = notice.value = refused.value = ''
+        name = ''
         session.value++
         state.value = 'opening'
         const mine = (asking = new AbortController())
@@ -79,6 +88,7 @@ export function useTerminal(ticket: (signal: AbortSignal) => Promise<Ticket>, re
         }
         if (asking !== mine) return
         asking = undefined
+        name = given.talk ?? ''
         if (given.error || !given.id) end(given.error || 'Reel gave no terminal.')
         else connect(given.id)
     }
@@ -128,6 +138,36 @@ export function useTerminal(ticket: (signal: AbortSignal) => Promise<Ticket>, re
         for (const piece of pieces(bytes)) socket.send(piece)
     }
 
+    /**
+     * Gives the daemon an image the person pasted or dropped, and hands its path to typed, which
+     * puts it into the terminal. A refusal is said, and nothing is typed.
+     */
+    async function paste(image: File, typed: (path: string) => void) {
+        if (!name || state.value !== 'working') return
+        const mine = socket
+        refused.value = ''
+        if (!images.includes(image.type)) {
+            refused.value = 'Only png, jpeg, gif and webp images can be pasted.'
+            return
+        }
+        const token = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''
+        try {
+            const answer = await fetch('/terminal/' + encodeURIComponent(name) + '/paste', {
+                method: 'POST', credentials: 'same-origin', cache: 'no-store',
+                headers: { Accept: 'application/json', 'X-CSRF-TOKEN': token, 'Content-Type': image.type },
+                body: image,
+            })
+            if (!answer.ok) throw new Error(answer.status === 413 ? 'The image is larger than 10 MB.' : 'Reel answered ' + answer.status + '.')
+            const { path, error } = (await answer.json()) as { path?: string; error?: string }
+            // Of another conversation by now.
+            if (socket !== mine) return
+            if (error || !path) refused.value = error || 'Reel gave no path.'
+            else typed(path)
+        } catch (error) {
+            if (socket === mine) refused.value = error instanceof TypeError ? 'Reel does not answer.' : (error as Error).message
+        }
+    }
+
     function resize(cols: number, rows: number) {
         if (!Number.isFinite(cols) || !Number.isFinite(rows)) return
         size = { cols: within(cols, 500), rows: within(rows, 300) }
@@ -148,7 +188,7 @@ export function useTerminal(ticket: (signal: AbortSignal) => Promise<Ticket>, re
     function close() {
         drop()
         early = []
-        why.value = notice.value = ''
+        why.value = notice.value = refused.value = ''
         state.value = 'none'
     }
 
@@ -159,5 +199,5 @@ export function useTerminal(ticket: (signal: AbortSignal) => Promise<Ticket>, re
         state.value = 'lost'
     }
 
-    return { state, why, notice, session, busy, open, close, leave, fail: end, send, resize, read }
+    return { state, why, notice, refused, session, busy, open, close, leave, fail: end, send, paste, resize, read }
 }

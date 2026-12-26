@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/process"
 )
@@ -29,6 +30,9 @@ type Filed struct {
 	// Existing files a task that an earlier batch of a tool made and did not queue. Of Task only the
 	// id is read.
 	Existing bool
+	// FromRoadmap files an existing task for an item of a roadmap: whoever made it, as long as it
+	// never stood in the queue and never ran.
+	FromRoadmap bool
 	// Release says that the task is a release's, which a planning files: left outside the queue, a
 	// planning files it again, and no tool does.
 	Release bool
@@ -76,7 +80,7 @@ func (e *Engine) FileTasks(ctx context.Context, project string, batch []Filed) e
 		}
 		entries[i] = Queueing{ID: f.Task.ID, Priority: priority, After: f.After}
 		if f.Existing {
-			if err := e.leftOut(ctx, project, p.Path, f.Task.ID, queuedNow, f.Release); err != nil {
+			if err := e.leftOut(ctx, project, p.Path, f.Task.ID, queuedNow, f.FromRoadmap || f.Release); err != nil {
 				refused = append(refused, err)
 			}
 		} else {
@@ -154,10 +158,11 @@ func unqueued(made []string, err error) error {
 	return fmt.Errorf("%w, and not in the queue: %s. File them again with existing: %w", ErrTaskSaved, strings.Join(made, ", "), err)
 }
 
-// leftOut says why a task is not one that was made and not queued, by a tool, or by a planning of a
-// release where release says so: only such a task is filed as existing. So nothing that runs, that
-// Jig works on or that was once queued and taken out comes back this way.
-func (e *Engine) leftOut(ctx context.Context, project, root, task string, queued map[string]bool, release bool) error {
+// leftOut says why a task is not one a tool made and did not queue: only such a task is filed as
+// existing. So nothing that runs, that Jig works on or that was once queued and taken out comes back
+// this way. One a person's press filed may be anybody's: a roadmap's, when the set that was to name it
+// was not recorded, and a release's, which the planning finds by the journal's mark before it asks.
+func (e *Engine) leftOut(ctx context.Context, project, root, task string, queued map[string]bool, byPress bool) error {
 	if queued[task] {
 		return fmt.Errorf("%w: %s is in the queue already", ErrRefused, task)
 	}
@@ -168,9 +173,7 @@ func (e *Engine) leftOut(ctx context.Context, project, root, task string, queued
 	switch {
 	case err != nil:
 		return err
-	case release && !filed.byPlanning:
-		return fmt.Errorf("%w: %s was not made by a planning of a release", ErrRefused, task)
-	case !release && !filed.byTool:
+	case !byPress && !filed.byTool:
 		return fmt.Errorf("%w: %s was not made by a tool: it is the person's to queue", ErrRefused, task)
 	case filed.queued:
 		return fmt.Errorf("%w: %s was in the queue and was taken out: it is the person's to queue again", ErrRefused, task)
@@ -208,6 +211,70 @@ func (e *Engine) PlannedRelease(ctx context.Context, project, task string) (plan
 	return filed.byPlanning, filed.queued, err
 }
 
+// Queueable reports whether FileTasks takes a task that is there for a roadmap: one that is not in
+// the queue, never stood in it, has no run and was not started in Jig.
+func (e *Engine) Queueable(ctx context.Context, project, task string) (bool, error) {
+	p, err := e.project(ctx, project)
+	if err != nil {
+		return false, err
+	}
+	queue, err := e.Tasks.Queue(p.Path)
+	if err != nil {
+		return false, fmt.Errorf("the queue cannot be read: %w", err)
+	}
+	queued := map[string]bool{}
+	for _, item := range queue.Items {
+		queued[item.ID] = true
+	}
+	err = e.leftOut(ctx, project, p.Path, task, queued, true)
+	if errors.Is(err, ErrRefused) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// LinkSpec writes the line "Spec: <value>" into the brief of a task that names no specification, and
+// keeps the new version of the brief. A task that names the specification of the value already is
+// left as it is; one a run has read the brief of takes no line.
+func (e *Engine) LinkSpec(ctx context.Context, project, task, value string) error {
+	p, err := e.project(ctx, project)
+	if err != nil {
+		return err
+	}
+	files, err := e.Tasks.Read(p.Path, task)
+	if err != nil {
+		return err
+	}
+	spec, _ := jigformat.SpecLink([]byte("Spec: " + value))
+	switch linked, conflict := jigformat.SpecLink(files.Brief); {
+	case !conflict && spec != "" && linked == spec:
+		return nil
+	case conflict || linked != "":
+		return fmt.Errorf("%w: %s names another specification", ErrRefused, task)
+	}
+	ran := fmt.Errorf("%w: a run has read the brief of %s: it takes no Spec: line", ErrRefused, task)
+	if runs, err := e.runsOf(ctx, project, task); err != nil {
+		return err
+	} else if len(runs) > 0 {
+		return ran
+	}
+	// The brief that was read is recorded before it is changed.
+	if files, _, err = e.SyncTask(ctx, project, task); err != nil {
+		return err
+	}
+	if err := e.Tasks.LinkSpec(p.Path, task, value, artifacts.Digest(files.Brief)); err != nil {
+		return err
+	}
+	now, err := e.Tasks.Read(p.Path, task)
+	if err != nil {
+		return err
+	}
+	if err := e.keepBrief(ctx, project, task, now.Brief, ran); err != nil {
+		return errors.Join(err, e.Tasks.ReplaceBrief(p.Path, task, files.Brief, artifacts.Digest(now.Brief)))
+	}
+	return nil
+}
+
 // EditBrief changes the brief of a task no run has read. expected is the digest of the brief as it
 // was read. A run that started in between and read the old text keeps it: the edit is taken back.
 func (e *Engine) EditBrief(ctx context.Context, project, task string, edit BriefEdit, expected string) error {
@@ -243,40 +310,46 @@ func (e *Engine) EditBrief(ctx context.Context, project, task string, edit Brief
 	if err != nil {
 		return err
 	}
-	digest, err := e.Content.Put(ctx, after)
-	if err == nil {
-		err = e.write(ctx, journal.Person, func(c *change) error {
-			runs, err := c.Runs(RunFilter{Project: project, Task: task})
-			if err != nil {
-				return err
-			}
-			list, err := c.Artifacts(project, task)
-			if err != nil {
-				return err
-			}
-			for _, r := range runs {
-				i := slices.IndexFunc(list, func(a artifacts.Envelope) bool { return a.ID == r.Brief })
-				if i < 0 || list[i].Digest != digest {
-					return ran
-				}
-			}
-			var inputs []string
-			was := ""
-			if last, ok := outputOf(list, artifacts.Brief); ok {
-				inputs, was = []string{last.ID}, last.Digest
-			}
-			scope := journal.Scope{Project: project, Task: task}
-			// Published here, so that the next reading takes it for no change from outside.
-			if _, err := c.publish(scope, artifacts.Brief, artifacts.Producer{Actor: c.by}, inputs, digest, len(after)); err != nil {
-				return err
-			}
-			return c.event(scope, taskEdited, was+" -> "+digest)
-		})
-	}
-	if err != nil {
+	if err := e.keepBrief(ctx, project, task, after, ran); err != nil {
 		return errors.Join(err, e.Tasks.ReplaceBrief(p.Path, task, before, artifacts.Digest(after)))
 	}
 	return nil
+}
+
+// keepBrief records a brief as it was just written as the next version of the task's. It is ran where
+// a run has read another in the meantime.
+func (e *Engine) keepBrief(ctx context.Context, project, task string, after []byte, ran error) error {
+	digest, err := e.Content.Put(ctx, after)
+	if err != nil {
+		return err
+	}
+	return e.write(ctx, journal.Person, func(c *change) error {
+		runs, err := c.Runs(RunFilter{Project: project, Task: task})
+		if err != nil {
+			return err
+		}
+		list, err := c.Artifacts(project, task)
+		if err != nil {
+			return err
+		}
+		for _, r := range runs {
+			i := slices.IndexFunc(list, func(a artifacts.Envelope) bool { return a.ID == r.Brief })
+			if i < 0 || list[i].Digest != digest {
+				return ran
+			}
+		}
+		var inputs []string
+		was := ""
+		if last, ok := outputOf(list, artifacts.Brief); ok {
+			inputs, was = []string{last.ID}, last.Digest
+		}
+		scope := journal.Scope{Project: project, Task: task}
+		// Published here, so that the next reading takes it for no change from outside.
+		if _, err := c.publish(scope, artifacts.Brief, artifacts.Producer{Actor: c.by}, inputs, digest, len(after)); err != nil {
+			return err
+		}
+		return c.event(scope, taskEdited, was+" -> "+digest)
+	})
 }
 
 func (e *Engine) runsOf(ctx context.Context, project, task string) (runs []Run, err error) {

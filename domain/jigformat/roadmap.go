@@ -94,6 +94,69 @@ func (r *Roadmap) Check(task string) int {
 // Bytes returns the file.
 func (r *Roadmap) Bytes() []byte { return r.lines.bytes() }
 
+// File names task on the item whose checkbox is on line, as Count numbers lines: the id goes after the
+// checkbox and a leading "fog:" goes, as `jig spec item file` writes it. It refuses a line that is no
+// item, a checked item, one that names a task already and an id that Jig does not read as a task's.
+func (r *Roadmap) File(line int, task string) error {
+	text, head, err := r.item(line)
+	switch {
+	case err != nil:
+		return err
+	case mark.MatchString(text):
+		return fmt.Errorf("line %d: a checked item files no task", line+1)
+	case countFiled.MatchString(text[head:]):
+		return fmt.Errorf("line %d: the item names a task already", line+1)
+	}
+	written := "`" + task + "` — "
+	if id := filed.FindStringSubmatch(written); id == nil || id[1] != task {
+		return fmt.Errorf("%q is not a task id", task)
+	}
+	// head and fog are within the text of the line, so its ending stays as it is.
+	rest := fogLead.ReplaceAllString(r.lines[line].text[head:], "")
+	r.lines[line].text = r.lines[line].text[:head] + written + rest
+	return nil
+}
+
+// CheckLine checks the item whose checkbox is on line, and reports whether that changed it: a checked
+// item stays as it is.
+func (r *Roadmap) CheckLine(line int) (changed bool, err error) {
+	_, head, err := r.item(line)
+	if err != nil {
+		return false, err
+	}
+	text := r.lines[line].text
+	at := strings.IndexByte(text[:head], '[') + 1
+	if text[at] != ' ' {
+		return false, nil
+	}
+	r.lines[line].text = text[:at] + "x" + text[at+1:]
+	return true, nil
+}
+
+// item is the line of an item as Count reads it, and where its text begins.
+func (r *Roadmap) item(line int) (text string, head int, err error) {
+	if line >= 0 && line < len(r.lines) {
+		text = r.lines.awk()[line]
+		if at := itemLead.FindStringIndex(text); at != nil {
+			// A blank at the end of the head may be the CR of the line's ending.
+			return text, min(at[1], len(r.lines[line].text)), nil
+		}
+	}
+	return "", 0, fmt.Errorf("line %d is no item of the roadmap", line+1)
+}
+
+// Find is the item Count names handle, with the phase of its section.
+func (r *Roadmap) Find(handle string) (item Counted, phase int, ok bool) {
+	for _, s := range r.Count(nil) {
+		for _, c := range s.Items {
+			if c.Handle == handle {
+				return c, s.Phase, true
+			}
+		}
+	}
+	return Counted{}, -1, false
+}
+
 // What follows reads a roadmap as Jig's counting and its plan do (spec_phase_counts and
 // _spec_plan_parse): on bytes, a blank being one of the six ASCII ones. Items and Check above stay
 // what they were: they name the line to mark.

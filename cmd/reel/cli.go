@@ -99,8 +99,9 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		fmt.Fprintln(stdout, version())
 		return nil
 	case "mcp":
-		data := ""
+		data, socket := "", ""
 		flags.StringVar(&data, "data", "", "")
+		flags.StringVar(&socket, "socket", "", "")
 		if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
 			return err
 		} else if err != nil {
@@ -108,11 +109,16 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		} else if flags.NArg() != 0 {
 			return wrongUsage{fmt.Sprintf("mcp takes no %q", flags.Arg(0))}
 		}
+		// The socket of a conversation on the page: its agent's sandbox closes the data directory,
+		// which is neither computed nor read then.
+		if socket != "" {
+			return serveTools(ctx, daemon.ConnectToolSocket(socket), stdout)
+		}
 		data, err := dataDir(data)
 		if err != nil {
 			return err
 		}
-		return serveTools(ctx, data, stdout)
+		return serveTools(ctx, daemon.ConnectTools(data), stdout)
 	case "attach", "detach":
 		data := ""
 		flags.StringVar(&data, "data", "", "")
