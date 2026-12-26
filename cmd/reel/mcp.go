@@ -24,15 +24,14 @@ var stdin io.Reader = os.Stdin
 const notRunning = "Reel is not running. Start it with `reel serve` (or open the Reel app), then ask again."
 
 // serveTools is the tool server of one session of an agent's client: it serves until the client
-// closes standard input, and the daemon of the data directory carries out each call.
-func serveTools(ctx context.Context, data string, stdout io.Writer) error {
+// closes standard input, and the daemon behind daemonTools carries out each call.
+func serveTools(ctx context.Context, daemonTools *daemon.ToolClient, stdout io.Writer) error {
 	dir, err := os.Getwd()
 	if err != nil {
 		return err
 	}
 	// The client starts one server a session, so this process is the conversation.
 	conversation := rand.Text()
-	daemonTools := daemon.ConnectTools(data)
 	var list []mcp.Tool
 	for _, t := range tools.All() {
 		list = append(list, mcp.Tool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema})

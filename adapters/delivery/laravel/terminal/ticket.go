@@ -31,6 +31,8 @@ type What struct {
 	Run, Node string
 	// Name is the conversation's, made with its ticket.
 	Name string
+	// Conversation says that the terminal is the project's conversation, of which one is open at a time.
+	Conversation bool
 }
 
 // ticket is what one terminal is opened for. Nothing is started for it until it is used.
@@ -95,6 +97,28 @@ func (t *Terminals) issue(out *answer, what What) {
 	out.ID, out.Talk = id, what.Name
 }
 
+// Conversation answers the page with a ticket for a terminal of the project's conversation, one that
+// goes on from an earlier one where the page names it.
+func (t *Terminals) Conversation(r *web.Request) *web.Response {
+	var out answer
+	holds, err := r.Bind[struct {
+		Continue string `json:"continue"`
+	}]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	project := r.PathValue("project")
+	switch {
+	case t.Open == nil:
+		out.Error = t.No
+	case t.Known(r, project) != nil:
+		out.Error = "Reel does not know this project."
+	default:
+		t.issue(&out, What{Project: project, Previous: holds.Continue, Conversation: true})
+	}
+	return web.JSON(out)
+}
+
 // Full says why no further terminal can be opened, "" when one can.
 func (t *Terminals) Full() string {
 	t.mu.Lock()
@@ -144,6 +168,11 @@ func (t *Terminals) Issue(what What) (string, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.drop()
+	if what.Conversation {
+		if why := t.taken(what.Project); why != "" {
+			return "", errors.New(why)
+		}
+	}
 	if t.open+len(t.tickets) >= atOnce {
 		return "", errors.New(full)
 	}

@@ -48,6 +48,31 @@ func (h *Handler) HTTP() http.Handler {
 	})
 }
 
+// boundClient is what the journal names the client of a conversation on the page.
+const boundClient = "reel-conversation"
+
+// bound carries, in a request's context, the project its socket is bound to.
+type bound struct{}
+
+// Bound is what the socket of one conversation about a project serves: the tools, as that
+// conversation in that project's checkout. Whatever the caller says of itself is dropped, and its
+// readings are of that project alone.
+func (h *Handler) Bound(project nodes.Project, conversation string) http.Handler {
+	next := h.HTTP()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = r.Clone(context.WithValue(r.Context(), bound{}, project.ID))
+		for name := range r.Header {
+			if strings.HasPrefix(http.CanonicalHeaderKey(name), "X-Reel-") {
+				delete(r.Header, name)
+			}
+		}
+		r.Header.Set(HeaderConversation, conversation)
+		r.Header.Set(HeaderClient, boundClient)
+		r.Header.Set(HeaderDir, url.PathEscape(project.Path))
+		next.ServeHTTP(w, r)
+	})
+}
+
 // call is one call of a tool: who calls, from the folder of which project, with what.
 type call struct {
 	ctx context.Context
@@ -55,6 +80,8 @@ type call struct {
 	// own is the project of the session's folder, the one an action is done in.
 	own  nodes.Project
 	args []byte
+	// only is the project a conversation's call is bound to, "" for a session outside.
+	only string
 }
 
 // noProject says that the folder of a session is of no project of Reel.
@@ -121,8 +148,13 @@ func (h *Handler) run(r *http.Request, name string) (string, error) {
 	}
 	ctx = nodes.As(ctx, journal.Who{Actor: journal.Agent, Conversation: conversation, Client: r.Header.Get(HeaderClient)})
 	c := call{ctx: ctx, h: h, args: args}
+	c.only, _ = r.Context().Value(bound{}).(string)
 	// The list of projects is the one answer that needs no project of its own.
-	if name != "projects" {
+	if c.only != "" {
+		if c.own, err = c.of(""); err != nil {
+			return "", err
+		}
+	} else if name != "projects" {
 		dir, err := url.PathUnescape(r.Header.Get(HeaderDir))
 		if err != nil {
 			return "", noProject

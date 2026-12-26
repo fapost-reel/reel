@@ -64,12 +64,17 @@ type page struct {
 	mu    sync.Mutex
 	typed []byte
 	more  chan struct{}
+	// left is called once nothing more can come from the page; nil for none.
+	left func()
 }
 
 // listen reads the socket from the start to its end, whatever the agent does, so that a page that
 // goes is always seen.
 func (p *page) listen() {
 	defer close(p.gone)
+	if p.left != nil {
+		defer p.left()
+	}
 	over := false
 	for {
 		// The reading ends with the socket, never with a context: ending one would close it.
@@ -167,8 +172,20 @@ type started struct {
 func (t *Terminals) serve(conn *websocket.Conn, tk ticket) {
 	conn.SetReadLimit(frameLimit)
 	p := &page{conn: conn, gone: make(chan struct{}), size: make(chan size, 1), full: make(chan struct{}), more: make(chan struct{}, 1)}
+	// free gives up the place of a project's conversation, once the agent is cleaned up and before the
+	// page hears of the end: it may ask again at once.
+	free, closing, why := func() {}, func() {}, ""
+	if tk.what.Conversation {
+		free, closing, why = t.hold(tk.what.Project)
+		p.left = closing
+	}
 	go p.listen()
 	defer func() { _ = conn.CloseNow() }()
+	if why != "" {
+		p.end(why)
+		return
+	}
+	defer free()
 
 	lasts := t.Limit
 	if lasts == 0 {
@@ -185,7 +202,7 @@ func (t *Terminals) serve(conn *websocket.Conn, tk ticket) {
 		opening <- started{c, err}
 	}()
 	var got started
-	why, left := "", false
+	left := false
 	select {
 	case got = <-opening:
 	case <-p.gone:
@@ -207,13 +224,22 @@ func (t *Terminals) serve(conn *websocket.Conn, tk ticket) {
 	switch {
 	case left || why != "":
 		if got.conversation != nil {
+			closing()
 			t.close(got.conversation)
 		}
+		free()
 		p.end(why)
 	case got.err != nil:
+		free()
 		p.end(got.err.Error())
 	default:
-		t.relay(p, got.conversation, limit.C)
+		t.name(tk.what.Name, got.conversation)
+		t.relay(p, got.conversation, limit.C, func() {
+			closing()
+			t.name(tk.what.Name, nil)
+			t.close(got.conversation)
+			free()
+		})
 	}
 }
 
@@ -226,7 +252,7 @@ func (t *Terminals) close(c executors.Conversation) {
 }
 
 // relay carries a running terminal.
-func (t *Terminals) relay(p *page, c executors.Conversation, limit <-chan time.Time) {
+func (t *Terminals) relay(p *page, c executors.Conversation, limit <-chan time.Time, cleanUp func()) {
 	_ = p.say(message{Type: "started"})
 	if opened, ok := c.(interface{ Opening() []string }); ok {
 		for _, text := range opened.Opening() {
@@ -255,7 +281,7 @@ func (t *Terminals) relay(p *page, c executors.Conversation, limit <-chan time.T
 	go p.typeInto(c, end)
 	finish := sync.OnceFunc(func() {
 		close(end)
-		t.close(c)
+		cleanUp()
 	})
 	defer finish()
 

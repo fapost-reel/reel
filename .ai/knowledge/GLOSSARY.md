@@ -33,9 +33,9 @@ Use in: source code, documentation.
 
 ## Agent
 
-As an actor of the journal, `agent`: an agent a person talks to outside Reel, such as a session of Claude Code or Codex,
-acting through Reel's tools. Its records name its *conversation*, one `reel mcp` process, not a terminal conversation on
-the page, and its *client*. What the agent of a stage writes is the `executor`'s.
+As an actor of the journal, `agent`: an agent a person talks to through Reel's tools, outside Reel, such as a session of
+Claude Code or Codex, or in a conversation about a project on the page. Its records name its *conversation*, one `reel mcp`
+process outside Reel and the terminal conversation's name inside it, and its *client* (`reel-conversation` inside). What the agent of a stage writes is the `executor`'s.
 
 Informal synonyms: assistant.
 Use in: source code, schema, documentation.
@@ -411,8 +411,9 @@ Use in: source code, documentation.
 ## Conversation
 
 A person talking with an agent in a terminal on the page, from the opening of the terminal until the agent has written its
-result or either of them ends it. It is about a new task or about a step of a run, and is no node itself.
-The `conversation` of an agent's journal record is another thing, one `reel mcp` session (see Agent).
+result or either of them ends it. It is about a new task, about a step of a run, or about the project (a *project
+conversation*, in the section Conversations, whose agent acts through Reel's tools), and is no node itself.
+The `conversation` of an agent's journal record outside Reel is another thing, one `reel mcp` session (see Agent).
 
 Informal synonyms: dialog, chat, session.
 Use in: source code, documentation.

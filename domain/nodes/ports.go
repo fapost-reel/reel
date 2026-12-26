@@ -116,10 +116,17 @@ type Tx interface {
 	// TaskEvents are the events of one task of a project, with and without a run, oldest first.
 	TaskEvents(project, task string) ([]journal.Event, error)
 	RunEvents(EventFilter) ([]journal.Event, error)
+	// ProjectEvents are the events of a project that are of no task and no run, of the types named as
+	// EventFilter.Types names them, oldest first.
+	ProjectEvents(project string, types []string) ([]journal.Event, error)
+	// ClientEvents are the events of a project that an agent of the client made, oldest first.
+	ClientEvents(project, client string) ([]journal.Event, error)
 	// LastEvent is the number of the newest event, 0 when there is none.
 	LastEvent() (int64, error)
 	AppendObservation(journal.Observation) error
 	Observations(run string) ([]journal.Observation, error)
+	// ProjectObservations are the observations of a project that are of no run, oldest first.
+	ProjectObservations(project string) ([]journal.Observation, error)
 	AppendDecision(Decision) error
 	Decisions(run string) ([]Decision, error)
 	// AutopilotDecisions are those the autopilot made in a project, newest first, at most limit of

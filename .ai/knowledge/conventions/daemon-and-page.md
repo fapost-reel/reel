@@ -51,6 +51,9 @@ reviewed_at: 2026-12-26
 adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
 
 - MUST serve the tools alone, and no route that gives a link, a code or a cookie of the page.
+- A conversation about a project gets a socket of its own (`cmd/reel/sockets.go`), never `tools.sock` or `reel.sock`: it MUST set
+  the headers itself, dropping what the request carries, MUST pin reading to its project, and MUST be shut before anything else when
+  the conversation closes (adr-20261226-a-project-conversation-acts-through-a-socket-of-its-own).
 - MUST act through `adapters/delivery/acts`, on the one instance the page's handlers have, so that a tool is refused what a
   button is.
 - MUST carry out what an action began though the client has gone.
@@ -61,6 +64,10 @@ adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
   waits for the cleaning.
 - MUST read the socket all the time, so that a page that goes is seen while a copy is made or the agent hangs.
 - MUST NOT take from the page anything but typed bytes and a size, or let two sockets reach one agent.
+- A pasted or dropped image is the one other thing, and never on the socket: `POST /terminal/{name}/paste` behind the door and the
+  token of the form, for a terminal open in that page, its body limited before it is read (`executors.PasteLimit`, 10 MiB). The runtime
+  takes png, jpeg, gif and webp by their content into the conversation's own state directory, and the page pastes the path. The
+  sandbox's pasteboard and temporary folders stay closed.
 - On the page the output is drawn as text: links (OSC 8) and the clipboard (OSC 52) are swallowed, the title is not taken.
 
 **A page** (`adapters/delivery/laravel/handlers`, `resources/js`)

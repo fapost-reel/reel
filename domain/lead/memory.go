@@ -25,6 +25,7 @@ import (
 //
 //	talks/<project>/task/<task>     the memory of a task, gone on with by every conversation about it
 //	talks/<project>/dialog/<name>   of a dialog about a new task, until a created task takes it over
+//	talks/<project>/conversation/<name>  of a conversation about the project, for 30 days
 //	talks/<project>/open/<name>     which of the two a conversation under way writes, for a daemon that dies
 //
 // A file of a memory begins with when it was kept; the rest means something to the runtime alone.
@@ -376,10 +377,12 @@ func (l *Leader) forget(ctx context.Context) {
 					gone = append(gone, path.Join(id, "task", task))
 				}
 			}
-			for _, talk := range names(shelf, path.Join(id, "dialog")) {
-				file := path.Join(id, "dialog", talk)
-				if _, at, err := stored(shelf, file); err != nil || l.Engine.Now().Sub(at) >= dialogKept {
-					gone = append(gone, file)
+			for kind, kept := range map[string]time.Duration{"dialog": dialogKept, "conversation": conversationKept} {
+				for _, talk := range names(shelf, path.Join(id, kind)) {
+					file := path.Join(id, kind, talk)
+					if _, at, err := stored(shelf, file); err != nil || l.Engine.Now().Sub(at) >= kept {
+						gone = append(gone, file)
+					}
 				}
 			}
 		}

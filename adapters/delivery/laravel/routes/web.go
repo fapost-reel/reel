@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/autopilot"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/conversations"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/decisions"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/knowledge"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
@@ -16,6 +17,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/specs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/waiting"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
+	"github.com/fapost-reel/reel/domain/executors"
 )
 
 // Handlers answer the requests of the page.
@@ -30,6 +32,8 @@ type Handlers struct {
 	Specs     *specs.Handler
 	Waiting   *waiting.Handler
 	Terminals *terminal.Terminals
+	// Conversations is the page of a project's conversations.
+	Conversations *conversations.Handler
 }
 
 // Web are the pages and their actions.
@@ -41,6 +45,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}/waiting", h.Waiting.Show)
 	r.Post("/projects/{project}/proposals/{proposal}/take", h.Waiting.Take)
 	r.Post("/projects/{project}/proposals/{proposal}/decline", h.Waiting.Decline)
+	r.Get("/projects/{project}/conversations", h.Conversations.Show)
 	r.Get("/projects/{project}/queue", h.Queue.Show)
 	r.Post("/projects/{project}/queue/change", h.Queue.Change)
 	r.Post("/projects/{project}/queue/prune", h.Queue.Prune)
@@ -62,6 +67,9 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}/tasks/new", h.Runs.New)
 	r.Post("/projects/{project}/tasks", h.Runs.Create)
 	r.Post("/projects/{project}/tasks/dialog", h.Terminals.Dialog)
+	r.Post("/projects/{project}/conversations/talk", h.Terminals.Conversation)
+	// The one body a terminal takes beside what is typed: an image, and no larger one is read.
+	r.Post("/terminal/{name}/paste", h.Terminals.Paste).Limits(web.Limits{Body: executors.PasteLimit})
 	r.Post("/projects/{project}/account", h.Runs.SetAccount)
 	r.Post("/projects/{project}/tracker", h.Runs.AllowTracker)
 	// The reading has a limit of its own, and the framework's 30 s would cut it.
