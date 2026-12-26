@@ -19,9 +19,14 @@ const circles = "going in circles: "
 
 var digitRun = regexp.MustCompile(`[0-9]+`)
 
-// signature is a failure with what differs from one try to the next taken out.
+// signature is a failure with what differs from one try to the next taken out. Where a key stands
+// is such a thing.
 func signature(f executors.Failure) string {
-	text := digitRun.ReplaceAllString(string(f.Kind)+" "+f.Message, "#")
+	message := f.Message
+	if before, _, found := strings.Cut(message, artifacts.HoldsSecret); found {
+		message = before + artifacts.HoldsSecret
+	}
+	text := digitRun.ReplaceAllString(string(f.Kind)+" "+message, "#")
 	return cutTo(oneLine(text), 200)
 }
 

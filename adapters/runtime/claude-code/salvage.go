@@ -66,8 +66,8 @@ func (r *Runtime) Unfinished(ctx context.Context, req executors.Request) (patch 
 		if refusal != nil {
 			return errors.New(refusal.Failure.Message)
 		}
-		if kinds := artifacts.FindSecrets(taken); len(kinds) > 0 {
-			return fmt.Errorf("the unfinished change holds a secret: %s", strings.Join(kinds, ", "))
+		if named := artifacts.NameSecrets(taken); named != "" {
+			return fmt.Errorf("the unfinished change %s: %s", artifacts.HoldsSecret, named)
 		}
 		patch = taken
 		return nil

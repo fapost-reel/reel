@@ -5,6 +5,7 @@ import AppLayout from '../components/AppLayout.vue'
 import Icon from '../components/Icon.vue'
 import RoadmapItem from '../components/RoadmapItem.vue'
 import SentRoadmap from '../components/SentRoadmap.vue'
+import SentSpec from '../components/SentSpec.vue'
 import Status from '../components/Status.vue'
 import { forgeWords } from '../forge'
 import { frameProps, useLive } from '../socket'
@@ -17,11 +18,11 @@ import '../../css/knowledge.css'
 import '../../css/settings.css'
 import '../../css/specs.css'
 
-const props = defineProps<Frame & { set?: SentSet | null }>()
+const props = defineProps<Frame & { set?: SentSet | null; specSets?: Record<string, SentSet> }>()
 
 const forge = computed(() => forgeWords(props.forge))
 const address = computed(() => '/projects/' + props.project.id + '/specs')
-const connection = useLive({ project: props.project.id, run: () => '', request: () => ({ only: [...frameProps, 'set'] }) })
+const connection = useLive({ project: props.project.id, run: () => '', request: () => ({ only: [...frameProps, 'set', 'specSets'] }) })
 const { marks, set: keep } = useMarks(props.project.id)
 const { busy, refusal, post } = useAction()
 
@@ -90,7 +91,8 @@ function judge() {
     if (gone.length) fallen.value = gone
 }
 
-watch([() => (props.set ? props.set.id + props.set.state : ''), () => props.autopilot.reach], () => void load())
+const specSetsNow = () => Object.values(props.specSets ?? {}).map((s) => s.id + s.state).join()
+watch([() => (props.set ? props.set.id + props.set.state : ''), specSetsNow, () => props.autopilot.reach], () => void load())
 // The tasks moved: the frame is read again at every live message.
 watch(() => props.now, () => void load(true))
 let lost = false
@@ -237,6 +239,14 @@ const shownSet = computed(() => {
     return s.underWay || ended || read.value?.holding.includes(s.id) ? s : null
 })
 
+/** The last edit of the open specification's text, while it is not done with or ended lately. */
+const shownEdit = computed(() => {
+    const s = spec.value && props.specSets?.[spec.value.id]
+    if (!s) return null
+    const ended = (s.state === 'failed' || s.state === 'merged') && Date.parse(props.now) - Date.parse(s.changedAt) >= endedFor
+    return ended ? null : s
+})
+
 const short = (s: Spec) => s.title.split(' — ').slice(1).join(' — ') || s.title
 const unreadable = (label: string) => ({ icon: 'failed', label, tone: 'fail' }) as const
 </script>
@@ -317,6 +327,7 @@ const unreadable = (label: string) => ({ icon: 'failed', label, tone: 'fail' }) 
                             <span class="c3">As the main branch has it, commit {{ read.commit.slice(0, 7) }}</span>
                         </div>
                     </div>
+                    <SentSpec v-if="shownEdit" :set="shownEdit" />
                     <pre v-if="tab === 'text'" class="spec-text">{{ spec.text }}</pre>
                     <p v-else-if="spec.broken" />
                     <p v-else-if="spec.epic" class="banner quiet"><Icon name="pause" /><span class="banner-text"><b>Progress is on the epic.</b> This roadmap is built on a branch of its own, so nothing is counted here.</span></p>

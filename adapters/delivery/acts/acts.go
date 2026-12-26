@@ -37,6 +37,8 @@ type Acts struct {
 	// Machine starts runs; nil when this Reel starts none, and NoRuns says why.
 	Machine Machine
 	NoRuns  string
+	// Specs drafts and sends edits of specifications; nil when this Reel sends none.
+	Specs SpecDrafts
 
 	// One start at a time, so that of two presses the second is told of the run the first made, and
 	// one action on a run at a time.

@@ -15,20 +15,25 @@ import (
 	"github.com/fapost-reel/reel/domain/settings"
 )
 
-// ChangeKind is what a change is of: the team's file, a set of decisions on knowledge or a set of
-// edits of a roadmap.
+// ChangeKind is what a change is of: the team's file, a set of decisions on knowledge, a set of
+// edits of a roadmap or an edit of a specification.
 type ChangeKind string
 
 const (
 	TeamSettings       ChangeKind = "team"
 	KnowledgeDecisions ChangeKind = "knowledge"
 	RoadmapEdits       ChangeKind = "roadmap"
+	SpecEdits          ChangeKind = "spec"
 )
 
 // word is what the journal calls a change of the kind: "knowledge." names are taken by the runs.
 func (k ChangeKind) word() string {
-	if k == KnowledgeDecisions {
+	switch k {
+	case KnowledgeDecisions:
 		return "decisions"
+	// "spec." would read as a specification's own event.
+	case SpecEdits:
+		return "spectext"
 	}
 	return string(k)
 }
@@ -68,7 +73,8 @@ type FileChange struct {
 	Created bool
 	Text    string
 	// Files and Decisions are of decisions on knowledge: each document whole, as it was and as it is
-	// to be, and what the person decided. Of roadmap edits Files is the one roadmap.
+	// to be, and what the person decided. Of roadmap edits Files is the one roadmap, of an edit of a
+	// specification its spec.md, its roadmap.md or both.
 	Files     []WrittenFile
 	Decisions []knowledge.Decision
 	// Edits are of roadmap edits: each item as the person saw it and what was done with it.
@@ -101,6 +107,14 @@ type RoadmapEdit struct {
 	Action, Task       string
 }
 
+// SpecID is the specification an edit of one is of.
+func (c FileChange) SpecID() string {
+	if c.Kind != SpecEdits || len(c.Files) == 0 {
+		return ""
+	}
+	return jigformat.SpecOfPath(c.Files[0].Path)
+}
+
 // WrittenFile is a file of a change, whole, as it was at the base and as it is to be.
 type WrittenFile struct {
 	Path          string
@@ -124,10 +138,10 @@ type FileEdit struct {
 	Before, After []byte
 }
 
-// Allowed refuses a commit that holds anything but the team's file alone, the roadmap of one
-// specification that is there, alone, or documents of knowledge that are there already.
+// Allowed refuses a commit that holds anything but the team's file alone, the spec.md, the roadmap.md
+// or both of one specification that are there, or documents of knowledge that are there already.
 func (c Commit) Allowed() error {
-	if len(c.Files) == 1 && (c.Files[0].Path == settings.TeamFile || c.Files[0].Had && jigformat.IsRoadmapPath(c.Files[0].Path)) {
+	if len(c.Files) == 1 && c.Files[0].Path == settings.TeamFile || ofOneSpec(c.Files) {
 		return nil
 	}
 	if len(c.Files) == 0 {
@@ -142,6 +156,20 @@ func (c Commit) Allowed() error {
 		seen[p] = true
 	}
 	return nil
+}
+
+// ofOneSpec reports files of one specification that are there: its spec.md, its roadmap.md or both.
+func ofOneSpec(files []FileEdit) bool {
+	if len(files) == 0 || len(files) > 2 {
+		return false
+	}
+	id := jigformat.SpecOfPath(files[0].Path)
+	for i, f := range files {
+		if !f.Had || id == "" || jigformat.SpecOfPath(f.Path) != id || i > 0 && f.Path == files[0].Path {
+			return false
+		}
+	}
+	return true
 }
 
 // HeldError names the documents that an earlier set decided and still holds.
@@ -211,12 +239,18 @@ func (e *Engine) RecordFileChange(ctx context.Context, c FileChange, anew Anew) 
 				what = "set of decisions"
 			case RoadmapEdits:
 				what = "set of roadmap edits"
+			case SpecEdits:
+				what = "edit of a specification"
 			}
 			return fmt.Errorf("%w: the last %s is still under way: wait until it is merged or left open", ErrRefused, what)
 		}
 		var held, items []string
 		for _, o := range all {
-			if c.Kind != TeamSettings && o.State == ChangeMerged && o.UpdatedAt.After(anew.Since) {
+			// An edit of another specification touched no file of this one.
+			if c.Kind != TeamSettings && o.State == ChangeMerged && o.UpdatedAt.After(anew.Since) && c.SpecID() == o.SpecID() {
+				if c.Kind == SpecEdits {
+					return fmt.Errorf("%w: another edit of this specification was merged while this one was sent: press again", ErrFileChanged)
+				}
 				if c.Kind == RoadmapEdits {
 					return fmt.Errorf("%w: another set of roadmap edits was merged while this one was prepared: read the page again", ErrFileChanged)
 				}
