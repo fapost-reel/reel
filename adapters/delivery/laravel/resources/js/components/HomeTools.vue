@@ -75,8 +75,8 @@ const gone = (m: Manager) => m.chosen !== '' && !m.versions.includes(m.chosen)
                     </tbody>
                 </table>
                 <p class="c2 set-note">
-                    Reading only, and only the programs and libraries of that version, packages you installed into it included. Keys, logins and
-                    settings such as <code>.npmrc</code> stay closed. The project's files cannot turn this on or change the version. A change
+                    Reading only, and only the programs and libraries of that version, packages you installed into it included. Files with the usual
+                    names of logins, such as <code>.npmrc</code>, stay closed there; whatever else lies in it can be read. The project's files cannot turn this on or change the version. A change
                     holds from the next step of a run and the next conversation; what already goes on keeps what it began with.
                 </p>
             </template>

@@ -60,7 +60,8 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   home directory is read only as a version a person chose for the project (`Limits.Tools`,
   adr-20261226-a-person-lets-runs-read-one-tool-of-the-home-folder): its folders are opened, and then names that logins are kept under are closed
   in them again. That ban is a rule of its own after each allowance, because of rules that match the last one wins; it takes the folder as a
-  parameter, so it reaches neither the tree nor `Limits.Read`, and it matches the path a file really has, whatever link led there. A program alone starts from a
+  parameter, so it reaches neither the tree nor `Limits.Read`, and it matches the path a file really has, whatever symbolic link led there; a hard link is
+  a second real path, which only something outside the sandbox can make. A program alone starts from a
   closed folder too, since `process-exec` is not closed; its libraries and whatever else it reads there are not found. Of `/dev` only the plain devices are open: a node that opened the person's terminal
   would take what is typed there.
 - **A conversation gets its terminal by descriptor, and the profile is the same.** Reel opens the pseudo-terminal outside and hands

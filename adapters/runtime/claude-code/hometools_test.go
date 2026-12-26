@@ -42,12 +42,18 @@ func nodeFolder() *homeTools {
 }
 
 // A project whose person chose nothing gives its nodes what they had: no place, no folder of programs,
-// and the home folder is not even looked at.
+// and the home folder is not even looked at. The files of its repository that name a version change nothing.
 func TestWithoutAChoiceANodeGetsNothingNew(t *testing.T) {
 	t.Parallel()
 	run := func(tools workspace.HomeShelf) *fakeSandbox {
 		f := newRun(t, recording(t, "success"), artifacts.Specification)
 		f.runtime.HomeTools = tools
+		for name, text := range map[string]string{
+			".nvmrc": "v20.1.0\n", ".python-version": "3.12.1\n", ".node-version": "v20.1.0\n",
+			".ai/config.yaml": "home_tools: nvm/v20.1.0\n", ".reel/process.yaml": "home_tools: nvm/v20.1.0\n",
+		} {
+			write(t, filepath.Join(f.request.Tree, name), text)
+		}
 		result(t, f.start(t))
 		return f.sandbox
 	}
@@ -97,7 +103,11 @@ func TestTheChosenToolReachesTheAgentAndTheChecks(t *testing.T) {
 	if len(f.sandbox.checkLimits) == 0 {
 		t.Fatal("no check ran")
 	}
-	for _, l := range append(slices.Clone(f.sandbox.checkLimits), f.sandbox.limits[len(f.sandbox.limits)-1]) {
+	agents := slices.DeleteFunc(slices.Clone(f.sandbox.limits), func(l workspace.Limits) bool { return l.Hosts == nil })
+	if len(agents) == 0 {
+		t.Fatal("no agent ran")
+	}
+	for _, l := range append(slices.Clone(f.sandbox.checkLimits), agents...) {
 		if !slices.Equal(l.Tools, want) || slices.ContainsFunc(l.Read, func(p string) bool { return strings.HasPrefix(p, "/h/") }) {
 			t.Errorf("tools %q, read %q", l.Tools, l.Read)
 		}
@@ -106,6 +116,29 @@ func TestTheChosenToolReachesTheAgentAndTheChecks(t *testing.T) {
 		if !strings.HasPrefix(path, "/h/v20/bin:") {
 			t.Errorf("%s: PATH %q", name, path)
 		}
+	}
+}
+
+// Reel's own git needs no tool and is given none: a version removed while the agent works must not cost
+// the work that is there.
+func TestGitOfAnAttemptGetsNoTool(t *testing.T) {
+	t.Parallel()
+	f := newRun(t, recording(t, "success"), artifacts.Change)
+	f.runtime.HomeTools, f.request.Tools = nodeFolder(), []workspace.HomeTool{chosenNode}
+	result(t, f.start(t))
+	agents, gits := 0, 0
+	for _, l := range f.sandbox.limits {
+		if l.Hosts != nil {
+			agents++
+			continue
+		}
+		gits++
+		if l.Tools != nil {
+			t.Errorf("git is given %q", l.Tools)
+		}
+	}
+	if agents == 0 || gits == 0 {
+		t.Errorf("%d starts of the agent, %d of git", agents, gits)
 	}
 }
 

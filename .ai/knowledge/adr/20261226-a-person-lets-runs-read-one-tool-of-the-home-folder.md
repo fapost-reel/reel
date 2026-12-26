@@ -10,7 +10,7 @@ paths:
   - domain/nodes/hometools.go
   - domain/lead/hometools.go
   - "adapters/sandbox/**"
-summary: A person chooses, for each project, one version of Node (nvm) or Python (pyenv) in their home folder that its runs may read; nothing by default, names that hold logins stay closed, no link is followed, no repository or agent can grant it.
+summary: A person chooses, for each project, one version of Node (nvm) and one of Python (pyenv) in their home folder that its runs may read; nothing by default, names that hold logins stay closed, no link is followed, no repository or agent can grant it.
 ---
 # A person lets a project's runs read one version of a tool in their home folder
 
@@ -33,6 +33,7 @@ of an unattended run (`tools-in-the-home-folder`), not by the owner; proposed un
   tools leave them in odd places, and the kernel holds the ban for files that come later too.
 - **A link is never followed.** Every folder from the home folder down has to be a real one, asked when it is chosen and again by each
   attempt. A link within the version that leads out opens nothing, since the kernel judges a file by its real path.
+  A hard link is a real path of its own: one to a key would be read, but a node can make none there.
 - **All that is run for the project gets it**: agents, conversations, checks, risk tests and the scripts of the gates. Its `bin` stands
   first on their `PATH`. Reel's recovery, the reading of an issue and containers do not.
 - **A chosen version that is not there starts no run**, and an attempt is refused rather than given another version.
@@ -65,5 +66,5 @@ It extends, and leaves standing:
 - After a version is removed or replaced by a newer one the person chooses again, for each project.
 - A conversation that is open and a stage under way keep what they began with after the choice is taken back.
 - `NVM_DIR` and `PYENV_ROOT` in other places, fnm, volta, asdf, mise, rbenv and SDKMAN are not found. A manager is added as a line only when
-  its versions stand alone, with no login beside them inside one.
+  its versions stand alone, with no login beside them inside one, and with a migration, even an empty one, so that an older Reel refuses the record.
 - A package linked into a version from the person's own folder (`npm link`, an editable install) is not read.

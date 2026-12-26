@@ -27,6 +27,7 @@ paths:
   - "domain/builds/**"
   - "adapters/builds/**"
   - domain/nodes/other.go
+  - "adapters/hometools/**"
 summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Trees, Forge, Secrets, Keeper, Telegram and Desktop, and whoever signals the end of an external stage, may, must and must not do.
 reviewed_at: 2026-12-26
 ---
