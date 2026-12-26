@@ -43,6 +43,7 @@ func (stubTasks) Close(string, string) error                                   {
 func (stubTasks) Ready(string, string) error                                   { return nil }
 func (stubTasks) Reopen(string, string) error                                  { return nil }
 func (stubTasks) MayStartNew(string, nodes.NewTask) error                      { return nil }
+func (stubTasks) MayFix(string, nodes.NewTask) error                           { return nil }
 func (stubTasks) SetGate(string, string, nodes.GateRecord) error               { return nil }
 func (stubTasks) SetClass(string, string, process.Class, string, string) error { return nil }
 func (stubTasks) Read(_, id string) (nodes.TaskFiles, error) {

@@ -247,6 +247,31 @@ func TestCodeChangedByConsolidationIsRefusedAtOnce(t *testing.T) {
 	}
 }
 
+// A fix works in a tree of Reel's own, where only its agent wrote.
+func TestCodeChangedByAFixsConsolidationIsRefused(t *testing.T) {
+	stub := "---\nid: s\ntype: feature\nstatus: active\nsummary: S.\npaths: [code.go]\nsource: docs/x.md\n---\n"
+	files := map[string]string{".ai/knowledge/features/s.md": stub, "docs/x.md": "x\n", "code.go": "x"}
+	for name, outside := range map[string]string{"code": "code.go", "a source": "docs/x.md"} {
+		k := &keeper{after: knows(files), outside: []string{outside}}
+		h := newHarness(t, nodes.Off)
+		h.engine.Keeper, h.source.Knows, k.left = k, knows(files), knows(files)
+		route := h.source.Proc.Routes[process.T1]
+		route.Class, route.Stages = process.T0, slices.Clone(route.Stages)
+		route.Stages[3].Settles = true
+		h.source.Proc.Routes[process.T0] = route
+		r := h.fix("a")
+		h.end(r.ID, output(artifacts.Specification))
+		h.end(r.ID, wrote(t, artifacts.Change, "Done.", "code.go", "pkg/new.go"))
+		h.end(r.ID, output(artifacts.Verification))
+		h.end(r.ID, wrote(t, artifacts.Knowledge, "Written.", outside))
+		if h.run(r.ID).Status == nodes.RunCompleted {
+			t.Errorf("%s: passed", name)
+		} else if strings.Contains(h.toldOf(r.ID), "only what this stage changed") {
+			t.Errorf("%s: told as in a checkout: %s", name, h.toldOf(r.ID))
+		}
+	}
+}
+
 func TestAStageIsToldWhatNoDocumentDescribes(t *testing.T) {
 	k := &keeper{}
 	h, r := consolidating(t, nodes.Stops, k, map[string]string{doc: sound(""), "code.go": "x"})

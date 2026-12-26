@@ -19,7 +19,7 @@ export function action(p: Proposal): string {
 }
 
 /** What was proposed, for the list of those decided. */
-export function proposed(p: Proposal): string {
+export function proposed(p: Pick<Proposal, 'kind' | 'task' | 'position'>): string {
     switch (p.kind) {
         case 'answer':
             return 'An answer for ' + p.task

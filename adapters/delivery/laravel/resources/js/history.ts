@@ -50,7 +50,7 @@ export function what(entry: Intervention, forge: ForgeWords, talk = false): stri
         case 'gate':
             return choice === 'approved' ? 'approved the design' : 'sent the design back'
         case 'send':
-            return 'sent the work'
+            return choice === 'send_and_merge' ? 'sent the work and said yes to merging it' : 'sent the work'
         case 'merge':
             return choice === 'merge' ? 'said yes to merging the ' + request : 'left the ' + request + ' open'
         case 'mode':

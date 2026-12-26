@@ -49,6 +49,7 @@ func (t tasks) EditBrief(string, string, nodes.BriefEdit, string) ([]byte, []byt
 }
 func (t tasks) ReplaceBrief(string, string, []byte, string) error { return nil }
 func (t tasks) MayStart(string, string) error                     { return nil }
+func (t tasks) MayFix(string, nodes.NewTask) error                { return nil }
 func (t tasks) MayStartNew(string, nodes.NewTask) error {
 	return nil
 }

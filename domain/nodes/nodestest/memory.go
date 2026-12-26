@@ -205,7 +205,7 @@ func (r *records) RunEvents(f nodes.EventFilter) ([]journal.Event, error) {
 		typed := len(f.Types) == 0 || slices.ContainsFunc(f.Types, func(t string) bool {
 			return e.Type == t || strings.HasSuffix(t, ".") && strings.HasPrefix(e.Type, t)
 		})
-		return e.Run == f.Run && typed && e.Seq > f.After && (f.Before == 0 || e.Seq < f.Before)
+		return (e.Run == f.Run && !f.Every || f.Every && e.Run != "") && typed && e.Seq > f.After && (f.Before == 0 || e.Seq < f.Before)
 	})
 	if f.Limit > 0 && len(out) > f.Limit {
 		out = out[len(out)-f.Limit:]

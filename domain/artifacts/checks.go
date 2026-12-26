@@ -32,6 +32,22 @@ func RedChecks(content []byte) (out []string) {
 	return out
 }
 
+// OldWords say in a line of a check that it was red without the change too: the change has nothing to repair there.
+const OldWords = "red without the change too"
+
+// OldRed are the lines of the checks that were red without the change too, in the section of a
+// verification that Reel writes.
+func OldRed(content []byte) (out []string) {
+	for _, line := range section(content) {
+		if oldCheck.MatchString(line) {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+var oldCheck = regexp.MustCompile(`^[^:\s][^:]*: [^:]+: blocked \(` + OldWords + `: `)
+
 // section are the lines of the section that Reel writes.
 func section(content []byte) (out []string) {
 	_, after, found := strings.Cut("\n"+string(content), "\n## Checks run by Reel\n")

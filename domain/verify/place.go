@@ -17,7 +17,7 @@ const InContainer = "container"
 // Unplaced is the report of checks that could not run where they are to run: nothing ran, or what
 // ran says nothing of the change. A person looks.
 func Unplaced(reason string) Report {
-	r := &result{profile: "checks", lines: []line{{"blocked", "checks: blocked (" + reason + ")", "checks"}}}
+	r := &result{profile: "checks", lines: []line{{state: "blocked", text: "checks: blocked (" + reason + ")", check: "checks"}}}
 	return Report{Verdict: Blocked, results: []*result{r}, contained: true}
 }
 

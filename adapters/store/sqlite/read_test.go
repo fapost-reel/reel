@@ -96,7 +96,7 @@ func TestRunEventsAreLimited(t *testing.T) {
 		for _, e := range []struct{ run, kind, reason string }{
 			{"a", "run.started", "1"}, {"a", "attempt.running", "2"}, {"b", "run.started", "other"},
 			{"a", "executor.text", "3"}, {"a", "run.route_missing", "4"}, {"a", "runner", "5"},
-			{"a", "attempt.completed", "6"},
+			{"a", "attempt.completed", "6"}, {"", "run.nobodys", "7"},
 		} {
 			ev := journal.Event{Scope: journal.Scope{Project: f.project.ID, Run: e.run}, Type: e.kind, Reason: e.reason, Actor: journal.Reel, Version: "v"}
 			if err := tx.AppendEvent(ev); err != nil {
@@ -118,6 +118,7 @@ func TestRunEventsAreLimited(t *testing.T) {
 		"by type and by prefix":       {nodes.EventFilter{Run: "a", Types: []string{"run.", "attempt.running"}}, "1 2 4"},
 		"a type is not a prefix":      {nodes.EventFilter{Run: "a", Types: []string{"run"}}, ""},
 		"the newest of a type":        {nodes.EventFilter{Run: "a", Types: []string{"attempt."}, Limit: 1}, "6"},
+		"of every run, but of none":   {nodes.EventFilter{Every: true, After: first, Types: []string{"run."}}, "1 other 4"},
 	} {
 		f.read(func(tx nodes.Tx) error {
 			list, err := tx.RunEvents(c.filter)
@@ -133,8 +134,8 @@ func TestRunEventsAreLimited(t *testing.T) {
 	}
 	f.read(func(tx nodes.Tx) error {
 		last, err := tx.LastEvent()
-		if last != at(7) {
-			t.Errorf("LastEvent = %d, want %d", last, at(7))
+		if last != at(8) {
+			t.Errorf("LastEvent = %d, want %d", last, at(8))
 		}
 		return err
 	})

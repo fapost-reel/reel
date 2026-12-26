@@ -49,7 +49,8 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   no check reads passed (adr-20261224-a-change-of-documents-no-check-reads-passes). `Access` has them run with the project's access and leaves
   what the sandbox refused to CI (adr-20261224-a-person-opens-this-macs-ports-to-the-checks). `Covers` has them follow `covers` and `requires`
   (adr-20261224-a-covered-check-runs-once). `Proves` has the risk tests of node, php and shell proven too
-  (adr-20261224-a-test-of-another-stack-is-red-by-its-runners-report). `Carries` has a green result recorded and carried over
+  (adr-20261224-a-test-of-another-stack-is-red-by-its-runners-report). `Compares` has a red `go test` repeated without the change
+  (adr-20261226-a-check-red-without-the-change-is-for-a-person). `Carries` has a green result recorded and carried over
   an edit of documents (adr-20261224-a-green-result-is-carried-over-documents). `Settles` marks the stages that write the knowledge:
   the program judges what they wrote, and the form of the knowledge report holds lines Reel reads (feature-knowledge).
   `Place` has Reel ask at each attempt where those checks run (adr-20261225-checks-run-in-the-container-a-person-allowed).

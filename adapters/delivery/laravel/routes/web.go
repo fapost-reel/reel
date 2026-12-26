@@ -34,7 +34,7 @@ type Handlers struct {
 
 // Web are the pages and their actions.
 func (h Handlers) Web(r *routing.Router, _ *config.Config) {
-	r.Get("/", h.Runs.Home)
+	r.Get("/", h.Projects.Show)
 	r.Get("/projects/{project}", h.Runs.Show)
 	r.Get("/projects/{project}/runs/{run}", h.Runs.Show)
 	r.Get("/projects/{project}/decisions", h.Decisions.Index)
@@ -126,6 +126,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/reel/back", h.Settings.BackBuild)
 	r.Post("/reel/cancel", h.Settings.CancelSwitch)
 	r.Post("/reel/dismiss", h.Settings.DismissFailed)
+	r.Post("/reel/login", h.Settings.SetLogin)
 	r.Post("/machine/parallel", h.Settings.MachineParallel)
 	r.Post("/machine/notices", h.Settings.Notify)
 	r.Post("/machine/telegram/token", h.Settings.SaveToken)
@@ -140,8 +141,13 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 // Channel is the private channel of a project.
 func Channel(project string) string { return "projects." + project }
 
+// Everything is the private channel that hears of every project, also of one added later.
+const Everything = "projects"
+
 // Channels lets the page listen. Who reaches the application has passed the daemon's door, and
 // the person there may see every project.
 func Channels(c *routing.Channels) {
-	c.PrivateRequest(Channel("{project}"), func(*web.Request) (bool, error) { return true, nil })
+	open := func(*web.Request) (bool, error) { return true, nil }
+	c.PrivateRequest(Channel("{project}"), open)
+	c.PrivateRequest(Everything, open)
 }

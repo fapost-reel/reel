@@ -1,0 +1,29 @@
+/* The page of all projects: what waits, a line each, then a row for each project. */
+.all-wait, .all-project { position: relative; display: grid; gap: 4px 12px; padding: 4px 18px; border-bottom: 1px solid var(--line); }
+.all-wait > *, .all-project > * { min-width: 0; overflow-wrap: anywhere; }
+.all-wait { grid-template-columns: 14px minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr) 40px; align-items: center; min-height: 40px; }
+.all-wait:hover { background: var(--sel); }
+.all-task { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.all-link { color: var(--ink); font-weight: 600; text-decoration: none; }
+.all-link:hover { text-decoration: underline; }
+/* The whole row leads there, but for the button that copies the id. */
+.all-wait .all-link::after { content: ''; position: absolute; inset: 0; }
+.all-wait .copy-id { z-index: 1; }
+.all-age { text-align: right; }
+.all-none { padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.all-project { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 112px; padding-block: 12px; }
+.all-going { display: flex; flex-direction: column; gap: 4px; }
+.all-going li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.all-unread { display: flex; flex-direction: row; gap: 8px; }
+.all-unread > .icon { margin-top: 3px; }
+.all-unread > span { min-width: 0; }
+.all-waiting { text-align: right; }
+
+@media (max-width: 719px) {
+    .all-wait { grid-template-columns: 14px minmax(0, 1fr) 40px; padding-block: 8px; }
+    .all-wait > .all-of, .all-wait > .all-what { grid-column: 2; }
+    .all-wait > .all-task { grid-column: 2; grid-row: 1; }
+    .all-wait > .all-age { grid-column: 3; grid-row: 1; }
+    .all-project { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .all-waiting { text-align: left; }
+}

@@ -353,6 +353,9 @@ describe('what stands in the way of a start', () => {
         }
         await page.setProps({ runs: [manual('running', 'free')] })
         expect(page.text()).not.toContain('works in the checkout')
+        // A small fix works in a tree of Reel's own.
+        await page.setProps({ runs: [{ ...manual('running'), fix: true }] })
+        expect(page.text()).not.toContain('works in the checkout')
     })
 })
 

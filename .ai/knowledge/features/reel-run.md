@@ -261,7 +261,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - When they passed, the risk tests are proven in the same place (`domain/verify/evidence.go`, the copy in `evidence.go` of the adapter;
   adr-20261224-reel-sees-a-risk-test-fail-without-the-change). Those of node, php and shell are read from the runner's report (`witness*.go`;
   adr-20261224-a-test-of-another-stack-is-red-by-its-runners-report).
-- After a red one the agent does not run, and the change goes back within the repairs of review.
+- A red `go test` is repeated in a copy without the change (`domain/verify/before.go`), and what was red there for the same reason is `blocked` and waits for a person with that reason
+  (adr-20261226-a-check-red-without-the-change-is-for-a-person). The stage's mark `Compares` says so; with it the base's changed files are read before the first check of every verification.
+- After a red one the agent does not run, and the change goes back within the repairs of review. The section `Nothing to repair` of an author who left the tree alone ends them early.
 - The project's scripts of `hooks.ready` run after green checks in the same attempt, those of `hooks.consolidate` after its agent, and those
   of `hooks.ship` before anything is sent (`hooks.go` beside each; adr-20261224-the-projects-scripts-guard-three-gates). The stage's mark
   `Hooks` says so. The leader tells the request the lists, the limit, what was set aside and the task's documents.
@@ -329,7 +331,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - A check that needs a port runs only in a project a person opened. What the sandbox refuses is left to CI at the levels Pull request and
   Merge; at the others the run waits for a person, whose ways on are a rework, another try or closing the run. Of Reel itself
   `cmd/reel`, `adapters/delivery/daemon` and the adapters that start a sandbox of their own are always left: they need a sandbox in a sandbox or
-  `/tmp`. Its tests that start Jig are red where the only Node new enough for Jig is in the home folder.
+  `/tmp`. Its tests that start Jig are red, with the change and without it, where the only Node new enough for Jig is in the home folder
+  and nobody opened it: the run then waits for a person.
+- Which system CI runs on Reel does not know. Where anything was left to CI it says that tests for macOS alone were checked by nobody if CI is not on macOS.
 - A file a person makes in the checkout before the implementation ends counts as part of the change and is sent.
 
 ## Decisions and rejected alternatives

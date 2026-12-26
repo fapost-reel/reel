@@ -42,10 +42,10 @@ function answer(item: WaitingItem, answers: { id: string; choice: string }[]) {
     else post(run(item.run) + '/answer', { node: item.node, stop: item.stop, answers })
 }
 
-function send(item: WaitingItem, digest: string) {
+function send(item: WaitingItem, digest: string, merge: boolean) {
     const draft = own(item)
-    if (draft) take(draft, { digest })
-    else post(run(item.run) + '/send', { node: item.node, stop: item.stop, digest })
+    if (draft) take(draft, { digest, merge })
+    else post(run(item.run) + '/send', { node: item.node, stop: item.stop, digest, merge })
 }
 
 function merge(item: WaitingItem, data: { commit: string; merge: boolean }) {
@@ -85,7 +85,7 @@ function merge(item: WaitingItem, data: { commit: string; merge: boolean }) {
             </section>
 
             <ul v-if="list.rest.length" aria-label="Everything else">
-                <li v-for="item in list.rest" :key="key(item)" class="waits">
+                <li v-for="item in list.rest" :id="item.kind === 'proposal' ? undefined : 'waits-' + item.run" :key="key(item)" class="waits">
                     <p v-if="item.task" class="waits-line">
                         <Icon name="waiting" class="tone-wait" /><b>{{ item.task }}</b>
                         <CopyId :id="item.task" />
@@ -120,7 +120,7 @@ function merge(item: WaitingItem, data: { commit: string; merge: boolean }) {
                         </div>
                         <SendPreview
                             v-if="item.kind === 'send'" :address="run(item.run)" :busy="busy"
-                            @send="send(item, $event)" @cancel="post(run(item.run) + '/cancel', { ...$event, node: item.node, stop: item.stop })"
+                            @send="(digest, merge) => send(item, digest, merge)" @cancel="post(run(item.run) + '/cancel', { ...$event, node: item.node, stop: item.stop })"
                         />
                         <MergeAsk v-else-if="item.asked" :asked="item.asked" :busy="busy" @answer="merge(item, $event)" />
                     </template>

@@ -45,6 +45,7 @@ An implementation of a port keeps these promises, and its tests show it.
   unfinished runs in one tree.
 - MUST, under a limit, give the oldest events after the cursor from `Events`, which a follower reads on from, and the
   newest ones from `RunEvents`, which a page shows. Both come oldest first.
+- MUST give for `EventFilter.Every` the events of every run and none that has no run, in the same order and under the same limit.
 - MUST refuse a second change under way of the same kind for a project, and give the changes of the kind it is asked for alone.
 - MUST give in `TaskEvents` every event of one task of a project, with a run or without, oldest first, and keep the
   conversation and client of an agent's events and decisions.
@@ -228,6 +229,14 @@ contract only grows and each side ignores what it does not know.
 - MUST say `Failed` with what to do when macOS may not show a notification, and `Unknown` while macOS still asks the person.
 - MUST give a text to a program so that it cannot be read as an option, and open no address but one of this machine.
 
+**The launchd agent** (`adapters/desktop/launchd`, no port of the core: `cmd/reel` uses it as it is)
+
+- MUST take the person's home and `launchctl` from whoever uses it, and refuse everything without them.
+- MUST leave nothing of a turning on that failed, and say that it is off where it was on before.
+- MUST NOT stop a Reel that works when it is turned on or off; only `reel login stop` does, and only the process that holds the lock.
+- MUST NOT write into its file, or into the log, a proxy address that may hold a password, or a one-time link.
+- MUST give up on a Reel that does not come up, keep why, and leave launchd nothing to start again.
+
 **Containers** (`domain/workspace`), the container a project lives in
 
 - MAY refuse, and read from Docker the containers, their folders, labels, state, `MY_USER` and the names, not the values, of the variables that lead a Laravel to its database.
@@ -360,7 +369,8 @@ attempt alone.
 - MUST say in `MayStart` and `MayStartNew` what Jig's files hold against a manual run (`ErrRefused`), with what to do, and
   write nothing: a task that is not active, is paused, was started in Jig or is held by a live session of it; a T3 or T4 task
   without a goal; a task whose specification builds on an epic, or whose `Spec:` line leads nowhere; and a checkout in which
-  a live session of Jig works on another task.
+  a live session of Jig works on another task. `MayFix` says the same of a small fix, which works in a tree of Reel's own: the
+  epic of its specification, or a `Spec:` line that leads nowhere, alone.
 - MUST read `IssuePattern` from the checkout as `jig task new` does; write in `Create` the issue it finds in the id, none when the
   pattern cannot be read; and refuse in `Check` an id without the issue that the task's specification says its items share.
 - MUST keep everything it does not know, refuse to write a file that changed after it was read, and match a task id

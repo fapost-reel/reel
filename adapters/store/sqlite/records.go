@@ -65,11 +65,11 @@ func (t *tx) InsertTask(v nodes.Task) error {
 	return t.exec("insert into tasks (project_id, id, created_at) values (?,?,?)", v.Project, v.ID, stamp(v.CreatedAt))
 }
 
-const runColumns = "id, project_id, task_id, mode, status, need, reason, class, route, brief, base_commit, tree, previous, created_at, reach, branch, issue"
+const runColumns = "id, project_id, task_id, mode, status, need, reason, class, route, brief, base_commit, tree, previous, created_at, reach, branch, issue, fix"
 
 func scanRun(s scanner) (r nodes.Run, err error) {
 	var route, at string
-	err = s.Scan(&r.ID, &r.Project, &r.Task, &r.Mode, &r.Status, &r.Need, &r.Reason, &r.Class, &route, &r.Brief, &r.BaseCommit, &r.Tree, &r.Previous, &at, &r.Reach, &r.Branch, &r.Issue)
+	err = s.Scan(&r.ID, &r.Project, &r.Task, &r.Mode, &r.Status, &r.Need, &r.Reason, &r.Class, &route, &r.Brief, &r.BaseCommit, &r.Tree, &r.Previous, &at, &r.Reach, &r.Branch, &r.Issue, &r.Fix)
 	if err != nil {
 		return r, err
 	}
@@ -92,8 +92,8 @@ func (t *tx) Runs(f nodes.RunFilter) ([]nodes.Run, error) {
 }
 
 func (t *tx) InsertRun(r nodes.Run) error {
-	return t.exec("insert into runs ("+runColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-		r.ID, r.Project, r.Task, r.Mode, r.Status, r.Need, r.Reason, r.Class, encodeRoute(r.Route), r.Brief, r.BaseCommit, r.Tree, r.Previous, stamp(r.CreatedAt), r.Reach, r.Branch, r.Issue)
+	return t.exec("insert into runs ("+runColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+		r.ID, r.Project, r.Task, r.Mode, r.Status, r.Need, r.Reason, r.Class, encodeRoute(r.Route), r.Brief, r.BaseCommit, r.Tree, r.Previous, stamp(r.CreatedAt), r.Reach, r.Branch, r.Issue, r.Fix)
 }
 
 // UpdateRun writes what may change of a run: who leads it and how far it got.
@@ -239,6 +239,9 @@ func orNull(s string) sql.NullString { return sql.NullString{String: s, Valid: s
 // them back into its order. The index on (run_id, seq) makes the page cost what it returns.
 func (t *tx) RunEvents(f nodes.EventFilter) ([]journal.Event, error) {
 	where, args := "run_id = ? and seq > ?", []any{f.Run, f.After}
+	if f.Every {
+		where, args = "run_id <> '' and seq > ?", []any{f.After}
+	}
 	if f.Before != 0 {
 		where, args = where+" and seq < ?", append(args, f.Before)
 	}

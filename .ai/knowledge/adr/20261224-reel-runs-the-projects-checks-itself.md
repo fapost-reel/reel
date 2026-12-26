@@ -33,7 +33,7 @@ and the agent closes the task. In Reel a program leads the route, so the program
 - **The document is Reel's.** Its front matter says `result` and `checks`. The agent runs only after checks that did not fail, and its
   "passed" never overrides them.
 - **Three things are told apart.** `failed` is the change's to mend. `blocked` is a check that the sandbox, the closed network or
-  the set-up refused: no repair mends that, so the run waits for a person in every mode. A check that was killed or ran out
+  the set-up refused, or a package of Go that is red without the change too (adr-20261226-a-check-red-without-the-change-is-for-a-person): no repair mends that, so the run waits for a person in every mode. A check that was killed or ran out
   of time judges nothing, and the attempt is repeated.
 - **Files that the checks change fail them.** What is sent is what was checked, so the change has to hold what they write. A tree
   that differs from the change before the checks, as after an attempt that was broken off, is `blocked`: a person looks.
@@ -69,7 +69,8 @@ and the agent closes the task. In Reel a program leads the route, so the program
 - **The list of profiles and `verify.full_run` are the base commit's; profiles, maps and scripts are the tree's**, since a task may
   mend the checks. The document names a change of them.
 - **A verification that did not pass is repaired as a P0 or a P1 is**: the same count, the same limit of two, the same sign when the
-  same checks are red again. After that the run waits for a person in every mode. It still counts as a failed run.
+  same checks are red again, but for an author who left the tree as it was and says there is nothing to repair
+  (adr-20261226-a-check-red-without-the-change-is-for-a-person). After that the run waits for a person in every mode. It still counts as a failed run.
 - **After a proven merge of an autopilot run Reel closes the task** with the knowledge decision, in one write under Jig's
   revision, and prunes the queue. A T4 is closed by the records of its route
   (adr-20261224-the-gate-of-a-critical-task-holds-three-texts). It stays open without them, and the journal says why. So does a T2 or a T3 filed with `route_evidence: required`, as every new one is, whose receipt does not name the review of

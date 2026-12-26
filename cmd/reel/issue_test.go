@@ -169,8 +169,11 @@ func TestStoppingTheDaemonWaitsForACheck(t *testing.T) {
 		t.Fatalf("%s %v", said, err)
 	}
 	v := visit(t, data)
-	at := v.get("/").url
-	at = at[:strings.Index(at+"/runs", "/runs")]
+	var projects []struct{ ID string }
+	if err := json.Unmarshal(v.get("/").Props["projects"], &projects); err != nil || len(projects) != 1 {
+		t.Fatalf("%v %v", projects, err)
+	}
+	at := "/projects/" + projects[0].ID
 	v.post(at+"/tasks/new", at+"/tasks", map[string]any{
 		"id": "SRD-12-login", "title": "Fix the login", "goal": "It changes.", "priority": 4, "card": read.Card,
 	})

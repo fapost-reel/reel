@@ -49,12 +49,20 @@ its state has passed (`refused`). It is no decision of the run: what the press d
 Informal synonyms: suggestion (avoid).
 Use in: source code, schema, documentation.
 
+## All projects
+
+The entry page of Reel: what waits for the person in every project of this Mac, and a row for each project with what goes on and its queue.
+It leads to the place where a thing is decided and decides nothing itself.
+
+Informal synonyms: overview, home, dashboard (avoid).
+Use in: source code, documentation.
+
 ## Waiting for you
 
 A project's page, with its section in the rail and the count beside it, of everything that waits for the person's
 press: gates first and apart, then runs' questions, sends, merge questions, other stops and the proposals that stand
 alone, then proposals whose state has passed and the last ones decided. Its list and count are `acts.ForPerson`, which
-the rail and the tools `projects` and `waiting` read too.
+the rail, the page "All projects" and the tools `projects` and `waiting` read too.
 
 Informal synonyms: inbox (avoid).
 Use in: source code, documentation.
@@ -157,7 +165,7 @@ Use in: source code, schema, documentation.
 ## Project check
 
 A command of a Jig profile that Reel runs before the agent of a verification. It passes, fails, is skipped, is blocked by the
-sandbox or the set-up, is left to CI where the sandbox refused it and somebody waits for CI, or does not finish. A green
+sandbox or the set-up or because it is red without the change too, is left to CI where the sandbox refused it and somebody waits for CI, or does not finish. A green
 run of the checks can be carried: they are then not run again.
 
 Informal synonyms: verify, test run.
@@ -248,10 +256,20 @@ Use in: source code, schema, API, documentation.
 
 ## Manual run
 
-A run a person starts, or an agent through Reel's tools, in the project's main checkout, outside the autopilot's limit.
+A run a person starts, or an agent through Reel's tools, in the project's main checkout, outside the autopilot's limit. A
+small fix is a manual run too, in a tree of its own: "in the checkout" is `Run.InCheckout()`, not the mode.
 
 Informal synonyms: run by hand.
 Use in: source code, schema, API, documentation.
+
+## Small fix
+
+A T0 task an agent's tool `small_fix` files and starts at once, never queued, as a manual run marked `Run.Fix` in a tree of
+Reel's own from the default branch, leaving the person's checkout alone. One yes on its preview sends it and, at the level
+merge, merges the commit that was shown once its checks pass.
+
+Informal synonyms: quick fix.
+Use in: source code, schema, documentation.
 
 ## Autopilot
 

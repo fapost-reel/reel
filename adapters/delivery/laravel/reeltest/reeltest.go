@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -71,7 +72,11 @@ func Empty(t *testing.T) *Env {
 // AddProject adds a project in an empty folder of the given name.
 func (e *Env) AddProject(name string) nodes.Project {
 	e.Helper()
-	p, err := e.Engine.AddProject(e.Ctx, filepath.Join(e.TempDir(), name))
+	dir, err := filepath.EvalSymlinks(e.TempDir())
+	e.Must(err)
+	root := filepath.Join(dir, name)
+	e.Must(os.Mkdir(root, 0o700))
+	p, err := e.Engine.AddProject(e.Ctx, root)
 	e.Must(err)
 	return p
 }

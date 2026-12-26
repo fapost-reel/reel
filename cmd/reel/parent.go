@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -42,6 +43,8 @@ type parent struct {
 	signals        chan os.Signal
 	// hangUp ends everything, for a terminal that is closed.
 	hangUp context.CancelFunc
+	// opening are the pages being opened after a switch.
+	opening sync.WaitGroup
 }
 
 // serveParent runs the current build of the data directory, one after another as they are switched.
@@ -62,6 +65,8 @@ func serveParent(ctx context.Context, o options, stdout, stderr io.Writer) error
 		return err
 	}
 	defer unlock()
+	// Registered before the context's end, so it is waited for after it.
+	defer p.opening.Wait()
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -176,6 +181,8 @@ func (p *parent) run(ctx context.Context) error {
 	}
 	// Why the build that was switched to did not start, for the case that the one before fails too.
 	var failed error
+	// started counts the builds that were told to work.
+	started := 0
 	for {
 		p.prune()
 		commit, switching := p.state.Current, p.state.Trying != nil
@@ -253,6 +260,11 @@ func (p *parent) run(ctx context.Context) error {
 			return err
 		}
 		child.Settled()
+		// A start at login opens no page. After a switch a person pressed, the one they pressed it on
+		// is signed out.
+		if started++; p.o.atLogin != "" && started > 1 {
+			p.opening.Go(func() { p.reopen(ctx) })
+		}
 		again, err := p.supervise(ctx, child, commit)
 		if !again {
 			return err

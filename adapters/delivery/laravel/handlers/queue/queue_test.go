@@ -290,3 +290,17 @@ func TestTheQueueIsReadAfterTheFrame(t *testing.T) {
 		t.Errorf("%v", got.order())
 	}
 }
+
+// A project whose folder is gone has no empty queue: it has none that can be read.
+func TestAFolderThatIsGoneIsNoEmptyQueue(t *testing.T) {
+	e, at := project(t, "a")
+	e.Serve(e.Deps())
+	e.Must(os.RemoveAll(e.Project.Path))
+	if s, _ := read(e, e.Get(at)); !strings.Contains(s.Error, e.Project.Path+" is not there") || len(s.Items) != 0 {
+		t.Errorf("%q %+v", s.Error, s.Items)
+	}
+	e.Must(os.WriteFile(e.Project.Path, nil, 0o600))
+	if s, _ := read(e, e.Get(at)); !strings.Contains(s.Error, "is not a folder any more") {
+		t.Errorf("%q", s.Error)
+	}
+}

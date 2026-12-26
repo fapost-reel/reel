@@ -28,6 +28,9 @@ const usage = `Usage:
       already, only open its page. --no-open leaves the browser alone.
       --next runs the line "next" beside your stable Reel, for trying Reel itself: records of
       its own, the port 4749 unless --port says another, no messages.
+  reel login [on [--data DIR] [--port 4747] | off | stop]
+      start Reel when you log in to this Mac and after a crash; alone it says how that stands.
+      stop ends the Reel that was started this way.
   reel mcp [--data DIR]
       the tools of the daemon for an agent, over standard input and output: started by an agent's
       client, not by hand.
@@ -70,6 +73,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case errors.Is(err, flag.ErrHelp):
 		fmt.Fprint(stdout, usage)
 		return 0
+	case errors.Is(err, errLogged):
+		return 1
 	case errors.As(err, &wrong):
 		fmt.Fprintf(stderr, "reel: %s\n%s", wrong.why, usage)
 		return 2
@@ -126,6 +131,8 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 			return err
 		}
 		return plainError(m.run(ctx))
+	case "login":
+		return loginCommand(ctx, args, stdout)
 	case "serve":
 	default:
 		return wrongUsage{fmt.Sprintf("unknown command %q", name)}
@@ -133,6 +140,9 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	o, err := parseServe(flags, args)
 	if err != nil {
 		return err
+	}
+	if o.atLogin != "" {
+		return serveAtLogin(ctx, o, stderr)
 	}
 	// Where the program cannot be told, Reel serves all the same and keeps no copy of it.
 	if o.program, err = running(); err != nil {
@@ -171,6 +181,7 @@ func parseServe(flags *flag.FlagSet, args []string) (o options, err error) {
 	flags.StringVar(&o.data, "data", "", "")
 	flags.BoolVar(&o.noOpen, "no-open", false, "")
 	flags.BoolVar(&isNext, "next", false, "")
+	flags.StringVar(&o.atLogin, "at-login", "", "")
 	// The data folder of the other line, where it is not the usual one. It is not in the usage: it is
 	// there so that two Reels of temporary folders can be tried beside each other.
 	flags.StringVar(&o.beside, "beside", "", "")
@@ -193,6 +204,13 @@ func parseServe(flags *flag.FlagSet, args []string) (o options, err error) {
 			isNext = false
 		}
 	})
+	if o.atLogin != "" {
+		if o.line == daemon.Next {
+			return o, wrongUsage{"serve takes no --at-login with --next: next is not started at login"}
+		}
+		// A one-time link must not reach a log.
+		o.noOpen = true
+	}
 	// Still true where --port was not given.
 	if isNext {
 		o.port = nextPort
@@ -230,6 +248,8 @@ type options struct {
 	data, assets string
 	port         int
 	noOpen       bool
+	// atLogin is not empty where launchd started this serve: it tells which turning on it goes by.
+	atLogin string
 	// line is which of the two Reels of this Mac this one is.
 	line daemon.Line
 	// beside is the data folder of the other line, and besideGiven says that it was named.

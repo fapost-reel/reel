@@ -7,12 +7,12 @@ import NoData from '../components/NoData.vue'
 import SettingRow from '../components/SettingRow.vue'
 import { day } from '../format'
 import { onBeforeUnmount } from 'vue'
-import { useSetting, type Bot, type Machine, type Messages as Notices, type Reel } from '../settings'
+import { useSetting, type Bot, type Login, type Machine, type Messages as Notices, type Reel } from '../settings'
 import { frameProps, reload, useLive } from '../socket'
 import type { Frame } from '../types'
 import '../../css/settings.css'
 
-const props = defineProps<Frame & { reel: Reel; machine: Machine; notices?: Notices; bot?: Bot }>()
+const props = defineProps<Frame & { reel: Reel; machine: Machine; notices?: Notices; bot?: Bot; login?: Login }>()
 
 // The Keychain is asked about its tokens when the page is loaded, not on every live refresh, which
 // brings the messages: a new one gets through or does not while the page is open.
@@ -36,7 +36,7 @@ const date = (at: string) => day(at) + ' ' + new Date(at).getFullYear()
     <AppLayout :frame="$props" :connection="connection" section="machine">
         <template #title><h1>This Mac</h1></template>
         <div class="settings">
-            <ReelItself :reel="reel" :now="now" :project="project.id" :going="connection === 'live'" />
+            <ReelItself :reel="reel" :login="login" :now="now" :project="project.id" :going="connection === 'live'" />
             <section aria-labelledby="machine-settings">
                 <h2 id="machine-settings">For every project on this Mac</h2>
                 <table class="set-table">
@@ -59,11 +59,11 @@ const date = (at: string) => day(at) + ' ' + new Date(at).getFullYear()
                         </SettingRow>
                         <SettingRow name="Address">
                             <code>{{ machine.address }}</code>
-                            <template #means>Where the page is served. Set by <code>reel serve --port</code>.</template>
+                            <template #means>Where the page is served. Set by <code>reel serve --port</code>, and for a start at login by <code>reel login on --port</code>.</template>
                         </SettingRow>
                         <SettingRow name="Data folder">
                             <code>{{ machine.data }}</code>
-                            <template #means>Where Reel keeps its records and trees. Set by <code>reel serve --data</code>.</template>
+                            <template #means>Where Reel keeps its records and trees. Set by <code>reel serve --data</code>, and for a start at login by <code>reel login on --data</code>.</template>
                         </SettingRow>
                     </tbody>
                 </table>

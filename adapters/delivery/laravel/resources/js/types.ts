@@ -28,6 +28,8 @@ export interface RunEntry {
     task: string
     class: string
     mode: string
+    /** A small fix: a manual run in a tree of Reel's own, not in the checkout. */
+    fix?: boolean
     status: string
     need: string
     reason: string
@@ -194,6 +196,8 @@ export interface Changes {
 }
 
 export interface Run extends RunEntry {
+    /** The yes to sending was to the merge too. */
+    oneYes?: boolean
     /** Every run of the task, this one among them, the newest first. */
     runs?: TaskRun[]
     /** Every decision about the run and those it replaced, the oldest first. */
@@ -273,6 +277,8 @@ export interface Preview {
     digest: string
     /** How far a yes would take the run now. */
     to: Level
+    /** Whether a yes to this is to the merge too, once the checks pass. */
+    merges?: boolean
 }
 
 export interface Artifact {
@@ -466,6 +472,28 @@ export interface Frame {
     now: string
     /** Absent only where the server has no forge. */
     forge?: Forge
+}
+
+/** One project as the page of all of them shows it. */
+export interface Overview extends Project {
+    suspended: string
+    /** Why its runs cannot be shown, "" when they can. */
+    error: string
+    /** What goes on in it, without what waits for the person. */
+    going: RunEntry[]
+    waiting: number
+    /** Why its queue cannot be shown, "" when it can. */
+    unread: string
+    queue: Pick<QueueItem, 'id' | 'started' | 'finished' | 'run'>[]
+    next: string
+}
+
+/** One thing that waits for the person in one of the projects. */
+export interface Wait extends Pick<WaitingItem, 'kind' | 'run' | 'task' | 'need' | 'stage' | 'at'> {
+    project: string
+    name: string
+    /** An agent's proposal that stands alone. */
+    proposal: Pick<Proposal, 'id' | 'kind' | 'task' | 'position'> | null
 }
 
 /** What the project's forge calls itself and a pull request, and the program that signs in. */

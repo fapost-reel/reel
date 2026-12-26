@@ -547,7 +547,7 @@ func (e *Engine) StartManual(ctx context.Context, project, task, baseCommit stri
 	if err != nil {
 		return Run{}, err
 	}
-	return e.start(ctx, project, task, baseCommit, p.Path, func(*change, Project) (Mode, error) { return Manual, nil })
+	return e.start(ctx, project, task, baseCommit, p.Path, nil, func(*change, Project) (Mode, error) { return Manual, nil })
 }
 
 // StartAutopilot starts the run the autopilot takes a task into, in a tree of its own, when the
@@ -563,7 +563,7 @@ func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, 
 			return Run{}, err
 		}
 	}
-	return e.start(ctx, project, task, baseCommit, tree, func(c *change, p Project) (Mode, error) {
+	return e.start(ctx, project, task, baseCommit, tree, nil, func(c *change, p Project) (Mode, error) {
 		mode := Mode(p.Autopilot)
 		switch {
 		case p.Autopilot == Off:
@@ -601,7 +601,9 @@ func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, 
 	})
 }
 
-func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree string, admit func(*change, Project) (Mode, error)) (Run, error) {
+// start writes a run and its first node. fix, when given, is what was chosen for a small fix before
+// anything was made: the run is marked as one, and nothing of the forge is asked here.
+func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree string, fix *Prepared, admit func(*change, Project) (Mode, error)) (Run, error) {
 	files, brief, err := e.SyncTask(ctx, project, task)
 	if err != nil {
 		return Run{}, err
@@ -632,19 +634,12 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 	} else if err != nil {
 		return Run{}, err
 	}
-	id := newID()
-	// Beyond the level Commit the forge is asked before anything is spent, so it is asked here too: a
-	// branch nobody fetched would refuse the push at the end.
-	var forge *Project
-	// Without a class any of the routes may be the one that sends.
-	if proc.Ships(files.Class) {
-		if level, _ := reach.Effective(p.Reach, p.Reach); level != reach.Commit {
-			forge = &p
-		}
-	}
-	branches, err := e.namesFor(ctx, p.Path, baseCommit, task, id, forge)
-	if err != nil {
-		return Run{}, refusedSettings(err)
+	var id string
+	var branches names
+	if fix != nil {
+		id, branches = fix.id, fix.names
+	} else if id, branches, err = e.naming(ctx, p, proc, files.Class, task, baseCommit); err != nil {
+		return Run{}, err
 	}
 	var run Run
 	by := journal.Person
@@ -667,7 +662,7 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 		run = Run{
 			Reach: p.Reach, Branch: branch, Issue: issueOf(task, files.Issue),
 			ID: id, Project: project, Task: task, Mode: mode, Status: RunRunning, Class: files.Class,
-			Route: route, Brief: brief, BaseCommit: baseCommit, Tree: filepath.Clean(tree), CreatedAt: c.now,
+			Route: route, Brief: brief, BaseCommit: baseCommit, Tree: filepath.Clean(tree), Fix: fix != nil, CreatedAt: c.now,
 		}
 		if err := c.InsertRun(run); err != nil {
 			return err
@@ -678,6 +673,25 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 		return c.newNode(&run, route.Stages[0], []string{brief}, "")
 	})
 	return run, err
+}
+
+// naming chooses the id of a new run of the task and the branch names it may be given.
+func (e *Engine) naming(ctx context.Context, p Project, proc process.Process, class process.Class, task, base string) (string, names, error) {
+	id := newID()
+	// Beyond the level Commit the forge is asked before anything is spent, so it is asked here too: a
+	// branch nobody fetched would refuse the push at the end.
+	var forge *Project
+	// Without a class any of the routes may be the one that sends.
+	if proc.Ships(class) {
+		if level, _ := reach.Effective(p.Reach, p.Reach); level != reach.Commit {
+			forge = &p
+		}
+	}
+	branches, err := e.namesFor(ctx, p.Path, base, task, id, forge)
+	if err != nil {
+		return "", names{}, refusedSettings(err)
+	}
+	return id, branches, nil
 }
 
 // Enqueue files a task in the project's queue at a priority, 0 to 5 or NoPriority. A person does.

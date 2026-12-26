@@ -129,6 +129,11 @@ func migrations() []db.Migration {
 		statements("0015_proposals", proposalRecords...),
 		// Nothing for every project there is: what of the home folder is read is a person's to allow.
 		statements("0016_home_tools", "alter table projects add column home_tools text not null default ''"),
+		// A small fix is a manual run in a tree of Reel's own. An older build would take it for one in the
+		// checkout, so it refuses the records.
+		statements("0017_small_fix",
+			"alter table runs add column fix integer not null default 0 check (fix in (0, 1))",
+			"create trigger runs_fix_identity before update on runs when new.fix is not old.fix begin select raise(abort, 'written once'); end"),
 	}
 }
 

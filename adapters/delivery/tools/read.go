@@ -125,6 +125,8 @@ type runLine struct {
 	Task   string `json:"task"`
 	Status string `json:"status"`
 	Mode   string `json:"mode"`
+	// Fix says that the run is a small fix: by hand, in a tree of Reel's own.
+	Fix bool `json:"fix,omitempty"`
 	// Stage is the one an unfinished run stands at.
 	Stage  string `json:"stage,omitempty"`
 	Need   string `json:"need,omitempty"`
@@ -148,7 +150,7 @@ func (c call) runs() (any, error) {
 		}
 		// Newest first.
 		for _, r := range slices.Backward(all) {
-			line := runLine{ID: r.ID, Task: r.Task, Status: string(r.Status), Mode: string(r.Mode), Need: string(r.Need), Reason: r.Reason}
+			line := runLine{ID: r.ID, Task: r.Task, Status: string(r.Status), Mode: string(r.Mode), Fix: r.Fix, Need: string(r.Need), Reason: r.Reason}
 			if r.Status.Finished() {
 				if finished == finishedShown {
 					continue
