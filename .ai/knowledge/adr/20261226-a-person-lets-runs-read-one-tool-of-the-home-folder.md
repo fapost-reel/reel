@@ -10,7 +10,7 @@ paths:
   - domain/nodes/hometools.go
   - domain/lead/hometools.go
   - "adapters/sandbox/**"
-summary: A person chooses, for each project, one version of Node (nvm) and one of Python (pyenv) in their home folder that its runs may read; nothing by default, names that hold logins stay closed, no link is followed, no repository or agent can grant it.
+summary: A person chooses, for each project, one version of Node (nvm), of Python (pyenv) and of PHP (Laravel Herd, one file) in their home folder that its runs may read; nothing by default, names that hold logins stay closed, no link is followed, no repository or agent can grant it.
 ---
 # A person lets a project's runs read one version of a tool in their home folder
 
@@ -26,9 +26,12 @@ of an unattended run (`tools-in-the-home-folder`), not by the owner; proposed un
 - **Nothing is read until a person chooses.** `home_tools` is a person's setting of one project, empty by default, kept in Reel's database
   and its journal. An agent is refused, and no file of a repository is asked: `.nvmrc` neither grants a version nor picks one.
 - **What is chosen is a name, never a path**: one exact version of a manager from a closed list in code (`nvm` for Node, `pyenv` for
-  Python). Where its versions lie is in that list.
+  Python, `herd` for the PHP of Laravel Herd). Where its versions lie is in that list.
 - **Only the folders `bin`, `lib`, `libexec`, `include` and `share` of that version are opened**, for reading. Its `etc`, where npm keeps a
   configuration for every user, the manager's folder and other versions stay closed, and nothing there is written.
+- **A version of Herd's is one file, and that file alone is opened.** Herd keeps each PHP as `phpNN` in one `bin`, beside composer, a mail
+  server and coding tools, so its folder is not a version's. Only a name of that form can be chosen, and only a regular file that can be run.
+  A run finds it as `php`, by a link in a folder of its own state directory: Herd's own link `php` leads to whichever version is current.
 - **In what is opened, names that logins are kept under are closed again**, `.npmrc`, `.netrc`, `.env` and `.ssh` among them: people and
   tools leave them in odd places, and the kernel holds the ban for files that come later too.
 - **A link is never followed.** Every folder from the home folder down has to be a real one, asked when it is chosen and again by each
@@ -50,6 +53,9 @@ It extends, and leaves standing:
 
 - The manager's whole folder — rejected: wider than the need, and it opens versions nobody chose.
 - A path a person types — rejected: a slip opens the home folder.
+- Jig's `run.path`, a folder put first on the `PATH` — rejected as the path a person types; what it was made for, Herd's PHP, is a choice here.
+- Taking Herd's PHP because the project is one of its sites, as Jig does — rejected: no file, of the project or of Herd, opens anything.
+- Herd's whole `bin` — rejected: it opens programs nobody chose, and its `php` changes with `herd use`.
 - The version `.nvmrc` names, among all installed — rejected: a task could then choose what is opened, though only among tools.
 - Copying a version into Reel's data — rejected for now: hundreds of megabytes each, a Python that knows its own path, and copies that age.
 - Refusing a version in which a login is found — rejected: tens of thousands of files to walk at each attempt, and one may come later.
@@ -63,6 +69,8 @@ It extends, and leaves standing:
   refused for want of the very Node it was allowed.
 - Agents read the packages a person installed globally into the version, private ones too, and could send them to the model.
 - A login under a name that is not in the list, or in the text of a package, is read. The list is code: a new name is a change of it.
+- Herd's `php.ini` is not read, so its settings, such as the limit of memory, do not hold in a run; nor is its Composer: `composer validate` needs
+  one of Homebrew's. Herd was not there to try this on: its layout is from its documentation, and the tests use a stand-in.
 - After a version is removed or replaced by a newer one the person chooses again, for each project.
 - A conversation that is open and a stage under way keep what they began with after the choice is taken back.
 - `NVM_DIR` and `PYENV_ROOT` in other places, fnm, volta, asdf, mise, rbenv and SDKMAN are not found. A manager is added as a line only when
