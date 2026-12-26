@@ -10,6 +10,7 @@ paths:
   - domain/nodes/hometools.go
   - domain/lead/hometools.go
   - "adapters/sandbox/**"
+  - adapters/runtime/claude-code/execution.go
 summary: A person chooses, for each project, one version of Node (nvm), of Python (pyenv) and of PHP (Laravel Herd, one file) in their home folder that its runs may read; nothing by default, names that hold logins stay closed, no link is followed, no repository or agent can grant it.
 ---
 # A person lets a project's runs read one version of a tool in their home folder

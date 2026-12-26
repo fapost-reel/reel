@@ -29,14 +29,14 @@ the Node a person allowed from their home folder counts. The rest was chosen by 
   that a person allowed for the project (adr-20261226-a-person-lets-runs-read-one-tool-of-the-home-folder): the Node allowed there is the project's. A project that names
   nothing has the sandbox asked nothing.
 - **PHP and Python are compared too** (`port-herd-and-host-runtime`): `require.php` of the root `composer.json` by Composer's own grammar, and
-  `.python-version`, by the same reading as Node's. Each program a project names is asked once, and a doubt about one says nothing of another.
+  `.python-version`, a pin that stands for its minor version from there on. Each program a project names is asked once, and a doubt about one says nothing of another.
 - **A run that cannot pass is not started**: a check of the profile `node`, itself or below a layer, starts Node for certain, and there is none or one
   older than anything any of the files asks for. A start by hand and a small fix are refused before a new task's folder is made; the autopilot is suspended before a tree is
   made, as where the checks have nowhere to run (adr-20261225-checks-run-in-the-container-a-person-allowed). Both versions, the file
   and what mends it are told: installing a newer one, or allowing one of nvm's in the project's settings. Where one is allowed already, another
   choice there is named, since the allowed one goes before any installed.
-- **For PHP the same holds** where the profile `php` runs phpunit or pest, phpstan or larastan, or pint, which `composer.json` names; Laravel's
-  `php artisan test` counts, another command of the project's own does not. Where the full set is left to CI PHP is only told. The PHP of
+- **For PHP the same holds** where the profile `php` runs phpunit or pest, phpstan or larastan, or pint, which `composer.json` names; a command of the
+  project's own counts where it begins with `php`, as Laravel's `php artisan test` does, and no other one. Where the full set is left to CI PHP is only told. The PHP of
   Herd's that a person allowed is the project's.
 - **Another Python is only told**: the checks run on the project's own environment, not on the `python3` that is found.
 - **A run that may pass starts and says so**, as `run.programs` in the journal, written with the run itself: the version is newer than
