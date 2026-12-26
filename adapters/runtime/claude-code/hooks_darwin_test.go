@@ -102,6 +102,10 @@ func TestAScriptThatPassesIsSeenByTheAgent(t *testing.T) {
 	f := gating(t, map[string]string{"say.sh": "echo consider-the-docs"}, `cat "${out%/out}"/in/*-checks.md | grep -q consider-the-docs || exit 1`, "say.sh")
 	res, events := scriptsRan(t, f)
 	holds(t, res.Artifact, "result: passed\nchecks: passed", "hooks.ready: say.sh: pass")
+	// A gate with no checks still says what runs, or the page is silent while the scripts do.
+	if got := messages(events, "check"); !slices.Equal(got, []string{"the project's scripts"}) {
+		t.Errorf("%q", got)
+	}
 	if got := messages(events, "hooks"); len(got) != 1 || !strings.Contains(got[0], "consider-the-docs") {
 		t.Errorf("%q", got)
 	}
@@ -273,6 +277,10 @@ func TestTheGateOfASending(t *testing.T) {
 	if res.Status != executors.Completed || res.Kind != "" || !slices.Contains(said, "checks: hooks.ship: ok.sh: pass") ||
 		!slices.ContainsFunc(said, func(s string) bool { return strings.HasPrefix(s, "hooks: ") && strings.Contains(s, "fine") }) {
 		t.Fatalf("%+v %q", res, said)
+	}
+	// The attempt has no agent whose events are read: the caller is told directly.
+	if !slices.Contains(said, "check: the project's scripts") {
+		t.Errorf("%q", said)
 	}
 
 	// A script has no hand in the repository.

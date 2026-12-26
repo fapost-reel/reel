@@ -25,6 +25,7 @@ import RunControl from '../components/RunControl.vue'
 import RunStatus from '../components/RunStatus.vue'
 import SidePanel from '../components/SidePanel.vue'
 import TalkWaits from '../components/TalkWaits.vue'
+import TaskRuns from '../components/TaskRuns.vue'
 import { useClock } from '../clock'
 import { holdsThree } from '../gate'
 import { merge } from '../live'
@@ -187,7 +188,7 @@ function loadOlder() {
 </script>
 
 <template>
-    <AppLayout :frame="$props" :connection="connection" :run="run?.id">
+    <AppLayout :frame="$props" :connection="connection" :run="run?.id" :task="run?.task">
         <template #title>
             <template v-if="run">
                 <h1>{{ run.task }}</h1>
@@ -207,6 +208,7 @@ function loadOlder() {
         <FirstRunBlock v-if="!run" :key="project.id" :project="project.id" :autopilot="autopilot" :first="first" />
         <template v-else>
             <RunStatus :run="run" :clock="clock" />
+            <TaskRuns :key="run.id" :runs="run.runs ?? []" :current="run.id" :address="'/projects/' + project.id + '/runs/'" :now="now" />
             <p v-if="run.status === 'superseded' && run.next" class="banner quiet superseded">
                 <Icon name="pending" />
                 <span class="banner-text">
@@ -244,7 +246,7 @@ function loadOlder() {
             <div class="detail">
                 <OutsidePanel v-if="outside" :stage="outside" :clock="clock" :busy="busy" @end="act('end-external', $event)" />
                 <NodePanel v-else :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" :busy="busy" :talking="!!chat" @again="act('check-again', { left: $event })" @stop="act('stop', $event)" @hold="act('hold-merge', $event)" @discuss="discuss($event, node!.stage)" />
-                <SidePanel :key="run.id" :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" :history="run.history ?? []" @older="loadOlder" />
+                <SidePanel :key="run.id" :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" :history="run.history ?? []" :outside="run.outside" :root="journal.root ?? ''" :repairs="journal.repairs ?? 0" :now="clock" @older="loadOlder" />
             </div>
         </template>
 

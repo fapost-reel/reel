@@ -10,6 +10,7 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
 	rules "github.com/fapost-reel/reel/domain/settings"
@@ -64,6 +65,15 @@ type teamPreview struct {
 	Level   reach.Level   `json:"level"`
 	Keys    []string      `json:"keys"`
 	Paths   []carriedPath `json:"paths"`
+	// CI is nil for a change that leaves nothing to CI.
+	CI *ci `json:"ci"`
+}
+
+// ci is whether checks run on the project's pull requests: "runs", "none" or "unknown", and why.
+type ci struct {
+	Seen   lead.CISeen `json:"seen"`
+	Looked int         `json:"looked"`
+	Why    string      `json:"why"`
 }
 
 type carriedPath struct {
@@ -96,6 +106,9 @@ func (h *Handler) known(ctx context.Context, project string) error {
 	})
 }
 
+// previewWithin bounds a preview over all, in place of the framework's 30 s.
+const previewWithin = 2 * time.Minute
+
 // Preview answers what the wanted values would make of the team's file. It changes nothing of the
 // project.
 func (h *Handler) Preview(r *web.Request) *web.Response {
@@ -107,13 +120,15 @@ func (h *Handler) Preview(r *web.Request) *web.Response {
 		return web.JSON(previewed{Reason: h.noChanges()})
 	}
 	query := r.URL.Query()
-	want := rules.Values{BranchTemplate: strings.TrimSpace(query.Get("branch_template"))}
+	want := rules.Values{BranchTemplate: strings.TrimSpace(query.Get("branch_template")), FullRun: query.Get("full_run")}
 	for _, path := range query["carry"] {
 		if path = strings.TrimSpace(path); path != "" {
 			want.Carry = append(want.Carry, path)
 		}
 	}
-	got, err := h.Changes.PreviewTeam(r, project, want)
+	ctx, cancel := context.WithTimeout(r, previewWithin)
+	defer cancel()
+	got, err := h.Changes.PreviewTeam(ctx, project, want)
 	var field *rules.FieldError
 	switch {
 	case errors.As(err, &field):
@@ -126,12 +141,16 @@ func (h *Handler) Preview(r *web.Request) *web.Response {
 	for _, p := range got.Paths {
 		shown.Paths = append(shown.Paths, carriedPath{Path: p.Path, Ignored: p.Ignored, Present: p.Present, Why: p.Why})
 	}
+	if got.CI != nil {
+		shown.CI = &ci{Seen: got.CI.Seen, Looked: got.CI.Looked, Why: frame.Short(got.CI.Why)}
+	}
 	return web.JSON(previewed{Preview: &shown})
 }
 
 type yes struct {
 	BranchTemplate string   `json:"branch_template"`
 	Carry          []string `json:"carry"`
+	FullRun        string   `json:"full_run"`
 	Base           string   `json:"base"`
 	Digest         string   `json:"digest"`
 }
@@ -150,7 +169,7 @@ func (h *Handler) Send(r *web.Request) *web.Response {
 	if h.Changes == nil {
 		return web.Invalid("team", h.noChanges())
 	}
-	_, err = h.Changes.SendTeam(r, project, rules.Values{BranchTemplate: strings.TrimSpace(form.BranchTemplate), Carry: form.Carry}, form.Base, form.Digest)
+	_, err = h.Changes.SendTeam(r, project, rules.Values{BranchTemplate: strings.TrimSpace(form.BranchTemplate), Carry: form.Carry, FullRun: form.FullRun}, form.Base, form.Digest)
 	var field *rules.FieldError
 	switch {
 	case errors.Is(err, nodes.ErrFileChanged):

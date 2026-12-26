@@ -15,6 +15,12 @@
 .judged details ul { margin-top: 8px; }
 .judged p > a { margin-left: 8px; }
 
+/* The runs of the task, folded under the run's line. */
+.task-runs { padding: 8px 18px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.task-runs summary { font-weight: 600; }
+.task-runs ul { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.task-runs li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+
 /* Whether the issue of the task has changed. Its texts are long and other people's. */
 .issue-change { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .issue-change > * { max-width: 100ch; }
@@ -49,14 +55,40 @@
 .attempts { display: flex; flex-direction: column; gap: 12px; }
 .attempts p { display: flex; flex-wrap: wrap; gap: 8px; }
 
-.journal li { display: grid; grid-template-columns: 58px 146px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 4px 0; }
+.journal-raw li { display: grid; grid-template-columns: 58px 146px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 4px 0; }
+/* A row is one button over its two columns: pressed, its cut text stands whole. */
+.raw-row {
+    display: grid; grid-column: 2 / -1; grid-template-columns: subgrid; align-items: baseline; min-width: 0;
+    padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.journal-raw .open :is(.event-type, .event-detail) { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .event-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .event-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .journal .btn { align-self: flex-start; }
 .journal h2 { display: flex; align-items: center; gap: 8px; }
+.journal h2 .btn { align-self: center; }
 .journal h2 .seg { margin-left: auto; font-size: 14px; font-weight: 400; }
-.history li { grid-template-columns: 96px minmax(0, 1fr); padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.history li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .history-why { display: block; }
+
+/* The journal in words. Every text wraps: nothing here is cut by the width. */
+.told-list, .told-lines { overflow-wrap: anywhere; }
+.told-head, .told-lines li { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 4px 0; }
+.told-head { grid-template-columns: 58px 14px minmax(0, 1fr) auto; }
+.told-head .icon { align-self: start; margin-top: 3px; }
+summary.told-head { list-style: none; cursor: pointer; }
+summary.told-head::-webkit-details-marker { display: none; }
+.told-text { display: flex; flex-direction: column; min-width: 0; }
+.told-loud { font-weight: 600; }
+.told-folded { display: flex; align-items: center; gap: 4px; }
+.told-head .told-folded .icon { align-self: center; margin-top: 0; transform: rotate(-90deg); }
+details[open] > .told-head .told-folded .icon { transform: none; }
+.told-took { text-align: right; white-space: nowrap; }
+.told-lines { padding-left: 22px; }
+.told-long summary { cursor: pointer; }
+/* Unfolded, the whole text stands in place of its beginning. */
+.told-long[open] .told-begin, .told-long:not([open]) .told-less { display: none; }
+.told-whole { display: block; white-space: pre-wrap; padding: 4px 8px; background: var(--sunk); }
 
 .decisions ol { display: flex; flex-direction: column; }
 .decisions li { display: flex; flex-direction: column; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--line); }

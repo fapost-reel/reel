@@ -363,9 +363,13 @@ func (l *Leader) openStep(ctx context.Context, s subject, name string) (*stepTal
 	if err != nil {
 		return nil, err
 	}
+	tools, err := l.homeTools(s.project)
+	if err != nil {
+		return nil, err
+	}
 	talk := executors.Talk{
 		Attempt: name, Executor: s.executor, Instruction: process.Discuss(), Files: given.files, Patch: given.patch,
-		Keep: l.keeps(s.project),
+		Keep: l.keeps(s.project), Tools: tools,
 	}
 	if redo.Why == "" {
 		talk.Result = agreementFile

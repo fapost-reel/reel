@@ -274,6 +274,11 @@ func (f *fakeForge) Ending(ctx context.Context, _ forge.Repository, _ string, nu
 	return forge.Ending{Merged: true, Base: "main", At: f.mergedAt, Holds: holds}, nil
 }
 
+func (f *fakeForge) ChecksRun(context.Context, forge.Repository, string, string) (forge.ChecksRun, error) {
+	f.called()
+	return forge.ChecksRun{Seen: true, Looked: 1}, nil
+}
+
 // Merge refuses a commit with no check as GitHub's adapter does; MergeUnchecked takes it.
 func (f *fakeForge) Merge(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
 	f.mu.Lock()

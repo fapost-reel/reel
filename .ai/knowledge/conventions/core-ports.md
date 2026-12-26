@@ -27,6 +27,7 @@ paths:
   - "domain/builds/**"
   - "adapters/builds/**"
   - domain/nodes/other.go
+  - "adapters/hometools/**"
 summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Trees, Forge, Secrets, Keeper, Telegram and Desktop, and whoever signals the end of an external stage, may, must and must not do.
 reviewed_at: 2026-12-26
 ---
@@ -180,8 +181,17 @@ contract only grows and each side ignores what it does not know.
 - MUST NOT, as the runtime, ask for `Loopback` for anything but a project's check and a risk test: never for the agent, git or a script.
 - MUST give in `Code` the exit code of a command that ended, and -1 when a signal ended it or nobody knows.
 - MUST hand a command only the files the command names (`Extra`), and no other command any of them; a terminal (`Terminal`) opens nothing in the limits.
+- MUST, with `Tools`, let a node read these folders and in them no name that logins are kept under, and refuse a folder that is no real
+  path or holds the tree or the state directory.
 - MUST NOT run anything without the limits in force (a script a person allowed goes through `Scripts`, Docker's client through `StartDocker`), stop a process of anybody else, or give a process the Keychain,
   the task port of anybody else's process or a debugger on it.
+
+**HomeShelf** (`domain/workspace`), the versions of tools in the person's home folder
+
+- MAY find fewer than there are.
+- MUST take a name that is listed there and nothing else, look anew at each call, give only folders within that one version, and refuse one
+  with a link anywhere between the home folder and it.
+- MUST NOT read a file, or give the home folder, one above it or the manager's own.
 
 **Scripts** (`domain/workspace`), a script of a project that a person allowed
 
@@ -269,6 +279,10 @@ attempt alone.
 - MUST take for merged only an answer that says so of the commit, say `ErrUnknown` of any other success, and `ErrMerging` in `State` while the forge is merging.
 - MUST answer `Ending` of an open pull request with one request for it, beside what proves the account, and read no check, say `Holds` only when the commit was seen among those of
   the merged pull request, and leave `At` zero where the forge names no time (adr-20261225-a-merge-counts-whoever-made-it).
+- MUST read in `ChecksRun` the last commits of merged and closed pull requests too, only those of the repository's own branches, and count no
+  skipped check, nor a run of the base branch itself, whose commit a fast-forwarded pull request shares; fail for what it could not read, never say that none ran; and name how many it looked at, since none seen on none says nothing.
+- MAY count in `ChecksRun` a check that names no branch, as GitHub's of another app and its commit statuses do: outside CI that runs on the
+  base branch alone is then taken for one of pull requests, where these are fast-forwarded by hand.
 - MAY refuse in `State` (`ErrRefused`) a pull request it can never merge, but never one that is merged or closed.
 - MUST say `Behind` apart from `Blocked`, and refuse to merge such a branch with a failure that is tried again, not `ErrRefused`.
 - MUST tell a refusal that passes by itself, such as a main branch that moved a moment before, from `ErrRefused`: the merge

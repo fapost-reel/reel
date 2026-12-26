@@ -152,6 +152,10 @@ func (l *Leader) fixBase(ctx context.Context, p nodes.Project) (string, error) {
 // fixTree makes the tree of a fix, filled and, where its checks run in a container, placed beside
 // the project. without names what it was not given. A failure leaves no tree.
 func (l *Leader) fixTree(ctx context.Context, p nodes.Project, team settings.Team, base string) (tree workspace.Tree, without []string, err error) {
+	// What of the home folder the runs read is asked before the tree, as for every other run.
+	if _, err := l.homeTools(p); err != nil {
+		return tree, nil, err
+	}
 	var contained bool
 	if checkable(team) {
 		where, err := l.place(ctx, p, base)

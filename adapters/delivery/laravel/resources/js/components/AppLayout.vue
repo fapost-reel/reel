@@ -9,7 +9,7 @@ import SwitchBar from './SwitchBar.vue'
 import TopBar from './TopBar.vue'
 
 /** The shell of a project's pages: the rail, the list and the page under its header. */
-const props = defineProps<{ frame: Frame; connection: State; run?: string; section?: 'runs' | 'waiting' | 'queue' | 'specs' | 'knowledge' | 'settings' | 'machine' }>()
+const props = defineProps<{ frame: Frame; connection: State; run?: string; task?: string; section?: 'runs' | 'waiting' | 'queue' | 'specs' | 'knowledge' | 'settings' | 'machine' }>()
 provideForge(() => props.frame.forge)
 
 // On a narrow screen the list stands behind a button.
@@ -22,6 +22,8 @@ async function toggle() {
     if (!list.value) return
     await nextTick()
     document.querySelector<HTMLElement>('#side-list .list-close')?.focus()
+    // Hidden until now, the list could not scroll to the open run when it was made.
+    document.querySelector('#side-list .runs [aria-current]')?.scrollIntoView?.({ block: 'nearest' })
 }
 
 // Closed by its button or by Escape, it gives the focus back to what opened it.
@@ -55,7 +57,7 @@ onBeforeUnmount(() => {
 <template>
     <div class="shell" :class="{ stale: connection === 'reconnecting' || connection === 'restarted' }">
         <Rail :href="'/projects/' + frame.project.id" :section="section" :waiting="frame.waitingCount" />
-        <SideList id="side-list" :frame="frame" :current="run" :class="{ open: list }" @close="close" />
+        <SideList id="side-list" :frame="frame" :current="run" :task="task" :class="{ open: list }" @close="close" />
         <main class="main">
             <TopBar :key="frame.project.id" :frame="frame" :connection="connection" :list="list" :machine="section === 'machine'" @list="toggle">
                 <slot name="title" />

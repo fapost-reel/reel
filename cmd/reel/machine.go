@@ -38,6 +38,8 @@ type machine struct {
 	containers workspace.Containers
 	// scripts starts a project's scripts after a merge, without limits; nil runs none.
 	scripts workspace.Scripts
+	// homeTools finds the tools of the home folder a person may allow.
+	homeTools workspace.HomeShelf
 	// ports are told what the daemon listens on; nil where no check runs.
 	ports *ownPorts
 	trees workspace.Trees
@@ -110,7 +112,7 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 		Data:      data,
 		Publisher: shipping,
 		Scripts:   m.scripts, HookFiles: git.Source{Copies: copies(data)},
-		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Containers: m.containers, Outbox: shipping,
+		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Containers: m.containers, HomeTools: m.homeTools, Outbox: shipping,
 		Head: git.Head, Base: git.Base, Bases: shipping, Log: log,
 		Telegram: m.telegram, Desktop: m.desktop, Keys: m.secrets, Keeper: m.keeper,
 		Poll: m.poll, Grace: m.grace, OutsideGrace: m.outsideGrace,

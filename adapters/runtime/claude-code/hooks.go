@@ -24,9 +24,10 @@ const (
 
 // gate runs the project's scripts of the request's gate over the tree as it stands and adds what they
 // came to to the report. sent is the knowledge that is to be published or sent, nil for a verification:
-// with it the tree has to be that very one, and the change but for the knowledge. Every process is
+// with it the tree has to be that very one, and the change but for the knowledge. emit hears that the
+// scripts start. Every process is
 // stopped when it returns, or stopErr says why not.
-func (a *attempt) gate(ctx context.Context, report *verify.Report, sent []byte) (err error) {
+func (a *attempt) gate(ctx context.Context, report *verify.Report, sent []byte, emit func(kind, message string)) (err error) {
 	// However it ends: a script or git may have left a process that would write on.
 	defer func() {
 		if a.stopErr == nil {
@@ -57,6 +58,9 @@ func (a *attempt) gate(ctx context.Context, report *verify.Report, sent []byte) 
 	modes := make(map[string]string, len(files))
 	for name, b := range files {
 		modes[name] = b.mode
+	}
+	if len(hooks.Paths) > 0 {
+		emit("check", "the project's scripts")
 	}
 	err = report.Hooks(ctx, verify.Hooks{
 		Gate: hooks.Gate, Paths: hooks.Paths, Limit: hooks.Limit, Shown: hooks.Shown, Note: hooks.Note,
@@ -192,7 +196,7 @@ func (a *attempt) guard() {
 		}
 	}()
 	report := verify.Report{Verdict: verify.Passed}
-	err := a.gate(ctx, &report, a.result.Artifact)
+	err := a.gate(ctx, &report, a.result.Artifact, a.emit)
 	agent := a.result
 	end := a.ended(ctx, &report, err)
 	if end == nil {
@@ -274,7 +278,7 @@ func (r *Runtime) Gate(ctx context.Context, req executors.Request, emit func(kin
 	unwatch := context.AfterFunc(ctx, func() { a.once.Do(func() { close(a.cancelled) }) })
 	defer unwatch()
 	report := verify.Report{Verdict: verify.Passed}
-	err = a.gate(ctx, &report, sent)
+	err = a.gate(ctx, &report, sent, emit)
 	end := a.ended(ctx, &report, err)
 	// What may still be running may still be writing there.
 	if a.stopErr == nil {

@@ -523,8 +523,8 @@ type entry struct {
 	Strip                       []string
 }
 
-// The list is cut to the newest, but what waits for a person never falls out of it.
-func TestWaitingRunsStayInTheList(t *testing.T) {
+// The list has every task, however many came after it.
+func TestOldRunsStayInTheList(t *testing.T) {
 	t.Parallel()
 	e := reeltest.New(t)
 	e.Must(e.Engine.SetAutopilot(e.Ctx, e.Project.ID, nodes.Stops))
@@ -557,10 +557,10 @@ func TestWaitingRunsStayInTheList(t *testing.T) {
 
 	var list []entry
 	e.Get(path(e, last)).Prop(t, "runs", &list)
-	if len(list) != 51 || list[0].ID != last.ID || list[50].ID != old.ID {
+	if len(list) != 52 || list[0].ID != last.ID || list[51].ID != old.ID {
 		t.Fatalf("%d runs of %d", len(list), 52)
 	}
-	if w := list[50]; w.Status != "waiting" || w.CreatedAt == "" || !slices.Equal(w.Strip, []string{"waiting", "", "", ""}) {
+	if w := list[51]; w.Status != "waiting" || w.CreatedAt == "" || !slices.Equal(w.Strip, []string{"waiting", "", "", ""}) {
 		t.Errorf("%+v", w)
 	}
 	if !slices.Equal(list[0].Strip, []string{"", "", "", ""}) {

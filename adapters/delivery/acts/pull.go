@@ -15,7 +15,12 @@ func AsksMerge(tx nodes.Tx, r nodes.Run) (bool, error) {
 		return false, nil
 	}
 	p, err := nodes.PullOf(tx, r.ID)
-	return p.Waits(), err
+	return err == nil && MergeAsked(r, p), err
+}
+
+// MergeAsked is AsksMerge for whoever has read how the pull request stands.
+func MergeAsked(r nodes.Run, p nodes.PullStanding) bool {
+	return r.Status == nodes.RunCompleted && r.Reach == reach.Merge && p.Waits()
 }
 
 // Pull does one thing to the pull request of a finished run of the project, if it still stands as
