@@ -18,6 +18,8 @@ type build struct {
 	Commit  string    `json:"commit"`
 	At      time.Time `json:"at"`
 	Changed bool      `json:"changed"`
+	// Version is what the program says of itself, "0.1.0+abc1234".
+	Version string `json:"version"`
 }
 
 type work struct {
@@ -42,6 +44,10 @@ type Stable struct {
 	// Runs is false where it does not answer, and then nothing more is known.
 	Runs  bool   `json:"runs"`
 	Build string `json:"build"`
+	// Version is what its program says of itself and Release its number where it is a release; both
+	// are "" for a stable of an older build.
+	Version string `json:"version"`
+	Release string `json:"release"`
 	// Address is where its page is served.
 	Address string `json:"address"`
 }
@@ -72,7 +78,7 @@ func (h *Handler) reel(ctx context.Context, projects []frame.Project, underWay [
 			Run: w.Run, Stage: w.Stage, What: w.What, Since: w.Since})
 	}
 	if b := h.Build; b != nil {
-		out.Build = &build{Commit: b.Commit, At: b.At, Changed: b.Changed}
+		out.Build = &build{Commit: b.Commit, At: b.At, Changed: b.Changed, Version: b.Version()}
 	}
 	if h.Stable != nil {
 		stable := h.Stable(ctx)

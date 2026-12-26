@@ -108,6 +108,12 @@ describe('Reel itself', () => {
         expect(said).toContain('The last 5 are in /data/backups.')
     })
 
+    it('says the version of a Reel with no builds, and that it is no release', () => {
+        const said = text({ build: { commit: 'c0ec2d5', at: '2026-12-25T13:40:00Z', changed: false, version: '0.0.0+c0ec2d5' } })
+        expect(said).toContain('Version0.0.0+c0ec2d5')
+        expect(said).toContain('Not a release.')
+    })
+
     it('says that a build carries no version information', () => {
         expect(text({})).toContain('no data')
         expect(text({})).toContain('does not say which commit it was made from')

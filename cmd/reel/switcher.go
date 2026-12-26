@@ -21,6 +21,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	"github.com/fapost-reel/reel/domain/builds"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/release"
 	"github.com/fapost-reel/reel/internal/putfile"
 )
 
@@ -90,7 +91,8 @@ func (s *switcher) busy(ctx context.Context) (out []nodes.Work, err error) {
 
 func (s *switcher) Switching(ctx context.Context) settings.Switching {
 	s.mu.Lock()
-	out := settings.Switching{Managed: true, Phase: s.phase, Target: s.target, Problem: s.problem}
+	out := settings.Switching{Managed: true, Phase: s.phase, Target: s.target, Problem: s.problem,
+		Versions: map[string]string{}, News: []settings.Section{}}
 	s.mu.Unlock()
 	state, list, err := s.read()
 	if err != nil {
@@ -98,6 +100,24 @@ func (s *switcher) Switching(ctx context.Context) settings.Switching {
 		return out
 	}
 	out.Current = state.Current
+	var current builds.Build
+	for _, b := range list {
+		if b.Release == nil {
+			continue
+		}
+		out.Versions[b.Commit] = b.Release.Version
+		if b.Commit == state.Current {
+			current = b
+			for _, n := range b.Release.News {
+				if n.Version == b.Release.Version {
+					out.News = append(out.News, settings.Section(n))
+				}
+			}
+		}
+	}
+	if b, ok := builds.Unreleased(state, list); ok {
+		out.Unreleased = &settings.UnreleasedBuild{Commit: b.Commit, At: b.At}
+	}
 	if in, err := s.busy(ctx); err == nil {
 		out.Busy = len(in) > 0
 		for _, w := range in {
@@ -107,7 +127,8 @@ func (s *switcher) Switching(ctx context.Context) settings.Switching {
 		}
 	}
 	if b, ok := builds.Offer(state, list); ok {
-		out.Offer = &settings.OfferedBuild{Commit: b.Commit, At: b.At, Missing: append([]string{}, builds.Missing(b)...)}
+		out.Offer = &settings.OfferedBuild{Commit: b.Commit, At: b.At, Missing: append([]string{}, builds.Missing(b)...),
+			Version: builds.Number(b), News: sections(builds.News(current, b))}
 	}
 	if state.Previous != "" {
 		out.Previous = &settings.PreviousBuild{Commit: state.Previous}
@@ -228,12 +249,12 @@ func (s *switcher) carry(ctx context.Context, press int, program, commit string,
 		return
 	case err != nil:
 		s.send(local.Message{Say: local.SayFailed, Commit: commit, Why: err.Error()})
-		s.end(press, "The build "+short(commit)+" did not start on a copy of your records: "+err.Error())
+		s.end(press, "The build "+s.called(commit)+" did not start on a copy of your records: "+err.Error())
 		return
 	}
-	why := "Reel is switching to the build " + short(commit) + ", so nothing new begins. Try again once it has."
+	why := "Reel is switching to the build " + s.called(commit) + ", so nothing new begins. Try again once it has."
 	if wait {
-		why = "Reel waits to switch to the build " + short(commit) + ", so nothing new begins. Press “Do not switch” to go on as before."
+		why = "Reel waits to switch to the build " + s.called(commit) + ", so nothing new begins. Press “Do not switch” to go on as before."
 		s.engine.Drain(why)
 		if !s.phaseTo(ctx, phaseWaiting) {
 			s.end(press, "")
@@ -285,6 +306,23 @@ func (s *switcher) carry(ctx context.Context, press int, program, commit string,
 		return
 	}
 	s.send(local.Message{Say: local.SaySwitch, Commit: commit, Back: back})
+}
+
+// sections are release notes as the page is sent them.
+func sections(notes []release.Section) []settings.Section {
+	out := []settings.Section{}
+	for _, n := range notes {
+		out = append(out, settings.Section(n))
+	}
+	return out
+}
+
+// called is how a build is named to a person: by its release number, else by its commit.
+func (s *switcher) called(commit string) string {
+	if b, err := s.folder.Read(commit); err == nil && b.Release != nil {
+		return b.Release.Version
+	}
+	return short(commit)
 }
 
 // phaseTo moves the switch on, unless it was given up meanwhile.

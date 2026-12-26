@@ -6,15 +6,22 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
 
 func git(t *testing.T, dir string, args ...string) {
 	t.Helper()
+	gitEnv(t, dir, nil, args...)
+}
+
+func gitEnv(t *testing.T, dir string, env []string, args ...string) {
+	t.Helper()
 	cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.invalid"}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_OPTIONAL_LOCKS=0"}
+	cmd.Env = append(cmd.Env, env...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v: %s", args, err, out)
 	}
@@ -27,6 +34,13 @@ func read(t *testing.T, path string) []byte {
 		t.Fatal(err)
 	}
 	return data
+}
+
+func quiet(t *testing.T, gitDir string) {
+	t.Helper()
+	if err := Quiet(gitDir); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // built is a checkout with what a copy has to keep: a file that only reads, one that runs, an old
@@ -53,6 +67,7 @@ func built(t *testing.T) string {
 		}
 	}
 	git(t, dir, "init", "-q", "--template=")
+	quiet(t, filepath.Join(dir, ".git"))
 	git(t, dir, "add", "-A")
 	git(t, dir, "commit", "-qm", "first")
 	return dir
@@ -111,6 +126,33 @@ func TestACopiedCheckoutLooksUnchangedToGit(t *testing.T) {
 	}
 	if !bytes.Equal(index, read(t, filepath.Join(to, ".git", "index"))) {
 		t.Error("git rewrote the index of an untouched copy")
+	}
+}
+
+// A trace names every program git starts before it starts it, so this needs no race to fail.
+func TestAQuietRepositoryStartsNoMaintenance(t *testing.T) {
+	from := built(t)
+	bare := filepath.Join(t.TempDir(), "bare.git")
+	git(t, filepath.Dir(bare), "init", "-q", "--template=", "--bare", bare)
+	quiet(t, bare)
+	for _, c := range []struct {
+		ran  string
+		args []string
+	}{
+		{"built-in: git commit", []string{"commit", "-q", "--allow-empty", "-m", "second"}},
+		{"built-in: git receive-pack", []string{"push", "-q", bare, "HEAD"}},
+	} {
+		trace := filepath.Join(t.TempDir(), "trace")
+		gitEnv(t, from, []string{"GIT_TRACE=" + trace}, c.args...)
+		got := string(read(t, trace))
+		if !strings.Contains(got, c.ran) {
+			t.Errorf("%q is not in the trace of git %v:\n%s", c.ran, c.args, got)
+		}
+		for _, line := range strings.Split(got, "\n") {
+			if strings.Contains(line, "maintenance run") || strings.Contains(line, "gc --auto") {
+				t.Errorf("git %s started maintenance: %s", c.args[0], line)
+			}
+		}
 	}
 }
 

@@ -54,6 +54,15 @@ describe('Reel itself in next', () => {
         expect(text).not.toContain('Safe to stop')
     })
 
+    it('names next by its version and stable by its release, else by what it says', () => {
+        const build = { commit: 'c0ec2d5', at: '2026-12-25T15:40:00Z', changed: false, version: '0.1.0+c0ec2d5' }
+        const stable = { runs: true, build: '930049d', version: '0.1.0+930049d', release: '0.1.0', address: 'a' }
+        expect(said({ build, stable })).toContain('Next, 0.1.0+c0ec2d5')
+        expect(said({ build, stable })).toContain('0.1.0, runs')
+        expect(said({ stable: { ...stable, release: '' } })).toContain('0.1.0+930049d, runs')
+        expect(said({ stable: { runs: true, build: '930049d', address: 'a' } })).toContain('930049d, runs')
+    })
+
     it('says that stable does not answer and what that holds up', () => {
         const text = said({ stable: { runs: false, build: '', address: '' } })
         expect(text).toContain('Does not answer')

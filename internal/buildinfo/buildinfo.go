@@ -4,23 +4,15 @@ package buildinfo
 import (
 	"runtime/debug"
 	"time"
+
+	"github.com/fapost-reel/reel"
 )
 
-// Unknown is the version of a build that carries none; it says so instead of leaving a blank.
-const Unknown = "unknown"
-
-// Version returns the version of the running build, or Unknown.
+// Version is the number in VERSION and, past a "+", the commit of the running build. The "+" says
+// that it does not promise to be that release: a release is what has a release.json beside it.
 func Version() string {
-	return versionOf(debug.ReadBuildInfo())
-}
-
-func versionOf(info *debug.BuildInfo, ok bool) string {
-	// "(devel)" is the toolchain saying it had no version to stamp.
-	if !ok || info == nil || info.Main.Version == "" || info.Main.Version == "(devel)" {
-		return Unknown
-	}
-
-	return info.Main.Version
+	b, _ := Current()
+	return b.Version()
 }
 
 // Build is the commit the running build was made from.
@@ -30,6 +22,18 @@ type Build struct {
 	At time.Time
 	// Changed says that the build holds changes that are in no commit.
 	Changed bool
+}
+
+// Version is what Version says of this build.
+func (b Build) Version() string {
+	commit := b.Commit
+	if commit == "" {
+		commit = "unknown"
+	}
+	if b.Changed {
+		commit += ".changed"
+	}
+	return reel.Version() + "+" + commit
 }
 
 // Current is the commit of the running build; ok is false for a build that carries none, such as

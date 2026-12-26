@@ -372,7 +372,13 @@ var noted = sync.OnceValues(func() (built struct{ tree, base string }, err error
 		return built, err
 	}
 	err = os.WriteFile(filepath.Join(built.tree, "note.txt"), []byte(note), 0o644)
-	for _, args := range [][]string{{"init", "-q", "--template="}, {"add", "-A"}, {"commit", "-q", "-m", "base"}, {"rev-parse", "HEAD"}} {
+	if err == nil {
+		_, err = tryGit(built.tree, "init", "-q", "--template=")
+	}
+	if err == nil {
+		err = prepared.Quiet(filepath.Join(built.tree, ".git"))
+	}
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "base"}, {"rev-parse", "HEAD"}} {
 		if err == nil {
 			built.base, err = tryGit(built.tree, args...)
 		}
