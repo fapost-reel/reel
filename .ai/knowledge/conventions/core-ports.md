@@ -342,11 +342,11 @@ attempt alone.
   and the branch parted; say apart "no repository", "no copy of it" and "no history in common"; take a copy of another
   repository for none; and fail, never give an empty answer, for what it could not read.
 
-**Publisher** (`domain/lead`), a change of the team's file or a set of decisions on knowledge
+**Publisher** (`domain/lead`), a change of the team's file, a set of decisions on knowledge or a set of roadmap edits
 
 - MAY refuse (`ErrFileChanged`) when a file on the commit is another than the one it is given.
-- MUST commit exactly the files it is given with exactly their bytes, on the commit it is given, as the person: the team's file alone, or documents
-  that are regular files under `.ai/knowledge/` of that commit already.
+- MUST commit exactly the files it is given with exactly their bytes, on the commit it is given, as the person: the team's file alone, documents
+  that are regular files under `.ai/knowledge/` of that commit already, or one `.ai/specs/<id>/roadmap.md` that is there.
 - MUST give the same
   hash for the same arguments and send no commit under another; ask `may` right before a step takes effect; and do
   nothing for a step that took effect already, so that a restart opens no second pull request.
@@ -412,6 +412,11 @@ attempt alone.
 - MUST in `EditBrief` change the title and the named sections and keep every other line; refuse a file whose digest is not
   the expected one (`ErrFileChanged`), what `Unstarted` refuses, and an edit that would leave no goal, open a heading of a
   section's level or move the task to another level of the queue. `ReplaceBrief` puts bytes back only over the digest given.
+- MUST in `LinkSpec` add one `Spec:` line under the title of task.md and keep every other byte, and write nothing when the
+  same line is there; refuse what `Unstarted` refuses, a file whose digest is not the expected one (`ErrFileChanged`), another
+  `Spec:` line, what Jig refuses of the `Issue:` line of the specification, and a line that would move the task to another level of the queue: a run reads its brief once
+  (adr-20261222-every-task-starts-with-an-immutable-brief), and Jig reads the line. `Create` writes `NewTask.Spec` as that
+  line between the title and the goal.
 - MUST NOT put Reel's own data into Jig's files, or change the queue while reading it.
 
 **Signals of external stages** (`Engine.EndExternal` in `domain/nodes`), whoever tells Reel that a stage outside is over; so far the page alone

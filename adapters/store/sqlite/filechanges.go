@@ -6,12 +6,12 @@ import (
 )
 
 // The table is named after the first kind of change it kept.
-const changeColumns = "id, project_id, branch, base, base_branch, level, keys, created, content, commit_hash, created_at, state, reason, pull_url, pull_number, opened_at, landed, updated_at, kind, files, decisions"
+const changeColumns = "id, project_id, branch, base, base_branch, level, keys, created, content, commit_hash, created_at, state, reason, pull_url, pull_number, opened_at, landed, updated_at, kind, files, decisions, edits"
 
 func scanFileChange(s scanner) (c nodes.FileChange, err error) {
-	var keys, at, opened, updated, files, decisions string
+	var keys, at, opened, updated, files, decisions, edits string
 	if err = s.Scan(&c.ID, &c.Project, &c.Branch, &c.Base, &c.BaseBranch, &c.Level, &keys, &c.Created, &c.Text, &c.Commit,
-		&at, &c.State, &c.Reason, &c.PullURL, &c.PullNumber, &opened, &c.Landed, &updated, &c.Kind, &files, &decisions); err != nil {
+		&at, &c.State, &c.Reason, &c.PullURL, &c.PullNumber, &opened, &c.Landed, &updated, &c.Kind, &files, &decisions, &edits); err != nil {
 		return c, err
 	}
 	c.At, c.OpenedAt, c.UpdatedAt = moment(at), moment(opened), moment(updated)
@@ -21,7 +21,10 @@ func scanFileChange(s scanner) (c nodes.FileChange, err error) {
 	if c.Files, err = decodeFiles(files); err != nil {
 		return c, err
 	}
-	c.Decisions, err = decodeDecisions(decisions)
+	if c.Decisions, err = decodeDecisions(decisions); err != nil {
+		return c, err
+	}
+	c.Edits, err = decodeEdits(edits)
 	return c, err
 }
 
@@ -34,10 +37,10 @@ func (t *tx) FileChanges(project string, kind nodes.ChangeKind) ([]nodes.FileCha
 }
 
 func (t *tx) InsertFileChange(c nodes.FileChange) error {
-	return t.exec("insert into team_changes ("+changeColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+	return t.exec("insert into team_changes ("+changeColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
 		c.ID, c.Project, c.Branch, c.Base, c.BaseBranch, c.Level, encodeList(c.Keys), c.Created, c.Text, c.Commit,
 		stamp(c.At), c.State, c.Reason, c.PullURL, c.PullNumber, stamp(c.OpenedAt), c.Landed, stamp(c.UpdatedAt),
-		c.Kind, encodeFiles(c.Files), encodeDecisions(c.Decisions))
+		c.Kind, encodeFiles(c.Files), encodeDecisions(c.Decisions), encodeEdits(c.Edits))
 }
 
 // UpdateFileChange moves where it got: the rest is written once.
@@ -112,6 +115,43 @@ func decodeDecisions(column string) (out []knowledge.Decision, err error) {
 	}
 	for _, d := range stored.Decisions {
 		out = append(out, knowledge.Decision{Verdict: knowledge.Verdict(d.Verdict), ID: d.ID, Path: d.Path, Shown: d.Shown, Again: d.Again})
+	}
+	return out, nil
+}
+
+type storedEdit struct {
+	Spec   string `json:"spec"`
+	Handle string `json:"handle"`
+	Text   string `json:"text"`
+	Phase  int    `json:"phase"`
+	Action string `json:"action"`
+	Task   string `json:"task"`
+}
+
+type storedEdits struct {
+	Schema int          `json:"schema"`
+	Edits  []storedEdit `json:"edits"`
+}
+
+func encodeEdits(edits []nodes.RoadmapEdit) string {
+	out := storedEdits{Schema: storedSchema}
+	for _, e := range edits {
+		out.Edits = append(out.Edits, storedEdit(e))
+	}
+	return encode(out)
+}
+
+// A change of before there were sets of roadmap edits holds "", which is none.
+func decodeEdits(column string) (out []nodes.RoadmapEdit, err error) {
+	if column == "" {
+		return nil, nil
+	}
+	var stored storedEdits
+	if err := decode(column, &stored); err != nil {
+		return nil, err
+	}
+	for _, e := range stored.Edits {
+		out = append(out, nodes.RoadmapEdit(e))
 	}
 	return out, nil
 }

@@ -119,7 +119,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch). The same adapter fetches the default branch into Reel's copy for the runs of the autopilot
   (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps), and sends a person's change of the team's
   file (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel) or a set of their decisions on knowledge
-  (adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does), and reads a change from its patch
+  (adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does) or a set of their roadmap edits
+  (adr-20261226-roadmap-edits-travel-as-decisions-on-knowledge-do), and reads a change from its patch
   for the receipt of a review. It also puts the knowledge of a consolidation together for judging and writes the
   finished documents into the run's tree, in a manual run the person's checkout (feature-knowledge).
 - **Secrets** (`domain/secrets`) — the port that gives a secret the person saved, and its adapter
@@ -190,7 +191,8 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
   runs need, and `cmd/reel-build` what places a build.
 - The interface (Inertia + Vue) receives server props and journal events; it never owns state
   (adr-20261221-one-repository-with-an-inertia-vue-interface). The exceptions are the unsent draft of a new task
-  (feature-new-task-page), the marks on knowledge that are not sent yet (feature-knowledge-page) and the edited text of an agreement
+  (feature-new-task-page), the marks on knowledge that are not sent yet (feature-knowledge-page), the roadmap edits chosen and not sent yet
+  (feature-specs-page) and the edited text of an agreement
   that is not confirmed yet (feature-stage-conversations), which the browser tab keeps.
 
 ### Runtime flows

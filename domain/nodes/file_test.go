@@ -262,3 +262,73 @@ func TestABriefTheAgentOnlyReadFirstIsNotItsOwn(t *testing.T) {
 		t.Errorf("edited: %s", got)
 	}
 }
+
+// A task a person made for an item of a roadmap, and the set that was to name it never recorded, is
+// filed with it: whoever made it, as long as it never stood in the queue and never ran.
+func TestARoadmapFilesATaskThatWasLeftBehind(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	q := filing(h)
+	again := func(id string, fromRoadmap bool) error {
+		e := filed(id)
+		e.Existing, e.FromRoadmap = true, fromRoadmap
+		return h.engine.FileTasks(h.ctx, h.project, []nodes.Filed{e})
+	}
+	queueable := func(id string) bool {
+		t.Helper()
+		ok, err := h.engine.Queueable(h.ctx, h.project, id)
+		h.must(err)
+		return ok
+	}
+	h.task("left")
+	if err := again("left", false); !refused(err) {
+		t.Errorf("without the roadmap: %v", err)
+	}
+	if !queueable("left") {
+		t.Error("left is not queueable")
+	}
+	h.must(again("left", true))
+	if q.items["left"].Priority != 2 {
+		t.Errorf("%+v", q.items)
+	}
+	if err := again("left", true); !refused(err) || queueable("left") {
+		t.Errorf("queued already: %v", err)
+	}
+	delete(q.items, "left")
+	if err := again("left", true); !refused(err) || queueable("left") {
+		t.Errorf("taken out of the queue: %v", err)
+	}
+	h.task("ran")
+	_, err := h.engine.StartManual(h.ctx, h.project, "ran", "abc")
+	h.must(err)
+	h.task("jigs")
+	q.started["jigs"] = true
+	for _, id := range []string{"ran", "jigs"} {
+		if err := again(id, true); !refused(err) || queueable(id) {
+			t.Errorf("%s: %v", id, err)
+		}
+	}
+}
+
+// A link writes the Spec: line and keeps a new version of the brief; a task a run has read the brief
+// of takes no line, and one that names the specification already is left as it is.
+func TestALinkWritesTheSpecLineOnce(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	const value = ".ai/specs/reel/ — Phase 3"
+	h.task("free")
+	h.must(h.engine.LinkSpec(h.ctx, h.project, "free", value))
+	linked := string(h.files["free"].Brief)
+	if !strings.Contains(linked, "\nSpec: "+value+"\n") || len(h.artifacts("free")) != 2 {
+		t.Errorf("%q, %d artifacts", linked, len(h.artifacts("free")))
+	}
+	h.must(h.engine.LinkSpec(h.ctx, h.project, "free", ".ai/specs/reel/"))
+	if string(h.files["free"].Brief) != linked {
+		t.Errorf("written again: %q", h.files["free"].Brief)
+	}
+	if err := h.engine.LinkSpec(h.ctx, h.project, "free", ".ai/specs/other/"); !refused(err) {
+		t.Errorf("another specification: %v", err)
+	}
+	h.manual("ran")
+	if err := h.engine.LinkSpec(h.ctx, h.project, "ran", value); !refused(err) {
+		t.Errorf("a run has read it: %v", err)
+	}
+}

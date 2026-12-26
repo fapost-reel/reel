@@ -532,3 +532,102 @@ func TestRecordsFromBeforeAgentsAreRead(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The table of changes is rebuilt to take roadmap edits: every change kept before is there as it
+// was, in its order, and as guarded as before.
+func TestTheRebuiltChangesKeepTheirRowsAndGuards(t *testing.T) {
+	ctx, dir := context.Background(), dataDir(t)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	d, err := db.Open(db.Config{URL: "sqlite://" + filepath.Join(dir, File)}, driver.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := slices.IndexFunc(migrations(), func(m db.Migration) bool { return m.Name == "0018_roadmap" })
+	if at < 0 {
+		t.Fatal("no migration 0018_roadmap")
+	}
+	if _, err := (db.Migrator{DB: d, Migrations: migrations()[:at]}).Migrate(d.Context(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	const columns = "id, project_id, branch, base, base_branch, level, keys, created, content, commit_hash, created_at, state, reason, pull_url, pull_number, opened_at, landed, updated_at, kind, files, decisions"
+	for _, statement := range []string{
+		"insert into projects (id, path, autopilot, suspended, failures, account, reach) values ('p', '/work/p', 'off', '', 0, '', 'merge')",
+		"insert into team_changes (" + columns + `) values
+			('z', 'p', 'b', 'c', 'main', 'merge', '{"schema":1,"items":["forge"]}', 1, 'x', 'd', '2026-12-23T10:00:00Z', 'merged', 'r', 'u', 2, '2026-12-23T10:00:00Z', 'tip', '2026-12-23T10:00:00Z', 'team', '', ''),
+			('a', 'p', 'b2', 'c', 'main', 'merge', '{"schema":1,"items":[]}', 0, '', 'e', '2026-12-23T11:00:00Z', 'waiting', '', 'u', 3, '2026-12-23T11:00:00Z', '', '2026-12-23T11:00:00Z', 'knowledge',
+				'{"schema":1,"files":[{"path":"x.md","before":"YQ==","after":"Yg=="}]}', '{"schema":1,"decisions":[{"verdict":"accept","id":"x","path":"x.md","shown":"s"}]}')`,
+	} {
+		if _, err := d.Pool().ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, e := engineOn(t, dir)
+	var ids []string
+	if err := s.Read(ctx, func(tx nodes.Tx) error {
+		team, err := tx.FileChanges("p", nodes.TeamSettings)
+		if err != nil {
+			return err
+		}
+		sets, err := tx.FileChanges("p", nodes.KnowledgeDecisions)
+		if err != nil {
+			return err
+		}
+		if len(team) != 1 || len(sets) != 1 || team[0].Text != "x" || !team[0].Created || team[0].Landed != "tip" || team[0].PullNumber != 2 ||
+			len(sets[0].Files) != 1 || string(sets[0].Files[0].After) != "b" || len(sets[0].Decisions) != 1 || len(sets[0].Edits) != 0 {
+			t.Errorf("%+v %+v", team, sets)
+		}
+		rows, err := s.db.Pool().QueryContext(ctx, "select id from team_changes order by rowid")
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		}
+		return rows.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(ids, []string{"z", "a"}) {
+		t.Errorf("order: %v", ids)
+	}
+	for _, statement := range []string{
+		"delete from team_changes where id = 'z'",
+		"update team_changes set reason = 'y' where id = 'z'",
+		"update team_changes set commit_hash = 'y' where id = 'a'",
+		"update team_changes set files = 'y' where id = 'a'",
+		"update team_changes set kind = 'team' where id = 'a'",
+		"update team_changes set edits = 'y' where id = 'a'",
+		"update team_changes set state = 'sending' where id = 'a'",
+		"insert into team_changes (" + columns + ") select 'second', " + strings.TrimPrefix(columns, "id, ") + " from team_changes where id = 'a'",
+	} {
+		if _, err := s.db.Pool().ExecContext(ctx, statement); err == nil {
+			t.Errorf("let through: %s", statement)
+		}
+	}
+	// A set of roadmap edits is a kind of its own beside the one under way, and is read back whole.
+	edits := nodes.RoadmapEdit{Spec: "reel", Handle: "i-1", Text: "one", Phase: 3, Action: nodes.EditFile, Task: "t"}
+	c := nodes.FileChange{ID: "r", Project: "p", Kind: nodes.RoadmapEdits, Level: reach.Merge, State: nodes.ChangeSending, Edits: []nodes.RoadmapEdit{edits}}
+	if err := e.RecordFileChange(ctx, c, nodes.Anew{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Read(ctx, func(tx nodes.Tx) error {
+		got, err := tx.FileChange("r")
+		if err == nil && (got.Kind != nodes.RoadmapEdits || len(got.Edits) != 1 || got.Edits[0] != edits) {
+			t.Errorf("%+v", got)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

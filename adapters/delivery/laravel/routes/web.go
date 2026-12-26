@@ -52,6 +52,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}/specs", h.Specs.Show)
 	// As for knowledge: the handler has its own limit.
 	r.Get("/projects/{project}/specs/documents", h.Specs.Documents).Timeout(0)
+	r.Post("/projects/{project}/specs/send", h.Specs.Send).Timeout(0)
 	r.Get("/projects/{project}/knowledge", h.Knowledge.Show)
 	// A forge that hangs is waited for longer than the framework's 30 s; the handler has its own limit.
 	r.Get("/projects/{project}/knowledge/documents", h.Knowledge.Documents).Timeout(0)
