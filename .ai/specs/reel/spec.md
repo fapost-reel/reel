@@ -461,7 +461,8 @@ Development
 
 - Reel is developed with Jig until it can develop itself: Jig in this repository → Reel runs one of its
   own tasks → Reel attaches to its own repository instead of Jig (the first real migration) → Reel runs
-  its own development.
+  its own development. The move does not wait for Codex CLI and OpenCode: Reel leads itself on Claude Code, and they
+  join when phase 5 brings them (the owner, 2026-12-26).
 - The interface shows something from the first slice: observation first, control later — rejected: the
   UI as a phase after the core.
 - No epic: a new product that only the owner sees, so every task's pull request goes to `main`;
