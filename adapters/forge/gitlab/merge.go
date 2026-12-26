@@ -99,7 +99,7 @@ func never(m request, p project) string {
 
 // State is how a merge request stands now, with the pipelines of its last commit. Those of one that
 // is over are not asked for.
-func (f *Forge) State(ctx context.Context, r forge.Repository, account string, number int) (forge.State, error) {
+func (f *Forge) State(ctx context.Context, r forge.Repository, account string, number int, required []string) (forge.State, error) {
 	var none forge.State
 	if number < 1 {
 		return none, failed(executors.Configuration, "there is no merge request with this number")
@@ -135,6 +135,9 @@ func (f *Forge) State(ctx context.Context, r forge.Repository, account string, n
 	state.Draft = m.Draft || m.Status == "draft_status"
 	state.Conflict, state.Behind, state.Blocked = stands == conflicted, stands == behind, stands == ruled
 	if state.Passed, state.Failed, state.Pending, err = s.checks(ctx, m, p); err != nil {
+		return none, err
+	}
+	if state.Missing, err = s.missing(ctx, m, p, required); err != nil {
 		return none, err
 	}
 	return state, nil
@@ -320,16 +323,16 @@ func (s *session) holds(ctx context.Context, number int, commit string) (bool, e
 //
 // GitLab merges with a red or running pipeline where the project does not ask for a passed one, so
 // everything is read again right before the request.
-func (f *Forge) Merge(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
-	return f.merge(ctx, r, account, number, commit, false)
+func (f *Forge) Merge(ctx context.Context, r forge.Repository, account string, number int, commit string, required []string) error {
+	return f.merge(ctx, r, account, number, commit, required, false)
 }
 
 // MergeUnchecked is Merge that also takes a commit on which no check ran.
 func (f *Forge) MergeUnchecked(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
-	return f.merge(ctx, r, account, number, commit, true)
+	return f.merge(ctx, r, account, number, commit, nil, true)
 }
 
-func (f *Forge) merge(ctx context.Context, r forge.Repository, account string, number int, commit string, unchecked bool) error {
+func (f *Forge) merge(ctx context.Context, r forge.Repository, account string, number int, commit string, required []string, unchecked bool) error {
 	// Without a commit GitLab would merge whatever the branch holds.
 	if number < 1 || !fullHash.MatchString(commit) {
 		return failed(executors.Configuration, "there is no merge request with this number, or the commit is not a full hash")
@@ -341,7 +344,7 @@ func (f *Forge) merge(ctx context.Context, r forge.Repository, account string, n
 		return err
 	}
 	defer s.done()
-	squash, merged, err := s.mayMerge(reading, number, commit, unchecked)
+	squash, merged, err := s.mayMerge(reading, number, commit, required, unchecked)
 	if err != nil || merged {
 		return err
 	}
@@ -384,7 +387,7 @@ func (s *session) held(m request) error {
 }
 
 // mayMerge reads all that a merge depends on and says how to ask for it.
-func (s *session) mayMerge(ctx context.Context, number int, commit string, unchecked bool) (squash, merged bool, err error) {
+func (s *session) mayMerge(ctx context.Context, number int, commit string, required []string, unchecked bool) (squash, merged bool, err error) {
 	m, err := s.request(ctx, number)
 	if err != nil {
 		return false, false, err
@@ -419,6 +422,11 @@ func (s *session) mayMerge(ctx context.Context, number int, commit string, unche
 		err = notMerged("no check ran")
 	case m.standing() == piping:
 		err = later("GitLab still waits for its pipeline")
+	default:
+		var missing []string
+		if missing, err = s.missing(ctx, m, p, required); err == nil && len(missing) > 0 {
+			err = notMerged("the check `" + missing[0] + "` did not pass on this commit")
+		}
 	}
 	return p.Squash == "always" || p.Squash == "default_on", false, err
 }
@@ -518,6 +526,32 @@ func (s *session) checksBeside(ctx context.Context, m request, p project, branch
 		}
 	}
 	return passed, broken, pending, nil
+}
+
+// missing are the required names that no job of the counted pipelines proves: every latest try of that
+// name succeeded, one that may fail too.
+func (s *session) missing(ctx context.Context, m request, p project, required []string) ([]string, error) {
+	if len(required) == 0 {
+		return nil, nil
+	}
+	succeeded := map[string]bool{}
+	if p.CI != "disabled" {
+		ours, _, err := s.pipelines(ctx, m)
+		if err != nil {
+			return nil, err
+		}
+		for _, one := range ours {
+			jobs, err := s.jobs(ctx, one.ID)
+			if err != nil {
+				return nil, err
+			}
+			for _, j := range jobs {
+				before, seen := succeeded[j.Name]
+				succeeded[j.Name] = j.Status == "success" && (before || !seen)
+			}
+		}
+	}
+	return forge.Missing(required, succeeded), nil
 }
 
 // ran reports whether a passed pipeline checked anything: a job of it passed, or it stands for an

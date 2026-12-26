@@ -71,7 +71,7 @@ func (f *Forge) pullRequest(ctx context.Context, r forge.Repository, account str
 
 // State is how a pull request stands now, with the checks of its last commit. The checks of one
 // that is merged or closed are not asked for: nothing is decided by them any more.
-func (f *Forge) State(ctx context.Context, r forge.Repository, account string, number int) (forge.State, error) {
+func (f *Forge) State(ctx context.Context, r forge.Repository, account string, number int, required []string) (forge.State, error) {
 	ctx, done, err := f.once(ctx, account)
 	if err != nil {
 		return forge.State{}, err
@@ -91,7 +91,7 @@ func (f *Forge) State(ctx context.Context, r forge.Repository, account string, n
 	s.Conflict = p.MergeableState == "dirty"
 	s.Behind = p.MergeableState == "behind"
 	s.Blocked = p.MergeableState == "blocked"
-	if s.Passed, s.Failed, s.Pending, err = f.checks(ctx, r, account, p.Head.SHA); err != nil {
+	if s.Passed, s.Failed, s.Pending, s.Missing, err = f.checks(ctx, r, account, p.Head.SHA, required); err != nil {
 		return forge.State{}, err
 	}
 	return s, nil
@@ -262,17 +262,22 @@ func (f *Forge) ranBeside(ctx context.Context, r forge.Repository, account, sha,
 	return names, running, nil
 }
 
-// checks counts the check runs and statuses of a commit by how they stand.
-func (f *Forge) checks(ctx context.Context, r forge.Repository, account, sha string) (passed, broken, pending int, err error) {
+// checks counts the check runs and statuses of a commit by how they stand, and tells which of the required
+// names none of them proves.
+func (f *Forge) checks(ctx context.Context, r forge.Repository, account, sha string, required []string) (passed, broken, pending int, missing []string, err error) {
 	words, err := f.checkRuns(ctx, r, account, sha)
 	if err != nil {
-		return 0, 0, 0, err
+		return 0, 0, 0, nil, err
 	}
 	statuses, err := f.statuses(ctx, r, account, sha)
 	if err != nil {
-		return 0, 0, 0, err
+		return 0, 0, 0, nil, err
 	}
+	succeeded := map[string]bool{}
 	for _, s := range append(words, statuses...) {
+		// Of whatever app or group of runs, and a status too: every one of the name.
+		before, seen := succeeded[s.name]
+		succeeded[s.name] = s.word == "success" && (before || !seen)
 		switch {
 		case s.word == "success":
 			passed++
@@ -284,7 +289,7 @@ func (f *Forge) checks(ctx context.Context, r forge.Repository, account, sha str
 			pending++
 		}
 	}
-	return passed, broken, pending, nil
+	return passed, broken, pending, forge.Missing(required, succeeded), nil
 }
 
 // checkWord is how a check stands, under its name; "" is a workflow run that no check speaks for.
@@ -715,7 +720,7 @@ func (f *Forge) method(ctx context.Context, r forge.Repository, account string) 
 
 // MergeUnchecked is Merge that also takes a commit on which no check ran.
 func (f *Forge) MergeUnchecked(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
-	return f.merge(ctx, r, account, number, commit, true)
+	return f.merge(ctx, r, account, number, commit, nil, true)
 }
 
 // Merge merges a pull request as the commit and as no other.
@@ -723,12 +728,12 @@ func (f *Forge) MergeUnchecked(ctx context.Context, r forge.Repository, account 
 // GitHub's API lets an account that may bypass a branch's rules merge past them without being
 // asked to. So the pull request is read first, and it is merged only when GitHub says that nothing
 // stands against it.
-func (f *Forge) Merge(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
-	return f.merge(ctx, r, account, number, commit, false)
+func (f *Forge) Merge(ctx context.Context, r forge.Repository, account string, number int, commit string, required []string) error {
+	return f.merge(ctx, r, account, number, commit, required, false)
 }
 
 // merge is Merge and, with unchecked, MergeUnchecked.
-func (f *Forge) merge(ctx context.Context, r forge.Repository, account string, number int, commit string, unchecked bool) error {
+func (f *Forge) merge(ctx context.Context, r forge.Repository, account string, number int, commit string, required []string, unchecked bool) error {
 	// Without a commit GitHub would merge whatever the branch holds.
 	if !fullHash.MatchString(commit) {
 		return failed(executors.Configuration, "the commit to merge is not a full hash")
@@ -774,7 +779,7 @@ func (f *Forge) merge(ctx context.Context, r forge.Repository, account string, n
 	}
 	// "unstable" is said of a failed check and of a pending one alike, and one may have failed since
 	// the caller looked.
-	passed, broken, pending, err := f.checks(ctx, r, account, commit)
+	passed, broken, pending, missing, err := f.checks(ctx, r, account, commit, required)
 	switch {
 	case err != nil:
 		return err
@@ -782,6 +787,8 @@ func (f *Forge) merge(ctx context.Context, r forge.Repository, account string, n
 		return notMerged("a check failed")
 	case pending > 0:
 		return failed(executors.Network, "not merged: a check has not ended")
+	case len(missing) > 0:
+		return notMerged("the check `" + missing[0] + "` did not pass on this commit")
 	case passed == 0 && !unchecked:
 		return notMerged("no check ran")
 	}

@@ -85,19 +85,19 @@ func TestAMergeRequestOfANestedGroup(t *testing.T) {
 	if err != nil || pull.URL != "https://gitlab.example/g/s/p/-/merge_requests/1" || pull.Commit != g.sent() {
 		t.Fatalf("%+v %v, sent %s", pull, err, g.sent())
 	}
-	if state, err := g.ship.State(ctx, g.person, "ada", pull); err != nil || state.Head != pull.Commit || state.Merged || state.Closed {
+	if state, err := g.ship.State(ctx, g.person, "ada", pull, nil); err != nil || state.Head != pull.Commit || state.Merged || state.Closed {
 		t.Errorf("state: %+v %v", state, err)
 	}
 	// g/s is not g/s/p, nor the other way round.
 	for _, other := range []string{"https://gitlab.example/g/s/-/merge_requests/1", "https://gitlab.example/g/s/p/q/-/merge_requests/1"} {
 		at := pull
 		at.URL = other
-		if _, err := g.ship.State(ctx, g.person, "ada", at); err == nil || !strings.Contains(err.Error(), "no longer the repository") {
+		if _, err := g.ship.State(ctx, g.person, "ada", at, nil); err == nil || !strings.Contains(err.Error(), "no longer the repository") {
 			t.Errorf("%s: %v", other, err)
 		}
 	}
 	git(t, g.person, "remote", "set-url", "origin", "https://gitlab.example/g/s.git")
-	if _, err := g.ship.State(ctx, g.person, "ada", pull); err == nil || !strings.Contains(err.Error(), "no longer the repository") {
+	if _, err := g.ship.State(ctx, g.person, "ada", pull, nil); err == nil || !strings.Contains(err.Error(), "no longer the repository") {
 		t.Errorf("another origin: %v", err)
 	}
 }

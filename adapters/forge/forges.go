@@ -63,8 +63,8 @@ func (f Forges) All(ctx context.Context, r forge.Repository, a, h string) ([]for
 func (f Forges) Open(ctx context.Context, r forge.Repository, a string, p forge.NewPullRequest) (forge.PullRequest, error) {
 	return f.of(r).Open(ctx, r, a, p)
 }
-func (f Forges) State(ctx context.Context, r forge.Repository, a string, n int) (forge.State, error) {
-	return f.of(r).State(ctx, r, a, n)
+func (f Forges) State(ctx context.Context, r forge.Repository, a string, n int, required []string) (forge.State, error) {
+	return f.of(r).State(ctx, r, a, n, required)
 }
 func (f Forges) Ending(ctx context.Context, r forge.Repository, a string, n int, c string) (forge.Ending, error) {
 	return f.of(r).Ending(ctx, r, a, n, c)
@@ -76,8 +76,8 @@ func (f Forges) CheckNames(ctx context.Context, r forge.Repository, a, b string)
 	return f.of(r).CheckNames(ctx, r, a, b)
 }
 
-func (f Forges) Merge(ctx context.Context, r forge.Repository, a string, n int, c string) error {
-	return f.of(r).Merge(ctx, r, a, n, c)
+func (f Forges) Merge(ctx context.Context, r forge.Repository, a string, n int, c string, required []string) error {
+	return f.of(r).Merge(ctx, r, a, n, c, required)
 }
 func (f Forges) MergeUnchecked(ctx context.Context, r forge.Repository, a string, n int, c string) error {
 	return f.of(r).MergeUnchecked(ctx, r, a, n, c)

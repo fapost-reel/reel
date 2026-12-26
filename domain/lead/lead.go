@@ -46,8 +46,9 @@ type Outbox interface {
 	Sent(ctx context.Context, req executors.Request, commit string) forge.Sent
 	// State is how the pull request of a run stands now. It fails when the checkout's origin is no
 	// longer the repository the pull request is in, and Merge does too.
-	State(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.State, error)
-	Merge(ctx context.Context, root, account string, pull artifacts.PullRequestContent) error
+	// State names which of the required checks did not pass, and Merge refuses without them.
+	State(ctx context.Context, root, account string, pull artifacts.PullRequestContent, required []string) (forge.State, error)
+	Merge(ctx context.Context, root, account string, pull artifacts.PullRequestContent, required []string) error
 	// Ending is how the pull request of a run ended, of the commit pull names: Holds says that this
 	// commit is in what was merged into the default branch. It fails as State does.
 	Ending(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.Ending, error)

@@ -1081,12 +1081,12 @@ func (r *Runtime) at(ctx context.Context, root, account string, pull artifacts.P
 }
 
 // State is how the pull request of a run stands now.
-func (r *Runtime) State(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.State, error) {
+func (r *Runtime) State(ctx context.Context, root, account string, pull artifacts.PullRequestContent, required []string) (forge.State, error) {
 	repository, account, _, err := r.at(ctx, root, account, pull)
 	if err != nil {
 		return forge.State{}, err
 	}
-	return r.Forge.State(ctx, repository, account, pull.Number)
+	return r.Forge.State(ctx, repository, account, pull.Number, required)
 }
 
 // Ending is how the pull request of a run ended, of the commit the run sent. A merge into another branch
@@ -1101,13 +1101,14 @@ func (r *Runtime) Ending(ctx context.Context, root, account string, pull artifac
 	return end, err
 }
 
-// Merge merges the pull request of a run, as the commit the run sent and as no other.
-func (r *Runtime) Merge(ctx context.Context, root, account string, pull artifacts.PullRequestContent) error {
+// Merge merges the pull request of a run, as the commit the run sent and as no other, once the required
+// checks passed on it.
+func (r *Runtime) Merge(ctx context.Context, root, account string, pull artifacts.PullRequestContent, required []string) error {
 	repository, account, _, err := r.at(ctx, root, account, pull)
 	if err != nil {
 		return err
 	}
-	return r.Forge.Merge(ctx, repository, account, pull.Number, pull.Commit)
+	return r.Forge.Merge(ctx, repository, account, pull.Number, pull.Commit, required)
 }
 
 // fetch makes the attempt's bare repository and brings the base commit with its history into it.

@@ -617,7 +617,7 @@ func (l *Leader) mergeChange(ctx context.Context, c nodes.FileChange, before loo
 		since = c.OpenedAt
 	}
 	pull := artifacts.PullRequestContent{URL: c.PullURL, Number: c.PullNumber, Branch: c.Branch, Commit: c.Commit}
-	state, err := l.Outbox.State(ctx, p.Path, p.Account, pull)
+	state, err := l.Outbox.State(ctx, p.Path, p.Account, pull, nil)
 	if ctx.Err() != nil {
 		return ""
 	}

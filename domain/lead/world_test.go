@@ -391,6 +391,8 @@ type outbox struct {
 	// names are the checks seen on pull requests.
 	names    []string
 	namesErr error
+	// required are the names a look at a pull request was last asked about.
+	required []string
 	// digest is what a preview is named by; noPreview makes one fail. previews are the requests.
 	digest    string
 	noPreview error
@@ -567,9 +569,12 @@ func (o *outbox) CheckNames(context.Context, string, string) ([]string, error) {
 	return o.names, o.namesErr
 }
 
-func (o *outbox) State(ctx context.Context, _, _ string, _ artifacts.PullRequestContent) (forge.State, error) {
+func (o *outbox) State(ctx context.Context, _, _ string, _ artifacts.PullRequestContent, required []string) (forge.State, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	if len(required) > 0 {
+		o.required = required
+	}
 	o.looks++
 	if len(o.stateErrs) > 0 {
 		err := o.stateErrs[0]
@@ -623,7 +628,13 @@ func (o *outbox) Ending(ctx context.Context, _, _ string, pull artifacts.PullReq
 	return out, ctx.Err()
 }
 
-func (o *outbox) Merge(_ context.Context, _, _ string, pull artifacts.PullRequestContent) error {
+func (o *outbox) Merge(_ context.Context, _, _ string, pull artifacts.PullRequestContent, required []string) error {
+	o.mu.Lock()
+	missing := o.state.Missing
+	o.mu.Unlock()
+	if len(required) > 0 && len(missing) > 0 {
+		return fmt.Errorf("%w: the check did not pass", forge.ErrRefused)
+	}
 	return o.merge(pull, false)
 }
 

@@ -162,7 +162,7 @@ func (b *behindWorld) update(base string, n *recorded) error {
 
 func (b *behindWorld) state() forge.State {
 	b.t.Helper()
-	s, err := b.ship.State(context.Background(), b.person, "ada", b.pull)
+	s, err := b.ship.State(context.Background(), b.person, "ada", b.pull, nil)
 	if err != nil {
 		b.t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestABranchThatFellBehindIsMergedAfterItsNewChecks(t *testing.T) {
 	if s := b.state(); !s.Behind || s.Head != b.pull.Commit || s.Base != "main" || s.Passed != 1 {
 		t.Fatalf("%+v", s)
 	}
-	if err := b.ship.Merge(ctx, b.person, "ada", b.pull); err == nil || errors.Is(err, forge.ErrRefused) || len(b.merged) != 0 {
+	if err := b.ship.Merge(ctx, b.person, "ada", b.pull, nil); err == nil || errors.Is(err, forge.ErrRefused) || len(b.merged) != 0 {
 		t.Fatalf("merged behind: %v %v", err, b.merged)
 	}
 	n := &recorded{}
@@ -202,19 +202,19 @@ func TestABranchThatFellBehindIsMergedAfterItsNewChecks(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 	b.pull.Commit = now
-	if err := b.ship.Merge(ctx, b.person, "ada", b.pull); !errors.Is(err, forge.ErrRefused) {
+	if err := b.ship.Merge(ctx, b.person, "ada", b.pull, nil); !errors.Is(err, forge.ErrRefused) {
 		t.Errorf("no check: %v", err)
 	}
 	b.checks[now] = ""
-	if err := b.ship.Merge(ctx, b.person, "ada", b.pull); err == nil || len(b.merged) != 0 {
+	if err := b.ship.Merge(ctx, b.person, "ada", b.pull, nil); err == nil || len(b.merged) != 0 {
 		t.Errorf("running: %v %v", err, b.merged)
 	}
 	b.checks[now] = "failure"
-	if err := b.ship.Merge(ctx, b.person, "ada", b.pull); !errors.Is(err, forge.ErrRefused) || len(b.merged) != 0 {
+	if err := b.ship.Merge(ctx, b.person, "ada", b.pull, nil); !errors.Is(err, forge.ErrRefused) || len(b.merged) != 0 {
 		t.Errorf("failed: %v %v", err, b.merged)
 	}
 	b.checks[now] = "success"
-	if err := b.ship.Merge(ctx, b.person, "ada", b.pull); err != nil || !slices.Equal(b.merged, []string{now}) {
+	if err := b.ship.Merge(ctx, b.person, "ada", b.pull, nil); err != nil || !slices.Equal(b.merged, []string{now}) {
 		t.Errorf("%v, merged %v, want %s", err, b.merged, now)
 	}
 }

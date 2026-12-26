@@ -123,7 +123,7 @@ func (f *fakeForge) Open(ctx context.Context, _ forge.Repository, account string
 	return f.create(p), nil
 }
 
-func (f *fakeForge) State(_ context.Context, r forge.Repository, account string, number int) (forge.State, error) {
+func (f *fakeForge) State(_ context.Context, r forge.Repository, account string, number int, _ []string) (forge.State, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.outbox = append(f.outbox, fmt.Sprintf("state %s/%s %s %d", r.Owner, r.Name, account, number))
@@ -158,10 +158,10 @@ func (f *fakeForge) CheckNames(context.Context, forge.Repository, string, string
 }
 
 func (f *fakeForge) MergeUnchecked(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
-	return f.Merge(ctx, r, account, number, commit)
+	return f.Merge(ctx, r, account, number, commit, nil)
 }
 
-func (f *fakeForge) Merge(_ context.Context, r forge.Repository, account string, number int, commit string) error {
+func (f *fakeForge) Merge(_ context.Context, r forge.Repository, account string, number int, commit string, _ []string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.outbox = append(f.outbox, fmt.Sprintf("merge %s/%s %s %d %s", r.Owner, r.Name, account, number, commit))
