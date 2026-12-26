@@ -254,7 +254,7 @@ func (m maker) tag(ctx context.Context, checked string) error {
 		case err != nil:
 			return fmt.Errorf("%s is not tagged, since GitHub's answer about %s cannot be read: %w. The next push asks again", name, r.commit, err)
 		case status == "":
-			return fmt.Errorf("%s is not tagged: the check “%s” has no run on %s. Run it there, then run this job again", name, check, r.commit)
+			return fmt.Errorf("%s is not tagged: the check “%s” has no run on %s, so nothing says that it passed. Raise the number", name, check, r.commit)
 		case status != "completed":
 			fmt.Fprintf(m.out, "The check “%s” of %s is %s: its own run, or the next push, tags %s.\n", check, r.commit, status, name)
 			return nil

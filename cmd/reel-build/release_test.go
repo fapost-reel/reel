@@ -729,6 +729,11 @@ func TestStableTakesWhatCITagged(t *testing.T) {
 	if o.did("gh ") || !o.did("jig gh api") {
 		t.Error("stable asks as this clone's account:", o.ran)
 	}
+	// The clone asks for the access of this clone's account too, never the one gh has active.
+	i := slices.IndexFunc(o.ran, func(ran string) bool { return strings.HasPrefix(ran, "git clone ") })
+	if i < 0 || !strings.Contains(o.ran[i], "-c credential.helper= -c credential.helper=!cd '") || !strings.Contains(o.ran[i], ".ai/scripts/jig gh auth git-credential") {
+		t.Error("the clone of stable:", o.ran)
+	}
 }
 
 // Two runs of one commit at once, as "make next" while "make stable" tests: neither takes away what
