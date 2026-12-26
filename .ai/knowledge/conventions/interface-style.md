@@ -125,6 +125,8 @@ The values, for both themes, are in `adapters/delivery/laravel/resources/css/tok
 - A button names its action: "Add to queue", not "OK".
 - A button that cancels a run says so, never "Close", and asks in its place before it does: `CancelAsk.vue`, at every stop and in the
   header. "Close" only puts a panel, a window or a message away. Checked for every kind of stop by `resources/js/cancel.test.ts`.
+- A task's id that a page shows as the name of a row, a card or a run has `CopyId.vue` beside it, never inside another button. "Copied" and a
+  refusal lie over the page, so nothing moves; a refusal holds the id selected.
 - An error says what happened, then what to do: "Give the task a title. It names the run and the pull request."
 - English, terms of `GLOSSARY.md`, sentence case.
 
