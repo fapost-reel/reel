@@ -38,6 +38,27 @@ The daemon's second unix socket, `tools.sock`, on which an agent's tools are ser
 Informal synonyms: MCP socket.
 Use in: source code, documentation.
 
+## Proposal
+
+A step only the person presses, laid ready by an agent with the tool `propose`: a draft answer to a run's questions,
+cancelling, sending or merging a run, taking a queued task out of the queue, or switching the autopilot on. It records
+the state it was made for and changes nothing by itself. It is `open` until a person takes it (as proposed or edited)
+or declines it, a newer one of the same kind for the same thing replaces it (`replaced`), or Reel refuses it because
+its state has passed (`refused`). It is no decision of the run: what the press does is the person's decision, as before.
+
+Informal synonyms: suggestion (avoid).
+Use in: source code, schema, documentation.
+
+## Waiting for you
+
+A project's page, with its section in the rail and the count beside it, of everything that waits for the person's
+press: gates first and apart, then runs' questions, sends, merge questions, other stops and the proposals that stand
+alone, then proposals whose state has passed and the last ones decided. Its list and count are `acts.ForPerson`, which
+the rail and the tools `projects` and `waiting` read too.
+
+Informal synonyms: inbox (avoid).
+Use in: source code, documentation.
+
 ## Route
 
 The ordered stages a task goes through, chosen by its risk class (T0–T4) and its depth, defined in the project's process
