@@ -139,6 +139,7 @@ new class requires.
 
 ## Working rules
 
+- While Reel runs this project, file, order and start tasks through Reel's tools, not `jig`.
 - Code explains what; knowledge explains why. Put intent, constraints, trade-offs and
   rejected alternatives into `.ai/knowledge/`, not into task notes.
 - State here which natural language the project's **durable** artifacts are written in —

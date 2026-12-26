@@ -7,14 +7,69 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"syscall"
 )
 
 // ErrNotRunning says that no daemon answers on the data directory.
 var ErrNotRunning = errors.New("daemon: no Reel daemon runs")
+
+// ToolPath is where a tool is called on the tools socket, its name after it.
+const ToolPath = "/tool/"
+
+// ToolClient calls the tools of the daemon of a data directory.
+type ToolClient struct {
+	dir  string
+	http *http.Client
+}
+
+// ConnectTools makes a client of the tools socket. Nothing is opened until the first call.
+func ConnectTools(dir string) *ToolClient {
+	return &ToolClient{dir, client(dir, toolsSocketName)}
+}
+
+// maxAnswer bounds what a tool answers.
+const maxAnswer = 4 << 20
+
+// Call calls a tool with what the header says of the caller.
+func (c *ToolClient) Call(ctx context.Context, name string, header http.Header, args []byte) (status int, body []byte, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://reel"+ToolPath+url.PathEscape(name), bytes.NewReader(args))
+	if err != nil {
+		return 0, nil, err
+	}
+	maps.Copy(req.Header, header)
+	res, err := c.http.Do(req)
+	if err != nil {
+		return 0, nil, notRunning(c.dir, err)
+	}
+	defer res.Body.Close()
+	body, err = io.ReadAll(io.LimitReader(res.Body, maxAnswer))
+	return res.StatusCode, body, err
+}
+
+// notRunning says that no daemon answers, for no socket or one a daemon that crashed left behind.
+func notRunning(dir string, err error) error {
+	if errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED) {
+		return fmt.Errorf("%w on %s; start it with `reel serve`", ErrNotRunning, dir)
+	}
+	return err
+}
+
+// client speaks HTTP over a socket of a data directory.
+func client(dir, name string) *http.Client {
+	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
+		path, err := pathOf(dir, name)
+		if err != nil {
+			return nil, err
+		}
+		return (&net.Dialer{}).DialContext(ctx, "unix", path)
+	}
+	return &http.Client{Transport: &http.Transport{DialContext: dial, DisableKeepAlives: true}}
+}
 
 // Client gives commands to the daemon of a data directory.
 type Client struct {
@@ -23,16 +78,7 @@ type Client struct {
 }
 
 // Connect makes a client. Nothing is opened until the first command.
-func Connect(dir string) *Client {
-	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
-		path, err := socketPath(dir)
-		if err != nil {
-			return nil, err
-		}
-		return (&net.Dialer{}).DialContext(ctx, "unix", path)
-	}
-	return &Client{dir, &http.Client{Transport: &http.Transport{DialContext: dial, DisableKeepAlives: true}}}
-}
+func Connect(dir string) *Client { return &Client{dir, client(dir, socketName)} }
 
 // Open asks for a link that lets a browser in once.
 func (c *Client) Open(ctx context.Context) (link string, err error) {
@@ -61,12 +107,8 @@ func (c *Client) post(ctx context.Context, path string, in, out any) error {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	res, err := c.http.Do(req)
-	// No socket, or one a daemon that crashed left behind.
-	if errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED) {
-		return fmt.Errorf("%w on %s; start it with `reel serve`", ErrNotRunning, c.dir)
-	}
 	if err != nil {
-		return err
+		return notRunning(c.dir, err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode >= http.StatusBadRequest {

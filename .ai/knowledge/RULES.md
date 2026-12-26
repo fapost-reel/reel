@@ -42,6 +42,11 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - One event of the journal is at most one message to the person on a channel, also after a crash, and no message holds a run, a merge or the
   daemon's stop. Checked by `domain/lead/notices_test.go`, `domain/nodes/notices_test.go` and `adapters/store/sqlite/notices_test.go`.
   (adr-20261225-reel-tells-the-person-once-through-their-own-bot-and-a-program-of-its-own)
+- An agent's action is recorded as `agent`, never as `person`, its events and decisions with the client and the `reel mcp`
+  session (the record's `conversation`) it came from, and nothing that counts a person's decisions counts it. An agent lifts only a
+  pause an agent set: never a person's, nor that of a terminal conversation on the page. Checked by `adapters/delivery/acts/acts_test.go`, `domain/nodes/control_test.go`,
+  `domain/nodes/agentpause_test.go`, `domain/nodes/circles_test.go` and `domain/nodes/history_test.go`.
+  (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
 
 ## Rules
 
@@ -103,6 +108,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - The daemon accepts HTTP and WebSocket requests only from localhost with its token and an allowed origin. A second
   `reel serve` reaches it on a unix socket, and the data directory, open to its owner only, is what lets them in. Checked by
   the tests of `adapters/delivery/daemon`. (adr-20261222-one-door-in-front-of-the-daemon)
+  Its second unix socket, of an agent's tools, lets in the same way, serves the tools alone and gives no link, code or
+  cookie of the page. Checked by `adapters/delivery/daemon/tools_test.go`.
+  (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
 - A terminal on the page runs one agent, in the sandbox and with the limits of a stage, and nothing the page sends can name a
   program or a folder. No process of it is left when its page is gone. Checked by the tests of
   `adapters/delivery/laravel/terminal`, `adapters/delivery/daemon/terminal_test.go`, `TestATalkIsBoundAsAStage` and

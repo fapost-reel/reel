@@ -8,6 +8,7 @@ paths:
   - "adapters/delivery/**"
   - "cmd/reel/**"
 summary: One guard before every page, file and WebSocket of the daemon; entry by a one-time code from a unix socket; Reel's own commands instead of the framework's console.
+reviewed_at: 2026-12-26
 ---
 # Everything the daemon serves stands behind one door, and Reel has commands of its own
 
@@ -50,3 +51,5 @@ Approved by the owner at the gate of the observation screen, 2026-12-22.
 - A new page, file or channel is guarded without doing anything for it.
 - The four next tasks inherit the door and the way in, so changing them later is expensive.
 - Reverb comes from a beta. If it fails Reel, only `live` and the page's subscription change.
+- A second socket, for an agent's tools, stands beside this one. It has no door and gives no way into the page
+  (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own).

@@ -119,17 +119,20 @@ export interface Times {
     unknown: number
 }
 
-/** A person's word on a run, or Reel's own: who, when and why, "" when no reason was named. */
+/** A person's word on a run, an agent's or Reel's own: who, when and why, "" when no reason was named. */
 export interface Said {
-    by: 'you' | 'reel'
+    by: 'you' | 'agent' | 'reel'
+    /** The program of an agent's conversation. */
+    client?: string
     at: string
     why: string
 }
 
-/** One time somebody decided about a run: a person, the autopilot or Reel. */
+/** One time somebody decided about a run: a person, an agent, the autopilot or Reel. */
 export interface Intervention {
     at: string
     by: string
+    client?: string
     stage: string
     /** The kind of the decision, or the type of the event where there was none. */
     kind: string

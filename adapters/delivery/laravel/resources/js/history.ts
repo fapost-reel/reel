@@ -15,7 +15,7 @@ export function talked(entries: Intervention[], i: number): boolean {
     return entries.slice(0, i).reverse().find((e) => e.kind === 'pause' && e.choice !== 'resume')?.question === talkQuestion
 }
 
-const names: Record<string, string> = { person: 'You', autopilot: 'Autopilot', reel: 'Reel', external_edit: 'The task’s file' }
+const names: Record<string, string> = { person: 'You', autopilot: 'Autopilot', reel: 'Reel', agent: 'An agent', external_edit: 'The task’s file' }
 
 export const who = (by: string) => names[by] ?? words(by)
 

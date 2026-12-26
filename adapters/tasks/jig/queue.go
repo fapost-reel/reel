@@ -124,6 +124,85 @@ func (a Tasks) Enqueue(root, id string, priority int) error {
 	return a.write(root, nil, func(q *jigformat.Queue) error { return q.Put("task:"+id, level, word) })
 }
 
+// CheckAll says what EnqueueAll would refuse, on a copy of the queue, and writes nothing.
+func (a Tasks) CheckAll(root string, batch []nodes.Queueing) error {
+	q, _, err := readQueue(root)
+	if err != nil {
+		return err
+	}
+	levels, err := levelsOf(root, batch)
+	if err != nil {
+		return err
+	}
+	if err := enqueueAll(q, batch, levels); err != nil {
+		return refusedQueue(err)
+	}
+	return nil
+}
+
+// EnqueueAll files a batch in one change of the queue, so that whoever takes from it sees every task
+// with what it waits for, or none. What it waits for is checked against the queue as it is written.
+func (a Tasks) EnqueueAll(root string, batch []nodes.Queueing) error {
+	for _, e := range batch {
+		if _, err := filed(root, e.ID); err != nil {
+			return err
+		}
+	}
+	levels, err := levelsOf(root, batch)
+	if err != nil {
+		return err
+	}
+	return a.write(root, nil, func(q *jigformat.Queue) error { return enqueueAll(q, batch, levels) })
+}
+
+// levelsOf is the level of each task of a batch, from the brief it has or will have.
+func levelsOf(root string, batch []nodes.Queueing) ([]string, error) {
+	levels := make([]string, len(batch))
+	for i, e := range batch {
+		var text []byte
+		if e.New != nil {
+			text = brief(*e.New)
+		} else {
+			dir, err := filed(root, e.ID)
+			if err != nil {
+				return nil, err
+			}
+			if text, err = os.ReadFile(filepath.Join(dir, briefFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return nil, err
+			}
+		}
+		level, err := levelOf(root, text)
+		if err != nil {
+			return nil, err
+		}
+		levels[i] = level
+	}
+	return levels, nil
+}
+
+// enqueueAll puts every task of a batch into q, then what each waits for: a task of the batch, or one
+// that stands in q already.
+func enqueueAll(q *jigformat.Queue, batch []nodes.Queueing, levels []string) error {
+	for i, e := range batch {
+		if err := q.Put("task:"+e.ID, levels[i], priorityWord(e.Priority)); err != nil {
+			return err
+		}
+	}
+	for i, e := range batch {
+		for _, w := range e.After {
+			on := "task:" + w.Task
+			if !slices.ContainsFunc(q.Items(), func(item jigformat.QueueItem) bool { return item.Ref == on }) {
+				return fmt.Errorf("%w: %s waits for %s, which is not in the queue", nodes.ErrRefused, e.ID, w.Task)
+			}
+			reason := strings.Join(strings.Fields(w.Reason), " ")
+			if err := q.Depend("task:"+e.ID, levels[i], on, reason); err != nil {
+				return fmt.Errorf("%s after %s: %w", e.ID, w.Task, err)
+			}
+		}
+	}
+	return nil
+}
+
 // levelOf is where a task stands in the queue: on the open epic of the specification its brief
 // names, and on the top level otherwise. What Jig would refuse is refused.
 func levelOf(root string, brief []byte) (string, error) {
