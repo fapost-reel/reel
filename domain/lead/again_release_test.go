@@ -122,7 +122,7 @@ func TestAddingToTheNotesReplacesTheWaitingRun(t *testing.T) {
 		if !slices.Contains(p.trees.removed, r.Tree) || slices.Contains(p.trees.removed, next.Tree) {
 			t.Errorf("removed %v", p.trees.removed)
 		}
-		if said := append(p.events(next.ID, "class.written"), p.events(next.ID, "class.not_written")...); len(said) != 0 {
+		if said := append(p.events(next.ID, "task.class_written"), p.events(next.ID, "task.class_not_written")...); len(said) != 0 {
 			t.Errorf("%+v", said)
 		}
 	})

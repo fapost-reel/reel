@@ -1,12 +1,14 @@
 package lead_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"testing/synctest"
 
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // The page reads of the run what a person decides by: the number, the notes, and whether they may
@@ -58,5 +60,14 @@ func TestWhatAProjectShowsOfItsReleases(t *testing.T) {
 	p.must(err)
 	if len(got.Number)+len(got.Notes)+len(got.Hints)+len(got.Looked) != 0 || got.Tagged {
 		t.Errorf("%+v", got)
+	}
+}
+
+// At the level Commit the forge is asked nothing, for the look at the project neither.
+func TestTheLookAtAProjectAsksNothingAtTheLevelCommit(t *testing.T) {
+	p := newPreparing(t)
+	p.reach(reach.Commit)
+	if _, err := p.leading().ReleaseFound(p.ctx, p.project, nil); !errors.Is(err, nodes.ErrRefused) || p.origin.asked != 0 {
+		t.Errorf("%v, asked %d", err, p.origin.asked)
 	}
 }

@@ -3,6 +3,7 @@ package lead
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path"
 	"regexp"
 	"slices"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // ReleaseRun is the run that prepares a release, or has sent one, as the release's page shows it.
@@ -146,6 +148,9 @@ func (l *Leader) ReleaseFound(ctx context.Context, project string, prefix *strin
 	p, err := l.project(ctx, project)
 	if err != nil {
 		return out, err
+	}
+	if level, _ := reach.Effective(p.Reach, p.Reach); level == reach.Commit {
+		return out, fmt.Errorf("%w: at the level Commit Reel asks the forge nothing: choose the level Branch or a higher one", nodes.ErrRefused)
 	}
 	known, err := l.described(ctx, project)
 	if err != nil {

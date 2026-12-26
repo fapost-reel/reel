@@ -383,7 +383,7 @@ describe('the release page', () => {
         })
 
         it('adds what was merged after the notes, and offers no yes', async () => {
-            under({ base: 'e'.repeat(40), told: ['3'.repeat(40)] })
+            under({ base: 'e'.repeat(40), told: ['4'.repeat(40)] })
             const page = await show()
             expect(section(page, 'Merged after the notes').findAll('.rel-row')).toHaveLength(1)
             expect(dock(page).text()).toContain('1 pull request was merged after these notes. Add it?')
@@ -393,6 +393,37 @@ describe('the release page', () => {
             expect(posted()).toEqual([[base + '/add', { run: 'run-1' }]])
             await answered_('The level moved.')
             expect(dock(page).find('[role="alert"]').text()).toBe('The level moved.')
+        })
+
+        it('reads the branch anew when the run has moved, not only the records', async () => {
+            const fresh = JSON.parse(underWay) as Read
+            // A live message reads the records over the branch as it was: behind the run's base.
+            let now: Read = { ...fresh, run: run({ status: 'running', need: '', stage: 'implement', again: false, base: 'e'.repeat(40) }) }
+            server.ask.mockImplementation(async (path: string) => {
+                if (path.endsWith('/preview')) return structuredClone(preview)
+                return structuredClone(path.includes('live=1') ? now : { ...now, commit: now.run!.base })
+            })
+            const page = await show()
+            now = { ...fresh, run: run({ base: 'e'.repeat(40) }) }
+            await page.setProps({ now: '2026-12-25T09:06:00Z' })
+            await flushPromises()
+            expect(asked().filter((p) => p.endsWith('/release/read'))).toHaveLength(2)
+            expect(blue(page)).toEqual(['Release 0.2.0'])
+        })
+
+        it('counts as merged after the notes only what is newer than what they were told', async () => {
+            const older = (JSON.parse(underWay) as Read).changes
+            under({ base: 'e'.repeat(40), told: ['3'.repeat(40)] }, { changes: [{ ...older[1]!, commit: '9'.repeat(40), title: 'Newer' }, older[0]!, older[1]!] })
+            const page = await show()
+            expect(section(page, 'Merged after the notes').findAll('.rel-row').map((r) => r.find('.what b').text())).toEqual(['Newer'])
+        })
+
+        it('says that the merge of a sent request is the person’s below the level Merge', async () => {
+            under({ status: 'completed', need: '', request: 'https://example.invalid/pull/150', again: false })
+            const page = mount(Release, { props: { ...frame, autopilot: { ...frame.autopilot, reach: 'pull_request' as const } }, attachTo: document.body, global: { stubs: { AppLayout: layout } } })
+            await flushPromises()
+            expect(page.find('.rel-bar').text()).toContain('Its merge is yours.')
+            expect(page.find('.rel-bar').text()).not.toContain('once its checks pass')
         })
 
         it('writes, sends and waits with no amber and no blue button', async () => {

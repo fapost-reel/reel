@@ -161,3 +161,19 @@ func TestAReleaseGoesWithoutKnowledge(t *testing.T) {
 	result, _ = run(t, other.ship, without(plain))
 	failedAs(t, "no knowledge", result, executors.Validation, "there is no knowledge to ship")
 }
+
+// The rules' document a change adds under the knowledge is sent with a release that brings no
+// knowledge of its own.
+func TestNotesWrittenAgainSendTheRulesDocument(t *testing.T) {
+	t.Parallel()
+	w, _ := copying(t)
+	write(t, w.node, ".ai/knowledge/conventions/releases.md", "Number: VERSION\n")
+	req := w.request(w.snapshot("Added the rules."), nil)
+	req.Run.Release, req.Run.Reach = true, reach.PullRequest
+	req.Inputs = slices.DeleteFunc(req.Inputs, func(in executors.Input) bool { return in.Kind == artifacts.Knowledge })
+	result, _ := run(t, w.ship, req)
+	sent := completed(t, result)
+	if got := git(t, w.origin, "show", sent.Commit+":.ai/knowledge/conventions/releases.md"); !strings.Contains(got, "Number: VERSION") {
+		t.Errorf("sent %q", got)
+	}
+}

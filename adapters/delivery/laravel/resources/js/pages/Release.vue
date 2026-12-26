@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Link } from '@inertiajs/vue3'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ask, useAction } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
@@ -37,6 +38,9 @@ let asked = 0
 let askedAt = 0
 /** The readings of the main branch that have not come yet. */
 let full = 0
+/** What of the run a change of makes the branch worth reading again. */
+const runSaid = (of: Read | null) => (of?.run ? [of.run.id, of.run.status, of.run.need, of.run.left, of.run.merged].join(' ') : '')
+
 /** live reads the tasks' files and the records over the main branch as it was last read. */
 async function load(live = false) {
     // A reading under way reads the tasks too, and a later number would throw its answer away. With
@@ -62,8 +66,11 @@ async function load(live = false) {
     // What a full reading could not do stands until the next one.
     if (!live || got.error) failed.value = got.error
     if (got.error) return
+    const was = runSaid(read.value)
     read.value = got
     readFor.value = of
+    // A live reading keeps the branch as it was: a run that has moved is judged against it anew.
+    if (live && runSaid(got) !== was) void load()
 }
 
 // The tasks moved: the frame is read again at every live message.
@@ -197,7 +204,7 @@ function prepare() {
                 if (first) void lookUp()
             },
             onSuccess: () => (rulesAsked.value = ''),
-            onFinish: () => void load(true),
+            onFinish: () => void load(),
         },
     )
 }
@@ -245,7 +252,8 @@ watch(shownAt, () => void look(), { immediate: true })
 function press(path: string, data: Record<string, unknown>) {
     pressed.value = ''
     cancelling.value = false
-    post(path, data, { onFinish: () => void load(true) })
+    // Also after a refusal: it may be for what the branch holds by now.
+    post(path, data, { onFinish: () => void load() })
 }
 const answerNumber = () => press(runAddress.value + '/answer', { ...at.value, answers: [{ id: numberQuestion, choice: choice.value }] })
 const send = () => press(runAddress.value + '/send', { ...at.value, digest: preview.value!.digest, merge: preview.value!.merges })
@@ -253,8 +261,12 @@ const addToNotes = () => press('/projects/' + props.project.id + '/release/add',
 const cancelling = ref(false)
 const cancel = () => press(runAddress.value + '/cancel', { ...at.value })
 
-/** What was merged after the notes. */
-const after = computed(() => (run.value ? read.value!.changes.filter((c) => !run.value!.told.includes(c.commit)) : []))
+/** What was merged after the notes: what stands before the newest they were told, the newest first. */
+const after = computed(() => {
+    if (!run.value) return []
+    const newest = read.value!.changes.findIndex((c) => run.value!.told.includes(c.commit))
+    return newest < 0 ? read.value!.changes.filter((c) => !run.value!.told.includes(c.commit)) : read.value!.changes.slice(0, newest)
+})
 const inIt = computed(() => (run.value ? read.value!.changes.filter((c) => run.value!.told.includes(c.commit)) : []))
 const leftOut = computed(() =>
     (run.value?.lines ?? []).filter((l) => l.leftOut).map((l) => ({ ...l, change: read.value!.changes.find((c) => c.commit === l.commit) })),
@@ -439,7 +451,7 @@ const heldSaid = computed(() => {
         <template v-if="read && (run || !read.queueError)" #dock>
             <div v-if="state === 'writing' || state === 'sent'" class="rel-bar">
                 <p v-if="state === 'writing'">{{ run!.number ? 'Agents are writing the notes.' : run!.lines.length ? 'Agents are checking the notes.' : 'Agents are writing the notes.' }}</p>
-                <p v-else-if="run!.request">Sent: <a :href="run!.request">{{ run!.request }}</a>. It is merged once its checks pass.</p>
+                <p v-else-if="run!.request">Sent: <a :href="run!.request">{{ run!.request }}</a>. {{ autopilot.reach === 'merge' ? 'It is merged once its checks pass.' : 'Its merge is yours.' }}</p>
                 <p v-else>The release is being sent.</p>
                 <span v-if="state === 'writing' && cancelling" class="rel-ask">
                     <button type="button" class="btn danger" :disabled="busy" @click="cancel">Cancel the run</button>
@@ -477,7 +489,7 @@ const heldSaid = computed(() => {
                 </template>
                 <template v-else-if="state === 'left'">
                     <p><b>The pull request was left open: {{ run.left }}.</b></p>
-                    <p><a :href="run.request">{{ run.request }}</a>. <a :href="runAddress">The run’s page</a> looks at it again.</p>
+                    <p><a :href="run.request">{{ run.request }}</a>. <Link :href="runAddress">The run’s page</Link> looks at it again.</p>
                 </template>
                 <template v-else-if="state === 'untagged'">
                     <p><b>{{ run.number }} is merged. It is out once it is tagged.</b></p>
@@ -487,7 +499,7 @@ const heldSaid = computed(() => {
                 </template>
                 <template v-else>
                     <p><b>The run waits for you.</b></p>
-                    <p><a :href="runAddress">Its page</a> says what for.</p>
+                    <p><Link :href="runAddress">Its page</Link> says what for.</p>
                 </template>
                 <div class="actions">
                     <template v-if="cancelling">
@@ -498,7 +510,7 @@ const heldSaid = computed(() => {
                         <button v-if="state === 'number'" type="button" class="btn primary" :disabled="busy || !choice" @click="answerNumber">Write the notes for {{ choice }}</button>
                         <button v-if="state === 'ready'" type="button" class="btn primary" :disabled="busy || unread || !preview?.digest" @click="send">Release {{ run.number }}</button>
                         <button v-if="state === 'moved'" type="button" class="btn primary" :disabled="busy || !run.again" @click="addToNotes">Add them to the notes</button>
-                        <a v-if="state === 'ready'" class="btn" :href="runAddress">Discuss the notes</a>
+                        <Link v-if="state === 'ready'" class="btn" :href="runAddress">Discuss the notes</Link>
                         <button v-if="unfinished" type="button" class="btn" :disabled="busy" @click="cancelling = true">Cancel the run</button>
                     </template>
                 </div>
