@@ -98,11 +98,13 @@ const branched = (before: string) =>
     })
 
 const states: Record<string, string> = { pass: 'passed', fail: 'failed', blocked: 'could not run', incomplete: 'did not finish', skip: 'skipped' }
+/** What a line says of a check that failed without the change too: it ran, and the change has nothing to repair there. */
+const old = ': blocked (red without the change too: '
 /** A line of the checks: what is planned, or how one ended. */
 const ended = (reason: string) =>
     reason.startsWith('plan: ')
         ? 'Planned: ' + reason.slice('plan: '.length)
-        : reason.replace(/^([^:\s][^:]*: [^:]+): (pass|fail|blocked|incomplete|skip)\b/, (_, check, state) => check + ': ' + states[state])
+        : reason.replace(old, ': failed, without the change too (').replace(/^([^:\s][^:]*: [^:]+): (pass|fail|blocked|incomplete|skip)\b/, (_, check, state) => check + ': ' + states[state])
 
 const conversation: Record<string, string> = { ended: 'nothing agreed', agreement: 'an agreement written', 'broken off': 'broke off', held: 'ended, the run stays held', 'not started': 'did not start' }
 
@@ -490,7 +492,13 @@ function stageEntry(
             tone = 'unknown'
             parts.push('ended, and its report cannot be read')
         } else if (checks === 'failed') fail(['checks failed', ...(failed.length ? [': ', code(short(failed).join(', ')), more ? ' and others' : ''] : names(red))])
-        else if (checks === 'blocked') fail(['checks could not run', ...names(blocked)])
+        else if (checks === 'blocked') {
+            const [was, refused] = [blocked.filter((r) => r.input.includes(old)), blocked.filter((r) => !r.input.includes(old))]
+            fail([
+                ...(refused.length || !was.length ? ['checks could not run', ...names(refused)] : []),
+                ...(was.length ? [(refused.length ? '; ' : '') + 'checks failed, without the change too', ...names(was)] : []),
+            ])
+        }
         else if (work === 'failed') fail([(checks === 'passed' ? 'the checks passed, but ' : '') + 'the agent found the work not done'])
         else parts.push(checks === 'passed' ? 'checks passed' : 'passed, though no check of Reel passed')
     }

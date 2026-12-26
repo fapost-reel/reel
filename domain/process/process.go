@@ -77,6 +77,9 @@ type Stage struct {
 	// Carries has the checks of such a stage carry a green result over an edit of documents. A run
 	// begun before Reel did has it false.
 	Carries bool
+	// Compares has the checks of such a stage test a red package of go again without the change, and take one that was
+	// red there for the same reason for blocked. A run begun before Reel did has it false.
+	Compares bool
 	// Hooks has the project's scripts guard such a stage, one that writes a verification, the
 	// knowledge or a pull request. A run begun before Reel ran them has it false.
 	Hooks bool

@@ -896,6 +896,18 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 		}
 		req.Run.Repository, req.Run.Account = p.Path, p.Account
 		req.Run.Reach, _ = reach.Effective(run.Reach, p.Reach)
+		first := run
+		for first.Previous != "" {
+			before, err := tx.Run(first.Previous)
+			if err != nil {
+				return err
+			}
+			if before.Tree != run.Tree {
+				break
+			}
+			first = before
+		}
+		req.Run.Given = first.CreatedAt
 		for _, id := range node.Inputs {
 			a, err := tx.Artifact(id)
 			if err != nil {
@@ -931,7 +943,7 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 		}
 		if req.Checks != nil {
 			req.Checks.Stacks, req.Checks.Inert, req.Checks.Covers, req.Checks.Proves = stage.Stacks, stage.Inert, stage.Covers, stage.Proves
-			req.Checks.Carries = stage.Carries
+			req.Checks.Carries, req.Checks.Compares = stage.Carries, stage.Compares
 		}
 		// Asked at each attempt: what a person chose meanwhile holds for this one.
 		if req.Checks != nil && stage.Place {

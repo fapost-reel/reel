@@ -148,4 +148,10 @@ describe('the question about a merge', () => {
         expect(page.emitted('answer')).toEqual([[{ commit: asked.commit, merge: true }]])
         expect(mount(MergeAsk, { props: { busy: false, asked: { ...asked, updated: false } } }).text()).not.toContain('fallen behind')
     })
+
+    it('says of what was left to CI that nobody checked the tests of macOS alone where CI has no macOS', () => {
+        const text = (left?: string[]) => mount(MergeAsk, { props: { busy: false, asked: { ...asked, updated: false, left } } }).text()
+        expect(text(['go: tests (go test)'])).toContain('If CI does not run on macOS, nobody checked the tests that are for macOS alone.')
+        expect(text()).not.toContain('macOS')
+    })
 })
