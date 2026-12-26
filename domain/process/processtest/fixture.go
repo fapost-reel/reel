@@ -13,6 +13,7 @@ import (
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/tracker"
+	"github.com/fapost-reel/reel/domain/verify"
 )
 
 // Instruction is the text of a stage in this fixture.
@@ -218,6 +219,9 @@ type Source struct {
 	// reading it fails with.
 	Untracked    settings.Derived
 	UntrackedErr error
+	// Asks are the versions of programs every commit names, AsksErr what reading them fails with.
+	Asks    []verify.Asked
+	AsksErr error
 	// Err, when set, is what reading a process fails with.
 	Err error
 	// Loaded is called on each read of a process.
@@ -257,6 +261,11 @@ func (s *Source) Tracker(context.Context, string, string) (tracker.Config, bool,
 
 // Signs answers InContainer.
 func (s *Source) Signs(context.Context, string, string) (string, error) { return s.InContainer, nil }
+
+// Programs answers Asks, or AsksErr.
+func (s *Source) Programs(context.Context, string, string, []string) ([]verify.Asked, error) {
+	return s.Asks, s.AsksErr
+}
 
 func (s *Source) Derived(context.Context, string, string, []string) (settings.Derived, error) {
 	return s.Untracked, s.UntrackedErr

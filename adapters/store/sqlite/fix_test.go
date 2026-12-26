@@ -20,7 +20,7 @@ func TestAFixIsKeptAndWrittenOnce(t *testing.T) {
 	f.must(f.engine.CreateTask(f.ctx, f.project.ID, nodes.NewTask{ID: "a", Title: "a"}))
 	chosen, err := f.engine.PrepareFix(f.ctx, f.project.ID, "a", "abc")
 	f.must(err)
-	r, err := f.engine.StartFix(f.ctx, f.project.ID, "a", chosen, "/work/trees/a", f.project.Reach)
+	r, err := f.engine.StartFix(f.ctx, f.project.ID, "a", chosen, "/work/trees/a", nodes.Begun{Level: f.project.Reach})
 	f.must(err)
 	plain := f.manual("b")
 	read := func(id string) (got nodes.Run) {

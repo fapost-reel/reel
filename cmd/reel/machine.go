@@ -111,11 +111,12 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 	if claude, ok := m.runtimes["claude-code"].(*claudecode.Runtime); ok {
 		claude.Tampered = engine.HoldGit
 	}
+	programs, _ := m.runtimes["claude-code"].(workspace.Programs)
 	leader := &lead.Leader{
 		Data:      data,
 		Publisher: shipping,
 		Scripts:   m.scripts, HookFiles: git.Source{Copies: copies(data)},
-		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Containers: m.containers, HomeTools: m.homeTools, Outbox: shipping,
+		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Containers: m.containers, Programs: programs, HomeTools: m.homeTools, Outbox: shipping,
 		Head: git.Head, Base: git.Base, Bases: shipping, Log: log,
 		Telegram: m.telegram, Desktop: m.desktop, Keys: m.secrets, Keeper: m.keeper,
 		Poll: m.poll, Grace: m.grace, OutsideGrace: m.outsideGrace,
