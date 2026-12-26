@@ -1,6 +1,7 @@
 package artifacts
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -37,10 +38,17 @@ func TestAReleaseReportIsHeldToTheRunAndTheFiles(t *testing.T) {
 		if change != nil {
 			change(&in, &out, now, before)
 		}
-		return CheckRelease(in, out, answer, ReleaseFiles{
-			Now:    func(path string) (string, bool) { s, ok := now[path]; return s, ok },
-			Before: func(path string) (string, bool) { s, ok := before[path]; return s, ok },
-		})
+		// A file whose text is "unreadable" fails to be read.
+		read := func(from files) func(string) (string, bool, error) {
+			return func(path string) (string, bool, error) {
+				s, ok := from[path]
+				if s == "unreadable" {
+					return "", false, errors.New("it is a link")
+				}
+				return s, ok, nil
+			}
+		}
+		return CheckRelease(in, out, answer, ReleaseFiles{Now: read(now), Before: read(before)})
 	}
 	if err := check(nil, "0.2.0"); err != nil {
 		t.Fatal(err)
@@ -66,7 +74,11 @@ func TestAReleaseReportIsHeldToTheRunAndTheFiles(t *testing.T) {
 		"the number there before":          {change: func(_ *ReleaseContent, _ *ReleaseReport, _, before files) { before["VERSION"] = "needs 0.2.0\n" }, says: "already"},
 		"another number than the person's": {answer: "0.3.0", says: "0.3.0"},
 		"no answer":                        {answer: "-", says: "no person"},
-		"the rules' document not written":  {change: func(in *ReleaseContent, _ *ReleaseReport, _, _ files) { in.Document = "rules\n" }, says: ReleaseRulesFile},
+		"the notes cannot be read":         {change: func(_ *ReleaseContent, _ *ReleaseReport, now, _ files) { now["CHANGES.txt"] = "unreadable" }, says: "cannot be read"},
+		"the number cannot be read":        {change: func(_ *ReleaseContent, _ *ReleaseReport, now, _ files) { now["VERSION"] = "unreadable" }, says: "cannot be read"},
+		// An unreadable file of the base is not one that was not there.
+		"the old number cannot be read":   {change: func(_ *ReleaseContent, _ *ReleaseReport, _, before files) { before["VERSION"] = "unreadable" }, says: "cannot be read"},
+		"the rules' document not written": {change: func(in *ReleaseContent, _ *ReleaseReport, _, _ files) { in.Document = "rules\n" }, says: ReleaseRulesFile},
 		"the rules' document rewritten": {change: func(in *ReleaseContent, _ *ReleaseReport, now, _ files) {
 			in.Document, now[ReleaseRulesFile] = "rules\n", "other rules\n"
 		}, says: ReleaseRulesFile},

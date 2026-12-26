@@ -105,7 +105,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			content := files.New(o.data)
 			made := &nodes.Engine{
 				Version: buildinfo.Version(), Store: store, Content: content,
-				Tasks: jig.Tasks{Now: time.Now}, Source: git.Source{Copies: copies(o.data)}, Now: time.Now,
+				Tasks: jig.Tasks{Now: time.Now}, Source: git.Source{Copies: copies(o.data)}, Files: git.Source{Copies: copies(o.data)}, Now: time.Now,
 			}
 			// Next asks stable whenever it takes a project up, stable asks next when it adds one.
 			made.MayAdd = keptByTheOther(o)

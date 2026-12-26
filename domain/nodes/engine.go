@@ -33,6 +33,8 @@ type Engine struct {
 	Forge Branches
 	// Reader reads what a review read; nil signs no receipt.
 	Reader ChangeReader
+	// Files reads what a release's report is held to; nil refuses every one.
+	Files Files
 	// Keeper judges the knowledge a stage wrote; nil judges nothing.
 	Keeper KnowledgeKeeper
 	// Talking says whether a conversation about the run is alive in this process; nil is "none".

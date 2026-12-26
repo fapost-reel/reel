@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -153,4 +154,48 @@ func (c *change) releaseInput(r *Run, inputs []string) ([]string, error) {
 		}
 	}
 	return inputs, nil
+}
+
+// holds is why the report of a release's change does not hold against the files of the run and of
+// its base, "" where it does. What cannot be read holds nothing up, so it is a why too.
+func (e *Engine) holds(ctx context.Context, run Run, root, released string, change []byte) (why string, err error) {
+	content, err := e.Content.Get(ctx, released)
+	if err != nil {
+		return "", err
+	}
+	told, err := artifacts.ParseRelease(content)
+	if err != nil {
+		return "", err
+	}
+	var answer string
+	if err := e.Store.Read(ctx, func(tx Tx) (err error) {
+		answer, err = NumberAnswered(ctx, tx, e.Content, run)
+		return err
+	}); err != nil {
+		return "", err
+	}
+	made, err := artifacts.ParseChange(change)
+	if err != nil {
+		return err.Error(), nil
+	}
+	report, err := artifacts.ParseReleaseReport(made.Summary)
+	if err != nil {
+		return err.Error(), nil
+	}
+	read := func(get func(name string) ([]byte, bool, error)) func(string) (string, bool, error) {
+		return func(name string) (string, bool, error) {
+			if e.Files == nil {
+				return "", false, errors.New("this Reel reads no files of a release")
+			}
+			b, found, err := get(name)
+			return string(b), found, err
+		}
+	}
+	if err := artifacts.CheckRelease(told, report, answer, artifacts.ReleaseFiles{
+		Now:    read(func(name string) ([]byte, bool, error) { return e.Files.InTree(ctx, run.Tree, name) }),
+		Before: read(func(name string) ([]byte, bool, error) { return e.Files.AtCommit(ctx, root, run.BaseCommit, name) }),
+	}); err != nil {
+		return err.Error(), nil
+	}
+	return "", nil
 }

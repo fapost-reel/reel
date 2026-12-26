@@ -111,9 +111,9 @@ func ParseReleaseReport(summary string) (ReleaseReport, error) {
 }
 
 // ReleaseFiles reads a file of the project as the run leaves it and as it was at its base; false says
-// that there is none.
+// that there is none, and an error that it could not be read, which refuses the report.
 type ReleaseFiles struct {
-	Now, Before func(path string) (string, bool)
+	Now, Before func(path string) (string, bool, error)
 }
 
 // CheckRelease holds the report of a release to what the run was told, to the person's answer on the
@@ -151,21 +151,39 @@ func CheckRelease(in ReleaseContent, out ReleaseReport, answer string, files Rel
 			return fmt.Errorf("artifacts: the report does not name the commit %.12s, %q", c.Commit, c.Title)
 		}
 	}
+	var unread error
+	read := func(from func(string) (string, bool, error), path string) (string, bool) {
+		text, found, err := from(path)
+		if err != nil && unread == nil {
+			unread = fmt.Errorf("artifacts: %s cannot be read: %w", path, err)
+		}
+		return text, found && err == nil
+	}
+	wrong := checkReleaseFiles(in, out, func(path string) (string, bool) { return read(files.Now, path) },
+		func(path string) (string, bool) { return read(files.Before, path) })
+	// What a file that cannot be read would have said is not guessed.
+	if unread != nil {
+		return unread
+	}
+	return wrong
+}
+
+func checkReleaseFiles(in ReleaseContent, out ReleaseReport, now, before func(string) (string, bool)) error {
 	if path := in.Rules.Notes; path != "" {
-		if notes, ok := files.Now(path); !ok || !strings.Contains(notes, out.Section) {
+		if notes, ok := now(path); !ok || !strings.Contains(notes, out.Section) {
 			return fmt.Errorf("artifacts: the section of the report does not stand word for word in %s", path)
 		}
 	}
 	if path := in.Rules.Number; path != "" {
-		if now, ok := files.Now(path); !ok || !standsIn(now, out.Number) {
+		if text, ok := now(path); !ok || !standsIn(text, out.Number) {
 			return fmt.Errorf("artifacts: the number %s does not stand in %s", out.Number, path)
 		}
-		if before, ok := files.Before(path); ok && standsIn(before, out.Number) {
+		if text, ok := before(path); ok && standsIn(text, out.Number) {
 			return fmt.Errorf("artifacts: the number %s stood in %s already before this run", out.Number, path)
 		}
 	}
 	if in.Document != "" {
-		if written, ok := files.Now(ReleaseRulesFile); !ok || written != in.Document {
+		if written, ok := now(ReleaseRulesFile); !ok || written != in.Document {
 			return fmt.Errorf("artifacts: %s has to hold the text of the rules as it was given, and nothing else", ReleaseRulesFile)
 		}
 	}

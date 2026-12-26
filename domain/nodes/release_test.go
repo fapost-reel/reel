@@ -2,6 +2,7 @@ package nodes_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -23,7 +24,9 @@ func (h *harness) releasing() nodes.Run {
 	h.must(h.engine.CreateTask(h.ctx, h.project, nodes.NewTask{ID: "release-notes-1", Title: "Release", Class: process.T2, Depth: process.Hotfix}))
 	chosen, err := h.engine.PrepareRelease(h.ctx, h.project, "release-notes-1", "abc")
 	h.must(err)
-	content, err := artifacts.EncodeRelease(artifacts.ReleaseContent{Last: artifacts.ReleaseLast{Number: "0.9.0"}})
+	h.engine.Files = releaseTree{now: map[string]string{"VERSION": "1.0.0\n"}, base: map[string]string{"VERSION": "0.9.0\n"}}
+	content, err := artifacts.EncodeRelease(artifacts.ReleaseContent{Last: artifacts.ReleaseLast{Number: "0.9.0"},
+		Changes: []artifacts.ReleaseInputChange{{Commit: oneChange, Title: "Export"}}, Rules: artifacts.ReleaseRules{Number: "VERSION"}})
 	h.must(err)
 	r, err := h.engine.StartRelease(h.ctx, h.project, "release-notes-1", chosen, "/work/trees/release", nodes.Begun{Level: h.projectNow().Reach}, content)
 	h.must(err)
@@ -131,6 +134,78 @@ func TestAClassCountsForNothingInARelease(t *testing.T) {
 	} {
 		if !refused(err) {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+var oneChange = strings.Repeat("a", 40)
+
+// releaseTree are the files of the run's tree and of its base; "unreadable" is one that cannot be read.
+type releaseTree struct{ now, base map[string]string }
+
+func (f releaseTree) read(from map[string]string, name string) ([]byte, bool, error) {
+	text, ok := from[name]
+	if text == "unreadable" {
+		return nil, false, errors.New("it is a link")
+	}
+	return []byte(text), ok, nil
+}
+
+func (f releaseTree) InTree(_ context.Context, tree, name string) ([]byte, bool, error) {
+	if tree != "/work/trees/release" {
+		return nil, false, errors.New("another tree")
+	}
+	return f.read(f.now, name)
+}
+
+func (f releaseTree) AtCommit(_ context.Context, root, commit, name string) ([]byte, bool, error) {
+	if root != "/work/app" || commit != "abc" {
+		return nil, false, errors.New("another commit")
+	}
+	return f.read(f.base, name)
+}
+
+func releaseChange(summary string) executors.Result {
+	hash := strings.Repeat("c", 40)
+	content, err := artifacts.EncodeChange(artifacts.ChangeContent{Summary: summary, Base: hash, Tree: hash, Patch: "p"})
+	if err != nil {
+		panic(err)
+	}
+	return executors.Result{Status: executors.Completed, Kind: artifacts.Change, Artifact: content}
+}
+
+// The report of a release's change is held to the files: one that does not hold, or that cannot be
+// held to them, fails the attempt and says why.
+func TestAReportOfAReleaseIsHeldToTheFiles(t *testing.T) {
+	good := "## Release\n\n```json\n" + `{"number":"1.0.0","section":"Release 1.0.0","changes":[{"change":"` + oneChange + `","left_out":"unseen"}]}` + "\n```\n"
+	for name, c := range map[string]struct {
+		summary string
+		files   nodes.Files
+		says    string
+	}{
+		"as it is":           {summary: good},
+		"no block":           {summary: "done", says: "## Release"},
+		"the number missing": {summary: good, files: releaseTree{now: map[string]string{"VERSION": "0.9.0"}}, says: "does not stand"},
+		"unreadable":         {summary: good, files: releaseTree{now: map[string]string{"VERSION": "unreadable"}}, says: "cannot be read"},
+		"nothing reads":      {summary: good, files: nil, says: "cannot be read"},
+	} {
+		h := newHarness(t, nodes.Off)
+		r := h.releasing()
+		h.end(r.ID, asks())
+		h.must(h.engine.Answer(h.ctx, r.ID, number("1.0.0")))
+		h.end(r.ID, output(artifacts.Specification))
+		if c.files != nil || name == "nothing reads" {
+			h.engine.Files = c.files
+		}
+		a := h.claim(r.ID)
+		h.must(h.engine.Finish(h.ctx, a.ID, releaseChange(c.summary)))
+		h.must(h.store.Read(h.ctx, func(tx nodes.Tx) (err error) { a, err = tx.Attempt(a.ID); return err }))
+		if c.says == "" {
+			if a.Status != nodes.AttemptCompleted {
+				t.Errorf("%s: %+v", name, a)
+			}
+		} else if a.Status != nodes.AttemptFailed || !strings.Contains(a.Failure.Message, c.says) {
+			t.Errorf("%s: %s %q, want %q", name, a.Status, a.Failure.Message, c.says)
 		}
 	}
 }

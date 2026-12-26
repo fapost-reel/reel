@@ -80,6 +80,14 @@ func (e *Engine) FileTasks(ctx context.Context, project string, batch []Filed) e
 		}
 		entries[i] = Queueing{ID: f.Task.ID, Priority: priority, After: f.After}
 		if f.Existing {
+			// A release takes only what a planning of one made.
+			if f.Release {
+				if planned, _, err := e.PlannedRelease(ctx, project, f.Task.ID); err != nil {
+					return err
+				} else if !planned {
+					refused = append(refused, fmt.Errorf("%w: %s was not made by a planning of a release", ErrRefused, f.Task.ID))
+				}
+			}
 			if err := e.leftOut(ctx, project, p.Path, f.Task.ID, queuedNow, f.FromRoadmap || f.Release); err != nil {
 				refused = append(refused, err)
 			}
@@ -161,7 +169,7 @@ func unqueued(made []string, err error) error {
 // leftOut says why a task is not one a tool made and did not queue: only such a task is filed as
 // existing. So nothing that runs, that Jig works on or that was once queued and taken out comes back
 // this way. One a person's press filed may be anybody's: a roadmap's, when the set that was to name it
-// was not recorded, and a release's, which the planning finds by the journal's mark before it asks.
+// was not recorded, and a release's, which FileTasks knows by the journal's mark before it asks.
 func (e *Engine) leftOut(ctx context.Context, project, root, task string, queued map[string]bool, byPress bool) error {
 	if queued[task] {
 		return fmt.Errorf("%w: %s is in the queue already", ErrRefused, task)
