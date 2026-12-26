@@ -1,7 +1,7 @@
 ---
 id: adr-20261226-attaching-is-a-commit-on-a-branch-of-its-own
 type: adr
-status: proposed
+status: accepted
 date: 2026-12-26
 domains: []
 paths:
