@@ -41,6 +41,10 @@ type Event struct {
 	At      time.Time `json:"at"`
 	Node    string    `json:"node"`
 	Attempt string    `json:"attempt"`
+	// Result and Checks are what a published verification says of the work and of the checks that Reel
+	// ran, "" for one that cannot be read.
+	Result string `json:"result,omitempty"`
+	Checks string `json:"checks,omitempty"`
 	// Failed are what a published verification calls failed, More that there may be others.
 	Failed []string `json:"failed,omitempty"`
 	More   bool     `json:"more,omitempty"`
@@ -101,8 +105,8 @@ func outputOf(tx nodes.Tx, node string) (string, error) {
 	return a.Digest, err
 }
 
-// withFailed reads the verifications of the events for what they call failed. One that cannot be
-// read names nothing, and the journal stands.
+// withFailed reads the verifications of the events for how they ended and what they call failed. One
+// that cannot be read says nothing, and the journal stands.
 func (h *Handler) withFailed(ctx context.Context, j Journal) Journal {
 	for i, digest := range j.verifications {
 		content, err := h.Content.Get(ctx, digest)
@@ -110,6 +114,7 @@ func (h *Handler) withFailed(ctx context.Context, j Journal) Journal {
 			h.Log.Warn("a verification cannot be read", "run", j.Run, "digest", digest, "error", err)
 			continue
 		}
+		j.Events[i].Result, j.Events[i].Checks = artifacts.ResultOf(content), artifacts.ChecksOf(content)
 		j.Events[i].Failed, j.Events[i].More = artifacts.FailedNames(content)
 	}
 	return j

@@ -461,20 +461,34 @@ function stageEntry(
         icon = 'failed'
         tone = 'fail'
         parts.push('failed' + (reason ? ': ' + words(reason) : ''))
-    } else if (status === 'running' || status === 'pending') {
+    } else if (status === 'pending') {
+        // Its turn may wait for the person, as the sending does for a yes.
+        icon = 'pending'
+        tone = 'quiet'
+        parts.push('not started')
+    } else if (status === 'paused') {
+        icon = 'paused'
+        parts.push('paused')
+    } else if (status === 'running') {
         icon = 'running'
         tone = 'run'
         parts.push('running')
     } else if (status === 'waiting') {
         icon = 'waiting'
         parts.push('waiting')
-    } else if (published?.reason === 'verification' && published.failed?.length) {
-        const names = short(published.failed)
-        fail(['checks failed: ', code(names.join(', ')), published.more ? ' and others' : ''])
-    } else if (published?.reason === 'verification' && (red.length || blocked.length)) {
-        const which = (red.length ? red : blocked).map((r) => r[1])
-        fail([red.length ? 'checks failed: ' : 'checks could not run: ', code(which.join(', '))])
-    } else if (published?.reason === 'verification') parts.push('checks passed')
+    } else if (published?.reason === 'verification') {
+        // As the verification says it: a guess from the lines of the checks would call a refusal a pass.
+        const { result: work, checks, failed = [], more } = published
+        const names = (of: RegExpExecArray[]): Part[] => (of.length ? [': ', code(of.map((r) => r[1]).join(', '))] : [])
+        if (!work) {
+            icon = 'unknown'
+            tone = 'unknown'
+            parts.push('ended, and its report cannot be read')
+        } else if (checks === 'failed') fail(['checks failed', ...(failed.length ? [': ', code(short(failed).join(', ')), more ? ' and others' : ''] : names(red))])
+        else if (checks === 'blocked') fail(['checks could not run', ...names(blocked)])
+        else if (work === 'failed') fail([(checks === 'passed' ? 'the checks passed, but ' : '') + 'the agent found the work not done'])
+        else parts.push(checks === 'passed' ? 'checks passed' : 'passed, though Reel ran no check')
+    }
     else if (published) parts.push(made[published.reason] ?? 'the agent wrote the ' + about.forge.kind(published.reason))
     else parts.push('done')
 
@@ -499,7 +513,10 @@ function stageEntry(
         if (cause && text(parts).startsWith(name + ': the agent wrote the review')) parts.splice(1, parts.length - 1, cause)
         else if (cause) parts.push('. ' + cause[0].toUpperCase() + cause.slice(1))
         parts.push('. The agent repairs it' + (n ? ', ' + n + ' of ' + about.repairs : ''))
-        if (tone === 'plain') tone = 'fail'
+        if (tone === 'plain') {
+            icon = 'check_failed'
+            tone = 'fail'
+        }
     }
     const attempts = Math.max(stage?.node.attempts.length ?? 0, all('attempt.scheduled').length)
     if (attempts > 1) parts.push(', ' + attempts + ' attempts')

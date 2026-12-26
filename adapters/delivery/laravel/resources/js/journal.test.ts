@@ -10,7 +10,7 @@ type Recorded = { root: string; stages: Stage[]; history: Intervention[]; events
 // What the two runs recorded, with what the page is told of a red verification.
 const runs = (records as unknown as Recorded[]).map((run) => ({
     ...run,
-    events: run.events.map((e) => (e.type === 'artifact.published' && e.reason === 'verification' ? { ...e, failed: [red] } : e)),
+    events: run.events.map((e) => (e.type === 'artifact.published' && e.reason === 'verification' ? { ...e, result: 'failed' as const, checks: 'failed', failed: [red] } : e)),
 }))
 const forge = forgeWords()
 const about = (run: Partial<Recorded> = {}): About => ({ stages: run.stages ?? [], history: run.history ?? [], root: run.root ?? '/w', repairs: 2, forge })
@@ -40,6 +40,31 @@ describe('a line under a stage', () => {
         const [one] = lines([event('executor.tool', { node: 'l', reason: 'Bash cd "/Users/ada/Library/Application Support/Reel/state/01a2-b/in" && head 1-brief.md' })], 'running')
         expect(text(one.parts)).toBe('Ran head 1-brief.md')
         expect(text(one.whole!)).toContain('/state/01a2-b/in')
+    })
+})
+
+describe('the headline of a stage', () => {
+    const verify = (over: Partial<JournalEvent>, before: JournalEvent[] = []) =>
+        heads(entries([...before, event('artifact.published', { node: 'h', reason: 'verification', ...over })], about({ stages: [stage('verify', 'h', 'completed')] }))).at(-1)
+
+    it('claims a pass only where the verification says one', () => {
+        expect(verify({ result: 'passed', checks: 'passed' })).toBe('verify: checks passed')
+        expect(verify({ result: 'passed', checks: 'none' })).toBe('verify: passed, though Reel ran no check')
+        expect(verify({ result: 'passed', checks: '' })).toBe('verify: passed, though Reel ran no check')
+        expect(verify({ result: 'failed', checks: 'passed' })).toBe('verify: the checks passed, but the agent found the work not done')
+        expect(verify({ result: 'failed', checks: '' })).toBe('verify: the agent found the work not done')
+        expect(verify({})).toBe('verify: ended, and its report cannot be read')
+    })
+
+    it('does not call failed what could not run', () => {
+        const blocked = event('executor.checks', { node: 'h', reason: 'python: tests (pytest): blocked (no module named x)' })
+        expect(verify({ result: 'failed', checks: 'blocked', failed: ['tests/x.py::test_it'] }, [blocked])).toBe('verify: checks could not run: python: tests (pytest)')
+    })
+
+    it('says of a stage that nothing of it has begun, or that it is paused', () => {
+        const one = (status: string) => entries([event('node.created', { node: 'h', reason: 'ship' })], about({ stages: [stage('ship', 'h', status)] }))[0]
+        expect([text(one('pending').parts), one('pending').tone]).toEqual(['ship: not started', 'quiet'])
+        expect([text(one('paused').parts), one('paused').icon]).toEqual(['ship: paused', 'paused'])
     })
 })
 

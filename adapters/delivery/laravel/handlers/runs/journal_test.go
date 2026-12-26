@@ -17,6 +17,8 @@ type toldJournal struct {
 		Reason string   `json:"reason"`
 		Failed []string `json:"failed"`
 		More   bool     `json:"more"`
+		Result string   `json:"result"`
+		Checks string   `json:"checks"`
 	} `json:"events"`
 }
 
@@ -56,6 +58,18 @@ func TestTheJournalNamesWhatFailed(t *testing.T) {
 		t.Errorf("root %q of %q, repairs %d", j.Root, run.Tree, j.Repairs)
 	}
 
+	said := func(j toldJournal) string {
+		for _, event := range j.Events {
+			if event.Type == "artifact.published" && event.Reason == "verification" {
+				return event.Result + ", " + event.Checks
+			}
+		}
+		return ""
+	}
+	if got := said(j); got != "failed, failed" {
+		t.Errorf("the verification says %q", got)
+	}
+
 	d.Content = lost{}
 	e.Serve(d)
 	// A new value: a field left out would keep the one read before.
@@ -63,5 +77,8 @@ func TestTheJournalNamesWhatFailed(t *testing.T) {
 	e.Get(path(e, r)).Prop(t, "journal", &j)
 	if failed, _ := named(j); len(failed) != 0 {
 		t.Errorf("of a file that is gone: %q", failed)
+	}
+	if got := said(j); got != ", " {
+		t.Errorf("a file that is gone says %q", got)
 	}
 }

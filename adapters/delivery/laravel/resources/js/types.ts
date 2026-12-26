@@ -378,6 +378,9 @@ export interface JournalEvent {
     at: string
     node: string
     attempt: string
+    /** What a published verification says of the work and of the checks Reel ran; left out where it cannot be read. */
+    result?: 'passed' | 'failed'
+    checks?: string
     /** What a published verification calls failed, and whether there may be more. */
     failed?: string[]
     more?: boolean
