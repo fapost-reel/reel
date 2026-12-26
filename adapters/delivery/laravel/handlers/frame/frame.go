@@ -16,18 +16,14 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
 )
 
-const (
-	// runsShown is how many of the newest runs the list has; those that wait for a person are in it
-	// too.
-	runsShown = 50
-	// decidedShown is how many of the autopilot's decisions stand by the list.
-	decidedShown = 3
-)
+// decidedShown is how many of the autopilot's decisions stand by the list.
+const decidedShown = 3
 
 type Project struct {
 	ID   string `json:"id"`
@@ -61,6 +57,8 @@ type Run struct {
 	AsksMerge bool `json:"asksMerge"`
 	// Script is the word for the scripts of the run's merge: "failed", "unknown", "waits" or "".
 	Script string `json:"script"`
+	// Finished is the server's word that nothing of the run goes on or waits for anybody.
+	Finished bool `json:"finished"`
 }
 
 // Decision is something the autopilot chose.
@@ -118,7 +116,8 @@ type Frame struct {
 	Projects  []Project
 	Project   Project
 	Autopilot Autopilot
-	// Runs come newest first. Newest is the id of the newest one, or "".
+	// Runs are one for each task, its last, and those before it that are not finished; newest
+	// first. Newest is the id of the newest run of all, or "".
 	Runs   []Run
 	Newest string
 	// Decided are the autopilot's newest decisions, DecidedCount all it ever made.
@@ -173,6 +172,7 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 	if err != nil {
 		return f, err
 	}
+	seen := map[string]bool{}
 	for _, r := range slices.Backward(all) {
 		if f.Newest == "" {
 			f.Newest = r.ID
@@ -182,20 +182,21 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 		if r.Status == nodes.RunSuperseded && r.Class == "" {
 			continue
 		}
-		if len(f.Runs) >= runsShown && r.Status != nodes.RunWaiting {
-			asks, err := asksMerge(tx, r)
-			if err != nil {
-				return f, err
-			}
-			mark, err := scriptMark(tx, r)
-			if err != nil {
-				return f, err
-			}
-			if !asks && mark == "" {
-				continue
-			}
+		// An earlier run of a task keeps a row of its own only while something of it goes on:
+		// the newer one must not hide what waits for a person.
+		earlier := seen[r.Task]
+		seen[r.Task] = true
+		if earlier && calledOff(r.Status) {
+			continue
 		}
-		run, err := NewRun(tx, r)
+		s, err := standingOf(tx, r)
+		if err != nil {
+			return f, err
+		}
+		if earlier && s.finished {
+			continue
+		}
+		run, err := newRun(tx, r, s)
 		if err != nil {
 			return f, err
 		}
@@ -229,9 +230,18 @@ func Decisions(list []nodes.Decision) []Decision {
 }
 
 func NewRun(tx nodes.Tx, r nodes.Run) (Run, error) {
+	s, err := standingOf(tx, r)
+	if err != nil {
+		return Run{}, err
+	}
+	return newRun(tx, r, s)
+}
+
+func newRun(tx nodes.Tx, r nodes.Run, s standing) (Run, error) {
 	out := Run{
 		ID: r.ID, Task: r.Task, Class: string(r.Class), Mode: string(r.Mode), Status: string(r.Status),
 		Need: string(r.Need), Reason: r.Reason, Evaluation: string(r.Evaluation()), CreatedAt: r.CreatedAt,
+		AsksMerge: s.asks, Script: s.script, Finished: s.finished,
 	}
 	acceptance, err := tx.Acceptance(r.ID)
 	if err != nil {
@@ -243,38 +253,60 @@ func NewRun(tx nodes.Tx, r nodes.Run) (Run, error) {
 		return out, err
 	}
 	out.Strip = strip(r, made)
-	if out.AsksMerge, err = asksMerge(tx, r); err != nil {
-		return out, err
-	}
-	out.Script, err = scriptMark(tx, r)
-	return out, err
+	return out, nil
 }
 
-// scriptMark is the word for what waits for a person among a run's scripts.
-func scriptMark(tx nodes.Tx, r nodes.Run) (string, error) {
+// standing is what a run has going on once its stages are over.
+type standing struct {
+	asks     bool
+	script   string
+	finished bool
+}
+
+// calledOff reports whether a run ended with nothing sent, so that nothing more comes of it.
+func calledOff(s nodes.RunStatus) bool {
+	return s == nodes.RunCancelled || s == nodes.RunFailed || s == nodes.RunSuperseded
+}
+
+// standingOf reads whether anything of a run goes on or waits. A completed status does not say it:
+// the merge, the stages outside and the project's scripts all come after it.
+func standingOf(tx nodes.Tx, r nodes.Run) (s standing, err error) {
 	if r.Status != nodes.RunCompleted {
-		return "", nil
+		s.finished = calledOff(r.Status)
+		return s, nil
 	}
-	var all []nodes.Scripts
+	pull, err := nodes.PullOf(tx, r.ID)
+	if err != nil {
+		return s, err
+	}
+	s.asks = asks(r, pull)
+	var scripts []nodes.Scripts
+	busy := false
 	for _, moment := range nodes.ScriptMoments {
-		s, err := nodes.ScriptsOf(tx, r.ID, moment)
+		one, err := nodes.ScriptsOf(tx, r.ID, moment)
 		if err != nil {
-			return "", err
+			return s, err
 		}
-		all = append(all, s)
+		scripts = append(scripts, one)
+		// Due or running asks for nothing, and may yet come to ask.
+		busy = busy || slices.ContainsFunc(one.List, func(s nodes.Script) bool {
+			return s.State == nodes.ScriptDue || s.State == nodes.ScriptRunning
+		})
 	}
-	return nodes.ScriptMark(all...), nil
+	s.script = nodes.ScriptMark(scripts...)
+	outside, err := nodes.WaitsOf(tx, r)
+	if err != nil {
+		return s, err
+	}
+	s.finished = !s.asks && s.script == "" && !busy && !pull.Open() && !slices.ContainsFunc(outside, external.Wait.Open)
+	return s, nil
 }
 
-// asksMerge reports whether a finished run waits for a person's answer about its merge: a manual run
-// that was to be merged, or one of the autopilot whose change raises the version or
-// was not all checked here.
-func asksMerge(tx nodes.Tx, r nodes.Run) (bool, error) {
-	if r.Status != nodes.RunCompleted || r.Reach != reach.Merge {
-		return false, nil
-	}
-	p, err := nodes.PullOf(tx, r.ID)
-	return p.Waits(), err
+// asks reports whether a finished run waits for a person's answer about its merge: a manual run
+// that was to be merged, or one of the autopilot whose change raises the version or was not all
+// checked here.
+func asks(r nodes.Run, pull nodes.PullStanding) bool {
+	return r.Status == nodes.RunCompleted && r.Reach == reach.Merge && pull.Waits()
 }
 
 // strip reads each stage off its newest node. The node a waiting run is at is the one waited on,

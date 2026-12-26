@@ -74,7 +74,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     `Reel.app`, a small Swift program that `make build` compiles into `reel`; macOS only;
   - `adapters/channel/telegram` — messages through the person's own bot;
   - `adapters/delivery/laravel` — the framework application: pages, actions, Reverb and the Vue interface; `live`
-    tells the pages of new events. It shows runs, adds projects, creates tasks (feature-new-task-page), starts, answers,
+    tells the pages of new events. It shows runs (feature-run-list), adds projects, creates tasks (feature-new-task-page), starts, answers,
     repeats and cancels runs, moves the autopilot's switch, shows and arranges the queue (feature-queue-page), takes a person's
     decisions on knowledge (feature-knowledge-page), shows the specifications with their roadmaps (feature-specs-page), and has the settings of a project and of the machine;
   - `cmd/reel-demo` — for development: runs of a fake executor in a data directory of its own.

@@ -39,6 +39,18 @@ export interface RunEntry {
     asksMerge: boolean
     /** A script of the run's merge wants the person: "failed", "unknown" or "waits". */
     script?: '' | 'failed' | 'unknown' | 'waits'
+    /** The server's word that nothing of the run goes on or waits for anybody. */
+    finished?: boolean
+}
+
+/** One of the runs of a task, as the page of any of them lists them. */
+export interface TaskRun {
+    id: string
+    status: string
+    need: string
+    asksMerge: boolean
+    reason: string
+    createdAt: string
 }
 
 export interface NodeBrief {
@@ -182,6 +194,8 @@ export interface Changes {
 }
 
 export interface Run extends RunEntry {
+    /** Every run of the task, this one among them, the newest first. */
+    runs?: TaskRun[]
     /** Every decision about the run and those it replaced, the oldest first. */
     history?: Intervention[]
     /** The project's scripts of the run's merge; null when there are none. */
