@@ -8,6 +8,8 @@ import (
 	"cmp"
 	"encoding/json"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -164,6 +166,29 @@ var written = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-
 
 // Valid says whether a version is X.Y.Z, without leading zeros.
 func Valid(version string) bool { return written.MatchString(version) }
+
+// Step is which part of X.Y.Z next raises by one over last, "" where it is no such step.
+func Step(last, next string) string {
+	if !Valid(last) || !Valid(next) {
+		return ""
+	}
+	from := strings.Split(last, ".")
+	for part, name := range []string{"major", "minor", "patch"} {
+		n, err := strconv.Atoi(from[part])
+		if err != nil {
+			return ""
+		}
+		want := slices.Clone(from)
+		want[part] = strconv.Itoa(n + 1)
+		for i := part + 1; i < len(want); i++ {
+			want[i] = "0"
+		}
+		if next == strings.Join(want, ".") {
+			return name
+		}
+	}
+	return ""
+}
 
 // Later says whether b is a later number than a. What is no number is later than nothing.
 func Later(a, b string) bool { return Valid(a) && Valid(b) && raised(a, b) }

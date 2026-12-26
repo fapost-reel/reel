@@ -105,7 +105,7 @@ const heading = computed(() => (tag.value ? 'The release after ' + tag.value.num
 const since = computed(() => (tag.value ? tag.value.number : read.value!.released ? 'the last release' : 'the first commit'))
 
 // A long list is folded until asked.
-const all = ref({ changes: false, queue: false })
+const all = ref({ changes: false, queue: false, inIt: false })
 const changes = computed(() => (all.value.changes ? read.value!.changes : read.value!.changes.slice(0, 5)))
 const queue = computed(() => (all.value.queue ? rest.value : rest.value.slice(0, 3)))
 // What a plan waits for is chosen on the page until it is planned, and in the queue after.
@@ -261,16 +261,19 @@ const addToNotes = () => press('/projects/' + props.project.id + '/release/add',
 const cancelling = ref(false)
 const cancel = () => press(runAddress.value + '/cancel', { ...at.value })
 
+/** What the run was told, by commit. */
+const toldOf = computed(() => new Map((run.value?.told ?? []).map((c) => [c.commit, c])))
 /** What was merged after the notes: what stands before the newest they were told, the newest first. */
 const after = computed(() => {
     if (!run.value) return []
-    const newest = read.value!.changes.findIndex((c) => run.value!.told.includes(c.commit))
-    return newest < 0 ? read.value!.changes.filter((c) => !run.value!.told.includes(c.commit)) : read.value!.changes.slice(0, newest)
+    const changes = read.value!.changes
+    const newest = changes.findIndex((c) => toldOf.value.has(c.commit))
+    return newest < 0 ? changes.filter((c) => !toldOf.value.has(c.commit)) : changes.slice(0, newest)
 })
-const inIt = computed(() => (run.value ? read.value!.changes.filter((c) => run.value!.told.includes(c.commit)) : []))
-const leftOut = computed(() =>
-    (run.value?.lines ?? []).filter((l) => l.leftOut).map((l) => ({ ...l, change: read.value!.changes.find((c) => c.commit === l.commit) })),
-)
+// Once it is merged the branch lists none of them since the release: what was told names them still.
+const inIt = computed(() => (run.value?.told ?? []).map((c) => ({ ...c, at: read.value!.changes.find((x) => x.commit === c.commit)?.at ?? '' })))
+const inShown = computed(() => (all.value.inIt ? inIt.value : inIt.value.slice(0, 5)))
+const leftOut = computed(() => (run.value?.lines ?? []).filter((l) => l.leftOut).map((l) => ({ ...l, change: toldOf.value.get(l.commit) })))
 const listed = computed(() => notes(run.value?.section ?? ''))
 const changedLine = (text: string) => run.value!.lines.some((l) => l.changed && l.line && l.line.includes(text))
 
@@ -279,7 +282,8 @@ const heldSaid = computed(() => {
     const until = read.value?.held?.until
     if (until === undefined) return ''
     const time = new Date(until)
-    return 'Reel holds back its own merges here ' + (time.getFullYear() < 2000 ? 'while the release is under way.' : 'until ' + time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '.')
+    const when = time.getFullYear() < 2000 ? 'while the release is under way' : 'until ' + time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    return 'Reel holds back its own merges here ' + when + (state.value === 'ready' ? ', so that the notes stay true while you read.' : '.')
 })
 </script>
 
@@ -310,13 +314,17 @@ const heldSaid = computed(() => {
                             <template v-if="tag">The last release is <b>{{ tag.number }}</b>, tagged <code>{{ tag.name }}</code> on {{ day(tag.at) }}.</template>
                             <template v-else-if="read.untagged">The last release is merged, as commit <code>{{ read.released.slice(0, 7) }}</code>, and not tagged yet; the last tag is <code>{{ read.tag!.name }}</code>.</template>
                             <template v-else>No tag names the number of the last release, which came with commit <code>{{ read.released.slice(0, 7) }}</code>.</template>
-                            What is merged goes in by itself.<template v-if="!read.described"> What was merged between its notes and the release is not known.</template>
+                            <template v-if="!run">{{ ' ' }}What is merged goes in by itself.</template>
+                            <template v-else-if="state === 'number'">{{ ' ' }}Everything you chose is in. An agent has read {{ run.told.length === 1 ? 'the one change' : 'all ' + run.told.length + ' changes' }}.</template
+                            ><template v-if="!read.described"> What was merged between its notes and the release is not known.</template>
                         </template>
                         <template v-if="read.plan">{{ ' ' }}Planned as <code>{{ read.plan.task }}</code>.</template>
                     </p>
                     <p v-if="run && (state === 'ready' || state === 'moved')" class="c2">
                         The notes tell everything merged up to <code>{{ short(run.base) }}</code
-                        >.<template v-if="state === 'moved' && read.commit !== run.base"> The main branch is at <code>{{ short(read.commit) }}</code> now.</template>
+                        ><template v-if="state === 'ready' && !unread && read.commit === run.base">, the newest commit of the main branch</template
+                        >.<template v-if="state === 'ready'"> A second agent held each line against the changes.</template
+                        ><template v-if="state === 'moved' && read.commit !== run.base"> The main branch is at <code>{{ short(read.commit) }}</code> now.</template>
                     </p>
                     <p v-if="heldSaid" class="c2">{{ heldSaid }}</p>
                 </div>
@@ -341,26 +349,34 @@ const heldSaid = computed(() => {
                     <section v-if="listed.length" aria-labelledby="rel-notes">
                         <h2 id="rel-notes" class="queue-head">What people will read <span class="c3">{{ run.notesFile }}</span></h2>
                         <ul class="rel-notes">
-                            <li v-for="(l, i) in listed" :key="i" :class="{ plain: !l.item }">{{ l.text }} <span v-if="changedLine(l.text)" class="c3">Changed</span></li>
+                            <li v-for="(block, i) in listed" :key="i" :class="block.kind">
+                                <component :is="block.kind === 'head' ? 'h3' : 'span'"
+                                    ><template v-for="(part, j) in block.spans" :key="j"
+                                        ><component :is="part.bold ? 'b' : 'span'"><code v-if="part.code">{{ part.text }}</code><template v-else>{{ part.text }}</template></component></template
+                                    ></component
+                                >
+                                <span v-if="changedLine(block.raw)" class="c3"> Changed</span>
+                            </li>
                         </ul>
                     </section>
                     <section v-else aria-labelledby="rel-this">
                         <h2 id="rel-this" class="queue-head">In this release <span class="c3">{{ inIt.length }}</span></h2>
                         <ul>
-                            <li v-for="c in inIt" :key="c.commit" class="rel-row">
+                            <li v-for="c in inShown" :key="c.commit" class="rel-row">
                                 <div class="what"><b>{{ c.title }}</b><code v-if="c.task">{{ c.task }}</code><span v-else class="c3">no task</span></div>
                                 <Status :said="merged" />
                                 <span class="why c2">{{ request(c.request) }}</span>
-                                <span class="n c3">{{ day(c.at) }}</span>
+                                <span class="n c3">{{ c.at ? day(c.at) : '' }}</span>
                             </li>
                         </ul>
+                        <p v-if="inShown.length < inIt.length" class="rel-line"><button type="button" class="btn small ghost" @click="all.inIt = true">Show {{ inIt.length - inShown.length }} more</button></p>
                     </section>
                     <section v-if="leftOut.length" aria-labelledby="rel-out">
                         <h2 id="rel-out" class="queue-head">Left out of the notes <span class="c3">{{ leftOut.length }}</span></h2>
                         <ul>
                             <li v-for="l in leftOut" :key="l.commit" class="rel-row">
-                                <div class="what"><b>{{ l.change?.title ?? short(l.commit) }}</b><code v-if="l.change?.task">{{ l.change.task }}</code></div>
-                                <span class="why c2">{{ l.leftOut }}</span>
+                                <div class="what"><b>{{ l.change?.title ?? short(l.commit) }}</b><code v-if="l.change?.task">{{ l.change.task }}</code><span v-if="l.change?.request" class="c3">{{ ' ' + request(l.change.request) }}</span></div>
+                                <span class="why wide c2">{{ l.leftOut }}</span>
                             </li>
                         </ul>
                     </section>
@@ -460,14 +476,20 @@ const heldSaid = computed(() => {
                 <button v-else-if="state === 'writing'" type="button" class="btn" :disabled="busy" @click="cancelling = true">Cancel the run</button>
                 <p v-if="refusal" class="rel-refused" role="alert">{{ refusal }}</p>
             </div>
+            <div v-else-if="state === 'untagged'" class="rel-bar rel-dock">
+                <p><b>{{ run!.number }} is merged. It is out once it is tagged.</b></p>
+                <p v-if="run!.tag">Tag commit <code>{{ short(read!.released) }}</code> as <code>{{ run!.tag }}</code>. The project’s rule: <code>{{ run!.tagRule }}</code>.</p>
+                <p v-else>The project’s rules name no tag.</p>
+                <label class="rel-text">The text for the tag <textarea class="field" rows="4" readonly aria-label="The text for the tag" :value="run!.section"></textarea></label>
+            </div>
             <div v-else-if="run" class="dock rel-dock">
                 <p class="dock-kicker tone-wait"><Icon name="waiting" />Waiting for you</p>
                 <template v-if="state === 'number' && number">
                     <p><b>Which number does this release get?</b></p>
                     <ol class="options">
-                        <li v-for="option in number.options" :key="option">
+                        <li v-for="(option, i) in number.options" :key="option">
                             <button type="button" class="option" :aria-pressed="!own.trim() && picked_ === option" :disabled="busy" @click="(picked_ = option), (own = '')">
-                                <span>{{ option }}</span>
+                                <span><b>{{ option }}</b>{{ number.steps[i] ? ', ' + number.steps[i] : '' }}</span>
                             </button>
                         </li>
                     </ol>
@@ -490,12 +512,6 @@ const heldSaid = computed(() => {
                 <template v-else-if="state === 'left'">
                     <p><b>The pull request was left open: {{ run.left }}.</b></p>
                     <p><a :href="run.request">{{ run.request }}</a>. <Link :href="runAddress">The run’s page</Link> looks at it again.</p>
-                </template>
-                <template v-else-if="state === 'untagged'">
-                    <p><b>{{ run.number }} is merged. It is out once it is tagged.</b></p>
-                    <p v-if="run.tag">Tag commit <code>{{ short(read!.released) }}</code> as <code>{{ run.tag }}</code>. The project’s rule: <code>{{ run.tagRule }}</code>.</p>
-                    <p v-else>The project’s rules name no tag.</p>
-                    <label>The text for the tag <textarea class="field" rows="4" readonly aria-label="The text for the tag" :value="run.section"></textarea></label>
                 </template>
                 <template v-else>
                     <p><b>The run waits for you.</b></p>

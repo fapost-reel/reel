@@ -79,11 +79,38 @@
     "base": "abababababababababababababababababababab",
     "last": "0.1.0",
     "told": [
-      "3333333333333333333333333333333333333333",
-      "4444444444444444444444444444444444444444"
+      {
+        "commit": "3333333333333333333333333333333333333333",
+        "title": "Lead a project",
+        "task": "project-conversations",
+        "request": 141
+      },
+      {
+        "commit": "4444444444444444444444444444444444444444",
+        "title": "Pushed as it is",
+        "task": "",
+        "request": 0
+      }
     ],
     "number": "0.2.0",
-    "questions": [],
+    "questions": [
+      {
+        "id": "release_number",
+        "text": "Which?",
+        "options": [
+          "0.2.0",
+          "0.1.1",
+          "soon"
+        ],
+        "steps": [
+          "minor",
+          "patch",
+          ""
+        ],
+        "recommended": "0.2.0",
+        "reason": "A feature came."
+      }
+    ],
     "section": "- Lead a project by conversation.",
     "lines": [
       {

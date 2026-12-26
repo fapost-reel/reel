@@ -85,10 +85,10 @@ export interface ReleaseRun {
     stage: string
     base: string
     last: string
-    /** The commits the notes were to account for. */
-    told: string[]
+    /** The changes the notes were to account for. */
+    told: { commit: string; title: string; task: string; request: number }[]
     number: string
-    questions: { id: string; text: string; options: string[]; recommended: string; reason: string }[]
+    questions: { id: string; text: string; options: string[]; steps: string[]; recommended: string; reason: string }[]
     section: string
     lines: Line[]
     numberFile: string
@@ -139,12 +139,42 @@ export function stateOf(read: Read): State {
     return 'stopped'
 }
 
-/** A line of the notes as the page lists it: an item of a list without its mark. */
-export function notes(section: string): { item: boolean; text: string }[] {
-    return section
-        .split('\n')
-        .filter((line) => line.trim())
-        .map((line) => ({ item: /^\s*[-*] /.test(line), text: line.replace(/^\s*[-*] /, '') }))
+export interface Span {
+    text: string
+    bold: boolean
+    code: boolean
+}
+
+/** A block of the notes as the page draws it; raw is its first line without the mark. */
+export interface Block {
+    kind: 'head' | 'item' | 'text'
+    raw: string
+    spans: Span[]
+}
+
+/** The marks of bold and code of a line, read as text: nothing of the notes is taken as markup. */
+export function spans(text: string, bold = false): Span[] {
+    return text.split(bold ? /(`[^`]+`)/ : /(\*\*.+?\*\*|`[^`]+`)/).flatMap((part, i) => {
+        if (!part) return []
+        if (i % 2 === 0) return [{ text: part, bold, code: false }]
+        return part.startsWith('`') ? [{ text: part.slice(1, -1), bold, code: true }] : spans(part.slice(2, -2), true)
+    })
+}
+
+/** The notes as headings, items of one list and lines; an indented line goes on with its item. */
+export function notes(section: string): Block[] {
+    const found: { kind: Block['kind']; raw: string; text: string }[] = []
+    for (const line of section.split('\n')) {
+        if (!line.trim()) continue
+        const mark = /^(#{1,6}|\s*[-*+]) +/.exec(line)
+        const last = found.at(-1)
+        if (!mark && /^\s/.test(line) && last?.kind === 'item') last.text += ' ' + line.trim()
+        else {
+            const raw = mark ? line.slice(mark[0].length) : line.trim()
+            found.push({ kind: !mark ? 'text' : mark[1]!.startsWith('#') ? 'head' : 'item', raw, text: raw })
+        }
+    }
+    return found.map((b) => ({ kind: b.kind, raw: b.raw, spans: spans(b.text) }))
 }
 
 const said = (icon: Said['icon'], label: string, tone: Said['tone']): Said => ({ icon, label, tone })

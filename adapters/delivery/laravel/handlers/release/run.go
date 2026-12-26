@@ -20,11 +20,21 @@ type held struct {
 }
 
 type question struct {
-	ID          string   `json:"id"`
-	Text        string   `json:"text"`
-	Options     []string `json:"options"`
+	ID      string   `json:"id"`
+	Text    string   `json:"text"`
+	Options []string `json:"options"`
+	// Steps say of each option which part of the last number it raises by one, "" for none.
+	Steps       []string `json:"steps"`
 	Recommended string   `json:"recommended"`
 	Reason      string   `json:"reason"`
+}
+
+// told is a change as the run was told it, which outlasts the branch's own list of it.
+type told struct {
+	Commit  string `json:"commit"`
+	Title   string `json:"title"`
+	Task    string `json:"task"`
+	Request int    `json:"request"`
 }
 
 type line struct {
@@ -47,7 +57,7 @@ type run struct {
 	// Base is the commit the notes are written from, Last the number before them.
 	Base      string     `json:"base"`
 	Last      string     `json:"last"`
-	Told      []string   `json:"told"`
+	Told      []told     `json:"told"`
 	Number    string     `json:"number"`
 	Questions []question `json:"questions"`
 	// Section is the text of the notes, "" while none are written.
@@ -72,7 +82,7 @@ type run struct {
 // runShown is the run of a release as the page takes it.
 func (h *Handler) runShown(ctx context.Context, r *lead.ReleaseRun) (*run, error) {
 	out := &run{ID: r.Run.ID, Status: string(r.Run.Status), Need: string(r.Run.Need), Stage: r.Stage,
-		Base: r.Run.BaseCommit, Last: r.Told.Last.Number, Told: []string{}, Number: r.Number, Questions: []question{}, Lines: []line{},
+		Base: r.Run.BaseCommit, Last: r.Told.Last.Number, Told: []told{}, Number: r.Number, Questions: []question{}, Lines: []line{},
 		NumberFile: r.Told.Rules.Number, NotesFile: r.Told.Rules.Notes, TagRule: r.Told.Rules.Tag,
 		Document: r.Told.Document, Request: r.Request, Left: r.Left, Merged: r.Merged, Again: r.Again}
 	if err := h.Store.Read(ctx, func(tx nodes.Tx) error {
@@ -83,10 +93,14 @@ func (h *Handler) runShown(ctx context.Context, r *lead.ReleaseRun) (*run, error
 		return nil, err
 	}
 	for _, c := range r.Told.Changes {
-		out.Told = append(out.Told, c.Commit)
+		out.Told = append(out.Told, told{c.Commit, c.Title, c.Task, c.Request})
 	}
 	for _, q := range r.Questions {
-		out.Questions = append(out.Questions, question{q.ID, q.Text, append([]string{}, q.Options...), q.Recommended, q.Reason})
+		steps := make([]string, len(q.Options))
+		for i, option := range q.Options {
+			steps[i] = releasing.Step(r.Told.Last.Number, option)
+		}
+		out.Questions = append(out.Questions, question{q.ID, q.Text, append([]string{}, q.Options...), steps, q.Recommended, q.Reason})
 	}
 	if r.Told.Earlier != nil {
 		out.Earlier = r.Told.Earlier.Request

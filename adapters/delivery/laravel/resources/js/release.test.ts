@@ -296,6 +296,7 @@ describe('the release page', () => {
             server.ask.mockImplementation(async (path: string) => structuredClone(path.endsWith('/preview') ? preview : answer))
         })
         const dock = (page: Page) => page.find('.dock')
+        const told = (c: string, more: Partial<ReleaseRun['told'][number]> = {}) => ({ commit: c.repeat(40), title: 'Told ' + c, task: '', request: 0, ...more })
         const run_ = '/projects/p/runs/run-1'
 
         it('prepares a release where nothing is waited for, and says why it cannot', async () => {
@@ -335,11 +336,11 @@ describe('the release page', () => {
         })
 
         it('asks the number on the page and answers the run', async () => {
-            under({ need: 'question', stage: 'analyze', number: '', section: '', lines: [], questions: [{ id: 'release_number', text: 'Which?', options: ['0.2.0', '0.1.1'], recommended: '0.2.0', reason: 'A feature came.' }] })
+            under({ need: 'question', stage: 'analyze', number: '', section: '', lines: [], questions: [{ id: 'release_number', text: 'Which?', options: ['0.2.0', '0.1.1'], steps: ['minor', 'patch'], recommended: '0.2.0', reason: 'A feature came.' }] })
             const page = await show()
             expect(dock(page).text()).toContain('Which number does this release get?')
             expect(dock(page).text()).toContain('Recommended: 0.2.0. A feature came.')
-            expect(acts(page).filter((a) => !['0.2.0', '0.1.1'].includes(a))).toEqual(['Write the notes for 0.2.0', 'Cancel the run'])
+            expect(acts(page).filter((a) => !['0.2.0, minor', '0.1.1, patch'].includes(a))).toEqual(['Write the notes for 0.2.0', 'Cancel the run'])
             expect(blue(page)).toEqual(['Write the notes for 0.2.0'])
             await page.find('[aria-label="Your own number"]').setValue('0.3.0')
             await button(page, 'Write the notes for 0.3.0').trigger('click')
@@ -383,7 +384,7 @@ describe('the release page', () => {
         })
 
         it('adds what was merged after the notes, and offers no yes', async () => {
-            under({ base: 'e'.repeat(40), told: ['4'.repeat(40)] })
+            under({ base: 'e'.repeat(40), told: [told('4')] })
             const page = await show()
             expect(section(page, 'Merged after the notes').findAll('.rel-row')).toHaveLength(1)
             expect(dock(page).text()).toContain('1 pull request was merged after these notes. Add it?')
@@ -413,7 +414,7 @@ describe('the release page', () => {
 
         it('counts as merged after the notes only what is newer than what they were told', async () => {
             const older = (JSON.parse(underWay) as Read).changes
-            under({ base: 'e'.repeat(40), told: ['3'.repeat(40)] }, { changes: [{ ...older[1]!, commit: '9'.repeat(40), title: 'Newer' }, older[0]!, older[1]!] })
+            under({ base: 'e'.repeat(40), told: [told('3')] }, { changes: [{ ...older[1]!, commit: '9'.repeat(40), title: 'Newer' }, older[0]!, older[1]!] })
             const page = await show()
             expect(section(page, 'Merged after the notes').findAll('.rel-row').map((r) => r.find('.what b').text())).toEqual(['Newer'])
         })
@@ -424,6 +425,47 @@ describe('the release page', () => {
             await flushPromises()
             expect(page.find('.rel-bar').text()).toContain('Its merge is yours.')
             expect(page.find('.rel-bar').text()).not.toContain('once its checks pass')
+        })
+
+        it('draws the notes from their marks, as text alone', async () => {
+            under({ section: '## 0.2.0\n\n- **Lead a project** by `talk`, <i>as it is</i>,\n  on two lines.\n- Two\nAfter.' })
+            const page = await show()
+            const listed = page.find('.rel-notes')
+            expect(listed.find('h3').text()).toBe('0.2.0')
+            expect(listed.find('b').text()).toBe('Lead a project')
+            expect(listed.find('code').text()).toBe('talk')
+            expect(listed.find('i').exists()).toBe(false)
+            expect(listed.findAll('li').map((l) => l.text())).toEqual(['0.2.0', 'Lead a project by talk, <i>as it is</i>, on two lines.', 'Two', 'After.'])
+        })
+
+        it('names a change that is left out by what the run was told, also once it is released', async () => {
+            under({ told: [told('3'), told('4', { title: 'Quiet one', task: 'quiet', request: 7 })] }, { changes: [] })
+            const page = await show()
+            const row = rows(page, 'Left out of the notes')[0]!
+            expect(row.find('.what b').text()).toBe('Quiet one')
+            expect(row.find('.what code').text()).toBe('quiet')
+            expect(row.find('.why.wide').text()).toBe('Nobody notices it.')
+            expect(row.text()).toContain('Pull request #7')
+        })
+
+        it('says of a run what is so of it', async () => {
+            const changes = Array.from({ length: 7 }, (_, i) => told(String(i)))
+            under({ need: 'question', stage: 'analyze', number: '', section: '', lines: [], told: changes, questions: [{ id: 'release_number', text: 'Which?', options: ['0.2.0', '0.1.1', 'soon'], steps: ['minor', 'patch', ''], recommended: '0.2.0', reason: 'A feature came.' }] })
+            let page = await show()
+            expect(page.find('.rel-head').text()).not.toContain('goes in by itself')
+            expect(page.find('.rel-head').text()).toContain('Everything you chose is in. An agent has read all 7 changes.')
+            expect(page.findAll('.option').map((o) => o.text())).toEqual(['0.2.0, minor', '0.1.1, patch', 'soon'])
+            expect(rows(page, 'In this release')).toHaveLength(5)
+            expect(rows(page, 'In this release')[0]!.find('.what b').text()).toBe('Told 0')
+            await button(page, 'Show 2 more').trigger('click')
+            expect(rows(page, 'In this release')).toHaveLength(7)
+
+            under()
+            page = await show()
+            const head = page.find('.rel-head').text().replace(/\s+/g, ' ')
+            expect(head).not.toContain('goes in by itself')
+            expect(head).toContain('The notes tell everything merged up to abababa, the newest commit of the main branch. A second agent held each line against the changes.')
+            expect(head).toContain(', so that the notes stay true while you read.')
         })
 
         it('writes, sends and waits with no amber and no blue button', async () => {
@@ -456,11 +498,13 @@ describe('the release page', () => {
         it('asks for the tag of a release that is merged, with the text to copy', async () => {
             under({ status: 'completed', need: '', merged: true, again: false }, { untagged: true, released: 'f'.repeat(40), held: null })
             const page = await show()
-            expect(dock(page).text()).toContain('0.2.0 is merged. It is out once it is tagged.')
-            expect(dock(page).text()).toContain('v0.2.0')
-            expect(dock(page).text()).toContain('vX.Y.Z by a person')
-            expect(dock(page).find('textarea').element.value).toBe('- Lead a project by conversation.')
+            expect(page.find('.rel-bar').text()).toContain('0.2.0 is merged. It is out once it is tagged.')
+            expect(page.find('.rel-bar').text()).toContain('v0.2.0')
+            expect(page.find('.rel-bar').text()).toContain('vX.Y.Z by a person')
+            expect(page.find<HTMLTextAreaElement>('.rel-bar textarea').element.value).toBe('- Lead a project by conversation.')
             expect(acts(page)).toEqual([])
+            expect(page.find('.dock').exists()).toBe(false)
+            expect(page.text()).not.toContain('Waiting for you')
         })
     })
 

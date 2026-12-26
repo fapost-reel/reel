@@ -273,12 +273,13 @@ func TestTheRunIsWhatThePageReads(t *testing.T) {
 	shown.Plan.Waits, shown.Plan.Run = nil, "run-1"
 	shown.Held = &lead.ReleaseHeld{Until: time.Date(2027, 1, 2, 10, 40, 0, 0, time.UTC)}
 	shown.Run = &lead.ReleaseRun{
-		Run:    nodes.Run{ID: "run-1", Status: nodes.RunWaiting, Need: nodes.NeedSend, BaseCommit: tip, Release: true},
-		Stage:  "ship",
-		Number: "0.2.0",
+		Run:       nodes.Run{ID: "run-1", Status: nodes.RunWaiting, Need: nodes.NeedSend, BaseCommit: tip, Release: true},
+		Stage:     "ship",
+		Number:    "0.2.0",
+		Questions: []artifacts.Question{{ID: "release_number", Text: "Which?", Options: []string{"0.2.0", "0.1.1", "soon"}, Recommended: "0.2.0", Reason: "A feature came."}},
 		Told: artifacts.ReleaseContent{Last: artifacts.ReleaseLast{Number: "0.1.0", Tag: "v0.1.0"},
-			Changes: []artifacts.ReleaseInputChange{{Commit: a}, {Commit: b}},
-			Rules:   artifacts.ReleaseRules{Number: "VERSION", Notes: "CHANGELOG.md", Tag: "vX.Y.Z by a person"},
+			Changes:  []artifacts.ReleaseInputChange{{Commit: a, Title: "Lead a project", Task: "project-conversations", Request: 141}, {Commit: b, Title: "Pushed as it is"}},
+			Rules:    artifacts.ReleaseRules{Number: "VERSION", Notes: "CHANGELOG.md", Tag: "vX.Y.Z by a person"},
 			Document: "Number: VERSION\nNotes: CHANGELOG.md\nTag: vX.Y.Z by a person\n",
 			Earlier:  &artifacts.EarlierNotes{Request: "https://example.invalid/pull/140"}},
 		Report: &artifacts.ReleaseReport{Number: "0.2.0", Section: "- Lead a project by conversation.", Changes: []artifacts.ReleaseReportChange{
