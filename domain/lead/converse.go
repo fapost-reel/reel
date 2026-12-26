@@ -1,0 +1,298 @@
+package lead
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"sync"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/workspace"
+)
+
+// conversationKept is how long what was said in a conversation about a project stays.
+const conversationKept = 30 * 24 * time.Hour
+
+// gone says that an earlier conversation's words are not there to go on from.
+const gone = "What was said before is not there any more, so this conversation starts anew."
+
+// Why nothing of an ended conversation was kept, as the end of it says in the journal.
+const (
+	NotKeptSetting = "setting"
+	NotKeptSecret  = "secret"
+	NotKeptFailed  = "failed"
+	// NotKept stands before the word, after how the conversation ended.
+	NotKept = "; not kept: "
+)
+
+// How a conversation about a project ended, as the journal says it.
+const (
+	EndClosed     = "closed"
+	EndNotCleaned = "not cleaned up"
+	EndNotStarted = "not started"
+)
+
+// ToolSockets are the daemon's sockets of conversations, one for each, which serve Reel's tools
+// bound to its project and its name.
+type ToolSockets interface {
+	Open(project nodes.Project, conversation string) (path string, close func() error, err error)
+	// Sweep removes what an earlier daemon left of them.
+	Sweep() error
+}
+
+func memoryOfConversation(project, name string) memorySlot {
+	return memorySlot{project, "conversation", name}
+}
+
+// Converse starts a conversation about the project: an agent in a copy of it at the checkout's
+// commit, with Reel's tools and none that writes a file, on the executor that judges a task's class.
+// No task, run or node is made. ctx bounds the start; the conversation lasts until it is closed.
+// name is the one the ticket gave it, previous that of an earlier one to go on from, "" for none.
+func (l *Leader) Converse(ctx context.Context, project, name, previous string) (executors.Conversation, error) {
+	if !l.swept.Load() {
+		return nil, errStarting
+	}
+	if l.Sockets == nil || l.Program == "" {
+		return nil, errors.New("This Reel cannot give a conversation its tools.")
+	}
+	var p nodes.Project
+	err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		p, err = tx.Project(project)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	commit, err := l.Head(ctx, p.Path)
+	if err != nil {
+		return nil, err
+	}
+	talker, executor, err := l.talkerOf(ctx, project, commit)
+	if err != nil {
+		return nil, err
+	}
+	tools, err := l.homeTools(p)
+	if err != nil {
+		return nil, err
+	}
+	// In the way of a stop from before its copy is made until it is closed.
+	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkDialog, Project: project})
+	if err != nil {
+		return nil, err
+	}
+	talking := false
+	defer func() {
+		if !talking {
+			leave()
+		}
+	}()
+	socket, shut, err := l.Sockets.Open(p, name)
+	if err != nil {
+		return nil, fmt.Errorf("Reel cannot open the socket of the conversation: %w", err)
+	}
+	shutOnce := sync.OnceFunc(func() {
+		if err := shut(); err != nil {
+			l.log().Error("the socket of a conversation could not be closed", "conversation", name, "error", err)
+		}
+	})
+	defer func() {
+		if !talking {
+			shutOnce()
+		}
+	}()
+	talk := executors.Talk{
+		Attempt: name, Executor: executor, Instruction: process.Conversation(), Keep: l.keeps(p), Tools: tools,
+		ReadOnly: true, Reel: &executors.ReelTools{Socket: socket, Program: l.Program},
+	}
+	var says []string
+	before := memoryOfConversation(project, previous)
+	if talk.Keep && previous != "" {
+		var why string
+		talk.Memory, why = l.recall(before)
+		switch {
+		case why != "":
+			says = append(says, why)
+		case talk.Memory == nil:
+			says = append(says, gone)
+		}
+	}
+	// Told as open before the journal has its beginning: a page that reads in between would take it
+	// for one that was cut off.
+	l.opened(name, true)
+	started, tree, err := l.converse(ctx, talker, talk, p.Path, p.Path, commit)
+	journal := context.WithoutCancel(ctx)
+	if jerr := l.Engine.ConversationStarted(journal, project, name, previous); jerr != nil {
+		l.log().Error("a conversation could not be journalled", "project", project, "error", jerr)
+	}
+	if err != nil {
+		if jerr := l.Engine.ConversationEnded(journal, project, name, EndNotStarted, 0, false); jerr != nil {
+			l.log().Error("a conversation could not be journalled", "project", project, "error", jerr)
+		}
+		l.opened(name, false)
+		return nil, err
+	}
+	if talk.Keep && previous != "" {
+		l.move(before, memoryOfConversation(project, name))
+	}
+	talking = true
+	return &projectTalk{Conversation: started, leader: l, project: project, name: name, keep: talk.Keep,
+		tree: tree, leave: leave, shut: shutOnce, says: says}, nil
+}
+
+// talkerOf is who holds a conversation that is about no stage: the executor of the classify stage.
+func (l *Leader) talkerOf(ctx context.Context, project, commit string) (executors.Talker, executors.Executor, error) {
+	var none executors.Executor
+	proc, err := l.Engine.Process(ctx, project, commit)
+	if err != nil {
+		return nil, none, err
+	}
+	if len(proc.Unclassed.Stages) == 0 {
+		return nil, none, errors.New("the process has no classify stage to take the agent from")
+	}
+	executor := proc.Unclassed.Stages[0].Executor
+	talker, ok := l.Runtimes[executor.Runtime].(executors.Talker)
+	if !ok {
+		return nil, none, fmt.Errorf("the runtime %s of the classify stage cannot hold a conversation: choose another for that stage in .reel/process.yaml", executor.Runtime)
+	}
+	return talker, executor, nil
+}
+
+// projectTalk is a runtime's conversation about a project, with its socket and its tree.
+type projectTalk struct {
+	executors.Conversation
+	leader        *Leader
+	project, name string
+	keep          bool
+	tree          workspace.Tree
+	// leave counts the conversation out of the way of a stop, shut closes its socket, once.
+	leave, shut func()
+	says        []string
+
+	mu                 sync.Mutex
+	closed, journalled bool
+}
+
+// Opening is what the person is told as the terminal opens.
+func (d *projectTalk) Opening() []string { return d.says }
+
+// Close takes the agent's tools first, then ends the conversation, and only after its processes are
+// proved gone removes the tree. The cleaning does not end with ctx: a person who closed the page
+// waits for none of it.
+func (d *projectTalk) Close(ctx context.Context) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.closed {
+		return nil
+	}
+	defer d.leave()
+	ctx = context.WithoutCancel(ctx)
+	l := d.leader
+	// An agent that could not be stopped is left with no tools.
+	d.shut()
+	if err := d.Conversation.Close(ctx); err != nil {
+		// The next start of the daemon cleans up.
+		d.ended(ctx, EndNotCleaned, 0, false)
+		return err
+	}
+	d.closed = true
+	how := EndClosed
+	if why := d.kept(ctx); why != "" {
+		how += NotKept + why
+		l.drop(memoryOfConversation(d.project, d.name))
+	}
+	usd, known := d.Cost()
+	d.ended(ctx, how, usd, known)
+	l.removeDialogTree(ctx, d.tree)
+	l.forget(ctx)
+	return nil
+}
+
+func (d *projectTalk) ended(ctx context.Context, how string, usd float64, known bool) {
+	defer d.leader.opened(d.name, false)
+	if d.journalled {
+		return
+	}
+	d.journalled = true
+	if err := d.leader.Engine.ConversationEnded(ctx, d.project, d.name, how, usd, known); err != nil {
+		d.leader.log().Error("a conversation could not be journalled", "project", d.project, "error", err)
+	}
+}
+
+// kept stores what was said and says in a word why none of it was, "" when there is nothing to say.
+func (d *projectTalk) kept(ctx context.Context) string {
+	if !d.keep {
+		return NotKeptSetting
+	}
+	l := d.leader
+	memory, failed := d.Memory()
+	why := l.store(ctx, d.project, memoryOfConversation(d.project, d.name), memory, failed)
+	var secret executors.SecretSaid
+	switch {
+	case errors.As(failed, &secret), why != "" && len(artifacts.FindSecrets(memory)) > 0:
+		return NotKeptSecret
+	case why != "":
+		l.log().Warn("what was said in a conversation is not kept", "project", d.project, "reason", why)
+		return NotKeptFailed
+	}
+	var p nodes.Project
+	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		p, err = tx.Project(d.project)
+		return err
+	}); err == nil && !l.keeps(p) {
+		return NotKeptSetting
+	}
+	return ""
+}
+
+// drop removes one memory.
+func (l *Leader) drop(m memorySlot) {
+	l.keeping.Lock()
+	defer l.keeping.Unlock()
+	shelf, err := l.shelf()
+	if err != nil || m.file() == "" {
+		return
+	}
+	defer shelf.Close()
+	if err := shelf.RemoveAll(m.file()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		l.log().Error("what was said could not be removed", "error", err)
+	}
+}
+
+// Kept says whether what was said in a conversation about the project is there to go on from.
+func (l *Leader) Kept(_ context.Context, project, name string) bool {
+	l.keeping.Lock()
+	defer l.keeping.Unlock()
+	file := memoryOfConversation(project, name).file()
+	shelf, err := l.shelf()
+	if err != nil || file == "" {
+		return false
+	}
+	defer shelf.Close()
+	_, at, err := stored(shelf, file)
+	return err == nil && l.Engine.Now().Sub(at) < conversationKept
+}
+
+func (l *Leader) opened(name string, open bool) {
+	l.talkMu.Lock()
+	defer l.talkMu.Unlock()
+	if !open {
+		delete(l.conversations, name)
+		return
+	}
+	if l.conversations == nil {
+		l.conversations = map[string]bool{}
+	}
+	l.conversations[name] = true
+}
+
+// Open says whether a conversation of this name is held by this process.
+func (l *Leader) Open(name string) bool {
+	l.talkMu.Lock()
+	defer l.talkMu.Unlock()
+	return l.conversations[name]
+}

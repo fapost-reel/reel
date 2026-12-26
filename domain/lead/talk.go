@@ -39,17 +39,9 @@ func (l *Leader) Talk(ctx context.Context, project, name, previous, opening stri
 	if err != nil {
 		return nil, err
 	}
-	proc, err := l.Engine.Process(ctx, project, commit)
+	talker, executor, err := l.talkerOf(ctx, project, commit)
 	if err != nil {
 		return nil, err
-	}
-	if len(proc.Unclassed.Stages) == 0 {
-		return nil, errors.New("the process has no classify stage to take the agent from")
-	}
-	executor := proc.Unclassed.Stages[0].Executor
-	talker, ok := l.Runtimes[executor.Runtime].(executors.Talker)
-	if !ok {
-		return nil, fmt.Errorf("the runtime %s of the classify stage cannot hold a conversation: choose another for that stage in .reel/process.yaml", executor.Runtime)
 	}
 	tools, err := l.homeTools(p)
 	if err != nil {
