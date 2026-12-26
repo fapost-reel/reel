@@ -16,6 +16,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 )
 
 // The queue is compared with the real Jig of this repository, which is the only judge of what its
@@ -1027,5 +1028,62 @@ func TestSpecCorpusCountsAsJig(t *testing.T) {
 		if summaries[s.ID] != s.Summary {
 			t.Errorf("%s: summary %q, Jig %q", s.ID, summaries[s.ID], s.Summary)
 		}
+	}
+}
+
+// The real script reads the plan Reel writes, its waits, and the task Reel gave up.
+func TestJigReadsAReleasePlanAndADroppedOne(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	reel := Tasks{Now: func() time.Time { return now }}
+	release := nodes.NewTask{ID: "release-notes-2027-01-15", Title: "Release notes 2027-01-15", Goal: "Write them.", Class: process.T2}
+	const reason = "the release plan was dropped"
+	// The state is as Reel creates it, or as Jig does.
+	for name, create := range map[string]func(*testing.T, jigAt){
+		"made by Reel": func(t *testing.T, p jigAt) {
+			if err := reel.Create(p.root, release); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"made by Jig": func(_ *testing.T, p jigAt) { p.jig("task", "new", release.ID, "--class", "T2") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ours, theirs := newJigProject(t, now), newJigProject(t, now)
+			var states, queues [2]string
+			for i, p := range []jigAt{ours, theirs} {
+				p.fill(sample{tasks: map[string]string{"a": ""}, queue: "# jig queue 1\n" + item("task:a", "-", 100, "2")})
+				if err := os.WriteFile(filepath.Join(p.root, ".gitignore"), []byte(".ai/workspace\n.ai/runtime\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				create(t, p)
+				if err := reel.EnqueueAll(p.root, []nodes.Queueing{{ID: release.ID, Priority: nodes.NoPriority, After: []nodes.After{{Task: "a", Reason: "the notes describe it"}}}}); err != nil {
+					t.Fatal(err)
+				}
+				if list := string(p.jig("queue", "list")); !strings.Contains(list, release.ID) || !strings.Contains(list, "the notes describe it") {
+					t.Fatalf("Jig does not read the plan: %s", list)
+				}
+				if i == 0 {
+					if err := reel.ChangeQueue(p.root, nodes.QueueChange{Op: "remove", Ref: release.ID}); err != nil {
+						t.Fatal(err)
+					}
+					if err := reel.Abandon(p.root, release.ID, reason); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					p.jig("task", "abandon", release.ID, "--reason", reason)
+				}
+				b, err := os.ReadFile(filepath.Join(tasksDir(p.root), release.ID, stateFile))
+				if err != nil {
+					t.Fatal(err)
+				}
+				states[i], queues[i] = string(b), string(p.jig("queue", "list"))
+			}
+			if states[0] != states[1] {
+				t.Errorf("the state:\n reel %q\n jig  %q", states[0], states[1])
+			}
+			if queues[0] != queues[1] {
+				t.Errorf("the queue:\n reel %s\n jig  %s", queues[0], queues[1])
+			}
+		})
 	}
 }

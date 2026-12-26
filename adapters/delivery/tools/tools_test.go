@@ -354,6 +354,26 @@ func TestTheInstructionsFit(t *testing.T) {
 
 // classed gives a task a class as its file would say it: a task with none is judged first, which
 // the process of these tests has no route for.
+// A release is prepared on its page and never started as a run; the tools of the queue work on it.
+func TestAReleaseIsNotStartedByATool(t *testing.T) {
+	f := newFixture(t)
+	f.must(f.root, "file_tasks", two)
+	f.must(f.root, "file_tasks", `{"tasks":[{"id":"release-notes-2027-01-15","title":"Release notes","goal":"Write them.","after":[{"task":"a","reason":"the notes describe it"}]}]}`)
+	for tool, args := range map[string]string{
+		"start_task": `{"task":"release-notes-2027-01-15"}`,
+		"small_fix":  `{"id":"release-notes-2027-01-15","existing":true}`,
+	} {
+		if said, failed := f.call(f.root, tool, args); !failed || said != "It is a release: it is prepared on the page Release." {
+			t.Errorf("%s: %v %q", tool, failed, said)
+		}
+	}
+	var q struct{ Revision json.Number }
+	if err := json.Unmarshal([]byte(f.must(f.root, "queue", `{}`)), &q); err != nil {
+		t.Fatal(err)
+	}
+	f.must(f.root, "change_queue", `{"op":"depend","task":"release-notes-2027-01-15","on":"b","reason":"the notes describe it","revision":`+q.Revision.String()+`}`)
+}
+
 func (f *fixture) classed(task string) {
 	f.Helper()
 	state := filepath.Join(f.root, ".ai", "workspace", "tasks", task, "state")
