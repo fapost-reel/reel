@@ -62,10 +62,12 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   to be among them: a verification asked for there would stop the run for good.
 - The severities and the lines Reel reads of a review and of a change stand in `defaults/forms/`. A project that replaced the section `Severity`
   of a review text has to take that section out, or its process does not build.
-- A line that Reel reads is taken loosely only where it has one meaning. A verdict on a repaired finding may carry a label after the
-  number, made of that finding's own words: any other word may say how the finding stands or be of another one, and no list holds all of
-  those. A second number, a word of the state, or an evidence that denies "repaired" refuses it too, because an open
-  finding must never read as repaired. A refusal of form quotes the line and shows the right one, since the next attempt is told no more than that.
+- What an agent decides stands in a field of its own with fixed values, and Reel believes that field alone (`fixedValue`). In the line of a verdict on a
+  repaired finding it is the part between the two `|`; the words after the number and the evidence are for the person and are never read: lists of
+  doubtful words were tried, and each let a partial repair read as repaired or refused a true one. A line that begins with a finding's
+  number and has an empty field or another value, a finding with two verdicts and one with none are refused with the form shown, and never count as
+  repaired. An indented line, or one that does not begin with the number, counts only when its field holds a verdict word for word; otherwise it
+  is a detail nobody reads.
 - A stage with the field `signal` happens outside Reel: it has no other field and no instruction, and stands in a route after ship, whatever
   the depth (adr-20261225-an-external-stage-is-events-after-a-completed-run). The check reads the stage as merged from both files, in a route
   or not, and refuses a signal on a stage of Reel's own. The version of a route without such stages is what it was before there were any.

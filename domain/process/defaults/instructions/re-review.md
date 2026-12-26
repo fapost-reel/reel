@@ -27,8 +27,9 @@ anything yourself.
 
 ## Each repaired finding
 
-Judge them as the form of the result says, each with its evidence: one line for each finding, the number alone
-before the first `|` and what explains it after the second. A line is written like one of these two:
+Judge them as the form of the result says, each with its evidence: one line for each finding. The part between the two
+`|` is the verdict, and Reel goes by it alone: a repair that holds only in part is `not repaired`, whatever the evidence
+says. A line is written like one of these two:
 
 ```
 - F1 | repaired | the test of the cart fails without the repair

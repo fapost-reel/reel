@@ -890,8 +890,8 @@ func (e *Engine) listed(ctx context.Context, digests []string) (map[string]artif
 }
 
 // answered holds a report of a review against what its reader was given: a verdict for each P0 and
-// P1 listed as fixed, none for one that is not listed or is minor, no words beside its number but the
-// finding's own, and no "repaired" for one that nobody repaired.
+// P1 listed as fixed, none for one that is not listed or is minor, and no "repaired" for one that
+// nobody repaired.
 func answered(listed map[string]artifacts.LedgerEntry, report []byte) error {
 	said, err := artifacts.ParseReview(report)
 	if err != nil {
@@ -902,10 +902,6 @@ func answered(listed map[string]artifacts.LedgerEntry, report []byte) error {
 		x, ok := listed[v.ID]
 		if !ok || !major(x) {
 			return fmt.Errorf("artifacts: the review has a verdict on %s, which is no P0 or P1 it was given", v.ID)
-		}
-		if !v.Names(x) {
-			return fmt.Errorf("artifacts: the review has words after the number %s that are not of that finding: %q; %s", v.ID,
-				artifacts.Quoted(v.Label), artifacts.VerdictForm(v.ID))
 		}
 		if v.Repaired && x.Status == string(FindingOpen) {
 			return fmt.Errorf("artifacts: the review says %s was repaired, and nothing was changed for it", v.ID)

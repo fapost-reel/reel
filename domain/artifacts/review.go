@@ -1,6 +1,7 @@
 package artifacts
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -8,7 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/fapost-reel/reel/domain/jigformat"
@@ -22,9 +22,6 @@ type Verdict struct {
 	ID       string
 	Repaired bool
 	Evidence string
-	// Label is what stands after the number to say which finding it is, "" for nothing. Names holds it
-	// against the finding.
-	Label string
 }
 
 // ReviewContent is what Reel reads of a review.
@@ -35,8 +32,9 @@ type ReviewContent struct {
 }
 
 var (
-	severities = []string{"P0", "P1", "P2", "P3"}
-	statuses   = []string{"open", "fixed", "closed", "deferred", "dismissed"}
+	severities    = []string{"P0", "P1", "P2", "P3"}
+	verdictValues = []string{"repaired", "not repaired"}
+	statuses      = []string{"open", "fixed", "closed", "deferred", "dismissed"}
 	// What a line starts with that is meant as a finding, or as a word on one.
 	severityWord = regexp.MustCompile(`(?i)^P[0-3]($|[^0-9A-Za-z])`)
 	noticedWord  = regexp.MustCompile(`(?i)^P[0-9]($|[^0-9A-Za-z])`)
@@ -50,25 +48,9 @@ var (
 	// A severity anywhere in a text, and the sentence that there is none of it.
 	severityIn = regexp.MustCompile(`(?i)\bP[0-3]\b`)
 	noSeverity = regexp.MustCompile(`(?i)\bno P[0-3]((, | or | and |/)P[0-3])*( (findings?|issues?|found))* *([.\n]|$)`)
-	// The number of a finding in the line of its verdict, alone or followed by one label, set off by
-	// brackets, a comma, a colon or a dash with spaces.
-	judged = regexp.MustCompile("^(F[0-9]+)[*`]*(?: *\\((.*)\\)| *[,:](.*)| +[-–—] (.*))?$")
-	// The line of a place in a file, whose number names no finding.
-	placeLine = regexp.MustCompile(`([A-Za-z_]\.[A-Za-z]+):[0-9]+`)
-	leadingID = regexp.MustCompile(`(?i)^F[0-9]+`)
-	labelWord = regexp.MustCompile(`[A-Za-z0-9]+`)
-	// The words of a label that may speak of the state of a finding, though the finding says them too.
-	doubtWords = strings.Fields("not no never none cannot without unrepaired unfixed unresolved unchanged repair repairs repaired " +
-		"fix fixes fixed open opened reopen reopened closed resolved still yet only part partly partial partially half almost mostly " +
-		"nearly remain remains remaining broken fail fails failing failed failure failures persist persists pending todo wip " +
-		"incomplete unclear unsure maybe probably except but deferred skipped dismissed wrong regression regressed " +
-		"nothing unverified untested unchecked undone")
-	// The words of a label that say nothing.
-	smallWords = strings.Fields("a an the of in on at to for from by with vs versus and or is are was were when where its")
-	// Words that take "repaired" back when it follows them: a denial within three words, a part at once.
-	denials     = strings.Fields("not never no none cannot isnt wasnt arent werent hasnt havent hadnt doesnt didnt cant couldnt wont aint")
-	sentenceEnd = regexp.MustCompile(`[.;]\s`)
-	inPart      = strings.Fields("only part partly partial partially half almost mostly nearly")
+	// The part of a verdict's line that names the finding: its number, then words nobody reads.
+	judged = regexp.MustCompile("^(F[0-9]+)[*_`]*($|[ (,:])")
+	anyID  = regexp.MustCompile(`(?i)\bF[0-9]+\b`)
 )
 
 // quotedLimit is how much of a line that was not taken its refusal quotes.
@@ -76,7 +58,17 @@ const quotedLimit = 300
 
 // VerdictForm is how the verdict on a finding is written, told to whoever wrote one that was not taken.
 func VerdictForm(id string) string {
-	return fmt.Sprintf(`write the line as "- %s | repaired | what shows it", or "not repaired" in place of "repaired", with nothing but the number in the first part`, id)
+	return fmt.Sprintf(`write one line for the finding under ## Each repaired finding, outside a block of code, "- %s | repaired | what shows it" or "- %[1]s | not repaired | what shows it": the second part alone is the verdict, and holds nothing else`, id)
+}
+
+// fixedValue reads a field that holds one of a few values and nothing else: marks round it, spaces and the
+// case of its letters apart, it is one of them word for word, or it is "". What stands beside such a field is for people
+// and never read.
+func fixedValue(field string, values ...string) string {
+	if said := strings.ToLower(oneLine(unmarked(field))); slices.Contains(values, said) {
+		return said
+	}
+	return ""
 }
 
 // ParseReview reads a review. It refuses one that it cannot read in full: a finding passed over
@@ -106,7 +98,7 @@ func ParseReview(content []byte) (ReviewContent, error) {
 			continue
 		}
 		if !ok || detail {
-			return bad(`has a finding that is not in the form: %q; write it as "- P1 | src/cart.go:42 | what is wrong"`, Quoted(l.text))
+			return bad(`has a finding that is not in the form: %q; write it as "- P1 | src/cart.go:42 | what is wrong"`, quoted(l.text))
 		}
 		out.Findings = append(out.Findings, f)
 	}
@@ -122,19 +114,18 @@ func ParseReview(content []byte) (ReviewContent, error) {
 	verdicts, _ := under(text, "each repaired finding")
 	for _, l := range verdicts {
 		word := bare(l.text)
-		if l.fenced || indented(l.text) || !idWord.MatchString(word) || word == l.text && !strings.Contains(word, "|") {
+		// A line that gives a verdict is one, wherever it stands: passed over, a "not repaired" would be lost.
+		meant := verdictIn(l.text) != ""
+		if l.fenced || !meant && (indented(l.text) || !idWord.MatchString(word) || word == l.text && !strings.Contains(word, "|")) {
 			continue
 		}
+		form := VerdictForm(cmp.Or(strings.ToUpper(anyID.FindString(l.text)), "F1"))
 		v, ok := verdictLine(l.text)
-		form := VerdictForm(strings.ToUpper(leadingID.FindString(word)))
 		if !ok {
-			return bad("has a verdict that is not in the form: %q; %s", Quoted(l.text), form)
-		}
-		if v.contradicted() {
-			return bad("has a verdict whose evidence says the other one: %q; say there only what shows it, or judge the finding the other way", Quoted(l.text))
+			return bad("has a verdict that is not in the form: %q; %s", quoted(l.text), form)
 		}
 		if slices.ContainsFunc(out.Verdicts, func(x Verdict) bool { return x.ID == v.ID }) {
-			return bad("has a finding judged twice: %q; %s", Quoted(l.text), form)
+			return bad("has a finding judged twice: %q; %s", quoted(l.text), form)
 		}
 		out.Verdicts = append(out.Verdicts, v)
 	}
@@ -172,85 +163,34 @@ func findingLine(line string) (Finding, bool) {
 	return f, slices.Contains(severities, f.Severity) && f.Summary != "" && inProject(f.Where)
 }
 
-// verdictLine reads "- F<n> | repaired or not repaired | <why>", where a plain label may follow the
-// number. What can be read two ways is not taken: an open finding must never read as repaired.
+// verdictIn is the verdict in the second part of a line, a row of a table included, "" for none.
+func verdictIn(line string) string {
+	parts := strings.Split(strings.TrimLeft(line, " \t|"), "|")
+	if len(parts) < 2 {
+		return ""
+	}
+	return fixedValue(parts[1], verdictValues...)
+}
+
+// verdictLine reads "- F<n> | repaired or not repaired | <why>". The second part alone is the verdict. Words after
+// the number and the evidence are for people, whatever they say.
 func verdictLine(line string) (Verdict, bool) {
 	rest, ok := item(line)
 	parts := strings.SplitN(rest, "|", 3)
 	if !ok || len(parts) != 3 {
 		return Verdict{}, false
 	}
-	first := judged.FindStringSubmatch(unmarked(parts[0]))
-	if first == nil {
+	id := judged.FindStringSubmatch(unmarked(parts[0]))
+	said := fixedValue(parts[1], verdictValues...)
+	if id == nil || len(anyID.FindAllString(parts[0], 2)) != 1 || said == "" {
 		return Verdict{}, false
 	}
-	label := oneLine(first[2] + first[3] + first[4])
-	if !plain(label) {
-		return Verdict{}, false
-	}
-	word := strings.ToLower(unmarked(parts[1]))
-	v := Verdict{ID: first[1], Repaired: word == "repaired", Evidence: oneLine(parts[2]), Label: label}
-	return v, (v.Repaired || word == "not repaired") && v.Evidence != ""
+	v := Verdict{ID: id[1], Repaired: said == "repaired", Evidence: oneLine(parts[2])}
+	return v, v.Evidence != ""
 }
 
-// Names reports whether the label only repeats words of the finding. Any other word may say how the
-// finding stands, or be of another finding, and no list holds all of those.
-func (v Verdict) Names(x LedgerEntry) bool {
-	words := func(text string) []string { return labelWord.FindAllString(strings.ToLower(text), -1) }
-	said := words(x.Where + " " + x.Summary)
-	return !slices.ContainsFunc(words(v.Label), func(word string) bool {
-		return !slices.Contains(smallWords, word) && !slices.Contains(said, word)
-	})
-}
-
-// contradicted reports whether the evidence gives the other verdict too. It is read as words, whatever marks
-// stand among them. "Repaired" is taken back by a denial wherever it stands: a line refused for
-// nothing costs an attempt, and an open finding read as repaired costs the finding.
-func (v Verdict) contradicted() bool {
-	bare := strings.NewReplacer("'", "", "’", "", "`", "").Replace(strings.ToLower(v.Evidence))
-	split := func(text string) []string {
-		return strings.FieldsFunc(text, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
-	}
-	if !v.Repaired {
-		return slices.Equal(split(bare), []string{"repaired"})
-	}
-	return slices.ContainsFunc(sentenceEnd.Split(bare, -1), func(sentence string) bool { return denied(split(sentence)) })
-}
-
-// denied reports whether the words of a sentence take "repaired" back.
-func denied(words []string) bool {
-	for i, word := range words {
-		if word == "unrepaired" || word == "unfixed" {
-			return true
-		}
-		if word != "repaired" && word != "fixed" {
-			continue
-		}
-		before := words[:i]
-		if slices.ContainsFunc(before[max(0, i-4):], func(w string) bool { return slices.Contains(denials, w) }) ||
-			i > 0 && slices.Contains(inPart, before[i-1]) {
-			return true
-		}
-	}
-	return false
-}
-
-// plain reports whether a label speaks of one finding and not of how it stands, as far as the line
-// alone tells.
-func plain(label string) bool {
-	if strings.ContainsAny(label, "?!;") || strings.Contains(strings.ToLower(label), "n't") ||
-		strings.ContainsFunc(label, func(r rune) bool { return r > unicode.MaxASCII }) {
-		return false
-	}
-	return !slices.ContainsFunc(labelWord.FindAllString(placeLine.ReplaceAllString(label, "$1"), -1), func(word string) bool {
-		// A number of its own, or that of another finding.
-		return word[0] >= '0' && word[0] <= '9' || findingID.MatchString(strings.ToUpper(word)) ||
-			slices.Contains(doubtWords, strings.ToLower(word))
-	})
-}
-
-// Quoted is the start of a line, as much of it as a refusal holds.
-func Quoted(line string) string {
+// quoted is the start of a line, as much of it as a refusal holds.
+func quoted(line string) string {
 	if runes := []rune(line); len(runes) > quotedLimit {
 		return string(runes[:quotedLimit])
 	}
@@ -457,9 +397,9 @@ func settledLine(line string) (Settled, bool) {
 	if !ok || len(fields) != 3 {
 		return Settled{}, false
 	}
-	word := strings.ToLower(unmarked(fields[1]))
+	word := fixedValue(fields[1], "fixed", "dismissed")
 	s := Settled{ID: unmarked(fields[0]), Dismissed: word == "dismissed", Reason: oneLine(fields[2])}
-	return s, findingID.MatchString(s.ID) && (s.Dismissed || word == "fixed") && s.Reason != ""
+	return s, findingID.MatchString(s.ID) && word != "" && s.Reason != ""
 }
 
 // withoutStory stands where a report has no section a reader is given.
