@@ -55,8 +55,8 @@ const gone = (m: Manager) => m.chosen !== '' && !m.versions.includes(m.chosen)
             </p>
             <template v-else>
                 <p class="set-note c3">
-                    Runs of this project cannot read your home folder. A version you choose here is the one thing they can read there: the agent, its
-                    conversations and the checks.
+                    Runs of this project cannot read your home folder, but for Claude Code itself and the modules Go has downloaded. A version you
+                    choose here opens to them too: to the agent, its conversations and the checks.
                 </p>
                 <table class="set-table">
                     <tbody>
