@@ -134,7 +134,8 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `handlers/knowledge/knowledge.go` | `filesShown` 200 files of one glob go to the page; `within` 2 min for a request over all |
 | `resources/js/pages/Knowledge.vue` | `freshFor` 30 s between two readings the window's focus asks for; `endedFor` 1 day that a merged or failed set stands on the page |
 | `handlers/specs/specs.go` | `within` 2 min for a request over all |
-| `resources/js/pages/Specs.vue` | `freshFor` 30 s before the window's focus reads the default branch again, the tasks alone before it |
+| `resources/js/pages/Specs.vue` | `freshFor` 30 s before the window's focus reads the default branch again, the tasks alone before it; `endedFor` 1 day that a merged or failed set of roadmap edits stands on the page |
+| `resources/js/components/FileItemForm.vue` | A task filed from a roadmap item has priority 4 unless the person picks another |
 | `resources/js/components/KnowledgeDocument.vue` | `few` 4 files of a glob stand open, the others behind "more"; `compared` 4 million, lines of the one text times lines of the other, above which no difference is shown |
 | `domain/workspace/hometools.go` | `homeVersion`: the name of a tool's version has at most 80 characters |
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `spareProxies` 32 listeners held back, so that a proxy opened after a check began is still closed to it |

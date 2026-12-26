@@ -148,7 +148,7 @@ func (l *Leader) released(ctx context.Context, p nodes.Project, sets []nodes.Fil
 			}
 		}
 		if err != nil {
-			l.log().Warn("whether an earlier set of decisions is done with cannot be asked", "change", s.ID, "error", err)
+			l.log().Warn("whether an earlier set is done with cannot be asked", "change", s.ID, "error", err)
 			continue
 		}
 		if !there {
