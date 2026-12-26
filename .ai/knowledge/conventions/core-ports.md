@@ -27,7 +27,7 @@ paths:
   - "domain/builds/**"
   - "adapters/builds/**"
   - domain/nodes/other.go
-summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Trees, Forge, Secrets, Keeper, Telegram and Desktop, and whoever signals the end of an external stage, may, must and must not do.
+summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram and Desktop, and whoever signals the end of an external stage, may, must and must not do.
 reviewed_at: 2026-12-25
 ---
 # What the core's ports promise
@@ -95,6 +95,7 @@ contract only grows and each side ignores what it does not know.
 - MUST read `Tracker` under the same rules, and say when there is none.
 - MUST read `Derived` from the profiles of the commit alone, give nothing for one that is a link, and give the lists of the named
   profiles where their stack cannot be built.
+- MUST read `Programs` from the commit alone, and follow no link to a file that names a version.
 - MUST read `Specs` from the commit alone, one entry for each folder of `.ai/specs` by Jig's id grammar, in order of id: a
   file it does not hold is nil, what cannot be read is said on its own entry, and a link in place of `.ai` or `.ai/specs` is refused.
 - MUST have `BranchTaken` read branch names and no commit: the repository's own branches and those fetched from origin,
@@ -174,6 +175,13 @@ contract only grows and each side ignores what it does not know.
 - MUST hand a command only the files the command names (`Extra`), and no other command any of them; a terminal (`Terminal`) opens nothing in the limits.
 - MUST NOT run anything without the limits in force (a script a person allowed goes through `Scripts`, Docker's client through `StartDocker`), stop a process of anybody else, or give a process the Keychain,
   the task port of anybody else's process or a debugger on it.
+
+**Programs** (`domain/workspace`), the programs of this Mac as a stage finds them
+
+- MAY take a few seconds, and answer one question at a time.
+- MUST ask the program itself, in the sandbox, by the shell and the `PATH` of a check, with no project, network or token; tell one that
+  is not there from one that does not answer, which is an error; end by itself; and leave no process and no folder.
+- MUST NOT know what version anybody needs.
 
 **Scripts** (`domain/workspace`), a script of a project that a person allowed
 

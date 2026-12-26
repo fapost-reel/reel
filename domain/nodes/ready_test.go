@@ -58,7 +58,9 @@ func (h *harness) started(mode nodes.Switch, class process.Class, depth process.
 	}
 	h.source.Proc = p
 	h.must(h.engine.CreateTask(h.ctx, h.project, nodes.NewTask{ID: "a", Title: "a", Class: class, Depth: depth}))
-	start := h.engine.StartManual
+	start := func(ctx context.Context, project, task, base string) (nodes.Run, error) {
+		return h.engine.StartManual(ctx, project, task, base)
+	}
 	if mode != nodes.Off {
 		start = func(ctx context.Context, project, task, base string) (nodes.Run, error) {
 			return h.engine.StartAutopilot(ctx, project, task, base, "/work/trees/a")

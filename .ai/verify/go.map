@@ -68,7 +68,7 @@ domain/reach/**  ./domain/reach/ ./adapters/delivery/laravel/handlers/autopilot/
 domain/release/**  ./domain/release/ ./internal/verifymap/
 domain/secrets/**  ./domain/secrets/ ./adapters/delivery/laravel/handlers/settings/ ./domain/lead/ ./internal/verifymap/
 domain/settings/**  ./domain/settings/ ./adapters/delivery/laravel/handlers/settings/ ./domain/lead/ ./domain/nodes/ ./domain/verify/ ./internal/verifymap/
-domain/verify/**  ./domain/verify/ ./domain/lead/ ./internal/verifymap/
+domain/verify/**  ./domain/verify/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
 domain/workspace/**  ./domain/workspace/ ./adapters/container/docker/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
 internal/buildinfo/**  ./internal/buildinfo/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/settings/ ./internal/verifymap/
 internal/turn/**  ./internal/turn/ ./internal/verifymap/

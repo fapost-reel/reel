@@ -517,19 +517,31 @@ func (e *Engine) SyncTask(ctx context.Context, project, task string) (TaskFiles,
 	return files, brief, err
 }
 
+// Begun is what was found out before the start of a run.
+type Begun struct {
+	// Level, when set, is the level of the project the base was chosen for: under another one the start
+	// is refused.
+	Level reach.Level
+	// Programs says which version of a program the project asks for and the sandbox does not find, ""
+	// for none. The journal has it from the run's first event on.
+	Programs string
+}
+
+// otherPrograms is the event that holds Begun.Programs.
+const otherPrograms = "run.programs"
+
 // StartManual starts a run of any task in the project's main checkout. It takes no slot.
-func (e *Engine) StartManual(ctx context.Context, project, task, baseCommit string) (Run, error) {
+func (e *Engine) StartManual(ctx context.Context, project, task, baseCommit string, begun ...Begun) (Run, error) {
 	p, err := e.project(ctx, project)
 	if err != nil {
 		return Run{}, err
 	}
-	return e.start(ctx, project, task, baseCommit, p.Path, func(*change, Project) (Mode, error) { return Manual, nil })
+	return e.start(ctx, project, task, baseCommit, p.Path, begun, func(*change, Project) (Mode, error) { return Manual, nil })
 }
 
 // StartAutopilot starts the run the autopilot takes a task into, in a tree of its own, when the
-// project and the machine have a place for it. chosenFor, when given, is the level of the project
-// the base was chosen for: under another one the start is refused.
-func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, tree string, chosenFor ...reach.Level) (Run, error) {
+// project and the machine have a place for it.
+func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, tree string, begun ...Begun) (Run, error) {
 	if e.MayDrive != nil {
 		p, err := e.project(ctx, project)
 		if err != nil {
@@ -539,7 +551,7 @@ func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, 
 			return Run{}, err
 		}
 	}
-	return e.start(ctx, project, task, baseCommit, tree, func(c *change, p Project) (Mode, error) {
+	return e.start(ctx, project, task, baseCommit, tree, begun, func(c *change, p Project) (Mode, error) {
 		mode := Mode(p.Autopilot)
 		switch {
 		case p.Autopilot == Off:
@@ -548,7 +560,7 @@ func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, 
 			return "", fmt.Errorf("%w: the autopilot is suspended: %s", ErrRefused, p.Suspended)
 		case !filepath.IsAbs(tree) || filepath.Clean(tree) == p.Path:
 			return "", fmt.Errorf("%w: an autopilot run needs a tree of its own", ErrRefused)
-		case len(chosenFor) > 0 && p.Reach != chosenFor[0]:
+		case len(begun) > 0 && begun[0].Level != "" && p.Reach != begun[0].Level:
 			return "", ErrLevelMoved
 		}
 		ready, err := c.Runs(RunFilter{Project: project, Status: RunReady})
@@ -577,7 +589,7 @@ func (e *Engine) StartAutopilot(ctx context.Context, project, task, baseCommit, 
 	})
 }
 
-func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree string, admit func(*change, Project) (Mode, error)) (Run, error) {
+func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree string, begun []Begun, admit func(*change, Project) (Mode, error)) (Run, error) {
 	files, brief, err := e.SyncTask(ctx, project, task)
 	if err != nil {
 		return Run{}, err
@@ -650,6 +662,14 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 		}
 		if err := c.event(runScope(&run), "run.started", string(mode)); err != nil {
 			return err
+		}
+		for _, b := range begun {
+			if b.Programs == "" {
+				continue
+			}
+			if err := c.event(runScope(&run), otherPrograms, b.Programs); err != nil {
+				return err
+			}
 		}
 		return c.newNode(&run, route.Stages[0], []string{brief}, "")
 	})

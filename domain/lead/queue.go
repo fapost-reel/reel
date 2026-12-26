@@ -295,9 +295,9 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 		}
 	}
 	// Before the tree: a task whose checks have nowhere to run is not started.
-	var contained bool
+	var where executors.Place
 	if checkable(team) {
-		where, err := l.place(ctx, p, base)
+		where, err = l.place(ctx, p, base)
 		switch {
 		case ctx.Err() != nil:
 			return nil
@@ -306,7 +306,14 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 		case err != nil:
 			return err
 		}
-		contained = where.Kind == verify.InContainer
+	}
+	begun := nodes.Begun{Level: p.Reach}
+	begun.Programs, err = l.programs(ctx, p, base, team.Profiles, where)
+	switch {
+	case ctx.Err() != nil:
+		return nil
+	case err != nil:
+		return l.suspend(ctx, p, "No task was started", err, "Put that right")
 	}
 	derived, err := l.Engine.Source.Derived(ctx, p.Path, base, team.Profiles)
 	if err != nil {
@@ -322,13 +329,13 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 			return d.Path == named || strings.HasPrefix(d.Path, named+"/")
 		})
 	})
-	return l.start(ctx, t, p, task, base, mend, team.Carry, derived, contained)
+	return l.start(ctx, t, p, task, base, mend, team.Carry, derived, where.Kind == verify.InContainer, begun)
 }
 
 // start makes a tree and the run in it. Making the tree takes a while, so Jig's files are read
 // once more, and StartAutopilot asks what the database knows once more in one transaction: whatever
 // changed since is refused, and the tree goes.
-func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, base string, mend func() string, carry []string, derived settings.Derived, contained bool) error {
+func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, base string, mend func() string, carry []string, derived settings.Derived, contained bool, begun nodes.Begun) error {
 	// The tree is made from the repository that has the base.
 	from := p.Path
 	if l.Bases != nil {
@@ -393,7 +400,7 @@ func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, bas
 		remove()
 		return nil
 	}
-	started, err := l.Engine.StartAutopilot(ctx, p.ID, task, base, tree.Path, p.Reach)
+	started, err := l.Engine.StartAutopilot(ctx, p.ID, task, base, tree.Path, begun)
 	if err == nil {
 		if len(without) > 0 {
 			// The run is under way and keeps its tree, whatever becomes of the words.

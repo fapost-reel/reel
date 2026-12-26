@@ -93,7 +93,9 @@ type Leader struct {
 	Trees    workspace.Trees
 	// Containers finds the container a project lives in, nil where no check runs in one.
 	Containers workspace.Containers
-	Outbox     Outbox
+	// Programs finds the versions of programs a stage would find, nil where none is asked for.
+	Programs workspace.Programs
+	Outbox   Outbox
 	// Head is the full hash of the commit the main checkout at root stands on.
 	Head func(ctx context.Context, root string) (string, error)
 	// Base is the full hash of the commit a run the autopilot takes by itself starts from, when
