@@ -28,6 +28,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/builds/local"
 	"github.com/fapost-reel/reel/adapters/delivery/daemon"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
+	"github.com/fapost-reel/reel/adapters/desktop/launchd"
 	"github.com/fapost-reel/reel/adapters/store/files"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	jig "github.com/fapost-reel/reel/adapters/tasks/jig"
@@ -58,6 +59,11 @@ const (
 	ownVar = "REEL_TEST_OWN"
 	// keptVar is the file the played program says it runs from.
 	keptVar = "REEL_TEST_KEPT"
+	// loginHomeVar and launchctlVar are the temporary home and the fake launchctl of a start at login,
+	// openedVar a file the played parent writes what its browser is given.
+	loginHomeVar = "REEL_TEST_LOGIN_HOME"
+	launchctlVar = "REEL_TEST_LAUNCHCTL"
+	openedVar    = "REEL_TEST_OPENED"
 )
 
 // lateEvent in killVar has something written into the journal while the build that runs is asked to
@@ -140,6 +146,11 @@ func touched(what string) {
 // play is the test binary as a program that a parent or a test started. A build behaves as told
 // only where a switch starts it for good, so that its trial on a copy of the records passes.
 func play(as string) int {
+	// Nothing, unless the test gave a temporary home and a launchctl of its own.
+	loginAgent = launchd.Agent{}
+	if home, fake := os.Getenv(loginHomeVar), os.Getenv(launchctlVar); home != "" && fake != "" {
+		loginAgent = launchd.Agent{Home: home, Launchctl: fake, UID: 501}
+	}
 	switching := os.Getenv(local.SwitchVar) == "1"
 	if as != "parent" {
 		if f, err := os.OpenFile(os.Getenv(pidsVar), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
@@ -166,6 +177,16 @@ func play(as string) int {
 	nothing := func() error { return nil }
 	switch {
 	case as == "parent":
+		if file := os.Getenv(openedVar); file != "" {
+			browser = func(link string) error {
+				f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+				if err == nil {
+					_, err = fmt.Fprintln(f, link)
+					err = errors.Join(err, f.Close())
+				}
+				return err
+			}
+		}
 		step := os.Getenv(killVar)
 		parentAt = func(at string) {
 			if at == "trying" && step == lateEvent {

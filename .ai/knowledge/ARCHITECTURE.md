@@ -55,7 +55,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **The daemon and the interface** (adr-20261222-one-door-in-front-of-the-daemon, convention-daemon-and-page):
   - `cmd/reel` — the program, which keeps the last build that served beside the records (`last-good/` of the data folder) and
     says on "This Mac" which build runs and what a stop would cut off; and where the product's adapters are wired: the command `serve`
-    (adr-20261222-everything-is-done-on-the-page), and `mcp`, which an agent's client starts
+    (adr-20261222-everything-is-done-on-the-page), `login`, which starts stable when the person logs in, and `mcp`, which an agent's client starts
     (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own); running a task needs macOS, elsewhere the page only shows;
   - `serve --next` is the line *next* beside stable: a data folder marked `next`, no messages, checks closed and in no container, and no project
     that stable has (`nodes.Engine.MayAdd` and `MayDrive`, asked over the other line's socket);
@@ -76,6 +76,9 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own);
   - `adapters/desktop/macos` — the system's window that chooses a project's folder, for the interface's `Folders`, and Reel's notifications, shown by
     `Reel.app`, a small Swift program that `make build` compiles into `reel`; macOS only;
+  - `adapters/desktop/launchd` — the launchd agent that starts stable when the person logs in: its file, the copy of the program it
+    runs, the record of its starts and their log, outside the data folder; `cmd/reel` alone gives it the home and `launchctl`
+    (`reel login`, `reel serve --at-login`, the row on "This Mac");
   - `adapters/channel/telegram` — messages through the person's own bot;
   - `adapters/delivery/laravel` — the framework application: pages, actions, Reverb and the Vue interface; `live`
     tells the pages of new events. It shows all projects on one page (feature-all-projects-page) and runs (feature-run-list), adds projects, creates tasks (feature-new-task-page), starts, answers,
@@ -162,7 +165,7 @@ Adapters live under `adapters/<port>/<name>/`.
 | sandbox | seatbelt |
 | trees | apfs |
 | containers | docker |
-| desktop | macos: the window that chooses a folder, notifications |
+| desktop | macos: the window that chooses a folder, notifications; launchd: starting at login |
 | secrets | keychain |
 | store | sqlite, files |
 | tasks | jig |

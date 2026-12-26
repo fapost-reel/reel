@@ -54,7 +54,7 @@ release:
 # .claude/hooks/before-command.sh asks for it before `jig task ship`; so the list cannot be shortened on the command line.
 override MAC := ./cmd/reel/ ./adapters/runtime/ship/ ./adapters/runtime/claude-code/ ./adapters/tasks/jig/ ./adapters/project/git/ \
 	./adapters/delivery/laravel/handlers/runs/ \
-	./adapters/sandbox/seatbelt/ ./adapters/trees/apfs/ ./adapters/secrets/keychain/ ./adapters/desktop/macos/ \
+	./adapters/sandbox/seatbelt/ ./adapters/trees/apfs/ ./adapters/secrets/keychain/ ./adapters/desktop/macos/ ./adapters/desktop/launchd/ \
 	./cmd/reel-build/ ./internal/turn/
 
 mac:

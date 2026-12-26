@@ -278,7 +278,7 @@ func (m maker) stand(folder local.Folder, b builds.Build) error {
 			if err := folder.Save(builds.State{Current: b.Commit}); err != nil {
 				return err
 			}
-			fmt.Fprintf(m.out, "%s is stable. `reel serve` runs it from now on; a Reel that runs goes on until it is stopped.\n", name)
+			fmt.Fprintf(m.out, "%s is stable. `reel serve` runs it from now on; a Reel that runs goes on until it is stopped: Ctrl+C in its terminal, or `reel login stop` for one started at login.\n", name)
 			return nil
 		}
 	}

@@ -22,6 +22,7 @@ import (
 	"github.com/fapost-reel/reel/domain/builds"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/release"
+	"github.com/fapost-reel/reel/internal/putfile"
 )
 
 const (
@@ -386,7 +387,7 @@ func (s *switcher) try(ctx context.Context, program, commit, copied string) erro
 	if copied == "" {
 		err = sqlite.CopyTo(ctx, s.data, dir)
 	} else {
-		err = copyFile(filepath.Join(sqlite.BackupsDir(s.data), copied), filepath.Join(dir, sqlite.File))
+		err = putfile.Copy(filepath.Join(sqlite.BackupsDir(s.data), copied), filepath.Join(dir, sqlite.File))
 	}
 	if err == nil {
 		err = os.WriteFile(filepath.Join(dir, daemon.DemoMark), nil, 0o600)
