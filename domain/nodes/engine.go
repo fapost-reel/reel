@@ -711,6 +711,10 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 			Route: route, Brief: brief, BaseCommit: baseCommit, Tree: filepath.Clean(tree), Fix: own != nil && told == nil, Release: told != nil, Previous: previous, CreatedAt: c.now,
 		}
 		if previous != "" {
+			// A run is not replaced under a conversation or a draft that waits.
+			if err := e.classFree(c, previous); err != nil {
+				return err
+			}
 			if err := c.replaceNotes(previous, project, task); err != nil {
 				return err
 			}

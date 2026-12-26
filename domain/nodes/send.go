@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
@@ -152,6 +153,9 @@ func (e *Engine) Send(ctx context.Context, run, digest string, merge bool) error
 	})
 }
 
+// askWithin is how long a press waits for the forge's word on the branch.
+const askWithin = time.Minute
+
 // stillNoted refuses the yes to a release's notes unless the forge says, in this very call, that the
 // default branch holds nothing after what they tell. It is asked here, so that every press takes it:
 // the run's own page, the release's and a proposal's. Ship and the merge ask again.
@@ -173,7 +177,10 @@ func (e *Engine) stillNoted(ctx context.Context, run string) error {
 	if e.Branch == nil {
 		return unknown(errors.New("this Reel cannot ask the forge"))
 	}
-	switch tip, err := e.Branch(ctx, p.Path, p.Account); {
+	// A press holds off every other one on a run meanwhile, so a silent forge is not waited for long.
+	asking, done := context.WithTimeout(ctx, askWithin)
+	defer done()
+	switch tip, err := e.Branch(asking, p.Path, p.Account); {
 	case err != nil:
 		return unknown(err)
 	case tip != r.BaseCommit:
