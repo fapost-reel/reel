@@ -11,6 +11,7 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/daemon"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
+	"github.com/fapost-reel/reel/internal/putfile"
 )
 
 // lastGood is where the program that last served the data directory is kept, so that records that
@@ -33,27 +34,7 @@ func keepLastGood(data, program string) (err error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	partial := filepath.Join(dir, ".reel.partial")
-	if err := os.Remove(partial); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	if clone(program, partial) != nil {
-		if err := copyFile(program, partial); err != nil {
-			_ = os.Remove(partial)
-			return err
-		}
-	}
-	if err := os.Chmod(partial, 0o700); err != nil {
-		return err
-	}
-	// The name is given only to content that would survive a crash.
-	if err := syncPath(partial); err != nil {
-		return err
-	}
-	if err := os.Rename(partial, kept); err != nil {
-		return err
-	}
-	return syncPath(dir)
+	return putfile.Program(program, kept)
 }
 
 // sameContent reports whether two files hold the same bytes; a second one that is not there holds
@@ -96,28 +77,6 @@ func sameContent(a, b string) (bool, error) {
 			return false, err
 		}
 	}
-}
-
-func copyFile(from, to string) error {
-	in, err := os.Open(from)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o700)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(out, in)
-	return errors.Join(err, out.Close())
-}
-
-func syncPath(path string) error {
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	return errors.Join(f.Sync(), f.Close())
 }
 
 // withLastGood adds to a failed migration the program that can open the records as they were.

@@ -228,6 +228,14 @@ contract only grows and each side ignores what it does not know.
 - MUST say `Failed` with what to do when macOS may not show a notification, and `Unknown` while macOS still asks the person.
 - MUST give a text to a program so that it cannot be read as an option, and open no address but one of this machine.
 
+**The launchd agent** (`adapters/desktop/launchd`, no port of the core: `cmd/reel` uses it as it is)
+
+- MUST take the person's home and `launchctl` from whoever uses it, and refuse everything without them.
+- MUST leave nothing of a turning on that failed, and say that it is off where it was on before.
+- MUST NOT stop a Reel that works when it is turned on or off; only `reel login stop` does, and only the process that holds the lock.
+- MUST NOT write into its file, or into the log, a proxy address that may hold a password, or a one-time link.
+- MUST give up on a Reel that does not come up, keep why, and leave launchd nothing to start again.
+
 **Containers** (`domain/workspace`), the container a project lives in
 
 - MAY refuse, and read from Docker the containers, their folders, labels, state, `MY_USER` and the names, not the values, of the variables that lead a Laravel to its database.

@@ -36,6 +36,8 @@ reviewed_at: 2026-12-26
 - MUST answer every request with "Reel is starting" until its parent says "work".
 - How the builds stand is asked for on every page (`GET /reel`), since a switch writes no event; a Reel that was started by itself
   is asked nothing. A press that is refused answers with the reason and changes nothing.
+- A parent that launchd started MUST open the page itself after a switch, for each build but the first, since nothing else does;
+  on a failure it writes only that it failed, never the link. It opens none at a start at login or after a crash.
 
 **The live messages** (`adapters/delivery/laravel/live`)
 

@@ -90,6 +90,8 @@ type Deps struct {
 	Backups  string
 	// Builds switches between builds of Reel; nil where there are none, see settings.Builds.
 	Builds settings.Builds
+	// Login starts Reel at login; nil leaves it out, as in next, see settings.Login.
+	Login settings.Login
 	// What the knowledge page asks of the leader; see knowledge.Handler. Each may be left out.
 	Decisions   knowledge.Decisions
 	NoDecisions string
@@ -211,7 +213,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 			Changes: d.Changes, NoChanges: d.NoChanges, Scripts: d.Scripts, NoScripts: d.NoRuns,
 			Places: d.Places, HomeTools: d.HomeTools, NoPlaces: d.NoRuns, Home: d.Home,
 			DefaultBranch: d.DefaultBranch, Words: d.Words, Tokens: d.Tokens, NoTokens: d.NoTokens, Messages: d.Messages, NoMessages: cmp.Or(d.NoMessages, d.NoRuns), Address: origin, Data: d.Data,
-			Build: d.Build, LastCopy: d.LastCopy, Backups: d.Backups, Builds: d.Builds,
+			Build: d.Build, LastCopy: d.LastCopy, Backups: d.Backups, Builds: d.Builds, Login: d.Login,
 			Stable: d.Stable, ChecksClosed: d.ChecksClosed},
 	}
 	app, err := laravel.New(bootstrap.Options(bootstrap.Settings{

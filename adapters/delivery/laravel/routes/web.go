@@ -126,6 +126,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/reel/back", h.Settings.BackBuild)
 	r.Post("/reel/cancel", h.Settings.CancelSwitch)
 	r.Post("/reel/dismiss", h.Settings.DismissFailed)
+	r.Post("/reel/login", h.Settings.SetLogin)
 	r.Post("/machine/parallel", h.Settings.MachineParallel)
 	r.Post("/machine/notices", h.Settings.Notify)
 	r.Post("/machine/telegram/token", h.Settings.SaveToken)

@@ -93,5 +93,7 @@ func All() []Setting {
 		{Name: "notify_mac", Owner: OfMachine, Default: "on"},
 		{Name: "address", Owner: OfMachine},
 		{Name: "data_dir", Owner: OfMachine},
+		// Jig has none: it starts no daemon.
+		{Name: "start_at_login", Owner: OfMachine, Default: "off"},
 	}
 }

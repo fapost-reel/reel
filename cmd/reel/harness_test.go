@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/adapters/container/docker"
+	"github.com/fapost-reel/reel/adapters/desktop/launchd"
 )
 
 var (
@@ -51,6 +52,8 @@ func TestMain(m *testing.M) {
 	}
 	browser = func(string) error { return errors.New("a test opens no browser") }
 	folders = noFolders{}
+	// Refuses everything: launchctl changes the real Mac whatever HOME says.
+	loginAgent = launchd.Agent{}
 	newDocker = func(data string, launch docker.Launcher) *docker.Docker { return docker.At("", data, launch) }
 	// No test copies the test binary into each of its data directories.
 	running = func() (string, error) { return "", nil }
