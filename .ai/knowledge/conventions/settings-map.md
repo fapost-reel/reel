@@ -137,6 +137,10 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `resources/js/pages/Knowledge.vue` | `freshFor` 30 s between two readings the window's focus asks for; `endedFor` 1 day that a merged or failed set stands on the page |
 | `handlers/specs/specs.go` | `within` 2 min for a request over all |
 | `resources/js/pages/Specs.vue` | `freshFor` 30 s before the window's focus reads the default branch again, the tasks alone before it; `endedFor` 1 day that a merged or failed set of roadmap edits stands on the page |
+| `domain/lead/release_run.go` | To fill the form of a project's release rules, `lookedAt` 80 files at the top of the default branch are read for the last number and `hinted` 12 lines of `CONTRIBUTING.md` are shown; the forge is asked within `forgeWithin` |
+| `domain/nodes/files.go` | `MaxCheckedFile` 8 MB, the greatest file a check of a release reads |
+| `handlers/release/release.go` | `within` 2 min for a request that reads the release |
+| `resources/js/pages/Release.vue` | `freshFor` 30 s before the window's focus reads the default branch again; 5 changes and 3 queued tasks are shown, the rest behind "more" |
 | `resources/js/components/FileItemForm.vue` | A task filed from a roadmap item has priority 4 unless the person picks another |
 | `resources/js/components/KnowledgeDocument.vue` | `few` 4 files of a glob stand open, the others behind "more"; `compared` 4 million, lines of the one text times lines of the other, above which no difference is shown |
 | `domain/workspace/hometools.go` | `homeVersion`: the name of a tool's version has at most 80 characters |
