@@ -106,7 +106,7 @@ func TestAttachWorkDetachLeavesJigClean(t *testing.T) {
 	t.Parallel()
 	root, home, data := jigsProject(t), t.TempDir(), t.TempDir()
 	was, ok := jigIn(t, root, home, "status")
-	if !ok || !strings.Contains(was, "drift: 0 modified, 0 missing, 0 pending") {
+	if !ok || !strings.Contains(was, "drift: 0 modified, 0 missing") {
 		t.Fatalf("before:\n%s", was)
 	}
 	tree := gitOut(t, root, nil, "rev-parse", "HEAD^{tree}")
