@@ -30,7 +30,7 @@ func TestAnOlderDatabaseAllowsNoToolOfTheHomeFolder(t *testing.T) {
 	now := newFixture(t)
 	before := 0
 	for i, m := range migrations() {
-		if m.Name == "0015_home_tools" {
+		if m.Name == "0016_home_tools" {
 			before = i
 		}
 	}

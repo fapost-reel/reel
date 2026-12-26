@@ -52,6 +52,11 @@ An implementation of a port keeps these promises, and its tests show it.
   deferred P0 or P1; it changes and removes none of them. Asked of the task `""`, `Findings` gives the rows of every task
   of the project, and of no other.
 - MUST keep one notice of an event on a channel, whoever inserts it again, and refuse a state of it that goes back.
+- MUST keep a proposal as it was written and give each a number of its own; of one that exists it writes only the state,
+  the outcome, who settled it and when, once, through `SettleProposal`, which refuses (`ErrRefused`) one that is no longer
+  open and names an unknown one `ErrNotFound`. It deletes none. `Proposals` gives a project's open ones in the order they
+  were made, and its settled ones newest first, up to the limit. Pinned by `adapters/store/sqlite/proposals_test.go`;
+  which proposal stands and who may settle it is the domain's (adr-20261226-an-agent-proposes-and-only-a-persons-press-carries-it-out).
 - MUST NOT decide which move is allowed, change what is finished, or put 0 for missing data.
 - A change that writes what an older build would not understand brings a migration, even an empty one. An older build refuses
   records by the names of the migrations alone, so without one it opens them and writes over what it cannot read.

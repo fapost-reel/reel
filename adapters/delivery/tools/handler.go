@@ -88,11 +88,12 @@ func (h *Handler) told(tool string, err error) string {
 var acting = map[string]func(c call) (any, error){
 	"file_tasks": call.fileTasks, "edit_task": call.editTask, "change_queue": call.changeQueue,
 	"start_task": call.startTask, "pause_run": call.pauseRun, "resume_run": call.resumeRun, "stop_stage": call.stopStage,
+	"propose": call.propose,
 }
 
 var reading = map[string]func(c call) (any, error){
 	"projects": call.projects, "queue": call.queue, "runs": call.runs, "run": call.viewRun,
-	"task": call.task, "specs": call.specs, "spec": call.spec,
+	"task": call.task, "specs": call.specs, "spec": call.spec, "waiting": call.waiting,
 }
 
 func (h *Handler) run(r *http.Request, name string) (string, error) {

@@ -14,6 +14,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/specs"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/waiting"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
 )
 
@@ -27,6 +28,7 @@ type Handlers struct {
 	Projects  *projects.Handler
 	Settings  *settings.Handler
 	Specs     *specs.Handler
+	Waiting   *waiting.Handler
 	Terminals *terminal.Terminals
 }
 
@@ -36,6 +38,9 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}", h.Runs.Show)
 	r.Get("/projects/{project}/runs/{run}", h.Runs.Show)
 	r.Get("/projects/{project}/decisions", h.Decisions.Index)
+	r.Get("/projects/{project}/waiting", h.Waiting.Show)
+	r.Post("/projects/{project}/proposals/{proposal}/take", h.Waiting.Take)
+	r.Post("/projects/{project}/proposals/{proposal}/decline", h.Waiting.Decline)
 	r.Get("/projects/{project}/queue", h.Queue.Show)
 	r.Post("/projects/{project}/queue/change", h.Queue.Change)
 	r.Post("/projects/{project}/queue/prune", h.Queue.Prune)

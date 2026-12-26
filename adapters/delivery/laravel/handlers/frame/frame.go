@@ -16,9 +16,9 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
-	"github.com/fapost-reel/reel/domain/reach"
 )
 
 const (
@@ -124,6 +124,8 @@ type Frame struct {
 	// Decided are the autopilot's newest decisions, DecidedCount all it ever made.
 	Decided      []Decision
 	DecidedCount int
+	// Waiting is how many things wait for the person in the project.
+	Waiting int
 	// Notice is nil when there is nothing to warn of.
 	Notice *Notice
 	// Now is when this was read, by the server's clock.
@@ -134,7 +136,7 @@ type Frame struct {
 func (f Frame) Props() inertia.Props {
 	return inertia.Props{
 		"projects": f.Projects, "project": f.Project, "autopilot": f.Autopilot, "runs": f.Runs,
-		"decided": f.Decided, "decidedCount": f.DecidedCount, "notice": f.Notice, "now": f.Now,
+		"decided": f.Decided, "decidedCount": f.DecidedCount, "waitingCount": f.Waiting, "notice": f.Notice, "now": f.Now,
 	}
 }
 
@@ -183,7 +185,7 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 			continue
 		}
 		if len(f.Runs) >= runsShown && r.Status != nodes.RunWaiting {
-			asks, err := asksMerge(tx, r)
+			asks, err := acts.AsksMerge(tx, r)
 			if err != nil {
 				return f, err
 			}
@@ -201,6 +203,11 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 		}
 		f.Runs = append(f.Runs, run)
 	}
+	waits, err := acts.ForPerson(tx, project)
+	if err != nil {
+		return f, err
+	}
+	f.Waiting = waits.Count()
 	// The count takes reading them all: the store has no count of its own.
 	decisions, err := tx.AutopilotDecisions(project, 0)
 	if err != nil {
@@ -243,7 +250,7 @@ func NewRun(tx nodes.Tx, r nodes.Run) (Run, error) {
 		return out, err
 	}
 	out.Strip = strip(r, made)
-	if out.AsksMerge, err = asksMerge(tx, r); err != nil {
+	if out.AsksMerge, err = acts.AsksMerge(tx, r); err != nil {
 		return out, err
 	}
 	out.Script, err = scriptMark(tx, r)
@@ -264,17 +271,6 @@ func scriptMark(tx nodes.Tx, r nodes.Run) (string, error) {
 		all = append(all, s)
 	}
 	return nodes.ScriptMark(all...), nil
-}
-
-// asksMerge reports whether a finished run waits for a person's answer about its merge: a manual run
-// that was to be merged, or one of the autopilot whose change raises the version or
-// was not all checked here.
-func asksMerge(tx nodes.Tx, r nodes.Run) (bool, error) {
-	if r.Status != nodes.RunCompleted || r.Reach != reach.Merge {
-		return false, nil
-	}
-	p, err := nodes.PullOf(tx, r.ID)
-	return p.Waits(), err
 }
 
 // strip reads each stage off its newest node. The node a waiting run is at is the one waited on,
