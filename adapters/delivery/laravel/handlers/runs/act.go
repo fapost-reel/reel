@@ -43,9 +43,10 @@ func (h *Handler) Answer(r *web.Request) *web.Response {
 	}
 	list := make([]artifacts.Answer, len(form.Answers))
 	for i, a := range form.Answers {
-		if list[i] = (artifacts.Answer{ID: a.ID, Choice: a.Choice}); a.Choice == "" {
-			return web.Invalid("action", "Give every question an answer.")
-		}
+		list[i] = artifacts.Answer{ID: a.ID, Choice: a.Choice}
+	}
+	if err := acts.Answered(list); err != nil {
+		return web.Invalid("action", said(err))
 	}
 	return h.act(r, &form.Named, "", func(ctx context.Context, run string) error { return h.Engine.Answer(ctx, run, list) })
 }

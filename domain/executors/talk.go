@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"time"
+
+	"github.com/fapost-reel/reel/domain/workspace"
 )
 
 // ConversationLimit is the longest a conversation may last. What a runtime needs for one, such as a
@@ -66,6 +68,8 @@ type Talk struct {
 	// Keep hands the session back at the end. Without it nothing that was said is kept on the disk,
 	// and Memory is not used.
 	Keep bool
+	// Tools are as those of a Request. They hold until the conversation ends.
+	Tools []workspace.HomeTool
 }
 
 // Conversation is one started agent: what it writes to its terminal is read from it, and what the

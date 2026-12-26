@@ -149,6 +149,9 @@ func (l *Leader) ready(ctx context.Context, project, task string, may func(root 
 	} else if err != nil {
 		return "", err
 	}
+	if _, err := l.homeTools(p); err != nil {
+		return "", err
+	}
 	if checkable(team) {
 		if _, err := l.place(ctx, p, head); err != nil {
 			return "", err

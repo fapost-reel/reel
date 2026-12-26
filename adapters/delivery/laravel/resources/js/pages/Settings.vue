@@ -4,6 +4,7 @@ import { ask } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
 import CheckPlace from '../components/CheckPlace.vue'
 import Command from '../components/Command.vue'
+import HomeTools from '../components/HomeTools.vue'
 import ProjectScripts from '../components/ProjectScripts.vue'
 import SettingRow from '../components/SettingRow.vue'
 import TeamSettings from '../components/TeamSettings.vue'
@@ -152,6 +153,7 @@ watch(
                 </table>
             </section>
             <CheckPlace :key="project.id" :address="address('')" />
+            <HomeTools :key="project.id" :address="address('')" />
             <ProjectScripts :key="project.id" :address="address('')" />
             <TeamSettings :key="project.id" :team="team" :base="base" :change="teamChange ?? null" :address="address('')" :level="autopilot.reach" />
         </div>

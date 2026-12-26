@@ -91,19 +91,23 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 		w.waived, err = nodes.Waivers(tx, run)
 		return w, err
 	}
-	if run.Need != nodes.NeedAnswer && run.Need != nodes.NeedCircling && run.Need != nodes.NeedClass || last.Output == "" {
-		return w, nil
-	}
-	out, err := tx.Artifact(last.Output)
-	if err != nil {
-		return nil, err
-	}
-	want := []artifacts.Kind{artifacts.Questions}
-	if run.Need == nodes.NeedClass {
-		want = []artifacts.Kind{artifacts.Discovery, artifacts.Design, artifacts.Specification, artifacts.Alternatives, artifacts.Plan, artifacts.Change, artifacts.Classification}
-	}
-	if slices.Contains(want, out.Kind) {
-		w.asked, w.askedKind = out.Digest, out.Kind
+	switch run.Need {
+	case nodes.NeedAnswer, nodes.NeedCircling:
+		w.askedKind = artifacts.Questions
+		w.asked, err = acts.Asked(tx, run, made)
+		return w, err
+	case nodes.NeedClass:
+		if last.Output == "" {
+			return w, nil
+		}
+		out, err := tx.Artifact(last.Output)
+		if err != nil {
+			return nil, err
+		}
+		want := []artifacts.Kind{artifacts.Discovery, artifacts.Design, artifacts.Specification, artifacts.Alternatives, artifacts.Plan, artifacts.Change, artifacts.Classification}
+		if slices.Contains(want, out.Kind) {
+			w.asked, w.askedKind = out.Digest, out.Kind
+		}
 	}
 	return w, nil
 }
@@ -161,11 +165,7 @@ func (h *Handler) withQuestions(ctx context.Context, w *Waiting) *Waiting {
 	if w == nil || w.asked == "" {
 		return w
 	}
-	content, err := h.Content.Get(ctx, w.asked)
-	var questions []artifacts.Question
-	if err == nil {
-		questions, err = artifacts.ParseQuestions(content)
-	}
+	questions, err := acts.ReadQuestions(ctx, h.Content, w.asked)
 	if err != nil {
 		h.Log.Warn("the questions of a run cannot be read", "digest", w.asked, "error", err)
 		w.Error = "The questions cannot be read: their file was changed on disk or cannot be opened."

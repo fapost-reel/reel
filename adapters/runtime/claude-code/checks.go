@@ -218,8 +218,9 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 			return none, err
 		}
 	}
-	// What a container gave is neither carried nor kept: it is not only the tree that was checked.
-	if box != nil {
+	// What a container gave is neither carried nor kept: it is not only the tree that was checked. Nor is
+	// what a tool of the home folder ran: a package installed into it changes no key.
+	if box != nil || len(a.request.Tools) > 0 {
 		kept = nil
 	}
 	if kept != nil {
@@ -564,7 +565,7 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 		process, err = a.runtime.Sandbox.Start(ctx, here.limits, workspace.Command{
 			// The login shell of the agent's own commands, so that a check finds the tools they find.
 			Path: "/bin/zsh", Args: append([]string{"-lc", `exec "$@"`, "zsh"}, here.args...),
-			Env: override(nodeEnv(a.program, a.home, a.limits.State), here.env...), Stdin: stdin, Stdout: toStdout, Stderr: stderr,
+			Env: override(a.env(), here.env...), Stdin: stdin, Stdout: toStdout, Stderr: stderr,
 		})
 	}
 	_ = toStdout.Close()

@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { router } from '@inertiajs/vue3'
 import Project from './pages/Project.vue'
-import type { Gate, Run, RunEntry, Waiting } from './types'
+import WaitingPage from './pages/Waiting.vue'
+import type { Gate, Proposal, Run, RunEntry, Waiting, WaitingItem } from './types'
 
 vi.mock('./socket', () => ({ frameProps: [], choose: vi.fn(), useLive: () => ref('live') }))
 vi.mock('@inertiajs/vue3', () => ({
@@ -105,6 +106,54 @@ describe('cancelling a run at a stop', () => {
         expect(page.find('.dock').text()).toContain('Cancel this run?')
         await page.setProps({ waiting: { ...waiting, need, stop: 8 } })
         expect(page.find('.dock').text()).not.toContain('Cancel this run?')
+    })
+})
+
+// The list of what waits for the person holds the same rule, for its own cards.
+describe('cancelling a run from the list of what waits', () => {
+    const proposal: Proposal = {
+        id: 6, kind: 'cancel_run', run: 'r1', task: 'small-change', reason: 'moot', client: 'Claude Code', madeAt: at, answers: [],
+        position: '', state: 'open', why: '', outcome: '', by: '', settledAt: null,
+    }
+    const item = (kind: WaitingItem['kind'], proposals: Proposal[]): WaitingItem => ({
+        kind, run: 'r1', task: 'small-change', class: 'T1', need: '', reason: '', stage: 'implement', node: 'n1', stop: 7, at,
+        questions: [], unreadable: '', asked: null, proposals,
+    })
+    const list = (important: WaitingItem[], rest: WaitingItem[]) =>
+        mount(WaitingPage, {
+            props: {
+                projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
+                runs: [], decided: [], decidedCount: 0, now: at, list: { important, rest, outdated: [], decided: [] },
+            },
+            global: { stubs: { AppLayout: { template: '<div><slot /></div>' } } },
+        })
+    const click = (page: ReturnType<typeof list>, text: string) => page.findAll('button').find((b) => b.text() === text)!.trigger('click')
+    const posts = () => vi.mocked(router.post).mock.calls.map(([path, data]) => [path, data])
+
+    it.each<[string, WaitingItem[], WaitingItem[]]>([
+        ['under a design', [item('gate', [proposal])], []],
+        ['on a card of a stop', [], [item('stop', [proposal])]],
+        ['on its own', [], [item('proposal', [proposal])]],
+    ])('asks in place before an agent’s proposal is taken: %s', async (_, important, rest) => {
+        const page = list(important, rest)
+        await click(page, 'Cancel run r1 of small-change')
+        expect(posts()).toEqual([])
+        expect(page.text()).toContain('Cancel this run?')
+        // The person's cancel holds the proposal's number, so no reason is asked for that would be dropped.
+        expect(page.find('[aria-label="Why the run is cancelled"]').exists()).toBe(false)
+        await click(page, 'Keep it')
+        expect(page.text()).not.toContain('Cancel this run?')
+        await click(page, 'Cancel run r1 of small-change')
+        await click(page, 'Cancel the run')
+        expect(posts()).toEqual([['/projects/p/proposals/6/take', {}]])
+    })
+
+    it('asks in place on the card of what would be sent', async () => {
+        const page = list([], [item('send', [])])
+        await click(page, 'Cancel the run')
+        expect(posts()).toEqual([])
+        await click(page, 'Cancel the run')
+        expect(posts()).toEqual([['/projects/p/runs/r1/cancel', { node: 'n1', stop: 7 }]])
     })
 })
 

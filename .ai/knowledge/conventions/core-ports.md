@@ -27,6 +27,7 @@ paths:
   - "domain/builds/**"
   - "adapters/builds/**"
   - domain/nodes/other.go
+  - "adapters/hometools/**"
 summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Trees, Forge, Secrets, Keeper, Telegram and Desktop, and whoever signals the end of an external stage, may, must and must not do.
 reviewed_at: 2026-12-26
 ---
@@ -51,6 +52,11 @@ An implementation of a port keeps these promises, and its tests show it.
   deferred P0 or P1; it changes and removes none of them. Asked of the task `""`, `Findings` gives the rows of every task
   of the project, and of no other.
 - MUST keep one notice of an event on a channel, whoever inserts it again, and refuse a state of it that goes back.
+- MUST keep a proposal as it was written and give each a number of its own; of one that exists it writes only the state,
+  the outcome, who settled it and when, once, through `SettleProposal`, which refuses (`ErrRefused`) one that is no longer
+  open and names an unknown one `ErrNotFound`. It deletes none. `Proposals` gives a project's open ones in the order they
+  were made, and its settled ones newest first, up to the limit. Pinned by `adapters/store/sqlite/proposals_test.go`;
+  which proposal stands and who may settle it is the domain's (adr-20261226-an-agent-proposes-and-only-a-persons-press-carries-it-out).
 - MUST NOT decide which move is allowed, change what is finished, or put 0 for missing data.
 - A change that writes what an older build would not understand brings a migration, even an empty one. An older build refuses
   records by the names of the migrations alone, so without one it opens them and writes over what it cannot read.
@@ -175,8 +181,17 @@ contract only grows and each side ignores what it does not know.
 - MUST NOT, as the runtime, ask for `Loopback` for anything but a project's check and a risk test: never for the agent, git or a script.
 - MUST give in `Code` the exit code of a command that ended, and -1 when a signal ended it or nobody knows.
 - MUST hand a command only the files the command names (`Extra`), and no other command any of them; a terminal (`Terminal`) opens nothing in the limits.
+- MUST, with `Tools`, let a node read these folders and in them no name that logins are kept under, and refuse a folder that is no real
+  path or holds the tree or the state directory.
 - MUST NOT run anything without the limits in force (a script a person allowed goes through `Scripts`, Docker's client through `StartDocker`), stop a process of anybody else, or give a process the Keychain,
   the task port of anybody else's process or a debugger on it.
+
+**HomeShelf** (`domain/workspace`), the versions of tools in the person's home folder
+
+- MAY find fewer than there are.
+- MUST take a name that is listed there and nothing else, look anew at each call, give only folders within that one version, and refuse one
+  with a link anywhere between the home folder and it.
+- MUST NOT read a file, or give the home folder, one above it or the manager's own.
 
 **Scripts** (`domain/workspace`), a script of a project that a person allowed
 

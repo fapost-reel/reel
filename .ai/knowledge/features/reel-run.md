@@ -324,7 +324,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   and a repeat finds the branch.
 - A changed git name or e-mail between two tries of ship gives another commit, and the second is refused.
 - Proxies and certificates that stand only in the person's git settings are not used for the push.
-- A program installed in the home folder, node from nvm among them, is not seen by a check; `/opt/homebrew/bin` and the system's are.
+- A program installed in the home folder is not seen by a run, but for one version of Node from nvm and of Python from pyenv that a person
+  chose for the project (adr-20261226-a-person-lets-runs-read-one-tool-of-the-home-folder); `/opt/homebrew/bin` and the system's are.
 - A check that needs a port runs only in a project a person opened. What the sandbox refuses is left to CI at the levels Pull request and
   Merge; at the others the run waits for a person, whose ways on are a rework, another try or closing the run. Of Reel itself
   `cmd/reel`, `adapters/delivery/daemon` and the adapters that start a sandbox of their own are always left: they need a sandbox in a sandbox or

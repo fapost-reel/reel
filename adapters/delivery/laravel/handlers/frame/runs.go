@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -29,7 +30,7 @@ func RunsOf(tx nodes.Tx, project, task string) ([]TaskRun, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, TaskRun{ID: r.ID, Status: string(r.Status), Need: string(r.Need), AsksMerge: asks(r, pull),
+		out = append(out, TaskRun{ID: r.ID, Status: string(r.Status), Need: string(r.Need), AsksMerge: acts.MergeAsked(r, pull),
 			Reason: r.Reason, CreatedAt: r.CreatedAt})
 	}
 	return out, nil

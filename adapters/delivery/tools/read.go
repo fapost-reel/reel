@@ -37,7 +37,8 @@ type projectLine struct {
 	Path      string `json:"path"`
 	Autopilot string `json:"autopilot"`
 	Suspended string `json:"suspended,omitempty"`
-	// Unfinished are its runs that have not ended, Waiting those among them that wait for the person.
+	// Unfinished are its runs that have not ended, Waiting how many things wait for the person, as
+	// the list of `waiting` counts them: it may be more than Unfinished.
 	Unfinished int `json:"unfinished"`
 	Waiting    int `json:"waiting"`
 }
@@ -61,12 +62,13 @@ func (c call) projects() (any, error) {
 			for _, r := range runs {
 				if !r.Status.Finished() {
 					line.Unfinished++
-					// A paused run asks for nothing, as on the page.
-					if r.Status == nodes.RunWaiting && r.Need != nodes.NeedPaused {
-						line.Waiting++
-					}
 				}
 			}
+			waits, err := acts.ForPerson(tx, p.ID)
+			if err != nil {
+				return err
+			}
+			line.Waiting = waits.Count()
 			out = append(out, line)
 		}
 		return nil

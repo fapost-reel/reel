@@ -16,10 +16,10 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
-	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // decidedShown is how many of the autopilot's decisions stand by the list.
@@ -123,6 +123,8 @@ type Frame struct {
 	// Decided are the autopilot's newest decisions, DecidedCount all it ever made.
 	Decided      []Decision
 	DecidedCount int
+	// Waiting is how many things wait for the person in the project.
+	Waiting int
 	// Notice is nil when there is nothing to warn of.
 	Notice *Notice
 	// Now is when this was read, by the server's clock.
@@ -133,7 +135,7 @@ type Frame struct {
 func (f Frame) Props() inertia.Props {
 	return inertia.Props{
 		"projects": f.Projects, "project": f.Project, "autopilot": f.Autopilot, "runs": f.Runs,
-		"decided": f.Decided, "decidedCount": f.DecidedCount, "notice": f.Notice, "now": f.Now,
+		"decided": f.Decided, "decidedCount": f.DecidedCount, "waitingCount": f.Waiting, "notice": f.Notice, "now": f.Now,
 	}
 }
 
@@ -202,6 +204,11 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 		}
 		f.Runs = append(f.Runs, run)
 	}
+	waits, err := acts.ForPerson(tx, project)
+	if err != nil {
+		return f, err
+	}
+	f.Waiting = waits.Count()
 	// The count takes reading them all: the store has no count of its own.
 	decisions, err := tx.AutopilotDecisions(project, 0)
 	if err != nil {
@@ -279,7 +286,7 @@ func standingOf(tx nodes.Tx, r nodes.Run) (s standing, err error) {
 	if err != nil {
 		return s, err
 	}
-	s.asks = asks(r, pull)
+	s.asks = acts.MergeAsked(r, pull)
 	var scripts []nodes.Scripts
 	busy := false
 	for _, moment := range nodes.ScriptMoments {
@@ -300,13 +307,6 @@ func standingOf(tx nodes.Tx, r nodes.Run) (s standing, err error) {
 	}
 	s.finished = !s.asks && s.script == "" && !busy && !pull.Open() && !slices.ContainsFunc(outside, external.Wait.Open)
 	return s, nil
-}
-
-// asks reports whether a finished run waits for a person's answer about its merge: a manual run
-// that was to be merged, or one of the autopilot whose change raises the version or was not all
-// checked here.
-func asks(r nodes.Run, pull nodes.PullStanding) bool {
-	return r.Status == nodes.RunCompleted && r.Reach == reach.Merge && pull.Waits()
 }
 
 // strip reads each stage off its newest node. The node a waiting run is at is the one waited on,

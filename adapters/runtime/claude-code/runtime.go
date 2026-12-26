@@ -40,6 +40,8 @@ type Runtime struct {
 	// Read are places a node may read besides those the CLI itself needs. One that is not there is
 	// left out of the attempt.
 	Read []string
+	// HomeTools opens the tools of the person's home folder that a request names, nil where none is.
+	HomeTools workspace.HomeShelf
 	// OwnPorts gives the ports of this machine that Reel listens on, none while they are not all
 	// known. An open project's checks run closed until then.
 	OwnPorts func() []int
@@ -153,7 +155,27 @@ func (r *Runtime) check(ctx context.Context, req executors.Request) (program, ho
 	case !commitHash.MatchString(req.BaseCommit):
 		return "", "", misconfigured("the base commit is not a full hash")
 	}
+	if _, err := r.open(req.Tools); err != nil {
+		return "", "", misconfigured("%w", err)
+	}
 	return r.ready(ctx, req.Attempt, req.Executor, req.Tree, r.timeout())
+}
+
+// open checks the tools a person allowed as they lie now. One that cannot be opened ends the attempt
+// rather than being left out: a check would find another version, or none.
+func (r *Runtime) open(tools []workspace.HomeTool) (folders []workspace.HomeFolder, err error) {
+	for _, tool := range tools {
+		if r.HomeTools == nil {
+			return nil, fmt.Errorf("this Reel opens no tool of the home folder, and %s is allowed", tool)
+		}
+		folder, err := r.HomeTools.Open(tool)
+		if err != nil {
+			return nil, fmt.Errorf("the version %s of %s that is allowed for this project cannot be used: %w: choose another in Settings",
+				tool.Version, tool.Manager, err)
+		}
+		folders = append(folders, folder)
+	}
+	return folders, nil
 }
 
 // ready is what every start asks of this computer: an executor this runtime runs, a tree, the

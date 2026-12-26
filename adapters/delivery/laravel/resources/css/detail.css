@@ -113,3 +113,10 @@
 .dismissals { display: flex; flex-direction: column; gap: 12px; overflow-wrap: anywhere; }
 .dismissals li { display: flex; flex-direction: column; gap: 4px; }
 .dismissal { display: flex; gap: 8px; max-width: 68ch; }
+
+/* What waits for the person: a block for each thing, the agent's words under what they are about. */
+.waiting-refusal { position: sticky; top: 0; z-index: 2; }
+.waits { display: flex; flex-direction: column; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.waits-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.waits .dock { border: 0; padding: 0; }
+.proposal { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
