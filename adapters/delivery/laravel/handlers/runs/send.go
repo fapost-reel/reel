@@ -25,6 +25,8 @@ type preview struct {
 	// To is how far a yes would take the run now. It may be nearer than when the run stopped: a
 	// level lowered to a commit sends nothing.
 	To string `json:"to"`
+	// Merges says that a yes is to the merge too, once the checks pass (nodes.Engine.MergesOnYes).
+	Merges bool `json:"merges"`
 }
 
 // Preview answers with what a run that waits to be seen would send. It is a request of its own: git
@@ -50,6 +52,9 @@ func (h *Handler) Preview(r *web.Request) *web.Response {
 		return frame.Fail(err)
 	}
 	out.To = string(to)
+	if out.Merges, err = h.Engine.MergesOnYes(r, id); err != nil {
+		return frame.Fail(err)
+	}
 	p, err := h.Machine.Preview(r, id)
 	if err != nil {
 		h.Log.Info("what a run would send cannot be shown", "run", id, "error", err)
@@ -64,6 +69,8 @@ func (h *Handler) Preview(r *web.Request) *web.Response {
 type sendForm struct {
 	Named
 	Digest string `json:"digest"`
+	// Merge is whether what was shown named the merge too.
+	Merge bool `json:"merge"`
 }
 
 // Send is the person's yes to what was shown.
@@ -76,7 +83,7 @@ func (h *Handler) Send(r *web.Request) *web.Response {
 	if form.Named == (Named{}) {
 		return web.Invalid("action", movedOn)
 	}
-	return h.act(r, &form.Named, "", func(ctx context.Context, run string) error { return h.Engine.Send(ctx, run, form.Digest) })
+	return h.act(r, &form.Named, "", func(ctx context.Context, run string) error { return h.Engine.Send(ctx, run, form.Digest, form.Merge) })
 }
 
 type mergeForm struct {

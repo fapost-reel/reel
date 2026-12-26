@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"path/filepath"
@@ -130,6 +131,15 @@ func (s *starter) run(ctx context.Context) {
 
 func (s *starter) StartManual(ctx context.Context, project, task string) (nodes.Run, error) {
 	return s.starting(func() (nodes.Run, error) { return s.leader.StartManual(ctx, project, task) })
+}
+
+func (s *starter) StartFix(ctx context.Context, project string, task nodes.NewTask, existing bool, hold func() func()) (nodes.Run, error) {
+	run, err := s.starting(func() (nodes.Run, error) { return s.leader.StartFix(ctx, project, task, existing, hold) })
+	var choose *runs.ChooseAccount
+	if errors.As(err, &choose) {
+		err = fmt.Errorf("%w: the person chooses the account on the page, then try again: %w", nodes.ErrRefused, err)
+	}
+	return run, err
 }
 
 func (s *starter) StartNew(ctx context.Context, project string, task nodes.NewTask) (nodes.Run, error) {

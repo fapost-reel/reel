@@ -17,7 +17,15 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
+	"github.com/fapost-reel/reel/domain/reach"
 )
+
+// fixable is the process of these tests with a route for a small fix.
+func fixable() *processtest.Source {
+	source := processtest.New()
+	source.Proc.Routes[process.T0] = processtest.Route(process.T0)
+	return source
+}
 
 // machine starts manual runs as the leader does, from a commit that stands.
 type machine struct {
@@ -30,6 +38,21 @@ func (m *machine) StartManual(ctx context.Context, project, task string) (nodes.
 		return m.start(ctx, project, task)
 	}
 	return m.engine.StartManual(ctx, project, task, "abc")
+}
+
+// StartFix does as the leader does, but for the network and the tree.
+func (m *machine) StartFix(ctx context.Context, project string, task nodes.NewTask, existing bool, hold func() func()) (nodes.Run, error) {
+	defer hold()()
+	if !existing {
+		if err := m.engine.CreateFix(ctx, project, task); err != nil {
+			return nodes.Run{}, err
+		}
+	}
+	chosen, err := m.engine.PrepareFix(ctx, project, task.ID, "abc")
+	if err != nil {
+		return nodes.Run{}, err
+	}
+	return m.engine.StartFix(ctx, project, task.ID, chosen, filepath.Join(os.TempDir(), "reel-fix", task.ID), reach.Merge)
 }
 
 func (m *machine) Stands(context.Context, string) error { return nil }
@@ -59,7 +82,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	engine := &nodes.Engine{Version: "reel-test", Store: store, Content: files.New(data),
-		Tasks: jig.Tasks{Now: time.Now}, Source: processtest.New(), Now: time.Now}
+		Tasks: jig.Tasks{Now: time.Now}, Source: fixable(), Now: time.Now}
 	p, err := engine.AddProject(ctx, root)
 	if err != nil {
 		t.Fatal(err)

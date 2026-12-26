@@ -87,7 +87,7 @@ func (h *Handler) told(tool string, err error) string {
 // acting are the tools that change something: they take no project, but the session's.
 var acting = map[string]func(c call) (any, error){
 	"file_tasks": call.fileTasks, "edit_task": call.editTask, "change_queue": call.changeQueue,
-	"start_task": call.startTask, "pause_run": call.pauseRun, "resume_run": call.resumeRun, "stop_stage": call.stopStage,
+	"start_task": call.startTask, "small_fix": call.smallFix, "pause_run": call.pauseRun, "resume_run": call.resumeRun, "stop_stage": call.stopStage,
 	"propose": call.propose,
 }
 

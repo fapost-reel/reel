@@ -127,6 +127,11 @@ func migrations() []db.Migration {
 			"alter table decisions add column conversation text", "alter table decisions add column client text"),
 		// What agents propose. An older build would not know the records, so it refuses them.
 		statements("0015_proposals", proposalRecords...),
+		// A small fix is a manual run in a tree of Reel's own. An older build would take it for one in the
+		// checkout, so it refuses the records. 0016 is taken on the default branch.
+		statements("0017_small_fix",
+			"alter table runs add column fix integer not null default 0 check (fix in (0, 1))",
+			"create trigger runs_fix_identity before update on runs when new.fix is not old.fix begin select raise(abort, 'written once'); end"),
 	}
 }
 

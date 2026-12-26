@@ -244,10 +244,16 @@ type Run struct {
 	// Issue is the tracker's issue the run's work is sent with, written when the run starts so that a
 	// repeated send gives the same commit; "" where the task's id begins with none.
 	Issue string
+	// Fix is a small fix: a manual run, so a person decides for it, that works in a tree of Reel's own
+	// and not in the checkout.
+	Fix bool
 	// Previous is the superseded run this one replaced.
 	Previous  string
 	CreatedAt time.Time
 }
+
+// InCheckout reports whether the run works in the person's checkout. Who decides for it is its Mode.
+func (r Run) InCheckout() bool { return r.Mode == Manual && !r.Fix }
 
 // Node is one logical run of a stage. Its inputs and parameters are written once.
 type Node struct {

@@ -824,7 +824,7 @@ func TestAPlaceIsHeldUntilTheMerge(t *testing.T) {
 			stop := w.daemon(w.store)
 			defer stop()
 			wait()
-			w.must(w.engine(w.store).Send(w.ctx, r.ID, w.outbox.digest))
+			w.must(w.engine(w.store).Send(w.ctx, r.ID, w.outbox.digest, false))
 			wait()
 			if got := w.run(r.ID); got.Status != nodes.RunCompleted || got.Reach != reach.Merge {
 				t.Fatal(w.state(r.ID))

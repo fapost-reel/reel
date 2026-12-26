@@ -80,7 +80,7 @@ func TestAnUnknownStoredVersionIsNotRead(t *testing.T) {
 	insert := func(route, artifactVersion string) {
 		t.Helper()
 		_, err := f.store.db.ExecContext(f.ctx, `insert into runs select 'other', project_id, task_id, mode, 'cancelled', need, reason,
-			class, ?, brief, base_commit, tree, previous, created_at, reach, branch, issue from runs where id = ?`, route, run.ID)
+			class, ?, brief, base_commit, tree, previous, created_at, reach, branch, issue, fix from runs where id = ?`, route, run.ID)
 		f.must(err)
 		_, err = f.store.db.ExecContext(f.ctx, `insert into artifacts select 'new', project_id, task_id, kind, `+artifactVersion+`, producer,
 			producer_node, producer_attempt, inputs, digest, size, created_at from artifacts where id = ?`, run.Brief)
