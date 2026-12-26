@@ -27,6 +27,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/specs"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/waiting"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/live"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/routes"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
@@ -202,6 +203,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Autopilot: &autopilot.Handler{Engine: d.Engine},
 		Knowledge: &knowledge.Handler{Store: d.Store, Decisions: d.Decisions, NoDecisions: d.NoDecisions, Now: time.Now, Log: d.Log},
 		Specs:     &specs.Handler{Store: d.Store, Engine: d.Engine, Reader: d.Specs, NoReader: d.NoSpecs, Now: time.Now, Log: d.Log},
+		Waiting:   &waiting.Handler{Store: d.Store, Content: d.Content, Acts: d.Acts, Now: time.Now, Log: d.Log},
 		Queue:     &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
 			Changes: d.Changes, NoChanges: d.NoChanges, Scripts: d.Scripts, NoScripts: d.NoRuns,

@@ -1,0 +1,160 @@
+package acts
+
+import (
+	"slices"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/nodes"
+)
+
+// SettledShown is how many settled proposals of a project are shown.
+const SettledShown = 20
+
+// ItemKind says what an item of the list waits for.
+type ItemKind string
+
+const (
+	ItemGate     ItemKind = "gate"
+	ItemQuestion ItemKind = "question"
+	ItemSend     ItemKind = "send"
+	ItemMerge    ItemKind = "merge"
+	ItemStop     ItemKind = "stop"
+	ItemProposal ItemKind = "proposal"
+)
+
+// Item is one thing that waits for the person's press.
+type Item struct {
+	Kind                      ItemKind
+	Run, Task, Class          string
+	Need, Reason, Stage, Node string
+	Stop                      int64
+	// At is when it began to wait, a proposal's when it was made.
+	At time.Time
+	// Proposals are the open ones for this item, of an item of a proposal that one alone.
+	Proposals []nodes.Proposal
+}
+
+// Outdated is an open proposal whose state has passed, and why.
+type Outdated struct {
+	Proposal nodes.Proposal
+	Why      string
+}
+
+// List is everything that waits for the person in one project: the gates apart, the rest newest
+// first, and the proposals that no longer stand.
+type List struct {
+	Important, Rest []Item
+	Outdated        []Outdated
+}
+
+// Count is how many things wait; what is outdated is none of them.
+func (l List) Count() int { return len(l.Important) + len(l.Rest) }
+
+// ForPerson is the one list and count of what waits for the person in a project: every run that
+// waits, but for one a person paused, every finished run that asks whether to merge, and every open
+// proposal of an agent. A proposal about one of these items stands with it.
+func ForPerson(tx nodes.Tx, project string) (List, error) {
+	l := List{Important: []Item{}, Rest: []Item{}, Outdated: []Outdated{}}
+	runs, err := tx.Runs(nodes.RunFilter{Project: project})
+	if err != nil {
+		return l, err
+	}
+	var items []Item
+	for _, r := range runs {
+		item, ok, err := itemOf(tx, r)
+		if err != nil {
+			return l, err
+		}
+		if ok {
+			items = append(items, item)
+		}
+	}
+	open, err := tx.Proposals(nodes.ProposalFilter{Project: project, Open: true})
+	if err != nil {
+		return l, err
+	}
+	for _, p := range open {
+		why, err := nodes.ProposalStands(tx, p)
+		if err != nil {
+			return l, err
+		}
+		if why != "" {
+			l.Outdated = append(l.Outdated, Outdated{Proposal: p, Why: why})
+			continue
+		}
+		if i := slices.IndexFunc(items, func(i Item) bool { return about(p, i) }); i >= 0 {
+			items[i].Proposals = append(items[i].Proposals, p)
+			continue
+		}
+		items = append(items, Item{Kind: ItemProposal, Run: p.Run, Task: p.Task, At: p.MadeAt, Proposals: []nodes.Proposal{p}})
+	}
+	slices.SortStableFunc(items, func(a, b Item) int { return b.At.Compare(a.At) })
+	for _, i := range items {
+		if i.Kind == ItemGate {
+			l.Important = append(l.Important, i)
+		} else {
+			l.Rest = append(l.Rest, i)
+		}
+	}
+	return l, nil
+}
+
+// itemOf is what a run waits for the person to decide, if anything.
+func itemOf(tx nodes.Tx, r nodes.Run) (Item, bool, error) {
+	item := Item{Run: r.ID, Task: r.Task, Class: string(r.Class)}
+	since := "run." + string(nodes.RunWaiting)
+	switch {
+	// A paused run asks for nothing.
+	case r.Status == nodes.RunWaiting && r.Need != nodes.NeedPaused:
+		made, err := tx.Nodes(r.ID)
+		if err != nil {
+			return item, false, err
+		}
+		w, err := ReadWaiting(tx, r, made)
+		if err != nil {
+			return item, false, err
+		}
+		item.Need, item.Reason, item.Stage, item.Node, item.Stop = w.Need, w.Reason, w.Stage, w.Node, w.Stop
+		switch r.Need {
+		case nodes.NeedGate:
+			item.Kind = ItemGate
+		case nodes.NeedAnswer, nodes.NeedCircling:
+			item.Kind = ItemQuestion
+		case nodes.NeedSend:
+			item.Kind = ItemSend
+		default:
+			item.Kind = ItemStop
+		}
+	default:
+		asks, err := AsksMerge(tx, r)
+		if err != nil || !asks {
+			return item, false, err
+		}
+		item.Kind, since = ItemMerge, "pull."
+	}
+	events, err := tx.RunEvents(nodes.EventFilter{Run: r.ID, Types: []string{since}, Limit: 1})
+	if err != nil {
+		return item, false, err
+	}
+	item.At = r.CreatedAt
+	if len(events) > 0 {
+		item.At = events[len(events)-1].OccurredAt
+	}
+	return item, true, nil
+}
+
+// about reports whether a proposal is about the item's own decision.
+func about(p nodes.Proposal, i Item) bool {
+	if p.Run == "" || p.Run != i.Run {
+		return false
+	}
+	switch p.Kind {
+	case nodes.ProposeAnswer:
+		return i.Kind == ItemQuestion
+	case nodes.ProposeSend:
+		return i.Kind == ItemSend
+	case nodes.ProposeMerge:
+		return i.Kind == ItemMerge
+	}
+	return p.Kind == nodes.ProposeCancel && i.Kind != ItemProposal
+}

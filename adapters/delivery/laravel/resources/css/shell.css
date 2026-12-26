@@ -2,8 +2,9 @@
 .shell { display: flex; height: 100vh; height: 100dvh; }
 .rail { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; width: 48px; padding: 12px 0; }
 .logo { display: grid; place-items: center; width: 32px; height: 32px; }
-.rail-item { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; color: var(--ink2); }
+.rail-item { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; color: var(--ink2); }
 .rail-item:hover, .rail-item.on { background: var(--sel); color: var(--ink); }
+.rail-count { position: absolute; top: -2px; right: -4px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--wait); color: var(--onacc); font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; }
 
 .side { display: flex; flex-direction: column; flex: none; width: 256px; padding: 0 8px 8px 0; background: var(--bg); }
 .side-head { display: flex; align-items: center; gap: 4px; flex: none; height: 46px; }

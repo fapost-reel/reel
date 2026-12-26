@@ -9,7 +9,7 @@ import SwitchBar from './SwitchBar.vue'
 import TopBar from './TopBar.vue'
 
 /** The shell of a project's pages: the rail, the list and the page under its header. */
-const props = defineProps<{ frame: Frame; connection: State; run?: string; section?: 'runs' | 'queue' | 'specs' | 'knowledge' | 'settings' | 'machine' }>()
+const props = defineProps<{ frame: Frame; connection: State; run?: string; section?: 'runs' | 'waiting' | 'queue' | 'specs' | 'knowledge' | 'settings' | 'machine' }>()
 provideForge(() => props.frame.forge)
 
 // On a narrow screen the list stands behind a button.
@@ -54,7 +54,7 @@ onBeforeUnmount(() => {
 
 <template>
     <div class="shell" :class="{ stale: connection === 'reconnecting' || connection === 'restarted' }">
-        <Rail :href="'/projects/' + frame.project.id" :section="section" />
+        <Rail :href="'/projects/' + frame.project.id" :section="section" :waiting="frame.waitingCount" />
         <SideList id="side-list" :frame="frame" :current="run" :class="{ open: list }" @close="close" />
         <main class="main">
             <TopBar :key="frame.project.id" :frame="frame" :connection="connection" :list="list" :machine="section === 'machine'" @list="toggle">

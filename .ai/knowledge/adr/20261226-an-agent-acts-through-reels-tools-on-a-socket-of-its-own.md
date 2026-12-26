@@ -44,12 +44,18 @@ day, after the implementation.
 
 **The tools are a closed list** (`tools.All`)
 
-- Reading: `projects`, `queue`, `runs`, `run`, `task`, `specs`, `spec`. Their text is untrusted data and says so.
-- Acting: `file_tasks`, `edit_task`, `change_queue`, `start_task`, `pause_run`, `resume_run`, `stop_stage`.
+- Reading: `projects`, `queue`, `runs`, `run`, `task`, `specs`, `spec`, `waiting`. Their text is untrusted data and says
+  so. `projects` gives each project's `waiting`, the count of what waits for the person (`acts.ForPerson`): waiting
+  runs but paused ones, merge questions and open proposals, so it may exceed `unfinished`; `waiting` lists them, with
+  the proposals decided lately (adr-20261226-an-agent-proposes-and-only-a-persons-press-carries-it-out).
+- Acting: `file_tasks`, `edit_task`, `change_queue`, `start_task`, `pause_run`, `resume_run`, `stop_stage`, `propose`.
   `change_queue` moves, adds a wait and takes one away, between tasks that are queued already.
-- There is no tool for a gate, an answer to a question, closing or cancelling a run, merging or sending, the autopilot's
-  switch, a level, a class, a waiver of a finding, a project's scripts, ports, the tracker, keys or accounts. Those are
-  the person's press on the page: the agent says so and gives the address of the run's page, with no code.
+- No tool does what only the person presses: a gate, an answer to a question, cancelling a run, merging or sending,
+  taking a task out of the queue, the autopilot's switch. Of these, `propose` lays an answer, a cancel, a send, a merge,
+  a task taken out and the switch turned on ready for the person's press, and changes nothing by itself
+  (adr-20261226-an-agent-proposes-and-only-a-persons-press-carries-it-out). A gate, a level, a class, a waiver of a
+  finding, a project's scripts, ports, the tracker, keys and accounts have neither a tool nor a proposal. The agent
+  says so and gives the address of the run's page, with no code.
 
 **The same checks as the buttons**
 
@@ -90,8 +96,8 @@ args = ["mcp"]
 approval_mode = "approve"
 ```
 
-with one `[mcp_servers.reel.tools.<tool>]` block for each tool of the list above: by default Codex asks before every
-call, and `codex exec` fails one it cannot ask about. What is hard to take back is not among the tools. This
+with one `[mcp_servers.reel.tools.<tool>]` block for each tool of the list above, `waiting` and `propose` included: by
+default Codex asks before every call, and `codex exec` fails one it cannot ask about. What is hard to take back is not among the tools. This
 repository has one line in its `AGENTS.md`, outside Jig's section, that sends an agent to Reel's tools while Reel runs
 the project.
 

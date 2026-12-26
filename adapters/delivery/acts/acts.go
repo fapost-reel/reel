@@ -96,6 +96,11 @@ func (a *Acts) noMachine() string {
 // stands where it was seen until this one is done.
 func (a *Acts) Act(ctx context.Context, project, run string, at *Named, do func(ctx context.Context, run string) error) error {
 	defer a.Acting()()
+	return a.act(ctx, project, run, at, do)
+}
+
+// act is Act with the lock of the actions held.
+func (a *Acts) act(ctx context.Context, project, run string, at *Named, do func(ctx context.Context, run string) error) error {
 	var now Named
 	if err := a.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
 		r, err := tx.Run(run)
