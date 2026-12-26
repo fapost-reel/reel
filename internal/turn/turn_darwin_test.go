@@ -1,5 +1,6 @@
 // Package turn holds scripts/in-turn, scripts/mac-passed and the hook of Claude Code to what they
 // promise: one check of this project at a time on a Mac, and nothing shipped that its tests did not pass on.
+// It holds scripts/build-tools too: a build that lacks a tool says so before it begins.
 package turn
 
 import (

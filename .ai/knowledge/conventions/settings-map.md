@@ -141,6 +141,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/lead/teamchange.go` | `ciWithin` 20 s to look whether a project has CI, while the person waits to see a change |
 | `domain/forge/forge.go` | `NewestPulls` 3 pull requests that look reads at the most, found among the `NewestListed` 20 newest |
 | `handlers/settings/change.go` | `previewWithin` 2 min to show a change of the team's file, the fetch of the default branch included |
+| `handlers/settings/programs.go` | `programsWithin` 15 s for all the versions and accounts "This Mac" asks of the programs Reel uses; the page keeps the answers for a minute |
 | `adapters/container/docker/docker.go` | `callLimit` 10 s for a call of Docker but the check's own command; `answerLimit` 256 MB of an answer |
 | `adapters/container/docker/sweep.go` | `clientGrace` 2 s a client is given to end before the search; 2 s between TERM and KILL in the container |
 | `adapters/runtime/claude-code/container.go` | `includeLimit` 50 files a config of git is followed to, `configLimit` 1 MiB of each |
@@ -187,7 +188,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/trees/apfs/fill_darwin.go` | 5 min for all that is copied into a tree for the profiles |
 | `adapters/runtime/claude-code/carry.go` | `carriedLimit` 2 GiB of a tree that is hashed for a green run; a larger one is never carried |
 | `adapters/runtime/claude-code/evidence.go` | `keptLines` 64 KB of the lines of a test's output that are kept wherever they stand; `gitTries` 5 copies of `.git` before the copy of the tree is given up, 100 ms after the first and twice as long after each next, since git's maintenance changes `.git` under a copy |
-| `adapters/runtime/claude-code/programs.go` | `programTime` 10 s for a program to say its version before a run starts |
+| `adapters/runtime/claude-code/programs.go` | `programTime` 10 s for a program to say its version, before a run starts and on "This Mac" |
 | `domain/verify/programs.go` | `wantsLimit` 60 characters of the version a project asks for are shown |
 | `domain/verify/before.go` | `testsRead` 256 KB of the lines of failed Go tests that are compared; past it none is called old. `testsNamed` 3 old tests a line names |
 | `domain/verify/evidence.go` | `copyTimeout` 3 min for a run of a Go test in a copy of the tree; `noteLimit` 300 characters of a note |
