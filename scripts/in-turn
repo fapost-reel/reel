@@ -24,13 +24,8 @@ if { mkdir -p "$turn" && : >>"$turn/turn"; } 2>/dev/null; then
 		echo "in-turn: waiting for the turn, held by $(cat "$turn/holder" 2>/dev/null || echo "another run")" >&2
 		began=$SECONDS
 		# lockf waits by asking without a pause, which takes a whole core; perl sleeps in flock(2) and is woken in order.
-		# The lock is the open file's, so it stays with this script when perl ends. 75 is lockf's word for "held".
-		if ! /usr/bin/perl -e 'open(my $turn, ">&=", 9) && flock($turn, 2) or exit 1' 2>/dev/null; then
-			until /usr/bin/lockf -s -t 0 9; do
-				[ $? -eq 75 ] || exit 1
-				sleep 1
-			done
-		fi
+		# The lock is the open file's, so it stays with this script when perl ends.
+		/usr/bin/perl -e 'open(my $turn, ">&=", 9) or exit 1; flock($turn, 2) or exit 1' || /usr/bin/lockf -s 9 || exit
 		echo "in-turn: waited $((SECONDS - began)) s" >&2
 	fi
 	{ echo "$PWD since $(date +%H:%M:%S)" >"$turn/holder"; } 2>/dev/null
