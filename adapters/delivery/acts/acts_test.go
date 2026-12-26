@@ -14,6 +14,7 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 )
 
 // every takes a task through each action there is, as whoever ctx says.
@@ -61,6 +62,26 @@ func TestAnAgentsActionsAreTheAgents(t *testing.T) {
 	} {
 		if by[kind] != want {
 			t.Errorf("%s is %q, want %q", kind, by[kind], want)
+		}
+	}
+}
+
+// A fix an agent asks for is the agent's: the task, and the run.
+func TestAnAgentsFixIsTheAgents(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.acts.Fix(f.agent, f.project, nodes.NewTask{ID: "a", Title: "A", Goal: "Do a.", Class: process.T0}, false); err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]journal.Actor{}
+	for _, e := range f.events() {
+		by[e.Type] = e.Actor
+		if e.Actor == journal.Person && e.Type != "project.added" {
+			t.Errorf("%s is a person's", e.Type)
+		}
+	}
+	for _, kind := range []string{"tasks.filed", "run.started"} {
+		if by[kind] != journal.Agent {
+			t.Errorf("%s is %q", kind, by[kind])
 		}
 	}
 }

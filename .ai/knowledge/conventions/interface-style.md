@@ -138,7 +138,8 @@ The values, for both themes, are in `adapters/delivery/laravel/resources/css/tok
   source of what writes records: a new kind without words fails it, and so does a new way to put a kind together.
 - `Raw` shows the records as they are written. No text is cut without a way to read the whole by a press and by keyboard.
 - The page groups the records, never the handler: they come in parts of 200 and live, and a part may begin in the middle of a stage.
-- What failed is read from the verification's own text (`artifacts.FailedNames`). Where a package was left to CI and not named, none is named.
+- What failed is read from the verification's own text (`artifacts.FailedNames`). Where a package was left to CI, or was red without the change too, and
+  is not named, none is named.
 
 ## Example
 

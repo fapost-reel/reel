@@ -7,7 +7,7 @@ import CancelAsk from './CancelAsk.vue'
 
 /** What would go out, word for word, and the person's yes to exactly that. */
 const props = defineProps<{ address: string; busy: boolean }>()
-const emit = defineEmits<{ send: [digest: string]; cancel: [data: Record<string, unknown>] }>()
+const emit = defineEmits<{ send: [digest: string, merge: boolean]; cancel: [data: Record<string, unknown>] }>()
 
 const shown = ref<Preview>()
 const failed = ref('')
@@ -75,8 +75,9 @@ onMounted(load)
             </template>
         </dl>
     </div>
+    <p v-if="shown?.merges" class="c2">Reel merges it once its checks pass. If the commit changes, or the version is raised, you are asked again.</p>
     <div class="actions stay">
-        <button type="button" class="btn primary" :disabled="busy || !shown" @click="emit('send', shown!.digest)">Send</button>
+        <button type="button" class="btn primary" :disabled="busy || !shown" @click="emit('send', shown!.digest, !!shown!.merges)">{{ shown?.merges ? 'Send and merge' : 'Send' }}</button>
         <button v-if="failed" type="button" class="btn" :disabled="busy" @click="load">Try again</button>
         <CancelAsk :busy="busy" @cancel="emit('cancel', $event)" />
     </div>

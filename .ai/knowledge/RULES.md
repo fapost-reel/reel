@@ -90,7 +90,8 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   A branch that fell behind gets one
   thing more, a merge of the default branch, whose checks are waited for anew; it is pushed without a
   question, also in a manual run, and merged only after a yes to that commit where one is asked for. It runs no script of the project (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch,
-  checked by `adapters/runtime/ship/update_test.go` and `domain/lead/update_test.go`). A manual run sends and merges only after the person's yes,
+  checked by `adapters/runtime/ship/update_test.go` and `domain/lead/update_test.go`). A manual run sends and merges only after the person's yes, a small fix after one yes to both for the commit that was shown
+  (adr-20261226-a-small-fix-runs-in-a-tree-of-its-own-and-asks-one-yes, checked by `domain/lead/fix_test.go`),
   and a change that raises the version is merged only after it in every mode (adr-20261223-a-raised-version-waits-for-a-person, checked by
   `domain/lead/release_test.go`). Checked by `adapters/runtime/ship/ship_test.go` and
   `domain/lead/reach_test.go`. (adr-20261222-reel-ships-the-work-itself, adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks)
@@ -103,9 +104,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   and its row is written in the same change. Checked for settings by `TestEverySettingHasARow`.
   (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel)
 - Reel fetches only into repositories of its own, the copy of the default branch and one that lives as long as an update of a pull
-  request, never into the person's repository, and no autopilot run
-  that sends anything starts from an older commit than the forge gave for it. Checked by `adapters/runtime/ship/base_test.go`, `adapters/runtime/ship/update_test.go` and
-  `domain/lead/queue_test.go`. (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps)
+  request, never into the person's repository, and no autopilot run or small fix
+  that sends anything starts from an older commit than the forge gave for it. Checked by `adapters/runtime/ship/base_test.go`, `adapters/runtime/ship/update_test.go`,
+  `domain/lead/queue_test.go` and `domain/lead/fix_test.go`. (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps)
 - No process of a run is left after a stage, after a cancel or while the run waits. Checked by
   `TestNothingIsLeftRunning` in `cmd/reel`. (adr-20261222-everything-is-done-on-the-page) The agent of an open conversation is no process of the
   run: it works in a copy and ends with its terminal. Checked by `cmd/reel/dialog_darwin_test.go`. (adr-20261225-a-person-talks-about-a-step-and-the-stage-runs-again) In a container the promise is weaker: a

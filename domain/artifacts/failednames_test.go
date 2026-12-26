@@ -26,6 +26,14 @@ func TestFailedNames(t *testing.T) {
 			"Output of go:\n\n    FAIL\tgithub.com/x/y/daemon\t1s\n    FAIL\tgithub.com/x/y/red\t1s\n",
 			// The three unnamed ones print FAIL too, so none of the names is sure to be a failure.
 			more: true},
+		{name: "a package red without the change too is no failure of it", section: "go: tests (go test): fail\n" +
+			"go: tests (go test): blocked (red without the change too: github.com/x/y/old TestA: a_test.go:3: no Node; github.com/x/y/older TestB/c_d: b_test.go:4: no Node)\n\nOutput of go:\n\n" +
+			"    FAIL\tgithub.com/x/y/old\t1s\n    FAIL\tgithub.com/x/y/older\t1s\n    FAIL\tgithub.com/x/y/red\t1s\n",
+			want: []string{"github.com/x/y/red"}},
+		{name: "a line of old reds that names some", section: "go: tests (go test): fail\n" +
+			"go: tests (go test): blocked (red without the change too: github.com/x/y/old TestA: a_test.go:3: no Node and 2 more)\n\nOutput of go:\n\n" +
+			"    FAIL\tgithub.com/x/y/old\t1s\n    FAIL\tgithub.com/x/y/red\t1s\n",
+			more: true},
 		{name: "a cut output", section: "Output of go:\n\n    [40000 bytes left out]\n    FAIL\tgithub.com/x/y/red\t1s\n",
 			want: []string{"github.com/x/y/red"}, more: true},
 		{name: "a line left out", section: "Output of go:\n\n    [a line over the size limit was left out]\n", more: true},

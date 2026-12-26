@@ -166,7 +166,7 @@ Use in: source code, schema, documentation.
 ## Project check
 
 A command of a Jig profile that Reel runs before the agent of a verification. It passes, fails, is skipped, is blocked by the
-sandbox or the set-up, is left to CI where the sandbox refused it and somebody waits for CI, or does not finish. A green
+sandbox or the set-up or because it is red without the change too, is left to CI where the sandbox refused it and somebody waits for CI, or does not finish. A green
 run of the checks can be carried: they are then not run again.
 
 Informal synonyms: verify, test run.
@@ -257,10 +257,20 @@ Use in: source code, schema, API, documentation.
 
 ## Manual run
 
-A run a person starts, or an agent through Reel's tools, in the project's main checkout, outside the autopilot's limit.
+A run a person starts, or an agent through Reel's tools, in the project's main checkout, outside the autopilot's limit. A
+small fix is a manual run too, in a tree of its own: "in the checkout" is `Run.InCheckout()`, not the mode.
 
 Informal synonyms: run by hand.
 Use in: source code, schema, API, documentation.
+
+## Small fix
+
+A T0 task an agent's tool `small_fix` files and starts at once, never queued, as a manual run marked `Run.Fix` in a tree of
+Reel's own from the default branch, leaving the person's checkout alone. One yes on its preview sends it and, at the level
+merge, merges the commit that was shown once its checks pass.
+
+Informal synonyms: quick fix.
+Use in: source code, schema, documentation.
 
 ## Autopilot
 

@@ -115,6 +115,8 @@ type Checks struct {
 	Proves bool
 	// Carries is the stage's mark: a green result is recorded and carried over an edit of documents.
 	Carries bool
+	// Compares is the stage's mark: a red package of go is tested again without the change.
+	Compares bool
 	// Evidence is what the verification is asked to prove of the tests, nil for nothing.
 	Evidence *artifacts.Evidence
 	// Place is where the checks run, as the project is set; the zero value is the sandbox of this
@@ -142,6 +144,8 @@ type RunInfo struct {
 	// Repository is the project's main checkout, Account the login it is sent as.
 	Repository, Account string
 	StartedAt           time.Time
+	// Given is when the tree stood ready, before the first run in it: a run may take over the tree of another.
+	Given time.Time
 	// Reach is where the run ends, never reach.Ask. Shown is the digest of the preview the person said
 	// yes to, "" when nothing had to be shown: a stage that sends refuses to send anything else.
 	Reach reach.Level

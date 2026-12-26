@@ -41,7 +41,7 @@ const merge = computed(() => {
     const waited = duration(Math.max(0, (props.clock ?? Date.parse(run.readAt)) - Date.parse(run.mergeSince)))
     // An autopilot run asks too where the version is raised, or may be, and where Reel did not check the work.
     const { known, file } = props.node.output.pull.version
-    if ((run.mode === 'manual' || !known || file || missing) && !run.allowed) return 'Waiting for the checks, ' + waited + '. Then it asks you before the merge.'
+    if (((run.mode === 'manual' && !run.oneYes) || !known || file || missing) && !run.allowed) return 'Waiting for the checks, ' + waited + '. Then it asks you before the merge.'
     return 'Waiting for the checks to merge, ' + waited
 })
 

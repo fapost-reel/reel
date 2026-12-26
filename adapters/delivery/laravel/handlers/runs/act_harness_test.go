@@ -105,6 +105,10 @@ func (m *machine) Changes(context.Context, string) (lead.Changes, error) {
 	return m.changes, m.noChanges
 }
 
+func (m *machine) StartFix(context.Context, string, nodes.NewTask, bool, func() func()) (nodes.Run, error) {
+	return nodes.Run{}, nodes.ErrRefused
+}
+
 func (m *machine) Stands(context.Context, string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

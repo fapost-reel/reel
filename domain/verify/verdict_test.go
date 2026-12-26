@@ -69,6 +69,13 @@ func TestARefusalIsKnown(t *testing.T) {
 		"error: permissionDenied is not handled":                                    false,
 		"Tiny.swift:1:8: error: type 'E' has no member 'permissionDenied'":          false,
 		`XCTAssertEqual failed: ("error: permissionDenied") is not equal to ("ok")`: false,
+		// What security says where the sandbox closes the Keychain; the same words of anything else are a fault.
+		"security: SecKeychainCreate /var/folders/a/T/x.keychain-db: One or more parameters passed to a function were not valid.":                                        true,
+		"keychain_test.go:29: security create-keychain: exit status 206 security: SecKeychainCreate /tmp/x: One or more parameters passed to a function were not valid.": true,
+		"security: SecKeychainItemCreateFromContent (<default>): One or more parameters passed to a function were not valid.":                                            false,
+		"SecItemAdd: One or more parameters passed to a function were not valid.":                                                                                        false,
+		"One or more parameters passed to a function were not valid.":                                                                                                    false,
+		"security: SecKeychainCreate /tmp/x: A keychain with the same name already exists.":                                                                              false,
 
 		"want bind to fail":    false,
 		"--- FAIL: TestListen": false,
@@ -269,6 +276,26 @@ func TestABusyPortIsKnown(t *testing.T) {
 	} {
 		if verify.Busy([]byte(line)) != want {
 			t.Errorf("Busy(%q) = %v", line, !want)
+		}
+	}
+}
+
+// Which system CI runs on Reel does not know, so it says what follows if that is not macOS, where anything was
+// left to it.
+func TestWhatWasLeftSaysWhoCheckedNothing(t *testing.T) {
+	t.Parallel()
+	const note = "If CI does not run on macOS, nobody checked the tests that are for macOS alone."
+	for output, left := range map[string]bool{"security: SecKeychainCreate /tmp/x: One or more parameters passed to a function were not valid.": true, "x.go:1: broken": false} {
+		p := goProject(nil)
+		p.answer = func(line string) verify.Done {
+			if strings.HasPrefix(line, "go vet") {
+				return verify.Done{Code: 1, Output: []byte(output), Refused: verify.Refusal([]byte(output))}
+			}
+			return verify.Done{}
+		}
+		r := p.run(t, verify.Request{Profiles: []string{"go"}, FullRun: "local", Access: "closed", ToCI: true})
+		if strings.Contains(r.Section(), note) != left {
+			t.Errorf("left %v:\n%s", left, r.Section())
 		}
 	}
 }

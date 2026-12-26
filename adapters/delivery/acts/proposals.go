@@ -29,6 +29,8 @@ type ProposeInput struct {
 type TakeInput struct {
 	Answers []artifacts.Answer
 	Digest  string
+	// Merge is whether what was shown named the merge too, for a send alone.
+	Merge bool
 }
 
 // ErrPassed says that the state a proposal was made for has passed, so nothing was done. The error
@@ -253,7 +255,7 @@ func (a *Acts) Take(ctx context.Context, project string, id int64, in TakeInput)
 		why := "on an agent's proposal #" + strconv.FormatInt(id, 10)
 		err = a.act(ctx, project, p.Run, &at, func(ctx context.Context, run string) error { return a.Engine.Cancel(ctx, run, why) })
 	case nodes.ProposeSend:
-		err = a.act(ctx, project, p.Run, &at, func(ctx context.Context, run string) error { return a.Engine.Send(ctx, run, in.Digest) })
+		err = a.act(ctx, project, p.Run, &at, func(ctx context.Context, run string) error { return a.Engine.Send(ctx, run, in.Digest, in.Merge) })
 	case nodes.ProposeMerge:
 		err = a.merge(ctx, project, p.Run, p.Seen, true)
 	case nodes.ProposeCloseTask:

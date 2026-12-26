@@ -130,6 +130,8 @@ type due struct {
 	// manual says that a person started the run and is asked before any merge of it, pull how far the
 	// question about one got.
 	manual bool
+	// oneYes says that their yes to sending was to the merge of that commit too.
+	oneYes bool
 	pull   nodes.PullStanding
 	// left are the names of what its verification left to CI.
 	left []string
@@ -166,6 +168,9 @@ func (l *Leader) due(ctx context.Context) (out []due, err error) {
 			}
 			d := due{run: r, root: p.Path, account: p.Account, now: p.Reach, manual: !r.Mode.Autopilot(), pull: standing,
 				within: time.Duration(p.ChecksWait) * time.Minute}
+			if d.oneYes, err = nodes.OneYes(tx, r.ID, standing); err != nil {
+				return err
+			}
 			if d.left, err = nodes.LeftOf(tx, r.ID); err != nil {
 				return err
 			}
@@ -291,7 +296,7 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 		}
 	case mergeIt:
 		// A release is the person's in every mode, and so is work that Reel did not check itself.
-		if (d.manual || pull.Version.Holds() || last.Held || len(d.left) > 0 || !d.own.All()) && d.pull.Yes.IsZero() {
+		if (d.manual && !d.oneYes || pull.Version.Holds() || last.Held || len(d.left) > 0 || !d.own.All()) && d.pull.Yes.IsZero() {
 			l.ask(ctx, d.run.ID, pull.Commit)
 			// The looks after the yes are counted anew.
 			return ""

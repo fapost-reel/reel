@@ -62,6 +62,24 @@ func (w *world) shipped() (out []executors.Request) {
 	return out
 }
 
+// A manual run in the checkout is asked twice: its yes to sending names no merge.
+func TestAManualRunsYesToSendNamesNoMerge(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.outbox.state.Passed = 1
+		r := w.manual("a")
+		stop := w.daemon(w.store)
+		defer stop()
+		settle()
+		if err := w.engine(w.store).Send(w.ctx, r.ID, digest, true); !errors.Is(err, nodes.ErrRefused) {
+			t.Fatalf("%v", err)
+		}
+		w.must(w.engine(w.store).Send(w.ctx, r.ID, digest, false))
+		settle()
+		w.asks(r.ID)
+	})
+}
+
 // Whatever the level was when a run started and whatever it is when the run gets to its end, the
 // run goes to the nearer of the two and no further, and is shown first when either says so.
 func TestReachIsNeverPassed(t *testing.T) {
@@ -99,7 +117,7 @@ func TestReachIsNeverPassed(t *testing.T) {
 						if len(w.outbox.merged) != 0 {
 							t.Fatal("merged before the yes")
 						}
-						w.must(w.engine(w.store).Send(w.ctx, r.ID, digest))
+						w.must(w.engine(w.store).Send(w.ctx, r.ID, digest, false))
 						settle()
 					}
 					if to == reach.Merge {

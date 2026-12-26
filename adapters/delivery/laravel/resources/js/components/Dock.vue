@@ -215,7 +215,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             :key="standing"
             :address="address ?? ''"
             :busy="busy"
-            @send="(digest) => send('send', { digest })"
+            @send="(digest, merge) => send('send', { digest, merge })"
             @cancel="send('cancel', $event)"
         />
         <div v-else-if="unjudged" class="actions">

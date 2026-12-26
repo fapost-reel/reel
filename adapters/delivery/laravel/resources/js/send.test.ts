@@ -38,7 +38,16 @@ describe('the stop before ship', () => {
         expect(page.find('img').exists()).toBe(false)
         expect(page.find('script').exists()).toBe(false)
         await button(page, 'Send').trigger('click')
-        expect(page.emitted('act')).toEqual([['send', { node: 'n5', stop: 40, digest: preview.digest }]])
+        expect(page.emitted('act')).toEqual([['send', { node: 'n5', stop: 40, digest: preview.digest, merge: false }]])
+    })
+
+    it('says that the yes is to the merge too, and sends that with it', async () => {
+        const page = await dock({ ...preview, merges: true })
+        await flushPromises()
+        expect(button(page, 'Send')).toBeUndefined()
+        expect(page.text()).toContain('Reel merges it once its checks pass. If the commit changes, or the version is raised, you are asked again.')
+        await button(page, 'Send and merge').trigger('click')
+        expect(page.emitted('act')).toEqual([['send', { node: 'n5', stop: 40, digest: preview.digest, merge: true }]])
     })
 
     it('says why it cannot be shown, offers to try again and keeps Send inactive', async () => {
@@ -135,6 +144,8 @@ describe('the ship node of a run that merges', () => {
         const asked = show({ mode: 'manual', asked: { commit: 'c', number: 7, url: 'https://github.com/o/n/pull/7', version: { known: true, file: '', old: '', new: '' }, updated: false } })
         expect(asked.find('.merge').text()).toBe('The checks passed. It waits for your answer before the merge.')
         expect(show({ mode: 'manual', allowed: true }).find('.merge').text()).toBe('Waiting for the checks to merge, 1m 35s')
+        // One yes to a small fix was to the merge too.
+        expect(show({ mode: 'manual', oneYes: true }).find('.merge').text()).toBe('Waiting for the checks to merge, 1m 35s')
     })
 })
 
@@ -147,5 +158,11 @@ describe('the question about a merge', () => {
         await page.findAll('button')[0].trigger('click')
         expect(page.emitted('answer')).toEqual([[{ commit: asked.commit, merge: true }]])
         expect(mount(MergeAsk, { props: { busy: false, asked: { ...asked, updated: false } } }).text()).not.toContain('fallen behind')
+    })
+
+    it('says of what was left to CI that nobody checked the tests of macOS alone where CI has no macOS', () => {
+        const text = (left?: string[]) => mount(MergeAsk, { props: { busy: false, asked: { ...asked, updated: false, left } } }).text()
+        expect(text(['go: tests (go test)'])).toContain('If CI does not run on macOS, nobody checked the tests that are for macOS alone.')
+        expect(text()).not.toContain('macOS')
     })
 })

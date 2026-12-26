@@ -66,6 +66,8 @@ type Run struct {
 	MergeSince *time.Time `json:"mergeSince"`
 	// Allowed says that the person said yes to the merge.
 	Allowed bool `json:"allowed"`
+	// OneYes says that the yes to sending was to the merge too: it is not asked for again.
+	OneYes bool `json:"oneYes"`
 	// Asked is what the person is asked about merging; null while they are not.
 	Asked *Asked `json:"asked"`
 	// Own is what is known of the checks Reel ran itself, null when it ran them all or nothing is sent.
@@ -393,6 +395,9 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		l.MergeSince = &standing.Answered
 	}
 	l.Allowed = !standing.Yes.IsZero()
+	if l.OneYes, err = nodes.OneYes(tx, run.ID, standing); err != nil {
+		return l, err
+	}
 	if l.Scripts, err = loadScripts(tx, run); err != nil {
 		return l, err
 	}
