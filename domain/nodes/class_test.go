@@ -63,8 +63,11 @@ func fronted(kind artifacts.Kind, front string) executors.Result {
 	if front == "" {
 		return res
 	}
-	body := "---\n" + front + "\n---\n# " + string(kind) + "\n"
 	if kind == artifacts.Verification && front == "result: failed" {
+		front += "\njudged: 1"
+	}
+	body := "---\n" + front + "\n---\n# " + string(kind) + "\n"
+	if kind == artifacts.Verification && strings.HasPrefix(front, "result: failed") {
 		body += aFault
 	}
 	res.Artifact = []byte(body)

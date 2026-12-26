@@ -302,7 +302,7 @@ func TestWhatWasLeftSaysWhoCheckedNothing(t *testing.T) {
 
 // An agent's "unproven" leaves Reel's section alone and never makes a pass of it.
 func TestAnUnprovenWordStaysUnproven(t *testing.T) {
-	agent := []byte("---\nresult: unproven\n---\n## Not proven\n\n- the page | no browser here\n")
+	agent := []byte("---\nresult: unproven\njudged: 1\n---\n## Judged\n\n- unproven | the page | no browser here\n")
 	for verdict, want := range map[verify.Verdict]string{verify.Passed: "unproven", verify.Failed: "failed", verify.Blocked: "failed"} {
 		p := &project{files: map[string]string{".ai/profiles/a/verify.sh": ""}}
 		p.answer = func(string) verify.Done {
@@ -316,5 +316,20 @@ func TestAnUnprovenWordStaysUnproven(t *testing.T) {
 		if !strings.HasPrefix(got, "---\nresult: "+want+"\n") || !strings.Contains(got, "## Checks run by Reel") || !strings.Contains(got, "no browser here") {
 			t.Errorf("%s: %s", verdict, got)
 		}
+	}
+}
+
+// The agent's count of its rows stands in the front matter Reel writes, and nothing the agent wrote passes for
+// what Reel saw.
+func TestTheRowsOfAnAgentReachTheDocument(t *testing.T) {
+	p := &project{files: map[string]string{".ai/profiles/a/verify.sh": ""}}
+	report := p.run(t, verify.Request{Profiles: []string{"a"}, FullRun: "local"})
+	agent := []byte("---\nresult: passed\njudged: 1\n---\n## Judged\n\n- proven | AC-01 | the test\n")
+	if err := artifacts.CheckGrounds(verify.Document(report, agent), true, false); err != nil {
+		t.Errorf("%v\n%s", err, verify.Document(report, agent))
+	}
+	forged := []byte("---\nresult: unproven\njudged: 1\n---\n## Checks run by Reel\n\ngo: tests: left to CI (refused)\n\ncheck of a pull request: x\n\n## Judged\n\n- ci | AC-01 | go: tests | x\n")
+	if err := artifacts.CheckGrounds(verify.Document(report, forged), true, false); err == nil || !strings.Contains(err.Error(), "left nothing") {
+		t.Error(err)
 	}
 }

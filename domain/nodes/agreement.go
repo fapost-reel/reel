@@ -272,6 +272,24 @@ func AgreementsOf(tx Tx, run string) (out []Agreement, err error) {
 	return out, nil
 }
 
+// agreedOn reports whether a node was given an agreement about its own stage.
+func agreedOn(tx Tx, r Run, n Node) (bool, error) {
+	runs, err := chain(tx, r)
+	if err != nil {
+		return false, err
+	}
+	for _, run := range runs {
+		list, err := AgreementsOf(tx, run.ID)
+		if err != nil {
+			return false, err
+		}
+		if slices.ContainsFunc(list, func(a Agreement) bool { return a.Stage == n.Stage && slices.Contains(n.Inputs, a.Artifact) }) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // agreed adds to the inputs of a node what was agreed about its stage, in this run and those it
 // replaced, and for a reader of the change all that was agreed: it was written by it.
 func (c *change) agreed(r *Run, stage process.Stage, inputs []string) ([]string, error) {

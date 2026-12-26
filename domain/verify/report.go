@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -441,6 +442,8 @@ var eperm = regexp.MustCompile(`\bEPERM\b`)
 func Document(r Report, agent []byte) []byte {
 	result := "failed"
 	var said []byte
+	// rows is the agent's count of its rows, which its result is checked against.
+	rows := ""
 	if agent != nil {
 		doc := jigformat.ParseDocument(agent)
 		claimed, _ := doc.Get("result")
@@ -451,6 +454,10 @@ func Document(r Report, agent []byte) []byte {
 			result = claimed
 		}
 		said = bytes.TrimSpace(doc.Body())
+		n, _ := doc.Get("judged")
+		if _, err := strconv.Atoi(n); err == nil {
+			rows = "\njudged: " + n
+		}
 	}
 	checks, left := string(r.Verdict), r.Left()
 	// Nothing passed is no pass, whether Reel does not know a profile or left all of it to CI.
@@ -461,7 +468,7 @@ func Document(r Report, agent []byte) []byte {
 		checks += fmt.Sprintf("\nleft_to_ci: %d", len(left))
 	}
 	var out bytes.Buffer
-	fmt.Fprintf(&out, "---\nresult: %s\nchecks: %s\n---\n\n## Checks run by Reel\n\n%s", result, checks, r.Section())
+	fmt.Fprintf(&out, "---\nresult: %s\nchecks: %s%s\n---\n\n## Checks run by Reel\n\n%s", result, checks, rows, r.Section())
 	if len(said) > 0 {
 		fmt.Fprintf(&out, "\n## The agent's report\n\n%s\n", said)
 	}

@@ -286,14 +286,18 @@ func (c *change) unproven(n *Node, s *Situation) (string, error) {
 		return "", err
 	}
 	content, err := c.content.Get(c.ctx, a.Digest)
-	if err != nil || artifacts.ResultOf(content) != "unproven" {
+	if err != nil {
 		return "", err
 	}
-	s.Repairable, s.RepairsLeft = true, false
 	var said []string
 	for _, u := range artifacts.UnprovenOf(content) {
 		said = append(said, u.What+": "+u.Why)
 	}
+	// Where only checks of the pull request are open, the stop is for something else.
+	if len(said) == 0 {
+		return "", nil
+	}
+	s.Repairable, s.RepairsLeft = true, false
 	why := unprovenHere + strings.TrimRight(cutTo(strings.Join(said, "; "), ignoredLimit), ".") + "."
 	return strings.TrimSpace(why + " " + artifacts.Advice(content)), nil
 }

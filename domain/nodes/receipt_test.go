@@ -157,7 +157,7 @@ func TestNoReceiptBeforeTheRepairWasRead(t *testing.T) {
 	}
 	// A change written after the reading keeps the receipt of the one that was read.
 	failed := output(artifacts.Verification)
-	failed.Artifact = []byte("---\nresult: failed\n---\nred\n" + aFault)
+	failed.Artifact = []byte("---\nresult: failed\njudged: 1\n---\nred\n" + aFault)
 	h.send(failed)
 	h.must(h.engine.Rework(h.ctx, h.last().ID))
 	_, _, err := h.engine.Activate(h.ctx, h.project)

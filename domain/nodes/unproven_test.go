@@ -1,6 +1,7 @@
 package nodes_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -11,19 +12,23 @@ import (
 )
 
 const (
-	noUI      = "## Not proven\n\n- the page in a browser | no browser runs here\n"
-	aFault    = "## Faults\n\n- criterion | AC-01 | the page shows nothing for an empty list\n"
-	noFault   = "## Faults\n\nNone.\n"
+	aFault    = "## Judged\n\n" + faultRow + "\n"
+	proofRow  = "- proven | AC-01 | the test of the list passes"
+	faultRow  = "- broken | AC-01 | the page shows nothing for an empty list"
+	noUIRow   = "- unproven | the page in a browser | no browser runs here"
+	ciRow     = "- ci | AC-02 | go: tests, packages ./x | checks"
+	agreedRow = "- accepted | AC-03 | I looked at it myself"
 	leftGo    = "go: tests: left to CI (packages ./x: not judged here; the sandbox or the closed network refused them)\ngo: static: pass\n"
+	seenGo    = leftGo + "\ncheck of a pull request: checks\n"
 	blockedGo = "go: tests: blocked (packages ./x: not judged here; the sandbox or the closed network refused them)\n"
 )
 
-// judged is a verification Reel wrote: its front matter and section, and what the agent wrote.
-func judged(checks, result, reel, agent string) executors.Result {
+// judged is a verification Reel wrote: its front matter and section, and the rows the agent wrote.
+func judged(checks, result, reel string, rows ...string) executors.Result {
 	res := output(artifacts.Verification)
 	res.Framed = true
-	res.Artifact = []byte("---\nresult: " + result + "\nchecks: " + checks + "\n---\n\n## Checks run by Reel\n\n" + reel +
-		"\n## The agent's report\n\n" + agent)
+	res.Artifact = []byte(fmt.Sprintf("---\nresult: %s\nchecks: %s\njudged: %d\n---\n\n## Checks run by Reel\n\n%s\n## The agent's report\n\n## Judged\n\n%s\n",
+		result, checks, len(rows), reel, strings.Join(rows, "\n")))
 	return res
 }
 
@@ -33,6 +38,11 @@ func aloneBy(front, agent string) executors.Result {
 	res.Checked = false
 	res.Artifact = []byte("---\n" + front + "\n---\n" + agent)
 	return res
+}
+
+// byAgent is a verification an agent wrote alone with these rows.
+func byAgent(result string, rows ...string) executors.Result {
+	return aloneBy(fmt.Sprintf("result: %s\njudged: %d", result, len(rows)), "## Judged\n\n"+strings.Join(rows, "\n")+"\n")
 }
 
 // ungrounded says that the run waits, with no repair spent, because its verifier twice did not say what its result rests on.
@@ -47,13 +57,15 @@ func (h *harness) ungrounded(mode nodes.Switch) {
 var modes = []nodes.Switch{nodes.Off, nodes.Stops, nodes.Free}
 
 // What cannot be proven here is no fault of the change: the run waits for a person in every mode and spends
-// no repair, whoever ran the checks, on a route with a reader of repairs and on one without.
+// no repair, whoever ran the checks, on a route with a reader of repairs and on one without. A row that only CI
+// proves waits with it.
 func TestWhatIsNotProvenWaits(t *testing.T) {
 	t.Parallel()
 	for name, res := range map[string]executors.Result{
-		"checks passed": judged("passed", "unproven", "go: static: pass\n", noUI+noFault),
-		"checks none":   judged("none", "unproven", "dart: checks: skip (Reel does not run this profile yet; its checks are left to you)\n", noUI),
-		"no checks":     aloneBy("result: unproven", noUI),
+		"checks passed": judged("passed", "unproven", "go: static: pass\n", proofRow, noUIRow),
+		"checks none":   judged("none", "unproven", "dart: checks: skip (Reel does not run this profile yet; its checks are left to you)\n", noUIRow),
+		"beside ci":     judged("none", "unproven", seenGo, ciRow, noUIRow),
+		"no checks":     byAgent("unproven", noUIRow),
 	} {
 		for _, older := range []bool{false, true} {
 			for _, mode := range modes {
@@ -83,7 +95,7 @@ func TestAPortOfThisMacIsNamed(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, nodes.Free)
 	h.verifying(nodes.Free)
-	h.send(judged("passed", "unproven", leftGo+"\n"+artifacts.NeedsPort+"\n", noUI))
+	h.send(judged("passed", "unproven", leftGo+"\n"+artifacts.NeedsPort+"\n", noUIRow))
 	for _, want := range []string{"Access of checks", "go: tests, packages ./x", "Verify again"} {
 		if got := h.last().Reason; !strings.Contains(got, want) {
 			t.Errorf("the reason does not say %q: %q", want, got)
@@ -96,7 +108,7 @@ func TestABlockedPortIsNamed(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, nodes.Stops)
 	h.verifying(nodes.Stops)
-	res := judged("blocked", "failed", blockedGo+"\n"+artifacts.NeedsPort+"\n", "")
+	res := judged("blocked", "failed", blockedGo+"\n"+artifacts.NeedsPort+"\n")
 	h.send(res)
 	h.waitsOnChecks(nodes.Stops, 0)
 	for _, want := range []string{"Access of checks", "go: tests"} {
@@ -111,7 +123,9 @@ func TestAnAgentNamesNoPort(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, nodes.Off)
 	r := h.verifying(nodes.Off)
-	h.send(aloneBy("result: unproven", noUI+"## Checks run by Reel\n\n"+artifacts.NeedsPort+"\n"))
+	res := byAgent("unproven", noUIRow)
+	res.Artifact = append(res.Artifact, "\n## Checks run by Reel\n\n"+artifacts.NeedsPort+"\n"...)
+	h.send(res)
 	if got := h.attemptsOf(h.node(r.ID).ID); len(got) != 1 || got[0].Status != nodes.AttemptFailed {
 		t.Fatalf("%+v", got)
 	}
@@ -123,10 +137,9 @@ func TestARealFaultIsRepaired(t *testing.T) {
 	t.Parallel()
 	for name, res := range map[string]executors.Result{
 		"red checks":             checked("failed", "failed", "go: test: fail"),
-		"a fault of the agent":   judged("passed", "failed", "go: static: pass\n", aFault),
-		"doubt beside unproven":  judged("passed", "unproven", "go: static: pass\n", noUI+aFault),
-		"words beside unproven":  judged("passed", "unproven", "go: static: pass\n", noUI+"## Faults\n\nThe login is broken.\n"),
-		"a fault it wrote alone": aloneBy("result: failed", "## Faults\n\n- check | go test | expected 3, got 4\n"),
+		"a fault of the agent":   judged("passed", "failed", "go: static: pass\n", faultRow),
+		"a fault beside others":  judged("passed", "failed", seenGo, ciRow, noUIRow, faultRow),
+		"a fault it wrote alone": byAgent("failed", faultRow),
 	} {
 		h := newHarness(t, nodes.Stops)
 		r := h.verifying(nodes.Stops)
@@ -143,17 +156,19 @@ func TestARealFaultIsRepaired(t *testing.T) {
 }
 
 // A result that says nothing to stand on is refused, the next attempt reads why, and a second one waits for a
-// person in every mode.
+// person in every mode. So is a person's word that nobody gave, and a row for CI with a check Reel did not
+// leave or a name it did not see.
 func TestAResultWithoutGroundsIsRefused(t *testing.T) {
 	t.Parallel()
 	for name, res := range map[string]executors.Result{
-		"failed for nothing":      aloneBy("result: failed", noFault),
-		"the agent's own checks":  aloneBy("result: failed\nchecks: failed", "# V\n"),
-		"checks Reel saw passing": judged("passed", "failed", "go: static: pass\n", noFault),
-		"a proof that is none":    aloneBy("result: failed", "## Faults\n\n- check | go test | not checked\n"),
-		"nothing not proven":      aloneBy("result: unproven", "# V\n"),
-		"passed and not proven":   aloneBy("result: passed", noUI),
-		"passed and not checked":  aloneBy("result: passed", "## Criteria\n\n| Criterion | Evidence | |\n|---|---|---|\n| AC-01 | none | not checked |\n"),
+		"failed for nothing":     byAgent("failed", proofRow),
+		"the agent's own checks": aloneBy("result: failed\nchecks: failed", "# V\n"),
+		"no rows":                aloneBy("result: passed", "# V\n"),
+		"passed and not proven":  byAgent("passed", noUIRow),
+		"accepted by nobody":     byAgent("passed", agreedRow),
+		"a check not left":       judged("passed", "unproven", seenGo, "- ci | AC-02 | go: vet | checks"),
+		"a name not seen":        judged("passed", "unproven", seenGo, "- ci | AC-02 | go: tests, packages ./x | lint"),
+		"nobody left it to CI":   byAgent("unproven", ciRow),
 	} {
 		for _, mode := range modes {
 			h := newHarness(t, mode)
@@ -173,6 +188,52 @@ func TestAResultWithoutGroundsIsRefused(t *testing.T) {
 	}
 }
 
+// A person's word said in a conversation about the step lets a row say accepted.
+func TestAWordOfThePersonIsAccepted(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nodes.Off)
+	talk := talking(h)
+	r := h.verifying(nodes.Off)
+	h.send(byAgent("unproven", noUIRow))
+	h.waitsOnChecks(nodes.Off, 0)
+	talk.confirm(r.ID, "verify", "The page needs no look.")
+	h.goTo("verify")
+	h.send(byAgent("passed", agreedRow))
+	if got := h.run(r.ID); got.Need != nodes.NeedNothing || h.stage() == "verify" {
+		t.Errorf("%s %s %q at %s", got.Status, got.Need, got.Reason, h.stage())
+	}
+}
+
+// Where nothing but checks of the pull request is open the work goes on as passed work does.
+func TestOnlyCIGoesOn(t *testing.T) {
+	t.Parallel()
+	for _, mode := range modes {
+		h := newHarness(t, mode)
+		h.started(mode, process.T1, "")
+		h.until("verify")
+		h.send(judged("none", "unproven", seenGo, proofRow, ciRow))
+		if got := h.stage(); got == "verify" || h.decided("repair") != 0 || h.projectNow().Failures != 0 {
+			t.Errorf("%s: at %s, %s %q", mode, got, h.last().Need, h.last().Reason)
+		}
+		if mode != nodes.Off && h.files["a"].Status != "ready" {
+			t.Errorf("%s: %s", mode, h.files["a"].Status)
+		}
+	}
+}
+
+// Work with a row for CI passes the same last gates as passed work: knowledge that no stage was given holds it.
+func TestOnlyCIPassesTheSameGates(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nodes.Stops)
+	h.source.Knows = commit(map[string]string{goDoc: document("")})
+	h.toVerify(nodes.Stops)
+	h.fed(judged("none", "unproven", seenGo, ciRow), goDoc)
+	h.goTo("implement")
+	if h.decided("repair") != 1 {
+		t.Errorf("%d repairs", h.decided("repair"))
+	}
+}
+
 // Jig's file is told that the work is ready only for one that was proven.
 func TestUnprovenWorkIsNotReady(t *testing.T) {
 	t.Parallel()
@@ -180,11 +241,11 @@ func TestUnprovenWorkIsNotReady(t *testing.T) {
 		h := newHarness(t, nodes.Stops)
 		h.started(nodes.Stops, process.T1, "")
 		h.until("verify")
-		agent := noFault
+		row := proofRow
 		if res == "unproven" {
-			agent = noUI
+			row = noUIRow
 		}
-		h.send(judged("passed", res, "go: test: pass\n", agent))
+		h.send(judged("passed", res, "go: test: pass\n", row))
 		if got := h.files["a"].Status == "ready"; got != want {
 			t.Errorf("%s: ready %v", res, got)
 		}
@@ -212,7 +273,7 @@ func TestAnOlderRunKeepsItsRules(t *testing.T) {
 		t.Errorf("failed for nothing: %s %s", got.Status, got.Need)
 	}
 	h, r = start()
-	h.end(r.ID, aloneBy("result: unproven", noUI))
+	h.end(r.ID, aloneBy("result: unproven", "# V\n"))
 	got := h.attemptsOf(h.node(r.ID).ID)
 	if len(got) != 1 || got[0].Status != nodes.AttemptFailed || got[0].Failure.Message != "artifacts: the verification names no result, passed or failed, in its front matter" {
 		t.Errorf("unproven: %+v", got)

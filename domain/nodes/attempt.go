@@ -131,6 +131,8 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 	var checked string
 	// released is the digest of what a release's run is told, changed that of its change so far.
 	var released, changed string
+	// agreed says that the node was given what a person agreed about its stage.
+	var agreed bool
 	if err := e.Store.Read(ctx, func(tx Tx) error {
 		a, err := tx.Attempt(attempt)
 		if err != nil {
@@ -144,6 +146,9 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			return err
 		}
 		stage, _ = run.Route.Stage(n.Stage)
+		if agreed, err = agreedOn(tx, run, n); err != nil {
+			return err
+		}
 		for _, id := range n.Inputs {
 			in, err := tx.Artifact(id)
 			if err != nil {
@@ -165,7 +170,7 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 	}); err != nil {
 		return err
 	}
-	status, failure := Judge(stage, res)
+	status, failure := Judge(stage, res, agreed)
 	if status == AttemptCompleted && run.Route.HasReReview() && stage.Output == artifacts.Review && res.Kind == artifacts.Review {
 		// A list that cannot be read is Reel's fault and not the report's.
 		listed, err := e.listed(ctx, given)

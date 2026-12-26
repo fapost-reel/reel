@@ -20,7 +20,8 @@ const (
 // reported is a verification with the lines in Reel's section, asked for by Reel or not.
 func reported(asked bool, lines string) executors.Result {
 	return executors.Result{Status: executors.Completed, Kind: artifacts.Verification, Checked: asked,
-		Artifact: []byte("---\nresult: passed\nchecks: passed\n---\n\n## Checks run by Reel\n\n" + lines)}
+		Artifact: []byte("---\nresult: passed\nchecks: passed\njudged: 1\n---\n\n## Checks run by Reel\n\n" + lines +
+			"\n## The agent's report\n\n## Judged\n\n" + proofRow + "\n")}
 }
 
 func (h *harness) own(run string) (own nodes.OwnChecks) {
