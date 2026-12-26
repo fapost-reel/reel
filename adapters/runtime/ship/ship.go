@@ -1303,6 +1303,7 @@ func (s *shipping) commit(ctx context.Context, bare repo, tree, title string, de
 	if waived := block("Hook waivers", s.request.Run.Waived); waived != "" {
 		message += "\n" + cut(defuse(neutral(string(artifacts.Redact([]byte(waived))))), bodyLimit) + "\n"
 	}
+	message = unsaid(message)
 	if through := s.through(); through != "" {
 		message += "\n" + through + "\n"
 	}
@@ -1317,6 +1318,12 @@ func (s *shipping) through() string {
 	}
 	return "Release-Notes-Through: " + s.request.BaseCommit
 }
+
+var saidThrough = regexp.MustCompile(`(?m)^Release-Notes-Through:`)
+
+// unsaid keeps a line of a text from being read as the word on how far notes go, which is Reel's
+// alone: Jig takes the first such line it finds. The line stays to be read, as a quote.
+func unsaid(text string) string { return saidThrough.ReplaceAllString(text, "> $0") }
 
 // commitOn commits the tree on the parents, authored by the person who commits in the checkout at
 // root, at the given time.

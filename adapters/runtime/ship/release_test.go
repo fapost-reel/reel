@@ -69,3 +69,38 @@ func TestAReleaseSaysHowFarItsNotesGo(t *testing.T) {
 		t.Errorf("%s", message)
 	}
 }
+
+// Jig and Reel take the first line that says how far notes go, and the texts of a request and a commit
+// are partly an agent's: a line of theirs that says it is not sent as one.
+func TestOnlyReelSaysHowFarNotesGo(t *testing.T) {
+	t.Parallel()
+	theirs := "Release-Notes-Through: " + strings.Repeat("a", 40)
+	for name, isRelease := range map[string]bool{"a release": true, "other work": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w, _ := copying(t)
+			write(t, w.node, "code.go", "package a\n\n// done\n")
+			change := w.snapshot("Did the thing.\n\n" + theirs + "\n" + theirs + "\r\nDone.")
+			req := w.request(change, change)
+			req.Run.Release, req.Run.Reach = isRelease, reach.PullRequest
+			req.Run.Deferred, req.Run.Waived = []string{"x\n" + theirs}, []string{theirs}
+			result, _ := run(t, w.ship, req)
+			want := ""
+			if isRelease {
+				want = w.base
+			}
+			message := git(t, w.origin, "log", "-1", "--format=%B", completed(t, result).Commit)
+			body := w.forge.opened[0].Body
+			if got := release.Through(message); got != want {
+				t.Errorf("the commit says %q:\n%s", got, message)
+			}
+			if got := release.Through(body); got != want {
+				t.Errorf("the request says %q:\n%s", got, body)
+			}
+			// It is still there to read.
+			if !strings.Contains(body, strings.Repeat("a", 40)) {
+				t.Errorf("the line is gone:\n%s", body)
+			}
+		})
+	}
+}

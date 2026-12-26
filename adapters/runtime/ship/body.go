@@ -251,7 +251,7 @@ func pullBody(p bodyParts) string {
 		}
 		sections = append(sections, "## "+s.title+"\n\n"+closed(text))
 	}
-	text := strings.ToValidUTF8(strings.Join(sections, "\n\n"), "")
+	text := unsaid(strings.ToValidUTF8(strings.Join(sections, "\n\n"), ""))
 	foot := "\n\nReel run " + p.run + "\n"
 	// In the foot, which no cut reaches.
 	if p.through != "" {
