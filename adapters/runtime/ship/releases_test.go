@@ -1,0 +1,229 @@
+package ship
+
+import (
+	"context"
+	"maps"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/release"
+)
+
+// releasing is a world whose forge has a default branch that a test builds commit by commit, in a
+// clone of somebody else's. The person's checkout stays as it was.
+type releasing struct {
+	*world
+	dir string
+}
+
+func newReleasing(t *testing.T) *releasing {
+	t.Helper()
+	w, _ := copying(t)
+	r := &releasing{world: w, dir: filepath.Join(t.TempDir(), "theirs")}
+	git(t, w.person, "clone", "-q", w.origin, r.dir)
+	return r
+}
+
+// commit changes a file of its own and commits it with the message.
+func (r *releasing) commit(name, message string) string {
+	r.t.Helper()
+	write(r.t, r.dir, name, name+"\n")
+	git(r.t, r.dir, "add", "-A")
+	git(r.t, r.dir, "commit", "-qm", message)
+	return r.head()
+}
+
+func (r *releasing) head() string { return git(r.t, r.dir, "rev-parse", "HEAD") }
+
+// merged is a branch with one commit, merged as a forge merges a request.
+func (r *releasing) merged(branch, message, title string) (side, merge string) {
+	r.t.Helper()
+	git(r.t, r.dir, "checkout", "-qb", branch)
+	side = r.commit(strings.ReplaceAll(branch, "/", "-")+".txt", message)
+	git(r.t, r.dir, "checkout", "-q", "main")
+	git(r.t, r.dir, "merge", "-q", "--no-ff", "-m", "Merge pull request #7 from o/"+branch+"\n\n"+title, branch)
+	return side, r.head()
+}
+
+func (r *releasing) tag(name, commit string) { git(r.t, r.dir, "tag", "-a", "-m", name, name, commit) }
+
+func (r *releasing) push() {
+	r.t.Helper()
+	git(r.t, r.dir, "push", "-q", "origin", "main", "--tags")
+}
+
+func (r *releasing) since() release.Since {
+	r.t.Helper()
+	r.push()
+	got, err := r.ship.SinceRelease(context.Background(), r.person, "ada")
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return got
+}
+
+func shas(got release.Since) (out []string) {
+	for _, c := range got.Commits {
+		out = append(out, c.SHA)
+	}
+	return out
+}
+
+// The last release is the greatest number on the branch, and everything on its first-parent line
+// after it comes, however it got there. Nothing is written in the person's folder.
+func TestWhatCameSinceTheLastTag(t *testing.T) {
+	t.Parallel()
+	r := newReleasing(t)
+	_, old := r.merged("task/old-release", "Release 0.9.0", "Release 0.9.0")
+	r.tag("v0.9.0", old)
+	_, last := r.merged("task/release", "Release 0.10.0", "Release 0.10.0")
+	r.tag("v0.10.0", last)
+	// Not of this branch: two commits away from it.
+	git(t, r.dir, "checkout", "-qb", "aside")
+	r.commit("aside1.txt", "aside 1")
+	r.tag("v9.0.0", r.commit("aside2.txt", "aside 2"))
+	git(t, r.dir, "checkout", "-q", "main")
+	squash := r.commit("squash.txt", "Squashed (#12)\n\n- one")
+	side, merge := r.merged("task/two", "Inner work", "Two")
+	direct := r.commit("direct.txt", "Pushed as it is")
+	r.push()
+	before := files(t, r.person)
+
+	got := r.since()
+	if got.Tip != direct || got.Release != last || got.Tag.Name != "v0.10.0" || got.Tag.Number != "0.10.0" || got.Tagged.IsZero() || got.Through != "" {
+		t.Fatalf("%+v", got)
+	}
+	if want := []string{direct, merge, squash}; !slices.Equal(shas(got), want) || slices.Contains(shas(got), side) {
+		t.Errorf("commits %v, want %v", shas(got), want)
+	}
+	if c := got.Commits[1]; len(c.Parents) != 2 || c.Subject != "Merge pull request #7 from o/task/two" || c.Body != "Two\n" || c.At.IsZero() {
+		t.Errorf("%+v", c)
+	}
+	if !maps.Equal(files(t, r.person), before) {
+		t.Error("the person's checkout or its .git changed")
+	}
+	copy := r.ship.Copies.Of(r.person)
+	if tags := git(t, copy, "tag"); tags != "" {
+		t.Errorf("the copy has the tags %q", tags)
+	}
+	if refs := git(t, copy, "for-each-ref", "--format=%(refname)", "refs/reel"); refs != "refs/reel/release" {
+		t.Errorf("refs of the copy: %q", refs)
+	}
+	if at := git(t, copy, "rev-parse", "refs/reel/release^{commit}"); at != last {
+		t.Errorf("the tag in the copy is at %s", at)
+	}
+
+	// Asked anew each time: a tag that is gone there is gone here.
+	git(t, r.dir, "push", "-q", "origin", ":refs/tags/v0.10.0")
+	git(t, r.dir, "tag", "-d", "v0.10.0")
+	if got := r.since(); got.Tag.Name != "v0.9.0" || got.Release != old || !slices.Contains(shas(got), last) {
+		t.Errorf("%+v", got)
+	}
+}
+
+// A tag one commit beside the line is one of the branch: on the branch that a merge brought in, or on
+// a commit that stands on the line's and nowhere else, as Jig tags a build.
+func TestATagBesideTheBranch(t *testing.T) {
+	t.Parallel()
+	r := newReleasing(t)
+	side, merge := r.merged("task/release", "Release 0.1.0", "Release 0.1.0")
+	r.tag("v0.1.0", side)
+	after := r.commit("after.txt", "After")
+	if got := r.since(); got.Release != merge || !slices.Equal(shas(got), []string{after}) {
+		t.Errorf("on the merged branch: %+v", got)
+	}
+
+	git(t, r.dir, "checkout", "-qb", "build")
+	build := r.commit("bundle.txt", "The bundle")
+	r.tag("v0.2.0", build)
+	git(t, r.dir, "checkout", "-q", "main")
+	git(t, r.dir, "branch", "-qD", "build")
+	later := r.commit("later.txt", "Later")
+	if got := r.since(); got.Tag.Name != "v0.2.0" || got.Release != after || !slices.Equal(shas(got), []string{later}) {
+		t.Errorf("beside the line: %+v", got)
+	}
+}
+
+// What the notes describe is read from all that the release brought, the merged branch too. What came
+// between it and the release is in the next one, and the release's own commit is not.
+func TestWhatTheLastReleaseDescribed(t *testing.T) {
+	t.Parallel()
+	r := newReleasing(t)
+	described := r.commit("feature.txt", "A feature")
+	git(t, r.dir, "checkout", "-qb", "task/release")
+	r.commit("notes.txt", "Release 0.1.0\n\nRelease-Notes-Through: "+described)
+	git(t, r.dir, "checkout", "-q", "main")
+	undescribed := r.commit("meanwhile.txt", "Meanwhile")
+	git(t, r.dir, "merge", "-q", "--no-ff", "-m", "Merge pull request #8 from o/task/release\n\nRelease 0.1.0", "task/release")
+	merge := r.head()
+	r.tag("v0.1.0", merge)
+	after := r.commit("after.txt", "After")
+
+	got := r.since()
+	if got.Through != described || got.Release != merge || !slices.Equal(shas(got), []string{after, undescribed}) {
+		t.Errorf("%+v, want %v", got, []string{after, undescribed})
+	}
+
+	// A squash that dropped the line leaves it unknown what came between.
+	squash := r.commit("next.txt", "Release 0.2.0 (#9)")
+	r.tag("v0.2.0", squash)
+	last := r.commit("last.txt", "Last")
+	if got := r.since(); got.Through != "" || got.Release != squash || !slices.Equal(shas(got), []string{last}) {
+		t.Errorf("no line: %+v", got)
+	}
+
+	// A line that names what is not on the branch says nothing.
+	lost := r.commit("other.txt", "Release 0.3.0\n\nRelease-Notes-Through: "+strings.Repeat("a", 40))
+	r.tag("v0.3.0", lost)
+	if got := r.since(); got.Through != "" || got.Release != lost || len(got.Commits) != 0 {
+		t.Errorf("a line of nothing: %+v", got)
+	}
+}
+
+// With no tag the last release is the last commit that the line of its notes came with; with neither
+// there is no release yet, and the whole branch comes.
+func TestAReleaseWithNoTag(t *testing.T) {
+	t.Parallel()
+	r := newReleasing(t)
+	first := r.since()
+	whole := strings.Fields(git(t, r.dir, "rev-list", "--first-parent", "HEAD"))
+	if first.Release != "" || first.Through != "" || first.Tag.Name != "" || !slices.Equal(shas(first), whole) || whole[0] != r.base {
+		t.Fatalf("no release yet: %+v", first)
+	}
+
+	described := r.commit("feature.txt", "A feature")
+	_, merge := r.merged("task/release", "Release 1.0.0\n\nRelease-Notes-Through: "+described[:12], "Release 1.0.0")
+	after := r.commit("after.txt", "After")
+	got := r.since()
+	if got.Release != merge || got.Through != described || got.Tag.Name != "" || !slices.Equal(shas(got), []string{after}) {
+		t.Errorf("%+v", got)
+	}
+}
+
+// Several things released apart: Reel picks none of them.
+func TestTagsOfSeveralPrefixes(t *testing.T) {
+	t.Parallel()
+	r := newReleasing(t)
+	r.tag("api-1.2.0", r.commit("a.txt", "a"))
+	r.tag("web-3.0.0", r.commit("b.txt", "b"))
+	got := r.since()
+	if !slices.Equal(got.Prefixes, []string{"api-", "web-"}) || got.Release != "" || got.Tag.Name != "" || len(got.Commits) != 0 {
+		t.Errorf("%+v", got)
+	}
+}
+
+// An origin that does not answer is an error, never a branch with nothing in it.
+func TestASilentOriginTellsNoRelease(t *testing.T) {
+	t.Parallel()
+	r := newReleasing(t)
+	r.tag("v0.1.0", r.commit("a.txt", "a"))
+	r.since()
+	r.forge.address = "/nowhere.git"
+	got, err := r.ship.SinceRelease(context.Background(), r.person, "ada")
+	if executors.FailureOf(err).Kind != executors.Network || got.Tip != "" || len(got.Commits) != 0 {
+		t.Errorf("%+v, %v", got, err)
+	}
+}

@@ -115,3 +115,25 @@ func Through(message string) string {
 	}
 	return ""
 }
+
+// Since is what the default branch of a project holds since its last release.
+type Since struct {
+	// Tip is the commit of the branch that all of it is read at.
+	Tip string
+	// Release is the commit of the first-parent line that brought the last release, "" when the
+	// project has none yet.
+	Release string
+	// Tag is the last release's tag and Tagged when it was made; both are zero where no tag tells of
+	// the release.
+	Tag    Tag
+	Tagged time.Time
+	// Prefixes are those of the numbered tags when there are several. No release is then picked, and
+	// the rest is empty.
+	Prefixes []string
+	// Through is the commit that the notes of the last release describe, "" when the branch does not
+	// say it. What was merged between the notes and the release is then not known.
+	Through string
+	// Commits are those of the first-parent line that no release described, newest first: after
+	// Through, after Release where Through is not known, or all. The release's own commit is not one.
+	Commits []Commit
+}
