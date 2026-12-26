@@ -27,7 +27,13 @@ anything yourself.
 
 ## Each repaired finding
 
-Judge them as the form of the result says, each with its evidence.
+Judge them as the form of the result says, each with its evidence: one line for each finding, the number alone
+before the first `|` and what explains it after the second. A line is written like one of these two:
+
+```
+- F1 | repaired | the test of the cart fails without the repair
+- F2 | not repaired | the same input still loses an item
+```
 
 ## When the review was of the architecture
 

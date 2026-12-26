@@ -41,7 +41,8 @@ When the inputs hold `findings`, judge every P0 and P1 marked `fixed` there, one
 - F2 | not repaired | the same input still loses an item
 ```
 
-One marked `open` was not repaired: do not judge it.
+Each line is the number of one finding alone, then `repaired` or `not repaired`, then the evidence; what the finding
+is about belongs in the evidence. One marked `open` was not repaired: do not judge it.
 
 ## Severity
 

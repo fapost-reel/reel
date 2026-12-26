@@ -62,6 +62,10 @@ form of the stage's output where Reel checks one, and the stage's text. Its vers
   to be among them: a verification asked for there would stop the run for good.
 - The severities and the lines Reel reads of a review and of a change stand in `defaults/forms/`. A project that replaced the section `Severity`
   of a review text has to take that section out, or its process does not build.
+- A line that Reel reads is taken loosely only where it has one meaning. A verdict on a repaired finding may carry a label after the
+  number, made of that finding's own words: any other word may say how the finding stands or be of another one, and no list holds all of
+  those. A second number, a word of the state, or an evidence that denies "repaired" refuses it too, because an open
+  finding must never read as repaired. A refusal of form quotes the line and shows the right one, since the next attempt is told no more than that.
 - A stage with the field `signal` happens outside Reel: it has no other field and no instruction, and stands in a route after ship, whatever
   the depth (adr-20261225-an-external-stage-is-events-after-a-completed-run). The check reads the stage as merged from both files, in a route
   or not, and refuses a signal on a stage of Reel's own. The version of a route without such stages is what it was before there were any.
