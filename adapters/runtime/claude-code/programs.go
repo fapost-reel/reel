@@ -22,6 +22,9 @@ var _ workspace.Programs = (*Runtime)(nil)
 // by hand waits for it.
 const programTime = 10 * time.Second
 
+// programPrefix begins the name of a question.
+const programPrefix = "program-"
+
 var plainProgram = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]*$`)
 
 // askVersion tells "not there" from a program that does not start, which ends it with an error.
@@ -46,7 +49,7 @@ func (r *Runtime) ProgramVersion(ctx context.Context, program string) (said stri
 	if err := r.clearPrograms(ctx, all); err != nil {
 		return "", false, fmt.Errorf("what an earlier question left cannot be cleared: %w", err)
 	}
-	id := "program-" + rand.Text()
+	id := programPrefix + rand.Text()
 	defer func() {
 		// What cannot be proved stopped, or removed, the next question meets again.
 		err = errors.Join(err, r.clearPrograms(context.WithoutCancel(ctx), all))
@@ -101,6 +104,10 @@ func (r *Runtime) clearPrograms(ctx context.Context, all string) error {
 	}
 	left := []error{err}
 	for _, e := range entries {
+		// Finder leaves a file of its own in any folder it shows.
+		if !strings.HasPrefix(e.Name(), programPrefix) {
+			continue
+		}
 		if err := r.stop(ctx, e.Name()); err != nil {
 			left = append(left, err)
 			continue

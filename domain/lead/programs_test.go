@@ -57,9 +57,9 @@ func (commit) Shebang(string) string              { return "" }
 func wanting(t *testing.T, m *mac, profile, node string) *world {
 	w := placing(t, &docks{})
 	w.source.Settings.Profiles = []string{"generic", profile}
-	files := commit{}
+	files := commit{".ai/profiles/node/profile.yaml": "name: node\nchecks: [tests]\n"}
 	if node != "" {
-		files["package.json"] = `{"engines": {"node": "` + node + `"}}`
+		files["package.json"] = `{"engines": {"node": "` + node + `"}, "scripts": {"test": "node t.js"}}`
 	}
 	var err error
 	w.source.Asks, err = verify.Programs(w.source.Settings.Profiles, files)

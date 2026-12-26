@@ -51,11 +51,13 @@ func TestAProgramIsAskedForItsVersionInTheRealSandbox(t *testing.T) {
 				}
 				stub(t, real, c.text)
 			}
+			// Finder leaves a file of its own in any folder it shows.
+			write(t, filepath.Join(f.runtime.Data, "programs", ".DS_Store"), "")
 			said, found, err := f.runtime.ProgramVersion(context.Background(), c.program)
 			if said != c.said || found != c.found || (err != nil) != c.fails {
 				t.Errorf("%q %v %v", said, found, err)
 			}
-			if left, err := os.ReadDir(filepath.Join(f.runtime.Data, "programs")); len(left) != 0 || err != nil && !errors.Is(err, os.ErrNotExist) {
+			if left, err := os.ReadDir(filepath.Join(f.runtime.Data, "programs")); len(left) != 1 || err != nil {
 				t.Errorf("left %v %v", left, err)
 			}
 			for _, id := range box.ids {

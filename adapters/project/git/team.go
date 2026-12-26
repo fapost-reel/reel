@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/settings"
@@ -24,7 +25,17 @@ func (s Source) Team(ctx context.Context, root, commit string) (settings.Team, e
 
 // Derived is what the profiles of a commit ask a run's tree to be given.
 func (s Source) Derived(ctx context.Context, root, commit string, profiles []string) (settings.Derived, error) {
-	var none settings.Derived
+	files, err := s.profiles(ctx, root, commit, nil, nil)
+	if err != nil {
+		return settings.Derived{}, err
+	}
+	return verify.Derived(profiles, files)
+}
+
+// profiles are the manifests of the profiles at a commit and the other files that are named: those whose
+// text is read, and those of which only the name is.
+func (s Source) profiles(ctx context.Context, root, commit string, texts, names []string) (profileFiles, error) {
+	var none profileFiles
 	root, err := s.Copies.Holding(ctx, root, commit)
 	if err != nil {
 		return none, err
@@ -34,13 +45,13 @@ func (s Source) Derived(ctx context.Context, root, commit string, profiles []str
 		return none, err
 	}
 	// A link in place of .ai or of the folder below it has nothing under it, or is listed as a link.
-	entries, err := list(ctx, root, "-r", sha, "--", ".ai/profiles")
+	entries, err := list(ctx, root, slices.Concat([]string{"-r", sha, "--", ".ai/profiles"}, texts, names)...)
 	if err != nil {
 		return none, err
 	}
 	var wanted []entry
 	for _, e := range entries {
-		if e.regular() && path.Base(e.path) == "profile.yaml" {
+		if e.regular() && (path.Base(e.path) == "profile.yaml" || slices.Contains(texts, e.path)) {
 			wanted = append(wanted, e)
 		}
 	}
@@ -48,11 +59,11 @@ func (s Source) Derived(ctx context.Context, root, commit string, profiles []str
 	if err != nil {
 		return none, err
 	}
-	return verify.Derived(profiles, profileFiles{entries, contents})
+	return profileFiles{entries, contents}, nil
 }
 
-// profileFiles is the folder of the profiles at a commit, as verify reads a tree. Only the regular
-// manifests are read.
+// profileFiles are files of a commit, as verify reads a tree. Only the text
+// of regular ones is read.
 type profileFiles struct {
 	entries  []entry
 	contents map[string][]byte

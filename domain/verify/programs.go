@@ -30,12 +30,14 @@ type Asked struct {
 	Program string
 	// Where names the file, with its field, and Wants is what stands there.
 	Where, Wants string
-	// Needed says that a check of a profile starts the program, so that no run can pass without it.
+	// Needed says that a check starts the program for certain, so that no run can pass without it.
 	Needed bool
 
 	ranges []versions
 	// pinned says that the file names the version people work with, and not the oldest that will do.
 	pinned bool
+	// doubt says that a file of the project names a version that is not understood.
+	doubt bool
 }
 
 // version is major, minor and patch.
@@ -68,13 +70,16 @@ func Programs(profiles []string, tree Tree) ([]Asked, error) {
 		texts[name] = string(text)
 	}
 	var out []Asked
+	doubt := false
 	add := func(where, wants string, pinned bool) {
 		wants = strings.Join(strings.Fields(wants), " ")
 		read := conditions
 		if pinned {
 			read = pin
 		}
-		if ranges := read(wants); len(ranges) > 0 {
+		ranges := read(wants)
+		doubt = doubt || wants != "" && len(ranges) == 0
+		if len(ranges) > 0 {
 			if all := []rune(wants); len(all) > wantsLimit {
 				wants = string(all[:wantsLimit]) + "…"
 			}
@@ -92,20 +97,41 @@ func Programs(profiles []string, tree Tree) ([]Asked, error) {
 	if len(out) == 0 {
 		return nil, nil
 	}
-	stack, _, err := c.stacked()
+	needed, err := c.startsNode(texts["package.json"])
 	if err != nil {
 		return nil, err
 	}
-	names := profiles
-	if stack != nil {
-		names = stack.order
-	}
-	// Bun runs the scripts of a project without a Node.
-	needed := slices.Contains(names, "node") && c.manager(texts["package.json"]) != "bun"
 	for i := range out {
-		out[i].Needed = needed
+		out[i].Needed, out[i].doubt = needed, doubt
 	}
 	return out, nil
+}
+
+// startsNode says that a check of the profile node starts Node for certain: one of its scripts is there,
+// no layer drops it and no other profile covers it. Bun runs scripts without a Node, and a script or a
+// command of the project's own may start anything.
+func (c *checks) startsNode(manifest string) (bool, error) {
+	stack, broken, err := c.stacked()
+	if err != nil || stack == nil || len(broken) > 0 || !slices.Contains(stack.order, "node") || c.manager(manifest) == "bun" {
+		return false, err
+	}
+	c.stack = stack
+	p := stack.of["node"]
+	if !p.there || p.linked || p.script {
+		return false, nil
+	}
+	rows, bad := c.table("node", p)
+	if bad != "" {
+		return false, nil
+	}
+	for role, script := range map[string]string{"tests": "test", "lint": "lint", "typecheck": "typecheck"} {
+		others := slices.ContainsFunc(rows, func(r row) bool { return r.role == role && (r.field == "drop" || r.field == "command") }) ||
+			slices.ContainsFunc(stack.order, func(name string) bool { return slices.Contains(stack.of[name].list("covers"), "node:"+role) })
+		if !others && declares(manifest, script) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // firstWords is the first line of a file that says something, without its comment.
@@ -235,36 +261,24 @@ func Unmet(asked []Asked, said string, found bool) (line string, held bool) {
 		return "", false
 	}
 	has, _ := numbers(m[1:])
-	var other *Asked
-	// taken says that the range the project supports holds the version, whatever is pinned beside it.
-	taken := false
-	for i := range asked {
-		a := &asked[i]
-		if slices.ContainsFunc(a.ranges, func(r versions) bool { return r.holds(has) }) {
-			taken = taken || !a.pinned
-			continue
-		}
-		if a.Needed && !taken && a.older(has) {
-			return a.unmet(has.String()), true
-		}
-		if other == nil {
-			other = a
-		}
-	}
-	if other == nil {
+	other := slices.IndexFunc(asked, func(a Asked) bool {
+		return !slices.ContainsFunc(a.ranges, func(r versions) bool { return r.holds(has) })
+	})
+	if other < 0 {
 		return "", false
 	}
-	return other.unmet(has.String()), false
+	held = !slices.ContainsFunc(asked, func(a Asked) bool { return !a.Needed || a.doubt || !a.older(has) })
+	return asked[other].unmet(has.String()), held
 }
 
 // older says that a version is below everything that is asked for, and for a pinned one of an older major version.
-func (a *Asked) older(v version) bool {
+func (a Asked) older(v version) bool {
 	return !slices.ContainsFunc(a.ranges, func(r versions) bool {
 		return v.compare(r.from) >= 0 || a.pinned && v[0] == r.from[0]
 	})
 }
 
-func (a *Asked) unmet(has string) string {
+func (a Asked) unmet(has string) string {
 	return fmt.Sprintf("the project asks for Node %s (%s), and the sandbox finds %s", a.Wants, a.Where, has)
 }
 

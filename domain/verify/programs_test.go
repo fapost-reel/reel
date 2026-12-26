@@ -1,15 +1,21 @@
 package verify_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
 	"github.com/fapost-reel/reel/domain/verify"
 )
 
+const nodeManifest = ".ai/profiles/node/profile.yaml"
+
+// asked are the versions the files ask for, of a project with the profile node in its tree.
 func asked(t *testing.T, profiles []string, files map[string]string, links ...string) []verify.Asked {
 	t.Helper()
-	got, err := verify.Programs(profiles, &project{files: files, links: links})
+	all := map[string]string{nodeManifest: "name: node\nchecks: [tests, lint, typecheck]\n"}
+	maps.Copy(all, files)
+	got, err := verify.Programs(profiles, &project{files: all, links: links})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -17,7 +23,14 @@ func asked(t *testing.T, profiles []string, files map[string]string, links ...st
 }
 
 func engines(node string) map[string]string {
-	return map[string]string{"package.json": `{"engines": {"node": "` + node + `"}}`}
+	return map[string]string{"package.json": `{"engines": {"node": "` + node + `"}, "scripts": {"test": "node t.js"}}`}
+}
+
+// tested is a project with a test script and the other files.
+func tested(files map[string]string) map[string]string {
+	out := map[string]string{"package.json": `{"scripts": {"test": "node t.js"}}`}
+	maps.Copy(out, files)
+	return out
 }
 
 // The ranges are npm's. A version that fits is never told as another, and one is "old" only when it is
@@ -103,18 +116,24 @@ func TestWhatIsToldNamesBothVersionsAndTheFile(t *testing.T) {
 		want     string
 		held     bool
 	}{
-		"older":                   {files: engines(">=22.12"), said: "v18.19.0", want: "the project asks for Node >=22.12 (engines.node in package.json), and the sandbox finds 18.19.0", held: true},
-		"none":                    {files: map[string]string{".nvmrc": "v22\n"}, missing: true, want: "the project asks for Node v22 (.nvmrc), and the sandbox finds none", held: true},
-		"any, and none":           {files: engines("*"), missing: true, want: "the project asks for Node * (engines.node in package.json), and the sandbox finds none", held: true},
-		"an older major pinned":   {files: map[string]string{".node-version": "# ours\n 22.1.0 # LTS\n"}, said: "v20.5.0", want: "the project asks for Node 22.1.0 (.node-version), and the sandbox finds 20.5.0", held: true},
-		"a newer major pinned":    {files: map[string]string{".nvmrc": "20"}, said: "v26.1.0", want: "the project asks for Node 20 (.nvmrc), and the sandbox finds 26.1.0"},
-		"a little older":          {files: map[string]string{".nvmrc": "20.11.1"}, said: "v20.9.0", want: "the project asks for Node 20.11.1 (.nvmrc), and the sandbox finds 20.9.0"},
-		"a little newer":          {files: map[string]string{".nvmrc": "20.11.1"}, said: "v20.19.0"},
-		"the range takes it":      {files: both(">=18", "22"), said: "v20.1.0", want: "the project asks for Node 22 (.nvmrc), and the sandbox finds 20.1.0"},
-		"both fit":                {files: both(">=18", "22"), said: "v22.1.0"},
-		"the one that holds":      {files: both(">=22", "18"), said: "v20.1.0", want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds 20.1.0", held: true},
-		"no check needs it":       {files: engines(">=22"), profiles: []string{"go"}, said: "v18.0.0", want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds 18.0.0"},
-		"none, and no need of it": {files: engines(">=22"), profiles: []string{"generic"}, missing: true, want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds none"},
+		"older":                    {files: engines(">=22.12"), said: "v18.19.0", want: "the project asks for Node >=22.12 (engines.node in package.json), and the sandbox finds 18.19.0", held: true},
+		"none":                     {files: tested(map[string]string{".nvmrc": "v22\n"}), missing: true, want: "the project asks for Node v22 (.nvmrc), and the sandbox finds none", held: true},
+		"any, and none":            {files: engines("*"), missing: true, want: "the project asks for Node * (engines.node in package.json), and the sandbox finds none", held: true},
+		"an older major pinned":    {files: tested(map[string]string{".node-version": "# ours\n 22.1.0 # LTS\n"}), said: "v20.5.0", want: "the project asks for Node 22.1.0 (.node-version), and the sandbox finds 20.5.0", held: true},
+		"a newer major pinned":     {files: tested(map[string]string{".nvmrc": "20"}), said: "v26.1.0", want: "the project asks for Node 20 (.nvmrc), and the sandbox finds 26.1.0"},
+		"a little older":           {files: tested(map[string]string{".nvmrc": "20.11.1"}), said: "v20.9.0", want: "the project asks for Node 20.11.1 (.nvmrc), and the sandbox finds 20.9.0"},
+		"a little newer":           {files: tested(map[string]string{".nvmrc": "20.11.1"}), said: "v20.19.0"},
+		"the range takes it":       {files: both(">=18", "22"), said: "v20.1.0", want: "the project asks for Node 22 (.nvmrc), and the sandbox finds 20.1.0"},
+		"both fit":                 {files: both(">=18", "22"), said: "v22.1.0"},
+		"older than both":          {files: both(">=22", "20"), said: "v18.1.0", want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds 18.1.0", held: true},
+		"the pin takes it":         {files: both(">=22", "20"), said: "v20.1.0", want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds 20.1.0"},
+		"one of two pins takes it": {files: tested(map[string]string{".nvmrc": "22", ".node-version": "20"}), said: "v20.5.0", want: "the project asks for Node 22 (.nvmrc), and the sandbox finds 20.5.0"},
+		"the other pin takes it":   {files: tested(map[string]string{".nvmrc": "20", ".node-version": "22"}), said: "v20.5.0", want: "the project asks for Node 22 (.node-version), and the sandbox finds 20.5.0"},
+		"beside a range not read":  {files: both(">=20.0.0-0", "22"), said: "v20.19.0", want: "the project asks for Node 22 (.nvmrc), and the sandbox finds 20.19.0"},
+		"beside a pin not read":    {files: both(">=22", "lts/*"), said: "v20.19.0", want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds 20.19.0"},
+		"none, beside a doubt":     {files: both("latest", "22"), missing: true, want: "the project asks for Node 22 (.nvmrc), and the sandbox finds none", held: true},
+		"no check needs it":        {files: engines(">=22"), profiles: []string{"go"}, said: "v18.0.0", want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds 18.0.0"},
+		"none, and no need of it":  {files: engines(">=22"), profiles: []string{"generic"}, missing: true, want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds none"},
 	} {
 		profiles := c.profiles
 		if profiles == nil {
@@ -131,33 +150,43 @@ func TestWhatIsToldNamesBothVersionsAndTheFile(t *testing.T) {
 	}
 }
 
-// The checks need Node when the profile node is in the stack, a layer below the project's own profile
-// too, and not where Bun runs the scripts.
-func TestNodeIsNeededWhereAProfileRunsIt(t *testing.T) {
-	with := func(more map[string]string) map[string]string {
-		files := engines(">=22")
-		for name, text := range more {
-			files[name] = text
-		}
-		return files
+// The checks need Node when one of the profile node starts it. Where that is not certain nobody is held.
+func TestNodeIsNeededWhereACheckStartsIt(t *testing.T) {
+	const table = "name: node\nchecks: [tests, lint]\nchecks.tests.full: []\nchecks.lint.full: []\n"
+	layer := func(rest string) map[string]string {
+		return map[string]string{".ai/profiles/shop/profile.yaml": "name: shop\nextends: node\n" + rest, nodeManifest: table}
 	}
-	layered := map[string]string{
-		".ai/profiles/shop/profile.yaml": "name: shop\nextends: node\n", ".ai/profiles/node/profile.yaml": "name: node\nchecks: [tests]\n"}
+	scripts := func(text string) map[string]string {
+		return map[string]string{"package.json": `{"engines": {"node": ">=22"}, "scripts": {` + text + `}}`}
+	}
 	for name, c := range map[string]struct {
 		profiles []string
 		files    map[string]string
 		want     bool
 	}{
-		"itself":            {[]string{"generic", "node"}, nil, true},
-		"below another":     {[]string{"shop"}, layered, true},
-		"not in the stack":  {[]string{"go"}, layered, false},
-		"a stack in error":  {[]string{"node", "shop"}, map[string]string{".ai/profiles/shop/profile.yaml": "name: shop\nextends: gone\n"}, true},
-		"Bun by its lock":   {[]string{"node"}, map[string]string{"bun.lock": ""}, false},
-		"no profile at all": {nil, nil, false},
+		"itself":                    {[]string{"generic", "node"}, nil, true},
+		"lint alone":                {[]string{"node"}, scripts(`"lint": "eslint ."`), true},
+		"below another":             {[]string{"shop"}, layer(""), true},
+		"one check is dropped":      {[]string{"shop"}, layer("checks.lint.drop: true\n"), true},
+		"its one check is dropped":  {[]string{"shop"}, layer("checks.tests.drop: true\n"), false},
+		"not in the stack":          {[]string{"go"}, layer(""), false},
+		"a stack in error":          {[]string{"node", "shop"}, map[string]string{".ai/profiles/shop/profile.yaml": "name: shop\nextends: gone\n"}, false},
+		"Bun by its lock":           {[]string{"node"}, map[string]string{"bun.lock": ""}, false},
+		"no profile at all":         {nil, nil, false},
+		"only a build":              {[]string{"go", "node"}, scripts(`"build": "vite build", "dev": "vite"`), false},
+		"covered by another":        {[]string{"php", "node"}, map[string]string{".ai/profiles/php/profile.yaml": "name: php\nchecks: [tests]\ncovers: [node:tests]\n"}, false},
+		"a script of the project's": {[]string{"node"}, map[string]string{".ai/profiles/node/verify.sh": "#!/bin/sh\n"}, false},
+		"a command of its own":      {[]string{"node"}, map[string]string{nodeManifest: "name: node\nchecks: [tests]\nchecks.tests.command: [make, test]\n"}, false},
 	} {
-		all := asked(t, c.profiles, with(c.files))
+		files := engines(">=22")
+		maps.Copy(files, c.files)
+		all := asked(t, c.profiles, files)
 		if len(all) != 1 || all[0].Needed != c.want || all[0].Program != "node" {
 			t.Errorf("%s: %+v", name, all)
 		}
+	}
+	// A pin of a project without a package.json is of nothing that Reel starts.
+	if all := asked(t, []string{"node"}, map[string]string{".nvmrc": "22"}); len(all) != 1 || all[0].Needed {
+		t.Errorf("no package.json: %+v", all)
 	}
 }

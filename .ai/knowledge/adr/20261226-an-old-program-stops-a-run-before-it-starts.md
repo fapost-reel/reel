@@ -9,6 +9,7 @@ paths:
   - "domain/lead/**"
   - adapters/runtime/claude-code/programs.go
   - adapters/project/git/programs.go
+  - "domain/workspace/**"
 summary: "Before a run starts Reel compares the Node the project's files ask for with the one the sandbox finds: none or an older one refuses the start and suspends the autopilot, another one that may do is only told."
 ---
 # A run that an old or missing Node would fail is not started
@@ -24,14 +25,16 @@ writes the code was paid for. Approved by the agent of an unattended run (`old-p
 - **Before a run starts Reel compares** what the run's base commit asks for (`engines.node` of the root `package.json`, `.nvmrc`,
   `.node-version`) with what the sandbox finds. The version is asked in the sandbox, by the shell and the `PATH` of a check. A project that names
   nothing has the sandbox asked nothing.
-- **A run that cannot pass is not started**: a check of the profile `node`, itself or a layer, needs a Node, and there is none or one older than
-  anything the project asks for. A start by hand is refused before a new task's folder is made; the autopilot is suspended before a tree is
+- **A run that cannot pass is not started**: a check of the profile `node`, itself or below a layer, starts Node for certain, and there is none or one
+  older than anything any of the files asks for. A start by hand is refused before a new task's folder is made; the autopilot is suspended before a tree is
   made, as where the checks have nowhere to run (adr-20261225-checks-run-in-the-container-a-person-allowed). Both versions, the file
   and how to install a newer one are told.
 - **A run that may pass starts and says so**, as `run.programs` in the journal, written with the run itself: the version is newer than
-  asked, no check here starts Node, the checks run in a container, Bun runs the scripts, or `engines.node` takes a version that only the pinned one does not.
+  asked, one of the files takes it, the checks run in a container, or no check here is certain to start Node: package.json has no
+  `test`, `lint` or `typecheck` script, a layer drops the check, another profile covers it, a script or a command of the project's own or Bun runs it.
 - **A pinned version (`.nvmrc`, `.node-version`) stands for its major version** from there on: people pin a patch and work with the next one.
-- **A doubt holds nobody**: a condition Reel does not understand, `lts/*`, a link, files that cannot be read, a program that does not answer in 10 seconds.
+- **A doubt holds nobody**: a condition Reel does not understand, such as `lts/*`, with whatever another file
+  names beside it; a link, files that cannot be read, a program that does not answer in 10 seconds. That there is no Node at all is no doubt.
 - **There is no way round the refusal** but installing Node or changing the project's file.
 - **Finding a version knows nothing of the requirement** (`workspace.Programs`), so that whatever else has to know a program's version can ask it.
 

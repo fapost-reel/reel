@@ -2,6 +2,8 @@ package git
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/fapost-reel/reel/domain/verify"
@@ -10,8 +12,8 @@ import (
 // What a project asks for is what the commit says, whatever lies in the folder since.
 func TestTheProgramsOfACommitAreRead(t *testing.T) {
 	r, _ := newRepo(t, map[string]string{
-		"package.json": `{"engines": {"node": ">=22"}}`, ".node-version": "24\n", "bun.lock.md": "",
-		".ai/profiles/shop/profile.yaml": "name: shop\nextends: node\n", ".ai/profiles/node/profile.yaml": "name: node\n",
+		"package.json": `{"engines": {"node": ">=22"}, "scripts": {"test": "node t.js"}}`, ".node-version": "24\n", "bun.lock.md": "",
+		".ai/profiles/shop/profile.yaml": "name: shop\nextends: node\n", ".ai/profiles/node/profile.yaml": "name: node\nchecks: [tests]\n",
 	})
 	commit := r.commit()
 	r.write("package.json", `{"engines": {"node": ">=99"}}`)
@@ -28,6 +30,17 @@ func TestTheProgramsOfACommitAreRead(t *testing.T) {
 	r.write("bun.lock", "")
 	if got, err := (Source{}).Programs(context.Background(), r.root, r.commit(), []string{"node"}); err != nil || len(got) == 0 || got[0].Needed {
 		t.Errorf("with Bun: %+v %v", got, err)
+	}
+
+	// A link is followed nowhere, not even to a file of the same commit.
+	for _, name := range verify.ProgramFiles {
+		linked, _ := newRepo(t, map[string]string{"real": map[bool]string{true: `{"engines": {"node": ">=22"}}`, false: "22"}[name == "package.json"]})
+		if err := os.Symlink("real", filepath.Join(linked.root, name)); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := (Source{}).Programs(context.Background(), linked.root, linked.commit(), []string{"node"}); err != nil || len(got) != 0 {
+			t.Errorf("%s is a link: %+v %v", name, got, err)
+		}
 	}
 	empty, first := newRepo(t, map[string]string{"web/package.json": `{"engines": {"node": ">=22"}}`})
 	if got, err := (Source{}).Programs(context.Background(), empty.root, first, []string{"node"}); err != nil || len(got) != 0 {
