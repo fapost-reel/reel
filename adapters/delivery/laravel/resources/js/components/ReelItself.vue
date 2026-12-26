@@ -17,7 +17,15 @@ import SettingRow from './SettingRow.vue'
 import StartAtLogin from './StartAtLogin.vue'
 import Status from './Status.vue'
 
-const props = defineProps<{ reel: Reel; login?: Login; now: string; project: string; going: boolean }>()
+const props = defineProps<{
+    reel: Reel
+    login?: Login
+    now: string
+    project: string
+    going: boolean
+    /** The programs the list of them says are missing here, which "Start at login" then leaves out. */
+    here?: string[]
+}>()
 
 const clock = useClock(() => props.now, () => props.going)
 const { switching, busy, refusal, press } = useSwitching()
@@ -163,7 +171,7 @@ const unsafe = { ...execution('running'), label: 'No' }
                         <template v-else>The build that ran before this one.</template>
                     </template>
                 </SettingRow>
-                <StartAtLogin v-if="login" :login="login" />
+                <StartAtLogin v-if="login" :login="login" :here="here" />
             </tbody>
         </table>
         <table v-else class="set-table">
@@ -197,7 +205,7 @@ const unsafe = { ...execution('running'), label: 'No' }
                         <template v-else>Reel makes one before a build changes how the records are kept, and keeps the last 5 in <code>{{ reel.backups }}</code>.</template>
                     </template>
                 </SettingRow>
-                <StartAtLogin v-if="login" :login="login" />
+                <StartAtLogin v-if="login" :login="login" :here="here" />
             </tbody>
         </table>
     </section>

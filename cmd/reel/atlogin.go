@@ -240,6 +240,9 @@ func setLogin(ctx context.Context, o options, on bool) (out turned, err error) {
 // loginShown is starting at login as This Mac shows and changes it, for the Reel of these options.
 type loginShown struct{ o options }
 
+// notOnPath are the programs Reel runs that its own PATH lacks.
+func notOnPath() []string { return launchd.Missing(os.Getenv("PATH")) }
+
 // loginPage is that of the daemon of o, served at origin: a start at login takes the port it has.
 func loginPage(o options, origin string) loginShown {
 	if at, err := url.Parse(origin); err == nil {

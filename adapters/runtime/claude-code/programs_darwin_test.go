@@ -125,6 +125,56 @@ func TestTheVersionAPersonAllowedIsTheOneAsked(t *testing.T) {
 	}
 }
 
+// Without Claude Code another program still says its version, and Claude Code itself is not there
+// rather than a question that failed. No stage starts for all that.
+func TestWithoutClaudeCodeAProgramStillSaysItsVersion(t *testing.T) {
+	t.Parallel()
+	f := newRun(t, nil, "")
+	f.runtime.Sandbox = seatbelt.New()
+	f.runtime.Program = filepath.Join(realDir(t), "claude")
+	home := realDir(t)
+	f.runtime.HomeTools = hometools.Home{Dir: home}
+	allowed := filepath.Join(home, ".nvm/versions/node/v22.3.0/bin/node")
+	if err := os.MkdirAll(filepath.Dir(allowed), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stub(t, allowed, "#!/bin/sh\necho v22.3.0\n")
+	said, found, err := f.runtime.ProgramVersion(context.Background(), "node", []workspace.HomeTool{{Manager: "nvm", Version: "v22.3.0"}})
+	if said != "v22.3.0" || !found || err != nil {
+		t.Fatalf("%q %v %v", said, found, err)
+	}
+	if _, err := f.runtime.Start(context.Background(), f.request); err == nil {
+		t.Error("a stage started with no Claude Code")
+	}
+	// Only on a Mac with none where a check looks: there nothing can hide one that is installed.
+	for _, dir := range []string{"/opt/homebrew/bin", "/usr/local/bin"} {
+		if _, err := os.Stat(filepath.Join(dir, "claude")); err == nil {
+			t.Log("a claude lies in " + dir)
+			return
+		}
+	}
+	if said, found, err := f.runtime.ProgramVersion(context.Background(), "claude", nil); found || err != nil {
+		t.Errorf("%q %v %v", said, found, err)
+	}
+}
+
+// An installed CLI lies under the number of its version, so no file named "claude" is in its folder.
+// The version asked for is that of the program a stage starts.
+func TestClaudeCodeSaysTheVersionOfTheProgramAStageStarts(t *testing.T) {
+	t.Parallel()
+	f := newRun(t, nil, "")
+	f.runtime.Sandbox = seatbelt.New()
+	at := filepath.Join(realDir(t), "versions", "9.8.7")
+	if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stub(t, at, "#!/bin/sh\necho '9.8.7 (Claude Code)'\n")
+	f.runtime.Program = at
+	if said, found, err := f.runtime.ProgramVersion(context.Background(), "claude", nil); said != "9.8.7 (Claude Code)" || !found || err != nil {
+		t.Errorf("%q %v %v", said, found, err)
+	}
+}
+
 // counted is the real sandbox that notes whom it was asked to stop, and with keep stops nobody.
 type counted struct {
 	*seatbelt.Sandbox
