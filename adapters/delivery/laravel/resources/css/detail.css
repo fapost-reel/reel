@@ -4,9 +4,9 @@
     border-radius: var(--radius-control); background: var(--raise); text-align: left; cursor: pointer;
 }
 .step-now:hover { background: var(--sel); }
-.step-now.running { border-color: var(--clipr); }
+.step-now.running { border-color: var(--clipr); background: var(--runbg); }
 .step-now.waiting { border-color: var(--clipw); background: var(--waitbg); }
-.step-now.failed { border-color: var(--clipf); }
+.step-now.failed { border-color: var(--clipf); background: var(--failbg); }
 .run-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
 .metrics { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .metrics div { display: flex; gap: 8px; }

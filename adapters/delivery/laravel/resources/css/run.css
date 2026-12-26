@@ -59,9 +59,9 @@
 .flow-block.outside { border-style: dashed; }
 .flow-block.running { border-color: var(--clipr); }
 .flow-block.waiting { border-color: var(--clipw); background: var(--waitbg); }
-.flow-block.failed { border-color: var(--clipf); }
+.flow-block.failed { border-color: var(--clipf); background: var(--failbg); }
 .flow-block.unknown { border-color: var(--unk); border-style: dashed; }
-.flow-block.running { background: var(--raise); }
+.flow-block.running { background: var(--runbg); }
 /* Motion tells what goes on now. "Reduce motion" stops all of it: base.css. */
 .flow-block:is(.running, .waiting)::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 3px var(--clipr), 0 0 14px 2px var(--clipr); opacity: 0; animation: flow-breathe 1.6s ease-in-out infinite alternate; }
 .flow-block.waiting::before { box-shadow: 0 0 14px 2px var(--clipw); animation-duration: 2.4s; }
