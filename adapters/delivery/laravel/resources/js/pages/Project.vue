@@ -297,14 +297,14 @@ function loadOlder() {
             <p v-if="refusal" class="banner fails" role="alert"><Icon name="failed" class="tone-fail" /><span class="banner-text">{{ refusal }}</span></p>
             <p v-if="broke && talking !== 'broken'" class="banner fails" role="alert"><Icon name="failed" class="tone-fail" /><span class="banner-text">{{ broke }}</span></p>
             <div class="run-tabs" role="group" aria-label="Show of the run">
-                <button v-for="v in views" :key="v.view" type="button" class="run-tab" :class="{ asks: v.asks }" :aria-pressed="v.view === view" @click="picked = v.view">{{ v.name }}</button>
+                <button v-for="v in views" :key="v.view" type="button" class="run-tab" :class="{ asks: v.asks }" :aria-label="v.asks ? v.name + ', waits for you' : undefined" :aria-pressed="v.view === view" @click="picked = v.view"><Icon v-if="v.asks" name="waiting" />{{ v.name }}</button>
             </div>
             <!-- Hidden, never taken away: what was written, unfolded or scrolled to is there on the way back. -->
             <div v-show="view === 'work'" class="run-window run-work">
                 <RouteTable :step="step" :stages="run.stages" :outside="run.outside" :completed="run.status === 'completed'" :clock="clock" :node="node?.id" :stage="(stage ?? outside)?.name" @node="showNode" @stage="chosen = $event" />
                 <div class="detail">
                     <OutsidePanel v-if="outside" :stage="outside" :clock="clock" :busy="busy" @end="act('end-external', $event)" />
-                    <NodePanel v-else :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" :busy="busy" :talking="!!chat" @again="act('check-again', { left: $event })" @stop="act('stop', $event)" @hold="act('hold-merge', $event)" @discuss="discuss($event, node!.stage)" />
+                    <NodePanel v-else :project="project.id" :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" :busy="busy" :talking="!!chat" @again="act('check-again', { left: $event })" @stop="act('stop', $event)" @hold="act('hold-merge', $event)" @discuss="discuss($event, node!.stage)" />
                     <SidePanel :key="run.id" :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" :history="run.history ?? []" :outside="run.outside" :root="journal.root ?? ''" :repairs="journal.repairs ?? 0" :now="clock" @older="loadOlder" />
                 </div>
             </div>

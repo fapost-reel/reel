@@ -87,7 +87,7 @@ func TestATaskNotMergedIsTakenBack(t *testing.T) {
 		w.source.Proc.Routes[process.T1] = route
 		w.agent.do = func(req executors.Request) turn {
 			if req.Stage == "verify" {
-				return turn{result: wrote(artifacts.Verification, "---\nresult: passed\nchecks: passed\n---\n# Verification\n")}
+				return turn{result: wrote(artifacts.Verification, "---\nresult: passed\nchecks: passed\njudged: 1\n---\n# Verification\n"+judgedOne)}
 			}
 			return turn{}
 		}

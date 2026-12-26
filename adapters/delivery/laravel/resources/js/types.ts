@@ -248,7 +248,7 @@ export interface Run extends RunEntry {
     /** What is known of the checks Reel ran itself; null when it ran them all, or nothing is sent. */
     own?: OwnChecks | null
     /** What the person is asked about merging; null while they are not. */
-    asked: { commit: string; number: number; url: string; version: Version; updated: boolean; left?: string[] | null } | null
+    asked: { commit: string; number: number; url: string; version: Version; updated: boolean; left?: string[] | null; proven?: { what: string; check: string }[] | null } | null
     /** How the wait for a merge ended; null while it has not. left names an end that left it open. */
     merge: { merged: boolean; reason: string; left: number } | null
 }
@@ -401,8 +401,10 @@ export interface JournalEvent {
     node: string
     attempt: string
     /** What a published verification says of the work and of the checks Reel ran; left out where it cannot be read. */
-    result?: 'passed' | 'failed'
+    result?: 'passed' | 'failed' | 'unproven'
     checks?: string
+    /** The checks of the pull request that a published verification waits for, where nothing else is open in it. */
+    waits?: string[]
     /** What a published verification calls failed, and whether there may be more. */
     failed?: string[]
     more?: boolean
@@ -564,6 +566,13 @@ export interface Waiting {
     gate?: Gate | null
     /** The project's scripts whose refusal waits and may be set aside. */
     hooks?: { gate: string; path: string }[]
+    /** What a verification could not prove here, and what a person can do about it, in Reel's words. */
+    unproven?: { what: string; why: string }[]
+    advice?: string
+    /** The advice is about the ports of this Mac, which the project's settings open. */
+    ports?: boolean
+    /** The level was lowered below the pull request whose check a criterion waits for. */
+    lowered?: boolean
 }
 
 /** What stands at a gate: the texts a yes is given to, whole, and the one digest of them all. */

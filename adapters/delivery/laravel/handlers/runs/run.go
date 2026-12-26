@@ -120,6 +120,12 @@ type Pause struct {
 
 type Stoppable = acts.Stoppable
 
+// Proven is a criterion and the check of the pull request that proves it.
+type Proven struct {
+	What  string `json:"what"`
+	Check string `json:"check"`
+}
+
 // Asked is the pull request a person is asked whether to merge, at the commit they are asked about.
 type Asked struct {
 	Commit string `json:"commit"`
@@ -130,6 +136,8 @@ type Asked struct {
 	Version Version `json:"version"`
 	// Left are the names of what its verification left to CI, none when everything ran here.
 	Left []string `json:"left"`
+	// Proven are the criteria that only a check of the pull request proves.
+	Proven []Proven `json:"proven"`
 	// Updated says that the commit is not the one that was sent: Reel brought the branch up to date.
 	// held is that the new one raises the version or may.
 	Updated bool `json:"updated"`
@@ -397,6 +405,13 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		}
 		if l.Asked.Left, err = nodes.LeftOf(tx, run.ID); err != nil {
 			return l, err
+		}
+		named, err := nodes.NamedOf(tx, run.ID)
+		if err != nil {
+			return l, err
+		}
+		for _, row := range named {
+			l.Asked.Proven = append(l.Asked.Proven, Proven{row.What, row.Check})
 		}
 	}
 	// A yes to a commit that was updated since is still where the wait counts from.

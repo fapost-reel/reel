@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -98,6 +100,9 @@ func (e *Engine) ClaimShip(ctx context.Context, node string, seen Previewed) (a 
 		if err != nil {
 			return err
 		}
+		if held, err = c.holdUnproven(&r, &n, to); held || err != nil {
+			return err
+		}
 		// What was previewed says something only of the level and the yes it was made under.
 		stale := seen.Digest != "" && seen.To == to && seen.Yes == yes && seen.Digest != yes
 		if show && (yes == "" || stale) {
@@ -117,6 +122,45 @@ func (e *Engine) ClaimShip(ctx context.Context, node string, seen Previewed) (a 
 		return nil
 	})
 	return a, sent, held, err
+}
+
+// levelLowered begins the reason of such a run.
+const levelLowered = "the level is "
+
+// holdUnproven stops a run whose level was lowered, after its verification, below the pull request whose
+// check a criterion waits for. No yes sends it: the run waits at its verification again, the node of ship is
+// over and no attempt of it is spent.
+func (c *change) holdUnproven(r *Run, n *Node, to reach.Level) (bool, error) {
+	if to == reach.PullRequest || to == reach.Merge {
+		return false, nil
+	}
+	named, err := NamedOf(c, r.ID)
+	if err != nil || len(named) == 0 {
+		return false, err
+	}
+	var what []string
+	for _, row := range named {
+		what = append(what, row.What+" is proven only by the check `"+row.Check+"` of a pull request")
+	}
+	why := fmt.Sprintf(levelLowered+"%s now, so no pull request is opened, and %s: raise the level and press \"Verify again\"", to, strings.Join(what, ", "))
+	if err := c.moveNode(r, n, NodeCancelled, "the level was lowered"); err != nil {
+		return false, err
+	}
+	return true, c.wait(r, n, NeedVerification, why)
+}
+
+// LoweredAt is the verification a run waits at although the node of ship came after it: its level was
+// lowered below the pull request (holdUnproven).
+func LoweredAt(r Run, made []Node) (Node, bool) {
+	if r.Status != RunWaiting || r.Need != NeedVerification || len(made) == 0 || made[len(made)-1].Stage != process.Ship {
+		return Node{}, false
+	}
+	for _, n := range slices.Backward(made) {
+		if stage, _ := r.Route.Stage(n.Stage); stage.Output == artifacts.Verification && n.Output != "" {
+			return n, true
+		}
+	}
+	return Node{}, false
 }
 
 // Send is a person's yes to what a run that waits to be seen would send, named by its digest. merge

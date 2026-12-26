@@ -29,6 +29,15 @@ func done(e *reeltest.Env, run, front string) {
 	r := theRun(e, run)
 	stage, _ := r.Route.Stage(e.Node(run).Stage)
 	body := "# " + string(stage.Output) + "\n"
+	// A verification says what its result rests on.
+	if stage.Output == artifacts.Verification && front == "result: passed" {
+		front += "\njudged: 1"
+		body += "\n## Judged\n\n- proven | the brief | go test\n"
+	}
+	if stage.Output == artifacts.Verification && front == "result: failed" {
+		front += "\njudged: 1"
+		body += "\n## Judged\n\n- broken | the brief | go test\n"
+	}
 	if front != "" {
 		body = "---\n" + front + "\n---\n" + body
 	}

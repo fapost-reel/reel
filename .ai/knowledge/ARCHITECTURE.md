@@ -49,6 +49,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     going back is allowed (convention-core-ports);
   - **release** (`domain/release`) — whether a change raises the version the project declares, what a release tag and the change log say, and what a
     project's branch holds since its last release and by which rules it releases (adr-20261226-a-release-is-a-queued-task-whose-notes-reach-the-tip-of-main);
+  - **report** (`domain/report`) — the fault report: closed fields, their form, the title, the link and the check of the person's edit
+    (adr-20261226-a-fault-is-reported-by-the-persons-own-press);
   - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks and its merge.
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL; it copies them before a migration,
   puts the copy back when one fails and refuses those of a newer build, convention-core-ports),
@@ -202,8 +204,8 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
 - The interface (Inertia + Vue) receives server props and journal events; it never owns state
   (adr-20261221-one-repository-with-an-inertia-vue-interface). The exceptions are the unsent draft of a new task
   (feature-new-task-page), the marks on knowledge that are not sent yet (feature-knowledge-page), the roadmap edits chosen and not sent yet
-  (feature-specs-page) and the edited text of an agreement
-  that is not confirmed yet (feature-stage-conversations), which the browser tab keeps.
+  (feature-specs-page), the edited text of an agreement that is not confirmed yet (feature-stage-conversations) and the edited text of a
+  fault report (adr-20261226-a-fault-is-reported-by-the-persons-own-press), which the browser tab keeps.
 
 ### Runtime flows
 

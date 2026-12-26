@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -135,6 +136,8 @@ type due struct {
 	pull   nodes.PullStanding
 	// left are the names of what its verification left to CI.
 	left []string
+	// named are the criteria that only a check of the pull request proves.
+	named []artifacts.CIRow
 	// own is what is known of the checks Reel ran itself.
 	own nodes.OwnChecks
 	// within is the project's wait for checks, freed when a release last let go of the merges: the
@@ -178,6 +181,9 @@ func (l *Leader) due(ctx context.Context) (out []due, err error) {
 			if d.left, err = nodes.LeftOf(tx, r.ID); err != nil {
 				return err
 			}
+			if d.named, err = nodes.NamedOf(tx, r.ID); err != nil {
+				return err
+			}
 			if d.own, err = nodes.OwnChecksOf(tx, r.ID); err != nil {
 				return err
 			}
@@ -207,6 +213,27 @@ func (l *Leader) due(ctx context.Context) (out []due, err error) {
 		return nil
 	})
 	return out, err
+}
+
+// required are the names of the checks that have to pass before the run's pull request is merged.
+func (d due) required() (out []string) {
+	for _, row := range d.named {
+		if !slices.Contains(out, row.Check) {
+			out = append(out, row.Check)
+		}
+	}
+	return out
+}
+
+// notProven is why a pull request is left open whose named check did not pass.
+func notProven(check string, named []artifacts.CIRow) string {
+	var what []string
+	for _, row := range named {
+		if row.Check == check {
+			what = append(what, row.What)
+		}
+	}
+	return "`" + check + "` did not pass on this commit, so " + strings.Join(what, ", ") + " is not proven"
 }
 
 // look is what one look at a pull request came to that the next one has to know; "" is anything else.
@@ -287,7 +314,7 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 		l.ended(ctx, d.run.ID, false, "no "+l.Outbox.Words(ctx, d.root).Request+" was opened")
 		return ""
 	}
-	state, err := l.Outbox.State(ctx, d.root, d.account, pull)
+	state, err := l.Outbox.State(ctx, d.root, d.account, pull, d.required())
 	if ctx.Err() != nil {
 		return ""
 	}
@@ -298,7 +325,7 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 	if err == nil && state.Merged {
 		proof, err = l.proof(ctx, d, sent)
 	}
-	w.commit = pull.Commit
+	w.commit, w.named = pull.Commit, d.named
 	v := judge(w, state, err, before)
 	switch v.act {
 	case end:
@@ -364,7 +391,7 @@ func (l *Leader) heldBack(ctx context.Context, d due, before look) look {
 		l.ended(ctx, d.run.ID, false, "no "+l.Outbox.Words(ctx, d.root).Request+" was opened")
 		return ""
 	}
-	state, err := l.Outbox.State(ctx, d.root, d.account, pull)
+	state, err := l.Outbox.State(ctx, d.root, d.account, pull, nil)
 	var proof forge.Ending
 	if err == nil && state.Merged {
 		proof, err = l.proof(ctx, d, pull)
@@ -475,6 +502,8 @@ const (
 
 // wait is what a look judges a pull request by.
 type wait struct {
+	// named are the criteria that wait for a check, whose names the look was asked about.
+	named []artifacts.CIRow
 	// commit is the one the branch is to hold, previous the one it held before the last update, "" when
 	// there was none, level the project's level when the look began.
 	commit, previous string
@@ -595,6 +624,11 @@ func judge(w wait, state forge.State, err error, before look) verdict {
 			return over(tooLate)
 		}
 		return verdict{act: renew}
+	// A named check is the proof of a criterion: without it nothing is merged and nobody is asked.
+	case len(state.Missing) > 0:
+		if w.over() {
+			return over(notProven(state.Missing[0], w.named))
+		}
 	case state.Passed == 0 && state.Pending == 0 && (!w.unchecked || w.quiet < w.noChecks):
 		if !w.unchecked && w.quiet >= w.noChecks {
 			return over("no check ran")
@@ -680,7 +714,7 @@ func (l *Leader) mergeNow(ctx context.Context, d due, pull artifacts.PullRequest
 			return
 		}
 	}
-	switch err := l.Outbox.Merge(ctx, d.root, d.account, pull); {
+	switch err := l.Outbox.Merge(ctx, d.root, d.account, pull, d.required()); {
 	case err == nil:
 		l.ended(ctx, d.run.ID, true, "")
 	case errors.Is(err, forge.ErrRefused):

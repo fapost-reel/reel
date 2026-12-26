@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppLayout from '../components/AppLayout.vue'
+import FaultReport from '../components/FaultReport.vue'
 import Command from '../components/Command.vue'
 import Messages from '../components/Messages.vue'
 import ReelItself from '../components/ReelItself.vue'
@@ -70,6 +71,10 @@ const date = (at: string) => day(at) + ' ' + new Date(at).getFullYear()
                 </table>
             </section>
             <Programs v-if="programs" :programs="programs" :answers="answers" :mine="login?.mine" />
+            <section aria-labelledby="fault-report">
+                <h2 id="fault-report">A fault in Reel</h2>
+                <FaultReport :project="project.id" />
+            </section>
             <Messages v-if="notices && bot" :notices="notices" :bot="bot" />
         </div>
     </AppLayout>

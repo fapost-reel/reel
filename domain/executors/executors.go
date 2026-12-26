@@ -109,6 +109,9 @@ type Checks struct {
 	// somebody waits for CI before the work is merged.
 	Access string
 	ToCI   bool
+	// Seen are the names of the checks seen on the pull requests of the project, which a criterion left
+	// to CI may name.
+	Seen []string
 	// Covers is the stage's mark: covers and requires count, and a shell library narrows by function.
 	Covers bool
 	// Proves is the stage's mark: the tests of node, php and shell are proven too.
@@ -196,6 +199,9 @@ type Result struct {
 	// Checked says that the runtime was asked to run the checks of a profile that has some. Whoever
 	// asked sets it, and no runtime does.
 	Checked bool
+	// Framed says that Reel was asked for checks, so the artifact of a verification begins with what Reel wrote.
+	// Whoever asked sets it, and no runtime does.
+	Framed bool
 }
 
 // Runtime runs attempts with one agent CLI or a script.

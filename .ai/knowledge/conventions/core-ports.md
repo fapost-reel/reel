@@ -150,7 +150,7 @@ contract only grows and each side ignores what it does not know.
 - MUST, as `Gates`, run only the scripts of the request, over a tree that is what is to be sent, and send nothing itself.
 - MUST NOT publish artifacts, change statuses, or judge success by an exit code, but for that of a project's check or script.
 - MUST NOT run git in a node's tree outside the sandbox.
-- MUST NOT set `Result.Checked`: the leader does, from what it asked the attempt for.
+- MUST NOT set `Result.Checked` or `Result.Framed`: the leader does, from what it asked the attempt for.
 
 **Reader** (`domain/tracker`), of an issue
 
@@ -309,6 +309,8 @@ attempt alone.
   not.
 - MUST merge only the commit it is given, and refuse (`ErrRefused`) when a rule of the branch still asks for something, also
   for an account that could pass it by; report checks it cannot read in full as an error, never as passed.
+- MUST name in `State.Missing` each required name that no check of the last commit proves: where several have the name, every one has to be a success, and a skipped, neutral, cancelled or unfinished one is none.
+  MUST read the required names again in `Merge` right before it merges and refuse without them. MUST give in `CheckNames` only names that `State` compares, word for word.
 - MUST refuse in `Merge` a commit on which no check ran. `MergeUnchecked` takes such a commit and differs in nothing
   else: a failed or pending check holds it too. It is for a change the person saw in full, of the team's file, of decisions on knowledge, of a roadmap or of a specification's text, never for a run's work.
 - MUST count a check that failed until a later success of the same check answers for it, never a skipped, cancelled or running

@@ -6,6 +6,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -165,12 +166,12 @@ func TestPipelinesDecideAMerge(t *testing.T) {
 			t.Parallel()
 			f, s := ready(t)
 			c.set(s)
-			got, err := f.State(ctx, repo, "ada", 1)
+			got, err := f.State(ctx, repo, "ada", 1, nil)
 			want := forge.State{Head: head, Base: "main", Passed: c.passed, Failed: c.failed, Pending: c.pending}
-			if err != nil || got != want {
+			if err != nil || !reflect.DeepEqual(got, want) {
 				t.Errorf("%+v, want %+v: %v", got, want, err)
 			}
-			ended(t, s, f.Merge(ctx, repo, "ada", 1, head), c.merge)
+			ended(t, s, f.Merge(ctx, repo, "ada", 1, head, nil), c.merge)
 		})
 	}
 }
@@ -201,10 +202,10 @@ func TestCITurnedOffIsNoError(t *testing.T) {
 	t.Parallel()
 	f, s := ready(t)
 	s.Info["builds_access_level"] = "disabled"
-	if got, err := f.State(ctx, repo, "ada", 1); err != nil || got != (forge.State{Head: head, Base: "main"}) {
+	if got, err := f.State(ctx, repo, "ada", 1, nil); err != nil || !reflect.DeepEqual(got, forge.State{Head: head, Base: "main"}) {
 		t.Errorf("%+v %v", got, err)
 	}
-	ended(t, s, f.Merge(ctx, repo, "ada", 1, head), "no no check ran")
+	ended(t, s, f.Merge(ctx, repo, "ada", 1, head, nil), "no no check ran")
 }
 
 // at answers the requests whose path ends so, and leaves the others to the server.
@@ -258,11 +259,11 @@ func TestWhatCannotBeReadIsNeverGreen(t *testing.T) {
 			pipe(s, head, "success")
 			result(s, "success", other, head)
 			spoil(s)
-			got, err := f.State(ctx, repo, "ada", 1)
-			if err == nil || errors.Is(err, forge.ErrRefused) || got != (forge.State{}) {
+			got, err := f.State(ctx, repo, "ada", 1, nil)
+			if err == nil || errors.Is(err, forge.ErrRefused) || !reflect.DeepEqual(got, forge.State{}) {
 				t.Errorf("%+v %v", got, err)
 			}
-			if err := f.Merge(ctx, repo, "ada", 1, head); err == nil || errors.Is(err, forge.ErrRefused) || errors.Is(err, forge.ErrUnknown) {
+			if err := f.Merge(ctx, repo, "ada", 1, head, nil); err == nil || errors.Is(err, forge.ErrRefused) || errors.Is(err, forge.ErrUnknown) {
 				t.Errorf("%v", err)
 			}
 			s.Lock()
@@ -303,12 +304,12 @@ func TestWhatGitLabSaysOfTheRequest(t *testing.T) {
 			f, s := ready(t)
 			pipe(s, head, "success")
 			c.set(s)
-			got, err := f.State(ctx, repo, "ada", 1)
+			got, err := f.State(ctx, repo, "ada", 1, nil)
 			c.state.Head, c.state.Base, c.state.Passed = head, "main", 1
-			if err != nil || got != c.state {
+			if err != nil || !reflect.DeepEqual(got, c.state) {
 				t.Errorf("%+v, want %+v: %v", got, c.state, err)
 			}
-			ended(t, s, f.Merge(ctx, repo, "ada", 1, head), c.merge)
+			ended(t, s, f.Merge(ctx, repo, "ada", 1, head, nil), c.merge)
 		})
 	}
 }
@@ -327,10 +328,10 @@ func TestWhatReelNeverMerges(t *testing.T) {
 			f, s := ready(t)
 			pipe(s, head, "success")
 			c.set(s)
-			if got, err := f.State(ctx, repo, "ada", 1); !errors.Is(err, forge.ErrRefused) || !strings.Contains(err.Error(), c.says) || got != (forge.State{}) {
+			if got, err := f.State(ctx, repo, "ada", 1, nil); !errors.Is(err, forge.ErrRefused) || !strings.Contains(err.Error(), c.says) || !reflect.DeepEqual(got, forge.State{}) {
 				t.Errorf("%+v %v", got, err)
 			}
-			ended(t, s, f.Merge(ctx, repo, "ada", 1, head), "no "+c.says)
+			ended(t, s, f.Merge(ctx, repo, "ada", 1, head, nil), "no "+c.says)
 		})
 	}
 }
@@ -355,7 +356,7 @@ func TestOnlyAnOpenRequestOfThisProjectIntoItsDefaultBranchIsMerged(t *testing.T
 			f, s := ready(t)
 			pipe(s, head, "success")
 			c.set(s)
-			ended(t, s, f.Merge(ctx, repo, "ada", 1, head), c.merge)
+			ended(t, s, f.Merge(ctx, repo, "ada", 1, head, nil), c.merge)
 		})
 	}
 }
@@ -364,11 +365,11 @@ func TestAnOpenRequestWithoutAFullHashIsNotTaken(t *testing.T) {
 	t.Parallel()
 	f, s := ready(t)
 	shows(s, "sha", "abababab")
-	got, err := f.State(ctx, repo, "ada", 1)
-	if err == nil || errors.Is(err, forge.ErrRefused) || got != (forge.State{}) {
+	got, err := f.State(ctx, repo, "ada", 1, nil)
+	if err == nil || errors.Is(err, forge.ErrRefused) || !reflect.DeepEqual(got, forge.State{}) {
 		t.Errorf("%+v %v", got, err)
 	}
-	if err := f.Merge(ctx, repo, "ada", 1, "abababab"); executors.FailureOf(err).Kind != executors.Configuration {
+	if err := f.Merge(ctx, repo, "ada", 1, "abababab", nil); executors.FailureOf(err).Kind != executors.Configuration {
 		t.Errorf("%v", err)
 	}
 }
@@ -390,7 +391,7 @@ func TestWhatTheMergeAsksFor(t *testing.T) {
 			pipe(s, head, "success")
 			s.Info["squash_option"] = c.option
 			s.Merges[0].Squash, s.Merges[0].RemoveSource = c.asks, true
-			if err := f.Merge(ctx, repo, "ada", 1, head); err != nil {
+			if err := f.Merge(ctx, repo, "ada", 1, head, nil); err != nil {
 				t.Fatal(err)
 			}
 			want := map[string]any{"sha": head, "squash": c.squash, "should_remove_source_branch": false}
@@ -424,7 +425,7 @@ func TestOnlyA200ThatSaysMergedIsAMerge(t *testing.T) {
 			f, s := ready(t)
 			pipe(s, head, "success")
 			s.Answer = at("/merge", status(c.code, c.body))
-			if err := f.Merge(ctx, repo, "ada", 1, head); !errors.Is(err, forge.ErrUnknown) || errors.Is(err, forge.ErrRefused) {
+			if err := f.Merge(ctx, repo, "ada", 1, head, nil); !errors.Is(err, forge.ErrUnknown) || errors.Is(err, forge.ErrRefused) {
 				t.Errorf("%v", err)
 			}
 		})
@@ -441,7 +442,7 @@ func TestAnAccountThatMayNotMergeIsNotToSignInAgain(t *testing.T) {
 		} else {
 			s.Answer = at("/merge", status(code, `{"message":"403 Forbidden"}`))
 		}
-		err := f.Merge(ctx, repo, "ada", 1, head)
+		err := f.Merge(ctx, repo, "ada", 1, head, nil)
 		if !errors.Is(err, forge.ErrRefused) || errors.Is(err, forge.ErrAccount) || strings.Contains(err.Error(), "sign in") {
 			t.Errorf("%d: %v", code, err)
 		}
@@ -480,7 +481,7 @@ func TestARefusedMergeIsReadAgain(t *testing.T) {
 					c.then(s)
 					status(code, `{"message":"Branch cannot be merged"}`)(w, r)
 				})
-				err := f.Merge(ctx, repo, "ada", 1, head)
+				err := f.Merge(ctx, repo, "ada", 1, head, nil)
 				kind, words, _ := strings.Cut(c.merge, " ")
 				switch {
 				case asked != 1:
@@ -510,7 +511,7 @@ func TestABranchThatMovedUnderTheMergeIsRefused(t *testing.T) {
 		f, s := ready(t)
 		pipe(s, head, "success")
 		s.OnMerge, s.AnotherCommit = other, code
-		err := f.Merge(ctx, repo, "ada", 1, head)
+		err := f.Merge(ctx, repo, "ada", 1, head, nil)
 		if !errors.Is(err, forge.ErrRefused) || !strings.Contains(err.Error(), "another commit") || s.Merges[0].State != "opened" {
 			t.Errorf("%d: %v", code, err)
 		}
@@ -527,8 +528,8 @@ func TestASlowGitLabDoesNotHoldALook(t *testing.T) {
 		<-r.Context().Done()
 	})
 	began := time.Now()
-	_, err := f.State(ctx, repo, "ada", 1)
-	merge := f.Merge(ctx, repo, "ada", 1, head)
+	_, err := f.State(ctx, repo, "ada", 1, nil)
+	merge := f.Merge(ctx, repo, "ada", 1, head, nil)
 	for _, err := range []error{err, merge} {
 		if err == nil || errors.Is(err, forge.ErrRefused) || errors.Is(err, forge.ErrUnknown) {
 			t.Errorf("%v", err)
@@ -552,7 +553,7 @@ func TestTheMergeItselfIsNotCutByTheLimitOfTheReading(t *testing.T) {
 		}
 		return false
 	}
-	ended(t, s, f.Merge(ctx, repo, "ada", 1, head), "")
+	ended(t, s, f.Merge(ctx, repo, "ada", 1, head, nil), "")
 }
 
 // GitLab pages the commits of a merge request too: one that only the second page names counts, and a
@@ -640,6 +641,58 @@ func TestWhetherChecksRun(t *testing.T) {
 			if got, err := f.ChecksRun(ctx, repo, "ada", "main"); (err != nil) != c.broken || got != c.want {
 				t.Errorf("%+v %v", got, err)
 			}
+		})
+	}
+}
+
+// A required name is a job of the counted pipelines: every latest try of it succeeded, one that may fail too.
+func TestARequiredJobHasToSucceed(t *testing.T) {
+	t.Parallel()
+	job := func(name, status string, change ...func(*gitlabtest.Job)) gitlabtest.Job {
+		j := gitlabtest.Job{Name: name, Status: status}
+		for _, c := range change {
+			c(&j)
+		}
+		return j
+	}
+	retried := func(j *gitlabtest.Job) { j.Retried = true }
+	mayFail := func(j *gitlabtest.Job) { j.AllowFailure = true }
+	other := job("build", "success")
+	for name, c := range map[string]struct {
+		jobs, more []gitlabtest.Job
+		missing    bool
+	}{
+		"it passed":                   {jobs: []gitlabtest.Job{job("checks", "success")}},
+		"none of that name":           {jobs: []gitlabtest.Job{other}, missing: true},
+		"skipped":                     {jobs: []gitlabtest.Job{other, job("checks", "skipped")}, missing: true},
+		"manual":                      {jobs: []gitlabtest.Job{other, job("checks", "manual")}, missing: true},
+		"allowed to fail, and did":    {jobs: []gitlabtest.Job{other, job("checks", "failed", mayFail)}, missing: true},
+		"allowed to fail, passed":     {jobs: []gitlabtest.Job{job("checks", "success", mayFail)}},
+		"a try that was run again":    {jobs: []gitlabtest.Job{job("checks", "failed", retried), job("checks", "success")}},
+		"skipped in another one":      {jobs: []gitlabtest.Job{job("checks", "success")}, more: []gitlabtest.Job{other, job("checks", "skipped")}, missing: true},
+		"two in one, one skipped":     {jobs: []gitlabtest.Job{job("checks", "success"), job("checks", "skipped")}, missing: true},
+		"the same in two that passed": {jobs: []gitlabtest.Job{job("checks", "success")}, more: []gitlabtest.Job{job("checks", "success")}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f, s := ready(t)
+			pipe(s, head, "success", jobs(c.jobs...))
+			if c.more != nil {
+				pipe(s, head, "success", jobs(c.more...))
+			}
+			var want []string
+			if c.missing {
+				want = []string{"checks"}
+			}
+			got, err := f.State(ctx, repo, "ada", 1, []string{"checks"})
+			if err != nil || !reflect.DeepEqual(got.Missing, want) {
+				t.Errorf("%+v %v", got, err)
+			}
+			wanted := ""
+			if c.missing {
+				wanted = "no did not pass on this commit"
+			}
+			ended(t, s, f.Merge(ctx, repo, "ada", 1, head, []string{"checks"}), wanted)
 		})
 	}
 }

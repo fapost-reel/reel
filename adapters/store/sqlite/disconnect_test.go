@@ -47,7 +47,7 @@ func TestABuildFromBeforeDisconnectingRefusesTheRecords(t *testing.T) {
 	f := newFixture(t)
 	known := migrations()
 	for i, m := range known {
-		if m.Name == "0022_disconnected" {
+		if m.Name == "0023_disconnected" {
 			known = known[:i]
 			break
 		}

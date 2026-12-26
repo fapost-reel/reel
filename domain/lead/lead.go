@@ -46,8 +46,9 @@ type Outbox interface {
 	Sent(ctx context.Context, req executors.Request, commit string) forge.Sent
 	// State is how the pull request of a run stands now. It fails when the checkout's origin is no
 	// longer the repository the pull request is in, and Merge does too.
-	State(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.State, error)
-	Merge(ctx context.Context, root, account string, pull artifacts.PullRequestContent) error
+	// State names which of the required checks did not pass, and Merge refuses without them.
+	State(ctx context.Context, root, account string, pull artifacts.PullRequestContent, required []string) (forge.State, error)
+	Merge(ctx context.Context, root, account string, pull artifacts.PullRequestContent, required []string) error
 	// Ending is how the pull request of a run ended, of the commit pull names: Holds says that this
 	// commit is in what was merged into the default branch. It fails as State does.
 	Ending(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.Ending, error)
@@ -64,6 +65,8 @@ type Outbox interface {
 	DefaultBranch(ctx context.Context, root, account string) (string, error)
 	// ChecksRun looks whether checks run on the pull requests into that branch.
 	ChecksRun(ctx context.Context, root, account string) (forge.ChecksRun, error)
+	// CheckNames are the names of the checks seen on the pull requests into that branch.
+	CheckNames(ctx context.Context, root, account string) ([]string, error)
 	// Words are those of the forge of the checkout's origin, for a sentence a person reads. It may
 	// run programs, so it is asked only where a sentence is made.
 	Words(ctx context.Context, root string) forge.Words
@@ -84,6 +87,9 @@ type Bases interface {
 	// are the hashes, by path, of those to look up on the default branch.
 	Since(ctx context.Context, root, commit string, documents map[string]string) (forge.Since, error)
 }
+
+// namesWithin is how long an attempt waits for the forge's word on the names of its checks.
+const namesWithin = 30 * time.Second
 
 // Leader leads every running run. One leads a machine's database. Its fields are set before Run,
 // and all of them are required but the logger and the durations.
@@ -797,6 +803,7 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 		return "", l.broke(live, run.ID, a.ID, execution, fmt.Errorf("the result cannot be had: %w", err))
 	}
 	res.Checked = req.Checks != nil && checking(req.Checks.Profiles)
+	res.Framed = req.Checks != nil
 	return l.finish(live, run.ID, a.ID, res)
 }
 
@@ -988,6 +995,16 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 			}
 			req.Checks.Access = string(cmp.Or(access, nodes.Closed))
 			req.Checks.ToCI = req.Run.Reach == reach.PullRequest || req.Run.Reach == reach.Merge
+			// Asked at each attempt. Without the names no criterion is left to CI, and nothing fails.
+			if req.Checks.ToCI && stage.Grounds {
+				asking, done := context.WithTimeout(ctx, namesWithin)
+				req.Checks.Seen, err = l.Outbox.CheckNames(asking, project.Path, project.Account)
+				done()
+				if err != nil {
+					req.Checks.Seen = nil
+					l.log().Warn("the checks of the pull requests cannot be asked about", "run", run.ID, "error", err)
+				}
+			}
 		}
 	}
 	if req.Instruction, err = l.Engine.Instruction(ctx, node.ID); err != nil {

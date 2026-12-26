@@ -382,6 +382,7 @@ func (l *layered) stage(name string, s StageFile) (Stage, error) {
 	out.Proves = out.Checks
 	out.Carries = out.Checks
 	out.Compares = out.Checks
+	out.Grounds = out.Output == artifacts.Verification
 	out.Knowledge = out.Checks
 	out.Hooks = slices.Contains([]artifacts.Kind{artifacts.Verification, artifacts.Knowledge, artifacts.PullRequest}, out.Output)
 	out.Settles = out.Output == artifacts.Knowledge
@@ -415,6 +416,7 @@ func version(r Route) string {
 		Carries                  bool            `json:",omitempty"`
 		Place                    bool            `json:",omitempty"`
 		Compares                 bool            `json:",omitempty"`
+		Grounds                  bool            `json:",omitempty"`
 		Signal                   external.Signal `json:",omitempty"`
 	}
 	var stages []stage
@@ -424,7 +426,7 @@ func version(r Route) string {
 	}
 	for _, s := range all {
 		stages = append(stages, stage{s.Name, s.Inputs, s.Output, s.MaxAttempts,
-			s.Executor.Runtime, s.Executor.Provider, s.Executor.Model, s.InstructionVersion, s.ActsOutside, s.Checks, s.Evidence, s.Hooks, s.Settles, s.Knowledge, s.Stacks, s.Inert, s.Access, s.Covers, s.Proves, s.Carries, s.Place, s.Compares, ""})
+			s.Executor.Runtime, s.Executor.Provider, s.Executor.Model, s.InstructionVersion, s.ActsOutside, s.Checks, s.Evidence, s.Hooks, s.Settles, s.Knowledge, s.Stacks, s.Inert, s.Access, s.Covers, s.Proves, s.Carries, s.Place, s.Compares, s.Grounds, ""})
 	}
 	for _, s := range r.External {
 		stages = append(stages, stage{Name: s.Name, Signal: s.Signal})

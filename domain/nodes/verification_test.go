@@ -14,7 +14,7 @@ import (
 )
 
 var notPassed = executors.Result{Status: executors.Completed, Kind: artifacts.Verification,
-	Artifact: []byte("---\nresult: failed\n---\n# Verification\n")}
+	Artifact: []byte("---\nresult: failed\njudged: 1\n---\n# Verification\n" + aFault)}
 
 // failVerification leads a run to its verification and lets it fail.
 func (h *harness) failVerification(mode nodes.Switch) nodes.Run {
@@ -134,10 +134,19 @@ func TestRepeatAFailedVerification(t *testing.T) {
 	}
 }
 
-// checked is a verification Reel ran the checks for, with what Reel says of them and the agent's result.
+// checked is a verification Reel ran the checks for, with what Reel says of them and the agent's result. A
+// failure over checks that did not fail names the agent's fault.
 func checked(checks, result string, lines ...string) executors.Result {
 	res := output(artifacts.Verification)
-	res.Artifact = []byte("---\nresult: " + result + "\nchecks: " + checks + "\n---\n# Verification\n## Checks run by Reel\n" + strings.Join(lines, "\n") + "\n")
+	res.Framed = true
+	res.Artifact = []byte("---\nresult: " + result + "\nchecks: " + checks + "\njudged: 1\n---\n# Verification\n## Checks run by Reel\n" + strings.Join(lines, "\n") + "\n")
+	row := proofRow
+	if result == "failed" {
+		row = faultRow
+	}
+	if checks != "failed" && checks != "blocked" {
+		res.Artifact = append(res.Artifact, "\n## The agent's report\n\n## Judged\n\n"+row+"\n"...)
+	}
 	return res
 }
 

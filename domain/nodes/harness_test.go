@@ -250,7 +250,7 @@ func content(kind artifacts.Kind) []byte {
 		text += "\n## Gate questions\n\nNone.\n"
 	}
 	if kind == artifacts.Verification {
-		text = "---\nresult: passed\n---\n\n## Checks run by Reel\n\ngo: tests (go test): pass (go version go9)\n\n## The agent's report\n\n" + text
+		text = "---\nresult: passed\njudged: 1\n---\n\n## Checks run by Reel\n\ngo: tests (go test): pass (go version go9)\n\n## The agent's report\n\n" + text + "## Judged\n\n- proven | the brief | go test\n"
 	}
 	if kind == artifacts.Review {
 		text = "---\nresult: passed\nfindings: 0\n---\n" + text + "## Findings\nNone\n"

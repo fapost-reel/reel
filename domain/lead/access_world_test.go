@@ -12,7 +12,7 @@ func (w *world) accessed() {
 	route := w.source.Proc.Routes[process.T1]
 	for i := range route.Stages {
 		verifies := route.Stages[i].Output == artifacts.Verification
-		route.Stages[i].Checks, route.Stages[i].Access = verifies, verifies
+		route.Stages[i].Checks, route.Stages[i].Access, route.Stages[i].Grounds = verifies, verifies, verifies
 	}
 	w.source.Proc.Routes[process.T1] = route
 }
@@ -21,8 +21,8 @@ func (w *world) accessed() {
 var leftOut = []string{"go: tests (go test), packages example.com/x/cmd/bar"}
 
 func leaving() turn {
-	return turn{result: wrote(artifacts.Verification, "---\nresult: passed\nchecks: none\nleft_to_ci: 1\n---\n\n## Checks run by Reel\n\n"+
-		"go: tests (go test): left to CI (packages example.com/x/cmd/bar: not judged here, and may hold real faults)\n")}
+	return turn{result: wrote(artifacts.Verification, "---\nresult: passed\nchecks: none\nleft_to_ci: 1\njudged: 1\n---\n\n## Checks run by Reel\n\n"+
+		"go: tests (go test): left to CI (packages example.com/x/cmd/bar: not judged here, and may hold real faults)\n"+judgedOne)}
 }
 
 // leaves has each verification leave a check to CI.

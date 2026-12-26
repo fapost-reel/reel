@@ -249,6 +249,7 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 		req.Search = a.searcher(git, before)
 	}
 	open.set(&req, a.request.Checks.ToCI)
+	req.Seen = a.request.Checks.Seen
 	runner := &checkRunner{a: a, until: until, base: base, known: files, ports: open.ports, box: box, paths: a.paths()}
 	if a.request.Checks.Compares && box == nil {
 		runner.stood, runner.unfit = a.stands(files)
@@ -642,7 +643,7 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 	if contained && process.Code() < 0 && !late && !over {
 		return none, errNoWord
 	}
-	done := verify.Done{Code: process.Code(), Late: late, Refused: out.refused, Busy: out.busy, Output: out.kept(), Kept: out.matched}
+	done := verify.Done{Code: process.Code(), Late: late, Refused: out.refused, Busy: out.busy, Port: out.port, Output: out.kept(), Kept: out.matched}
 	if c.Question {
 		done.Output = answer
 	}
@@ -801,6 +802,8 @@ type capture struct {
 	left       int
 	refused    bool
 	busy       bool
+	// port says that a line shows a port of this Mac refused.
+	port bool
 	// refusal says whether a line shows a refusal, of the sandbox or of a service in a container.
 	refusal func([]byte) bool
 	// see is told every line, cleaned, with what the line showed before that; nil for nobody.
@@ -824,6 +827,7 @@ func (c *capture) read(from io.Reader, clean func([]byte) []byte) {
 			// Judged as written: cleaning turns a home into "~", which no refusal is told by.
 			refused, busy := c.refusal(line), verify.Busy(line)
 			c.refused, c.busy = c.refused || refused, c.busy || busy
+			c.port = c.port || verify.PortRefusal(line)
 			cleaned := clean(c.withoutKey(line))
 			// What it is told may be named where the output never goes.
 			if c.see != nil {

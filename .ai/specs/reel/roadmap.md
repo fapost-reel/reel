@@ -162,7 +162,7 @@ For the closed circle:
 
 - [ ] `signed-release` — A signed release — a release is a ready program, signed and notarized, its notification program too, for named processors and macOS versions, in Reel's own repository, marked as a trial until the circle is through; Anthropic is asked about the token before it (after: Open the repository — people download it there; after: Stable comes from releases — it is what is signed; after: The cutover — strangers get Reel once it has led its own work)
 - [ ] `update-by-button` — Update by a button — This Mac shows a new release, downloads it, checks its signature and switches as it does today; a bad release is withdrawn, and a fix goes out the same way (after: A signed release — there is nothing to download before it)
-- [ ] `report-a-fault` — Report a fault — a button prepares a report (versions, the step, the error; no code, task texts, keys or paths), the person reads and edits it word for word and sends it to GitHub Issues themself (after: Open the repository — anybody can report there)
+- [x] `report-a-fault` — Report a fault — a button prepares a report (versions, the step, the error; no code, task texts, keys or paths), the person reads and edits it word for word and sends it to GitHub Issues themself (after: Open the repository — anybody can report there)
 - [ ] `first-run-guide` — The first run is led — the page leads from an empty Mac to a first finished task: programs, the token, a first project, the first run by hand (after: Reel names what it lacks — it shows that list; after: Connect a project — it is a step of it; after: A signed release — it starts from the download)
 
 Later, and the circle does not wait for it:

@@ -1,16 +1,21 @@
 package nodes
 
 import (
+	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/process"
 )
 
 // Judge says how an attempt of a stage ended, from what its runtime returned. A runtime that
-// reports success without an artifact of the right form did not succeed.
-func Judge(stage process.Stage, r executors.Result) (AttemptStatus, executors.Failure) {
+// reports success without an artifact of the right form did not succeed. agreed says that the node was given
+// what a person agreed about its stage.
+func Judge(stage process.Stage, r executors.Result, agreed bool) (AttemptStatus, executors.Failure) {
 	f := r.Failure
 	switch r.Status {
 	case executors.Completed:
@@ -28,6 +33,11 @@ func Judge(stage process.Stage, r executors.Result) (AttemptStatus, executors.Fa
 		}
 		if err := artifacts.Check(r.Kind, r.Artifact); err != nil {
 			return AttemptFailed, executors.Failure{Kind: executors.Validation, Message: err.Error()}
+		}
+		if r.Kind == artifacts.Verification {
+			if err := grounded(stage, r, agreed); err != nil {
+				return AttemptFailed, executors.Failure{Kind: executors.Validation, Message: err.Error()}
+			}
 		}
 		// Judging a class asks one thing: the task's readings, each with its class.
 		if stage.Output == artifacts.Classification && r.Kind == artifacts.Questions {
@@ -47,6 +57,21 @@ func Judge(stage process.Stage, r executors.Result) (AttemptStatus, executors.Fa
 	}
 	f.Kind = executors.Unknown
 	return AttemptUnknown, f
+}
+
+// grounded holds a verification to what its stage asks of its result. A run begun before knows no
+// "unproven". That a port of this Mac is needed is Reel's to say alone.
+func grounded(stage process.Stage, r executors.Result, agreed bool) error {
+	if !r.Framed && slices.Contains(strings.Split(string(r.Artifact), "\n"), artifacts.NeedsPort) {
+		return errors.New(artifacts.NoGrounds + ": it holds a line that only Reel writes")
+	}
+	if stage.Grounds {
+		return artifacts.CheckGrounds(r.Artifact, r.Framed, agreed)
+	}
+	if result, _ := jigformat.ParseDocument(r.Artifact).Get("result"); result == "unproven" {
+		return artifacts.NoResult(artifacts.Verification)
+	}
+	return nil
 }
 
 // refusable reports whether a refusal of the project's scripts can stand for the stage's output. A

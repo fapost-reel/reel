@@ -173,7 +173,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/tasks/jig/review.go` | `reviewTries` 3 writings of a task's review files when somebody writes in between |
 | `domain/nodes/suspend.go` | `failuresToSuspend` 3 failed autopilot runs in a row |
 | `domain/nodes/findings.go`, `circles.go`, `rounds.go` | `RepairLimit` 2 repairs before a person is asked; `minorLimit` 5 P2 and P3 of a report, or of the first report's Noticed; `circleLimit` 3 refusals the same way, told apart by 200 characters; `ignoredLimit` 300 characters of an ignored line |
-| `domain/lead/lead.go` | Store looked at every 250 ms; 30 s pause after a network or provider failure; grace at stop 15 s, 30 s for a stage that acts outside; `finishing` 30 s to write a result |
+| `domain/lead/lead.go` | Store looked at every 250 ms; 30 s pause after a network or provider failure; grace at stop 15 s, 30 s for a stage that acts outside; `finishing` 30 s to write a result; `namesWithin` 30 s for the names of the checks on the newest pull requests, asked before a verification |
 | `domain/lead/outcome.go` | `lookWithin` 1 min for one look at an unknown outcome or at a pause |
 | `domain/lead/changes.go` | `fetchWait` 15 s that a look at a pause waits for the copy of the default branch |
 | `domain/nodes/pausefiles.go` | `filesNamed` 2000 files the record of a pause names; past it the tree alone |
@@ -196,6 +196,8 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `handlers/conversations/conversations.go` | `spentWindow` 30 days over which the cost of a project's conversations is summed on the page |
 | `terminal/socket.go` | A frame of the page is at most 64 KiB, 1 MiB may wait to be typed; 30 s to send a frame, 5 s to read out an ended agent; at most 500 columns and 300 rows |
 | `resources/js/terminal.ts` | Input is sent in pieces of 16 KiB; the same bounds of the size |
+| `domain/report/report.go` | `Repository`, the address of the issues of a fault report (`https://github.com/fapost-reel/reel`), and `LinkLimit` 6000 characters of the whole encoded link, past which the person copies the text |
+| `resources/js/components/FaultReport.vue` | `quiet` 250 ms the person stops typing before the text is checked |
 | `domain/hooks/hooks.go` | `DefaultTimeout` 10 min and `MaxTimeout` 1 h of a script after a merge; the list and the files of its folder hold 1 MiB together |
 | `domain/nodes/hookruns.go` | `ScriptAge` 24 h after a merge, by the forge's time, or after a pull request was opened, past which no script of it starts by itself |
 | `domain/lead/after.go` | `scriptGrace` 5 s a script is given when the daemon stops; `scriptShown` 32 KB of the end of its output kept, out of `scriptRead` 64 KB; the leader's 250 ms and 30 s pause; `journalRead` 1000 events read at once |

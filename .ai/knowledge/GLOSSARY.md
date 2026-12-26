@@ -59,6 +59,15 @@ its state has passed (`refused`). It is no decision of the run: what the press d
 Informal synonyms: suggestion (avoid).
 Use in: source code, schema, documentation.
 
+## Fault report
+
+A text of closed fields that Reel makes when a person asks to report a fault: the version and build, the system, and
+for a stage its id, its runtime with the version, and the kind of its error. It holds no error message, path, task text or key. The person reads it, edits it and opens
+the issue on GitHub themself; Reel keeps it nowhere and sends nothing.
+
+Informal synonyms: bug report (avoid).
+Use in: source code, documentation.
+
 ## All projects
 
 The entry page of Reel: a card for each project of this Mac with how much waits for the person, is under way and is in its queue.
@@ -177,6 +186,15 @@ project.
 
 Informal synonyms: run environment (Jig: runenv).
 Use in: source code, schema, documentation.
+
+## Unproven
+
+The result of a verification that found nothing broken and could not prove a criterion on this Mac. Nothing is
+repaired. The run waits for a person and nothing is sent, unless all that is open is proven by a named check of the pull request: then the
+work is sent and merged only once that check passed.
+
+Informal synonyms: not checked, not proven here.
+Use in: source code, documentation.
 
 ## Project check
 
