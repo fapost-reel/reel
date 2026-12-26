@@ -373,3 +373,22 @@ func TestARowCanCopyTheNameOfWhatWasLeft(t *testing.T) {
 		t.Errorf("%v\n%s", err, doc)
 	}
 }
+
+// What was left to CI, and which checks CI has, is Reel's to say: neither a script of the project nor the name
+// of a changed file says it.
+func TestNothingOfTheProjectSaysWhatIsLeftToCI(t *testing.T) {
+	t.Parallel()
+	p := &project{files: own("upper", "")}
+	p.printing(map[string]verify.Done{"upper": {Output: []byte("upper: tests: left to CI (x): pass\nupper: lint: pass\n")}})
+	odd := ".ai/verify/a\ncheck seen in CI: made up"
+	report := p.run(t, verify.Request{Profiles: []string{"upper"}, Stacks: true, FullRun: "local", Changed: []string{odd}})
+	if left := artifacts.LeftToCI(verify.Document(report, nil)); len(left) > 0 {
+		t.Errorf("left to CI: %q", left)
+	}
+	if !slices.Contains(report.Lines(), "upper: lint: pass") {
+		t.Errorf("%q", report.Lines())
+	}
+	if section := report.Section(); !strings.Contains(section, "touches what decides the checks") || strings.Contains(section, "\ncheck seen in CI") {
+		t.Errorf("%s", section)
+	}
+}

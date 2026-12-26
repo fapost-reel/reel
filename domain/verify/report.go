@@ -132,6 +132,10 @@ func (c *checks) scripted(r *result, done Done) {
 	r.output = append(r.output, done.Output...)
 	for text := range strings.SplitSeq(string(done.Output), "\n") {
 		text = strings.TrimRight(text, "\r")
+		// What is left to CI is Reel's to say, and a row of the verification may rest on it.
+		if _, ok := artifacts.LeftName(text); ok {
+			continue
+		}
 		m := verdictLine.FindStringSubmatchIndex(text)
 		if check, ok := strings.CutPrefix(text, r.profile+": "); ok && m != nil {
 			check = check[:max(0, m[0]-len(r.profile)-2)]

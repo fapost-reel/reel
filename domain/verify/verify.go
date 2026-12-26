@@ -303,7 +303,7 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 	var rules []string
 	for _, name := range req.Changed {
 		if c.judges(name) {
-			rules = append(rules, name)
+			rules = append(rules, quoted(name))
 		}
 	}
 	if len(rules) > 0 {

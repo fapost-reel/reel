@@ -124,6 +124,9 @@ func (e *Engine) ClaimShip(ctx context.Context, node string, seen Previewed) (a 
 	return a, sent, held, err
 }
 
+// levelLowered begins the reason of such a run.
+const levelLowered = "the level is "
+
 // holdUnproven stops a run whose level was lowered, after its verification, below the pull request whose
 // check a criterion waits for. No yes sends it: the run waits at its verification again, the node of ship is
 // over and no attempt of it is spent.
@@ -139,7 +142,7 @@ func (c *change) holdUnproven(r *Run, n *Node, to reach.Level) (bool, error) {
 	for _, row := range named {
 		what = append(what, row.What+" is proven only by the check `"+row.Check+"` of a pull request")
 	}
-	why := fmt.Sprintf("the level is %s now, so no pull request is opened, and %s: raise the level and press \"Verify again\"", to, strings.Join(what, ", "))
+	why := fmt.Sprintf(levelLowered+"%s now, so no pull request is opened, and %s: raise the level and press \"Verify again\"", to, strings.Join(what, ", "))
 	if err := c.moveNode(r, n, NodeCancelled, "the level was lowered"); err != nil {
 		return false, err
 	}
