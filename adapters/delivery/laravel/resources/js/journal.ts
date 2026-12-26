@@ -122,6 +122,7 @@ const kinds: Record<string, Row> = {
     'run.stuck': own('The repairs make no progress', 'failed', 'fail'),
     'run.files': plain('line', 'Reel noted the files of the change'),
     'run.left_out': line('Not given to the tree of the run'),
+    'run.programs': line('Goes on with another version of a program than the project asks for'),
     'run.proven': plain('line', 'Reel saw the tests of the change fail without it', 'completed'),
     'run.not_ready': own('The work is not ready', 'failed', 'fail'),
     'run.failure_counted': plain('line', 'Counted as a failure for the autopilot'),

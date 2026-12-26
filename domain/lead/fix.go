@@ -10,7 +10,6 @@ import (
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
-	"github.com/fapost-reel/reel/domain/verify"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -99,11 +98,15 @@ func (l *Leader) StartFix(ctx context.Context, project string, task nodes.NewTas
 			return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 		}
 	}
-	tree, without, err := l.fixTree(ctx, p, team, base)
+	contained, programs, err := l.surroundings(ctx, p, base, team)
 	if err != nil {
 		return none, err
 	}
-	run, err := l.fileFix(ctx, p, task, existing, chosen, tree, hold)
+	tree, without, err := l.fixTree(ctx, p, team, base, contained)
+	if err != nil {
+		return none, err
+	}
+	run, err := l.fileFix(ctx, p, task, existing, chosen, tree, nodes.Begun{Level: p.Reach, Programs: programs}, hold)
 	if err != nil {
 		l.removeTree(ctx, tree)
 		return none, err
@@ -151,19 +154,7 @@ func (l *Leader) fixBase(ctx context.Context, p nodes.Project) (string, error) {
 
 // fixTree makes the tree of a fix, filled and, where its checks run in a container, placed beside
 // the project. without names what it was not given. A failure leaves no tree.
-func (l *Leader) fixTree(ctx context.Context, p nodes.Project, team settings.Team, base string) (tree workspace.Tree, without []string, err error) {
-	// What of the home folder the runs read is asked before the tree, as for every other run.
-	if _, err := l.homeTools(p); err != nil {
-		return tree, nil, err
-	}
-	var contained bool
-	if checkable(team) {
-		where, err := l.place(ctx, p, base)
-		if err != nil {
-			return tree, nil, err
-		}
-		contained = where.Kind == verify.InContainer
-	}
+func (l *Leader) fixTree(ctx context.Context, p nodes.Project, team settings.Team, base string, contained bool) (tree workspace.Tree, without []string, err error) {
 	derived, err := l.Engine.Source.Derived(ctx, p.Path, base, team.Profiles)
 	if err != nil {
 		return tree, nil, fmt.Errorf("what the profiles ask a tree to be given cannot be read: %w", err)
@@ -201,7 +192,7 @@ func (l *Leader) fixTree(ctx context.Context, p nodes.Project, team settings.Tea
 }
 
 // fileFix makes the task, unless it is there, and the run of it in the tree, with hold taken.
-func (l *Leader) fileFix(ctx context.Context, p nodes.Project, task nodes.NewTask, existing bool, chosen nodes.Prepared, tree workspace.Tree, hold func() func()) (nodes.Run, error) {
+func (l *Leader) fileFix(ctx context.Context, p nodes.Project, task nodes.NewTask, existing bool, chosen nodes.Prepared, tree workspace.Tree, begun nodes.Begun, hold func() func()) (nodes.Run, error) {
 	var none nodes.Run
 	if hold != nil {
 		defer hold()()
@@ -218,7 +209,7 @@ func (l *Leader) fileFix(ctx context.Context, p nodes.Project, task nodes.NewTas
 	if err != nil {
 		return none, err
 	}
-	run, err := l.Engine.StartFix(ctx, p.ID, task.ID, chosen, tree.Path, p.Reach)
+	run, err := l.Engine.StartFix(ctx, p.ID, task.ID, chosen, tree.Path, begun)
 	if err != nil {
 		return none, fmt.Errorf("%w: %w", nodes.ErrTaskSaved, err)
 	}

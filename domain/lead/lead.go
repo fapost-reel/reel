@@ -95,6 +95,8 @@ type Leader struct {
 	Trees    workspace.Trees
 	// Containers finds the container a project lives in, nil where no check runs in one.
 	Containers workspace.Containers
+	// Programs finds the versions of programs a stage would find, nil where none is asked for.
+	Programs workspace.Programs
 	// HomeTools finds the tools of the person's home folder, nil where no run is given any.
 	HomeTools workspace.HomeShelf
 	Outbox    Outbox
