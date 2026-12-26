@@ -127,6 +127,9 @@ func TestTheChainOnGitLab(t *testing.T) {
 						t.Fatal("the merge request is not looked at")
 					}
 				}
+				if n := pipe("running"); n != 0 {
+					t.Fatalf("asked to merge %d times past a running pipeline", n)
+				}
 				want := lead.PullMerged
 				if held {
 					v.post(runAt, runAt+"/hold-merge", map[string]string{"reason": "not today"})
