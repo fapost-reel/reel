@@ -105,8 +105,8 @@ func TestTheReasonForNoAdvice(t *testing.T) {
 	}
 }
 
-// filed creates tasks and files each at priority 3.
-func filed(h *harness, files *nodestest.Tasks, ids ...string) {
+// filedAll creates tasks and files each at priority 3.
+func filedAll(h *harness, files *nodestest.Tasks, ids ...string) {
 	h.Helper()
 	for _, id := range ids {
 		h.must(h.engine.FileTask(h.ctx, h.project, newTask(id), 3))
@@ -119,7 +119,7 @@ func TestReelsRunsInTheQueue(t *testing.T) {
 	files := &nodestest.Tasks{}
 	h.engine.Tasks = files
 	h.must(h.engine.SetParallel(h.ctx, h.project, 8))
-	filed(h, files, "running", "asks", "answered", "done", "back", "on-epic", "paused", "closed", "fix",
+	filedAll(h, files, "running", "asks", "answered", "done", "back", "on-epic", "paused", "closed", "fix",
 		"after-running", "after-asks", "after-answered", "after-merged", "after-nothing", "behind-and-done",
 		"sent", "left", "sent-again", "after-sent", "after-left", "after-sent-again", "after-sent-stopped", "after-sent-dropped",
 		"sent-then-left", "sent-back", "after-sent-then-left", "after-sent-back", "after-live-finished", "after-live-stopped",
@@ -277,7 +277,7 @@ func TestAPersonChangesTheQueue(t *testing.T) {
 	h := newHarness(t, nodes.Off)
 	files := &nodestest.Tasks{}
 	h.engine.Tasks = files
-	filed(h, files, "a", "b")
+	filedAll(h, files, "a", "b")
 	ctx := context.Background()
 	manual, err := h.engine.StartManual(ctx, h.project, "a", "abc")
 	h.must(err)

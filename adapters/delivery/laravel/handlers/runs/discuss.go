@@ -244,7 +244,7 @@ func (h *Handler) lifts(ctx context.Context, run string) error {
 	}); err != nil || !t.Holds {
 		return err
 	}
-	return h.stands(ctx, run)
+	return h.Acts.Stands(ctx, run)
 }
 
 type draftForm struct {
@@ -264,7 +264,7 @@ func (h *Handler) onDraft(r *web.Request, do func(context.Context, string, draft
 func (h *Handler) ConfirmTalk(r *web.Request) *web.Response {
 	return h.onDraft(r, func(ctx context.Context, run string, form draftForm) error {
 		// It may move a run that waits for anything else, too.
-		if err := h.stands(ctx, run); err != nil {
+		if err := h.Acts.Stands(ctx, run); err != nil {
 			return err
 		}
 		return h.Engine.ConfirmAgreement(ctx, run, form.Draft, form.Text)

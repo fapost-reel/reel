@@ -39,8 +39,15 @@ export const runExecution = (status: string, need = '') => {
 }
 
 /** Who asked, when and why, on one line; a reason that was not named is said to be missing. */
-export const saidBy = (word: { by: string; why: string }, at: string) =>
-    (word.by === 'reel' ? 'Reel, ' : 'You, ') + at + ': ' + (word.why || 'no reason named')
+export const saidBy = (word: { by: string; client?: string; why: string }, at: string) =>
+    asked(word) + ', ' + at + ': ' + (word.why || 'no reason named')
+
+/** Who a word on a run is of: "You", "Reel", or the agent with the program of its conversation. */
+export const asked = (word: { by: string; client?: string } | null | undefined) => {
+    if (word?.by === 'reel') return 'Reel'
+    if (word?.by === 'agent') return 'An agent' + (word.client ? ' in ' + word.client : '')
+    return 'You'
+}
 
 export function evaluation(value: string): Said {
     if (value === 'passed') return said('passed', 'Checker passed', 'ok')

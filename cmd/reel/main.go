@@ -18,9 +18,11 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/adapters/builds/local"
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/daemon"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
+	"github.com/fapost-reel/reel/adapters/delivery/tools"
 	"github.com/fapost-reel/reel/adapters/project/git"
 	"github.com/fapost-reel/reel/adapters/store/files"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
@@ -81,8 +83,11 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 	var about func(context.Context) (daemon.About, error)
 	var opening sync.WaitGroup
 	defer opening.Wait()
+	// The tools of an agent stand beside the page, on a socket of their own, with the same actions.
+	var forTools http.Handler
 	return daemon.Serve(ctx, daemon.Options{
 		Dir: o.data, Port: o.port, Log: log,
+		Tools: func() http.Handler { return forTools },
 		About: func(ctx context.Context) (daemon.About, error) { return about(ctx) },
 		// The database is opened here, where the daemon holds its lock.
 		Build: func(ctx context.Context, origin string) (http.Handler, func() error, error) {
@@ -211,6 +216,14 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 					carry.ports.beside = func() ([]int, bool) { return portsBeside(o) }
 				}
 			}
+			// One instance for both ways in, or a button and a tool would not see each other.
+			deps.Acts = acts.New(made, deps.Machine, deps.NoRuns)
+			agents := &tools.Handler{Acts: deps.Acts, Origin: origin, Log: log, CommonDir: git.CommonDir}
+			if deps.Specs != nil {
+				agents.Specs = deps.Specs.ReadSpecs
+			}
+			// Shut like the page until this build may begin: a tool acts on the same records.
+			forTools = starting(agents.HTTP(), work)
 			handler, closer, err := laravel.Build(ctx, deps, origin)
 			if err != nil {
 				return nil, nil, errors.Join(err, store.Close())

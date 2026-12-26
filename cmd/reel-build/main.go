@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,7 +16,9 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -158,7 +161,7 @@ func (m maker) place(ctx context.Context, folder local.Folder, stable bool) erro
 	}
 	if b.Mac != builds.Passed {
 		b.Mac = builds.Passed
-		if _, err := m.run(ctx, clone, m.out, "make", "mac"); err != nil {
+		if !m.tested(ctx, clone) {
 			b.Mac = builds.Failed
 		}
 		// A test that was interrupted says nothing of the build.
@@ -212,6 +215,118 @@ func (m maker) place(ctx context.Context, folder local.Folder, stable bool) erro
 	}
 	fmt.Fprintf(m.out, "%s is stable. `reel serve` runs it from now on; a Reel that runs goes on until it is stopped.\n", commit)
 	return nil
+}
+
+// sayEvery is how often the tests of this Mac say what they are at.
+const sayEvery = 30 * time.Second
+
+// tested runs the tests of this Mac and reports whether they passed. They take minutes, and Go says
+// nothing of a package before it is over, so now and then it is said what they are at.
+func (m maker) tested(ctx context.Context, clone string) bool {
+	// The list is the Makefile's of the commit that is built.
+	said, err := m.run(ctx, clone, nil, "make", "-n", "mac")
+	if err != nil {
+		fmt.Fprintf(m.out, "The tests of this Mac cannot be listed: %v\n", err)
+		return false
+	}
+	p := &progress{out: m.out, began: time.Now()}
+	for _, word := range strings.Fields(string(said)) {
+		if strings.HasPrefix(word, "./") {
+			p.left = append(p.left, word)
+		}
+	}
+	p.all = len(p.left)
+	fmt.Fprintf(m.out, "Testing on this Mac, which takes several minutes: %s\n", strings.Join(p.left, " "))
+	ended := make(chan error, 1)
+	go func() {
+		_, err := m.run(ctx, clone, p, "make", "mac")
+		ended <- err
+	}()
+	still := time.NewTicker(sayEvery)
+	defer still.Stop()
+	for {
+		select {
+		case err := <-ended:
+			p.end(err)
+			return err == nil
+		case <-still.C:
+			p.still()
+		}
+	}
+}
+
+// progress passes on what the tests print, a line at a time, and reads from it what they are at.
+type progress struct {
+	mu      sync.Mutex
+	out     io.Writer
+	partial []byte
+	// left are the packages with no result yet. Go prints the results in the order of the list, so the
+	// first of them is the one waited for.
+	left []string
+	all  int
+	// waiting is whether scripts/in-turn waits for another run; began is when that, or the tests, began.
+	waiting bool
+	began   time.Time
+}
+
+func (p *progress) Write(b []byte) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.partial = append(p.partial, b...)
+	for {
+		end := bytes.IndexByte(p.partial, '\n')
+		if end < 0 {
+			return len(b), nil
+		}
+		line := p.partial[:end+1]
+		p.partial = p.partial[end+1:]
+		p.read(string(line))
+		if _, err := p.out.Write(line); err != nil {
+			return 0, err
+		}
+	}
+}
+
+func (p *progress) read(line string) {
+	switch {
+	case strings.HasPrefix(line, "in-turn: waiting "):
+		p.waiting, p.began = true, time.Now()
+	case strings.HasPrefix(line, "in-turn: waited "):
+		p.waiting, p.began = false, time.Now()
+	}
+	if words := strings.Fields(line); len(words) > 1 && (words[0] == "ok" || words[0] == "FAIL" || words[0] == "?") {
+		p.left = slices.DeleteFunc(p.left, func(folder string) bool {
+			return strings.HasSuffix(words[1], strings.TrimSuffix(folder[1:], "/"))
+		})
+	}
+}
+
+func (p *progress) took() time.Duration { return time.Since(p.began).Round(time.Second) }
+
+func (p *progress) still() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch {
+	case p.waiting:
+		fmt.Fprintf(p.out, "still waiting for the turn after %s\n", p.took())
+	case len(p.left) > 0:
+		fmt.Fprintf(p.out, "still testing after %s: %s (%d of %d done)\n", p.took(), p.left[0], p.all-len(p.left), p.all)
+	default:
+		fmt.Fprintf(p.out, "still testing after %s\n", p.took())
+	}
+}
+
+func (p *progress) end(err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.partial) > 0 {
+		fmt.Fprintf(p.out, "%s\n", p.partial)
+	}
+	how := "passed"
+	if err != nil {
+		how = "failed"
+	}
+	fmt.Fprintf(p.out, "The tests of this Mac %s after %s\n", how, p.took())
 }
 
 func errorIf(is bool, why string) error {

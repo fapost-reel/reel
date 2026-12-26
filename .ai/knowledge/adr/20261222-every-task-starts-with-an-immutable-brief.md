@@ -8,7 +8,8 @@ paths:
   - "domain/process/**"
   - "domain/nodes/**"
   - "adapters/delivery/**"
-summary: Every task starts with a brief from the New task form, saved as an immutable task.md, then started or queued. Who sets the class and the criteria is in adr-20261224-the-agent-judges-the-class-and-writes-the-criteria.
+summary: Every task starts with a brief saved as task.md, immutable once a run has read it, then started or queued. Who sets the class and the criteria is in adr-20261224-the-agent-judges-the-class-and-writes-the-criteria.
+reviewed_at: 2026-12-26
 ---
 # Every task starts with a brief from one form, immutable once saved
 
@@ -27,6 +28,7 @@ every task. Source: spec `reel` (`.ai/specs/reel/`), decided with the owner.
   by the agent into the form, which the person then edits by hand. Without the dialog the person fills the
   form alone.
 - The brief is saved as the task's `task.md`. Once saved it is immutable: a change is a new version.
+  An agent edits it in place while no run has read it (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own).
 - Saving is "create and start" or "create into the queue". The priority goes into Jig's queue file.
 - "Create and start" takes a free slot (the `parallel` limit). With every slot busy the task goes into the
   queue and starts when a slot frees.

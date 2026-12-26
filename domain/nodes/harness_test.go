@@ -40,8 +40,15 @@ func (t tasks) Queue(string) (nodes.Queue, error)              { return nodes.Qu
 func (t tasks) Standing(string) (map[string]nodes.TaskStanding, error) {
 	return nil, nil
 }
-func (t tasks) Enqueue(string, string, int) error { return nil }
-func (t tasks) MayStart(string, string) error     { return nil }
+func (t tasks) Enqueue(string, string, int) error         { return nil }
+func (t tasks) CheckAll(string, []nodes.Queueing) error   { return nil }
+func (t tasks) EnqueueAll(string, []nodes.Queueing) error { return nil }
+func (t tasks) Unstarted(string, string) error            { return nil }
+func (t tasks) EditBrief(string, string, nodes.BriefEdit, string) ([]byte, []byte, error) {
+	return nil, nil, nil
+}
+func (t tasks) ReplaceBrief(string, string, []byte, string) error { return nil }
+func (t tasks) MayStart(string, string) error                     { return nil }
 func (t tasks) MayStartNew(string, nodes.NewTask) error {
 	return nil
 }

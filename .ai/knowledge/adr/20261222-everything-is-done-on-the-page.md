@@ -7,7 +7,8 @@ domains: []
 paths:
   - "cmd/reel/**"
   - "adapters/delivery/**"
-summary: Projects are added and runs started, answered and cancelled on the page alone; reel serve is the one command and opens it.
+summary: The person works on the page and reel serve is their one command; an agent acts through reel mcp as adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own says.
+reviewed_at: 2026-12-26
 ---
 # The page is the only control, and `reel serve` the only command
 
@@ -40,3 +41,5 @@ in. The door, the one-time code and the socket stay as decided there.
 
 - A script cannot start a run. When something needs that, it is a new decision.
 - Once the daemon starts with macOS or a desktop application, `reel serve` is not needed by hand either.
+- An agent files, orders, starts, pauses and stops through Reel's tools, served by `reel mcp`, which its client starts;
+  what needs a press stays on the page (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own).
