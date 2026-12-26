@@ -776,6 +776,7 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	case err != nil:
 		return "", l.broke(live, run.ID, a.ID, execution, fmt.Errorf("the result cannot be had: %w", err))
 	}
+	res.Checked = req.Checks != nil && checking(req.Checks.Profiles)
 	return l.finish(live, run.ID, a.ID, res)
 }
 
@@ -976,7 +977,7 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 // profile is generic, which checks nothing.
 func (l *Leader) checks(ctx context.Context, run nodes.Run) (*executors.Checks, error) {
 	team, err := l.Engine.Team(ctx, run.Project, run.BaseCommit)
-	if err != nil || !slices.ContainsFunc(team.Profiles, func(name string) bool { return name != "generic" }) {
+	if err != nil || !checkable(team) {
 		return nil, err
 	}
 	return &executors.Checks{Profiles: team.Profiles, FullRun: cmp.Or(team.FullRun, "local")}, nil

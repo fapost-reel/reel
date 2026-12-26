@@ -91,6 +91,10 @@ func TestWhatANodeGets(t *testing.T) {
 		}
 		names[name] = true
 	}
+	// What the agent wrote into its own is not what says which git Reel runs.
+	if !slices.Contains(f.sandbox.runEnv, "xcrun_db="+filepath.Join(state, "git", "xcrun_db")) {
+		t.Errorf("Reel's git has %v", f.sandbox.runEnv)
+	}
 	env := map[string]string{}
 	for _, pair := range f.sandbox.command.Env {
 		name, value, _ := strings.Cut(pair, "=")
@@ -99,12 +103,12 @@ func TestWhatANodeGets(t *testing.T) {
 		}
 		env[name] = value
 	}
-	for _, name := range []string{"TMPDIR", "CLAUDE_CODE_TMPDIR", "TMPPREFIX", "XDG_CONFIG_HOME", "GOCACHE", "ZDOTDIR"} {
+	for _, name := range []string{"TMPDIR", "CLAUDE_CODE_TMPDIR", "TMPPREFIX", "XDG_CONFIG_HOME", "GOCACHE", "ZDOTDIR", "xcrun_db"} {
 		if !strings.HasPrefix(env[name], state+string(filepath.Separator)) {
 			t.Errorf("%s = %q", name, env[name])
 		}
 	}
-	if len(env) != 19 || env["CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"] != "3" || env["GIT_CONFIG_GLOBAL"] != os.DevNull || env["TERM"] != "dumb" {
+	if len(env) != 20 || env["CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"] != "3" || env["GIT_CONFIG_GLOBAL"] != os.DevNull || env["TERM"] != "dumb" {
 		t.Errorf("the environment %v", env)
 	}
 	if len(f.sandbox.inputs) != 1 {

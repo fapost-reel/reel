@@ -68,7 +68,7 @@ func (c *chain) sent(t *testing.T) sentPull {
 // restored waits until only the person's own file is left in the checkout.
 func (c *chain) restored(t *testing.T) {
 	t.Helper()
-	for deadline := time.Now().Add(30 * time.Second); gitOut(t, c.repo.path, nil, "status", "--porcelain", "--untracked-files=all") != "?? notes.txt\n"; time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); gitOut(t, c.repo.path, nil, "status", "--porcelain", "--untracked-files=all") != "?? notes.txt\n"; time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the checkout stays changed: %s", gitOut(t, c.repo.path, nil, "status", "--porcelain"))
 		}

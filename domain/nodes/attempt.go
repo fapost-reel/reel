@@ -219,6 +219,9 @@ func (e *Engine) Finish(ctx context.Context, attempt string, res executors.Resul
 			return err
 		}
 		out.judged = judged
+		if out.kind == artifacts.Verification {
+			out.ran = ownChecks(res)
+		}
 	}
 	// What the change binds takes git and the task's files, so it is read before the transaction.
 	if stage.Knowledge && out.kind == artifacts.Verification && !out.notPassed {
@@ -358,6 +361,8 @@ type output struct {
 	notPassed bool
 	// left are the names of what a verification says was left to CI.
 	left []string
+	// ran is what a verification says of the checks Reel ran itself (checksRan).
+	ran string
 	// findings is how many a check of a plan reports.
 	findings  int
 	questions []artifacts.Question
@@ -559,6 +564,9 @@ func (c *change) deliver(r *Run, n *Node, a *Attempt, out output) error {
 	}
 	if out.kind == artifacts.Verification {
 		if err := c.keepLeft(r, out.left); err != nil {
+			return err
+		}
+		if err := c.event(runScope(r), checksRan, out.ran); err != nil {
 			return err
 		}
 	}

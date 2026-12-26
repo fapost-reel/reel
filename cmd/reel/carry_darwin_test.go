@@ -35,7 +35,7 @@ func (l looking) Start(ctx context.Context, req executors.Request) (executors.Ex
 // sends. The base is one that only Reel's copy of the default branch has, which holds no such folder.
 func TestAnAutopilotRunHasTheCarriedFolder(t *testing.T) {
 	t.Parallel()
-	carries(t, map[string]string{".ai/config.yaml": "worktree.carry: [node_modules]\n"})
+	carries(t, map[string]string{".ai/config.yaml": "worktree.carry: [node_modules]\nprofiles: [go]\n"})
 }
 
 // AC-01: a project that names no worktree.carry gets the folder its profile names.
@@ -88,10 +88,10 @@ func carries(t *testing.T, team map[string]string) {
 		if got != "dep\n" {
 			t.Errorf("the tree holds %q", got)
 		}
-	case <-time.After(60 * time.Second):
+	case <-time.After(patience):
 		t.Fatalf("never implemented: %s", v.get(at).Props["autopilot"])
 	}
-	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); ; time.Sleep(50 * time.Millisecond) {
 		if merged, _ := forge.merges(); len(merged) == 1 {
 			sent := gitOut(t, repo.bare, nil, "ls-tree", "-r", "--name-only", merged[0])
 			if strings.Contains(sent, "node_modules") || !strings.Contains(sent, "change-word.txt") {

@@ -58,7 +58,7 @@ func gone(pid int) bool { return pid > 1 && errors.Is(syscall.Kill(pid, 0), sysc
 // left is the id the stage wrote down, once it has.
 func left(t *testing.T, repo repository, stage string) (pid int) {
 	t.Helper()
-	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); ; time.Sleep(20 * time.Millisecond) {
 		if b, err := os.ReadFile(filepath.Join(repo.path, stage+".pid")); err == nil {
 			pid, err = strconv.Atoi(strings.TrimSpace(string(b)))
 			if err != nil || pid <= 1 {

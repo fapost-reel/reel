@@ -139,10 +139,10 @@ func TestTheCLITakesTheToken(t *testing.T) {
 	if err != nil {
 		t.Skip("Claude Code is not installed")
 	}
-	// The CLI and the adapter get an empty home: nothing of the person's can take part.
-	t.Setenv("HOME", realDir(t))
-
+	t.Parallel()
 	f := newRun(t, nil, artifacts.Specification)
+	// The CLI and the adapter get an empty home: nothing of the person's can take part.
+	f.runtime.home = realDir(t)
 	token, control := string(f.store.value), fakeToken()
 	write(t, filepath.Join(f.request.Tree, "probe.sh"), probe)
 

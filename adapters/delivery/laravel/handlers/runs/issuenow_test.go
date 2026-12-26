@@ -159,6 +159,7 @@ func (d *desk) files() map[string]string {
 }
 
 func TestTheCardGoesWithTheTask(t *testing.T) {
+	t.Parallel()
 	d := newDesk(t, &reader{answer: dated()})
 	d.allowed()
 	card, _ := d.card()
@@ -198,6 +199,7 @@ func TestTheCardGoesWithTheTask(t *testing.T) {
 }
 
 func TestACardWithAKeyIsNotKept(t *testing.T) {
+	t.Parallel()
 	reading := dated()
 	// Put together here, so that no file holds one.
 	key := "gh" + "p_" + strings.Repeat("aB3d", 10)
@@ -213,6 +215,7 @@ func TestACardWithAKeyIsNotKept(t *testing.T) {
 }
 
 func TestACheckChangesNothing(t *testing.T) {
+	t.Parallel()
 	r := &reader{answer: dated()}
 	d := newDesk(t, r)
 	d.allowed()
@@ -270,6 +273,7 @@ func (d *desk) publish(task, digest string) {
 }
 
 func TestATaskWithNoCard(t *testing.T) {
+	t.Parallel()
 	r := &reader{answer: dated()}
 	d := newDesk(t, r)
 	d.allowed()
@@ -336,6 +340,7 @@ func TestATaskWithNoCard(t *testing.T) {
 }
 
 func TestACheckNeedsTheYes(t *testing.T) {
+	t.Parallel()
 	r := &reader{answer: dated()}
 	d := newDesk(t, r)
 	d.allowed()
@@ -357,6 +362,7 @@ func TestACheckNeedsTheYes(t *testing.T) {
 
 // One reading at a time, of the form or of a check, and a check has none of the framework's limit.
 func TestACheckIsOneReading(t *testing.T) {
+	t.Parallel()
 	r := &reader{answer: dated()}
 	d := newDesk(t, r)
 	d.allowed()
@@ -385,6 +391,7 @@ func TestACheckIsOneReading(t *testing.T) {
 }
 
 func TestLeavingEndsACheck(t *testing.T) {
+	t.Parallel()
 	r := &reader{answer: dated()}
 	d := newDesk(t, r)
 	d.allowed()

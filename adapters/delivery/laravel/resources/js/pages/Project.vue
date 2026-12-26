@@ -290,7 +290,7 @@ function loadOlder() {
             <template v-else-if="talking" />
             <Paused v-else-if="run && waiting?.need === 'paused'" :run="run" :waiting="waiting" :busy="busy" :clock="clock" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
             <Dock v-else-if="run && waiting" :pause="pauseAsked" :stopped="run.stopped" :waiting="waiting" :run-class="run.class" :busy="busy" :findings="run.findings" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
-            <MergeAsk v-else-if="run?.asked" :asked="run.asked" :busy="busy" @answer="act('merge', $event)" />
+            <MergeAsk v-else-if="run?.asked" :asked="run.asked" :own="run.own" :busy="busy" @answer="act('merge', $event)" />
         </template>
     </AppLayout>
 </template>

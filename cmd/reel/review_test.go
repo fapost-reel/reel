@@ -53,7 +53,7 @@ func (a reviewedAgent) Start(_ context.Context, req executors.Request) (executor
 	case "review-standards":
 		res.Artifact = []byte("---\nresult: passed\nfindings: 0\n---\n# Review\n## Findings\nNone\n")
 	case "verify":
-		res.Artifact = []byte("---\nresult: passed\n---\nIt is.\n")
+		res.Artifact = []byte("---\nresult: passed\n---\n\n## Checks run by Reel\n\ngo: tests (go test): pass\n\n## The agent's report\n\nIt is.\n")
 	case "consolidate":
 		put(a.t, filepath.Join(req.Tree, ".ai", "knowledge", "word.md"), knowledgeDoc("word", "paths: [code.txt]\nsummary: The word.\n"))
 		res.Artifact = a.change(req, "The word is written down.")
@@ -73,10 +73,11 @@ func jigIn(t *testing.T, root, home string, args ...string) (out string, ok bool
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), patience)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, script, args...)
-	cmd.Dir, cmd.Env = root, []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}
+	cmd.Dir, cmd.Env = root, []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
+		"NODE_COMPILE_CACHE=" + filepath.Join(preparedDir, "node")}
 	said, err := cmd.CombinedOutput()
 	return string(said), err == nil
 }
@@ -86,12 +87,12 @@ func jigIn(t *testing.T, root, home string, args ...string) (out string, ok bool
 // a person closes it there.
 func TestJigReadsTheReviewOfASentRun(t *testing.T) {
 	t.Parallel()
-	for name, quotePath := range map[string]string{"quoted paths": "", "plain paths": "false"} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			sentAndReviewed(t, process.T2, "review", quotePath)
-		})
-	}
+	// A receipt is the same whether git quotes a path or not: a design approved runs under git's
+	// default, which quotes, and the other has it write paths plain.
+	t.Run("plain paths", func(t *testing.T) {
+		t.Parallel()
+		sentAndReviewed(t, process.T2, "review", "false")
+	})
 	t.Run("a design approved", func(t *testing.T) {
 		t.Parallel()
 		sentAndReviewed(t, process.T3, "architecture-review", "")
@@ -172,7 +173,7 @@ func sentAndReviewed(t *testing.T, class process.Class, review, quotePath string
 		}
 		return r.Status == "completed"
 	})
-	for deadline := time.Now().Add(30 * time.Second); git("status", "--porcelain") != ""; time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); git("status", "--porcelain") != ""; time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the checkout stays changed: %s", git("status", "--porcelain"))
 		}

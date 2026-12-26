@@ -80,7 +80,7 @@ func TestDecisionsGoToAMergeAndAMovedTextDoesNot(t *testing.T) {
 	}
 	ended := func(id string) (c nodes.FileChange) {
 		t.Helper()
-		for deadline := time.Now().Add(90 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		for deadline := time.Now().Add(patience); ; time.Sleep(50 * time.Millisecond) {
 			if err := store.Read(ctx, func(tx nodes.Tx) (err error) { c, err = tx.FileChange(id); return err }); err != nil {
 				t.Fatal(err)
 			}

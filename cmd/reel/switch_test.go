@@ -238,7 +238,7 @@ func lines(t *testing.T, path string) []string {
 
 func eventually(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	for deadline := time.Now().Add(60 * time.Second); !ok(); time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); !ok(); time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("never " + what)
 		}
@@ -369,7 +369,7 @@ func (p *served) stop() {
 	_ = p.cmd.Process.Signal(syscall.SIGTERM)
 	select {
 	case <-p.done:
-	case <-time.After(60 * time.Second):
+	case <-time.After(patience):
 		_ = p.cmd.Process.Kill()
 	}
 }
@@ -391,7 +391,7 @@ func (p *served) ended(t *testing.T) {
 	t.Helper()
 	select {
 	case <-p.done:
-	case <-time.After(60 * time.Second):
+	case <-time.After(patience):
 		t.Fatal("it goes on: " + p.out.String())
 	}
 }
@@ -968,7 +968,7 @@ func TestAMessageOnItsWayDoesNotHoldTheStop(t *testing.T) {
 	v.post(at, at+"/runs", map[string]string{"task": "change-word"})
 	select {
 	case <-d.shown:
-	case <-time.After(60 * time.Second):
+	case <-time.After(patience):
 		t.Fatal("no message")
 	}
 	before := time.Now()
