@@ -130,8 +130,9 @@ func (c *spoken) end(result []byte) {
 		close(c.done)
 	})
 }
-func (c *spoken) Cost() (float64, bool)   { <-c.done; return c.cost, c.priced }
-func (c *spoken) Memory() ([]byte, error) { <-c.done; return c.memory, c.memoryErr }
+func (c *spoken) Cost() (float64, bool)        { <-c.done; return c.cost, c.priced }
+func (c *spoken) Paste([]byte) (string, error) { return "", nil }
+func (c *spoken) Memory() ([]byte, error)      { <-c.done; return c.memory, c.memoryErr }
 
 func (c *spoken) Done() <-chan struct{}   { return c.done }
 func (c *spoken) Result() ([]byte, error) { return c.result, c.err }
