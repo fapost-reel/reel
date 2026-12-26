@@ -81,8 +81,8 @@ const press = async (page: Page, name: string) => {
     await button(page, name)!.trigger('click')
     await flushPromises()
 }
-// The list at the side has a Close of its own.
-const closes = (page: Page) => page.findAll('.main button').some((b) => b.text() === 'Close')
+// The header has a cancel of its own, by another name.
+const cancels = (page: Page) => page.findAll('.main button').some((b) => b.text() === 'Cancel the run')
 const sent = () => vi.mocked(router.post).mock.calls.map(([path, data]) => [path, data])
 const answered = async (errors?: Record<string, string>) => {
     const options = vi.mocked(router.post).mock.lastCall![2]!
@@ -165,7 +165,7 @@ describe('discussing a step', () => {
         await ended()
         expect(page.text()).not.toContain('broke off')
         expect(button(page, 'Go on')).toBeUndefined()
-        expect(closes(page)).toBe(false)
+        expect(cancels(page)).toBe(false)
         expect(page.text()).toContain('The conversation is ending.')
         await page.setProps({ talk: talk({ how: 'ended', ended: at }), run: { ...run }, waiting: null })
         expect(page.text()).not.toContain('The conversation is ending.')
@@ -212,8 +212,8 @@ describe('a conversation that broke off', () => {
         expect(page.text()).toContain('Waiting for you before verify')
         expect(page.text()).toContain('The conversation about implement broke off.')
         expect(page.text()).toContain('Nothing was agreed, and nothing of this run is working.')
-        // The dock of any other stop would close the run.
-        expect(closes(page)).toBe(false)
+        // The dock of any other stop would offer to cancel the run.
+        expect(cancels(page)).toBe(false)
         await press(page, 'Go on')
         expect(sent()).toEqual([['/projects/p/runs/r1/talk/leave', {}]])
         await answered()
@@ -261,10 +261,10 @@ describe('a conversation that broke off', () => {
 })
 
 describe('a second window', () => {
-    it('sees that the conversation is open elsewhere, and offers no way to close the run', () => {
+    it('sees that the conversation is open elsewhere, and offers no way to cancel the run', () => {
         const page = show({ run: { status: 'waiting', need: 'discussed' }, waiting: waiting(), talk: talk({ live: true, holds: true }) })
         expect(page.text()).toContain('The conversation about implement is open in another window.')
-        expect(closes(page)).toBe(false)
+        expect(cancels(page)).toBe(false)
         expect(button(page, 'Go on')).toBeUndefined()
     })
 })

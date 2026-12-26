@@ -19,6 +19,8 @@ type Intervention struct {
 	Kind, Question, Choice string
 	// Reason is what was said, "" when no reason was named. For is the digest or commit a yes was for.
 	Reason, For string
+	// Client is the program that held the agent's conversation, empty for every other actor.
+	Client string
 }
 
 // History is every intervention in a run and in those it replaced, the oldest first. It is read from
@@ -73,7 +75,7 @@ func interventions(tx Tx, run string) (out []Intervention, err error) {
 	told := func(d Decision) Intervention {
 		i := Intervention{
 			At: d.At, By: d.By, Run: run, Stage: stages[d.Node], Kind: d.Kind, Question: d.Question,
-			Choice: d.Choice, Reason: d.Reason,
+			Choice: d.Choice, Reason: d.Reason, Client: d.Client,
 		}
 		switch d.Kind {
 		case gateDecision:
@@ -117,7 +119,7 @@ func interventions(tx Tx, run string) (out []Intervention, err error) {
 		// A run closed by a cancel says so in the decision. Without one Reel closed it itself.
 		case e.Type == "run."+string(RunCancelled) && cancelled:
 		default:
-			i := Intervention{At: e.OccurredAt, By: e.Actor, Run: run, Stage: stages[e.Node], Kind: e.Type, Reason: e.Reason}
+			i := Intervention{At: e.OccurredAt, By: e.Actor, Run: run, Stage: stages[e.Node], Kind: e.Type, Reason: e.Reason, Client: e.Client}
 			// The reason of a script's event is a record. One that cannot be read leaves the script unnamed.
 			if e.Type == ScriptAsked || e.Type == ScriptStop || e.Type == ScriptLeft {
 				record, _ := readScript(e)

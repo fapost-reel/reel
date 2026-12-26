@@ -24,6 +24,10 @@ type Options struct {
 	// it returns is closed when the daemon stops, and its context ends then. It takes over the
 	// connection of a WebSocket, so closing those is its part.
 	Build func(ctx context.Context, origin string) (http.Handler, func() error, error)
+	// Tools makes what is behind the tools socket, once Build has returned. Without it there is no
+	// such socket. No door stands before it and it must give no way into the page: the data directory
+	// lets the caller in.
+	Tools func() http.Handler
 	Log   *slog.Logger
 	Ready func(origin string) // called once it serves; may be nil
 	// About answers the other line over the socket; nil does not know the question. It is asked only
@@ -55,6 +59,10 @@ func Serve(ctx context.Context, o Options) (err error) {
 	}
 	sock, err := socketPath(o.Dir)
 	if err != nil {
+		return err
+	}
+	toolsSock, err := pathOf(o.Dir, toolsSocketName)
+	if err != nil && o.Tools != nil {
 		return err
 	}
 	if err := ownerOnly(o.Dir); err != nil {
@@ -102,16 +110,35 @@ func Serve(ctx context.Context, o Options) (err error) {
 	// Closing it removes the socket, while the lock is still held.
 	defer commands.Close()
 
+	// A listener of its own and a server of its own: no route of the door's socket is on it.
+	var toolsListener net.Listener
+	var toolsHandler http.Handler
+	if o.Tools != nil {
+		toolsHandler = o.Tools()
+		if toolsListener, err = listenSocket(toolsSock); err != nil {
+			return err
+		}
+		defer toolsListener.Close()
+	}
+
 	errorLog := slog.NewLogLogger(o.Log.Handler(), slog.LevelError)
 	// The server would answer "OPTIONS *" itself, past the door.
 	page := &http.Server{Handler: d, ReadHeaderTimeout: readHeader, ErrorLog: errorLog, DisableGeneralOptionsHandler: true}
 	control := &http.Server{Handler: commandsOf(d, o.About), ReadHeaderTimeout: readHeader, ErrorLog: errorLog}
 	served := len(web) + 1
+	servers := []*http.Server{control, page}
+	if toolsListener != nil {
+		served++
+		servers = append(servers, &http.Server{Handler: toolsHandler, ReadHeaderTimeout: readHeader, ErrorLog: errorLog, DisableGeneralOptionsHandler: true})
+	}
 	failed := make(chan error, served)
 	for _, l := range web {
 		go func() { failed <- page.Serve(l) }()
 	}
 	go func() { failed <- control.Serve(commands) }()
+	if toolsListener != nil {
+		go func() { failed <- servers[len(servers)-1].Serve(toolsListener) }()
+	}
 	o.Log.Info("reel serves", "origin", origin)
 	if o.Ready != nil {
 		o.Ready(origin)
@@ -124,7 +151,7 @@ func Serve(ctx context.Context, o Options) (err error) {
 	}
 	last, done := context.WithTimeout(context.Background(), grace)
 	defer done()
-	for _, s := range []*http.Server{control, page} {
+	for _, s := range servers {
 		if s.Shutdown(last) != nil {
 			_ = s.Close()
 		}

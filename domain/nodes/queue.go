@@ -388,7 +388,7 @@ func (e *Engine) ChangeQueue(ctx context.Context, project string, edit QueueChan
 		return err
 	}
 	return e.write(ctx, journal.Person, func(c *change) error {
-		return c.event(journal.Scope{Project: project, Task: task}, "queue.changed", said)
+		return c.event(journal.Scope{Project: project, Task: task}, queueSaid, said)
 	})
 }
 

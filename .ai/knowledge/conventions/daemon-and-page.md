@@ -9,7 +9,7 @@ paths:
   - "cmd/reel-demo/**"
   - "adapters/builds/**"
 summary: What the door, the live messages and a page may, must and must not do; how to add a screen and how the page is built.
-reviewed_at: 2026-12-25
+reviewed_at: 2026-12-26
 ---
 # What the daemon, the live messages and a page promise
 
@@ -43,6 +43,14 @@ reviewed_at: 2026-12-25
 - MUST tell of every run that has new events, and go on after a failure without passing over what was not sent.
 - MUST NOT carry contents of artifacts, texts of events or amounts, or change data.
 
+**The socket of an agent's tools** (`adapters/delivery/daemon`, `adapters/delivery/tools`,
+adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
+
+- MUST serve the tools alone, and no route that gives a link, a code or a cookie of the page.
+- MUST act through `adapters/delivery/acts`, on the one instance the page's handlers have, so that a tool is refused what a
+  button is.
+- MUST carry out what an action began though the client has gone.
+
 **A terminal** (`adapters/delivery/laravel/terminal`, adr-20261224-one-terminal-is-one-socket-and-one-agent)
 
 - MUST start an agent only for a ticket that was never used, and stop it with its socket, however that ends; the daemon's stop
@@ -70,6 +78,7 @@ reviewed_at: 2026-12-25
 - MUST name the stop it answers, or the commit when the question is about a merge, or the end of the wait for "Check again", be refused when the run has moved on, and show the refusal in place.
 - MUST be sent once, however often it is pressed.
 - MUST get what it needs of the machine through an interface that `cmd/reel` fills.
+- MUST take its check and its lock from `adapters/delivery/acts`, where an agent's tool takes them too.
 - That waits for the person (`handlers/projects/folder.go`) MUST lift the framework's limit of 30 s on its route and bring one
   of its own, below the 5 minutes after which a browser gives up; MUST end with the request and with the daemon; and its page
   MUST end the request on `pagehide` too, since a browser keeps a page it left, with its requests, for the way back.

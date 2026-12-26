@@ -12,7 +12,7 @@ paths:
   - domain/nodes/external.go
   - cmd/reel/switcher.go
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
-reviewed_at: 2026-12-25
+reviewed_at: 2026-12-26
 ---
 # How the daemon carries a run
 
@@ -288,8 +288,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
     clean: only a reader of its repair or a person ends one
     (adr-20261223-a-review-is-repaired-twice-before-a-person-is-asked). A person closes such a task after
     `jig task finding set <id> <F-id> dismissed --reason <text>`; Reel leaves a row changed so as it is;
-  - of Jig's profiles it runs `go`, `node`, `php`, `python`, `ruby`, `rust`, `shell`, the layers over them and those with a `verify.sh` of the project's; of
-    containers Devilbox alone, with no risk test and no `verify.sh` there; a risk test of Python, Ruby or Rust is "not proved", since no report of their runners is read;
+  - of Jig's profiles it runs `go`, `node`, `php`, `python`, `ruby`, `rust`, `shell`, `swift`, the layers over them and those with a `verify.sh` of the project's; of
+    containers Devilbox alone, with no risk test and no `verify.sh` there; a risk test of Python, Ruby, Rust or Swift is "not proved", since no report of their runners is read;
     a green result is carried over an edit of documents alone, not of comment lines. Under `verify.full_run: ci` a script with no test named after it leaves
     `tests/run.sh` to CI, unless the functions it edits tell who calls them (adr-20261224-a-covered-check-runs-once);
   - a pull request that conflicts with the main branch stays open for the person;
@@ -334,6 +334,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - What is sent and by whom: adr-20261222-reel-ships-the-work-itself.
 - Where an autopilot run starts from: adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps.
 - What the autopilot takes, the level, and who is asked: adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks.
-- One command: adr-20261222-everything-is-done-on-the-page.
+- One command for the person: adr-20261222-everything-is-done-on-the-page. `reel mcp` is started by an agent's client:
+  adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own.
 - `REEL_REAL=1 scripts/in-turn go test -run TestARealAgentTakesATaskToAPullRequest ./cmd/reel` takes a small task through the route with the
   person's Claude Code and a local repository. It spends their subscription, so it never runs by itself.

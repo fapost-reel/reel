@@ -4,9 +4,9 @@ import (
 	"slices"
 	"time"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/artifacts"
-	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
@@ -83,14 +83,17 @@ type Intervention struct {
 	// Reason is "" when none was named, For the digest or commit a yes was for.
 	Reason string `json:"reason"`
 	For    string `json:"for"`
+	// Client is the program of an agent's conversation.
+	Client string `json:"client,omitempty"`
 }
 
-// Said is a person's word on a run, or Reel's own.
+// Said is a person's word on a run, an agent's or Reel's own.
 type Said struct {
-	// By is "you" or "reel".
-	By  string    `json:"by"`
-	At  time.Time `json:"at"`
-	Why string    `json:"why"`
+	// By is "you", "agent" or "reel", and Client the program of an agent's conversation.
+	By     string    `json:"by"`
+	Client string    `json:"client,omitempty"`
+	At     time.Time `json:"at"`
+	Why    string    `json:"why"`
 }
 
 // Pause is a request to begin nothing more. Honoured says that the run waits for it now.
@@ -101,11 +104,7 @@ type Pause struct {
 	Since *time.Time `json:"since"`
 }
 
-type Stoppable struct {
-	Attempt string `json:"attempt"`
-	Node    string `json:"node"`
-	Asked   bool   `json:"asked"`
-}
+type Stoppable = acts.Stoppable
 
 // Asked is the pull request a person is asked whether to merge, at the commit they are asked about.
 type Asked struct {
@@ -224,30 +223,9 @@ type Outside struct {
 }
 
 // Sum is a metric added up over finished attempts. Value is null when nothing was counted.
-type Sum struct {
-	Metric   string   `json:"metric"`
-	Unit     string   `json:"unit"`
-	Value    *float64 `json:"value"`
-	Attempts int      `json:"attempts"`
-	// Missing are the attempts of which the metric, or a part of it, is not known.
-	Missing int `json:"missing"`
-	// Running is how many attempts have not finished, so have not reported.
-	Running   int  `json:"running"`
-	Estimated bool `json:"estimated"`
-}
+type Sum = acts.Sum
 
-type Times struct {
-	WorkMs    int64 `json:"workMs"`
-	WaitingMs int64 `json:"waitingMs"`
-	Running   bool  `json:"running"`
-	Unknown   int   `json:"unknown"`
-}
-
-var metrics = []struct{ name, unit string }{
-	{"tokens.input", "token"}, {"tokens.output", "token"},
-	{"tokens.cache_read", "token"}, {"tokens.cache_write", "token"},
-	{"cost", "usd"},
-}
+type Times = acts.Times
 
 // loaded is a run with the records its node panel is made from.
 type loaded struct {
@@ -305,7 +283,7 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	l.History = []Intervention{}
 	for _, i := range history {
 		l.History = append(l.History, Intervention{
-			At: i.At, By: string(i.By), Stage: i.Stage, Kind: i.Kind, Question: i.Question, Choice: i.Choice, Reason: i.Reason, For: i.For,
+			At: i.At, By: string(i.By), Stage: i.Stage, Kind: i.Kind, Question: i.Question, Choice: i.Choice, Reason: i.Reason, For: i.For, Client: acts.ClientName(i.Client),
 		})
 	}
 
@@ -400,7 +378,7 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		return l, err
 	}
 	t := nodes.TimesOf(events, now)
-	l.Times = Times{WorkMs: t.Work.Milliseconds(), WaitingMs: t.Waiting.Milliseconds(), Running: t.Running, Unknown: t.Unknown}
+	l.Times = acts.TimesFrom(t)
 	spans, waits := map[string]*Span{}, map[string][]Span{}
 	for _, s := range t.Spans {
 		out := Span{From: s.From, To: s.To, Open: s.Open, Outcome: string(s.Outcome)}
@@ -432,7 +410,7 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 
 	l.Stages = []Stage{}
 	taken := frame.Taken(run, l.nodes)
-	for i, stage := range shown(run.Route, l.nodes) {
+	for i, stage := range acts.Stages(run.Route, l.nodes) {
 		s := Stage{
 			Name: stage.Name, Reads: []string{}, Writes: string(stage.Output), Executor: Executor(stage.Executor),
 			Nodes: []NodeBrief{}, Before: i < taken,
@@ -469,40 +447,18 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	return l, nil
 }
 
-// loadControl reads what a person asked of the run: to pause it, or to stop its stage.
+// loadControl reads what was asked of the run: to pause it, or to stop its stage.
 func (l *loaded) loadControl(tx nodes.Tx, run nodes.Run) error {
-	if run.Status.Finished() {
-		return nil
-	}
-	asked, stands, err := nodes.PauseOf(tx, run)
+	asked, err := acts.ReadControl(tx, run, l.nodes, l.attempts)
 	if err != nil {
 		return err
 	}
-	// The pause of a conversation is nothing a person resumes: the page shows the conversation.
-	talk, err := nodes.TalkOf(tx, run.ID)
-	if err != nil {
-		return err
+	if asked.Pause != nil {
+		l.Pause = &Pause{Said: word(asked.Pause.Said), Honoured: asked.Pause.Honoured}
 	}
-	if stands && !talk.Holds {
-		l.Pause = &Pause{Said: word(asked), Honoured: run.Status == nodes.RunWaiting && run.Need == nodes.NeedPaused}
-	}
-	if len(l.nodes) == 0 {
-		return nil
-	}
-	last := l.nodes[len(l.nodes)-1]
-	attempts := l.attempts[last.ID]
-	if len(attempts) == 0 {
-		return nil
-	}
-	a := attempts[len(attempts)-1]
-	asked, stop, err := nodes.StopOf(tx, run.ID, a.ID)
-	switch {
-	case err != nil:
-		return err
-	case run.Status == nodes.RunRunning && !a.Status.Finished():
-		l.Stoppable = &Stoppable{Attempt: a.ID, Node: last.ID, Asked: stop}
-	case run.Status == nodes.RunWaiting && run.Need == nodes.NeedStopped && stop:
-		stopped := word(asked)
+	l.Stoppable = asked.Stoppable
+	if asked.Stopped != nil {
+		stopped := word(*asked.Stopped)
 		l.Stopped = &stopped
 	}
 	return nil
@@ -517,12 +473,13 @@ func (l *loaded) shown(n nodes.Node) string {
 	return string(n.Status)
 }
 
-func word(d nodes.Decision) Said {
-	by := "you"
-	if d.By == journal.Reel {
-		by = "reel"
+// word is what was said, as the page names who said it.
+func word(said acts.Said) Said {
+	by := said.By
+	if by == string(journal.Person) {
+		by = "you"
 	}
-	return Said{By: by, At: d.At, Why: d.Reason}
+	return Said{By: by, Client: said.Client, At: said.At, Why: said.Why}
 }
 
 // loadJudged reads who gave the run its class, the runs around it and where its criteria stand.
@@ -577,68 +534,5 @@ func (l *loaded) grewFrom(n nodes.Node) string {
 	return n.From
 }
 
-// shown are the stages of the route, and the reader of a repair behind the last review once a node
-// was made for it.
-func shown(route process.Route, made []nodes.Node) []process.Stage {
-	stage, at := route.Stage(process.ReReview)
-	if !slices.ContainsFunc(made, func(n nodes.Node) bool { return n.Stage == process.ReReview }) {
-		return route.Stages
-	}
-	return slices.Insert(slices.Clone(route.Stages), at+1, stage)
-}
-
-// sums adds up each metric over the finished attempts: one still at work has not reported yet, and
-// one that ended without a number is missing from the sum, not zero in it. An attempt of Reel's own
-// stage runs no model, so it has no tokens and no cost to report or to miss: where there is nothing
-// else, the metric does not apply.
-func sums(attempts []nodes.Attempt, observations []journal.Observation) []Sum {
-	finished, modeled, own := []string{}, 0, 0
-	for _, a := range attempts {
-		if a.Requested.Runtime == executors.Reel {
-			own++
-			continue
-		}
-		modeled++
-		if a.Status.Finished() {
-			finished = append(finished, a.ID)
-		}
-	}
-	out := []Sum{tokens(finished, observations)}
-	for _, m := range metrics {
-		s := journal.Add(m.name, m.unit, finished, observations)
-		out = append(out, Sum{Metric: s.Metric, Unit: s.Unit, Value: s.Value, Attempts: len(finished), Missing: s.Missing, Estimated: s.Estimated})
-	}
-	for i := range out {
-		out[i].Running = modeled - len(finished)
-		if modeled == 0 {
-			out[i].Attempts = own
-		}
-	}
-	return out
-}
-
-// tokens is what went in and what came out, added attempt by attempt, so that the rows and the
-// header of the page agree. An attempt that lacks one of the two is counted with the other and
-// is missing. The cache is not in it.
-func tokens(attempts []string, obs []journal.Observation) Sum {
-	out, total, counted := Sum{Metric: "tokens", Unit: "token", Attempts: len(attempts)}, 0.0, false
-	for _, id := range attempts {
-		missing := false
-		for _, metric := range []string{"tokens.input", "tokens.output"} {
-			s := journal.Add(metric, "token", []string{id}, obs)
-			if s.Value != nil {
-				total += *s.Value
-				counted = true
-				out.Estimated = out.Estimated || s.Estimated
-			}
-			missing = missing || s.Missing > 0
-		}
-		if missing {
-			out.Missing++
-		}
-	}
-	if counted {
-		out.Value = &total
-	}
-	return out
-}
+// The sums of the page are those a tool is told of a run.
+var sums, tokens = acts.Sums, acts.Tokens

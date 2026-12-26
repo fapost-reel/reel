@@ -30,6 +30,7 @@ const (
 
 // readers are packages whose tests read the files of another they do not import.
 var readers = map[string][]string{
+	"adapters/delivery/tools/mcp":  {"adapters/delivery/tools"},
 	"adapters/runtime":             {"domain/artifacts"},
 	"adapters/runtime/claude-code": {"adapters/runtime", "domain/artifacts"},
 	"domain/jigformat":             {"adapters/project/git"},

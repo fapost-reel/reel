@@ -59,6 +59,17 @@ func TestARefusalIsKnown(t *testing.T) {
 		"error: Operation not permitted (os error 1)":                                                                                                                     true,
 		"error: Permission denied (os error 13)":                                                                                                                          false,
 
+		// What Foundation and Swift's build system say of the same.
+		`UserInfo={NSUnderlyingError=0x779a50bdb0 {Error Domain=NSPOSIXErrorDomain Code=1 "Operation not permitted"}, NSUserStringVariant=Folder}`: true,
+		"error: permissionDenied\n":                                                 true,
+		"\x1b[1;31merror: \x1b[0;0mpermissionDenied\n":                              true,
+		`Error Domain=NSPOSIXErrorDomain Code=13 "Permission denied"`:               false,
+		`Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"`:        false,
+		`Error Domain=NSPOSIXErrorDomain Code=17 "Operation not permitted"`:         false,
+		"error: permissionDenied is not handled":                                    false,
+		"Tiny.swift:1:8: error: type 'E' has no member 'permissionDenied'":          false,
+		`XCTAssertEqual failed: ("error: permissionDenied") is not equal to ("ok")`: false,
+
 		"want bind to fail":    false,
 		"--- FAIL: TestListen": false,
 	} {

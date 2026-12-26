@@ -21,6 +21,9 @@ const (
 	stopDecision  = "stop"
 )
 
+// ErrPersonsPause refuses an agent the pause a person asked for.
+var ErrPersonsPause = fmt.Errorf("%w: the person paused this run; only they resume it, on Reel's page", ErrRefused)
+
 // ErrHeld says that no attempt was taken because a pause was asked for: the run waits now.
 var ErrHeld = errors.New("the run was paused")
 
@@ -93,13 +96,19 @@ func (e *Engine) Pause(ctx context.Context, run, why string) error {
 		}
 		asked, stands, err := PauseOf(c, r)
 		talk := stands && talkPause(asked)
-		if err != nil || stands && !talk {
+		// A person's word over an agent's pause is written, or the agent could lift what they asked for.
+		over := stands && asked.By == journal.Agent && c.by == journal.Person
+		if err != nil || stands && !talk && !over {
 			return err
+		}
+		// Written over a conversation's, an agent's pause would be one the agent lifts.
+		if talk && c.by == journal.Agent {
+			return fmt.Errorf("%w: a conversation about the run holds it already", ErrRefused)
 		}
 		if err := c.notCancelled(run); err != nil {
 			return err
 		}
-		if r.Status == RunWaiting && !talk {
+		if r.Status == RunWaiting && !talk && !over {
 			return fmt.Errorf("%w: the run waits for you, so nothing of it runs that could be paused", ErrRefused)
 		}
 		n, err := c.lastNode(run)
@@ -151,6 +160,11 @@ func (e *Engine) resume(ctx context.Context, run, why string, honoured bool) err
 		asked, stands, err := PauseOf(c, r)
 		if err != nil {
 			return err
+		}
+		// An agent lifts what an agent paused and nothing else: not a person's pause, and not a
+		// conversation's.
+		if stands && c.by == journal.Agent && (asked.By != journal.Agent || talkPause(asked)) {
+			return ErrPersonsPause
 		}
 		if stands && talkPause(asked) {
 			return fmt.Errorf("%w: the run waits on a conversation: go on from there", ErrRefused)
