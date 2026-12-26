@@ -363,6 +363,8 @@ attempt alone.
 - MUST return every commit of the default branch's first-parent line that no release described, read at the branch as the forge gave
   it in this very call; take the tags of one prefix alone where there are several, none without a choice; and fail where the forge
   did not answer. A commit that is missed goes out untold, and a tag that is sent is not taken back.
+- MUST say in `Brought` only what the branch proves of a sent commit: that it is on the line or was merged into it, or that a later
+  commit holds exactly what it changed. It MUST NOT take a number in a title for either, and says "nothing" where it cannot tell.
 - MUST NOT write in the person's folder, make, move or delete a tag, or give a branch or tag seen before for the one that is there now.
 
 **Publisher** (`domain/lead`), a change of the team's file, a set of decisions on knowledge, a set of roadmap edits or a set of edits of a specification

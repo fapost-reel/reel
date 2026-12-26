@@ -35,6 +35,7 @@ git and the queue and keeps nothing of its own.
   person does on the page; a release that is merged and not tagged is then not recognised, and its changes are listed again.
 - A release that ended without a merge is not a dead end: the page says how it ended and offers "Prepare it anew" or "Drop the plan",
   and asks to close the old request. Reel closes no request.
+- Where Reel does not know whether a release was merged, the page says so and offers no second one; "Drop the plan" stays, and warns.
 - The task of a merged release is no plan any more: a new one may be made, and "Drop the plan" does not give up what shipped. A merge the
   branch shows and Reel did not make is recorded when the page is read.
 - What was merged between the notes and the release is not known unless something says how far the notes went, and the page says that.
