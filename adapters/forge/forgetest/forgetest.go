@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -152,6 +153,18 @@ func Run(t *testing.T, stand func(*testing.T) Stand) {
 			}
 		})
 	}
+	with("a required check that is not on the commit holds the merge", func(t *testing.T, s Stand) {
+		state, err := s.Forge.State(ctx, s.Repository, s.Account, 1, []string{"test", "lint"})
+		if err != nil || !slices.Equal(state.Missing, []string{"lint"}) {
+			t.Errorf("%+v %v", state, err)
+		}
+		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head, []string{"lint"}); !errors.Is(err, forge.ErrRefused) || s.Merges() != 0 {
+			t.Errorf("%v, %d merges", err, s.Merges())
+		}
+		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head, []string{"test"}); err != nil || s.Merges() != 1 {
+			t.Errorf("with it: %v, %d merges", err, s.Merges())
+		}
+	})
 	with("a lost answer of a merge is unknown, and it is not merged twice", func(t *testing.T, s Stand) {
 		s.Lose()
 		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head, nil); !errors.Is(err, forge.ErrUnknown) {
