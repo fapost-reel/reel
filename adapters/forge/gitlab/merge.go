@@ -139,6 +139,47 @@ func (f *Forge) State(ctx context.Context, r forge.Repository, account string, n
 	return state, nil
 }
 
+// ChecksRun looks at the newest merge requests, whatever became of them.
+func (f *Forge) ChecksRun(ctx context.Context, r forge.Repository, account, base string) (forge.ChecksRun, error) {
+	var out, none forge.ChecksRun
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(f.looking, lookLimit))
+	defer cancel()
+	s, err := f.as(ctx, r, account)
+	if err != nil {
+		return none, err
+	}
+	defer s.done()
+	var p project
+	if _, err := s.get(ctx, s.project(), &p); err != nil {
+		return none, err
+	}
+	var newest []request
+	query := url.Values{"state": {"all"}, "target_branch": {base}, "order_by": {"created_at"}, "sort": {"desc"}, "per_page": {strconv.Itoa(forge.NewestListed)}}
+	if _, err := s.get(ctx, s.project()+"/merge_requests?"+query.Encode(), &newest); err != nil {
+		return none, err
+	}
+	for _, listed := range newest {
+		if listed.Target != base || listed.From != listed.Project || !fullHash.MatchString(listed.SHA) {
+			continue
+		}
+		// Only one asked for by itself names its pipeline.
+		m, err := s.request(ctx, listed.IID)
+		if err != nil {
+			return none, err
+		}
+		// One that was moved into base has base's own commit for its last, with base's pipelines.
+		passed, broken, pending, err := s.checksBeside(ctx, m, p, base)
+		if err != nil {
+			return none, err
+		}
+		out.Looked++
+		if out.Seen = passed+broken+pending > 0; out.Seen || out.Looked == forge.NewestPulls {
+			break
+		}
+	}
+	return out, nil
+}
+
 // Ending is how a merge request ended, if it has.
 func (f *Forge) Ending(ctx context.Context, r forge.Repository, account string, number int, commit string) (forge.Ending, error) {
 	var none forge.Ending
@@ -363,6 +404,11 @@ type pipeline struct {
 // checks counts the pipelines of the merge request's commit by how they stand. One that was skipped,
 // or passed with no job that did, is in none of the counts.
 func (s *session) checks(ctx context.Context, m request, p project) (passed, broken, pending int, err error) {
+	return s.checksBeside(ctx, m, p, "")
+}
+
+// checksBeside is checks without the pipelines of the branch, none for "".
+func (s *session) checksBeside(ctx context.Context, m request, p project, branch string) (passed, broken, pending int, err error) {
 	if p.CI == "disabled" {
 		return 0, 0, 0, nil
 	}
@@ -378,6 +424,9 @@ func (s *session) checks(ctx context.Context, m request, p project) (passed, bro
 		}
 	}
 	for _, one := range ours {
+		if branch != "" && one.Ref == branch {
+			continue
+		}
 		switch one.Status {
 		case "success":
 			ran, err := s.ran(ctx, one)

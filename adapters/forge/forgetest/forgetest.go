@@ -43,6 +43,8 @@ type Merging struct {
 	// ByHand has somebody else merge it into base, its branch then holding the commits, the last of
 	// them its head.
 	ByHand func(commits []string, base string)
+	// ChecksOf has the checks of its head be those of a run of that branch.
+	ChecksOf func(branch string)
 	// Close has somebody close it unmerged.
 	Close func()
 	// Underway has the forge still be merging when it answers the next merge. It is nil for a forge
@@ -170,6 +172,28 @@ func Run(t *testing.T, stand func(*testing.T) Stand) {
 	with("how a merge request ended: closed", func(t *testing.T, s Stand) {
 		s.Merging.Close()
 		if got, err := s.Forge.Ending(ctx, s.Repository, s.Account, 1, s.Merging.Head); err != nil || got != (forge.Ending{}) {
+			t.Errorf("%+v %v", got, err)
+		}
+	})
+	with("no pull request says nothing of the checks, a fork's neither", func(t *testing.T, s Stand) {
+		s.Put("work", true, true)
+		if got, err := s.Forge.ChecksRun(ctx, s.Repository, s.Account, "main"); err != nil || got != (forge.ChecksRun{}) {
+			t.Errorf("%+v %v", got, err)
+		}
+	})
+	with("a merged one still shows that checks run", func(t *testing.T, s Stand) {
+		s.Merging.ByHand([]string{s.Merging.Head}, "main")
+		if got, err := s.Forge.ChecksRun(ctx, s.Repository, s.Account, "main"); err != nil || got != (forge.ChecksRun{Seen: true, Looked: 1}) {
+			t.Errorf("%+v %v", got, err)
+		}
+		if got, err := s.Forge.ChecksRun(ctx, s.Repository, s.Account, "release"); err != nil || got.Looked != 0 {
+			t.Errorf("into another branch: %+v %v", got, err)
+		}
+	})
+	with("a merged one whose last commit is the base's own shows none of the base's checks", func(t *testing.T, s Stand) {
+		s.Merging.ByHand([]string{s.Merging.Head}, "main")
+		s.Merging.ChecksOf("main")
+		if got, err := s.Forge.ChecksRun(ctx, s.Repository, s.Account, "main"); err != nil || got != (forge.ChecksRun{Looked: 1}) {
 			t.Errorf("%+v %v", got, err)
 		}
 	})

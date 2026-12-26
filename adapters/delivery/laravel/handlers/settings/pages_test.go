@@ -118,6 +118,7 @@ func TestEachSettingIsSavedAndRefused(t *testing.T) {
 
 type shownTeam struct {
 	State, Reason, Commit, Holds string
+	FullRun                      string
 	AskBase                      bool
 	Rows                         []struct {
 		Key, Value, Means string
@@ -154,8 +155,20 @@ func TestTheTeamsPart(t *testing.T) {
 		}
 		if got.State != "read" || got.Holds != "" || got.Commit != "abc1234" || values["worktree.carry"] != "node_modules true" ||
 			values["git.branch_template"] != "task/{id} false" || values["git.flow"] != "direct false" || values["hooks.ship"] != "none false" || values["hooks.timeout"] != "5m false" ||
-			values["knowledge.require_frontmatter"] != "true false" || len(got.Rows) != 10 {
+			values["knowledge.require_frontmatter"] != "true false" || len(got.Rows) != 11 ||
+			values["verify.full_run"] != "local false" || got.Rows[2].Key != "verify.full_run" || got.FullRun != "local" {
 			t.Errorf("%+v", got)
+		}
+	})
+	t.Run("where the full set runs", func(t *testing.T) {
+		const none = "no profile with checks"
+		for profile, says := range map[string]bool{"go": false, "generic": true} {
+			got, _, _ := show(t, file, rules.Team{FullRun: "ci", Profiles: []string{"generic", profile}}, nil, reach.Merge)
+			row := got.Rows[2]
+			if row.Value != "ci" || !row.Set || got.FullRun != "ci" || strings.Contains(row.Means, none) != says ||
+				!strings.Contains(row.Means, "waits for your yes") || !strings.Contains(row.Means, "keeps the value it started with") || !strings.Contains(row.Means, "macOS") {
+				t.Errorf("%s: %+v", profile, row)
+			}
 		}
 	})
 	t.Run("no file", func(t *testing.T) {

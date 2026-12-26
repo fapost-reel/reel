@@ -71,7 +71,7 @@ A decision is one of:
 | `github.account` | Own | `account` | The project's account, on GitHub or on its GitLab |
 | `release.merge` | Not needed | — | Every raise of the version waits for a person, a minor one too, where Jig may let the agent merge it: adr-20261223-a-raised-version-waits-for-a-person |
 | `route.depth` | Own | `route_depth` | "Route depth" of the project, `full` or `lean`, `full` unless set. A task's own `route_depth` in its `state` wins; `hotfix` is a task's alone and such a task runs alone |
-| `verify.full_run` | Reads | `full_run` | `local`, the default: the checks Reel runs before a verification are the full set, but for a change of documents no check reads, which runs none, and for a repeat of a green run, which is carried under both values. `ci`: what changed since the run's base, and the full set is left to CI. Read at the base commit |
+| `verify.full_run` | Changes | `full_run` | `On this Mac` and `In CI` on the page. `local`, the default: the checks Reel runs before a verification are the full set, but for a change of documents no check reads, which runs none, and for a repeat of a green run, which is carried under both values. `ci`: what changed since the run's base, and the full set is left to CI. Read at the base commit. A change to `ci` says before the yes whether checks run on the project's pull requests, or that Reel cannot tell; it forbids nothing |
 | `verify.busy_ttl` | Not needed | — | It guards `jig verify`, which Reel does not run. Reel queues its own checks of one container in memory |
 | `housekeeping.cadence` | Not needed | — | Task folders are Jig's to clean |
 | `housekeeping.fetch` | Not needed | — | Reel fetches the default branch into its own copy before each autopilot run |
@@ -135,6 +135,9 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `resources/js/components/KnowledgeDocument.vue` | `few` 4 files of a glob stand open, the others behind "more"; `compared` 4 million, lines of the one text times lines of the other, above which no difference is shown |
 | `domain/workspace/hometools.go` | `homeVersion`: the name of a tool's version has at most 80 characters |
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `spareProxies` 32 listeners held back, so that a proxy opened after a check began is still closed to it |
+| `domain/lead/teamchange.go` | `ciWithin` 20 s to look whether a project has CI, while the person waits to see a change |
+| `domain/forge/forge.go` | `NewestPulls` 3 pull requests that look reads at the most, found among the `NewestListed` 20 newest |
+| `handlers/settings/change.go` | `previewWithin` 2 min to show a change of the team's file, the fetch of the default branch included |
 | `adapters/container/docker/docker.go` | `callLimit` 10 s for a call of Docker but the check's own command; `answerLimit` 256 MB of an answer |
 | `adapters/container/docker/sweep.go` | `clientGrace` 2 s a client is given to end before the search; 2 s between TERM and KILL in the container |
 | `adapters/runtime/claude-code/container.go` | `includeLimit` 50 files a config of git is followed to, `configLimit` 1 MiB of each |

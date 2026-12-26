@@ -1,31 +1,36 @@
 // The change of the team's file: the edits that are not sent, what they would do, and the yes.
 import { computed, ref, watch } from 'vue'
 import { ask, useAction } from './actions'
-import type { Previewed, Team, TeamPreview } from './settings'
+import type { FullRun, Previewed, Team, TeamPreview } from './settings'
+
+/** What is sent. fullRun is '' unless it was changed: the checkout may be behind the file, which keeps its own then. */
+type Sent = Omit<Values, 'fullRun'> & { fullRun: FullRun | '' }
 
 interface Values {
     template: string
     carry: string[]
+    fullRun: FullRun
 }
 
 // No template is the default one.
 const named = (template: string) => template.trim() || 'task/{id}'
-const same = (a: Values, b: Values) => named(a.template) === named(b.template) && a.carry.length === b.carry.length && a.carry.every((p, i) => p === b.carry[i])
-const of = (team: Team): Values => ({ template: team.template ?? '', carry: [...(team.carry ?? [])] })
+const same = (a: Values, b: Values) => named(a.template) === named(b.template) && a.fullRun === b.fullRun && a.carry.length === b.carry.length && a.carry.every((p, i) => p === b.carry[i])
+const of = (team: Team): Values => ({ template: team.template ?? '', carry: [...(team.carry ?? [])], fullRun: team.fullRun ?? 'local' })
 
 export function useTeamForm(address: () => string, team: () => Team) {
     const template = ref(of(team()).template)
     const carry = ref(of(team()).carry)
+    const fullRun = ref(of(team()).fullRun)
     /** A path that is typed and not yet added. */
     const typed = ref('')
-    const values = (): Values => ({ template: template.value, carry: carry.value })
+    const values = (): Values => ({ template: template.value, carry: carry.value, fullRun: fullRun.value })
 
     // Kept here: the next live refresh brings the page's errors anew, without these.
     const errors = ref({ branch_template: '', carry: '', general: '', changed: '' })
     const clear = () => (errors.value = { branch_template: '', carry: '', general: '', changed: '' })
 
     /** What is shown, and the values it was worked out from. */
-    const shown = ref<{ preview: TeamPreview; values: Values } | null>(null)
+    const shown = ref<{ preview: TeamPreview; values: Sent } | null>(null)
     const loading = ref(false)
     const failed = ref('')
     /** The form stands aside while the change is read and shown. */
@@ -34,8 +39,11 @@ export function useTeamForm(address: () => string, team: () => Team) {
 
     // A newer file takes the form along, but never over an edit that was not sent.
     watch(team, (now, was) => {
+        const edited = !same(values(), of(was))
+        // Taken over beside another edit too: left behind, the old value would be sent as a choice.
+        if (fullRun.value === of(was).fullRun) fullRun.value = of(now).fullRun
         // What was sent stays until the file holds it, so that a change that failed can be tried again.
-        if (!same(values(), of(was))) return
+        if (edited) return
         template.value = of(now).template
         carry.value = of(now).carry
     })
@@ -69,14 +77,14 @@ export function useTeamForm(address: () => string, team: () => Team) {
     async function show() {
         addTyped()
         const mine = ++asked
-        const from = { template: template.value.trim(), carry: [...carry.value] }
+        const from: Sent = { template: template.value.trim(), carry: [...carry.value], fullRun: fullRun.value === of(team()).fullRun ? '' : fullRun.value }
         const changed = errors.value.changed
         clear()
         errors.value.changed = changed
         shown.value = null
         failed.value = ''
         loading.value = true
-        const query = new URLSearchParams({ branch_template: from.template })
+        const query = new URLSearchParams({ branch_template: from.template, full_run: from.fullRun })
         for (const path of from.carry) query.append('carry', path)
         let got: Previewed
         try {
@@ -99,7 +107,7 @@ export function useTeamForm(address: () => string, team: () => Team) {
         clear()
         post(
             address() + '/settings/team',
-            { branch_template: from.template, carry: from.carry, base: preview.base, digest: preview.digest },
+            { branch_template: from.template, carry: from.carry, full_run: from.fullRun, base: preview.base, digest: preview.digest },
             {
                 onSuccess: back,
                 onError: (refused) => {
@@ -112,11 +120,11 @@ export function useTeamForm(address: () => string, team: () => Team) {
                         back()
                         errors.value.branch_template = refused.branch_template ?? ''
                         errors.value.carry = refused.carry ?? ''
-                    } else errors.value.general = refused.team ?? refused.file ?? 'Nothing was sent.'
+                    } else errors.value.general = refused.team ?? refused.file ?? refused.full_run ?? 'Nothing was sent.'
                 },
             },
         )
     }
 
-    return { template, carry, typed, errors, shown, loading, failed, open, dirty, busy, refusal, add, addTyped, remove, show, back, send }
+    return { template, carry, fullRun, typed, errors, shown, loading, failed, open, dirty, busy, refusal, add, addTyped, remove, show, back, send }
 }

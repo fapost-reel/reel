@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -99,6 +100,45 @@ func (f *Forge) State(ctx context.Context, r forge.Repository, account string, n
 // shownCommits is the most commits of a pull request that GitHub lists.
 const shownCommits = 250
 
+// ChecksRun looks at the newest pull requests, whatever became of them.
+func (f *Forge) ChecksRun(ctx context.Context, r forge.Repository, account, base string) (forge.ChecksRun, error) {
+	var out forge.ChecksRun
+	ctx, done, err := f.once(ctx, account)
+	if err != nil {
+		return out, err
+	}
+	defer done()
+	var newest []struct {
+		Head struct {
+			SHA  string `json:"sha"`
+			Repo struct {
+				FullName string `json:"full_name"`
+			} `json:"repo"`
+		} `json:"head"`
+		Base struct {
+			Ref string `json:"ref"`
+		} `json:"base"`
+	}
+	query := url.Values{"state": {"all"}, "base": {base}, "sort": {"created"}, "direction": {"desc"}, "per_page": {strconv.Itoa(forge.NewestListed)}}
+	if err := f.get(ctx, r, account, "/pulls?"+query.Encode(), &newest); err != nil {
+		return out, err
+	}
+	for _, p := range newest {
+		// GitHub passes over a filter it cannot read and lists everything. A fork's may have to be let run first.
+		if p.Base.Ref != base || !strings.EqualFold(p.Head.Repo.FullName, r.Owner+"/"+r.Name) || !fullHash.MatchString(p.Head.SHA) {
+			continue
+		}
+		if out.Seen, err = f.ranBeside(ctx, r, account, p.Head.SHA, base); err != nil {
+			return forge.ChecksRun{}, err
+		}
+		out.Looked++
+		if out.Seen || out.Looked == forge.NewestPulls {
+			break
+		}
+	}
+	return out, nil
+}
+
 // Ending is how a pull request ended, if it has.
 func (f *Forge) Ending(ctx context.Context, r forge.Repository, account string, number int, commit string) (forge.Ending, error) {
 	var none forge.Ending
@@ -151,6 +191,35 @@ func (f *Forge) holds(ctx context.Context, r forge.Repository, account string, n
 		}
 	}
 	return false, nil
+}
+
+// ranBeside reports whether a check ran or runs on the commit that was no workflow run of the branch
+// base: a pull request that was moved into base has base's own commit for its last. GitHub names the
+// branch of a workflow run alone, so another app's check always counts.
+func (f *Forge) ranBeside(ctx context.Context, r forge.Repository, account, sha, base string) (bool, error) {
+	listed, err := counted[checkRun](ctx, f, r, account, "/commits/"+sha+"/check-runs?filter=all", "check_runs", "check runs")
+	if err != nil {
+		return false, err
+	}
+	flows, _, err := f.flows(ctx, r, account, sha, nil)
+	if err != nil {
+		return false, err
+	}
+	statuses, err := f.statuses(ctx, r, account, sha)
+	if err != nil {
+		return false, err
+	}
+	skipped := func(word string) bool { return word == "skipped" || word == "neutral" }
+	for _, w := range flows {
+		// It may not have listed its checks yet.
+		if w.Branch != base && !w.ended() {
+			return true, nil
+		}
+	}
+	return len(statuses) > 0 || slices.ContainsFunc(listed, func(c checkRun) bool {
+		w, known := flows[c.Suite.ID]
+		return !(known && w.Branch == base) && !skipped(c.Conclusion)
+	}), nil
 }
 
 // checks counts the check runs and statuses of a commit by how they stand.

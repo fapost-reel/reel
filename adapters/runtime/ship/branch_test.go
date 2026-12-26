@@ -49,3 +49,18 @@ func TestTheDefaultBranchIsTheForges(t *testing.T) {
 		t.Error("answered with no account chosen")
 	}
 }
+
+// Whether checks run is asked of the repository of origin, as the project's account and for its
+// default branch.
+func TestWhetherChecksRunIsAskedOfTheForge(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	got, err := w.ship.ChecksRun(context.Background(), w.person, "")
+	if err != nil || !got.Seen || !slices.Contains(w.forge.outbox, "checks owner/name ada main") {
+		t.Errorf("%+v %v, asked %q", got, err, w.forge.outbox)
+	}
+	w.forge.accounts = []string{"ada", "bob"}
+	if _, err := w.ship.ChecksRun(context.Background(), w.person, ""); err == nil {
+		t.Error("answered with no account chosen")
+	}
+}
