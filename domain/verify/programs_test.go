@@ -54,7 +54,7 @@ func TestARangeOfNpmIsReadAsNpmReadsIt(t *testing.T) {
 			t.Errorf("%q asks for %d versions", c.wants, len(all))
 			continue
 		}
-		line, held := verify.Unmet(all, c.has, true)
+		line, held := verify.Unmet(all, c.has, true, false)
 		got := map[[2]bool]string{{false, false}: fits, {true, false}: another, {true, true}: old}[[2]bool{line != "", held}]
 		if got != c.want {
 			t.Errorf("%s for %q: %s (%q), want %s", c.has, c.wants, got, line, c.want)
@@ -92,11 +92,11 @@ func TestADoubtAsksForNothing(t *testing.T) {
 		t.Errorf("behind a link: %+v", got)
 	}
 	for _, said := range []string{"", "unknown option --version", "v20"} {
-		if line, held := verify.Unmet(asked(t, []string{"node"}, engines(">=22")), said, true); line != "" || held {
+		if line, held := verify.Unmet(asked(t, []string{"node"}, engines(">=22")), said, true, false); line != "" || held {
 			t.Errorf("%q: %q %v", said, line, held)
 		}
 	}
-	if line, held := verify.Unmet(nil, "", false); line != "" || held {
+	if line, held := verify.Unmet(nil, "", false, false); line != "" || held {
 		t.Errorf("nothing asked: %q %v", line, held)
 	}
 }
@@ -111,8 +111,11 @@ func TestWhatIsToldNamesBothVersionsAndTheFile(t *testing.T) {
 	for name, c := range map[string]struct {
 		files    map[string]string
 		profiles []string
+		link     string
 		said     string
 		missing  bool
+		// narrowed has the checks run only what the change reaches.
+		narrowed bool
 		want     string
 		held     bool
 	}{
@@ -131,6 +134,9 @@ func TestWhatIsToldNamesBothVersionsAndTheFile(t *testing.T) {
 		"the other pin takes it":   {files: tested(map[string]string{".nvmrc": "20", ".node-version": "22"}), said: "v20.5.0", want: "the project asks for Node 22 (.node-version), and the sandbox finds 20.5.0"},
 		"beside a range not read":  {files: both(">=20.0.0-0", "22"), said: "v20.19.0", want: "the project asks for Node 22 (.nvmrc), and the sandbox finds 20.19.0"},
 		"beside a pin not read":    {files: both(">=22", "lts/*"), said: "v20.19.0", want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds 20.19.0"},
+		"older, checks narrowed":   {files: engines(">=22"), said: "v20.19.0", narrowed: true, want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds 20.19.0"},
+		"none, checks narrowed":    {files: engines(">=22"), missing: true, narrowed: true, want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds none", held: true},
+		"beside a link":            {files: both(">=22", "20"), link: ".nvmrc", said: "v20.19.0", want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds 20.19.0"},
 		"none, beside a doubt":     {files: both("latest", "22"), missing: true, want: "the project asks for Node 22 (.nvmrc), and the sandbox finds none", held: true},
 		"no check needs it":        {files: engines(">=22"), profiles: []string{"go"}, said: "v18.0.0", want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds 18.0.0"},
 		"none, and no need of it":  {files: engines(">=22"), profiles: []string{"generic"}, missing: true, want: "the project asks for Node >=22 (engines.node in package.json), and the sandbox finds none"},
@@ -139,12 +145,12 @@ func TestWhatIsToldNamesBothVersionsAndTheFile(t *testing.T) {
 		if profiles == nil {
 			profiles = []string{"node"}
 		}
-		line, held := verify.Unmet(asked(t, profiles, c.files), c.said, !c.missing)
+		line, held := verify.Unmet(asked(t, profiles, c.files, c.link), c.said, !c.missing, c.narrowed)
 		if line != c.want || held != c.held {
 			t.Errorf("%s: %q, held %v", name, line, held)
 		}
 	}
-	long, _ := verify.Unmet(asked(t, []string{"node"}, engines(">=22"+strings.Repeat(" || >=22", 500))), "v18.0.0", true)
+	long, _ := verify.Unmet(asked(t, []string{"node"}, engines(">=22"+strings.Repeat(" || >=22", 500))), "v18.0.0", true, false)
 	if !strings.Contains(long, "…") || len(long) > 200 {
 		t.Errorf("a long range is told whole: %d bytes", len(long))
 	}
@@ -164,17 +170,20 @@ func TestNodeIsNeededWhereACheckStartsIt(t *testing.T) {
 		files    map[string]string
 		want     bool
 	}{
-		"itself":                    {[]string{"generic", "node"}, nil, true},
-		"lint alone":                {[]string{"node"}, scripts(`"lint": "eslint ."`), true},
-		"below another":             {[]string{"shop"}, layer(""), true},
-		"one check is dropped":      {[]string{"shop"}, layer("checks.lint.drop: true\n"), true},
-		"its one check is dropped":  {[]string{"shop"}, layer("checks.tests.drop: true\n"), false},
-		"not in the stack":          {[]string{"go"}, layer(""), false},
-		"a stack in error":          {[]string{"node", "shop"}, map[string]string{".ai/profiles/shop/profile.yaml": "name: shop\nextends: gone\n"}, false},
-		"Bun by its lock":           {[]string{"node"}, map[string]string{"bun.lock": ""}, false},
-		"no profile at all":         {nil, nil, false},
-		"only a build":              {[]string{"go", "node"}, scripts(`"build": "vite build", "dev": "vite"`), false},
-		"covered by another":        {[]string{"php", "node"}, map[string]string{".ai/profiles/php/profile.yaml": "name: php\nchecks: [tests]\ncovers: [node:tests]\n"}, false},
+		"itself":                   {[]string{"generic", "node"}, nil, true},
+		"lint alone":               {[]string{"node"}, scripts(`"lint": "eslint ."`), true},
+		"below another":            {[]string{"shop"}, layer(""), true},
+		"one check is dropped":     {[]string{"shop"}, layer("checks.lint.drop: true\n"), true},
+		"its one check is dropped": {[]string{"shop"}, layer("checks.tests.drop: true\n"), false},
+		"not in the stack":         {[]string{"go"}, layer(""), false},
+		"a stack in error":         {[]string{"node", "shop"}, map[string]string{".ai/profiles/shop/profile.yaml": "name: shop\nextends: gone\n"}, false},
+		"Bun by its lock":          {[]string{"node"}, map[string]string{"bun.lock": ""}, false},
+		"no profile at all":        {nil, nil, false},
+		"only a build":             {[]string{"go", "node"}, scripts(`"build": "vite build", "dev": "vite"`), false},
+		"covered by another":       {[]string{"php", "node"}, map[string]string{".ai/profiles/php/profile.yaml": "name: php\nchecks: [tests]\ncovers: [node:tests]\n"}, false},
+		"covered through a layer": {[]string{"e2e", "shop"}, map[string]string{".ai/profiles/shop/profile.yaml": "name: shop\nextends: node\n",
+			".ai/profiles/e2e/profile.yaml": "name: e2e\nchecks: [tests]\ncovers: [shop:tests]\n", ".ai/profiles/e2e/verify.sh": "#!/bin/sh\n"}, false},
+		"a cover of another's":      {[]string{"e2e", "node"}, map[string]string{".ai/profiles/e2e/profile.yaml": "name: e2e\nchecks: [tests]\ncovers: [php:tests, node:lint]\n"}, true},
 		"a script of the project's": {[]string{"node"}, map[string]string{".ai/profiles/node/verify.sh": "#!/bin/sh\n"}, false},
 		"a command of its own":      {[]string{"node"}, map[string]string{nodeManifest: "name: node\nchecks: [tests]\nchecks.tests.command: [make, test]\n"}, false},
 	} {

@@ -159,7 +159,7 @@ func (l *Leader) ready(ctx context.Context, project, task string, begun *nodes.B
 			return "", err
 		}
 	}
-	if begun.Programs, err = l.programs(ctx, p, head, team.Profiles, where); err != nil {
+	if begun.Programs, err = l.programs(ctx, p, head, team, where); err != nil {
 		return "", err
 	}
 	// Asked here and not only at the start: a new task's folder is made in between, and stays.

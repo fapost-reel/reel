@@ -30,8 +30,9 @@ writes the code was paid for. Approved by the agent of an unattended run (`old-p
   made, as where the checks have nowhere to run (adr-20261225-checks-run-in-the-container-a-person-allowed). Both versions, the file
   and how to install a newer one are told.
 - **A run that may pass starts and says so**, as `run.programs` in the journal, written with the run itself: the version is newer than
-  asked, one of the files takes it, the checks run in a container, or no check here is certain to start Node: package.json has no
-  `test`, `lint` or `typecheck` script, a layer drops the check, another profile covers it, a script or a command of the project's own or Bun runs it.
+  asked, one of the files takes it, an older Node stands where the full set is left to CI (`verify.full_run: ci`) and the change
+  may reach no check that starts it, the checks run in a container, or no check here is certain to start Node: package.json has no
+  `test`, `lint` or `typecheck` script, a layer drops the check, another profile may cover it, a script or a command of the project's own or Bun runs it.
 - **A pinned version (`.nvmrc`, `.node-version`) stands for its major version** from there on: people pin a patch and work with the next one.
 - **A doubt holds nobody**: a condition Reel does not understand, such as `lts/*`, with whatever another file
   names beside it; a link, files that cannot be read, a program that does not answer in 10 seconds. That there is no Node at all is no doubt.
@@ -50,6 +51,7 @@ writes the code was paid for. Approved by the agent of an unattended run (`old-p
 ## Consequences
 
 - A project that passes with an older Node than it asks for starts no run any more until one of the two is changed.
+- What a change will touch is not known yet: a task that would change documents alone, for which no check runs, is held too.
 - `engines` of a package below the root, `devEngines`, Volta and the versions of npm, pnpm and yarn are not read.
 - What no file of the project says, such as the Node that Jig itself needs, is not caught here. A red check that was red without
   the change too still goes to a person after the fact.

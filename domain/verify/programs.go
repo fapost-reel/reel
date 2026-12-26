@@ -57,10 +57,12 @@ func (r versions) holds(v version) bool { return v.compare(r.from) >= 0 && v.com
 // Programs are the versions the project's files name, none where they name none that is understood.
 func Programs(profiles []string, tree Tree) ([]Asked, error) {
 	c := &checks{req: Request{Profiles: profiles}, files: tree.Files(), tree: tree}
-	texts := map[string]string{}
+	doubt, texts := false, map[string]string{}
 	for _, name := range ProgramFiles {
 		// A link leads who knows where.
-		if link, there := c.files[name]; !there || link {
+		link, there := c.files[name]
+		doubt = doubt || link
+		if !there || link {
 			continue
 		}
 		text, err := tree.Read(name)
@@ -70,7 +72,6 @@ func Programs(profiles []string, tree Tree) ([]Asked, error) {
 		texts[name] = string(text)
 	}
 	var out []Asked
-	doubt := false
 	add := func(where, wants string, pinned bool) {
 		wants = strings.Join(strings.Fields(wants), " ")
 		read := conditions
@@ -126,12 +127,21 @@ func (c *checks) startsNode(manifest string) (bool, error) {
 	}
 	for role, script := range map[string]string{"tests": "test", "lint": "lint", "typecheck": "typecheck"} {
 		others := slices.ContainsFunc(rows, func(r row) bool { return r.role == role && (r.field == "drop" || r.field == "command") }) ||
-			slices.ContainsFunc(stack.order, func(name string) bool { return slices.Contains(stack.of[name].list("covers"), "node:"+role) })
+			slices.ContainsFunc(stack.order, func(name string) bool { return stack.mayCover(name, role) })
 		if !others && declares(manifest, script) {
 			return true, nil
 		}
 	}
 	return false, nil
+}
+
+// mayCover says that a line of the profile's covers: leads to the check of the profile node, itself or
+// through a layer. Whether it holds depends on the change and on files that are not read here.
+func (s *stack) mayCover(by, role string) bool {
+	return slices.ContainsFunc(s.of[by].list("covers"), func(item string) bool {
+		named, covered, _ := strings.Cut(item, ":")
+		return covered == role && (named == "node" || s.owner(role, s.chain(named)) == "node")
+	})
 }
 
 // firstWords is the first line of a file that says something, without its comment.
@@ -249,7 +259,9 @@ func (v version) next(n int) version {
 // Unmet says which version the project asks for and the sandbox does not find, "" when all is well or
 // what the program said is no version. held says that no run can pass as it is: a check needs the program,
 // and there is none or it is older than anything the project asks for. said is what the program answered.
-func Unmet(asked []Asked, said string, found bool) (line string, held bool) {
+// narrowed says that the checks run only what a change reaches, which may be nothing that starts the
+// program; one that is not there blocks them all the same.
+func Unmet(asked []Asked, said string, found, narrowed bool) (line string, held bool) {
 	if len(asked) == 0 {
 		return "", false
 	}
@@ -267,7 +279,7 @@ func Unmet(asked []Asked, said string, found bool) (line string, held bool) {
 	if other < 0 {
 		return "", false
 	}
-	held = !slices.ContainsFunc(asked, func(a Asked) bool { return !a.Needed || a.doubt || !a.older(has) })
+	held = !narrowed && !slices.ContainsFunc(asked, func(a Asked) bool { return !a.Needed || a.doubt || !a.older(has) })
 	return asked[other].unmet(has.String()), held
 }
 

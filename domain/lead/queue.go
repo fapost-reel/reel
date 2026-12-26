@@ -308,7 +308,7 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 		}
 	}
 	begun := nodes.Begun{Level: p.Reach}
-	begun.Programs, err = l.programs(ctx, p, base, team.Profiles, where)
+	begun.Programs, err = l.programs(ctx, p, base, team, where)
 	switch {
 	case ctx.Err() != nil:
 		return nil

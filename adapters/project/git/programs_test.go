@@ -22,7 +22,7 @@ func TestTheProgramsOfACommitAreRead(t *testing.T) {
 	if err != nil || len(got) != 2 || got[0].Wants != ">=22" || got[1].Where != ".node-version" || !got[0].Needed {
 		t.Fatalf("%+v %v", got, err)
 	}
-	if line, held := verify.Unmet(got, "v24.1.0", true); line != "" || held {
+	if line, held := verify.Unmet(got, "v24.1.0", true, false); line != "" || held {
 		t.Errorf("%q %v", line, held)
 	}
 

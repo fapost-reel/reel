@@ -118,12 +118,13 @@ func TestNoRunIsStartedThatAnOldProgramWouldFail(t *testing.T) {
 func TestARunSaysThatItGoesOnWithAnotherVersion(t *testing.T) {
 	for name, c := range map[string]struct {
 		has, profile, says string
-		contained          bool
+		contained, ci      bool
 	}{
 		"newer than asked":       {has: "v26.1.0", profile: "node", says: "26.1.0"},
 		"older, and not checked": {has: "v18.0.0", profile: "go", says: "18.0.0"},
 		"nothing is checked":     {has: "v18.0.0", profile: "generic", says: "18.0.0"},
 		"checked in a container": {has: "v18.0.0", profile: "node", says: "18.0.0", contained: true},
+		"the full set is CI's":   {has: "v18.0.0", profile: "node", says: "18.0.0", ci: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -132,6 +133,9 @@ func TestARunSaysThatItGoesOnWithAnotherVersion(t *testing.T) {
 					wants = "^22"
 				}
 				w := wanting(t, &mac{has: c.has}, c.profile, wants)
+				if c.ci {
+					w.source.Settings.FullRun = "ci"
+				}
 				if c.contained {
 					w.containers = &docks{found: devilbox()}
 					w.must(w.engine(w.store).AllowContainer(w.ctx, w.project, *devilbox()))
