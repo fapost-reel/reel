@@ -47,9 +47,10 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   pause an agent set: never a person's, nor that of a terminal conversation on the page. Checked by `adapters/delivery/acts/acts_test.go`, `domain/nodes/control_test.go`,
   `domain/nodes/agentpause_test.go`, `domain/nodes/circles_test.go` and `domain/nodes/history_test.go`.
   (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
-- A proposal changes nothing until a person presses it: `propose` writes the proposal and its event alone, the press runs
-  the very call of the run page's button as the person, and a proposal whose state has passed does nothing when pressed.
-  An agent never settles one: only a person takes or declines it, once, and a refusal is written in Reel's name. Checked by
+- A proposal changes nothing until a person presses it: `propose` writes only proposals and their events (the new one, and
+  the older open one of the same kind for the same thing settled `replaced`), the press runs the very call of the run page's
+  button as the person, and a proposal whose state has passed does nothing when pressed. An agent never takes or declines
+  one: only a person does, once (the domain refuses an agent), and a refusal is written in Reel's name. Checked by
   `domain/nodes/proposal_test.go` (`TestOnlyAnAgentProposes`, `TestAnAgentNeverDecidesAProposal`,
   `TestAProposalIsNoDecisionOfTheRun`) and `adapters/delivery/acts/proposals_test.go` (`TestAProposalDoesNothingByItself`,
   `TestAPressDoesItAsThePerson`, `TestAPassedStateIsRefused`, `TestTwoPressesAreOneAction`).
