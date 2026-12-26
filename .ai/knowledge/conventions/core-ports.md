@@ -399,6 +399,11 @@ attempt alone.
 - MUST in `EditBrief` change the title and the named sections and keep every other line; refuse a file whose digest is not
   the expected one (`ErrFileChanged`), what `Unstarted` refuses, and an edit that would leave no goal, open a heading of a
   section's level or move the task to another level of the queue. `ReplaceBrief` puts bytes back only over the digest given.
+- MUST in `LinkSpec` add one `Spec:` line under the title of task.md and keep every other byte, and write nothing when the
+  same line is there; refuse what `Unstarted` refuses, a file whose digest is not the expected one (`ErrFileChanged`), another
+  `Spec:` line, and a line that would move the task to another level of the queue: a run reads its brief once
+  (adr-20261222-every-task-starts-with-an-immutable-brief), and Jig reads the line. `Create` writes `NewTask.Spec` as that
+  line between the title and the goal.
 - MUST NOT put Reel's own data into Jig's files, or change the queue while reading it.
 
 **Signals of external stages** (`Engine.EndExternal` in `domain/nodes`), whoever tells Reel that a stage outside is over; so far the page alone

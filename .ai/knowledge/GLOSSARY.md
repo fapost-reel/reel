@@ -495,6 +495,15 @@ gives.
 Informal synonyms: item.
 Use in: source code, schema, API, documentation.
 
+## Set of roadmap edits
+
+What a person sends from the specs page with one press: tasks filed from, or linked to, items of one roadmap and items checked
+whose task merged. Reel sends it as one commit and one pull request, as a set of decisions on knowledge
+(adr-20261226-roadmap-edits-travel-as-decisions-on-knowledge-do). Source code says `RoadmapEdits`.
+
+Informal synonyms: roadmap set, the changes (on the page).
+Use in: source code, schema, API, documentation.
+
 ## Phase
 
 A "## Phase N" section of a roadmap: items that together make a step worth having.

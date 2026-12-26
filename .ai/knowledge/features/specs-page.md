@@ -12,15 +12,20 @@ paths:
   - adapters/project/git/specs.go
   - domain/nodes/specs.go
   - domain/lead/specs.go
-summary: "What the specs page shows and promises: the default branch's roadmaps counted as Jig counts them, task states from the working folder, and nothing that changes a file."
-reviewed_at: 2026-12-25
+  - domain/lead/roadmap.go
+  - adapters/delivery/laravel/resources/js/components/FileItemForm.vue
+  - adapters/delivery/laravel/resources/js/components/SentRoadmap.vue
+summary: "What the specs page shows and promises: the default branch's roadmaps counted as Jig counts them, task states from the working folder, and the roadmap edits a person sends from it with one press."
+reviewed_at: 2026-12-26
 ---
 # The specs page
 
 ## What
 
 `/projects/{project}/specs` shows the project's specifications, each with its roadmap by phases: what is done, filed, not filed
-and fog, where every item stands, and what its wave plan lets be filed or started. It reads and changes nothing. Jig shows the
+and fog, where every item stands, and what its wave plan lets be filed or started. From it a person files a task from an item, links
+an item to a task that is there, and checks an item whose task merged, and sends those edits with one press; nothing else of it
+changes a file. Jig shows the
 same in the terminal (`jig spec list`, `jig spec plan`); the counts, the item handles and the waves are held to Jig's by a test
 that runs it (`adapters/tasks/jig/parity_test.go`).
 
@@ -46,6 +51,17 @@ A roadmap is where a person sees how far an idea is built and what may go next, 
 - The roadmap of an open epic is current on the epic alone, so the page says where the progress is and shows no numbers.
 - One specification that cannot be read hides no other.
 - The text of a specification and of an item is shown as text, never as markup.
+
+- Roadmap edits go as adr-20261226-roadmap-edits-travel-as-decisions-on-knowledge-do says: one set of one specification per press,
+  each chosen item compared as it was shown. The page offers File a task on an item that names no task and is not checked, Check it on
+  one whose task is known to have merged, and neither while the branch is old, a set is under way, nothing can be sent at the
+  project's level or rules, the specification has an open epic or Jig's edits waiting on `spec/<id>`, or a set holds the item.
+- The edits chosen and not sent are kept in the browser's tab, by specification; one falls when its item is gone, another text or
+  held, and the page says which and why.
+- A wait the roadmap's "after:" names is written only on a task of the set or one that is queued; the form says of each other one
+  that the queue cannot hold the task back for it.
+- Tasks of the specification that no item names — left by a press whose set was not recorded or not merged — are offered first under
+  "One that is there", and the form for a new task names them.
 
 ## Decisions and rejected alternatives
 
