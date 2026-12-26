@@ -23,8 +23,10 @@ type attempt struct {
 	program string
 	home    string
 	limits  workspace.Limits
-	// bins are where the programs of the chosen tools of the home folder lie.
-	bins []string
+	// tools are the folders of the chosen tools of the home folder, and bins where their programs are
+	// found, which layOut sets.
+	tools []workspace.HomeFolder
+	bins  []string
 	// root is the state directory, opened before the node ran: what it did to the path since
 	// does not move it.
 	root   *os.Root
@@ -122,8 +124,9 @@ func (a *attempt) prepare() (state string, err error) {
 		return "", err
 	}
 	a.limits = a.runtime.limits(a.request.Attempt, a.program, a.home, tree, state)
+	a.tools = folders
 	for _, f := range folders {
-		a.limits.Tools, a.bins = append(a.limits.Tools, f.Read...), append(a.bins, f.Bin)
+		a.limits.Tools = append(a.limits.Tools, f.Read...)
 	}
 	return state, nil
 }
@@ -200,7 +203,34 @@ func (a *attempt) layOut() error {
 			return err
 		}
 	}
+	var err error
+	if a.bins, err = toolPath(a.root, a.limits.State, a.tools); err != nil {
+		return err
+	}
 	return a.root.WriteFile(loginFile, loginText(a.program, a.bins...), 0o600)
+}
+
+// programDir is the folder of a state directory where a version that is one program is found by name.
+const programDir = "bin"
+
+// toolPath are the folders of the chosen tools for the PATH of a shell whose state directory lies at dir,
+// which is its real path. A version that is one program, such as a PHP of Herd's, has no folder that
+// could be opened alone: a link of its name is made for it in the state directory.
+func toolPath(state *os.Root, dir string, folders []workspace.HomeFolder) (bins []string, err error) {
+	for _, f := range folders {
+		if f.Command == "" {
+			bins = append(bins, f.Bin)
+			continue
+		}
+		if err := state.Mkdir(programDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+			return nil, err
+		}
+		if err := state.Symlink(f.Program, programDir+"/"+f.Command); err != nil {
+			return nil, err
+		}
+		bins = append(bins, filepath.Join(dir, programDir))
+	}
+	return bins, nil
 }
 
 // brief writes what the CLI is told: the input artifacts, the output of the checks when Reel ran

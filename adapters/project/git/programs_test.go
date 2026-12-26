@@ -34,13 +34,27 @@ func TestTheProgramsOfACommitAreRead(t *testing.T) {
 
 	// A link is followed nowhere, not even to a file of the same commit.
 	for _, name := range verify.ProgramFiles {
-		linked, _ := newRepo(t, map[string]string{"real": map[bool]string{true: `{"engines": {"node": ">=22"}}`, false: "22"}[name == "package.json"]})
+		text := "22"
+		switch name {
+		case "package.json":
+			text = `{"engines": {"node": ">=22"}}`
+		case "composer.json":
+			text = `{"require": {"php": ">=8.4"}}`
+		case ".python-version":
+			text = "3.12"
+		}
+		linked, _ := newRepo(t, map[string]string{"real": text})
 		if err := os.Symlink("real", filepath.Join(linked.root, name)); err != nil {
 			t.Fatal(err)
 		}
 		if got, err := (Source{}).Programs(context.Background(), linked.root, linked.commit(), []string{"node"}); err != nil || len(got) != 0 {
 			t.Errorf("%s is a link: %+v %v", name, got, err)
 		}
+	}
+	// PHP's and Python's files are read from the commit too.
+	others, _ := newRepo(t, map[string]string{"composer.json": `{"require": {"php": "^8.4"}}`, ".python-version": "3.12\n"})
+	if got, err := (Source{}).Programs(context.Background(), others.root, others.commit(), []string{"php"}); err != nil || len(got) != 2 || got[0].Program != "php" || got[1].Program != "python3" {
+		t.Errorf("%+v %v", got, err)
 	}
 	empty, first := newRepo(t, map[string]string{"web/package.json": `{"engines": {"node": ">=22"}}`})
 	if got, err := (Source{}).Programs(context.Background(), empty.root, first, []string{"node"}); err != nil || len(got) != 0 {

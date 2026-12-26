@@ -136,9 +136,12 @@ func migrations() []db.Migration {
 			"create trigger runs_fix_identity before update on runs when new.fix is not old.fix begin select raise(abort, 'written once'); end"),
 		statements("0018_roadmap", roadmapRecords...),
 		statements("0019_spec_text", specRecords...),
+		// A project may now name a PHP of Laravel Herd's in home_tools. An older build knows no such
+		// manager, so it refuses the records rather than read the choice as none.
+		statements("0020_php_of_herd"),
 		// A run that prepares a release works in a tree of Reel's own and is told what it releases. An
 		// older build would take it for one in the checkout, so it refuses the records.
-		statements("0020_release",
+		statements("0021_release",
 			"alter table runs add column release integer not null default 0 check (release in (0, 1))",
 			"create trigger runs_release_identity before update on runs when new.release is not old.release begin select raise(abort, 'written once'); end"),
 	}

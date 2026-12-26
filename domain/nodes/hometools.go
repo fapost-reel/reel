@@ -23,11 +23,12 @@ func (e *Engine) SetHomeTool(ctx context.Context, project, manager, version stri
 		return fmt.Errorf("%w: only a person allows a tool of the home folder", ErrRefused)
 	}
 	tool := workspace.HomeTool{Manager: manager, Version: version}
-	asked := tool
-	if version == "" {
-		asked.Version = "none"
+	// A choice taken back names no version.
+	_, err := workspace.HomeManagerOf(manager)
+	if version != "" {
+		_, err = tool.Of()
 	}
-	if _, err := asked.Of(); err != nil {
+	if err != nil {
 		return fmt.Errorf("%w: %w", ErrRefused, err)
 	}
 	return e.write(ctx, journal.Person, func(c *change) error {
