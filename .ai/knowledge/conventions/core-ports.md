@@ -279,6 +279,10 @@ attempt alone.
 - MUST take for merged only an answer that says so of the commit, say `ErrUnknown` of any other success, and `ErrMerging` in `State` while the forge is merging.
 - MUST answer `Ending` of an open pull request with one request for it, beside what proves the account, and read no check, say `Holds` only when the commit was seen among those of
   the merged pull request, and leave `At` zero where the forge names no time (adr-20261225-a-merge-counts-whoever-made-it).
+- MUST read in `ChecksRun` the last commits of merged and closed pull requests too, only those of the repository's own branches, and count no
+  skipped check, nor a run of the base branch itself, whose commit a fast-forwarded pull request shares; fail for what it could not read, never say that none ran; and name how many it looked at, since none seen on none says nothing.
+- MAY count in `ChecksRun` a check that names no branch, as GitHub's of another app and its commit statuses do: outside CI that runs on the
+  base branch alone is then taken for one of pull requests, where these are fast-forwarded by hand.
 - MAY refuse in `State` (`ErrRefused`) a pull request it can never merge, but never one that is merged or closed.
 - MUST say `Behind` apart from `Blocked`, and refuse to merge such a branch with a failure that is tried again, not `ErrRefused`.
 - MUST tell a refusal that passes by itself, such as a main branch that moved a moment before, from `ErrRefused`: the merge

@@ -336,7 +336,13 @@ type PullStanding struct {
 	End  int64
 	// Unwatched says that Reel does not watch it for a merge by somebody else any more.
 	Unwatched bool
+	// Sent says that there is a pull request: a wait also ends where none was opened.
+	Sent bool
 }
+
+// Open reports whether the pull request still waits for a merge: it was sent, is watched, and is
+// neither merged nor closed as far as Reel knows.
+func (p PullStanding) Open() bool { return p.Sent && !p.Unwatched && (!p.Ended || p.Left) }
 
 // Waits reports whether it is a person that is waited for.
 func (p PullStanding) Waits() bool { return p.Commit != "" && p.Yes.IsZero() && !p.Ended }
@@ -346,14 +352,16 @@ func (p PullStanding) Waits() bool { return p.Commit != "" && p.Yes.IsZero() && 
 // time and the updates anew; the commits that were made for the branch stay known.
 func PullOf(tx Tx, run string) (p PullStanding, err error) {
 	const answered = "decision." + mergeDecision
-	events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{PullReady, PullUpdated, PullAgain, pullHeld, PullMerged, PullLeft, PullUnwatched, answered}})
+	events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{PullOpened, PullReady, PullUpdated, PullAgain, pullHeld, PullMerged, PullLeft, PullUnwatched, answered}})
 	if err != nil {
 		return p, err
 	}
 	for _, e := range events {
 		switch e.Type {
+		case PullOpened:
+			p.Sent = true
 		case PullReady:
-			p.Commit, p.Yes = e.Reason, time.Time{}
+			p.Commit, p.Yes, p.Sent = e.Reason, time.Time{}, true
 		case PullUpdated:
 			words := strings.Fields(e.Reason)
 			if len(words) < 2 {
@@ -361,19 +369,19 @@ func PullOf(tx Tx, run string) (p PullStanding, err error) {
 			}
 			p.Updates = append(p.Updates, PullUpdate{Commit: words[0], Base: words[1], Held: len(words) > 2, At: e.RecordedAt})
 			p.Tries++
-			p.Commit, p.Yes = "", time.Time{}
+			p.Commit, p.Yes, p.Sent = "", time.Time{}, true
 		case pullHeld:
 			p.Held = true
 		case PullUnwatched:
 			p.Unwatched = true
 		case PullAgain:
-			p = PullStanding{Updates: p.Updates, Answered: e.RecordedAt}
+			p = PullStanding{Updates: p.Updates, Answered: e.RecordedAt, Sent: p.Sent}
 		case answered:
 			// An answer is taken only about the commit that was asked about last (answerMerge).
 			if e.Reason == mergeDecision {
 				p.Yes, p.Answered = e.RecordedAt, e.RecordedAt
 			}
-		default:
+		case PullMerged, PullLeft:
 			p.Ended, p.Left, p.End = true, e.Type == PullLeft, e.Seq
 		}
 	}

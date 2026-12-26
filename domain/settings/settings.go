@@ -55,6 +55,7 @@ func All() []Setting {
 	return []Setting{
 		{Name: "branch_template", Owner: OfTeam, Keys: []string{"git.branch_template"}, Default: DefaultBranchTemplate},
 		{Name: "carry", Owner: OfTeam, Keys: []string{"worktree.carry"}},
+		{Name: "full_run", Owner: OfTeam, Keys: []string{"verify.full_run"}, Default: "local"},
 		{Name: "base_branch", Owner: OfTeam, Keys: []string{"git.base_branch"}},
 		{Name: "flow", Owner: OfTeam, Keys: []string{"git.flow"}, Default: "direct"},
 		{Name: "forge", Owner: OfTeam, Keys: []string{"forge"}, Default: "auto"},
@@ -63,7 +64,6 @@ func All() []Setting {
 		{Name: "hooks_ship", Owner: OfTeam, Keys: []string{"hooks.ship"}},
 		{Name: "hooks_timeout", Owner: OfTeam, Keys: []string{"hooks.timeout"}, Default: "5m"},
 		{Name: "profiles", Owner: OfTeam, Keys: []string{"profiles"}, Default: "generic"},
-		{Name: "full_run", Owner: OfTeam, Keys: []string{"verify.full_run"}, Default: "local"},
 		{Name: "require_frontmatter", Owner: OfTeam, Keys: []string{"knowledge.require_frontmatter"}, Default: "true"},
 		// Read from the checkout, where Jig's sessions read it, and not from a commit.
 		{Name: "busy_ttl", Owner: OfTeam, Keys: []string{"checkout.busy_ttl"}, Default: "12h"},

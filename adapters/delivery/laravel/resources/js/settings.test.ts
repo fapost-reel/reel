@@ -31,7 +31,7 @@ const team = (more: Partial<Team> = {}): Team => ({
         { key: 'worktree.carry', value: 'node_modules', means: 'Copied.', set: true },
         { key: 'git.flow', value: 'direct', means: 'Flow.', set: false },
     ],
-    template: 'task/{id}', carry: ['node_modules'], found: [], editable: false, why: '',
+    template: 'task/{id}', carry: ['node_modules'], fullRun: 'local', found: [], editable: false, why: '',
     ...more,
 })
 const settings = (more: Partial<Team> = {}) =>

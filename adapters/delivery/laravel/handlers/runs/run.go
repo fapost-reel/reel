@@ -15,6 +15,8 @@ import (
 // Run is one run with its route.
 type Run struct {
 	frame.Run
+	// Runs are every run of the task, this one among them, the newest first.
+	Runs []frame.TaskRun `json:"runs"`
 	// Depth is "" for the full route.
 	Depth string `json:"depth"`
 	// Judged says what class the run of a task with none was given first, and by whom; null for a
@@ -252,6 +254,9 @@ type loaded struct {
 func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	l.BaseCommit, l.ReadAt, l.Reach = run.BaseCommit, now, string(run.Reach)
 	if l.Run.Run, err = frame.NewRun(tx, run); err != nil {
+		return l, err
+	}
+	if l.Run.Runs, err = frame.RunsOf(tx, run.Project, run.Task); err != nil {
 		return l, err
 	}
 	if l.nodes, err = tx.Nodes(run.ID); err != nil {

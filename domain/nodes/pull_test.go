@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
 )
@@ -153,4 +154,66 @@ func TestWhenTheWatchIsGivenUp(t *testing.T) {
 	if got := h.said(nodes.PullsWatched); len(got) != 1 || got[0].Project != "" || got[0].Run != "" {
 		t.Errorf("%+v", got)
 	}
+}
+
+// What the list of runs keeps on top: a pull request that was sent and is not yet merged or closed,
+// whoever it is that it waits for.
+func TestWhenAPullRequestIsStillOpen(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	h.must(h.engine.SetReach(h.ctx, h.project, reach.Merge))
+	opened := func(task string) nodes.Run {
+		r := h.manual(task)
+		h.write(func(tx nodes.Tx) error {
+			return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: h.project, Task: r.Task, Run: r.ID}, Type: nodes.PullOpened,
+				Actor: journal.Reel, Reason: "https://example.invalid/pull/1", OccurredAt: h.engine.Now(), RecordedAt: h.engine.Now()})
+		})
+		return r
+	}
+	open := func(name string, r nodes.Run, want bool) {
+		t.Helper()
+		if got := h.pullOf(r.ID); got.Open() != want {
+			t.Errorf("%s: open %v, %+v", name, !want, got)
+		}
+	}
+
+	plain := opened("plain")
+	open("opened", plain, true)
+	if got := h.pullOf(plain.ID); got.Ended {
+		t.Errorf("an opened pull request ends no wait: %+v", got)
+	}
+	left := opened("left")
+	h.must(h.engine.AskMerge(h.ctx, left.ID, "one"))
+	h.must(h.engine.LeaveOpen(h.ctx, left.ID, "one"))
+	open("left by choice", left, true)
+	end := h.pullOf(left.ID).End
+	h.write(func(tx nodes.Tx) error {
+		left.Status = nodes.RunCompleted
+		return tx.UpdateRun(left)
+	})
+	h.must(h.engine.CheckAgain(h.ctx, left.ID, end))
+	open("checked again", left, true)
+	h.must(h.engine.Unwatch(h.ctx, left.ID, "closed"))
+	open("unwatched while the wait has it", left, true)
+
+	merged := opened("merged")
+	h.must(h.engine.Pull(h.ctx, merged.ID, true, ""))
+	open("merged", merged, false)
+
+	gone := opened("gone")
+	h.must(h.engine.Pull(h.ctx, gone.ID, false, "a check failed"))
+	open("left", gone, true)
+	h.must(h.engine.Unwatch(h.ctx, gone.ID, "closed"))
+	open("not watched", gone, false)
+
+	// Sent to a level that opens none, and left because none was opened.
+	none := h.manual("none")
+	h.must(h.engine.Pull(h.ctx, none.ID, false, "no pull request was opened"))
+	open("never sent", none, false)
+
+	asked := h.manual("asked")
+	h.must(h.engine.AskMerge(h.ctx, asked.ID, "one"))
+	open("asked about, sent before pull.opened was written", asked, true)
+	updated := h.manual("updated")
+	h.must(h.engine.UpdatePull(h.ctx, updated.ID, "c0", "c1", "m1", false))
+	open("brought up to date", updated, true)
 }
