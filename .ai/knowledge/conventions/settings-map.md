@@ -232,6 +232,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/delivery/acts` | `SettledShown` 20 proposals decided lately, on the page "Waiting for you" and in the tool `waiting` |
 | `resources/js/components/CopyId.vue` | "Copied" stands for 2 s after a task's id was copied |
 | `resources/js/components/FileNames.vue` | `few` 5 names of a list are shown, the rest counted |
+| `resources/js/journal.ts` | `shown` 120 characters of a line stand before it is unfolded |
 | `resources/js/live.ts` | `settle` 100 ms, `patience` 3 s, `again` 3 s, `afterRestart` 10 s |
 | `resources/js/pages/Empty.vue` | Asks for projects every 3 s |
 | `resources/js/components/TaskForm.vue`, `taskId.ts` | The goal is 5 to 24 rows high; an id made of a title has at most 60 characters |

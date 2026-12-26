@@ -49,8 +49,8 @@ describe('the headline of a stage', () => {
 
     it('claims a pass only where the verification says one', () => {
         expect(verify({ result: 'passed', checks: 'passed' })).toBe('verify: checks passed')
-        expect(verify({ result: 'passed', checks: 'none' })).toBe('verify: passed, though Reel ran no check')
-        expect(verify({ result: 'passed', checks: '' })).toBe('verify: passed, though Reel ran no check')
+        expect(verify({ result: 'passed', checks: 'none' })).toBe('verify: passed, though no check of Reel passed')
+        expect(verify({ result: 'passed', checks: '' })).toBe('verify: passed, though no check of Reel passed')
         expect(verify({ result: 'failed', checks: 'passed' })).toBe('verify: the checks passed, but the agent found the work not done')
         expect(verify({ result: 'failed', checks: '' })).toBe('verify: the agent found the work not done')
         expect(verify({})).toBe('verify: ended, and its report cannot be read')
@@ -59,6 +59,14 @@ describe('the headline of a stage', () => {
     it('does not call failed what could not run', () => {
         const blocked = event('executor.checks', { node: 'h', reason: 'python: tests (pytest): blocked (no module named x)' })
         expect(verify({ result: 'failed', checks: 'blocked', failed: ['tests/x.py::test_it'] }, [blocked])).toBe('verify: checks could not run: python: tests (pytest)')
+    })
+
+    it('says who stopped a stage, an agent as an agent', () => {
+        const stopped = (actor: string) => heads(entries([event('decision.stop', { node: 'h', actor }), event('run.waiting', { reason: 'stopped' })], about({ stages: [stage('implement', 'h', 'cancelled')] })))
+        expect(stopped('agent')).toEqual(['Waits for you, because an agent stopped implement', 'implement: stopped by an agent'])
+        expect(stopped('person')).toEqual(['Waits for you, because you stopped implement', 'implement: stopped by you'])
+        // The word of who did it may be in a part of the journal that is not held.
+        expect(heads(entries([event('run.waiting', { reason: 'stopped' })], about()))).toEqual(['Waits for you, because a stage was stopped'])
     })
 
     it('says of a stage that nothing of it has begun, or that it is paused', () => {

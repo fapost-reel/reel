@@ -314,6 +314,9 @@ const ends = (e: JournalEvent) =>
     ['executor.check', 'executor.started', 'executor.tool', 'attempt.completed', 'attempt.failed', 'attempt.cancelled', 'attempt.unknown'].includes(e.type) ||
     (e.type === 'executor.checks' && !/^(plan: |waiting for )/.test(e.reason))
 
+/** Who did it, inside a sentence. An agent's act is never told as the person's. */
+const by = (actor: string) => who(actor).replace(/^(You|An)\b/, (word) => word.toLowerCase())
+
 const waits: Record<string, (stage: string) => string> = {
     question: (s) => s + ' asked a question',
     circling: (s) => s + ' asked questions for the third time',
@@ -326,7 +329,7 @@ const waits: Record<string, (stage: string) => string> = {
     send: () => 'the work is to be sent',
     gate: () => 'the design needs your yes',
     hooks: () => 'a script of the project refused',
-    stopped: (s) => 'you stopped ' + s,
+    stopped: (s) => s + ' was stopped',
     discussed: () => 'a conversation',
 }
 
@@ -355,6 +358,7 @@ export function entries(events: JournalEvent[], about: About): Entry[] {
     const owns: Entry[] = []
     /** The stage that last began work, where a record of the run alone belongs. */
     let latest = ''
+    /** Who stopped which stage. */
     let stopped = ''
 
     const group = (node: string) => {
@@ -370,7 +374,7 @@ export function entries(events: JournalEvent[], about: About): Entry[] {
         const kind = kinds[e.type] ?? unknown
         // Any record of a stage tells which one is under way: its beginning may not be held.
         if (e.node) latest = e.node
-        if (e.type === 'decision.stop') stopped = nameOf(e.node)
+        if (e.type === 'decision.stop') stopped = by(e.actor) + ' stopped ' + nameOf(e.node)
         if (cancelled && cancel.includes(e)) continue
         if (kind.place !== 'own') {
             const node = e.node || (kind.place === 'line' ? latest : '')
@@ -393,7 +397,7 @@ export function entries(events: JournalEvent[], about: About): Entry[] {
         } else if (e.type === 'run.waiting') {
             const over = list.slice(i + 1).find((x) => /^run\.(running|ready|waiting|completed|failed|cancelled|superseded)$/.test(x.type) || x.type === 'decision.cancel')
             const paused = e.reason === 'paused'
-            const because = waits[e.reason]?.(e.reason === 'stopped' && stopped ? stopped : nameOf(latest)) ?? e.reason
+            const because = (e.reason === 'stopped' && stopped) || (waits[e.reason]?.(nameOf(latest)) ?? e.reason)
             const from = Date.parse(e.at)
             const parts: Part[] = paused
                 ? [over ? 'Was paused' : 'Paused']
@@ -412,14 +416,14 @@ export function entries(events: JournalEvent[], about: About): Entry[] {
     }
 
     if (cancelled) {
-        const by = cancel.find((e) => e.type === 'decision.cancel') ?? cancel.find((e) => e.type === 'run.cancelled')!
-        const found = by.type === 'decision.cancel' ? decided(by) : undefined
+        const end = cancel.find((e) => e.type === 'decision.cancel') ?? cancel.find((e) => e.type === 'run.cancelled')!
+        const found = end.type === 'decision.cancel' ? decided(end) : undefined
         const left = cancel.filter((e) => e.type.startsWith('checkout.'))
         const note = [
             ...(found?.entry.reason ? [found.entry.reason] : []),
             ...left.map((e) => (e.type === 'checkout.restored' ? 'The checkout was put back as it was.' : 'In the checkout: ' + e.reason)),
         ].join('. ')
-        owns.push({ ...moment(by, { parts: [who(by.actor) + ' cancelled the run'], icon: 'cancelled', tone: 'quiet' }), key: 's:' + cancel[0].seq, note: note ? { parts: [note] } : null })
+        owns.push({ ...moment(end, { parts: [who(end.actor) + ' cancelled the run'], icon: 'cancelled', tone: 'quiet' }), key: 's:' + cancel[0].seq, note: note ? { parts: [note] } : null })
     }
 
     for (const g of groups.values()) owns.push(stageEntry(g, about, stageOf.get(g.node), decided))
@@ -455,7 +459,8 @@ function stageEntry(
     }
     if (status === 'cancelled') {
         icon = 'cancelled'
-        parts.push(last('decision.stop') ? 'stopped by you' : 'cancelled')
+        const stop = last('decision.stop')
+        parts.push(stop ? 'stopped by ' + by(stop.actor) : 'cancelled')
     } else if (status === 'failed') {
         const reason = last('attempt.failed')?.reason || last('node.failed')?.reason || ''
         icon = 'failed'
@@ -487,7 +492,7 @@ function stageEntry(
         } else if (checks === 'failed') fail(['checks failed', ...(failed.length ? [': ', code(short(failed).join(', ')), more ? ' and others' : ''] : names(red))])
         else if (checks === 'blocked') fail(['checks could not run', ...names(blocked)])
         else if (work === 'failed') fail([(checks === 'passed' ? 'the checks passed, but ' : '') + 'the agent found the work not done'])
-        else parts.push(checks === 'passed' ? 'checks passed' : 'passed, though Reel ran no check')
+        else parts.push(checks === 'passed' ? 'checks passed' : 'passed, though no check of Reel passed')
     }
     else if (published) parts.push(made[published.reason] ?? 'the agent wrote the ' + about.forge.kind(published.reason))
     else parts.push('done')
