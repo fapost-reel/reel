@@ -30,23 +30,50 @@ type ReleaseAsk struct {
 // person is asked for them.
 var ErrReleaseRules = errors.New("the rules of a release are asked")
 
-// releaseRules are the rules as a commit has them, checked against its files.
-func (l *Leader) releaseRules(ctx context.Context, root, commit string) (release.Rules, error) {
+// releaseRules are the rules as a commit has them, checked against its files; found false says that
+// the commit has no document of them at all.
+func (l *Leader) releaseRules(ctx context.Context, root, commit string) (rules release.Rules, found bool, err error) {
 	if l.Engine.Files == nil {
-		return release.Rules{}, errors.New("this Reel reads no files of a release")
+		return rules, true, errors.New("this Reel reads no files of a release")
 	}
 	text, found, err := l.Engine.Files.AtCommit(ctx, root, commit, artifacts.ReleaseRulesFile)
 	if err != nil {
-		return release.Rules{}, fmt.Errorf("%s cannot be read: %w", artifacts.ReleaseRulesFile, err)
+		return rules, true, fmt.Errorf("%s cannot be read: %w", artifacts.ReleaseRulesFile, err)
 	}
 	if !found {
-		return release.Rules{}, fmt.Errorf("the default branch has no %s", artifacts.ReleaseRulesFile)
+		return rules, false, fmt.Errorf("the default branch has no %s", artifacts.ReleaseRulesFile)
 	}
-	rules, err := release.ReadRules(text)
+	if rules, err = release.ReadRules(text); err != nil {
+		return rules, true, fmt.Errorf("%s: %w", artifacts.ReleaseRulesFile, err)
+	}
+	return rules, true, l.releaseFiles(ctx, root, commit, rules)
+}
+
+// answeredRules are the rules a person answered for an earlier run of the task, as the newest of
+// them was told their text; "" where none was.
+func (l *Leader) answeredRules(ctx context.Context, project, task string) (release.Rules, string, error) {
+	var digests []string
+	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
+		all, err := tx.Artifacts(project, task)
+		for _, a := range all {
+			if a.Kind == artifacts.Release {
+				digests = append(digests, a.Digest)
+			}
+		}
+		return err
+	}); err != nil || len(digests) == 0 {
+		return release.Rules{}, "", err
+	}
+	content, err := l.Engine.Content.Get(ctx, digests[len(digests)-1])
 	if err != nil {
-		return release.Rules{}, fmt.Errorf("%s: %w", artifacts.ReleaseRulesFile, err)
+		return release.Rules{}, "", err
 	}
-	return rules, l.releaseFiles(ctx, root, commit, rules)
+	told, err := artifacts.ParseRelease(content)
+	if err != nil || told.Document == "" {
+		return release.Rules{}, "", err
+	}
+	rules, err := release.ReadRules([]byte(told.Document))
+	return rules, told.Document, err
 }
 
 // releaseFiles refuses rules whose files a release could not write: the number's has to be there, and
@@ -81,7 +108,7 @@ type releasePoint struct {
 
 // releaseAt reads the branch and the rules anew. The commits, the rules and the base of the run are
 // all of one tip.
-func (l *Leader) releaseAt(ctx context.Context, p nodes.Project, ask ReleaseAsk) (out releasePoint, err error) {
+func (l *Leader) releaseAt(ctx context.Context, p nodes.Project, task string, ask ReleaseAsk) (out releasePoint, err error) {
 	read := func(prefix *string) (release.Since, error) {
 		forge, cancel := context.WithTimeout(ctx, forgeWithin)
 		defer cancel()
@@ -91,31 +118,37 @@ func (l *Leader) releaseAt(ctx context.Context, p nodes.Project, ask ReleaseAsk)
 		}
 		return since, nil
 	}
-	moved := fmt.Errorf("%w: the default branch moved while it was read: press again", nodes.ErrRefused)
 	since, err := read(ask.Prefix)
 	if err != nil {
 		return out, err
 	}
 	tip := since.Tip
-	// Several prefixes and none chosen: no release is picked yet, so the rules are read first.
-	if tip == "" {
-		if tip, err = l.fixBase(ctx, p); err != nil {
+	// With several prefixes and none of them chosen the reading tells the tip and picks no release.
+	several := len(since.Prefixes) > 1
+	chosen := ask.Prefix != nil && slices.Contains(since.Prefixes, *ask.Prefix)
+	rules, found, broken := l.releaseRules(ctx, p.Path, tip)
+	// What the person answered before stands while the branch has no rules at all.
+	if !found && ask.Rules == nil {
+		if rules, out.document, err = l.answeredRules(ctx, p.ID, task); err != nil {
 			return out, err
 		}
+		if out.document != "" {
+			broken = l.releaseFiles(ctx, p.Path, tip, rules)
+		}
 	}
-	rules, broken := l.releaseRules(ctx, p.Path, tip)
 	prefix, says := rules.Prefix()
-	says = says && broken == nil
 	switch {
-	case len(since.Prefixes) < 2:
-	case says && (since.Tip == "" || since.Tag.Prefix != prefix):
+	case !several:
+	case says && broken == nil && !slices.Contains(since.Prefixes, prefix):
+		return out, fmt.Errorf("%w: the rules say the tags begin with %q, and no tag does", nodes.ErrRefused, prefix)
+	case says && broken == nil && (!chosen || *ask.Prefix != prefix):
 		if since, err = read(&prefix); err != nil {
 			return out, err
 		}
 		if since.Tip != tip {
-			return out, moved
+			return out, fmt.Errorf("%w: the default branch moved while it was read: press again", nodes.ErrRefused)
 		}
-	case since.Tip == "":
+	case !chosen:
 		return out, fmt.Errorf("%w: the tags have several prefixes: choose on the page whose release this is", nodes.ErrRefused)
 	}
 	if broken != nil {
@@ -181,6 +214,10 @@ func (l *Leader) releaseContent(ctx context.Context, p nodes.Project, at release
 // what the page showed may be old. hold, which may be nil, is taken around making the run.
 func (l *Leader) PrepareRelease(ctx context.Context, project string, ask ReleaseAsk, hold func() (release func())) (nodes.Run, error) {
 	var none nodes.Run
+	// Before anything is asked or made.
+	if nodes.ByAgent(ctx) {
+		return none, fmt.Errorf("%w: a release is prepared by a person, on its page", nodes.ErrRefused)
+	}
 	if err := l.Engine.MayBegin(nodes.WorkRun); err != nil {
 		return none, err
 	}
@@ -226,7 +263,7 @@ func (l *Leader) PrepareRelease(ctx context.Context, project string, ask Release
 	if err := l.Engine.Tasks.Unstarted(p.Path, plan.ID); err != nil {
 		return none, err
 	}
-	at, err := l.releaseAt(ctx, p, ask)
+	at, err := l.releaseAt(ctx, p, plan.ID, ask)
 	if err != nil {
 		return none, err
 	}

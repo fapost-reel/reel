@@ -705,9 +705,9 @@ func TestAnAgentPreparesNoRelease(t *testing.T) {
 	if _, err := p.leading().PrepareRelease(p.agentCtx(), p.project, lead.ReleaseAsk{}, nil); !errors.Is(err, nodes.ErrRefused) || len(p.runs()) != 0 {
 		t.Errorf("%v", err)
 	}
-	// The tree made for it does not stay.
-	if len(p.trees.list) != 0 {
-		t.Errorf("trees %v", p.trees.list)
+	// It is refused before anything is asked or made.
+	if p.origin.asked != 0 || len(p.trees.created) != 0 {
+		t.Errorf("asked %d, trees %v", p.origin.asked, p.trees.created)
 	}
 }
 
@@ -744,27 +744,61 @@ func TestTheRulesOfAReleaseAreAsked(t *testing.T) {
 	}
 }
 
-// Several prefixes take two readings, which have to be of one tip.
+// Several prefixes take two readings, which have to be of one tip: the first tells the tip and no
+// release, the second is of the prefix the rules' tag line names, which may be none at all.
 func TestTheRulesPickTheTagsOfARelease(t *testing.T) {
-	for name, moved := range map[string]bool{"one tip": false, "moved": true} {
+	for name, c := range map[string]struct {
+		prefix string
+		moved  bool
+		says   string
+	}{
+		"a prefix":            {prefix: "v"},
+		"no prefix":           {prefix: ""},
+		"moved":               {prefix: "v", moved: true, says: "moved"},
+		"a prefix no tag has": {prefix: "web-", says: "web-"},
+	} {
 		t.Run(name, func(t *testing.T) {
 			p := newPreparing(t)
-			p.origin.since.Prefixes = []string{"api-", "v"}
+			p.files[artifacts.ReleaseRulesFile] = "Number: VERSION\nNotes: CHANGES.txt\nTag: " + c.prefix + "X.Y.Z by a person\n"
 			picked := p.origin.since
-			p.origin.since = releasing.Since{Prefixes: picked.Prefixes}
-			if moved {
+			picked.Prefixes = []string{"", "v"}
+			picked.Tag.Prefix = c.prefix
+			p.origin.since = releasing.Since{Tip: base, Prefixes: picked.Prefixes}
+			if c.moved {
 				picked.Tip = strings.Repeat("9", 40)
 			}
 			p.origin.chosen = &picked
 			run, err := p.prepare(lead.ReleaseAsk{})
 			switch {
-			case moved:
-				if !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "moved") || len(p.runs()) != 0 {
-					t.Errorf("%v", err)
+			case c.says != "":
+				if !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), c.says) || len(p.runs()) != 0 {
+					t.Errorf("%v, want it to say %q", err, c.says)
 				}
-			case err != nil || run.BaseCommit != base || p.origin.prefix == nil || *p.origin.prefix != "v":
+			case err != nil || run.BaseCommit != base || p.origin.prefix == nil || *p.origin.prefix != c.prefix:
 				t.Errorf("%v %+v", err, run)
 			}
 		})
+	}
+}
+
+// The answers on the rules are not asked a second time: Reel has them in what the run before was
+// told. Rules on the branch that cannot be read are asked again all the same.
+func TestTheRulesOfAReleaseAreAskedOnce(t *testing.T) {
+	p := newPreparing(t)
+	delete(p.files, artifacts.ReleaseRulesFile)
+	rules := releasing.Rules{Number: "VERSION", Tag: "vX.Y.Z by CI"}
+	run, err := p.prepare(lead.ReleaseAsk{Rules: &rules, Raises: "A fix raises the last part."})
+	p.must(err)
+	first := p.told(run.ID)
+	p.must(p.leading().Engine.Cancel(p.ctx, run.ID, "not now"))
+	again, err := p.prepare(lead.ReleaseAsk{})
+	p.must(err)
+	if got := p.told(again.ID); got.Document != first.Document || got.Rules != first.Rules {
+		t.Errorf("%+v", got)
+	}
+	p.must(p.leading().Engine.Cancel(p.ctx, again.ID, "not now"))
+	p.files[artifacts.ReleaseRulesFile] = "Number: VERSION\n"
+	if _, err := p.prepare(lead.ReleaseAsk{}); !errors.Is(err, lead.ErrReleaseRules) {
+		t.Errorf("%v", err)
 	}
 }
