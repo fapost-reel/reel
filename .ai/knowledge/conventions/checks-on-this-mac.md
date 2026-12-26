@@ -41,7 +41,8 @@ After an edit in `domain/nodes`: `jig verify --files domain/nodes/access.go`. Wh
 
 A person works on this Mac. Every session ran every test, several at once, so the tests took longer than the code and
 the Mac stopped answering (owner, 2026-12-25). Most of that load was starts, not work: git takes about 10 ms of CPU each
-time, and `cmd/reel` alone started it 14,000 times. The limits: a run of Reel takes no turn, as its sandbox writes no shared
+time, and `cmd/reel` alone started it 14,000 times. A session that waits for the turn sleeps in perl's `flock`: macOS's
+`lockf` asks without a pause and took a whole core for each one that waited. The limits: a run of Reel takes no turn, as its sandbox writes no shared
 file; only Claude Code has the hook that holds to this rule. Rejected: `go env -w` (a person's own setting), a profile for
 the heavy tests (every plain `jig verify` would run them), `hooks.ready` and `hooks.ship` (Reel would open no pull request
 for a team's file), and a lock inside the tests (their time limit would run while they wait).

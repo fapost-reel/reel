@@ -90,6 +90,7 @@ func settledAndClosed(t *testing.T, class process.Class) {
 	if err := tasks.Enqueue(repo.path, task, 1); err != nil {
 		t.Fatal(err)
 	}
+	began := time.Now()
 	v.post(at, at+"/autopilot", map[string]string{"to": "free"})
 
 	var runs []struct{ ID, Status, Reason string }
@@ -109,7 +110,11 @@ func settledAndClosed(t *testing.T, class process.Class) {
 
 	merged, _ := forge.merges()
 	sent := func(path string) string { return gitOut(t, repo.bare, nil, "show", merged[0]+":"+path) }
-	stamp := "\nreviewed_at: " + time.Now().Format(time.DateOnly) + "\n"
+	// The day the run stamped: midnight may have passed since, or while it ran.
+	stamp := "\nreviewed_at: " + began.Format(time.DateOnly) + "\n"
+	if today := "\nreviewed_at: " + time.Now().Format(time.DateOnly) + "\n"; strings.Contains(sent(".ai/knowledge/features/bound.md"), today) {
+		stamp = today
+	}
 	for path, wants := range map[string][]string{
 		".ai/knowledge/features/bound.md": {stamp},
 		".ai/knowledge/features/loose.md": {stamp, "\npaths: [code.txt]\n"},

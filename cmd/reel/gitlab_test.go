@@ -120,12 +120,12 @@ func TestTheChainOnGitLab(t *testing.T) {
 				}
 				before := looks()
 				for deadline := time.Now().Add(patience); looks() < before+4; time.Sleep(20 * time.Millisecond) {
+					if n := pipe("running"); n != 0 {
+						t.Fatalf("asked to merge %d times past a running pipeline", n)
+					}
 					if time.Now().After(deadline) {
 						t.Fatal("the merge request is not looked at")
 					}
-				}
-				if n := pipe("running"); n != 0 {
-					t.Fatalf("asked to merge %d times past a running pipeline", n)
 				}
 				want := lead.PullMerged
 				if held {

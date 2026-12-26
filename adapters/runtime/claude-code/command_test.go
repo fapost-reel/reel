@@ -91,6 +91,10 @@ func TestWhatANodeGets(t *testing.T) {
 		}
 		names[name] = true
 	}
+	// What the agent wrote into its own is not what says which git Reel runs.
+	if !slices.Contains(f.sandbox.runEnv, "xcrun_db="+filepath.Join(state, "git", "xcrun_db")) {
+		t.Errorf("Reel's git has %v", f.sandbox.runEnv)
+	}
 	env := map[string]string{}
 	for _, pair := range f.sandbox.command.Env {
 		name, value, _ := strings.Cut(pair, "=")
