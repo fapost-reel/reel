@@ -42,6 +42,19 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - One event of the journal is at most one message to the person on a channel, also after a crash, and no message holds a run, a merge or the
   daemon's stop. Checked by `domain/lead/notices_test.go`, `domain/nodes/notices_test.go` and `adapters/store/sqlite/notices_test.go`.
   (adr-20261225-reel-tells-the-person-once-through-their-own-bot-and-a-program-of-its-own)
+- An agent's action is recorded as `agent`, never as `person`, its events and decisions with the client and the `reel mcp`
+  session (the record's `conversation`) it came from, and nothing that counts a person's decisions counts it. An agent lifts only a
+  pause an agent set: never a person's, nor that of a terminal conversation on the page. Checked by `adapters/delivery/acts/acts_test.go`, `domain/nodes/control_test.go`,
+  `domain/nodes/agentpause_test.go`, `domain/nodes/circles_test.go` and `domain/nodes/history_test.go`.
+  (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
+- A proposal changes nothing until a person presses it: `propose` writes only proposals and their events (the new one, and
+  the older open one of the same kind for the same thing settled `replaced`), the press runs the very call of the run page's
+  button as the person, and a proposal whose state has passed does nothing when pressed. An agent never takes or declines
+  one: only a person does, once (the domain refuses an agent), and a refusal is written in Reel's name. Checked by
+  `domain/nodes/proposal_test.go` (`TestOnlyAnAgentProposes`, `TestAnAgentNeverDecidesAProposal`,
+  `TestAProposalIsNoDecisionOfTheRun`) and `adapters/delivery/acts/proposals_test.go` (`TestAProposalDoesNothingByItself`,
+  `TestAPressDoesItAsThePerson`, `TestAPassedStateIsRefused`, `TestTwoPressesAreOneAction`).
+  (adr-20261226-an-agent-proposes-and-only-a-persons-press-carries-it-out)
 
 ## Rules
 
@@ -52,6 +65,10 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - Agents run inside the Seatbelt sandbox, write only in their own tree, its `.git` excepted, and in their own
   state directory beside it, and never push. Checked by
   `adapters/sandbox/seatbelt/run_darwin_test.go`. (adr-20261222-a-node-runs-on-a-token-of-its-own)
+- Nothing of the person's home folder is read by a run beyond what Reel lists itself, but for one version from each version manager that a
+  person chose for that project: its own folders, for reading, no link followed, names that hold logins closed. No agent and no file of a
+  repository chooses it. Checked by `adapters/sandbox/seatbelt/hometools_darwin_test.go`, `adapters/hometools/hometools_test.go`,
+  `domain/nodes/hometools_test.go` and `adapters/runtime/claude-code/hometools_test.go`. (adr-20261226-a-person-lets-runs-read-one-tool-of-the-home-folder)
 - A project's checks run outside the sandbox in one case alone: in the container a person allowed for that project, started by
   Reel's own `docker exec` with a command Reel built. Reel runs `docker` outside the sandbox, with the attempt's mark and no other
   program that way; no agent, git or script goes into a container, and nothing runs there while the container holds Docker's
@@ -103,6 +120,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - The daemon accepts HTTP and WebSocket requests only from localhost with its token and an allowed origin. A second
   `reel serve` reaches it on a unix socket, and the data directory, open to its owner only, is what lets them in. Checked by
   the tests of `adapters/delivery/daemon`. (adr-20261222-one-door-in-front-of-the-daemon)
+  Its second unix socket, of an agent's tools, lets in the same way, serves the tools alone and gives no link, code or
+  cookie of the page. Checked by `adapters/delivery/daemon/tools_test.go`.
+  (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
 - A terminal on the page runs one agent, in the sandbox and with the limits of a stage, and nothing the page sends can name a
   program or a folder. No process of it is left when its page is gone. Checked by the tests of
   `adapters/delivery/laravel/terminal`, `adapters/delivery/daemon/terminal_test.go`, `TestATalkIsBoundAsAStage` and

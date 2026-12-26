@@ -60,6 +60,12 @@ describe('a pause', () => {
         expect(sent()).toEqual([['/projects/p/runs/r1/resume', {}]])
     })
 
+    it('that an agent asked is not called yours', () => {
+        const page = show({ status: 'waiting', need: 'paused', pause: { by: 'agent', client: 'Claude Code', at, why: '', honoured: true } }, { need: 'paused' })
+        expect(page.text()).toContain('An agent in Claude Code, ')
+        expect(page.text()).not.toContain('You, ')
+    })
+
     it('is quiet: nothing is asked of the person', async () => {
         const page = show(
             { status: 'waiting', need: 'paused', pause: { by: 'you', at, why: 'the API decision', honoured: true } },

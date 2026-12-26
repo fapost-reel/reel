@@ -18,6 +18,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/daemon"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
 	"github.com/fapost-reel/reel/adapters/desktop/macos"
+	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	"github.com/fapost-reel/reel/internal/buildinfo"
 )
 
@@ -27,6 +28,9 @@ const usage = `Usage:
       already, only open its page. --no-open leaves the browser alone.
       --next runs the line "next" beside your stable Reel, for trying Reel itself: records of
       its own, the port 4749 unless --port says another, no messages.
+  reel mcp [--data DIR]
+      the tools of the daemon for an agent, over standard input and output: started by an agent's
+      client, not by hand.
   reel version
   reel help
 `
@@ -82,6 +86,21 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	case "version":
 		fmt.Fprintln(stdout, buildinfo.Version())
 		return nil
+	case "mcp":
+		data := ""
+		flags.StringVar(&data, "data", "", "")
+		if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
+			return err
+		} else if err != nil {
+			return wrongUsage{err.Error()}
+		} else if flags.NArg() != 0 {
+			return wrongUsage{fmt.Sprintf("mcp takes no %q", flags.Arg(0))}
+		}
+		data, err := dataDir(data)
+		if err != nil {
+			return err
+		}
+		return serveTools(ctx, data, stdout)
 	case "serve":
 	default:
 		return wrongUsage{fmt.Sprintf("unknown command %q", name)}
@@ -171,6 +190,14 @@ func parseServe(flags *flag.FlagSet, args []string) (o options, err error) {
 	}
 	o.beside, err = filepath.Abs(o.beside)
 	return o, err
+}
+
+// dataDir is the data folder "reel mcp" asks: the one named, else stable's.
+func dataDir(given string) (string, error) {
+	if given == "" {
+		return sqlite.DefaultDir()
+	}
+	return filepath.Abs(given)
 }
 
 // options are those of "reel serve".

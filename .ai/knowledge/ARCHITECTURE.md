@@ -54,8 +54,9 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   branch). What the ports promise: convention-core-ports.
 - **The daemon and the interface** (adr-20261222-one-door-in-front-of-the-daemon, convention-daemon-and-page):
   - `cmd/reel` — the program, which keeps the last build that served beside the records (`last-good/` of the data folder) and
-    says on "This Mac" which build runs and what a stop would cut off; and where the product's adapters are wired: the one command `serve`
-    (adr-20261222-everything-is-done-on-the-page); running a task needs macOS, elsewhere the page only shows;
+    says on "This Mac" which build runs and what a stop would cut off; and where the product's adapters are wired: the command `serve`
+    (adr-20261222-everything-is-done-on-the-page), and `mcp`, which an agent's client starts
+    (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own); running a task needs macOS, elsewhere the page only shows;
   - `serve --next` is the line *next* beside stable: a data folder marked `next`, no messages, checks closed and in no container, and no project
     that stable has (`nodes.Engine.MayAdd` and `MayDrive`, asked over the other line's socket);
   - on a data folder with `builds.json` `cmd/reel serve` is a parent that runs the current build as a child and puts the previous
@@ -64,13 +65,21 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - `cmd/reel-build` — `make next` and `make stable`: a build of origin's main in a clone of its own, its checks, and the folder
     put in place last;
   - `adapters/delivery/daemon` — the door, the way in, the socket on which `reel serve` asks for a link and the other line what to keep
-    away from, start and stop; no framework;
+    away from, the socket of an agent's tools, start and stop; no framework;
+  - `adapters/delivery/acts` — the checks, locks and reading of a run that the page's handlers and an agent's tools share, an
+    agent's proposals and the person's press on them (`Propose`, `Take`, `Decline`), and the one list and count of what waits for the
+    person (`ForPerson`), which the page "Waiting for you", the rail, the `projects` tool and the `waiting` tool read
+    (adr-20261226-an-agent-proposes-and-only-a-persons-press-carries-it-out); no framework;
+  - `adapters/delivery/tools` — the closed list of an agent's tools and what each does, served on the tools socket; which repository a
+    folder is of, it gets from `cmd/reel`. `adapters/delivery/tools/mcp` is the Model Context Protocol server of `reel mcp`
+    (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own);
   - `adapters/desktop/macos` — the system's window that chooses a project's folder, for the interface's `Folders`, and Reel's notifications, shown by
     `Reel.app`, a small Swift program that `make build` compiles into `reel`; macOS only;
   - `adapters/channel/telegram` — messages through the person's own bot;
   - `adapters/delivery/laravel` — the framework application: pages, actions, Reverb and the Vue interface; `live`
     tells the pages of new events. It shows runs, adds projects, creates tasks (feature-new-task-page), starts, answers,
-    repeats and cancels runs, moves the autopilot's switch, shows and arranges the queue (feature-queue-page), takes a person's
+    repeats and cancels runs, moves the autopilot's switch, lays out what waits for the person with an agent's proposals on the
+    page "Waiting for you" (`handlers/waiting`), shows and arranges the queue (feature-queue-page), takes a person's
     decisions on knowledge (feature-knowledge-page), shows the specifications with their roadmaps (feature-specs-page), and has the settings of a project and of the machine;
   - `cmd/reel-demo` — for development: runs of a fake executor in a data directory of its own.
 - **Where a node works** (`domain/workspace`) — the ports of the sandbox, of the trees and of the containers, with their adapters
@@ -78,6 +87,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   which runs a project's checks in its Devilbox container (adr-20261225-checks-run-in-the-container-a-person-allowed). The set of
   projects git is held off lies there too, and whoever starts git asks it. Two starts there have no
   limits: the port `Scripts`, for a script a person allowed, and the sandbox's `StartDocker`, for Docker's client alone.
+  `adapters/hometools` finds the versions of tools in the person's home folder that they may let a project's runs read.
 - **Claude Code** (`adapters/runtime/claude-code`) — the first runtime: one attempt in the sandbox, from the inputs to
   an artifact, events, usage and an outcome. It knows the sandbox as a port only, so its tests on recorded streams run
   on Linux too. Its raw stream, cleared of known secrets, is kept in Reel's data directory and is no artifact, as are
@@ -110,7 +120,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   what each can do (feature-cli-capabilities). The adapters of Codex CLI and OpenCode are not built.
 - **Which tests run when** — tests only, nothing of the program: `.ai/verify/go.map`, held to the imports by
   `internal/verifymap`, for a short check; `make mac` for the heavy tests; `scripts/in-turn`, which every check on a Mac goes
-  through, held by `internal/turn` (convention-checks-on-this-mac, convention-continuous-integration).
+  through, held by `internal/turn`; `internal/prepared` copies a repository that a test package built once (convention-checks-on-this-mac, convention-continuous-integration).
 - **Sandbox experiment** (`spikes/parallel-sandbox`) — a Seatbelt profile, a proxy with a host list and a run of
   two real CLIs at once, as evidence for the sandbox adapter (feature-seatbelt-sandbox). It is not the adapter,
   and its tests run by hand on macOS, not in CI. `spikes/` holds such experiments; no product code uses them.
@@ -156,7 +166,7 @@ Adapters live under `adapters/<port>/<name>/`.
 | store | sqlite, files |
 | tasks | jig |
 | project | git |
-| delivery | daemon: the door and the socket; laravel: Inertia pages, Reverb, later queue workers |
+| delivery | daemon: the door and the sockets; laravel: Inertia pages, Reverb, later queue workers; acts: the actions the page and the tools share; tools and tools/mcp: an agent's way in |
 
 The Laravel for Go application — its bootstrap, routes, handlers and the Vue pages — follows the framework's own
 skeleton. It is a delivery adapter and gets everything it works with from `cmd/reel`.
@@ -176,7 +186,7 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
 
 ### Runtime flows
 
-1. **A task runs.** The person starts a task on the page, or the autopilot takes it from the queue → the process gives its route,
+1. **A task runs.** The person starts a task on the page or has an agent start it through Reel's tools, or the autopilot takes it from the queue → the process gives its route,
    for a task with no class the one stage that judges it, after which another run follows the class → for each stage, nodes builds a node from its parents' artifacts → executors starts an attempt in a
    workspace tree inside the sandbox, with the stage instructions and the project's knowledge in the stage
    request

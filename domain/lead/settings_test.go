@@ -604,6 +604,8 @@ func TestTheTeamsRulesAreAskedAgainBeforeShip(t *testing.T) {
 			t.Run(name+" "+string(mode), func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					w := newWorld(t)
+					// The verification would meet a file that cannot be read before ship does.
+					w.unmarked()
 					w.reach(c.level)
 					if mode == nodes.Off {
 						w.manual("a")

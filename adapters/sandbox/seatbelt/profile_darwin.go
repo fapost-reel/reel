@@ -88,15 +88,33 @@ const shut = `(deny network-bind network-inbound (local ip "*:%[1]d"))
 (deny network-outbound (remote ip "*:%[1]d"))
 `
 
+// tool opens one folder of a tool in the home folder and closes in it again what may hold a login. The
+// ban stands after the allowance, for of rules that match the last one wins, and reaches no further than
+// the folder. The kernel matches the path a file really has, so no link leads round it.
+const tool = `(allow file-read-data (subpath %[1]s))
+(deny file-read-data (require-all (subpath %[1]s) (regex #"/(` + logins + `)(/|$)")))
+`
+
+// logins are the names a login is kept under, of a file or of a folder with all in it.
+const logins = `\.npmrc|npmrc|\.yarnrc|\.yarnrc\.yml|\.netrc|_netrc|\.pypirc|pip\.conf|\.git-credentials|` +
+	`credentials\.toml|credentials\.json|\.env|\.env\.[^/]*|\.[^/]*_history|[^/]*\.keychain|[^/]*\.keychain-db|` +
+	`\.ssh|\.aws|\.gnupg|\.kube|\.docker|\.config`
+
 // profile is the text of the limits' profile and the -D arguments it reads. A path is never part of
 // the text.
 func profile(l workspace.Limits) (string, []string, error) {
 	if !plainID.MatchString(l.Attempt) {
 		return "", nil, fmt.Errorf("seatbelt: %q is not an attempt id", l.Attempt)
 	}
-	for _, path := range append([]string{l.Tree, l.State}, l.Read...) {
+	for _, path := range slices.Concat([]string{l.Tree, l.State}, l.Read, l.Tools) {
 		if err := real(path); err != nil {
 			return "", nil, err
+		}
+	}
+	// A tool's folder holds a tool. One with the node's own folders in it is somebody's home, or more.
+	for _, path := range l.Tools {
+		if holds(path, l.Tree) || holds(path, l.State) {
+			return "", nil, fmt.Errorf("seatbelt: %s is not the folder of a tool", path)
 		}
 	}
 	git := filepath.Join(l.Tree, ".git")
@@ -130,6 +148,9 @@ func profile(l workspace.Limits) (string, []string, error) {
 	for i, path := range l.Read {
 		fmt.Fprintf(&text, "(allow file-read-data (subpath %s))\n", define(fmt.Sprint("READ", i), path))
 	}
+	for i, path := range l.Tools {
+		fmt.Fprintf(&text, tool, define(fmt.Sprint("TOOL", i), path))
+	}
 	var above []string
 	for i, rule := range []struct {
 		paths []string
@@ -152,6 +173,12 @@ func profile(l workspace.Limits) (string, []string, error) {
 		fmt.Fprintf(&text, "(deny file-write-unlink (literal %s))\n", define(fmt.Sprint("ABOVE", i), dir))
 	}
 	return text.String(), params, nil
+}
+
+// holds says whether a clean path is dir or lies in it.
+func holds(dir, path string) bool {
+	in, err := filepath.Rel(dir, path)
+	return err == nil && filepath.IsLocal(in)
 }
 
 // real refuses a path the kernel would know by another name: the rules would miss it.

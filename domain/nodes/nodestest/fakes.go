@@ -734,3 +734,24 @@ func (t *Tasks) SetIssue(id, issue string) {
 	f.Issue = issue
 	t.all[id] = f
 }
+
+// CheckAll, EnqueueAll, Unstarted, EditBrief and ReplaceBrief serve a batch and an edit with no
+// waits and no sections: the adapter's tests hold those.
+func (t *Tasks) CheckAll(string, []nodes.Queueing) error { return nil }
+
+func (t *Tasks) EnqueueAll(root string, batch []nodes.Queueing) error {
+	for _, e := range batch {
+		if err := t.Enqueue(root, e.ID, e.Priority); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (t *Tasks) Unstarted(string, string) error { return nil }
+
+func (t *Tasks) EditBrief(string, string, nodes.BriefEdit, string) ([]byte, []byte, error) {
+	return nil, nil, nodes.ErrRefused
+}
+
+func (t *Tasks) ReplaceBrief(string, string, []byte, string) error { return nodes.ErrRefused }

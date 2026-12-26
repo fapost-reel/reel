@@ -32,6 +32,7 @@ const announceScript = ".reel/hooks/announce.sh"
 // A run shows the scripts of its merge and the list a word; each press names the state it saw, and a
 // second one, or one through another project, does nothing.
 func TestTheScriptsOfARunsMerge(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	presses := &askedScripts{}
 	d := e.Deps()
@@ -103,6 +104,7 @@ func TestTheScriptsOfARunsMerge(t *testing.T) {
 // The page has the rows and the problems of both moments, each with its moment, and the list a word for
 // them.
 func TestTheScriptsOfBothMomentsOfARun(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	e.Serve(e.Deps())
 	r := e.Start("a")

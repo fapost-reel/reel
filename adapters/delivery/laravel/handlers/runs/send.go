@@ -2,7 +2,6 @@ package runs
 
 import (
 	"context"
-	"errors"
 
 	"go.laravel.com/web"
 
@@ -92,14 +91,7 @@ func (h *Handler) Merge(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	do := h.Engine.LeaveOpen
-	if form.Merge {
-		do = h.Engine.AllowMerge
-	}
-	// The commit names the question: a page that shows another one, or a question that was answered,
-	// is refused like any stale page.
-	return h.onPull(r, func(p nodes.PullStanding) bool { return p.Waits() && p.Commit == form.Commit },
-		func(ctx context.Context, run string) error { return do(ctx, run, form.Commit) })
+	return h.answered(h.Acts.Merge(r, r.PathValue("project"), r.PathValue("run"), form.Commit, form.Merge), "")
 }
 
 type againForm struct {
@@ -113,38 +105,7 @@ func (h *Handler) CheckAgain(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return h.onPull(r, func(p nodes.PullStanding) bool { return p.Left && p.End == form.Left },
-		func(ctx context.Context, run string) error { return h.Engine.CheckAgain(ctx, run, form.Left) })
-}
-
-// onPull does one thing to the pull request of a finished run, if it still stands as the page showed
-// it. The run has ended, so no stop names what is answered.
-func (h *Handler) onPull(r *web.Request, shown func(nodes.PullStanding) bool, do func(context.Context, string) error) *web.Response {
-	h.acting.Lock()
-	defer h.acting.Unlock()
-	id := r.PathValue("run")
-	var now nodes.PullStanding
-	if err := h.Store.Read(r, func(tx nodes.Tx) error {
-		run, err := tx.Run(id)
-		if err != nil {
-			return err
-		}
-		if run.Project != r.PathValue("project") {
-			return nodes.ErrNotFound
-		}
-		now, err = nodes.PullOf(tx, id)
-		return err
-	}); err != nil {
-		return frame.Fail(err)
-	}
-	if !shown(now) {
-		return web.Invalid("action", movedOn)
-	}
-	switch err := do(r, id); {
-	case errors.Is(err, nodes.ErrRefused):
-		return web.Invalid("action", "Nothing was done. "+said(err))
-	case err != nil:
-		return frame.Fail(err)
-	}
-	return web.Back()
+	return h.answered(h.Acts.Pull(r, r.PathValue("project"), r.PathValue("run"),
+		func(p nodes.PullStanding) bool { return p.Left && p.End == form.Left },
+		func(ctx context.Context, run string) error { return h.Engine.CheckAgain(ctx, run, form.Left) }), "")
 }

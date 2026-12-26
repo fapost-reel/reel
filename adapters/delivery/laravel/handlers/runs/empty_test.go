@@ -61,6 +61,7 @@ func whyOf(e *reeltest.Env) map[string]string {
 // AC-01, AC-02: the queue of a project without runs is the queue page's, and its next task is not
 // one Jig or a session holds.
 func TestAProjectWithoutRunsShowsItsQueue(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	queued(e, "started", process.T1, 0)
 	queued(e, "held", process.T1, 1)
@@ -93,6 +94,7 @@ func TestAProjectWithoutRunsShowsItsQueue(t *testing.T) {
 
 // AC-02: the next task that cannot be started by hand says why, as the list of tasks does.
 func TestTheNextTaskSaysWhyItCannotBeRun(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		class   process.Class
 		machine *machine
@@ -124,6 +126,7 @@ func TestTheNextTaskSaysWhyItCannotBeRun(t *testing.T) {
 
 // AC-03: a queue that cannot be read is words on a page that works.
 func TestAProjectWithoutRunsAndAQueueThatCannotBeRead(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	queued(e, "a", process.T1, 3)
 	lay(e, ".ai/runtime/queue", "# jig queue 2\n")
@@ -136,6 +139,7 @@ func TestAProjectWithoutRunsAndAQueueThatCannotBeRead(t *testing.T) {
 
 // AC-04: a project with a run has no such prop.
 func TestAProjectWithARunHasNoQueueOnItsPage(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	run := e.Start("busy")
 	serveWith(e, &machine{e: e})

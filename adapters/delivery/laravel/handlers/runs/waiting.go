@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"slices"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
@@ -63,34 +64,21 @@ type Question struct {
 }
 
 func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error) {
-	if run.Status != nodes.RunWaiting {
-		return nil, nil
-	}
-	w := &Waiting{Need: string(run.Need), Reason: run.Reason, Questions: []Question{}, project: run.Project, base: run.BaseCommit, class: run.Class, depth: run.Route.Depth, Classes: []string{}, Hooks: []Hook{}, ReReview: run.Route.HasReReview()}
-	w.StillRuns = run.Need == nodes.NeedUnknown && run.Reason == nodes.StillRuns
-	at, err := stopOf(tx, run)
-	if err != nil {
+	at, err := acts.ReadWaiting(tx, run, made)
+	if err != nil || at == nil {
 		return nil, err
 	}
-	w.Node, w.Stop = at.Node, at.Stop
-	if run.Need == nodes.NeedUnknown {
-		asked, requested, err := nodes.CancelAsked(tx, run.ID)
-		if err != nil {
-			return nil, err
-		}
-		if requested {
-			cancel := word(asked)
-			w.Cancel = &cancel
-		}
+	w := &Waiting{Need: at.Need, Reason: at.Reason, Stage: at.Stage, Node: at.Node, Stop: at.Stop, StillRuns: at.StillRuns,
+		Questions: []Question{}, project: run.Project, base: run.BaseCommit, class: run.Class, depth: run.Route.Depth, Classes: []string{}, Hooks: []Hook{}, ReReview: run.Route.HasReReview()}
+	if at.Cancel != nil {
+		cancel := word(*at.Cancel)
+		w.Cancel = &cancel
 	}
 	if len(made) == 0 {
 		return w, nil
 	}
 	last := made[len(made)-1]
-	w.Stage = last.Stage
 	if run.Need == nodes.NeedGate {
-		// The gate is no stage: the last node is of the check of the design, not where the run waits.
-		w.Stage = ""
 		w.gate, err = nodes.GateOf(tx, run.ID)
 		return w, err
 	}
@@ -103,19 +91,23 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 		w.waived, err = nodes.Waivers(tx, run)
 		return w, err
 	}
-	if run.Need != nodes.NeedAnswer && run.Need != nodes.NeedCircling && run.Need != nodes.NeedClass || last.Output == "" {
-		return w, nil
-	}
-	out, err := tx.Artifact(last.Output)
-	if err != nil {
-		return nil, err
-	}
-	want := []artifacts.Kind{artifacts.Questions}
-	if run.Need == nodes.NeedClass {
-		want = []artifacts.Kind{artifacts.Discovery, artifacts.Design, artifacts.Specification, artifacts.Alternatives, artifacts.Plan, artifacts.Change, artifacts.Classification}
-	}
-	if slices.Contains(want, out.Kind) {
-		w.asked, w.askedKind = out.Digest, out.Kind
+	switch run.Need {
+	case nodes.NeedAnswer, nodes.NeedCircling:
+		w.askedKind = artifacts.Questions
+		w.asked, err = acts.Asked(tx, run, made)
+		return w, err
+	case nodes.NeedClass:
+		if last.Output == "" {
+			return w, nil
+		}
+		out, err := tx.Artifact(last.Output)
+		if err != nil {
+			return nil, err
+		}
+		want := []artifacts.Kind{artifacts.Discovery, artifacts.Design, artifacts.Specification, artifacts.Alternatives, artifacts.Plan, artifacts.Change, artifacts.Classification}
+		if slices.Contains(want, out.Kind) {
+			w.asked, w.askedKind = out.Digest, out.Kind
+		}
 	}
 	return w, nil
 }
@@ -173,11 +165,7 @@ func (h *Handler) withQuestions(ctx context.Context, w *Waiting) *Waiting {
 	if w == nil || w.asked == "" {
 		return w
 	}
-	content, err := h.Content.Get(ctx, w.asked)
-	var questions []artifacts.Question
-	if err == nil {
-		questions, err = artifacts.ParseQuestions(content)
-	}
+	questions, err := acts.ReadQuestions(ctx, h.Content, w.asked)
 	if err != nil {
 		h.Log.Warn("the questions of a run cannot be read", "digest", w.asked, "error", err)
 		w.Error = "The questions cannot be read: their file was changed on disk or cannot be opened."

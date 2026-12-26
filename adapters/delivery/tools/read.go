@@ -1,0 +1,329 @@
+package tools
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/nodes"
+)
+
+// finishedShown is how many finished runs `runs` gives beside the unfinished ones.
+const finishedShown = 20
+
+type target struct {
+	Project string `json:"project"`
+}
+
+// of is the project a reading is of: the one named, or the session's.
+func (c call) of(named string) (nodes.Project, error) {
+	if named == "" {
+		return c.own, nil
+	}
+	all, err := c.h.all(c.ctx)
+	if err != nil {
+		return nodes.Project{}, err
+	}
+	i := slices.IndexFunc(all, func(p nodes.Project) bool { return p.ID == named })
+	if i < 0 {
+		return nodes.Project{}, fmt.Errorf("%w: there is no project %s", nodes.ErrNotFound, named)
+	}
+	return all[i], nil
+}
+
+type projectLine struct {
+	ID        string `json:"id"`
+	Path      string `json:"path"`
+	Autopilot string `json:"autopilot"`
+	Suspended string `json:"suspended,omitempty"`
+	// Unfinished are its runs that have not ended, Waiting how many things wait for the person, as
+	// the list of `waiting` counts them: it may be more than Unfinished.
+	Unfinished int `json:"unfinished"`
+	Waiting    int `json:"waiting"`
+}
+
+func (c call) projects() (any, error) {
+	if err := c.read(&struct{}{}); err != nil {
+		return nil, err
+	}
+	out := []projectLine{}
+	err := c.h.Acts.Engine.Store.Read(c.ctx, func(tx nodes.Tx) error {
+		list, err := tx.Projects()
+		if err != nil {
+			return err
+		}
+		for _, p := range list {
+			line := projectLine{ID: p.ID, Path: p.Path, Autopilot: string(p.Autopilot), Suspended: p.Suspended}
+			runs, err := tx.Runs(nodes.RunFilter{Project: p.ID})
+			if err != nil {
+				return err
+			}
+			for _, r := range runs {
+				if !r.Status.Finished() {
+					line.Unfinished++
+				}
+			}
+			waits, err := acts.ForPerson(tx, p.ID)
+			if err != nil {
+				return err
+			}
+			line.Waiting = waits.Count()
+			out = append(out, line)
+		}
+		return nil
+	})
+	return map[string]any{"projects": out}, err
+}
+
+type queueLine struct {
+	Task     string   `json:"task"`
+	Title    string   `json:"title"`
+	Priority string   `json:"priority"`
+	Level    string   `json:"level,omitempty"`
+	Waits    []string `json:"waits,omitempty"`
+	Hold     string   `json:"hold,omitempty"`
+	Why      string   `json:"why,omitempty"`
+	Run      string   `json:"run,omitempty"`
+}
+
+func (c call) queue() (any, error) {
+	var in target
+	if err := c.read(&in); err != nil {
+		return nil, err
+	}
+	p, err := c.of(in.Project)
+	if err != nil {
+		return nil, err
+	}
+	q, err := c.h.Acts.Engine.Queue(c.ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	items := []queueLine{}
+	for _, i := range q.Items {
+		line := queueLine{Task: i.ID, Title: i.Title, Priority: i.Priority, Hold: string(i.Hold), Why: i.Why, Run: i.Run}
+		if i.Level != "-" {
+			line.Level = i.Level
+		}
+		for _, w := range i.Waits {
+			line.Waits = append(line.Waits, w.On+" ("+w.State+"): "+w.Reason)
+		}
+		items = append(items, line)
+	}
+	next, none := "", ""
+	if advice := q.Next(); advice.Next != nil {
+		next = advice.Next.ID
+	} else {
+		none = advice.Reason
+	}
+	return map[string]any{"project": p.ID, "revision": q.Revision, "items": items, "next": next, "noNextBecause": none, "activeNotQueued": q.NotQueued}, nil
+}
+
+type runLine struct {
+	ID     string `json:"id"`
+	Task   string `json:"task"`
+	Status string `json:"status"`
+	Mode   string `json:"mode"`
+	// Stage is the one an unfinished run stands at.
+	Stage  string `json:"stage,omitempty"`
+	Need   string `json:"need,omitempty"`
+	Reason string `json:"reason,omitempty"`
+}
+
+func (c call) runs() (any, error) {
+	var in target
+	if err := c.read(&in); err != nil {
+		return nil, err
+	}
+	p, err := c.of(in.Project)
+	if err != nil {
+		return nil, err
+	}
+	out, finished := []runLine{}, 0
+	err = c.h.Acts.Engine.Store.Read(c.ctx, func(tx nodes.Tx) error {
+		all, err := tx.Runs(nodes.RunFilter{Project: p.ID})
+		if err != nil {
+			return err
+		}
+		// Newest first.
+		for _, r := range slices.Backward(all) {
+			line := runLine{ID: r.ID, Task: r.Task, Status: string(r.Status), Mode: string(r.Mode), Need: string(r.Need), Reason: r.Reason}
+			if r.Status.Finished() {
+				if finished == finishedShown {
+					continue
+				}
+				finished++
+			} else {
+				made, err := tx.Nodes(r.ID)
+				if err != nil {
+					return err
+				}
+				if len(made) > 0 {
+					line.Stage = made[len(made)-1].Stage
+				}
+			}
+			out = append(out, line)
+		}
+		return nil
+	})
+	return map[string]any{"project": p.ID, "runs": out}, err
+}
+
+func (c call) viewRun() (any, error) {
+	var in struct {
+		target
+		Run string `json:"run"`
+	}
+	if err := c.read(&in); err != nil {
+		return nil, err
+	}
+	p, err := c.of(in.Project)
+	if err != nil {
+		return nil, err
+	}
+	view, err := acts.Read(c.ctx, c.h.Acts.Engine.Store, c.h.Acts.Engine.Content, p.ID, in.Run)
+	if err != nil {
+		return nil, err
+	}
+	c.own = p
+	return struct {
+		acts.View
+		Page string `json:"page"`
+	}{view, c.page(view.ID)}, nil
+}
+
+func (c call) task() (any, error) {
+	var in struct {
+		target
+		Task string `json:"task"`
+	}
+	if err := c.read(&in); err != nil {
+		return nil, err
+	}
+	p, err := c.of(in.Project)
+	if err != nil {
+		return nil, err
+	}
+	files, err := c.h.Acts.Engine.Tasks.Read(p.Path, in.Task)
+	if err != nil {
+		return nil, err
+	}
+	// A brief can hold what a person pasted: a key in it goes to no model.
+	if kinds := artifacts.FindSecrets(files.Brief); len(kinds) > 0 {
+		return nil, fmt.Errorf("%w: the brief holds what looks like a secret, so it is not given to an agent", nodes.ErrRefused)
+	}
+	q, err := c.h.Acts.Engine.Queue(c.ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	var priority *string
+	if i := slices.IndexFunc(q.Items, func(i nodes.Queued) bool { return i.ID == in.Task }); i >= 0 {
+		priority = &q.Items[i].Priority
+	}
+	var runs []nodes.Run
+	if err := c.h.Acts.Engine.Store.Read(c.ctx, func(tx nodes.Tx) (err error) {
+		runs, err = tx.Runs(nodes.RunFilter{Project: p.ID, Task: in.Task})
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"task": in.Task, "class": files.Class, "status": files.Status, "queued": priority != nil, "priority": priority,
+		"hadRun": len(runs) > 0, "brief": string(files.Brief), "digest": artifacts.Digest(files.Brief),
+	}, nil
+}
+
+// specsOf are the specifications of a project's default branch with what stands of each.
+func (c call) specsOf(named string) (nodes.Project, []nodes.Spec, map[string]any, error) {
+	p, err := c.of(named)
+	if err != nil {
+		return p, nil, nil, err
+	}
+	if c.h.Specs == nil {
+		return p, nil, nil, fmt.Errorf("%w: this Reel cannot read the specifications here", nodes.ErrRefused)
+	}
+	read, err := c.h.Specs(c.ctx, p.ID)
+	if err != nil {
+		return p, nil, nil, err
+	}
+	specs, err := c.h.Acts.Engine.Specs(c.ctx, p.ID, read.Files)
+	at := map[string]any{"commit": read.Commit}
+	if read.Stale {
+		at["stale"] = read.Why
+	}
+	return p, specs, at, err
+}
+
+type specLine struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Done  int    `json:"done"`
+	Total int    `json:"total"`
+	// Epic says that an open epic holds the progress, so nothing here counts it.
+	Epic bool `json:"epic,omitempty"`
+}
+
+func (c call) specs() (any, error) {
+	var in target
+	if err := c.read(&in); err != nil {
+		return nil, err
+	}
+	_, specs, out, err := c.specsOf(in.Project)
+	if err != nil {
+		return nil, err
+	}
+	lines := []specLine{}
+	for _, s := range specs {
+		line := specLine{ID: s.ID, Title: s.Title, Epic: s.Epic}
+		for _, phase := range s.Phases {
+			line.Done, line.Total = line.Done+phase.Done, line.Total+phase.Total
+		}
+		lines = append(lines, line)
+	}
+	out["specs"] = lines
+	return out, nil
+}
+
+func (c call) spec() (any, error) {
+	var in struct {
+		target
+		Spec string `json:"spec"`
+	}
+	if err := c.read(&in); err != nil {
+		return nil, err
+	}
+	_, specs, out, err := c.specsOf(in.Project)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(specs, func(s nodes.Spec) bool { return s.ID == in.Spec })
+	if i < 0 {
+		return nil, fmt.Errorf("%w: there is no specification %s", nodes.ErrNotFound, in.Spec)
+	}
+	s := specs[i]
+	type item struct {
+		Title string `json:"title"`
+		Task  string `json:"task,omitempty"`
+		Done  bool   `json:"done"`
+		Wave  int    `json:"wave"`
+		Next  string `json:"next,omitempty"`
+		Run   string `json:"run,omitempty"`
+		// Status is what Jig's files say of the filed task.
+		Status string `json:"status,omitempty"`
+	}
+	type phase struct {
+		Title string `json:"title"`
+		Items []item `json:"items"`
+	}
+	phases := []phase{}
+	for _, p := range s.Phases {
+		line := phase{Title: p.Title, Items: []item{}}
+		for _, i := range p.Items {
+			line.Items = append(line.Items, item{Title: i.Title, Task: i.Task, Done: i.Done, Wave: i.Wave, Next: i.Next, Run: string(i.Run), Status: i.Standing.Status})
+		}
+		phases = append(phases, line)
+	}
+	out["id"], out["title"], out["summary"], out["phases"], out["waves"] = s.ID, s.Title, s.Summary, phases, s.Waves
+	return out, nil
+}

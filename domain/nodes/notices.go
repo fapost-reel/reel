@@ -789,7 +789,14 @@ func (e *Engine) NoticeMessage(ctx context.Context, n Notice) (notices.Message, 
 				}
 			}
 		case noticeMergeAsk:
+			own, err := OwnChecksOf(tx, r.ID)
+			if err != nil {
+				return err
+			}
 			m.Body = "The checks passed. Merge?"
+			if lack := own.Lack(); lack != "" {
+				m.Body = "The checks of the pull request passed, but " + lack + ". Merge?"
+			}
 		case noticeLeft:
 			m.Body = "The pull request was left open"
 		case noticeMaybeMerged:

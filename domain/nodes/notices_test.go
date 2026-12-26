@@ -393,7 +393,7 @@ func TestEveryEndOfAWaitForAMerge(t *testing.T) {
 
 // The question about a merge is told once it is asked, and no more once it is answered.
 func TestTheQuestionAboutAMerge(t *testing.T) {
-	h, r := sentRun(t, nil)
+	h, r := sentRun(t, func(h *harness, r nodes.Run) { h.wrote(r, "checks.ran", "all") })
 	h.must(h.engine.AskMerge(h.ctx, r.ID, "c1"))
 	if got := h.heard(nodes.ChannelMac); len(got) != 1 || lastLine(got[0]) != "The checks passed. Merge?" {
 		t.Errorf("%q", got)

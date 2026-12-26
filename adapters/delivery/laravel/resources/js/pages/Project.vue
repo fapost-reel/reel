@@ -7,6 +7,7 @@ import Agreement from '../components/Agreement.vue'
 import AppLayout from '../components/AppLayout.vue'
 import CancelRun from '../components/CancelRun.vue'
 import Conversation from '../components/Conversation.vue'
+import CopyId from '../components/CopyId.vue'
 import Design from '../components/Design.vue'
 import Dock from '../components/Dock.vue'
 import Findings from '../components/Findings.vue'
@@ -190,6 +191,7 @@ function loadOlder() {
         <template #title>
             <template v-if="run">
                 <h1>{{ run.task }}</h1>
+                <CopyId :id="run.task" :key="run.id" />
                 <span v-if="run.class || run.status !== 'superseded'" class="tag">{{ run.class || 'no class yet' }}</span>
                 <span v-if="run.depth" class="tag">{{ run.depth }}</span>
                 <span v-if="run.lowered" class="c2">lowered from {{ run.lowered.from }}: {{ run.lowered.reason }}</span>
@@ -290,7 +292,7 @@ function loadOlder() {
             <template v-else-if="talking" />
             <Paused v-else-if="run && waiting?.need === 'paused'" :run="run" :waiting="waiting" :busy="busy" :clock="clock" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
             <Dock v-else-if="run && waiting" :pause="pauseAsked" :stopped="run.stopped" :waiting="waiting" :run-class="run.class" :busy="busy" :findings="run.findings" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
-            <MergeAsk v-else-if="run?.asked" :asked="run.asked" :busy="busy" @answer="act('merge', $event)" />
+            <MergeAsk v-else-if="run?.asked" :asked="run.asked" :own="run.own" :busy="busy" @answer="act('merge', $event)" />
         </template>
     </AppLayout>
 </template>

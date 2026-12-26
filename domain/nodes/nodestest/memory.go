@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
@@ -36,6 +37,7 @@ type records struct {
 	team         []nodes.FileChange
 	findings     []nodes.Finding
 	notices      []nodes.Notice
+	proposals    []nodes.Proposal
 }
 
 func (m *Memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
@@ -46,6 +48,7 @@ func (m *Memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
 	next.nodes, next.attempts, next.artifacts = slices.Clone(m.nodes), slices.Clone(m.attempts), slices.Clone(m.artifacts)
 	next.team, next.findings = slices.Clone(m.team), slices.Clone(m.findings)
 	next.notices = slices.Clone(m.notices)
+	next.proposals = slices.Clone(m.proposals)
 	next.events, next.observations, next.decisions = slices.Clone(m.events), slices.Clone(m.observations), slices.Clone(m.decisions)
 	next.accepted = map[string]nodes.Acceptance{}
 	for k, v := range m.accepted {
@@ -187,6 +190,16 @@ func (r *records) Events(after int64, limit int) ([]journal.Event, error) {
 	}
 	return out, nil
 }
+func (r *records) TaskEvents(project, task string) (out []journal.Event, err error) {
+	all, err := r.Events(0, 0)
+	for _, e := range all {
+		if e.Project == project && e.Task == task {
+			out = append(out, e)
+		}
+	}
+	return out, err
+}
+
 func (r *records) RunEvents(f nodes.EventFilter) ([]journal.Event, error) {
 	out := keep(r.events, func(e journal.Event) bool {
 		typed := len(f.Types) == 0 || slices.ContainsFunc(f.Types, func(t string) bool {
@@ -345,4 +358,47 @@ func (r *records) UpdateFileChange(c nodes.FileChange) error {
 	was.State, was.Reason, was.Landed, was.UpdatedAt = c.State, c.Reason, c.Landed, c.UpdatedAt
 	was.PullURL, was.PullNumber, was.OpenedAt = c.PullURL, c.PullNumber, c.OpenedAt
 	return replace(r.team, was, func(o nodes.FileChange) bool { return o.ID == c.ID })
+}
+
+func (r *records) AddProposal(p nodes.Proposal) (int64, error) {
+	p.ID = int64(len(r.proposals) + 1)
+	r.proposals = append(r.proposals, p)
+	return p.ID, nil
+}
+
+func (r *records) Proposal(id int64) (nodes.Proposal, error) {
+	return find(r.proposals, func(p nodes.Proposal) bool { return p.ID == id })
+}
+
+func (r *records) Proposals(f nodes.ProposalFilter) ([]nodes.Proposal, error) {
+	out := keep(r.proposals, func(p nodes.Proposal) bool {
+		return (f.Project == "" || p.Project == f.Project) &&
+			(!f.Open || p.State == nodes.ProposalOpen) && (!f.Settled || p.State != nodes.ProposalOpen)
+	})
+	if f.Settled {
+		slices.SortStableFunc(out, func(a, b nodes.Proposal) int {
+			if d := b.SettledAt.Compare(a.SettledAt); d != 0 {
+				return d
+			}
+			return int(b.ID - a.ID)
+		})
+		if f.Limit > 0 && len(out) > f.Limit {
+			out = out[:f.Limit]
+		}
+	}
+	return out, nil
+}
+
+func (r *records) SettleProposal(id int64, state nodes.ProposalState, outcome string, by journal.Actor, at time.Time) error {
+	i := slices.IndexFunc(r.proposals, func(p nodes.Proposal) bool { return p.ID == id })
+	if i < 0 {
+		return nodes.ErrNotFound
+	}
+	p := r.proposals[i]
+	if p.State != nodes.ProposalOpen {
+		return nodes.ErrRefused
+	}
+	p.State, p.Outcome, p.SettledBy, p.SettledAt = state, outcome, by, at
+	r.proposals[i] = p
+	return nil
 }

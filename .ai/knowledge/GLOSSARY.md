@@ -22,6 +22,43 @@ taken by the channels of messages.
 Informal synonyms: channel (avoid).
 Use in: source code, documentation.
 
+## Agent
+
+As an actor of the journal, `agent`: an agent a person talks to outside Reel, such as a session of Claude Code or Codex,
+acting through Reel's tools. Its records name its *conversation*, one `reel mcp` process, not a terminal conversation on
+the page, and its *client*. What the agent of a stage writes is the `executor`'s.
+
+Informal synonyms: assistant.
+Use in: source code, schema, documentation.
+
+## Tools socket
+
+The daemon's second unix socket, `tools.sock`, on which an agent's tools are served. It gives no way into the page.
+
+Informal synonyms: MCP socket.
+Use in: source code, documentation.
+
+## Proposal
+
+A step only the person presses, laid ready by an agent with the tool `propose`: a draft answer to a run's questions,
+cancelling, sending or merging a run, taking a queued task out of the queue, or switching the autopilot on. It records
+the state it was made for and changes nothing by itself. It is `open` until a person takes it (as proposed or edited)
+or declines it, a newer one of the same kind for the same thing replaces it (`replaced`), or Reel refuses it because
+its state has passed (`refused`). It is no decision of the run: what the press does is the person's decision, as before.
+
+Informal synonyms: suggestion (avoid).
+Use in: source code, schema, documentation.
+
+## Waiting for you
+
+A project's page, with its section in the rail and the count beside it, of everything that waits for the person's
+press: gates first and apart, then runs' questions, sends, merge questions, other stops and the proposals that stand
+alone, then proposals whose state has passed and the last ones decided. Its list and count are `acts.ForPerson`, which
+the rail and the tools `projects` and `waiting` read too.
+
+Informal synonyms: inbox (avoid).
+Use in: source code, documentation.
+
 ## Route
 
 The ordered stages a task goes through, chosen by its risk class (T0–T4) and its depth, defined in the project's process
@@ -146,7 +183,7 @@ Use in: source code, schema, API, documentation.
 
 How far Reel takes the work of a project's runs: show me first, commit, branch, pull request or merge. The person
 chooses one for each project (`reach` in source code and schema). The mode of a run says whether they are asked on the way;
-a raise of the version is asked about in every mode.
+a raise of the version, and work that Reel did not check itself, are asked about in every mode.
 
 Informal synonyms: reach, git rights.
 Use in: API, documentation.
@@ -179,8 +216,8 @@ Use in: source code, documentation.
 ## Brief
 
 What a task is for — title, what and why, priority — written in the "New task"
-window, by the person or at the end of a dialog with the agent; saved as the task's `task.md`, immutable
-once saved. The first artifact of every task.
+window, by the person or at the end of a dialog with the agent, or filed by an agent through Reel's tools; saved as the task's
+`task.md`, immutable once a run has read it. The first artifact of every task.
 
 Informal synonyms: task description, ticket.
 Use in: source code, schema, API, documentation.
@@ -211,7 +248,7 @@ Use in: source code, schema, API, documentation.
 
 ## Manual run
 
-A run a person starts, in the project's main checkout, outside the autopilot's limit.
+A run a person starts, or an agent through Reel's tools, in the project's main checkout, outside the autopilot's limit.
 
 Informal synonyms: run by hand.
 Use in: source code, schema, API, documentation.
@@ -228,7 +265,7 @@ Use in: source code, schema, API, documentation.
 
 Jig's file of the tasks to do, with their priority, 0 to 5, their order and what each waits for. The autopilot takes
 tasks from it. Reel writes it when a task is filed, when it has closed one that was merged, and when a person changes it
-on the queue page.
+on the queue page or an agent through Reel's tools.
 
 Informal synonyms: backlog.
 Use in: source code, documentation.
@@ -305,14 +342,14 @@ Use in: source code, schema, API, documentation.
 
 The combination runtime × provider × model, with a budget and an attempt limit, that runs a node.
 
-Informal synonyms: profile, agent.
+Informal synonyms: profile, agent (avoid: see Agent).
 Use in: source code, schema, API, documentation.
 
 ## Runtime
 
 What runs an attempt: an agent CLI — Claude Code, Codex CLI, OpenCode — or a script; for ship, Reel itself.
 
-Informal synonyms: harness, agent, CLI.
+Informal synonyms: harness, agent (avoid as an actor: see Agent), CLI.
 Use in: source code, schema, documentation.
 
 ## Provider
@@ -348,6 +385,7 @@ Use in: source code, documentation.
 
 A person talking with an agent in a terminal on the page, from the opening of the terminal until the agent has written its
 result or either of them ends it. It is about a new task or about a step of a run, and is no node itself.
+The `conversation` of an agent's journal record is another thing, one `reel mcp` session (see Agent).
 
 Informal synonyms: dialog, chat, session.
 Use in: source code, documentation.
@@ -361,15 +399,15 @@ Use in: source code, schema, documentation.
 
 ## Pause
 
-A person's request that a run begins nothing more. The stage under way finishes, and the run then waits as paused until the
-person resumes it.
+A request, a person's or an agent's, that a run begins nothing more. The stage under way finishes, and the run then waits as
+paused until it is resumed: a person's pause by a person alone.
 
 Informal synonyms: hold, freeze.
 Use in: source code, schema, documentation.
 
 ## Stop of a stage
 
-A person's request to end the attempt at work now. The run then waits for them to run the stage again or to close it. A cancel ends the whole
+A request, a person's or an agent's, to end the attempt at work now. The run then waits for the person to run the stage again or to close it. A cancel ends the whole
 run.
 
 Informal synonyms: abort, kill.

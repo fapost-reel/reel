@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"go.laravel.com/db"
 	driver "go.laravel.com/db/sqlite"
@@ -465,4 +466,69 @@ func TestAnUpdateTellsNothingOfThePast(t *testing.T) {
 		}
 		return err
 	}))
+}
+
+// A database from before an agent could act opens with what it holds, and its records say of no
+// conversation; an agent's record from then on says which one.
+func TestRecordsFromBeforeAgentsAreRead(t *testing.T) {
+	ctx, dir := context.Background(), dataDir(t)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	d, err := db.Open(db.Config{URL: "sqlite://" + filepath.Join(dir, File)}, driver.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (db.Migrator{DB: d, Migrations: migrations()[:12]}).Migrate(d.Context(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`insert into events (project_id, task_id, run_id, node_id, attempt_id, type, actor, reason, version, occurred_at, recorded_at)
+			values ('p', 't', 'r', '', '', 'queue.changed', 'person', 'move', 'reel-test', '2026-12-22T10:00:00Z', '2026-12-22T10:00:00Z')`,
+		`insert into decisions (project_id, task_id, run_id, node_id, attempt_id, kind, question, options, choice, reason, made_by, occurred_at)
+			values ('p', 't', 'r', '', '', 'pause', 'Pause the run?', '{"schema":1,"items":["pause","resume"]}', 'pause', '', 'person', '2026-12-22T10:00:00Z')`,
+	} {
+		if _, err := d.Pool().ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, _ := engineOn(t, dir)
+	said := journal.Scope{Project: "p", Task: "t", Run: "r"}
+	if err := s.Write(ctx, func(tx nodes.Tx) error {
+		now := time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
+		if err := tx.AppendEvent(journal.Event{Scope: said, Type: "queue.changed", Actor: journal.Agent, Conversation: "c-1", Client: "codex-mcp-client", Version: "reel-test", OccurredAt: now, RecordedAt: now}); err != nil {
+			return err
+		}
+		return tx.AppendDecision(nodes.Decision{Scope: said, Kind: "stop", By: journal.Agent, Conversation: "c-1", Client: "codex-mcp-client", At: now})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Read(ctx, func(tx nodes.Tx) error {
+		events, err := tx.TaskEvents("p", "t")
+		if err != nil {
+			return err
+		}
+		if len(events) != 2 || events[0].Actor != journal.Person || events[0].Conversation != "" || events[0].Client != "" ||
+			events[1].Conversation != "c-1" || events[1].Client != "codex-mcp-client" {
+			t.Errorf("events = %+v", events)
+		}
+		if other, err := tx.TaskEvents("p", "another"); err != nil || len(other) != 0 {
+			t.Errorf("of another task: %+v %v", other, err)
+		}
+		decisions, err := tx.Decisions("r")
+		if err != nil {
+			return err
+		}
+		if len(decisions) != 2 || decisions[0].By != journal.Person || decisions[0].Conversation != "" ||
+			decisions[1].Conversation != "c-1" || decisions[1].Client != "codex-mcp-client" {
+			t.Errorf("decisions = %+v", decisions)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 }

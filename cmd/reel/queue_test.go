@@ -48,6 +48,7 @@ func TestTheAutopilotTakesATaskToAMerge(t *testing.T) {
 	t.Parallel()
 	data := sandbox(t)
 	repo := newRepository(t)
+	repo.checked(t)
 	forge := &fakeForge{address: repo.bare}
 	agent := &recording{fakeAgent: newAgent(t, repo)}
 	machines(t, data, func(string) *machine {
@@ -73,8 +74,8 @@ func TestTheAutopilotTakesATaskToAMerge(t *testing.T) {
 
 	v.post(at, at+"/autopilot", map[string]string{"to": "free"})
 	var runs []struct{ ID, Task, Mode, Status, Reason string }
-	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(50 * time.Millisecond) {
-		page := v.get(at)
+	for deadline := time.Now().Add(patience); ; time.Sleep(50 * time.Millisecond) {
+		page := v.look(at, "runs", "autopilot")
 		if err := json.Unmarshal(page.Props["runs"], &runs); err != nil {
 			t.Fatal(err)
 		}
@@ -124,7 +125,7 @@ func TestTheAutopilotTakesATaskToAMerge(t *testing.T) {
 		}
 		return all
 	}
-	for deadline := time.Now().Add(30 * time.Second); strings.Contains(open(), "task:"); time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); strings.Contains(open(), "task:"); time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("not closed: %s", open())
 		}

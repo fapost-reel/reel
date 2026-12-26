@@ -27,8 +27,9 @@ paths:
   - "domain/builds/**"
   - "adapters/builds/**"
   - domain/nodes/other.go
+  - "adapters/hometools/**"
 summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Trees, Forge, Secrets, Keeper, Telegram and Desktop, and whoever signals the end of an external stage, may, must and must not do.
-reviewed_at: 2026-12-25
+reviewed_at: 2026-12-26
 ---
 # What the core's ports promise
 
@@ -45,10 +46,17 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST, under a limit, give the oldest events after the cursor from `Events`, which a follower reads on from, and the
   newest ones from `RunEvents`, which a page shows. Both come oldest first.
 - MUST refuse a second change under way of the same kind for a project, and give the changes of the kind it is asked for alone.
+- MUST give in `TaskEvents` every event of one task of a project, with a run or without, oldest first, and keep the
+  conversation and client of an agent's events and decisions.
 - MUST give the rows of a task's findings in the order they were added, and refuse an unknown severity or status and a
   deferred P0 or P1; it changes and removes none of them. Asked of the task `""`, `Findings` gives the rows of every task
   of the project, and of no other.
 - MUST keep one notice of an event on a channel, whoever inserts it again, and refuse a state of it that goes back.
+- MUST keep a proposal as it was written and give each a number of its own; of one that exists it writes only the state,
+  the outcome, who settled it and when, once, through `SettleProposal`, which refuses (`ErrRefused`) one that is no longer
+  open and names an unknown one `ErrNotFound`. It deletes none. `Proposals` gives a project's open ones in the order they
+  were made, and its settled ones newest first, up to the limit. Pinned by `adapters/store/sqlite/proposals_test.go`;
+  which proposal stands and who may settle it is the domain's (adr-20261226-an-agent-proposes-and-only-a-persons-press-carries-it-out).
 - MUST NOT decide which move is allowed, change what is finished, or put 0 for missing data.
 - A change that writes what an older build would not understand brings a migration, even an empty one. An older build refuses
   records by the names of the migrations alone, so without one it opens them and writes over what it cannot read.
@@ -133,6 +141,7 @@ contract only grows and each side ignores what it does not know.
 - MUST, as `Gates`, run only the scripts of the request, over a tree that is what is to be sent, and send nothing itself.
 - MUST NOT publish artifacts, change statuses, or judge success by an exit code, but for that of a project's check or script.
 - MUST NOT run git in a node's tree outside the sandbox.
+- MUST NOT set `Result.Checked`: the leader does, from what it asked the attempt for.
 
 **Reader** (`domain/tracker`), of an issue
 
@@ -172,8 +181,17 @@ contract only grows and each side ignores what it does not know.
 - MUST NOT, as the runtime, ask for `Loopback` for anything but a project's check and a risk test: never for the agent, git or a script.
 - MUST give in `Code` the exit code of a command that ended, and -1 when a signal ended it or nobody knows.
 - MUST hand a command only the files the command names (`Extra`), and no other command any of them; a terminal (`Terminal`) opens nothing in the limits.
+- MUST, with `Tools`, let a node read these folders and in them no name that logins are kept under, and refuse a folder that is no real
+  path or holds the tree or the state directory.
 - MUST NOT run anything without the limits in force (a script a person allowed goes through `Scripts`, Docker's client through `StartDocker`), stop a process of anybody else, or give a process the Keychain,
   the task port of anybody else's process or a debugger on it.
+
+**HomeShelf** (`domain/workspace`), the versions of tools in the person's home folder
+
+- MAY find fewer than there are.
+- MUST take a name that is listed there and nothing else, look anew at each call, give only folders within that one version, and refuse one
+  with a link anywhere between the home folder and it.
+- MUST NOT read a file, or give the home folder, one above it or the manager's own.
 
 **Scripts** (`domain/workspace`), a script of a project that a person allowed
 
@@ -359,6 +377,14 @@ attempt alone.
   (`ErrFileChanged`); make no task folder (`ErrNotFound`); and say with `ErrReceiptKept`, having written the rest, that
   the receipt left in the folder is one Jig signed.
 - MUST skip in `Ledgers` a task whose ledger cannot be read.
+- MUST say in `CheckAll` what `EnqueueAll` of the batch would refuse, tasks not made yet among it, and write nothing.
+- MUST write in `EnqueueAll` every line and wait of a batch in one change of the queue or none, checked against the queue
+  as it is then written: a task waits only for one of the batch or one that is queued.
+- MUST refuse in `Unstarted` (`ErrRefused`) a task that is not active in Jig, is paused, was started there or is held by a
+  live session of it.
+- MUST in `EditBrief` change the title and the named sections and keep every other line; refuse a file whose digest is not
+  the expected one (`ErrFileChanged`), what `Unstarted` refuses, and an edit that would leave no goal, open a heading of a
+  section's level or move the task to another level of the queue. `ReplaceBrief` puts bytes back only over the digest given.
 - MUST NOT put Reel's own data into Jig's files, or change the queue while reading it.
 
 **Signals of external stages** (`Engine.EndExternal` in `domain/nodes`), whoever tells Reel that a stage outside is over; so far the page alone

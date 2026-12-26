@@ -8,7 +8,7 @@ paths:
   - "adapters/**"
   - "cmd/**"
 summary: "Look up a new setting or changeable number here first and write its row: every Jig key, Reel's own settings and the numbers kept in code."
-reviewed_at: 2026-12-25
+reviewed_at: 2026-12-26
 ---
 # Settings map: every setting has a row
 
@@ -108,6 +108,7 @@ A decision is one of:
 | `address` | machine | Where the page is served: port 4747, and 4749 for next (`reel serve --next`). Shown only; `reel serve --port` changes the port |
 | `data_dir` | machine | Reel's data directory, `~/Library/Application Support/Reel`, and `Reel Next` for next. Shown only; `reel serve --data` changes it |
 | `check_access` | project | What the checks of a task reach on this machine: `closed`, the default, no port; `open`, every port but Reel's own and the page and Reverb of a Reel Next that runs when a check starts, by checks that then run one at a time on the machine. In next it is `closed` whatever is kept. Kept in Reel's database, changed by a person alone |
+| `home_tools` | project | Which versions of tools in the person's home folder the project's runs may read: none, the default, or one version each of nvm's Node and pyenv's Python (`nvm/v20.12.2 pyenv/3.12.1`), chosen by name from what lies there. Kept in Reel's database, changed by a person alone; the repository's files do not ask for it |
 | `conversations` | project | What the agent a person talks with about a task remembers: `one`, the default, one session for the whole task; `new`, each conversation anew, and nothing of what was said is kept. Kept in Reel's database, changed by a person alone |
 
 ## The list of the scripts after a merge
@@ -132,6 +133,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `handlers/specs/specs.go` | `within` 2 min for a request over all |
 | `resources/js/pages/Specs.vue` | `freshFor` 30 s before the window's focus reads the default branch again, the tasks alone before it |
 | `resources/js/components/KnowledgeDocument.vue` | `few` 4 files of a glob stand open, the others behind "more"; `compared` 4 million, lines of the one text times lines of the other, above which no difference is shown |
+| `domain/workspace/hometools.go` | `homeVersion`: the name of a tool's version has at most 80 characters |
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `spareProxies` 32 listeners held back, so that a proxy opened after a check began is still closed to it |
 | `adapters/container/docker/docker.go` | `callLimit` 10 s for a call of Docker but the check's own command; `answerLimit` 256 MB of an answer |
 | `adapters/container/docker/sweep.go` | `clientGrace` 2 s a client is given to end before the search; 2 s between TERM and KILL in the container |
@@ -209,7 +211,11 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/tasks/jig/standing.go` | 10 s for git to say whether the branch of an epic is merged |
 | `adapters/tasks/jig/gate.go` | 10 s for git to say which hash the repository uses |
 | `adapters/tasks/jig/queue.go` | `writeTries` 5; Jig's `revisionsKept` 16 and `bumpTries` 64 |
-| `adapters/delivery/daemon` | `codeLife` 30 s of a one-time code; `grace` 5 s, `readHeader` 10 s; `attempts` 10 for a port free on both loopbacks |
+| `adapters/delivery/daemon` | `codeLife` 30 s of a one-time code; `grace` 5 s, `readHeader` 10 s; `attempts` 10 for a port free on both loopbacks; `maxAnswer` 4 MiB of what a tool answers |
+| `adapters/delivery/acts/acts.go` | `ReasonLimit` 1000 characters for the reason of a pause, a stop or another action on a run, for a button and a tool alike |
+| `adapters/delivery/tools` | `finishedShown` 20 finished runs beside the unfinished ones; `maxArguments` 4 MiB of a call; `instructions.md` at most 4000 characters, held by `tools_test.go` |
+| `adapters/delivery/tools/mcp/mcp.go` | `maxLine` 16 MiB of one message |
+| `cmd/reel/mcp.go` | The name a client gives itself is kept to 64 printable ASCII characters |
 | `cmd/reel/cli.go` | `defaultPort` 4747 (`--port` changes it); `startsWithin` 10 s for a daemon that is starting |
 | `cmd/reel/parent.go` | A build has 60 s to say that it is ready (`readyWithin`) and 45 s to end before it is killed (`stopGrace`); a second `reel serve` waits 2 min for a switch, and a new build as long for the data folder to be free (`waitSwitch`) |
 | `cmd/reel/switcher.go` | A switch that waits looks every 500 ms whether anything is under way (`waitingPoll`); the trial on a copy of the records has the parent's 60 s and 45 s |
@@ -222,7 +228,9 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/delivery/laravel/laravel.go`, `reverb.go` | `sendWithin` 2 s; `reverbStarts` 10 s, `reverbPause` 1 s |
 | `adapters/delivery/laravel/handlers/frame/frame.go` | `wordsWithin` 2 s to ask a forge for the words of a page, which may start git, ssh or glab |
 | `adapters/delivery/laravel/live/live.go` | Journal looked at every 250 ms, in a `batch` of 500 |
-| `adapters/delivery/laravel/handlers` | `runsShown` 50, `decidedShown` 3, `listed` 50 decisions, `journalShown` 200, `textShown` 200 KiB; `reasonLimit` 1000 characters for the reason of a dismissed finding; `answerLimit` 4000 characters for a remark on a design and for each answer there |
+| `adapters/delivery/laravel/handlers` | `runsShown` 50, `decidedShown` 3, `listed` 50 decisions, `journalShown` 200, `textShown` 200 KiB; `reasonLimit`, which is `acts.ReasonLimit`, for the reason of a dismissed finding; `answerLimit` 4000 characters for a remark on a design and for each answer there |
+| `adapters/delivery/acts` | `SettledShown` 20 proposals decided lately, on the page "Waiting for you" and in the tool `waiting` |
+| `resources/js/components/CopyId.vue` | "Copied" stands for 2 s after a task's id was copied |
 | `resources/js/components/FileNames.vue` | `few` 5 names of a list are shown, the rest counted |
 | `resources/js/live.ts` | `settle` 100 ms, `patience` 3 s, `again` 3 s, `afterRestart` 10 s |
 | `resources/js/pages/Empty.vue` | Asks for projects every 3 s |

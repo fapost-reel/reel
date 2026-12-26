@@ -294,6 +294,9 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 			return l.suspend(ctx, p, "The work could not be sent", err, "Put that right")
 		}
 	}
+	if _, err := l.homeTools(p); err != nil {
+		return l.suspend(ctx, p, "No task was started", err, "See the settings of the project")
+	}
 	// Before the tree: a task whose checks have nowhere to run is not started.
 	var contained bool
 	if checkable(team) {

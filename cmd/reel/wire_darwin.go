@@ -9,6 +9,7 @@ import (
 	forges "github.com/fapost-reel/reel/adapters/forge"
 	"github.com/fapost-reel/reel/adapters/forge/github"
 	"github.com/fapost-reel/reel/adapters/forge/gitlab"
+	"github.com/fapost-reel/reel/adapters/hometools"
 	claudecode "github.com/fapost-reel/reel/adapters/runtime/claude-code"
 	"github.com/fapost-reel/reel/adapters/sandbox/seatbelt"
 	"github.com/fapost-reel/reel/adapters/secrets/keychain"
@@ -31,7 +32,7 @@ var newMachine = func(data string) (*machine, string) {
 	containers := newDocker(data, box.StartDocker)
 	// Whatever stops an attempt stops what it started in a container too.
 	both := stopsBoth{Sandbox: box, containers: containers}
-	claude := &claudecode.Runtime{Sandbox: both, Containers: containers, Secrets: keychain.Store{}, Data: data, OwnPorts: ports.list}
+	claude := &claudecode.Runtime{Sandbox: both, Containers: containers, Secrets: keychain.Store{}, Data: data, OwnPorts: ports.list, HomeTools: hometools.Home{}}
 	// Go's modules, so that a node can build and test without the network.
 	if home, err := os.UserHomeDir(); err == nil {
 		modules := filepath.Join(home, "go", "pkg", "mod")
@@ -47,6 +48,7 @@ var newMachine = func(data string) (*machine, string) {
 		sandbox:    both,
 		containers: containers,
 		scripts:    seatbelt.NewScripts(box),
+		homeTools:  hometools.Home{},
 		ports:      ports,
 		trees:      apfs.New(filepath.Join(data, "trees"), box),
 		forge:      forges.Forges{GitHub: &github.Forge{}, GitLab: &gitlab.Forge{}},

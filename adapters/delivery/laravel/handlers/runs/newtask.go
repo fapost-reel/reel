@@ -306,8 +306,7 @@ func (h *Handler) Create(r *web.Request) *web.Response {
 	}
 
 	// Under the lock of a start, so that of two presses the second finds what the first made.
-	h.starting.Lock()
-	defer h.starting.Unlock()
+	defer h.Acts.Starting()()
 	page := "/projects/" + id + "/tasks/new?queued=" + url.QueryEscape(task.ID)
 	if !form.Start {
 		return h.file(r, id, task, form, page)

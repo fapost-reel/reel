@@ -40,8 +40,15 @@ func (t tasks) Queue(string) (nodes.Queue, error)              { return nodes.Qu
 func (t tasks) Standing(string) (map[string]nodes.TaskStanding, error) {
 	return nil, nil
 }
-func (t tasks) Enqueue(string, string, int) error { return nil }
-func (t tasks) MayStart(string, string) error     { return nil }
+func (t tasks) Enqueue(string, string, int) error         { return nil }
+func (t tasks) CheckAll(string, []nodes.Queueing) error   { return nil }
+func (t tasks) EnqueueAll(string, []nodes.Queueing) error { return nil }
+func (t tasks) Unstarted(string, string) error            { return nil }
+func (t tasks) EditBrief(string, string, nodes.BriefEdit, string) ([]byte, []byte, error) {
+	return nil, nil, nil
+}
+func (t tasks) ReplaceBrief(string, string, []byte, string) error { return nil }
+func (t tasks) MayStart(string, string) error                     { return nil }
 func (t tasks) MayStartNew(string, nodes.NewTask) error {
 	return nil
 }
@@ -208,7 +215,7 @@ func (h *harness) end(run string, res executors.Result) {
 }
 
 func output(kind artifacts.Kind) executors.Result {
-	return executors.Result{Status: executors.Completed, Kind: kind, Artifact: content(kind)}
+	return executors.Result{Status: executors.Completed, Kind: kind, Artifact: content(kind), Checked: kind == artifacts.Verification}
 }
 
 // content is text in the form its kind asks for.
@@ -224,7 +231,7 @@ func content(kind artifacts.Kind) []byte {
 		text += "\n## Gate questions\n\nNone.\n"
 	}
 	if kind == artifacts.Verification {
-		text = "---\nresult: passed\n---\n" + text
+		text = "---\nresult: passed\n---\n\n## Checks run by Reel\n\ngo: tests (go test): pass (go version go9)\n\n## The agent's report\n\n" + text
 	}
 	if kind == artifacts.Review {
 		text = "---\nresult: passed\nfindings: 0\n---\n" + text + "## Findings\nNone\n"

@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/queue"
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -49,9 +50,8 @@ type Handler struct {
 
 	// One reading of an issue at a time.
 	reading sync.Mutex
-	// One start at a time, so that of two presses the second is told of the run the first made,
-	// and one action on a run at a time.
-	starting, acting sync.Mutex
+	// Acts are the checks and the locks the buttons share with the tools of an agent.
+	Acts *acts.Acts
 }
 
 // Close waits for the reading of an issue in flight to write its end, and lets no further one start:
@@ -130,23 +130,8 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		// With no attempt at work nothing is being stopped: the outcome of the last one is unknown.
 		s.run.Cancelling = requested && s.run.working
 	}
-	// The address of the pull request and what it does to the version are in what the run sent, a file
-	// read after the snapshot. A question without it still says which commit it is about, and leaves
-	// the version as not known.
-	if s.run != nil && s.run.Asked != nil && s.sent != "" {
-		content, err := h.Content.Get(r, s.sent)
-		var pull artifacts.PullRequestContent
-		if err == nil {
-			pull, err = artifacts.ParsePullRequest(content)
-		}
-		if err != nil {
-			h.Log.Warn("what a run sent cannot be read", "run", s.run.ID, "error", err)
-		}
-		s.run.Asked.Number, s.run.Asked.URL, s.run.Asked.Version = pull.Number, pull.URL, Version(pull.Version)
-		// What was sent says nothing of a later commit: a raise that only that one may make is not known.
-		if s.run.Asked.held && !pull.Version.Holds() {
-			s.run.Asked.Version = Version{}
-		}
+	if s.run != nil && s.run.Asked != nil {
+		FillAsked(r, h.Content, h.Log, s.run.ID, s.run.Asked, s.sent)
 	}
 	props := s.frame.Props()
 	props["journal"] = inertia.Lazy(func(ctx context.Context) (Journal, error) { return h.withFailed(ctx, s.journal), nil })

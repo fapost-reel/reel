@@ -101,6 +101,7 @@ func (s findingsRun) stages() (out []string) {
 }
 
 func TestARunWithoutFindingsShowsNoneAndNoReaderOfARepair(t *testing.T) {
+	t.Parallel()
 	e, r := routed(t, process.T2, process.Lean)
 	e.Serve(e.Deps())
 	run, _ := shownFindings(e, r)
@@ -110,6 +111,7 @@ func TestARunWithoutFindingsShowsNoneAndNoReaderOfARepair(t *testing.T) {
 }
 
 func TestTheFindingsOfARunAreShown(t *testing.T) {
+	t.Parallel()
 	e, r := stopped(t)
 	serveWith(e, &machine{e: e})
 	run, w := shownFindings(e, r)
@@ -159,6 +161,7 @@ func dismiss(e *reeltest.Env, r nodes.Run, w *roundsStop, finding, reason string
 }
 
 func TestAFindingIsDismissedFromThePage(t *testing.T) {
+	t.Parallel()
 	e, r := stopped(t)
 	serveWith(e, &machine{e: e})
 	_, w := shownFindings(e, r)
@@ -218,6 +221,7 @@ func oldRun(t *testing.T) (*reeltest.Env, nodes.Run) {
 // A run begun before there were repairs keeps its buttons: it records nothing to dismiss and is
 // read again as before.
 func TestAnOldRunHasNoReaderOfARepair(t *testing.T) {
+	t.Parallel()
 	e, r := oldRun(t)
 	serveWith(e, &machine{e: e})
 	run, w := shownFindings(e, r)

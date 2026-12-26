@@ -317,7 +317,8 @@ func NewGlab(t testing.TB, host, user string) *Glab {
 { echo "args: $*"; echo "cwd: $(pwd -P)"; /usr/bin/env; } >> '` + log + `'
 dir='` + dir + `'
 [ -n "$GLAB_CONFIG_DIR" ] && dir=$GLAB_CONFIG_DIR
-read_() { cat "$dir/$1" 2>/dev/null; }
+# The shell reads by itself: this program is started again and again, and each cat is one more start.
+read_() { [ -f "$dir/$1" ] || return 0; line=; IFS= read -r line < "$dir/$1"; printf '%s\n' "$line"; }
 token=$(read_ token); user=$(read_ user)
 # As the real one, which looks into the repository it is started in and prefers the environment.
 [ -f "$PWD/.git/glab-cli/config.yml" ] && token=token-of-the-repository

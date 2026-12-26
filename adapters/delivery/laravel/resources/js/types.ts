@@ -119,17 +119,20 @@ export interface Times {
     unknown: number
 }
 
-/** A person's word on a run, or Reel's own: who, when and why, "" when no reason was named. */
+/** A person's word on a run, an agent's or Reel's own: who, when and why, "" when no reason was named. */
 export interface Said {
-    by: 'you' | 'reel'
+    by: 'you' | 'agent' | 'reel'
+    /** The program of an agent's conversation. */
+    client?: string
     at: string
     why: string
 }
 
-/** One time somebody decided about a run: a person, the autopilot or Reel. */
+/** One time somebody decided about a run: a person, an agent, the autopilot or Reel. */
 export interface Intervention {
     at: string
     by: string
+    client?: string
     stage: string
     /** The kind of the decision, or the type of the event where there was none. */
     kind: string
@@ -222,10 +225,19 @@ export interface Run extends RunEntry {
     allowed: boolean
     /** Who said yes to the design; null while nobody did. */
     approved?: { by: 'person' | 'reel'; at: string } | null
+    /** What is known of the checks Reel ran itself; null when it ran them all, or nothing is sent. */
+    own?: OwnChecks | null
     /** What the person is asked about merging; null while they are not. */
     asked: { commit: string; number: number; url: string; version: Version; updated: boolean; left?: string[] | null } | null
     /** How the wait for a merge ended; null while it has not. left names an end that left it open. */
     merge: { merged: boolean; reason: string; left: number } | null
+}
+
+/** The checks of the project that Reel itself ran; without are the profiles it does not run. */
+export interface OwnChecks {
+    known: boolean
+    ran: boolean
+    without: string[] | null
 }
 
 /** How far Reel takes the work of a run by itself. */
@@ -429,6 +441,8 @@ export interface Frame {
     runs: RunEntry[]
     decided: Decision[]
     decidedCount: number
+    /** How many things wait for the person in the project. */
+    waitingCount?: number
     /** Stands over every page while the newest Telegram message did not certainly go out. */
     notice?: Notice | null
     /** When the server read this, by its clock. */
@@ -638,4 +652,57 @@ export interface FirstRun {
     queue: Queue
     /** Why the next task of the queue cannot be run by hand now, "" when it can. */
     why: string
+}
+
+/** An agent's proposal: what it lays ready for the person's press, and how that ended. */
+export interface Proposal {
+    id: number
+    kind: 'answer' | 'cancel_run' | 'send' | 'merge' | 'close_task' | 'autopilot'
+    run: string
+    task: string
+    reason: string
+    client: string
+    madeAt: string
+    answers: { id: string; choice: string }[]
+    position: '' | 'stops' | 'free'
+    state: 'open' | 'taken' | 'declined' | 'refused' | 'replaced'
+    /** Why an open one no longer stands, "" while it does. */
+    why: string
+    /** How a settled one ended, and who by: "you", "reel" or "agent". */
+    outcome: string
+    by: string
+    settledAt: string | null
+}
+
+export interface WaitingQuestion {
+    id: string
+    text: string
+    options: string[]
+    recommended: string
+    reason: string
+}
+
+/** One thing that waits for the person, with the open proposals about it. */
+export interface WaitingItem {
+    kind: 'gate' | 'question' | 'send' | 'merge' | 'stop' | 'proposal'
+    run: string
+    task: string
+    class: string
+    need: string
+    reason: string
+    stage: string
+    node: string
+    stop: number
+    at: string
+    questions: WaitingQuestion[]
+    unreadable: string
+    asked: Run['asked']
+    proposals: Proposal[]
+}
+
+export interface WaitingList {
+    important: WaitingItem[]
+    rest: WaitingItem[]
+    outdated: Proposal[]
+    decided: Proposal[]
 }

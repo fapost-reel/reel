@@ -69,11 +69,13 @@ func (a *attempt) git(ctx context.Context, program string) gitRun {
 // gitIn is git under limits of its own.
 func (a *attempt) gitIn(ctx context.Context, program string, limits workspace.Limits) gitRun {
 	dir := filepath.Join(a.limits.State, "git")
-	env := override(nodeEnv(a.program, a.home, a.limits.State),
+	// The agent could write in the cache of its own xcrun, which says what /usr/bin/git starts.
+	env := override(a.env(), "xcrun_db="+filepath.Join(dir, "xcrun_db"),
 		"HOME="+dir, "XDG_CONFIG_HOME="+os.DevNull, "GIT_ATTR_NOSYSTEM=1",
 		"GIT_INDEX_FILE="+filepath.Join(dir, "index"), "GIT_OBJECT_DIRECTORY="+filepath.Join(dir, "objects"),
 		"GIT_ALTERNATE_OBJECT_DIRECTORIES="+filepath.Join(a.limits.Tree, ".git", "objects"))
-	limits.Hosts = nil
+	// Nor any tool of the home folder: one removed while the agent worked must not cost what it left.
+	limits.Hosts, limits.Tools = nil, nil
 	return func(args ...string) ([]byte, error) {
 		return a.runtime.Sandbox.Run(ctx, limits, workspace.Command{Path: program, Args: args, Env: env})
 	}

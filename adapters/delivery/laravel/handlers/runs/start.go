@@ -254,9 +254,7 @@ func (h *Handler) Start(r *web.Request) *web.Response {
 		return web.Invalid("start", h.noMachine())
 	}
 	id := r.PathValue("project")
-	h.starting.Lock()
-	defer h.starting.Unlock()
-	run, err := h.Machine.StartManual(r, id, form.Task)
+	run, err := h.Acts.Start(r, id, form.Task)
 	var choose *ChooseAccount
 	switch {
 	case errors.As(err, &choose):

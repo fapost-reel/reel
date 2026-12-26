@@ -51,9 +51,10 @@ type module struct {
 	unmet string
 	cause func(output string) string
 	keep  *regexp.Regexp
-	// dirs are variables that every command gets with an empty folder of its own. judged gives the
-	// verdict of a command that ended where the module reads it itself.
+	// dirs are variables that every command gets with a folder of its own, empty but for what the module
+	// gives it in given. judged gives the verdict of a command that ended where the module reads it itself.
 	dirs   []string
+	given  map[string]map[string][]byte
 	judged func(label, note string, done Done) bool
 	// wrap puts a module's own words before those of a check, after the plan is told; nil leaves them as they are.
 	wrap func(args []string) []string
@@ -75,7 +76,11 @@ func (c *checks) manifest(r *result, name string) (text string, ok bool, err err
 func (m *module) command(args []string) Command {
 	dirs := map[string]map[string][]byte{"HOME": {}}
 	for _, name := range m.dirs {
-		dirs[name] = map[string][]byte{}
+		files := map[string][]byte{}
+		for file, content := range m.given[name] {
+			files[file] = slices.Clone(content)
+		}
+		dirs[name] = files
 	}
 	return Command{Args: args, Env: m.env, Keep: m.keep, Dirs: dirs}
 }

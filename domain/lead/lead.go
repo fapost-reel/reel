@@ -93,7 +93,9 @@ type Leader struct {
 	Trees    workspace.Trees
 	// Containers finds the container a project lives in, nil where no check runs in one.
 	Containers workspace.Containers
-	Outbox     Outbox
+	// HomeTools finds the tools of the person's home folder, nil where no run is given any.
+	HomeTools workspace.HomeShelf
+	Outbox    Outbox
 	// Head is the full hash of the commit the main checkout at root stands on.
 	Head func(ctx context.Context, root string) (string, error)
 	// Base is the full hash of the commit a run the autopilot takes by itself starts from, when
@@ -776,6 +778,7 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 	case err != nil:
 		return "", l.broke(live, run.ID, a.ID, execution, fmt.Errorf("the result cannot be had: %w", err))
 	}
+	res.Checked = req.Checks != nil && checking(req.Checks.Profiles)
 	return l.finish(live, run.ID, a.ID, res)
 }
 
@@ -885,6 +888,10 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 			return err
 		}
 		access, project = p.Access, p
+		// Of this moment too. The runtime opens them, where it runs something at all.
+		if req.Tools, err = workspace.HomeTools(p.HomeTools); err != nil {
+			return err
+		}
 		req.Run.Repository, req.Run.Account = p.Path, p.Account
 		req.Run.Reach, _ = reach.Effective(run.Reach, p.Reach)
 		for _, id := range node.Inputs {
@@ -976,7 +983,7 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 // profile is generic, which checks nothing.
 func (l *Leader) checks(ctx context.Context, run nodes.Run) (*executors.Checks, error) {
 	team, err := l.Engine.Team(ctx, run.Project, run.BaseCommit)
-	if err != nil || !slices.ContainsFunc(team.Profiles, func(name string) bool { return name != "generic" }) {
+	if err != nil || !checkable(team) {
 		return nil, err
 	}
 	return &executors.Checks{Profiles: team.Profiles, FullRun: cmp.Or(team.FullRun, "local")}, nil

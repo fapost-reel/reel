@@ -27,8 +27,11 @@ const inSettings = "in the project's settings"
 const besideAnother = "this Reel stands beside the one that carries the work, and runs no checks in a container: the two would share its databases and projects"
 
 // checkable says whether Reel runs any check of a project with these settings.
-func checkable(team settings.Team) bool {
-	return slices.ContainsFunc(team.Profiles, func(name string) bool { return name != "generic" })
+func checkable(team settings.Team) bool { return checking(team.Profiles) }
+
+// checking says whether one of the profiles checks anything: generic does not.
+func checking(profiles []string) bool {
+	return slices.ContainsFunc(profiles, func(name string) bool { return name != "generic" })
 }
 
 // place is where the checks of a project run for a run from the commit. An error that wraps

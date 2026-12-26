@@ -17,6 +17,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/broadcast"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/bootstrap"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/autopilot"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/decisions"
@@ -26,6 +27,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/specs"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/waiting"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/live"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/routes"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
@@ -77,6 +79,8 @@ type Deps struct {
 	Messages settings.Messages
 	// Places finds the containers projects live in; nil leaves that out, for the reason NoRuns says.
 	Places settings.Places
+	// HomeTools finds the tools of the home folder a person may allow; nil leaves that out, as Places.
+	HomeTools settings.HomeTools
 	// Scripts runs the projects' scripts; nil leaves them out, for the reason NoRuns says.
 	Scripts Scripts
 	Data    string
@@ -92,6 +96,9 @@ type Deps struct {
 	// What the specs page asks of the leader; see specs.Handler. It may be left out.
 	Specs   specs.Reader
 	NoSpecs string
+	// Acts are the checks and locks the buttons share with an agent's tools; made here when the daemon
+	// gives none.
+	Acts *acts.Acts
 	// Inner is told the port Reverb listens on inside, when it is chosen; nil for nobody.
 	Inner func(port int)
 	// Next says that this is the Reel of the line "next", which every page marks. NoMessages says why
@@ -186,19 +193,23 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 			return d.Talks.CanDiscuss(ctx, run, node)
 		}
 	}
+	if d.Acts == nil {
+		d.Acts = acts.New(d.Engine, d.Machine, d.NoRuns)
+	}
 	handlers := routes.Handlers{
 		Terminals: terminals,
-		Runs: &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns, Scripts: d.Scripts, Words: d.Words,
+		Runs: &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns, Scripts: d.Scripts, Words: d.Words, Acts: d.Acts,
 			Issues: d.Issues, Stop: ctx, Talks: d.Talks, Full: terminals.Full},
 		Projects:  &projects.Handler{Store: d.Store, Engine: d.Engine, Home: d.Home, Folders: d.Folders, Stop: ctx, Log: d.Log},
 		Decisions: &decisions.Handler{Store: d.Store, Now: time.Now},
 		Autopilot: &autopilot.Handler{Engine: d.Engine},
 		Knowledge: &knowledge.Handler{Store: d.Store, Decisions: d.Decisions, NoDecisions: d.NoDecisions, Now: time.Now, Log: d.Log},
 		Specs:     &specs.Handler{Store: d.Store, Engine: d.Engine, Reader: d.Specs, NoReader: d.NoSpecs, Now: time.Now, Log: d.Log},
+		Waiting:   &waiting.Handler{Store: d.Store, Content: d.Content, Acts: d.Acts, Now: time.Now, Log: d.Log},
 		Queue:     &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
 			Changes: d.Changes, NoChanges: d.NoChanges, Scripts: d.Scripts, NoScripts: d.NoRuns,
-			Places: d.Places, NoPlaces: d.NoRuns, Home: d.Home,
+			Places: d.Places, HomeTools: d.HomeTools, NoPlaces: d.NoRuns, Home: d.Home,
 			DefaultBranch: d.DefaultBranch, Words: d.Words, Tokens: d.Tokens, NoTokens: d.NoTokens, Messages: d.Messages, NoMessages: cmp.Or(d.NoMessages, d.NoRuns), Address: origin, Data: d.Data,
 			Build: d.Build, LastCopy: d.LastCopy, Backups: d.Backups, Builds: d.Builds,
 			Stable: d.Stable, ChecksClosed: d.ChecksClosed},

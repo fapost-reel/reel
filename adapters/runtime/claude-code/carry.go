@@ -112,7 +112,7 @@ func (a *attempt) greenKey(ctx, git context.Context, until time.Time, open check
 	limits := a.limits
 	limits.Hosts = nil
 	out, err := a.runtime.Sandbox.Run(git, limits, workspace.Command{
-		Path: "/bin/zsh", Args: []string{"-lc", `print -r -- "$PATH"`}, Env: nodeEnv(a.program, a.home, a.limits.State),
+		Path: "/bin/zsh", Args: []string{"-lc", `print -r -- "$PATH"`}, Env: a.env(),
 	})
 	if err != nil {
 		return "", fmt.Errorf("the PATH of a check is not known: %w", err)
