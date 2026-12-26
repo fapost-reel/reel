@@ -26,7 +26,8 @@ reviewed_at: 2026-12-26
 - A new package with tests that Linux skips, or with slow ones (about 20 s on a free Mac), goes into `MAC`.
 - A test that starts processes stays cheap. Take a repository from `internal/prepared` (`builtWorld`, `builtRepository`,
   `noted`): built once per package run, copied per test, shared by none. A check of a Go module takes the build cache of
-  `goCache`, which one real cold check fills and which holds no result of a test. Wait for a page with `look`, which asks
+  `goCache`, which one real cold check fills and which holds no result of a test; a check of a Swift package takes the answers of `xcrunAnswers`,
+  and gives the command `true` to the role it does not assert, since each `swift build` and `swift test` compiles everything anew. Wait for a page with `look`, which asks
   for the props it reads, not with `get`, which loads the whole page and starts git.
 - A test that takes over 5 s alone on a quiet Mac says in its comment what it waits for.
 - A wait for an event uses the package's one long limit (`patience`), and a limit that is itself the thing checked stays short.

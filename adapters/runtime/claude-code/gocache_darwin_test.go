@@ -15,6 +15,9 @@ import (
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
+// goCachePath is where the state of an attempt holds the build cache of Go.
+const goCachePath = "gocache"
+
 // built is the build cache of goCache, and who fills it.
 var built struct {
 	sync.Once
@@ -29,7 +32,7 @@ func goCache(t *testing.T) string {
 	cache := filepath.Join(builtDir, "gocache")
 	built.Do(func() {
 		f := checkingCold(t, "go", goModule(t, "\t_ \"embed\"\n\t_ \"net\"\n\t_ \"os/exec\"\n", ""), "")
-		f.runtime.Sandbox = &copying{Sandbox: f.runtime.Sandbox, to: cache}
+		f.runtime.Sandbox = &copying{Sandbox: f.runtime.Sandbox, path: goCachePath, to: cache}
 		verdict(t, f, "go: tests (go test): pass", "passed")
 		built.filled = true
 	})
@@ -39,15 +42,15 @@ func goCache(t *testing.T) string {
 	return cache
 }
 
-// copying is the real sandbox that takes a copy of the build cache after each command, before the
-// attempt removes its own.
+// copying is the real sandbox that takes a copy of what the state holds at path after each command,
+// before the attempt removes its own.
 type copying struct {
 	workspace.Sandbox
-	to, from string
+	path, to, from string
 }
 
 func (k *copying) Start(ctx context.Context, l workspace.Limits, c workspace.Command) (workspace.Process, error) {
-	k.from = filepath.Join(l.State, "gocache")
+	k.from = filepath.Join(l.State, k.path)
 	return k.Sandbox.Start(ctx, l, c)
 }
 
@@ -59,18 +62,21 @@ func (k *copying) Stop(ctx context.Context, attempt string) error {
 	return errors.Join(os.RemoveAll(k.to), unix.Clonefile(k.from, k.to, 0))
 }
 
-// warmed is the real sandbox where the first check of an attempt finds goCache's copy in place of an
-// empty build cache: what these tests are about is not how Go builds its own packages.
+// warmed is the real sandbox where a check finds a clone of the copy at path of the state when nothing
+// is there, so that what it writes reaches no other: what these tests are about is not how Go builds its
+// own packages, nor how xcrun searches.
 type warmed struct {
 	workspace.Sandbox
-	cache string
+	path, copy string
 }
 
 func (w warmed) Start(ctx context.Context, l workspace.Limits, c workspace.Command) (workspace.Process, error) {
-	cache := filepath.Join(l.State, "gocache")
-	if _, err := os.Lstat(cache); errors.Is(err, fs.ErrNotExist) && c.Path == "/bin/zsh" {
-		if err := unix.Clonefile(w.cache, cache, 0); err != nil {
-			return nil, fmt.Errorf("a warm build cache: %w", err)
+	to := filepath.Join(l.State, w.path)
+	// The folder it lies in is made for the commands that use it alone.
+	_, parent := os.Lstat(filepath.Dir(to))
+	if _, err := os.Lstat(to); errors.Is(err, fs.ErrNotExist) && parent == nil && c.Path == "/bin/zsh" {
+		if err := unix.Clonefile(w.copy, to, 0); err != nil {
+			return nil, fmt.Errorf("a warm %s: %w", w.path, err)
 		}
 	}
 	return w.Sandbox.Start(ctx, l, c)

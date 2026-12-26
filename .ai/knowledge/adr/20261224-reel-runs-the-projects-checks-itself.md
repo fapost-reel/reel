@@ -59,7 +59,8 @@ and the agent closes the task. In Reel a program leads the route, so the program
 - **A stack joins when an ordinary project of it can pass in the sandbox as it is.** What its tools write outside is first moved into the state directory by
   their own variables; one that could still only block is left out until the owner opens more: `dart`, `dotnet` and `jvm` (feature-seatbelt-sandbox).
 - **`swift` runs with nothing of the sandbox opened** (accepted by the owner, 2026-12-25). A script of the check moves the person's temporary folder of macOS and
-  the caches into an empty folder of the command, and wraps the tools of the toolchain, since Swift's build system starts them without the variables. Each command builds from
+  the caches into a folder of the command, and wraps the tools of the toolchain, since Swift's build system starts them without the variables. The folder holds nothing but the
+  answers of `xcrun`, which Reel asks for itself before any code of the project runs and copies anew for each command (feature-seatbelt-sandbox). Each command builds from
   nothing; of the project's `.build` it takes what SwiftPM fetched, binary artifacts among it, and never what the project built. A Swift that a check does not find, or that does not start, blocks, where Jig skips.
 - **The commands of `node`, `php`, `python`, `ruby`, `rust`, `shell` and `swift` have an empty home folder** in the state directory. The person's is closed, and pnpm, yarn and
   composer break on that or make every red test look refused.
