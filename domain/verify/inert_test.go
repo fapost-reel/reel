@@ -67,6 +67,7 @@ var installedJig = map[string]string{
 	"sub/node_modules/a/b.js":      "'README.md'\n",
 	"sub/vendor/a.go":              "// README.md\n",
 	"composer.lock":                `{"readme": "README.md"}`,
+	"Package.resolved":             `{"readme": "README.md"}`,
 	"package-lock.json":            `{"readme": "README.md"}`,
 	"go.sum":                       "README.md\n",
 	"README.md":                    "See docs/a.md\n",
