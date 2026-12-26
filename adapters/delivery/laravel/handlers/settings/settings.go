@@ -66,6 +66,8 @@ type Handler struct {
 	// Places is nil where Reel looks for no container, and NoPlaces says why.
 	Places   Places
 	NoPlaces string
+	// HomeTools is nil where no run is given a tool of the home folder.
+	HomeTools HomeTools
 	// Home is the person's home folder, written "~" on the page.
 	Home string
 	// Address and Data are where the daemon listens and keeps its data.

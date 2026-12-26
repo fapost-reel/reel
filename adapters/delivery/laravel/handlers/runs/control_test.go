@@ -36,6 +36,7 @@ func control(e *reeltest.Env, address string) (run shownControl) {
 // An action of the page acts on what it showed: a stop of an attempt that has ended stops nothing,
 // and an answer to a stop the run has left is refused.
 func TestAnOldPageStopsNothingElse(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	m := &machine{e: e}
 	serveWith(e, m)
@@ -88,6 +89,7 @@ func TestAnOldPageStopsNothingElse(t *testing.T) {
 }
 
 func TestPauseAndResumeOnThePage(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	m := &machine{e: e}
 	serveWith(e, m)
@@ -149,6 +151,7 @@ func TestPauseAndResumeOnThePage(t *testing.T) {
 }
 
 func TestDoNotMergeOnThePage(t *testing.T) {
+	t.Parallel()
 	e, _ := shipping(t, reach.Merge)
 	r := shippedForMerge(e, "a", strings.Repeat("0", 40))
 	address := "/projects/" + e.Project.ID + "/runs/" + r.ID
@@ -165,6 +168,7 @@ func TestDoNotMergeOnThePage(t *testing.T) {
 
 // The outcome of a stage a person stopped may be unknown: its repeat stands on the same commit too.
 func TestAnUnknownOutcomeIsRepeatedOnItsOwnCommit(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	serveWith(e, &machine{e: e, noStand: fmt.Errorf("%w: the project folder stands on 9c1e04d", nodes.ErrRefused)})
 	r := e.Start("a")
@@ -180,6 +184,7 @@ func TestAnUnknownOutcomeIsRepeatedOnItsOwnCommit(t *testing.T) {
 
 // Between two attempts a node is under way in the journal, but on the page of a paused run nothing runs.
 func TestAPausedRunShowsNothingRunning(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	serveWith(e, &machine{e: e})
 	r := e.Start("a")

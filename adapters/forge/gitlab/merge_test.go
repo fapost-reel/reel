@@ -595,3 +595,51 @@ func TestTheCommitsOfAMergedRequestAreReadPageByPage(t *testing.T) {
 		}
 	}
 }
+
+// Whether checks run is told by the newest three merge requests of the project itself.
+func TestWhetherChecksRun(t *testing.T) {
+	t.Parallel()
+	add := func(s *server, sha string, from int) { s.Add("work", "main", "merged", sha, from) }
+	for name, c := range map[string]struct {
+		set    func(*server)
+		broken bool
+		want   forge.ChecksRun
+	}{
+		"none is there":      {set: func(*server) {}},
+		"no pipeline on two": {set: func(s *server) { add(s, head, gitlabtest.ProjectID); add(s, other, gitlabtest.ProjectID) }, want: forge.ChecksRun{Looked: 2}},
+		"a red one on the older": {set: func(s *server) {
+			add(s, head, gitlabtest.ProjectID)
+			pipe(s, head, "failed")
+			add(s, other, gitlabtest.ProjectID)
+		}, want: forge.ChecksRun{Seen: true, Looked: 2}},
+		"a skipped one": {set: func(s *server) { add(s, head, gitlabtest.ProjectID); pipe(s, head, "skipped") }, want: forge.ChecksRun{Looked: 1}},
+		"the fourth is not read": {set: func(s *server) {
+			add(s, head, gitlabtest.ProjectID)
+			pipe(s, head, "success")
+			for range 3 {
+				add(s, other, gitlabtest.ProjectID)
+			}
+		}, want: forge.ChecksRun{Looked: 3}},
+		"main's own, moved to it": {set: func(s *server) {
+			add(s, head, gitlabtest.ProjectID)
+			pipe(s, head, "success", func(p *gitlabtest.Pipeline) { p.Ref = "main" })
+		}, want: forge.ChecksRun{Looked: 1}},
+		"CI turned off": {set: func(s *server) {
+			add(s, head, gitlabtest.ProjectID)
+			s.Info["builds_access_level"] = "disabled"
+		}, want: forge.ChecksRun{Looked: 1}},
+		"pipelines that cannot be had": {set: func(s *server) {
+			add(s, head, gitlabtest.ProjectID)
+			s.Answer = at("/pipelines", status(500, "{}"))
+		}, broken: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f, s, _ := client(t)
+			c.set(s)
+			if got, err := f.ChecksRun(ctx, repo, "ada", "main"); (err != nil) != c.broken || got != c.want {
+				t.Errorf("%+v %v", got, err)
+			}
+		})
+	}
+}

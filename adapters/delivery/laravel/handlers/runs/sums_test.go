@@ -10,6 +10,7 @@ import (
 // that reports none would turn the whole figure into "no data". An attempt that lacks one of the
 // two counts with what it has and says that it lacks.
 func TestTokensOfAttempts(t *testing.T) {
+	t.Parallel()
 	n := func(v float64) *float64 { return &v }
 	obs := func(attempt, metric string, value *float64, availability journal.Availability) journal.Observation {
 		return journal.Observation{

@@ -11,7 +11,7 @@ paths:
   - ".claude/hooks/**"
   - .claude/settings.json
 summary: "What to run while working and before shipping on this Mac, and what not to start: scripts/in-turn, make mac."
-reviewed_at: 2026-12-25
+reviewed_at: 2026-12-26
 ---
 # Checks on this Mac: narrow while working, the heavy ones once
 
@@ -24,6 +24,13 @@ reviewed_at: 2026-12-25
 - Before shipping, `make mac` once, on the code being shipped; not for documents alone, and not in a run of Reel, whose
   sandbox these tests cannot start in. Do not run `jig verify --full`: CI runs everything.
 - A new package with tests that Linux skips, or with slow ones (about 20 s on a free Mac), goes into `MAC`.
+- A test that starts processes stays cheap. Take a repository from `internal/prepared` (`builtWorld`, `builtRepository`,
+  `noted`): built once per package run, copied per test, shared by none. A check of a Go module takes the build cache of
+  `goCache`, which one real cold check fills and which holds no result of a test; a check of a Swift package takes the answers of `xcrunAnswers`,
+  and gives the command `true` to the role it does not assert, since each `swift build` and `swift test` compiles everything anew. Wait for a page with `look`, which asks
+  for the props it reads, not with `get`, which loads the whole page and starts git.
+- A test that takes over 5 s alone on a quiet Mac says in its comment what it waits for.
+- A wait for an event uses the package's one long limit (`patience`), and a limit that is itself the thing checked stays short.
 - `in-turn: waiting for the turn` means another check is running. Wait for it; do not start one around it.
 
 ## Example
@@ -34,7 +41,9 @@ After an edit in `domain/nodes`: `jig verify --files domain/nodes/access.go`. Wh
 ## Rationale
 
 A person works on this Mac. Every session ran every test, several at once, so the tests took longer than the code and
-the Mac stopped answering (owner, 2026-12-25). The limits: a run of Reel takes no turn, as its sandbox writes no shared
+the Mac stopped answering (owner, 2026-12-25). Most of that load was starts, not work: git takes about 10 ms of CPU each
+time, and `cmd/reel` alone started it 14,000 times. A session that waits for the turn sleeps in perl's `flock`: macOS's
+`lockf` asks without a pause and took a whole core for each one that waited. The limits: a run of Reel takes no turn, as its sandbox writes no shared
 file; only Claude Code has the hook that holds to this rule. Rejected: `go env -w` (a person's own setting), a profile for
 the heavy tests (every plain `jig verify` would run them), `hooks.ready` and `hooks.ship` (Reel would open no pull request
 for a team's file), and a lock inside the tests (their time limit would run while they wait).

@@ -222,7 +222,7 @@ func (r *checkRunner) copyEntries(ctx context.Context, dir string, skip []string
 	limits.Hosts = nil
 	_, err = a.runtime.Sandbox.Run(ctx, limits, workspace.Command{
 		Path: "/bin/cp", Args: append(args, filepath.Join(a.limits.State, copyDir, dir)),
-		Env: nodeEnv(a.program, a.home, a.limits.State),
+		Env: a.env(),
 	})
 	return err
 }

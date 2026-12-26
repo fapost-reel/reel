@@ -27,12 +27,17 @@ type changes struct {
 	sent  []string
 	// commit replaces the one the checkout knows.
 	commit string
+	// left is how long the last preview was given.
+	left time.Duration
 }
 
-func (c *changes) PreviewTeam(_ context.Context, _ string, want rules.Values) (lead.TeamPreview, error) {
+func (c *changes) PreviewTeam(ctx context.Context, _ string, want rules.Values) (lead.TeamPreview, error) {
+	if until, ok := ctx.Deadline(); ok {
+		c.left = time.Until(until)
+	}
 	c.asked = append(c.asked, want)
 	return lead.TeamPreview{Old: "a", New: "b", Base: "abc", Digest: "d1", Level: reach.Merge, Keys: []string{"worktree.carry"},
-		Paths: []rules.CarryPath{{Path: "node_modules", Ignored: true}}}, c.err
+		Paths: []rules.CarryPath{{Path: "node_modules", Ignored: true}}, CI: &lead.CI{Seen: lead.CINone, Looked: 2}}, c.err
 }
 
 func (c *changes) SendTeam(_ context.Context, _ string, want rules.Values, base, digest string) (nodes.FileChange, error) {
@@ -96,12 +101,17 @@ func preview(e *reeltest.Env, url string) (out previewed) {
 func TestThePreviewOfATeamChange(t *testing.T) {
 	c := &changes{}
 	e, _, url := served(t, c)
-	got := preview(e, url+"/team/preview?branch_template=t%2F%7Bid%7D&carry=node_modules&carry=web%2Fvendor&carry=")
+	got := preview(e, url+"/team/preview?full_run=ci&branch_template=t%2F%7Bid%7D&carry=node_modules&carry=web%2Fvendor&carry=")
 	if got.Preview == nil || got.Preview.New != "b" || got.Preview.Digest != "d1" || got.Preview.Level != "merge" || len(got.Preview.Paths) != 1 || got.Reason != "" {
 		t.Errorf("%+v", got)
 	}
-	if want := (rules.Values{BranchTemplate: "t/{id}", Carry: []string{"node_modules", "web/vendor"}}); len(c.asked) != 1 || c.asked[0].BranchTemplate != want.BranchTemplate || !slices.Equal(c.asked[0].Carry, want.Carry) {
+	if want := (rules.Values{BranchTemplate: "t/{id}", Carry: []string{"node_modules", "web/vendor"}}); len(c.asked) != 1 || c.asked[0].BranchTemplate != want.BranchTemplate || !slices.Equal(c.asked[0].Carry, want.Carry) ||
+		c.asked[0].FullRun != "ci" {
 		t.Errorf("%+v", c.asked)
+	}
+	// The fetch and the look for a CI may take longer than the framework's 30 s.
+	if c.left < time.Minute {
+		t.Errorf("the preview was given %s", c.left)
 	}
 	for _, refused := range []struct {
 		err           error
@@ -127,9 +137,9 @@ func TestAYesToATeamChange(t *testing.T) {
 	c := &changes{}
 	e, at, _ := served(t, c)
 	send := func() reeltest.Page {
-		return e.Post(at, at+"/team", `{"branch_template":"t/{id}","carry":["node_modules"],"base":"abc","digest":"d1"}`)
+		return e.Post(at, at+"/team", `{"branch_template":"t/{id}","carry":["node_modules"],"full_run":"ci","base":"abc","digest":"d1"}`)
 	}
-	if page := send(); refusal(e, page, "team") != "" || !slices.Equal(c.sent, []string{"abc d1"}) || c.asked[0].BranchTemplate != "t/{id}" {
+	if page := send(); refusal(e, page, "team") != "" || !slices.Equal(c.sent, []string{"abc d1"}) || c.asked[0].BranchTemplate != "t/{id}" || c.asked[0].FullRun != "ci" {
 		t.Errorf("%q %+v", c.sent, c.asked)
 	}
 	for _, refused := range []struct {
@@ -238,7 +248,8 @@ func TestThePageReadsTheseNames(t *testing.T) {
 	e.Must(json.NewDecoder(response.Body).Decode(&said))
 	names("the answer", said, "field preview reason")
 	shown, _ := said["preview"].(map[string]any)
-	names("preview", shown, "base created digest keys level new old paths")
+	names("preview", shown, "base ci created digest keys level new old paths")
+	names("ci", shown["ci"], "looked seen why")
 	names("a path", first(shown["paths"]), "ignored path present why")
 
 	e.Must(e.Engine.RecordFileChange(e.Ctx, nodes.FileChange{
@@ -248,7 +259,7 @@ func TestThePageReadsTheseNames(t *testing.T) {
 	page := e.Get(at)
 	var team, change map[string]any
 	page.Prop(t, "team", &team)
-	names("team", team, "askBase carry commit editable found holds reason rows state template why")
+	names("team", team, "askBase carry commit editable found fullRun holds reason rows state template why")
 	names("a row", first(team["rows"]), "key means set value")
 	page.Prop(t, "teamChange", &change)
 	names("teamChange", change, "at branch command keys level number reason state underWay url")

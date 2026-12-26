@@ -378,7 +378,8 @@ func TestShipIsToldWhatTheRouteLeftOut(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.reach(reach.Ask)
-		route := processtest.Shipping(process.T1)
+		// The world's route and settings: a project whose checks Reel runs.
+		route := w.source.Proc.Routes[process.T1]
 		route.Depth = process.Hotfix
 		w.source.Proc.Depths = map[process.Depth]process.Routes{process.Hotfix: {process.T1: route}}
 		w.task("a")

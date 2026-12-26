@@ -130,7 +130,7 @@ func TestServeAgainOpensThePage(t *testing.T) {
 	// The first one serves on when the browser cannot be started.
 	s = start(t, data)
 	link := o.wait(t, 4)[3]
-	for deadline := time.Now().Add(5 * time.Second); !strings.Contains(s.out.String(), link); time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); !strings.Contains(s.out.String(), link); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("serve said %q", s.out.String())
 		}

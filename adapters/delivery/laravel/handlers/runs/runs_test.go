@@ -125,6 +125,7 @@ func (s eventAfterRead) Read(ctx context.Context, fn func(nodes.Tx) error) error
 // AC-03: the page follows the journal from its cursor, so whatever the cursor covers has to be in
 // the page already: an event is either on the page or after the cursor.
 func TestCursorAndDataAreOneSnapshot(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	r := e.Start("small-change")
 	attempt := e.Claim(r.ID)
@@ -144,6 +145,7 @@ func TestCursorAndDataAreOneSnapshot(t *testing.T) {
 // AC-02: the whole route with the node made for each stage, what the node read and wrote, how it
 // was run, and sums that say what they miss.
 func TestRunPageShowsTheRoute(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	r := e.Start("small-change")
 	zero, used := 0.0, 1200.0
@@ -256,6 +258,7 @@ func TestRunPageShowsTheRoute(t *testing.T) {
 // AC-03 and the limit of a page: the newest 200 events, older ones on request, and a page that
 // fell too far behind is told to drop what it has.
 func TestJournalComesInParts(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	r := e.Start("small-change")
 	attempt := e.Claim(r.ID)
@@ -288,6 +291,7 @@ func TestJournalComesInParts(t *testing.T) {
 
 // AC-02: an artifact that cannot be shown says so in its place and the page still works.
 func TestAnArtifactThatCannotBeShown(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	r := e.Start("small-change")
 	// One byte before the cut, so that the cut falls inside a letter of two bytes.
@@ -334,6 +338,7 @@ type noText struct{ nodes.Content }
 func (noText) Get(context.Context, string) ([]byte, error) { return []byte("# x\n\xff\xfe\n"), nil }
 
 func TestBytesThatAreNotText(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	r := e.Start("small-change")
 	deps := e.Deps()
@@ -349,6 +354,7 @@ func TestBytesThatAreNotText(t *testing.T) {
 
 // AC-01: the start leads to a project, and each names itself by its folder.
 func TestHomeAndProjects(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	other := e.AddProject("other")
 	e.Serve(e.Deps())
@@ -374,6 +380,7 @@ func TestHomeAndProjects(t *testing.T) {
 // The page follows one run. A newer one only joins the list, whether the page asks for news, for
 // older events or comes back from a move of the switch.
 func TestThePageStaysOnItsRun(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	at := "/projects/" + e.Project.ID
 	e.Serve(e.Deps())
@@ -424,6 +431,7 @@ func TestThePageStaysOnItsRun(t *testing.T) {
 
 // AC-01: with no project the start says how to add one.
 func TestHomeWithoutAProject(t *testing.T) {
+	t.Parallel()
 	e := reeltest.Empty(t)
 	e.Serve(e.Deps())
 	if page := e.Get("/"); page.Status != 200 || page.Component != "Empty" {
@@ -432,6 +440,7 @@ func TestHomeWithoutAProject(t *testing.T) {
 }
 
 func TestWhatIsNotThere(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	r := e.Start("small-change")
 	other := e.AddProject("other")
@@ -466,6 +475,7 @@ func (broken) Get(context.Context, string) ([]byte, error) { return []byte("{"),
 
 // AC-02: a run that waits says what for. Questions it cannot read do not hide that it waits.
 func TestTheWaitingQuestion(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	r := e.Start("small-change")
 	e.Finish(e.Claim(r.ID).ID, artifacts.Questions, []byte(asked))
@@ -492,6 +502,7 @@ func TestTheWaitingQuestion(t *testing.T) {
 }
 
 func TestARunThatWaitsForSomethingElse(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	r := e.Start("small-change")
 	var w *waiting
@@ -512,8 +523,9 @@ type entry struct {
 	Strip                       []string
 }
 
-// The list is cut to the newest, but what waits for a person never falls out of it.
-func TestWaitingRunsStayInTheList(t *testing.T) {
+// The list has every task, however many came after it.
+func TestOldRunsStayInTheList(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	e.Must(e.Engine.SetAutopilot(e.Ctx, e.Project.ID, nodes.Stops))
 	e.Must(e.Engine.CreateTask(e.Ctx, e.Project.ID, nodes.NewTask{ID: "old-and-waiting", Title: "Old", Goal: "It changes.", Class: process.T1}))
@@ -545,10 +557,10 @@ func TestWaitingRunsStayInTheList(t *testing.T) {
 
 	var list []entry
 	e.Get(path(e, last)).Prop(t, "runs", &list)
-	if len(list) != 51 || list[0].ID != last.ID || list[50].ID != old.ID {
+	if len(list) != 52 || list[0].ID != last.ID || list[51].ID != old.ID {
 		t.Fatalf("%d runs of %d", len(list), 52)
 	}
-	if w := list[50]; w.Status != "waiting" || w.CreatedAt == "" || !slices.Equal(w.Strip, []string{"waiting", "", "", ""}) {
+	if w := list[51]; w.Status != "waiting" || w.CreatedAt == "" || !slices.Equal(w.Strip, []string{"waiting", "", "", ""}) {
 		t.Errorf("%+v", w)
 	}
 	if !slices.Equal(list[0].Strip, []string{"", "", "", ""}) {
@@ -563,6 +575,7 @@ func TestWaitingRunsStayInTheList(t *testing.T) {
 // The page without projects asks for them again. The first project must lead to its whole page,
 // not to a part of it under the name of the empty one.
 func TestTheEmptyPageReachesTheFirstProject(t *testing.T) {
+	t.Parallel()
 	e := reeltest.Empty(t)
 	e.Serve(e.Deps())
 	if page := e.Get("/"); page.Component != "Empty" {
@@ -582,6 +595,7 @@ func TestTheEmptyPageReachesTheFirstProject(t *testing.T) {
 
 // A stage that was cancelled did start: the strip must not read as if it never had.
 func TestTheStripOfACancelledRun(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	r := e.Start("small-change")
 	e.Must(e.Engine.Cancel(e.Ctx, r.ID, "not needed"))
@@ -595,6 +609,7 @@ func TestTheStripOfACancelledRun(t *testing.T) {
 
 // A run may have no class yet. It is shown, not taken for broken.
 func TestARunWithoutAClass(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	r := e.Start("small-change")
 	e.Must(e.Store.Write(e.Ctx, func(tx nodes.Tx) error {

@@ -31,6 +31,14 @@ const (
 
 var swiftBoth = []string{"swift build", "swift test"}
 
+// swiftVersion is the line of the question which swift this is, which finds the answers of xcrun.
+const swiftVersion = `/bin/sh -c export xcrun_db="$REEL_SWIFT/xcrun_db"; exec "$@" sh swift --version`
+
+// swiftAsksXcrun says whether a command is the question where the tools and the SDKs are.
+func swiftAsksXcrun(c verify.Command) bool {
+	return c.Question && strings.Contains(strings.Join(c.Args, " "), "--show-sdk-platform-path")
+}
+
 func swiftProject(extra map[string]string) *project {
 	files := map[string]string{
 		".ai/profiles/swift/profile.yaml": swiftTable, "Package.swift": "// swift-tools-version:5.9\n",
@@ -89,7 +97,8 @@ func TestSwiftRunsSwift(t *testing.T) {
 		if c.Question {
 			continue
 		}
-		// What is built and cached lies in no tree, where an agent could have put it.
+		// What is built and cached lies in no tree, where an agent could have put it. The fake answers
+		// the question of xcrun with nothing, so nothing is given.
 		if files, ok := c.Dirs["REEL_SWIFT"]; !ok || len(files) != 0 {
 			t.Errorf("%q: the folder of its own %v", c.Args[4:], c.Dirs)
 		}
@@ -97,7 +106,7 @@ func TestSwiftRunsSwift(t *testing.T) {
 			t.Errorf("%q: the home folder %v", c.Args[4:], c.Dirs)
 		}
 	}
-	if n := p.count("swift --version"); n != 1 {
+	if n := p.count(swiftVersion); n != 1 {
 		t.Errorf("asked %d times", n)
 	}
 
@@ -114,10 +123,71 @@ func TestSwiftRunsSwift(t *testing.T) {
 	}
 
 	p = swiftProject(nil)
-	p.answer = versions(map[string]verify.Done{"swift --version": {Code: 72}})
+	p.answer = versions(map[string]verify.Done{swiftVersion: {Code: 72}})
 	swiftRan(t, "it does not start", p, p.stacked(t, "local", nil, "swift"), verify.Blocked, both(noSwiftStart), nil)
-	if n := p.count("swift --version"); n != 1 {
+	if n := p.count(swiftVersion); n != 1 {
 		t.Errorf("asked %d times", n)
+	}
+}
+
+// A command finds in its folder what xcrun answered Reel before any of the project's ran, and nothing else.
+func TestSwiftGivesEachCommandTheAnswersOfXcrun(t *testing.T) {
+	t.Parallel()
+	const answers = "XR1L\x00metal|/usr/bin/metal\x00"
+	p := swiftProject(nil)
+	p.answer = func(line string) verify.Done {
+		last := p.got[len(p.got)-1]
+		if swiftAsksXcrun(last) {
+			return verify.Done{Output: []byte(answers)}
+		}
+		done := versions(nil)(line)
+		if !last.Question {
+			// A check that writes into what it was given.
+			if given := last.Dirs["REEL_SWIFT"]; len(given["xcrun_db"]) > 0 {
+				if string(given["xcrun_db"]) != answers || len(given) != 1 || len(last.Dirs["HOME"]) != 0 {
+					t.Errorf("%q was given %q, home %q", line, given, last.Dirs["HOME"])
+				}
+				given["xcrun_db"][0], given["planted"] = 'Y', nil
+			} else {
+				t.Errorf("%q was given no answers: %q", line, given)
+			}
+		}
+		return done
+	}
+	swiftRan(t, "full", p, p.stacked(t, "local", nil, "swift"), verify.Passed, both("pass (1.2.3)"), swiftBoth)
+	asked, checked := 0, false
+	for _, c := range p.got {
+		checked = checked || !c.Question
+		if swiftAsksXcrun(c) {
+			asked++
+			if checked {
+				t.Error("asked after a command of the project ran")
+			}
+		}
+		if strings.Join(c.Args, " ") == swiftVersion && string(c.Dirs["REEL_SWIFT"]["xcrun_db"]) != answers {
+			t.Errorf("the version was asked with %q", c.Dirs["REEL_SWIFT"])
+		}
+	}
+	if asked != 1 || p.count(swiftVersion) != 1 {
+		t.Errorf("asked xcrun %d times, the version %d", asked, p.count(swiftVersion))
+	}
+
+	// Without an answer the checks go on in an empty folder, as slow as without the question.
+	for name, answer := range map[string]verify.Done{"nothing": {}, "a failed question": {Code: 1, Output: []byte(answers)},
+		"a killed one": {Code: -1, Output: []byte(answers)}} {
+		p = swiftProject(nil)
+		p.answer = func(line string) verify.Done {
+			if swiftAsksXcrun(p.got[len(p.got)-1]) {
+				return answer
+			}
+			return versions(nil)(line)
+		}
+		swiftRan(t, name, p, p.stacked(t, "local", nil, "swift"), verify.Passed, both("pass (1.2.3)"), swiftBoth)
+		for _, c := range p.got {
+			if files := c.Dirs["REEL_SWIFT"]; len(files) != 0 {
+				t.Errorf("%s: %q was given %q", name, c.Args, files)
+			}
+		}
 	}
 }
 
@@ -126,7 +196,7 @@ func TestSwiftWithoutSwift(t *testing.T) {
 	p := swiftProject(nil)
 	p.missing = []string{"swift"}
 	swiftRan(t, "missing", p, p.stacked(t, "local", nil, "swift"), verify.Blocked, both(noSwift), nil)
-	if n := p.count("swift --version"); n != 0 {
+	if n := p.count(swiftVersion); n != 0 {
 		t.Errorf("asked %d times", n)
 	}
 
@@ -253,7 +323,7 @@ func TestSwiftAPlanOfATakenOverCheckAndAnEmptyTable(t *testing.T) {
 				t.Errorf("%s: no %q in %q", name, want, told)
 			}
 		}
-		if n := p.count("swift --version"); name == "covered" && n != 0 {
+		if n := p.count(swiftVersion); name == "covered" && n != 0 {
 			t.Errorf("%s: asked %d times", name, n)
 		}
 	}

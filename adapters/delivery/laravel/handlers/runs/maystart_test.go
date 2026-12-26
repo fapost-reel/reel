@@ -12,6 +12,7 @@ import (
 
 // The list does not offer what the start would refuse by Jig's files.
 func TestTheListSaysWhatJigsFilesRefuse(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	d := e.Deps()
 	d.Machine = &machine{e: e}

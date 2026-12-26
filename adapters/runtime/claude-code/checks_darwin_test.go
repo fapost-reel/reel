@@ -22,6 +22,16 @@ import (
 // shell script for the CLI.
 func checking(t *testing.T, profile string, files map[string]string, cli string) *fixtureRun {
 	t.Helper()
+	f := checkingCold(t, profile, files, cli)
+	if _, ok := files["go.mod"]; ok {
+		f.runtime.Sandbox = warmed{f.runtime.Sandbox, goCachePath, goCache(t)}
+	}
+	return f
+}
+
+// checkingCold is checking with an empty build cache of Go.
+func checkingCold(t *testing.T, profile string, files map[string]string, cli string) *fixtureRun {
+	t.Helper()
 	f := scripted(t, cli+`
 		printf -- '---\nresult: passed\n---\nok\n' > "$out/verification.md"`)
 	f.request.Output, f.request.Stage = artifacts.Verification, "verify"

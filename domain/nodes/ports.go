@@ -131,6 +131,14 @@ type Tx interface {
 	AppendFinding(Finding) error
 	Findings(project, task string) ([]Finding, error)
 
+	// AddProposal keeps a new proposal and gives its number. Of one that exists, only the state, its
+	// outcome, who settled it and when are written, once, by SettleProposal, which refuses
+	// (ErrRefused) one that is not open.
+	AddProposal(Proposal) (int64, error)
+	Proposal(id int64) (Proposal, error)
+	Proposals(ProposalFilter) ([]Proposal, error)
+	SettleProposal(id int64, state ProposalState, outcome string, by journal.Actor, at time.Time) error
+
 	Accept(run string, a Acceptance) error
 	// Acceptance is Pending while nobody has decided.
 	Acceptance(run string) (Acceptance, error)

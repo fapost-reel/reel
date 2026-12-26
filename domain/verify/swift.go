@@ -11,7 +11,8 @@ import (
 
 // swiftScript runs the words of the table, which are its arguments. It was tried in the sandbox as it is, and
 // what it does is changed only with a new trial: how macOS moves these folders Apple does not document.
-const swiftScript = `# What Swift writes outside goes into the empty folder of this command: nothing of the sandbox is opened.
+const swiftScript = `# What Swift writes outside goes into the folder of this command, which holds only what Reel put there:
+# nothing of the sandbox is opened.
 own=$REEL_SWIFT
 stop() { echo "reel: swift is not set up: $1" >&2; exit 1; }
 mkdir -p "$own/user" "$own/build" "$own/usr/bin" || stop "no folder of its own"
@@ -88,6 +89,20 @@ code=$?
 [ -z "$new" ] || rm -f Package.resolved
 exit $code
 `
+
+// swiftTools asks xcrun where the tools and the SDKs are that a build asks it for, and prints the file
+// xcrun keeps the answers in. A command starts with a folder of its own, where xcrun would search anew, for
+// seconds each time. Nothing of the project runs here. One question after another: side by side they lose
+// answers. A question that fails is left out, which only costs that time.
+const swiftTools = `export xcrun_db="$REEL_SWIFT/xcrun_db"
+for tool in swift swiftc xctest metal vtool git; do /usr/bin/xcrun --find "$tool"; done >/dev/null 2>&1
+for sdk in iphoneos appletvos watchos xros; do /usr/bin/xcrun --sdk "$sdk" --show-sdk-platform-path; done >/dev/null 2>&1
+cat "$xcrun_db" 2>/dev/null
+exit 0
+`
+
+// swiftAnswered runs its arguments where xcrun finds the answers Reel gave.
+const swiftAnswered = `export xcrun_db="$REEL_SWIFT/xcrun_db"; exec "$@"`
 
 var (
 	// swiftSetUpFailed is what the script says of a step of its own.
@@ -166,7 +181,12 @@ func (c *checks) swiftModule(ctx context.Context, r *result, rows []row, s *scop
 			return "", true
 		}
 		if !asked {
-			version, answered = m.ask("swift", "--version")
+			// Reel keeps the answers and gives each command a copy. They are never read back from a command
+			// that ran code of the project, so nothing it wrote reaches the next.
+			if tools, ok := m.ask("/bin/sh", "-c", swiftTools, "sh"); ok && tools.Code == 0 && len(tools.Output) > 0 {
+				m.given = map[string]map[string][]byte{"REEL_SWIFT": {"xcrun_db": tools.Output}}
+			}
+			version, answered = m.ask("/bin/sh", "-c", swiftAnswered, "sh", "swift", "--version")
 			asked = true
 		}
 		switch {

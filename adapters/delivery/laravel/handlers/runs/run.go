@@ -15,6 +15,8 @@ import (
 // Run is one run with its route.
 type Run struct {
 	frame.Run
+	// Runs are every run of the task, this one among them, the newest first.
+	Runs []frame.TaskRun `json:"runs"`
 	// Depth is "" for the full route.
 	Depth string `json:"depth"`
 	// Judged says what class the run of a task with none was given first, and by whom; null for a
@@ -66,10 +68,20 @@ type Run struct {
 	Allowed bool `json:"allowed"`
 	// Asked is what the person is asked about merging; null while they are not.
 	Asked *Asked `json:"asked"`
+	// Own is what is known of the checks Reel ran itself, null when it ran them all or nothing is sent.
+	Own *OwnChecks `json:"own"`
 	// Merge says how the wait for a merge ended; null while it has not.
 	Merge *Merge `json:"merge"`
 	// Scripts are the project's scripts of the run's merge; null when there are none.
 	Scripts *mergeScripts `json:"scripts"`
+}
+
+// OwnChecks is what is known of the checks Reel ran itself for a run that they do not all cover.
+type OwnChecks struct {
+	Known bool `json:"known"`
+	Ran   bool `json:"ran"`
+	// Without are the profiles that Reel does not run.
+	Without []string `json:"without"`
 }
 
 // Intervention is one time a person, the autopilot or Reel decided about a run.
@@ -244,6 +256,9 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 	if l.Run.Run, err = frame.NewRun(tx, run); err != nil {
 		return l, err
 	}
+	if l.Run.Runs, err = frame.RunsOf(tx, run.Project, run.Task); err != nil {
+		return l, err
+	}
 	if l.nodes, err = tx.Nodes(run.ID); err != nil {
 		return l, err
 	}
@@ -347,6 +362,16 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 				l.MergeSince = &e.RecordedAt
 				l.sent = out.Digest
 			}
+		}
+	}
+
+	if l.sent != "" {
+		own, err := nodes.OwnChecksOf(tx, run.ID)
+		if err != nil {
+			return l, err
+		}
+		if !own.All() {
+			l.Own = &OwnChecks{Known: own.Known, Ran: own.Ran, Without: own.Without}
 		}
 	}
 

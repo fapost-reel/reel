@@ -76,8 +76,8 @@ func (v *visitor) sendAndMerge(at string, query url.Values, got shownPreview) sh
 		"base": got.Preview.Base, "digest": got.Preview.Digest,
 	})
 	var change shownChange
-	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(50 * time.Millisecond) {
-		if err := json.Unmarshal(v.get(at + "/settings").Props["teamChange"], &change); err != nil {
+	for deadline := time.Now().Add(patience); ; time.Sleep(50 * time.Millisecond) {
+		if err := json.Unmarshal(v.look(at+"/settings", "teamChange").Props["teamChange"], &change); err != nil {
 			v.t.Fatal(err)
 		}
 		if change.State == "merged" {
@@ -95,7 +95,7 @@ func (v *visitor) sendAndMerge(at string, query url.Values, got shownPreview) sh
 func TestATeamChangeGoesFromThePageToAMerge(t *testing.T) {
 	t.Parallel()
 	repo := newRepository(t)
-	const before = "# ours\ngit.branch_template: task/{id}   # ids\nx.unknown: 1\n"
+	const before = "# ours\ngit.branch_template: task/{id}   # ids\nx.unknown: 1\nprofiles: [go]\n"
 	put(t, filepath.Join(repo.path, ".ai", "config.yaml"), before)
 	gitOut(t, repo.path, nil, "add", "-A")
 	gitOut(t, repo.path, []string{"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@example.invalid", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@example.invalid"},
@@ -108,7 +108,7 @@ func TestATeamChangeGoesFromThePageToAMerge(t *testing.T) {
 
 	query := url.Values{"branch_template": {"reel/{id}"}}
 	got := v.teamPreview(at, query)
-	want := "# ours\ngit.branch_template: reel/{id}   # ids\nx.unknown: 1\n"
+	want := "# ours\ngit.branch_template: reel/{id}   # ids\nx.unknown: 1\nprofiles: [go]\n"
 	if got.Preview.Old != before || got.Preview.New != want || got.Preview.Created || got.Preview.Level != "merge" {
 		t.Fatalf("%+v", got.Preview)
 	}
@@ -149,7 +149,7 @@ func TestATeamChangeGoesFromThePageToAMerge(t *testing.T) {
 		t.Fatal(err)
 	}
 	v.post(at, at+"/autopilot", map[string]string{"to": "free"})
-	for deadline := time.Now().Add(60 * time.Second); len(forge.pulls()) < 2; time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); len(forge.pulls()) < 2; time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("no run: %s", v.get(at).Props["autopilot"])
 		}
@@ -157,7 +157,7 @@ func TestATeamChangeGoesFromThePageToAMerge(t *testing.T) {
 	if head := forge.pulls()[1].Head; head != "reel/change-word" {
 		t.Errorf("the run's branch is %q", head)
 	}
-	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); ; time.Sleep(50 * time.Millisecond) {
 		if merged, _ := forge.merges(); len(merged) == 2 {
 			break
 		}
@@ -240,8 +240,8 @@ func TestAChangeWithoutOriginStandsOnTheDefaultBranch(t *testing.T) {
 	}
 	v.post(at+"/settings", at+"/settings/team", map[string]any{"branch_template": "reel/{id}", "carry": []string{}, "base": got.Preview.Base, "digest": got.Preview.Digest})
 	var change shownChange
-	for deadline := time.Now().Add(60 * time.Second); change.State != "kept"; time.Sleep(50 * time.Millisecond) {
-		if err := json.Unmarshal(v.get(at + "/settings").Props["teamChange"], &change); err != nil {
+	for deadline := time.Now().Add(patience); change.State != "kept"; time.Sleep(50 * time.Millisecond) {
+		if err := json.Unmarshal(v.look(at+"/settings", "teamChange").Props["teamChange"], &change); err != nil {
 			t.Fatal(err)
 		}
 		if time.Now().After(deadline) {
@@ -265,7 +265,7 @@ func TestARunDoesNotTakeABranchOnlyTheForgeHas(t *testing.T) {
 		t.Fatal(err)
 	}
 	v.post(at, at+"/autopilot", map[string]string{"to": "free"})
-	for deadline := time.Now().Add(60 * time.Second); len(forge.pulls()) == 0; time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); len(forge.pulls()) == 0; time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("no pull request: %s", v.get(at).Props["autopilot"])
 		}

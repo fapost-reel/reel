@@ -71,7 +71,7 @@ A decision is one of:
 | `github.account` | Own | `account` | The project's account, on GitHub or on its GitLab |
 | `release.merge` | Not needed | — | Every raise of the version waits for a person, a minor one too, where Jig may let the agent merge it: adr-20261223-a-raised-version-waits-for-a-person |
 | `route.depth` | Own | `route_depth` | "Route depth" of the project, `full` or `lean`, `full` unless set. A task's own `route_depth` in its `state` wins; `hotfix` is a task's alone and such a task runs alone |
-| `verify.full_run` | Reads | `full_run` | `local`, the default: the checks Reel runs before a verification are the full set, but for a change of documents no check reads, which runs none, and for a repeat of a green run, which is carried under both values. `ci`: what changed since the run's base, and the full set is left to CI. Read at the base commit |
+| `verify.full_run` | Changes | `full_run` | `On this Mac` and `In CI` on the page. `local`, the default: the checks Reel runs before a verification are the full set, but for a change of documents no check reads, which runs none, and for a repeat of a green run, which is carried under both values. `ci`: what changed since the run's base, and the full set is left to CI. Read at the base commit. A change to `ci` says before the yes whether checks run on the project's pull requests, or that Reel cannot tell; it forbids nothing |
 | `verify.busy_ttl` | Not needed | — | It guards `jig verify`, which Reel does not run. Reel queues its own checks of one container in memory |
 | `housekeeping.cadence` | Not needed | — | Task folders are Jig's to clean |
 | `housekeeping.fetch` | Not needed | — | Reel fetches the default branch into its own copy before each autopilot run |
@@ -108,6 +108,7 @@ A decision is one of:
 | `address` | machine | Where the page is served: port 4747, and 4749 for next (`reel serve --next`). Shown only; `reel serve --port` changes the port |
 | `data_dir` | machine | Reel's data directory, `~/Library/Application Support/Reel`, and `Reel Next` for next. Shown only; `reel serve --data` changes it |
 | `check_access` | project | What the checks of a task reach on this machine: `closed`, the default, no port; `open`, every port but Reel's own and the page and Reverb of a Reel Next that runs when a check starts, by checks that then run one at a time on the machine. In next it is `closed` whatever is kept. Kept in Reel's database, changed by a person alone |
+| `home_tools` | project | Which versions of tools in the person's home folder the project's runs may read: none, the default, or one version each of nvm's Node and pyenv's Python (`nvm/v20.12.2 pyenv/3.12.1`), chosen by name from what lies there. Kept in Reel's database, changed by a person alone; the repository's files do not ask for it |
 | `conversations` | project | What the agent a person talks with about a task remembers: `one`, the default, one session for the whole task; `new`, each conversation anew, and nothing of what was said is kept. Kept in Reel's database, changed by a person alone |
 
 ## The list of the scripts after a merge
@@ -132,7 +133,11 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `handlers/specs/specs.go` | `within` 2 min for a request over all |
 | `resources/js/pages/Specs.vue` | `freshFor` 30 s before the window's focus reads the default branch again, the tasks alone before it |
 | `resources/js/components/KnowledgeDocument.vue` | `few` 4 files of a glob stand open, the others behind "more"; `compared` 4 million, lines of the one text times lines of the other, above which no difference is shown |
+| `domain/workspace/hometools.go` | `homeVersion`: the name of a tool's version has at most 80 characters |
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `spareProxies` 32 listeners held back, so that a proxy opened after a check began is still closed to it |
+| `domain/lead/teamchange.go` | `ciWithin` 20 s to look whether a project has CI, while the person waits to see a change |
+| `domain/forge/forge.go` | `NewestPulls` 3 pull requests that look reads at the most, found among the `NewestListed` 20 newest |
+| `handlers/settings/change.go` | `previewWithin` 2 min to show a change of the team's file, the fetch of the default branch included |
 | `adapters/container/docker/docker.go` | `callLimit` 10 s for a call of Docker but the check's own command; `answerLimit` 256 MB of an answer |
 | `adapters/container/docker/sweep.go` | `clientGrace` 2 s a client is given to end before the search; 2 s between TERM and KILL in the container |
 | `adapters/runtime/claude-code/container.go` | `includeLimit` 50 files a config of git is followed to, `configLimit` 1 MiB of each |
@@ -152,7 +157,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/nodes/consolidation.go` | `refusedLines` 20 reasons of a refused consolidation, the rest counted |
 | `adapters/tasks/jig/review.go` | `reviewTries` 3 writings of a task's review files when somebody writes in between |
 | `domain/nodes/suspend.go` | `failuresToSuspend` 3 failed autopilot runs in a row |
-| `domain/nodes/findings.go`, `circles.go`, `rounds.go` | `repairLimit` 2 repairs before a person is asked; `minorLimit` 5 P2 and P3 of a report, or of the first report's Noticed; `circleLimit` 3 refusals the same way, told apart by 200 characters; `ignoredLimit` 300 characters of an ignored line |
+| `domain/nodes/findings.go`, `circles.go`, `rounds.go` | `RepairLimit` 2 repairs before a person is asked; `minorLimit` 5 P2 and P3 of a report, or of the first report's Noticed; `circleLimit` 3 refusals the same way, told apart by 200 characters; `ignoredLimit` 300 characters of an ignored line |
 | `domain/lead/lead.go` | Store looked at every 250 ms; 30 s pause after a network or provider failure; grace at stop 15 s, 30 s for a stage that acts outside; `finishing` 30 s to write a result |
 | `domain/lead/outcome.go` | `lookWithin` 1 min for one look at an unknown outcome or at a pause |
 | `domain/lead/changes.go` | `fetchWait` 15 s that a look at a pause waits for the copy of the default branch |
@@ -227,8 +232,11 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/delivery/laravel/laravel.go`, `reverb.go` | `sendWithin` 2 s; `reverbStarts` 10 s, `reverbPause` 1 s |
 | `adapters/delivery/laravel/handlers/frame/frame.go` | `wordsWithin` 2 s to ask a forge for the words of a page, which may start git, ssh or glab |
 | `adapters/delivery/laravel/live/live.go` | Journal looked at every 250 ms, in a `batch` of 500 |
-| `adapters/delivery/laravel/handlers` | `runsShown` 50, `decidedShown` 3, `listed` 50 decisions, `journalShown` 200, `textShown` 200 KiB; `reasonLimit`, which is `acts.ReasonLimit`, for the reason of a dismissed finding; `answerLimit` 4000 characters for a remark on a design and for each answer there |
+| `adapters/delivery/laravel/handlers` | `decidedShown` 3, `listed` 50 decisions, `journalShown` 200, `textShown` 200 KiB; `reasonLimit`, which is `acts.ReasonLimit`, for the reason of a dismissed finding; `answerLimit` 4000 characters for a remark on a design and for each answer there |
+| `adapters/delivery/acts` | `SettledShown` 20 proposals decided lately, on the page "Waiting for you" and in the tool `waiting` |
+| `resources/js/components/CopyId.vue` | "Copied" stands for 2 s after a task's id was copied |
 | `resources/js/components/FileNames.vue` | `few` 5 names of a list are shown, the rest counted |
+| `resources/js/journal.ts` | `shown` 120 characters of a line stand before it is unfolded |
 | `resources/js/live.ts` | `settle` 100 ms, `patience` 3 s, `again` 3 s, `afterRestart` 10 s |
 | `resources/js/pages/Empty.vue` | Asks for projects every 3 s |
 | `resources/js/components/TaskForm.vue`, `taskId.ts` | The goal is 5 to 24 rows high; an id made of a title has at most 60 characters |

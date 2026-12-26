@@ -56,7 +56,7 @@ func (s slowCopy) Create(ctx context.Context, run, repo, project, commit string,
 	close(s.making)
 	select {
 	case <-ctx.Done():
-	case <-time.After(30 * time.Second):
+	case <-time.After(patience):
 	}
 	if s.finished {
 		ctx = context.WithoutCancel(ctx)
@@ -133,7 +133,7 @@ func (d *dialogs) left() (out []string) {
 // nothing waits until no tree, state or process of the dialog is left.
 func (d *dialogs) nothing(name string, pid int) {
 	d.t.Helper()
-	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); ; time.Sleep(20 * time.Millisecond) {
 		left := d.left()
 		alive, err := d.box.Alive(context.Background(), name)
 		if len(left) == 0 && !alive && err == nil && (pid == 0 || gone(pid)) {
@@ -177,7 +177,7 @@ func (v *visitor) request(from, path, body string) *http.Request {
 // dial opens the socket of a ticket.
 func (d *dialogs) dial(id string) *websocket.Conn {
 	d.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), patience)
 	defer cancel()
 	conn, _, err := websocket.Dial(ctx, d.v.origin+"/terminals/"+id, &websocket.DialOptions{
 		HTTPClient: d.v.client, HTTPHeader: http.Header{"Origin": {d.v.origin}},
@@ -194,7 +194,7 @@ func (d *dialogs) dial(id string) *websocket.Conn {
 // daemon has dealt with what an earlier one left, it refuses, and is asked again.
 func (d *dialogs) askUntilCopying(making <-chan struct{}) *websocket.Conn {
 	d.t.Helper()
-	for deadline := time.Now().Add(30 * time.Second); ; {
+	for deadline := time.Now().Add(patience); ; {
 		conn := d.ask()
 		said := make(chan []byte, 1)
 		ctx, cancel := context.WithCancel(context.Background())
@@ -222,7 +222,7 @@ func (d *dialogs) askUntilCopying(making <-chan struct{}) *websocket.Conn {
 // next is the next frame, "" once the socket is closed. binary is what the terminal showed.
 func next(t *testing.T, conn *websocket.Conn) (frame string, binary bool) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), patience)
 	defer cancel()
 	kind, data, err := conn.Read(ctx)
 	if ctx.Err() != nil {
@@ -241,7 +241,7 @@ func (d *dialogs) open() (*websocket.Conn, string, int) {
 	d.t.Helper()
 	// The daemon refuses until what an earlier one left is dealt with.
 	var conn *websocket.Conn
-	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); ; time.Sleep(50 * time.Millisecond) {
 		conn = d.ask()
 		frame, _ := next(d.t, conn)
 		if frame == `{"type":"started"}` {
@@ -302,7 +302,7 @@ func TestADialogEndsWithItsBrief(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), patience)
 	defer cancel()
 	if err := conn.Write(ctx, websocket.MessageBinary, []byte("brief\r")); err != nil {
 		t.Fatal(err)
@@ -360,7 +360,7 @@ func TestStoppingReelEndsItsDialogs(t *testing.T) {
 	go func() {
 		var told []string
 		for {
-			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			ctx, cancel := context.WithTimeout(context.Background(), patience)
 			kind, data, err := conn.Read(ctx)
 			cancel()
 			if err != nil {
@@ -444,14 +444,14 @@ func TestAStageAtWorkIsTalkedAboutAndRunAgain(t *testing.T) {
 	}
 	prop := func(name string, into any) {
 		t.Helper()
-		if err := json.Unmarshal(d.v.get(runAt).Props[name], into); err != nil {
+		if err := json.Unmarshal(d.v.look(runAt, name).Props[name], into); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// at waits until the run's last node has an attempt at work, and is not the one named.
 	at := func(before string) (n node) {
 		t.Helper()
-		for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		for deadline := time.Now().Add(patience); ; time.Sleep(50 * time.Millisecond) {
 			prop("node", &n)
 			if n.ID != before && len(n.Attempts) > 0 && n.Attempts[len(n.Attempts)-1].Status == "running" {
 				return n
@@ -495,7 +495,7 @@ func TestAStageAtWorkIsTalkedAboutAndRunAgain(t *testing.T) {
 	if all := strings.Join(said, "\n"); !strings.Contains(all, "unfinished change as it stood at") {
 		t.Errorf("the page was told %q", all)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), patience)
 	defer cancel()
 	if err := conn.Write(ctx, websocket.MessageBinary, []byte("agree\r")); err != nil {
 		t.Fatal(err)

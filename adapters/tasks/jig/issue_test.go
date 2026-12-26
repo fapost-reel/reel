@@ -35,7 +35,7 @@ func jigNew(t *testing.T, root string, args ...string) (string, error) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, script, append([]string{"task", "new"}, args...)...)
 	cmd.Dir = root
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "NODE_COMPILE_CACHE=" + nodeCache}
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }

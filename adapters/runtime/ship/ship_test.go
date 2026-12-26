@@ -21,6 +21,7 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/internal/prepared"
 )
 
 var _ executors.Runtime = (*Runtime)(nil)
@@ -145,6 +146,13 @@ func (f *fakeForge) Ending(_ context.Context, r forge.Repository, account string
 	return end, nil
 }
 
+func (f *fakeForge) ChecksRun(_ context.Context, r forge.Repository, account, base string) (forge.ChecksRun, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.outbox = append(f.outbox, fmt.Sprintf("checks %s/%s %s %s", r.Owner, r.Name, account, base))
+	return forge.ChecksRun{Seen: true, Looked: 1}, nil
+}
+
 func (f *fakeForge) MergeUnchecked(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
 	return f.Merge(ctx, r, account, number, commit)
 }
@@ -227,30 +235,73 @@ type world struct {
 	ship                 *Runtime
 }
 
-func newWorld(t *testing.T) *world {
-	t.Helper()
-	root := t.TempDir()
-	w := &world{t: t, person: filepath.Join(root, "person"), origin: filepath.Join(root, "origin.git"), node: filepath.Join(root, "node")}
-	git(t, root, "init", "-q", "--bare", w.origin)
-	git(t, root, "init", "-q", w.person)
+// preparedDir is where what the tests of this package build once is kept; TestMain sets it.
+var preparedDir string
+
+// builtWorld is the three repositories of a world, built once: each test gets copies of its own.
+var builtWorld = sync.OnceValues(func() (built struct{ dir, base string }, err error) {
+	// git writes a path as it was given, and the node's config is rewritten by this one.
+	if built.dir, err = os.MkdirTemp(preparedDir, "world"); err != nil {
+		return built, err
+	}
+	person, origin, node := filepath.Join(built.dir, "person"), filepath.Join(built.dir, "origin.git"), filepath.Join(built.dir, "node")
+	run := func(dir string, args ...string) (out string) {
+		if err != nil {
+			return ""
+		}
+		if out, err = tryGit(dir, "", args...); err != nil {
+			err = fmt.Errorf("git %v: %w: %s", args, err, out)
+		}
+		return strings.TrimSpace(out)
+	}
+	put := func(name, content string) {
+		path := filepath.Join(person, name)
+		if err == nil {
+			err = errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte(content), 0o644))
+		}
+	}
+	run(built.dir, "init", "-q", "--template=", "--bare", origin)
+	run(built.dir, "init", "-q", "--template=", person)
 	for name, content := range map[string]string{
 		"code.go": "package a\n", "crlf.txt": "a\r\nb\r\n", "bin": "\x00\x01\x02\xff", "old.txt": "old\n",
 		"run.sh": "#!/bin/sh\n", "moving.txt": "one\ntwo\nthree\n",
 		".ai/knowledge/RULES.md": "# Rules\n", ".ai/knowledge/gone.md": "gone\n",
 	} {
-		write(t, w.person, name, content)
+		put(name, content)
 	}
-	git(t, w.person, "add", "-A")
-	git(t, w.person, "commit", "-qm", "first")
-	write(t, w.person, "code.go", "package a\n\n// second\n")
-	git(t, w.person, "commit", "-qam", "second")
-	w.base = git(t, w.person, "rev-parse", "HEAD")
-	git(t, w.person, "config", "user.name", "Ada Person")
-	git(t, w.person, "config", "user.email", "ada@example.invalid")
-	git(t, w.person, "remote", "add", "origin", w.origin)
-	git(t, w.person, "push", "-q", "origin", "main")
-	git(t, w.person, "remote", "set-url", "origin", "https://ada:"+password+"@github.com/owner/name.git")
-	git(t, root, "clone", "-q", w.person, w.node)
+	run(person, "add", "-A")
+	run(person, "commit", "-qm", "first")
+	put("code.go", "package a\n\n// second\n")
+	run(person, "commit", "-qam", "second")
+	built.base = run(person, "rev-parse", "HEAD")
+	run(person, "config", "user.name", "Ada Person")
+	run(person, "config", "user.email", "ada@example.invalid")
+	run(person, "remote", "add", "origin", origin)
+	run(person, "push", "-q", "origin", "main")
+	run(person, "remote", "set-url", "origin", "https://ada:"+password+"@github.com/owner/name.git")
+	run(built.dir, "clone", "-q", "--template=", person, node)
+	return built, err
+})
+
+func newWorld(t *testing.T) *world {
+	t.Helper()
+	built, err := builtWorld()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	w := &world{t: t, person: filepath.Join(root, "person"), origin: filepath.Join(root, "origin.git"), node: filepath.Join(root, "node"), base: built.base}
+	for _, name := range []string{"person", "origin.git", "node"} {
+		if err := prepared.Copy(filepath.Join(built.dir, name), filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The node is a clone of the person's checkout and names it.
+	err = errors.Join(prepared.Rewrite(filepath.Join(w.node, ".git", "config"), built.dir, root),
+		prepared.Refresh(w.person), prepared.Refresh(w.node))
+	if err != nil {
+		t.Fatal(err)
+	}
 	w.forge = &fakeForge{address: w.origin, accounts: []string{"ada"}, pulls: map[string]forge.PullRequest{}}
 	w.ship = &Runtime{Forge: w.forge, Data: filepath.Join(root, "data")}
 	return w

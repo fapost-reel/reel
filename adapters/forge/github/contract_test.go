@@ -21,6 +21,8 @@ type standing struct {
 	away           string
 	// onMerge is what the branch holds by the time the merge arrives.
 	onMerge string
+	// checksOf is the branch whose workflow run the checks are of, "" for another app's.
+	checksOf string
 }
 
 func (s *standing) add(branch, from string, open bool, sha string) object {
@@ -69,7 +71,8 @@ func (s *standing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "/pulls":
 		var found []object
 		for _, p := range s.pulls {
-			if state := r.URL.Query().Get("state"); state == "all" || state == p["state"] {
+			base := r.URL.Query().Get("base")
+			if state := r.URL.Query().Get("state"); (state == "all" || state == p["state"]) && (base == "" || base == p["base"].(object)["ref"]) {
 				found = append(found, p)
 			}
 		}
@@ -109,11 +112,20 @@ func (s *standing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		reply(200, s.pulls[n-1])
 	case strings.HasSuffix(path, "/check-runs"):
-		reply(200, object{"total_count": 1, "check_runs": []object{run("test", "completed", "success", 1, 1, 1)}})
+		one := run("test", "completed", "success", 1, 1, 1)
+		if s.checksOf != "" {
+			one["app"] = object{"id": 1, "slug": "github-actions"}
+		}
+		reply(200, object{"total_count": 1, "check_runs": []object{one}})
 	case strings.HasSuffix(path, "/statuses"):
 		reply(200, []object{})
 	case path == "/actions/runs":
-		reply(200, object{"total_count": 0, "workflow_runs": []object{}})
+		flows := []object{}
+		if s.checksOf != "" {
+			flows = append(flows, object{"id": 1, "check_suite_id": 1, "workflow_id": 1, "event": "push", "head_branch": s.checksOf,
+				"status": "completed", "conclusion": "success", "run_attempt": 1})
+		}
+		reply(200, object{"total_count": len(flows), "workflow_runs": flows})
 	default:
 		reply(404, object{})
 	}
@@ -159,6 +171,7 @@ func TestContract(t *testing.T) {
 					p["head"].(object)["sha"], p["base"].(object)["ref"] = commits[len(commits)-1], base
 				})
 			},
+			ChecksOf:    func(branch string) { do(func() { s.checksOf = branch }) },
 			Close:       func() { do(func() { s.pulls[0]["state"] = "closed" }) },
 			Move:        func(sha string) { do(func() { s.pulls[0]["head"].(object)["sha"] = sha }) },
 			MoveOnMerge: func(sha string) { do(func() { s.onMerge = sha }) },

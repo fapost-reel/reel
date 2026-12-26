@@ -14,6 +14,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/specs"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/waiting"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
 )
 
@@ -27,6 +28,7 @@ type Handlers struct {
 	Projects  *projects.Handler
 	Settings  *settings.Handler
 	Specs     *specs.Handler
+	Waiting   *waiting.Handler
 	Terminals *terminal.Terminals
 }
 
@@ -36,6 +38,9 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}", h.Runs.Show)
 	r.Get("/projects/{project}/runs/{run}", h.Runs.Show)
 	r.Get("/projects/{project}/decisions", h.Decisions.Index)
+	r.Get("/projects/{project}/waiting", h.Waiting.Show)
+	r.Post("/projects/{project}/proposals/{proposal}/take", h.Waiting.Take)
+	r.Post("/projects/{project}/proposals/{proposal}/decline", h.Waiting.Decline)
 	r.Get("/projects/{project}/queue", h.Queue.Show)
 	r.Post("/projects/{project}/queue/change", h.Queue.Change)
 	r.Post("/projects/{project}/queue/prune", h.Queue.Prune)
@@ -97,7 +102,8 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}/machine", h.Settings.Machine)
 	r.Get("/projects/{project}/settings", h.Settings.Show)
 	r.Get("/projects/{project}/settings/base", h.Settings.Base)
-	r.Get("/projects/{project}/settings/team/preview", h.Settings.Preview)
+	// It fetches the default branch and may ask the forge for a CI, within a limit of its own.
+	r.Get("/projects/{project}/settings/team/preview", h.Settings.Preview).Timeout(0)
 	r.Post("/projects/{project}/settings/team", h.Settings.Send)
 	r.Post("/projects/{project}/settings/parallel", h.Settings.Parallel)
 	r.Post("/projects/{project}/settings/checks_wait", h.Settings.ChecksWait)
@@ -113,6 +119,8 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}/settings/scripts", h.Settings.ReadScripts).Timeout(0)
 	r.Post("/projects/{project}/settings/scripts/allow", h.Settings.AllowScripts).Timeout(0)
 	r.Post("/projects/{project}/settings/scripts/off", h.Settings.ScriptsOff)
+	r.Get("/projects/{project}/settings/home_tools", h.Settings.ReadHomeTools)
+	r.Post("/projects/{project}/settings/home_tools", h.Settings.ChooseHomeTool)
 	r.Get("/reel", h.Settings.Reel)
 	r.Post("/reel/switch", h.Settings.SwitchBuild)
 	r.Post("/reel/back", h.Settings.BackBuild)

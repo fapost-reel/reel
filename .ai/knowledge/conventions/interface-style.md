@@ -125,8 +125,20 @@ The values, for both themes, are in `adapters/delivery/laravel/resources/css/tok
 - A button names its action: "Add to queue", not "OK".
 - A button that cancels a run says so, never "Close", and asks in its place before it does: `CancelAsk.vue`, at every stop and in the
   header. "Close" only puts a panel, a window or a message away. Checked for every kind of stop by `resources/js/cancel.test.ts`.
+- A task's id that a page shows as the name of a row, a card or a run has `CopyId.vue` beside it, never inside another button. "Copied" and a
+  refusal lie over the page, so nothing moves; a refusal holds the id selected.
 - An error says what happened, then what to do: "Give the task a title. It names the run and the pull request."
 - English, terms of `GLOSSARY.md`, sentence case.
+
+### The journal of a run
+
+- It is told in words, newest first: one entry for a stage, with what was made or what went wrong, how long it took and, while it
+  runs, what goes on now. What happened in a stage is folded under it. Waits, decisions and the end of a run are entries of their own.
+- Every kind of record of a run has a row in `kinds` of `resources/js/journal.ts`. Checked by `handlers/runs/kinds_test.go`, which reads the
+  source of what writes records: a new kind without words fails it, and so does a new way to put a kind together.
+- `Raw` shows the records as they are written. No text is cut without a way to read the whole by a press and by keyboard.
+- The page groups the records, never the handler: they come in parts of 200 and live, and a part may begin in the middle of a stage.
+- What failed is read from the verification's own text (`artifacts.FailedNames`). Where a package was left to CI and not named, none is named.
 
 ## Example
 

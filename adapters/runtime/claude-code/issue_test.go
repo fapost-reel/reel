@@ -35,8 +35,8 @@ func issueRecording(t testing.TB, name string) []byte {
 // newIssue is a runtime with a home of its own, and a request for SRD-1.
 func newIssue(t *testing.T, stream []byte) *issueRun {
 	t.Helper()
-	t.Setenv("HOME", realDir(t))
 	f := newRun(t, stream, artifacts.Specification)
+	f.runtime.home = realDir(t)
 	server := filepath.Join(filepath.Dir(f.runtime.Program), "tracker-server")
 	stub(t, server, "#!/bin/sh\n")
 	return &issueRun{f, tracker.Request{
@@ -47,6 +47,19 @@ func newIssue(t *testing.T, stream []byte) *issueRun {
 		Number:   "SRD-1",
 		Executor: executors.Executor{Runtime: "claude-code", Provider: "subscription", Model: "haiku"},
 	}, server}
+}
+
+// What a test writes into a home stays out of the person's, and its tests run beside each other.
+func TestAReadingOfATestHasAHomeOfItsOwn(t *testing.T) {
+	t.Parallel()
+	f := newIssue(t, nil)
+	person, err := homeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, home, err := f.runtime.locate(); err != nil || home == person {
+		t.Errorf("the home of the test is %q, %v; the process has %q", home, err, person)
+	}
 }
 
 func (f *issueRun) read(t *testing.T, ctx context.Context) tracker.Reading {
@@ -90,6 +103,7 @@ func (f *issueRun) files(t *testing.T) (all string) {
 }
 
 func TestReadIssueGivesTheIssue(t *testing.T) {
+	t.Parallel()
 	f := newIssue(t, issueRecording(t, "success"))
 	reading := f.read(t, context.Background())
 	// The server gives no address of the page, and the scripted model made one up.
@@ -113,11 +127,12 @@ func TestReadIssueGivesTheIssue(t *testing.T) {
 }
 
 func TestWhatAReadingGets(t *testing.T) {
+	t.Parallel()
 	f := newIssue(t, issueRecording(t, "success"))
 	f.ask.Config.Command = []string{"tracker-server", "--read-only", "a b"}
 	f.ask.Config.Tools = []string{"get_issue", "get_issue_comments"}
 	f.ask.Config.Hosts = []string{"tracker.example.com", "api.anthropic.com"}
-	home, _ := homeDir()
+	home, _ := f.runtime.homeDir()
 	write(t, filepath.Join(home, ".config", "tracker", "login"), "x")
 	f.ask.Config.Reads = []string{"~/.config/tracker"}
 	var config, prompt []byte
@@ -185,7 +200,7 @@ func TestWhatAReadingGets(t *testing.T) {
 
 func TestTheServersProgram(t *testing.T) {
 	f := newIssue(t, nil)
-	home, _ := homeDir()
+	home, _ := f.runtime.homeDir()
 	stub(t, filepath.Join(home, "serve"), "#!/bin/sh\n")
 	write(t, filepath.Join(home, "plain"), "")
 	link := filepath.Join(realDir(t), "link")
@@ -213,6 +228,7 @@ func TestTheServersProgram(t *testing.T) {
 
 // What the start of the CLI shows ends it at once: the fake's CLI would run on for good.
 func TestTheStartEndsTheReading(t *testing.T) {
+	t.Parallel()
 	const other = `{"type":"system","subtype":"init","mcp_servers":[{"name":"tracker","status":"connected"},{"name":"another","status":"connected"}],"tools":["mcp__tracker__get_issue"]}`
 	for name, c := range map[string]struct {
 		stream  []byte
@@ -247,6 +263,7 @@ func TestTheStartEndsTheReading(t *testing.T) {
 // What the tracker answered is known only when every call of a named tool gave a text: else a later
 // reading could be called the same though a part of it was never seen.
 func TestTheTrackersAnswersAreKnownWhole(t *testing.T) {
+	t.Parallel()
 	success := issueRecording(t, "success")
 	call := func(id string) string {
 		return `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"` + id + `","name":"mcp__tracker__get_issue","input":{"id":"inner-7"}}]}}` + "\n"
@@ -286,6 +303,7 @@ func TestTheTrackersAnswersAreKnownWhole(t *testing.T) {
 }
 
 func TestHowAReadingEnds(t *testing.T) {
+	t.Parallel()
 	success := issueRecording(t, "success")
 	// The same answer with no call of the server: the agent made the issue up.
 	var invented [][]byte
@@ -323,6 +341,7 @@ func TestHowAReadingEnds(t *testing.T) {
 }
 
 func TestASecretOfTheServerGoesNowhere(t *testing.T) {
+	t.Parallel()
 	key := fakeToken()
 	stream := bytes.ReplaceAll(issueRecording(t, "success"), []byte("The export stops."), []byte("The export stops. "+key))
 	f := newIssue(t, stream)
@@ -362,6 +381,7 @@ func (f *issueRun) reading(t *testing.T, ctx context.Context) <-chan tracker.Rea
 }
 
 func TestOneReadingAtATime(t *testing.T) {
+	t.Parallel()
 	f := newIssue(t, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	first := f.reading(t, ctx)
@@ -382,6 +402,7 @@ func TestOneReadingAtATime(t *testing.T) {
 }
 
 func TestAReadingHasALimit(t *testing.T) {
+	t.Parallel()
 	f := newIssue(t, nil)
 	f.sandbox.hold, f.runtime.issueLimit = true, 50*time.Millisecond
 	if reading := f.read(t, context.Background()); reading.Outcome != tracker.TimedOut || len(f.left(t)) != 0 {
@@ -390,6 +411,7 @@ func TestAReadingHasALimit(t *testing.T) {
 }
 
 func TestCloseIssuesEndsTheReading(t *testing.T) {
+	t.Parallel()
 	f := newIssue(t, nil)
 	// The stop takes a while.
 	f.sandbox.last = func(string) { time.Sleep(200 * time.Millisecond) }
@@ -413,6 +435,7 @@ func TestCloseIssuesEndsTheReading(t *testing.T) {
 }
 
 func TestACallerWhoLeavesMidway(t *testing.T) {
+	t.Parallel()
 	f := newIssue(t, issueRecording(t, "success"))
 	ctx, cancel := context.WithCancel(context.Background())
 	f.store.onRead = cancel
@@ -423,6 +446,7 @@ func TestACallerWhoLeavesMidway(t *testing.T) {
 }
 
 func TestAStopNobodyProved(t *testing.T) {
+	t.Parallel()
 	f := newIssue(t, issueRecording(t, "success"))
 	f.sandbox.stopErr = errors.New("a process stays")
 	reading := f.read(t, context.Background())
@@ -448,6 +472,7 @@ func TestAStopNobodyProved(t *testing.T) {
 }
 
 func TestSweepIssues(t *testing.T) {
+	t.Parallel()
 	f := newIssue(t, nil)
 	for _, name := range []string{"issue-old", "attempt-1"} {
 		write(t, filepath.Join(f.runtime.Data, "state", name, "state", "mcp.json"), "{}")
@@ -461,6 +486,7 @@ func TestSweepIssues(t *testing.T) {
 }
 
 func TestAReadingThatIsNotStarted(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		set  func(f *issueRun)
 		kind executors.ErrorKind
@@ -472,7 +498,7 @@ func TestAReadingThatIsNotStarted(t *testing.T) {
 		"no token":         {func(f *issueRun) { f.store.savedErr = errors.New("locked") }, executors.Configuration, "token"},
 		"an old token":     {func(f *issueRun) { f.store.saved = time.Now().Add(-tokenLife) }, executors.Authentication, "expires"},
 		"Reel's own data": {func(f *issueRun) {
-			home, _ := homeDir()
+			home, _ := f.runtime.homeDir()
 			f.runtime.Data = filepath.Join(home, "data")
 			write(t, filepath.Join(home, "data", "x"), "")
 			f.ask.Config.Reads = []string{"~/data"}

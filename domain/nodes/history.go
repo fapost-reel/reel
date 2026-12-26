@@ -66,7 +66,7 @@ func interventions(tx Tx, run string) (out []Intervention, err error) {
 	const decided = "decision."
 	events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{
 		decided, pullHeld, PullAgain, PullMerged, PullLeft, PullUnwatched, "class.kept", planUnchecked,
-		ScriptAsked, ScriptStop, ScriptLeft, external.Ended, "run." + string(RunCancelled),
+		ScriptAsked, ScriptStop, ScriptLeft, external.Ended, "run." + string(RunCancelled), proposalPrefix,
 	}})
 	if err != nil {
 		return nil, err

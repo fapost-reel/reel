@@ -61,6 +61,9 @@ type Request struct {
 	// Clean clears a text that is quoted from a report of secrets and places of this machine; nil
 	// leaves it.
 	Clean func(string) string
+	// Began is told of each command of the checks when it starts, with the folder of the tree cut out of
+	// it, and nil for nobody. A question to a tool is no command of the checks.
+	Began func(command string)
 }
 
 // Tree is the files of the tree that is checked.
@@ -133,6 +136,27 @@ type Runner interface {
 	Run(ctx context.Context, c Command) (Done, error)
 }
 
+// told says what starts before it runs it.
+type told struct {
+	Runner
+	began func(string)
+	root  string
+}
+
+func (t told) Run(ctx context.Context, c Command) (Done, error) {
+	if !c.Question {
+		line := strings.Join(c.Args, " ")
+		if t.root != "" {
+			line = strings.ReplaceAll(strings.ReplaceAll(line, t.root+"/", ""), t.root, ".")
+		}
+		if len(c.Without) > 0 {
+			line += ", without the change"
+		}
+		t.began(line)
+	}
+	return t.Runner.Run(ctx, c)
+}
+
 // all is the decision that no filter narrows.
 const all = "ALL"
 
@@ -156,6 +180,10 @@ type checks struct {
 
 // Run runs the checks of every profile of the request.
 func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, error) {
+	if req.Began != nil {
+		// Around the runner, so that no way of starting a command goes untold.
+		runner = told{runner, req.Began, req.Root}
+	}
 	c := &checks{req: req, files: tree.Files(), tree: tree, run: runner}
 	var report Report
 	names := req.Profiles
@@ -237,6 +265,10 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 			of = "What is carried is of what changed since %.12s alone"
 		}
 		report.notes = append(report.notes, fmt.Sprintf(of+"; the full set is left to CI (verify.full_run: ci).", req.Base))
+	}
+	if req.FullRun == "ci" && unread == nil && reused == nil && len(results) > 0 && report.Verdict == Passed && !report.passedAny() &&
+		!slices.ContainsFunc(req.Changed, func(name string) bool { return !IsDocument(name) }) {
+		report.notes = append(report.notes, artifacts.OnlyDocuments)
 	}
 	var rules []string
 	for _, name := range req.Changed {

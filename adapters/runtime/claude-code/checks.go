@@ -104,7 +104,7 @@ func (a *attempt) checked() (node cli, end *executors.Result) {
 	// The scripts of the gate run on the very change the checks passed, before an agent could leave
 	// anything there.
 	if err == nil && a.stopErr == nil && report.Verdict == verify.Passed && a.request.Hooks != nil && len(a.request.Hooks.Paths) > 0 {
-		err = a.gate(ctx, &report, nil)
+		err = a.gate(ctx, &report, nil, a.emit)
 	}
 	outcome := func(res executors.Result) (cli, *executors.Result) { return cli{}, &res }
 	// broken is why the checks, or the start after them, were broken off.
@@ -218,8 +218,9 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 			return none, err
 		}
 	}
-	// What a container gave is neither carried nor kept: it is not only the tree that was checked.
-	if box != nil {
+	// What a container gave is neither carried nor kept: it is not only the tree that was checked. Nor is
+	// what a tool of the home folder ran: a package installed into it changes no key.
+	if box != nil || len(a.request.Tools) > 0 {
 		kept = nil
 	}
 	if kept != nil {
@@ -237,6 +238,8 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 		Evidence: a.request.Checks.Evidence, Before: filepath.Join(a.limits.State, copyDir), Stacks: a.request.Checks.Stacks,
 		Main:   main,
 		Proves: a.request.Checks.Proves, Compares: a.request.Checks.Compares, Clean: a.clear,
+		// What runs now, for the page: the checks are silent for minutes.
+		Began: func(command string) { a.emit("check", short(a.clear(command))) },
 	}
 	if a.request.Hooks != nil {
 		req.Scripts = a.request.Hooks.All
@@ -572,7 +575,7 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 		process, err = a.runtime.Sandbox.Start(ctx, here.limits, workspace.Command{
 			// The login shell of the agent's own commands, so that a check finds the tools they find.
 			Path: "/bin/zsh", Args: append([]string{"-lc", `exec "$@"`, "zsh"}, here.args...),
-			Env: override(nodeEnv(a.program, a.home, a.limits.State), here.env...), Stdin: stdin, Stdout: toStdout, Stderr: stderr,
+			Env: override(a.env(), here.env...), Stdin: stdin, Stdout: toStdout, Stderr: stderr,
 		})
 	}
 	_ = toStdout.Close()

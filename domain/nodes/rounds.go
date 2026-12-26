@@ -215,7 +215,7 @@ func (e *Engine) hold(c *change, r *Run, n *Node, steps history) error {
 
 // repairable reports whether there is a change of the run to repair and a repair left for it.
 func repairable(r *Run, steps history, repairs []Decision) bool {
-	return steps.wrote(r.ID) >= 0 && len(repairs) < repairLimit
+	return steps.wrote(r.ID) >= 0 && len(repairs) < RepairLimit
 }
 
 // checkFacts says whether a verification that did not pass, or a refusal of the project's scripts,

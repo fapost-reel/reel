@@ -141,6 +141,14 @@ func DidNotPass(kind Kind, content []byte) bool {
 	return kind == Refusal || (kind == Verification || kind == Review) && result == "failed"
 }
 
+// ResultOf is what a verification says of the work, "passed" or "failed", and "" for one that says neither.
+func ResultOf(content []byte) string {
+	if result, _ := jigformat.ParseDocument(content).Get("result"); result == "passed" || result == "failed" {
+		return result
+	}
+	return ""
+}
+
 // ParseQuestions reads a questions artifact and refuses one that leaves nothing to choose.
 func ParseQuestions(content []byte) ([]Question, error) {
 	var f questionsFile

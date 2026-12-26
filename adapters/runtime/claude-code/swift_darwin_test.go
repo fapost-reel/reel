@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -42,14 +43,69 @@ func swiftPackage(manifest, library, want string) map[string]string {
 
 const twoLibrary = "public func two() -> Int { 2 }\n"
 
-// swiftRun is a verification of the files, skipped where a node finds no swift or this Mac has no Xcode,
-// whose XCTest a package's tests need.
-func swiftRun(t *testing.T, files map[string]string) *fixtureRun {
+// swiftCommand is the profile with another command for a role, which the script passes on as it is. With
+// true a case builds only in the role it asserts.
+func swiftCommand(profile, role, command string) string {
+	return strings.Replace(profile, "checks."+role+".command: swift", "checks."+role+".command: "+command, 1)
+}
+
+// needsSwift skips where a node finds no swift or this Mac has no Xcode, whose XCTest a package's tests need.
+func needsSwift(t *testing.T) {
 	t.Helper()
 	installed(t, "swift")
 	if err := exec.Command("/usr/bin/xcrun", "--find", "xctest").Run(); err != nil {
 		t.Skip("this Mac has no Xcode")
 	}
+}
+
+// xcrunPath is where the state of an attempt holds the answers of xcrun that Reel gave a command.
+const xcrunPath = "checks/REEL_SWIFT/xcrun_db"
+
+// xcrunAsked are the answers of xcrun of xcrunAnswers, and who finds them.
+var xcrunAsked struct {
+	sync.Once
+	ok bool
+}
+
+// xcrunAnswers is the file of answers that Reel itself asks xcrun for. The first case to ask runs a check in
+// the real sandbox, which goes red when Reel gave its command no answers, and it has to pass. Nothing is
+// compiled there.
+func xcrunAnswers(t *testing.T) string {
+	t.Helper()
+	answers := filepath.Join(builtDir, "xcrun_db")
+	xcrunAsked.Do(func() {
+		files := swiftPackage("", twoLibrary, "2")
+		files[".ai/profiles/swift/profile.yaml"] = swiftCommand(swiftCommand(swiftProfile, "build", "/bin/sh look.sh"), "tests", "true")
+		// The keys of two questions that the script of a command does not ask by itself.
+		files["look.sh"] = `grep -aq 'metal|' "$xcrun_db" && grep -aq 'xros|' "$xcrun_db" || { echo "no answers of xcrun came"; exit 1; }
+`
+		f := stacking(t, files, "swift")
+		f.runtime.Sandbox = &copying{Sandbox: f.runtime.Sandbox, path: xcrunPath, to: answers}
+		verdict(t, f, "swift: tests (swift test): pass (", "passed")
+		xcrunAsked.ok = true
+	})
+	if !xcrunAsked.ok {
+		t.Fatal("a check did not find the answers of xcrun")
+	}
+	return answers
+}
+
+// swiftRun is a verification of the files whose commands find xcrun's answers ready, so that Reel's own
+// question of them is answered at once.
+func swiftRun(t *testing.T, files map[string]string) *fixtureRun {
+	t.Helper()
+	needsSwift(t)
+	// Asked for before a place among the builds is taken: the one who asks would otherwise wait for it.
+	answers := xcrunAnswers(t)
+	f := swiftRunCold(t, files)
+	f.runtime.Sandbox = warmed{f.runtime.Sandbox, xcrunPath, answers}
+	return f
+}
+
+// swiftRunCold is swiftRun where nothing is ready, as on a node.
+func swiftRunCold(t *testing.T, files map[string]string) *fixtureRun {
+	t.Helper()
+	needsSwift(t)
 	swiftBuilds <- struct{}{}
 	t.Cleanup(func() { <-swiftBuilds })
 	return stacking(t, files, "swift")
@@ -111,21 +167,11 @@ func TestASwiftProjectInTheRealSandbox(t *testing.T) {
     targets: [.target(name: "Tiny", dependencies: [.product(name: "Dep", package: "dep")]),
     .executableTarget(name: "tiny-tool", dependencies: ["Tiny"]), .testTarget(name: "TinyTests", dependencies: ["Tiny"])])`
 
-	// The state lies under Application Support, so its path holds a space.
-	t.Run("passes", func(t *testing.T) {
-		t.Parallel()
-		f := swiftRun(t, swiftPackage("", twoLibrary, "2"))
-		f.runtime.Data = filepath.Join(realDir(t), "Application Support", "a b'$x")
-		res := verdict(t, f, tests+"pass (", "passed")
-		if !strings.Contains(string(res.Artifact), build+"pass (") {
-			t.Errorf("%s", res.Artifact)
-		}
-		untouched(t, f, ".build", "Package.resolved")
-	})
-
 	t.Run("a red test of each kind", func(t *testing.T) {
 		t.Parallel()
-		f := swiftRun(t, swiftPackage("", twoLibrary, "3"))
+		files := swiftPackage("", twoLibrary, "3")
+		files[".ai/profiles/swift/profile.yaml"] = swiftCommand(swiftProfile, "build", "true")
+		f := swiftRun(t, files)
 		res := verdict(t, f, tests+"fail (", "failed")
 		for _, want := range []string{"XCTAssertEqual failed", "Expectation failed"} {
 			if !strings.Contains(string(res.Artifact), want) {
@@ -146,12 +192,15 @@ func TestASwiftProjectInTheRealSandbox(t *testing.T) {
 	t.Run("a release build", func(t *testing.T) {
 		t.Parallel()
 		files := swiftPackage("", twoLibrary, "2")
-		files[".ai/profiles/swift/profile.yaml"] = strings.Replace(swiftProfile, "checks.build.full: build", "checks.build.full: build -c release", 1)
+		files[".ai/profiles/swift/profile.yaml"] = strings.Replace(swiftCommand(swiftProfile, "tests", "true"),
+			"checks.build.full: build", "checks.build.full: build -c release", 1)
 		verdict(t, swiftRun(t, files), build+"pass (", "passed")
 	})
 
 	// The build system starts clang too with the environment cleared, and the assembler's step writes a
-	// temporary file.
+	// temporary file. The state lies under Application Support, so its path holds a space. This is the cold
+	// case: it finds no answers of xcrun ready, as a run on a node does not, so that a build which needs
+	// what only a cold one writes is seen.
 	t.Run("C, C++ and assembler", func(t *testing.T) {
 		t.Parallel()
 		files := swiftPackage(`let package = Package(name: "Tiny", targets: [.target(name: "C"), .target(name: "Tiny", dependencies: ["C"]),
@@ -162,7 +211,8 @@ func TestASwiftProjectInTheRealSandbox(t *testing.T) {
 		files["Sources/C/one.c"] = "#include \"c.h\"\nint one(void) { return 1; }\n"
 		files["Sources/C/size.cpp"] = "#include \"c.h\"\n#include <vector>\nint size(void) { return (int)std::vector<int>{7}.size(); }\n"
 		files["Sources/C/zero.S"] = ".globl _zero\n.p2align 2\n_zero:\n#ifdef __arm64__\n mov w0, #0\n#else\n xorl %eax, %eax\n#endif\n ret\n"
-		f := swiftRun(t, files)
+		f := swiftRunCold(t, files)
+		f.runtime.Data = filepath.Join(realDir(t), "Application Support", "a b'$x")
 		res := verdict(t, f, tests+"pass (", "passed")
 		if !strings.Contains(string(res.Artifact), build+"pass (") {
 			t.Errorf("%s", res.Artifact)
@@ -193,8 +243,7 @@ func TestASwiftProjectInTheRealSandbox(t *testing.T) {
 		files["In (a)/Local/Package.swift"] = "// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: \"Local\", " +
 			"products: [.library(name: \"Local\", targets: [\"Local\"])], targets: [.target(name: \"Local\")])\n"
 		files["In (a)/Local/Sources/Local/L.swift"] = "public func here() -> Int { 1 }\n"
-		files[".ai/profiles/swift/profile.yaml"] = strings.Replace(swiftProfile,
-			"checks.build.command: swift", "checks.build.command: /bin/sh look.sh", 1)
+		files[".ai/profiles/swift/profile.yaml"] = swiftCommand(swiftProfile, "build", "/bin/sh look.sh")
 		files["look.sh"] = `[ "$*" = build ] || { echo "it was given: $*"; exit 1; }
 [ -x "$SWIFT_EXEC" ] || { echo "nothing was set up"; exit 1; }
 [ -d "$REEL_SWIFT/build/checkouts/dep" ] || { echo "the packages did not come"; exit 1; }
@@ -216,9 +265,11 @@ func TestASwiftProjectInTheRealSandbox(t *testing.T) {
 	t.Run("a carried binary of the project's own", func(t *testing.T) {
 		t.Parallel()
 		const url, sum = "https://dep.invalid/B.zip", "73d48693ae5a942c5866c95d9bd31131879406092450c92205d39c45087de069"
-		f := swiftRun(t, swiftPackage(`let package = Package(name: "Tiny", targets: [.binaryTarget(name: "B", url: "`+url+`", checksum: "`+sum+`"),
+		files := swiftPackage(`let package = Package(name: "Tiny", targets: [.binaryTarget(name: "B", url: "`+url+`", checksum: "`+sum+`"),
     .target(name: "Tiny"), .executableTarget(name: "tiny-tool", dependencies: ["Tiny"]), .testTarget(name: "TinyTests", dependencies: ["Tiny"])])`,
-			twoLibrary, "2"))
+			twoLibrary, "2")
+		files[".ai/profiles/swift/profile.yaml"] = swiftCommand(swiftProfile, "build", "true")
+		f := swiftRun(t, files)
 		write(t, filepath.Join(f.request.Tree, ".build", "artifacts", "myapp", "B", "B.xcframework", "Info.plist"), `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict><key>AvailableLibraries</key><array/><key>CFBundlePackageType</key><string>XFWK</string>
 <key>XCFrameworkFormatVersion</key><string>1.0</string></dict></plist>

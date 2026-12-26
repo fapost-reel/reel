@@ -161,6 +161,15 @@ func (e *Engine) Notes(ctx context.Context, run string) (notes []string, err err
 			// Which system CI runs on Reel does not know.
 			notes = append(notes, "Left to CI, not checked here: "+strings.Join(left, "; ")+". "+artifacts.MacUnchecked)
 		}
+		// Whoever merges it on the forge is not asked on the page. Of a run from before it was written
+		// down nothing is said, so that a repeat says the same.
+		own, err := OwnChecksOf(tx, run)
+		if err != nil {
+			return err
+		}
+		if own.Known && !own.All() {
+			notes = append(notes, "The project's checks: "+own.Lack()+".")
+		}
 		proven, err := (&change{Tx: tx, ctx: ctx, content: e.Content}).evidenceNotes(&r)
 		notes = append(notes, proven...)
 		return err

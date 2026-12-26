@@ -171,9 +171,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var found []map[string]any
 		for _, m := range s.Merges {
 			state := query.Get("state")
-			if (state == "" || state == "all" || state == m.State) && (query.Get("source_branch") == "" || query.Get("source_branch") == m.Source) {
+			if (state == "" || state == "all" || state == m.State) && (query.Get("source_branch") == "" || query.Get("source_branch") == m.Source) &&
+				(query.Get("target_branch") == "" || query.Get("target_branch") == m.Target) {
 				found = append(found, shown(m))
 			}
+		}
+		if query.Get("order_by") == "created_at" && query.Get("sort") == "desc" {
+			slices.Reverse(found)
 		}
 		reply(200, paged(w, query, found))
 	case path == "/merge_requests" && r.Method == http.MethodPost:
@@ -317,7 +321,8 @@ func NewGlab(t testing.TB, host, user string) *Glab {
 { echo "args: $*"; echo "cwd: $(pwd -P)"; /usr/bin/env; } >> '` + log + `'
 dir='` + dir + `'
 [ -n "$GLAB_CONFIG_DIR" ] && dir=$GLAB_CONFIG_DIR
-read_() { cat "$dir/$1" 2>/dev/null; }
+# The shell reads by itself: this program is started again and again, and each cat is one more start.
+read_() { [ -f "$dir/$1" ] || return 0; line=; IFS= read -r line < "$dir/$1"; printf '%s\n' "$line"; }
 token=$(read_ token); user=$(read_ user)
 # As the real one, which looks into the repository it is started in and prefers the environment.
 [ -f "$PWD/.git/glab-cli/config.yml" ] && token=token-of-the-repository

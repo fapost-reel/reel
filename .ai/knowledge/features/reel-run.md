@@ -81,10 +81,14 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - In a manual run Reel writes its own fields of the consolidation into the documents of the person's checkout
   (feature-knowledge).
 - The merge of a manual run, of any change that raises the version
-  (adr-20261223-a-raised-version-waits-for-a-person) and of a run that left a check to CI
-  (adr-20261224-a-person-opens-this-macs-ports-to-the-checks) waits for a person after `pull.ready`, with no look at the forge meanwhile; the limit of the wait
+  (adr-20261223-a-raised-version-waits-for-a-person), of a run that left a check to CI
+  (adr-20261224-a-person-opens-this-macs-ports-to-the-checks) and of one whose work Reel did not check itself
+  (adr-20261226-work-reel-did-not-check-waits-for-a-person, proposed) waits for a person after `pull.ready`, with no look at the forge meanwhile; the limit of the wait
   counts from ship until they are asked, and from their yes or "Check again" after it. It ends a wait for checks, never one whose checks
   have passed: a Mac that slept all night still asks, or merges what was allowed.
+- What Reel checked itself is the last `checks.ran` of the run, written with each verification: `all`, `none`, or `part` and the profiles Reel
+  does not run. No event, or another word, is not known and holds the merge. The leader says whether it asked for checks (`Result.Checked`), and
+  the lines of Reel's section say what ran (`artifacts.RanHere`): whoever changes a line of `domain/verify` keeps its `ran_test.go` green.
 - A file named `demo` in the data directory keeps the daemon from leading runs: `reel-demo` fills such a directory with
   runs of a fake executor, and a real agent would carry them on.
 - The level is read again in the transaction that claims ship, right before anything is pushed or written, and before
@@ -322,7 +326,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   and a repeat finds the branch.
 - A changed git name or e-mail between two tries of ship gives another commit, and the second is refused.
 - Proxies and certificates that stand only in the person's git settings are not used for the push.
-- A program installed in the home folder, node from nvm among them, is not seen by a check; `/opt/homebrew/bin` and the system's are.
+- A program installed in the home folder is not seen by a run, but for one version of Node from nvm and of Python from pyenv that a person
+  chose for the project (adr-20261226-a-person-lets-runs-read-one-tool-of-the-home-folder); `/opt/homebrew/bin` and the system's are.
 - A check that needs a port runs only in a project a person opened. What the sandbox refuses is left to CI at the levels Pull request and
   Merge; at the others the run waits for a person, whose ways on are a rework, another try or closing the run. Of Reel itself
   `cmd/reel`, `adapters/delivery/daemon` and the adapters that start a sandbox of their own are always left: they need a sandbox in a sandbox or
