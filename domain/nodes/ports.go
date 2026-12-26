@@ -158,7 +158,9 @@ type RunFilter struct {
 // first. An empty Types selects all, an entry that ends in "." selects every type it starts. Before
 // 0 and Limit 0 mean no bound.
 type EventFilter struct {
-	Run           string
+	Run string
+	// Every selects the events of every run instead, and leaves out those of none.
+	Every         bool
 	Types         []string
 	After, Before int64
 	Limit         int

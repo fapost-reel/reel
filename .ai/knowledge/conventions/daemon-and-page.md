@@ -40,6 +40,8 @@ reviewed_at: 2026-12-26
 **The live messages** (`adapters/delivery/laravel/live`)
 
 - MAY join several events into one message, and send one twice.
+- MUST send each message to the project's channel and to `projects`, which the page of all projects listens to: a project added after that page was opened is
+  heard there too.
 - MUST tell of every run that has new events, and go on after a failure without passing over what was not sent.
 - MUST NOT carry contents of artifacts, texts of events or amounts, or change data.
 
@@ -65,6 +67,7 @@ adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
   such as Jig's queue, is read after it: a change in between is then on the page already, or told to it. Jig writes no event, so such a
   page reads the files again when its window gets the focus.
 - MUST ask again from its cursor whenever a subscription takes effect, and never show old data as fresh.
+- That reads more than one project MUST set `pause` in `live.ts`: every message of every project reaches it.
 - MUST send props of its own types, not records of `domain/`.
 - MUST show the text of artifacts and events only by interpolation, never as markup.
 - MUST name the forge and its pull request with the words of `resources/js/forge.ts`, never with a word of its own or a condition on the

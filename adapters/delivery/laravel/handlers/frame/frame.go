@@ -175,35 +175,11 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 	if err != nil {
 		return f, err
 	}
-	seen := map[string]bool{}
-	for _, r := range slices.Backward(all) {
-		if f.Newest == "" {
-			f.Newest = r.ID
-		}
-		// The run that only judged the class would show its task twice; the run that followed
-		// links to it.
-		if r.Status == nodes.RunSuperseded && r.Class == "" {
-			continue
-		}
-		// An earlier run of a task keeps a row of its own only while something of it goes on:
-		// the newer one must not hide what waits for a person.
-		earlier := seen[r.Task]
-		seen[r.Task] = true
-		if earlier && calledOff(r.Status) {
-			continue
-		}
-		s, err := standingOf(tx, r)
-		if err != nil {
-			return f, err
-		}
-		if earlier && s.finished {
-			continue
-		}
-		run, err := newRun(tx, r, s)
-		if err != nil {
-			return f, err
-		}
-		f.Runs = append(f.Runs, run)
+	if len(all) > 0 {
+		f.Newest = all[len(all)-1].ID
+	}
+	if f.Runs, err = rows(tx, all, true); err != nil {
+		return f, err
 	}
 	waits, err := acts.ForPerson(tx, project)
 	if err != nil {
@@ -218,6 +194,48 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 	f.DecidedCount = len(decisions)
 	f.Decided = Decisions(decisions[:min(len(decisions), decidedShown)])
 	return f, nil
+}
+
+// Unfinished are the rows of the project's list of runs that stand over its finished ones.
+func Unfinished(tx nodes.Tx, project string) ([]Run, error) {
+	all, err := tx.Runs(nodes.RunFilter{Project: project})
+	if err != nil {
+		return nil, err
+	}
+	return rows(tx, all, false)
+}
+
+// rows are the list of all a project's runs, the newest first, with those that are finished or without.
+func rows(tx nodes.Tx, all []nodes.Run, finished bool) ([]Run, error) {
+	out := []Run{}
+	seen := map[string]bool{}
+	for _, r := range slices.Backward(all) {
+		// The run that only judged the class would show its task twice; the run that followed
+		// links to it.
+		if r.Status == nodes.RunSuperseded && r.Class == "" {
+			continue
+		}
+		// An earlier run of a task keeps a row of its own only while something of it goes on:
+		// the newer one must not hide what waits for a person.
+		earlier := seen[r.Task]
+		seen[r.Task] = true
+		if earlier && calledOff(r.Status) {
+			continue
+		}
+		s, err := standingOf(tx, r)
+		if err != nil {
+			return nil, err
+		}
+		if s.finished && (earlier || !finished) {
+			continue
+		}
+		run, err := newRun(tx, r, s)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, run)
+	}
+	return out, nil
 }
 
 // Decisions are the records as the page gets them.

@@ -474,6 +474,28 @@ export interface Frame {
     forge?: Forge
 }
 
+/** One project as the page of all of them shows it. */
+export interface Overview extends Project {
+    suspended: string
+    /** Why its runs cannot be shown, "" when they can. */
+    error: string
+    /** What goes on in it, without what waits for the person. */
+    going: RunEntry[]
+    waiting: number
+    /** Why its queue cannot be shown, "" when it can. */
+    unread: string
+    queue: Pick<QueueItem, 'id' | 'started' | 'finished' | 'run'>[]
+    next: string
+}
+
+/** One thing that waits for the person in one of the projects. */
+export interface Wait extends Pick<WaitingItem, 'kind' | 'run' | 'task' | 'need' | 'stage' | 'at'> {
+    project: string
+    name: string
+    /** An agent's proposal that stands alone. */
+    proposal: Pick<Proposal, 'id' | 'kind' | 'task' | 'position'> | null
+}
+
 /** What the project's forge calls itself and a pull request, and the program that signs in. */
 export interface Forge {
     service: string

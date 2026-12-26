@@ -21,8 +21,9 @@ export interface Move {
 export const name = (priority: string) => (priority === '-' ? 'No priority' : 'P' + priority)
 const number = (priority: string) => (priority === '-' ? -1 : Number(priority))
 
-export const underWay = (items: QueueItem[]) => items.filter((i) => i.started && !i.finished)
-const queued = (items: QueueItem[]) => items.filter((i) => !i.started && !i.finished)
+type Counted = Pick<QueueItem, 'started' | 'finished'>
+export const underWay = <T extends Counted>(items: T[]) => items.filter((i) => i.started && !i.finished)
+export const queued = <T extends Counted>(items: T[]) => items.filter((i) => !i.started && !i.finished)
 
 /**
  * P0 to P5 are always there, also empty, since each is a place to put a task; no priority only
