@@ -1,0 +1,53 @@
+#!/bin/sh
+# Makes every size of Reel's logo from the pictures beside this script, into bin/brand, which git ignores.
+# It needs rsvg-convert and magick: brew install librsvg imagemagick
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+out=${1:-$here/../bin/brand}
+for tool in rsvg-convert magick iconutil; do
+	command -v "$tool" >/dev/null || { echo "brand/render: $tool is missing" >&2; exit 1; }
+done
+rm -rf "$out"
+mkdir -p "$out/logo" "$out/web" "$out/github" "$out/social" "$out/macos/Reel.iconset"
+
+# png <source> <pixels wide> <target>
+png() { rsvg-convert -w "$2" -o "$out/$3" "$here/$1.svg"; }
+
+for name in logo logo-white mark mark-white; do
+	cp "$here/$name.svg" "$out/logo/"
+	rsvg-convert -f pdf -o "$out/logo/$name.pdf" "$here/$name.svg"
+done
+for width in 400 800 1600; do
+	png logo $width logo/logo-$width.png
+	png logo-white $width logo/logo-white-$width.png
+done
+for side in 64 128 256 512 1024; do
+	png mark $side logo/mark-$side.png
+	png mark-white $side logo/mark-white-$side.png
+	png icon $side logo/icon-$side.png
+done
+
+cp "$here/favicon.svg" "$out/web/"
+for side in 16 32 48; do png icon-small $side web/favicon-$side.png; done
+magick "$out/web/favicon-16.png" "$out/web/favicon-32.png" "$out/web/favicon-48.png" "$out/web/favicon.ico"
+png icon-square 180 web/apple-touch-icon.png
+png icon 192 web/icon-192.png
+png icon 512 web/icon-512.png
+png icon-square 512 web/icon-maskable-512.png
+png open-graph 1200 web/open-graph.png
+
+png icon-square 500 github/avatar.png
+png social 1280 github/social-preview.png
+png icon-square 1024 social/avatar.png
+png banner 1500 social/banner.png
+
+for side in 16 32 128 256 512; do
+	source=icon-macos
+	[ $side -gt 32 ] || source=icon-small
+	png $source $side "macos/Reel.iconset/icon_${side}x${side}.png"
+	[ $side -ne 32 ] || source=icon-macos
+	png $source $((side * 2)) "macos/Reel.iconset/icon_${side}x${side}@2x.png"
+done
+iconutil -c icns -o "$out/macos/Reel.icns" "$out/macos/Reel.iconset"
+rm -r "$out/macos/Reel.iconset"
+png icon-macos 1024 macos/icon-1024.png
