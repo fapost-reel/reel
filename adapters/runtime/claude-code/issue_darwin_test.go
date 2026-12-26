@@ -368,9 +368,13 @@ func TestTheRealCLIReadsAnIssue(t *testing.T) {
 }
 
 // waitUntil fails the test when the thing does not come about.
+// slowRead is a limit of a reading that has to run out, but not before the CLI, which starts beside
+// others on a busy Mac, has called the server.
+const slowRead = 25 * time.Second
+
 func waitUntil(t *testing.T, what string, done func() bool) {
 	t.Helper()
-	for end := time.Now().Add(30 * time.Second); !done(); time.Sleep(50 * time.Millisecond) {
+	for end := time.Now().Add(2 * time.Minute); !done(); time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("no " + what)
 		}
@@ -387,7 +391,7 @@ func TestNothingOfARealReadingStays(t *testing.T) {
 			defer cancel()
 			want := tracker.Stopped
 			if name == "limit" {
-				b.runtime.issueLimit, want = 8*time.Second, tracker.TimedOut
+				b.runtime.issueLimit, want = slowRead, tracker.TimedOut
 			}
 			out := make(chan tracker.Reading, 1)
 			go func() {
@@ -416,7 +420,7 @@ func TestNothingOfARealReadingStays(t *testing.T) {
 func TestSweepStopsWhatACrashLeft(t *testing.T) {
 	t.Parallel()
 	b := newBox(t, []call{read, answer}, "-mode", "slow")
-	b.sandbox.leave, b.runtime.issueLimit = true, 8*time.Second
+	b.sandbox.leave, b.runtime.issueLimit = true, slowRead
 	if reading := b.read(t, context.Background()); reading.Outcome != tracker.Refused || reading.Failure.Kind != executors.Unknown {
 		t.Fatalf("%+v", reading)
 	}

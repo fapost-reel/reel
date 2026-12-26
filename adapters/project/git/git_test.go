@@ -204,7 +204,6 @@ func TestAMissingCommitIsSaid(t *testing.T) {
 	}
 }
 
-// A run is pinned to a commit, and a branch would move under it.
 // An annotated tag has a full hash of its own: a read by it is a read of its commit.
 func TestTheHashOfATagGivesItsCommit(t *testing.T) {
 	r, commit := newRepo(t, map[string]string{".ai/config.yaml": "git.base_branch: trunk\n"})
@@ -222,6 +221,7 @@ func TestTheHashOfATagGivesItsCommit(t *testing.T) {
 	}
 }
 
+// A run is pinned to a commit, and a branch would move under it.
 func TestOnlyTheFullHashOfACommitIsRead(t *testing.T) {
 	t.Parallel()
 	r, commit := newRepo(t, map[string]string{"a": "a\n"})
