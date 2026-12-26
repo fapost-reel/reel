@@ -141,14 +141,15 @@ from `research.md` (local vs cloud implementer) ran on reference tasks with seve
 ## Phase 9 — Reel for other people
 
 Goal: people other than the owner use Reel, a wider circle at each step. Done when: a colleague gets from a clone to a
-first run by the README alone; three people of a closed circle each led five tasks to a merge in projects of their own
-without the owner's help; the repository is open under MIT.
+first run by the README alone; the repository is open under MIT; three people of a closed circle each led five tasks to a
+merge in projects of their own without the owner's help, and the ready program is offered to everybody.
 
-The number is a name, not an order: the first four items come now, beside phase 3, the rest after the cutover.
+The number is a name, not an order: the first five items come now, beside phase 3; the ready program comes after the cutover.
 
-Now, for colleagues who build from the sources:
+Now, for those who build from the sources:
 
 - [ ] `readme-and-licence` — README and licence — what to install, the build, the first run, the token, where to report a fault, changes by pull request only; `LICENSE` (MIT), the notices of what Reel carries from others; the ADR on the node's token says that everybody runs on a subscription of their own
+- [ ] `open-the-repository` — Open the repository — the audit of 2026-12-26 found no keys, so only what came after it is read again; the other authors' consent to MIT; the owner decides whether the history opens as it is, then opens it; protection of `main` right after (after: README and licence — it is what a stranger reads first)
 - [ ] `reel-names-its-programs` — Reel names what it lacks — the build and This Mac say which program Reel itself needs is missing or too old (Go, Node, Xcode's tools, git, gh or glab, Claude Code, the token) and how to get it; what a project asks for is `old-programs-are-told-before-a-run`
 
 Before the first work project of a colleague:
@@ -159,15 +160,14 @@ Before the first work project of a colleague:
 
 For the closed circle:
 
-- [ ] `signed-release` — A signed release — a release is a ready program, signed and notarized, its notification program too, for named processors and macOS versions, in a public repository of releases and instructions only (after: Stable comes from releases — it is what is signed; after: The cutover — strangers get Reel once it has led its own work)
+- [ ] `signed-release` — A signed release — a release is a ready program, signed and notarized, its notification program too, for named processors and macOS versions, in Reel's own repository, marked as a trial until the circle is through; Anthropic is asked about the token before it (after: Open the repository — people download it there; after: Stable comes from releases — it is what is signed; after: The cutover — strangers get Reel once it has led its own work)
 - [ ] `update-by-button` — Update by a button — This Mac shows a new release, downloads it, checks its signature and switches as it does today; a bad release is withdrawn, and a fix goes out the same way (after: A signed release — there is nothing to download before it)
-- [ ] `report-a-fault` — Report a fault — a button prepares a report (versions, the step, the error; no code, task texts, keys or paths), the person reads and edits it word for word and sends it to GitHub Issues themself (after: A signed release — the circle reports in its repository)
+- [ ] `report-a-fault` — Report a fault — a button prepares a report (versions, the step, the error; no code, task texts, keys or paths), the person reads and edits it word for word and sends it to GitHub Issues themself (after: Open the repository — anybody can report there)
 - [ ] `first-run-guide` — The first run is led — the page leads from an empty Mac to a first finished task: programs, the token, a first project, the first run by hand (after: Reel names what it lacks — it shows that list; after: Connect a project — it is a step of it; after: A signed release — it starts from the download)
 
-For everybody:
+For everybody, once the circle is through:
 
-- [ ] `open-the-repository` — Open the repository — a full audit of the history, branches, pull requests and logs; the other authors' consent to MIT; the owner decides whether the history opens as it is; Anthropic asked about the token; protection of `main`; then the owner opens it (after: Update by a button, Report a fault, The first run is led — the circle tries Reel with them)
-- [ ] `homebrew-tap` — Homebrew — `brew install` from a tap of Reel's own; Reel goes on updating itself (after: Open the repository — before it nobody but the circle installs)
+- [ ] `homebrew-tap` — Homebrew — `brew install` from a tap of Reel's own; Reel goes on updating itself (after: Update by a button, Report a fault, The first run is led — the circle tries Reel with them first)
 
 ## Waves
 
@@ -180,14 +180,13 @@ For everybody:
 7. All routes and gates
 8. Review rounds; Verify and consolidation; Conversation at every stage and gate
 9. Tools and skills for an agent; Specs in Reel; Stable and next channels; All projects page; External stage nodes; README and licence; Reel names what it lacks; Unproven work waits for a person; Tools in the home folder
-10. reel attach and detach; File tasks from a roadmap; The agent's proposals; Small fix from a conversation; Reel starts at login; Desktop app; Forge reviews and rounds; Board adapter and move policy; Stable comes from releases
-11. The spec by words; Conversations; Connect a project; Review channel adapter
+10. reel attach and detach; File tasks from a roadmap; The agent's proposals; Small fix from a conversation; Reel starts at login; Desktop app; Forge reviews and rounds; Board adapter and move policy; Stable comes from releases; Open the repository
+11. The spec by words; Conversations; Connect a project; Review channel adapter; Report a fault
 12. Conversations live on; Incoming review requests; What Reel cannot carry
 13. The cutover; Review and board screen
 14. Forks; Multi-review; Evaluators and gates; Dashboards; A signed release
-15. Reference tasks and experiments; Review quality and instruction regression; Update by a button; Report a fault; The first run is led
-16. Open the repository
-17. Homebrew
+15. Reference tasks and experiments; Review quality and instruction regression; Update by a button; The first run is led
+16. Homebrew
 
 <!--
 Rules (jig-idea §8):
