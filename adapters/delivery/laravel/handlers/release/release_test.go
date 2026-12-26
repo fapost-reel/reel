@@ -143,7 +143,9 @@ func TestNothingToShow(t *testing.T) {
 
 // The prefix a person chose goes with the reading, and a branch read for one choice is not another's.
 func TestTheChosenTagsGoWithTheReading(t *testing.T) {
-	l := &leader{read: []lead.Release{given()}}
+	several := given()
+	several.Since.Prefixes = []string{"", "api-"}
+	l := &leader{read: []lead.Release{several}}
 	e, at := served(t, l)
 	read(e, at)
 	read(e, at+"?live=1&prefix=api-")
@@ -151,5 +153,11 @@ func TestTheChosenTagsGoWithTheReading(t *testing.T) {
 	read(e, at+"?live=1&prefix=api-")
 	if l.prefixes[0] != nil || l.known[1] != nil || *l.prefixes[1] != "api-" || l.known[2] != nil || *l.prefixes[2] != "" || l.known[3] == nil {
 		t.Errorf("prefixes %v, known %v", l.prefixes, l.known)
+	}
+	// Nothing is held for a prefix that no tag has.
+	read(e, at+"?prefix=made-up")
+	read(e, at+"?live=1&prefix=made-up")
+	if l.known[5] != nil {
+		t.Errorf("held for a prefix of nothing: %+v", l.known[5])
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -197,12 +198,12 @@ func (h *Handler) read(ctx context.Context, of choice, live bool) (lead.Release,
 			return got, false, err
 		}
 		if got.Why == "" {
-			h.keep(of, kept{read: got})
+			h.keep(of, kept{read: got}, got.Since.Prefixes)
 			return got, false, nil
 		}
 		// The branch read before stays; with none there is only why.
 		last.why = got.Why
-		h.keep(of, last)
+		h.keep(of, last, last.read.Since.Prefixes)
 		if last.read.Since.Tip == "" {
 			return got, false, nil
 		}
@@ -212,9 +213,14 @@ func (h *Handler) read(ctx context.Context, of choice, live bool) (lead.Release,
 	return got, last.why != "" && last.read.Since.Tip != "", err
 }
 
-func (h *Handler) keep(of choice, last kept) {
+// keep holds a reading for the next live message. A chosen prefix comes from the address: it is held
+// only when some tag has it.
+func (h *Handler) keep(of choice, last kept, prefixes []string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if of.chosen && !slices.Contains(prefixes, of.prefix) && !slices.Contains(h.last[choice{project: of.project}].read.Since.Prefixes, of.prefix) {
+		return
+	}
 	if h.last == nil {
 		h.last = map[choice]kept{}
 	}

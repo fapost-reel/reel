@@ -117,7 +117,17 @@ describe('the release page', () => {
         expect(section(page, 'Already in')).toBeUndefined()
 
         answer = { ...all, prefixes: ['', 'web-'] }
+        // Until the answer is there, what is on the page is the reading without a choice.
+        let late!: (read: Read) => void
+        server.ask.mockImplementationOnce(() => new Promise((resolve) => (late = resolve)))
+        await button(page, 'No prefix').trigger('click')
+        expect(page.text()).toContain('Which tags are this project’s releases?')
+        expect(page.text()).not.toContain('no release yet')
+        expect(section(page, 'Already in')).toBeUndefined()
         await button(page, 'web-').trigger('click')
+        await flushPromises()
+        // The answer of the choice before comes late and is not taken.
+        late({ ...all, changes: [] })
         await flushPromises()
         expect(asked().at(-1)).toBe('/projects/p/release/read?prefix=web-')
         expect(button(page, 'web-').attributes('aria-pressed')).toBe('true')

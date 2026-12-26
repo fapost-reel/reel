@@ -26,6 +26,8 @@ const failed = ref('')
 
 /** The prefix of the tags that are this project's releases, where they have several; kept on the page alone. */
 const prefix = ref<string | null>(null)
+/** The one that the reading on the page was made for. */
+const readFor = ref<string | null>(null)
 
 /** The window's focus asks git and the forge again no sooner than this; before it, the tasks' files alone. */
 const freshFor = 30_000
@@ -40,13 +42,14 @@ async function load(live = false) {
     // nothing read yet, a live message would ask git and the forge at every step of a run.
     if (live && (full || !read.value)) return
     const mine = ++asked
+    const of = prefix.value
     if (!live) {
         askedAt = Date.now()
         full++
     }
     let got: Read
     try {
-        const query = [prefix.value === null ? '' : 'prefix=' + encodeURIComponent(prefix.value), live ? 'live=1' : ''].filter(Boolean).join('&')
+        const query = [of === null ? '' : 'prefix=' + encodeURIComponent(of), live ? 'live=1' : ''].filter(Boolean).join('&')
         got = await ask<Read>(address.value + (query && '?' + query))
     } catch {
         if (mine === asked) failed.value = 'Reel does not answer, so the release could not be read.'
@@ -59,6 +62,7 @@ async function load(live = false) {
     if (!live || got.error) failed.value = got.error
     if (got.error) return
     read.value = got
+    readFor.value = of
 }
 
 // The tasks moved: the frame is read again at every live message.
@@ -85,7 +89,7 @@ function choose(of: string) {
 }
 
 /** Tags of several prefixes, and the person has not said which are the releases. */
-const undecided = computed(() => !!read.value?.prefixes.length && !read.value.prefixes.includes(prefix.value!))
+const undecided = computed(() => !!read.value?.prefixes.length && !read.value.prefixes.includes(readFor.value!))
 const first = computed(() => !!read.value && !read.value.released && !undecided.value)
 /** The tag of the last release; none where that one is not tagged yet. */
 const tag = computed(() => (read.value!.untagged ? null : read.value!.tag))
