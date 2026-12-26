@@ -24,6 +24,12 @@
 }
 .run-item:hover { background: var(--sel); }
 .run-item[aria-current] { background: var(--pane); box-shadow: 0 0 0 1px var(--line2); }
+/* The head of the finished, as that of a phase of a roadmap. */
+.runs-fold { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px; background: none; border: 0; border-radius: 6px; font-weight: 600; text-align: left; cursor: pointer; }
+.runs-fold:hover { background: var(--sel); }
+.runs-fold .icon { color: var(--ink3); }
+.runs-fold .c3 { font-weight: 400; }
+.runs-fold.shut .icon { transform: rotate(-90deg); }
 .run-task { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .strip { grid-column: 2 / -1; display: inline-flex; gap: 2px; }
 .strip i { width: 9px; height: 4px; border-radius: 1px; background: var(--line2); }

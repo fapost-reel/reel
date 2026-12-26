@@ -62,6 +62,8 @@ type Outbox interface {
 	// DefaultBranch is the branch the forge names as the default of the checkout's repository, the
 	// one a pull request goes into.
 	DefaultBranch(ctx context.Context, root, account string) (string, error)
+	// ChecksRun looks whether checks run on the pull requests into that branch.
+	ChecksRun(ctx context.Context, root, account string) (forge.ChecksRun, error)
 	// Words are those of the forge of the checkout's origin, for a sentence a person reads. It may
 	// run programs, so it is asked only where a sentence is made.
 	Words(ctx context.Context, root string) forge.Words
@@ -93,7 +95,9 @@ type Leader struct {
 	Trees    workspace.Trees
 	// Containers finds the container a project lives in, nil where no check runs in one.
 	Containers workspace.Containers
-	Outbox     Outbox
+	// HomeTools finds the tools of the person's home folder, nil where no run is given any.
+	HomeTools workspace.HomeShelf
+	Outbox    Outbox
 	// Head is the full hash of the commit the main checkout at root stands on.
 	Head func(ctx context.Context, root string) (string, error)
 	// Base is the full hash of the commit a run the autopilot takes by itself starts from, when
@@ -886,6 +890,10 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 			return err
 		}
 		access, project = p.Access, p
+		// Of this moment too. The runtime opens them, where it runs something at all.
+		if req.Tools, err = workspace.HomeTools(p.HomeTools); err != nil {
+			return err
+		}
 		req.Run.Repository, req.Run.Account = p.Path, p.Account
 		req.Run.Reach, _ = reach.Effective(run.Reach, p.Reach)
 		for _, id := range node.Inputs {

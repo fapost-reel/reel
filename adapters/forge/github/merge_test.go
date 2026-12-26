@@ -1,6 +1,7 @@
 package github
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -535,6 +536,80 @@ func TestTheCommitsOfAMergedPullRequest(t *testing.T) {
 			got, err := f.Ending(context.Background(), repo, "first", 7, head)
 			if (err != nil) != c.broken || got.Holds != c.holds || got.Merged == c.broken || asked != c.pages {
 				t.Errorf("%+v %v, %d pages", got, err, asked)
+			}
+		})
+	}
+}
+
+// Whether checks run is told by the newest three pull requests of the repository itself, and a check
+// that was skipped is none.
+func TestWhetherChecksRun(t *testing.T) {
+	t.Parallel()
+	sha := func(n int) string { return strings.Repeat(strconv.Itoa(n), 40) }
+	for name, c := range map[string]struct {
+		// words are how the one check of each pull request stands, the newest first; "" is none.
+		words  []string
+		forks  int
+		broken bool
+		// on is the branch the run of the check was of, "work" unless it says.
+		on   string
+		want forge.ChecksRun
+	}{
+		"none is there":             {},
+		"main's own, moved to it":   {words: []string{"success"}, on: "main", want: forge.ChecksRun{Looked: 1}},
+		"the newest has one":        {words: []string{"success", ""}, want: forge.ChecksRun{Seen: true, Looked: 1}},
+		"a red one is one":          {words: []string{"", "failure"}, want: forge.ChecksRun{Seen: true, Looked: 2}},
+		"none, on two":              {words: []string{"", ""}, want: forge.ChecksRun{Looked: 2}},
+		"skipped ones alone":        {words: []string{"skipped"}, want: forge.ChecksRun{Looked: 1}},
+		"the fourth is not read":    {words: []string{"", "", "", "success"}, want: forge.ChecksRun{Looked: 3}},
+		"forks are passed over":     {words: []string{"success", "", "success"}, forks: 1, want: forge.ChecksRun{Seen: true, Looked: 2}},
+		"checks that cannot be had": {words: []string{""}, broken: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f, _ := client(t, func(w http.ResponseWriter, r *http.Request) {
+				path, query := strings.TrimPrefix(r.URL.Path, "/repos/owner/name"), r.URL.Query()
+				switch {
+				case path == "/pulls":
+					if query.Get("state") != "all" || query.Get("base") != "main" || query.Get("sort") != "created" || query.Get("direction") != "desc" {
+						t.Errorf("asked for %s", r.URL.RawQuery)
+					}
+					all := []object{}
+					for i := range c.words {
+						from := "owner/name"
+						if i < c.forks {
+							from = "stranger/name"
+						}
+						all = append(all, object{"number": 9 - i, "head": object{"sha": sha(i), "repo": object{"full_name": from}}, "base": object{"ref": "main"}})
+					}
+					json.NewEncoder(w).Encode(page(r, all))
+				case strings.HasSuffix(path, "/check-runs") && c.broken:
+					w.WriteHeader(http.StatusInternalServerError)
+				case strings.HasSuffix(path, "/check-runs"):
+					i, _ := strconv.Atoi(strings.Split(path, "/")[2][:1])
+					runs := []object{}
+					if c.words[i] != "" {
+						one := run("test", "completed", c.words[i], 1, 1, 1)
+						one["app"] = object{"id": 1, "slug": "github-actions"}
+						runs = append(runs, one)
+					}
+					json.NewEncoder(w).Encode(object{"total_count": len(runs), "check_runs": runs})
+				case strings.HasSuffix(path, "/statuses"):
+					io.WriteString(w, "[]")
+				case path == "/actions/runs":
+					i, _ := strconv.Atoi(query.Get("head_sha")[:1])
+					flows := []object{}
+					if c.words[i] != "" {
+						flows = append(flows, object{"id": 1, "check_suite_id": 1, "workflow_id": 1, "event": "push", "head_branch": cmp.Or(c.on, "work"),
+							"status": "completed", "conclusion": c.words[i], "run_attempt": 1})
+					}
+					json.NewEncoder(w).Encode(object{"total_count": len(flows), "workflow_runs": flows})
+				default:
+					w.WriteHeader(http.StatusNotFound)
+				}
+			})
+			if got, err := f.ChecksRun(context.Background(), repo, "first", "main"); (err != nil) != c.broken || got != c.want {
+				t.Errorf("%+v %v", got, err)
 			}
 		})
 	}

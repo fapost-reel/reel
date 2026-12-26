@@ -62,6 +62,7 @@ func TestContract(t *testing.T) {
 						m.State, m.Target, m.MergedAt, m.Commits, m.SHA = "merged", base, s.Now(), commits, commits[len(commits)-1]
 					})
 				},
+				ChecksOf:    func(branch string) { do(func() { s.Pipelines[0].Ref = branch }) },
 				Close:       func() { do(func() { s.Merges[0].State = "closed" }) },
 				Move:        func(sha string) { do(func() { s.Push(1, sha) }) },
 				MoveOnMerge: func(sha string) { do(func() { s.OnMerge = sha }) },

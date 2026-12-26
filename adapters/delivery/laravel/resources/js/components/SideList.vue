@@ -7,7 +7,7 @@ import RunList from './RunList.vue'
 import RunTask from './RunTask.vue'
 
 /** The list beside the page: the runs of a project and what was decided without the person. */
-defineProps<{ frame: Frame; current?: string }>()
+defineProps<{ frame: Frame; current?: string; task?: string }>()
 defineEmits<{ close: [] }>()
 </script>
 
@@ -22,7 +22,7 @@ defineEmits<{ close: [] }>()
             <RunTask :key="frame.project.id" :project="frame.project" />
             <Link class="btn" :href="'/projects/' + frame.project.id + '/tasks/new'">New task</Link>
         </div>
-        <RunList :project="frame.project" :runs="frame.runs" :current="current" :now="frame.now" />
+        <RunList :project="frame.project" :runs="frame.runs" :current="current" :task="task" :now="frame.now" />
         <section class="decided" aria-label="Decided without you">
             <h2>
                 <Link :href="'/projects/' + frame.project.id + '/decisions'">

@@ -9,6 +9,7 @@
 # internal/verifymap/map_test.go holds the rules to the imports and prints a line that is missing. It
 # is in every rule: a new package falls under the rule of the folder above it, which does not test it.
 # The first rule that matches wins, so a deeper folder stands first.
+adapters/hometools/**  ./adapters/hometools/ ./internal/verifymap/
 adapters/delivery/laravel/handlers/autopilot/*.go  ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/ ./internal/verifymap/
 adapters/delivery/laravel/handlers/decisions/*.go  ./adapters/delivery/laravel/handlers/decisions/ ./adapters/delivery/laravel/ ./internal/verifymap/
 adapters/delivery/laravel/handlers/knowledge/*.go  ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/delivery/laravel/ ./internal/verifymap/
@@ -59,22 +60,22 @@ domain/artifacts/**  ./domain/artifacts/ ./adapters/delivery/acts/ ./adapters/de
 domain/attach/**  ./domain/attach/ ./internal/verifymap/
 domain/builds/**  ./domain/builds/ ./adapters/builds/local/ ./internal/verifymap/
 domain/executors/**  ./domain/executors/ ./adapters/delivery/acts/ ./adapters/delivery/daemon/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/terminal/ ./adapters/delivery/tools/ ./adapters/forge/ ./adapters/forge/github/ ./adapters/forge/gitlab/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./domain/process/ ./domain/tracker/ ./internal/verifymap/
-domain/external/**  ./domain/external/ ./adapters/store/sqlite/ ./domain/nodes/ ./domain/process/ ./internal/verifymap/
+domain/external/**  ./domain/external/ ./adapters/delivery/laravel/handlers/frame/ ./adapters/store/sqlite/ ./domain/nodes/ ./domain/process/ ./internal/verifymap/
 domain/forge/**  ./domain/forge/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/frame/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/forge/ ./adapters/forge/github/ ./adapters/forge/gitlab/ ./domain/lead/ ./internal/verifymap/
 domain/jigformat/**  ./domain/jigformat/ ./adapters/delivery/laravel/handlers/queue/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/delivery/laravel/handlers/specs/ ./adapters/store/sqlite/ ./domain/artifacts/ ./domain/attach/ ./domain/knowledge/ ./domain/lead/ ./domain/nodes/ ./domain/settings/ ./domain/tracker/ ./domain/verify/ ./internal/verifymap/
 domain/hooks/**  ./domain/hooks/ ./adapters/delivery/laravel/handlers/settings/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
-domain/journal/**  ./domain/journal/ ./adapters/delivery/acts/ ./adapters/delivery/laravel/handlers/waiting/ ./adapters/delivery/laravel/live/ ./adapters/delivery/tools/ ./adapters/store/sqlite/ ./domain/artifacts/ ./domain/external/ ./domain/lead/ ./domain/nodes/ ./domain/tracker/ ./internal/verifymap/
+domain/journal/**  ./domain/journal/ ./adapters/delivery/acts/ ./adapters/delivery/laravel/handlers/frame/ ./adapters/delivery/laravel/handlers/waiting/ ./adapters/delivery/laravel/live/ ./adapters/delivery/tools/ ./adapters/store/sqlite/ ./domain/artifacts/ ./domain/external/ ./domain/lead/ ./domain/nodes/ ./domain/tracker/ ./internal/verifymap/
 domain/knowledge/**  ./domain/knowledge/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./adapters/delivery/laravel/handlers/knowledge/ ./internal/verifymap/
 domain/lead/**  ./domain/lead/ ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/delivery/laravel/handlers/specs/ ./adapters/delivery/tools/ ./internal/verifymap/
 domain/nodes/**  ./domain/nodes/ ./adapters/delivery/acts/ ./adapters/delivery/daemon/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/handlers/decisions/ ./adapters/delivery/laravel/handlers/frame/ ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/delivery/laravel/handlers/projects/ ./adapters/delivery/laravel/handlers/queue/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/delivery/laravel/handlers/specs/ ./adapters/delivery/laravel/handlers/waiting/ ./adapters/delivery/laravel/live/ ./adapters/delivery/tools/ ./adapters/store/sqlite/ ./domain/lead/ ./internal/verifymap/
 domain/notices/**  ./domain/notices/ ./adapters/channel/telegram/ ./adapters/delivery/laravel/handlers/settings/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
 domain/process/**  ./domain/process/ ./adapters/delivery/acts/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/handlers/decisions/ ./adapters/delivery/laravel/handlers/queue/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/delivery/laravel/handlers/waiting/ ./adapters/delivery/tools/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
-domain/reach/**  ./domain/reach/ ./adapters/delivery/acts/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./domain/settings/ ./internal/verifymap/
+domain/reach/**  ./domain/reach/ ./adapters/delivery/acts/ ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/handlers/frame/ ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./domain/settings/ ./internal/verifymap/
 domain/release/**  ./domain/release/ ./internal/verifymap/
 domain/secrets/**  ./domain/secrets/ ./adapters/delivery/laravel/handlers/settings/ ./domain/lead/ ./internal/verifymap/
 domain/settings/**  ./domain/settings/ ./adapters/delivery/laravel/handlers/settings/ ./domain/lead/ ./domain/nodes/ ./domain/verify/ ./internal/verifymap/
 domain/verify/**  ./domain/verify/ ./domain/lead/ ./internal/verifymap/
-domain/workspace/**  ./domain/workspace/ ./adapters/container/docker/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
+domain/workspace/**  ./domain/workspace/ ./adapters/container/docker/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/hometools/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
 internal/buildinfo/**  ./internal/buildinfo/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/settings/ ./internal/verifymap/
 internal/prepared/**  ./internal/prepared/ ./internal/verifymap/
 internal/turn/**  ./internal/turn/ ./internal/verifymap/

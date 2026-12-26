@@ -65,7 +65,7 @@ const outside = { name: 'team-review', signal: 'person', wait: 0, span: null }
 const executor = { runtime: 'reel', provider: '', model: '' }
 const change = (state: string, more: object = {}) => ({ state, underWay: false, reason: '', url, number: 7, branch: 'task/a', level: 'merge', keys: [], command: '', at: frame.now, ...more })
 const set = (state: string, more: object = {}) => ({ ...change(state), id: 's', changedAt: frame.now, decisions: [], ...more })
-const team = { state: 'read', reason: '', commit: 'c', holds: '', askBase: true, rows: [], template: 'task/{id}', carry: [], found: [], editable: true, why: '' }
+const team = { state: 'read', reason: '', commit: 'c', holds: '', askBase: true, rows: [], template: 'task/{id}', carry: [], fullRun: 'local', found: [], editable: true, why: '' }
 
 describe('a project on GitLab', () => {
     it.each<[string, Component, Record<string, unknown>, unknown, string[]]>([
@@ -96,6 +96,8 @@ describe('a project on GitLab', () => {
         ['a preview for a branch', TeamPreview, { preview: { old: '', new: '', created: true, level: 'branch', paths: [] } }, null, ['to GitLab and opens no merge request.']],
         ['a preview to be left', TeamPreview, { preview: { old: '', new: '', created: true, level: 'pull_request', paths: [] } }, null, ['opens a merge request and leaves it']],
         ['a preview to be merged', TeamPreview, { preview: { old: '', new: '', created: true, level: 'merge', paths: [] } }, null, ['opens a merge request and merges it']],
+        ['a preview that saw no check', TeamPreview, { preview: { old: '', new: '', created: false, level: 'merge', paths: [], ci: { seen: 'none', looked: 2, why: '' } } }, null, ['no check on the last 2 merge requests', 'leaves the merge request of a run open']],
+        ['a preview that knows of no CI', TeamPreview, { preview: { old: '', new: '', created: false, level: 'merge', paths: [], ci: { seen: 'unknown', looked: 0, why: 'x' } } }, null, ["this project's merge requests"]],
         ['the level in the header', TopBar, { frame, connection: 'live', list: false }, null, ['up to Merge request']],
     ])('says so in %s', async (_name, component, props, got, said) => {
         server.ask.mockReset().mockResolvedValue(got)

@@ -1,0 +1,27 @@
+<script setup lang="ts">
+import { Link } from '@inertiajs/vue3'
+import { age } from '../format'
+import { mark } from '../scripts'
+import { runExecution } from '../status'
+import type { RunEntry } from '../types'
+import Status from './Status.vue'
+
+const props = defineProps<{ project: string; run: RunEntry; current?: 'page' | 'true'; now: string }>()
+
+// The strip is a picture of the stages; its words say the same.
+const strip = () => props.run.strip.map((s, i) => 'stage ' + (i + 1) + ' ' + (s || 'not started')).join(', ')
+</script>
+
+<template>
+    <li>
+        <Link class="run-item" :href="'/projects/' + project + '/runs/' + run.id" :aria-current="current">
+            <Status :said="runExecution(run.asksMerge ? 'waiting' : run.status, run.need)" wordless />
+            <b class="run-task">{{ run.task }}</b>
+            <span class="c3">{{ age(run.createdAt, Date.parse(now)) }}</span>
+            <span class="strip" role="img" :aria-label="strip()">
+                <i v-for="(state, i) in run.strip" :key="i" :class="state" />
+            </span>
+            <Status v-if="mark(run.script)" class="run-script" :said="mark(run.script)!" />
+        </Link>
+    </li>
+</template>

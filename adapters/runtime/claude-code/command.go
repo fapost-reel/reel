@@ -37,7 +37,7 @@ func confined(model string) []string {
 }
 
 // personalEnv is built from nothing: whatever else the person's shell holds stays with it.
-func personalEnv(program, home string) []string {
+func personalEnv(program, home string, bins ...string) []string {
 	name := os.Getenv("USER")
 	if current, err := user.Current(); err == nil {
 		name = current.Username
@@ -45,15 +45,15 @@ func personalEnv(program, home string) []string {
 	return []string{
 		"HOME=" + home, "USER=" + name, "LOGNAME=" + name, "SHELL=/bin/zsh",
 		"LANG=en_US.UTF-8", "TERM=dumb",
-		"PATH=" + searchPath(program),
+		"PATH=" + searchPath(program, bins...),
 		"DISABLE_AUTOUPDATER=1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0",
 	}
 }
 
-// searchPath is where a node's tools are found.
-func searchPath(program string) string {
-	return filepath.Dir(program) + ":/opt/homebrew/bin:/opt/homebrew/sbin:/usr/bin:/bin:/usr/sbin:/sbin"
+// searchPath is where a node's tools are found. bins, those of the tools a person chose, come first.
+func searchPath(program string, bins ...string) string {
+	return strings.Join(append(slices.Clone(bins), ""), ":") + filepath.Dir(program) + ":/opt/homebrew/bin:/opt/homebrew/sbin:/usr/bin:/bin:/usr/sbin:/sbin"
 }
 
 // loginFile is read by a login shell after the system's own start file, which on macOS puts the
@@ -61,16 +61,16 @@ func searchPath(program string) string {
 // are still searched, after the node's own.
 const loginFile = "shell/.zprofile"
 
-func loginText(program string) []byte {
-	return []byte("export PATH='" + strings.ReplaceAll(searchPath(program), "'", `'\''`) + "':\"$PATH\"\n")
+func loginText(program string, bins ...string) []byte {
+	return []byte("export PATH='" + strings.ReplaceAll(searchPath(program, bins...), "'", `'\''`) + "':\"$PATH\"\n")
 }
 
 // nodeEnv keeps what a node's tools write for themselves in its state directory.
-func nodeEnv(program, home, state string) []string {
+func nodeEnv(program, home, state string, bins ...string) []string {
 	tmp := filepath.Join(state, "tmp")
 	// zsh names its temporary files, a here-document's among them, from TMPPREFIX and never reads
 	// TMPDIR for them. It is the beginning of a file's name, not a directory.
-	return append(personalEnv(program, home),
+	return append(personalEnv(program, home, bins...),
 		// Where Apple's git, clang, python3 and ruby in /usr/bin remember which tool each name stands for.
 		// Their own place is closed to a node, and without one every start searches again, for 1 to 3 seconds.
 		"xcrun_db="+filepath.Join(tmp, "xcrun_db"),
@@ -78,6 +78,9 @@ func nodeEnv(program, home, state string) []string {
 		"ZDOTDIR="+filepath.Join(state, filepath.Dir(loginFile)),
 		"XDG_CONFIG_HOME="+filepath.Join(state, "config"), "GOCACHE="+filepath.Join(state, "gocache"))
 }
+
+// env is nodeEnv for this attempt.
+func (a *attempt) env() []string { return nodeEnv(a.program, a.home, a.limits.State, a.bins...) }
 
 // homeDir is the person's home. A daemon may be started without HOME.
 func homeDir() (string, error) {

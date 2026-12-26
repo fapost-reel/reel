@@ -67,7 +67,26 @@ type TeamPreview struct {
 	Level reach.Level
 	Keys  []string
 	Paths []settings.CarryPath
+	// CI is what is known of the CI the full set of the checks would be left to, nil for a change that
+	// leaves it to none.
+	CI *CI
 }
+
+// CI is whether checks run on a project's pull requests, as far as Reel can tell.
+type CI struct {
+	Seen CISeen
+	// Looked is how many pull requests were looked at, Why what kept Reel from knowing.
+	Looked int
+	Why    string
+}
+
+type CISeen string
+
+const (
+	CIRuns    CISeen = "runs"
+	CINone    CISeen = "none"
+	CIUnknown CISeen = "unknown"
+)
 
 // changing is what a preview and a yes work from.
 type changing struct {
@@ -236,8 +255,37 @@ func (l *Leader) PreviewTeam(ctx context.Context, project string, want settings.
 	if err != nil {
 		return none, err
 	}
-	return TeamPreview{Old: string(c.before), New: string(c.after), Created: !c.had, Base: c.base, Digest: c.seen(),
-		Level: c.to, Keys: c.keys, Paths: c.paths}, nil
+	out := TeamPreview{Old: string(c.before), New: string(c.after), Created: !c.had, Base: c.base, Digest: c.seen(),
+		Level: c.to, Keys: c.keys, Paths: c.paths}
+	if want.FullRun == "ci" && slices.Contains(c.keys, "verify.full_run") {
+		out.CI = l.ci(ctx, c)
+	}
+	return out, nil
+}
+
+// ciWithin bounds the look for a project's CI: the person waits for the change meanwhile.
+const ciWithin = 20 * time.Second
+
+// ci is whether checks run on the project's pull requests. It only advises, so a failure is "not known".
+func (l *Leader) ci(ctx context.Context, c changing) *CI {
+	unknown := func(why string) *CI { return &CI{Seen: CIUnknown, Why: strings.TrimSuffix(why, ".")} }
+	if c.to == reach.Commit {
+		return unknown("the change stays on this Mac, so nobody was asked")
+	}
+	asking, cancel := context.WithTimeout(ctx, ciWithin)
+	defer cancel()
+	found, err := l.Outbox.ChecksRun(asking, c.project.Path, c.project.Account)
+	switch {
+	case err != nil && asking.Err() != nil:
+		return unknown(l.Outbox.Words(ctx, c.project.Path).Service + " did not answer in time")
+	case err != nil:
+		return unknown(string(artifacts.Redact([]byte(strings.ReplaceAll(err.Error(), "ship: ", "")))))
+	case found.Seen:
+		return &CI{Seen: CIRuns, Looked: found.Looked}
+	case found.Looked == 0:
+		return unknown("it found no recent " + l.Outbox.Words(ctx, c.project.Path).Request + " from the repository's own branches into the default branch")
+	}
+	return &CI{Seen: CINone, Looked: found.Looked}
 }
 
 // SendTeam is a person's yes to what was shown to them, at the base it was shown from. The default

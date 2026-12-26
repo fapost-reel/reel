@@ -80,7 +80,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     `Reel.app`, a small Swift program that `make build` compiles into `reel`; macOS only;
   - `adapters/channel/telegram` — messages through the person's own bot;
   - `adapters/delivery/laravel` — the framework application: pages, actions, Reverb and the Vue interface; `live`
-    tells the pages of new events. It shows runs, adds projects, creates tasks (feature-new-task-page), starts, answers,
+    tells the pages of new events. It shows runs (feature-run-list), adds projects, creates tasks (feature-new-task-page), starts, answers,
     repeats and cancels runs, moves the autopilot's switch, lays out what waits for the person with an agent's proposals on the
     page "Waiting for you" (`handlers/waiting`), shows and arranges the queue (feature-queue-page), takes a person's
     decisions on knowledge (feature-knowledge-page), shows the specifications with their roadmaps (feature-specs-page), and has the settings of a project and of the machine;
@@ -90,6 +90,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   which runs a project's checks in its Devilbox container (adr-20261225-checks-run-in-the-container-a-person-allowed). The set of
   projects git is held off lies there too, and whoever starts git asks it. Two starts there have no
   limits: the port `Scripts`, for a script a person allowed, and the sandbox's `StartDocker`, for Docker's client alone.
+  `adapters/hometools` finds the versions of tools in the person's home folder that they may let a project's runs read.
 - **Claude Code** (`adapters/runtime/claude-code`) — the first runtime: one attempt in the sandbox, from the inputs to
   an artifact, events, usage and an outcome. It knows the sandbox as a port only, so its tests on recorded streams run
   on Linux too. Its raw stream, cleared of known secrets, is kept in Reel's data directory and is no artifact, as are

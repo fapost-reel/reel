@@ -78,6 +78,9 @@ type Project struct {
 	// Tampered are the files a check in a container changed that the person has not looked at, one
 	// to a line. While there is one, git is held off the project.
 	Tampered string
+	// HomeTools are the versions in the person's home folder that they let the project's runs read, as
+	// workspace.HomeTools reads them; "" for none.
+	HomeTools string
 }
 
 // Machine is what holds for every project of the machine.
