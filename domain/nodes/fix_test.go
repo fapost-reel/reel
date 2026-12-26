@@ -19,7 +19,7 @@ func (h *harness) fix(id string) nodes.Run {
 	h.must(h.engine.CreateTask(h.ctx, h.project, nodes.NewTask{ID: id, Title: id, Class: process.T0}))
 	chosen, err := h.engine.PrepareFix(h.ctx, h.project, id, "abc")
 	h.must(err)
-	r, err := h.engine.StartFix(h.ctx, h.project, id, chosen, "/work/trees/"+id, reach.Merge)
+	r, err := h.engine.StartFix(h.ctx, h.project, id, chosen, "/work/trees/"+id, nodes.Begun{Level: reach.Merge})
 	h.must(err)
 	return r
 }

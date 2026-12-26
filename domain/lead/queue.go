@@ -17,7 +17,6 @@ import (
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
-	"github.com/fapost-reel/reel/domain/verify"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -295,22 +294,15 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 			return l.suspend(ctx, p, "The work could not be sent", err, "Put that right")
 		}
 	}
-	if _, err := l.homeTools(p); err != nil {
+	// Before the tree: a task whose checks have nowhere to run, or cannot pass there, is not started.
+	contained, programs, err := l.surroundings(ctx, p, base, team)
+	switch {
+	case ctx.Err() != nil:
+		return nil
+	case errors.Is(err, nodes.ErrRefused):
 		return l.suspend(ctx, p, "No task was started", err, "See the settings of the project")
-	}
-	// Before the tree: a task whose checks have nowhere to run is not started.
-	var contained bool
-	if checkable(team) {
-		where, err := l.place(ctx, p, base)
-		switch {
-		case ctx.Err() != nil:
-			return nil
-		case errors.Is(err, nodes.ErrRefused):
-			return l.suspend(ctx, p, "No task was started", err, "See the settings of the project")
-		case err != nil:
-			return err
-		}
-		contained = where.Kind == verify.InContainer
+	case err != nil:
+		return err
 	}
 	derived, err := l.Engine.Source.Derived(ctx, p.Path, base, team.Profiles)
 	if err != nil {
@@ -319,7 +311,7 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 		}
 		return fmt.Errorf("what the profiles ask a tree to be given cannot be read: %w", err)
 	}
-	return l.start(ctx, t, p, task, base, mend, team.Carry, beyond(derived, team.Carry), contained)
+	return l.start(ctx, t, p, task, base, mend, team.Carry, beyond(derived, team.Carry), contained, nodes.Begun{Level: p.Reach, Programs: programs})
 }
 
 // beyond is what the profiles ask a tree to be given but for what the team names itself, which Create
@@ -347,7 +339,7 @@ func (l *Leader) removeTree(ctx context.Context, tree workspace.Tree) {
 // start makes a tree and the run in it. Making the tree takes a while, so Jig's files are read
 // once more, and StartAutopilot asks what the database knows once more in one transaction: whatever
 // changed since is refused, and the tree goes.
-func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, base string, mend func() string, carry []string, derived settings.Derived, contained bool) error {
+func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, base string, mend func() string, carry []string, derived settings.Derived, contained bool, begun nodes.Begun) error {
 	// The tree is made from the repository that has the base.
 	from := p.Path
 	if l.Bases != nil {
@@ -405,7 +397,7 @@ func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, bas
 		remove()
 		return nil
 	}
-	started, err := l.Engine.StartAutopilot(ctx, p.ID, task, base, tree.Path, p.Reach)
+	started, err := l.Engine.StartAutopilot(ctx, p.ID, task, base, tree.Path, begun)
 	if err == nil {
 		if len(without) > 0 {
 			// The run is under way and keeps its tree, whatever becomes of the words.

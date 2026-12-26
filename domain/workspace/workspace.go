@@ -91,6 +91,15 @@ type Sandbox interface {
 	Stop(ctx context.Context, attempt string) error
 }
 
+// Programs says what a stage of a run, and a check beside it, finds of the programs of this Mac: the
+// person's own shell may find others.
+type Programs interface {
+	// ProgramVersion is the first line a program says of itself when asked for its version. found is
+	// false when the sandbox finds no such program; one that is there and does not answer is an error,
+	// and so is whatever keeps the question from being asked.
+	ProgramVersion(ctx context.Context, program string, tools []HomeTool) (said string, found bool, err error)
+}
+
 // Tree is where a run works.
 type Tree struct{ Run, Path string }
 
