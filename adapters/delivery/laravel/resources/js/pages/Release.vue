@@ -416,7 +416,7 @@ const heldSaid = computed(() => {
                     <label>The file of the notes <input v-model="rules.notes" class="field" aria-label="The file of the notes" placeholder="Empty: no notes are kept" /></label>
                     <p v-if="found && found.notes.length > 1" class="c2">These are named like a changelog: {{ found.notes.join(', ') }}.</p>
                     <label>The form of the tag <input v-model="rules.form" class="field" aria-label="The form of the tag" placeholder="vX.Y.Z, or empty for no tags" /></label>
-                    <label>Who makes the tag <input v-model="rules.who" class="field" aria-label="Who makes the tag" placeholder="a person with make release" /></label>
+                    <label>Who makes the tag <input v-model="rules.who" class="field" aria-label="Who makes the tag" placeholder="CI, after the merge" /></label>
                     <label>What raises which part of the number <textarea v-model="rules.raises" class="field" rows="3" aria-label="What raises which part of the number"></textarea></label>
                     <template v-if="found?.hints.length">
                         <p class="c2">CONTRIBUTING.md says of releases:</p>
