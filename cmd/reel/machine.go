@@ -229,6 +229,24 @@ func (s *starter) DropRelease(ctx context.Context, project, task string, revisio
 	return s.leader.DropRelease(ctx, project, task, revision)
 }
 
+func (s *starter) PrepareRelease(ctx context.Context, project string, ask lead.ReleaseAsk, hold func() func()) (nodes.Run, error) {
+	if s.lost.Load() {
+		return nodes.Run{}, errors.New("Reel could not take up its work when it started: " + startAgain)
+	}
+	return s.leader.PrepareRelease(ctx, project, ask, hold)
+}
+
+func (s *starter) AddToNotes(ctx context.Context, project, run string, hold func() func()) (nodes.Run, error) {
+	if s.lost.Load() {
+		return nodes.Run{}, errors.New("Reel could not take up its work when it started: " + startAgain)
+	}
+	return s.leader.AddToNotes(ctx, project, run, hold)
+}
+
+func (s *starter) ReleaseFound(ctx context.Context, project string, prefix *string) (lead.Found, error) {
+	return s.leader.ReleaseFound(ctx, project, prefix)
+}
+
 func (s *starter) SendRoadmap(ctx context.Context, project string, set lead.RoadmapSet) (nodes.FileChange, error) {
 	if s.lost.Load() {
 		return nodes.FileChange{}, errors.New("Reel could not take up its work when it started: " + startAgain)

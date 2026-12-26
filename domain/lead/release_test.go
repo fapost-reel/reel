@@ -528,6 +528,16 @@ func TestTheAutopilotTakesNoRelease(t *testing.T) {
 // releaseBase are the files of the default branch; "unreadable" is one that cannot be read.
 type releaseBase map[string]string
 
+func (f releaseBase) TopFiles(context.Context, string, string) (out []string, err error) {
+	for name := range f {
+		if !strings.Contains(name, "/") {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
 func (f releaseBase) AtCommit(_ context.Context, _, commit, name string) ([]byte, bool, error) {
 	text, ok := f[name]
 	switch {

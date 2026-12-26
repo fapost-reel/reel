@@ -201,10 +201,10 @@ func checkReleaseFiles(in ReleaseContent, out ReleaseReport, now, before func(st
 		}
 	}
 	if path := in.Rules.Number; path != "" {
-		if text, ok := now(path); !ok || !standsIn(text, out.Number) {
+		if text, ok := now(path); !ok || !StandsIn(text, out.Number) {
 			return fmt.Errorf("artifacts: the number %s does not stand in %s", out.Number, path)
 		}
-		if text, ok := before(path); ok && standsIn(text, out.Number) {
+		if text, ok := before(path); ok && StandsIn(text, out.Number) {
 			return fmt.Errorf("artifacts: the number %s stood in %s already before this run", out.Number, path)
 		}
 	}
@@ -216,8 +216,8 @@ func checkReleaseFiles(in ReleaseContent, out ReleaseReport, now, before func(st
 	return nil
 }
 
-// standsIn reports whether the number stands in the text as a whole: not as a part of a longer one.
-func standsIn(text, number string) bool {
+// StandsIn reports whether the number stands in the text as a whole: not as a part of a longer one.
+func StandsIn(text, number string) bool {
 	digit := func(i int) bool { return i >= 0 && i < len(text) && text[i] >= '0' && text[i] <= '9' }
 	for at := 0; ; at++ {
 		i := strings.Index(text[at:], number)

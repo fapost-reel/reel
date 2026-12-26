@@ -46,6 +46,9 @@ type Release struct {
 	Next string
 	// QueueErr is why the queue cannot be read; Plan and Queue are then empty.
 	QueueErr error
+	// Run is the run that prepares the release or has sent it, Held the hold on Reel's own merges.
+	Run  *ReleaseRun
+	Held *ReleaseHeld
 }
 
 // ReleaseChange is one commit of the branch since the last release, with the task it was made for,
@@ -133,7 +136,19 @@ func (l *Leader) ReadRelease(ctx context.Context, project string, known *Release
 		}
 	}
 	out.QueueErr = l.planOfRelease(ctx, p, &out)
-	return out, nil
+	planned := ""
+	if out.Plan != nil {
+		planned = out.Plan.Task
+	}
+	var err error
+	if out.Run, err = l.releaseRun(ctx, p.ID, planned); err != nil {
+		return out, err
+	}
+	until, held, err := l.HeldMerges(ctx, p.ID)
+	if held {
+		out.Held = &ReleaseHeld{until}
+	}
+	return out, err
 }
 
 // changesOfRelease gives each commit of the branch its task: by Reel's record of the pull request it

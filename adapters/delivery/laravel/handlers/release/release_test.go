@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -31,6 +32,36 @@ type leader struct {
 	// did are the writes that came, refuse what they are answered with.
 	did    []string
 	refuse error
+	found  lead.Found
+}
+
+func (l *leader) PrepareRelease(_ context.Context, _ string, ask lead.ReleaseAsk, hold func() func()) (nodes.Run, error) {
+	said := "prepare " + ask.From + " " + ask.Raises
+	if ask.Prefix != nil {
+		said += " prefix " + *ask.Prefix
+	}
+	if ask.Rules != nil {
+		said += " rules " + ask.Rules.Number + "|" + ask.Rules.Notes + "|" + ask.Rules.Tag
+	}
+	// Starts are held off only while the run is written, which the leader says by calling it.
+	if hold == nil {
+		said += " without a hold"
+	}
+	l.did = append(l.did, said)
+	return nodes.Run{}, l.refuse
+}
+
+func (l *leader) AddToNotes(_ context.Context, _, run string, hold func() func()) (nodes.Run, error) {
+	said := "add " + run
+	if hold == nil {
+		said += " without a hold"
+	}
+	l.did = append(l.did, said)
+	return nodes.Run{}, l.refuse
+}
+
+func (l *leader) ReleaseFound(_ context.Context, _ string, prefix *string) (lead.Found, error) {
+	return l.found, l.refuse
 }
 
 func (l *leader) PlanRelease(_ context.Context, _ string, chosen []string) error {
@@ -231,5 +262,95 @@ func TestWhatThePageWritesReachesTheLeader(t *testing.T) {
 	}
 	if page := e.Post(at, "/projects/nope/release/plan", `{"tasks":[]}`); page.Status != 404 {
 		t.Errorf("an unknown project: %d", page.Status)
+	}
+}
+
+// A release that is under way is shown with what its run wrote, held to the file the page's tests
+// read.
+func TestTheRunIsWhatThePageReads(t *testing.T) {
+	shown := given()
+	a, b := strings.Repeat("3", 40), strings.Repeat("4", 40)
+	shown.Plan.Waits, shown.Plan.Run = nil, "run-1"
+	shown.Held = &lead.ReleaseHeld{Until: time.Date(2027, 1, 2, 10, 40, 0, 0, time.UTC)}
+	shown.Run = &lead.ReleaseRun{
+		Run:    nodes.Run{ID: "run-1", Status: nodes.RunWaiting, Need: nodes.NeedSend, BaseCommit: tip, Release: true},
+		Stage:  "ship",
+		Number: "0.2.0",
+		Told: artifacts.ReleaseContent{Last: artifacts.ReleaseLast{Number: "0.1.0", Tag: "v0.1.0"},
+			Changes: []artifacts.ReleaseInputChange{{Commit: a}, {Commit: b}},
+			Rules:   artifacts.ReleaseRules{Number: "VERSION", Notes: "CHANGELOG.md", Tag: "vX.Y.Z by a person"},
+			Document: "Number: VERSION\nNotes: CHANGELOG.md\nTag: vX.Y.Z by a person\n",
+			Earlier:  &artifacts.EarlierNotes{Request: "https://example.invalid/pull/140"}},
+		Report: &artifacts.ReleaseReport{Number: "0.2.0", Section: "- Lead a project by conversation.", Changes: []artifacts.ReleaseReportChange{
+			{Commit: a, Line: "- Lead a project by conversation."}, {Commit: b, LeftOut: "Nobody notices it."}}},
+		Changed: []string{a},
+		Again:   true,
+	}
+	e, at := served(t, &leader{read: []lead.Release{shown}})
+	got := read(e, at)
+	// Where the run stands is the store's, which holds no such run.
+	b2, err := os.ReadFile("../../resources/js/release-run.fixture.json")
+	e.Must(err)
+	var want map[string]any
+	e.Must(json.Unmarshal(b2, &want))
+	if !reflect.DeepEqual(got, want) {
+		out, _ := json.MarshalIndent(got, "", "  ")
+		e.Errorf("release-run.fixture.json is not what the handler answers:\n%s", out)
+	}
+}
+
+// Prepare, Add and the look at the project reach the leader, and a refusal comes back in its place.
+func TestThePressesThatBeginARun(t *testing.T) {
+	l := &leader{read: []lead.Release{given()}, found: lead.Found{Number: []string{"VERSION"}, Notes: []string{"CHANGELOG.md"}, Prefix: "v", Tagged: true,
+		Hints: []string{"Tag a release with make release."}, Looked: []string{"README.md", "VERSION"}}}
+	e, _ := served(t, l)
+	at := "/projects/" + e.Project.ID + "/release"
+	send := func(path, body string) map[string]string {
+		page := e.Post(at, at+path, body)
+		if page.Component != "Release" {
+			e.Fatalf("%s: %d %q", path, page.Status, page.Component)
+		}
+		var errs map[string]string
+		page.Prop(e, "errors", &errs)
+		return errs
+	}
+	for _, c := range [][2]string{
+		{"/prepare", `{}`},
+		{"/prepare", `{"prefix":"v","from":"abc","raises":"a feature","rules":{"number":"VERSION","notes":"","tag":"vX.Y.Z by a person"}}`},
+		{"/add", `{"run":"run-1"}`},
+	} {
+		if errs := send(c[0], c[1]); len(errs) != 0 {
+			t.Errorf("%s: %v", c[0], errs)
+		}
+	}
+	want := []string{"prepare  ", "prepare abc a feature prefix v rules VERSION||vX.Y.Z by a person", "add run-1"}
+	if !slices.Equal(l.did, want) {
+		t.Errorf("%q, want %q", l.did, want)
+	}
+	l.refuse = fmt.Errorf("%w: nothing was merged since the last release", nodes.ErrRefused)
+	for _, path := range []string{"/prepare", "/add"} {
+		if errs := send(path, `{}`); errs["action"] != "Nothing was merged since the last release." {
+			t.Errorf("%s: %v", path, errs)
+		}
+	}
+	// Rules that are missing open their form, not the foot of the page.
+	l.refuse = fmt.Errorf("%w: %w: no document", nodes.ErrRefused, lead.ErrReleaseRules)
+	if errs := send("/prepare", `{}`); errs["rules"] == "" || errs["action"] != "" {
+		t.Errorf("%v", errs)
+	}
+	if page := e.PostWithoutToken(at+"/prepare", `{}`); page.Status != 403 {
+		t.Errorf("without the token: %d", page.Status)
+	}
+	if page := e.Post(at, "/projects/nope/release/add", `{}`); page.Status != 404 {
+		t.Errorf("an unknown project: %d", page.Status)
+	}
+	l.refuse = nil
+	got := read(e, at+"/found")
+	if got["tag"] != "vX.Y.Z" || fmt.Sprint(got["number"], got["notes"], got["hints"], got["looked"]) != "[VERSION] [CHANGELOG.md] [Tag a release with make release.] [README.md VERSION]" {
+		t.Errorf("%v", got)
+	}
+	l.refuse = errors.New("no network")
+	if got := read(e, at+"/found"); got["error"] != "No network." && got["error"] != "no network" {
+		t.Errorf("%v", got)
 	}
 }

@@ -63,6 +63,88 @@ export interface Read {
     revision: number
     /** The name the task of a plan would have, "" while one is planned. */
     next: string
+    /** The run that prepares the release or has sent it. */
+    run: ReleaseRun | null
+    /** Reel's own merges are held; until is the zero time while the release is being prepared. */
+    held: { until: string } | null
+}
+
+export interface Line {
+    commit: string
+    line: string
+    leftOut: string
+    changed: boolean
+}
+
+export interface ReleaseRun {
+    id: string
+    node: string
+    stop: number
+    status: string
+    need: string
+    stage: string
+    base: string
+    last: string
+    /** The commits the notes were to account for. */
+    told: string[]
+    number: string
+    questions: { id: string; text: string; options: string[]; recommended: string; reason: string }[]
+    section: string
+    lines: Line[]
+    numberFile: string
+    notesFile: string
+    tagRule: string
+    tag: string
+    document: string
+    earlier: string
+    request: string
+    left: string
+    merged: boolean
+    again: boolean
+}
+
+/** What a project without rules shows of how it releases. */
+export interface Found {
+    error: string
+    number: string[]
+    notes: string[]
+    tag: string
+    hints: string[]
+    looked: string[]
+}
+
+/** The words of a pull request left open because the branch moved (nodes.LeftMoved). */
+export const leftMoved = 'more was merged into the default branch after the notes'
+
+export const numberQuestion = 'release_number'
+
+/**
+ * Where the release stands, which says what the page asks of the person:
+ * plan - no run holds it; number - the number is asked; writing - agents work; ready - the notes wait
+ * for a yes; moved - more was merged since; sent - the request is out; left - it was left open;
+ * untagged - merged and not tagged; stopped - the run waits for something its own page shows.
+ */
+export type State = 'plan' | 'number' | 'writing' | 'ready' | 'moved' | 'sent' | 'left' | 'untagged' | 'stopped'
+
+export function stateOf(read: Read): State {
+    const run = read.run
+    if (!run) return 'plan'
+    if (run.merged) return read.untagged ? 'untagged' : 'plan'
+    if (run.need === 'question' && run.questions.some((q) => q.id === numberQuestion)) return 'number'
+    if (run.status === 'running') return run.stage === 'ship' ? 'sent' : 'writing'
+    // A branch as it was last seen says nothing of what was merged since.
+    if (run.again && read.commit && !read.stale && read.commit !== run.base) return 'moved'
+    if (run.need === 'send') return 'ready'
+    if (run.status === 'completed') return run.left ? (run.left === leftMoved ? 'moved' : 'left') : 'sent'
+    return 'stopped'
+}
+
+/** A line of the notes as the page lists it: an item of a list without its mark. */
+export function notes(section: string): { item: boolean; text: string }[] {
+    return section
+        .split('\n')
+        .filter((line) => line.trim())
+        .map((line) => ({ item: /^\s*[-*] /.test(line), text: line.replace(/^\s*[-*] /, '') }))
 }
 
 const said = (icon: Said['icon'], label: string, tone: Said['tone']): Said => ({ icon, label, tone })

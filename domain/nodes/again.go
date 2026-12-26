@@ -148,3 +148,12 @@ func ReleaseReportOf(ctx context.Context, tx Tx, content Content, r Run) (artifa
 	}
 	return none, fmt.Errorf("%w: the run has written no notes", ErrNotFound)
 }
+
+// ToldRelease is what the run of a release was told, as its first node has it.
+func ToldRelease(ctx context.Context, tx Tx, content Content, r Run) (artifacts.ReleaseContent, error) {
+	list, err := tx.Nodes(r.ID)
+	if err != nil || len(list) == 0 {
+		return artifacts.ReleaseContent{}, err
+	}
+	return (&Engine{Content: content}).told(ctx, tx, list[0])
+}

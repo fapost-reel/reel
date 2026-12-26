@@ -28,6 +28,9 @@ type Leader interface {
 	PlanRelease(ctx context.Context, project string, chosen []string) error
 	ChangeRelease(ctx context.Context, project, task string, wait bool, revision int64) error
 	DropRelease(ctx context.Context, project, task string, revision int64) error
+	PrepareRelease(ctx context.Context, project string, ask lead.ReleaseAsk, hold func() func()) (nodes.Run, error)
+	AddToNotes(ctx context.Context, project, run string, hold func() func()) (nodes.Run, error)
+	ReleaseFound(ctx context.Context, project string, prefix *string) (lead.Found, error)
 }
 
 type Handler struct {
@@ -126,6 +129,10 @@ type answer struct {
 	Revision   int64  `json:"revision"`
 	Next       string `json:"next"`
 	QueueError string `json:"queueError"`
+	// Run prepares the release or has sent it, null where none does; Held is the hold on Reel's own
+	// merges, null without one.
+	Run  *run  `json:"run"`
+	Held *held `json:"held"`
 }
 
 // Show is the page. What the release holds comes after it: reading it asks git and the forge.
@@ -190,6 +197,15 @@ func (h *Handler) Read(r *web.Request) *web.Response {
 	}
 	if read.QueueErr != nil {
 		out.QueueError = "The queue cannot be read. " + plain(read.QueueErr)
+	}
+	if read.Held != nil {
+		out.Held = &held{read.Held.Until}
+	}
+	if read.Run != nil {
+		var err error
+		if out.Run, err = h.runShown(ctx, read.Run); err != nil {
+			return frame.Fail(err)
+		}
 	}
 	return web.JSON(out)
 }
@@ -296,15 +312,9 @@ func (h *Handler) change(r *web.Request, do func(project string, form changeForm
 // write makes a change of a release in a project that is there, with no start or filing beside it,
 // and sends the page back with why it was refused.
 func (h *Handler) write(r *web.Request, do func(project string) error) *web.Response {
-	project := r.PathValue("project")
-	if err := h.Store.Read(r, func(tx nodes.Tx) error {
-		_, err := tx.Project(project)
-		return err
-	}); err != nil {
-		return frame.Fail(err)
-	}
-	if h.Leader == nil {
-		return web.Invalid("action", cmp.Or(h.NoLeader, "This Reel plans no releases."))
+	project, refused := h.there(r)
+	if refused != nil {
+		return refused
 	}
 	defer h.Acts.Starting()()
 	err := do(project)
@@ -318,6 +328,21 @@ func (h *Handler) write(r *web.Request, do func(project string) error) *web.Resp
 	}
 	h.Log.Warn("the release cannot be changed", "project", project, "error", err)
 	return web.Invalid("action", plain(err))
+}
+
+// there is the project of the address, with a Reel that plans releases.
+func (h *Handler) there(r *web.Request) (string, *web.Response) {
+	project := r.PathValue("project")
+	if err := h.Store.Read(r, func(tx nodes.Tx) error {
+		_, err := tx.Project(project)
+		return err
+	}); err != nil {
+		return "", frame.Fail(err)
+	}
+	if h.Leader == nil {
+		return "", web.Invalid("action", cmp.Or(h.NoLeader, "This Reel plans no releases."))
+	}
+	return project, nil
 }
 
 // plain is an error as a person reads it, with no known kind of key in it.

@@ -17,4 +17,6 @@ const MaxCheckedFile = 8 << 20
 type Files interface {
 	InTree(ctx context.Context, tree, name string) (content []byte, found bool, err error)
 	AtCommit(ctx context.Context, root, commit, name string) (content []byte, found bool, err error)
+	// TopFiles are the names of the regular files at the top of the commit.
+	TopFiles(ctx context.Context, root, commit string) ([]string, error)
 }
