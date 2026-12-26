@@ -417,9 +417,14 @@ type outbox struct {
 	// words are the forge's, GitHub's when empty.
 	words forge.Words
 	// base is the default branch the forge names, "main" when empty.
-	base     string
-	baseErr  error
-	basesFor int
+	base    string
+	baseErr error
+	// checksRun is what a look for CI finds, after ciHangs has let it go; ciLooks counts them.
+	checksRun forge.ChecksRun
+	ciErr     error
+	ciHangs   bool
+	ciLooks   int
+	basesFor  int
 	// states are what the next looks find, one each, before state holds again.
 	states []forge.State
 	// flips makes every second look find a rule of the branch in the way.
@@ -511,6 +516,18 @@ func (o *outbox) DefaultBranch(context.Context, string, string) (string, error) 
 	defer o.mu.Unlock()
 	o.basesFor++
 	return cmp.Or(o.base, "main"), o.baseErr
+}
+
+func (o *outbox) ChecksRun(ctx context.Context, _, _ string) (forge.ChecksRun, error) {
+	o.mu.Lock()
+	o.ciLooks++
+	found, err, hangs := o.checksRun, o.ciErr, o.ciHangs
+	o.mu.Unlock()
+	if hangs {
+		<-ctx.Done()
+		return forge.ChecksRun{}, ctx.Err()
+	}
+	return found, err
 }
 
 func (o *outbox) Ready(_ context.Context, root, account, commit string, to reach.Level) error {

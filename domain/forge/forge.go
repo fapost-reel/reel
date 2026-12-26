@@ -79,6 +79,10 @@ type Forge interface {
 	// commits hold the commit, where it went and when. An open one takes one request, beside what
 	// proves the account, and reads no check. It fails with ErrMerging while the forge is merging it.
 	Ending(ctx context.Context, r Repository, account string, number int, commit string) (Ending, error)
+	// ChecksRun looks whether checks run on the pull requests of the repository's own branches into base,
+	// open or not: at the newest ones, NewestPulls at the most, until one is found on whose last commit
+	// a check ran or runs. A skipped check is none, and so is a run of base itself. It changes nothing.
+	ChecksRun(ctx context.Context, r Repository, account, base string) (ChecksRun, error)
 	// Merge merges a pull request as the commit and as no other, in the way the repository sets, or
 	// where it leaves the choice with a merge commit, else squashed, else rebased. It passes by no
 	// protection of the branch. It returns nil only when the forge says that the commit is merged; any
@@ -92,6 +96,20 @@ type Forge interface {
 	// ran at all is merged too. A check that failed or has not ended holds it as in Merge, and so does
 	// everything else.
 	MergeUnchecked(ctx context.Context, r Repository, account string, number int, commit string) error
+}
+
+// NewestPulls is how many pull requests at the most are looked at to tell whether checks run on them.
+const NewestPulls = 3
+
+// NewestListed is how many of the newest are listed to find those among: forks' are passed over.
+const NewestListed = 20
+
+// ChecksRun is what a look at the newest pull requests found.
+type ChecksRun struct {
+	// Seen says that a check ran or runs on one of them, Looked how many were looked at. None seen on none
+	// says nothing.
+	Seen   bool
+	Looked int
 }
 
 // Preview is what a run would send, word for word.

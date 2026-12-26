@@ -62,6 +62,8 @@ type Outbox interface {
 	// DefaultBranch is the branch the forge names as the default of the checkout's repository, the
 	// one a pull request goes into.
 	DefaultBranch(ctx context.Context, root, account string) (string, error)
+	// ChecksRun looks whether checks run on the pull requests into that branch.
+	ChecksRun(ctx context.Context, root, account string) (forge.ChecksRun, error)
 	// Words are those of the forge of the checkout's origin, for a sentence a person reads. It may
 	// run programs, so it is asked only where a sentence is made.
 	Words(ctx context.Context, root string) forge.Words

@@ -171,9 +171,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var found []map[string]any
 		for _, m := range s.Merges {
 			state := query.Get("state")
-			if (state == "" || state == "all" || state == m.State) && (query.Get("source_branch") == "" || query.Get("source_branch") == m.Source) {
+			if (state == "" || state == "all" || state == m.State) && (query.Get("source_branch") == "" || query.Get("source_branch") == m.Source) &&
+				(query.Get("target_branch") == "" || query.Get("target_branch") == m.Target) {
 				found = append(found, shown(m))
 			}
+		}
+		if query.Get("order_by") == "created_at" && query.Get("sort") == "desc" {
+			slices.Reverse(found)
 		}
 		reply(200, paged(w, query, found))
 	case path == "/merge_requests" && r.Method == http.MethodPost:

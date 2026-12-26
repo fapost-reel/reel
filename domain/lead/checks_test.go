@@ -1,6 +1,7 @@
 package lead_test
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -65,6 +66,45 @@ func TestWhoIsToldOfTheChecks(t *testing.T) {
 			})
 		})
 	}
+}
+
+// perCommit has the team's file say one thing at the run's base and another everywhere else.
+type perCommit struct {
+	*processtest.Source
+	base string
+	at   settings.Team
+}
+
+func (s perCommit) Team(_ context.Context, _, commit string) (settings.Team, error) {
+	if commit == s.base {
+		return s.at, nil
+	}
+	return s.Settings, s.TeamErr
+}
+
+// A run goes to its end by the value of the commit it started from, though the file says another by now.
+func TestARunKeepsWhereItsFullSetRuns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := checking(t)
+		w.source.Settings = settings.Team{Profiles: []string{"generic", "go"}, FullRun: "ci"}
+		r := w.manual("a")
+		l := w.leader(w.store)
+		l.Engine.Source = perCommit{w.source, r.BaseCommit, settings.Team{Profiles: []string{"generic", "go"}}}
+		stop := run(w, l)
+		defer stop()
+		settle()
+		seen := false
+		for _, req := range w.agent.requests() {
+			if req.Checks != nil {
+				if seen = true; req.Checks.FullRun != "local" {
+					t.Errorf("%s: %q", req.Stage, req.Checks.FullRun)
+				}
+			}
+		}
+		if !seen {
+			t.Fatal("no stage was told of the checks")
+		}
+	})
 }
 
 // A run whose route was made before Reel ran the checks is told of none.

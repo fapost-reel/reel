@@ -31,10 +31,11 @@ type team struct {
 	// AskBase says that only the forge can tell whether git.base_branch holds them.
 	AskBase bool  `json:"askBase"`
 	Rows    []row `json:"rows"`
-	// Template and Carry are what the form starts with, Found the folders of packages in the
+	// Template, Carry and FullRun are what the form starts with, Found the folders of packages in the
 	// project's folder that git ignores.
 	Template string   `json:"template"`
 	Carry    []string `json:"carry"`
+	FullRun  string   `json:"fullRun"`
 	Found    []string `json:"found"`
 	// Editable says that a change can be asked for, and Why why not where Reel sends none.
 	Editable bool   `json:"editable"`
@@ -127,6 +128,7 @@ func (h *Handler) team(ctx context.Context, p nodes.Project) team {
 	out.Rows = rows(t, request)
 	out.Template = cmp.Or(t.BranchTemplate, rules.DefaultBranchTemplate)
 	out.Carry = append(out.Carry, t.Carry...)
+	out.FullRun = cmp.Or(t.FullRun, "local")
 	if h.Changes != nil {
 		out.Editable = true
 		// Only a suggestion: a folder that cannot be searched suggests nothing.
@@ -148,6 +150,7 @@ func rows(t rules.Team, request string) []row {
 	said := map[string]struct{ value, unset, means string }{
 		"branch_template": {t.BranchTemplate, "", "The name of a run's branch."},
 		"carry":           {strings.Join(t.Carry, ", "), "nothing", "Ignored paths copied into the tree of an autopilot run, beside what the profiles name."},
+		"full_run":        {t.FullRun, "", fullRun(t.Profiles)},
 		"base_branch":     {t.BaseBranch, "the default branch of origin", "Where a " + request + " goes."},
 		"flow":            {t.Flow, "", "With staging Reel starts no run here yet."},
 		"forge":           {t.Forge, "", "With none Reel opens no " + request + "."},
@@ -176,6 +179,18 @@ func rows(t rules.Team, request string) []row {
 		out = append(out, r)
 	}
 	return slices.Clip(out)
+}
+
+// fullRun is what verify.full_run means to a project of the profiles.
+func fullRun(profiles []string) string {
+	means := "Where the full set of the project's checks runs. On this Mac: Reel runs it here before the work is sent. " +
+		"In CI: Reel runs here only what it can narrow to the change and leaves the full set to CI; code that nothing here checked waits for your yes before Reel merges it. " +
+		"CI on Linux does not run macOS tests. " +
+		"A run keeps the value it started with, so a change holds for later runs, and for those you start yourself once you have pulled it."
+	if !slices.ContainsFunc(profiles, func(name string) bool { return name != "generic" }) {
+		means += " This project names no profile with checks, so Reel runs none either way."
+	}
+	return means
 }
 
 // Base answers whether git.base_branch holds the project's runs, which takes asking the forge: the

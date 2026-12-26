@@ -146,6 +146,13 @@ func (f *fakeForge) Ending(_ context.Context, r forge.Repository, account string
 	return end, nil
 }
 
+func (f *fakeForge) ChecksRun(_ context.Context, r forge.Repository, account, base string) (forge.ChecksRun, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.outbox = append(f.outbox, fmt.Sprintf("checks %s/%s %s %s", r.Owner, r.Name, account, base))
+	return forge.ChecksRun{Seen: true, Looked: 1}, nil
+}
+
 func (f *fakeForge) MergeUnchecked(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
 	return f.Merge(ctx, r, account, number, commit)
 }
