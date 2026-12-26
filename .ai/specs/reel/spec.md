@@ -472,11 +472,11 @@ Development
   join when phase 5 brings them (the owner, 2026-12-26).
 - The interface shows something from the first slice: observation first, control later — rejected: the
   UI as a phase after the core.
-- No epic: a new product that only the owner sees, so every task's pull request goes to `main`;
+- No epic: a new product that only the owner saw, so every task's pull request goes to `main`;
   revisited at the MVP.
-- The repository (`fapost-reel/reel`) starts private, so that it holds working code and not only an idea
-  when it opens; when it opens and under which licence is in "Reel for other people". Until then CI keeps
-  macOS minutes for darwin-only code, and `main` is unprotected.
+- The repository (`fapost-reel/reel`) started private, so that it held working code and not only an idea
+  when it opened. It is open since 2026-12-27, under MIT ("Reel for other people"), and `main` takes only
+  pull requests whose checks passed.
 
 Borrowed from others (details in `research.md`)
 
