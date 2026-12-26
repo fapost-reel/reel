@@ -1,7 +1,7 @@
 ---
 id: adr-20261226-work-reel-did-not-check-waits-for-a-person
 type: adr
-status: proposed
+status: accepted
 date: 2026-12-26
 domains: []
 paths:

@@ -1,7 +1,7 @@
 ---
 id: adr-20261226-reel-starts-at-login-through-a-fixed-copy
 type: adr
-status: proposed
+status: accepted
 date: 2026-12-26
 domains: []
 paths:
