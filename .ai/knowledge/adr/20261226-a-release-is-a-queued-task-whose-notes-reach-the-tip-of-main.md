@@ -106,4 +106,7 @@ It replaces, for a release alone:
   still. That commit is told in the next release.
 - An older build does not open a store once a release was prepared in it.
 - Where the sent commit is no longer at hand, a squashed release stands in the next list as one change more.
+- Among tags of several prefixes, a release known only by its line is taken for the other thing's where that thing's tag stands on the same
+  commit. If it was ours and our tag was set later still, what was merged between the two is not listed. Counting every such line would
+  list in each release of one thing all that the others had released.
 - A person sets the tag, by the rule of their project; Reel says when.
