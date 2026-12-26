@@ -45,7 +45,7 @@ describe('the stop before ship', () => {
         const page = await dock({ ...preview, merges: true })
         await flushPromises()
         expect(button(page, 'Send')).toBeUndefined()
-        expect(page.text()).toContain('Reel merges it once its checks pass. If the commit changes, you are asked again.')
+        expect(page.text()).toContain('Reel merges it once its checks pass. If the commit changes, or the version is raised, you are asked again.')
         await button(page, 'Send and merge').trigger('click')
         expect(page.emitted('act')).toEqual([['send', { node: 'n5', stop: 40, digest: preview.digest, merge: true }]])
     })

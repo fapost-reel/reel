@@ -59,7 +59,7 @@ func (e *Engine) StartFix(ctx context.Context, project, task string, chosen Prep
 		case !filepath.IsAbs(tree) || filepath.Clean(tree) == p.Path:
 			return "", fmt.Errorf("%w: a small fix needs a tree of its own", ErrRefused)
 		case p.Reach != chosenFor:
-			return "", fmt.Errorf("%w: %w while the fix was being prepared: try again", ErrRefused, ErrLevelMoved)
+			return "", fmt.Errorf("%w: %w while the fix was being prepared: start it again as existing", ErrRefused, ErrLevelMoved)
 		}
 		return Manual, nil
 	})
@@ -72,9 +72,14 @@ func (e *Engine) CreateFix(ctx context.Context, project string, task NewTask) er
 	if err != nil && !errors.Is(err, ErrTaskSaved) {
 		return err
 	}
-	return errors.Join(err, e.write(ctx, journal.Person, func(c *change) error {
+	noted := e.write(ctx, journal.Person, func(c *change) error {
 		return c.event(journal.Scope{Project: project, Task: task.ID}, taskFiled, "")
-	}))
+	})
+	// The folder is made by now: whatever fails after it leaves a saved task, as FileTasks says.
+	if noted != nil && err == nil {
+		return fmt.Errorf("%w: %w", ErrTaskSaved, noted)
+	}
+	return errors.Join(err, noted)
 }
 
 // Unqueued says why a task is not one a tool made and did not queue: only such a one is taken up

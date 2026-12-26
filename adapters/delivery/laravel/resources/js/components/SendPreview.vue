@@ -75,7 +75,7 @@ onMounted(load)
             </template>
         </dl>
     </div>
-    <p v-if="shown?.merges" class="c2">Reel merges it once its checks pass. If the commit changes, you are asked again.</p>
+    <p v-if="shown?.merges" class="c2">Reel merges it once its checks pass. If the commit changes, or the version is raised, you are asked again.</p>
     <div class="actions stay">
         <button type="button" class="btn primary" :disabled="busy || !shown" @click="emit('send', shown!.digest, !!shown!.merges)">{{ shown?.merges ? 'Send and merge' : 'Send' }}</button>
         <button v-if="failed" type="button" class="btn" :disabled="busy" @click="load">Try again</button>
