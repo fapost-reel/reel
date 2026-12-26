@@ -384,6 +384,9 @@ type Tasks interface {
 	// that is queued.
 	CheckAll(root string, batch []Queueing) error
 	EnqueueAll(root string, batch []Queueing) error
+	// SetNotesThrough writes notes_through into the task's state, as "jig task set" does: the commit
+	// a release's notes describe the default branch up to. The same value again writes nothing.
+	SetNotesThrough(root, id, commit string) error
 	// Unstarted refuses (ErrRefused) a task that Jig has started, holds or does not call active.
 	Unstarted(root, id string) error
 	// Abandon gives up a release's task as "jig task abandon" does, with the reason. One that is

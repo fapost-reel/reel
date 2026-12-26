@@ -188,3 +188,29 @@ func TestJigReadsTheClassReelWrites(t *testing.T) {
 		t.Errorf("raised back:\n%s", got)
 	}
 }
+
+// How far the notes of a release go is written as "jig task set" writes it.
+func TestReelWritesTheNotesThroughAsJigDoes(t *testing.T) {
+	t.Parallel()
+	root, jig := project(t)
+	jig("task", "new", task.ID, "--class", string(task.Class), "--goal", task.Goal)
+	head := strings.TrimSpace(func() string {
+		out, err := exec.Command("git", "-C", root, "rev-parse", "HEAD").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}())
+	before := stateOf(t, root)
+	jig("task", "set", task.ID, "notes_through", head)
+	theirs := stateOf(t, root)
+	if err := os.WriteFile(filepath.Join(root, ".ai", "workspace", "tasks", task.ID, "state"), []byte(before), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := (Tasks{Now: time.Now}).SetNotesThrough(root, task.ID, head); err != nil {
+		t.Fatal(err)
+	}
+	if got := stateOf(t, root); dates.ReplaceAllString(got, "") != dates.ReplaceAllString(theirs, "") {
+		t.Errorf("Reel wrote\n%s\nJig writes\n%s", got, theirs)
+	}
+}

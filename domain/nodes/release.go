@@ -199,3 +199,20 @@ func (e *Engine) holds(ctx context.Context, run Run, root, released string, chan
 	}
 	return "", nil
 }
+
+// NoteThrough writes into Jig's state of a release's task how far the notes of the run go: its base.
+// It does nothing for any other run.
+func (e *Engine) NoteThrough(ctx context.Context, run string) error {
+	var r Run
+	if err := e.Store.Read(ctx, func(tx Tx) (err error) {
+		r, err = tx.Run(run)
+		return err
+	}); err != nil || !r.Release {
+		return err
+	}
+	p, err := e.project(ctx, r.Project)
+	if err != nil {
+		return err
+	}
+	return e.Tasks.SetNotesThrough(p.Path, r.Task, r.BaseCommit)
+}

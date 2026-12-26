@@ -161,6 +161,8 @@ func withIssue(title, issue string) string {
 }
 
 type bodyParts struct {
+	// through is the line that says how far a release's notes go, "" for other work.
+	through                 string
 	brief, verification     []byte
 	changes, knowledge, run string
 	leftOut                 []string
@@ -251,6 +253,10 @@ func pullBody(p bodyParts) string {
 	}
 	text := strings.ToValidUTF8(strings.Join(sections, "\n\n"), "")
 	foot := "\n\nReel run " + p.run + "\n"
+	// In the foot, which no cut reaches.
+	if p.through != "" {
+		foot = "\n\n" + p.through + foot
+	}
 	room := bodyLimit - utf8.RuneCountInString(foot)
 	if utf8.RuneCountInString(text) <= room {
 		return text + foot

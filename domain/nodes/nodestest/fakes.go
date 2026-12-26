@@ -972,3 +972,6 @@ func (t *Tasks) EditBrief(string, string, nodes.BriefEdit, string) ([]byte, []by
 }
 
 func (t *Tasks) ReplaceBrief(string, string, []byte, string) error { return nodes.ErrRefused }
+
+// SetNotesThrough takes the word of a release and keeps nothing: the tests that read it have their own.
+func (t *Tasks) SetNotesThrough(string, string, string) error { return nil }

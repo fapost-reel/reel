@@ -316,6 +316,16 @@ func (s *shipping) Result(ctx context.Context) (executors.Result, error) {
 // beginPush says whether the push may begin at the level: from here on neither a cancel nor a
 // lowered level stops it.
 func (s *shipping) beginPush(ctx context.Context, level reach.Level) error {
+	// The forge is asked first, so that what can change while it answers is asked after it.
+	if run := s.request.Run; run.Release {
+		tip, err := s.runtime.Fresh(ctx, run.Repository, run.Account)
+		if err != nil {
+			return refuse(kindOf(err), "nothing was sent: it is not known whether anything was merged after the notes: %w", err)
+		}
+		if tip != s.request.BaseCommit {
+			return refuse(executors.Validation, "nothing was sent: more was merged after the notes were written")
+		}
+	}
 	if ask := s.runtime.Sending; ask != nil {
 		to, show, yes, err := ask(ctx, s.request.Run.ID)
 		if err != nil {
@@ -488,7 +498,7 @@ func (s *shipping) prepare(ctx context.Context, dir string) (sending, error) {
 		out.shown.Title, out.shown.Base = title, out.base
 		out.shown.Body = pullBody(bodyParts{brief: in.brief, verification: in.verification, changes: in.change.Summary,
 			knowledge: in.knowledge.Summary, run: run.ID, leftOut: left, notes: run.Notes,
-			deferred: run.Deferred, dismissed: run.Dismissed, waived: run.Waived, defuse: defuse})
+			deferred: run.Deferred, dismissed: run.Dismissed, waived: run.Waived, through: s.through(), defuse: defuse})
 	}
 	out.shown.Digest = digest(level, out.base, out.shown)
 	return out, nil
@@ -1293,7 +1303,19 @@ func (s *shipping) commit(ctx context.Context, bare repo, tree, title string, de
 	if waived := block("Hook waivers", s.request.Run.Waived); waived != "" {
 		message += "\n" + cut(defuse(neutral(string(artifacts.Redact([]byte(waived))))), bodyLimit) + "\n"
 	}
+	if through := s.through(); through != "" {
+		message += "\n" + through + "\n"
+	}
 	return commitOn(ctx, s.program, bare, s.request.Run.Repository, tree, message, s.request.Run.StartedAt, s.request.BaseCommit)
+}
+
+// through is the line that says how far a release's notes go, "" for other work: Jig reads it, and
+// Reel does to tell what a release described.
+func (s *shipping) through() string {
+	if !s.request.Run.Release {
+		return ""
+	}
+	return "Release-Notes-Through: " + s.request.BaseCommit
 }
 
 // commitOn commits the tree on the parents, authored by the person who commits in the checkout at

@@ -245,3 +245,26 @@ func TestWhatARunOfAReleaseIsNotStartedWith(t *testing.T) {
 	_, err = h.engine.StartRelease(h.ctx, h.project, "release-notes-1", chosen, "/work/trees/release", nodes.Begun{Level: level}, plain)
 	h.must(err)
 }
+
+// noted are tasks that keep what was written of how far a release's notes go.
+type noted struct {
+	tasks
+	through map[string]string
+}
+
+func (n noted) SetNotesThrough(_, id, commit string) error {
+	n.through[id] = commit
+	return nil
+}
+
+// Jig's state of a release's task says how far the notes go: the base of its run.
+func TestHowFarTheNotesGoIsWrittenForARelease(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	r := h.releasing()
+	kept := noted{h.files, map[string]string{}}
+	h.engine.Tasks = kept
+	h.must(h.engine.NoteThrough(h.ctx, r.ID))
+	if got := kept.through["release-notes-1"]; got != "abc" {
+		t.Errorf("notes_through %q", got)
+	}
+}

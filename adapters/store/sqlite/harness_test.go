@@ -30,6 +30,7 @@ func (stubTasks) Enqueue(string, string, int) error             { return nil }
 func (stubTasks) CheckAll(string, []nodes.Queueing) error       { return nil }
 func (stubTasks) EnqueueAll(string, []nodes.Queueing) error     { return nil }
 func (stubTasks) Unstarted(string, string) error                { return nil }
+func (stubTasks) SetNotesThrough(string, string, string) error  { return nil }
 func (stubTasks) LinkSpec(string, string, string, string) error { return nil }
 func (stubTasks) Abandon(string, string, string) error          { return nil }
 func (stubTasks) MayAbandon(string, string) error               { return nil }
