@@ -14,7 +14,10 @@ var (
 	cutOutput = regexp.MustCompile(`^    \[(\d+ bytes|a line over the size limit was) left out\]`)
 	// unjudged is a result line that names packages a runner calls failed and Reel does not.
 	unjudged = regexp.MustCompile(`: (?:left to CI|blocked) \(.*\bpackages ([^:()]+?)( and \d+ more)?[:)]`)
-	colors   = regexp.MustCompile(`\x1b\[[\d;]*m`)
+	// oldName is a package an old red names, before its test. oldCut is the end of a line that does not name them all.
+	oldName = regexp.MustCompile(`(?:too: |; )(\S+) Test[^\s:]*: `)
+	oldCut  = regexp.MustCompile(`(?: and \d+ more|…)\)$`)
+	colors  = regexp.MustCompile(`\x1b\[[\d;]*m`)
 )
 
 // FailedNames are the packages, files and tests that the output quoted in a verification calls
@@ -30,6 +33,14 @@ func FailedNames(content []byte) (names []string, more bool) {
 				return nil, true
 			}
 			aside = append(aside, strings.Fields(m[1])...)
+		}
+	}
+	for _, line := range OldRed(content) {
+		if oldCut.MatchString(line) {
+			return nil, true
+		}
+		for _, m := range oldName.FindAllStringSubmatch(line, -1) {
+			aside = append(aside, m[1])
 		}
 	}
 	for _, line := range lines {

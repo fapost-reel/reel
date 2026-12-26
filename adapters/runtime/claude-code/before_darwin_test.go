@@ -112,18 +112,34 @@ func TestABuildOfTheChangeIsNoOldRed(t *testing.T) {
 	}
 }
 
+// In a manual run Reel itself writes under .ai while the run goes on: that is no work of the change, and no copy gets it.
+func TestWhatReelWritesInTheTreeDoesNotStopTheComparison(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{".ai/runtime/revision/5", ".ai/workspace/tasks/a/plan.md"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files := goModule(t, "", "t.Fatal(\"no Node 24.15\")")
+			files[".gitignore"], files["x.go"] = ".ai/runtime/\n.ai/workspace/\n", "package x\n\nconst A = 1\n"
+			verdict(t, comparing(t, "go", files, map[string]string{"x.go": "package x\n\nconst A = 2\n", name: "now"}),
+				"go: tests (go test): blocked (red without the change too: ", "blocked")
+		})
+	}
+}
+
 // The tree the copy is made of is the one the checks began with, or the first run's work would stand in the second.
 func TestATreeTheTestsChangedIsNotCompared(t *testing.T) {
 	t.Parallel()
-	for name, act := range map[string]string{
-		"a given file is gone": `os.Remove("cache/a.txt")`,
-		"a file is emptied":    `os.WriteFile("cache/a.txt", nil, 0o644)`,
+	for name, c := range map[string]struct{ file, act string }{
+		"a given file is gone":        {"cache/a.txt", `os.Remove("cache/a.txt")`},
+		"a file is emptied":           {"cache/a.txt", `os.WriteFile("cache/a.txt", nil, 0o644)`},
+		"a file at the root is gone":  {"root.txt", `os.Remove("root.txt")`},
+		"a file git knows is emptied": {"known.txt", `os.WriteFile("known.txt", nil, 0o644)`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			files := goModule(t, "\t\"os\"\n", "Clean()\nif b, _ := os.ReadFile(\"cache/a.txt\"); string(b) != \"a\" {\nt.Fatal(\"no cache\")\n}")
-			files[".gitignore"], files["cache/a.txt"], files["x.go"] = "cache/\n", "a", "package x\n\nfunc Clean() {}\n"
-			verdict(t, comparing(t, "go", files, map[string]string{"x.go": "package x\n\nimport \"os\"\n\nfunc Clean() { _ = " + act + " }\n"}),
+			files := goModule(t, "\t\"os\"\n", "Clean()\nif b, _ := os.ReadFile(\""+c.file+"\"); string(b) != \"a\" {\nt.Fatal(\"no cache\")\n}")
+			files[".gitignore"], files[c.file], files["x.go"] = "cache/\nroot.txt\n", "a", "package x\n\nfunc Clean() {}\n"
+			verdict(t, comparing(t, "go", files, map[string]string{"x.go": "package x\n\nimport \"os\"\n\nfunc Clean() { _ = " + c.act + " }\n"}),
 				"go: tests (go test): fail", "failed")
 		})
 	}

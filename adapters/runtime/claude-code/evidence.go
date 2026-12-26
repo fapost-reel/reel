@@ -137,7 +137,7 @@ func (r *checkRunner) copyBefore(ctx context.Context, c verify.Command) error {
 }
 
 // settled are the paths of .ai that are the person's and Jig's, which no copy gets.
-var settled = []string{"config.local.yaml", "workspace"}
+var settled = []string{"config.local.yaml", "runtime", "workspace"}
 
 // stands lists what the tree holds with the time each file was last touched, none for a folder. It is an error
 // where something git does not know was written since the tree was given, as a build of the change or a

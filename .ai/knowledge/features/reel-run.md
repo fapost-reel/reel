@@ -331,7 +331,8 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - A check that needs a port runs only in a project a person opened. What the sandbox refuses is left to CI at the levels Pull request and
   Merge; at the others the run waits for a person, whose ways on are a rework, another try or closing the run. Of Reel itself
   `cmd/reel`, `adapters/delivery/daemon` and the adapters that start a sandbox of their own are always left: they need a sandbox in a sandbox or
-  `/tmp`. Its tests that start Jig are red where the only Node new enough for Jig is in the home folder.
+  `/tmp`. Its tests that start Jig are red, with the change and without it, where the only Node new enough for Jig is in the home folder
+  and nobody opened it: the run then waits for a person.
 - Which system CI runs on Reel does not know. Where anything was left to CI it says that tests for macOS alone were checked by nobody if CI is not on macOS.
 - A file a person makes in the checkout before the implementation ends counts as part of the change and is sent.
 
