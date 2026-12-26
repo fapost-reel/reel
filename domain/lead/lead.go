@@ -107,6 +107,8 @@ type Leader struct {
 	Bases Bases
 	// Publisher takes changes of the team's file and decisions on knowledge out; with nil none is made.
 	Publisher Publisher
+	// Releases reads what a project's next release holds; the page of releases asks it.
+	Releases Releases
 	// Scripts runs the scripts a project has for a merge or an opened pull request, HookFiles reads them. With one of them or
 	// Bases nil, none runs. No runtime is given Scripts.
 	Scripts   workspace.Scripts

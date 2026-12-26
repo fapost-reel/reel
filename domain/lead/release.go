@@ -1,0 +1,269 @@
+package lead
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/release"
+	"github.com/fapost-reel/reel/domain/settings"
+)
+
+// Releases tells what the default branch of a project holds since its last release.
+//
+// An implementation MAY ask the repository of the checkout's origin for its tags and branches, and
+// take one tag of it into Reel's own copy. It MUST return every commit of the branch's first-parent
+// line that no release described, read at the branch as the forge gave it in this call, and fail
+// where the forge did not answer. It MUST NOT write in the person's folder, create, move or delete a
+// tag, or give a branch or tag as it was seen before for the one that is there now: a commit that is
+// missed goes out in a release untold, and a tag that is sent is not taken back.
+type Releases interface {
+	SinceRelease(ctx context.Context, root, account string) (release.Since, error)
+}
+
+// releaseTask is how the id of a release's task begins, as Jig's planning of a release names it.
+const releaseTask = "release-notes-"
+
+// Release is what the next release of a project holds: what was merged since the last one, what its
+// plan still waits for and what the queue holds beside that.
+type Release struct {
+	// Since is the branch as it was read, zero where Why says that it was not.
+	Since release.Since
+	// Why says why the branch was not read.
+	Why     string
+	Changes []ReleaseChange
+	// Plan is nil while no release is planned.
+	Plan  *ReleasePlan
+	Queue []ReleaseTask
+	// QueueErr is why the queue cannot be read; Plan and Queue are then empty.
+	QueueErr error
+}
+
+// ReleaseChange is one commit of the branch since the last release, with the task it was made for,
+// "" where nothing tells one.
+type ReleaseChange struct {
+	release.Landed
+	Task string
+}
+
+// ReleaseTask is a task as a release sees it in the queue.
+type ReleaseTask struct {
+	ID, Title, Priority string
+	// Place is where it stands among the queued tasks that are not started, from 1; 0 for one that is
+	// started or not queued.
+	Place   int
+	Queued  bool
+	Started bool
+	Hold    nodes.Hold
+	Run     string
+	Mode    nodes.Mode
+	// After are the tasks it waits for itself.
+	After []string
+}
+
+// ReleaseWait is a task the release waits for, with the state of the wait as the queue names it.
+type ReleaseWait struct {
+	ReleaseTask
+	State string
+}
+
+// ReleasePlan is the release's own task in the queue.
+type ReleasePlan struct {
+	Task string
+	// Chosen counts all it was made to wait for, Waits are those that are not merged.
+	Chosen int
+	Waits  []ReleaseWait
+	// Others are further release tasks in the queue, which a project should not have.
+	Others []string
+}
+
+// ReadRelease reads what the next release of a project holds. known, when set, is the branch as it
+// was read before and stands for asking origin again; the tasks and Reel's records are read anew.
+func (l *Leader) ReadRelease(ctx context.Context, project string, known *release.Since) (Release, error) {
+	var out Release
+	var p nodes.Project
+	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		p, err = tx.Project(project)
+		return err
+	}); err != nil {
+		return out, err
+	}
+	switch level, _ := reach.Effective(p.Reach, p.Reach); {
+	case known != nil:
+		out.Since = *known
+	case level == reach.Commit:
+		out.Why = "At the level Commit Reel asks the forge nothing, so it cannot tell what is released. Choose the level Branch or a higher one."
+	default:
+		forge, cancel := context.WithTimeout(ctx, forgeWithin)
+		defer cancel()
+		since, err := l.Releases.SinceRelease(forge, p.Path, p.Account)
+		switch {
+		case err == nil:
+			out.Since = since
+		// What was under way when the time ran out says less than that.
+		case forge.Err() != nil:
+			out.Why = "the default branch was not fetched within a minute"
+		default:
+			out.Why = err.Error()
+		}
+	}
+	if err := l.changesOfRelease(ctx, p, &out); err != nil {
+		return out, err
+	}
+	out.QueueErr = l.planOfRelease(ctx, p, &out)
+	return out, nil
+}
+
+// changesOfRelease gives each commit of the branch its task: by Reel's record of the pull request it
+// merged, else by the name of its branch.
+func (l *Leader) changesOfRelease(ctx context.Context, p nodes.Project, out *Release) error {
+	if len(out.Since.Commits) == 0 {
+		return nil
+	}
+	merged, err := l.mergedRequests(ctx, p.ID)
+	if err != nil {
+		return err
+	}
+	// Without the team's rules no branch is taken for a task's.
+	var before, after string
+	named := false
+	if team, err := l.Engine.Source.Team(ctx, p.Path, out.Since.Tip); err != nil {
+		l.log().Warn("the branches of a release name no tasks: the team's file cannot be read", "project", p.Path, "error", err)
+	} else {
+		template := team.BranchTemplate
+		if template == "" {
+			template = settings.DefaultBranchTemplate
+		}
+		before, after, named = strings.Cut(template, "{id}")
+	}
+	for _, c := range out.Since.Commits {
+		change := ReleaseChange{Landed: release.Land(c)}
+		change.Task = merged[change.Request]
+		if id, ok := strings.CutPrefix(change.Branch, before); change.Task == "" && named && ok {
+			if id, ok = strings.CutSuffix(id, after); ok && !strings.Contains(id, "/") {
+				change.Task = id
+			}
+		}
+		out.Changes = append(out.Changes, change)
+	}
+	return nil
+}
+
+// mergedRequests are the tasks of the pull requests of Reel's runs that were merged, by number.
+func (l *Leader) mergedRequests(ctx context.Context, project string) (map[int]string, error) {
+	type sent struct{ task, digest string }
+	var requests []sent
+	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
+		runs, err := tx.Runs(nodes.RunFilter{Project: project})
+		if err != nil {
+			return err
+		}
+		for _, run := range runs {
+			events, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{PullMerged}, Limit: 1})
+			if err != nil {
+				return err
+			}
+			if len(events) == 0 {
+				continue
+			}
+			list, err := tx.Nodes(run.ID)
+			if err != nil {
+				return err
+			}
+			for _, n := range list {
+				if n.Output == "" {
+					continue
+				}
+				a, err := tx.Artifact(n.Output)
+				if err != nil {
+					return err
+				}
+				if a.Kind == artifacts.PullRequest {
+					requests = append(requests, sent{run.Task, a.Digest})
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	out := map[int]string{}
+	for _, r := range requests {
+		content, err := l.Engine.Content.Get(ctx, r.digest)
+		var pull artifacts.PullRequestContent
+		if err == nil {
+			pull, err = artifacts.ParsePullRequest(content)
+		}
+		if err != nil {
+			l.log().Warn("the pull request of a run cannot be read", "task", r.task, "error", err)
+			continue
+		}
+		if pull.Number > 0 {
+			out[pull.Number] = r.task
+		}
+	}
+	return out, nil
+}
+
+// planOfRelease reads the release's task and what it waits for, and the queue beside them.
+func (l *Leader) planOfRelease(ctx context.Context, p nodes.Project, out *Release) error {
+	q, err := l.Engine.Queue(ctx, p.ID)
+	if err != nil {
+		return err
+	}
+	var plan nodes.Queued
+	planned := map[string]bool{}
+	tasks, place := map[string]ReleaseTask{}, 0
+	for _, i := range q.Items {
+		task := ReleaseTask{ID: i.ID, Title: i.Title, Priority: i.Priority, Queued: true, Started: i.Started, Hold: i.Hold, Run: i.Run, Mode: i.Mode}
+		for _, w := range i.Waits {
+			if id, ok := strings.CutPrefix(w.On, "task:"); ok && w.State != nodes.DepFinished {
+				task.After = append(task.After, id)
+			}
+		}
+		if !i.Started && !i.Finished {
+			place++
+			task.Place = place
+		}
+		tasks[i.ID] = task
+		over := i.Finished || i.Hold == nodes.HoldClosed || i.Hold == nodes.HoldGone
+		if !over && (strings.HasPrefix(i.ID, releaseTask) || i.Hold == nodes.HoldVersion) {
+			planned[i.ID] = true
+			if out.Plan == nil {
+				plan, out.Plan = i, &ReleasePlan{Task: i.ID}
+			} else {
+				out.Plan.Others = append(out.Plan.Others, i.ID)
+			}
+		}
+	}
+	chosen := map[string]bool{}
+	if out.Plan != nil {
+		titles, err := l.Engine.Tasks.List(p.Path)
+		if err != nil {
+			return err
+		}
+		for _, w := range plan.Waits {
+			id := strings.TrimPrefix(w.On, "task:")
+			chosen[id] = true
+			out.Plan.Chosen++
+			if w.State == nodes.DepFinished {
+				continue
+			}
+			on := ReleaseWait{ReleaseTask: tasks[id], State: w.State}
+			on.ID = id
+			if at := slices.IndexFunc(titles, func(t nodes.TaskInfo) bool { return t.ID == id }); on.Title == "" && at >= 0 {
+				on.Title = titles[at].Title
+			}
+			out.Plan.Waits = append(out.Plan.Waits, on)
+		}
+	}
+	for _, i := range q.Items {
+		if !i.Finished && i.Hold != nodes.HoldClosed && i.Hold != nodes.HoldGone && !planned[i.ID] && !chosen[i.ID] {
+			out.Queue = append(out.Queue, tasks[i.ID])
+		}
+	}
+	return nil
+}
