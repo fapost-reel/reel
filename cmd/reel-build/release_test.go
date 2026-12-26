@@ -443,15 +443,14 @@ func TestMakeReleaseTagsOnTheTypedNumber(t *testing.T) {
 	if got := o.gitIn(o.bare, "tag", "-l", "--format=%(contents) by %(taggername)", "v0.1.0"); !strings.Contains(got, "Reel 0.1.0") || !strings.Contains(got, "what 0.1.0 brings") || !strings.Contains(got, "by A Person") {
 		t.Error(got)
 	}
-	// The push asks for the access of this clone's account, never the one gh has active.
-	push := ""
-	for _, ran := range o.ran {
-		if strings.Contains(ran, " push ") {
-			push = ran
+	// Both the clone and the push ask for the access of this clone's account, never the one gh has active.
+	for _, what := range []string{" clone ", " push "} {
+		i := slices.IndexFunc(o.ran, func(ran string) bool { return strings.Contains(ran, what) })
+		if i < 0 || !strings.Contains(o.ran[i], "-c credential.helper= -c credential.helper=!cd '") || !strings.Contains(o.ran[i], ".ai/scripts/jig gh auth git-credential") {
+			t.Error(what, o.ran)
+		} else if what == " push " && !strings.HasSuffix(o.ran[i], "push origin refs/tags/v0.1.0") {
+			t.Error(o.ran[i])
 		}
-	}
-	if !strings.Contains(push, "-c credential.helper= -c credential.helper=!cd '") || !strings.Contains(push, ".ai/scripts/jig gh auth git-credential") || !strings.HasSuffix(push, "push origin refs/tags/v0.1.0") {
-		t.Error(push)
 	}
 	if err := o.releasing(); err == nil || o.tags() != "v0.1.0 tag" {
 		t.Error("released twice", err)

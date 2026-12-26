@@ -60,7 +60,8 @@ What stays:
   process writes the records, and after a crash the gate must not stay shut.
 - **A parent runs the builds** where the data folder has `builds.json`: it starts the current one as a child, and when a new one does not
   say "ready" within 60 s it returns the records and starts the previous one. Until the parent has recorded the new build and said "work",
-  that build touches nothing but the database. What the two say to each other is small, only grows, and is pinned by a test.
+  that build touches nothing but the database. The two may be of different commits, so
+  what they say to each other is small, only grows, and is pinned by a test.
 - **The records are copied before a migration, and an older build refuses newer records.** A failed migration puts the copy back by itself.
   A change that writes what an older build would misread needs a migration, even an empty one.
 - **No way back over work done.** Going back over a migration returns the copy, which is allowed only while the journal has no new event. After
@@ -86,7 +87,11 @@ The page and Reverb of next, asked for as a check starts, are closed to stable's
 ## Consequences
 
 - Until the first release there is no stable build: a Reel started from `bin/reel` works without `builds.json`, as before.
-- A stable of an older build does not know the rule and offers a build of `main` once more.
+- The first release becomes the current build without a press: there is nothing to switch from yet.
+- A stable of an older build does not know the rule and offers a build of `main` once more; `make stable` of an older checkout makes the tip
+  of `main` stable where there is no `builds.json`.
+- A build made before next came knows neither the refusal of newer records nor `--next`: the data folder and program of before the first
+  update have to be copied by hand once.
 - A tag that was sent is not taken back: a fault is mended by the next number. A moved tag is refused where the first build of it stands.
 - The proxies of next's agents stay reachable for stable's open checks. While a next runs that does not say its ports within 2 s, stable's
   checks run closed.

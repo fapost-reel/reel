@@ -43,7 +43,14 @@ type released struct {
 	news []release.Section
 }
 
-// clone makes a clone of origin's main in work. A release is read in its whole history.
+// access has git take the access of this clone's own account, never of the one gh has active on the Mac.
+func (m maker) access() []string {
+	helper := "!cd '" + strings.ReplaceAll(m.repo, "'", `'\''`) + "' && .ai/scripts/jig gh auth git-credential"
+	return []string{"-c", "credential.helper=", "-c", "credential.helper=" + helper}
+}
+
+// clone makes a clone of origin's main in work. A release is read in its whole history, and with the
+// access its tag is sent with.
 func (m maker) clone(ctx context.Context, work string, history bool) (string, error) {
 	origin, err := m.run(ctx, m.repo, nil, "git", "remote", "get-url", "origin")
 	if err != nil {
@@ -51,7 +58,9 @@ func (m maker) clone(ctx context.Context, work string, history bool) (string, er
 	}
 	clone := filepath.Join(work, "reel")
 	args := []string{"clone", "--quiet", "--branch", "main"}
-	if !history {
+	if history {
+		args = append(args, m.access()...)
+	} else {
 		args = append(args, "--depth", "1")
 	}
 	if _, err := m.run(ctx, work, nil, "git", append(args, strings.TrimSpace(string(origin)), clone)...); err != nil {
@@ -265,10 +274,8 @@ func (m maker) cut(ctx context.Context, commit string) error {
 	if _, err := m.git(ctx, clone, append(as, "tag", "-a", "--cleanup=verbatim", "-m", "Reel "+r.version+"\n\n"+notes.String()+"\n", tag, r.commit)...); err != nil {
 		return fmt.Errorf("%s cannot be tagged: %w", tag, err)
 	}
-	// git takes the access of this clone's own account, never of the one gh has active on the Mac.
-	helper := "!cd '" + strings.ReplaceAll(m.repo, "'", `'\''`) + "' && .ai/scripts/jig gh auth git-credential"
-	if _, err := m.git(ctx, clone, "-c", "credential.helper=", "-c", "credential.helper="+helper, "push", "origin", "refs/tags/"+tag); err != nil {
-		return fmt.Errorf("%s was not sent to origin: %w", tag, err)
+	if _, err := m.git(ctx, clone, append(m.access(), "push", "origin", "refs/tags/"+tag)...); err != nil {
+		return fmt.Errorf("origin did not confirm %s: %w. Look with `git ls-remote --tags origin` whether it is there: if so, it is released", tag, err)
 	}
 	fmt.Fprintf(m.out, "%s is released. `make stable` builds it on this Mac.\n", tag)
 	return nil
