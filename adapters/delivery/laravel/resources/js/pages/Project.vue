@@ -246,7 +246,7 @@ function loadOlder() {
             <div class="detail">
                 <OutsidePanel v-if="outside" :stage="outside" :clock="clock" :busy="busy" @end="act('end-external', $event)" />
                 <NodePanel v-else :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" :busy="busy" :talking="!!chat" @again="act('check-again', { left: $event })" @stop="act('stop', $event)" @hold="act('hold-merge', $event)" @discuss="discuss($event, node!.stage)" />
-                <SidePanel :key="run.id" :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" :history="run.history ?? []" @older="loadOlder" />
+                <SidePanel :key="run.id" :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" :history="run.history ?? []" :outside="run.outside" :root="journal.root ?? ''" :repairs="journal.repairs ?? 0" :now="clock" @older="loadOlder" />
             </div>
         </template>
 

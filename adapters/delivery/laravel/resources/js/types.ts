@@ -392,6 +392,12 @@ export interface JournalEvent {
     at: string
     node: string
     attempt: string
+    /** What a published verification says of the work and of the checks Reel ran; left out where it cannot be read. */
+    result?: 'passed' | 'failed'
+    checks?: string
+    /** What a published verification calls failed, and whether there may be more. */
+    failed?: string[]
+    more?: boolean
 }
 
 export interface JournalPart {
@@ -401,6 +407,9 @@ export interface JournalPart {
     before: number
     older: boolean
     replaced: boolean
+    /** The folder of the run's tree, and how often Reel repairs by itself. */
+    root?: string
+    repairs?: number
 }
 
 export interface Decision {

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import Artifact from './components/Artifact.vue'
 import Decisions from './components/Decisions.vue'
 import Dock from './components/Dock.vue'
-import Journal from './components/Journal.vue'
+import JournalRaw from './components/JournalRaw.vue'
 import NodeAttempts from './components/NodeAttempts.vue'
 import { duration } from './format'
 import type { Attempt, Node, Stage, Waiting } from './types'
@@ -60,7 +60,7 @@ describe('the journal', () => {
     const stages = [{ name: 'implement', nodes: [{ id: 'n1', attempts: [{ id: 'a1', number: 1 }] }] }] as unknown as Stage[]
     const row = (event: object) => {
         const full = { seq: 1, type: 'x', actor: 'reel', reason: '', at: '2026-01-01T12:00:00Z', node: '', attempt: '', ...event }
-        return mount(Journal, { props: { events: [full], stages, older: false, live: true } }).find('.event-detail').text()
+        return mount(JournalRaw, { props: { events: [full], stages, older: false, live: true } }).find('.event-detail').text()
     }
 
     it('says what an event is about, then why, and who only when nothing else is known', () => {

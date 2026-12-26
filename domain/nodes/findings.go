@@ -63,8 +63,8 @@ func (f Finding) Validate() error {
 }
 
 const (
-	// repairLimit is how often Reel sends a change back by itself before a person is asked.
-	repairLimit = 2
+	// RepairLimit is how often Reel sends a change back by itself before a person is asked.
+	RepairLimit = 2
 	// minorLimit is how many P2 and P3 of one report, or of the first one's Noticed, are recorded.
 	minorLimit = 5
 )
