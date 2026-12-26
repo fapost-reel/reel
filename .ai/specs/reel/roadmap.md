@@ -149,7 +149,7 @@ The number is a name, not an order: the first five items come now, beside phase 
 Now, for those who build from the sources:
 
 - [x] `readme-and-licence` — README and licence — what to install, the build, the first run, the token, where to report a fault, changes by pull request only; `LICENSE` (MIT), the notices of what Reel carries from others; an ADR says that everybody brings access to Claude of their own, for now a subscription
-- [ ] `open-the-repository` — Open the repository — the audit of 2026-12-26 found no keys, so only what came after it is read again; the other authors' consent to MIT; the owner decides whether the history opens as it is, then opens it; protection of `main` right after (after: README and licence — it is what a stranger reads first)
+- [x] `open-the-repository` — Open the repository — the audit of 2026-12-26 found no keys, so only what came after it is read again; the other authors' consent to MIT; the owner decides whether the history opens as it is, then opens it; protection of `main` right after (after: README and licence — it is what a stranger reads first)
 - [x] `reel-names-its-programs` — Reel names what it lacks — the build and This Mac say which program Reel itself needs is missing or too old (Go, Node, Xcode's tools, git, gh or glab, Claude Code, the token) and how to get it; what a project asks for is `old-programs-are-told-before-a-run`
 
 Before the first work project of a colleague:

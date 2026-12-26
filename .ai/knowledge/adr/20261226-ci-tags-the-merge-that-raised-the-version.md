@@ -1,7 +1,7 @@
 ---
 id: adr-20261226-ci-tags-the-merge-that-raised-the-version
 type: adr
-status: proposed
+status: accepted
 date: 2026-12-26
 domains: []
 paths:
@@ -9,7 +9,7 @@ paths:
   - "cmd/reel-build/**"
   - VERSION
   - CHANGELOG.md
-summary: "Proposed: CI, not a person, tags a release: the merge that raised VERSION, once its checks passed; what then still holds that a person decides."
+summary: "CI, not a person, tags a release: the merge that raised VERSION, once its checks passed; what then still holds that a person decides."
 ---
 # CI tags the merge that raised the version
 
@@ -44,18 +44,18 @@ What holds that a person decides, now that no number is typed:
 What does not hold it:
 
 - In another contributor's clone Jig's default is `release.merge: agent`: its autopilot may merge a minor raise by itself, and CI then tags it.
-- `main` cannot be protected on this plan of GitHub. Whoever may push to it, a person or an agent with their access, can raise `VERSION` past any
-  pull request, and could send a tag as well. That was so before.
+- `main` takes pull requests only (adr-20261222-reel-is-developed-with-jig-until-it-develops-itself), but whoever may write to the repository, a person or
+  an agent with their access, can merge a raise once its checks passed, and could send a tag as well.
 - The job checks neither who merged nor whether there was a pull request.
 
 ## Alternatives
 
-- `make release` at a terminal, as before — rejected by the owner: a step by hand after each merge, which is forgotten.
+- `make release` at a terminal, as before — rejected by the owner, who said that CI is to tag, as in Jig. Jig's own reason, in its ADR-0034: a tag
+  by hand is the discipline the framework exists to remove, and a version and its tag could disagree.
 - Both ways side by side — rejected: two places that decide the same.
 - A tag on the tip, as in Jig — rejected: it releases what the notes do not tell.
 - A workflow of its own, started when `checks` ends — rejected, as in Jig: `needs` gives the same guarantee without asking for the outcome.
-- A question in CI before the tag, by an environment with a reviewer — not taken: the merge is the decision, and this plan has no such
-  reviewers for a private repository.
+- A question in CI before the tag, by an environment with a reviewer — not taken: the merge is the decision.
 
 ## Consequences
 

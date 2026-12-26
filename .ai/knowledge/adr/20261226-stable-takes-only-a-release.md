@@ -43,6 +43,7 @@ New:
   and no older one is taken in its place. Releases are ordered by number; against a stable that has none, by the time of the commit.
 - **A person tags.** `make release` checks all of it, shows the notes and what was merged after the number was raised, and asks for the
   number at a terminal. It sends the tag with the access of this clone's own account. No CI and no agent tags.
+  *This paragraph no longer holds: CI tags, by adr-20261226-ci-tags-the-merge-that-raised-the-version.*
 - **The page names releases by number**, with what is new in them; the commit is in the details. A release is *out* for This Mac once
   `make stable` built it there.
 - **An urgent fix is a task, then a release at once.** It carries everything merged since the last release.
@@ -77,6 +78,7 @@ The page and Reverb of next, asked for as a check starts, are closed to stable's
 - The number set by the linker for a release — rejected: a build tried in next would have to be built a second time to become the release.
 - The release in `build.json` — rejected: `make next`, of an older checkout too, writes that file anew and would lose it.
 - CI tags a raised number — rejected for now: Jig's autopilot may merge a minor raise, and a release would go out without a person.
+  *No longer rejected: adr-20261226-ci-tags-the-merge-that-raised-the-version.*
 - Notes in a GitHub release — rejected: they are not reviewed with the code, and showing them takes the network.
 - A release of one fix on top of an old tag — left out: its commit has no exact check, and next could take it for the newest `main`.
 - Of the earlier decision, still rejected: Reel replacing itself with `exec`, or launchd bringing the previous build back (a build that fails
