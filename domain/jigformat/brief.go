@@ -64,3 +64,18 @@ func SetSection(brief []byte, name, body string) []byte {
 	}
 	return append(ls[:at+1:at+1], append(section, ls[next:]...)...).bytes()
 }
+
+// AddSpecLine puts "Spec: <value>" under the first "# " heading of a brief, a blank line between, or at
+// the top of one without a title. Every other line stays, and the new ones end as the file's do.
+func AddSpecLine(brief []byte, value string) []byte {
+	ls := split(brief)
+	at := slices.IndexFunc(ls, func(l line) bool { return strings.HasPrefix(l.text, "# ") })
+	if at < 0 {
+		ls.insert(0, "")
+		ls.insert(0, "Spec: "+value)
+		return ls.bytes()
+	}
+	ls.insert(at+1, "")
+	ls.insert(at+2, "Spec: "+value)
+	return ls.bytes()
+}

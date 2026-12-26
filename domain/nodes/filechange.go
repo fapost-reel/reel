@@ -8,18 +8,21 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
 )
 
-// ChangeKind is what a change is of: the team's file or a set of decisions on knowledge.
+// ChangeKind is what a change is of: the team's file, a set of decisions on knowledge or a set of
+// edits of a roadmap.
 type ChangeKind string
 
 const (
 	TeamSettings       ChangeKind = "team"
 	KnowledgeDecisions ChangeKind = "knowledge"
+	RoadmapEdits       ChangeKind = "roadmap"
 )
 
 // word is what the journal calls a change of the kind: "knowledge." names are taken by the runs.
@@ -65,9 +68,11 @@ type FileChange struct {
 	Created bool
 	Text    string
 	// Files and Decisions are of decisions on knowledge: each document whole, as it was and as it is
-	// to be, and what the person decided.
+	// to be, and what the person decided. Of roadmap edits Files is the one roadmap.
 	Files     []WrittenFile
 	Decisions []knowledge.Decision
+	// Edits are of roadmap edits: each item as the person saw it and what was done with it.
+	Edits []RoadmapEdit
 	// Commit is the hash of the one commit, At its time.
 	Commit string
 	At     time.Time
@@ -80,6 +85,20 @@ type FileChange struct {
 	// Landed is a commit of the default branch that holds the merge, "" when none is known.
 	Landed    string
 	UpdatedAt time.Time
+}
+
+// The actions of an edit of a roadmap: a task is named on an item, or an item is checked.
+const (
+	EditFile  = "file"
+	EditCheck = "check"
+)
+
+// RoadmapEdit is one item of a set of roadmap edits: the item as the person was shown it, and what
+// was done with it. Task is the id named on the item, or the one whose item was checked.
+type RoadmapEdit struct {
+	Spec, Handle, Text string
+	Phase              int
+	Action, Task       string
 }
 
 // WrittenFile is a file of a change, whole, as it was at the base and as it is to be.
@@ -105,10 +124,10 @@ type FileEdit struct {
 	Before, After []byte
 }
 
-// Allowed refuses a commit that holds anything but the team's file alone, or documents of knowledge
-// that are there already.
+// Allowed refuses a commit that holds anything but the team's file alone, the roadmap of one
+// specification that is there, alone, or documents of knowledge that are there already.
 func (c Commit) Allowed() error {
-	if len(c.Files) == 1 && c.Files[0].Path == settings.TeamFile {
+	if len(c.Files) == 1 && (c.Files[0].Path == settings.TeamFile || c.Files[0].Had && jigformat.IsRoadmapPath(c.Files[0].Path)) {
 		return nil
 	}
 	if len(c.Files) == 0 {
@@ -142,7 +161,23 @@ func (c FileChange) Holds(d knowledge.Decision) bool {
 		slices.ContainsFunc(c.Decisions, func(e knowledge.Decision) bool { return e.Path == d.Path && e.Shown == d.Shown })
 }
 
-// Anew is what a set of decisions is recorded against: when it began to be prepared, before the
+// ItemsHeldError names the items of a roadmap that an earlier set changed and still holds.
+type ItemsHeldError struct{ Handles []string }
+
+func (e *ItemsHeldError) Error() string {
+	return "changed in an earlier set that is not done with: " + strings.Join(e.Handles, ", ")
+}
+
+func (e *ItemsHeldError) Is(target error) bool { return target == ErrRefused }
+
+// HoldsItem reports whether the set still keeps an item of a specification's roadmap from being
+// edited again. Whether its pull request was closed or its branch is gone is the caller's to ask.
+func (c FileChange) HoldsItem(spec, handle string) bool {
+	return c.Kind == RoadmapEdits && c.State != ChangeMerged &&
+		slices.ContainsFunc(c.Edits, func(e RoadmapEdit) bool { return e.Spec == spec && e.Handle == handle })
+}
+
+// Anew is what a set of decisions or of roadmap edits is recorded against: when it began to be prepared, before the
 // default branch was read, and the earlier sets found to hold nothing any more.
 type Anew struct {
 	Since    time.Time
@@ -151,7 +186,8 @@ type Anew struct {
 
 // RecordFileChange writes a person's yes to a change. A project has one of each kind under way at a
 // time. A set of decisions takes no document an earlier set holds, unless the person asked for that
-// document anew, and none is taken while another set merged since this one began.
+// document anew, and a set of roadmap edits no item an earlier one holds. Neither is taken while
+// another set of its kind merged since it began.
 func (e *Engine) RecordFileChange(ctx context.Context, c FileChange, anew Anew) error {
 	return e.write(ctx, journal.Person, func(tx *change) error {
 		all, err := tx.FileChanges(c.Project, c.Kind)
@@ -160,14 +196,20 @@ func (e *Engine) RecordFileChange(ctx context.Context, c FileChange, anew Anew) 
 		}
 		if slices.ContainsFunc(all, func(o FileChange) bool { return o.State.UnderWay() }) {
 			what := "change of the team's settings"
-			if c.Kind == KnowledgeDecisions {
+			switch c.Kind {
+			case KnowledgeDecisions:
 				what = "set of decisions"
+			case RoadmapEdits:
+				what = "set of roadmap edits"
 			}
 			return fmt.Errorf("%w: the last %s is still under way: wait until it is merged or left open", ErrRefused, what)
 		}
-		var held []string
+		var held, items []string
 		for _, o := range all {
-			if c.Kind == KnowledgeDecisions && o.State == ChangeMerged && o.UpdatedAt.After(anew.Since) {
+			if c.Kind != TeamSettings && o.State == ChangeMerged && o.UpdatedAt.After(anew.Since) {
+				if c.Kind == RoadmapEdits {
+					return fmt.Errorf("%w: another set of roadmap edits was merged while this one was prepared: read the page again", ErrFileChanged)
+				}
 				return fmt.Errorf("%w: another set of decisions was merged while this one was prepared: decide again", ErrFileChanged)
 			}
 			if slices.Contains(anew.Released, o.ID) {
@@ -178,9 +220,17 @@ func (e *Engine) RecordFileChange(ctx context.Context, c FileChange, anew Anew) 
 					held = append(held, d.ID)
 				}
 			}
+			for _, e := range c.Edits {
+				if o.HoldsItem(e.Spec, e.Handle) && !slices.Contains(items, e.Handle) {
+					items = append(items, e.Handle)
+				}
+			}
 		}
 		if len(held) > 0 {
 			return &HeldError{IDs: held}
+		}
+		if len(items) > 0 {
+			return &ItemsHeldError{Handles: items}
 		}
 		c.UpdatedAt = tx.now
 		if err := tx.InsertFileChange(c); err != nil {

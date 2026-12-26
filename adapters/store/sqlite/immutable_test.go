@@ -36,6 +36,10 @@ func TestHistoryCannotBeChanged(t *testing.T) {
 	f.must(f.engine.RecordFileChange(f.ctx, going, nodes.Anew{}))
 	going.State = nodes.ChangeWaiting
 	f.must(f.engine.MoveFileChange(f.ctx, going))
+	edits := going
+	edits.ID, edits.Kind, edits.State, edits.Keys, edits.Text = "t4", nodes.RoadmapEdits, nodes.ChangeSending, nil, ""
+	edits.Edits = []nodes.RoadmapEdit{{Spec: "reel", Handle: "i-1", Action: nodes.EditCheck, Task: "a"}}
+	f.must(f.engine.RecordFileChange(f.ctx, edits, nodes.Anew{}))
 	open, err := f.auto("b", 5)
 	f.must(err)
 	active := f.claim(open.ID)
@@ -84,6 +88,8 @@ func TestHistoryCannotBeChanged(t *testing.T) {
 		"a change's kind":             "update team_changes set kind = 'knowledge' where id = 't2'",
 		"a set's files":               "update team_changes set files = 'y' where id = 't2'",
 		"a set's decisions":           "update team_changes set decisions = 'y' where id = 't2'",
+		"a set's edits":               "update team_changes set edits = 'y' where id = 't4'",
+		"a kind that is none":         "insert into team_changes (" + changeColumns + ") select 't5', " + strings.Replace(columnsAfterID, "kind", "'other'", 1) + " from team_changes where id = 't4'",
 		"a deleted team change":       "delete from team_changes",
 		"a deleted project":           "delete from projects",
 		"a deleted task":              "delete from tasks",

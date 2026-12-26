@@ -2,6 +2,7 @@ package jigformat
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -52,4 +53,22 @@ func Epic(roadmap []byte) (state string, conflict bool) {
 		branch, state = m[1], declared
 	}
 	return state, false
+}
+
+var roadmapPath = regexp.MustCompile(`^\.ai/specs/[A-Za-z0-9][A-Za-z0-9._-]*/roadmap\.md$`)
+
+// RoadmapPath is where the roadmap of a specification stands in its project, and IsRoadmapPath
+// reports such a path, of a specification with an id of Jig's grammar.
+func RoadmapPath(spec string) string { return ".ai/specs/" + spec + "/roadmap.md" }
+
+func IsRoadmapPath(path string) bool { return roadmapPath.MatchString(path) }
+
+// SpecValue is what a brief's "Spec:" line says of a task of a phase of a specification, -1 for one
+// outside a phase, as `jig spec item file` writes it.
+func SpecValue(spec string, phase int) string {
+	value := ".ai/specs/" + spec + "/"
+	if phase >= 0 {
+		value += " — Phase " + strconv.Itoa(phase)
+	}
+	return value
 }

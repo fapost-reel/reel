@@ -145,6 +145,8 @@ type Leader struct {
 	mu sync.Mutex
 	// led are the runs a goroutine leads now, each with what stops its execution.
 	led map[string]context.CancelFunc
+	// roadmapping holds, by project, one sending of roadmap edits at a time.
+	roadmapping map[string]*sync.Mutex
 	// stops are the attempts at work, each with what stops it alone.
 	stops map[string]context.CancelFunc
 	// broken are runs where not even a failure could be written. This process leaves them alone.

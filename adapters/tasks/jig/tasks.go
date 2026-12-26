@@ -71,7 +71,11 @@ func digest(b []byte) string {
 // brief renders a new task.md.
 func brief(t nodes.NewTask) []byte {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s\n\n## Goal\n\n%s\n", t.Title, strings.TrimSpace(t.Goal))
+	fmt.Fprintf(&b, "# %s\n\n", t.Title)
+	if t.Spec != "" {
+		fmt.Fprintf(&b, "Spec: %s\n\n", t.Spec)
+	}
+	fmt.Fprintf(&b, "## Goal\n\n%s\n", strings.TrimSpace(t.Goal))
 	return []byte(b.String())
 }
 
@@ -118,6 +122,9 @@ func (a Tasks) Check(root string, t nodes.NewTask) error {
 	if t.Class != "" && !t.Class.Valid() {
 		refused = append(refused, fmt.Errorf("%w: a class is T0 to T4, not %q", nodes.ErrInvalidTask, t.Class))
 	}
+	if t.Spec != "" && !specValue(t.Spec) {
+		refused = append(refused, fmt.Errorf("%w: %q is not what a Spec: line says", nodes.ErrInvalidTask, t.Spec))
+	}
 	text := brief(t)
 	// Jig's queue passes over a task without a goal, for ever.
 	if !hasGoal(text) {
@@ -131,6 +138,12 @@ func (a Tasks) Check(root string, t nodes.NewTask) error {
 		refused = append(refused, err)
 	}
 	return errors.Join(refused...)
+}
+
+// specValue reports whether a value is one line that Jig reads as a link to a specification.
+func specValue(value string) bool {
+	id, _ := jigformat.SpecLink([]byte("Spec: " + value))
+	return id != "" && !strings.ContainsAny(value, "\n\r")
 }
 
 // Create builds the task's folder beside its place and renames it there, so that half a folder is
