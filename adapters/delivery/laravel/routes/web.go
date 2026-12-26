@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/autopilot"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/conversations"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/decisions"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/knowledge"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
@@ -31,6 +32,8 @@ type Handlers struct {
 	Specs     *specs.Handler
 	Waiting   *waiting.Handler
 	Terminals *terminal.Terminals
+	// Conversations is the page of a project's conversations.
+	Conversations *conversations.Handler
 }
 
 // Web are the pages and their actions.
@@ -42,6 +45,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}/waiting", h.Waiting.Show)
 	r.Post("/projects/{project}/proposals/{proposal}/take", h.Waiting.Take)
 	r.Post("/projects/{project}/proposals/{proposal}/decline", h.Waiting.Decline)
+	r.Get("/projects/{project}/conversations", h.Conversations.Show)
 	r.Get("/projects/{project}/queue", h.Queue.Show)
 	r.Post("/projects/{project}/queue/change", h.Queue.Change)
 	r.Post("/projects/{project}/queue/prune", h.Queue.Prune)

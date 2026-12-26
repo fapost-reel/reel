@@ -32,7 +32,7 @@ var noKinds = strings.Fields(`agreement.json alternatives.md brief.json design.m
 
 // notOfARun are the kinds that are never written under a run, so the journal of a run has none.
 var notOfARun = strings.Fields(`autopilot.resumed autopilot.suspended autopilot.switched brief.changed_outside
-	dialog.ended dialog.started issue.read issue.reading machine.notices machine.parallel project.account
+	conversation.ended conversation.started dialog.ended dialog.started issue.read issue.reading machine.notices machine.parallel project.account
 	project.added project.check_access project.check_place project.checks_wait project.conversations
 	project.depth project.git_changed project.home_tools project.git_looked project.parallel project.reach
 	project.scripts_allowed project.scripts_off project.tracker_allowed pull.watching queue.changed
