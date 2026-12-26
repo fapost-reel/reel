@@ -489,3 +489,25 @@ func TestAPackageRefusedOnTheHomeIsNotAFault(t *testing.T) {
 		}
 	}
 }
+
+// The port a check was refused is told from the line as it was written, and Reel's section says so.
+func TestARefusedPortIsNoted(t *testing.T) {
+	t.Parallel()
+	table, err := os.ReadFile(filepath.Join("..", "..", "..", ".ai", "profiles", "go", "profile.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := verifying(t, func(line, _, _ string) checked {
+		if strings.Contains(line, "go test") {
+			return checked{out: "--- FAIL: TestX (0.00s)\n    x_test.go:5: listen tcp 127.0.0.1:0: bind: operation not permitted\nFAIL\nFAIL\texample.com/x\t0.1s\nFAIL\n", code: 1}
+		}
+		return checked{}
+	})
+	f.request.Tree, f.request.BaseCommit = repository(t, map[string]string{
+		".ai/profiles/go/profile.yaml": string(table), "go.mod": "module example.com/x\n\ngo 1.22\n", "x.go": "package x\n",
+	})
+	f.request.Checks = &executors.Checks{Profiles: []string{"generic", "go"}, FullRun: "local", Access: "closed", ToCI: true}
+	if res := result(t, f.start(t)); !strings.Contains(string(res.Artifact), "\n"+artifacts.NeedsPort+"\n") {
+		t.Errorf("%s %+v:\n%s", res.Status, res.Failure, res.Artifact)
+	}
+}

@@ -105,6 +105,7 @@ func TestTheLastVerificationSaysWhatRan(t *testing.T) {
 		if turns++; turns == 1 {
 			first := reported(true, goPassed+"go: vet: fail (x)\n")
 			first.Artifact = []byte(strings.Replace(string(first.Artifact), "result: passed\nchecks: passed", "result: failed\nchecks: failed", 1))
+			first.Framed = true
 			h.end(run, first)
 			if !h.own(run).All() {
 				t.Fatalf("control: %+v", h.own(run))

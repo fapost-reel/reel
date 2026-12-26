@@ -64,6 +64,9 @@ func fronted(kind artifacts.Kind, front string) executors.Result {
 		return res
 	}
 	body := "---\n" + front + "\n---\n# " + string(kind) + "\n"
+	if kind == artifacts.Verification && front == "result: failed" {
+		body += aFault
+	}
 	res.Artifact = []byte(body)
 	if kind == artifacts.Change || kind == artifacts.Knowledge {
 		hash := strings.Repeat("0", 40)

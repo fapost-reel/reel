@@ -89,14 +89,15 @@ func TestDecide(t *testing.T) {
 		s    nodes.Situation
 		free nodes.Action
 	}{
-		"lower":             {nodes.Situation{Need: nodes.NeedClass, Lower: true}, nodes.StartNewRun},
-		"under the gate":    {nodes.Situation{Need: nodes.NeedClass, Lower: true, BelowGate: true}, nodes.GoOn},
-		"raised after all":  {nodes.Situation{Need: nodes.NeedClass, Raised: true}, nodes.StartNewRun},
-		"a reader stopped":  {nodes.Situation{Need: nodes.NeedAttempts, Reader: true, Interrupted: true, OwnTreeOnly: true}, nodes.Wait},
-		"a reader unknown":  {nodes.Situation{Need: nodes.NeedUnknown, Reader: true, OwnTreeOnly: true}, nodes.Wait},
-		"a reader's access": {nodes.Situation{Need: nodes.NeedAccess, Reader: true}, nodes.Wait},
-		"a paused run":      {nodes.Situation{Need: nodes.NeedPaused, OwnTreeOnly: true}, nodes.Wait},
-		"a stopped stage":   {nodes.Situation{Need: nodes.NeedStopped, OwnTreeOnly: true}, nodes.Wait},
+		"lower":                        {nodes.Situation{Need: nodes.NeedClass, Lower: true}, nodes.StartNewRun},
+		"under the gate":               {nodes.Situation{Need: nodes.NeedClass, Lower: true, BelowGate: true}, nodes.GoOn},
+		"raised after all":             {nodes.Situation{Need: nodes.NeedClass, Raised: true}, nodes.StartNewRun},
+		"nothing bears out the result": {nodes.Situation{Need: nodes.NeedAttempts, Ungrounded: true, OwnTreeOnly: true}, nodes.Wait},
+		"a reader stopped":             {nodes.Situation{Need: nodes.NeedAttempts, Reader: true, Interrupted: true, OwnTreeOnly: true}, nodes.Wait},
+		"a reader unknown":             {nodes.Situation{Need: nodes.NeedUnknown, Reader: true, OwnTreeOnly: true}, nodes.Wait},
+		"a reader's access":            {nodes.Situation{Need: nodes.NeedAccess, Reader: true}, nodes.Wait},
+		"a paused run":                 {nodes.Situation{Need: nodes.NeedPaused, OwnTreeOnly: true}, nodes.Wait},
+		"a stopped stage":              {nodes.Situation{Need: nodes.NeedStopped, OwnTreeOnly: true}, nodes.Wait},
 	} {
 		for _, mode := range []nodes.Mode{nodes.Manual, nodes.AutopilotStop} {
 			if got := nodes.Decide(mode, c.s); got != nodes.Wait {

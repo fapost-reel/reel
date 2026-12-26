@@ -636,7 +636,7 @@ func TestAHostilePatchIsRefused(t *testing.T) {
 		"into .git": "does not apply", "into .git by another case": "does not apply", "a nested .git": "does not apply",
 		"another tree": "change does not give its tree", "another knowledge tree": "knowledge does not give its tree",
 		"another base": "base commit", "another knowledge base": "base commit",
-		"a failed verification": "did not pass", "no verification": "no verification", "a change that is none": "the change:",
+		"a failed verification": "did not pass", "an unproven verification": "did not pass", "no verification": "no verification", "a change that is none": "the change:",
 		"a link among the knowledge": "not a regular file", "knowledge under a name in another case": "differs only in case",
 	}
 	for name, c := range map[string]spoil{
@@ -652,6 +652,9 @@ func TestAHostilePatchIsRefused(t *testing.T) {
 		"another knowledge base":    rebased(4),
 		"a failed verification": func(_ *world, req *executors.Request) {
 			req.Inputs[3].Content = []byte("---\nresult: failed\n---\nno\n")
+		},
+		"an unproven verification": func(_ *world, req *executors.Request) {
+			req.Inputs[3].Content = []byte("---\nresult: unproven\n---\n## Not proven\n\n- x | y\n")
 		},
 		"no verification":       func(_ *world, req *executors.Request) { req.Inputs = slices.Delete(req.Inputs, 3, 4) },
 		"a change that is none": func(_ *world, req *executors.Request) { req.Inputs[2].Content = []byte("x") },

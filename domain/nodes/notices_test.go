@@ -161,6 +161,7 @@ func TestTheLineIsChosenByReelsOwnSigns(t *testing.T) {
 		want         string
 	}{
 		{nodes.NeedVerification, "run.not_ready", "not ready: x", "The work is not ready to send"},
+		{nodes.NeedVerification, "", "not proven here: the page: no browser.", "The work could not be proven here"},
 		{nodes.NeedAttempts, "run.stuck", "x", "analyze goes round in circles"},
 		{nodes.NeedUnknown, "", nodes.StillRuns, "A lost process may still run"},
 	} {

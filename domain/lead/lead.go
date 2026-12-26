@@ -791,6 +791,7 @@ func (l *Leader) step(ctx, stop context.Context, run nodes.Run, node nodes.Node)
 		return "", l.broke(live, run.ID, a.ID, execution, fmt.Errorf("the result cannot be had: %w", err))
 	}
 	res.Checked = req.Checks != nil && checking(req.Checks.Profiles)
+	res.Framed = req.Checks != nil
 	return l.finish(live, run.ID, a.ID, res)
 }
 

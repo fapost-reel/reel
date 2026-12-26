@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/process"
 )
@@ -47,6 +48,13 @@ func (e *Engine) settle(c *change, r *Run, n *Node, s Situation, p pending) (Act
 	stage, _ := r.Route.Stage(n.Stage)
 	s.OwnTreeOnly, s.Reader = !stage.ActsOutside, stage.Output == artifacts.PlanCheck
 	switch s.Need {
+	case NeedAttempts:
+		refused, err := c.ungrounded(n)
+		if err != nil {
+			return "", err
+		}
+		s.Ungrounded = refused != ""
+		p.stuck = cmp.Or(p.stuck, refused)
 	case NeedClass:
 		if err := c.classFacts(r, p, &s); err != nil {
 			return "", err
@@ -182,6 +190,20 @@ func (e *Engine) passBy(c *change, r *Run, n *Node, s Situation, p pending) erro
 
 // planUnchecked says that a plan went on without its reader.
 const planUnchecked = "plan.unchecked"
+
+// ungrounded is why the last attempt of a node was refused for a result that nothing bears out, "" when it
+// was not.
+func (c *change) ungrounded(n *Node) (string, error) {
+	attempts, err := c.Attempts(n.ID)
+	if err != nil || len(attempts) == 0 {
+		return "", err
+	}
+	if last := attempts[len(attempts)-1]; last.Status == AttemptFailed && last.Failure.Kind == executors.Validation &&
+		strings.Contains(last.Failure.Message, artifacts.NoGrounds) {
+		return cutTo(last.Failure.Message, ignoredLimit), nil
+	}
+	return "", nil
+}
 
 // wait stops the run for a person; why stands for the need as its reason when there is more to say.
 func (c *change) wait(r *Run, n *Node, need Need, why ...string) error {

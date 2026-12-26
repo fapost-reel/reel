@@ -103,6 +103,7 @@ func TestEveryFieldOfARouteIsStored(t *testing.T) {
 	route.Stages = route.Stages[1:2]
 	route.Stages[0].ActsOutside, route.Stages[0].Checks, route.Stages[0].Evidence, route.Stages[0].Hooks, route.Stages[0].Settles = true, true, true, true, true
 	route.Stages[0].Knowledge, route.Stages[0].Stacks, route.Stages[0].Inert, route.Stages[0].Access, route.Stages[0].Covers, route.Stages[0].Proves, route.Stages[0].Carries, route.Stages[0].Place, route.Stages[0].Compares = true, true, true, true, true, true, true, true, true
+	route.Stages[0].Grounds = true
 	route.Depth = process.Lean
 	route.ReReview = route.Stages[0]
 	route.ReReview.Name = process.ReReview

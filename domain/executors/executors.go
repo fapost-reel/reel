@@ -193,6 +193,9 @@ type Result struct {
 	// Checked says that the runtime was asked to run the checks of a profile that has some. Whoever
 	// asked sets it, and no runtime does.
 	Checked bool
+	// Framed says that Reel was asked for checks, so the artifact of a verification begins with what Reel wrote.
+	// Whoever asked sets it, and no runtime does.
+	Framed bool
 }
 
 // Runtime runs attempts with one agent CLI or a script.

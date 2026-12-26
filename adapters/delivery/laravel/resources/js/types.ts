@@ -399,7 +399,7 @@ export interface JournalEvent {
     node: string
     attempt: string
     /** What a published verification says of the work and of the checks Reel ran; left out where it cannot be read. */
-    result?: 'passed' | 'failed'
+    result?: 'passed' | 'failed' | 'unproven'
     checks?: string
     /** What a published verification calls failed, and whether there may be more. */
     failed?: string[]
@@ -571,6 +571,11 @@ export interface Waiting {
     gate?: Gate | null
     /** The project's scripts whose refusal waits and may be set aside. */
     hooks?: { gate: string; path: string }[]
+    /** What a verification could not prove here, and what a person can do about it, in Reel's words. */
+    unproven?: { what: string; why: string }[]
+    advice?: string
+    /** The advice is about the ports of this Mac, which the project's settings open. */
+    ports?: boolean
 }
 
 /** What stands at a gate: the texts a yes is given to, whole, and the one digest of them all. */

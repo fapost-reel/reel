@@ -500,6 +500,11 @@ function stageEntry(
                 ...(was.length ? [(refused.length ? '; ' : '') + 'checks failed, without the change too', ...names(was)] : []),
             ])
         }
+        else if (work === 'unproven') {
+            icon = 'unknown'
+            tone = 'unknown'
+            parts.push('not proven here')
+        }
         else if (work === 'failed') fail([(checks === 'passed' ? 'the checks passed, but ' : '') + 'the agent found the work not done'])
         else parts.push(checks === 'passed' ? 'checks passed' : 'passed, though no check of Reel passed')
     }

@@ -299,3 +299,22 @@ func TestWhatWasLeftSaysWhoCheckedNothing(t *testing.T) {
 		}
 	}
 }
+
+// An agent's "unproven" leaves Reel's section alone and never makes a pass of it.
+func TestAnUnprovenWordStaysUnproven(t *testing.T) {
+	agent := []byte("---\nresult: unproven\n---\n## Not proven\n\n- the page | no browser here\n")
+	for verdict, want := range map[verify.Verdict]string{verify.Passed: "unproven", verify.Failed: "failed", verify.Blocked: "failed"} {
+		p := &project{files: map[string]string{".ai/profiles/a/verify.sh": ""}}
+		p.answer = func(string) verify.Done {
+			return verify.Done{Code: map[verify.Verdict]int{verify.Failed: 1, verify.Blocked: 127}[verdict]}
+		}
+		report := p.run(t, verify.Request{Profiles: []string{"a"}, FullRun: "local"})
+		if report.Verdict != verdict {
+			t.Fatal(report.Verdict)
+		}
+		got := string(verify.Document(report, agent))
+		if !strings.HasPrefix(got, "---\nresult: "+want+"\n") || !strings.Contains(got, "## Checks run by Reel") || !strings.Contains(got, "no browser here") {
+			t.Errorf("%s: %s", verdict, got)
+		}
+	}
+}

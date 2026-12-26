@@ -417,6 +417,24 @@ func Refusal(line []byte) bool {
 	return false
 }
 
+var (
+	listening = regexp.MustCompile(`(?i)(^|[^\w/.-])(bind|listen)\b`)
+	dialing   = regexp.MustCompile(`(?i)\bconnect(ion)?\b`)
+	loopback  = regexp.MustCompile(`(?i)\blocalhost\b|\b127\.\d+\.\d+\.\d+\b|::1\b`)
+	// inFile is a socket that is a file, which no port of this Mac opens.
+	inFile = regexp.MustCompile(`(?i)\bunix(packet)?\b|\.sock\b|\b(listen|connect|bind) EPERM\b[^\n]*\s/`)
+)
+
+// PortRefusal reports whether a line of output shows that a port of this Mac was refused: listening on one,
+// or a connection to this Mac itself. Opening the ports mends neither the internet, a folder nor a socket
+// that is a file.
+func PortRefusal(line []byte) bool {
+	denied := bytes.Contains(bytes.ToLower(line), []byte("operation not permitted")) || eperm.Match(line)
+	return denied && Refusal(line) && !inFile.Match(line) && (listening.Match(line) || dialing.Match(line) && loopback.Match(line))
+}
+
+var eperm = regexp.MustCompile(`\bEPERM\b`)
+
 // Document is the verification Reel writes: its own front matter and section, and then what the
 // agent wrote, when one ran. An agent's report that names no result is left as it is, for the check
 // of its form to refuse.
@@ -426,7 +444,7 @@ func Document(r Report, agent []byte) []byte {
 	if agent != nil {
 		doc := jigformat.ParseDocument(agent)
 		claimed, _ := doc.Get("result")
-		if claimed != "passed" && claimed != "failed" {
+		if claimed != "passed" && claimed != "failed" && claimed != "unproven" {
 			return agent
 		}
 		if r.Verdict == Passed {
