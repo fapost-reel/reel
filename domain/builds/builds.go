@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/fapost-reel/reel/domain/release"
 )
 
 // Check is what a check of a build came to. Unknown is never passed.
@@ -27,6 +29,23 @@ type Build struct {
 	// Linux does not build, run on this Mac.
 	GitHub Check `json:"github"`
 	Mac    Check `json:"mac"`
+	// Release is what the file beside build.json says, nil for a build that is no release.
+	Release *Release `json:"-"`
+}
+
+// Release is the release a build was made of.
+type Release struct {
+	Version string `json:"version"`
+	// News are the sections of the change log up to this number.
+	News []release.Section `json:"news"`
+}
+
+// Number is the release number of a build, "" for one that is no release.
+func Number(b Build) string {
+	if b.Release == nil {
+		return ""
+	}
+	return b.Release.Version
 }
 
 // State is what builds.json holds.
@@ -94,20 +113,64 @@ func newestFirst(list []Build) []Build {
 	return list
 }
 
-// newer reports whether b was made of a later commit than the current build.
+// newer reports whether a release stands past the current build: by its number, or, where the
+// current build has none, by the time of its commit.
 func newer(s State, list []Build, b Build) bool {
+	if b.Commit == s.Current {
+		return false
+	}
 	current, ok := find(list, s.Current)
-	return b.Commit != s.Current && (!ok || b.At.After(current.At))
+	switch {
+	case !ok:
+		return true
+	case current.Release != nil:
+		return release.Later(current.Release.Version, Number(b))
+	}
+	return b.At.After(current.At)
 }
 
-// Offer is the newest build past the current one, which the page offers. It may lack a check.
-func Offer(s State, list []Build) (Build, bool) {
-	for _, b := range newestFirst(list) {
-		if newer(s, list, b) {
-			return b, true
+// Offer is the release with the highest number past the current build, which the page offers. It may
+// lack a check.
+func Offer(s State, list []Build) (out Build, ok bool) {
+	for _, b := range list {
+		if b.Release != nil && newer(s, list, b) && (!ok || release.Later(out.Release.Version, b.Release.Version)) {
+			out, ok = b, true
 		}
 	}
-	return Build{}, false
+	return out, ok
+}
+
+// Unreleased is the newest build where it was made after the current one and is no release, so
+// that stable does not take it.
+func Unreleased(s State, list []Build) (Build, bool) {
+	current, ok := find(list, s.Current)
+	if !ok {
+		return Build{}, false
+	}
+	newest := newestFirst(list)[0]
+	if newest.Release != nil || !newest.At.After(current.At) {
+		return Build{}, false
+	}
+	return newest, true
+}
+
+// News is what a switch to the offered release brings: the sections later than the current
+// release, or, where the current build has no number, the offered release's own.
+func News(current, offered Build) []release.Section {
+	out := []release.Section{}
+	if offered.Release == nil {
+		return out
+	}
+	for _, s := range offered.Release.News {
+		past := s.Version == offered.Release.Version
+		if current.Release != nil {
+			past = release.Later(current.Release.Version, s.Version)
+		}
+		if past {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 var errUnderWay = errors.New("A switch is already under way.")
@@ -120,6 +183,8 @@ func MaySwitch(s State, list []Build, commit string) (Build, error) {
 		return b, errUnderWay
 	case !ok:
 		return b, errors.New("There is no such build.")
+	case b.Release == nil:
+		return b, errors.New("That build is not a release, and stable takes only a release: its commit carries no release tag.")
 	case !newer(s, list, b):
 		return b, errors.New("That build is not newer than the one that runs.")
 	}
@@ -129,8 +194,8 @@ func MaySwitch(s State, list []Build, commit string) (Build, error) {
 	return b, nil
 }
 
-// Kept are the commits whose builds stay: the current one, the previous one, the one being tried and
-// the newest few.
+// Kept are the commits whose builds stay: the current one, the previous one, the one being tried, the
+// release that is offered and the newest few.
 func Kept(s State, list []Build) []string {
 	out := []string{}
 	add := func(commit string) {
@@ -142,6 +207,9 @@ func Kept(s State, list []Build) []string {
 	add(s.Previous)
 	if s.Trying != nil {
 		add(s.Trying.Commit)
+	}
+	if b, ok := Offer(s, list); ok {
+		add(b.Commit)
 	}
 	for i, b := range newestFirst(list) {
 		if i < kept {

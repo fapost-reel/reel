@@ -1,5 +1,6 @@
 // Package release says whether a change raises the version a project declares, which Reel never
-// merges by itself. It reads the contents it is given and nothing else.
+// merges by itself, and what makes a release of Reel itself: the number a tag names and the notes of
+// the change log. It reads the contents it is given and nothing else.
 package release
 
 import (
@@ -148,3 +149,21 @@ func table(content []byte, named string) string {
 	}
 	return ""
 }
+
+// Of is the version a release tag names: "vX.Y.Z" and nothing beside it. 0.0.0 says that there is no
+// release yet, so no tag names it.
+func Of(tag string) (string, bool) {
+	version, ok := strings.CutPrefix(tag, "v")
+	if !ok || !Valid(version) || version == "0.0.0" {
+		return "", false
+	}
+	return version, true
+}
+
+var written = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
+
+// Valid says whether a version is X.Y.Z, without leading zeros.
+func Valid(version string) bool { return written.MatchString(version) }
+
+// Later says whether b is a later number than a. What is no number is later than nothing.
+func Later(a, b string) bool { return Valid(a) && Valid(b) && raised(a, b) }

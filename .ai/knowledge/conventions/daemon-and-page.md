@@ -25,7 +25,7 @@ reviewed_at: 2026-12-26
 
 **The socket between two lines** (`adapters/delivery/daemon`, `cmd/reel`)
 
-- MUST answer `/about` with the line, the build, the page's address, the ports of the page and of Reverb, and the folders of
+- MUST answer `/about` with the line, the build, its version, its release number where it is one, the page's address, the ports of the page and of Reverb, and the folders of
   the projects. Who asks takes no answer, another line's name or an older daemon that does not know the question for silence:
   next then takes no project, and stable adds one as with no next. The checks of stable run closed while a next that runs does not
   say its ports.

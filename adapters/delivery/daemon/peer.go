@@ -24,6 +24,10 @@ type About struct {
 	Line Line `json:"line"`
 	// Build is the commit it was made from, "" for a build that carries none.
 	Build string `json:"build"`
+	// Version is what its program says of itself, "0.1.0+abc1234", and Release the number where it
+	// is a release, else "". An older daemon says neither.
+	Version string `json:"version"`
+	Release string `json:"release"`
 	// Address is where its page is served.
 	Address string `json:"address"`
 	// Ports are those of the page and of Reverb, none while one is not known.

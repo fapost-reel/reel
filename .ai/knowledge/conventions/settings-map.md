@@ -228,7 +228,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `cmd/reel/cli.go` | `defaultPort` 4747 (`--port` changes it); `startsWithin` 10 s for a daemon that is starting |
 | `cmd/reel/parent.go` | A build has 60 s to say that it is ready (`readyWithin`) and 45 s to end before it is killed (`stopGrace`); a second `reel serve` waits 2 min for a switch, and a new build as long for the data folder to be free (`waitSwitch`) |
 | `cmd/reel/switcher.go` | A switch that waits looks every 500 ms whether anything is under way (`waitingPoll`); the trial on a copy of the records has the parent's 60 s and 45 s |
-| `domain/builds/builds.go` | The current build, the previous one, the one being tried and the 3 newest stay (`kept`) |
+| `domain/builds/builds.go` | The current build, the previous one, the one being tried, the release that is offered and the 3 newest stay (`kept`) |
 | `adapters/builds/local/process.go` | The last 8 KB of what a build wrote are kept to say why it did not start (`tail`); its output is waited for 1 s after it ended |
 | `resources/js/switching.ts` | How the builds stand is asked every 5 s, and every second while a switch is under way |
 | `cmd/reel-build/main.go` | The check on GitHub is the one named `checks`; the tests of this Mac are `make mac`, and every 30 s it says what they are at (`sayEvery`) |

@@ -42,9 +42,9 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     (adr-20261225-reel-tells-the-person-once-through-their-own-bot-and-a-program-of-its-own);
   - **external** (`domain/external`) — the stages of a route that happen outside Reel, the signals that end them, and how long each waited. `nodes`
     begins and ends them after ship, as events of the completed run (adr-20261225-an-external-stage-is-events-after-a-completed-run);
-  - **builds** (`domain/builds`) — what `builds.json` holds, which build may take over the records, which builds are kept and when
+  - **builds** (`domain/builds`) — what `builds.json` holds, which build may take over the records (a release alone), which builds are kept and when
     going back is allowed (convention-core-ports);
-  - **release** (`domain/release`) — whether a change raises the version the project declares;
+  - **release** (`domain/release`) — whether a change raises the version the project declares, and what a release tag and the change log say;
   - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks and its merge.
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL; it copies them before a migration,
   puts the copy back when one fails and refuses those of a newer build, convention-core-ports),
@@ -62,8 +62,9 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - on a data folder with `builds.json` `cmd/reel serve` is a parent that runs the current build as a child and puts the previous
     one back when a new one does not start; the build that runs carries out a switch a person asked for;
   - `adapters/builds/local` — the folder of the builds, `builds.json`, the parent's lock and the child processes; no framework;
-  - `cmd/reel-build` — `make next` and `make stable`: a build of origin's main in a clone of its own, its checks, and the folder
-    put in place last;
+  - `cmd/reel-build` — `make next` and `make stable`: a build of origin's main, or of its newest release, in a clone of its own, its checks, and
+    the folder put in place last; `make release` tags a release once a person typed its number;
+  - `VERSION` and `CHANGELOG.md` at the root — the number, which `version.go` embeds, and what each release brings, for people;
   - `adapters/delivery/daemon` — the door, the way in, the socket on which `reel serve` asks for a link and the other line what to keep
     away from, the socket of an agent's tools, start and stop; no framework;
   - `adapters/delivery/acts` — the checks, locks and reading of a run that the page's handlers and an agent's tools share, an

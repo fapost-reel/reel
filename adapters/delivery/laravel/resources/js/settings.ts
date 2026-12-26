@@ -203,11 +203,12 @@ export interface UnderWay {
 
 /** Reel itself, on This Mac. */
 export interface Reel {
-    build: { commit: string; at: string; changed: boolean } | null
+    /** version is what the program says of itself, "0.1.0+abc1234". */
+    build: { commit: string; at: string; changed: boolean; version?: string } | null
     inTheWay: UnderWay[]
     copy: { at: string; size: number } | null
     unread: string
     backups: string
     /** The stable Reel as next sees it; null or absent in stable. */
-    stable?: { runs: boolean; build: string; address: string } | null
+    stable?: { runs: boolean; build: string; address: string; version?: string; release?: string } | null
 }

@@ -1,5 +1,6 @@
-// Command reel-build places a build of Reel in a data directory, for "make next" and "make stable".
-// It builds origin's main in a clone of its own, so that nothing uncommitted gets in, checks it and,
+// Command reel-build places a build of Reel in a data directory, for "make next" and "make stable",
+// and tags a release for "make release". It builds in a clone of its own, so that nothing
+// uncommitted gets in: origin's main for next, the newest release for stable. It checks the build and,
 // as its last act, puts the finished folder among the builds. A running Reel is not touched.
 package main
 
@@ -27,17 +28,22 @@ import (
 	"github.com/fapost-reel/reel/domain/builds"
 )
 
-const usage = "Usage: reel-build next|stable [--data DIR]\n"
+const usage = "Usage: reel-build next|stable [--data DIR]\n       reel-build release [--commit SHA]\n"
 
 // check is the name of the check on GitHub that a build waits for.
 const check = "checks"
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	ctx := context.Background()
+	// Ctrl+C ends "release" at once, also while it waits for the number to be typed.
+	if len(os.Args) < 2 || os.Args[1] != "release" {
+		var stop context.CancelFunc
+		ctx, stop = signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+	}
 	dir, err := os.Getwd()
 	if err == nil {
-		err = run(ctx, os.Args[1:], maker{repo: dir, run: command, out: os.Stdout})
+		err = run(ctx, os.Args[1:], maker{repo: dir, run: command, out: os.Stdout, ask: terminal(os.Stdin, os.Stdout)})
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "reel-build: %v\n", err)
@@ -67,9 +73,20 @@ type maker struct {
 	repo string
 	run  func(ctx context.Context, dir string, out io.Writer, name string, args ...string) ([]byte, error)
 	out  io.Writer
+	// ask asks the person at the terminal for a word; where there is none it refuses.
+	ask func(prompt string) (string, error)
 }
 
 func run(ctx context.Context, args []string, m maker) error {
+	if len(args) > 0 && args[0] == "release" {
+		flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
+		flags.SetOutput(io.Discard)
+		commit := flags.String("commit", "", "")
+		if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 {
+			return errors.New(usage)
+		}
+		return m.cut(ctx, *commit)
+	}
 	if len(args) == 0 || args[0] != "next" && args[0] != "stable" {
 		return errors.New(usage)
 	}
@@ -91,42 +108,47 @@ func run(ctx context.Context, args []string, m maker) error {
 	return m.place(ctx, local.Folder{Data: *data}, args[0] == "stable")
 }
 
-// place builds origin's main where it is not built yet, runs the checks it has not passed yet and
-// puts it among the builds. The first stable build becomes the current one.
+// place builds origin's main, or for stable the newest release, where it is not built yet, runs the
+// checks it has not passed yet and puts it among the builds. The first stable build becomes the
+// current one.
 func (m maker) place(ctx context.Context, folder local.Folder, stable bool) error {
-	has := func() (bool, error) {
-		_, ok, err := folder.Load()
-		return ok, err
-	}
-	if stable {
-		if ok, err := has(); err != nil || ok {
-			return errors.Join(err, errorIf(ok, folder.State()+" is there: switch builds with the button on This Mac"))
-		}
-	}
-	if err := os.MkdirAll(folder.Builds(), 0o700); err != nil {
-		return err
-	}
 	work, err := os.MkdirTemp("", "reel-build")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(work)
-	clone := filepath.Join(work, "reel")
-	origin, err := m.run(ctx, m.repo, nil, "git", "remote", "get-url", "origin")
-	if err != nil {
-		return fmt.Errorf("the address of origin cannot be read: %w", err)
-	}
-	if _, err := m.run(ctx, work, nil, "git", "clone", "--quiet", "--depth", "1", "--branch", "main", strings.TrimSpace(string(origin)), clone); err != nil {
-		return fmt.Errorf("origin's main cannot be cloned: %w", err)
-	}
-	said, err := m.run(ctx, clone, nil, "git", "show", "-s", "--format=%H %cI", "HEAD")
+	clone, err := m.clone(ctx, work, stable)
 	if err != nil {
 		return err
 	}
-	commit, when, _ := strings.Cut(strings.TrimSpace(string(said)), " ")
-	at, err := time.Parse(time.RFC3339, when)
-	if err != nil {
-		return fmt.Errorf("the time of the commit %s cannot be read: %w", commit, err)
+	var commit string
+	var at time.Time
+	var rel *builds.Release
+	if stable {
+		r, err := m.newest(ctx, clone)
+		if err != nil {
+			return err
+		}
+		if done, err := m.standing(folder, r); done || err != nil {
+			return err
+		}
+		if _, err := m.git(ctx, clone, "checkout", "--quiet", "--detach", r.commit); err != nil {
+			return err
+		}
+		commit, at, rel = r.commit, r.at, &builds.Release{Version: r.version, News: r.news}
+	} else {
+		said, err := m.git(ctx, clone, "show", "-s", "--format=%H %cI", "HEAD")
+		if err != nil {
+			return err
+		}
+		var when string
+		commit, when, _ = strings.Cut(said, " ")
+		if at, err = readTime(commit, when); err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll(folder.Builds(), 0o700); err != nil {
+		return err
 	}
 
 	// A build that is there already is not built again: only what it has not passed is asked anew.
@@ -134,9 +156,9 @@ func (m maker) place(ctx context.Context, folder local.Folder, stable bool) erro
 	_, missing := folder.Program(commit)
 	there := err == nil && missing == nil
 	if !there {
-		b = builds.Build{Commit: commit, At: at.UTC()}
+		b = builds.Build{Commit: commit, At: at}
 	}
-	staged := filepath.Join(folder.Builds(), ".partial-"+commit)
+	var staged string
 	// The tests of this Mac want the page and the notification program built, as CI and a build have them.
 	if !there || b.Mac != builds.Passed {
 		fmt.Fprintf(m.out, "Building %s\n", commit)
@@ -145,19 +167,14 @@ func (m maker) place(ctx context.Context, folder local.Folder, stable bool) erro
 		}
 	}
 	if !there {
-		if err := os.RemoveAll(staged); err != nil {
-			return err
-		}
-		if err := os.Mkdir(staged, 0o700); err != nil {
+		// A folder of this run's own: another run of the same commit may be under way.
+		if staged, err = os.MkdirTemp(folder.Builds(), ".partial-"+commit+"-"); err != nil {
 			return err
 		}
 		defer os.RemoveAll(staged)
 		if err := move(filepath.Join(clone, "bin", "reel"), filepath.Join(staged, "reel")); err != nil {
 			return err
 		}
-	}
-	if b.GitHub != builds.Passed {
-		b.GitHub = m.github(ctx, commit)
 	}
 	if b.Mac != builds.Passed {
 		b.Mac = builds.Passed
@@ -169,51 +186,110 @@ func (m maker) place(ctx context.Context, folder local.Folder, stable bool) erro
 			return ctx.Err()
 		}
 	}
-	for _, what := range builds.Missing(b) {
-		fmt.Fprintf(m.out, "%s: %s\n", commit, what)
+	// Asked last: in the minutes of the tests the check on GitHub may have ended.
+	if b.GitHub != builds.Passed {
+		b.GitHub = m.github(ctx, commit)
 	}
-	if stable && len(builds.Missing(b)) > 0 {
-		return errors.New("the first build has to have passed its checks: run `make stable` again once it has")
+	if rel != nil {
+		b.Release = rel
 	}
-	if there {
-		if err := local.Describe(folder.Dir(commit), b); err != nil {
-			return err
-		}
-	} else {
-		if err := local.Describe(staged, b); err != nil {
+
+	dir := folder.Dir(commit)
+	if !there {
+		if err := describe(staged, b, rel); err != nil {
 			return err
 		}
 		if err := prune(folder, b); err != nil {
 			fmt.Fprintf(m.out, "old builds are not removed: %v\n", err)
 		}
-		// What is left of a build of this commit that was not whole.
-		if err := os.RemoveAll(folder.Dir(commit)); err != nil {
-			return err
-		}
 		if err := local.Sync(filepath.Join(staged, "reel")); err != nil {
 			return err
 		}
 		// The last act: from here the build is offered.
-		if err := os.Rename(staged, folder.Dir(commit)); err != nil {
+		if err := os.Rename(staged, dir); err != nil {
+			// Another run put this commit there meanwhile, whose folder stays; or what is left there
+			// is no whole build.
+			_, failed := folder.Read(commit)
+			_, missing := folder.Program(commit)
+			if there = failed == nil && missing == nil; !there {
+				if err := os.RemoveAll(dir); err != nil {
+					return err
+				}
+				if err := os.Rename(staged, dir); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if there {
+		// What another run found passed meanwhile stays passed.
+		if other, err := folder.Read(commit); err == nil {
+			if other.GitHub == builds.Passed {
+				b.GitHub = builds.Passed
+			}
+			if other.Mac == builds.Passed {
+				b.Mac = builds.Passed
+			}
+		}
+		if err := describe(dir, b, rel); err != nil {
 			return err
 		}
 	}
+	for _, what := range builds.Missing(b) {
+		fmt.Fprintf(m.out, "%s: %s\n", commit, what)
+	}
 	if !stable {
-		fmt.Fprintf(m.out, "%s is among the builds. Switch to it on This Mac.\n", commit)
+		fmt.Fprintf(m.out, "%s is among the builds: next runs it; stable takes only a release.\n", commit)
 		return nil
 	}
-	unlock, err := folder.LockParent()
+	return m.stand(folder, b)
+}
+
+// describe writes what the folder of a build says of it. Only "make stable" writes that it is a
+// release.
+func describe(dir string, b builds.Build, rel *builds.Release) error {
+	if err := local.Describe(dir, b); err != nil || rel == nil {
+		return err
+	}
+	return local.DescribeRelease(dir, *rel)
+}
+
+// stand says where a release that is among the builds stands, and makes the first one current.
+func (m maker) stand(folder local.Folder, b builds.Build) error {
+	name := builds.Number(b) + " (" + b.Commit[:min(len(b.Commit), 7)] + ")"
+	passed := len(builds.Missing(b)) == 0
+	state, ok, err := folder.Load()
 	if err != nil {
 		return err
 	}
-	defer unlock()
-	if ok, err := has(); err != nil || ok {
-		return errors.Join(err, errorIf(ok, folder.State()+" is there: switch builds with the button on This Mac"))
+	if !ok {
+		if !passed {
+			return fmt.Errorf("%s is not stable until it has passed its checks: run `make stable` again once it has", name)
+		}
+		unlock, err := folder.LockParent()
+		if err != nil {
+			return err
+		}
+		defer unlock()
+		if state, ok, err = folder.Load(); err != nil {
+			return err
+		}
+		if !ok {
+			if err := folder.Save(builds.State{Current: b.Commit}); err != nil {
+				return err
+			}
+			fmt.Fprintf(m.out, "%s is stable. `reel serve` runs it from now on; a Reel that runs goes on until it is stopped: Ctrl+C in its terminal, or `reel login stop` for one started at login.\n", name)
+			return nil
+		}
 	}
-	if err := folder.Save(builds.State{Current: commit}); err != nil {
-		return err
+	switch {
+	case state.Current == b.Commit:
+		fmt.Fprintf(m.out, "%s is stable: the build that runs has its number now.\n", name)
+	case !passed:
+		return fmt.Errorf("%s is among the builds and cannot be switched to until it has passed its checks: run `make stable` again once it has", name)
+	default:
+		fmt.Fprintf(m.out, "%s is among the builds. Switch to it on This Mac.\n", name)
 	}
-	fmt.Fprintf(m.out, "%s is stable. `reel serve` runs it from now on; a Reel that runs goes on until it is stopped: Ctrl+C in its terminal, or `reel login stop` for one started at login.\n", commit)
 	return nil
 }
 
@@ -327,13 +403,6 @@ func (p *progress) end(err error) {
 		how = "failed"
 	}
 	fmt.Fprintf(p.out, "The tests of this Mac %s after %s\n", how, p.took())
-}
-
-func errorIf(is bool, why string) error {
-	if is {
-		return errors.New(why)
-	}
-	return nil
 }
 
 // prune removes the builds that are kept no longer, the new one counted among them.
