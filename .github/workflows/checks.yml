@@ -31,3 +31,24 @@ jobs:
         working-directory: adapters/delivery/laravel
       # The same command a developer runs, so CI and local checks cannot drift apart.
       - run: .ai/scripts/jig verify
+
+  # Tags the merge that raised VERSION, with its notes. It alone may write, only on a push to main.
+  release:
+    needs: checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      checks: read
+    steps:
+      # The whole history: the merge that raised the number may be older than the push.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go run ./cmd/reel-build tag --checked "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}

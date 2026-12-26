@@ -1,7 +1,7 @@
 UI := adapters/delivery/laravel
 NOTICES := adapters/desktop/macos
 
-.PHONY: build demo next stable release mac tools
+.PHONY: build demo next stable mac tools
 
 build: tools
 	npm --prefix $(UI) ci
@@ -47,11 +47,6 @@ next: tools
 
 stable: tools
 	go run ./cmd/reel-build stable $(if $(DATA),--data "$(DATA)")
-
-# A release: the tag "vX.Y.Z" of VERSION on origin's main, or on its earlier commit COMMIT. It shows what
-# would be released and tags only after a person typed the number at the terminal.
-release:
-	go run ./cmd/reel-build release $(if $(COMMIT),--commit "$(COMMIT)")
 
 # The tests that `jig verify --files` leaves to once before a change is shipped: the heavy ones and
 # those Linux does not run (internal/verifymap holds the list). A pass is recorded, and

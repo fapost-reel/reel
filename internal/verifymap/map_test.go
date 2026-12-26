@@ -50,6 +50,7 @@ var held = []struct {
 	{"VERSION", "VERSION", []string{"./internal/buildinfo/", "./" + self + "/"}},
 	{"CHANGELOG.md", "CHANGELOG.md", []string{"./internal/buildinfo/", "./" + self + "/"}},
 	{"version.go", "version.go", []string{"./internal/buildinfo/", "./" + self + "/"}},
+	{".github/workflows/checks.yml", ".github/workflows/**", []string{"./cmd/reel-build/", "./" + self + "/"}},
 }
 
 // macTests are the folders of `make mac`: the heavy tests and those Linux does not run.
@@ -247,7 +248,7 @@ func TestTheMapFollowsTheImports(t *testing.T) {
 	}
 	// A file outside the packages, a page of the interface too, has the last rule: with none, Jig leaves
 	// every test of the whole change to CI.
-	for _, file := range []string{laravel + "/resources/js/app.ts", laravel + "/package.json", ".github/workflows/checks.yml", ".gitignore", "go.mod"} {
+	for _, file := range []string{laravel + "/resources/js/app.ts", laravel + "/package.json", ".gitignore", "go.mod"} {
 		if i := first(file); i != len(mapped)-1 || mapped[i].glob != "**" || !slices.Equal(mapped[i].filters, []string{"./" + self + "/"}) {
 			t.Errorf("%s has not the last rule of %s, which is to be:\n**  ./%s/", file, mapFile, self)
 		}
