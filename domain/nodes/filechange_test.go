@@ -3,6 +3,7 @@ package nodes_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -115,7 +116,6 @@ func TestARoadmapCommitHoldsOneRoadmap(t *testing.T) {
 		"the same one twice":  {map1, map1},
 		"beside a document":   {map1, file(".ai/knowledge/RULES.md", true)},
 		"beside the team":     {map1, file(".ai/config.yaml", true)},
-		"the specification":   {file(".ai/specs/reel/spec.md", true)},
 		"a way out":           {file(".ai/specs/../roadmap.md", true)},
 		"an unclean path":     {file(".ai/specs/reel//roadmap.md", true)},
 		"a folder below":      {file(".ai/specs/reel/x/roadmap.md", true)},
@@ -180,4 +180,55 @@ func TestAMergeOfRoadmapEditsSinceTheSetBeganRefusesIt(t *testing.T) {
 	if err := h.edits("three", nodes.Anew{Since: now.Add(time.Second)}, roadmapEdit("reel", "i-1")); err != nil {
 		t.Errorf("prepared after it: %v", err)
 	}
+}
+
+// A commit of edits of a specification holds its spec.md, its roadmap.md or both, and nothing else.
+func TestASpecCommitHoldsOneSpecification(t *testing.T) {
+	file := func(path string, had bool) nodes.FileEdit { return nodes.FileEdit{Path: path, Had: had} }
+	spec, roadmap := file(".ai/specs/reel/spec.md", true), file(".ai/specs/reel/roadmap.md", true)
+	for name, files := range map[string][]nodes.FileEdit{"the text": {spec}, "both": {spec, roadmap}, "the roadmap": {roadmap}} {
+		if err := (nodes.Commit{Files: files}).Allowed(); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, files := range map[string][]nodes.FileEdit{
+		"a new text":          {file(".ai/specs/reel/spec.md", false)},
+		"a new one beside":    {roadmap, file(".ai/specs/reel/spec.md", false)},
+		"another file of it":  {file(".ai/specs/reel/notes.md", true)},
+		"two specifications":  {spec, file(".ai/specs/other/roadmap.md", true)},
+		"the same one twice":  {spec, spec},
+		"beside a document":   {spec, file(".ai/knowledge/RULES.md", true)},
+		"beside the team":     {spec, file(".ai/config.yaml", true)},
+		"a way out":           {file(".ai/specs/../spec.md", true)},
+		"an unclean path":     {file(".ai/specs/reel//spec.md", true)},
+		"a folder below":      {file(".ai/specs/reel/x/spec.md", true)},
+		"no specification id": {file(".ai/specs/.hidden/spec.md", true)},
+		"three files":         {spec, roadmap, roadmap},
+	} {
+		if err := (nodes.Commit{Files: files}).Allowed(); !errors.Is(err, nodes.ErrRefused) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// Another edit of the same specification merged meanwhile holds this one back; one of another does not.
+func TestOnlyASpecSetOfTheSameSpecificationHoldsBack(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	record := func(id, spec string, since time.Time) error {
+		return h.engine.RecordFileChange(h.ctx, nodes.FileChange{ID: id, Project: h.project, Kind: nodes.SpecEdits, State: nodes.ChangeSending,
+			Files: []nodes.WrittenFile{{Path: ".ai/specs/" + spec + "/spec.md"}}}, nodes.Anew{Since: since})
+	}
+	before := h.engine.Now().Add(-time.Hour)
+	h.must(record("one", "reel", before))
+	if err := record("two", "other", before); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "edit of a specification") {
+		t.Errorf("under way: %v", err)
+	}
+	var one nodes.FileChange
+	h.must(h.store.Read(h.ctx, func(tx nodes.Tx) (err error) { one, err = tx.FileChange("one"); return err }))
+	one.State = nodes.ChangeMerged
+	h.must(h.engine.MoveFileChange(h.ctx, one))
+	if err := record("two", "reel", before); !errors.Is(err, nodes.ErrFileChanged) || !strings.Contains(err.Error(), "of this specification") {
+		t.Errorf("the same: %v", err)
+	}
+	h.must(record("three", "other", before))
 }

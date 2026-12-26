@@ -734,7 +734,9 @@ export interface FirstRun {
 /** An agent's proposal: what it lays ready for the person's press, and how that ended. */
 export interface Proposal {
     id: number
-    kind: 'answer' | 'cancel_run' | 'send' | 'merge' | 'close_task' | 'autopilot'
+    kind: 'answer' | 'cancel_run' | 'send' | 'merge' | 'close_task' | 'autopilot' | 'spec_edit'
+    /** The draft of an edit of a specification, only the paths once it is settled. */
+    spec?: { id: string; commit: string; files: { path: string; before: string; after: string }[] } | null
     run: string
     task: string
     reason: string

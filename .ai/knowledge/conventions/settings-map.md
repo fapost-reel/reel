@@ -139,6 +139,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `resources/js/components/KnowledgeDocument.vue` | `few` 4 files of a glob stand open, the others behind "more"; `compared` 4 million, lines of the one text times lines of the other, above which no difference is shown |
 | `domain/workspace/hometools.go` | `homeVersion`: the name of a tool's version has at most 80 characters |
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `spareProxies` 32 listeners held back, so that a proxy opened after a check began is still closed to it |
+| `domain/lead/specedit.go` | A draft of a specification takes at most `specEditLimit` 50 edits and leaves each file at most `specFileLimit` 256 KB; the forge is asked within `forgeWithin` |
 | `domain/lead/teamchange.go` | `ciWithin` 20 s to look whether a project has CI, while the person waits to see a change |
 | `domain/forge/forge.go` | `NewestPulls` 3 pull requests that look reads at the most, found among the `NewestListed` 20 newest |
 | `handlers/settings/change.go` | `previewWithin` 2 min to show a change of the team's file, the fetch of the default branch included |

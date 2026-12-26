@@ -2,6 +2,7 @@ package waiting_test
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -225,5 +226,81 @@ func TestEveryPageCountsWhatWaits(t *testing.T) {
 	p.e.Get("/projects/"+p.e.Project.ID+"/queue").Prop(p.e, "waitingCount", &count)
 	if count != 1 {
 		t.Errorf("%d", count)
+	}
+}
+
+// drafts stands for the leader that drafts, compares and sends an edit of a specification.
+type drafts struct{ standing nodes.SpecStanding }
+
+func (d *drafts) DraftSpec(_ context.Context, _, spec string, _ []nodes.SpecEdit) (nodes.SpecDraft, error) {
+	return nodes.SpecDraft{ID: spec, Commit: "abc", Files: []nodes.DraftFile{
+		{Path: ".ai/specs/" + spec + "/spec.md", Before: "# <b>old</b>\n", After: "# <b>new</b>\n"}}}, nil
+}
+
+func (d *drafts) SpecStanding(context.Context, string, nodes.SpecDraft) (nodes.SpecStanding, error) {
+	return d.standing, nil
+}
+
+func (d *drafts) SendSpec(context.Context, string, nodes.SpecDraft) (nodes.FileChange, error) {
+	return nodes.FileChange{}, &nodes.SpecMovedError{Files: []string{".ai/specs/reel/spec.md"}}
+}
+
+type specShown struct {
+	ID, Commit string
+	Files      []struct{ Path, Before, After string }
+}
+
+// The page carries the draft word for word and how it stands; a decided row carries no text.
+func TestTheDraftOfASpecIsCarriedToThePage(t *testing.T) {
+	p := serve(t)
+	d := &drafts{}
+	p.acts.Specs = d
+	draft, err := p.acts.Propose(p.agent, p.e.Project.ID, acts.ProposeInput{Kind: nodes.ProposeSpec, Spec: "reel", Reason: "agreed",
+		Edits: []nodes.SpecEdit{{File: "spec.md", Old: "old", New: "new"}}})
+	p.e.Must(err)
+	var l struct {
+		Rest, Decided []struct {
+			Spec      *specShown
+			Proposals []struct{ Spec *specShown }
+		}
+	}
+	read := func() {
+		p.e.Get(p.at).Prop(p.e, "list", &l)
+	}
+	read()
+	if len(l.Rest) != 1 || len(l.Rest[0].Proposals) != 1 {
+		t.Fatalf("%+v", l)
+	}
+	spec := l.Rest[0].Proposals[0].Spec
+	if spec == nil || spec.ID != "reel" || spec.Commit != "abc" || len(spec.Files) != 1 || spec.Files[0].Path != ".ai/specs/reel/spec.md" ||
+		spec.Files[0].Before != "# <b>old</b>\n" || spec.Files[0].After != "# <b>new</b>\n" {
+		t.Errorf("%+v", spec)
+	}
+	d.standing = nodes.SpecStanding{Moved: []string{".ai/specs/reel/spec.md"}, Blocked: "an open epic"}
+	at := "/projects/" + p.e.Project.ID + "/waiting/proposals/" + strconv.FormatInt(draft.ID, 10) + "/standing"
+	res, err := p.e.Client().Get(p.e.URL() + at)
+	p.e.Must(err)
+	defer func() { _ = res.Body.Close() }()
+	var standing struct {
+		Moved          []string
+		Already        bool
+		Blocked, Stale string
+		Error          string
+	}
+	p.e.Must(json.NewDecoder(res.Body).Decode(&standing))
+	if res.StatusCode != 200 || !slices.Equal(standing.Moved, []string{"spec.md"}) || standing.Blocked != "an open epic" || standing.Already || standing.Stale != "" {
+		t.Errorf("%d %+v", res.StatusCode, standing)
+	}
+	p.press(draft.ID, "take", `{}`)
+	var after struct {
+		Decided []struct {
+			Outcome string
+			Spec    *specShown
+		}
+	}
+	p.e.Get(p.at).Prop(p.e, "list", &after)
+	if len(after.Decided) != 1 || !strings.Contains(after.Decided[0].Outcome, "Nothing was sent") || after.Decided[0].Spec == nil ||
+		len(after.Decided[0].Spec.Files) != 1 || after.Decided[0].Spec.Files[0].Before != "" || after.Decided[0].Spec.Files[0].After != "" {
+		t.Errorf("%+v", after.Decided)
 	}
 }
