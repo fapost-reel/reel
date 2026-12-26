@@ -59,6 +59,15 @@ its state has passed (`refused`). It is no decision of the run: what the press d
 Informal synonyms: suggestion (avoid).
 Use in: source code, schema, documentation.
 
+## Fault report
+
+A text of closed fields that Reel makes when a person asks to report a fault: the version and build, the system, and
+for a stage its id, its runtime with the version, and the kind of its error. It holds no error message, path, task text or key. The person reads it, edits it and opens
+the issue on GitHub themself; Reel keeps it nowhere and sends nothing.
+
+Informal synonyms: bug report (avoid).
+Use in: source code, documentation.
+
 ## All projects
 
 The entry page of Reel: what waits for the person in every project of this Mac, and a row for each project with what goes on and its queue.

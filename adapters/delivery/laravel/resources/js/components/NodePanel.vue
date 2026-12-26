@@ -7,6 +7,7 @@ import { execution } from '../status'
 import type { Node, Run, Stage } from '../types'
 import Artifact from './Artifact.vue'
 import NodeAttempts from './NodeAttempts.vue'
+import FaultReport from './FaultReport.vue'
 import HoldMerge from './HoldMerge.vue'
 import NodeInputs from './NodeInputs.vue'
 import NoData from './NoData.vue'
@@ -14,7 +15,7 @@ import Status from './Status.vue'
 import StopStage from './StopStage.vue'
 
 /** A node, or a stage that was not started. */
-const props = defineProps<{ node: Node | null; stage?: Stage; baseCommit: string; run?: Run; clock?: number; busy?: boolean; talking?: boolean }>()
+const props = defineProps<{ project?: string; node: Node | null; stage?: Stage; baseCommit: string; run?: Run; clock?: number; busy?: boolean; talking?: boolean }>()
 const emit = defineEmits<{ again: [left: number]; stop: [data: Record<string, unknown>]; hold: [data: Record<string, unknown>]; discuss: [node: string] }>()
 const forge = useForge()
 
@@ -44,6 +45,9 @@ const merge = computed(() => {
     if (((run.mode === 'manual' && !run.oneYes) || !known || file || missing) && !run.allowed) return 'Waiting for the checks, ' + waited + '. Then it asks you before the merge.'
     return 'Waiting for the checks to merge, ' + waited
 })
+
+/** A node with an attempt that failed can be reported. */
+const failed = computed(() => !!props.node?.attempts.some((a) => a.status === 'failed'))
 
 const tabs = ['Inputs', 'Output', 'Attempts'] as const
 type Tab = (typeof tabs)[number]
@@ -108,6 +112,7 @@ const tab = computed<Tab>(() => chosen.value ?? (props.node?.output ? 'Output' :
                 <p v-else class="c2">No output.</p>
             </template>
             <NodeAttempts v-else :node="node" />
+            <FaultReport v-if="project && failed" :key="node.id" :project="project" :node="node.id" />
         </template>
         <p v-else class="c2">No node yet.</p>
     </section>
