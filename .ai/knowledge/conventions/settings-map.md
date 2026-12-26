@@ -105,8 +105,9 @@ A decision is one of:
 | `machine_parallel` | machine | Autopilot runs at a time on the whole machine, 1 to 64, 16 unless set. A manual run is not counted |
 | `node_token` | machine | The token of the nodes, in the Keychain. The page shows whether and when it was saved, never its value |
 | `notify_mac` | machine | macOS notifications when a run waits for a person, on unless turned off |
-| `address` | machine | Where the page is served: port 4747, and 4749 for next (`reel serve --next`). Shown only; `reel serve --port` changes the port |
-| `data_dir` | machine | Reel's data directory, `~/Library/Application Support/Reel`, and `Reel Next` for next. Shown only; `reel serve --data` changes it |
+| `address` | machine | Where the page is served: port 4747, and 4749 for next (`reel serve --next`). Shown only; `reel serve --port` changes the port, and `reel login on --port` the one a start at login uses |
+| `data_dir` | machine | Reel's data directory, `~/Library/Application Support/Reel`, and `Reel Next` for next. Shown only; `reel serve --data` changes it, and `reel login on --data` the one a start at login uses |
+| `start_at_login` | machine | Whether launchd starts stable's Reel when the person logs in and after a crash, off unless turned on. It is the file `~/Library/LaunchAgents/com.fapost.reel.plist`, no record of the database; turned on and off on "This Mac" and by `reel login`, by a person alone |
 | `check_access` | project | What the checks of a task reach on this machine: `closed`, the default, no port; `open`, every port but Reel's own and the page and Reverb of a Reel Next that runs when a check starts, by checks that then run one at a time on the machine. In next it is `closed` whatever is kept. Kept in Reel's database, changed by a person alone |
 | `home_tools` | project | Which versions of tools in the person's home folder the project's runs may read: none, the default, or one version each of nvm's Node and pyenv's Python (`nvm/v20.12.2 pyenv/3.12.1`), chosen by name from what lies there. Kept in Reel's database, changed by a person alone; the repository's files do not ask for it |
 | `conversations` | project | What the agent a person talks with about a task remembers: `one`, the default, one session for the whole task; `new`, each conversation anew, and nothing of what was said is kept. Kept in Reel's database, changed by a person alone |
@@ -125,6 +126,8 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | Where | Numbers |
 |---|---|
 | `scripts/in-turn` | A check of this repository runs at most 4 processes of Go (`-p`), at niceness 10 |
+| `adapters/desktop/launchd` | A failed start at login is made again no sooner than 30 s after the last one, and a Reel is given 60 s to end; Reel gives up after 5 starts in 15 minutes, or 20 in 24 hours, that did not end well; `launchctl` is waited for 5 s; the log of these starts is up to 1 MB and the one before it |
+| `cmd/reel/atlogin.go` | A start at login waits 10 minutes for the data folder and 60 s for a build that lost its parent |
 | `domain/settings/settings.go` | The defaults and ranges of the settings above |
 | `cmd/reel/cli.go`, `next.go` | `defaultPort` 4747; `nextPort` 4749; `peerWithin` 2 s for the Reel of the other line to answer over its socket |
 | `domain/lead/decisions.go` | `titleWidth` 72 characters, up to which the title of a set of decisions names the documents; `forgeWithin` 1 min for all that a reading of the knowledge, or of the specifications, asks of the forge |

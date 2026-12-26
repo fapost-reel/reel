@@ -139,6 +139,10 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 					return err
 				})
 			}
+			// Next is not started at login.
+			if o.line == daemon.Stable {
+				deps.Login = loginPage(o, origin)
+			}
 			if o.line == daemon.Next {
 				deps.Next, deps.NoMessages, deps.ChecksClosed = true, noMessagesNext, closedNext
 				deps.Stable = func(ctx context.Context) settings.Stable {
