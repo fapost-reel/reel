@@ -24,7 +24,7 @@ type withGates struct {
 func (g withGates) Start(ctx context.Context, req executors.Request) (executors.Execution, error) {
 	// The file the fake verification makes would block the gate: it is no part of the change.
 	if req.Stage == "verify" {
-		return done{executors.Result{Status: executors.Completed, Kind: artifacts.Verification, Artifact: []byte("---\nresult: passed\n---\nIt is.\n")}}, nil
+		return done{executors.Result{Status: executors.Completed, Kind: artifacts.Verification, Artifact: []byte("---\nresult: passed\njudged: 1\n---\nIt is.\n\n## Judged\n\n- proven | the word | go test\n")}}, nil
 	}
 	return g.fakeAgent.Start(ctx, req)
 }

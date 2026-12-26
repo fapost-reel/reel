@@ -17,7 +17,7 @@ func TestTheStopSaysWhatIsNotProven(t *testing.T) {
 	for e.Node(r.ID).Stage != "verify" {
 		reviewed(e, r.ID, nil)
 	}
-	e.Finish(e.Claim(r.ID).ID, artifacts.Verification, []byte("---\nresult: unproven\n---\n\n## Not proven\n\n- the page | no browser here\n"))
+	e.Finish(e.Claim(r.ID).ID, artifacts.Verification, []byte("---\nresult: unproven\njudged: 1\n---\n\n## Judged\n\n- unproven | the page | no browser here\n"))
 	e.Serve(e.Deps())
 
 	var waiting runs.Waiting
