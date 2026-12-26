@@ -172,6 +172,9 @@ func (s *starter) Talk(ctx context.Context, what terminal.What) (executors.Conve
 	if s.lost.Load() {
 		return nil, errors.New("Reel could not take up its work when it started: " + startAgain)
 	}
+	if what.Conversation {
+		return s.leader.Converse(ctx, what.Project, what.Name, what.Previous)
+	}
 	if what.Run != "" {
 		return s.leader.Discuss(ctx, what.Run, what.Node, what.Name)
 	}

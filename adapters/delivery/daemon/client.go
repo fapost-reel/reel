@@ -32,6 +32,15 @@ func ConnectTools(dir string) *ToolClient {
 	return &ToolClient{dir, client(dir, toolsSocketName)}
 }
 
+// ConnectToolSocket makes a client of a socket of tools at a path, as a conversation on the page
+// has one of its own. The data directory is neither computed nor read.
+func ConnectToolSocket(path string) *ToolClient {
+	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", path)
+	}
+	return &ToolClient{path, &http.Client{Transport: &http.Transport{DialContext: dial, DisableKeepAlives: true}}}
+}
+
 // maxAnswer bounds what a tool answers.
 const maxAnswer = 4 << 20
 

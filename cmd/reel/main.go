@@ -186,7 +186,9 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 				deps.Machine, deps.Changes, deps.Decisions = leading, leading, leading
 				deps.Specs = leading
 				deps.Scripts, deps.Places, deps.HomeTools = leading.leader, leading.leader, leading.leader
+				deps.Programs, deps.Missing = leading.leader.Programs, notOnPath
 				deps.Talk, deps.Talks = leading.Talk, leading.leader
+				deps.Conversations = leading.leader
 				deps.Tokens, deps.DefaultBranch, deps.Words = carry.secrets, leading.leader.Outbox.DefaultBranch, leading.leader.Outbox.Words
 			}
 			// Before the page and the runs, which start git: what a check changed and nobody looked at, one of
@@ -230,6 +232,14 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			agents := &tools.Handler{Acts: deps.Acts, Origin: origin, Log: log, CommonDir: git.CommonDir}
 			if deps.Specs != nil {
 				agents.Specs = deps.Specs.ReadSpecs
+			}
+			if leading != nil {
+				// A conversation on the page reaches the same tools through a socket of its own.
+				program, err := os.Executable()
+				if err != nil {
+					log.Warn("no conversation about a project can be held", "error", err)
+				}
+				leading.leader.Sockets, leading.leader.Program = newSockets(o.data, agents), program
 			}
 			// Shut like the page until this build may begin: a tool acts on the same records.
 			forTools = starting(agents.HTTP(), work)

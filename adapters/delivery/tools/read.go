@@ -17,8 +17,18 @@ type target struct {
 	Project string `json:"project"`
 }
 
-// of is the project a reading is of: the one named, or the session's.
+// errOwnOnly refuses a reading of another project from a conversation.
+var errOwnOnly = fmt.Errorf("%w: A conversation reads its own project only", nodes.ErrRefused)
+
+// of is the project a reading is of: the one named, or the session's. A conversation is of one
+// project, found by its id.
 func (c call) of(named string) (nodes.Project, error) {
+	if c.only != "" && named != "" && named != c.only {
+		return nodes.Project{}, errOwnOnly
+	}
+	if c.only != "" && c.own.ID == "" {
+		named = c.only
+	}
 	if named == "" {
 		return c.own, nil
 	}
@@ -55,6 +65,9 @@ func (c call) projects() (any, error) {
 			return err
 		}
 		for _, p := range list {
+			if c.only != "" && p.ID != c.only {
+				continue
+			}
 			line := projectLine{ID: p.ID, Path: p.Path, Autopilot: string(p.Autopilot), Suspended: p.Suspended}
 			runs, err := tx.Runs(nodes.RunFilter{Project: p.ID})
 			if err != nil {

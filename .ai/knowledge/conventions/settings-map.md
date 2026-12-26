@@ -110,7 +110,7 @@ A decision is one of:
 | `start_at_login` | machine | Whether launchd starts stable's Reel when the person logs in and after a crash, off unless turned on. It is the file `~/Library/LaunchAgents/com.fapost.reel.plist`, no record of the database; turned on and off on "This Mac" and by `reel login`, by a person alone |
 | `check_access` | project | What the checks of a task reach on this machine: `closed`, the default, no port; `open`, every port but Reel's own and the page and Reverb of a Reel Next that runs when a check starts, by checks that then run one at a time on the machine. In next it is `closed` whatever is kept. Kept in Reel's database, changed by a person alone |
 | `home_tools` | project | Which versions of tools in the person's home folder the project's runs may read: none, the default, or one version each of nvm's Node and pyenv's Python (`nvm/v20.12.2 pyenv/3.12.1`), chosen by name from what lies there. Kept in Reel's database, changed by a person alone; the repository's files do not ask for it |
-| `conversations` | project | What the agent a person talks with about a task remembers: `one`, the default, one session for the whole task; `new`, each conversation anew, and nothing of what was said is kept. Kept in Reel's database, changed by a person alone |
+| `conversations` | project | What the agent a person talks with about a task remembers: `one`, the default, one session for the whole task; `new`, each conversation anew, and nothing of what was said is kept. It decides too whether a conversation about the project is kept, for 30 days, to be gone on with; a change to `new` erases those. Kept in Reel's database, changed by a person alone |
 
 ## The list of the scripts after a merge
 
@@ -143,6 +143,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/lead/teamchange.go` | `ciWithin` 20 s to look whether a project has CI, while the person waits to see a change |
 | `domain/forge/forge.go` | `NewestPulls` 3 pull requests that look reads at the most, found among the `NewestListed` 20 newest |
 | `handlers/settings/change.go` | `previewWithin` 2 min to show a change of the team's file, the fetch of the default branch included |
+| `handlers/settings/programs.go` | `programsWithin` 15 s for all the versions and accounts "This Mac" asks of the programs Reel uses; the page keeps the answers for a minute |
 | `adapters/container/docker/docker.go` | `callLimit` 10 s for a call of Docker but the check's own command; `answerLimit` 256 MB of an answer |
 | `adapters/container/docker/sweep.go` | `clientGrace` 2 s a client is given to end before the search; 2 s between TERM and KILL in the container |
 | `adapters/runtime/claude-code/container.go` | `includeLimit` 50 files a config of git is followed to, `configLimit` 1 MiB of each |
@@ -160,6 +161,8 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/nodes/past.go` | Jig's limits on past findings: `pastPerFile` 3 for one file, `pastPerStage` 10 in a request, `pastDays` 90 days of age, `pastSummary` 160 characters of a summary |
 | `domain/nodes/receipt.go` | `readingLimit` 1 min to read what a review read from git, within ship's 10; the same bounds the judging of what consolidation wrote |
 | `domain/nodes/consolidation.go` | `refusedLines` 20 reasons of a refused consolidation, the rest counted |
+| `domain/nodes/refused.go` | `refusalLimit` 8000 characters of the refusal the next attempt of a stage is told |
+| `domain/artifacts/secretplaces.go` | `placesNamed` 3 places named of each kind of key a refusal found, the rest counted |
 | `adapters/tasks/jig/review.go` | `reviewTries` 3 writings of a task's review files when somebody writes in between |
 | `domain/nodes/suspend.go` | `failuresToSuspend` 3 failed autopilot runs in a row |
 | `domain/nodes/findings.go`, `circles.go`, `rounds.go` | `RepairLimit` 2 repairs before a person is asked; `minorLimit` 5 P2 and P3 of a report, or of the first report's Noticed; `circleLimit` 3 refusals the same way, told apart by 200 characters; `ignoredLimit` 300 characters of an ignored line |
@@ -177,7 +180,10 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/nodes/discuss.go` | `agreementLimit` 4000 characters of an agreement |
 | `domain/lead/discuss.go` | `journalShown` 2000 events of a step its conversation is given; 5 s before the end of one is written again |
 | `domain/lead/memory.go` | `memoryLimit` 64 MiB of a file of what was said; `dialogKept` 24 h for that of a dialog that made no task |
-| `terminal/ticket.go` | 4 terminals at once on the machine; a ticket for one lives 30 s |
+| `terminal/ticket.go` | 4 terminals at once on the machine; a ticket for one lives 30 s; one live conversation about a project at a time, its place held until its close has ended |
+| `domain/lead/converse.go` | `conversationKept` 30 days that what was said in a conversation about a project stays |
+| `domain/executors/talk.go` | `PasteLimit` 10 MiB of an image pasted into a terminal |
+| `handlers/conversations/conversations.go` | `spentWindow` 30 days over which the cost of a project's conversations is summed on the page |
 | `terminal/socket.go` | A frame of the page is at most 64 KiB, 1 MiB may wait to be typed; 30 s to send a frame, 5 s to read out an ended agent; at most 500 columns and 300 rows |
 | `resources/js/terminal.ts` | Input is sent in pieces of 16 KiB; the same bounds of the size |
 | `domain/hooks/hooks.go` | `DefaultTimeout` 10 min and `MaxTimeout` 1 h of a script after a merge; the list and the files of its folder hold 1 MiB together |
@@ -189,7 +195,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/trees/apfs/fill_darwin.go` | 5 min for all that is copied into a tree for the profiles |
 | `adapters/runtime/claude-code/carry.go` | `carriedLimit` 2 GiB of a tree that is hashed for a green run; a larger one is never carried |
 | `adapters/runtime/claude-code/evidence.go` | `keptLines` 64 KB of the lines of a test's output that are kept wherever they stand; `gitTries` 5 copies of `.git` before the copy of the tree is given up, 100 ms after the first and twice as long after each next, since git's maintenance changes `.git` under a copy |
-| `adapters/runtime/claude-code/programs.go` | `programTime` 10 s for a program to say its version before a run starts |
+| `adapters/runtime/claude-code/programs.go` | `programTime` 10 s for a program to say its version, before a run starts and on "This Mac" |
 | `domain/verify/programs.go` | `wantsLimit` 60 characters of the version a project asks for are shown |
 | `domain/verify/before.go` | `testsRead` 256 KB of the lines of failed Go tests that are compared; past it none is called old. `testsNamed` 3 old tests a line names |
 | `domain/verify/evidence.go` | `copyTimeout` 3 min for a run of a Go test in a copy of the tree; `noteLimit` 300 characters of a note |

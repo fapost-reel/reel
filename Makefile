@@ -1,13 +1,17 @@
 UI := adapters/delivery/laravel
 NOTICES := adapters/desktop/macos
 
-.PHONY: build demo next stable release mac
+.PHONY: build demo next stable release mac tools
 
-build:
+build: tools
 	npm --prefix $(UI) ci
 	npm --prefix $(UI) run build
 	$(if $(filter Darwin,$(shell uname)),$(MAKE) notices)
 	go build -trimpath -o bin/reel ./cmd/reel
+
+# What a build needs, named all at once before npm or swiftc fail in their own words.
+tools:
+	@scripts/build-tools
 
 # The program that shows macOS notifications, and its icon, which go build takes into reel. It is
 # signed where it is installed. Without it Reel says on its page that it was built without it.
@@ -38,10 +42,10 @@ demo: build
 # the usual one.
 DATA ?=
 
-next:
+next: tools
 	go run ./cmd/reel-build next $(if $(DATA),--data "$(DATA)")
 
-stable:
+stable: tools
 	go run ./cmd/reel-build stable $(if $(DATA),--data "$(DATA)")
 
 # A release: the tag "vX.Y.Z" of VERSION on origin's main, or on its earlier commit COMMIT. It shows what

@@ -1,0 +1,96 @@
+#!/bin/sh
+# What a build of Reel needs on this Mac, asked before "make build", "make next" and "make stable" begin:
+# npm ci and swiftc each fail in their own words. Everything that is missing or old is named at once. It is
+# a script of sh, since where Go is missing no program of Go can say so. The versions asked for stand in
+# go.mod and in the page's package.json alone, and this tree's are the ones that are asked.
+set -u
+root=$(cd "$(dirname "$0")/.." && pwd) || exit 1
+manifest=adapters/delivery/laravel/package.json
+failed=0
+
+say() {
+    printf 'build-tools: %s\n' "$1" >&2
+    failed=1
+}
+
+first() {
+    printf '%s\n' "$1" | sed -n '1p'
+}
+
+# Whether version $1 is below $2, compared as numbers field by field.
+older() {
+    awk -v a="$1" -v b="$2" 'BEGIN {
+        split(a, x, "."); split(b, y, ".")
+        for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 < y[i] + 0)
+        exit 1
+    }'
+}
+
+go_wanted=$(sed -n 's/^go \([0-9][0-9.]*\)[[:space:]]*$/\1/p' "$root/go.mod")
+if [ -z "$go_wanted" ]; then
+    say "go.mod has no go line this script reads, so the Go it asks for is not known"
+elif ! command -v go >/dev/null 2>&1; then
+    say "Go $go_wanted or newer is needed (go.mod), and none is found: brew install go"
+else
+    # Asked in the tree: a Go of 1.21 or newer then answers with the version go.mod has it fetch, after
+    # a line about the fetching.
+    if said=$(cd "$root" && go version 2>&1); then
+        found=$(printf '%s\n' "$said" | sed -n 's/^go version .*go\([0-9][0-9]*\.[0-9][0-9.]*\).*/\1/p')
+    else
+        found=
+    fi
+    if [ -z "$found" ]; then
+        say "Go $go_wanted or newer is needed (go.mod), and go version says: $(first "$said"): brew install go"
+    elif older "$found" "$go_wanted"; then
+        say "Go $go_wanted or newer is needed (go.mod), and $found is found: brew install go"
+    fi
+fi
+
+# Read without node, which may be the thing that is missing.
+engine=$(awk '
+    /"engines"[ \t]*:/ { on = 1; sub(/.*"engines"[ \t]*:/, "") }
+    on {
+        end = index($0, "}")
+        if (end) $0 = substr($0, 1, end)
+        if (match($0, /"node"[ \t]*:[ \t]*"[^"]*"/)) {
+            s = substr($0, RSTART, RLENGTH); sub(/^"node"[ \t]*:[ \t]*"/, "", s); sub(/"$/, "", s); print s; exit
+        }
+        if (end) exit
+    }
+' "$root/$manifest")
+node_wanted=
+if printf '%s\n' "$engine" | grep -Eqx '>=[0-9]+\.[0-9]+\.[0-9]+'; then
+    node_wanted=${engine#>=}
+else
+    say "engines.node of $manifest is \"$engine\", and this script reads only \">=X.Y.Z\""
+fi
+if ! command -v node >/dev/null 2>&1; then
+    say "Node ${node_wanted:-of $manifest} or newer is needed (engines.node of $manifest), and none is found: brew install node"
+else
+    said=$(node --version 2>&1)
+    found=$(printf '%s\n' "$said" | sed -n 's/^v\([0-9][0-9]*\.[0-9][0-9.]*\).*/\1/p')
+    if [ -n "$node_wanted" ] && [ -z "$found" ]; then
+        say "Node $node_wanted or newer is needed (engines.node of $manifest), and node --version says: $(first "$said"): brew install node"
+    elif [ -n "$node_wanted" ] && older "$found" "$node_wanted"; then
+        say "Node $node_wanted or newer is needed (engines.node of $manifest), and $found is found: brew install node"
+    fi
+    if ! command -v npm >/dev/null 2>&1; then
+        say "npm is needed (Makefile builds the page with it), and none is found; it comes with Node: brew install node"
+    fi
+fi
+
+# The notification program is built with swiftc and its icon with iconutil. Only xcrun is asked for
+# them: /usr/bin/swiftc is there without the tools too, and starting it opens a window.
+if [ "$(uname)" = Darwin ]; then
+    if ! xcode-select -p >/dev/null 2>&1; then
+        say "the Xcode command line tools are needed (Makefile builds the notification program with swiftc), and none are chosen: xcode-select --install"
+    else
+        for tool in swiftc iconutil; do
+            if ! said=$(xcrun --find "$tool" 2>&1); then
+                say "$tool of Xcode's tools is needed (Makefile, target notices), and xcrun says: $(first "$said"): xcode-select --install"
+            fi
+        done
+    fi
+fi
+
+exit $failed

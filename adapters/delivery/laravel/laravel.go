@@ -20,6 +20,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/bootstrap"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/autopilot"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/conversations"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/decisions"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/knowledge"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
@@ -35,6 +36,7 @@ import (
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/tracker"
+	"github.com/fapost-reel/reel/domain/workspace"
 	"github.com/fapost-reel/reel/internal/buildinfo"
 )
 
@@ -59,6 +61,8 @@ type Deps struct {
 	// the page of a run asks of those; nil leaves them out, for the reason NoRuns says.
 	Talk  func(context.Context, terminal.What) (executors.Conversation, error)
 	Talks runs.Talks
+	// Conversations says which conversations of a project are kept and open; nil where none is held.
+	Conversations conversations.Talks
 	// Home is the person's home directory, for a path that begins with "~/".
 	Home string
 	// Folders opens the window that chooses a project's folder; nil where there is none.
@@ -83,7 +87,10 @@ type Deps struct {
 	HomeTools settings.HomeTools
 	// Scripts runs the projects' scripts; nil leaves them out, for the reason NoRuns says.
 	Scripts Scripts
-	Data    string
+	// Programs and Missing are what "This Mac" says of the programs Reel uses; see settings.Handler.
+	Programs workspace.Programs
+	Missing  func() []string
+	Data     string
 	// Build, LastCopy and Backups are what "This Mac" says of Reel itself; see settings.Handler.
 	Build    *buildinfo.Build
 	LastCopy func() (settings.Copy, bool, error)
@@ -195,26 +202,36 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 			return d.Talks.CanDiscuss(ctx, run, node)
 		}
 	}
+	var accounts func(context.Context, string) ([]string, forge.Words, error)
+	if d.Machine != nil {
+		accounts = d.Machine.Accounts
+	}
 	if d.Acts == nil {
 		d.Acts = acts.New(d.Engine, d.Machine, d.NoRuns)
+	}
+	waits := &waiting.Handler{Store: d.Store, Content: d.Content, Acts: d.Acts, Now: time.Now, Log: d.Log}
+	noTalks := ""
+	if d.Talk == nil {
+		noTalks = d.NoRuns
 	}
 	handlers := routes.Handlers{
 		Terminals: terminals,
 		Runs: &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns, Scripts: d.Scripts, Words: d.Words, Acts: d.Acts,
 			Issues: d.Issues, Stop: ctx, Talks: d.Talks, Full: terminals.Full},
-		Projects:  &projects.Handler{Store: d.Store, Engine: d.Engine, Home: d.Home, Folders: d.Folders, Now: time.Now, Stop: ctx, Log: d.Log},
-		Decisions: &decisions.Handler{Store: d.Store, Now: time.Now},
-		Autopilot: &autopilot.Handler{Engine: d.Engine},
-		Knowledge: &knowledge.Handler{Store: d.Store, Decisions: d.Decisions, NoDecisions: d.NoDecisions, Now: time.Now, Log: d.Log},
-		Specs:     &specs.Handler{Store: d.Store, Engine: d.Engine, Reader: d.Specs, NoReader: d.NoSpecs, Now: time.Now, Log: d.Log},
-		Waiting:   &waiting.Handler{Store: d.Store, Content: d.Content, Acts: d.Acts, Now: time.Now, Log: d.Log},
-		Queue:     &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
+		Projects:      &projects.Handler{Store: d.Store, Engine: d.Engine, Home: d.Home, Folders: d.Folders, Now: time.Now, Stop: ctx, Log: d.Log},
+		Decisions:     &decisions.Handler{Store: d.Store, Now: time.Now},
+		Autopilot:     &autopilot.Handler{Engine: d.Engine},
+		Knowledge:     &knowledge.Handler{Store: d.Store, Decisions: d.Decisions, NoDecisions: d.NoDecisions, Now: time.Now, Log: d.Log},
+		Specs:         &specs.Handler{Store: d.Store, Engine: d.Engine, Reader: d.Specs, NoReader: d.NoSpecs, Now: time.Now, Log: d.Log},
+		Waiting:       waits,
+		Conversations: &conversations.Handler{Store: d.Store, Waiting: waits, Talks: d.Conversations, No: noTalks, Now: time.Now, Log: d.Log},
+		Queue:         &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
 			Changes: d.Changes, NoChanges: d.NoChanges, Scripts: d.Scripts, NoScripts: d.NoRuns,
 			Places: d.Places, HomeTools: d.HomeTools, NoPlaces: d.NoRuns, Home: d.Home,
 			DefaultBranch: d.DefaultBranch, Words: d.Words, Tokens: d.Tokens, NoTokens: d.NoTokens, Messages: d.Messages, NoMessages: cmp.Or(d.NoMessages, d.NoRuns), Address: origin, Data: d.Data,
 			Build: d.Build, LastCopy: d.LastCopy, Backups: d.Backups, Builds: d.Builds, Login: d.Login,
-			Stable: d.Stable, ChecksClosed: d.ChecksClosed},
+			Stable: d.Stable, ChecksClosed: d.ChecksClosed, Programs: d.Programs, Missing: d.Missing, Accounts: accounts},
 	}
 	app, err := laravel.New(bootstrap.Options(bootstrap.Settings{
 		Origin: origin, ReverbPort: port, Log: d.Log,

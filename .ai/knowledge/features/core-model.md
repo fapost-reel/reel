@@ -11,7 +11,7 @@ paths:
   - "adapters/store/**"
   - "adapters/tasks/**"
 summary: How runs, nodes, attempts and the journal are kept, what guards their history, and the known limits of the core.
-reviewed_at: 2026-12-25
+reviewed_at: 2026-12-26
 ---
 # The core: runs, nodes, attempts and their history
 
@@ -60,6 +60,11 @@ together. A run is an entity of its own because one task may pass a route more t
   latter from the run's last such event.
 - A change sent back after a failed verification or review is a new node of its stage, given the change and the reports of
   that round, never those of an earlier one. A verification that passed is not among them: it would read as one that did not.
+- The next attempt of any stage is told why its last answer was refused, with the request and not in the instruction: a run is pinned to
+  the instruction it began with, so only this reaches a run that already stopped. An attempt that was cut short, or that asked a
+  question, takes no refusal back.
+- A refusal for a secret names the kind, the file and the line, never the string. Only `FindSecrets` over the whole content decides; the places are
+  searched for afterwards and may be missing. There is no exception for tests: a sample key is put together from parts.
 - A stage that is refused by the project's scripts ends with the artifact `refusal`, so a node with an output need not have done what its
   stage is for: who looks for what ship sent asks for the kind `pull_request`.
 - Where a run goes after a review is decided in one place, `Engine.move`, and it asks the ledger. A stage a project puts

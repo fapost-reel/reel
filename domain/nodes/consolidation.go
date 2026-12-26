@@ -216,54 +216,23 @@ func (c *change) settleFindings(r *Run, n *Node, done *consolidated) error {
 	return nil
 }
 
-// Sections of a stage's request beside the knowledge itself.
-const (
-	coverageSection = "\n## What the documents' paths describe\n\n%s\n\n`uncovered` is a folder with changed files that no document's `paths` match. `unmatched` is a glob of a document that matches nothing in the project as the change left it.\n"
-	refusedSection  = "\n## Refused before\n\nThe last attempt of this stage was refused. Its files still hold what was written; mend what is named here.\n\n%s\n"
-)
+// coverageSection stands in the request beside the knowledge itself.
+const coverageSection = "\n## What the documents' paths describe\n\n%s\n\n`uncovered` is a folder with changed files that no document's `paths` match. `unmatched` is a glob of a document that matches nothing in the project as the change left it.\n"
 
 // settlingText is what a stage whose knowledge is judged is told besides: how the paths of the
-// documents describe the change, and why its last attempt was refused.
-func (e *Engine) settlingText(ctx context.Context, run Run, project Project, stage string) ([]byte, error) {
-	var out []byte
+// documents describe the change.
+func (e *Engine) settlingText(ctx context.Context, run Run, project Project) ([]byte, error) {
 	change, found, err := e.changeWritten(ctx, run)
-	if err != nil {
+	if err != nil || !found {
 		return nil, err
 	}
-	if found {
-		// Only a help, so the stage goes on without it and is told so.
-		lines := []string{"It could not be worked out for this attempt."}
-		if left, err := e.Keeper.Left(ctx, project.Path, change); err == nil {
-			lines = knowledge.Coverage(left, artifacts.ChangedPaths(change.Patch))
-		}
-		if len(lines) > 0 {
-			out = fmt.Appendf(out, coverageSection, strings.Join(lines, "\n"))
-		}
+	// Only a help, so the stage goes on without it and is told so.
+	lines := []string{"It could not be worked out for this attempt."}
+	if left, err := e.Keeper.Left(ctx, project.Path, change); err == nil {
+		lines = knowledge.Coverage(left, artifacts.ChangedPaths(change.Patch))
 	}
-	var last Attempt
-	err = e.Store.Read(ctx, func(tx Tx) error {
-		list, err := tx.Nodes(run.ID)
-		if err != nil {
-			return err
-		}
-		for _, n := range list {
-			if n.Stage != stage {
-				continue
-			}
-			attempts, err := tx.Attempts(n.ID)
-			if err != nil {
-				return err
-			}
-			for _, a := range attempts {
-				if a.Status.Finished() {
-					last = a
-				}
-			}
-		}
-		return nil
-	})
-	if last.Status == AttemptFailed && last.Failure.Kind == executors.Validation {
-		out = fmt.Appendf(out, refusedSection, last.Failure.Message)
+	if len(lines) == 0 {
+		return nil, nil
 	}
-	return out, err
+	return fmt.Appendf(nil, coverageSection, strings.Join(lines, "\n")), nil
 }

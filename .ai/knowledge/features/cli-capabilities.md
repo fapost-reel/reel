@@ -7,7 +7,7 @@ paths:
   - "adapters/runtime/**"
   - "domain/executors/**"
 summary: What Claude Code, Codex CLI and OpenCode do headless (events, usage, cancel, permissions, provider, isolation), per recorded stream, with versions.
-reviewed_at: 2026-12-25
+reviewed_at: 2026-12-26
 ---
 # CLI capabilities: Claude Code, Codex CLI, OpenCode
 
@@ -86,6 +86,10 @@ every CLI starts from: `env -i` with only `PATH` (the CLIs' directories, Homebre
   Without that variable and with `--session-id` the session is one file, `projects/<tree path, each other character as ->/<id>.jsonl` in the configuration directory. It
   survives a SIGKILL and goes on with `--resume` under another configuration directory, tree and model, once it is copied there; its first system prompt
   stands whatever a later start passes (`TestATalkGoesOn`).
+- A conversation about a project (2.1.345, inside the sandbox, `mock`, 2026-12-26; held by `TestTheCLIUsesReelsTools` and
+  `TestTheCLIAttachesAPastedImage` in `adapters/runtime/claude-code/`): with `--strict-mcp-config --mcp-config <state>/mcp.json`
+  and `--tools Bash,Read,Glob,Grep` in a terminal, the CLI starts `reel mcp --socket <path>` without a question and calls its tools;
+  no tool that writes files is offered. A path pasted as a bracketed paste is attached as an image, also when it has a space.
 - `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` forces the permission mode back to `default`, so a headless write is refused.
 
 **Codex CLI**

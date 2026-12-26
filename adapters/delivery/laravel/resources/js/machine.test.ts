@@ -47,6 +47,26 @@ describe('This Mac under a live refresh', () => {
     })
 })
 
+describe('This Mac', () => {
+    it('lists the programs Reel uses, and says of a missing one there and not at Start at login too', () => {
+        const page = mount(Machine, {
+            props: {
+                projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off' as const, suspended: '', reach: 'merge' as const },
+                runs: [], decided: [], decidedCount: 0, now: '2026-12-25T14:00:00Z', reel: none,
+                machine: { parallel: 1, token: { state: 'saved' as const, saved: bot.saved, until: bot.saved, reason: '', commands: [] }, address: '', data: '' },
+                login: { unknown: '', on: true, broken: false, mine: true, builds: true, folder: '', loaded: 'yes' as const, pending: false, missing: ['glab'], leftOut: null, gaveUp: false, failure: null, log: '', commit: '' },
+                programs: [{ name: 'git' as const, found: true }, { name: 'gh' as const, found: true }, { name: 'glab' as const, found: false }, { name: 'claude' as const, found: true }],
+            },
+            global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Link: true } },
+        })
+        const said = page.text().replace(/\s+/g, ' ')
+        expect(said).toContain('Programs Reel uses')
+        expect(said).toContain('If a terminal finds it, run reel login on there.')
+        expect(said).not.toContain('Not found by a Reel started at login')
+        expect(said.indexOf('For every project on this Mac')).toBeLessThan(said.indexOf('Programs Reel uses'))
+    })
+})
+
 describe('Reel itself', () => {
     it('is asked about every few seconds, for what begins and ends with no event', () => {
         vi.useFakeTimers()
@@ -62,6 +82,8 @@ describe('Reel itself', () => {
         vi.advanceTimersByTime(7000)
         expect(live.asked).toEqual([['reel'], ['reel']])
         expect(live.only).toContain('reel')
+        // Neither asks the programs again: a version takes a sandbox and an account may take the network.
+        for (const only of [live.only, ...live.asked]) expect(only.filter((p) => p === 'programs' || p === 'answers')).toEqual([])
         vi.useRealTimers()
     })
 

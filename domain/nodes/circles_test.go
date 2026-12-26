@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
@@ -71,6 +72,25 @@ func TestTheThirdSameRefusalStops(t *testing.T) {
 	h.send(miscounted(5))
 	if got := h.run(r.ID); got.Status != nodes.RunRunning {
 		t.Fatalf("after a repeat: %s %s", got.Status, got.Need)
+	}
+}
+
+// keyIn is refused for a key in a file of that name.
+func keyIn(name string) executors.Result {
+	res := clean()
+	res.Artifact = []byte("diff --git a/" + name + " b/" + name + "\n@@ -0,0 +1 @@\n+" + madeUp() + "\n")
+	return res
+}
+
+// A key that moves from file to file is refused in the same words.
+func TestTheThirdRefusalForASecretStops(t *testing.T) {
+	h := newHarness(t, nodes.Stops)
+	r := h.stubborn(nodes.Stops)
+	for _, name := range []string{"a.go", "b.go", "c.go"} {
+		h.send(keyIn(name))
+	}
+	if got := h.run(r.ID); got.Status != nodes.RunWaiting || !strings.HasPrefix(got.Reason, "going in circles: ") || !strings.Contains(got.Reason, "in c.go line 1") {
+		t.Fatalf("%s %s %q", got.Status, got.Need, artifacts.Redact([]byte(got.Reason)))
 	}
 }
 

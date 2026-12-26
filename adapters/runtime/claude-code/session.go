@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -92,7 +93,7 @@ func (a *attempt) session(id string) ([]byte, error) {
 			return nil, err
 		}
 		if kinds := artifacts.FindSecrets(said); len(kinds) > 0 {
-			return nil, fmt.Errorf("what was said holds what looks like a secret (%s), so it is not kept", strings.Join(kinds, ", "))
+			return nil, executors.SecretSaid{Why: fmt.Sprintf("what was said holds what looks like a secret (%s), so it is not kept", strings.Join(kinds, ", "))}
 		}
 		return append([]byte(memoryHead+id+"\n"), said...), nil
 	}

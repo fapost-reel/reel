@@ -474,6 +474,38 @@ export interface Frame {
     forge?: Forge
 }
 
+/** Something the agent of a conversation acted on. */
+export interface ConversationLink {
+    kind: 'task' | 'run' | 'proposal'
+    task: string
+    run: string
+}
+
+/** One conversation about a project. */
+export interface ConversationRow {
+    name: string
+    previous: string
+    continuedIn: string
+    live: boolean
+    startedAt: string
+    endedAt: string | null
+    /** "closed", "cut off", "not cleaned up" or "not started", "" while it is open. */
+    end: string
+    continue: boolean
+    /** Why it cannot be gone on with. */
+    why: string
+    /** The CLI's estimate, null where it said none. */
+    cost: number | null
+    links: ConversationLink[]
+}
+
+/** What the conversations of the last 30 days cost, apart from the runs. */
+export interface Spent {
+    usd: number
+    counted: number
+    missing: number
+}
+
 /** One project as the page of all of them shows it. */
 export interface Overview extends Project {
     suspended: string

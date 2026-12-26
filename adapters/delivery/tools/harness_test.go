@@ -56,6 +56,7 @@ type fixture struct {
 	engine  *nodes.Engine
 	store   *sqlite.Store
 	handler http.Handler
+	tools   *tools.Handler
 	// root and other are two projects, each a git repository.
 	root, other string
 	project     string
@@ -121,7 +122,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.project = p.ID
 	h := &tools.Handler{Acts: acts.New(engine, machine{engine}, ""), Origin: "http://reel.localhost:4747", CommonDir: commonDir}
-	f.handler = h.HTTP()
+	f.handler, f.tools = h.HTTP(), h
 	return f
 }
 

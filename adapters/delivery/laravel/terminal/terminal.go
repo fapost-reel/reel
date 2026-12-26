@@ -41,7 +41,11 @@ type Terminals struct {
 	// open are the sockets being served.
 	open    int
 	stopped bool
-	served  sync.WaitGroup
+	// talks are the places of the projects' conversations that are taken, one for a project, and named
+	// the running terminals by the name of their conversation.
+	talks  map[string]*place
+	named  map[string]executors.Conversation
+	served sync.WaitGroup
 }
 
 // ServeHTTP serves the terminal of one ticket, until it ends.

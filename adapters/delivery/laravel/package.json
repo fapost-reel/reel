@@ -2,6 +2,9 @@
   "name": "reel-interface",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=24.15.0"
+  },
   "scripts": {
     "build": "vite build",
     "watch": "vite build --watch",

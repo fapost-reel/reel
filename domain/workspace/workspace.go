@@ -40,6 +40,8 @@ type Limits struct {
 	// in the network too.
 	Loopback bool
 	Closed   []int
+	// Sockets are the unix sockets the command may connect to, and no other: absolute real paths.
+	Sockets []string
 }
 
 // Command is what to run. Its files are handed to the process as they are, so waiting for it never

@@ -46,8 +46,19 @@ func (r *Runtime) ProgramVersion(ctx context.Context, program string, tools []wo
 	r.asking.Lock()
 	defer r.asking.Unlock()
 	cli, home, err := r.locate()
-	if err != nil {
+	if err != nil && home == "" {
 		return "", false, err
+	}
+	name := program
+	switch {
+	case err != nil:
+		// Without Claude Code the other programs are still there to be asked. A check's PATH begins
+		// with the folder of the CLI, so a folder it has anyway stands for it and the order stays.
+		cli = "/bin/claude"
+	case program == "claude":
+		// A stage starts the CLI by its path: an installed one lies under the number of its version,
+		// where no search by name finds it.
+		name = cli
 	}
 	all := filepath.Join(r.Data, "programs")
 	if err := r.clearPrograms(ctx, all); err != nil {
@@ -88,7 +99,7 @@ func (r *Runtime) ProgramVersion(ctx context.Context, program string, tools []wo
 		limits.Tools = append(limits.Tools, f.Read...)
 	}
 	out, err := r.Sandbox.Run(ctx, limits, workspace.Command{
-		Path: "/bin/zsh", Args: []string{"-lc", askVersion, "zsh", program}, Env: nodeEnv(cli, home, state, bins...),
+		Path: "/bin/zsh", Args: []string{"-lc", askVersion, "zsh", name}, Env: nodeEnv(cli, home, state, bins...),
 	})
 	if err != nil {
 		return "", false, fmt.Errorf("%s does not say its version: %w", program, err)

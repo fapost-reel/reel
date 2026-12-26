@@ -229,7 +229,8 @@ func (r *Runtime) locate() (program, home string, err error) {
 		program, err = filepath.Abs(program)
 	}
 	if err != nil {
-		return "", "", misconfigured("the program %s is not found", name)
+		// The home is known all the same, for a question that needs no CLI.
+		return "", home, misconfigured("the program %s is not found", name)
 	}
 	return program, home, nil
 }

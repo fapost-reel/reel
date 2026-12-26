@@ -20,6 +20,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
+
 	"github.com/fapost-reel/reel/adapters/delivery/daemon"
 	"github.com/fapost-reel/reel/adapters/forge/github"
 	jig "github.com/fapost-reel/reel/adapters/tasks/jig"
@@ -350,6 +352,34 @@ type shown struct {
 	Component  string                     `json:"component"`
 	Version    string                     `json:"version"`
 	Props      map[string]json.RawMessage `json:"props"`
+}
+
+// request is what the page at from posts to path, with its token.
+func (v *visitor) request(from, path, body string) *http.Request {
+	v.t.Helper()
+	req, err := http.NewRequest(http.MethodPost, v.origin+path, strings.NewReader(body))
+	if err != nil {
+		v.t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", v.origin)
+	req.Header.Set("X-CSRF-TOKEN", v.get(from).token)
+	return req
+}
+
+// next is the next frame, "" once the socket is closed. binary is what the terminal showed.
+func next(t *testing.T, conn *websocket.Conn) (frame string, binary bool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), patience)
+	defer cancel()
+	kind, data, err := conn.Read(ctx)
+	if ctx.Err() != nil {
+		t.Fatal("no frame came")
+	}
+	if err != nil {
+		return "", false
+	}
+	return string(data), kind == websocket.MessageBinary
 }
 
 func (v *visitor) read(res *http.Response, err error) (out shown) {
