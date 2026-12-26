@@ -130,12 +130,25 @@ type Described struct {
 	Prefix *string
 }
 
+// Evidence is how the branch itself shows that what was sent of a release is in it. A number in a
+// title or a message is none: it may be of anything.
+type Evidence int
+
+const (
+	// NoEvidence: the branch does not show it, which is not that it was not merged.
+	NoEvidence Evidence = iota
+	// ByContent: a commit has every file the sent commit changed as that one has it.
+	ByContent
+	// ByCommit: the sent commit is on the line, or a merge on it brought it.
+	ByCommit
+)
+
 // Since is what the default branch of a project holds since its last release.
 type Since struct {
 	// Tip is the commit of the branch that all of it is read at.
 	Tip string
 	// Release is the commit of the first-parent line that brought the last release, "" when the
-	// project has none yet.
+	// project has none yet, or when Recorded and nothing shows which commit it is.
 	Release string
 	// Tag is the last release's tag and Tagged when it was made; both are zero where no tag tells of
 	// the release.
@@ -144,7 +157,7 @@ type Since struct {
 	// Untagged says that the last release is merged and has no tag yet: Tag is that of the one before,
 	// zero where there was none.
 	Untagged bool
-	// Recorded says that Release is the one Reel's record tells of.
+	// Recorded says that the last release is the one Reel's record tells of.
 	Recorded bool
 	// Prefixes are those of the numbered tags when there are several. Until one of them is chosen no
 	// release is picked, and the rest is empty.

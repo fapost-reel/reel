@@ -40,17 +40,29 @@ func NotesReplaceable(tx Tx, r Run) error {
 			return nil
 		}
 	case r.Status == RunCompleted:
-		left, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{PullLeft, PullMerged}})
+		merged, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{PullMerged}, Limit: 1})
 		if err != nil {
 			return err
 		}
-		merged := slices.ContainsFunc(left, func(e journal.Event) bool { return e.Type == PullMerged })
 		// What may have been merged would be told twice.
-		if !merged && (len(left) == 0 || !MayBeMerged(left[len(left)-1].Reason)) {
+		unknown, err := MergeUnknown(tx, r.ID)
+		if err != nil {
+			return err
+		}
+		if len(merged) == 0 && !unknown {
 			return nil
 		}
 	}
 	return refuse("notes are written again only while they wait to be sent, after their sending was refused, or when their release was left unmerged")
+}
+
+// MergeUnknown reports whether the last word on the run's request leaves it open that it was merged.
+func MergeUnknown(tx Tx, run string) (bool, error) {
+	events, err := tx.RunEvents(EventFilter{Run: run, Types: []string{PullMerged, PullLeft, PullUnwatched}})
+	if err != nil || slices.ContainsFunc(events, func(e journal.Event) bool { return e.Type == PullMerged }) {
+		return false, err
+	}
+	return len(events) > 0 && MayBeMerged(events[len(events)-1].Reason), nil
 }
 
 // replaceNotes ends the run whose notes the one being written takes the place of. A run that

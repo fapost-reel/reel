@@ -156,6 +156,15 @@ type releases struct {
 	known  releasing.Described
 	// chosen is what is answered once a prefix is named, where that differs.
 	chosen *releasing.Since
+	// brought is how the branch shows what was sent, by the request's number, and by any.
+	brought map[int]releasing.Evidence
+}
+
+func (r *releases) Brought(_ context.Context, _, _, _ string, sent releasing.Described) (releasing.Evidence, error) {
+	if e, ok := r.brought[sent.Request]; ok {
+		return e, r.err
+	}
+	return r.brought[0], r.err
 }
 
 func (r *releases) SinceRelease(_ context.Context, _, _ string, prefix *string, known releasing.Described) (releasing.Since, error) {

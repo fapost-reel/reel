@@ -38,6 +38,8 @@ type ReleaseRun struct {
 	// this release that was not merged, for the person to close.
 	Open  bool
 	Close string
+	// Unknown says that it is not known whether the request was merged.
+	Unknown bool
 }
 
 // releaseRun is the newest run of a release of the project that still says something: nil where the
@@ -124,6 +126,11 @@ func (l *Leader) releaseRun(ctx context.Context, project, planned string) (*Rele
 		view.Open = last.Status == nodes.RunCompleted && view.Request != "" && !standing.Ended && !standing.Unwatched && level == reach.Merge
 		if view.Told.Earlier == nil {
 			if view.Close, err = unmergedRequest(tx, runs, last); err != nil {
+				return err
+			}
+		}
+		if last.Status == nodes.RunCompleted {
+			if view.Unknown, err = nodes.MergeUnknown(tx, last.ID); err != nil {
 				return err
 			}
 		}

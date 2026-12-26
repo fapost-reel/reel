@@ -199,7 +199,7 @@ func (l *Leader) releaseContent(ctx context.Context, p nodes.Project, at release
 		return refuse("the last release is merged and not tagged: tag it first")
 	}
 	if from != "" {
-		if since.Release != "" || since.Tag.Name != "" {
+		if since.Release != "" || since.Recorded || since.Tag.Name != "" {
 			return refuse("a commit to count from is named for a first release alone")
 		}
 		n := slices.IndexFunc(since.Commits, func(c release.Commit) bool { return c.SHA == from })
@@ -208,12 +208,17 @@ func (l *Leader) releaseContent(ctx context.Context, p nodes.Project, at release
 		}
 		since.Commits = since.Commits[:n]
 	}
+	// What a finished run cannot be written again for is done from the start.
+	again := "cancel the run and prepare anew"
+	if old != nil && old.run.Status == nodes.RunCompleted {
+		again = "press Prepare it anew"
+	}
 	// A first release written again counts from where it counted.
 	if old != nil && old.told.Last.Number == "" && len(old.told.Changes) > 0 {
 		oldest := old.told.Changes[len(old.told.Changes)-1].Commit
 		n := slices.IndexFunc(since.Commits, func(c release.Commit) bool { return c.SHA == oldest })
 		if n < 0 {
-			return refuse("the default branch no longer holds what these notes counted from: cancel the run and prepare anew")
+			return refuse("the default branch no longer holds what these notes counted from: " + again)
 		}
 		since.Commits = since.Commits[:n+1]
 	}
@@ -228,10 +233,10 @@ func (l *Leader) releaseContent(ctx context.Context, p nodes.Project, at release
 		Rules:    artifacts.ReleaseRules{Number: at.rules.Number, Notes: at.rules.Notes, Tag: at.rules.Tag},
 		Document: at.document,
 	}
-	if since.Release != "" {
+	if since.Release != "" || since.Recorded {
 		content.Last = artifacts.ReleaseLast{Number: since.Tag.Number, Tag: since.Tag.Name, Commit: since.Release}
 		// A tag of an earlier release says nothing of the number of this one: Reel's record does.
-		if since.Recorded && (since.Untagged || since.Tag.Name == "") {
+		if since.Recorded && at.known.Number != "" && (since.Untagged || since.Tag.Name == "") {
 			content.Last.Number, content.Last.Tag = at.known.Number, ""
 		}
 	}
@@ -240,7 +245,7 @@ func (l *Leader) releaseContent(ctx context.Context, p nodes.Project, at release
 	}
 	if old != nil {
 		if content.Last != old.told.Last {
-			return refuse("the last release is no longer the one these notes were written after: cancel the run and prepare anew")
+			return refuse("the last release is no longer the one these notes were written after: " + again)
 		}
 		content.Earlier = &old.earlier
 	}
@@ -406,6 +411,9 @@ func (l *Leader) plannedRelease(ctx context.Context, project string) (string, er
 	last, err := l.releaseRun(ctx, project, plan.ID)
 	if err != nil {
 		return "", err
+	}
+	if last != nil && last.Run.Task == plan.ID && last.Unknown {
+		return "", fmt.Errorf("%w: it is not known whether the request of its notes was merged, so nothing is prepared again: %s", nodes.ErrRefused, last.Request)
 	}
 	if last != nil && last.Run.Task == plan.ID && last.Open {
 		return "", fmt.Errorf("%w: the request of its notes is open and waits to be merged: %s", nodes.ErrRefused, last.Request)

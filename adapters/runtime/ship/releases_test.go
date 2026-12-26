@@ -260,82 +260,6 @@ func TestASilentOriginTellsNoRelease(t *testing.T) {
 }
 
 // Reel's record of its own release says how far the notes went, though the squash lost the line: what
-// was merged between the notes and the release goes into the next one.
-func TestReelsRecordStandsWhereTheLineIsLost(t *testing.T) {
-	t.Parallel()
-	r := newReleasing(t)
-	noted := r.commit("noted.txt", "Noted")
-	between := r.commit("between.txt", "Merged while the request waited")
-	made := r.commit("release.txt", "Release 0.2.0 (#7)")
-	r.tag("v0.2.0", made)
-	after := r.commit("after.txt", "After")
-	r.push()
-	read := func(known release.Described) release.Since {
-		t.Helper()
-		got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", nil, known)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return got
-	}
-	if got := read(release.Described{Through: noted, Request: 7}); got.Through != noted || got.Release != made || !slices.Equal(shas(got), []string{after, between}) {
-		t.Errorf("through %s: %v", got.Through, shas(got))
-	}
-	// A record of another release, or of none that is on the branch, says nothing.
-	for _, known := range []release.Described{{Through: noted, Request: 8}, {Through: strings.Repeat("e", 40), Request: 7}} {
-		if got := read(known); got.Through != "" || !slices.Equal(shas(got), []string{after}) {
-			t.Errorf("%+v: through %s: %v", known, got.Through, shas(got))
-		}
-	}
-	// Nor does it once a later release was made by hand.
-	later := r.commit("later.txt", "Release 0.3.0")
-	r.tag("v0.3.0", later)
-	r.push()
-	if got := read(release.Described{Through: noted, Request: 7}); got.Release != later || len(got.Commits) != 0 {
-		t.Errorf("%+v", got)
-	}
-}
-
-// A later title that happens to carry the number of the release's request is not the release: the
-// forge's own word is taken first, and the release is what brought the commit that was sent.
-func TestReelsRecordIsNotTakenFromALaterTitle(t *testing.T) {
-	t.Parallel()
-	read := func(r *releasing, known release.Described) release.Since {
-		r.t.Helper()
-		r.push()
-		got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", nil, known)
-		if err != nil {
-			r.t.Fatal(err)
-		}
-		return got
-	}
-	t.Run("merged", func(t *testing.T) {
-		t.Parallel()
-		r := newReleasing(t)
-		noted := r.commit("noted.txt", "Noted")
-		git(t, r.dir, "checkout", "-qb", "notes")
-		sent := r.commit("notes.txt", "Release notes")
-		git(t, r.dir, "checkout", "-q", "main")
-		git(t, r.dir, "merge", "-q", "--no-ff", "-m", "Merge branch 'notes' into 'main'\n\nRelease 0.2.0\n\nSee merge request o/p!12", "notes")
-		made := r.head()
-		after := r.commit("fix.txt", "Fix login (#12)")
-		got := read(r, release.Described{Through: noted, Request: 12, Sent: sent})
-		if got.Release != made || !got.Recorded || !slices.Equal(shas(got), []string{after}) {
-			t.Errorf("release %s, want %s: %v", got.Release, made, shas(got))
-		}
-	})
-	t.Run("squashed", func(t *testing.T) {
-		t.Parallel()
-		r := newReleasing(t)
-		noted := r.commit("noted.txt", "Noted")
-		made := r.commit("notes.txt", "Release 0.2.0 (#12)")
-		after := r.commit("fix.txt", "Follow up (#12)")
-		got := read(r, release.Described{Through: noted, Request: 12, Sent: strings.Repeat("f", 40)})
-		if got.Release != made || !slices.Equal(shas(got), []string{after}) {
-			t.Errorf("release %s, want %s: %v", got.Release, made, shas(got))
-		}
-	})
-}
 
 // Among several things released apart Reel's record counts for its own tags alone, and for none
 // where it does not know which those are.
@@ -353,11 +277,11 @@ func TestReelsRecordCountsForItsOwnPrefix(t *testing.T) {
 		of, asked *string
 		counts    bool
 	}{{&web, &api, false}, {nil, &api, false}, {&api, &api, true}} {
-		got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", c.asked, release.Described{Through: noted, Request: 7, Prefix: c.of})
+		got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", c.asked, release.Described{Through: noted, Request: 7, Number: "3.1.0", Prefix: c.of})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Recorded != c.counts || c.counts && (got.Release != made || !slices.Equal(shas(got), []string{after})) || !c.counts && got.Release == made {
+		if got.Recorded != c.counts || c.counts && (got.Release != "" || !slices.Equal(shas(got), []string{after, made})) {
 			t.Errorf("of %v: recorded %v, release %s, %v", c.of, got.Recorded, got.Release, shas(got))
 		}
 	}
@@ -377,36 +301,176 @@ func TestAReleaseWithNoTagAtAllIsUntagged(t *testing.T) {
 	made = r.commit("notes.txt", "Release 0.1.0 (#7)")
 	r.push()
 	got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", nil, release.Described{Through: noted, Request: 7})
-	if err != nil || got.Release != made || !got.Untagged {
+	if err != nil || !got.Recorded || got.Release != "" || !got.Untagged || !slices.Equal(shas(got), []string{made}) {
 		t.Errorf("%+v %v", got, err)
 	}
 }
 
-// A branch sent with no request is known by the commit that was sent alone: no commit without a
-// number is taken for it.
-func TestReelsRecordOfABranchWithNoRequest(t *testing.T) {
+// drafted is a release as Reel has sent it: its branch on the forge, changed from the commit the
+// notes go to, and not merged.
+func (r *releasing) drafted(changes ...string) (noted, sent string) {
+	r.t.Helper()
+	write(r.t, r.dir, "VERSION", "1.0.0\n")
+	noted = r.commit("CHANGES.txt", "Noted")
+	git(r.t, r.dir, "checkout", "-qb", "notes")
+	if len(changes) == 0 {
+		changes = []string{"VERSION"}
+	}
+	for _, name := range changes {
+		write(r.t, r.dir, name, "1.1.0 "+name+"\n")
+		git(r.t, r.dir, "add", "-A")
+		git(r.t, r.dir, "commit", "-qm", "Release 1.1.0")
+	}
+	sent = r.head()
+	r.push()
+	git(r.t, r.dir, "push", "-q", "origin", "notes")
+	git(r.t, r.dir, "checkout", "-q", "main")
+	return noted, sent
+}
+
+// squashed merges the branch as a forge does that leaves no word of the request.
+func (r *releasing) squashed(message string) string {
+	r.t.Helper()
+	git(r.t, r.dir, "merge", "-q", "--squash", "notes")
+	git(r.t, r.dir, "commit", "-qm", message)
+	return r.head()
+}
+
+// read is what is told of a release Reel knows to be merged, and what the branch shows of it.
+func (r *releasing) read(noted, sent string) (release.Since, release.Evidence) {
+	r.t.Helper()
+	r.push()
+	known := release.Described{Through: noted, Request: 12, Sent: sent, Number: "1.1.0"}
+	got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", nil, known)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	brought, err := r.ship.Brought(context.Background(), r.person, "ada", got.Tip, known)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return got, brought
+}
+
+// What was sent is found in the branch by its commit or by what it holds, never by a number.
+func TestTheReleaseIsFoundByWhatWasSent(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		merge    func(r *releasing) (made string, before []string)
+		evidence release.Evidence
+	}{
+		"squashed, fast-forward": {func(r *releasing) (string, []string) { return r.squashed("Release"), nil }, release.ByContent},
+		"squashed after another merge": {func(r *releasing) (string, []string) {
+			between := r.commit("between.txt", "Between")
+			return r.squashed("Release"), []string{between}
+		}, release.ByContent},
+		"rebased": {func(r *releasing) (string, []string) {
+			between := r.commit("between.txt", "Between")
+			git(r.t, r.dir, "cherry-pick", "notes~1", "notes")
+			first := git(r.t, r.dir, "rev-parse", "HEAD~1")
+			// The commit that completes what was sent is the release.
+			return r.head(), []string{first, between}
+		}, release.ByContent},
+		"merged": {func(r *releasing) (string, []string) {
+			git(r.t, r.dir, "merge", "-q", "--no-ff", "-m", "Merge branch 'notes'", "notes")
+			return r.head(), nil
+		}, release.ByCommit},
+		"fast-forwarded": {func(r *releasing) (string, []string) {
+			git(r.t, r.dir, "merge", "-q", "--ff-only", "notes")
+			return r.head(), []string{git(r.t, r.dir, "rev-parse", "HEAD~1")}
+		}, release.ByCommit},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newReleasing(t)
+			noted, sent := r.drafted("VERSION", "CHANGES.txt")
+			made, before := c.merge(r)
+			after := r.commit("fix.txt", "Fix login (#12)")
+			// A later release changes the same files: the oldest that held what was sent stays.
+			write(t, r.dir, "VERSION", "1.2.0\n")
+			git(t, r.dir, "add", "-A")
+			git(t, r.dir, "commit", "-qm", "Raise (#12)")
+			later := r.head()
+			got, brought := r.read(noted, sent)
+			want := append([]string{later, after}, before...)
+			slices.Sort(want)
+			listed := shas(got)
+			slices.Sort(listed)
+			if brought != c.evidence || got.Release != made || got.Through != noted || !got.Recorded || !slices.Equal(listed, want) {
+				t.Errorf("evidence %d, release %s, want %s: %v, want %v", brought, got.Release, made, listed, want)
+			}
+		})
+	}
+}
+
+// The sent commit may be in the person's own repository alone.
+func TestTheSentCommitIsReadFromTheCheckout(t *testing.T) {
 	t.Parallel()
 	r := newReleasing(t)
 	noted := r.commit("noted.txt", "Noted")
-	r.commit("by-hand.txt", "Nothing to do with it")
-	read := func(known release.Described) release.Since {
-		t.Helper()
-		r.push()
-		got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", nil, known)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return got
-	}
-	if got := read(release.Described{Through: noted, Sent: strings.Repeat("f", 40)}); got.Recorded {
-		t.Errorf("%+v", got)
-	}
-	git(t, r.dir, "checkout", "-qb", "notes")
-	sent := r.commit("notes.txt", "Release notes")
-	git(t, r.dir, "checkout", "-q", "main")
-	git(t, r.dir, "merge", "-q", "--no-ff", "-m", "Release 0.1.0", "notes")
+	r.push()
+	git(t, r.person, "fetch", "-q", r.origin, "main")
+	git(t, r.person, "checkout", "-qb", "notes", noted)
+	write(t, r.person, "VERSION", "1.1.0\n")
+	git(t, r.person, "add", "VERSION")
+	git(t, r.person, "commit", "-qm", "Release 1.1.0")
+	sent := git(t, r.person, "rev-parse", "HEAD")
+	write(t, r.dir, "VERSION", "1.1.0\n")
+	git(t, r.dir, "add", "-A")
+	git(t, r.dir, "commit", "-qm", "Release")
 	made := r.head()
-	if got := read(release.Described{Through: noted, Sent: sent}); !got.Recorded || got.Release != made || got.Through != noted {
-		t.Errorf("%+v", got)
+	if got, brought := r.read(noted, sent); brought != release.ByContent || got.Release != made {
+		t.Errorf("evidence %d, release %s", brought, got.Release)
+	}
+}
+
+// With nothing to show which commit the release is, a release that is known to be merged is counted
+// from where its notes go: its own commit is listed with the rest, whatever the titles say.
+func TestAReleaseWithNoEvidenceIsCountedFromItsNotes(t *testing.T) {
+	t.Parallel()
+	r := newReleasing(t)
+	noted := r.commit("noted.txt", "Noted")
+	made := r.commit("release.txt", "Release 1.1.0 (#12)")
+	after := r.commit("fix.txt", "Fix login (#12)")
+	got, brought := r.read(noted, strings.Repeat("f", 40))
+	if brought != release.NoEvidence || got.Release != "" || got.Through != noted || !got.Recorded || !got.Untagged || !slices.Equal(shas(got), []string{after, made}) {
+		t.Errorf("evidence %d, %+v", brought, got)
+	}
+}
+
+// An open request has brought nothing, however its number stands in a later title.
+func TestAnOpenRequestHasBroughtNothing(t *testing.T) {
+	t.Parallel()
+	r := newReleasing(t)
+	noted, sent := r.drafted()
+	r.commit("fix.txt", "Fix login (#12)")
+	if _, brought := r.read(noted, sent); brought != release.NoEvidence {
+		t.Errorf("evidence %d", brought)
+	}
+}
+
+// Where nothing shows the release's commit, a tag says which release is the later: one of its own
+// number marks it, a greater one is a release made since.
+func TestATagStandsAgainstARecordWithNoEvidence(t *testing.T) {
+	t.Parallel()
+	for tag, want := range map[string]int{"v1.1.0": 2, "v1.2.0": 0, "v1.0.0": 2} {
+		t.Run(tag, func(t *testing.T) {
+			t.Parallel()
+			r := newReleasing(t)
+			noted := r.commit("noted.txt", "Noted")
+			between := r.commit("between.txt", "Merged while the request waited")
+			made := r.commit("release.txt", "Release")
+			r.tag(tag, made)
+			got, _ := r.read(noted, strings.Repeat("f", 40))
+			listed := shas(got)
+			switch {
+			case tag == "v1.1.0" && (got.Release != made || got.Untagged || !slices.Equal(listed, []string{between})):
+				t.Errorf("its own tag: %+v", got)
+			case tag == "v1.2.0" && (got.Recorded || got.Release != made || len(listed) != want):
+				t.Errorf("a later one: %+v", got)
+			case tag == "v1.0.0" && (got.Release != "" || !got.Untagged || !slices.Equal(listed, []string{made, between})):
+				t.Errorf("an earlier one: %+v", got)
+			}
+		})
 	}
 }

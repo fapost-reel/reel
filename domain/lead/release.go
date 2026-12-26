@@ -24,6 +24,9 @@ import (
 // missed goes out in a release untold, and a tag that is sent is not taken back.
 type Releases interface {
 	SinceRelease(ctx context.Context, root, account string, prefix *string, known release.Described) (release.Since, error)
+	// Brought says how the branch up to tip, which SinceRelease read, shows that what was sent of a
+	// release is on it. It is asked of a release that is not known to be merged.
+	Brought(ctx context.Context, root, account, tip string, sent release.Described) (release.Evidence, error)
 }
 
 // releaseTask is how the id of a release's task begins, as Jig's planning of a release names it.
@@ -141,7 +144,7 @@ func (l *Leader) ReadRelease(ctx context.Context, project string, known *Release
 		planned = out.Plan.Task
 	}
 	if known == nil && planned != "" {
-		landed, err := l.shippedByBranch(ctx, p, prefix, out.Since, planned)
+		landed, err := l.shipped(ctx, p, out.Since.Tip, planned)
 		if err != nil {
 			return out, err
 		}
@@ -387,8 +390,12 @@ func (l *Leader) recordOf(ctx context.Context, run nodes.Run, digest string) (re
 	}
 	out.Request, out.Sent = pull.Number, pull.Commit
 	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
+		// What the run reports is what it wrote; an answer stands where no report does.
 		if out.Number, err = nodes.NumberAnswered(ctx, tx, l.Engine.Content, run); err != nil {
 			return err
+		}
+		if report, err := nodes.ReleaseReportOf(ctx, tx, l.Engine.Content, run); err == nil && report.Number != "" {
+			out.Number = report.Number
 		}
 		told, err := nodes.ToldRelease(ctx, tx, l.Engine.Content, run)
 		if prefix, says := (release.Rules{Tag: told.Rules.Tag}).Prefix(); err == nil && says {
@@ -399,33 +406,34 @@ func (l *Leader) recordOf(ctx context.Context, run nodes.Run, digest string) (re
 	return out, err
 }
 
-// shippedByBranch records as merged the finished run of the planned release that the branch says it
-// was: where Reel neither merges nor watches, only the branch tells. The commit the notes go to says
-// it where one run alone has that commit; otherwise the record of each run is asked of the branch.
-func (l *Leader) shippedByBranch(ctx context.Context, p nodes.Project, prefix *string, since release.Since, task string) (bool, error) {
-	if since.Tip == "" {
+// shipped records as merged the finished run of the planned release that turns out to be: where
+// Reel neither merges nor watches yet, a page's reading looks. The branch says it by what the run
+// sent; otherwise the forge says it of the request, asked as the watch asks. Nothing else does, and
+// no watch is given up here.
+func (l *Leader) shipped(ctx context.Context, p nodes.Project, tip, task string) (bool, error) {
+	if tip == "" {
 		return false, nil
 	}
 	type sent struct {
 		run    nodes.Run
 		digest string
 	}
-	var open []sent
-	merged := false
+	var runs []sent
 	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
-		runs, err := tx.Runs(nodes.RunFilter{Project: p.ID, Task: task})
+		all, err := tx.Runs(nodes.RunFilter{Project: p.ID, Task: task})
 		if err != nil {
 			return err
 		}
-		for _, r := range slices.Backward(runs) {
-			if !r.Release {
+		// Newest first.
+		for _, r := range slices.Backward(all) {
+			if !r.Release || r.Status != nodes.RunCompleted {
 				continue
 			}
-			events, err := tx.RunEvents(nodes.EventFilter{Run: r.ID, Types: []string{nodes.PullMerged}, Limit: 1})
+			merged, err := tx.RunEvents(nodes.EventFilter{Run: r.ID, Types: []string{nodes.PullMerged}, Limit: 1})
 			if err != nil {
 				return err
 			}
-			if merged = merged || len(events) > 0; merged || r.Status != nodes.RunCompleted {
+			if len(merged) > 0 {
 				continue
 			}
 			made, err := tx.Nodes(r.ID)
@@ -437,36 +445,48 @@ func (l *Leader) shippedByBranch(ctx context.Context, p nodes.Project, prefix *s
 				return err
 			}
 			if at >= 0 {
-				open = append(open, sent{r, output.Digest})
+				runs = append(runs, sent{r, output.Digest})
 			}
 		}
 		return nil
-	}); err != nil || merged {
+	}); err != nil || len(runs) == 0 {
 		return false, err
-	}
-	var based []sent
-	for _, s := range open {
-		if s.run.BaseCommit == since.Through {
-			based = append(based, s)
-		}
-	}
-	if len(based) == 1 {
-		return true, l.Engine.Landed(ctx, based[0].run.ID, time.Time{})
 	}
 	forge, cancel := context.WithTimeout(ctx, forgeWithin)
 	defer cancel()
-	for _, s := range open {
+	var held []string
+	for _, s := range runs {
 		known, err := l.recordOf(ctx, s.run, s.digest)
 		if err != nil {
 			return false, err
 		}
-		// A silent forge says nothing of any of them.
-		read, err := l.Releases.SinceRelease(forge, p.Path, p.Account, prefix, known)
+		how, err := l.Releases.Brought(forge, p.Path, p.Account, tip, known)
 		if err != nil {
-			return false, nil
+			l.log().Debug("the branch cannot be asked what it holds", "run", s.run.ID, "error", err)
+			continue
 		}
-		if read.Recorded {
+		switch how {
+		case release.ByCommit:
 			return true, l.Engine.Landed(ctx, s.run.ID, time.Time{})
+		case release.ByContent:
+			held = append(held, s.run.ID)
+		}
+	}
+	// Two runs that sent the same files are not told apart by them.
+	if len(held) == 1 {
+		return true, l.Engine.Landed(ctx, held[0], time.Time{})
+	}
+	for _, s := range runs {
+		content, err := l.Engine.Content.Get(ctx, s.digest)
+		var pull artifacts.PullRequestContent
+		if err == nil {
+			pull, err = artifacts.ParsePullRequest(content)
+		}
+		if err != nil || pull.Number == 0 || l.Outbox == nil {
+			continue
+		}
+		if end, err := l.Outbox.Ending(forge, p.Path, p.Account, pull); err == nil && !end.Open && end.Merged && end.Holds {
+			return true, l.Engine.Landed(ctx, s.run.ID, end.At)
 		}
 	}
 	return false, nil

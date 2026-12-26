@@ -13,6 +13,7 @@ import (
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
+	releasing "github.com/fapost-reel/reel/domain/release"
 )
 
 // sentAt is a release sent at the level, where the merge is the person's, with its leader at work.
@@ -102,11 +103,11 @@ func TestASecondReleaseAtTheLevelBranch(t *testing.T) {
 		if got := p.read(l); got.Run == nil || got.Run.Merged || got.Run.Open || got.Plan == nil {
 			t.Fatalf("%+v", got.Run)
 		}
-		p.origin.since.Tip, p.origin.since.Through = base, base
+		p.origin.since.Tip, p.origin.brought = base, map[int]releasing.Evidence{0: releasing.ByContent}
 		if got := p.read(l); got.Run == nil || !got.Run.Merged || got.Plan != nil {
 			t.Fatalf("%+v %+v", got.Run, got.Plan)
 		}
-		p.origin.since.Through = ""
+		p.origin.brought = nil
 		if got := p.read(l); got.Plan != nil {
 			t.Errorf("forgotten: %+v", got.Plan)
 		}
@@ -189,41 +190,6 @@ func TestADroppedReleaseLeavesThePage(t *testing.T) {
 	})
 }
 
-// A release prepared anew has the base of the one before. The branch says that a release was cut
-// with those notes and not which of the two: neither is taken for merged on that word.
-func TestTheBranchDoesNotSayWhichOfTwoRunsWasMerged(t *testing.T) {
-	for name, merged := range map[string]int{"neither known": -1, "the old one merged": 0, "the new one merged": 1} {
-		t.Run(name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				p, old, l, stop := sentAt(t, reach.PullRequest, 1)
-				defer func() { stop() }()
-				p.releasesBy(p.agent.do)
-				next, err := l.PrepareRelease(p.ctx, p.project, lead.ReleaseAsk{}, nil)
-				p.must(err)
-				settle()
-				p.must(p.engine(p.store).Answer(p.ctx, next.ID, []artifacts.Answer{{ID: "release_number", Choice: "1.1.0"}}))
-				p.waitingToSend(next)
-				p.must(p.sender(&bases{commit: base}).Send(p.ctx, next.ID, digest, false))
-				settle()
-				if got := p.run(next.ID); got.Status != nodes.RunCompleted || got.BaseCommit != old.BaseCommit {
-					t.Fatalf("%s", p.state(next.ID))
-				}
-				runs := []nodes.Run{old, next}
-				if merged >= 0 {
-					p.must(p.engine(p.store).Landed(p.ctx, runs[merged].ID, time.Time{}))
-				}
-				p.origin.since.Tip, p.origin.since.Through = base, base
-				p.read(l)
-				for i, r := range runs {
-					if got := len(p.events(r.ID, lead.PullMerged)); got != 0 && i != merged {
-						t.Errorf("run %d is taken for merged", i)
-					}
-				}
-			})
-		})
-	}
-}
-
 // Where the rules name no tag, the prefix chosen for the replaced run is that of its last tag.
 func TestAddingKeepsThePrefixWhereTheRulesNameNone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -244,18 +210,140 @@ func TestAddingKeepsThePrefixWhereTheRulesNameNone(t *testing.T) {
 	})
 }
 
-// The record of an unmerged run that the branch's last release matches says it was merged.
-func TestTheRecordSaysAnUnmergedRunWasMerged(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		p, r, l, stop := sentAt(t, reach.PullRequest, 1)
-		defer func() { stop() }()
-		p.origin.since.Tip, p.origin.since.Recorded = base, true
-		got := p.read(l)
-		if len(p.events(r.ID, lead.PullMerged)) != 1 || got.Plan != nil {
-			t.Errorf("%+v %+v", got.Plan, p.events(r.ID, "pull."))
+// secondSent prepares the release anew and sends it, from the same base.
+func (p *preparing) secondSent(l *lead.Leader) nodes.Run {
+	p.t.Helper()
+	next, err := l.PrepareRelease(p.ctx, p.project, lead.ReleaseAsk{}, nil)
+	p.must(err)
+	settle()
+	p.must(p.engine(p.store).Answer(p.ctx, next.ID, []artifacts.Answer{{ID: "release_number", Choice: "1.1.0"}}))
+	p.waitingToSend(next)
+	p.must(p.sender(&bases{commit: base}).Send(p.ctx, next.ID, digest, false))
+	settle()
+	if got := p.run(next.ID); got.Status != nodes.RunCompleted {
+		p.t.Fatalf("%s", p.state(next.ID))
+	}
+	return next
+}
+
+// What takes a run for merged is the branch showing what it sent, or the forge's word on its request.
+// The commit its notes go to is not: another run of the release, and somebody else's, have it too.
+func TestWhatTakesAReleaseForMerged(t *testing.T) {
+	byContent := func(numbers ...int) map[int]releasing.Evidence {
+		out := map[int]releasing.Evidence{}
+		for _, n := range numbers {
+			out[n] = releasing.ByContent
 		}
-		if known := p.origin.known; known.Request != 1 || known.Sent != release {
-			t.Errorf("%+v", known)
+		return out
+	}
+	for name, c := range map[string]struct {
+		brought map[int]releasing.Evidence
+		forge   func(*outbox)
+		merged  bool
+	}{
+		"the base alone":               {nil, func(*outbox) {}, false},
+		"what was sent":                {byContent(0), func(*outbox) {}, true},
+		"the sent commit":              {map[int]releasing.Evidence{0: releasing.ByCommit}, func(*outbox) {}, true},
+		"the forge":                    {nil, byHand, true},
+		"a silent forge":               {nil, func(o *outbox) { o.state.Merged, o.endErr = true, errors.New("no network") }, false},
+		"closed":                       {nil, func(o *outbox) { o.state.Closed = true }, false},
+		"merged without what was sent": {nil, func(o *outbox) { o.state.Merged, o.commits = true, []string{strings.Repeat("f", 40)} }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				p, r, l, stop := sentAt(t, reach.PullRequest, 1)
+				defer func() { stop() }()
+				p.outbox.set(c.forge)
+				p.origin.since.Tip, p.origin.since.Through, p.origin.brought = base, base, c.brought
+				p.read(l)
+				if got := len(p.events(r.ID, lead.PullMerged)) == 1; got != c.merged {
+					t.Errorf("merged %v", got)
+				}
+				// Reading a page gives no watch up.
+				if got := p.events(r.ID, nodes.PullUnwatched); len(got) != 0 {
+					t.Errorf("%+v", got)
+				}
+			})
+		})
+	}
+}
+
+// A release that was dropped and is merged later says nothing of the one planned after it.
+func TestADroppedReleaseMergedLaterIsNotTheNewOne(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, old, l, stop := sentAt(t, reach.PullRequest, 1)
+		defer func() { stop() }()
+		p.must(l.DropRelease(p.ctx, p.project, old.Task, p.read(l).Revision))
+		next := p.next(l, old)
+		settle()
+		p.must(p.engine(p.store).Answer(p.ctx, next.ID, []artifacts.Answer{{ID: "release_number", Choice: "1.1.0"}}))
+		p.waitingToSend(next)
+		p.must(p.sender(&bases{commit: base}).Send(p.ctx, next.ID, digest, false))
+		settle()
+		p.must(p.engine(p.store).Landed(p.ctx, old.ID, time.Time{}))
+		p.origin.since.Tip, p.origin.since.Through = base, base
+		if got := p.read(l); got.Plan == nil || got.Run.Merged || len(p.events(next.ID, lead.PullMerged)) != 0 {
+			t.Errorf("%+v %+v", got.Plan, got.Run)
+		}
+	})
+}
+
+// While it is not known whether the request was merged nothing is prepared again: what was released
+// would be told twice.
+func TestAReleaseThatMayBeMergedIsNotPreparedAnew(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, r, _, l, stop := led(t, nil)
+		defer func() { stop() }()
+		p.outbox.set(func(o *outbox) { o.state.Passed, o.state.Pending = 0, 1 })
+		p.yes(r)
+		settle()
+		p.must(p.engine(p.store).Pull(p.ctx, r.ID, false, "it may have been merged: GitHub could not be asked"))
+		if got := p.read(l); got.Run == nil || !got.Run.Unknown || got.Run.Again {
+			t.Fatalf("%+v", got.Run)
+		}
+		if _, err := l.PrepareRelease(p.ctx, p.project, lead.ReleaseAsk{}, nil); !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "not known whether") {
+			t.Errorf("%v", err)
+		}
+		// Once the forge says it was closed, it is known.
+		p.must(p.engine(p.store).Unwatch(p.ctx, r.ID, "the pull request was closed"))
+		if got := p.read(l); got.Run.Unknown || !got.Run.Again {
+			t.Errorf("%+v", got.Run)
+		}
+		if _, err := l.PrepareRelease(p.ctx, p.project, lead.ReleaseAsk{}, nil); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+// A finished run is not cancelled: the refusal names what can be pressed.
+func TestARefusalOfMoreNotesNamesWhatCanBePressed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, r, tip, l, stop := led(t, nil)
+		defer func() { stop() }()
+		p.outbox.set(func(o *outbox) { o.state.Closed = true })
+		p.mergedSince(tip)
+		p.yes(r)
+		settle()
+		p.origin.since.Tag.Number, p.origin.since.Tag.Name = "1.5.0", "v1.5.0"
+		_, err := l.AddToNotes(p.ctx, p.project, r.ID, nil)
+		if err == nil || !strings.Contains(err.Error(), "Prepare it anew") || strings.Contains(err.Error(), "cancel") {
+			t.Errorf("%v", err)
+		}
+	})
+}
+
+// Two runs that sent the same files are not told apart by what the branch holds: the forge's word on
+// each request is what takes one for merged.
+func TestTwoRunsThatSentTheSameAreNotToldApartByContent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, old, l, stop := sentAt(t, reach.PullRequest, 1)
+		defer func() { stop() }()
+		p.releasesBy(p.agent.do)
+		next := p.secondSent(l)
+		p.origin.since.Tip, p.origin.brought = base, map[int]releasing.Evidence{0: releasing.ByContent}
+		p.read(l)
+		if n := len(p.events(old.ID, lead.PullMerged)) + len(p.events(next.ID, lead.PullMerged)); n != 0 {
+			t.Errorf("%d taken for merged", n)
 		}
 	})
 }

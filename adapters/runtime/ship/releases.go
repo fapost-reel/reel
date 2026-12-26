@@ -98,34 +98,62 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix
 		}
 	}
 
-	// Reel's own record stands before the branch's words, when no release was made after that one.
-	// Among several things released apart it counts for its own tags alone.
+	// recorded is the commit Reel's record says the notes of the last release go to, -1 where the
+	// record does not stand. Among several things released apart it counts for its own tags alone.
 	recorded := -1
 	ours := !several || known.Prefix != nil && *known.Prefix == *prefix
 	if through, ok := line.at[known.Through]; ok && ours {
-		made, err := line.releaseOf(ctx, mine, through, known)
+		made := -1
+		has, err := r.take(ctx, there, mine, root, dir, known.Sent, known.Through)
 		if err != nil {
 			return none, err
 		}
-		if made >= 0 && (at < 0 || made <= at) {
-			out.Untagged = out.Untagged || at != made
-			at, recorded, out.Recorded = made, through, true
+		if has {
+			if made, _, err = line.sentAt(ctx, mine, through, known.Sent); err != nil {
+				return none, err
+			}
 		}
+		// A tag of the release's own number is of this release, wherever it stands.
+		tagged := out.Tag.Name != "" && out.Tag.Number == known.Number
+		named := -1
+		if made < 0 && at >= 0 && at < through {
+			if named, err = line.through(ctx, mine, at); err != nil {
+				return none, err
+			}
+		}
+		switch {
+		case made >= 0:
+			if at < 0 || made <= at || tagged {
+				out.Untagged = !tagged && (out.Untagged || at != made)
+				at, recorded = made, through
+			}
+		// The branch's own release says it was cut with the same notes.
+		case named == through:
+			out.Untagged, recorded = out.Untagged && !tagged, through
+		// A greater tag, or notes that go further, are of a release made since.
+		case at >= 0 && at < through && !tagged && (!out.Untagged && release.Later(known.Number, out.Tag.Number) || out.Untagged && named >= 0 && named < through):
+		// Nothing shows which commit the release is: all since its notes is listed.
+		default:
+			if !tagged || at >= through {
+				at = -1
+			}
+			out.Untagged, recorded = !tagged, through
+		}
+		out.Recorded = recorded >= 0
 	}
 
 	// end is how much of the line, from its tip, no release described.
-	end := len(line.commits)
+	end, through := len(line.commits), recorded
 	if at >= 0 {
 		out.Release, end = line.commits[at].SHA, at
-		through := recorded
 		if through < 0 {
 			if through, err = line.through(ctx, mine, at); err != nil {
 				return none, err
 			}
 		}
-		if through > at {
-			out.Through, end = line.commits[through].SHA, through
-		}
+	}
+	if through > at {
+		out.Through, end = line.commits[through].SHA, through
 	}
 	for i, c := range line.commits[:end] {
 		if i != at {
@@ -285,6 +313,11 @@ func (l firstParentLine) described(ctx context.Context, mine repo) (int, error) 
 
 func ancestor(ctx context.Context, mine repo, commit, of string) (bool, error) {
 	_, err := mine.run(ctx, nil, "merge-base", "--is-ancestor", commit, of)
+	return yes(ctx, err)
+}
+
+// yes reads the answer of a command of git's that says no with the code 1.
+func yes(ctx context.Context, err error) (bool, error) {
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
@@ -327,35 +360,124 @@ func (l firstParentLine) through(ctx context.Context, mine repo, at int) (int, e
 	return -1, nil
 }
 
-// releaseOf is where on the line the release of Reel's record came, after the commit its notes go
-// to: the first that brought the commit Reel sent, and, after a squash, the oldest with the number of
-// its request. -1 where none is.
-func (l firstParentLine) releaseOf(ctx context.Context, mine repo, through int, known release.Described) (int, error) {
+// sentAt is where on the line what was sent came into the branch, after the commit at through, and
+// how that is seen: the sent commit itself, or what it holds. No word of a message is read. -1 where
+// the branch does not show it.
+func (l firstParentLine) sentAt(ctx context.Context, mine repo, through int, sent string) (int, release.Evidence, error) {
 	after := l.commits[:through]
-	if fullCommit.MatchString(known.Sent) {
-		// A squash leaves the sent commit out of the branch, and out of a copy of it.
-		if _, err := mine.run(ctx, nil, "cat-file", "-e", known.Sent+"^{commit}"); err == nil {
-			var failed error
-			held := sort.Search(len(after), func(n int) bool {
-				ok, err := ancestor(ctx, mine, known.Sent, after[n].SHA)
-				failed = errors.Join(failed, err)
-				return !ok
-			})
-			if failed != nil {
-				return -1, failed
-			}
-			if held > 0 {
-				return held - 1, nil
-			}
-		} else if ctx.Err() != nil {
-			return -1, ctx.Err()
+	if len(after) == 0 {
+		return -1, release.NoEvidence, nil
+	}
+	var failed error
+	held := sort.Search(len(after), func(n int) bool {
+		ok, err := ancestor(ctx, mine, sent, after[n].SHA)
+		failed = errors.Join(failed, err)
+		return !ok
+	})
+	if failed != nil {
+		return -1, release.NoEvidence, failed
+	}
+	if held > 0 {
+		return held - 1, release.ByCommit, nil
+	}
+	// A squash or a rebase makes new commits. What was sent is then known by the files it changed.
+	base := l.commits[through].SHA
+	changed, err := mine.run(ctx, nil, "diff", "--name-only", "--no-renames", "-z", base, sent, "--")
+	if err != nil {
+		return -1, release.NoEvidence, refuse(executors.Configuration, "%w", err)
+	}
+	// With no file named, git would compare whole trees.
+	if len(changed) == 0 {
+		return -1, release.NoEvidence, nil
+	}
+	paths := append([]string{"--"}, strings.Split(strings.TrimSuffix(string(changed), "\x00"), "\x00")...)
+	touched, err := mine.run(ctx, nil, append([]string{"--literal-pathspecs", "rev-list", "--first-parent", base + ".." + l.commits[0].SHA}, paths...)...)
+	if err != nil {
+		return -1, release.NoEvidence, refuse(executors.Configuration, "%w", err)
+	}
+	same := func(commit string) (bool, error) {
+		_, err := mine.run(ctx, nil, append([]string{"--literal-pathspecs", "diff", "--quiet", "--no-ext-diff", commit, sent}, paths...)...)
+		return yes(ctx, err)
+	}
+	// Oldest first, and one by one: a later release changes the same files again.
+	for _, commit := range slices.Backward(strings.Fields(string(touched))) {
+		n, ok := l.at[commit]
+		if !ok || n >= through {
+			continue
+		}
+		now, err := same(commit)
+		if err != nil {
+			return -1, release.NoEvidence, err
+		}
+		if !now {
+			continue
+		}
+		before, err := same(l.commits[n+1].SHA)
+		if err != nil {
+			return -1, release.NoEvidence, err
+		}
+		if !before {
+			return n, release.ByContent, nil
 		}
 	}
-	// A branch sent with no request has no number to know it by.
-	for n := len(after) - 1; n >= 0 && known.Request > 0; n-- {
-		if release.Land(after[n]).Request == known.Request {
-			return n, nil
-		}
+	return -1, release.NoEvidence, nil
+}
+
+// take brings the sent commit into the copy at dir, from the person's repository or from the forge,
+// and says whether it is there. After a squash it is on no branch that a copy fetches.
+func (r *Runtime) take(ctx context.Context, there remote, mine repo, root, dir, sent, base string) (bool, error) {
+	if !fullCommit.MatchString(sent) || !fullCommit.MatchString(base) {
+		return false, nil
 	}
-	return -1, nil
+	has := func() bool {
+		_, err := mine.run(ctx, nil, "cat-file", "-e", sent+"^{commit}")
+		return err == nil
+	}
+	if has() {
+		return true, nil
+	}
+	// Each way may fail for a commit that is not there: what counts is whether it is here after.
+	if from, err := r.Holding(ctx, root, sent); err == nil && from != dir {
+		_ = transfer(ctx, source(there.program, from), mine, sent, "^"+base)
+	}
+	if !has() {
+		g, args := there.git("fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", there.address, sent)
+		g.args = append(slices.Clip(g.args), "--git-dir="+filepath.Join(dir, ".git"))
+		_, _ = g.run(ctx, nil, args...)
+	}
+	return has(), ctx.Err()
+}
+
+// Brought says how the branch up to tip shows that what was sent of a release is on it.
+func (r *Runtime) Brought(ctx context.Context, root, account, tip string, sent release.Described) (release.Evidence, error) {
+	git, err := program()
+	if err != nil {
+		return release.NoEvidence, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	repository, account, _, err := r.target(ctx, git, root, account)
+	if err != nil {
+		return release.NoEvidence, err
+	}
+	dir := r.Copies.Of(root)
+	held, err := r.hold(ctx, dir)
+	if err != nil {
+		return release.NoEvidence, err
+	}
+	defer held()
+	mine := source(git, dir)
+	line, err := firstParents(ctx, mine, tip)
+	if err != nil {
+		return release.NoEvidence, err
+	}
+	through, ok := line.at[sent.Through]
+	if !ok {
+		return release.NoEvidence, nil
+	}
+	if has, err := r.take(ctx, r.remote(git, "/", repository, account), mine, root, dir, sent.Sent, sent.Through); !has {
+		return release.NoEvidence, err
+	}
+	_, how, err := line.sentAt(ctx, mine, through, sent.Sent)
+	return how, err
 }
