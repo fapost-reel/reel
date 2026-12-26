@@ -281,6 +281,8 @@ type trees struct {
 	// repos are the repositories the trees were made from, one for each of created.
 	repos     []string
 	createErr error
+	// listing runs before the trees are listed.
+	listing func()
 	// placed are the trees that were moved beside the project.
 	placed []string
 	// creating runs while a tree is made.
@@ -346,6 +348,9 @@ func (t *trees) Main(_ context.Context, run, repo, _ string) (workspace.Tree, er
 }
 
 func (t *trees) List(context.Context) ([]workspace.Tree, error) {
+	if t.listing != nil {
+		t.listing()
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return slices.Clone(t.list), nil
