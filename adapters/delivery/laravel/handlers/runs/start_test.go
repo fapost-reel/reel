@@ -17,6 +17,7 @@ import (
 
 // A start takes seconds, and a button pressed twice, or in two windows, starts one run.
 func TestRunPressedTwice(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	task(e, "small-change", process.T1)
 	m := &machine{e: e, takes: 300 * time.Millisecond}
@@ -50,6 +51,7 @@ func TestRunPressedTwice(t *testing.T) {
 
 // Jig starts a T0 to T2 task that says nothing of its goal and warns; T3 and T4 it refuses.
 func TestATaskWithoutAGoalIsStartedWithAWarning(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	e.Engine.Source = &processtest.Source{Proc: processtest.Classes()}
 	for id, class := range map[string]process.Class{"small": process.T2, "big": process.T3, "clear": process.T1} {
@@ -87,6 +89,7 @@ func TestATaskWithoutAGoalIsStartedWithAWarning(t *testing.T) {
 // The accounts offered are those of the forge of the project's origin, with its name and the command
 // that signs one in.
 func TestTheAccountsAreThoseOfTheProjectsForge(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	m := &machine{e: e, logins: []string{"ada"},
 		words: forge.Words{Service: "GitLab", Request: "merge request", SignIn: "glab auth login --hostname git.acme.test"}}

@@ -58,6 +58,7 @@ func hold(e *reeltest.Env, run string) {
 }
 
 func TestThePreviewAndTheYes(t *testing.T) {
+	t.Parallel()
 	e, m := shipping(t, reach.Ask)
 	r := toShip(e, "a")
 	hold(e, r.ID)
@@ -117,6 +118,7 @@ func TestThePreviewAndTheYes(t *testing.T) {
 
 // The level is moved by the autopilot's handler; the list of tasks tells it for the account line.
 func TestTheLevelInTheListOfTasks(t *testing.T) {
+	t.Parallel()
 	e, _ := shipping(t, reach.Commit)
 	var list struct{ Reach string }
 	if err := json.Unmarshal([]byte(e.Get("/projects/"+e.Project.ID+"/tasks").HTML), &list); err != nil || list.Reach != "commit" {
@@ -157,6 +159,7 @@ func shippedForMerge(e *reeltest.Env, task, commit string) nodes.Run {
 // The question about a merge names the pull request and the commit, the run waits in the list, and
 // an answer is taken once and only for what is asked.
 func TestTheMergeQuestionOnThePage(t *testing.T) {
+	t.Parallel()
 	e, _ := shipping(t, reach.Merge)
 	commit := strings.Repeat("0", 40)
 	r := shippedForMerge(e, "a", commit)
@@ -220,6 +223,7 @@ func TestTheMergeQuestionOnThePage(t *testing.T) {
 
 // A finished run is read again when its merge ends, so the answer carries how it ended.
 func TestHowAMergeEnded(t *testing.T) {
+	t.Parallel()
 	e, _ := shipping(t, reach.Merge)
 	r := shippedForMerge(e, "a", strings.Repeat("0", 40))
 
@@ -269,6 +273,7 @@ func releasedByTheAutopilot(e *reeltest.Env, task, commit string, version artifa
 // A release of the autopilot waits on the page as a manual run does, and the page says what it does
 // to the version before and after the question is put.
 func TestTheAutopilotsMergeQuestionOnThePage(t *testing.T) {
+	t.Parallel()
 	for name, version := range map[string]artifacts.VersionChange{
 		"a raise":   {Known: true, File: "VERSION", Old: "1.4.0", New: "1.5.0"},
 		"not known": {},
@@ -320,6 +325,7 @@ func TestTheAutopilotsMergeQuestionOnThePage(t *testing.T) {
 // A branch that was brought up to date is asked about anew: the page shows the new commit, says that
 // it was updated, and does not call the version unchanged when the new commit may raise it.
 func TestTheQuestionAfterAnUpdate(t *testing.T) {
+	t.Parallel()
 	for name, held := range map[string]bool{"no raise": false, "may raise": true} {
 		t.Run(name, func(t *testing.T) {
 			e, _ := shipping(t, reach.Merge)

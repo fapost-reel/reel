@@ -35,6 +35,7 @@ type shownOutside struct {
 // The page shows the stages outside in their order, ends the one that waits and is refused what it
 // showed before. The run of another project is not this one's to end.
 func TestTheWaitOutsideIsEndedOnThePage(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	goesOutside(e)
 	serveWith(e, &machine{e: e})

@@ -81,7 +81,7 @@ func TestTheKnowledgePageTakesDecisionsToAMerge(t *testing.T) {
 	page := at + "/knowledge"
 	set := func() (out struct{ State, Reason string }) {
 		t.Helper()
-		if err := json.Unmarshal(v.get(page).Props["set"], &out); err != nil {
+		if err := json.Unmarshal(v.look(page, "set").Props["set"], &out); err != nil {
 			t.Fatal(err)
 		}
 		return out
@@ -92,7 +92,7 @@ func TestTheKnowledgePageTakesDecisionsToAMerge(t *testing.T) {
 		t.Fatalf("%+v", read.Docs)
 	}
 	v.post(page, page+"/decisions", read.marks(t, map[string]string{"feature-a": "accept", "convention-api": "reviewed"}))
-	for deadline := time.Now().Add(90 * time.Second); set().State != "merged"; time.Sleep(100 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); set().State != "merged"; time.Sleep(100 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("never merged: %+v", set())
 		}

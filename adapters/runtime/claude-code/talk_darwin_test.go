@@ -47,6 +47,7 @@ func (s *screen) length() int {
 // starts, hears what the person types and the size of their window, keeps nothing of either on the
 // disk, and the brief it writes ends the conversation.
 func TestTheCLITalks(t *testing.T) {
+	t.Parallel()
 	l := newLive(t)
 	tree := l.run.request.Tree
 	write(t, filepath.Join(tree, "probe.sh"), probe)
@@ -129,7 +130,7 @@ func TestTheCLITalks(t *testing.T) {
 	if err := talk.Resize(130, 40); err != nil {
 		t.Fatal(err)
 	}
-	for deadline := time.Now().Add(15 * time.Second); !strings.Contains(talk.said.since(at), wide); time.Sleep(100 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); !strings.Contains(talk.said.since(at), wide); time.Sleep(100 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the new size was not taken: %q", talk.said.since(at))
 		}
@@ -186,6 +187,7 @@ func unfinished(t *testing.T) (tree, base string) {
 
 // The agent of a talk about a stage works in its copy and reaches nothing of the run or the project.
 func TestAStageTalkCannotTouchTheRun(t *testing.T) {
+	t.Parallel()
 	l := newLive(t)
 	run, base := unfinished(t)
 	project := copyOf(t, run, base)
@@ -241,6 +243,7 @@ func TestAStageTalkCannotTouchTheRun(t *testing.T) {
 // What git ignores, a person's .env and their own settings, is not in the patch of a tree at work
 // and so not in the copy of a conversation.
 func TestTheCopyHoldsNoIgnoredFile(t *testing.T) {
+	t.Parallel()
 	l := newLive(t)
 	run, base := unfinished(t)
 	// What a node may not write, a person may have changed in their checkout: it is laid all the same.
@@ -292,6 +295,7 @@ func TestTheCopyHoldsNoIgnoredFile(t *testing.T) {
 // A session that was kept is gone on with in another copy and another model: the agent remembers
 // what was said and is told the new instruction.
 func TestATalkGoesOn(t *testing.T) {
+	t.Parallel()
 	l := newLive(t)
 	tree := l.run.request.Tree
 	talk := func(attempt, instruction, model, in string, memory []byte) *terminal {
@@ -366,7 +370,7 @@ func TestATalkGoesOn(t *testing.T) {
 		if !strings.Contains(n, "starts anew") {
 			t.Errorf("the notice is %q", n)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(patience):
 		t.Error("nobody was told")
 	}
 	third.next("after the instruction")

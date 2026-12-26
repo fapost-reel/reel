@@ -39,43 +39,51 @@ func (c Copies) Of(root string) string {
 // of it. Everything that reads a run's base commit asks here. ErrNotFound is said only when both
 // answered that the commit is not there: a repository that cannot be read is another error.
 func (c Copies) Holding(ctx context.Context, root, commit string) (string, error) {
-	_, mine := resolve(ctx, root, commit)
+	dir, _, err := c.holding(ctx, root, commit)
+	return dir, err
+}
+
+// holding is Holding with the hash of the commit, which finding it gives: whoever reads it need not
+// ask git again. The hash of a tag gives that of its commit.
+func (c Copies) holding(ctx context.Context, root, commit string) (dir, sha string, err error) {
+	sha, mine := resolve(ctx, root, commit)
 	switch {
 	case mine == nil:
-		return root, nil
+		return root, sha, nil
 	case c.Dir == "" || errors.Is(mine, nodes.ErrRefused):
-		return "", mine
+		return "", "", mine
 	}
 	// The copy may have what the person's repository does not give, for whatever reason.
-	dir := c.Of(root)
+	dir = c.Of(root)
 	// Named outright: from a copy that lacks its .git, git would look in the folders above. A copy
 	// that is damaged or gone has no commit.
 	info, err := os.Stat(filepath.Join(dir, ".git"))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 	case err != nil:
-		return "", err
+		return "", "", err
 	case info.IsDir():
 		_, err := git(ctx, dir, nil, "--git-dir=.git", "cat-file", "-e", commit+"^{commit}")
 		var exit *exec.ExitError
 		if err == nil {
-			return dir, nil
+			sha, err = resolve(ctx, dir, commit)
+			return dir, sha, err
 		}
 		// git said no, as for a commit or a repository that is not there. A signal is no answer.
 		if ctx.Err() != nil || !errors.As(err, &exit) || exit.ExitCode() < 0 {
-			return "", errors.Join(ctx.Err(), err)
+			return "", "", errors.Join(ctx.Err(), err)
 		}
 		if unread := unreadable(dir, commit, err); unread != nil {
-			return "", unread
+			return "", "", unread
 		}
 	}
 	switch {
 	case ctx.Err() != nil:
-		return "", ctx.Err()
+		return "", "", ctx.Err()
 	case !errors.Is(mine, nodes.ErrNotFound):
-		return "", mine
+		return "", "", mine
 	}
-	return "", fmt.Errorf("%w: there is no commit %s in %s or in Reel's copy of its default branch", nodes.ErrNotFound, commit, root)
+	return "", "", fmt.Errorf("%w: there is no commit %s in %s or in Reel's copy of its default branch", nodes.ErrNotFound, commit, root)
 }
 
 // Readable fails when what the repository at dir stores cannot be read: its packs, and the loose

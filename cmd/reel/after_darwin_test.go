@@ -21,7 +21,7 @@ type shownScript struct {
 func scriptsOf(t *testing.T, v *visitor, runAt string) []shownScript {
 	t.Helper()
 	var run struct{ Scripts *struct{ List []shownScript } }
-	if err := json.Unmarshal(v.get(runAt).Props["run"], &run); err != nil {
+	if err := json.Unmarshal(v.look(runAt, "run").Props["run"], &run); err != nil {
 		t.Fatal(err)
 	}
 	if run.Scripts == nil {

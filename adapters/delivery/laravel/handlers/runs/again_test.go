@@ -12,6 +12,7 @@ import (
 // "Check again" begins the wait of a pull request that was left open anew. It names the end it was
 // shown beside, so a page that is behind, and a second press, are refused.
 func TestCheckAgainOnThePage(t *testing.T) {
+	t.Parallel()
 	e, _ := shipping(t, reach.Merge)
 	commit := strings.Repeat("0", 40)
 	r := shippedForMerge(e, "a", commit)
@@ -85,6 +86,7 @@ func TestCheckAgainOnThePage(t *testing.T) {
 // That a pull request was closed, or may have been merged, is said at the level Pull request too, with
 // "Check again" only where an end left it open, which that press answers.
 func TestHowTheWatchEndedOnThePage(t *testing.T) {
+	t.Parallel()
 	commit := strings.Repeat("0", 40)
 	for name, c := range map[string]struct {
 		level reach.Level

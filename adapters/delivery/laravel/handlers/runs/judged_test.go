@@ -66,6 +66,7 @@ func chooseBody(w *classWaiting, class string) string {
 
 // AC-03: the class a person chooses before any code picks the route.
 func TestAPersonChoosesTheClass(t *testing.T) {
+	t.Parallel()
 	e, r := unclassed(t, processtest.Gated(), "T1")
 	e.Serve(e.Deps())
 	at := "/projects/" + e.Project.ID
@@ -115,6 +116,7 @@ func TestAPersonChoosesTheClass(t *testing.T) {
 }
 
 func TestAChoiceThatIsRefused(t *testing.T) {
+	t.Parallel()
 	e, r := unclassed(t, processtest.Process(process.T1), "T3")
 	e.Serve(e.Deps())
 	_, w, _ := judgedPage(e, path(e, r))
@@ -141,6 +143,7 @@ func TestAChoiceThatIsRefused(t *testing.T) {
 const specified = "# Spec\n\n## Acceptance\n\n| ID | Criterion |\n|---|---|\n| AC-01 | The sum is shown |\n| AC-02 | It is <b>rounded</b> |\n"
 
 func TestTheCriteriaOfARun(t *testing.T) {
+	t.Parallel()
 	e, r := unclassed(t, processtest.Classes(), "T1")
 	e.Serve(e.Deps())
 	_, w, _ := judgedPage(e, path(e, r))
@@ -169,6 +172,7 @@ func TestTheCriteriaOfARun(t *testing.T) {
 // A task written before the criteria left the form keeps the ones of its brief, and came with its
 // class, so nothing is said of who judged it.
 func TestTheCriteriaOfAnOldBrief(t *testing.T) {
+	t.Parallel()
 	e := reeltest.New(t)
 	e.Must(e.Engine.CreateTask(e.Ctx, e.Project.ID, nodes.NewTask{
 		ID: "old", Title: "An old one", Class: process.T1,

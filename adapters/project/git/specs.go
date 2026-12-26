@@ -20,11 +20,7 @@ var specID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 // Specs are the specifications of a commit, by id. What is wrong with one is said on it, so that
 // it hides no other.
 func (s Source) Specs(ctx context.Context, root, commit string) ([]jigformat.SpecFiles, error) {
-	root, err := s.Copies.Holding(ctx, root, commit)
-	if err != nil {
-		return nil, err
-	}
-	sha, err := resolve(ctx, root, commit)
+	root, sha, err := s.Copies.holding(ctx, root, commit)
 	if err != nil {
 		return nil, err
 	}
