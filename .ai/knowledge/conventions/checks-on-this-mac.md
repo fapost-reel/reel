@@ -11,7 +11,7 @@ paths:
   - ".claude/hooks/**"
   - .claude/settings.json
 summary: "What to run while working and before shipping on this Mac, and what not to start: scripts/in-turn, make mac."
-reviewed_at: 2026-12-25
+reviewed_at: 2026-12-26
 ---
 # Checks on this Mac: narrow while working, the heavy ones once
 
