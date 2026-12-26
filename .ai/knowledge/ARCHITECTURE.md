@@ -102,7 +102,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   the project's checks and its scripts at the gates too, for ship through the port `Gates`
   (adr-20261224-the-projects-scripts-guard-three-gates), and the short step that reads an issue, outside any run. An
   agent runs on a token of its own, read through the secrets port when an attempt starts, never on the person's login
-  (adr-20261222-a-node-runs-on-a-token-of-its-own).
+  (adr-20261222-a-node-runs-on-a-token-of-its-own). It also asks a program for its version as a check would find it.
 - **Conversations** (adr-20261224-one-terminal-is-one-socket-and-one-agent) — a person talks with an agent in a terminal on the
   page: the port `Talker` (`domain/executors`), which Claude Code fills; `domain/lead` gives the agent a copy of the project and
   cleans up; `adapters/delivery/laravel/terminal` is the ticket and the WebSocket. One is the dialog about a new task, no node:
