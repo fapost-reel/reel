@@ -296,7 +296,10 @@ func TestANewClassKeepsTheFindingsAndTheCount(t *testing.T) {
 	}
 }
 
-func TestRepairedIsRefusedForAnOpenP1(t *testing.T) {
+// openAtAReader leads a run to a reader of a change whose P1 nobody repaired: the run of a higher
+// class reads it first.
+func openAtAReader(t *testing.T) *harness {
+	t.Helper()
 	h := newHarness(t, nodes.Free)
 	h.classed(nodes.Free, process.T2, process.Lean)
 	again := h.source.Proc.Routes[process.T3]
@@ -312,7 +315,11 @@ func TestRepairedIsRefusedForAnOpenP1(t *testing.T) {
 	h.throughGate()
 	h.send(changing(1, ""))
 	h.goTo("review-behaviour")
-	h.refusedReport(reviewed(nil, "F1 | repaired | a"))
+	return h
+}
+
+func TestRepairedIsRefusedForAnOpenP1(t *testing.T) {
+	openAtAReader(t).refusedReport(reviewed(nil, "F1 | repaired | a"))
 }
 
 // The third P1 waits: the second repair gets one list, and its reader the change read last.

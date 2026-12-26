@@ -164,6 +164,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/nodes/receipt.go` | `readingLimit` 1 min to read what a review read from git, within ship's 10; the same bounds the judging of what consolidation wrote |
 | `domain/nodes/consolidation.go` | `refusedLines` 20 reasons of a refused consolidation, the rest counted |
 | `domain/nodes/refused.go` | `refusalLimit` 8000 characters of the refusal the next attempt of a stage is told |
+| `domain/artifacts/review.go` | `quotedLimit` 300 characters of a line of a review that was not taken are quoted by its refusal |
 | `domain/artifacts/secretplaces.go` | `placesNamed` 3 places named of each kind of key a refusal found, the rest counted |
 | `adapters/tasks/jig/review.go` | `reviewTries` 3 writings of a task's review files when somebody writes in between |
 | `domain/nodes/suspend.go` | `failuresToSuspend` 3 failed autopilot runs in a row |

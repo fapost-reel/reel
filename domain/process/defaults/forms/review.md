@@ -41,7 +41,8 @@ When the inputs hold `findings`, judge every P0 and P1 marked `fixed` there, one
 - F2 | not repaired | the same input still loses an item
 ```
 
-One marked `open` was not repaired: do not judge it.
+Each line has three parts: the number of one finding, then `repaired` or `not repaired` and nothing else, then the evidence.
+Reel goes by the second part alone; the evidence is for the person. A repair that holds only in part is `not repaired`. One marked `open` was not repaired: do not judge it.
 
 ## Severity
 
