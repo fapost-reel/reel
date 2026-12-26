@@ -60,6 +60,8 @@ export interface NodeBrief {
     status: string
     from: string
     wrote: string
+    /** What came to the run with this node and no stage of it wrote. */
+    given?: { id: string; kind: string }[]
     attempts: RouteAttempt[]
     waits: Span[]
     sums: Sum[]

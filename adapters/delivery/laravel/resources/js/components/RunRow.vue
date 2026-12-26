@@ -18,8 +18,12 @@ const strip = () => props.run.strip.map((s, i) => 'stage ' + (i + 1) + ' ' + (s 
             <Status :said="runExecution(run.asksMerge ? 'waiting' : run.status, run.need)" wordless />
             <b class="run-task">{{ run.task }}</b>
             <span class="c3">{{ age(run.createdAt, Date.parse(now)) }}</span>
-            <span class="strip" role="img" :aria-label="strip()">
-                <i v-for="(state, i) in run.strip" :key="i" :class="state" />
+            <span class="run-steps">
+                <!-- Empty until the first step has judged the class. -->
+                <span v-if="run.class" class="run-class" title="Class of the task">{{ run.class }}</span>
+                <span class="strip" role="img" :aria-label="strip()">
+                    <i v-for="(state, i) in run.strip" :key="i" :class="state" />
+                </span>
             </span>
             <Status v-if="mark(run.script)" class="run-script" :said="mark(run.script)!" />
         </Link>

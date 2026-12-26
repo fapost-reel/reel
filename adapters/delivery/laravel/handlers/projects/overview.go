@@ -35,7 +35,7 @@ type Overview struct {
 	Error string `json:"error"`
 	// Going are the unfinished rows of its list of runs, without those that wait for the person.
 	Going []frame.Run `json:"going"`
-	// Waiting is how many things wait for the person in it, those of Waits.
+	// Waiting is how many things wait for the person in it.
 	Waiting int `json:"waiting"`
 	// Unread says why its queue cannot be shown, "" when it can.
 	Unread string   `json:"unread"`
@@ -43,32 +43,10 @@ type Overview struct {
 	Next   string   `json:"next"`
 }
 
-// Wait is one thing that waits for the person, said in a line: its question is on the page it leads to.
-type Wait struct {
-	Project string    `json:"project"`
-	Name    string    `json:"name"`
-	Kind    string    `json:"kind"`
-	Run     string    `json:"run"`
-	Task    string    `json:"task"`
-	Need    string    `json:"need"`
-	Stage   string    `json:"stage"`
-	At      time.Time `json:"at"`
-	// Proposal is an agent's that stands alone, or nil.
-	Proposal *proposal `json:"proposal"`
-}
-
-type proposal struct {
-	ID       int64  `json:"id"`
-	Kind     string `json:"kind"`
-	Task     string `json:"task"`
-	Position string `json:"position"`
-}
-
 // Show is the page of all projects, or says how to add the first one.
 func (h *Handler) Show(r *web.Request) *web.Response {
 	var list []Overview
 	var notice *frame.Notice
-	important, rest := []Wait{}, []Wait{}
 	now := h.Now()
 	if err := h.Store.Read(r, func(tx nodes.Tx) error {
 		all, err := tx.Projects()
@@ -93,8 +71,6 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 				one.Error = "Its runs cannot be read. " + frame.Said(err)
 			} else {
 				one.Going, one.Waiting = going, waits.Count()
-				important = append(important, waitsOf(one.Project, waits.Important)...)
-				rest = append(rest, waitsOf(one.Project, waits.Rest)...)
 			}
 			list = append(list, one)
 		}
@@ -105,12 +81,10 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 	if len(list) == 0 {
 		return inertia.Render("Empty")
 	}
-	slices.SortStableFunc(rest, func(a, b Wait) int { return b.At.Compare(a.At) })
-	slices.SortStableFunc(important, func(a, b Wait) int { return b.At.Compare(a.At) })
 	// The files after the snapshot, as on every page.
 	h.queues(r.Context(), list)
 	return inertia.Render("Projects", inertia.Props{
-		"projects": list, "waits": append(important, rest...), "notice": notice, "now": now,
+		"projects": list, "notice": notice, "now": now,
 	})
 }
 
@@ -130,19 +104,6 @@ func standing(tx nodes.Tx, project string) (acts.List, []frame.Run, error) {
 			return i.Run == r.ID && i.Kind != acts.ItemProposal
 		})
 	}), nil
-}
-
-func waitsOf(p frame.Project, items []acts.Item) []Wait {
-	var out []Wait
-	for _, i := range items {
-		w := Wait{Project: p.ID, Name: p.Name, Kind: string(i.Kind), Run: i.Run, Task: i.Task, Need: i.Need, Stage: i.Stage, At: i.At}
-		if i.Kind == acts.ItemProposal {
-			one := i.Proposals[0]
-			w.Proposal = &proposal{ID: one.ID, Kind: string(one.Kind), Task: one.Task, Position: string(one.Body.Position)}
-		}
-		out = append(out, w)
-	}
-	return out
 }
 
 // queues reads the queue of each project beside the others, and goes on without a folder that does not

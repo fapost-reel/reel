@@ -14,7 +14,7 @@ const connection = useLive({
 </script>
 
 <template>
-    <AppLayout :frame="$props" :connection="connection" section="waiting">
+    <AppLayout :frame="$props" :connection="connection" section="conversations">
         <template #title><h1>Waiting for you</h1></template>
         <WaitingList :project="project.id" :list="list" />
     </AppLayout>

@@ -4,7 +4,7 @@ export type IconName =
     | 'logo' | 'specs' | 'knowledge' | 'queue' | 'up' | 'down' | 'grip' | 'link' | 'runs' | 'settings' | 'machine' | 'chevron' | 'inbox' | 'talk' | 'pause' | 'paused'
     | 'pending' | 'ready' | 'running' | 'waiting' | 'completed' | 'failed' | 'unknown' | 'cancelled' | 'superseded'
     | 'not_verified' | 'passed' | 'check_failed'
-    | 'not_accepted' | 'accepted' | 'rejected' | 'copy' | 'check'
+    | 'not_accepted' | 'accepted' | 'rejected' | 'copy' | 'check' | 'theme' | 'sun' | 'moon'
 
 defineProps<{ name: IconName }>()
 
@@ -34,6 +34,15 @@ const flag = 'M3 13V1.6h8.2L9.4 4.7l1.8 3.1H3'
         <path v-else-if="name === 'pause'" d="M5 3v8M9 3v8" />
         <path v-else-if="name === 'copy'" d="M5 5h7v7H5zM9 5V2H2v7h3" />
         <path v-else-if="name === 'check'" d="M2.6 7.4l3 3 5.8-6.6" />
+        <path v-else-if="name === 'moon'" d="M11.8 8.4A5 5 0 115.6 2.2a4 4 0 006.2 6.2z" />
+        <template v-else-if="name === 'sun'">
+            <circle cx="7" cy="7" r="2.4" />
+            <path d="M7 1.4v1M7 11.6v1M1.4 7h1M11.6 7h1M3 3l.7.7M10.3 10.3l.7.7M11 3l-.7.7M3.7 10.3L3 11" />
+        </template>
+        <template v-else-if="name === 'theme'">
+            <circle cx="7" cy="7" r="5.2" />
+            <path d="M7 1.8a5.2 5.2 0 010 10.4z" fill="currentColor" stroke="none" />
+        </template>
         <template v-else-if="name === 'paused'">
             <circle cx="7" cy="7" r="5.2" />
             <path d="M5.6 5v4M8.4 5v4" />

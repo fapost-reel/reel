@@ -1,29 +1,33 @@
-/* The page of all projects: what waits, a line each, then a row for each project. */
-.all-wait, .all-project { position: relative; display: grid; gap: 4px 12px; padding: 4px 18px; border-bottom: 1px solid var(--line); }
-.all-wait > *, .all-project > * { min-width: 0; overflow-wrap: anywhere; }
-.all-wait { grid-template-columns: 14px minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr) 40px; align-items: center; min-height: 40px; }
-.all-wait:hover { background: var(--sel); }
-.all-task { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.all-link { color: var(--ink); font-weight: 600; text-decoration: none; }
-.all-link:hover { text-decoration: underline; }
-/* The whole row leads there, but for the button that copies the id. */
-.all-wait .all-link::after { content: ''; position: absolute; inset: 0; }
-.all-wait .copy-id { z-index: 1; }
-.all-age { text-align: right; }
-.all-none { padding: 12px 18px; border-bottom: 1px solid var(--line); }
-.all-project { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 112px; padding-block: 12px; }
-.all-going { display: flex; flex-direction: column; gap: 4px; }
-.all-going li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.all-unread { display: flex; flex-direction: row; gap: 8px; }
-.all-unread > .icon { margin-top: 3px; }
-.all-unread > span { min-width: 0; }
-.all-waiting { text-align: right; }
+/* The page of all projects: a card for each, two in a row, with three numbers that lead on. */
+.projects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 18px; }
+.project {
+    display: flex; flex-direction: column; gap: 12px; padding: 12px 18px 18px;
+    border: 1px solid var(--line2); border-radius: var(--radius-overlay); background: var(--pane);
+}
+.project.needs-you { border-color: var(--clipw); }
+.project-head { display: flex; align-items: flex-start; gap: 12px; }
+.project-head > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.project h2 { font-size: 16px; }
+.project-fault { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.project-fault > .icon { margin-top: 3px; }
+.project-fault > .icon + span { flex: 1; min-width: 0; }
+/* At the bottom, so that the numbers of two cards in a row stand on one line. */
+.project-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: auto; }
+.project-number {
+    display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 8px 12px;
+    border-radius: var(--radius-option); background: var(--sunk); color: var(--ink2); text-decoration: none;
+}
+.project-number b { font-size: 24px; font-weight: 600; line-height: 1.2; color: var(--ink); }
+.project-number.none b { font-weight: 400; color: var(--ink3); }
+.project-number.needs-you { background: var(--waitbg); }
+.project-number.needs-you, .project-number.needs-you b { color: var(--wait); }
+.project-number:hover { background: var(--sel); }
+.top-logo, .top-theme { display: none; }
 
 @media (max-width: 719px) {
-    .all-wait { grid-template-columns: 14px minmax(0, 1fr) 40px; padding-block: 8px; }
-    .all-wait > .all-of, .all-wait > .all-what { grid-column: 2; }
-    .all-wait > .all-task { grid-column: 2; grid-row: 1; }
-    .all-wait > .all-age { grid-column: 3; grid-row: 1; }
-    .all-project { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-    .all-waiting { text-align: left; }
+    .projects { grid-template-columns: minmax(0, 1fr); }
+    /* The rail at the bottom would hold the logo alone: the title has it instead. */
+    .all-projects > .rail { display: none; }
+    .top-logo { display: grid; }
+    .top-theme { display: block; }
 }

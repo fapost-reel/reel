@@ -9,7 +9,7 @@ import SentDecisions from '../components/SentDecisions.vue'
 import Status from '../components/Status.vue'
 import { forgeWords } from '../forge'
 import {
-    choices, decisions as counted, fell, files, groups, kind, link, means, sends, settle, standing, useMarks,
+    choices, decisions as counted, fell, files, groups, kind, link, means, meansInShort, sends, settle, standing, useMarks,
     type Doc, type Fallen, type Held, type Read, type SentSet, type Verdict,
 } from '../knowledge'
 import { frameProps, useLive } from '../socket'
@@ -126,7 +126,8 @@ onBeforeUnmount(() => window.removeEventListener('focus', focused))
 const current = ref('')
 const reading = ref(false)
 const doc = computed(() => docs.value.find((d) => d.path === current.value))
-const content = () => document.querySelector('.content')
+/** Whichever of the two scrolls: the document beside the list, or on a narrow screen the page. */
+const scrolled = () => document.querySelectorAll('.content, .know-doc')
 /** What was shown of each document that stood open: another text of it has to be read anew. */
 const opened = new Map<string, string>()
 watch(doc, (d) => d && opened.set(d.path, d.shown))
@@ -140,8 +141,7 @@ async function show(path: string) {
     met.value = doc.value ?? null
     reading.value = true
     await nextTick()
-    const at = content()
-    if (at) at.scrollTop = 0
+    for (const at of scrolled()) at.scrollTop = 0
     document.querySelector<HTMLElement>('.know-head h2')?.focus({ preventScroll: true })
 }
 
@@ -156,23 +156,31 @@ const again = ref(new Map<string, string>())
 const held = computed(() => (doc.value ? heldBy(doc.value) : null))
 const mark = computed(() => (doc.value ? marks.value[doc.value.path] : undefined))
 /** An earlier set has it and the person did not ask for it back. */
-const decided = computed(() => !!held.value && again.value.get(doc.value!.path) !== held.value.set && mark.value?.again !== held.value.set)
+function isDecided(d: Doc) {
+    const by = heldBy(d)
+    return !!by && again.value.get(d.path) !== by.set && marks.value[d.path]?.again !== by.set
+}
+const decided = computed(() => !!doc.value && isDecided(doc.value))
 // The button goes with its press, so the focus is handed on.
-async function decideAgain() {
-    again.value.set(doc.value!.path, held.value!.set)
+async function decideAgain(d: Doc, from: Event) {
+    const place = (from.currentTarget as HTMLElement).parentElement
+    again.value.set(d.path, heldBy(d)!.set)
     await nextTick()
-    document.querySelector<HTMLElement>('.know-choose .btn')?.focus()
+    const at = place?.isConnected ? place : document.querySelector('.know-row .know-acts')
+    at?.querySelector<HTMLElement>('button')?.focus()
 }
 // The rules forbid a sending; a set under way only delays it, and says so itself.
 const forbidden = computed(() => (read.value && !read.value.stale && !read.value.underWay ? read.value.why : ''))
 const offered = computed(() => (doc.value ? choices(doc.value) : []))
 const meant = computed(() => (doc.value && !read.value?.stale && !forbidden.value ? means(doc.value, mark.value?.verdict) : ''))
 
-function choose(to: Verdict) {
-    const d = doc.value!
+/** Whether the row of a document holds its buttons: that of the one the person is reading. */
+const open = (d: Doc) => d.path === current.value && !unmet.value && !read.value!.stale && !forbidden.value && !isDecided(d)
+const reopens = (d: Doc) => d.path === current.value && isDecided(d) && !heldBy(d)!.underWay && !read.value!.stale && !forbidden.value
+function choose(d: Doc, to: Verdict) {
     const next = { ...marks.value }
     if (next[d.path]?.verdict === to) delete next[d.path]
-    else next[d.path] = { verdict: to, shown: d.shown, again: held.value?.set ?? '' }
+    else next[d.path] = { verdict: to, shown: d.shown, again: heldBy(d)?.set ?? '' }
     changed.value.delete(d.path)
     if (refusing.value?.sent.some((s) => s.path === d.path)) refusing.value = null
     fallen.value = fallen.value.filter((f) => f.path !== d.path)
@@ -192,8 +200,8 @@ const off = computed(() => !chosen.value.length || busy.value || underWay.value 
 
 const line = computed(() => {
     if (busy.value) return 'Reel is writing the decisions.'
-    if (underWay.value) return `The next ones can be sent when this ${forge.value.request} is merged.`
-    if (stale.value) return `${forge.value.Service} did not answer, so nothing can be sent now.`
+    if (underWay.value) return `Merge this ${forge.value.request} to send more.`
+    if (stale.value) return `${forge.value.Service} did not answer.`
     if (failed.value || read.value?.why) return 'Nothing can be sent now.'
     return chosen.value.length ? sends(forge.value)[read.value!.level] : 'Nothing is written until you send.'
 })
@@ -293,11 +301,19 @@ const shownSet = computed(() => {
                     <section v-for="g in grouped" :key="g.name">
                         <h2>{{ g.name }} <span class="c3">{{ g.docs.length }}</span></h2>
                         <ul>
-                            <li v-for="d in g.docs" :key="d.path">
+                            <li v-for="d in g.docs" :key="d.path" class="know-row" :class="{ current: d.path === current }">
                                 <button type="button" class="know-item" :aria-current="d.path === current ? 'true' : undefined" @click="show(d.path)">
-                                    <b>{{ d.title }}</b><Status :said="standing(d, heldBy(d), marks[d.path], changed.has(d.path))" />
+                                    <b>{{ d.title }}</b>
                                     <span class="c2"><template v-if="d.type">{{ kind(d) }}</template><NoData v-else why="The document names no type" />{{ d.link ? ', links ' + d.source : ', binds ' + files(d.total) }}</span>
                                 </button>
+                                <!-- Beside the document the list says no "undecided"; the open row has its buttons instead. -->
+                                <Status :class="{ unsaid: open(d) || (!marks[d.path] && !heldBy(d) && !changed.has(d.path)) }" :said="standing(d, heldBy(d), marks[d.path], changed.has(d.path))" />
+                                <div v-if="open(d)" class="know-acts" role="group" :aria-label="'Your decision on ' + d.title">
+                                    <button v-for="c in choices(d)" :key="c.to" type="button" class="know-act" :aria-pressed="marks[d.path]?.verdict === c.to" :title="c.means" :disabled="busy" @click="choose(d, c.to)">{{ c.short ?? c.label }}</button>
+                                </div>
+                                <div v-else-if="reopens(d)" class="know-acts">
+                                    <button type="button" class="know-act" @click="decideAgain(d, $event)">Decide again</button>
+                                </div>
                             </li>
                         </ul>
                     </section>
@@ -319,15 +335,15 @@ const shownSet = computed(() => {
                             <a v-if="link(held!.url)" :href="link(held!.url)" target="_blank" rel="noreferrer">{{ forge.Request }} #{{ held!.number }}</a>
                             <code v-else>{{ held!.branch }}</code>
                         </p>
-                        <button v-if="!read!.stale && !forbidden" type="button" class="btn" @click="decideAgain">Decide again</button>
+                        <button v-if="!read!.stale && !forbidden" type="button" class="btn know-offer" @click="decideAgain(doc, $event)">Decide again</button>
                     </template>
                 </div>
                 <div v-else-if="forbidden" class="know-choose"><p class="c2">{{ forbidden }}</p></div>
                 <div v-else-if="!read!.stale" class="know-choose" role="group" :aria-label="'Your decision on ' + doc.title">
-                    <p v-if="meant" id="know-means" class="c2 know-means" :class="{ chosen: !!mark }">{{ meant }}</p>
+                    <p v-if="meant" id="know-means" class="c2 know-means" :class="{ chosen: !!mark }" :title="meant">{{ meansInShort(doc, mark?.verdict) }}</p>
                     <button
-                        v-for="c in offered" :key="c.to" type="button" class="btn" :aria-pressed="mark?.verdict === c.to"
-                        :aria-describedby="meant ? 'know-means' : undefined" :disabled="busy" @click="choose(c.to)"
+                        v-for="c in offered" :key="c.to" type="button" class="btn know-offer" :aria-pressed="mark?.verdict === c.to"
+                        :aria-describedby="meant ? 'know-means' : undefined" :disabled="busy" @click="choose(doc, c.to)"
                     >{{ c.label }}</button>
                     <button v-if="undecided.some((d) => d !== doc)" type="button" class="btn ghost" @click="nextUndecided">Next undecided</button>
                 </div>

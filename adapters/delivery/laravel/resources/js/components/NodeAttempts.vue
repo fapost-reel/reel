@@ -16,8 +16,12 @@ defineProps<{ node: Node }>()
                 <b>Attempt {{ attempt.number }} of {{ node.maxAttempts }}</b>
                 <Status :said="execution(attempt.status)" />
             </p>
-            <p class="c2">Requested {{ named(attempt.requested) }}</p>
-            <p class="c2">Ran {{ ran(attempt) }}</p>
+            <dl class="pairs">
+                <dt>Requested</dt>
+                <dd>{{ named(attempt.requested) }}</dd>
+                <dt>Ran</dt>
+                <dd>{{ ran(attempt) }}</dd>
+            </dl>
             <p v-if="attempt.status === 'unknown'" class="tone-unknown">
                 Reel does not know how the attempt ended.<template v-if="attempt.failure?.message"> {{ attempt.failure.message }}</template>
             </p>

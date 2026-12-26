@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { choicesOf } from '../choice'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useForge } from '../forge'
 import { fullRunNames, type FullRun, type Team, type TeamChange } from '../settings'
 import { reload } from '../socket'
 import { useTeamForm } from '../teamForm'
 import type { Level } from '../types'
+import Dropdown from './Dropdown.vue'
 import Icon from './Icon.vue'
 import TeamChangeState from './TeamChangeState.vue'
 import TeamPreview from './TeamPreview.vue'
@@ -150,9 +152,7 @@ async function back() {
                             <p v-if="errors.carry" id="team-path-error" class="tone-fail" role="alert">{{ errors.carry }}</p>
                         </td>
                         <td v-else-if="editable && row.key === 'verify.full_run'" class="set-value">
-                            <select id="team-full-run" v-model="fullRun" class="field" :disabled="closed">
-                                <option v-for="(name, value) in fullRunNames" :key="value" :value="value">{{ name }}</option>
-                            </select>
+                            <Dropdown id="team-full-run" v-model="fullRun" :options="choicesOf(fullRunNames)" :disabled="closed" />
                             <span v-if="!row.set && fullRun === team.fullRun" class="tag">default</span>
                         </td>
                         <td v-else class="set-value">{{ row.key === 'verify.full_run' ? fullRunNames[row.value as FullRun] : row.value }} <span v-if="!row.set" class="tag">default</span></td>

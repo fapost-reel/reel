@@ -3,7 +3,9 @@ import { createApp, h, type DefineComponent } from 'vue'
 import '../css/app.css'
 import { nextLine } from './line'
 import { configureSocket } from './socket'
+import { startTheme } from './theme'
 
+startTheme()
 configureSocket()
 // Two tabs of two Reels are told apart by their titles.
 if (nextLine()) document.title = 'Reel Next'

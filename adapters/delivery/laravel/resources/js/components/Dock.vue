@@ -11,9 +11,9 @@ import SendPreview from './SendPreview.vue'
 
 /** What the run waits for the person to decide, and the ways to decide it. */
 // address is the run's, where what it would send is asked for.
-// inline: the decision of a gate stands in the page, after the documents it is about.
+// away: its tab is not the one that is shown, so no key may answer here.
 // pause: a pause that was asked for and is honoured after the answer. stopped: who stopped the stage.
-const props = defineProps<{ waiting: Waiting; runClass: string; busy: boolean; address?: string; findings?: Finding[]; inline?: boolean; pause?: boolean; stopped?: Said | null; talk?: Talk | null; talking?: boolean }>()
+const props = defineProps<{ waiting: Waiting; runClass: string; busy: boolean; address?: string; findings?: Finding[]; away?: boolean; pause?: boolean; stopped?: Said | null; talk?: Talk | null; talking?: boolean }>()
 const emit = defineEmits<{ act: [path: string, data: Record<string, unknown>]; discuss: [node: string, stage: string] }>()
 
 /** The run waits for the word on the class the agent judged; it has none of its own yet. */
@@ -38,8 +38,8 @@ const sentence = computed(() => {
         gate: !props.waiting.gate
             ? ''
             : props.waiting.gate.documents.length > 1
-              ? 'Read the specification, the alternatives and the design above, then approve all three or send them back.'
-              : 'Read the design above, then approve it or send it back.',
+              ? 'Read the specification, the alternatives and the design, then approve all three or send them back.'
+              : 'Read the design, then approve it or send it back.',
         send: 'Look at what goes out before it is sent.',
         verification: 'The verification did not pass.',
         hooks: 'A script of the project refused at ' + stage + '.',
@@ -119,7 +119,7 @@ function write(question: number) {
 
 // Digits choose, Enter answers, unless the person is busy with something else on the page.
 function key(event: KeyboardEvent) {
-    if (!props.waiting.questions.length) return
+    if (props.away || !props.waiting.questions.length) return
     if (event.defaultPrevented || event.repeat || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
     const at = event.target instanceof Element ? event.target : null
     if (at?.closest('input, textarea, select, [contenteditable]') || document.querySelector('[role="dialog"]')) return
@@ -142,13 +142,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
 </script>
 
 <template>
-    <section
-        class="dock"
-        :class="{ inline }"
-        :id="inline ? 'decision' : undefined"
-        :tabindex="inline ? -1 : undefined"
-        :aria-label="inline ? 'Your decision' : 'Waiting for you'"
-    >
+    <section class="dock" aria-label="Your decision">
         <p class="dock-kicker tone-wait"><Icon name="waiting" />Waiting for you<template v-if="waiting.stage"> at {{ waiting.stage }}</template></p>
         <p v-if="waiting.error" class="tone-fail">{{ waiting.error }}</p>
         <p v-if="said"><b>{{ said }}</b></p>

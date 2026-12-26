@@ -3,13 +3,16 @@ import { computed } from 'vue'
 import { attempts, duration } from '../format'
 import { acceptance, evaluation, outsideStatus, runExecution } from '../status'
 import { duration as lasted } from '../timeline'
+import type { Step } from '../route'
 import type { Run } from '../types'
 import Amount from './Amount.vue'
 import NoData from './NoData.vue'
 import Status from './Status.vue'
 
 /** The line under the header: what the run is, and what it took. */
-const props = defineProps<{ run: Run; clock: number }>()
+// step is the one the run is at, for as long as it is at one.
+const props = defineProps<{ run: Run; clock: number; step?: Step | null }>()
+defineEmits<{ step: [] }>()
 
 // Time that has passed since the answer counts for what still runs or waits.
 const since = computed(() => Math.max(0, props.clock - Date.parse(props.run.readAt)))
@@ -29,7 +32,10 @@ const sum = (metric: string) => props.run.sums.find((s) => s.metric === metric)
 
 <template>
     <div class="run-status">
-        <Status :said="runExecution(run.status, run.need)" />
+        <button v-if="step" type="button" class="step-now" :class="step.kind" :title="'Show ' + step.stage" @click="$emit('step')">
+            <Status :said="runExecution(run.status, run.need)" /><b>{{ step.stage }}</b><span class="c2">{{ step.at }} of {{ run.stages.length }}</span>
+        </button>
+        <Status v-else :said="runExecution(run.status, run.need)" />
         <Status :said="evaluation(run.evaluation)" />
         <Status :said="acceptance(run.acceptance)" />
         <dl class="metrics">
