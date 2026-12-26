@@ -137,9 +137,11 @@
     "merged": false,
     "again": true,
     "open": false,
-    "branch": "task/release-notes"
+    "branch": "task/release-notes",
+    "unknown": false
   },
   "held": {
     "until": "2027-01-02T10:40:00Z"
-  }
+  },
+  "recorded": false
 }

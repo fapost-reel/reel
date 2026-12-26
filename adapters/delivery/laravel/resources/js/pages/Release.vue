@@ -8,7 +8,7 @@ import Icon from '../components/Icon.vue'
 import Status from '../components/Status.vue'
 import { forgeWords } from '../forge'
 import { day } from '../format'
-import { detail, merged, notes, numberQuestion, standing, stateOf, type Found, type Read, type Task } from '../release'
+import { detail, merged, notes, numberQuestion, standing, movedOn, stateOf, type Found, type Read, type Task } from '../release'
 import { frameProps, useLive } from '../socket'
 import type { Frame } from '../types'
 import '../../css/detail.css'
@@ -98,11 +98,11 @@ function choose(of: string) {
 
 /** Tags of several prefixes, and the person has not said which are the releases. */
 const undecided = computed(() => !!read.value?.prefixes.length && !read.value.prefixes.includes(readFor.value!))
-const first = computed(() => !!read.value && !read.value.released && !undecided.value)
+const first = computed(() => !!read.value && !read.value.released && !read.value.recorded && !undecided.value)
 /** The tag of the last release; none where that one is not tagged yet. */
 const tag = computed(() => (read.value!.untagged ? null : read.value!.tag))
 const heading = computed(() => (tag.value ? 'The release after ' + tag.value.number : first.value ? 'The first release' : 'The next release'))
-const since = computed(() => (tag.value ? tag.value.number : read.value!.released ? 'the last release' : 'the first commit'))
+const since = computed(() => (tag.value ? tag.value.number : read.value!.released || read.value!.recorded ? 'the last release' : 'the first commit'))
 
 // A long list is folded until asked.
 const all = ref({ changes: false, queue: false, inIt: false })
@@ -151,6 +151,8 @@ const request = (n: number) => (n ? forge.value.Request + ' ' + forge.value.sigi
 // The run that prepares the release, and what is asked of the person while it does.
 const state = computed(() => (read.value ? stateOf(read.value) : 'plan'))
 const run = computed(() => (state.value === 'plan' ? null : read.value!.run))
+/** The notes of the run no longer tell all that is merged. */
+const moved = computed(() => !!run.value && !run.value.merged && movedOn(read.value!) && (state.value === 'moved' || state.value === 'ended'))
 const runAddress = computed(() => '/projects/' + props.project.id + '/runs/' + run.value!.id)
 /** A press names the stop it was made at, so that it does nothing to a run that has moved on. */
 const at = computed(() => ({ node: run.value!.node, stop: run.value!.stop }))
@@ -316,19 +318,21 @@ const heldSaid = computed(() => {
                         <template v-if="first">The project has no release yet: no tag names a number. The notes of a first release tell what the project does, not every pull request.</template>
                         <template v-else>
                             <template v-if="tag">The last release is <b>{{ tag.number }}</b>, tagged <code>{{ tag.name }}</code> on {{ day(tag.at) }}.</template>
-                            <template v-else-if="read.untagged">The last release is merged, as commit <code>{{ read.released.slice(0, 7) }}</code>, and not tagged yet<template v-if="read.tag">; the last tag is <code>{{ read.tag.name }}</code></template>.</template>
-                            <template v-else>No tag names the number of the last release, which came with commit <code>{{ read.released.slice(0, 7) }}</code>.</template>
+                            <template v-else-if="read.untagged">The last release is merged<template v-if="read.released">, as commit <code>{{ read.released.slice(0, 7) }}</code>,</template> and not tagged yet<template v-if="read.tag">; the last tag is <code>{{ read.tag.name }}</code></template>.</template>
+                            <template v-else-if="read.released">No tag names the number of the last release, which came with commit <code>{{ read.released.slice(0, 7) }}</code>.</template>
+                            <template v-else>No tag names the number of the last release.</template>
+                            <template v-if="!read.released">{{ ' ' }}Which commit brought it cannot be told, so all since its notes is listed.</template>
                             <template v-if="!run">{{ ' ' }}What is merged goes in by itself.</template>
                             <template v-else-if="state === 'number'">{{ ' ' }}Everything you chose is in. An agent has read {{ run.told.length === 1 ? 'the one change' : 'all ' + run.told.length + ' changes' }}.</template
                             ><template v-if="!read.described"> What was merged between its notes and the release is not known.</template>
                         </template>
                         <template v-if="read.plan">{{ ' ' }}Planned as <code>{{ read.plan.task }}</code>.</template>
                     </p>
-                    <p v-if="run && (state === 'ready' || state === 'moved')" class="c2">
+                    <p v-if="run && (state === 'ready' || moved)" class="c2">
                         The notes tell everything merged up to <code>{{ short(run.base) }}</code
                         ><template v-if="state === 'ready' && !unread && read.commit === run.base">, the newest commit of the main branch</template
                         >.<template v-if="state === 'ready'"> A second agent held each line against the changes.</template
-                        ><template v-if="state === 'moved' && read.commit !== run.base"> The main branch is at <code>{{ short(read.commit) }}</code> now.</template>
+                        ><template v-if="moved"> The main branch is at <code>{{ short(read.commit) }}</code> now.</template>
                     </p>
                     <p v-if="heldSaid" class="c2">{{ heldSaid }}</p>
                 </div>
@@ -339,7 +343,7 @@ const heldSaid = computed(() => {
                     <Icon name="pause" /><span class="banner-text">Close the request of the notes written before: <a :href="run.earlier">{{ run.earlier }}</a>. Reel closes no request.</span>
                 </p>
                 <template v-if="run">
-                    <section v-if="state === 'moved' && after.length" aria-labelledby="rel-after">
+                    <section v-if="moved && after.length" aria-labelledby="rel-after">
                         <h2 id="rel-after" class="queue-head">Merged after the notes <span class="c3">{{ after.length }}</span></h2>
                         <ul>
                             <li v-for="c in after" :key="c.commit" class="rel-row">
@@ -482,25 +486,26 @@ const heldSaid = computed(() => {
             </div>
             <div v-else-if="state === 'untagged'" class="rel-bar rel-dock">
                 <p><b>{{ run!.number }} is merged. It is out once it is tagged.</b></p>
-                <p v-if="run!.tag">Tag commit <code>{{ short(read!.released) }}</code> as <code>{{ run!.tag }}</code>. The project’s rule: <code>{{ run!.tagRule }}</code>.</p>
+                <p v-if="run!.tag">Tag <template v-if="read!.released">commit <code>{{ short(read!.released) }}</code></template><template v-else>the commit that merged it</template> as <code>{{ run!.tag }}</code>. The project’s rule: <code>{{ run!.tagRule }}</code>.</p>
                 <p v-else>The project’s rules name no tag.</p>
                 <label class="rel-text">The text for the tag <textarea class="field" rows="4" readonly aria-label="The text for the tag" :value="run!.section"></textarea></label>
             </div>
             <div v-else-if="state === 'ended'" class="rel-bar">
-                <p v-if="dropping">Drop <code>{{ plan!.task }}</code>? It is given up in Jig and leaves the queue.</p>
+                <p v-if="dropping">Drop <code>{{ plan!.task }}</code>? <template v-if="run!.unknown">Reel does not know whether it was merged. </template>It is given up in Jig and leaves the queue.</p>
+                <p v-else-if="run!.unknown">Reel does not know whether it was merged: <a :href="run!.request">{{ run!.request }}</a></p>
                 <p v-else-if="run!.left">The pull request was not merged: {{ run!.left }}. <a :href="run!.request">{{ run!.request }}</a></p>
                 <p v-else-if="run!.request">The request <a :href="run!.request">{{ run!.request }}</a> is open, and its merge is yours.</p>
                 <p v-else>The notes were sent as the branch <code>{{ run!.branch }}</code>; no request was opened.</p>
-                <p v-if="!dropping && cannot" class="c2">{{ cannot }}</p>
+                <p v-if="!dropping && !run!.unknown && cannot" class="c2">{{ cannot }}</p>
                 <span v-if="dropping" class="rel-ask" @keydown.escape="dropping = false">
                     <button type="button" class="btn danger" :disabled="busy" @click="drop">Drop the plan</button>
                     <button type="button" class="btn ghost" @click="dropping = false">Keep it</button>
                 </span>
-                <span v-else-if="plan && !plan.left" class="rel-ask">
-                    <button type="button" class="btn primary" :disabled="busy || !!cannot" @click="prepare">Prepare it anew</button>
+                <span v-else-if="plan" class="rel-ask">
+                    <button v-if="moved" type="button" class="btn primary" :disabled="busy" @click="addToNotes">Add them to the notes</button>
+                    <button v-if="!plan.left && !run!.unknown" type="button" class="btn" :class="{ primary: !moved }" :disabled="busy || !!cannot" @click="prepare">Prepare it anew</button>
                     <button type="button" class="btn" :disabled="busy" @click="dropping = true">Drop the plan</button>
                 </span>
-                <button v-else-if="plan" type="button" class="btn" :disabled="busy" @click="dropping = true">Drop the plan</button>
                 <p v-if="footRefusal" class="rel-refused" role="alert">{{ footRefusal }}</p>
             </div>
             <div v-else-if="run" class="dock rel-dock">

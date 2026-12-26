@@ -502,10 +502,39 @@ describe('the release page', () => {
             expect(bar_()).toContain('The notes were sent as the branch task/release-notes; no request was opened.')
         })
 
-        it('offers to add what was merged also to a release that ended unmerged', async () => {
+        it('offers to add what was merged beside preparing anew and dropping the plan', async () => {
             under({ status: 'completed', need: '', again: true, open: false, left: 'a check failed', request: 'https://example.invalid/pull/150', base: 'e'.repeat(40) })
             const page = await show()
+            expect(acts(page)).toEqual(['Add them to the notes', 'Prepare it anew', 'Drop the plan'])
             expect(blue(page)).toEqual(['Add them to the notes'])
+            expect(page.find('.rel-head').text()).toContain('The main branch is at')
+            await button(page, 'Add them to the notes').trigger('click')
+            expect(posted().at(-1)![0]).toBe(base + '/add')
+            await answered_('The last release is no longer that one.')
+            expect(page.find('.rel-bar [role="alert"]').text()).toBe('The last release is no longer that one.')
+        })
+
+        it('says that it is not known whether a release was merged, and offers no other', async () => {
+            const url = 'https://example.invalid/pull/150'
+            under({ status: 'completed', need: '', again: false, open: false, unknown: true, left: 'it may have been merged: GitHub could not be asked', request: url })
+            const page = await show()
+            expect(page.find('.rel-bar').text()).toContain('Reel does not know whether it was merged')
+            expect(page.find('.rel-bar').text()).not.toContain('was not merged')
+            expect(page.find(`.rel-bar a[href="${url}"]`).exists()).toBe(true)
+            expect(acts(page)).toEqual(['Drop the plan'])
+            expect(blue(page)).toEqual([])
+            await button(page, 'Drop the plan').trigger('click')
+            expect(page.find('.rel-bar').text()).toContain('does not know whether it was merged')
+        })
+
+        it('names no commit for a last release that nothing shows', async () => {
+            under({ status: 'completed', need: '', merged: true, again: false, tag: 'v1.1.0', tagRule: 'vX.Y.Z by a person' }, { untagged: true, released: '', recorded: true, tag: null, held: null })
+            const page = await show()
+            const head = page.find('.rel-head').text().replace(/\s+/g, ' ')
+            expect(head).toContain('The last release is merged and not tagged yet.')
+            expect(head).toContain('Which commit brought it cannot be told')
+            expect(head).not.toContain('The project has no release yet')
+            expect(page.find('.rel-bar').text()).toContain('Tag the commit that merged it as v1.1.0')
         })
 
         it('says why a run stopped', async () => {

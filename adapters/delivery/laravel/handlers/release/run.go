@@ -81,6 +81,8 @@ type run struct {
 	// Open says that the request waits for Reel to merge it; Branch is the one the work goes out on.
 	Open   bool   `json:"open"`
 	Branch string `json:"branch"`
+	// Unknown says that it is not known whether the request was merged.
+	Unknown bool `json:"unknown"`
 }
 
 // runShown is the run of a release as the page takes it.
@@ -88,7 +90,7 @@ func (h *Handler) runShown(ctx context.Context, r *lead.ReleaseRun) (*run, error
 	out := &run{ID: r.Run.ID, Status: string(r.Run.Status), Need: string(r.Run.Need), Stage: r.Stage,
 		Base: r.Run.BaseCommit, Last: r.Told.Last.Number, Told: []told{}, Number: r.Number, Questions: []question{}, Lines: []line{},
 		NumberFile: r.Told.Rules.Number, NotesFile: r.Told.Rules.Notes, TagRule: r.Told.Rules.Tag,
-		Document: r.Told.Document, Request: r.Request, Left: r.Left, Merged: r.Merged, Again: r.Again, Open: r.Open, Branch: r.Run.Branch}
+		Document: r.Told.Document, Request: r.Request, Left: r.Left, Merged: r.Merged, Again: r.Again, Open: r.Open, Branch: r.Run.Branch, Unknown: r.Unknown}
 	if err := h.Store.Read(ctx, func(tx nodes.Tx) error {
 		at, err := acts.StopOf(tx, r.Run)
 		out.Node, out.Stop = at.Node, at.Stop

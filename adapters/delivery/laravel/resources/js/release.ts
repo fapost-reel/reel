@@ -50,6 +50,8 @@ export interface Read {
     commit: string
     /** The commit that brought the last release, "" when there is none. */
     released: string
+    /** The last release is one Reel merged, also where no commit is shown for it. */
+    recorded: boolean
     tag: { name: string; number: string; at: string } | null
     /** The last release is merged and not tagged: tag is that of the one before. */
     untagged: boolean
@@ -104,6 +106,8 @@ export interface ReleaseRun {
     /** The request waits for Reel to merge it. */
     open: boolean
     branch: string
+    /** It is not known whether the request was merged. */
+    unknown: boolean
 }
 
 /** What a project without rules shows of how it releases. */
@@ -133,11 +137,19 @@ export function stateOf(read: Read): State {
     if (run.merged) return read.untagged && run.tagRule ? 'untagged' : 'plan'
     if (run.need === 'question' && run.questions.some((q) => q.id === numberQuestion)) return 'number'
     if (run.status === 'running') return run.stage === 'ship' ? 'sent' : 'writing'
-    // A branch as it was last seen says nothing of what was merged since.
-    if (run.again && read.commit && !read.stale && read.commit !== run.base) return 'moved'
+    // A run that is over keeps its ways on, whatever was merged since.
+    if (run.status === 'completed' && !run.open) return 'ended'
+    if (movedOn(read)) return 'moved'
     if (run.need === 'send') return 'ready'
-    if (run.status === 'completed') return run.open ? 'sent' : 'ended'
+    if (run.status === 'completed') return 'sent'
     return 'stopped'
+}
+
+/** More was merged than the notes of the run tell, and they can be written again. A branch as it was
+ * last seen says nothing of that. */
+export function movedOn(read: Read): boolean {
+    const run = read.run
+    return !!run && run.again && !!read.commit && !read.stale && read.commit !== run.base
 }
 
 export interface Span {

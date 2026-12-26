@@ -22,8 +22,8 @@
   "plan": {
     "chosen": 2,
     "others": [],
-        "started": false,
-        "left": false,
+    "started": false,
+    "left": false,
     "task": "release-notes-2026-12-30",
     "waits": [
       {
@@ -84,5 +84,6 @@
   },
   "why": "",
   "run": null,
-  "held": null
+  "held": null,
+  "recorded": false
 }

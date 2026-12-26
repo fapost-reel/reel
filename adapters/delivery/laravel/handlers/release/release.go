@@ -117,6 +117,9 @@ type answer struct {
 	// where it has one.
 	Released string `json:"released"`
 	Tag      *tag   `json:"tag"`
+	// Recorded says that the last release is one Reel merged: Released may then be "", where nothing
+	// shows which commit it is.
+	Recorded bool `json:"recorded"`
 	// Untagged says that the last release is merged and not tagged: Tag is then that of the one before.
 	Untagged bool `json:"untagged"`
 	// Described says that the branch tells what the last release's notes cover.
@@ -175,6 +178,7 @@ func (h *Handler) Read(r *web.Request) *web.Response {
 	}
 	since := read.Since
 	out.Stale, out.Commit, out.Released, out.Described, out.Untagged = stale, since.Tip, since.Release, since.Through != "", since.Untagged
+	out.Recorded = since.Recorded
 	if read.Why != "" {
 		out.Why = plain(errors.New(read.Why))
 	}
