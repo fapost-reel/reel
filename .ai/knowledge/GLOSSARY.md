@@ -208,8 +208,8 @@ Use in: API, documentation.
 ## Stage request
 
 Everything the agent of a stage is given: its instruction, the project's knowledge, what reviews of other tasks found in
-its files, the input artifacts, for a verification the output of the project's checks and scripts and, after a refused
-consolidation, why. A consolidation is also told how the documents' paths describe the change.
+its files, the input artifacts, for a verification the output of the project's checks and scripts and, when the last answer
+of the stage was refused, why. A consolidation is also told how the documents' paths describe the change.
 
 Informal synonyms: stage brief (avoid: a brief is the task's `task.md`), prompt.
 Use in: source code, documentation.

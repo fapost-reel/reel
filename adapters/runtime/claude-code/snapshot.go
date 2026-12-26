@@ -202,8 +202,8 @@ func (a *attempt) patch(ctx context.Context) (string, []byte, *executors.Result)
 		if err != nil {
 			return refuse(executors.Unknown, "git cannot show the change: "+err.Error())
 		}
-		if kinds := artifacts.FindSecrets(text); len(kinds) > 0 {
-			return refuse(executors.Validation, "the change holds a secret: "+strings.Join(kinds, ", "))
+		if named := artifacts.NameSecrets(text); named != "" {
+			return refuse(executors.Validation, "the change "+artifacts.HoldsSecret+": "+named)
 		}
 	}
 	return tree, patch, nil

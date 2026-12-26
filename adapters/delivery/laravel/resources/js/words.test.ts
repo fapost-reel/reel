@@ -51,6 +51,12 @@ describe('an attempt', () => {
         expect(page.find('p.tone-fail').exists()).toBe(false)
     })
 
+    it('that was refused for a secret says which file and line', () => {
+        const message = 'the artifact holds a secret: Anthropic key in domain/a_test.go line 42'
+        const line = show({ status: 'failed', failure: { kind: 'validation', message } }).find('p.tone-fail')
+        expect(line.text()).toContain(message)
+    })
+
     it('that failed without a message leaves no colon behind', () => {
         expect(show({ status: 'failed', failure: { kind: 'no_result', message: '' } }).find('p.tone-fail').text()).toBe('no result')
     })
