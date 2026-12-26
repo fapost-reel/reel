@@ -98,7 +98,7 @@ function choose(of: string) {
 
 /** Tags of several prefixes, and the person has not said which are the releases. */
 const undecided = computed(() => !!read.value?.prefixes.length && !read.value.prefixes.includes(readFor.value!))
-const first = computed(() => !!read.value && !read.value.released && !read.value.recorded && !undecided.value)
+const first = computed(() => !!read.value && !read.value.released && !read.value.recorded && !read.value.tag && !undecided.value)
 /** The tag of the last release; none where that one is not tagged yet. */
 const tag = computed(() => (read.value!.untagged ? null : read.value!.tag))
 const heading = computed(() => (tag.value ? 'The release after ' + tag.value.number : first.value ? 'The first release' : 'The next release'))

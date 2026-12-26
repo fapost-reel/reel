@@ -368,3 +368,15 @@ func TestTwoRunsThatSentTheSameAreNotToldApartByContent(t *testing.T) {
 		}
 	})
 }
+
+// A last release that a tag tells of and no commit is known for is still the last: its number stands.
+func TestATagWithNoCommitIsStillTheLastRelease(t *testing.T) {
+	p := newPreparing(t)
+	since := &p.origin.since
+	since.Release, since.Tag = "", releasing.Tag{Name: "v1.0.0", Prefix: "v", Number: "1.0.0"}
+	r, err := p.prepare(lead.ReleaseAsk{})
+	p.must(err)
+	if got := p.told(r.ID).Last; got.Number != "1.0.0" || got.Tag != "v1.0.0" || got.Commit != "" {
+		t.Errorf("%+v", got)
+	}
+}

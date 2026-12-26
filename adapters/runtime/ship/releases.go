@@ -84,11 +84,11 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix
 	// A release that is merged and not yet tagged tells of itself in its commit, and the nearer the
 	// tip of the two is the last. Among several things released apart such a commit does not say
 	// whose it is, and taking another's would leave changes untold.
-	// A tag of one of several set after more was merged is taken back to the release that says how far
-	// its notes go, by a rule of its own.
-	tagAt := at
+	// Among several things released apart a tag set after more was merged leaves unknown which commit
+	// its release was, and from is then where what is to be told ends, -1 otherwise.
+	tagAt, from := at, -1
 	if several && at >= 0 {
-		if at, err = line.releasedBy(ctx, there, mine, dir, at, tags[last+1:], others); err != nil {
+		if at, from, err = line.releasedBy(ctx, there, mine, dir, at, tags[last+1:], others); err != nil {
 			return none, err
 		}
 	}
@@ -154,12 +154,20 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix
 				return none, err
 			}
 		}
+		// The place a later release would stand at.
+		stands := at
+		if from >= 0 {
+			stands = tagAt
+		}
 		switch {
 		case made >= 0:
+			// Among several things a line says nothing of whose it is: only a later tag stands against the
+			// proof.
+			later := out.Tag.Name != "" && release.Later(known.Number, out.Tag.Number)
 			// A boundary that a tag set, of a number not later than this release's, is not of a release
 			// made since: a line nearer the tip is.
 			earlier := at == tagAt && at >= 0 && !out.Untagged && !release.Later(known.Number, out.Tag.Number)
-			if at < 0 || made <= at || tagged || earlier {
+			if several && !later || !several && (at < 0 || made <= at || tagged || earlier) {
 				out.Untagged = !tagged && (out.Untagged || at != made)
 				at, recorded = made, through
 				if more {
@@ -170,7 +178,7 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix
 		case named == through:
 			out.Untagged, recorded = out.Untagged && !tagged, through
 		// A greater tag, or notes that go further, are of a release made since.
-		case at >= 0 && at < through && !tagged && (!out.Untagged && release.Later(known.Number, out.Tag.Number) || out.Untagged && named >= 0 && named < through):
+		case stands >= 0 && stands < through && !tagged && (!out.Untagged && release.Later(known.Number, out.Tag.Number) || out.Untagged && named >= 0 && named < through):
 		// Nothing shows which commit the release is, a tag of its number included: all since its notes
 		// is listed.
 		default:
@@ -188,9 +196,15 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix
 				return none, err
 			}
 		}
+	} else if through < 0 {
+		through = from
 	}
+	// Past the first commit of the line there is none to name.
 	if through > at {
-		out.Through, end = line.commits[through].SHA, through
+		end = through
+		if through < len(line.commits) {
+			out.Through = line.commits[through].SHA
+		}
 	}
 	for i, c := range line.commits[:end] {
 		if i != at || i == unsent {
@@ -342,16 +356,18 @@ func (l firstParentLine) taggedSince(ctx context.Context, there remote, mine rep
 }
 
 // releasedBy is where the release of the tag at the place came, among several things released apart:
-// the oldest commit that says how far its notes go, from the tag back to the tag of the same prefix
-// before it, since such a line names no prefix and too long a list is the lesser harm. One that a tag
-// of another prefix stands at is that thing's. The tag's own place where there is none. lower are the
-// tags of the prefix after the one at place, greatest first.
-func (l firstParentLine) releasedBy(ctx context.Context, there remote, mine repo, dir string, place int, lower, others []release.Tag) (int, error) {
+// at is the tag's own place, unless commits that say how far a release's notes go stand between it and
+// the tag of the same prefix before it. Such a line names no prefix, so none of them is then known to
+// be this thing's: at is -1, and from the furthest back that any of their notes go, or their own
+// commit where its notes name none of the line, since too long a list is the lesser harm. A commit
+// that a tag of another prefix stands at is that thing's. lower are the tags of the prefix after the
+// one at place, greatest first.
+func (l firstParentLine) releasedBy(ctx context.Context, there remote, mine repo, dir string, place int, lower, others []release.Tag) (at, from int, err error) {
 	before := len(l.commits)
 	for _, tag := range lower {
 		at, err := l.beside(ctx, there, mine, dir, tag)
 		if err != nil {
-			return -1, err
+			return -1, -1, err
 		}
 		// One set out of order, nearer the tip, bounds nothing.
 		if at >= place {
@@ -361,31 +377,44 @@ func (l firstParentLine) releasedBy(ctx context.Context, there remote, mine repo
 	}
 	lines, err := l.described(ctx, mine, before, 0)
 	if err != nil {
-		return -1, err
+		return -1, -1, err
 	}
-	// Oldest first.
-	slices.Sort(lines)
-	slices.Reverse(lines)
 	var taken map[int]bool
+	var own []int
+	older := false
 	for _, n := range lines {
-		if n <= place || n >= before {
+		if n < place || n >= before {
 			continue
 		}
-		if taken == nil {
-			taken = map[int]bool{}
-			for _, tag := range others {
-				at, err := l.beside(ctx, there, mine, dir, tag)
-				if err != nil {
-					return -1, err
+		if n > place {
+			if taken == nil {
+				taken = map[int]bool{}
+				for _, tag := range others {
+					at, err := l.beside(ctx, there, mine, dir, tag)
+					if err != nil {
+						return -1, -1, err
+					}
+					taken[at] = true
 				}
-				taken[at] = true
 			}
+			if taken[n] {
+				continue
+			}
+			older = true
 		}
-		if !taken[n] {
-			return n, nil
-		}
+		own = append(own, n)
 	}
-	return place, nil
+	if !older {
+		return place, -1, nil
+	}
+	for _, n := range own {
+		through, err := l.through(ctx, mine, n)
+		if err != nil {
+			return -1, -1, err
+		}
+		from = max(from, through, n+1)
+	}
+	return -1, from, nil
 }
 
 // described are the places on the line of the commits that say what a release describes and came

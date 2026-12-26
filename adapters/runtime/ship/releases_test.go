@@ -612,7 +612,9 @@ func (r *releasing) described(name string) (noted, made string) {
 }
 
 // Among tags of several prefixes too a tag set after more was merged hides nothing: it is of the
-// oldest release since the tag before it that says how far its notes go, a line naming no prefix.
+// Among tags of several prefixes no line says whose release it is of: a tag set after more was
+// merged leaves unknown which commit it was, unless the line at the tag alone is there, and all since
+// the furthest notes of the releases before it is told.
 func TestATagOfSeveralPrefixesSetAfterMoreWasMerged(t *testing.T) {
 	t.Parallel()
 	later := func(r *releasing) (y, x, z string) {
@@ -624,7 +626,7 @@ func TestATagOfSeveralPrefixesSetAfterMoreWasMerged(t *testing.T) {
 	check := func(t *testing.T, got release.Since, made, noted string, listed ...string) {
 		t.Helper()
 		if got.Release != made || got.Through != noted || got.Untagged || got.Tag.Name != "v1.2.0" || got.Tagged.IsZero() || !slices.Equal(shas(got), listed) {
-			t.Errorf("release %s, want %s: %v, want %v: %+v", got.Release, made, shas(got), listed, got.Tag)
+			t.Errorf("release %s, want %s, through %s, want %s: %v, want %v", got.Release, made, got.Through, noted, shas(got), listed)
 		}
 	}
 	t.Run("one release before the tag", func(t *testing.T) {
@@ -632,22 +634,32 @@ func TestATagOfSeveralPrefixesSetAfterMoreWasMerged(t *testing.T) {
 		r := severalOf(t)
 		noted, made := r.described("release.txt")
 		y, x, z := later(r)
-		check(t, r.chosen(release.Described{}), made, noted, z, x, y)
+		check(t, r.chosen(release.Described{}), "", noted, z, x, y, made)
 		// With Reel's record of it, which nothing but the line bears out.
 		v := "v"
 		got := r.chosen(release.Described{Through: noted, Request: 12, Sent: strings.Repeat("f", 40), Number: "1.2.0", Prefix: &v})
-		check(t, got, made, noted, z, x, y)
+		check(t, got, "", noted, z, x, y, made)
 		if !got.Recorded {
 			t.Error("not by the record")
 		}
 	})
-	t.Run("two releases before the tag", func(t *testing.T) {
+	t.Run("notes cut later, merged first", func(t *testing.T) {
 		t.Parallel()
 		r := severalOf(t)
-		noted, first := r.described("first.txt")
-		notedSecond, second := r.described("second.txt")
+		ours := r.commit("noted.txt", "Noted")
+		gap := r.commit("gap.txt", "Gap")
+		api := r.commit("api.txt", "Release\n\nRelease-Notes-Through: "+gap)
+		made := r.commit("release.txt", "Release\n\nRelease-Notes-Through: "+ours)
 		y, x, z := later(r)
-		check(t, r.chosen(release.Described{}), first, noted, z, x, y, second, notedSecond)
+		check(t, r.chosen(release.Described{}), "", ours, z, x, y, made, api, gap)
+	})
+	t.Run("notes that go to no commit of the line", func(t *testing.T) {
+		t.Parallel()
+		r := severalOf(t)
+		before := r.commit("before.txt", "Before")
+		made := r.commit("release.txt", "Release\n\nRelease-Notes-Through: "+strings.Repeat("e", 40))
+		y, x, z := later(r)
+		check(t, r.chosen(release.Described{}), "", before, z, x, y, made)
 	})
 	t.Run("another thing's tagged release is not ours", func(t *testing.T) {
 		t.Parallel()
@@ -656,7 +668,7 @@ func TestATagOfSeveralPrefixesSetAfterMoreWasMerged(t *testing.T) {
 		r.tag("api-2.0.0", other)
 		noted, made := r.described("release.txt")
 		y, x, z := later(r)
-		check(t, r.chosen(release.Described{}), made, noted, z, x, y)
+		check(t, r.chosen(release.Described{}), "", noted, z, x, y, made)
 	})
 	t.Run("tagged on its own commit", func(t *testing.T) {
 		t.Parallel()
@@ -678,6 +690,38 @@ func TestATagOfSeveralPrefixesSetAfterMoreWasMerged(t *testing.T) {
 			t.Errorf("release %s, want %s: %v", got.Release, made, shas(got))
 		}
 	})
+}
+
+// Among several things Reel's proof of its release stands against another's line, and against a tag
+// whose number is not later than its own; against a later tag it does not.
+func TestReelsProofStandsAmongSeveralPrefixes(t *testing.T) {
+	t.Parallel()
+	for tag, ours := range map[string]bool{"v1.1.5": true, "v1.2.0": true, "v1.3.0": false} {
+		t.Run(tag, func(t *testing.T) {
+			t.Parallel()
+			r := severalOf(t)
+			noted, sent := r.drafted()
+			made := r.squashed("Release")
+			notedOther, other := r.described("api.txt")
+			x := r.commit("x.txt", "X")
+			r.tag(tag, x)
+			v := "v"
+			got := r.chosen(release.Described{Through: noted, Request: 12, Sent: sent, Number: "1.2.0", Prefix: &v})
+			switch {
+			case ours && (got.Release != made || got.Through != noted || !got.Recorded || got.Untagged != (tag == "v1.1.5") || !slices.Contains(shas(got), other) || slices.Contains(shas(got), made)):
+				t.Errorf("release %s, want %s: %v, %+v", got.Release, made, shas(got), got)
+			case !ours && (got.Recorded || got.Release != "" || got.Through != notedOther):
+				t.Errorf("a later tag: %+v", got)
+			}
+			// Nor does the record stand against that tag where nothing proves it.
+			if !ours {
+				got = r.chosen(release.Described{Through: noted, Request: 12, Sent: strings.Repeat("f", 40), Number: "1.2.0", Prefix: &v})
+				if got.Recorded || got.Through != notedOther {
+					t.Errorf("a later tag, unproven: %+v", got)
+				}
+			}
+		})
+	}
 }
 
 // A proven release whose line was lost is the boundary also where a later commit carries a tag whose

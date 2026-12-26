@@ -233,7 +233,8 @@ func (l *Leader) releaseContent(ctx context.Context, p nodes.Project, at release
 		Rules:    artifacts.ReleaseRules{Number: at.rules.Number, Notes: at.rules.Notes, Tag: at.rules.Tag},
 		Document: at.document,
 	}
-	if since.Release != "" || since.Recorded {
+	// A tag may tell of a release whose commit nothing shows.
+	if since.Release != "" || since.Recorded || since.Tag.Name != "" {
 		content.Last = artifacts.ReleaseLast{Number: since.Tag.Number, Tag: since.Tag.Name, Commit: since.Release}
 		// A tag of an earlier release says nothing of the number of this one: Reel's record does.
 		if since.Recorded && at.known.Number != "" && (since.Untagged || since.Tag.Name == "") {

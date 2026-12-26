@@ -537,6 +537,16 @@ describe('the release page', () => {
             expect(page.find('.rel-bar').text()).toContain('Tag the commit that merged it as v1.1.0')
         })
 
+        it('takes a release that a tag tells of for the last, where no commit is known for it', async () => {
+            const last = { name: 'v1.2.0', number: '1.2.0', at: '2026-12-01T10:00:00Z' }
+            under({ status: 'completed', need: '', merged: true, again: false }, { untagged: false, released: '', recorded: false, tag: last, held: null })
+            const page = await show()
+            const head = page.find('.rel-head').text().replace(/\s+/g, ' ')
+            expect(head).toContain('The last release is 1.2.0, tagged v1.2.0')
+            expect(head).toContain('Which commit brought it cannot be told')
+            expect(head).not.toContain('The project has no release yet')
+        })
+
         it('says why a run stopped', async () => {
             under({ status: 'waiting', need: 'attempts', stage: 'implement', again: false })
             const page = await show()
