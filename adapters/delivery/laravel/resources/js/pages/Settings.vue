@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { Link } from '@inertiajs/vue3'
 import { ask } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
 import CheckPlace from '../components/CheckPlace.vue'
@@ -8,6 +9,7 @@ import HomeTools from '../components/HomeTools.vue'
 import ProjectScripts from '../components/ProjectScripts.vue'
 import SettingRow from '../components/SettingRow.vue'
 import TeamSettings from '../components/TeamSettings.vue'
+import { connectAt } from '../connect'
 import { forgeWords } from '../forge'
 import { levelMeans, levels } from '../levels'
 import { useSetting, type Own, type Team, type TeamChange } from '../settings'
@@ -85,6 +87,10 @@ watch(
                 <p class="set-note c3">On this Mac only. Each one is saved as soon as you change it.</p>
                 <table class="set-table">
                     <tbody>
+                        <SettingRow v-if="own.jig" name="Connect project">
+                            <Link :href="connectAt(project.path)">Connect this folder</Link>
+                            <template #means>Jig runs this project. Reel can take its place in one commit, once you have seen what changes.</template>
+                        </SettingRow>
                         <SettingRow name="Level" field="set-level" :refusal="level.refusal()">
                             <select id="set-level" v-model="fields.level.value" class="field" :disabled="level.busy.value" @change="level.save()">
                                 <option v-for="l in levels(said)" :key="l.level" :value="l.level">{{ l.name }}</option>

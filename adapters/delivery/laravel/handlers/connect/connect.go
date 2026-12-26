@@ -1,0 +1,379 @@
+// Package connect is the page that connects a folder to Reel.
+package connect
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"go.laravel.com/inertia"
+	"go.laravel.com/web"
+
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/attach"
+	"github.com/fapost-reel/reel/domain/forge"
+)
+
+type Handler struct {
+	Acts *acts.Acts
+	// Home is the person's home directory.
+	Home string
+	// Words are those of the forge of a checkout's origin; nil where none is asked.
+	Words func(ctx context.Context, root string) forge.Words
+	Log   *slog.Logger
+}
+
+// Each bounds a request over all, in place of the framework's 30 s. A commit has its own in acts.
+const (
+	lookWithin = time.Minute
+	sendWithin = 10 * time.Minute
+)
+
+// The states of a folder that the branch's own do not name.
+const (
+	statePlan    = "plan"
+	stateBare    = "bare"
+	stateRefused = "refused"
+)
+
+type question struct {
+	ID   string `json:"id"`
+	Path string `json:"path"`
+	What string `json:"what"`
+	// Was is how Jig installed the file, "" with Unknown where that is not known here.
+	Was     string `json:"was"`
+	Now     string `json:"now"`
+	Unknown bool   `json:"unknown"`
+	// Binary says that the file is no text: neither content is sent.
+	Binary bool `json:"binary"`
+}
+
+// gone is a folder whose files are taken away, with how many, or one file, with none.
+type gone struct {
+	Path  string `json:"path"`
+	Count int    `json:"count"`
+}
+
+type commit struct {
+	Hash  string `json:"hash"`
+	Title string `json:"title"`
+}
+
+type plan struct {
+	Jig       string     `json:"jig"`
+	Base      string     `json:"base"`
+	On        string     `json:"on"`
+	Branch    string     `json:"branch"`
+	Digest    string     `json:"digest"`
+	Questions []question `json:"questions"`
+	Goes      []gone     `json:"goes"`
+	// Cleared are the files that stay with Jig's hooks taken out of them.
+	Cleared     []string `json:"cleared"`
+	Comes       []string `json:"comes"`
+	Notes       []string `json:"notes"`
+	Mentions    []string `json:"mentions"`
+	OpenTasks   []string `json:"openTasks"`
+	Uncommitted int      `json:"uncommitted"`
+	Unpushed    []commit `json:"unpushed"`
+	OwnHooks    bool     `json:"ownHooks"`
+}
+
+type branch struct {
+	On     string    `json:"on"`
+	Commit string    `json:"commit"`
+	Files  int       `json:"files"`
+	Since  time.Time `json:"since"`
+}
+
+// words are what the folder's forge calls itself and its pull request.
+type words struct {
+	Service string `json:"service"`
+	Request string `json:"request"`
+	Tool    string `json:"tool"`
+}
+
+type answer struct {
+	// Forge is null where no forge is asked: the page then has its usual words.
+	Forge *words `json:"forge"`
+	State string `json:"state"`
+	// Error says why the folder cannot be taken up, or why a press did nothing.
+	Error string `json:"error"`
+	// Moved says that the plan a yes was given to is no longer the one there is.
+	Moved   bool   `json:"moved"`
+	Path    string `json:"path"`
+	Name    string `json:"name"`
+	Project string `json:"project"`
+	// Add says that the folder can be added as it is, Noted that it is on the list of those being
+	// connected, NoRepository that one can be made in it.
+	Add          bool     `json:"add"`
+	Noted        bool     `json:"noted"`
+	NoRepository bool     `json:"noRepository"`
+	Plan         *plan    `json:"plan"`
+	Branch       *branch  `json:"branch"`
+	Unpushed     []commit `json:"unpushed"`
+	// Barred says why no pull request can be opened of a waiting branch.
+	Barred string `json:"barred"`
+}
+
+// Show is the page. What the folder holds comes after it: reading it starts git.
+func (h *Handler) Show(r *web.Request) *web.Response {
+	return inertia.Render("Connect", inertia.Props{"path": r.URL.Query().Get("path")})
+}
+
+// Look answers with what connecting the folder would do.
+func (h *Handler) Look(r *web.Request) *web.Response {
+	return web.JSON(h.look(r, r.URL.Query().Get("path")))
+}
+
+func (h *Handler) look(ctx context.Context, path string) answer {
+	ctx, cancel := context.WithTimeout(ctx, lookWithin)
+	defer cancel()
+	out := answer{State: stateRefused, Path: path, Unpushed: []commit{}}
+	out.Project, out.Add = h.Acts.Listed(ctx, h.Home, path)
+	seen, err := h.Acts.Look(ctx, h.Home, path)
+	if err != nil {
+		h.Log.Info("a folder cannot be looked at", "error", plain(err))
+		out.Error, out.NoRepository = plain(err), h.Acts.NoRepository(h.Home, path)
+		out.Name = filepath.Base(path)
+		return out
+	}
+	out.Path, out.Name, out.Project, out.Noted = seen.Path, filepath.Base(seen.Path), seen.Project, seen.Noted
+	if h.Words != nil && seen.Why == nil {
+		w := frame.Words(ctx, h.Words, seen.Path)
+		tool, _, _ := strings.Cut(w.SignIn, " ")
+		out.Forge = &words{w.Service, w.Request, tool}
+	}
+	switch {
+	case errors.Is(seen.Why, attach.ErrNoJig):
+		out.State = stateBare
+	case seen.Why != nil:
+		out.Error = plain(seen.Why)
+	case seen.Plan != nil:
+		out.State, out.Plan = statePlan, planned(*seen.Plan)
+	default:
+		b := seen.Branch
+		out.State = string(b.State)
+		out.Branch = &branch{b.On, b.Commit, b.Files, b.Since}
+		out.Unpushed = commits(seen.Unpushed)
+		if seen.Barred != nil {
+			out.Barred = plain(seen.Barred)
+		}
+	}
+	return out
+}
+
+func commits(all []attach.Commit) []commit {
+	out := []commit{}
+	for _, c := range all {
+		out = append(out, commit{c.Hash, c.Title})
+	}
+	return out
+}
+
+// hooks are the files Jig shares with a tool: a plan writes them anew without its hooks.
+var hooks = []string{".claude/settings.json", ".codex/hooks.json"}
+
+func planned(p attach.Proposal) *plan {
+	out := &plan{Jig: p.Jig, Base: p.Base, On: p.On, Branch: p.Branch, Digest: p.Digest(), Uncommitted: p.Uncommitted, OwnHooks: p.OwnHooks,
+		Questions: []question{}, Goes: []gone{}, Cleared: []string{}, Comes: []string{}, Unpushed: commits(p.Unpushed),
+		Notes: append([]string{}, p.Notes...), Mentions: append([]string{}, p.Mentions...), OpenTasks: append([]string{}, p.OpenTasks...)}
+	for _, q := range p.Questions {
+		asked := question{ID: q.ID, Path: q.Path, What: q.What, Unknown: q.Was == nil, Binary: !text(q.Was) || !text(q.Now)}
+		if !asked.Binary {
+			asked.Was, asked.Now = string(q.Was), string(q.Now)
+		}
+		out.Questions = append(out.Questions, asked)
+	}
+	var removed []string
+	for _, c := range p.Preview() {
+		switch {
+		case c.Mode == "":
+			removed = append(removed, c.Path)
+		case slices.Contains(hooks, c.Path):
+			out.Cleared = append(out.Cleared, c.Path)
+		default:
+			out.Comes = append(out.Comes, c.Path)
+		}
+	}
+	out.Goes = grouped(removed)
+	return out
+}
+
+func text(content []byte) bool { return utf8.Valid(content) && !bytes.ContainsRune(content, 0) }
+
+// grouped puts the files of one of a project's folders, such as .ai/scripts/, on one line.
+func grouped(paths []string) []gone {
+	folder := func(path string) string {
+		parts := strings.SplitN(path, "/", 3)
+		if len(parts) < 3 {
+			return path
+		}
+		return parts[0] + "/" + parts[1] + "/"
+	}
+	count, first := map[string]int{}, map[string]string{}
+	var order []string
+	for _, path := range paths {
+		of := folder(path)
+		if count[of]++; count[of] == 1 {
+			first[of], order = path, append(order, of)
+		}
+	}
+	out := []gone{}
+	for _, of := range order {
+		if count[of] == 1 {
+			out = append(out, gone{Path: first[of]})
+		} else {
+			out = append(out, gone{of, count[of]})
+		}
+	}
+	return out
+}
+
+type form struct {
+	Path    string `json:"path"`
+	Base    string `json:"base"`
+	Digest  string `json:"digest"`
+	Account string `json:"account"`
+	// Yes are the IDs of the questions that were answered.
+	Yes []string `json:"yes"`
+}
+
+// Connect makes the commit of the plan that was shown.
+func (h *Handler) Connect(r *web.Request) *web.Response {
+	in, err := r.Bind[form]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	yes := map[string]bool{}
+	for _, id := range in.Yes {
+		yes[id] = true
+	}
+	_, err = h.Acts.Connect(r, h.Home, in.Path, in.Base, in.Digest, yes)
+	switch {
+	case errors.Is(err, attach.ErrMoved):
+		out := h.look(r, in.Path)
+		out.Moved = true
+		return web.JSON(out)
+	case err != nil:
+		h.Log.Info("a folder was not connected", "error", plain(err))
+		return web.JSON(answer{Error: plain(err)})
+	}
+	return web.JSON(h.look(r, in.Path))
+}
+
+type sent struct {
+	Error  string `json:"error"`
+	URL    string `json:"url"`
+	Number int    `json:"number"`
+	// Accounts are the logins to choose from, of the service they are of.
+	Accounts []string `json:"accounts"`
+	Service  string   `json:"service"`
+}
+
+// Send sends the branch of the folder and opens its pull request.
+func (h *Handler) Send(r *web.Request) *web.Response {
+	in, err := r.Bind[form]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	ctx, cancel := context.WithTimeout(r, sendWithin)
+	defer cancel()
+	pr, err := h.Acts.SendConnection(ctx, h.Home, in.Path, in.Account)
+	var choose *runs.ChooseAccount
+	switch {
+	case errors.As(err, &choose) && len(choose.Logins) > 0:
+		return web.JSON(sent{Accounts: choose.Logins, Service: choose.Service})
+	case err != nil:
+		h.Log.Info("a connection's branch was not sent", "error", plain(err))
+		return web.JSON(sent{Error: plain(err)})
+	}
+	return web.JSON(sent{URL: pr.URL, Number: pr.Number})
+}
+
+type request struct {
+	Error string `json:"error"`
+	// Remote is what the forge holds of the branch, Pull what it has of its pull request.
+	Remote string `json:"remote"`
+	Pull   string `json:"pull"`
+	URL    string `json:"url"`
+}
+
+// Request answers with what the forge holds of the folder's branch.
+func (h *Handler) Request(r *web.Request) *web.Response {
+	ctx, cancel := context.WithTimeout(r, lookWithin)
+	defer cancel()
+	got, err := h.Acts.ConnectionRequest(ctx, h.Home, r.URL.Query().Get("path"), "")
+	if err != nil {
+		return web.JSON(request{Error: plain(err)})
+	}
+	return web.JSON(request{Remote: string(got.Remote), Pull: string(got.Pull), URL: got.PullRequest.URL})
+}
+
+// Forget takes the folder off the list of those being connected.
+func (h *Handler) Forget(r *web.Request) *web.Response {
+	in, err := r.Bind[form]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	if err := h.Acts.ForgetConnection(r, in.Path); err != nil {
+		h.Log.Warn("a folder cannot be forgotten", "error", err)
+		return web.JSON(sent{Error: plain(err)})
+	}
+	return web.JSON(sent{})
+}
+
+type row struct {
+	Path  string    `json:"path"`
+	Name  string    `json:"name"`
+	State string    `json:"state"`
+	Why   string    `json:"why"`
+	Since time.Time `json:"since"`
+}
+
+type rows struct {
+	Error string `json:"error"`
+	Rows  []row  `json:"rows"`
+}
+
+// Rows are the folders being connected, each as it stands.
+func (h *Handler) Rows(r *web.Request) *web.Response {
+	all, err := h.Acts.Connecting(r)
+	if err != nil {
+		h.Log.Warn("the folders being connected cannot be read", "error", err)
+		return web.JSON(rows{Error: plain(err), Rows: []row{}})
+	}
+	out := rows{Rows: []row{}}
+	for _, c := range all {
+		one := row{Path: c.Path, Name: filepath.Base(c.Path), State: string(c.Branch.State), Since: c.Branch.Since}
+		if c.Why != nil {
+			one.State, one.Why = stateRefused, plain(c.Why)
+		}
+		out.Rows = append(out.Rows, one)
+	}
+	return web.JSON(out)
+}
+
+// password is the part of an address before its host, which may hold one.
+var password = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s'"]*@`)
+
+// plain is an error as a person reads it, with no known kind of key and no password in it.
+func plain(err error) string {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "It took too long and was stopped. Try again."
+	case errors.Is(err, context.Canceled):
+		return "It was stopped before it ended. Try again."
+	}
+	words := password.ReplaceAllString(strings.ReplaceAll(err.Error(), "ship: ", ""), "$1")
+	return frame.Said(errors.New(string(artifacts.Redact([]byte(words)))))
+}

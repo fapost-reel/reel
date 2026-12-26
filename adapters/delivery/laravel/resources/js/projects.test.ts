@@ -23,6 +23,7 @@ vi.mock('@inertiajs/vue3', () => ({
     router: { post: vi.fn() }, usePage: () => ({ url: '/' }),
 }))
 enableAutoUnmount(afterEach)
+vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ error: '', rows: [] }) })))
 
 const now = '2026-01-01T12:00:00Z'
 const run = (id: string, more: Partial<RunEntry> = {}): RunEntry => ({

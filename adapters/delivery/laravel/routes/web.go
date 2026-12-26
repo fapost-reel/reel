@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/autopilot"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/connect"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/conversations"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/decisions"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/knowledge"
@@ -36,11 +37,21 @@ type Handlers struct {
 	Terminals *terminal.Terminals
 	// Conversations is the page of a project's conversations.
 	Conversations *conversations.Handler
+	// Connect is the page that connects a folder.
+	Connect *connect.Handler
 }
 
 // Web are the pages and their actions.
 func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/", h.Projects.Show)
+	r.Get("/connect", h.Connect.Show)
+	// They start git or ask the forge, each within a limit of its own.
+	r.Get("/connect/rows", h.Connect.Rows).Timeout(0)
+	r.Get("/connect/look", h.Connect.Look).Timeout(0)
+	r.Get("/connect/request", h.Connect.Request).Timeout(0)
+	r.Post("/connect", h.Connect.Connect).Timeout(0)
+	r.Post("/connect/send", h.Connect.Send).Timeout(0)
+	r.Post("/connect/forget", h.Connect.Forget)
 	r.Get("/projects/{project}", h.Runs.Show)
 	r.Get("/projects/{project}/runs/{run}", h.Runs.Show)
 	r.Get("/projects/{project}/decisions", h.Decisions.Index)

@@ -174,6 +174,11 @@ func choosing(err error) error {
 	return err
 }
 
+// ConnectionBarred is the leader's too.
+func (s *starter) ConnectionBarred(ctx context.Context, path string) error {
+	return s.leader.ConnectionBarred(ctx, path)
+}
+
 // SendConnection and ConnectionRequest are the leader's, for the page that connects a folder.
 func (s *starter) SendConnection(ctx context.Context, path, account string) (lead.ConnectionSent, error) {
 	sent, err := s.leader.SendConnection(ctx, path, account)

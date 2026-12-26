@@ -37,6 +37,9 @@ var errNoConnector = fmt.Errorf("%w: this Reel sends no branch of a connection",
 // byHand is what a person can do instead of a pull request.
 const byHand = "merge it here with `git merge --ff-only " + attach.AttachBranch + "`"
 
+// errNoOrigin is a folder with no forge to open a pull request on.
+var errNoOrigin = fmt.Errorf("%w: the folder has no remote named origin, so no pull request can be opened: %s", nodes.ErrRefused, byHand)
+
 // connected is a folder as the sending of its branch works from.
 type connected struct {
 	// project is the one the folder is in the list, zero for a folder that is none.
@@ -88,6 +91,23 @@ func (l *Leader) mayOpen(ctx context.Context, c connected) error {
 	return nil
 }
 
+// ConnectionBarred says why the folder's branch can go out as no pull request, as far as is known
+// without asking the forge: the project's level, or no origin.
+func (l *Leader) ConnectionBarred(ctx context.Context, path string) error {
+	c, err := l.connectionOf(ctx, path, "")
+	if err != nil {
+		return err
+	}
+	if err := l.mayOpen(ctx, c); err != nil {
+		return err
+	}
+	origin, err := l.Publisher.HasOrigin(ctx, path)
+	if err == nil && !origin {
+		err = errNoOrigin
+	}
+	return err
+}
+
 // connectionAllowed asks the team's rules, as the commit of the default branch has them, of the pull
 // request, and names the branch it goes into. No script of the project ran over the connection, so
 // one that sets any gets none.
@@ -135,7 +155,7 @@ func (l *Leader) SendConnection(ctx context.Context, path, account string) (Conn
 		return none, err
 	}
 	if !origin {
-		return none, fmt.Errorf("%w: the folder has no remote named origin, so no pull request can be opened: %s", nodes.ErrRefused, byHand)
+		return none, errNoOrigin
 	}
 	branch, err := l.Folder.Branch(ctx, path)
 	if err != nil {

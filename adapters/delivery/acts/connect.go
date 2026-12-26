@@ -21,6 +21,9 @@ import (
 
 // Sender sends a connection's branch out, while there is a leader to do it.
 type Sender interface {
+	// ConnectionBarred says why the branch can go out as no pull request, as far as is known without
+	// asking the forge.
+	ConnectionBarred(ctx context.Context, path string) error
 	SendConnection(ctx context.Context, path, account string) (lead.ConnectionSent, error)
 	ConnectionRequest(ctx context.Context, path, account string) (forge.Sent, error)
 }
@@ -38,7 +41,13 @@ type Looked struct {
 	Path, Project string
 	// Account is the one noted for a folder that is being connected.
 	Account string
-	Branch  attach.Branch
+	// Noted says that the folder is on the list of those being connected.
+	Noted  bool
+	Branch attach.Branch
+	// Where the branch waits: the commits of the default branch that would go out with it, and why
+	// no pull request can be opened of it.
+	Unpushed []attach.Commit
+	Barred   error
 	// Plan is set where a commit can be made.
 	Plan *attach.Proposal
 	// Why none can be made, where nothing else says it: an attach.ErrNoJig among others.
@@ -77,6 +86,35 @@ func repositoryAt(home, path string) (string, error) {
 		return "", refusef("%s is not a git repository of its own. Give the main folder of one.", path)
 	}
 	return path, nil
+}
+
+// Listed is the project the folder is, "" for none, and whether AddProject takes it. It starts no git.
+func (a *Acts) Listed(ctx context.Context, home, path string) (project string, takes bool) {
+	path, err := repositoryAt(home, path)
+	if err != nil {
+		return "", false
+	}
+	known, err := a.projectIn(ctx, path)
+	return known.ID, err == nil && known.ID == "" && a.Engine.Addable(ctx, path) == nil
+}
+
+// NoRepository reports whether the folder is there and stands in no repository, so that one can be
+// made in it.
+func (a *Acts) NoRepository(home, path string) bool {
+	if rest, ok := strings.CutPrefix(path, "~/"); ok && home != "" {
+		path = filepath.Join(home, rest)
+	}
+	if info, err := os.Stat(path); !filepath.IsAbs(path) || err != nil || !info.IsDir() {
+		return false
+	}
+	for dir := filepath.Clean(path); ; dir = filepath.Dir(dir) {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); !errors.Is(err, os.ErrNotExist) {
+			return false
+		}
+		if dir == filepath.Dir(dir) {
+			return true
+		}
+	}
 }
 
 // projectIn is the project the folder is, under any of its names; its ID is "" when there is none.
@@ -158,7 +196,7 @@ func (a *Acts) Look(ctx context.Context, home, path string) (Looked, error) {
 	if err != nil {
 		return Looked{}, err
 	}
-	out := Looked{Path: path, Project: known.ID, Account: kept.Account}
+	out := Looked{Path: path, Project: known.ID, Account: kept.Account, Noted: kept.Path != ""}
 	if out.Why = a.Folder.Free(ctx, path); out.Why != nil {
 		return out, nil
 	}
@@ -172,7 +210,19 @@ func (a *Acts) Look(ctx context.Context, home, path string) (Looked, error) {
 			return out, nil
 		}
 	}
-	if out.Branch.State != attach.BranchNone {
+	switch out.Branch.State {
+	case attach.BranchNone:
+	case attach.BranchWaits, attach.BranchBehind:
+		if out.Unpushed, err = a.Folder.Unpushed(ctx, path, out.Branch.On); err != nil {
+			out.Why = err
+		}
+		if a.Sender == nil {
+			out.Barred = fmt.Errorf("%w: %s", nodes.ErrRefused, a.noMachine())
+		} else {
+			out.Barred = a.Sender.ConnectionBarred(ctx, path)
+		}
+		return out, nil
+	default:
 		return out, nil
 	}
 	plan, err := a.Folder.Propose(ctx, path)

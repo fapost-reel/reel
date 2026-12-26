@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { Link } from '@inertiajs/vue3'
 import { onBeforeUnmount, onMounted } from 'vue'
+import BeingConnected from '../components/BeingConnected.vue'
 import ConnectionBar from '../components/ConnectionBar.vue'
 import LineMark from '../components/LineMark.vue'
 import NoticeBar from '../components/NoticeBar.vue'
@@ -25,12 +27,12 @@ onBeforeUnmount(() => window.removeEventListener('focus', reread))
     <div class="shell" :class="{ stale: connection === 'reconnecting' || connection === 'restarted' }">
         <Rail />
         <main class="main">
-            <header class="top"><div class="title"><h1>All projects</h1><LineMark /></div></header>
+            <header class="top"><div class="title"><h1>All projects</h1><LineMark /></div><Link href="/connect" class="btn primary">Connect project</Link></header>
             <ConnectionBar :connection="connection" :now="now" />
             <!-- "This Mac" is one page for all, and stands in the frame of any project. -->
             <NoticeBar v-if="notice" :notice="notice" :machine="'/projects/' + projects[0].id + '/machine'" />
             <SwitchBar />
-            <div class="content"><ProjectList :projects="projects" :waits="waits" :now="now" /></div>
+            <div class="content"><BeingConnected /><ProjectList :projects="projects" :waits="waits" :now="now" /></div>
         </main>
     </div>
 </template>

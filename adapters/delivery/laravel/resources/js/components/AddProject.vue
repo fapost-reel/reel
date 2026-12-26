@@ -1,50 +1,18 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
-import { tell, useAction } from '../actions'
+import { ref, useId } from 'vue'
+import { useAction } from '../actions'
+import { useFolderWindow } from '../connect'
 
-/**
- * A folder's path, typed or chosen. The daemon opens the window that chooses it: a browser does not
- * tell a page where a chosen folder is.
- */
+/** A folder's path, typed or chosen. */
 const emit = defineEmits<{ added: [] }>()
 
 const path = ref('')
 const { busy, refusal, post } = useAction()
 const field = useId()
-const choosing = ref(false)
-const failed = ref('')
-// The daemon closes its window when the request goes. A browser may keep a page it left, with its
-// requests, for the way back, so leaving ends this one too.
-let asking: AbortController | undefined
-const leave = () => asking?.abort()
-onMounted(() => window.addEventListener('pagehide', leave))
-onBeforeUnmount(() => {
-    window.removeEventListener('pagehide', leave)
-    leave()
+const { choosing, failed, choose } = useFolderWindow((chosen) => {
+    path.value = chosen
+    refusal.value = ''
 })
-
-async function choose() {
-    if (choosing.value) return
-    choosing.value = true
-    failed.value = ''
-    const { signal } = (asking = new AbortController())
-    try {
-        const chosen = await tell<{ path: string; error: string }>('/projects/folder', signal)
-        // Kept as it came: the field cannot show a line break of a folder's name, but it is sent.
-        if (chosen.path) {
-            path.value = chosen.path
-            refusal.value = ''
-        }
-        failed.value = chosen.error
-    } catch (error) {
-        if (signal.aborted) return
-        failed.value = error instanceof TypeError
-            ? 'Reel does not answer. Check that it runs, or type the path.'
-            : 'The folder window could not be asked for. Reload the page, or type the path.'
-    } finally {
-        choosing.value = false
-    }
-}
 
 function add() {
     failed.value = ''

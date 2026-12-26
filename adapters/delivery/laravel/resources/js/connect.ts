@@ -1,0 +1,79 @@
+// Connecting a folder to Reel: what handlers/connect answers with, and the window that chooses a folder.
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { tell } from './actions'
+import type { Forge } from './types'
+
+export interface Question { id: string; path: string; what: string; was: string; now: string; unknown: boolean; binary: boolean }
+export interface Commit { hash: string; title: string }
+
+export interface Plan {
+    jig: string; base: string; on: string; branch: string; digest: string
+    questions: Question[]
+    goes: { path: string; count: number }[]
+    cleared: string[]; comes: string[]; notes: string[]; mentions: string[]; openTasks: string[]
+    uncommitted: number; unpushed: Commit[]; ownHooks: boolean
+}
+
+export type State = 'plan' | 'bare' | 'refused' | 'waits' | 'behind' | 'old' | 'foreign' | 'pull' | 'connected'
+
+export interface Look {
+    forge?: Forge | null
+    state: State
+    error: string
+    moved: boolean
+    path: string; name: string; project: string
+    add: boolean; noted: boolean; noRepository: boolean
+    plan: Plan | null
+    branch: { on: string; commit: string; files: number; since: string } | null
+    unpushed: Commit[]
+    barred: string
+}
+
+export interface Sent { error: string; url: string; accounts?: string[] | null; service: string }
+export interface Request { error: string; remote: string; pull: string; url: string }
+export interface Row { path: string; name: string; state: string; why: string; since: string }
+
+export const connectAt = (path: string) => '/connect?path=' + encodeURIComponent(path)
+
+/** An address the page may lead to. */
+export const web = (url: string) => (/^https?:\/\//.test(url) ? url : '')
+
+/**
+ * The window that chooses a folder. The daemon opens it: a browser does not tell a page where a
+ * chosen folder is.
+ */
+export function useFolderWindow(chosen: (path: string) => void) {
+    const choosing = ref(false)
+    const failed = ref('')
+    // The daemon closes its window when the request goes. A browser may keep a page it left, with its
+    // requests, for the way back, so leaving ends this one too.
+    let asking: AbortController | undefined
+    const leave = () => asking?.abort()
+    onMounted(() => window.addEventListener('pagehide', leave))
+    onBeforeUnmount(() => {
+        window.removeEventListener('pagehide', leave)
+        leave()
+    })
+
+    async function choose() {
+        if (choosing.value) return
+        choosing.value = true
+        failed.value = ''
+        const { signal } = (asking = new AbortController())
+        try {
+            const got = await tell<{ path: string; error: string }>('/projects/folder', signal)
+            // Kept as it came: a field cannot show a line break of a folder's name, but it is sent.
+            if (got.path) chosen(got.path)
+            failed.value = got.error
+        } catch (error) {
+            if (signal.aborted) return
+            failed.value = error instanceof TypeError
+                ? 'Reel does not answer. Check that it runs, or type the path.'
+                : 'The folder window could not be asked for. Reload the page, or type the path.'
+        } finally {
+            choosing.value = false
+        }
+    }
+
+    return { choosing, failed, choose }
+}

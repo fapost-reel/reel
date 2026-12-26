@@ -11,6 +11,8 @@ export interface Own {
     access?: string
     /** Why the checks are closed whatever `access` says: in next. Empty elsewhere. */
     accessClosedBy?: string
+    /** Whether the folder still has Jig in it. */
+    jig?: boolean
     /** What the agent a person talks with remembers: 'one' or 'new'. */
     conversations?: string
 }
