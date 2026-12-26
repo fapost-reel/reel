@@ -531,7 +531,7 @@ type releaseBase map[string]string
 func (f releaseBase) AtCommit(_ context.Context, _, commit, name string) ([]byte, bool, error) {
 	text, ok := f[name]
 	switch {
-	case commit != base:
+	case commit != base && commit != other[:40]:
 		return nil, false, errors.New("another commit")
 	case text == "unreadable":
 		return nil, false, errors.New("it is a link")
@@ -550,6 +550,10 @@ type preparing struct {
 	*world
 	origin *releases
 	files  releaseBase
+	// ask is what a release that runs to its send is prepared with, document the text of the rules
+	// it was told to add.
+	ask      lead.ReleaseAsk
+	document string
 }
 
 func newPreparing(t *testing.T, chosen ...string) *preparing {

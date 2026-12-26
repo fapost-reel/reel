@@ -20,6 +20,8 @@ type Prepared struct {
 	names          names
 	// release is what the run of a release is told, nil for a fix.
 	release []byte
+	// previous is the run of a release this one takes the place of, "" for none.
+	previous string
 }
 
 // PrepareFix chooses the id and the branch names of the run of a fix of the task, which may not be
@@ -104,4 +106,10 @@ func (e *Engine) Unqueued(ctx context.Context, project, task string) error {
 		queued[item.ID] = true
 	}
 	return e.leftOut(ctx, project, p.Path, task, queued, false)
+}
+
+// Replaces is p for a run that writes the notes of the run previous again.
+func (p Prepared) Replaces(previous string) Prepared {
+	p.previous = previous
+	return p
 }

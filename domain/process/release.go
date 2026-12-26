@@ -2,6 +2,7 @@ package process
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 )
@@ -21,11 +22,17 @@ var releaseStages = []struct {
 	{Ship, artifacts.PullRequest},
 }
 
-// release builds the route of a release from Reel's own names over the described stages, with the
-// words of a release after each text but that of ship. A project's routes and depths have no part
-// in it, and a stage it made unfit leaves no route, with why.
+// releaseAgain are the stages of releaseStages that writing the notes again runs: the number is
+// chosen and the knowledge written, so neither the analysis nor the consolidation is asked for.
+var releaseAgain = []string{"implement", "review-behaviour", "verify", Ship}
+
+// release builds the two routes of a release from Reel's own names over the described stages, with
+// the words of a release after each text but that of ship. A project's routes and depths have no
+// part in them, and a stage it made unfit leaves no route, with why.
 func (p *Process) release(l *layered, texts map[string][]byte, versions map[string]string, known []Route) error {
+	added := normalise(defaultText("depths/release.md"))
 	route := Route{Class: T2}
+	again := Route{Class: T2, NoKnowledge: true}
 	for _, want := range releaseStages {
 		described, ok := l.stages[want.name]
 		if !ok || described.Signal != nil {
@@ -42,12 +49,31 @@ func (p *Process) release(l *layered, texts map[string][]byte, versions map[stri
 		}
 		stage.InstructionVersion = versions[want.name]
 		route.Stages = append(route.Stages, stage)
+		if slices.Contains(releaseAgain, want.name) {
+			// Each route drops its own inputs, so it gets its own copy.
+			stage.Inputs = slices.Clone(stage.Inputs)
+			again.Stages = append(again.Stages, stage)
+		}
 	}
-	route.Stages = readable(route.Stages, known)
-	if err := l.addReReview(&route, versions[ReReview]); err != nil {
+	first, err := p.releaseRoute(l, route, added, texts, versions, known)
+	if err != nil || first.Version == "" {
 		return err
 	}
-	added := normalise(defaultText("depths/release.md"))
+	second, err := p.releaseRoute(l, again, added+"\n"+normalise(defaultText("depths/release-again.md")), texts, versions, known)
+	if err != nil || second.Version == "" {
+		return err
+	}
+	p.Release, p.ReleaseAgain = first, second
+	return nil
+}
+
+// releaseRoute finishes one route of a release: added are the words after each stage's own. A route
+// that does not hold has no version, and ReleaseWhy says why.
+func (p *Process) releaseRoute(l *layered, route Route, added string, texts map[string][]byte, versions map[string]string, known []Route) (Route, error) {
+	route.Stages = readable(route.Stages, known)
+	if err := l.addReReview(&route, versions[ReReview]); err != nil {
+		return Route{}, err
+	}
 	stages := []*Stage{&route.ReReview}
 	for i := range route.Stages {
 		stages = append(stages, &route.Stages[i])
@@ -62,8 +88,7 @@ func (p *Process) release(l *layered, texts map[string][]byte, versions map[stri
 	route.Version = version(route)
 	if err := route.Validate(); err != nil {
 		p.ReleaseWhy = err.Error()
-		return nil
+		return Route{}, nil
 	}
-	p.Release = route
-	return nil
+	return route, nil
 }

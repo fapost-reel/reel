@@ -17,10 +17,16 @@ import (
 )
 
 // released is the tree of a release's run as its change leaves it.
-type released struct{ releaseBase }
+type released struct {
+	releaseBase
+	document *string
+}
 
-func (released) InTree(_ context.Context, _, name string) ([]byte, bool, error) {
-	text, ok := map[string]string{"VERSION": "1.1.0\n", "CHANGES.txt": "Release 1.1.0\n"}[name]
+func (r released) InTree(_ context.Context, _, name string) ([]byte, bool, error) {
+	if name == artifacts.ReleaseRulesFile {
+		return []byte(*r.document), *r.document != "", nil
+	}
+	text, ok := map[string]string{"VERSION": "1.1.0\n1.2.0\n", "CHANGES.txt": "Release 1.1.0\n"}[name]
 	return []byte(text), ok, nil
 }
 
@@ -62,8 +68,9 @@ func sendingRelease(t *testing.T, then func(*preparing, nodes.Run), before ...fu
 	for _, change := range before {
 		change(p)
 	}
-	r, err := p.prepare(lead.ReleaseAsk{})
+	r, err := p.prepare(p.ask)
 	p.must(err)
+	p.document = p.told(r.ID).Document
 	p.outbox.state.Passed = 1
 	p.releasesBy(nil)
 	if then != nil {
@@ -71,7 +78,7 @@ func sendingRelease(t *testing.T, then func(*preparing, nodes.Run), before ...fu
 	}
 	tip = &bases{commit: base}
 	l := p.leading()
-	l.Bases, l.Engine.Files = tip, released{p.files}
+	l.Bases, l.Engine.Files = tip, released{p.files, &p.document}
 	stop = run(p.world, l)
 	settle()
 	p.must(p.engine(p.store).Answer(p.ctx, r.ID, []artifacts.Answer{{ID: "release_number", Choice: "1.1.0"}}))

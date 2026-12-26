@@ -63,6 +63,8 @@ type Process struct {
 	// project's stages. Where those do not make it, it is empty and ReleaseWhy says why.
 	Release    Route
 	ReleaseWhy string
+	// ReleaseAgain is the shorter route of a release whose notes are written again.
+	ReleaseAgain Route
 	// Instructions are the assembled texts of the stages, each under its version.
 	Instructions map[string][]byte
 }

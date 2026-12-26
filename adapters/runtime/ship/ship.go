@@ -395,8 +395,10 @@ func (s *shipping) inputs() (in inputs, err error) {
 	for _, i := range s.request.Inputs {
 		contents[i.Kind] = i.Content
 	}
+	// Notes written again come with no knowledge: the run before them wrote it.
+	again := s.request.Run.Release && len(contents[artifacts.Knowledge]) == 0
 	for _, kind := range []artifacts.Kind{artifacts.Brief, artifacts.Change, artifacts.Verification, artifacts.Knowledge} {
-		if len(contents[kind]) == 0 {
+		if len(contents[kind]) == 0 && !(again && kind == artifacts.Knowledge) {
 			return in, refuse(executors.Validation, "there is no %s to ship", kind)
 		}
 	}
@@ -407,7 +409,11 @@ func (s *shipping) inputs() (in inputs, err error) {
 	if in.change, err = artifacts.ParseChange(contents[artifacts.Change]); err != nil {
 		return in, refuse(executors.Validation, "the change: %w", err)
 	}
-	if in.knowledge, err = artifacts.ParseChange(contents[artifacts.Knowledge]); err != nil {
+	if again {
+		// The tree of no knowledge is the change's own, with no words of its own.
+		in.knowledge = in.change
+		in.knowledge.Summary = ""
+	} else if in.knowledge, err = artifacts.ParseChange(contents[artifacts.Knowledge]); err != nil {
 		return in, refuse(executors.Validation, "the knowledge: %w", err)
 	}
 	if in.change.Base != s.request.BaseCommit || in.knowledge.Base != s.request.BaseCommit {

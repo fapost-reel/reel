@@ -304,7 +304,7 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 			l.landed(ctx, d.run.ID, proof)
 		} else {
 			if d.run.Release && v.reason == isBehind {
-				v.reason = mergedAfter
+				v.reason = nodes.LeftMoved
 			}
 			l.ended(ctx, d.run.ID, false, v.reason)
 		}
@@ -466,8 +466,6 @@ const (
 	conflicts = "it conflicts with its base branch"
 	isBehind  = "it is behind its base branch"
 	youHeld   = nodes.LeftHeld
-	// mergedAfter ends the merge of a release whose notes no longer tell all that is on the branch.
-	mergedAfter = "more was merged into the default branch after the notes"
 	// The page tells an end by these first words from one that is certain.
 	unasked  = nodes.LeftUnasked
 	unproven = nodes.LeftUnproven
@@ -649,7 +647,7 @@ func (l *Leader) mergeNow(ctx context.Context, d due, pull artifacts.PullRequest
 			l.log().Warn("a release is not merged: it is not known what its branch holds", "run", d.run.ID, "error", err)
 			return
 		case moved:
-			l.ended(ctx, d.run.ID, false, mergedAfter)
+			l.ended(ctx, d.run.ID, false, nodes.LeftMoved)
 			return
 		}
 	}

@@ -19,6 +19,32 @@ type ReleaseContent struct {
 	// Document is the text of the rules' document for the run to add as it is, "" where the default
 	// branch has it.
 	Document string `json:"document,omitempty"`
+	// Earlier is what the run that wrote these notes before reported, nil for a first writing.
+	Earlier *EarlierNotes `json:"earlier,omitempty"`
+}
+
+// EarlierNotes are the report of the run this one replaces, with the address of the pull request
+// that run opened, "" where it sent nothing.
+type EarlierNotes struct {
+	Request string        `json:"request,omitempty"`
+	Report  ReleaseReport `json:"report"`
+}
+
+// ChangedLines are the commits both reports name whose line, or the leaving out, is not the same.
+func ChangedLines(earlier, now ReleaseReport) (changed []string) {
+	said := map[string]ReleaseReportChange{}
+	for _, c := range earlier.Changes {
+		said[c.Commit] = c
+	}
+	for _, c := range now.Changes {
+		if was, ok := said[c.Commit]; ok && was != c {
+			// Another reason for leaving it out changes nothing a reader sees.
+			if was.Line != "" || c.Line != "" {
+				changed = append(changed, c.Commit)
+			}
+		}
+	}
+	return changed
 }
 
 // ReleaseLast is the last release: its number, its tag and the commit that brought it.

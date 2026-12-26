@@ -643,14 +643,19 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 		return Run{}, err
 	}
 	var told []byte
+	var previous string
 	if own != nil {
-		told = own.release
+		told, previous = own.release, own.previous
 	}
 	route, ok := proc.Route(files.Class, process.DepthFor(files.Depth, p.Depth, files.Class))
 	class := files.Class
 	// A release has one route, whatever the task says of its class and depth.
 	if told != nil {
-		route, ok, class = proc.Release, len(proc.Release.Stages) > 0, proc.Release.Class
+		route = proc.Release
+		if previous != "" {
+			route = proc.ReleaseAgain
+		}
+		ok, class = len(route.Stages) > 0, route.Class
 		if !ok {
 			return Run{}, fmt.Errorf("%w: a release cannot be run with the process of this project: %s", ErrRefused, proc.ReleaseWhy)
 		}
@@ -703,7 +708,12 @@ func (e *Engine) start(ctx context.Context, project, task, baseCommit, tree stri
 		run = Run{
 			Reach: p.Reach, Branch: branch, Issue: issueOf(task, files.Issue),
 			ID: id, Project: project, Task: task, Mode: mode, Status: RunRunning, Class: class,
-			Route: route, Brief: brief, BaseCommit: baseCommit, Tree: filepath.Clean(tree), Fix: own != nil && told == nil, Release: told != nil, CreatedAt: c.now,
+			Route: route, Brief: brief, BaseCommit: baseCommit, Tree: filepath.Clean(tree), Fix: own != nil && told == nil, Release: told != nil, Previous: previous, CreatedAt: c.now,
+		}
+		if previous != "" {
+			if err := c.replaceNotes(previous, project, task); err != nil {
+				return err
+			}
 		}
 		if err := c.InsertRun(run); err != nil {
 			return err

@@ -65,3 +65,28 @@ func TestTheSampleOfTheReportIsRead(t *testing.T) {
 		t.Errorf("%+v, %v", got, err)
 	}
 }
+
+// Notes written again take a shorter route of Reel's own: no analysis, one reader, no knowledge.
+func TestTheRouteThatWritesNotesAgain(t *testing.T) {
+	p := build(t, nil, nil)
+	var names []string
+	for _, s := range p.ReleaseAgain.Stages {
+		names = append(names, s.Name)
+	}
+	if !slices.Equal(names, []string{"implement", "review-behaviour", "verify", "ship"}) || !p.ReleaseAgain.NoKnowledge || p.Release.NoKnowledge {
+		t.Fatalf("%v %v", names, p.ReleaseAgain.NoKnowledge)
+	}
+	if err := p.ReleaseAgain.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	said := string(p.Instructions[p.ReleaseAgain.Stages[0].InstructionVersion])
+	if !strings.Contains(said, "This run prepares a release") || !strings.Contains(said, "written again") || !strings.Contains(said, "release_number") {
+		t.Errorf("%q", said)
+	}
+	// Only Reel's own route goes without knowledge.
+	route := p.ReleaseAgain
+	route.NoKnowledge = false
+	if err := route.Validate(); err == nil || !strings.Contains(err.Error(), "knowledge") {
+		t.Errorf("%v", err)
+	}
+}

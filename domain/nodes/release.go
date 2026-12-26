@@ -71,9 +71,18 @@ func asksNumber(questions []artifacts.Question) bool {
 // NumberAnswered is what a person answered in the run on the number of its release, "" where nobody
 // did: an answer Reel took by itself is none.
 func NumberAnswered(ctx context.Context, tx Tx, content Content, r Run) (answer string, err error) {
-	ns, err := tx.Nodes(r.ID)
+	// Notes written again keep the number chosen for the run they replace, until one is chosen anew.
+	runs, err := chain(tx, r)
 	if err != nil {
 		return "", err
+	}
+	var ns []Node
+	for _, run := range runs {
+		list, err := tx.Nodes(run.ID)
+		if err != nil {
+			return "", err
+		}
+		ns = append(ns, list...)
 	}
 	list, err := tx.Artifacts(r.Project, r.Task)
 	if err != nil {

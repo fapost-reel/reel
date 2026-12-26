@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -177,7 +178,7 @@ func (l *Leader) releaseAt(ctx context.Context, p nodes.Project, task string, as
 }
 
 // releaseContent is what the run of a release is told.
-func (l *Leader) releaseContent(ctx context.Context, p nodes.Project, at releasePoint, from string) ([]byte, error) {
+func (l *Leader) releaseContent(ctx context.Context, p nodes.Project, at releasePoint, from string, old *replaced) ([]byte, error) {
 	since := at.since
 	refuse := func(why string) ([]byte, error) { return nil, fmt.Errorf("%w: %s", nodes.ErrRefused, why) }
 	if since.Untagged && at.rules.Tag != "" {
@@ -192,6 +193,15 @@ func (l *Leader) releaseContent(ctx context.Context, p nodes.Project, at release
 			return refuse("that commit is not on the first-parent line of the default branch")
 		}
 		since.Commits = since.Commits[:n]
+	}
+	// A first release written again counts from where it counted.
+	if old != nil && old.told.Last.Number == "" && len(old.told.Changes) > 0 {
+		oldest := old.told.Changes[len(old.told.Changes)-1].Commit
+		n := slices.IndexFunc(since.Commits, func(c release.Commit) bool { return c.SHA == oldest })
+		if n < 0 {
+			return refuse("the default branch no longer holds what these notes counted from: cancel the run and prepare anew")
+		}
+		since.Commits = since.Commits[:n+1]
 	}
 	if len(since.Commits) == 0 {
 		return refuse("nothing was merged since the last release")
@@ -210,13 +220,30 @@ func (l *Leader) releaseContent(ctx context.Context, p nodes.Project, at release
 	for _, c := range read.Changes {
 		content.Changes = append(content.Changes, artifacts.ReleaseInputChange{Commit: c.Commit, Title: c.Title, Request: c.Request, Task: c.Task})
 	}
+	if old != nil {
+		if content.Last != old.told.Last {
+			return refuse("the last release is no longer the one these notes were written after: cancel the run and prepare anew")
+		}
+		content.Earlier = &old.earlier
+	}
 	return artifacts.EncodeRelease(content)
+}
+
+// AddToNotes writes the notes of the release of run again, from the branch as it is now.
+func (l *Leader) AddToNotes(ctx context.Context, project, run string, hold func() (release func())) (nodes.Run, error) {
+	return l.prepareRelease(ctx, project, ReleaseAsk{}, run, hold)
 }
 
 // PrepareRelease starts the run that prepares the planned release: a manual run in a tree of Reel's
 // own, made as a fix's is, from the default branch as it is at this press. Everything is asked anew:
 // what the page showed may be old. hold, which may be nil, is taken around making the run.
 func (l *Leader) PrepareRelease(ctx context.Context, project string, ask ReleaseAsk, hold func() (release func())) (nodes.Run, error) {
+	return l.prepareRelease(ctx, project, ask, "", hold)
+}
+
+// prepareRelease starts the run of the planned release, or with previous the one that writes the
+// notes of that run again.
+func (l *Leader) prepareRelease(ctx context.Context, project string, ask ReleaseAsk, previous string, hold func() (release func())) (nodes.Run, error) {
 	var none nodes.Run
 	// Before anything is asked or made.
 	if nodes.ByAgent(ctx) {
@@ -245,33 +272,30 @@ func (l *Leader) PrepareRelease(ctx context.Context, project string, ask Release
 	if level, _ := reach.Effective(p.Reach, p.Reach); level == reach.Commit {
 		return none, fmt.Errorf("%w: at the level Commit Reel asks the forge nothing: choose the level Branch or a higher one", nodes.ErrRefused)
 	}
-	_, _, found, err := l.planned(ctx, project)
-	if err != nil {
-		return none, err
-	}
-	if len(found.queued) == 0 {
-		return none, fmt.Errorf("%w: no release is planned in the queue: plan it first", nodes.ErrRefused)
-	}
-	plan := found.queued[0]
-	switch {
-	case plan.Run != "":
-		return none, fmt.Errorf("%w: %s is being prepared already", nodes.ErrRefused, plan.ID)
-	case plan.Started:
-		return none, fmt.Errorf("%w: %s was started in Jig: finish it there", nodes.ErrRefused, plan.ID)
-	}
-	for _, w := range plan.Waits {
-		if w.State != nodes.DepFinished {
-			return none, fmt.Errorf("%w: the release waits for %s, which is not merged: take it out or wait", nodes.ErrRefused, w.On)
+	var task string
+	var old *replaced
+	if previous == "" {
+		task, err = l.plannedRelease(ctx, project)
+	} else {
+		old, err = l.replacedRelease(ctx, project, previous)
+		if err == nil {
+			task, ask = old.run.Task, old.ask()
 		}
 	}
-	if err := l.Engine.Tasks.Unstarted(p.Path, plan.ID); err != nil {
-		return none, err
-	}
-	at, err := l.releaseAt(ctx, p, plan.ID, ask)
 	if err != nil {
 		return none, err
 	}
-	content, err := l.releaseContent(ctx, p, at, ask.From)
+	if err := l.Engine.Tasks.Unstarted(p.Path, task); err != nil {
+		return none, err
+	}
+	at, err := l.releaseAt(ctx, p, task, ask)
+	if err != nil {
+		return none, err
+	}
+	if old != nil && at.since.Tip == old.run.BaseCommit {
+		return none, fmt.Errorf("%w: nothing more was merged since the notes were written", nodes.ErrRefused)
+	}
+	content, err := l.releaseContent(ctx, p, at, ask.From, old)
 	if err != nil {
 		return none, err
 	}
@@ -286,16 +310,21 @@ func (l *Leader) PrepareRelease(ctx context.Context, project string, ask Release
 	if err != nil {
 		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 	}
-	if proc.ReleaseWhy != "" || len(proc.Release.Stages) == 0 {
+	route := proc.Release
+	if old != nil {
+		route = proc.ReleaseAgain
+	}
+	if proc.ReleaseWhy != "" || len(route.Stages) == 0 {
 		return none, fmt.Errorf("%w: the default branch has no route for a release: %s", nodes.ErrRefused, proc.ReleaseWhy)
 	}
-	if err := proc.Release.Startable(); err != nil {
+	if err := route.Startable(); err != nil {
 		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 	}
-	chosen, err := l.Engine.PrepareRelease(ctx, project, plan.ID, base)
+	chosen, err := l.Engine.PrepareRelease(ctx, project, task, base)
 	if err != nil {
 		return none, err
 	}
+	chosen = chosen.Replaces(previous)
 	// A release is sent, so what would stop that stops it now.
 	if err := team.Permits(p.Reach, "", ""); err != nil {
 		return none, fmt.Errorf("%w: %w", nodes.ErrRefused, err)
@@ -320,7 +349,7 @@ func (l *Leader) PrepareRelease(ctx context.Context, project string, ask Release
 			defer hold()()
 		}
 		// What was begun is finished, also when whoever asked has gone.
-		return l.Engine.StartRelease(context.WithoutCancel(ctx), project, plan.ID, chosen, tree.Path, nodes.Begun{Level: p.Reach, Programs: programs}, content)
+		return l.Engine.StartRelease(context.WithoutCancel(ctx), project, task, chosen, tree.Path, nodes.Begun{Level: p.Reach, Programs: programs}, content)
 	}()
 	if err != nil {
 		l.removeTree(ctx, tree)
@@ -332,4 +361,64 @@ func (l *Leader) PrepareRelease(ctx context.Context, project string, ask Release
 		}
 	}
 	return run, nil
+}
+
+// plannedRelease is the task of the release the queue plans, when nothing keeps it from being
+// prepared.
+func (l *Leader) plannedRelease(ctx context.Context, project string) (string, error) {
+	_, _, found, err := l.planned(ctx, project)
+	if err != nil {
+		return "", err
+	}
+	if len(found.queued) == 0 {
+		return "", fmt.Errorf("%w: no release is planned in the queue: plan it first", nodes.ErrRefused)
+	}
+	plan := found.queued[0]
+	switch {
+	case plan.Run != "":
+		return "", fmt.Errorf("%w: %s is being prepared already", nodes.ErrRefused, plan.ID)
+	case plan.Started:
+		return "", fmt.Errorf("%w: %s was started in Jig: finish it there", nodes.ErrRefused, plan.ID)
+	}
+	for _, w := range plan.Waits {
+		if w.State != nodes.DepFinished {
+			return "", fmt.Errorf("%w: the release waits for %s, which is not merged: take it out or wait", nodes.ErrRefused, w.On)
+		}
+	}
+	return plan.ID, nil
+}
+
+// replaced is the run of a release whose notes are written again, with what it was told and what
+// it reported.
+type replaced struct {
+	run     nodes.Run
+	told    artifacts.ReleaseContent
+	earlier artifacts.EarlierNotes
+}
+
+// ask chooses the tags the replaced run chose.
+func (r replaced) ask() ReleaseAsk {
+	if r.told.Last.Tag == "" {
+		return ReleaseAsk{}
+	}
+	prefix := strings.TrimSuffix(r.told.Last.Tag, r.told.Last.Number)
+	return ReleaseAsk{Prefix: &prefix}
+}
+
+func (l *Leader) replacedRelease(ctx context.Context, project, run string) (*replaced, error) {
+	out := &replaced{}
+	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		if out.run, err = tx.Run(run); err != nil {
+			return err
+		}
+		if out.run.Project != project {
+			return fmt.Errorf("%w: the run is not of this project", nodes.ErrRefused)
+		}
+		return nodes.NotesReplaceable(tx, out.run)
+	}); err != nil {
+		return nil, err
+	}
+	var err error
+	out.earlier, out.told, err = l.Engine.EarlierNotes(ctx, run)
+	return out, err
 }

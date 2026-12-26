@@ -2,10 +2,12 @@ package ship
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/release"
@@ -135,4 +137,27 @@ func TestTheLevelIsAskedAfterTheBranch(t *testing.T) {
 	if got := w.onOrigin(); got != "" || !asked.Load() {
 		t.Errorf("sent %q, asked %v", got, asked.Load())
 	}
+}
+
+// Notes written again come with no knowledge: a release is sent without it, and no other run is.
+func TestAReleaseGoesWithoutKnowledge(t *testing.T) {
+	t.Parallel()
+	without := func(req executors.Request) executors.Request {
+		req.Inputs = slices.DeleteFunc(slices.Clone(req.Inputs), func(in executors.Input) bool { return in.Kind == artifacts.Knowledge })
+		return req
+	}
+	w, req := releaseRun(t)
+	result, _ := run(t, w.ship, without(req))
+	sent := completed(t, result)
+	if got := git(t, w.origin, "show", sent.Commit+":code.go"); !strings.Contains(got, "done") {
+		t.Errorf("sent %q", got)
+	}
+	if len(w.forge.opened) != 1 || strings.Contains(w.forge.opened[0].Title, "## Release") {
+		t.Errorf("%+v", w.forge.opened)
+	}
+	other := newWorld(t)
+	plain := other.simple()
+	plain.Run.Reach = reach.PullRequest
+	result, _ = run(t, other.ship, without(plain))
+	failedAs(t, "no knowledge", result, executors.Validation, "there is no knowledge to ship")
 }

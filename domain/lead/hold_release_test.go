@@ -217,7 +217,7 @@ func TestNoOtherWayReleases(t *testing.T) {
 		tip.commit, tip.err = other[:40], nil
 		tip.mu.Unlock()
 		l := p.leading()
-		l.Bases, l.Engine.Files = tip, released{p.files}
+		l.Bases, l.Engine.Files = tip, released{p.files, &p.document}
 		stop = run(p.world, l)
 		settle()
 		left := p.events(r.ID, lead.PullLeft)
