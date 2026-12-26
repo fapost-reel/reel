@@ -1,7 +1,9 @@
 package ship
 
 import (
+	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/fapost-reel/reel/domain/executors"
@@ -102,5 +104,35 @@ func TestOnlyReelSaysHowFarNotesGo(t *testing.T) {
 				t.Errorf("the line is gone:\n%s", body)
 			}
 		})
+	}
+}
+
+// asking tells when the forge was asked about the branch: the copy of it is looked up then.
+type asking struct {
+	Copies
+	asked *atomic.Bool
+}
+
+func (a asking) Of(root string) string {
+	a.asked.Store(true)
+	return a.Copies.Of(root)
+}
+
+// What can change while the forge is asked is asked after it: a level lowered meanwhile sends nothing.
+func TestTheLevelIsAskedAfterTheBranch(t *testing.T) {
+	t.Parallel()
+	w, req := releaseRun(t)
+	var asked atomic.Bool
+	w.ship.Copies = asking{w.ship.Copies, &asked}
+	w.ship.Sending = func(context.Context, string) (reach.Level, bool, string, error) {
+		if asked.Load() {
+			return reach.Commit, false, "", nil
+		}
+		return reach.PullRequest, false, "", nil
+	}
+	result, _ := run(t, w.ship, req)
+	failedAs(t, "lowered", result, executors.Validation, "lowered")
+	if got := w.onOrigin(); got != "" || !asked.Load() {
+		t.Errorf("sent %q, asked %v", got, asked.Load())
 	}
 }
