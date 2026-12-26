@@ -14,6 +14,12 @@ import (
 // what each answered.
 func ask(t *testing.T, data string, calls ...[2]string) (out []string) {
 	t.Helper()
+	return session(t, []string{"--data", data}, calls...)
+}
+
+// session is one `reel mcp` with the given flags.
+func session(t *testing.T, flags []string, calls ...[2]string) (out []string) {
+	t.Helper()
 	old := stdin
 	t.Cleanup(func() { stdin = old })
 	lines := []string{`{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","clientInfo":{"name":"codex-mcp-client"}}}`}
@@ -21,7 +27,7 @@ func ask(t *testing.T, data string, calls ...[2]string) (out []string) {
 		lines = append(lines, `{"jsonrpc":"2.0","id":`+string(rune('1'+i))+`,"method":"tools/call","params":{"name":"`+c[0]+`","arguments":`+c[1]+`}}`)
 	}
 	stdin = io.Reader(strings.NewReader(strings.Join(lines, "\n") + "\n"))
-	code, stdout, stderr := reel("mcp", "--data", data)
+	code, stdout, stderr := reel(append([]string{"mcp"}, flags...)...)
 	if code != 0 {
 		t.Fatalf("%d %q", code, stderr)
 	}
