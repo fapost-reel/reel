@@ -393,9 +393,11 @@ Reel for other people (decided with the owner, 2026-12-25 and 2026-12-26)
   third step). It opens under MIT, as Jig and Jig UI are. Rejected: FSL, which keeps a business open; AGPL, which many
   companies forbid; closed code, which asks for trust in a program that starts agents. This replaces "public when the
   free plan's limits bite".
-- Everybody runs on a Claude subscription of their own, on their own Mac, with the unmodified Claude Code and a token
-  they make themselves. Rejected: an API key for everybody but the owner, as
-  adr-20261222-a-node-runs-on-a-token-of-its-own has it — paying for each task would turn people away. Keys stay in phase 5.
+- Everybody brings access to Claude of their own, on their own Mac, with the unmodified Claude Code: Reel is a harness over
+  agents, and how that access is paid for is the person's choice. For now Reel takes a subscription only; later it asks,
+  a subscription or an API key, when Claude is connected, and the choice can be changed at any time (the owner, 2026-12-26).
+  Rejected: an API key for everybody but the owner, as adr-20261222-a-node-runs-on-a-token-of-its-own has it — paying for
+  each task would turn people away. Keys of other providers stay in phase 5.
 - Reel sends nothing out about its use. A fault is reported by a button: the person reads the report and sends it.
   Rejected: automatic crash reports — a server, rules for keeping data, and less trust.
 - Releases lie in the same repository, marked as a trial until the circle is through: anybody can download one, and the
