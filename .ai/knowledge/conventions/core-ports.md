@@ -166,7 +166,11 @@ contract only grows and each side ignores what it does not know.
 **Talker** (`domain/executors`), a conversation in a terminal
 
 - MAY refuse where a stage would be refused, and end a conversation by itself when its result is taken.
-- MUST give the agent the limits, tools and token of a stage and nothing more, and no instruction of the project.
+- MUST give the agent the limits, tools and token of a stage and nothing more, and no instruction of the project; the one
+  addition is a project conversation's own tools socket (`Talk.Reel`), and nothing of the data folder with it.
+- MUST, with `ReadOnly`, leave out every tool of the agent's that writes files.
+- MUST, in `Conversation.Paste`, lay the image only in the conversation's own state directory and give its absolute path;
+  refuse what is not an image by its content, what is larger than `PasteLimit` and a conversation that is over, and write nothing then.
 - MUST stop every process before it reads the result it returns. The one exception: while the agent lives it may look at the
   file, with the same guards, to learn whether it can be taken. Only a reason why not leaves such a look.
 - MUST refuse a file or a patch it is given that holds a known secret; return nil from `Close` only when no process and no state directory is left,
@@ -175,6 +179,13 @@ contract only grows and each side ignores what it does not know.
 - MUST lay a patch on its tree before the agent starts, or start nothing; take the snapshot of `Unfinished` without writing to the tree it reads;
   and give what `Memory` and `Remember` return only after every process has stopped, never with a known secret.
 - MUST NOT leave what was said in a file after the end unless it was asked to keep it (`Keep`), and never the token.
+
+**ToolSockets** (`domain/lead`), the daemon's sockets of project conversations
+
+- MUST bind each socket to one project and one conversation's name: what is asked through it acts on that project alone, and no
+  header the caller sends widens it.
+- MUST be shut before the conversation's processes are stopped, and `Sweep` MUST remove what an earlier daemon left.
+- MUST NOT lead to the daemon's own socket, the page or its token.
 
 **Sandbox** (`domain/workspace`)
 
@@ -187,6 +198,7 @@ contract only grows and each side ignores what it does not know.
 - MUST NOT, as the runtime, ask for `Loopback` for anything but a project's check and a risk test: never for the agent, git or a script.
 - MUST give in `Code` the exit code of a command that ended, and -1 when a signal ended it or nobody knows.
 - MUST hand a command only the files the command names (`Extra`), and no other command any of them; a terminal (`Terminal`) opens nothing in the limits.
+- MUST, with `Sockets`, let a command connect to these unix sockets and no other, and refuse them together with `Loopback`.
 - MUST, with `Tools`, let a node read these folders and in them no name that logins are kept under, and refuse a folder that is no real
   path or holds the tree or the state directory.
 - MUST NOT run anything without the limits in force (a script a person allowed goes through `Scripts`, Docker's client through `StartDocker`), stop a process of anybody else, or give a process the Keychain,
