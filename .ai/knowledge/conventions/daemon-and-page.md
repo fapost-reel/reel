@@ -83,7 +83,8 @@ adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
   service. They are the prop `forge`, read from `origin` on a full visit only, for 2 s at most: a live refresh starts neither git nor
   `glab`. For an `origin` that cannot be read the page says "origin". The list of programs on "This Mac" alone names GitHub and GitLab
   itself: it is of the whole Mac, where a project of each may stand.
-- MUST ask what takes a sandbox or the network after the page is shown (`inertia.Defer`), and say nothing of a login or a server.
+- MUST ask what takes a sandbox or the network after the page is shown, with `inertia.Defer` or a request of its own. The list of programs
+  on "This Mac" says whether an account is signed in, never which one or on what server.
 - MUST NOT load anything from the internet, or read a `.env` or the process environment: the application's environment
   is stated in `bootstrap`.
 
