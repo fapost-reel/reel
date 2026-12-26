@@ -49,7 +49,7 @@ func (h *Handler) HTTP() http.Handler {
 }
 
 // boundClient is what the journal names the client of a conversation on the page.
-const boundClient = "reel-conversation"
+const boundClient = lead.ConversationClient
 
 // bound carries, in a request's context, the project its socket is bound to.
 type bound struct{}

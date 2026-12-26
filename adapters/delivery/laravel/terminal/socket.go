@@ -64,17 +64,12 @@ type page struct {
 	mu    sync.Mutex
 	typed []byte
 	more  chan struct{}
-	// left is called once nothing more can come from the page; nil for none.
-	left func()
 }
 
 // listen reads the socket from the start to its end, whatever the agent does, so that a page that
 // goes is always seen.
 func (p *page) listen() {
 	defer close(p.gone)
-	if p.left != nil {
-		defer p.left()
-	}
 	over := false
 	for {
 		// The reading ends with the socket, never with a context: ending one would close it.
@@ -168,25 +163,32 @@ type started struct {
 	err          error
 }
 
-// serve starts the agent for a socket and carries the terminal between them until either ends.
-func (t *Terminals) serve(conn *websocket.Conn, tk ticket) {
+// serve starts the agent for a socket and carries the terminal between them until either ends; a
+// conversation about a project has its agent already and is connected to.
+func (t *Terminals) serve(conn *websocket.Conn, tk ticket, l *live) {
 	conn.SetReadLimit(frameLimit)
 	p := &page{conn: conn, gone: make(chan struct{}), size: make(chan size, 1), full: make(chan struct{}), more: make(chan struct{}, 1)}
-	// free gives up the place of a project's conversation, once the agent is cleaned up and before the
-	// page hears of the end: it may ask again at once.
-	free, closing, why := func() {}, func() {}, ""
-	if tk.what.Conversation {
-		free, closing, why = t.hold(tk.what.Project)
-		p.left = closing
-	}
 	go p.listen()
 	defer func() { _ = conn.CloseNow() }()
-	if why != "" {
-		p.end(why)
+	if tk.what.Conversation {
+		if l == nil {
+			p.end(over)
+			return
+		}
+		k, why := l.attach(p)
+		// The first page is there before the agent is started, so that it is told how that went.
+		if !tk.what.Attach {
+			go l.run(tk.what)
+		}
+		if why != "" {
+			p.end(why)
+			return
+		}
+		t.connect(p, l, k)
 		return
 	}
-	defer free()
 
+	why := ""
 	lasts := t.Limit
 	if lasts == 0 {
 		lasts = executors.ConversationLimit
@@ -224,21 +226,16 @@ func (t *Terminals) serve(conn *websocket.Conn, tk ticket) {
 	switch {
 	case left || why != "":
 		if got.conversation != nil {
-			closing()
 			t.close(got.conversation)
 		}
-		free()
 		p.end(why)
 	case got.err != nil:
-		free()
 		p.end(got.err.Error())
 	default:
 		t.name(tk.what.Name, got.conversation)
 		t.relay(p, got.conversation, limit.C, func() {
-			closing()
 			t.name(tk.what.Name, nil)
 			t.close(got.conversation)
-			free()
 		})
 	}
 }

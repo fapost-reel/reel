@@ -1,10 +1,12 @@
 // The channel to one agent's terminal: a socket, and what has become of it. Nothing here knows the
 // form, so a conversation at a stage can use the same
-// (adr-20261222-interactive-nodes-run-in-a-terminal-inside-reel). One socket is one agent: there is
-// no reconnect, and closing it stops the agent.
+// (adr-20261222-interactive-nodes-run-in-a-terminal-inside-reel). There is no reconnect by itself. For
+// a dialog about a new task and a conversation about a step one socket is one agent: closing it stops
+// the agent. A conversation about a project lives in the daemon, so closing its socket only leaves it;
+// the daemon says when another tab took it ("taken") or when it let the page go ("detached").
 import { ref } from 'vue'
 
-export type TerminalState = 'none' | 'opening' | 'working' | 'lost' | 'ended' | 'failed' | 'broken-off'
+export type TerminalState = 'none' | 'opening' | 'working' | 'lost' | 'ended' | 'failed' | 'broken-off' | 'taken' | 'detached'
 
 /** What the daemon gave for one terminal, or why it gave none. */
 export interface Ticket {
@@ -40,7 +42,8 @@ export function useTerminal(ticket: (signal: AbortSignal) => Promise<Ticket>, re
     const notice = ref('')
     /** Why the last image pasted into the terminal was not taken. */
     const refused = ref('')
-    let name = ''
+    /** The name of the conversation of the latest ticket, "" for none. */
+    const talk = ref('')
     /** A number for each conversation: the screen starts anew with it. */
     const session = ref(0)
 
@@ -74,7 +77,7 @@ export function useTerminal(ticket: (signal: AbortSignal) => Promise<Ticket>, re
         early = []
         screen = undefined
         why.value = notice.value = refused.value = ''
-        name = ''
+        talk.value = ''
         session.value++
         state.value = 'opening'
         const mine = (asking = new AbortController())
@@ -88,7 +91,7 @@ export function useTerminal(ticket: (signal: AbortSignal) => Promise<Ticket>, re
         }
         if (asking !== mine) return
         asking = undefined
-        name = given.talk ?? ''
+        talk.value = given.talk ?? ''
         if (given.error || !given.id) end(given.error || 'Reel gave no terminal.')
         else connect(given.id)
     }
@@ -125,6 +128,12 @@ export function useTerminal(ticket: (signal: AbortSignal) => Promise<Ticket>, re
             notice.value = ''
             result(told.result)
         } else if (told.type === 'ended') end(String(told.why ?? ''))
+        // The conversation goes on, without this page.
+        else if (told.type === 'taken' || told.type === 'detached') {
+            why.value = String(told.why ?? '')
+            state.value = told.type
+            drop()
+        }
     }
 
     function report() {
@@ -143,7 +152,7 @@ export function useTerminal(ticket: (signal: AbortSignal) => Promise<Ticket>, re
      * puts it into the terminal. A refusal is said, and nothing is typed.
      */
     async function paste(image: File, typed: (path: string) => void) {
-        if (!name || state.value !== 'working') return
+        if (!talk.value || state.value !== 'working') return
         const mine = socket
         refused.value = ''
         if (!images.includes(image.type)) {
@@ -152,7 +161,7 @@ export function useTerminal(ticket: (signal: AbortSignal) => Promise<Ticket>, re
         }
         const token = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''
         try {
-            const answer = await fetch('/terminal/' + encodeURIComponent(name) + '/paste', {
+            const answer = await fetch('/terminal/' + encodeURIComponent(talk.value) + '/paste', {
                 method: 'POST', credentials: 'same-origin', cache: 'no-store',
                 headers: { Accept: 'application/json', 'X-CSRF-TOKEN': token, 'Content-Type': image.type },
                 body: image,
@@ -184,9 +193,11 @@ export function useTerminal(ticket: (signal: AbortSignal) => Promise<Ticket>, re
         }
     }
 
-    /** The person's own end of it: nothing is left to say. */
-    function close() {
+    /** The person leaves it: nothing is left to say. then is called once the socket is closed. */
+    function close(then?: () => void) {
+        const old = socket
         drop()
+        if (old && then) old.onclose = then
         early = []
         why.value = notice.value = refused.value = ''
         state.value = 'none'
@@ -199,5 +210,5 @@ export function useTerminal(ticket: (signal: AbortSignal) => Promise<Ticket>, re
         state.value = 'lost'
     }
 
-    return { state, why, notice, refused, session, busy, open, close, leave, fail: end, send, paste, resize, read }
+    return { state, why, notice, refused, session, talk, busy, open, close, leave, fail: end, send, paste, resize, read }
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/fapost-reel/reel/adapters/hometools"
@@ -100,5 +101,61 @@ func TestAProjectOnPythonFromPyenvPassesItsChecks(t *testing.T) {
 		}
 		f.runtime.HomeTools, f.request.Tools = hometools.Home{Dir: home}, c.tools
 		verdict(t, f, c.want, c.checks)
+	}
+}
+
+// A project whose PHP is one of Herd's runs its checks and then its agent by that very one, under the
+// name "php", once the person chose it: nothing else of Herd's opens with it, not its composer, another
+// version or its link to the current one. Without the choice another PHP runs, which reads nothing there.
+func TestAProjectOnAPHPOfHerdsRunsIt(t *testing.T) {
+	t.Parallel()
+	// A stand-in PHP runs the script it is given by the shell, which passes over its first line.
+	php := func(version string) string {
+		return "#!/bin/sh\n[ \"$1\" = --version ] && { echo 'PHP " + version + " (cli)'; exit 0; }\nexec /bin/sh \"$@\"\n"
+	}
+	home, bin := herdPHP(t, php("8.4.1"))
+	tool := "#!/usr/bin/env php\n[ \"$1\" = --version ] && { echo 'PHPUnit 11.0.0'; exit 0; }\n" +
+		"at='" + bin + "'\n" +
+		"if [ \"$(php --version)\" = 'PHP 8.4.1 (cli)' ]; then\n" +
+		"  for other in composer php83 php; do cat \"$at/$other\" >/dev/null 2>&1 && { echo \"read $other\"; exit 1; }; done\n" +
+		"  exit 0\nfi\n" +
+		"cat \"$at/php84\" >/dev/null 2>&1 && { echo 'read php84'; exit 1; }\n" +
+		"echo 'another php'; exit 1\n"
+	for name, tools := range map[string][]workspace.HomeTool{"chosen": herd84, "not chosen": nil} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cli := ""
+			if tools != nil {
+				// The state directory is laid out anew after the checks: the agent finds it too.
+				cli = `[ "$(php --version)" = 'PHP 8.4.1 (cli)' ] || exit 1`
+			}
+			f := checking(t, "php", map[string]string{
+				".ai/profiles/php/profile.yaml": phpProfile, ".gitignore": "vendor\n",
+				"composer.json": `{"name": "a/b", "description": "d", "license": "MIT"}` + "\n",
+			}, cli)
+			f.request.Checks.Stacks = true
+			vendor := filepath.Join(f.request.Tree, "vendor", "bin")
+			if err := os.MkdirAll(vendor, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			// Two checks, one after the other, each in a state directory laid out anew.
+			stub(t, filepath.Join(vendor, "phpunit"), tool)
+			stub(t, filepath.Join(vendor, "phpstan"), tool)
+			stub(t, filepath.Join(filepath.Dir(f.runtime.Program), "php"), php("8.1.0"))
+			// The Composer of this Mac is PHP itself, which the stand-in cannot run.
+			stub(t, filepath.Join(filepath.Dir(f.runtime.Program), "composer"), "#!/bin/sh\necho 'Composer 2.8.0'\n")
+			f.runtime.HomeTools, f.request.Tools = hometools.Home{Dir: home}, tools
+			if tools == nil {
+				res := verdict(t, f, "php: tests (phpunit): fail", "failed")
+				if said := string(res.Artifact); !strings.Contains(said, "another php") || strings.Contains(said, "read php84") {
+					t.Errorf("without a choice:\n%s", said)
+				}
+				return
+			}
+			res := verdict(t, f, "php: tests (phpunit): pass", "passed")
+			if !strings.Contains(string(res.Artifact), "php: static (phpstan): pass") {
+				t.Errorf("the second check:\n%s", res.Artifact)
+			}
+		})
 	}
 }

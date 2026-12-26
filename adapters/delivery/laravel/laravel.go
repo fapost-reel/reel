@@ -224,7 +224,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Knowledge:     &knowledge.Handler{Store: d.Store, Decisions: d.Decisions, NoDecisions: d.NoDecisions, Now: time.Now, Log: d.Log},
 		Specs:         &specs.Handler{Store: d.Store, Engine: d.Engine, Reader: d.Specs, NoReader: d.NoSpecs, Now: time.Now, Log: d.Log},
 		Waiting:       waits,
-		Conversations: &conversations.Handler{Store: d.Store, Waiting: waits, Talks: d.Conversations, No: noTalks, Now: time.Now, Log: d.Log},
+		Conversations: &conversations.Handler{Store: d.Store, Waiting: waits, Talks: d.Conversations, Lives: terminals, No: noTalks, Now: time.Now, Log: d.Log},
 		Queue:         &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
 			Changes: d.Changes, NoChanges: d.NoChanges, Scripts: d.Scripts, NoScripts: d.NoRuns,

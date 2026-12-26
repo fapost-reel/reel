@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 import { ask, useAction } from '../actions'
 import SettingRow from './SettingRow.vue'
 
-/** The versions of Node and Python in the person's home folder, and which of them the project's runs may read. */
+/** The versions of Node, Python and PHP in the person's home folder, and which of them the project's runs may read. */
 const props = defineProps<{ address: string }>()
 
 interface Manager {
@@ -51,7 +51,7 @@ const gone = (m: Manager) => m.chosen !== '' && !m.versions.includes(m.chosen)
         <p v-if="!managers && !unread" class="c2" role="status">Looking for versions</p>
         <template v-if="managers && !(unread && !managers.length)">
             <p v-if="!managers.length" class="c2">
-                None found. If you keep Node with nvm or Python with pyenv, their versions stand here for you to choose from.
+                None found. If you keep Node with nvm, Python with pyenv or PHP with Laravel Herd, their versions stand here for you to choose from.
             </p>
             <template v-else>
                 <p class="set-note c3">
@@ -75,8 +75,9 @@ const gone = (m: Manager) => m.chosen !== '' && !m.versions.includes(m.chosen)
                     </tbody>
                 </table>
                 <p class="c2 set-note">
-                    Reading only, and only the programs and libraries of that version, packages you installed into it included. Files with the usual
-                    names of logins, such as <code>.npmrc</code>, stay closed there; whatever else lies in it can be read. The project's files cannot turn this on or change the version. A change
+                    Reading only, and only the programs and libraries of that version, packages you installed into it included; of a PHP of Herd's, that
+                    one program and nothing beside it. Files with the usual names of logins, such as <code>.npmrc</code>, stay closed; whatever else lies in
+                    a version can be read. The project's files cannot turn this on or change the version. A change
                     holds from the next step of a run and the next conversation; what already goes on keeps what it began with.
                 </p>
             </template>

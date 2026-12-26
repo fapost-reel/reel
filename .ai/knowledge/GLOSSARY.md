@@ -413,7 +413,9 @@ Use in: source code, documentation.
 
 A person talking with an agent in a terminal on the page, from the opening of the terminal until the agent has written its
 result or either of them ends it. It is about a new task, about a step of a run, or about the project (a *project
-conversation*, in the section Conversations, whose agent acts through Reel's tools), and is no node itself.
+conversation*, in the section Conversations, whose agent acts through Reel's tools), and is no node itself. A project
+conversation is held by the daemon, not by its page: closing the page detaches it, and it goes on until it is ended, reaches
+its limits or the daemon stops.
 The `conversation` of an agent's journal record outside Reel is another thing, one `reel mcp` session (see Agent).
 
 Informal synonyms: dialog, chat, session.
