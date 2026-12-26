@@ -33,8 +33,9 @@ describe('a proposal about a run at its gate', () => {
     it('stands under the design, to be taken or dismissed, and approves nothing', async () => {
         const page = mount(Waiting, { props: { ...frame, list }, global: { stubs: { AppLayout: { template: '<div><slot /></div>' } } } })
         expect(page.find('#proposal-12').text()).toContain('the design is moot')
-        expect(page.findAll('button').map((b) => b.text())).toEqual(['Cancel run r2 of big', 'Dismiss'])
-        await page.findAll('button')[0].trigger('click')
+        expect(page.findAll('button:not([aria-label])').map((b) => b.text())).toEqual(['Cancel run r2 of big', 'Dismiss'])
+        await page.findAll('button:not([aria-label])')[0].trigger('click')
+        await page.findAll('button').find((b) => b.text() === 'Cancel the run')!.trigger('click')
         expect(vi.mocked(router.post).mock.calls.map(([path, data]) => [path, data])).toEqual([['/projects/p/proposals/12/take', {}]])
     })
 })

@@ -3,12 +3,14 @@ import { Link } from '@inertiajs/vue3'
 import { computed } from 'vue'
 import { useAction } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
+import CopyId from '../components/CopyId.vue'
 import Icon from '../components/Icon.vue'
 import MergeAsk from '../components/MergeAsk.vue'
+import ProposalRow from '../components/ProposalRow.vue'
 import QuestionCard from '../components/QuestionCard.vue'
 import SendPreview from '../components/SendPreview.vue'
 import { moment, words } from '../format'
-import { action, ended, proposed } from '../proposal'
+import { ended, proposed } from '../proposal'
 import { frameProps, useLive } from '../socket'
 import type { Frame, Proposal, WaitingItem, WaitingList } from '../types'
 
@@ -72,32 +74,27 @@ function merge(item: WaitingItem, data: { commit: string; merge: boolean }) {
                     <li v-for="item in list.important" :key="key(item)" class="waits">
                         <p class="waits-line">
                             <Icon name="waiting" class="tone-wait" /><b>{{ item.task }}</b>
+                            <CopyId :id="item.task" />
                             <span v-if="item.stage" class="c2">{{ item.stage }}</span>
                             <Link class="btn" :href="run(item.run)">Read the design</Link>
                         </p>
                         <!-- A run at its gate may still be proposed for cancelling; nothing here approves. -->
-                    <div v-for="p in others(item)" :id="'proposal-' + p.id" :key="p.id" class="proposal">
-                        <p class="c2">Proposed by an agent ({{ p.client }}), {{ moment(p.madeAt) }}.</p>
-                        <p>{{ p.reason }}</p>
-                        <div class="actions">
-                            <button type="button" class="btn" :class="{ danger: p.kind === 'cancel_run' }" :disabled="busy" @click="take(p)">{{ action(p) }}</button>
-                            <button type="button" class="btn ghost" :disabled="busy" @click="dismiss(p)">Dismiss</button>
-                        </div>
-                    </div>
+                        <ProposalRow v-for="p in others(item)" :key="p.id" :proposal="p" :busy="busy" @take="take(p)" @dismiss="dismiss(p)" />
                     </li>
                 </ul>
             </section>
 
             <ul v-if="list.rest.length" aria-label="Everything else">
                 <li v-for="item in list.rest" :key="key(item)" class="waits">
-                    <template v-if="item.kind !== 'proposal'">
-                        <p class="waits-line">
-                            <Icon name="waiting" class="tone-wait" /><b>{{ item.task }}</b>
+                    <p v-if="item.task" class="waits-line">
+                        <Icon name="waiting" class="tone-wait" /><b>{{ item.task }}</b>
+                        <CopyId :id="item.task" />
+                        <template v-if="item.kind !== 'proposal'">
                             <span class="c2">{{ item.kind === 'merge' ? 'merge' : words(item.need) }}{{ item.stage ? ' · ' + item.stage : '' }}</span>
                             <Link :href="run(item.run)">Open the run</Link>
-                        </p>
-                        <p v-if="item.reason" class="c2">{{ item.reason }}</p>
-                    </template>
+                        </template>
+                    </p>
+                    <p v-if="item.kind !== 'proposal' && item.reason" class="c2">{{ item.reason }}</p>
 
                     <template v-if="item.kind === 'question'">
                         <p v-if="item.unreadable" class="tone-fail">{{ item.unreadable }}</p>
@@ -128,14 +125,7 @@ function merge(item: WaitingItem, data: { commit: string; merge: boolean }) {
                         <MergeAsk v-else-if="item.asked" :asked="item.asked" :busy="busy" @answer="merge(item, $event)" />
                     </template>
 
-                    <div v-for="p in others(item)" :id="'proposal-' + p.id" :key="p.id" class="proposal">
-                        <p class="c2">Proposed by an agent ({{ p.client }}), {{ moment(p.madeAt) }}.</p>
-                        <p>{{ p.reason }}</p>
-                        <div class="actions">
-                            <button type="button" class="btn" :class="{ danger: p.kind === 'cancel_run' }" :disabled="busy" @click="take(p)">{{ action(p) }}</button>
-                            <button type="button" class="btn ghost" :disabled="busy" @click="dismiss(p)">Dismiss</button>
-                        </div>
-                    </div>
+                    <ProposalRow v-for="p in others(item)" :key="p.id" :proposal="p" :busy="busy" @take="take(p)" @dismiss="dismiss(p)" />
                 </li>
             </ul>
 
@@ -143,7 +133,10 @@ function merge(item: WaitingItem, data: { commit: string; merge: boolean }) {
                 <h2 id="w-outdated" class="queue-head">Outdated</h2>
                 <ul>
                     <li v-for="p in list.outdated" :id="'proposal-' + p.id" :key="p.id" class="waits">
-                        <p><b>{{ proposed(p) }}</b> <span class="c2">proposed by an agent ({{ p.client }})</span></p>
+                        <p>
+                            <b>{{ proposed(p) }}</b> <CopyId v-if="p.task" :id="p.task" />
+                            <span class="c2">proposed by an agent ({{ p.client }})</span>
+                        </p>
                         <p>{{ p.reason }}</p>
                         <p class="c2">{{ p.why }}</p>
                         <div class="actions"><button type="button" class="btn" :disabled="busy" @click="dismiss(p)">Dismiss</button></div>
@@ -155,7 +148,10 @@ function merge(item: WaitingItem, data: { commit: string; merge: boolean }) {
                 <h2 id="w-decided" class="queue-head">Decided lately</h2>
                 <ul>
                     <li v-for="p in list.decided" :id="'proposal-' + p.id" :key="p.id" class="waits">
-                        <p><b>{{ proposed(p) }}</b> <span class="c2">proposed by an agent ({{ p.client }})</span></p>
+                        <p>
+                            <b>{{ proposed(p) }}</b> <CopyId v-if="p.task" :id="p.task" />
+                            <span class="c2">proposed by an agent ({{ p.client }})</span>
+                        </p>
                         <p class="c2">{{ ended(p) }}<template v-if="p.settledAt"> · {{ moment(p.settledAt) }}</template></p>
                     </li>
                 </ul>

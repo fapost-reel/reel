@@ -71,7 +71,7 @@ describe('the list of what waits for the person', () => {
     it('only leads to a design', () => {
         const page = show(list({ important: [item('gate', { run: 'r2', task: 'big' })] }))
         expect(page.find('a[href="/projects/p/runs/r2"]').text()).toBe('Read the design')
-        expect(page.findAll('button')).toHaveLength(0)
+        expect(page.findAll('button').map((b) => b.attributes('aria-label'))).toEqual(['Copy the id big'])
     })
 
     it('names what a proposal on its own does', async () => {
@@ -92,7 +92,7 @@ describe('the list of what waits for the person', () => {
     it('lets an outdated proposal only be dismissed', () => {
         const page = show(list({ outdated: [proposal(8, 'cancel_run', { why: 'The run has finished.' })] }))
         expect(page.text()).toContain('The run has finished.')
-        expect(page.findAll('button').map((b) => b.text())).toEqual(['Dismiss'])
+        expect(page.findAll('button:not([aria-label])').map((b) => b.text())).toEqual(['Dismiss'])
     })
 
     it('shows who proposed and who decided', () => {
