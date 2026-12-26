@@ -239,6 +239,9 @@ func orNull(s string) sql.NullString { return sql.NullString{String: s, Valid: s
 // them back into its order. The index on (run_id, seq) makes the page cost what it returns.
 func (t *tx) RunEvents(f nodes.EventFilter) ([]journal.Event, error) {
 	where, args := "run_id = ? and seq > ?", []any{f.Run, f.After}
+	if f.Every {
+		where, args = "run_id <> '' and seq > ?", []any{f.After}
+	}
 	if f.Before != 0 {
 		where, args = where+" and seq < ?", append(args, f.Before)
 	}

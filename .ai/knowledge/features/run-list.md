@@ -40,6 +40,7 @@ is often what explains the next one.
 - "2 runs" on an open page is as old as the page's last reading of its own run: what became of another run of the task since, its status
   too, shows in the list at once, and there after the next visit.
 - 300 finished tasks take about 120 ms to read on the owner's Mac (2026-12-26), 40 ms more than when 50 runs were listed.
+- The page of all projects shows the unfinished rows of this list (`Unfinished`), read by the same loop.
 - What waits for the person is also on the page "Waiting for you", which leaves out what only waits for a merge or for a script.
 
 ## Decisions and rejected alternatives

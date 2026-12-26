@@ -74,22 +74,6 @@ func (h *Handler) request(r *web.Request) string {
 	return frame.Words(r, h.Words, p.Path).Request
 }
 
-// Home leads to the first project, or says how to add one.
-func (h *Handler) Home(r *web.Request) *web.Response {
-	var projects []frame.Project
-	if err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
-		projects, err = frame.Projects(tx)
-		return err
-	}); err != nil {
-		return frame.Fail(err)
-	}
-	if len(projects) == 0 {
-		return inertia.Render("Empty")
-	}
-	r.Session().Reflash()
-	return web.Redirect("/projects/" + projects[0].ID)
-}
-
 // Show is a project's page with the run of the address. A project's address without one leads to
 // its newest run, and shows the page without a run while there is none.
 func (h *Handler) Show(r *web.Request) *web.Response {

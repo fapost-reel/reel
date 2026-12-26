@@ -200,7 +200,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Terminals: terminals,
 		Runs: &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns, Scripts: d.Scripts, Words: d.Words, Acts: d.Acts,
 			Issues: d.Issues, Stop: ctx, Talks: d.Talks, Full: terminals.Full},
-		Projects:  &projects.Handler{Store: d.Store, Engine: d.Engine, Home: d.Home, Folders: d.Folders, Stop: ctx, Log: d.Log},
+		Projects:  &projects.Handler{Store: d.Store, Engine: d.Engine, Home: d.Home, Folders: d.Folders, Now: time.Now, Stop: ctx, Log: d.Log},
 		Decisions: &decisions.Handler{Store: d.Store, Now: time.Now},
 		Autopilot: &autopilot.Handler{Engine: d.Engine},
 		Knowledge: &knowledge.Handler{Store: d.Store, Decisions: d.Decisions, NoDecisions: d.NoDecisions, Now: time.Now, Log: d.Log},
@@ -251,7 +251,10 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Send: func(ctx context.Context, m live.Message) error {
 			ctx, cancel := context.WithTimeout(app.Context(ctx), sendWithin)
 			defer cancel()
-			return broadcast.SendNow(ctx, broadcast.Private(routes.Channel(m.Project)), live.Name, m)
+			if err := broadcast.SendNow(ctx, broadcast.Private(routes.Channel(m.Project)), live.Name, m); err != nil {
+				return err
+			}
+			return broadcast.SendNow(ctx, broadcast.Private(routes.Everything), live.Name, m)
 		},
 	}
 	// The place in the journal is taken before the first page can be, so that no event falls

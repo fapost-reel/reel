@@ -29,6 +29,8 @@ export interface Source {
 export interface Page {
     /** The run on the page, or "" when the page is about no single run. */
     run(): string
+    /** How long messages gather before one request, for a page that is dear to read; settle without it. */
+    pause?: number
     /** Resolves to false when the answer did not come. */
     reload(part: Part): Promise<boolean>
     state(state: State): void
@@ -113,9 +115,9 @@ export function follow(source: Source, page: Page): () => void {
         probeIn(again)
     }
 
-    function ask(part: Part) {
+    function ask(part: Part, after = settle) {
         wanted = wanted === 'run' ? 'run' : part
-        if (!asking) settling ??= setTimeout(flush, settle)
+        if (!asking) settling ??= setTimeout(flush, after)
     }
 
     async function flush() {
@@ -137,13 +139,13 @@ export function follow(source: Source, page: Page): () => void {
             become('live')
             calm()
         }
-        if (wanted) ask(wanted)
+        if (wanted) ask(wanted, page.pause)
     }
 
     const leave = source.listen({
         message(m) {
             const run = page.run()
-            ask(run === '' || m.run === '' || m.run === run ? 'run' : 'frame')
+            ask(run === '' || m.run === '' || m.run === run ? 'run' : 'frame', page.pause)
         },
         subscribed() {
             subscribed = ever = true
