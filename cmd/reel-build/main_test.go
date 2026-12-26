@@ -1,14 +1,18 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/fapost-reel/reel/adapters/builds/local"
 	"github.com/fapost-reel/reel/domain/builds"
@@ -22,10 +26,12 @@ type world struct {
 	ghFail error
 	mac    error
 	broken error
-	ran    []string
+	// tests, where given, is what "make mac" does in place of answering mac.
+	tests func(out io.Writer) error
+	ran   []string
 }
 
-func (w *world) run(_ context.Context, dir string, _ io.Writer, name string, args ...string) ([]byte, error) {
+func (w *world) run(_ context.Context, dir string, out io.Writer, name string, args ...string) ([]byte, error) {
 	what := filepath.Base(name) + " " + args[0]
 	w.ran = append(w.ran, what)
 	switch what {
@@ -43,7 +49,12 @@ func (w *world) run(_ context.Context, dir string, _ io.Writer, name string, arg
 		return nil, os.WriteFile(filepath.Join(dir, "bin", "reel"), []byte("program"), 0o700)
 	case "jig gh":
 		return []byte(w.github), w.ghFail
+	case "make -n":
+		return []byte("scripts/in-turn go test ./cmd/reel/ \\\n\t./adapters/project/git/ ./internal/turn/ && \\\n"), nil
 	case "make mac":
+		if w.tests != nil {
+			return nil, w.tests(out)
+		}
 		return nil, w.mac
 	}
 	return nil, nil
@@ -131,4 +142,39 @@ func TestStableIsMadeOnce(t *testing.T) {
 	if err := place(t, again, data, "stable"); err == nil || !strings.Contains(err.Error(), "button") || len(again.ran) != 0 {
 		t.Error(err, again.ran)
 	}
+}
+
+// The tests take minutes: what is tested is said at once, and now and then what is waited for and for
+// how long. Waiting for the turn is not testing.
+func TestTheTestsSayHowFarTheyAre(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := &world{tests: func(out io.Writer) error {
+			fmt.Fprintln(out, "in-turn: waiting for the turn, held by /other since 10:00:00")
+			time.Sleep(40 * time.Second)
+			fmt.Fprint(out, "in-turn: waited 40 s\nok  \tgithub.com/fapost-reel/reel/cmd/")
+			time.Sleep(35 * time.Second)
+			fmt.Fprint(out, "reel\t35.0s\n")
+			time.Sleep(30 * time.Second)
+			fmt.Fprint(out, "FAIL\tgithub.com/fapost-reel/reel/adapters/project/git\t30.0s\nFAIL")
+			return errors.New("exit status 1")
+		}}
+		var out bytes.Buffer
+		if (maker{run: w.run, out: &out}).tested(context.Background(), t.TempDir()) {
+			t.Error("tests that failed passed")
+		}
+		want := `Testing on this Mac, which takes several minutes: ./cmd/reel/ ./adapters/project/git/ ./internal/turn/
+in-turn: waiting for the turn, held by /other since 10:00:00
+still waiting for the turn after 30s
+in-turn: waited 40 s
+still testing after 20s: ./cmd/reel/ (0 of 3 done)
+ok  	github.com/fapost-reel/reel/cmd/reel	35.0s
+still testing after 50s: ./adapters/project/git/ (1 of 3 done)
+FAIL	github.com/fapost-reel/reel/adapters/project/git	30.0s
+FAIL
+The tests of this Mac failed after 1m5s
+`
+		if out.String() != want {
+			t.Errorf("said:\n%s\nwant:\n%s", out.String(), want)
+		}
+	})
 }

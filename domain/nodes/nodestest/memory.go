@@ -187,6 +187,16 @@ func (r *records) Events(after int64, limit int) ([]journal.Event, error) {
 	}
 	return out, nil
 }
+func (r *records) TaskEvents(project, task string) (out []journal.Event, err error) {
+	all, err := r.Events(0, 0)
+	for _, e := range all {
+		if e.Project == project && e.Task == task {
+			out = append(out, e)
+		}
+	}
+	return out, err
+}
+
 func (r *records) RunEvents(f nodes.EventFilter) ([]journal.Event, error) {
 	out := keep(r.events, func(e journal.Event) bool {
 		typed := len(f.Types) == 0 || slices.ContainsFunc(f.Types, func(t string) bool {

@@ -21,13 +21,18 @@ const DemoMark = "demo"
 // directory is what lets a program give the daemon commands.
 const (
 	socketName = "reel.sock"
-	lockName   = "reel.lock"
+	// toolsSocketName is the socket of an agent's tools: another file, so that a sandbox can be given
+	// it and not the one that gives a way into the page.
+	toolsSocketName = "tools.sock"
+	lockName        = "reel.lock"
 )
 
 // socketPath is where the socket of a data directory is. The system keeps a socket's path in a
 // short field, and says only "invalid argument" about a longer one.
-func socketPath(dir string) (string, error) {
-	path := filepath.Join(dir, socketName)
+func socketPath(dir string) (string, error) { return pathOf(dir, socketName) }
+
+func pathOf(dir, name string) (string, error) {
+	path := filepath.Join(dir, name)
 	// The size of the field, which a path must be shorter than.
 	if most := len(syscall.RawSockaddrUnix{}.Path) - 1; len(path) > most {
 		return "", fmt.Errorf("daemon: the path of the socket %s is too long: %d bytes, and a unix socket takes %d; use a shorter data directory", path, len(path), most)

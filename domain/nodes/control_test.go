@@ -491,3 +491,58 @@ func TestACancelledAttemptOfUnknownOutcomeWaits(t *testing.T) {
 		t.Errorf("run %s", got)
 	}
 }
+
+// agentCtx is a context of an action an agent takes through Reel's tools.
+func (h *harness) agentCtx() context.Context {
+	return nodes.As(h.ctx, journal.Who{Actor: journal.Agent, Conversation: "c-1", Client: "claude-code"})
+}
+
+// An agent lifts what an agent paused, and never what a person did. A person who pauses over an
+// agent's pause makes it theirs.
+func TestAnAgentDoesNotLiftAPersonsPause(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	agent := h.agentCtx()
+	r := h.manual("a")
+	a := h.claim(r.ID)
+
+	// Asked and not yet honoured: a resume and a take back are refused alike.
+	h.must(h.engine.Pause(h.ctx, r.ID, ""))
+	for name, err := range map[string]error{"resume": h.engine.Resume(agent, r.ID, ""), "take back": h.engine.TakeBack(agent, r.ID, "")} {
+		if !refused(err) {
+			t.Errorf("%s of a person's pause by an agent: %v", name, err)
+		}
+	}
+	h.must(h.engine.Finish(h.ctx, a.ID, output(artifacts.Specification)))
+	h.held(r.ID)
+	if err := h.engine.Resume(agent, r.ID, ""); !refused(err) {
+		t.Errorf("an agent resumed a person's pause: %v", err)
+	}
+	h.paused(r.ID)
+	h.must(h.engine.Resume(h.ctx, r.ID, ""))
+
+	// An agent's own pause an agent lifts.
+	h.must(h.engine.Pause(agent, r.ID, ""))
+	asked := h.kind(r.ID, "pause")
+	if last := asked[len(asked)-1]; last.By != journal.Agent || last.Conversation != "c-1" || last.Client != "claude-code" {
+		t.Errorf("the agent's pause = %+v", last)
+	}
+	h.must(h.engine.Resume(agent, r.ID, ""))
+
+	// A person's pause over an agent's is written, and then only the person lifts it.
+	h.must(h.engine.Pause(agent, r.ID, ""))
+	h.must(h.engine.Pause(h.ctx, r.ID, "mine now"))
+	if err := h.engine.Resume(agent, r.ID, ""); !refused(err) {
+		t.Errorf("an agent resumed what a person had taken over: %v", err)
+	}
+	h.must(h.engine.Resume(h.ctx, r.ID, ""))
+}
+
+// A pause of a conversation is nobody's but the person's who talks.
+func TestAnAgentDoesNotLiftAConversationsPause(t *testing.T) {
+	h, r := analysed(t)
+	h.open(r.ID, "analyze")
+	delete(h.live, r.ID)
+	if err := h.engine.Resume(h.agentCtx(), r.ID, ""); !refused(err) {
+		t.Errorf("an agent resumed the pause of a conversation: %v", err)
+	}
+}

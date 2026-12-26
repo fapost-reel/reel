@@ -167,3 +167,21 @@ func TestAP1AgainInTheSameFileIsNamed(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// An agent's pause and resume are no decision of a person, so the count of refusals goes on.
+func TestAnAgentDoesNotOpenANewWindow(t *testing.T) {
+	h := newHarness(t, nodes.Stops)
+	r := h.stubborn(nodes.Stops)
+	h.send(miscounted(1))
+	h.send(miscounted(2))
+	agent := h.agentCtx()
+	h.must(h.engine.Pause(agent, r.ID, ""))
+	h.must(h.engine.Resume(agent, r.ID, ""))
+	if got := h.run(r.ID); got.Status == nodes.RunReady {
+		h.must(h.activate())
+	}
+	h.send(miscounted(3))
+	if got := h.run(r.ID); got.Status != nodes.RunWaiting || got.Need != nodes.NeedAttempts {
+		t.Fatalf("%s %s %q: the agent's decision started the count anew", got.Status, got.Need, got.Reason)
+	}
+}

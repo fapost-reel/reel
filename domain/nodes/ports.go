@@ -113,6 +113,8 @@ type Tx interface {
 	AppendEvent(journal.Event) error
 	// Events returns those after the cursor, at most limit of them; 0 means all.
 	Events(after int64, limit int) ([]journal.Event, error)
+	// TaskEvents are the events of one task of a project, with and without a run, oldest first.
+	TaskEvents(project, task string) ([]journal.Event, error)
 	RunEvents(EventFilter) ([]journal.Event, error)
 	// LastEvent is the number of the newest event, 0 when there is none.
 	LastEvent() (int64, error)
@@ -154,6 +156,21 @@ type EventFilter struct {
 	After, Before int64
 	Limit         int
 }
+
+// Queueing is one task of a batch that goes into the queue.
+type Queueing struct {
+	ID       string
+	Priority int
+	After    []After
+	// New is what the task will be made from, nil for one that is there.
+	New *NewTask
+}
+
+// After says that a task waits for another one, and why.
+type After struct{ Task, Reason string }
+
+// BriefEdit is a change of a brief: a nil field stays as it is, an empty section is emptied.
+type BriefEdit struct{ Title, Goal, Scope, Acceptance, Notes *string }
 
 // Content keeps the bytes of artifacts under their digest. Put returns once they would survive a
 // crash, so it comes before the transaction that names them: bytes nobody names do no harm, a
@@ -339,6 +356,19 @@ type Tasks interface {
 	Standing(root string) (map[string]TaskStanding, error)
 	// Enqueue files a task in the queue at a priority, 0 to 5 or NoPriority.
 	Enqueue(root, id string, priority int) error
+	// CheckAll says what EnqueueAll of the batch would refuse, tasks that are not made yet among it, and
+	// writes nothing. EnqueueAll writes every line of the batch in one change of the queue, or none:
+	// each task at its priority, with what it waits for. A task waits only for one of the batch or one
+	// that is queued.
+	CheckAll(root string, batch []Queueing) error
+	EnqueueAll(root string, batch []Queueing) error
+	// Unstarted refuses (ErrRefused) a task that Jig has started, holds or does not call active.
+	Unstarted(root, id string) error
+	// EditBrief changes the title and sections of task.md and keeps the rest of it, and gives the file
+	// as it was and as it is now. It refuses (ErrFileChanged) a file whose digest is not the expected
+	// one, and what Unstarted refuses. ReplaceBrief puts content in place of a brief with that digest.
+	EditBrief(root, id string, edit BriefEdit, expected string) (before, after []byte, err error)
+	ReplaceBrief(root, id string, content []byte, expected string) error
 	MayStart(root, id string) error
 	MayStartNew(root string, task NewTask) error
 	ChangeQueue(root string, change QueueChange) error

@@ -284,7 +284,9 @@ type Decision struct {
 	Options        []string
 	Choice, Reason string
 	By             journal.Actor
-	At             time.Time
+	// Conversation and Client say where an agent decided; empty for every other actor.
+	Conversation, Client string
+	At                   time.Time
 }
 
 // outputOf is the last artifact of a kind among the given ones.

@@ -85,15 +85,24 @@ func (c *change) touch(run string) {
 	c.moved[run] = true
 }
 
-// AppendEvent is the one way an event is written, so that each says which Reel wrote it.
+// AppendEvent is the one way an event is written, so that each says which Reel wrote it, and an
+// agent's in which conversation.
 func (c *change) AppendEvent(ev journal.Event) error {
 	ev.Version = c.version
+	if ev.Actor == journal.Agent {
+		who := whoOf(c.ctx)
+		ev.Conversation, ev.Client = who.Conversation, who.Client
+	}
 	return c.Tx.AppendEvent(ev)
 }
 
 func (e *Engine) write(ctx context.Context, by journal.Actor, fn func(*change) error) error {
 	if e.Version == "" {
 		return fmt.Errorf("%w: the engine has no version to write into the journal", ErrRefused)
+	}
+	// Every method a person calls names them; only that name gives way to whoever acts for them.
+	if who := whoOf(ctx); by == journal.Person && who.Actor != "" {
+		by = who.Actor
 	}
 	var gated []string
 	var moved map[string]bool
@@ -179,6 +188,10 @@ func (c *change) moveAttempt(r *Run, n *Node, a *Attempt, to AttemptStatus, reas
 
 func (c *change) decide(d Decision) error {
 	d.By, d.At = c.by, c.now
+	if d.By == journal.Agent {
+		who := whoOf(c.ctx)
+		d.Conversation, d.Client = who.Conversation, who.Client
+	}
 	if err := c.AppendDecision(d); err != nil {
 		return err
 	}
@@ -435,7 +448,12 @@ func (e *Engine) CreateTask(ctx context.Context, project string, task NewTask) e
 	if err := e.Tasks.Create(p.Path, task); err != nil {
 		return err
 	}
-	if _, _, err := e.SyncTask(ctx, project, task.ID); err != nil {
+	writer := journal.Person
+	// The brief an agent filed is not a person's.
+	if byAgent(ctx) {
+		writer = journal.Agent
+	}
+	if _, _, err := e.syncTask(ctx, project, task.ID, writer); err != nil {
 		return fmt.Errorf("%w: %w", ErrTaskSaved, err)
 	}
 	if card == nil {
@@ -465,6 +483,12 @@ func (e *Engine) project(ctx context.Context, id string) (p Project, err error) 
 // as a version of its own with a warning; a run that has started stays on the version it pinned.
 // It returns the files and the id of the current brief.
 func (e *Engine) SyncTask(ctx context.Context, project, task string) (TaskFiles, string, error) {
+	return e.syncTask(ctx, project, task, journal.Person)
+}
+
+// syncTask is SyncTask for a brief Reel sees for the first time and whose writer is known. Who reads
+// a brief first says nothing of who wrote it: only CreateTask, which writes one, names another.
+func (e *Engine) syncTask(ctx context.Context, project, task string, writer journal.Actor) (TaskFiles, string, error) {
 	var files TaskFiles
 	p, err := e.project(ctx, project)
 	if err != nil {
@@ -502,7 +526,7 @@ func (e *Engine) SyncTask(ctx context.Context, project, task string) (TaskFiles,
 			brief = last.ID
 			return nil
 		}
-		producer, inputs := artifacts.Producer{Actor: journal.Person}, []string(nil)
+		producer, inputs := artifacts.Producer{Actor: writer}, []string(nil)
 		if known {
 			producer.Actor, inputs = journal.ExternalEdit, []string{last.ID}
 			warning := journal.Event{Scope: scope, Type: "brief.changed_outside", Actor: journal.ExternalEdit, OccurredAt: c.now, RecordedAt: c.now,
@@ -692,7 +716,7 @@ func (e *Engine) Enqueue(ctx context.Context, project, task string, priority int
 		return err
 	}
 	return e.write(ctx, journal.Person, func(c *change) error {
-		return c.event(journal.Scope{Project: project, Task: task}, "task.queued", strconv.Itoa(priority))
+		return c.event(journal.Scope{Project: project, Task: task}, taskQueued, strconv.Itoa(priority))
 	})
 }
 

@@ -120,8 +120,7 @@ func (h *Handler) CheckAgain(r *web.Request) *web.Response {
 // onPull does one thing to the pull request of a finished run, if it still stands as the page showed
 // it. The run has ended, so no stop names what is answered.
 func (h *Handler) onPull(r *web.Request, shown func(nodes.PullStanding) bool, do func(context.Context, string) error) *web.Response {
-	h.acting.Lock()
-	defer h.acting.Unlock()
+	defer h.Acts.Acting()()
 	id := r.PathValue("run")
 	var now nodes.PullStanding
 	if err := h.Store.Read(r, func(tx nodes.Tx) error {

@@ -3,24 +3,20 @@ package runs
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"go.laravel.com/web"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 )
 
-// Named says what an action answers: the node the run waited at and the number of the event by
-// which it began to wait, as the page showed them. A later stop at the same node has another.
-type Named struct {
-	Node string `json:"node"`
-	Stop int64  `json:"stop"`
-}
+// Named says what an action answers: the stop as the page showed it.
+type Named = acts.Named
 
 type answerForm struct {
 	Named
@@ -77,7 +73,7 @@ func (h *Handler) Class(r *web.Request) *web.Response {
 // again only where a manual run still stands.
 func (h *Handler) Repeat(r *web.Request) *web.Response {
 	return h.onStop(r, func(ctx context.Context, run string) error {
-		if err := h.stands(ctx, run, nodes.NeedStopped, nodes.NeedUnknown); err != nil {
+		if err := h.Acts.Stands(ctx, run, nodes.NeedStopped, nodes.NeedUnknown); err != nil {
 			return err
 		}
 		return h.Engine.Repeat(ctx, run)
@@ -109,7 +105,7 @@ func (h *Handler) told(r *web.Request) (form control, refused *web.Response) {
 	if err != nil {
 		return form, web.Fail(err)
 	}
-	if form.Why = strings.Join(strings.Fields(form.Why), " "); utf8.RuneCountInString(form.Why) > reasonLimit {
+	if form.Why = strings.Join(strings.Fields(form.Why), " "); utf8.RuneCountInString(form.Why) > acts.ReasonLimit {
 		return form, web.Invalid("action", "Shorten the reason to 1000 characters.")
 	}
 	return form, nil
@@ -129,7 +125,7 @@ func (h *Handler) Pause(r *web.Request) *web.Response {
 	if refused != nil {
 		return refused
 	}
-	return h.act(r, nil, "", func(ctx context.Context, run string) error { return h.Engine.Pause(ctx, run, form.Why) })
+	return h.answered(h.Acts.Pause(r, r.PathValue("project"), r.PathValue("run"), form.Why), "")
 }
 
 // Resume goes on from the pause the page showed, or takes back one that was only asked for.
@@ -138,16 +134,7 @@ func (h *Handler) Resume(r *web.Request) *web.Response {
 	if refused != nil {
 		return refused
 	}
-	at := form.at()
-	return h.act(r, at, "", func(ctx context.Context, run string) error {
-		if at == nil {
-			return h.Engine.TakeBack(ctx, run, form.Why)
-		}
-		if err := h.stands(ctx, run, nodes.NeedPaused); err != nil {
-			return err
-		}
-		return h.Engine.Resume(ctx, run, form.Why)
-	})
+	return h.answered(h.Acts.Resume(r, r.PathValue("project"), r.PathValue("run"), form.Why, form.at()), "")
 }
 
 // StopStage ends the attempt the page showed, and no other.
@@ -156,7 +143,7 @@ func (h *Handler) StopStage(r *web.Request) *web.Response {
 	if refused != nil {
 		return refused
 	}
-	return h.act(r, nil, "", func(ctx context.Context, run string) error { return h.Engine.Stop(ctx, run, form.Attempt, form.Why) })
+	return h.answered(h.Acts.Stop(r, r.PathValue("project"), r.PathValue("run"), form.Attempt, form.Why), "")
 }
 
 // HoldMerge asks for the pull request of a finished run not to be merged.
@@ -182,22 +169,6 @@ func (h *Handler) EndExternal(r *web.Request) *web.Response {
 	return h.act(r, nil, "", func(ctx context.Context, run string) error { return h.Engine.EndExternal(ctx, run, form.Wait) })
 }
 
-// stands asks, before a run that waits for one of the needs, or for anything when none is named, goes
-// on, whether its checkout is still where the run began. A Reel that leads no runs has nothing to ask.
-func (h *Handler) stands(ctx context.Context, run string, needs ...nodes.Need) error {
-	if h.Machine == nil {
-		return nil
-	}
-	var r nodes.Run
-	if err := h.Store.Read(ctx, func(tx nodes.Tx) (err error) {
-		r, err = tx.Run(run)
-		return err
-	}); err != nil || r.Status != nodes.RunWaiting || len(needs) > 0 && !slices.Contains(needs, r.Need) {
-		return err
-	}
-	return h.Machine.Stands(ctx, run)
-}
-
 // Cancel asks for a run to be closed: the one of the header, whatever it does, or the one of a
 // stop, which closes only a run that still waits there.
 func (h *Handler) Cancel(r *web.Request) *web.Response {
@@ -209,33 +180,17 @@ func (h *Handler) Cancel(r *web.Request) *web.Response {
 }
 
 // act does one thing to a run of the project, after seeing that the run still stands where the page
-// showed it; at is nil for what fits any state. It leads to the address to, or back to the page it
-// came from when to is empty.
-//
-// One action at a time: nothing but an action moves a run that waits, so it stands where it was seen
-// until this one is done.
+// showed it (acts.Acts.Act), and answers the page.
 func (h *Handler) act(r *web.Request, at *Named, to string, do func(context.Context, string) error) *web.Response {
-	h.acting.Lock()
-	defer h.acting.Unlock()
-	id := r.PathValue("run")
-	var now Named
-	if err := h.Store.Read(r, func(tx nodes.Tx) error {
-		run, err := tx.Run(id)
-		if err != nil {
-			return err
-		}
-		if run.Project != r.PathValue("project") {
-			return nodes.ErrNotFound
-		}
-		now, err = stopOf(tx, run)
-		return err
-	}); err != nil {
-		return frame.Fail(err)
-	}
-	if at != nil && *at != now {
+	return h.answered(h.Acts.Act(r, r.PathValue("project"), r.PathValue("run"), at, do), to)
+}
+
+// answered leads to the address to, or back to the page the action came from when to is empty, and
+// says in place why nothing was done.
+func (h *Handler) answered(err error, to string) *web.Response {
+	switch {
+	case errors.Is(err, acts.ErrMoved):
 		return web.Invalid("action", movedOn)
-	}
-	switch err := do(r, id); {
 	case errors.Is(err, nodes.ErrRefused):
 		return web.Invalid("action", "Nothing was done. "+said(err))
 	case err != nil:
@@ -245,20 +200,4 @@ func (h *Handler) act(r *web.Request, at *Named, to string, do func(context.Cont
 		return web.Redirect(to)
 	}
 	return web.Back()
-}
-
-// stopOf is where a run waits, or nothing when it does not.
-func stopOf(tx nodes.Tx, run nodes.Run) (Named, error) {
-	if run.Status != nodes.RunWaiting {
-		return Named{}, nil
-	}
-	made, err := tx.Nodes(run.ID)
-	if err != nil || len(made) == 0 {
-		return Named{}, err
-	}
-	events, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{"run." + string(nodes.RunWaiting)}, Limit: 1})
-	if err != nil || len(events) == 0 {
-		return Named{}, err
-	}
-	return Named{Node: made[len(made)-1].ID, Stop: events[len(events)-1].Seq}, nil
 }

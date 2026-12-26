@@ -28,7 +28,7 @@ paths:
   - "adapters/builds/**"
   - domain/nodes/other.go
 summary: What implementations of Store, Content, Source, Bases, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram and Desktop, and whoever signals the end of an external stage, may, must and must not do.
-reviewed_at: 2026-12-25
+reviewed_at: 2026-12-26
 ---
 # What the core's ports promise
 
@@ -45,6 +45,8 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST, under a limit, give the oldest events after the cursor from `Events`, which a follower reads on from, and the
   newest ones from `RunEvents`, which a page shows. Both come oldest first.
 - MUST refuse a second change under way of the same kind for a project, and give the changes of the kind it is asked for alone.
+- MUST give in `TaskEvents` every event of one task of a project, with a run or without, oldest first, and keep the
+  conversation and client of an agent's events and decisions.
 - MUST give the rows of a task's findings in the order they were added, and refuse an unknown severity or status and a
   deferred P0 or P1; it changes and removes none of them. Asked of the task `""`, `Findings` gives the rows of every task
   of the project, and of no other.
@@ -367,6 +369,14 @@ attempt alone.
   (`ErrFileChanged`); make no task folder (`ErrNotFound`); and say with `ErrReceiptKept`, having written the rest, that
   the receipt left in the folder is one Jig signed.
 - MUST skip in `Ledgers` a task whose ledger cannot be read.
+- MUST say in `CheckAll` what `EnqueueAll` of the batch would refuse, tasks not made yet among it, and write nothing.
+- MUST write in `EnqueueAll` every line and wait of a batch in one change of the queue or none, checked against the queue
+  as it is then written: a task waits only for one of the batch or one that is queued.
+- MUST refuse in `Unstarted` (`ErrRefused`) a task that is not active in Jig, is paused, was started there or is held by a
+  live session of it.
+- MUST in `EditBrief` change the title and the named sections and keep every other line; refuse a file whose digest is not
+  the expected one (`ErrFileChanged`), what `Unstarted` refuses, and an edit that would leave no goal, open a heading of a
+  section's level or move the task to another level of the queue. `ReplaceBrief` puts bytes back only over the digest given.
 - MUST NOT put Reel's own data into Jig's files, or change the queue while reading it.
 
 **Signals of external stages** (`Engine.EndExternal` in `domain/nodes`), whoever tells Reel that a stage outside is over; so far the page alone

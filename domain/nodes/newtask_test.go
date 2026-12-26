@@ -64,7 +64,7 @@ type stuck struct{ *nodestest.Tasks }
 
 func (stuck) Enqueue(string, string, int) error { return errors.New("the disk is full") }
 
-func filing(t *testing.T) (*nodes.Engine, *nodestest.Tasks, string) {
+func oneFiling(t *testing.T) (*nodes.Engine, *nodestest.Tasks, string) {
 	h := newHarness(t, nodes.Off)
 	files := &nodestest.Tasks{}
 	h.engine.Tasks = files
@@ -72,7 +72,7 @@ func filing(t *testing.T) (*nodes.Engine, *nodestest.Tasks, string) {
 }
 
 func TestAFiledTaskStandsInTheQueue(t *testing.T) {
-	e, files, project := filing(t)
+	e, files, project := oneFiling(t)
 	ctx := context.Background()
 	if err := e.FileTask(ctx, project, newTask("a"), 0); err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func TestAQueueThatCannotBeReadRefusesBeforeTheTaskIsMade(t *testing.T) {
 		"another version": {nodes.ErrUnreadable, 3, nodes.ErrUnreadable},
 		"no such level":   {nil, 6, nodes.ErrRefused},
 	} {
-		e, files, project := filing(t)
+		e, files, project := oneFiling(t)
 		files.FailQueue(c.fail)
 		err := e.FileTask(context.Background(), project, newTask("a"), c.priority)
 		if !errors.Is(err, c.is) || errors.Is(err, nodes.ErrTaskSaved) {
@@ -108,7 +108,7 @@ func TestAQueueThatCannotBeReadRefusesBeforeTheTaskIsMade(t *testing.T) {
 // What fails once the folder is there says that the task is saved; what is refused before does not.
 func TestAFailureAfterTheTaskWasMadeSaysItIsSaved(t *testing.T) {
 	ctx := context.Background()
-	e, files, project := filing(t)
+	e, files, project := oneFiling(t)
 	e.Tasks = stuck{files}
 	if err := e.FileTask(ctx, project, newTask("a"), 1); !errors.Is(err, nodes.ErrTaskSaved) || !strings.Contains(err.Error(), "the disk is full") {
 		t.Errorf("not queued: %v", err)
