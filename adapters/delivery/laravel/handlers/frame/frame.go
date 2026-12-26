@@ -267,7 +267,8 @@ func scriptMark(tx nodes.Tx, r nodes.Run) (string, error) {
 }
 
 // asksMerge reports whether a finished run waits for a person's answer about its merge: a manual run
-// that was to be merged, or one of the autopilot whose change raises the version.
+// that was to be merged, or one of the autopilot whose change raises the version or
+// was not all checked here.
 func asksMerge(tx nodes.Tx, r nodes.Run) (bool, error) {
 	if r.Status != nodes.RunCompleted || r.Reach != reach.Merge {
 		return false, nil

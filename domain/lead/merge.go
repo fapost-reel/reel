@@ -30,8 +30,8 @@ const (
 // A merge made by somebody else is found by watch.go where this wait is not.
 //
 // A manual run's pull request is merged only after a person's yes, and so is one of the autopilot
-// that raises the version or cannot be told not to, or left a check to CI: a green CI does not say
-// that it ran that one. Once its checks have passed they are asked, the
+// that raises the version or cannot be told not to, that left a check to CI, or that Reel did not check
+// itself: a green CI does not say what it ran. Once its checks have passed they are asked, the
 // forge is left alone until they answer, and after a yes the checks are looked at anew, for as long
 // as after ship.
 //
@@ -133,6 +133,8 @@ type due struct {
 	pull   nodes.PullStanding
 	// left are the names of what its verification left to CI.
 	left []string
+	// own is what is known of the checks Reel ran itself.
+	own nodes.OwnChecks
 	// within is the project's wait for checks.
 	within time.Duration
 }
@@ -165,6 +167,9 @@ func (l *Leader) due(ctx context.Context) (out []due, err error) {
 			d := due{run: r, root: p.Path, account: p.Account, now: p.Reach, manual: !r.Mode.Autopilot(), pull: standing,
 				within: time.Duration(p.ChecksWait) * time.Minute}
 			if d.left, err = nodes.LeftOf(tx, r.ID); err != nil {
+				return err
+			}
+			if d.own, err = nodes.OwnChecksOf(tx, r.ID); err != nil {
 				return err
 			}
 			made, err := tx.Nodes(r.ID)
@@ -285,8 +290,8 @@ func (l *Leader) merge(ctx context.Context, d due, before look) look {
 			l.ended(ctx, d.run.ID, false, v.reason)
 		}
 	case mergeIt:
-		// A release is the person's in every mode.
-		if (d.manual || pull.Version.Holds() || last.Held || len(d.left) > 0) && d.pull.Yes.IsZero() {
+		// A release is the person's in every mode, and so is work that Reel did not check itself.
+		if (d.manual || pull.Version.Holds() || last.Held || len(d.left) > 0 || !d.own.All()) && d.pull.Yes.IsZero() {
 			l.ask(ctx, d.run.ID, pull.Commit)
 			// The looks after the yes are counted anew.
 			return ""

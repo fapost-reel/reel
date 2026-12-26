@@ -108,6 +108,7 @@ func TestAProjectWithoutScriptsGoesAsBefore(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.guarded()
+		w.source.Settings = settings.Team{}
 		r := w.auto("a", nodes.Free)
 		stop := w.daemon(w.store)
 		defer stop()
@@ -243,6 +244,7 @@ func TestARefusalIsNotTakenForWhatWasSent(t *testing.T) {
 		w := newWorld(t)
 		w.guarded()
 		w.source.Settings = projectScripts
+		w.source.Settings.Profiles = []string{"generic", "go"}
 		w.reach(reach.Merge)
 		w.outbox.state.Passed = 1
 		refused := false

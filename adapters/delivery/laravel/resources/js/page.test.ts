@@ -6,7 +6,7 @@ import type { State } from './live'
 import Artifact from './components/Artifact.vue'
 import NodeInputs from './components/NodeInputs.vue'
 import Project from './pages/Project.vue'
-import type { Node, NodeBrief, Run, Stage, Sum, Waiting } from './types'
+import type { Node, NodeBrief, OwnChecks, Run, Stage, Sum, Waiting } from './types'
 
 const connection = vi.hoisted(() => ({ state: 'live' as string, chosen: vi.fn() }))
 vi.mock('./socket', () => ({ frameProps: [], choose: connection.chosen, useLive: () => ref(connection.state as State) }))
@@ -255,6 +255,23 @@ describe('a run whose merge is for the person', () => {
         expect(some.text()).toContain('The checks passed. Not all of them ran here. Merge it?')
         expect(some.findAll('li').map((l) => l.text())).toEqual(['go: tests (go test), packages example.com/x/cmd/bar', 'risk test: a_test.go'])
         expect(ask(null).findAll('li')).toEqual([])
+    })
+
+    it('says why it waits where Reel did not check the work itself', () => {
+        const ask = (own: OwnChecks | null, left: string[] | null = null) =>
+            show({ run: { ...done, mode: 'free', own, asked: { ...done.asked!, left } }, waiting: null, runs: [entry({})] }).find('.dock').text()
+        const why = 'Reel merges by itself only what it checked itself, and a green CI does not say what it ran.'
+        for (const [own, lack] of [
+            [{ known: true, ran: false, without: null }, 'Reel ran none of its own'],
+            [{ known: true, ran: true, without: ['dart', 'jvm'] }, 'Reel does not run those of dart, jvm'],
+            [{ known: false, ran: false, without: null }, 'Reel cannot tell whether it ran its own'],
+        ] as [OwnChecks, string][]) {
+            expect(ask(own)).toContain(`The checks on GitHub passed, but ${lack}. Merge it?`)
+            expect(ask(own)).toContain(why)
+        }
+        expect(ask({ known: true, ran: false, without: null }, ['go: tests'])).toContain('but Reel ran none of its own. Merge it?')
+        expect(ask(null)).toContain('The checks passed. Merge it?')
+        expect(ask(null)).not.toContain(why)
     })
 
     it('says that the version is raised, from what to what, or that Reel cannot tell', () => {
