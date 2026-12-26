@@ -23,7 +23,6 @@ import (
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/notices"
-	"github.com/fapost-reel/reel/domain/release"
 	"github.com/fapost-reel/reel/domain/secrets"
 	rules "github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/tracker"
@@ -200,8 +199,8 @@ func (s *starter) ReadSpecs(ctx context.Context, project string) (lead.Specs, er
 	return s.leader.ReadSpecs(ctx, project)
 }
 
-func (s *starter) ReadRelease(ctx context.Context, project string, known *release.Since) (lead.Release, error) {
-	return s.leader.ReadRelease(ctx, project, known)
+func (s *starter) ReadRelease(ctx context.Context, project string, known *lead.Release, prefix *string) (lead.Release, error) {
+	return s.leader.ReadRelease(ctx, project, known, prefix)
 }
 
 func (s *starter) SendDecisions(ctx context.Context, project string, decisions []knowledge.Decision) (nodes.FileChange, error) {

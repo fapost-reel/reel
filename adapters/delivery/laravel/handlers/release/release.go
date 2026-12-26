@@ -17,12 +17,11 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
-	released "github.com/fapost-reel/reel/domain/release"
 )
 
 // Reader is what the leader gives of a project's next release.
 type Reader interface {
-	ReadRelease(ctx context.Context, project string, known *released.Since) (lead.Release, error)
+	ReadRelease(ctx context.Context, project string, known *lead.Release, prefix *string) (lead.Release, error)
 }
 
 type Handler struct {
@@ -36,14 +35,22 @@ type Handler struct {
 	// last is what was last read of each project's branch, for a live message and for a forge that
 	// stops answering.
 	mu   sync.Mutex
-	last map[string]kept
+	last map[choice]kept
 }
 
-// kept is the branch as it was last read, zero when it never was, and why the latest asking brought
+// choice is what a reading is of: a project and, where its tags have several prefixes, the one the
+// person chose.
+type choice struct {
+	project string
+	chosen  bool
+	prefix  string
+}
+
+// kept is the last reading of the branch, zero when there was none, and why the latest asking brought
 // nothing newer, "" when it did.
 type kept struct {
-	since released.Since
-	why   string
+	read lead.Release
+	why  string
 }
 
 // within bounds a request over all, in place of the framework's 30 s.
@@ -96,6 +103,8 @@ type answer struct {
 	// where it has one.
 	Released string `json:"released"`
 	Tag      *tag   `json:"tag"`
+	// Untagged says that the last release is merged and not tagged: Tag is then that of the one before.
+	Untagged bool `json:"untagged"`
 	// Described says that the branch tells what the last release's notes cover.
 	Described  bool     `json:"described"`
 	Prefixes   []string `json:"prefixes"`
@@ -117,8 +126,9 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 	return inertia.Render("Release", f.Props())
 }
 
-// Read answers with what the next release holds. With "live" the branch as it was last read is kept
-// and only the tasks' files and Reel's records are read anew.
+// Read answers with what the next release holds. With "live" the branch as it was last read is kept,
+// with the tasks of its changes, and only the queue and the tasks' files are read anew. "prefix"
+// chooses among tags of several prefixes.
 func (h *Handler) Read(r *web.Request) *web.Response {
 	project := r.PathValue("project")
 	if err := h.Store.Read(r, func(tx nodes.Tx) error {
@@ -134,14 +144,16 @@ func (h *Handler) Read(r *web.Request) *web.Response {
 	}
 	ctx, cancel := context.WithTimeout(r, within)
 	defer cancel()
-	read, stale, err := h.read(ctx, project, r.URL.Query().Get("live") != "")
+	query := r.URL.Query()
+	of := choice{project: project, chosen: query.Has("prefix"), prefix: query.Get("prefix")}
+	read, stale, err := h.read(ctx, of, query.Get("live") != "")
 	if err != nil {
 		h.Log.Warn("the release cannot be read", "project", project, "error", err)
 		out.Error = plain(err)
 		return web.JSON(out)
 	}
 	since := read.Since
-	out.Stale, out.Commit, out.Released, out.Described = stale, since.Tip, since.Release, since.Through != ""
+	out.Stale, out.Commit, out.Released, out.Described, out.Untagged = stale, since.Tip, since.Release, since.Through != "", since.Untagged
 	if read.Why != "" {
 		out.Why = plain(errors.New(read.Why))
 	}
@@ -170,40 +182,43 @@ func (h *Handler) Read(r *web.Request) *web.Response {
 // read takes the branch from the leader, or from what was read before: for a live message, which
 // asks the forge nothing whatever it said, and where the forge no longer answers. A branch that was
 // read before is then stale.
-func (h *Handler) read(ctx context.Context, project string, live bool) (lead.Release, bool, error) {
+func (h *Handler) read(ctx context.Context, of choice, live bool) (lead.Release, bool, error) {
+	var prefix *string
+	if of.chosen {
+		prefix = &of.prefix
+	}
 	h.mu.Lock()
-	last, ok := h.last[project]
+	last, ok := h.last[of]
 	h.mu.Unlock()
 	var got lead.Release
 	var err error
 	if !live || !ok {
-		if got, err = h.Reader.ReadRelease(ctx, project, nil); err != nil {
+		if got, err = h.Reader.ReadRelease(ctx, of.project, nil, prefix); err != nil {
 			return got, false, err
 		}
 		if got.Why == "" {
-			last, ok = kept{since: got.Since}, true
-			h.keep(project, last)
+			h.keep(of, kept{read: got})
 			return got, false, nil
 		}
 		// The branch read before stays; with none there is only why.
 		last.why = got.Why
-		h.keep(project, last)
-		if last.since.Tip == "" {
+		h.keep(of, last)
+		if last.read.Since.Tip == "" {
 			return got, false, nil
 		}
 	}
-	got, err = h.Reader.ReadRelease(ctx, project, &last.since)
+	got, err = h.Reader.ReadRelease(ctx, of.project, &last.read, prefix)
 	got.Why = last.why
-	return got, last.why != "" && last.since.Tip != "", err
+	return got, last.why != "" && last.read.Since.Tip != "", err
 }
 
-func (h *Handler) keep(project string, last kept) {
+func (h *Handler) keep(of choice, last kept) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.last == nil {
-		h.last = map[string]kept{}
+		h.last = map[choice]kept{}
 	}
-	h.last[project] = last
+	h.last[of] = last
 }
 
 func shown(t lead.ReleaseTask, state string) task {

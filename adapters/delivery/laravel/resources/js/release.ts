@@ -47,6 +47,8 @@ export interface Read {
     /** The commit that brought the last release, "" when there is none. */
     released: string
     tag: { name: string; number: string; at: string } | null
+    /** The last release is merged and not tagged: tag is that of the one before. */
+    untagged: boolean
     described: boolean
     prefixes: string[]
     changes: Change[]

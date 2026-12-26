@@ -22,18 +22,20 @@ const tip = "abababababababababababababababababababab"
 // leader stands for the leader: it gives the next of its answers and keeps what it was told the
 // branch was.
 type leader struct {
-	read  []lead.Release
-	known []*release.Since
+	read     []lead.Release
+	known    []*lead.Release
+	prefixes []*string
 }
 
-func (l *leader) ReadRelease(_ context.Context, _ string, known *release.Since) (lead.Release, error) {
+func (l *leader) ReadRelease(_ context.Context, _ string, known *lead.Release, prefix *string) (lead.Release, error) {
 	l.known = append(l.known, known)
+	l.prefixes = append(l.prefixes, prefix)
 	next := l.read[0]
 	if len(l.read) > 1 {
 		l.read = l.read[1:]
 	}
 	if known != nil {
-		next.Since, next.Why = *known, ""
+		next.Since, next.Changes, next.Why = known.Since, known.Changes, ""
 	}
 	return next, nil
 }
@@ -99,7 +101,7 @@ func TestTheAnswerIsWhatThePageReads(t *testing.T) {
 // A live message reads the tasks over the branch as it was read, and a forge that stops answering
 // leaves that branch on the page, said to be old, never an empty one.
 func TestTheBranchAsItWasSeenLast(t *testing.T) {
-	silent := lead.Release{Why: "ship: the forge was not reached: no network", Changes: given().Changes, Queue: given().Queue}
+	silent := lead.Release{Why: "ship: the forge was not reached: no network", Queue: given().Queue}
 	l := &leader{read: []lead.Release{given(), given(), silent}}
 	e, at := served(t, l)
 	read(e, at)
@@ -136,5 +138,18 @@ func TestNothingToShow(t *testing.T) {
 	e, at = served(t, nil)
 	if got := read(e, at); got["error"] != "Runs need macOS." {
 		t.Errorf("%v", got)
+	}
+}
+
+// The prefix a person chose goes with the reading, and a branch read for one choice is not another's.
+func TestTheChosenTagsGoWithTheReading(t *testing.T) {
+	l := &leader{read: []lead.Release{given()}}
+	e, at := served(t, l)
+	read(e, at)
+	read(e, at+"?live=1&prefix=api-")
+	read(e, at+"?live=1&prefix=")
+	read(e, at+"?live=1&prefix=api-")
+	if l.prefixes[0] != nil || l.known[1] != nil || *l.prefixes[1] != "api-" || l.known[2] != nil || *l.prefixes[2] != "" || l.known[3] == nil {
+		t.Errorf("prefixes %v, known %v", l.prefixes, l.known)
 	}
 }

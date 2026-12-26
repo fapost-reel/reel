@@ -21,8 +21,8 @@ const releaseRef = "refs/reel/release"
 
 // SinceRelease reads what the default branch of the project's origin holds since its last release.
 // The branch and the tags are asked of the forge in this call. The checkout at root is read for where
-// its origin is, and nothing is written there.
-func (r *Runtime) SinceRelease(ctx context.Context, root, account string) (release.Since, error) {
+// its origin is, and nothing is written there. prefix, when set, chooses among tags of several.
+func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix *string) (release.Since, error) {
 	var none release.Since
 	tip, err := r.Fresh(ctx, root, account)
 	if err != nil {
@@ -45,9 +45,13 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string) (relea
 	}
 	out := release.Since{Tip: tip}
 	tags, prefixes := release.Ranked(listed)
-	if len(prefixes) > 1 {
+	several := len(prefixes) > 1
+	if several {
 		out.Prefixes = prefixes
-		return out, nil
+		if prefix == nil || !slices.Contains(prefixes, *prefix) {
+			return out, nil
+		}
+		tags = slices.DeleteFunc(tags, func(t release.Tag) bool { return t.Prefix != *prefix })
 	}
 
 	dir := r.Copies.Of(root)
@@ -81,9 +85,16 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string) (relea
 		out.Tag, out.Tagged = tag, unix(made)
 		break
 	}
-	if at < 0 {
-		if at, err = line.described(ctx, mine); err != nil {
+	// A release that is merged and not yet tagged tells of itself in its commit, and the nearer the
+	// tip of the two is the last. Among several things released apart such a commit does not say
+	// whose it is, and taking another's would leave changes untold.
+	if !several {
+		described, err := line.described(ctx, mine)
+		if err != nil {
 			return none, err
+		}
+		if described >= 0 && (at < 0 || described < at) {
+			out.Untagged, at = at >= 0, described
 		}
 	}
 

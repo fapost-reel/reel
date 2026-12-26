@@ -3,6 +3,7 @@
 .rel-head { display: flex; flex-direction: column; gap: 8px; padding: 18px; border-bottom: 1px solid var(--line); }
 .rel-head h2 { font-size: 16px; }
 .rel-head p { max-width: 90ch; }
+.rel-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .rel-row { display: grid; grid-template-columns: minmax(200px, 1.6fr) 150px minmax(0, 1.2fr) 96px; gap: 4px 18px; align-items: center; min-height: 40px; padding: 6px 18px; border-bottom: 1px solid var(--line); }
 .rel-row > * { min-width: 0; overflow-wrap: anywhere; }
 .rel-row .what b, .rel-row .what > .c3 { display: block; }

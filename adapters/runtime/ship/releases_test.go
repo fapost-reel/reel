@@ -58,7 +58,7 @@ func (r *releasing) push() {
 func (r *releasing) since() release.Since {
 	r.t.Helper()
 	r.push()
-	got, err := r.ship.SinceRelease(context.Background(), r.person, "ada")
+	got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", nil)
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -203,6 +203,28 @@ func TestAReleaseWithNoTag(t *testing.T) {
 	}
 }
 
+// A release that is merged and not yet tagged is the last one all the same: what it told is not
+// listed a second time. The last tag stays the tag.
+func TestAReleaseThatIsNotTaggedYet(t *testing.T) {
+	t.Parallel()
+	r := newReleasing(t)
+	tagged := r.commit("a.txt", "Release 0.1.0")
+	r.tag("v0.1.0", tagged)
+	described := r.commit("feature.txt", "A feature")
+	_, merge := r.merged("task/release", "Release 0.2.0\n\nRelease-Notes-Through: "+described, "Release 0.2.0")
+	after := r.commit("after.txt", "After")
+
+	got := r.since()
+	if got.Release != merge || got.Through != described || !got.Untagged || got.Tag.Name != "v0.1.0" || got.Tagged.IsZero() || !slices.Equal(shas(got), []string{after}) {
+		t.Errorf("not tagged: %+v", got)
+	}
+
+	r.tag("v0.2.0", merge)
+	if got := r.since(); got.Release != merge || got.Untagged || got.Tag.Name != "v0.2.0" || !slices.Equal(shas(got), []string{after}) {
+		t.Errorf("tagged: %+v", got)
+	}
+}
+
 // Several things released apart: Reel picks none of them.
 func TestTagsOfSeveralPrefixes(t *testing.T) {
 	t.Parallel()
@@ -213,6 +235,15 @@ func TestTagsOfSeveralPrefixes(t *testing.T) {
 	if !slices.Equal(got.Prefixes, []string{"api-", "web-"}) || got.Release != "" || got.Tag.Name != "" || len(got.Commits) != 0 {
 		t.Errorf("%+v", got)
 	}
+
+	// Once a person says which tags are the releases, those alone tell the last one.
+	after := r.commit("c.txt", "c")
+	r.push()
+	api := "api-"
+	got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", &api)
+	if err != nil || got.Tag.Name != "api-1.2.0" || !slices.Equal(got.Prefixes, []string{"api-", "web-"}) || len(got.Commits) != 2 || got.Commits[0].SHA != after {
+		t.Errorf("%+v, %v", got, err)
+	}
 }
 
 // An origin that does not answer is an error, never a branch with nothing in it.
@@ -222,7 +253,7 @@ func TestASilentOriginTellsNoRelease(t *testing.T) {
 	r.tag("v0.1.0", r.commit("a.txt", "a"))
 	r.since()
 	r.forge.address = "/nowhere.git"
-	got, err := r.ship.SinceRelease(context.Background(), r.person, "ada")
+	got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", nil)
 	if executors.FailureOf(err).Kind != executors.Network || got.Tip != "" || len(got.Commits) != 0 {
 		t.Errorf("%+v, %v", got, err)
 	}

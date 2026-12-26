@@ -24,6 +24,9 @@ const read = ref<Read | null>(null)
 /** Why the last reading brought nothing. */
 const failed = ref('')
 
+/** The prefix of the tags that are this project's releases, where they have several; kept on the page alone. */
+const prefix = ref<string | null>(null)
+
 /** The window's focus asks git and the forge again no sooner than this; before it, the tasks' files alone. */
 const freshFor = 30_000
 
@@ -43,7 +46,8 @@ async function load(live = false) {
     }
     let got: Read
     try {
-        got = await ask<Read>(address.value + (live ? '?live=1' : ''))
+        const query = [prefix.value === null ? '' : 'prefix=' + encodeURIComponent(prefix.value), live ? 'live=1' : ''].filter(Boolean).join('&')
+        got = await ask<Read>(address.value + (query && '?' + query))
     } catch {
         if (mine === asked) failed.value = 'Reel does not answer, so the release could not be read.'
         return
@@ -75,9 +79,18 @@ onMounted(() => {
 })
 onBeforeUnmount(() => window.removeEventListener('focus', focused))
 
-const first = computed(() => !!read.value && !read.value.released && !read.value.prefixes.length)
-const heading = computed(() => (read.value!.tag ? 'The release after ' + read.value!.tag.number : first.value ? 'The first release' : 'The next release'))
-const since = computed(() => (read.value!.tag ? read.value!.tag.number : read.value!.released ? 'the last release' : 'the first commit'))
+function choose(of: string) {
+    prefix.value = of
+    void load()
+}
+
+/** Tags of several prefixes, and the person has not said which are the releases. */
+const undecided = computed(() => !!read.value?.prefixes.length && !read.value.prefixes.includes(prefix.value!))
+const first = computed(() => !!read.value && !read.value.released && !undecided.value)
+/** The tag of the last release; none where that one is not tagged yet. */
+const tag = computed(() => (read.value!.untagged ? null : read.value!.tag))
+const heading = computed(() => (tag.value ? 'The release after ' + tag.value.number : first.value ? 'The first release' : 'The next release'))
+const since = computed(() => (tag.value ? tag.value.number : read.value!.released ? 'the last release' : 'the first commit'))
 
 // A long list is folded until asked.
 const all = ref({ changes: false, queue: false })
@@ -103,11 +116,15 @@ const request = (n: number) => (n ? forge.value.Request + ' ' + forge.value.sigi
                 </div>
                 <div v-if="read.commit" class="rel-head">
                     <h2>{{ heading }}</h2>
-                    <p class="c2">
-                        <template v-if="read.prefixes.length">Tags of several prefixes name numbers ({{ read.prefixes.join(', ') }}), so Reel cannot tell which release was the last one.</template>
-                        <template v-else-if="first">The project has no release yet: no tag names a number. The notes of a first release tell what the project does, not every pull request.</template>
+                    <div v-if="read.prefixes.length" class="rel-choice">
+                        <p>Which tags are this project’s releases?</p>
+                        <button v-for="p in read.prefixes" :key="p" type="button" class="btn small" :aria-pressed="p === prefix" @click="choose(p)">{{ p || 'No prefix' }}</button>
+                    </div>
+                    <p v-if="!undecided" class="c2">
+                        <template v-if="first">The project has no release yet: no tag names a number. The notes of a first release tell what the project does, not every pull request.</template>
                         <template v-else>
-                            <template v-if="read.tag">The last release is <b>{{ read.tag.number }}</b>, tagged <code>{{ read.tag.name }}</code> on {{ day(read.tag.at) }}.</template>
+                            <template v-if="tag">The last release is <b>{{ tag.number }}</b>, tagged <code>{{ tag.name }}</code> on {{ day(tag.at) }}.</template>
+                            <template v-else-if="read.untagged">The last release is merged, as commit <code>{{ read.released.slice(0, 7) }}</code>, and not tagged yet; the last tag is <code>{{ read.tag!.name }}</code>.</template>
                             <template v-else>No tag names the number of the last release, which came with commit <code>{{ read.released.slice(0, 7) }}</code>.</template>
                             What is merged goes in by itself.<template v-if="!read.described"> What was merged between its notes and the release is not known.</template>
                         </template>
@@ -128,7 +145,7 @@ const request = (n: number) => (n ? forge.value.Request + ' ' + forge.value.sigi
                         </li>
                     </ul>
                 </section>
-                <section v-if="read.commit && !read.prefixes.length" aria-labelledby="rel-in">
+                <section v-if="read.commit && !undecided" aria-labelledby="rel-in">
                     <h2 id="rel-in" class="queue-head">Already in, since {{ since }} <span class="c3">{{ read.changes.length }}</span></h2>
                     <p v-if="!read.changes.length" class="rel-line c2">Nothing is merged since {{ since }}.</p>
                     <ul v-else>

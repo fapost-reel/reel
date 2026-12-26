@@ -143,21 +143,23 @@ func TestAReleaseKeepsItsPlaceUntilItIsAnswered(t *testing.T) {
 
 // releases stands for the adapter that asks origin.
 type releases struct {
-	since releasing.Since
-	err   error
-	asked int
+	since  releasing.Since
+	err    error
+	asked  int
+	prefix *string
 }
 
-func (r *releases) SinceRelease(context.Context, string, string) (releasing.Since, error) {
+func (r *releases) SinceRelease(_ context.Context, _, _ string, prefix *string) (releasing.Since, error) {
 	r.asked++
+	r.prefix = prefix
 	return r.since, r.err
 }
 
-func (w *world) readRelease(origin *releases, known *releasing.Since) lead.Release {
+func (w *world) readRelease(origin *releases, known *lead.Release) lead.Release {
 	w.t.Helper()
 	l := w.leader(w.store)
 	l.Releases = origin
-	got, err := l.ReadRelease(w.ctx, w.project, known)
+	got, err := l.ReadRelease(w.ctx, w.project, known, nil)
 	w.must(err)
 	return got
 }
@@ -195,9 +197,18 @@ func TestTheTaskOfEachChangeOfARelease(t *testing.T) {
 		if want := []string{"a", "b", "", "", ""}; !slices.Equal(tasks, want) || got.Changes[0].Title != "A title" || got.Since.Tip != base || got.Why != "" {
 			t.Errorf("%q, want %q: %+v", tasks, want, got)
 		}
-		// What was read of the branch stands for asking again.
-		if again := w.readRelease(origin, &got.Since); origin.asked != 1 || len(again.Changes) != 5 {
+		// What was read of the branch stands for asking again, with the tasks that were found: the
+		// runs are not gone through once more.
+		kept := got
+		kept.Changes = []lead.ReleaseChange{{Task: "as-it-was"}}
+		if again := w.readRelease(origin, &kept); origin.asked != 1 || len(again.Changes) != 1 || again.Changes[0].Task != "as-it-was" || again.Since.Tip != base {
 			t.Errorf("asked %d: %+v", origin.asked, again)
+		}
+		prefix := "api-"
+		l := w.leader(w.store)
+		l.Releases = origin
+		if _, err := l.ReadRelease(w.ctx, w.project, nil, &prefix); err != nil || origin.prefix == nil || *origin.prefix != "api-" {
+			t.Errorf("prefix %v, %v", origin.prefix, err)
 		}
 	})
 }

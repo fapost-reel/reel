@@ -127,8 +127,10 @@ type Since struct {
 	// the release.
 	Tag    Tag
 	Tagged time.Time
-	// Prefixes are those of the numbered tags when there are several. No release is then picked, and
-	// the rest is empty.
+	// Untagged says that the last release is merged and has no tag yet: Tag is that of the one before.
+	Untagged bool
+	// Prefixes are those of the numbered tags when there are several. Until one of them is chosen no
+	// release is picked, and the rest is empty.
 	Prefixes []string
 	// Through is the commit that the notes of the last release describe, "" when the branch does not
 	// say it. What was merged between the notes and the release is then not known.

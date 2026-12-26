@@ -16,12 +16,13 @@ import (
 //
 // An implementation MAY ask the repository of the checkout's origin for its tags and branches, and
 // take one tag of it into Reel's own copy. It MUST return every commit of the branch's first-parent
-// line that no release described, read at the branch as the forge gave it in this call, and fail
+// line that no release described, read at the branch as the forge gave it in this call, take the tags
+// of one prefix alone where there are several (the one given, none of them without it), and fail
 // where the forge did not answer. It MUST NOT write in the person's folder, create, move or delete a
 // tag, or give a branch or tag as it was seen before for the one that is there now: a commit that is
 // missed goes out in a release untold, and a tag that is sent is not taken back.
 type Releases interface {
-	SinceRelease(ctx context.Context, root, account string) (release.Since, error)
+	SinceRelease(ctx context.Context, root, account string, prefix *string) (release.Since, error)
 }
 
 // releaseTask is how the id of a release's task begins, as Jig's planning of a release names it.
@@ -80,9 +81,10 @@ type ReleasePlan struct {
 	Others []string
 }
 
-// ReadRelease reads what the next release of a project holds. known, when set, is the branch as it
-// was read before and stands for asking origin again; the tasks and Reel's records are read anew.
-func (l *Leader) ReadRelease(ctx context.Context, project string, known *release.Since) (Release, error) {
+// ReadRelease reads what the next release of a project holds. known, when set, is an earlier
+// reading: its branch and the tasks of its changes stand, and only the queue and the tasks' files are
+// read anew. prefix chooses the tags of a project that has several prefixes.
+func (l *Leader) ReadRelease(ctx context.Context, project string, known *Release, prefix *string) (Release, error) {
 	var out Release
 	var p nodes.Project
 	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
@@ -93,13 +95,13 @@ func (l *Leader) ReadRelease(ctx context.Context, project string, known *release
 	}
 	switch level, _ := reach.Effective(p.Reach, p.Reach); {
 	case known != nil:
-		out.Since = *known
+		out.Since, out.Changes = known.Since, known.Changes
 	case level == reach.Commit:
 		out.Why = "At the level Commit Reel asks the forge nothing, so it cannot tell what is released. Choose the level Branch or a higher one."
 	default:
 		forge, cancel := context.WithTimeout(ctx, forgeWithin)
 		defer cancel()
-		since, err := l.Releases.SinceRelease(forge, p.Path, p.Account)
+		since, err := l.Releases.SinceRelease(forge, p.Path, p.Account, prefix)
 		switch {
 		case err == nil:
 			out.Since = since
@@ -110,8 +112,10 @@ func (l *Leader) ReadRelease(ctx context.Context, project string, known *release
 			out.Why = err.Error()
 		}
 	}
-	if err := l.changesOfRelease(ctx, p, &out); err != nil {
-		return out, err
+	if known == nil {
+		if err := l.changesOfRelease(ctx, p, &out); err != nil {
+			return out, err
+		}
 	}
 	out.QueueErr = l.planOfRelease(ctx, p, &out)
 	return out, nil

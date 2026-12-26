@@ -108,11 +108,34 @@ describe('the release page', () => {
         expect(section(page, 'Already in').find('h2').text()).toBe('Already in, since the last release 2')
     })
 
-    it('picks no release among tags of several prefixes', async () => {
-        answer = { ...answer, tag: null, released: '', prefixes: ['api-', 'web-'], changes: [], plan: null }
+    it('picks no release among tags of several prefixes until the person says which', async () => {
+        const all = fixture()
+        answer = { ...answer, tag: null, released: '', prefixes: ['', 'web-'], changes: [], plan: null }
         const page = await show()
-        expect(page.find('.rel-head p').text()).toBe('Tags of several prefixes name numbers (api-, web-), so Reel cannot tell which release was the last one.')
+        expect(page.find('.rel-head p').text()).toBe('Which tags are this project’s releases?')
+        expect(page.findAll('.rel-head button').map((b) => [b.text(), b.attributes('aria-pressed')])).toEqual([['No prefix', 'false'], ['web-', 'false']])
         expect(section(page, 'Already in')).toBeUndefined()
+
+        answer = { ...all, prefixes: ['', 'web-'] }
+        await button(page, 'web-').trigger('click')
+        await flushPromises()
+        expect(asked().at(-1)).toBe('/projects/p/release/read?prefix=web-')
+        expect(button(page, 'web-').attributes('aria-pressed')).toBe('true')
+        expect(rows(page, 'Already in')).toHaveLength(2)
+        await page.setProps({ now: '2026-12-25T09:06:00Z' })
+        await flushPromises()
+        expect(asked().at(-1)).toBe('/projects/p/release/read?prefix=web-&live=1')
+        await button(page, 'No prefix').trigger('click')
+        await flushPromises()
+        expect(asked().at(-1)).toBe('/projects/p/release/read?prefix=')
+    })
+
+    it('says that the last release is merged and not tagged', async () => {
+        answer = { ...answer, untagged: true, plan: null }
+        const page = await show()
+        expect(page.find('.rel-head h2').text()).toBe('The next release')
+        expect(page.find('.rel-head p').text()).toContain('The last release is merged, as commit 1111111, and not tagged yet; the last tag is v0.1.0. What is merged goes in by itself.')
+        expect(section(page, 'Already in').find('h2').text()).toBe('Already in, since the last release 2')
     })
 
     it('never takes a branch that was not read for one with nothing in it', async () => {
