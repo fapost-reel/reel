@@ -6,7 +6,7 @@ domains: []
 paths:
   - "domain/jigformat/**"
 summary: Why Jig's files are held as lines and edited in place, what the package refuses, and what the corpus proves
-reviewed_at: 2026-12-24
+reviewed_at: 2026-12-26
 ---
 # Reading and writing Jig's files
 
@@ -48,7 +48,10 @@ add keys and record kinds, so the safe assumption is that a file always holds so
 - A roadmap is counted (`Roadmap.Count`, `Roadmap.Plan`) by the line rules of `jig spec list` and `jig spec plan`, on bytes:
   blanks are the six ASCII ones and a handle hashes the UTF-8 bytes. `Roadmap.Items`, which edits an item, has its own rules.
 - Jig 1.4.0 has no version of its format as a whole; only the queue names one (`# jig queue 1`), and another one
-  is refused. The check of the format's major version that the ADR asks for needs that version from Jig first.
+  is refused. So the major version of the Jig that wrote the project, in its manifest, stands for that of the format
+  (`ParseManifest`, `KnownMajor`), and another one than 1 is refused.
+- `ParseManifest` and `FindSection` read `.ai/manifest` and the marked section of `AGENTS.md` as Jig does: either line ending, blanks
+  after a marker, and a hash of the section's text without carriage returns. What is done with them is `domain/attach`.
 
 ## Decisions and rejected alternatives
 

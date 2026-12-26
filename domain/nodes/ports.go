@@ -14,6 +14,7 @@ import (
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/tracker"
+	"github.com/fapost-reel/reel/domain/verify"
 )
 
 var (
@@ -215,6 +216,8 @@ type Content interface {
 //
 // Tracker is tracker.File at the commit, found false where there is none, under the rules of Team; what
 // cannot be read wraps tracker.ErrInvalid.
+//
+// Programs are verify.Programs of the commit: the versions of programs the project's files ask for.
 type Source interface {
 	Process(ctx context.Context, root, commit string) (process.Process, error)
 	Knowledge(ctx context.Context, root, commit string) (knowledge.Base, error)
@@ -223,6 +226,7 @@ type Source interface {
 	Tracker(ctx context.Context, root, commit string) (c tracker.Config, found bool, err error)
 	Derived(ctx context.Context, root, commit string, profiles []string) (settings.Derived, error)
 	Signs(ctx context.Context, root, commit string) (string, error)
+	Programs(ctx context.Context, root, commit string, profiles []string) ([]verify.Asked, error)
 	// Specs are the specifications of a commit; what is wrong with one is said on it.
 	Specs(ctx context.Context, root, commit string) ([]jigformat.SpecFiles, error)
 }

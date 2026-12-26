@@ -34,6 +34,11 @@ const usage = `Usage:
   reel mcp [--data DIR]
       the tools of the daemon for an agent, over standard input and output: started by an agent's
       client, not by hand.
+  reel attach [FOLDER] [--data DIR]
+      put Reel in Jig's place in the project of the folder, this one unless named: shows what
+      goes, asks about each file you edited, and makes one commit on a new branch.
+  reel detach [FOLDER] [--data DIR]
+      the way back: Jig as it was before, in one commit on a new branch.
   reel version
       the release number, where "make stable" found this build to be one; else that of the last
       release with a "+" and the commit.
@@ -108,6 +113,26 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 			return err
 		}
 		return serveTools(ctx, data, stdout)
+	case "attach", "detach":
+		data := ""
+		flags.StringVar(&data, "data", "", "")
+		// The folder may stand before the options too.
+		var folders []string
+		for len(args) > 0 {
+			if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
+				return err
+			} else if err != nil {
+				return wrongUsage{err.Error()}
+			}
+			if args = flags.Args(); len(args) > 0 {
+				folders, args = append(folders, args[0]), args[1:]
+			}
+		}
+		m, err := parseMoving(name, data, folders, stdout)
+		if err != nil {
+			return err
+		}
+		return plainError(m.run(ctx))
 	case "login":
 		return loginCommand(ctx, args, stdout)
 	case "serve":

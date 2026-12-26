@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/fapost-reel/reel/domain/attach"
 	"github.com/fapost-reel/reel/domain/hooks"
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -83,8 +84,8 @@ func (s Source) Process(ctx context.Context, root, commit string) (process.Proce
 			return none, refuse("is a file, not a folder")
 		case strings.EqualFold(first, "process.yaml"), strings.EqualFold(first, "process.yml"), strings.EqualFold(first, "process.json"):
 			return none, refuse("is not read: the process file is " + process.ProjectPath)
-		// tracker.File is read by Tracker alone.
-		case rel != "README.md" && e.path != tracker.File:
+		// tracker.File is read by Tracker alone, the record of attaching by nobody but detaching.
+		case rel != "README.md" && e.path != tracker.File && e.path != attach.RecordPath:
 			return none, refuse("is not read: instructions are in " + process.InstructionsDir)
 		}
 	}
@@ -174,18 +175,28 @@ func refused(reason string) error {
 // git runs one git command in the repository, with no settings of the user or the system, no
 // network and nothing of the environment that could point it at another repository.
 func git(ctx context.Context, root string, stdin io.Reader, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", root}, args...)...)
-	cmd.Env = []string{
+	out, err := gitWith(ctx, root, nil, stdin, args...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// gitWith is git with more of an environment. What it printed is given beside an error too.
+func gitWith(ctx context.Context, root string, env []string, stdin io.Reader, args ...string) ([]byte, error) {
+	// No program the repository names is run: no hook, and none that watches its files.
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-C", root}, args...)...)
+	cmd.Env = append([]string{
 		"PATH=" + os.Getenv("PATH"),
 		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_NO_LAZY_FETCH=1",
 		"GIT_NO_REPLACE_OBJECTS=1", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0",
-	}
+	}, env...)
 	cmd.Err = cmp.Or(workspace.GitHeld(root), cmd.Err)
 	var stderr bytes.Buffer
 	cmd.Stdin, cmd.Stderr = stdin, &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("git %s in %s: %w: %s", args[0], root, err, bytes.TrimSpace(stderr.Bytes()))
+		return out, fmt.Errorf("git %s in %s: %w: %s", args[0], root, err, bytes.TrimSpace(stderr.Bytes()))
 	}
 	return out, nil
 }
