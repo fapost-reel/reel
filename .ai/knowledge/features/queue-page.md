@@ -13,7 +13,7 @@ paths:
   - domain/nodes/queue.go
   - adapters/delivery/laravel/resources/js/components/FirstRun.vue
 summary: What the queue page lets a person arrange, why a move over a group's edge changes the priority, and what it leaves to Jig.
-reviewed_at: 2026-12-25
+reviewed_at: 2026-12-26
 ---
 # The queue page
 
@@ -45,6 +45,7 @@ the commands or the numbers behind the order.
   live message.
 - The queue's next is advice for the autopilot. A start by hand may still be refused, so that page asks what the list "Run a task" asks,
   and beside a hotfix it offers no start.
+- A folder that is gone, or is none, is said with the reason: it is no empty queue. The page of all projects takes the same reading.
 
 ## Known limits
 

@@ -147,11 +147,11 @@ func TestReverbsPortAnswersOnlyTheProxy(t *testing.T) {
 	}
 }
 
-// AC-03: an event written to the journal reaches a page that listens on its project's channel,
-// through the same authorisation the page uses.
-func TestANewEventReachesAListeningPage(t *testing.T) {
-	e := reeltest.New(t)
-	address := strings.TrimPrefix(e.Serve(e.Deps()), "http://")
+// listener is a page's socket that listens on private channels, through the same authorisation the
+// page uses.
+func listener(t *testing.T, e *reeltest.Env, channels ...string) *socket {
+	t.Helper()
+	address := strings.TrimPrefix(e.URL(), "http://")
 	ws, status := dial(t, address, "/app/reel?protocol=7")
 	if status != http.StatusSwitchingProtocols {
 		t.Fatal(status)
@@ -160,37 +160,52 @@ func TestANewEventReachesAListeningPage(t *testing.T) {
 		Socket string `json:"socket_id"`
 	}
 	e.Must(json.Unmarshal([]byte(ws.read().Data), &hello))
-
-	channel := "private-projects." + e.Project.ID
 	found := regexp.MustCompile(`name="csrf-token" content="([^"]*)"`).FindStringSubmatch(e.Get("/").HTML)
 	if found == nil {
 		t.Fatal("no token on the page")
 	}
-	form := url.Values{"socket_id": {hello.Socket}, "channel_name": {channel}}
-	req, err := http.NewRequest(http.MethodPost, "http://"+address+"/broadcasting/auth", strings.NewReader(form.Encode()))
-	e.Must(err)
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("X-CSRF-TOKEN", found[1])
-	res, err := e.Client().Do(req)
-	e.Must(err)
-	var auth struct{ Auth string }
-	e.Must(json.NewDecoder(res.Body).Decode(&auth))
-	_ = res.Body.Close()
-	ws.write(map[string]any{"event": "pusher:subscribe", "data": map[string]string{"channel": channel, "auth": auth.Auth}})
-	if f := ws.read(); f.Event != "pusher_internal:subscription_succeeded" {
-		t.Fatalf("%d %+v", res.StatusCode, f)
+	for _, channel := range channels {
+		form := url.Values{"socket_id": {hello.Socket}, "channel_name": {channel}}
+		req, err := http.NewRequest(http.MethodPost, "http://"+address+"/broadcasting/auth", strings.NewReader(form.Encode()))
+		e.Must(err)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("X-CSRF-TOKEN", found[1])
+		res, err := e.Client().Do(req)
+		e.Must(err)
+		var auth struct{ Auth string }
+		_ = json.NewDecoder(res.Body).Decode(&auth)
+		_ = res.Body.Close()
+		ws.write(map[string]any{"event": "pusher:subscribe", "data": map[string]string{"channel": channel, "auth": auth.Auth}})
+		if f := ws.read(); f.Event != "pusher_internal:subscription_succeeded" {
+			t.Fatalf("%s: %d %+v", channel, res.StatusCode, f)
+		}
 	}
+	return ws
+}
 
+// AC-03: an event written to the journal reaches a page that listens on its project's channel, and the
+// page of all projects, also when the project was added after that page was opened.
+func TestANewEventReachesAListeningPage(t *testing.T) {
+	e := reeltest.New(t)
+	e.Serve(e.Deps())
+	own, every := "private-projects."+e.Project.ID, "private-projects"
+	ws := listener(t, e, own, every)
+	next := func(channel, project string) {
+		t.Helper()
+		f := ws.read()
+		var m struct {
+			Project, Run string
+			Seq          int64
+		}
+		e.Must(json.Unmarshal([]byte(f.Data), &m))
+		if f.Event != "journal" || f.Channel != channel || m.Project != project || m.Run != "" || m.Seq == 0 {
+			t.Errorf("%+v %+v", f, m)
+		}
+	}
 	e.Must(e.Engine.SetAutopilot(e.Ctx, e.Project.ID, nodes.Stops))
-	f := ws.read()
-	var m struct {
-		Project, Run string
-		Seq          int64
-	}
-	e.Must(json.Unmarshal([]byte(f.Data), &m))
-	if f.Event != "journal" || f.Channel != channel || m.Project != e.Project.ID || m.Run != "" || m.Seq == 0 {
-		t.Errorf("%+v %+v", f, m)
-	}
+	next(own, e.Project.ID)
+	next(every, e.Project.ID)
+	next(every, e.AddProject("later").ID)
 }
 
 // unreadable is a store whose records cannot be read.

@@ -4,7 +4,7 @@ import Empty from './pages/Empty.vue'
 
 const reload = vi.hoisted(() => vi.fn(async (_only: string[]) => true))
 vi.mock('./socket', () => ({ reload }))
-vi.mock('@inertiajs/vue3', () => ({ router: { post: vi.fn() } }))
+vi.mock('@inertiajs/vue3', () => ({ Link: { template: '<a><slot /></a>' }, router: { post: vi.fn() } }))
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())

@@ -45,6 +45,7 @@ An implementation of a port keeps these promises, and its tests show it.
   unfinished runs in one tree.
 - MUST, under a limit, give the oldest events after the cursor from `Events`, which a follower reads on from, and the
   newest ones from `RunEvents`, which a page shows. Both come oldest first.
+- MUST give for `EventFilter.Every` the events of every run and none that has no run, in the same order and under the same limit.
 - MUST refuse a second change under way of the same kind for a project, and give the changes of the kind it is asked for alone.
 - MUST give in `TaskEvents` every event of one task of a project, with a run or without, oldest first, and keep the
   conversation and client of an agent's events and decisions.
