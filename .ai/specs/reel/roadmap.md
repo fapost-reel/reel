@@ -65,7 +65,7 @@ Goal: Reel is its own development tool. Done when: `reel attach` replaced Jig in
 losing knowledge, specs or tasks; a detached copy passes `jig status`; tasks are filed from this spec in
 Reel (M1, M7); the person leads the project by conversation inside Reel.
 
-- [ ] `attach-and-detach` — reel attach and detach — remove Jig's machinery by its manifest, ask about edited files; the round-trip test in CI (after: Phase 2 — without it attaching loses features; after: Tools and skills for an agent — it puts them where Jig's skills were)
+- [x] `attach-and-detach` — reel attach and detach — remove Jig's machinery by its manifest, ask about edited files; the round-trip test in CI (after: Phase 2 — without it attaching loses features; after: Tools and skills for an agent — it puts them where Jig's skills were)
 - [x] `specs-in-reel` — Specs in Reel — port: read specs, file tasks from a roadmap (after: Queue order and dependencies — filed tasks carry their dependencies)
 - [ ] `specs-file-tasks` — File tasks from a roadmap — a task filed from an item with its priority and dependencies, a merged item checked, the edits sent together as one pull request (after: Specs in Reel — it is done from that page)
 - [ ] `agent-tools` — Tools and skills for an agent — an MCP server in Reel and a few short skills: an agent reads everything about the project, files several tasks in one step with their order, starts, pauses and stops, from a session outside Reel; an entry of its own on the socket, the agent named in the journal
