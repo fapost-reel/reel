@@ -115,7 +115,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			wired(made)
 			// A path that begins with "~/" is the person's own.
 			home, _ := os.UserHomeDir()
-			deps := laravel.Deps{Store: store, Engine: made, Content: content, Assets: assets, Log: log, Home: home,
+			deps := laravel.Deps{Store: store, Engine: made, Content: content, Assets: assets, Log: log, Home: home, OS: osName(), User: userName(),
 				Folders:    folders,
 				Repository: git.Source{Copies: copies(o.data)}, Data: o.data,
 				Backups: sqlite.BackupsDir(o.data), LastCopy: func() (settings.Copy, bool, error) {
