@@ -35,7 +35,8 @@ git and the queue and keeps nothing of its own.
   tip: what was merged between the two is listed.
 - Tags of several prefixes are several things released apart: the rules' `Tag:` line picks one, or the person does on the page. A
   release that is merged and not tagged is then not recognised, and its changes are listed again. A `Release-Notes-Through:` line names no
-  prefix: between two tags of one prefix the list goes from the oldest such line that no other prefix's tag stands on, so it may be long.
+  prefix: where such lines stand between two tags of one prefix, and no other prefix's tag stands
+  on them, the list goes from the furthest commit any of them names. It may be long.
 - A release that ended without a merge is not a dead end: the page says how it ended and offers "Prepare it anew" or "Drop the plan",
   and asks to close the old request. Reel closes no request.
 - Where Reel does not know whether a release was merged, the page says so and offers no second one; "Drop the plan" stays, and warns.
