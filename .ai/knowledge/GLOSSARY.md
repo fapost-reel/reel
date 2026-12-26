@@ -473,9 +473,10 @@ Use in: source code, schema, documentation.
 
 ## Attach
 
-Moving a Jig project to Reel: Jig's machinery removed, its data kept. Its reverse is detach.
+Moving a Jig project to Reel: Jig's machinery removed, its data kept. Its reverse is detach. The page calls it
+"Connect project". A **connection** is a folder with the branch `reel/attach` that is no project of the list yet.
 
-Informal synonyms: migrate, install Reel.
+Informal synonyms: connect, migrate, install Reel.
 Use in: source code, CLI, documentation.
 
 ## Reference task

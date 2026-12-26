@@ -256,6 +256,8 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/delivery/laravel/handlers/frame/frame.go` | `wordsWithin` 2 s to ask a forge for the words of a page, which may start git, ssh or glab |
 | `adapters/delivery/laravel/live/live.go` | Journal looked at every 250 ms, in a `batch` of 500 |
 | `adapters/delivery/laravel/handlers` | `decidedShown` 3, `listed` 50 decisions, `journalShown` 200, `textShown` 200 KiB; `reasonLimit`, which is `acts.ReasonLimit`, for the reason of a dismissed finding; `answerLimit` 4000 characters for a remark on a design and for each answer there |
+| `handlers/connect/connect.go` | `lookWithin` 1 min to read a folder or ask the forge about its branch, `sendWithin` 10 min to send it |
+| `adapters/delivery/acts/connect.go` | `readWithin` 3 s for one folder in the list of those being connected, `connectWithin` 5 min for a commit whose page is gone |
 | `handlers/projects/overview.go` | `answerWithin` 3 s for the folder of one project on the page of all of them |
 | `resources/js/pages/Projects.vue` | `pause` 1 s between two refreshes of the page of all projects |
 | `resources/js/components/ProjectList.vue` | `goingShown` 5 runs of a project have a line, the rest counted; a run with a script that wants the person always has one |

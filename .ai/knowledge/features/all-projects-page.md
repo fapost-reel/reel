@@ -18,7 +18,8 @@ reviewed_at: 2026-12-26
 
 `/` shows every project of this Mac: what waits for the person in all of them, first, and then a row for each project with what goes on and
 its queue. A press on what waits leads to the place where it is decided. The Reel logo in the rail leads back here from any page. With no
-project it is the page that adds the first one.
+project it is the page that leads to connecting the first one. "Connect project" stands in its head, and above the lists the folders
+that are being connected and are no projects yet.
 
 ## Why
 
@@ -42,6 +43,8 @@ Before it `/` opened one project, and what another one needed was seen only by g
   there, or the page slows down with every finished run. `TestFinishedRunsCostNoQuery` in `overview_test.go` holds it.
 - The queues are read at every refresh, unlike in the frame of a project's pages: a run that starts changes its queue too. The page therefore refreshes
   once a second at the most (`pause`).
+- "Being connected" (`BeingConnected.vue`, `GET /connect/rows`) starts git for each folder, so it is read when the page opens and when the
+  window gets the focus, never with the refresh.
 - The whole look is in `ProjectList.vue` and `projects.css`.
 
 ## Known limits

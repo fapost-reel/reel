@@ -16,7 +16,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   and queue, and the counting of a roadmap as Jig counts it (feature-jigformat). It reads Jig's manifest and refuses an unknown major version.
 - **attach** (`domain/attach`) — which files the next commit has when Reel takes Jig's place and when it leaves, and what a person
   is asked first. It works on the files of a commit and touches nothing; `adapters/project/git` makes the commit on a branch of
-  its own, and `reel attach` and `reel detach` in `cmd/reel` show it and ask.
+  its own, and `reel attach` and `reel detach` in `cmd/reel` show it and ask. Its port `attach.Folder`, which `cmd/reel` makes, serves the page
+  "Connect project" too: `adapters/delivery/acts` asks it, and `domain/lead` sends the branch.
 - **The core** (feature-core-model) — plain Go packages; `nodes` depends on the others, never the reverse:
   - **process** (`domain/process`) — a project's process: routes and stages, Reel's default process file and stage
     instructions, a project's override of them, and the versions of both (feature-process-file);
@@ -218,7 +219,7 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
 2. **A fork.** From any node the person forks onto another executor or route → the new node reuses its
    parents' outputs → both branches run side by side → the person picks a result → the other trees are
    cleaned up.
-3. **Attach.** `reel attach` reads Jig's manifest, asks about edited files and makes a commit on the branch `reel/attach` that
+3. **Attach.** `reel attach`, or the page "Connect project", reads Jig's manifest, asks about edited files and makes a commit on the branch `reel/attach` that
    removes Jig's machinery, puts Reel's skill and tools there and keeps knowledge, specs, tasks and the queue. It holds once it is
    merged. `reel detach` does the same the other way, from the project's history, and leaves a valid Jig project.
 

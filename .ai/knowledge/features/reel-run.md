@@ -34,9 +34,9 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 
 - What a stop of the daemon would cut off is `Engine.InTheWay`: the running runs, read from the store, and what is counted in
   memory while it is under way (a script after a merge, a dialog, a conversation about a step, the reading of an issue, a merge, an update of a branch, the
-  sending of a change). A new way to begin such work passes `Engine.Enter`, or "This Mac" says that a stop is safe when it is not.
+  sending of a change, the connecting of a folder). A new way to begin such work passes `Engine.Enter`, or "This Mac" says that a stop is safe when it is not.
 - The same entry is a gate that a switch of builds shuts (`nodes.WorkGate`, shared by copies of the engine, in memory only). While
-  Reel waits to switch (`Drain`) new runs, dialogs, conversations, readings of issues and whatever would set a waiting manual run
+  Reel waits to switch (`Drain`) new runs, dialogs, conversations, readings of issues, connecting a folder and whatever would set a waiting manual run
   going are refused with the reason; merges, updates, scripts and sends of finished runs go on, and a run that runs may be replaced by
   one of another class. Closed, it lets nothing in; it is closed first and looked at second (`CloseIfIdle`, one writing
   transaction). A run asks twice: early (`MayBegin`, before the task's folder, the fetch and the tree) and in the transaction that

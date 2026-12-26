@@ -382,6 +382,15 @@ attempt alone.
 - MUST give from `Approved` the bytes of a file by its hash, or say that git has them no more, and never other bytes.
 - MUST NOT mix the two, make or remove a document, write a working file, move a branch, or force a push.
 
+**Folder** (`domain/attach`), a folder being connected, and **Connector** (`domain/lead`), the sending of its branch
+
+- MUST refuse in `Free` a folder whose git is held off, by the records of both lines, without starting git.
+- MUST write nothing in `Branch`, `Propose` and `Unpushed`, and name a branch that does not add Reel's record foreign, never one that waits.
+- MUST plan anew in `Commit` and commit only the plan of that base and digest, else answer `ErrMoved` with nothing done.
+- MUST push in `PushReady` only the commit the branch of the folder holds, one commit on its parent that adds the record, from a
+  repository of Reel's own; ask `may` right before; do nothing for a branch of the forge that holds it already.
+- MUST NOT merge, force a push, or delete a branch, here or on the forge.
+
 **Tasks** (`domain/nodes`)
 
 - MAY create a task folder, change the fields it knows, and give an empty queue where there is no file.

@@ -16,9 +16,11 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   files is a lossless round trip. Checked by the round-trip test over the Jig corpus, and by "attach → work
   → detach → `jig status` clean" in CI (`TestAttachWorkDetachLeavesJigClean`). (adr-20261221-jig-files-are-the-truth-reel-keeps-the-rest)
 - Attaching and detaching take a file away unasked only when the manifest, or for Reel's own files the commit that attached it, names
-  it and its content is the one that was installed. Anything else needs a person's yes to the content that was shown, and without a
-  person at a terminal there is no yes. Checked by `domain/attach/attach_test.go`, `domain/attach/detach_test.go`,
-  `adapters/project/git/attach_test.go` and `cmd/reel/attach_test.go`. (adr-20261221-reel-is-a-separate-successor-of-jig)
+  it and its content is the one that was installed. Anything else needs a person's yes to the content that was shown, and only a
+  person gives it, at a terminal or on the page, never an agent or an option. Checked by `domain/attach/attach_test.go`, `domain/attach/detach_test.go`,
+  `adapters/project/git/attach_test.go`, `cmd/reel/attach_test.go` and `adapters/delivery/acts/connect_test.go`. (adr-20261221-reel-is-a-separate-successor-of-jig)
+- Reel sends the branch that connects a project only by a person's press, as the commit they said yes to, and never merges it, at any level.
+  Checked by `domain/lead/connect_test.go` and `adapters/runtime/ship/connect_test.go`. (adr-20261227-connecting-a-folder-is-a-press-and-the-team-merges)
 - A node's and an attempt's identity, inputs and parameters are never modified, their status only moves forward,
   and a finished one never changes; a published artifact is never modified. A change is a new attempt, a new node
   or a new artifact. Checked by store tests that refuse an update. (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes)
