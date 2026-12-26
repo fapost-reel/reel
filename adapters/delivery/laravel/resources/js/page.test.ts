@@ -51,7 +51,7 @@ const show = (props: object = {}) =>
     mount(Project, {
         props: {
             projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
-            runs: [], decided: [], decidedCount: 0, now: at(50), run, node: null, waiting,
+            runs: [], now: at(50), run, node: null, waiting,
             journal: { run: 'r1', events: [], cursor: 0, before: 0, older: false, replaced: false },
             ...props,
         },

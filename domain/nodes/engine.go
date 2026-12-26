@@ -268,7 +268,7 @@ func (c *change) lastNode(run string) (Node, error) {
 	return list[len(list)-1], nil
 }
 
-// AddProject registers a repository. Its autopilot is off.
+// AddProject registers a repository, or connects again the one that was disconnected. Its autopilot is off.
 func (e *Engine) AddProject(ctx context.Context, path string) (Project, error) {
 	if !filepath.IsAbs(path) {
 		return Project{}, fmt.Errorf("%w: the project path %q is not absolute", ErrRefused, path)
@@ -279,12 +279,17 @@ func (e *Engine) AddProject(ctx context.Context, path string) (Project, error) {
 	if err := notTaken(ctx, e.MayAdd, p.Path); err != nil {
 		return Project{}, err
 	}
-	return p, e.write(ctx, journal.Person, func(c *change) error {
+	err := e.write(ctx, journal.Person, func(c *change) error {
+		if known, back, err := c.connect(p.Path); err != nil || back {
+			p = known
+			return err
+		}
 		if err := c.InsertProject(p); err != nil {
 			return err
 		}
 		return c.event(journal.Scope{Project: p.ID}, "project.added", p.Path)
 	})
+	return p, err
 }
 
 // SetAutopilot moves a project's switch. Runs that have started keep their own mode.

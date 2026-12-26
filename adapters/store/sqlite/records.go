@@ -21,32 +21,36 @@ func moment(s string) time.Time {
 	return t
 }
 
-const projectColumns = "id, path, autopilot, suspended, failures, account, reach, parallel, checks_wait, depth, access, tracker_consent, scripts_digest, scripts_since, conversations, check_place, place_digest, place_consent, tampered, home_tools"
+const projectColumns = "id, path, autopilot, suspended, failures, account, reach, parallel, checks_wait, depth, access, tracker_consent, scripts_digest, scripts_since, conversations, check_place, place_digest, place_consent, tampered, home_tools, disconnected"
 
 func scanProject(s scanner) (p nodes.Project, err error) {
 	err = s.Scan(&p.ID, &p.Path, &p.Autopilot, &p.Suspended, &p.Failures, &p.Account, &p.Reach, &p.Parallel, &p.ChecksWait, &p.Depth, &p.Access, &p.TrackerConsent, &p.ScriptsDigest, &p.ScriptsSince, &p.Conversations,
-		&p.CheckPlace, &p.PlaceDigest, &p.PlaceConsent, &p.Tampered, &p.HomeTools)
+		&p.CheckPlace, &p.PlaceDigest, &p.PlaceConsent, &p.Tampered, &p.HomeTools, &p.Disconnected)
 	return p, err
 }
 
 func (t *tx) Project(id string) (nodes.Project, error) {
-	return one(t, scanProject, "select "+projectColumns+" from projects where id = ?", id)
+	return one(t, scanProject, "select "+projectColumns+" from projects where id = ? and disconnected = 0", id)
 }
 
 func (t *tx) Projects() ([]nodes.Project, error) {
-	return list(t, scanProject, "select "+projectColumns+" from projects order by rowid")
+	return list(t, scanProject, "select "+projectColumns+" from projects where disconnected = 0 order by rowid")
+}
+
+func (t *tx) Disconnected() ([]nodes.Project, error) {
+	return list(t, scanProject, "select "+projectColumns+" from projects where disconnected = 1 order by rowid")
 }
 
 func (t *tx) InsertProject(p nodes.Project) error {
-	return t.exec("insert into projects ("+projectColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", p.ID, p.Path, p.Autopilot, p.Suspended, p.Failures, p.Account, p.Reach, p.Parallel, p.ChecksWait, p.Depth, p.Access, p.TrackerConsent,
+	return t.exec("insert into projects ("+projectColumns+") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", p.ID, p.Path, p.Autopilot, p.Suspended, p.Failures, p.Account, p.Reach, p.Parallel, p.ChecksWait, p.Depth, p.Access, p.TrackerConsent,
 		p.ScriptsDigest, p.ScriptsSince, p.Conversations,
-		p.CheckPlace, p.PlaceDigest, p.PlaceConsent, p.Tampered, p.HomeTools)
+		p.CheckPlace, p.PlaceDigest, p.PlaceConsent, p.Tampered, p.HomeTools, p.Disconnected)
 }
 
 func (t *tx) UpdateProject(p nodes.Project) error {
-	return t.update("update projects set autopilot = ?, suspended = ?, failures = ?, account = ?, reach = ?, parallel = ?, checks_wait = ?, depth = ?, access = ?, tracker_consent = ?, scripts_digest = ?, scripts_since = ?, conversations = ?, check_place = ?, place_digest = ?, place_consent = ?, tampered = ?, home_tools = ? where id = ?",
+	return t.update("update projects set autopilot = ?, suspended = ?, failures = ?, account = ?, reach = ?, parallel = ?, checks_wait = ?, depth = ?, access = ?, tracker_consent = ?, scripts_digest = ?, scripts_since = ?, conversations = ?, check_place = ?, place_digest = ?, place_consent = ?, tampered = ?, home_tools = ?, disconnected = ? where id = ?",
 		p.Autopilot, p.Suspended, p.Failures, p.Account, p.Reach, p.Parallel, p.ChecksWait, p.Depth, p.Access, p.TrackerConsent, p.ScriptsDigest, p.ScriptsSince, p.Conversations,
-		p.CheckPlace, p.PlaceDigest, p.PlaceConsent, p.Tampered, p.HomeTools, p.ID)
+		p.CheckPlace, p.PlaceDigest, p.PlaceConsent, p.Tampered, p.HomeTools, p.Disconnected, p.ID)
 }
 
 func scanTask(s scanner) (v nodes.Task, err error) {
@@ -302,14 +306,6 @@ func (t *tx) AppendDecision(d nodes.Decision) error {
 
 func (t *tx) Decisions(run string) ([]nodes.Decision, error) {
 	return list(t, scanDecision, "select seq, "+decisionColumns+" from decisions where run_id = ? order by seq", run)
-}
-
-func (t *tx) AutopilotDecisions(project string, limit int) ([]nodes.Decision, error) {
-	if limit <= 0 {
-		limit = -1
-	}
-	return list(t, scanDecision, "select seq, "+decisionColumns+` from decisions
-		where project_id = ? and made_by = ? order by seq desc limit ?`, project, journal.Autopilot, limit)
 }
 
 const findingColumns = scopeColumns + ", finding, severity, status, place, summary, reason, found_by, round, made_by, occurred_at"

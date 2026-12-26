@@ -52,7 +52,7 @@ const show = (props: { issue?: IssueSeen | null; tracker?: Tracker } = {}) =>
     mount(Project, {
         props: {
             projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
-            runs: [], decided: [], decidedCount: 0, now: at, run, node: null, waiting: null,
+            runs: [], now: at, run, node: null, waiting: null,
             journal: { run: 'r1', events: [], cursor: 0, before: 0, older: false, replaced: false }, issue: seen, ...props,
         },
         attachTo: document.body,

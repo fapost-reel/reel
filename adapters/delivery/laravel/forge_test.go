@@ -53,7 +53,7 @@ func TestAPageHasTheForgesWords(t *testing.T) {
 
 	before := asked.Load()
 	reload := e.Get(at, "X-Inertia: true", "X-Inertia-Version: "+page.Version,
-		"X-Inertia-Partial-Component: "+page.Component, "X-Inertia-Partial-Data: projects,autopilot,runs,decided,decidedCount,now")
+		"X-Inertia-Partial-Component: "+page.Component, "X-Inertia-Partial-Data: projects,autopilot,runs,now")
 	if reload.Status != 200 || reload.Props["projects"] == nil || reload.Props["forge"] != nil || asked.Load() != before {
 		t.Errorf("a refresh: %d, asked %d more, %s", reload.Status, asked.Load()-before, reload.Props["forge"])
 	}

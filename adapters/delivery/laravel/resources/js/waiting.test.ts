@@ -21,7 +21,7 @@ beforeEach(() => {
 
 const frame: Frame = {
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
-    runs: [], decided: [], decidedCount: 0, now: '2026-01-01T12:00:00Z',
+    runs: [], now: '2026-01-01T12:00:00Z',
 }
 const proposal = (id: number, kind: Proposal['kind'], more: Partial<Proposal> = {}): Proposal => ({
     id, kind, run: 'r1', task: 'a', reason: 'it is safer', client: 'Claude Code', madeAt: '2026-01-01T11:00:00Z', answers: [],

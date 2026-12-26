@@ -92,9 +92,9 @@ func (c call) waiting() (any, error) {
 	return map[string]any{"project": p.ID, "count": count, "waits": waits, "outdated": outdated, "decided": decided, "page": c.waitingPage()}, err
 }
 
-// waitingPage is the address of the project's list.
+// waitingPage is where the project shows what agents proposed.
 func (c call) waitingPage() string {
-	return c.h.Origin + "/projects/" + url.PathEscape(c.own.ID) + "/waiting"
+	return c.h.Origin + "/projects/" + url.PathEscape(c.own.ID) + "/conversations"
 }
 
 // propose lays a proposal ready for the person's press.

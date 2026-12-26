@@ -32,7 +32,7 @@ const queue = (items: QueueItem[], more: Partial<Read> = {}): Read => ({
 })
 const frame: Frame = {
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'free', suspended: '', reach: 'merge' },
-    runs: [], decided: [], decidedCount: 0, now: '2026-01-01T12:00:00Z',
+    runs: [], now: '2026-01-01T12:00:00Z',
 }
 const show = (read: Read, more: Partial<Frame> = {}) =>
     mount(Queue, { props: { ...frame, ...more, queue: read }, attachTo: document.body, global: { stubs: { AppLayout: { template: '<div><slot /></div>' } } } })

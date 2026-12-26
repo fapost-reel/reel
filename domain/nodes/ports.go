@@ -66,8 +66,10 @@ type Tx interface {
 	InsertFileChange(FileChange) error
 	UpdateFileChange(FileChange) error
 
+	// Project and Projects know the connected ones alone; Disconnected are the others.
 	Project(id string) (Project, error)
 	Projects() ([]Project, error)
+	Disconnected() ([]Project, error)
 	InsertProject(Project) error
 	UpdateProject(Project) error
 
@@ -129,9 +131,6 @@ type Tx interface {
 	ProjectObservations(project string) ([]journal.Observation, error)
 	AppendDecision(Decision) error
 	Decisions(run string) ([]Decision, error)
-	// AutopilotDecisions are those the autopilot made in a project, newest first, at most limit of
-	// them; 0 means all.
-	AutopilotDecisions(project string, limit int) ([]Decision, error)
 
 	// AppendFinding adds one state of a finding; Findings are every row of a task. A row is never
 	// changed. What Finding.Validate refuses is refused. Findings of the task "" are those of every

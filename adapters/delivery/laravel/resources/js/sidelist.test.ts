@@ -14,7 +14,7 @@ afterEach(() => vi.restoreAllMocks())
 
 const frame: Frame = {
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
-    runs: [], decided: [], decidedCount: 0, now: '2026-01-01T12:00:00Z',
+    runs: [], now: '2026-01-01T12:00:00Z',
 }
 const show = () => mount(AppLayout, { props: { frame, connection: 'live' }, slots: { default: '<p id="page">The page</p>' }, attachTo: document.body })
 type Shell = ReturnType<typeof show>

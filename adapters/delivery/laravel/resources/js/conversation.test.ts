@@ -70,7 +70,7 @@ const show = (given: Given = {}) =>
         attachTo: document.body,
         props: {
             projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
-            runs: [], decided: [], decidedCount: 0, now: at, run: { ...run, ...given.run }, node: given.node === undefined ? node() : given.node,
+            runs: [], now: at, run: { ...run, ...given.run }, node: given.node === undefined ? node() : given.node,
             waiting: given.waiting ?? null, talk: given.talk ?? null,
             journal: { run: 'r1', events: [], cursor: 0, before: 0, older: false, replaced: false },
         },

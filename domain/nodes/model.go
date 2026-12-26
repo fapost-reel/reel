@@ -44,8 +44,10 @@ const (
 
 // Project is a repository on this machine.
 type Project struct {
-	ID, Path  string
-	Autopilot Switch
+	ID, Path string
+	// Disconnected says that a person took it out of Reel: Tx.Project and Tx.Projects leave it out.
+	Disconnected bool
+	Autopilot    Switch
 	// Account is the login on the forge the project's work is sent as, "" while none is chosen.
 	Account string
 	// Reach is how far Reel takes the work of the project's runs.

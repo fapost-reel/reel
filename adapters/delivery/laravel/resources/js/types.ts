@@ -464,8 +464,6 @@ export interface Frame {
     project: Project
     autopilot: Autopilot
     runs: RunEntry[]
-    decided: Decision[]
-    decidedCount: number
     /** How many things wait for the person in the project. */
     waitingCount?: number
     /** Stands over every page while the newest Telegram message did not certainly go out. */
@@ -531,15 +529,6 @@ export interface Overview extends Project {
     /** Why its queue cannot be shown, "" when it can. */
     unread: string
     queue: Pick<QueueItem, 'id' | 'started' | 'finished' | 'run'>[]
-    next: string
-}
-
-/** One thing that waits for the person in one of the projects. */
-export interface Wait extends Pick<WaitingItem, 'kind' | 'run' | 'task' | 'need' | 'stage' | 'at'> {
-    project: string
-    name: string
-    /** An agent's proposal that stands alone. */
-    proposal: Pick<Proposal, 'id' | 'kind' | 'task' | 'position'> | null
 }
 
 /** What the project's forge calls itself and a pull request, and the program that signs in. */

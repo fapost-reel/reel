@@ -82,6 +82,7 @@
 }
 .window-shade { position: fixed; z-index: 4; inset: 0; background: color-mix(in srgb, var(--bg) 70%, transparent); }
 /* One to read in: its head stays while the text scrolls. */
+.window.shaded { z-index: 5; }
 .window.wide { z-index: 5; width: min(860px, calc(100vw - 24px)); max-height: calc(100dvh - 80px); padding: 0 18px 18px; background: var(--pane); }
 .window.wide > .window-head { position: sticky; z-index: 1; top: 0; margin: 0 -18px; padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--pane); }
 .window.wide .artifact { padding-top: 0; border-top: 0; }

@@ -144,6 +144,9 @@ func migrations() []db.Migration {
 		statements("0021_release",
 			"alter table runs add column release integer not null default 0 check (release in (0, 1))",
 			"create trigger runs_release_identity before update on runs when new.release is not old.release begin select raise(abort, 'written once'); end"),
+		// A person may take a project out of Reel. An older build would lead it on, so it refuses the
+		// records.
+		statements("0022_disconnected", "alter table projects add column disconnected integer not null default 0 check (disconnected in (0, 1))"),
 	}
 }
 

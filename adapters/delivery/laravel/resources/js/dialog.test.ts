@@ -28,7 +28,7 @@ afterEach(() => vi.unstubAllGlobals())
 const routes: Routes = { error: '', classes: [{ class: 'T1', stages: [] }] }
 const frame: Frame = {
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'free', suspended: '', reach: 'pull_request' },
-    runs: [], decided: [], decidedCount: 0, now: '2026-01-01T12:00:00Z',
+    runs: [], now: '2026-01-01T12:00:00Z',
 }
 const show = (startable = '') => mount(NewTask, { props: { ...frame, routes, queued: null, startable }, attachTo: document.body })
 

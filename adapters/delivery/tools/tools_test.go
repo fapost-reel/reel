@@ -232,7 +232,7 @@ func TestAProposalAndWhatWaits(t *testing.T) {
 	text := f.must(f.root, "propose", `{"kind":"answer","run":"`+run.ID+`","node":"`+view.Waiting.Node+`","stop":`+string(stop)+
 		`,"answers":[{"id":"q1","choice":"long"}],"reason":"long is safer"}`)
 	if err := json.Unmarshal([]byte(text), &proposed); err != nil || proposed.Proposal == 0 || !strings.Contains(proposed.Said, "Nothing changes until") ||
-		proposed.Page != fmt.Sprintf("http://reel.localhost:4747/projects/%s/waiting#proposal-%d", f.project, proposed.Proposal) {
+		proposed.Page != fmt.Sprintf("http://reel.localhost:4747/projects/%s/conversations#proposal-%d", f.project, proposed.Proposal) {
 		t.Fatalf("%v %s", err, text)
 	}
 	f.must(f.root, "propose", `{"kind":"autopilot","position":"stops","reason":"b waits in the queue"}`)

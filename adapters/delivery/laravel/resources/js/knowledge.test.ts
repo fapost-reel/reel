@@ -41,7 +41,7 @@ beforeEach(() => {
 
 const frame = {
     projects: [], project: { id: 'p', name: 'shop', path: '/shop' }, autopilot: { position: 'free' as const, suspended: '', reach: 'merge' as const },
-    runs: [], decided: [], decidedCount: 0, now: '2026-12-24T09:05:00Z',
+    runs: [], now: '2026-12-24T09:05:00Z',
 }
 const layout = { template: '<div><slot name="title" /><slot /><slot name="dock" /></div>' }
 async function show(set: SentSet | null = null) {

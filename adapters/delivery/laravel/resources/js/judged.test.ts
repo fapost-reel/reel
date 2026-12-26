@@ -28,7 +28,7 @@ const show = (more: Partial<Run> = {}) =>
     mount(Project, {
         props: {
             projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'pull_request' },
-            runs: [], decided: [], decidedCount: 0, now: '2026-01-01T12:00:00Z',
+            runs: [], now: '2026-01-01T12:00:00Z',
             run: run(more), node: null, waiting: null, journal: { run: 'r2', events: [], cursor: 0, before: 0, older: false, replaced: false },
         },
     })

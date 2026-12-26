@@ -39,7 +39,7 @@ const show = (over: object) =>
     mount(Project, {
         props: {
             projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
-            runs: [], decided: [], decidedCount: 0, now: at, run, node: null, waiting: null,
+            runs: [], now: at, run, node: null, waiting: null,
             journal: { run: 'r1', events: [], cursor: 0, before: 0, older: false, replaced: false },
             ...over,
         },
@@ -123,7 +123,7 @@ describe('cancelling a run from the list of what waits', () => {
         mount(WaitingPage, {
             props: {
                 projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
-                runs: [], decided: [], decidedCount: 0, now: at, list: { important, rest, outdated: [], decided: [] },
+                runs: [], now: at, list: { important, rest, outdated: [], decided: [] },
             },
             global: { stubs: { AppLayout: { template: '<div><slot /></div>' } } },
         })

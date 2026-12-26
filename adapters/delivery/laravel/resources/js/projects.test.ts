@@ -65,7 +65,7 @@ describe('the page of all projects', () => {
         const page = mount(Waiting, {
             props: {
                 projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
-                runs: [], decided: [], decidedCount: 0, now, list: { important: [], rest: [item], outdated: [], decided: [] },
+                runs: [], now, list: { important: [], rest: [item], outdated: [], decided: [] },
             },
             global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, SendPreview: true } },
         })

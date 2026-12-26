@@ -8,7 +8,7 @@ enableAutoUnmount(afterEach)
 
 const frame = (reach: Frame['autopilot']['reach']): Frame => ({
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach },
-    runs: [], decided: [], decidedCount: 0, now: '2026-12-23T12:00:00Z',
+    runs: [], now: '2026-12-23T12:00:00Z',
 })
 const show = (reach: Frame['autopilot']['reach']) => mount(TopBar, { props: { frame: frame(reach), connection: 'live', list: false } })
 

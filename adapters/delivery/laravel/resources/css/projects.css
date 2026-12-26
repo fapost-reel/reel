@@ -6,7 +6,9 @@
 }
 .project.needs-you { border-color: var(--clipw); }
 .project-head { display: flex; align-items: flex-start; gap: 12px; }
-.project-head > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.project-head > div:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.project-acts { display: flex; flex: none; gap: 4px; margin-right: -8px; }
+.project-acts .btn.ghost { padding: 0 8px; }
 .project h2 { font-size: 16px; }
 .project-fault { display: flex; flex-wrap: wrap; gap: 0 8px; }
 .project-fault > .icon { margin-top: 3px; }

@@ -65,7 +65,7 @@ const change = (more: Partial<TeamChange> = {}): TeamChange => ({
 })
 const props = (more: Partial<Team> = {}, teamChange: TeamChange | null = null) => ({
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off' as const, suspended: '', reach: 'merge' as const },
-    runs: [], decided: [], decidedCount: 0, now: '2026-12-23T12:00:00Z', own: { parallel: 1, checksWait: 30, account: '' },
+    runs: [], now: '2026-12-23T12:00:00Z', own: { parallel: 1, checksWait: 30, account: '' },
     team: team(more), teamChange,
 })
 async function show(more: Partial<Team> = {}, last: TeamChange | null = null) {

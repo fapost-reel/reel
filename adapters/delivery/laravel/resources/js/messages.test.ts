@@ -84,7 +84,7 @@ describe('the messages of This Mac', () => {
 describe('the warning over a page', () => {
     const frame = (state: 'failed' | 'unknown') => ({
         projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off' as const, suspended: '', reach: 'merge' as const },
-        runs: [], decided: [], decidedCount: 0, now: '2026-12-25T14:05:00Z',
+        runs: [], now: '2026-12-25T14:05:00Z',
         notice: { state, reason: 'no connection to Telegram', where: 'shop · fix-login', at: '2026-12-25T14:02:00Z' },
     })
 

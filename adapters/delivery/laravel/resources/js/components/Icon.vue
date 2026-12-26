@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /** The icons of the design. Each takes the colour of the text around it. */
 export type IconName =
-    | 'logo' | 'specs' | 'knowledge' | 'queue' | 'up' | 'down' | 'grip' | 'link' | 'runs' | 'release' | 'settings' | 'machine' | 'chevron' | 'inbox' | 'talk' | 'pause' | 'paused'
+    | 'logo' | 'specs' | 'knowledge' | 'queue' | 'up' | 'down' | 'grip' | 'link' | 'runs' | 'release' | 'settings' | 'machine' | 'chevron' | 'talk' | 'pause' | 'paused'
     | 'pending' | 'ready' | 'running' | 'waiting' | 'completed' | 'failed' | 'unknown' | 'cancelled' | 'superseded'
     | 'not_verified' | 'passed' | 'check_failed'
-    | 'not_accepted' | 'accepted' | 'rejected' | 'copy' | 'check' | 'theme' | 'sun' | 'moon'
+    | 'not_accepted' | 'accepted' | 'rejected' | 'copy' | 'check' | 'unplug' | 'theme' | 'sun' | 'moon'
 
 defineProps<{ name: IconName }>()
 
@@ -20,7 +20,6 @@ const flag = 'M3 13V1.6h8.2L9.4 4.7l1.8 3.1H3'
     <svg v-else class="icon" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path v-if="name === 'runs'" d="M4 2.6l7 4.4-7 4.4z" />
         <path v-else-if="name === 'release'" d="M2 2.2h4.8L12 7.4 7.4 12 2 6.8zM4.8 5v.1" />
-        <path v-else-if="name === 'inbox'" d="M2 8h3l1 1.8h2L9 8h3M2 8l1.6-5.2h6.8L12 8v3.2H2z" />
         <path v-else-if="name === 'talk'" d="M2 2.6h10v6.8H6.6L3.6 12V9.4H2z" />
         <path v-else-if="name === 'specs'" d="M3 2.2v9.6M3 3h7.5L9 5l1.5 2H3M6 10.6h5.5" />
         <path v-else-if="name === 'knowledge'" d="M7 3.6C5.6 2.6 3.9 2.3 2 2.4v8.3c1.9-.1 3.6.2 5 1.2 1.4-1 3.1-1.3 5-1.2V2.4c-1.9-.1-3.6.2-5 1.2zM7 3.6v8.3" />
@@ -35,6 +34,7 @@ const flag = 'M3 13V1.6h8.2L9.4 4.7l1.8 3.1H3'
         <path v-else-if="name === 'pause'" d="M5 3v8M9 3v8" />
         <path v-else-if="name === 'copy'" d="M5 5h7v7H5zM9 5V2H2v7h3" />
         <path v-else-if="name === 'check'" d="M2.6 7.4l3 3 5.8-6.6" />
+        <path v-else-if="name === 'unplug'" d="M12.6 1.4l-1.5 1.5M1.4 12.6l1.5-1.5M7.2 3.8l3 3 1-1a2.1 2.1 0 00-3-3zM6.8 10.2l-3-3-1 1a2.1 2.1 0 003 3zM5 8.4l1.5-1.5M5.6 9l1.5-1.5" />
         <path v-else-if="name === 'moon'" d="M11.8 8.4A5 5 0 115.6 2.2a4 4 0 006.2 6.2z" />
         <template v-else-if="name === 'sun'">
             <circle cx="7" cy="7" r="2.4" />

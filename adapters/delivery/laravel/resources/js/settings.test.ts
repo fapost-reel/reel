@@ -23,7 +23,7 @@ beforeEach(() => {
 const sent = () => vi.mocked(router.post).mock.calls.map(([path, data]) => [path, data])
 const frame = {
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off' as const, suspended: '', reach: 'merge' as const },
-    runs: [], decided: [], decidedCount: 0, now: '2026-12-23T12:00:00Z',
+    runs: [], now: '2026-12-23T12:00:00Z',
 }
 const team = (more: Partial<Team> = {}): Team => ({
     state: 'read', reason: '', commit: '0123456789abcdef', holds: '', askBase: false,

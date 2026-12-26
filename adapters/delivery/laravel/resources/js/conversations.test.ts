@@ -20,7 +20,7 @@ afterEach(() => {
 
 const frame: Frame = {
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
-    runs: [], decided: [], decidedCount: 0, now: '2026-01-01T12:00:00Z',
+    runs: [], now: '2026-01-01T12:00:00Z',
 }
 const empty: WaitingList = { important: [], rest: [], outdated: [], decided: [] }
 const row = (name: string, more: Partial<ConversationRow> = {}): ConversationRow => ({

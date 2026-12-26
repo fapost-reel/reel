@@ -96,7 +96,7 @@ describe('the list of runs', () => {
     it('scrolls to it again when a narrow screen opens the list', async () => {
         const frame: Frame = {
             projects: [], project: project(), autopilot: { position: 'off', suspended: '', reach: 'merge' },
-            runs, decided: [], decidedCount: 0, now,
+            runs, now,
         }
         const shell = mount(AppLayout, { props: { frame, connection: 'live', run: 'r4', task: 'delta' }, attachTo: document.body })
         const scrolled = vi.fn()
@@ -118,7 +118,7 @@ describe('the list of runs', () => {
     it('is told the task of the open run by the shell', () => {
         const frame: Frame = {
             projects: [], project: project(), autopilot: { position: 'off', suspended: '', reach: 'merge' },
-            runs, decided: [], decidedCount: 0, now,
+            runs, now,
         }
         const shell = mount(AppLayout, { props: { frame, connection: 'live', run: 'r0', task: 'delta' } })
         expect(marked(shell.find('.runs'))).toEqual([['delta', 'true']])
@@ -161,7 +161,7 @@ describe('the runs of a task on the page of one', () => {
         const page = mount(Project, {
             props: {
                 projects: [], project: project(), autopilot: { position: 'off', suspended: '', reach: 'merge' },
-                runs, decided: [], decidedCount: 0, now, run, node: null, waiting: null,
+                runs, now, run, node: null, waiting: null,
                 journal: { run: 'r0', events: [], cursor: 0, before: 0, older: false, replaced: false },
             },
         })

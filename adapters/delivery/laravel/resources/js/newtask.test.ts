@@ -33,7 +33,7 @@ const routes: Routes = {
 }
 const frame: Frame = {
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'free', suspended: '', reach: 'pull_request' },
-    runs: [], decided: [], decidedCount: 0, now: '2026-01-01T12:00:00Z',
+    runs: [], now: '2026-01-01T12:00:00Z',
 }
 const manual = (status: string, mode = 'manual') => ({ id: 'r', task: 'other-work', mode, status, strip: [] }) as unknown as RunEntry
 

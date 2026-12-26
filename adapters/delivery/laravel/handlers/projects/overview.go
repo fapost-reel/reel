@@ -40,7 +40,6 @@ type Overview struct {
 	// Unread says why its queue cannot be shown, "" when it can.
 	Unread string   `json:"unread"`
 	Queue  []queued `json:"queue"`
-	Next   string   `json:"next"`
 }
 
 // Show is the page of all projects, or says how to add the first one.
@@ -133,7 +132,7 @@ func (h *Handler) queues(ctx context.Context, list []Overview) {
 		case a := <-answers:
 			delete(left, a.at)
 			one := &list[a.at]
-			one.Unread, one.Next = a.view.Error, a.view.Next
+			one.Unread = a.view.Error
 			for _, i := range a.view.Items {
 				one.Queue = append(one.Queue, queued{i.ID, i.Started, i.Finished, i.Run})
 			}

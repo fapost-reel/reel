@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -357,7 +358,15 @@ func (l *Leader) forget(ctx context.Context) {
 		if err != nil {
 			return err
 		}
+		// What was said in a disconnected project waits for it as its records do.
+		away, err := tx.Disconnected()
+		if err != nil {
+			return err
+		}
 		for _, id := range projects {
+			if slices.ContainsFunc(away, func(p nodes.Project) bool { return p.ID == id }) {
+				continue
+			}
 			i := -1
 			for n, p := range all {
 				if p.ID == id {

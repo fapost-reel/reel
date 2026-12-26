@@ -42,7 +42,7 @@ const gitlab: Forge = { service: 'GitLab', request: 'merge request', tool: 'glab
 const url = 'https://gitlab.example/g/p/-/merge_requests/7'
 const frame = {
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'free' as const, suspended: '', reach: 'pull_request' as const },
-    runs: [], decided: [], decidedCount: 0, now: '2026-12-24T09:05:00Z',
+    runs: [], now: '2026-12-24T09:05:00Z',
 }
 
 /** Mounts with the words of a forge, as the layout of a project's page hands them down; null hands down none. */
