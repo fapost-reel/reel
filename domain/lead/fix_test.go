@@ -35,13 +35,20 @@ func newFixWorld(t *testing.T) *world {
 	return w
 }
 
+// fixer is a leader that may start fixes: its sweep of what an earlier daemon left is done.
+func (w *world) fixer() *lead.Leader {
+	l := w.leader(w.store)
+	l.Swept()
+	return l
+}
+
 func smallFix(id string) nodes.NewTask {
 	return nodes.NewTask{ID: id, Title: "A small fix", Goal: "One word changes.", Class: process.T0}
 }
 
 func (w *world) fix(id string) nodes.Run {
 	w.t.Helper()
-	r, err := w.leader(w.store).StartFix(w.ctx, w.project, smallFix(id), false, nil)
+	r, err := w.fixer().StartFix(w.ctx, w.project, smallFix(id), false, nil)
 	w.must(err)
 	return r
 }
@@ -85,7 +92,7 @@ func TestAFixStartsWhateverTheCheckoutHolds(t *testing.T) {
 // With a forge the base is what it names in this very call.
 func TestAFixStartsFromTheDefaultBranchOfTheForge(t *testing.T) {
 	w := newFixWorld(t)
-	l := w.leader(w.store)
+	l := w.fixer()
 	l.Bases = &bases{commit: freshTip}
 	r, err := l.StartFix(w.ctx, w.project, smallFix("a"), false, nil)
 	w.must(err)
@@ -159,7 +166,7 @@ func TestARefusedFixLeavesNothing(t *testing.T) {
 			w := newFixWorld(t)
 			w.autopilot(nodes.Free)
 			damage(w)
-			_, err := w.leader(w.store).StartFix(w.ctx, w.project, smallFix("a"), false, nil)
+			_, err := w.fixer().StartFix(w.ctx, w.project, smallFix("a"), false, nil)
 			if err == nil || errors.Is(err, nodes.ErrTaskSaved) {
 				t.Fatalf("%v", err)
 			}
@@ -176,12 +183,46 @@ func TestARefusedFixLeavesNothing(t *testing.T) {
 	}
 }
 
+// Before anything is fetched or made: files git runs that a check changed, a gate that is shut, the
+// other line holding the project, and a sweep that would take a tree with no run yet.
+func TestAFixIsRefusedBeforeAnythingIsFetched(t *testing.T) {
+	for name, damage := range map[string]func(*testing.T, *world, *lead.Leader){
+		"git is held": func(t *testing.T, w *world, _ *lead.Leader) {
+			w.must(w.engine(w.store).HoldGit(w.ctx, root, []string{".git/config"}))
+			t.Cleanup(func() { workspace.ReleaseGit(root) })
+		},
+		"the gate is shut": func(_ *testing.T, _ *world, l *lead.Leader) { l.Engine.Drain(switching) },
+		"the other line": func(_ *testing.T, _ *world, l *lead.Leader) {
+			l.Engine.MayDrive = func(context.Context, string) error { return nodes.ErrElsewhere }
+		},
+		"not swept": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newFixWorld(t)
+			l := w.fixer()
+			if damage == nil {
+				l = w.leader(w.store)
+			} else {
+				damage(t, w, l)
+			}
+			b := &bases{commit: freshTip}
+			l.Bases = b
+			if _, err := l.StartFix(w.ctx, w.project, smallFix("a"), false, nil); err == nil {
+				t.Fatal("started")
+			}
+			if b.times() != 0 || len(w.trees.made()) != 0 || w.exists("a") || len(w.runs()) != 0 {
+				t.Errorf("fetched %d times, trees %q", b.times(), w.trees.made())
+			}
+		})
+	}
+}
+
 // What fails once the folder is there says so, leaves no tree and can be taken up again.
 func TestAFixThatFailedAfterItsTaskWasMadeStartsAsExisting(t *testing.T) {
 	w := newFixWorld(t)
 	instructions := w.source.Proc.Instructions
 	w.source.Proc.Instructions = nil
-	l := w.leader(w.store)
+	l := w.fixer()
 	_, err := l.StartFix(w.agentCtx(), w.project, smallFix("a"), false, nil)
 	if !errors.Is(err, nodes.ErrTaskSaved) || !w.exists("a") || len(w.runs()) != 0 || w.queueLen() != 0 {
 		t.Fatalf("%v", err)
@@ -204,7 +245,7 @@ func TestAFixThatFailedAfterItsTaskWasMadeStartsAsExisting(t *testing.T) {
 // Only a task a tool made and never queued is taken up again.
 func TestExistingTakesOnlyWhatAToolLeft(t *testing.T) {
 	w := newFixWorld(t)
-	l := w.leader(w.store)
+	l := w.fixer()
 	w.must(w.engine(w.store).CreateTask(w.ctx, w.project, smallFix("persons")))
 	w.must(w.engine(w.store).FileTask(w.agentCtx(), w.project, smallFix("queued"), 3))
 	for _, id := range []string{"persons", "queued", "missing"} {
@@ -239,7 +280,7 @@ func (f *askedForge) BranchOnForge(_ context.Context, _, _, name string) (bool, 
 func TestTheForgeIsAskedBeforeTheFixsFolderIsMade(t *testing.T) {
 	w := newFixWorld(t)
 	f := &askedForge{w: w}
-	l := w.leader(w.store)
+	l := w.fixer()
 	l.Engine.Forge = f
 	_, err := l.StartFix(w.ctx, w.project, smallFix("a"), false, nil)
 	w.must(err)
@@ -253,7 +294,7 @@ func TestTheStartLockOfAFixHoldsNoNetwork(t *testing.T) {
 	w := newFixWorld(t)
 	var held bool
 	var order []string
-	l := w.leader(w.store)
+	l := w.fixer()
 	w.trees.creating = func() { order = append(order, map[bool]string{false: "tree", true: "tree under the lock"}[held]) }
 	_, err := l.StartFix(w.ctx, w.project, smallFix("a"), false, func() func() {
 		held = true
@@ -271,7 +312,7 @@ func TestALevelMovedWhileAFixWasPreparedRefusesIt(t *testing.T) {
 	w := newFixWorld(t)
 	w.reach(reach.Commit)
 	w.trees.filling = func(context.Context) { w.reach(reach.Merge) }
-	_, err := w.leader(w.store).StartFix(w.ctx, w.project, smallFix("a"), false, nil)
+	_, err := w.fixer().StartFix(w.ctx, w.project, smallFix("a"), false, nil)
 	if !errors.Is(err, nodes.ErrLevelMoved) || len(w.runs()) != 0 {
 		t.Fatalf("%v", err)
 	}

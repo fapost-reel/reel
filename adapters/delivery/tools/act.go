@@ -192,7 +192,7 @@ func (c call) smallFix() (any, error) {
 	task.Class = process.T0
 	run, err := c.h.Acts.Fix(c.ctx, c.own.ID, task, in.Existing)
 	if errors.Is(err, nodes.ErrTaskSaved) {
-		return nil, fmt.Errorf("the task %s was made and not started or queued: tell the person why and ask what to do: %w", in.ID, err)
+		return nil, fmt.Errorf("the task %s was made and not started or queued: tell the person why and ask what to do (small_fix with existing starts it): %w", in.ID, err)
 	}
 	if err != nil {
 		return nil, err

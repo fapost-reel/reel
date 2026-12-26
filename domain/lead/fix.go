@@ -28,6 +28,10 @@ func (l *Leader) StartFix(ctx context.Context, project string, task nodes.NewTas
 	if err := l.Engine.MayBegin(nodes.WorkRun); err != nil {
 		return none, err
 	}
+	// The sweep of a start removes a tree that has no run, and this one has none until its run is written.
+	if !l.swept.Load() {
+		return none, errStarting
+	}
 	p, err := l.project(ctx, project)
 	if err != nil {
 		return none, err

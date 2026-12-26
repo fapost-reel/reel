@@ -96,3 +96,22 @@ func TestWhenAYesToSendIsToTheMergeToo(t *testing.T) {
 		})
 	}
 }
+
+// A fix whose class is raised goes on as a fix in its tree, and above T0 its yes names no merge.
+func TestAFixOfARaisedClassStaysAFix(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	h.source.Proc = processtest.Gated()
+	r := h.fix("a")
+	h.done("class: T1")
+	if got := h.run(r.ID); got.Status != nodes.RunWaiting || got.Need != nodes.NeedClass {
+		t.Fatalf("%s %s", got.Status, got.Need)
+	}
+	h.must(h.engine.ConfirmClass(h.ctx, r.ID, true))
+	next := h.last()
+	if next.ID == r.ID || next.Class != process.T1 || !next.Fix || next.InCheckout() || next.Tree != r.Tree {
+		t.Fatalf("%+v", next)
+	}
+	if merges, err := h.engine.MergesOnYes(h.ctx, next.ID); err != nil || merges {
+		t.Errorf("%v %v", merges, err)
+	}
+}
