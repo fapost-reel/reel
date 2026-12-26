@@ -54,8 +54,9 @@ func TestOnlyAVersionThatIsThereIsChosen(t *testing.T) {
 	}
 	w.must(l.ChooseHomeTool(w.ctx, w.project, "nvm", "v20.1.0"))
 	found, err := l.FoundHomeTools(w.ctx, w.project)
-	if err != nil || len(found) != 2 || found[0].Name != "nvm" || found[0].Program != "Node" || found[0].Chosen != "v20.1.0" ||
-		!slices.Equal(found[0].Versions, s.versions) || found[1].Name != "pyenv" || found[1].Chosen != "" || found[1].Versions != nil {
+	if err != nil || len(found) != 3 || found[0].Name != "nvm" || found[0].Program != "Node" || found[0].Chosen != "v20.1.0" ||
+		!slices.Equal(found[0].Versions, s.versions) || found[1].Name != "pyenv" || found[1].Chosen != "" || found[1].Versions != nil ||
+		found[2].Name != "herd" || found[2].Program != "PHP" || found[2].Versions != nil {
 		t.Errorf("%+v %v", found, err)
 	}
 	// One that is gone can still be taken back.

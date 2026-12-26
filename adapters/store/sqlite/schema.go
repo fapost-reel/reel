@@ -135,6 +135,9 @@ func migrations() []db.Migration {
 			"alter table runs add column fix integer not null default 0 check (fix in (0, 1))",
 			"create trigger runs_fix_identity before update on runs when new.fix is not old.fix begin select raise(abort, 'written once'); end"),
 		statements("0018_roadmap", roadmapRecords...),
+		// A project may now name a PHP of Laravel Herd's in home_tools. An older build knows no such
+		// manager, so it refuses the records rather than read the choice as none.
+		statements("0019_php_of_herd"),
 	}
 }
 

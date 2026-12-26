@@ -27,6 +27,9 @@ const programPrefix = "program-"
 
 var plainProgram = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]*$`)
 
+// versionLine begins with a version, after one word at most, as "PHP 8.4.1" does.
+var versionLine = regexp.MustCompile(`^(?:\S+ )?v?\d+\.\d+\.\d+`)
+
 // askVersion tells "not there" from a program that does not start, which ends it with an error.
 const askVersion = `at=$(whence -p -- "$1") || { print -r -- absent; exit 0; }; print -r -- found; exec "$at" --version`
 
@@ -75,18 +78,23 @@ func (r *Runtime) ProgramVersion(ctx context.Context, program string, tools []wo
 			return "", false, err
 		}
 	}
-	var bins []string
-	for _, f := range folders {
-		bins = append(bins, f.Bin)
-	}
-	if err := os.WriteFile(filepath.Join(state, loginFile), loginText(cli, bins...), 0o600); err != nil {
-		return "", false, err
-	}
 	// The sandbox knows real paths only.
 	if tree, err = filepath.EvalSymlinks(tree); err != nil {
 		return "", false, err
 	}
 	state = filepath.Join(filepath.Dir(tree), "state")
+	root, err := os.OpenRoot(state)
+	if err != nil {
+		return "", false, err
+	}
+	defer root.Close()
+	bins, err := toolPath(root, state, folders)
+	if err != nil {
+		return "", false, err
+	}
+	if err := root.WriteFile(loginFile, loginText(cli, bins...), 0o600); err != nil {
+		return "", false, err
+	}
 
 	ctx, cancel := context.WithTimeout(ctx, cmp.Or(r.programLimit, programTime))
 	defer cancel()
@@ -104,6 +112,9 @@ func (r *Runtime) ProgramVersion(ctx context.Context, program string, tools []wo
 	if err != nil {
 		return "", false, fmt.Errorf("%s does not say its version: %w", program, err)
 	}
+	// Some programs warn before they say their version, PHP among them: the answer is the line that
+	// begins with one, and where no line does, the first.
+	first := ""
 	for line := range strings.SplitSeq(string(out), "\n") {
 		line = strings.TrimSpace(line)
 		switch {
@@ -111,9 +122,14 @@ func (r *Runtime) ProgramVersion(ctx context.Context, program string, tools []wo
 			return "", false, nil
 		case !found:
 			found = line == "found"
-		case line != "":
+		case versionLine.MatchString(line):
 			return short(line), true, nil
+		case first == "":
+			first = line
 		}
+	}
+	if first != "" {
+		return short(first), true, nil
 	}
 	return "", false, fmt.Errorf("%s said nothing of its version", program)
 }
