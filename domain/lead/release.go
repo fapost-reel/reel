@@ -134,6 +134,9 @@ func (l *Leader) ReadRelease(ctx context.Context, project string, known *Release
 		if err := l.changesOfRelease(ctx, p, &out); err != nil {
 			return out, err
 		}
+		if err := l.shippedByBranch(ctx, p.ID, out.Since.Through); err != nil {
+			return out, err
+		}
 	}
 	out.QueueErr = l.planOfRelease(ctx, p, &out)
 	planned := ""
@@ -379,4 +382,40 @@ func (l *Leader) described(ctx context.Context, project string) (release.Describ
 		return err
 	})
 	return out, err
+}
+
+// shippedByBranch records as merged a finished release run whose notes the branch says the last
+// release was cut with: where Reel neither merges nor watches, only the branch tells.
+func (l *Leader) shippedByBranch(ctx context.Context, project, through string) error {
+	if through == "" {
+		return nil
+	}
+	var found []string
+	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
+		runs, err := tx.Runs(nodes.RunFilter{Project: project, Status: nodes.RunCompleted})
+		if err != nil {
+			return err
+		}
+		for _, r := range runs {
+			if !r.Release || r.BaseCommit != through {
+				continue
+			}
+			merged, err := tx.RunEvents(nodes.EventFilter{Run: r.ID, Types: []string{nodes.PullMerged}, Limit: 1})
+			if err != nil {
+				return err
+			}
+			if len(merged) == 0 {
+				found = append(found, r.ID)
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, run := range found {
+		if err := l.Engine.Landed(ctx, run, time.Time{}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

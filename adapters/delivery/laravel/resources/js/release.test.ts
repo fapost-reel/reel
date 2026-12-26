@@ -419,14 +419,6 @@ describe('the release page', () => {
             expect(section(page, 'Merged after the notes').findAll('.rel-row').map((r) => r.find('.what b').text())).toEqual(['Newer'])
         })
 
-        it('says that the merge of a sent request is the person’s below the level Merge', async () => {
-            under({ status: 'completed', need: '', request: 'https://example.invalid/pull/150', again: false })
-            const page = mount(Release, { props: { ...frame, autopilot: { ...frame.autopilot, reach: 'pull_request' as const } }, attachTo: document.body, global: { stubs: { AppLayout: layout } } })
-            await flushPromises()
-            expect(page.find('.rel-bar').text()).toContain('Its merge is yours.')
-            expect(page.find('.rel-bar').text()).not.toContain('once its checks pass')
-        })
-
         it('draws the notes from their marks, as text alone', async () => {
             under({ section: '## 0.2.0\n\n- **Lead a project** by `talk`, <i>as it is</i>,\n  on two lines.\n- Two\nAfter.' })
             const page = await show()
@@ -476,23 +468,79 @@ describe('the release page', () => {
             expect(page.find('.dock').exists()).toBe(false)
             expect(page.text()).toContain('Reel holds back its own merges here until')
 
-            under({ status: 'completed', need: '', request: 'https://example.invalid/pull/150', again: false })
+            under({ status: 'completed', need: '', request: 'https://example.invalid/pull/150', open: true, again: false })
             page = await show()
             expect(page.find(`a[href="https://example.invalid/pull/150"]`).exists()).toBe(true)
             expect(page.find('.rel-bar').text()).toContain('It is merged once its checks pass.')
             expect(acts(page)).toEqual([])
         })
 
-        it('says why a request was left open and why a run stopped', async () => {
-            under({ status: 'completed', need: '', request: 'https://example.invalid/pull/150', left: 'the checks did not pass', again: false })
+        it('gives a way on from a release that ended unmerged, and says how it ended', async () => {
+            const ended = { status: 'completed', need: '', again: true, open: false }
+            under({ ...ended, request: 'https://example.invalid/pull/150', left: 'a check failed' })
             let page = await show()
-            expect(dock(page).text()).toContain('The pull request was left open: the checks did not pass.')
-            expect(blue(page)).toEqual([])
+            const bar_ = () => page.find('.rel-bar').text().replace(/\s+/g, ' ')
+            expect(bar_()).toContain('The pull request was not merged: a check failed.')
+            expect(page.find(`a[href="https://example.invalid/pull/150"]`).exists()).toBe(true)
+            expect(acts(page)).toEqual(['Prepare it anew', 'Drop the plan'])
+            expect(blue(page)).toEqual(['Prepare it anew'])
+            expect(page.find('.dock').exists()).toBe(false)
+            await button(page, 'Prepare it anew').trigger('click')
+            expect(posted()).toEqual([[base + '/prepare', { prefix: null, from: '', raises: '', rules: null }]])
+            await answered_('The level moved.')
+            expect(page.find('.rel-bar [role="alert"]').text()).toBe('The level moved.')
+            await button(page, 'Drop the plan').trigger('click')
+            await button(page, 'Drop the plan').trigger('click')
+            expect(posted().at(-1)).toEqual([base + '/drop', { task: 'release-notes-2026-12-30', revision: 7 }])
 
-            under({ status: 'waiting', need: 'attempts', stage: 'implement', again: false })
+            under({ ...ended, request: 'https://example.invalid/pull/150', left: '' })
             page = await show()
+            expect(bar_()).toContain('is open, and its merge is yours.')
+
+            under({ ...ended, request: '', left: '', branch: 'task/release-notes' })
+            page = await show()
+            expect(bar_()).toContain('The notes were sent as the branch task/release-notes; no request was opened.')
+        })
+
+        it('offers to add what was merged also to a release that ended unmerged', async () => {
+            under({ status: 'completed', need: '', again: true, open: false, left: 'a check failed', request: 'https://example.invalid/pull/150', base: 'e'.repeat(40) })
+            const page = await show()
+            expect(blue(page)).toEqual(['Add them to the notes'])
+        })
+
+        it('says why a run stopped', async () => {
+            under({ status: 'waiting', need: 'attempts', stage: 'implement', again: false })
+            const page = await show()
             expect(dock(page).find(`a[href="${run_}"]`).exists()).toBe(true)
             expect(acts(page)).toEqual(['Cancel the run'])
+        })
+
+        it('asks for no tag where the rules name none, and names no last tag that is not there', async () => {
+            under({ status: 'completed', need: '', merged: true, again: false, tagRule: '', tag: '' }, { untagged: true, released: 'f'.repeat(40), tag: null, held: null })
+            const page = await show()
+            expect(page.text()).not.toContain('It is out once it is tagged')
+            expect(page.find('.rel-head p').text()).toContain('and not tagged yet.')
+            expect(page.find('.rel-head p').text()).not.toContain('the last tag is')
+        })
+
+        it('asks the rules in plain words when there is no document, and in red when one is wrong', async () => {
+            answer = fixture()
+            answer.plan!.waits = []
+            const none = { error: '', number: [], notes: [], tag: '', hints: [], looked: [] }
+            server.ask.mockImplementation(async (path: string) => structuredClone(path.includes('/release/found') ? none : answer))
+            const page = await show()
+            const refuse = async (errors: Record<string, string>) => {
+                await button(page, 'Prepare the release').trigger('click')
+                vi.mocked(router.post).mock.lastCall![2]!.onError!(errors)
+                vi.mocked(router.post).mock.lastCall![2]!.onFinish!({} as never)
+                await flushPromises()
+            }
+            await refuse({ rulesFirst: 'Reel asks this once.' })
+            expect(page.find('.rel-form').text()).toContain('Reel asks this once.')
+            expect(page.find('.rel-form .rel-refused').exists()).toBe(false)
+            expect(page.find('.rel-bar').text()).not.toContain('Nothing was done.')
+            await refuse({ rules: 'The line "Tag:" says nothing.' })
+            expect(page.find('.rel-form .rel-refused').text()).toBe('The line "Tag:" says nothing.')
         })
 
         it('asks for the tag of a release that is merged, with the text to copy', async () => {

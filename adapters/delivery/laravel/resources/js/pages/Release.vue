@@ -170,6 +170,8 @@ const cannot = computed(() => {
 const from = ref('')
 /** Why the rules are asked, "" while they are not. */
 const rulesAsked = ref('')
+/** What is asked is no fault: the project has no document of the rules yet. */
+const firstAsked = ref(false)
 const rules = ref({ number: '', notes: '', form: '', who: '', raises: '' })
 const found = ref<Found | null>(null)
 async function lookUp() {
@@ -198,9 +200,11 @@ function prepare() {
         },
         {
             onError: (errors) => {
-                if (!errors.rules) return
+                const asked = errors.rulesFirst ?? errors.rules
+                if (!asked) return
                 const first = !rulesAsked.value
-                rulesAsked.value = errors.rules
+                rulesAsked.value = asked
+                firstAsked.value = !!errors.rulesFirst
                 if (first) void lookUp()
             },
             onSuccess: () => (rulesAsked.value = ''),
@@ -312,7 +316,7 @@ const heldSaid = computed(() => {
                         <template v-if="first">The project has no release yet: no tag names a number. The notes of a first release tell what the project does, not every pull request.</template>
                         <template v-else>
                             <template v-if="tag">The last release is <b>{{ tag.number }}</b>, tagged <code>{{ tag.name }}</code> on {{ day(tag.at) }}.</template>
-                            <template v-else-if="read.untagged">The last release is merged, as commit <code>{{ read.released.slice(0, 7) }}</code>, and not tagged yet; the last tag is <code>{{ read.tag!.name }}</code>.</template>
+                            <template v-else-if="read.untagged">The last release is merged, as commit <code>{{ read.released.slice(0, 7) }}</code>, and not tagged yet<template v-if="read.tag">; the last tag is <code>{{ read.tag.name }}</code></template>.</template>
                             <template v-else>No tag names the number of the last release, which came with commit <code>{{ read.released.slice(0, 7) }}</code>.</template>
                             <template v-if="!run">{{ ' ' }}What is merged goes in by itself.</template>
                             <template v-else-if="state === 'number'">{{ ' ' }}Everything you chose is in. An agent has read {{ run.told.length === 1 ? 'the one change' : 'all ' + run.told.length + ' changes' }}.</template
@@ -349,7 +353,7 @@ const heldSaid = computed(() => {
                     <section v-if="listed.length" aria-labelledby="rel-notes">
                         <h2 id="rel-notes" class="queue-head">What people will read <span class="c3">{{ run.notesFile }}</span></h2>
                         <ul class="rel-notes">
-                            <li v-for="(block, i) in listed" :key="i" :class="block.kind">
+                            <li v-for="(block, i) in listed" :key="i" :class="'n-' + block.kind">
                                 <component :is="block.kind === 'head' ? 'h3' : 'span'"
                                     ><template v-for="(part, j) in block.spans" :key="j"
                                         ><component :is="part.bold ? 'b' : 'span'"><code v-if="part.code">{{ part.text }}</code><template v-else>{{ part.text }}</template></component></template
@@ -399,9 +403,9 @@ const heldSaid = computed(() => {
                         </ul>
                     </section>
                 </template>
-                <section v-if="rulesAsked && !run" class="rel-form" aria-labelledby="rel-ask-rules">
+                <section v-if="rulesAsked && (!run || state === 'ended')" class="rel-form" aria-labelledby="rel-ask-rules">
                     <h2 id="rel-ask-rules" class="queue-head">How does this project release?</h2>
-                    <p class="rel-refused" role="alert">{{ rulesAsked }}</p>
+                    <p :class="firstAsked ? 'c2' : 'rel-refused'" :role="firstAsked ? 'status' : 'alert'">{{ rulesAsked }}</p>
                     <p v-if="found?.error" class="rel-refused" role="alert">{{ found.error }}</p>
                     <label>The file of the number <input v-model="rules.number" class="field" aria-label="The file of the number" placeholder="Empty: the number is in the tag only" /></label>
                     <p v-if="found && found.number.length > 1" class="c2">These hold the last number: {{ found.number.join(', ') }}.</p>
@@ -467,7 +471,7 @@ const heldSaid = computed(() => {
         <template v-if="read && (run || !read.queueError)" #dock>
             <div v-if="state === 'writing' || state === 'sent'" class="rel-bar">
                 <p v-if="state === 'writing'">{{ run!.number ? 'Agents are writing the notes.' : run!.lines.length ? 'Agents are checking the notes.' : 'Agents are writing the notes.' }}</p>
-                <p v-else-if="run!.request">Sent: <a :href="run!.request">{{ run!.request }}</a>. {{ autopilot.reach === 'merge' ? 'It is merged once its checks pass.' : 'Its merge is yours.' }}</p>
+                <p v-else-if="run!.request">Sent: <a :href="run!.request">{{ run!.request }}</a>. It is merged once its checks pass.</p>
                 <p v-else>The release is being sent.</p>
                 <span v-if="state === 'writing' && cancelling" class="rel-ask">
                     <button type="button" class="btn danger" :disabled="busy" @click="cancel">Cancel the run</button>
@@ -481,6 +485,23 @@ const heldSaid = computed(() => {
                 <p v-if="run!.tag">Tag commit <code>{{ short(read!.released) }}</code> as <code>{{ run!.tag }}</code>. The project’s rule: <code>{{ run!.tagRule }}</code>.</p>
                 <p v-else>The project’s rules name no tag.</p>
                 <label class="rel-text">The text for the tag <textarea class="field" rows="4" readonly aria-label="The text for the tag" :value="run!.section"></textarea></label>
+            </div>
+            <div v-else-if="state === 'ended'" class="rel-bar">
+                <p v-if="dropping">Drop <code>{{ plan!.task }}</code>? It is given up in Jig and leaves the queue.</p>
+                <p v-else-if="run!.left">The pull request was not merged: {{ run!.left }}. <a :href="run!.request">{{ run!.request }}</a></p>
+                <p v-else-if="run!.request">The request <a :href="run!.request">{{ run!.request }}</a> is open, and its merge is yours.</p>
+                <p v-else>The notes were sent as the branch <code>{{ run!.branch }}</code>; no request was opened.</p>
+                <p v-if="!dropping && cannot" class="c2">{{ cannot }}</p>
+                <span v-if="dropping" class="rel-ask" @keydown.escape="dropping = false">
+                    <button type="button" class="btn danger" :disabled="busy" @click="drop">Drop the plan</button>
+                    <button type="button" class="btn ghost" @click="dropping = false">Keep it</button>
+                </span>
+                <span v-else-if="plan && !plan.left" class="rel-ask">
+                    <button type="button" class="btn primary" :disabled="busy || !!cannot" @click="prepare">Prepare it anew</button>
+                    <button type="button" class="btn" :disabled="busy" @click="dropping = true">Drop the plan</button>
+                </span>
+                <button v-else-if="plan" type="button" class="btn" :disabled="busy" @click="dropping = true">Drop the plan</button>
+                <p v-if="footRefusal" class="rel-refused" role="alert">{{ footRefusal }}</p>
             </div>
             <div v-else-if="run" class="dock rel-dock">
                 <p class="dock-kicker tone-wait"><Icon name="waiting" />Waiting for you</p>
@@ -507,11 +528,7 @@ const heldSaid = computed(() => {
                 <template v-else-if="state === 'moved'">
                     <p><b v-if="after.length">{{ after.length === 1 ? '1 pull request was' : after.length + ' pull requests were' }} merged after these notes. Add {{ after.length === 1 ? 'it' : 'them' }}?</b><b v-else>More was merged after these notes. Add it?</b></p>
                     <p>It goes out with this release, so it is not sent until the notes tell it. If the number should change, you are asked.</p>
-                    <p v-if="run.request">The request <a :href="run.request">{{ run.request }}</a> was left open.</p>
-                </template>
-                <template v-else-if="state === 'left'">
-                    <p><b>The pull request was left open: {{ run.left }}.</b></p>
-                    <p><a :href="run.request">{{ run.request }}</a>. <Link :href="runAddress">The run’s page</Link> looks at it again.</p>
+                    <p v-if="run.request">The request <a :href="run.request">{{ run.request }}</a> is not merged.</p>
                 </template>
                 <template v-else>
                     <p><b>The run waits for you.</b></p>

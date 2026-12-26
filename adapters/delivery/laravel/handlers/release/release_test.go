@@ -273,7 +273,7 @@ func TestTheRunIsWhatThePageReads(t *testing.T) {
 	shown.Plan.Waits, shown.Plan.Run = nil, "run-1"
 	shown.Held = &lead.ReleaseHeld{Until: time.Date(2027, 1, 2, 10, 40, 0, 0, time.UTC)}
 	shown.Run = &lead.ReleaseRun{
-		Run:       nodes.Run{ID: "run-1", Status: nodes.RunWaiting, Need: nodes.NeedSend, BaseCommit: tip, Release: true},
+		Run:       nodes.Run{ID: "run-1", Status: nodes.RunWaiting, Need: nodes.NeedSend, BaseCommit: tip, Branch: "task/release-notes", Release: true},
 		Stage:     "ship",
 		Number:    "0.2.0",
 		Questions: []artifacts.Question{{ID: "release_number", Text: "Which?", Options: []string{"0.2.0", "0.1.1", "soon"}, Recommended: "0.2.0", Reason: "A feature came."}},
@@ -345,7 +345,19 @@ func TestThePressesThatBeginARun(t *testing.T) {
 	if page := e.Post(at, "/projects/nope/release/add", `{}`); page.Status != 404 {
 		t.Errorf("an unknown project: %d", page.Status)
 	}
+	// A project with no document yet is not told off for it.
+	l.refuse = fmt.Errorf("%w: %w: %w: no document", nodes.ErrRefused, lead.ErrReleaseRules, lead.ErrNoReleaseRules)
+	if errs := send("/prepare", `{}`); errs["rulesFirst"] != "Reel asks this once. The answers go into .ai/knowledge/conventions/releases.md with this release." || errs["rules"] != "" {
+		t.Errorf("%v", errs)
+	}
 	l.refuse = nil
+	// The request of an earlier run that was not merged is the one to close.
+	old := given()
+	old.Run = &lead.ReleaseRun{Run: nodes.Run{ID: "run-2"}, Close: "https://example.invalid/pull/141"}
+	l.read = []lead.Release{old}
+	if got := read(e, at+"/read"); got["run"].(map[string]any)["earlier"] != "https://example.invalid/pull/141" {
+		t.Errorf("%v", got["run"])
+	}
 	got := read(e, at+"/found")
 	if got["tag"] != "vX.Y.Z" || fmt.Sprint(got["number"], got["notes"], got["hints"], got["looked"]) != "[VERSION] [CHANGELOG.md] [Tag a release with make release.] [README.md VERSION]" {
 		t.Errorf("%v", got)

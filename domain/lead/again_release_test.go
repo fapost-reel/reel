@@ -261,21 +261,26 @@ func TestAddingAfterTheRequestWasLeft(t *testing.T) {
 	})
 }
 
-// A release that was merged, or left for a person's own reason, is not written again.
-func TestAddingIsRefusedOtherwise(t *testing.T) {
-	for name, change := range map[string]func(*preparing, nodes.Run){
-		"merged": func(*preparing, nodes.Run) {},
-		"closed": func(p *preparing, _ nodes.Run) {
-			p.outbox.set(func(o *outbox) { o.state.Closed = true })
-		},
+// A release that was merged, or may have been, is not written again.
+func TestAddingIsRefusedToWhatIsOrMayBeMerged(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(*preparing)
+		then   func(*preparing, nodes.Run)
+	}{
+		"merged": {func(*preparing) {}, func(*preparing, nodes.Run) {}},
+		"may be merged": {func(p *preparing) { p.outbox.set(func(o *outbox) { o.state.Passed, o.state.Pending = 0, 1 }) },
+			func(p *preparing, r nodes.Run) {
+				p.must(p.engine(p.store).Pull(p.ctx, r.ID, false, "it may have been merged: you held it, and GitHub could not be asked"))
+			}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				p, r, tip, l, stop := led(t, nil)
 				defer func() { stop() }()
-				change(p, r)
+				c.change(p)
 				p.yes(r)
 				settle()
+				c.then(p, r)
 				p.mergedSince(tip)
 				if _, err := l.AddToNotes(p.ctx, p.project, r.ID, nil); !errors.Is(err, nodes.ErrRefused) {
 					t.Errorf("%v", err)
@@ -286,6 +291,55 @@ func TestAddingIsRefusedOtherwise(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Whatever left the request open, more on the branch is added to the notes.
+func TestAddingAfterAnyEndThatLeftTheRequestOpen(t *testing.T) {
+	for name, state := range map[string]func(*outbox){
+		"closed":         func(o *outbox) { o.state.Closed = true },
+		"a check failed": func(o *outbox) { o.state.Passed, o.state.Failed = 0, 1 },
+		"a conflict":     func(o *outbox) { o.state.Conflict = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				p, r, tip, l, stop := led(t, nil)
+				defer func() { stop() }()
+				p.outbox.set(state)
+				p.mergedSince(tip)
+				p.yes(r)
+				settle()
+				if len(p.events(r.ID, lead.PullLeft)) != 1 {
+					t.Fatalf("%+v", p.events(r.ID, "pull."))
+				}
+				if next := p.again(l, r); next.Previous != r.ID {
+					t.Errorf("%+v", next)
+				}
+			})
+		})
+	}
+}
+
+// What the person answered stands for the notes written again, also where the branch now has a
+// document of rules that cannot be read.
+func TestAddingOverAnUnreadableDocumentUsesWhatWasAnswered(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, r, tip, first := sendingRelease(t, nil, writtenAgain, func(p *preparing) {
+			delete(p.files, artifacts.ReleaseRulesFile)
+			p.ask.Rules = &releasing.Rules{Number: "VERSION", Notes: "CHANGES.txt", Tag: "vX.Y.Z by a person"}
+			p.ask.Raises = "a feature raises the middle part"
+		})
+		first()
+		p.files[artifacts.ReleaseRulesFile] = "somebody's words\n"
+		l := p.leading()
+		l.Bases, l.Engine.Files = tip, released{p.files, &p.document}
+		stop := run(p.world, l)
+		defer stop()
+		p.mergedSince(tip)
+		next := p.again(l, r)
+		if got := p.told(next.ID); got.Document != p.document || got.Rules.Notes != "CHANGES.txt" {
+			t.Errorf("%+v", got)
+		}
+	})
 }
 
 // The number stays the one a person chose. When the new changes call for another, the run asks, and

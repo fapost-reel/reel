@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	releasing "github.com/fapost-reel/reel/domain/release"
@@ -77,6 +78,9 @@ type run struct {
 	Left    string `json:"left"`
 	Merged  bool   `json:"merged"`
 	Again   bool   `json:"again"`
+	// Open says that the request waits for Reel to merge it; Branch is the one the work goes out on.
+	Open   bool   `json:"open"`
+	Branch string `json:"branch"`
 }
 
 // runShown is the run of a release as the page takes it.
@@ -84,7 +88,7 @@ func (h *Handler) runShown(ctx context.Context, r *lead.ReleaseRun) (*run, error
 	out := &run{ID: r.Run.ID, Status: string(r.Run.Status), Need: string(r.Run.Need), Stage: r.Stage,
 		Base: r.Run.BaseCommit, Last: r.Told.Last.Number, Told: []told{}, Number: r.Number, Questions: []question{}, Lines: []line{},
 		NumberFile: r.Told.Rules.Number, NotesFile: r.Told.Rules.Notes, TagRule: r.Told.Rules.Tag,
-		Document: r.Told.Document, Request: r.Request, Left: r.Left, Merged: r.Merged, Again: r.Again}
+		Document: r.Told.Document, Request: r.Request, Left: r.Left, Merged: r.Merged, Again: r.Again, Open: r.Open, Branch: r.Run.Branch}
 	if err := h.Store.Read(ctx, func(tx nodes.Tx) error {
 		at, err := acts.StopOf(tx, r.Run)
 		out.Node, out.Stop = at.Node, at.Stop
@@ -102,6 +106,7 @@ func (h *Handler) runShown(ctx context.Context, r *lead.ReleaseRun) (*run, error
 		}
 		out.Questions = append(out.Questions, question{q.ID, q.Text, append([]string{}, q.Options...), steps, q.Recommended, q.Reason})
 	}
+	out.Earlier = r.Close
 	if r.Told.Earlier != nil {
 		out.Earlier = r.Told.Earlier.Request
 	}
@@ -183,7 +188,10 @@ func (h *Handler) begin(r *web.Request, do func(ctx context.Context, project str
 	switch {
 	case err == nil:
 		return web.Back()
-	// The rules are asked for in their own place on the page.
+	// The rules are asked for in their own place on the page, and a project that has none yet has
+	// done nothing wrong.
+	case errors.Is(err, lead.ErrNoReleaseRules):
+		return web.Invalid("rulesFirst", "Reel asks this once. The answers go into "+artifacts.ReleaseRulesFile+" with this release.")
 	case errors.Is(err, lead.ErrReleaseRules):
 		return web.Invalid("rules", plain(err))
 	}

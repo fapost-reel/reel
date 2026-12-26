@@ -101,6 +101,9 @@ export interface ReleaseRun {
     left: string
     merged: boolean
     again: boolean
+    /** The request waits for Reel to merge it. */
+    open: boolean
+    branch: string
 }
 
 /** What a project without rules shows of how it releases. */
@@ -113,29 +116,27 @@ export interface Found {
     looked: string[]
 }
 
-/** The words of a pull request left open because the branch moved (nodes.LeftMoved). */
-export const leftMoved = 'more was merged into the default branch after the notes'
-
 export const numberQuestion = 'release_number'
 
 /**
  * Where the release stands, which says what the page asks of the person:
  * plan - no run holds it; number - the number is asked; writing - agents work; ready - the notes wait
- * for a yes; moved - more was merged since; sent - the request is out; left - it was left open;
- * untagged - merged and not tagged; stopped - the run waits for something its own page shows.
+ * for a yes; moved - more was merged since; sent - the request is out and Reel merges it; ended - the
+ * run is over and nothing was merged; untagged - merged and not tagged; stopped - the run waits for
+ * something its own page shows.
  */
-export type State = 'plan' | 'number' | 'writing' | 'ready' | 'moved' | 'sent' | 'left' | 'untagged' | 'stopped'
+export type State = 'plan' | 'number' | 'writing' | 'ready' | 'moved' | 'sent' | 'ended' | 'untagged' | 'stopped'
 
 export function stateOf(read: Read): State {
     const run = read.run
     if (!run) return 'plan'
-    if (run.merged) return read.untagged ? 'untagged' : 'plan'
+    if (run.merged) return read.untagged && run.tagRule ? 'untagged' : 'plan'
     if (run.need === 'question' && run.questions.some((q) => q.id === numberQuestion)) return 'number'
     if (run.status === 'running') return run.stage === 'ship' ? 'sent' : 'writing'
     // A branch as it was last seen says nothing of what was merged since.
     if (run.again && read.commit && !read.stale && read.commit !== run.base) return 'moved'
     if (run.need === 'send') return 'ready'
-    if (run.status === 'completed') return run.left ? (run.left === leftMoved ? 'moved' : 'left') : 'sent'
+    if (run.status === 'completed') return run.open ? 'sent' : 'ended'
     return 'stopped'
 }
 

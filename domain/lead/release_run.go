@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
 )
@@ -33,6 +34,10 @@ type ReleaseRun struct {
 	Merged        bool
 	// Again says that the notes may be written again.
 	Again bool
+	// Open says that the request waits for Reel to merge it. Close is the request of an earlier run of
+	// this release that was not merged, for the person to close.
+	Open  bool
+	Close string
 }
 
 // releaseRun is the newest run of a release of the project that still says something: nil where the
@@ -89,7 +94,7 @@ func (l *Leader) releaseRun(ctx context.Context, project, planned string) (*Rele
 				view.Changed = artifacts.ChangedLines(view.Told.Earlier.Report, report)
 			}
 		}
-		events, err := tx.RunEvents(nodes.EventFilter{Run: last.ID, Types: []string{nodes.PullOpened, nodes.PullLeft, nodes.PullMerged}})
+		events, err := tx.RunEvents(nodes.EventFilter{Run: last.ID, Types: []string{nodes.PullOpened, nodes.PullLeft, nodes.PullUnwatched, nodes.PullMerged}})
 		if err != nil {
 			return err
 		}
@@ -97,10 +102,29 @@ func (l *Leader) releaseRun(ctx context.Context, project, planned string) (*Rele
 			switch e.Type {
 			case nodes.PullOpened:
 				view.Request = e.Reason
-			case nodes.PullLeft:
+			case nodes.PullLeft, nodes.PullUnwatched:
 				view.Left = e.Reason
 			case nodes.PullMerged:
 				view.Merged, view.Left = true, ""
+			}
+		}
+		standing, err := nodes.PullOf(tx, last.ID)
+		if err != nil {
+			return err
+		}
+		// One that is looked at again is no longer left.
+		if !standing.Ended && !standing.Unwatched {
+			view.Left = ""
+		}
+		p, err := tx.Project(project)
+		if err != nil {
+			return err
+		}
+		level, _ := reach.Effective(last.Reach, p.Reach)
+		view.Open = last.Status == nodes.RunCompleted && view.Request != "" && !standing.Ended && !standing.Unwatched && level == reach.Merge
+		if view.Told.Earlier == nil {
+			if view.Close, err = unmergedRequest(tx, runs, last); err != nil {
+				return err
 			}
 		}
 		switch err := nodes.NotesReplaceable(tx, last); {
@@ -200,4 +224,25 @@ func (l *Leader) ReleaseFound(ctx context.Context, project string, prefix *strin
 type ReleaseHeld struct {
 	// Until is zero while the release is being prepared.
 	Until time.Time
+}
+
+// unmergedRequest is the address of the request that an earlier run of the release of last opened
+// and that was not merged, "" where there is none.
+func unmergedRequest(tx nodes.Tx, runs []nodes.Run, last nodes.Run) (at string, err error) {
+	for _, r := range runs {
+		if !r.Release || r.Task != last.Task || r.ID == last.ID || r.Status != nodes.RunCompleted {
+			continue
+		}
+		events, err := tx.RunEvents(nodes.EventFilter{Run: r.ID, Types: []string{nodes.PullOpened, nodes.PullMerged}})
+		if err != nil {
+			return "", err
+		}
+		if slices.ContainsFunc(events, func(e journal.Event) bool { return e.Type == nodes.PullMerged }) {
+			continue
+		}
+		for _, e := range events {
+			at = e.Reason
+		}
+	}
+	return at, nil
 }

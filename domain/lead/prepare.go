@@ -24,11 +24,16 @@ type ReleaseAsk struct {
 	// Rules and Raises are the person's answers where the project has no rules that can be read.
 	Rules  *release.Rules
 	Raises string
+	// told is what the run whose notes are written again was told.
+	told *artifacts.ReleaseContent
 }
 
 // ErrReleaseRules says that the project has no rules of a release that can be read, so that the
 // person is asked for them.
 var ErrReleaseRules = errors.New("the rules of a release are asked")
+
+// ErrNoReleaseRules says beside it that nothing is wrong: the project has no document of them yet.
+var ErrNoReleaseRules = errors.New("the project has none yet")
 
 // releaseRules are the rules as a commit has them, checked against its files; found false says that
 // the commit has no document of them at all.
@@ -141,6 +146,11 @@ func (l *Leader) releaseAt(ctx context.Context, p nodes.Project, task string, as
 			broken = l.releaseFiles(ctx, p.Path, tip, rules)
 		}
 	}
+	// What the person answered for the run being replaced stands over a document that cannot be read.
+	if broken != nil && ask.Rules == nil && ask.told != nil {
+		rules = release.Rules{Number: ask.told.Rules.Number, Notes: ask.told.Rules.Notes, Tag: ask.told.Rules.Tag}
+		out.document, broken = ask.told.Document, l.releaseFiles(ctx, p.Path, tip, rules)
+	}
 	prefix, says := rules.Prefix()
 	switch {
 	case !several:
@@ -158,6 +168,9 @@ func (l *Leader) releaseAt(ctx context.Context, p nodes.Project, task string, as
 	}
 	if broken != nil {
 		if ask.Rules == nil {
+			if !found && out.document == "" {
+				return out, fmt.Errorf("%w: %w: %w: %w", nodes.ErrRefused, ErrReleaseRules, ErrNoReleaseRules, broken)
+			}
 			return out, fmt.Errorf("%w: %w: %w", nodes.ErrRefused, ErrReleaseRules, broken)
 		}
 		rules = *ask.Rules
@@ -389,6 +402,13 @@ func (l *Leader) plannedRelease(ctx context.Context, project string) (string, er
 			return "", fmt.Errorf("%w: the release waits for %s, which is not merged: take it out or wait", nodes.ErrRefused, w.On)
 		}
 	}
+	last, err := l.releaseRun(ctx, project, plan.ID)
+	if err != nil {
+		return "", err
+	}
+	if last != nil && last.Run.Task == plan.ID && last.Open {
+		return "", fmt.Errorf("%w: the request of its notes is open and waits to be merged: %s", nodes.ErrRefused, last.Request)
+	}
 	return plan.ID, nil
 }
 
@@ -402,10 +422,11 @@ type replaced struct {
 
 // ask chooses the tags the replaced run chose.
 func (r replaced) ask() ReleaseAsk {
+	out := ReleaseAsk{told: &r.told}
 	if prefix, says := (release.Rules{Tag: r.told.Rules.Tag}).Prefix(); says {
-		return ReleaseAsk{Prefix: &prefix}
+		out.Prefix = &prefix
 	}
-	return ReleaseAsk{}
+	return out
 }
 
 func (l *Leader) replacedRelease(ctx context.Context, project, run string) (*replaced, error) {

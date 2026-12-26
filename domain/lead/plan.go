@@ -41,10 +41,32 @@ type releaseTasks struct {
 }
 
 func (l *Leader) releaseTasks(ctx context.Context, p nodes.Project, q nodes.Queue) (out releaseTasks, err error) {
+	// A release that was merged is over, whatever Jig's files still say of its task: it is no plan,
+	// and no drop gives it up.
+	shipped := map[string]bool{}
+	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
+		runs, err := tx.Runs(nodes.RunFilter{Project: p.ID})
+		if err != nil {
+			return err
+		}
+		for _, r := range runs {
+			if !r.Release {
+				continue
+			}
+			merged, err := tx.RunEvents(nodes.EventFilter{Run: r.ID, Types: []string{nodes.PullMerged}, Limit: 1})
+			if err != nil {
+				return err
+			}
+			shipped[r.Task] = shipped[r.Task] || len(merged) > 0
+		}
+		return nil
+	}); err != nil {
+		return out, err
+	}
 	queued := map[string]bool{}
 	for _, i := range q.Items {
 		queued[i.ID] = true
-		if !done(i) && isRelease(i) {
+		if !done(i) && isRelease(i) && !shipped[i.ID] {
 			out.queued = append(out.queued, i)
 		}
 	}
@@ -56,7 +78,7 @@ func (l *Leader) releaseTasks(ctx context.Context, p nodes.Project, q nodes.Queu
 		return out, err
 	}
 	for _, t := range tasks {
-		if !strings.HasPrefix(t.ID, releaseTask) || t.Status != "active" || queued[t.ID] {
+		if !strings.HasPrefix(t.ID, releaseTask) || t.Status != "active" || queued[t.ID] || shipped[t.ID] {
 			continue
 		}
 		planned, was, err := l.Engine.PlannedRelease(ctx, p.ID, t.ID)

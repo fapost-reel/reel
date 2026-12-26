@@ -135,7 +135,9 @@
     "request": "",
     "left": "",
     "merged": false,
-    "again": true
+    "again": true,
+    "open": false,
+    "branch": "task/release-notes"
   },
   "held": {
     "until": "2027-01-02T10:40:00Z"

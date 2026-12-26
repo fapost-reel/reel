@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/process"
 )
 
@@ -13,7 +14,8 @@ import (
 // a new run, which takes the place of the old one.
 
 // NotesReplaceable refuses to write the notes of r again unless it is the last run of its release
-// and waits to be sent, was refused at ship, or left its request open because more was merged.
+// and waits to be sent, was refused at ship, or ended without a merge. Whoever asks also sees that
+// something new is on the branch.
 func NotesReplaceable(tx Tx, r Run) error {
 	refuse := func(why string) error { return fmt.Errorf("%w: %s", ErrRefused, why) }
 	if !r.Release {
@@ -42,11 +44,13 @@ func NotesReplaceable(tx Tx, r Run) error {
 		if err != nil {
 			return err
 		}
-		if len(left) > 0 && left[len(left)-1].Type == PullLeft && left[len(left)-1].Reason == LeftMoved {
+		merged := slices.ContainsFunc(left, func(e journal.Event) bool { return e.Type == PullMerged })
+		// What may have been merged would be told twice.
+		if !merged && (len(left) == 0 || !MayBeMerged(left[len(left)-1].Reason)) {
 			return nil
 		}
 	}
-	return refuse("notes are written again only while they wait to be sent, after their sending was refused, or when their request was left open because more was merged")
+	return refuse("notes are written again only while they wait to be sent, after their sending was refused, or when their release was left unmerged")
 }
 
 // replaceNotes ends the run whose notes the one being written takes the place of. A run that
