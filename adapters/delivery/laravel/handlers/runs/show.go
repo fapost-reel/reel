@@ -149,7 +149,7 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		}
 	}
 	props := s.frame.Props()
-	props["journal"] = s.journal
+	props["journal"] = inertia.Lazy(func(ctx context.Context) (Journal, error) { return h.withFailed(ctx, s.journal), nil })
 	if s.run == nil {
 		// Jig's files, so read after the snapshot like every file.
 		props["first"] = inertia.Lazy(func(ctx context.Context) (firstRun, error) { return h.firstRun(ctx, s.frame.Project), nil })

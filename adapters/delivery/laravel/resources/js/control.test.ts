@@ -2,7 +2,7 @@ import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { router } from '@inertiajs/vue3'
-import Journal from './components/Journal.vue'
+import JournalRaw from './components/JournalRaw.vue'
 import Project from './pages/Project.vue'
 import { runExecution } from './status'
 import type { JournalEvent, Run, Stage, Waiting } from './types'
@@ -135,7 +135,7 @@ describe('a held merge', () => {
 describe('the journal', () => {
     const tone = (reason: string) => {
         const event = { seq: 1, type: 'run.waiting', actor: 'reel', at, node: '', attempt: '', reason } as JournalEvent
-        return mount(Journal, { props: { events: [event], stages, older: false, live: true } }).find('.event-type').classes()
+        return mount(JournalRaw, { props: { events: [event], stages, older: false, live: true } }).find('.event-type').classes()
     }
     it('says a pause without the colour of waiting', () => {
         expect(tone('paused')).not.toContain('tone-wait')

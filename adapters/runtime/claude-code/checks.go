@@ -104,7 +104,7 @@ func (a *attempt) checked() (node cli, end *executors.Result) {
 	// The scripts of the gate run on the very change the checks passed, before an agent could leave
 	// anything there.
 	if err == nil && a.stopErr == nil && report.Verdict == verify.Passed && a.request.Hooks != nil && len(a.request.Hooks.Paths) > 0 {
-		err = a.gate(ctx, &report, nil)
+		err = a.gate(ctx, &report, nil, a.emit)
 	}
 	outcome := func(res executors.Result) (cli, *executors.Result) { return cli{}, &res }
 	// broken is why the checks, or the start after them, were broken off.
@@ -237,6 +237,8 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 		Evidence: a.request.Checks.Evidence, Before: filepath.Join(a.limits.State, copyDir), Stacks: a.request.Checks.Stacks,
 		Main:   main,
 		Proves: a.request.Checks.Proves, Clean: a.clear,
+		// What runs now, for the page: the checks are silent for minutes.
+		Began: func(command string) { a.emit("check", short(a.clear(command))) },
 	}
 	if a.request.Hooks != nil {
 		req.Scripts = a.request.Hooks.All

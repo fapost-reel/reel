@@ -3,7 +3,7 @@ import { router } from '@inertiajs/vue3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import History from './components/History.vue'
-import Journal from './components/Journal.vue'
+import JournalRaw from './components/JournalRaw.vue'
 import Project from './pages/Project.vue'
 import { daemon, socket, Socket, type Asked } from './testterminal'
 import type { Discuss, Gate, Node, Run, Stage, Talk, Waiting } from './types'
@@ -456,7 +456,7 @@ describe('what was done, in words', () => {
     it('says how a conversation ended, and never its name', () => {
         const stages = [brief('implement', 'n2')]
         const event = (type: string, reason: string, seq: number) => ({ seq, type, actor: 'person', reason, at, node: 'n2', attempt: '' })
-        const rows = mount(Journal, {
+        const rows = mount(JournalRaw, {
             props: {
                 events: [
                     event('talk.started', 'k7f3', 1), event('decision.pause', 'k7f3', 2), event('talk.ended', 'k7f3 broken off', 3),
