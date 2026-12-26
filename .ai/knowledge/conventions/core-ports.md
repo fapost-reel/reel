@@ -49,6 +49,10 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST refuse a second change under way of the same kind for a project, and give the changes of the kind it is asked for alone.
 - MUST give in `TaskEvents` every event of one task of a project, with a run or without, oldest first, and keep the
   conversation and client of an agent's events and decisions.
+- MUST give in `ProjectEvents` only the events of the project that have neither task nor run, of the types asked for as
+  `EventFilter.Types` names them; in `ClientEvents` the events of the project whose client is the one asked for; and in
+  `ProjectObservations` only the observations of the project that have no run, so that the cost of a conversation about the
+  project never counts in a run's. All oldest first.
 - MUST give the rows of a task's findings in the order they were added, and refuse an unknown severity or status and a
   deferred P0 or P1; it changes and removes none of them. Asked of the task `""`, `Findings` gives the rows of every task
   of the project, and of no other.

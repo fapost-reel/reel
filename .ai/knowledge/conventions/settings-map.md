@@ -110,7 +110,7 @@ A decision is one of:
 | `start_at_login` | machine | Whether launchd starts stable's Reel when the person logs in and after a crash, off unless turned on. It is the file `~/Library/LaunchAgents/com.fapost.reel.plist`, no record of the database; turned on and off on "This Mac" and by `reel login`, by a person alone |
 | `check_access` | project | What the checks of a task reach on this machine: `closed`, the default, no port; `open`, every port but Reel's own and the page and Reverb of a Reel Next that runs when a check starts, by checks that then run one at a time on the machine. In next it is `closed` whatever is kept. Kept in Reel's database, changed by a person alone |
 | `home_tools` | project | Which versions of tools in the person's home folder the project's runs may read: none, the default, or one version each of nvm's Node and pyenv's Python (`nvm/v20.12.2 pyenv/3.12.1`), chosen by name from what lies there. Kept in Reel's database, changed by a person alone; the repository's files do not ask for it |
-| `conversations` | project | What the agent a person talks with about a task remembers: `one`, the default, one session for the whole task; `new`, each conversation anew, and nothing of what was said is kept. Kept in Reel's database, changed by a person alone |
+| `conversations` | project | What the agent a person talks with about a task remembers: `one`, the default, one session for the whole task; `new`, each conversation anew, and nothing of what was said is kept. It decides too whether a conversation about the project is kept, for 30 days, to be gone on with; a change to `new` erases those. Kept in Reel's database, changed by a person alone |
 
 ## The list of the scripts after a merge
 
@@ -175,7 +175,10 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/nodes/discuss.go` | `agreementLimit` 4000 characters of an agreement |
 | `domain/lead/discuss.go` | `journalShown` 2000 events of a step its conversation is given; 5 s before the end of one is written again |
 | `domain/lead/memory.go` | `memoryLimit` 64 MiB of a file of what was said; `dialogKept` 24 h for that of a dialog that made no task |
-| `terminal/ticket.go` | 4 terminals at once on the machine; a ticket for one lives 30 s |
+| `terminal/ticket.go` | 4 terminals at once on the machine; a ticket for one lives 30 s; one live conversation about a project at a time, its place held until its close has ended |
+| `domain/lead/converse.go` | `conversationKept` 30 days that what was said in a conversation about a project stays |
+| `domain/executors/talk.go` | `PasteLimit` 10 MiB of an image pasted into a terminal |
+| `handlers/conversations/conversations.go` | `spentWindow` 30 days over which the cost of a project's conversations is summed on the page |
 | `terminal/socket.go` | A frame of the page is at most 64 KiB, 1 MiB may wait to be typed; 30 s to send a frame, 5 s to read out an ended agent; at most 500 columns and 300 rows |
 | `resources/js/terminal.ts` | Input is sent in pieces of 16 KiB; the same bounds of the size |
 | `domain/hooks/hooks.go` | `DefaultTimeout` 10 min and `MaxTimeout` 1 h of a script after a merge; the list and the files of its folder hold 1 MiB together |
