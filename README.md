@@ -1,4 +1,9 @@
-# Reel
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/logo-white.svg">
+    <img src="brand/logo.svg" alt="Reel" height="72">
+  </picture>
+</h1>
 
 Reel takes a coding task on your Mac from a description to a pull request. Claude Code does the work step by step, Reel
 leads it, and a page in your browser shows what happens as it happens.
