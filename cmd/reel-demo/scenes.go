@@ -227,6 +227,22 @@ func (d *demo) waitingToSend(r repository) error {
 	return d.engine.SetReach(d.ctx, r.ID, reach.Default)
 }
 
+// notProven waits because a criterion cannot be proven on this Mac, whose ports the checks do not get.
+func (d *demo) notProven(r repository) error {
+	run, err := d.auto(r, nodes.Stops, "report-a-fault", "Report a fault from the page")
+	if err != nil {
+		return err
+	}
+	document := "---\nresult: unproven\nchecks: passed\nleft_to_ci: 1\n---\n\n## Checks run by Reel\n\n" +
+		"go: tests (go test): pass (the other packages)\ngo: tests (go test): left to CI (packages shop/report: the sandbox refused them)\n\n" +
+		artifacts.NeedsPort + "\n\n## The agent's report\n\n## Not proven\n\n" +
+		"- AC-02, the report is sent once | its test opens a port, and the checks of this project get none\n" +
+		"- AC-04, the page says that it was sent | nothing here can open the page\n"
+	said := done(artifacts.Verification, document)
+	said.Checked, said.Framed = true, true
+	return d.stages(run.ID, done(artifacts.Specification, specification), change(), said)
+}
+
 // suspended meets a failure that every next task would meet too.
 func (d *demo) suspended(r repository) error {
 	run, err := d.auto(r, nodes.Stops, "import-notes", "Import old notes")

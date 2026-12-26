@@ -172,6 +172,14 @@ project.
 Informal synonyms: run environment (Jig: runenv).
 Use in: source code, schema, documentation.
 
+## Unproven
+
+The result of a verification that found nothing broken and could not prove a criterion on this Mac. The run waits for a person and nothing is
+repaired. It is neither passed nor failed, and never sent.
+
+Informal synonyms: not checked, not proven here.
+Use in: source code, documentation.
+
 ## Project check
 
 A command of a Jig profile that Reel runs before the agent of a verification. It passes, fails, is skipped, is blocked by the

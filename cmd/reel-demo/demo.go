@@ -97,6 +97,7 @@ stages:
 		func() error { return d.lost(shop) },
 		func() error { return d.waitingToSend(shop) },
 		func() error { return d.failedReview(shop) },
+		func() error { return d.notProven(shop) },
 		func() error { return d.atGate(shop) },
 		func() error { return d.atGateAgain(shop) },
 		func() error { return d.atGateCritical(shop) },

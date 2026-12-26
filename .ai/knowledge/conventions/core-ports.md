@@ -147,7 +147,7 @@ contract only grows and each side ignores what it does not know.
 - MUST, as `Gates`, run only the scripts of the request, over a tree that is what is to be sent, and send nothing itself.
 - MUST NOT publish artifacts, change statuses, or judge success by an exit code, but for that of a project's check or script.
 - MUST NOT run git in a node's tree outside the sandbox.
-- MUST NOT set `Result.Checked`: the leader does, from what it asked the attempt for.
+- MUST NOT set `Result.Checked` or `Result.Framed`: the leader does, from what it asked the attempt for.
 
 **Reader** (`domain/tracker`), of an issue
 

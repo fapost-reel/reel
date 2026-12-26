@@ -139,6 +139,9 @@ func migrations() []db.Migration {
 		// A project may now name a PHP of Laravel Herd's in home_tools. An older build knows no such
 		// manager, so it refuses the records rather than read the choice as none.
 		statements("0020_php_of_herd"),
+		// A verification may now say "unproven". An older build reads any word but "failed" as no failure, so it
+		// refuses the records rather than take such work for passed.
+		statements("0022_unproven"),
 	}
 }
 

@@ -325,15 +325,16 @@ func TestDemoShowsEveryState(t *testing.T) {
 		t.Fatal(err)
 	}
 	for task, want := range map[string]string{
-		"add-currency":  "manual completed",
-		"rename-cart":   "stops running",
-		"tax-rounding":  "stops waiting question",
-		"flaky-export":  "free failed",
-		"tidy-logs":     "free completed",
-		"sync-stock":    "stops waiting unknown",
-		"import-notes":  "stops waiting access",
-		"email-bill":    "stops waiting send",
-		"price-history": "stops waiting review",
+		"add-currency":   "manual completed",
+		"rename-cart":    "stops running",
+		"tax-rounding":   "stops waiting question",
+		"flaky-export":   "free failed",
+		"tidy-logs":      "free completed",
+		"sync-stock":     "stops waiting unknown",
+		"import-notes":   "stops waiting access",
+		"email-bill":     "stops waiting send",
+		"price-history":  "stops waiting review",
+		"report-a-fault": "stops waiting verification",
 		// A task with no class: waiting to be agreed, gone on along its class, and without a route.
 		"share-wishlist":   "manual waiting class",
 		"reading-progress": "stops running",

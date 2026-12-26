@@ -32,7 +32,7 @@ Leave the project's files as you found them. Remove what your checks created.
 
 ## Verification
 
-After the front matter, write these sections:
+After the front matter, write these sections, each under a heading of level two (`## Faults`):
 
 - **Checks**: failures first, then each command you ran and its outcome. Quote the part of the output that
   matters when it failed.
