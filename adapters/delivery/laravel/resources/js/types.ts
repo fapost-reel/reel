@@ -588,6 +588,8 @@ export interface Waiting {
     advice?: string
     /** The advice is about the ports of this Mac, which the project's settings open. */
     ports?: boolean
+    /** The level was lowered below the pull request whose check a criterion waits for. */
+    lowered?: boolean
 }
 
 /** What stands at a gate: the texts a yes is given to, whole, and the one digest of them all. */

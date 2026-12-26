@@ -382,6 +382,14 @@ func (c *change) waiting(run string, needs ...Need) (Run, Node, error) {
 	if err := c.notCancelled(run); err != nil {
 		return r, Node{}, err
 	}
+	list, err := c.Nodes(run)
+	if err != nil {
+		return r, Node{}, err
+	}
+	// What a person does to a run held at ship for a lowered level, they do to its verification.
+	if n, ok := LoweredAt(r, list); ok {
+		return r, n, nil
+	}
 	n, err := c.lastNode(run)
 	return r, n, err
 }
@@ -745,7 +753,10 @@ func (e *Engine) SetRunMode(ctx context.Context, run string, mode Mode) error {
 		}
 		// Nobody has checked the process here, and nobody but the person may say yes to sending:
 		// both stay for a person.
-		// Nor does a mode lift what a person asked for.
+		// Nor does a mode lift what a person asked for, or raise a level.
+		if r.Need == NeedVerification && n.Stage == process.Ship {
+			return nil
+		}
 		if r.Need == NeedUnknown || r.Need == NeedSend || r.Need == NeedPaused || r.Need == NeedStopped || r.Need == NeedDiscussed {
 			return nil
 		}

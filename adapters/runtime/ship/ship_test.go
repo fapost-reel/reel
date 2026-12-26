@@ -640,7 +640,7 @@ func TestAHostilePatchIsRefused(t *testing.T) {
 		"into .git": "does not apply", "into .git by another case": "does not apply", "a nested .git": "does not apply",
 		"another tree": "change does not give its tree", "another knowledge tree": "knowledge does not give its tree",
 		"another base": "base commit", "another knowledge base": "base commit",
-		"a failed verification": "did not pass", "an unproven verification": "did not pass", "no verification": "no verification", "a change that is none": "the change:",
+		"a failed verification": "did not pass", "an unproven verification": "did not pass", "unproven beside ci": "did not pass", "no verification": "no verification", "a change that is none": "the change:",
 		"a link among the knowledge": "not a regular file", "knowledge under a name in another case": "differs only in case",
 	}
 	for name, c := range map[string]spoil{
@@ -659,6 +659,9 @@ func TestAHostilePatchIsRefused(t *testing.T) {
 		},
 		"an unproven verification": func(_ *world, req *executors.Request) {
 			req.Inputs[3].Content = []byte("---\nresult: unproven\n---\n## Not proven\n\n- x | y\n")
+		},
+		"unproven beside ci": func(_ *world, req *executors.Request) {
+			req.Inputs[3].Content = judgedBy("- ci | AC-01 | go: tests | checks", "- unproven | AC-02 | no browser here")
 		},
 		"no verification":       func(_ *world, req *executors.Request) { req.Inputs = slices.Delete(req.Inputs, 3, 4) },
 		"a change that is none": func(_ *world, req *executors.Request) { req.Inputs[2].Content = []byte("x") },
@@ -1087,4 +1090,9 @@ func TestNothingLeftNamesNothing(t *testing.T) {
 	if all := message + w.forge.opened[0].Body; strings.Contains(all, "findings") || strings.Contains(all, "## Review") {
 		t.Errorf("%q", all)
 	}
+}
+
+// judgedBy is a verification of work that could not be proven here, with these rows.
+func judgedBy(rows ...string) []byte {
+	return []byte(fmt.Sprintf("---\nresult: unproven\njudged: %d\n---\n## Judged\n\n%s\n", len(rows), strings.Join(rows, "\n")))
 }

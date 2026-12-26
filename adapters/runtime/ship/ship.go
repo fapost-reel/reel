@@ -36,7 +36,6 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
-	"github.com/fapost-reel/reel/domain/jigformat"
 	know "github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
@@ -403,7 +402,7 @@ func (s *shipping) inputs() (in inputs, err error) {
 		}
 	}
 	in.brief, in.verification = contents[artifacts.Brief], contents[artifacts.Verification]
-	if result, _ := jigformat.ParseDocument(in.verification).Get("result"); result != "passed" {
+	if artifacts.DidNotPass(artifacts.Verification, in.verification) {
 		return in, refuse(executors.Validation, "the verification did not pass")
 	}
 	if in.change, err = artifacts.ParseChange(contents[artifacts.Change]); err != nil {
@@ -593,6 +592,12 @@ func (s *shipping) run() executors.Result {
 	out, err := s.prepare(before, dir)
 	if err != nil {
 		return s.stopped(whole, err)
+	}
+	// The last lock: a criterion that waits for a check of a pull request goes nowhere without one.
+	for _, i := range s.request.Inputs {
+		if i.Kind == artifacts.Verification && !opensPull(out.level) && len(artifacts.CIRows(i.Content)) > 0 {
+			return s.stopped(whole, refuse(executors.Validation, "a criterion is proven only by a check of a pull request, and the level opens none"))
+		}
 	}
 	if left := out.shown.LeftOut; len(left) > 0 {
 		s.emit("left_out", "not sent, no verified change holds them: "+strings.Join(left, ", "))

@@ -9,6 +9,7 @@ import (
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/reach"
 )
 
 const (
@@ -277,5 +278,74 @@ func TestAnOlderRunKeepsItsRules(t *testing.T) {
 	got := h.attemptsOf(h.node(r.ID).ID)
 	if len(got) != 1 || got[0].Status != nodes.AttemptFailed || got[0].Failure.Message != "artifacts: the verification names no result, passed or failed, in its front matter" {
 		t.Errorf("unproven: %+v", got)
+	}
+}
+
+// A level lowered below the pull request after the verification sends nothing that waits for its check: no yes
+// is asked and no attempt spent, the run waits at its verification in every mode, and raising the level wakes
+// nothing. Verify again makes a new node of the verification.
+func TestALoweredLevelHoldsWhatOnlyCIProves(t *testing.T) {
+	t.Parallel()
+	for _, mode := range modes {
+		for _, level := range []reach.Level{reach.Commit, reach.Branch} {
+			h := newHarness(t, mode)
+			h.shipping()
+			r := h.started(mode, process.T1, "")
+			h.must(h.engine.SetReach(h.ctx, h.project, reach.Merge))
+			h.until("verify")
+			h.send(judged("none", "unproven", seenGo, ciRow))
+			for h.stage() != process.Ship {
+				stage, _ := h.last().Route.Stage(h.stage())
+				h.send(output(stage.Output))
+			}
+			h.must(h.engine.SetReach(h.ctx, h.project, level))
+			node := h.node(r.ID)
+			_, _, held, err := h.engine.ClaimShip(h.ctx, node.ID, nodes.Previewed{})
+			h.must(err)
+			got := h.last()
+			if !held || got.Status != nodes.RunWaiting || got.Need != nodes.NeedVerification || len(h.attemptsOf(node.ID)) != 0 || h.projectNow().Failures != 0 {
+				t.Fatalf("%s %s: %v %s %s %q", mode, level, held, got.Status, got.Need, got.Reason)
+			}
+			for _, want := range []string{"AC-02", "checks", string(level)} {
+				if !strings.Contains(got.Reason, want) {
+					t.Errorf("no %q in %q", want, got.Reason)
+				}
+			}
+			if err := h.engine.Send(h.ctx, r.ID, artifacts.Digest([]byte("x")), false); !refused(err) {
+				t.Errorf("sent: %v", err)
+			}
+			if mode == nodes.Stops {
+				h.must(h.engine.SetRunMode(h.ctx, r.ID, nodes.AutopilotFree))
+			}
+			h.must(h.engine.SetReach(h.ctx, h.project, reach.Merge))
+			if got := h.last(); got.Status != nodes.RunWaiting || got.Need != nodes.NeedVerification {
+				t.Fatalf("%s %s: woken: %s %s", mode, level, got.Status, got.Need)
+			}
+			h.must(h.engine.Repeat(h.ctx, r.ID))
+			if got := h.stage(); got != "verify" {
+				t.Errorf("%s %s: at %s", mode, level, got)
+			}
+		}
+	}
+}
+
+// Work with a check left to CI and no criterion resting on it asks for a yes at the lower level, as before.
+func TestALoweredLevelWithoutSuchACriterionAsks(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, nodes.Stops)
+	h.shipping()
+	r := h.started(nodes.Stops, process.T1, "")
+	h.must(h.engine.SetReach(h.ctx, h.project, reach.Merge))
+	h.until("verify")
+	h.send(judged("none", "passed", seenGo, proofRow))
+	for h.stage() != process.Ship {
+		stage, _ := h.last().Route.Stage(h.stage())
+		h.send(output(stage.Output))
+	}
+	h.must(h.engine.SetReach(h.ctx, h.project, reach.Commit))
+	_, _, held, err := h.engine.ClaimShip(h.ctx, h.node(r.ID).ID, nodes.Previewed{})
+	h.must(err)
+	if got := h.last(); !held || got.Need != nodes.NeedSend {
+		t.Errorf("%v %s %s", held, got.Status, got.Need)
 	}
 }

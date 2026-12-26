@@ -45,6 +45,9 @@ type Waiting struct {
 	Unproven []Unproven `json:"unproven"`
 	Advice   string     `json:"advice"`
 	Ports    bool       `json:"ports"`
+	// Lowered says that the run waits at its verification because the level was lowered below the pull
+	// request a criterion waits for.
+	Lowered bool `json:"lowered"`
 	// Error says why the questions cannot be shown.
 	Error string `json:"error"`
 
@@ -88,6 +91,10 @@ func loadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 		return w, nil
 	}
 	last := made[len(made)-1]
+	if _, lowered := nodes.LoweredAt(run, made); lowered {
+		w.Lowered = true
+		return w, nil
+	}
 	if run.Need == nodes.NeedGate {
 		w.gate, err = nodes.GateOf(tx, run.ID)
 		return w, err

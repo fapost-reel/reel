@@ -46,7 +46,7 @@ const sentence = computed(() => {
               ? 'Read the specification, the alternatives and the design above, then approve all three or send them back.'
               : 'Read the design above, then approve it or send it back.',
         send: 'Look at what goes out before it is sent.',
-        verification: unproven.value.length ? 'The work could not be proven here.' : 'The verification did not pass.',
+        verification: unproven.value.length || props.waiting.lowered ? 'The work could not be proven here.' : 'The verification did not pass.',
         hooks: 'A script of the project refused at ' + stage + '.',
         discussed: 'The run waits for what comes of a conversation about ' + stage + '.',
         stopped: asked(props.stopped) + ' stopped ' + stage + '.',
@@ -285,8 +285,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                 </li>
             </ul>
             <div class="actions">
-                <button type="button" class="btn" :class="{ primary: !unproven.length }" :disabled="busy" @click="send('rework')">Send back to implement</button>
-                <button type="button" class="btn" :class="{ primary: unproven.length }" :disabled="busy" @click="send('repeat')">{{ { review: 'Review again', verification: 'Verify again', hooks: 'Run again' }[waiting.need] }}</button>
+                <button type="button" class="btn" :class="{ primary: !unproven.length && !waiting.lowered }" :disabled="busy" @click="send('rework')">Send back to implement</button>
+                <button type="button" class="btn" :class="{ primary: unproven.length || waiting.lowered }" :disabled="busy" @click="send('repeat')">{{ { review: 'Review again', verification: 'Verify again', hooks: 'Run again' }[waiting.need] }}</button>
                 <CancelAsk :key="standing" :busy="busy" @cancel="send('cancel', $event)" />
             </div>
         </template>

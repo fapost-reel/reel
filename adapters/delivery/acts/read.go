@@ -109,6 +109,10 @@ func ReadWaiting(tx nodes.Tx, run nodes.Run, made []nodes.Node) (*Waiting, error
 	if len(made) > 0 && run.Need != nodes.NeedGate {
 		w.Stage = made[len(made)-1].Stage
 	}
+	// A run held at ship for a lowered level waits at its verification.
+	if n, ok := nodes.LoweredAt(run, made); ok {
+		w.Stage = n.Stage
+	}
 	return w, nil
 }
 
