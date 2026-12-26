@@ -6,6 +6,7 @@ package lead
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -14,9 +15,16 @@ import (
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
-// howToMend says how a Node comes to where a stage finds it.
-const howToMend = "install a newer one with `brew install node`, or `brew upgrade node` where Homebrew has one, or allow one of nvm's " +
-	inSettings + ", under \"Tools in your home folder\"; nothing else there is read"
+// howToMend says how a Node comes to where a stage finds it. One of nvm's that is allowed goes before any
+// that is installed.
+func howToMend(tools []workspace.HomeTool) string {
+	const place = inSettings + `, under "Tools in your home folder"`
+	if slices.ContainsFunc(tools, func(t workspace.HomeTool) bool { return t.Manager == "nvm" }) {
+		return "choose a newer version of nvm's " + place + ", or take that choice back and use one of Homebrew's"
+	}
+	return "install a newer one with `brew install node`, or `brew upgrade node` where Homebrew has one, or allow one of nvm's " +
+		place + "; nothing else there is read"
+}
 
 // surroundings asks what of this Mac would stop a run from the commit, before anything is made for it: the
 // tools of the home folder, where its checks run and the versions of the programs they need. contained says that
@@ -60,7 +68,7 @@ func (l *Leader) programs(ctx context.Context, p nodes.Project, commit string, t
 	line, held := verify.Unmet(asked, said, found, team.FullRun == "ci")
 	// In a container the checks have programs of its own; the agents alone use this Mac's.
 	if held && !contained {
-		return "", fmt.Errorf("%w: %s: %s", nodes.ErrRefused, line, howToMend)
+		return "", fmt.Errorf("%w: %s: %s", nodes.ErrRefused, line, howToMend(tools))
 	}
 	return line, nil
 }

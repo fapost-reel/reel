@@ -137,7 +137,7 @@ func TestTheNodeAPersonAllowedCounts(t *testing.T) {
 				_, by := l.StartManual(w.ctx, w.project, "b")
 				_, fix := l.StartFix(w.ctx, w.project, smallFix("f"), false, nil)
 				for _, err := range []error{by, fix} {
-					if (err == nil) != c.goes || err != nil && !strings.Contains(err.Error(), "finds "+c.home[1:]) {
+					if (err == nil) != c.goes || err != nil && !strings.Contains(err.Error(), "finds "+c.home[1:]+": choose") {
 						t.Errorf("by hand: %v", err)
 					}
 				}

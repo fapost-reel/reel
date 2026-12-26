@@ -31,13 +31,14 @@ the Node a person allowed from their home folder counts. The rest was chosen by 
 - **A run that cannot pass is not started**: a check of the profile `node`, itself or below a layer, starts Node for certain, and there is none or one
   older than anything any of the files asks for. A start by hand and a small fix are refused before a new task's folder is made; the autopilot is suspended before a tree is
   made, as where the checks have nowhere to run (adr-20261225-checks-run-in-the-container-a-person-allowed). Both versions, the file
-  and what mends it are told: installing a newer one, or allowing one of nvm's in the project's settings.
+  and what mends it are told: installing a newer one, or allowing one of nvm's in the project's settings. Where one is allowed already, another
+  choice there is named, since the allowed one goes before any installed.
 - **A run that may pass starts and says so**, as `run.programs` in the journal, written with the run itself: the version is newer than
   asked, one of the files takes it, the full set is left to CI (`verify.full_run: ci`) and the change may reach no check that
   starts Node, the checks run in a container, or no check here is certain to start Node: package.json has no
   `test`, `lint` or `typecheck` script, a layer drops the check, another profile may cover it, a script or a command of the project's own or Bun runs it.
-- **With the full set left to CI only a project on npm is refused, and only for want of any Node.** npm comes with Node, so without it every check is
-  blocked; pnpm and yarn may be there without one, and an older Node may be started by nothing.
+- **With the full set left to CI only a project on npm is refused, and only for want of any Node.** npm comes with Node, so without it npm is as a rule
+  missing too and every check is blocked; pnpm and yarn may be there without one, and an older Node may be started by nothing.
 - **A pinned version (`.nvmrc`, `.node-version`) stands for its major version** from there on: people pin a patch and work with the next one.
 - **A doubt holds nobody**: a condition Reel does not understand, such as `lts/*`, with whatever another file
   names beside it; a link, files that cannot be read, a program that does not answer in 10 seconds. That there is no Node at all is no doubt.

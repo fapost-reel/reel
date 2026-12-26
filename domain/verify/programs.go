@@ -91,7 +91,13 @@ func Programs(profiles []string, tree Tree) ([]Asked, error) {
 	}
 	var manifest struct{ Engines json.RawMessage }
 	var engines struct{ Node string }
-	if json.Unmarshal([]byte(texts["package.json"]), &manifest) == nil && json.Unmarshal(manifest.Engines, &engines) == nil {
+	if text := texts["package.json"]; text != "" {
+		err := json.Unmarshal([]byte(text), &manifest)
+		if err == nil && manifest.Engines != nil {
+			err = json.Unmarshal(manifest.Engines, &engines)
+		}
+		// What stands there in another shape may name a version too.
+		doubt = doubt || err != nil
 		add("engines.node in package.json", engines.Node, false)
 	}
 	for _, name := range []string{".nvmrc", ".node-version"} {
