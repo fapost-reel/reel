@@ -11,9 +11,9 @@ import (
 func TestAnUnknownProfileIsNotGreen(t *testing.T) {
 	t.Parallel()
 	const agent = "---\nresult: passed\n---\nall is well\n"
-	const note = "Reel checked nothing itself: it does not run the profile swift."
+	const note = "Reel checked nothing itself: it does not run the profile dart."
 	files := func() map[string]string {
-		return map[string]string{".ai/profiles/swift/profile.yaml": "name: swift\n", ".ai/profiles/own/verify.sh": ""}
+		return map[string]string{".ai/profiles/dart/profile.yaml": "name: dart\n", ".ai/profiles/own/verify.sh": ""}
 	}
 	for name, c := range map[string]struct {
 		profiles []string
@@ -22,11 +22,11 @@ func TestAnUnknownProfileIsNotGreen(t *testing.T) {
 		front    string
 		noted    bool
 	}{
-		"alone":            {[]string{"swift"}, true, verify.Done{}, "---\nresult: passed\nchecks: none\n---\n", true},
-		"beside a pass":    {[]string{"own", "swift"}, true, verify.Done{}, "---\nresult: passed\nchecks: passed\n---\n", false},
-		"beside a skip":    {[]string{"own", "swift"}, true, verify.Done{Code: 2, Output: []byte("own: x: skip (scope: -)\n")}, "---\nresult: passed\nchecks: none\n---\n", true},
-		"beside a failure": {[]string{"own", "swift"}, true, verify.Done{Code: 1}, "---\nresult: failed\nchecks: failed\n---\n", false},
-		"an old run":       {[]string{"swift"}, false, verify.Done{}, "---\nresult: passed\nchecks: passed\n---\n", false},
+		"alone":            {[]string{"dart"}, true, verify.Done{}, "---\nresult: passed\nchecks: none\n---\n", true},
+		"beside a pass":    {[]string{"own", "dart"}, true, verify.Done{}, "---\nresult: passed\nchecks: passed\n---\n", false},
+		"beside a skip":    {[]string{"own", "dart"}, true, verify.Done{Code: 2, Output: []byte("own: x: skip (scope: -)\n")}, "---\nresult: passed\nchecks: none\n---\n", true},
+		"beside a failure": {[]string{"own", "dart"}, true, verify.Done{Code: 1}, "---\nresult: failed\nchecks: failed\n---\n", false},
+		"an old run":       {[]string{"dart"}, false, verify.Done{}, "---\nresult: passed\nchecks: passed\n---\n", false},
 		"generic alone":    {nil, true, verify.Done{}, "---\nresult: passed\nchecks: passed\n---\n", false},
 	} {
 		p := &project{files: files()}
