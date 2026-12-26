@@ -23,6 +23,11 @@ export interface TeamSetting {
     set: boolean
 }
 
+/** verify.full_run: 'local' or 'ci'. */
+export type FullRun = 'local' | 'ci'
+
+export const fullRunNames: Record<FullRun, string> = { local: 'On this Mac', ci: 'In CI' }
+
 export interface Team {
     state: 'read' | 'absent' | 'unreadable'
     reason: string
@@ -35,9 +40,19 @@ export interface Team {
     /** What the form starts with, and the ignored folders of packages found in the project's folder. */
     template: string
     carry: string[]
+    /** Where the full set of the checks runs, the default where the file says nothing. */
+    fullRun: FullRun
     found: string[]
     /** A change can be asked for; why says why not where Reel sends none. */
     editable: boolean
+    why: string
+}
+
+/** Whether checks run on the project's pull requests, as far as Reel can tell. */
+export interface CI {
+    seen: 'runs' | 'none' | 'unknown'
+    /** How many pull requests were looked at, and what kept Reel from knowing. */
+    looked: number
     why: string
 }
 
@@ -60,11 +75,13 @@ export interface TeamPreview {
     level: Level
     keys: string[] | null
     paths: CarriedPath[] | null
+    /** Of a change that leaves the full set to CI; null for any other. */
+    ci: CI | null
 }
 
 export interface Previewed {
     preview: TeamPreview | null
-    /** "", "branch_template", "carry" or "file". */
+    /** "", "branch_template", "carry", "full_run" or "file". */
     field: string
     reason: string
 }
@@ -97,6 +114,28 @@ export interface Machine {
     token: Token
     address: string
     data: string
+}
+
+/** How starting at login stands for the Reel that shows the page. */
+export interface Login {
+    /** Why it cannot be told, "" when it can. */
+    unknown: string
+    on: boolean
+    broken: boolean
+    /** This Reel is the one started at login. */
+    mine: boolean
+    /** This Reel has builds, so it can be turned on. */
+    builds: boolean
+    /** The data folder it is on for, where that is another one than this Reel's. */
+    folder: string
+    loaded: 'yes' | 'no' | 'unknown' | ''
+    pending: boolean
+    missing: string[] | null
+    leftOut: string[] | null
+    gaveUp: boolean
+    failure: { why: string; at: string } | null
+    log: string
+    commit: string
 }
 
 export interface Bot {

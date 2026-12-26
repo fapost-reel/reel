@@ -15,6 +15,7 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/workspace"
 )
 
 // Executor is what runs a node.
@@ -73,6 +74,10 @@ type Request struct {
 	Checks *Checks
 	// Hooks has the runtime run the project's scripts of the stage's gate, nil where there are none.
 	Hooks *Hooks
+	// Tools are the versions in the person's home folder that they let the project's runs read, by name.
+	// The runtime opens them where it runs an agent, a check or a script, and refuses the attempt when
+	// one is not there.
+	Tools []workspace.HomeTool
 }
 
 // Hooks are the project's scripts at one gate, as the team's file at the run's base commit has them.
@@ -110,6 +115,8 @@ type Checks struct {
 	Proves bool
 	// Carries is the stage's mark: a green result is recorded and carried over an edit of documents.
 	Carries bool
+	// Compares is the stage's mark: a red package of go is tested again without the change.
+	Compares bool
 	// Evidence is what the verification is asked to prove of the tests, nil for nothing.
 	Evidence *artifacts.Evidence
 	// Place is where the checks run, as the project is set; the zero value is the sandbox of this
@@ -137,6 +144,8 @@ type RunInfo struct {
 	// Repository is the project's main checkout, Account the login it is sent as.
 	Repository, Account string
 	StartedAt           time.Time
+	// Given is when the tree stood ready, before the first run in it: a run may take over the tree of another.
+	Given time.Time
 	// Reach is where the run ends, never reach.Ask. Shown is the digest of the preview the person said
 	// yes to, "" when nothing had to be shown: a stage that sends refuses to send anything else.
 	Reach reach.Level
@@ -181,6 +190,9 @@ type Result struct {
 	Kind     artifacts.Kind
 	Artifact []byte
 	Usage    []journal.Measurement
+	// Checked says that the runtime was asked to run the checks of a profile that has some. Whoever
+	// asked sets it, and no runtime does.
+	Checked bool
 }
 
 // Runtime runs attempts with one agent CLI or a script.

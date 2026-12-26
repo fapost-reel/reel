@@ -27,6 +27,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/specs"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/waiting"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/live"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/routes"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
@@ -78,6 +79,8 @@ type Deps struct {
 	Messages settings.Messages
 	// Places finds the containers projects live in; nil leaves that out, for the reason NoRuns says.
 	Places settings.Places
+	// HomeTools finds the tools of the home folder a person may allow; nil leaves that out, as Places.
+	HomeTools settings.HomeTools
 	// Scripts runs the projects' scripts; nil leaves them out, for the reason NoRuns says.
 	Scripts Scripts
 	Data    string
@@ -87,6 +90,8 @@ type Deps struct {
 	Backups  string
 	// Builds switches between builds of Reel; nil where there are none, see settings.Builds.
 	Builds settings.Builds
+	// Login starts Reel at login; nil leaves it out, as in next, see settings.Login.
+	Login settings.Login
 	// What the knowledge page asks of the leader; see knowledge.Handler. Each may be left out.
 	Decisions   knowledge.Decisions
 	NoDecisions string
@@ -197,17 +202,18 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Terminals: terminals,
 		Runs: &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns, Scripts: d.Scripts, Words: d.Words, Acts: d.Acts,
 			Issues: d.Issues, Stop: ctx, Talks: d.Talks, Full: terminals.Full},
-		Projects:  &projects.Handler{Store: d.Store, Engine: d.Engine, Home: d.Home, Folders: d.Folders, Stop: ctx, Log: d.Log},
+		Projects:  &projects.Handler{Store: d.Store, Engine: d.Engine, Home: d.Home, Folders: d.Folders, Now: time.Now, Stop: ctx, Log: d.Log},
 		Decisions: &decisions.Handler{Store: d.Store, Now: time.Now},
 		Autopilot: &autopilot.Handler{Engine: d.Engine},
 		Knowledge: &knowledge.Handler{Store: d.Store, Decisions: d.Decisions, NoDecisions: d.NoDecisions, Now: time.Now, Log: d.Log},
 		Specs:     &specs.Handler{Store: d.Store, Engine: d.Engine, Reader: d.Specs, NoReader: d.NoSpecs, Now: time.Now, Log: d.Log},
+		Waiting:   &waiting.Handler{Store: d.Store, Content: d.Content, Acts: d.Acts, Now: time.Now, Log: d.Log},
 		Queue:     &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
 			Changes: d.Changes, NoChanges: d.NoChanges, Scripts: d.Scripts, NoScripts: d.NoRuns,
-			Places: d.Places, NoPlaces: d.NoRuns, Home: d.Home,
+			Places: d.Places, HomeTools: d.HomeTools, NoPlaces: d.NoRuns, Home: d.Home,
 			DefaultBranch: d.DefaultBranch, Words: d.Words, Tokens: d.Tokens, NoTokens: d.NoTokens, Messages: d.Messages, NoMessages: cmp.Or(d.NoMessages, d.NoRuns), Address: origin, Data: d.Data,
-			Build: d.Build, LastCopy: d.LastCopy, Backups: d.Backups, Builds: d.Builds,
+			Build: d.Build, LastCopy: d.LastCopy, Backups: d.Backups, Builds: d.Builds, Login: d.Login,
 			Stable: d.Stable, ChecksClosed: d.ChecksClosed},
 	}
 	app, err := laravel.New(bootstrap.Options(bootstrap.Settings{
@@ -247,7 +253,10 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Send: func(ctx context.Context, m live.Message) error {
 			ctx, cancel := context.WithTimeout(app.Context(ctx), sendWithin)
 			defer cancel()
-			return broadcast.SendNow(ctx, broadcast.Private(routes.Channel(m.Project)), live.Name, m)
+			if err := broadcast.SendNow(ctx, broadcast.Private(routes.Channel(m.Project)), live.Name, m); err != nil {
+				return err
+			}
+			return broadcast.SendNow(ctx, broadcast.Private(routes.Everything), live.Name, m)
 		},
 	}
 	// The place in the journal is taken before the first page can be, so that no event falls

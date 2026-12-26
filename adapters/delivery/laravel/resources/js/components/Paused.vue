@@ -28,7 +28,7 @@ const said = (at: string) => (days.value ? day(at) + ' ' : '') + minutes(Date.pa
         <p v-if="run.pause" class="c2">{{ saidBy(run.pause, said(run.pause.at)) }}</p>
         <p class="c2">
             Nothing of this run is working.
-            {{ run.mode === 'manual' ? 'The project folder stays taken by it.' : 'Its place is free for other tasks.' }}
+            {{ run.fix ? 'Your project folder is free.' : run.mode === 'manual' ? 'The project folder stays taken by it.' : 'Its place is free for other tasks.' }}
         </p>
         <Changes :address="address" :stop="waiting.stop">
             <button type="button" class="btn primary" :disabled="busy" @click="emit('act', 'resume', { node: waiting.node, stop: waiting.stop })">Resume</button>

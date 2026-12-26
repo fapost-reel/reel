@@ -31,7 +31,7 @@ const team = (more: Partial<Team> = {}): Team => ({
         { key: 'worktree.carry', value: 'node_modules', means: 'Copied.', set: true },
         { key: 'git.flow', value: 'direct', means: 'Flow.', set: false },
     ],
-    template: 'task/{id}', carry: ['node_modules'], found: [], editable: false, why: '',
+    template: 'task/{id}', carry: ['node_modules'], fullRun: 'local', found: [], editable: false, why: '',
     ...more,
 })
 const settings = (more: Partial<Team> = {}) =>
@@ -189,10 +189,12 @@ describe('this Mac', () => {
 })
 
 describe('the rail', () => {
-    it('leads to the runs, the queue, the specs, the knowledge, the settings and this Mac, and marks where you are', () => {
+    it('leads to all projects, the runs, what waits, the queue, the specs, the knowledge, the settings and this Mac, and marks where you are', () => {
         const links = mount(Rail, { props: { href: '/projects/p', section: 'settings' } }).findAll('a')
         expect(links.map((l) => [l.attributes('aria-label'), l.attributes('href'), l.attributes('aria-current')])).toEqual([
+            ['All projects', '/', undefined],
             ['Runs', '/projects/p', undefined],
+            ['Waiting for you', '/projects/p/waiting', undefined],
             ['Queue', '/projects/p/queue', undefined],
             ['Specs', '/projects/p/specs', undefined],
             ['Knowledge', '/projects/p/knowledge', undefined],

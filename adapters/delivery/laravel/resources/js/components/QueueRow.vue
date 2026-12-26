@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { how, name, neededBy, standing, target, unmet, words } from '../queue'
 import type { Autopilot, Queue, QueueItem } from '../types'
 import Command from './Command.vue'
+import CopyId from './CopyId.vue'
 import Icon from './Icon.vue'
 import Status from './Status.vue'
 
@@ -57,12 +58,13 @@ function grab(event: DragEvent) {
         @dragover="emit('over', $event)" @drop.prevent="emit('drop')"
     >
         <span v-if="!under" class="grip" draggable="true" title="Drag to move" aria-hidden="true" @dragstart="grab" @dragend="emit('release')"><Icon name="grip" /></span>
-        <div class="queue-task" :title="item.goal || undefined">
+        <div class="queue-task" :title="open ? undefined : item.goal || undefined">
             <template v-if="under">
                 <Link v-if="item.run" :href="at + '/runs/' + item.run"><b>{{ item.id }}</b></Link>
                 <b v-else>{{ item.id }}</b>
             </template>
             <button v-else type="button" class="queue-id" :aria-expanded="open" @click="emit('toggle')"><b>{{ item.id }}</b></button>
+            <CopyId :id="item.id" />
             <span v-if="item.class" class="tag">{{ item.class }}</span>
             <span v-if="under" class="tag">{{ tag }}</span>
             <span v-else-if="epic" class="tag">{{ name(item.priority) }}</span>

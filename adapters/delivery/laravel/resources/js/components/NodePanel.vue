@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useForge } from '../forge'
 import { duration, money, named } from '../format'
+import { lack } from '../levels'
 import { execution } from '../status'
 import type { Node, Run, Stage } from '../types'
 import Artifact from './Artifact.vue'
@@ -33,13 +34,14 @@ const merge = computed(() => {
     if (run.merge) return run.merge.merged ? 'Merged' : 'Not merged: ' + run.merge.reason
     if (run.reach !== 'merge') return ''
     if (run.held) return `You asked not to merge. Asking ${forge.value.service} how the ${forge.value.request} stands.`
+    const missing = lack(run.own)
     // While it is the person who is waited for, no time runs.
-    if (run.asked) return 'The checks passed. It waits for your answer before the merge.'
+    if (run.asked) return (missing ? `The checks on ${forge.value.service} passed, but ${missing}.` : 'The checks passed.') + ' It waits for your answer before the merge.'
     if (run.status !== 'completed' || !run.mergeSince) return ''
     const waited = duration(Math.max(0, (props.clock ?? Date.parse(run.readAt)) - Date.parse(run.mergeSince)))
-    // An autopilot run asks too where the version is raised, or may be.
+    // An autopilot run asks too where the version is raised, or may be, and where Reel did not check the work.
     const { known, file } = props.node.output.pull.version
-    if ((run.mode === 'manual' || !known || file) && !run.allowed) return 'Waiting for the checks, ' + waited + '. Then it asks you before the merge.'
+    if (((run.mode === 'manual' && !run.oneYes) || !known || file || missing) && !run.allowed) return 'Waiting for the checks, ' + waited + '. Then it asks you before the merge.'
     return 'Waiting for the checks to merge, ' + waited
 })
 

@@ -77,7 +77,7 @@ func TestTheLevelAndTheYes(t *testing.T) {
 		t.Fatalf("run %q %s %s, project %q", r.Reach, r.Status, r.Need, p.Reach)
 	}
 	yes := strings.Repeat("a", 64)
-	f.must(f.engine.Send(f.ctx, run.ID, yes))
+	f.must(f.engine.Send(f.ctx, run.ID, yes, false))
 	a, sent, held, err := f.engine.ClaimShip(f.ctx, f.node(run.ID).ID, nodes.Previewed{})
 	f.must(err)
 	if held || a.ID == "" || sent != (nodes.Sent{To: reach.PullRequest, Shown: yes}) {

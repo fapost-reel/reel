@@ -1,0 +1,231 @@
+// Package waiting shows everything that waits for the person in a project, with the proposals of
+// agents, and takes the person's press on a proposal. The list and what a press does are acts'.
+package waiting
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"strconv"
+	"time"
+
+	"go.laravel.com/inertia"
+	"go.laravel.com/web"
+
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/nodes"
+)
+
+type Handler struct {
+	Store   nodes.Store
+	Content nodes.Content
+	Acts    *acts.Acts
+	Now     func() time.Time
+	Log     *slog.Logger
+}
+
+// Proposal is an agent's proposal as the page shows it.
+type Proposal struct {
+	ID       int64              `json:"id"`
+	Kind     string             `json:"kind"`
+	Run      string             `json:"run"`
+	Task     string             `json:"task"`
+	Reason   string             `json:"reason"`
+	Client   string             `json:"client"`
+	MadeAt   time.Time          `json:"madeAt"`
+	Answers  []artifacts.Answer `json:"answers"`
+	Position string             `json:"position"`
+	State    string             `json:"state"`
+	// Why says why an open one no longer stands.
+	Why string `json:"why"`
+	// Outcome and By say how a settled one ended: By is "you", "reel" or "agent".
+	Outcome   string     `json:"outcome"`
+	By        string     `json:"by"`
+	SettledAt *time.Time `json:"settledAt"`
+}
+
+type question struct {
+	ID          string   `json:"id"`
+	Text        string   `json:"text"`
+	Options     []string `json:"options"`
+	Recommended string   `json:"recommended"`
+	Reason      string   `json:"reason"`
+}
+
+// Item is one thing that waits for the person.
+type Item struct {
+	Kind   string    `json:"kind"`
+	Run    string    `json:"run"`
+	Task   string    `json:"task"`
+	Class  string    `json:"class"`
+	Need   string    `json:"need"`
+	Reason string    `json:"reason"`
+	Stage  string    `json:"stage"`
+	Node   string    `json:"node"`
+	Stop   int64     `json:"stop"`
+	At     time.Time `json:"at"`
+	// Questions are those of a run that waits for an answer, Unreadable why they cannot be shown.
+	Questions  []question  `json:"questions"`
+	Unreadable string      `json:"unreadable"`
+	Asked      *runs.Asked `json:"asked"`
+	Proposals  []Proposal  `json:"proposals"`
+	// asked and sent are the digests of what is read after the transaction.
+	asked, sent string
+}
+
+// List is what the page shows.
+type List struct {
+	Important []*Item    `json:"important"`
+	Rest      []*Item    `json:"rest"`
+	Outdated  []Proposal `json:"outdated"`
+	Decided   []Proposal `json:"decided"`
+}
+
+// Show is the page of what waits for the person in a project.
+func (h *Handler) Show(r *web.Request) *web.Response {
+	var f frame.Frame
+	list := List{Important: []*Item{}, Rest: []*Item{}, Outdated: []Proposal{}, Decided: []Proposal{}}
+	now := h.Now()
+	err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
+		if f, err = frame.Load(tx, r.PathValue("project"), now); err != nil {
+			return err
+		}
+		waits, err := acts.ForPerson(tx, f.Project.ID)
+		if err != nil {
+			return err
+		}
+		if list.Important, err = items(tx, waits.Important, now); err != nil {
+			return err
+		}
+		if list.Rest, err = items(tx, waits.Rest, now); err != nil {
+			return err
+		}
+		for _, o := range waits.Outdated {
+			p := shown(o.Proposal)
+			p.Why = o.Why
+			list.Outdated = append(list.Outdated, p)
+		}
+		settled, err := tx.Proposals(nodes.ProposalFilter{Project: f.Project.ID, Settled: true, Limit: acts.SettledShown})
+		for _, p := range settled {
+			list.Decided = append(list.Decided, shown(p))
+		}
+		return err
+	})
+	if err != nil {
+		return frame.Fail(err)
+	}
+	// The files are read after the snapshot, like every file.
+	for _, item := range append(append([]*Item{}, list.Important...), list.Rest...) {
+		h.fill(r, item)
+	}
+	props := f.Props()
+	props["list"] = list
+	return inertia.Render("Waiting", props)
+}
+
+func items(tx nodes.Tx, list []acts.Item, now time.Time) ([]*Item, error) {
+	out := []*Item{}
+	for _, i := range list {
+		item := &Item{Kind: string(i.Kind), Run: i.Run, Task: i.Task, Class: i.Class, Need: i.Need, Reason: i.Reason,
+			Stage: i.Stage, Node: i.Node, Stop: i.Stop, At: i.At, Questions: []question{}, Proposals: []Proposal{}}
+		for _, p := range i.Proposals {
+			item.Proposals = append(item.Proposals, shown(p))
+		}
+		out = append(out, item)
+		if i.Kind != acts.ItemQuestion && i.Kind != acts.ItemMerge {
+			continue
+		}
+		run, err := tx.Run(i.Run)
+		if err != nil {
+			return nil, err
+		}
+		if i.Kind == acts.ItemMerge {
+			if item.Asked, item.sent, err = runs.ReadAsked(tx, run, now); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		made, err := tx.Nodes(run.ID)
+		if err != nil {
+			return nil, err
+		}
+		if item.asked, err = acts.Asked(tx, run, made); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// fill reads what an item's question is about.
+func (h *Handler) fill(ctx context.Context, item *Item) {
+	if item.Asked != nil {
+		runs.FillAsked(ctx, h.Content, h.Log, item.Run, item.Asked, item.sent)
+	}
+	asked, err := acts.ReadQuestions(ctx, h.Content, item.asked)
+	if err != nil {
+		h.Log.Warn("the questions of a run cannot be read", "run", item.Run, "error", err)
+		item.Unreadable = "The questions cannot be read. Open the run."
+		return
+	}
+	for _, q := range asked {
+		item.Questions = append(item.Questions, question{ID: q.ID, Text: q.Text, Options: append([]string{}, q.Options...),
+			Recommended: q.Recommended, Reason: q.Reason})
+	}
+}
+
+func shown(p nodes.Proposal) Proposal {
+	out := Proposal{ID: p.ID, Kind: string(p.Kind), Run: p.Run, Task: p.Task, Reason: p.Reason, Client: acts.ClientName(p.Client),
+		MadeAt: p.MadeAt, Answers: append([]artifacts.Answer{}, p.Body.Answers...), Position: string(p.Body.Position),
+		State: string(p.State), Outcome: p.Outcome, By: string(p.SettledBy)}
+	if p.SettledBy == journal.Person {
+		out.By = "you"
+	}
+	if !p.SettledAt.IsZero() {
+		out.SettledAt = &p.SettledAt
+	}
+	return out
+}
+
+type takeForm struct {
+	// Answers are the draft as the person sends it, for an answer alone.
+	Answers []artifacts.Answer `json:"answers"`
+	// Digest names what the person was shown would be sent, for a send alone.
+	Digest string `json:"digest"`
+	// Merge is whether that named the merge too.
+	Merge bool `json:"merge"`
+}
+
+// Take is the person's press on a proposal.
+func (h *Handler) Take(r *web.Request) *web.Response {
+	form, err := r.Bind[takeForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	return h.press(r, func(project string, id int64) error {
+		return h.Acts.Take(r, project, id, acts.TakeInput{Answers: form.Answers, Digest: form.Digest, Merge: form.Merge})
+	})
+}
+
+// Decline is the person's dismissal of a proposal.
+func (h *Handler) Decline(r *web.Request) *web.Response {
+	return h.press(r, func(project string, id int64) error { return h.Acts.Decline(r, project, id) })
+}
+
+// press does what was pressed and leads back to the page, with why it was refused.
+func (h *Handler) press(r *web.Request, do func(project string, id int64) error) *web.Response {
+	id, err := strconv.ParseInt(r.PathValue("proposal"), 10, 64)
+	if err != nil {
+		return web.Abort(404)
+	}
+	switch err := do(r.PathValue("project"), id); {
+	case errors.Is(err, nodes.ErrRefused):
+		return web.Invalid("action", "Nothing was done. "+frame.Said(err))
+	case err != nil:
+		return frame.Fail(err)
+	}
+	return web.Back()
+}

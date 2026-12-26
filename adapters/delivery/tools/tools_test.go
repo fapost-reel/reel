@@ -2,6 +2,7 @@ package tools_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/fapost-reel/reel/adapters/delivery/tools"
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -28,12 +31,12 @@ func TestTheSetOfToolsIsClosed(t *testing.T) {
 			t.Errorf("%s: %v %s", tool.Name, err, tool.InputSchema)
 		}
 	}
-	want := []string{"projects", "queue", "runs", "run", "task", "specs", "spec", "file_tasks", "edit_task", "change_queue", "start_task", "pause_run", "resume_run", "stop_stage"}
+	want := []string{"projects", "queue", "runs", "run", "task", "specs", "spec", "waiting", "file_tasks", "edit_task", "change_queue", "start_task", "small_fix", "pause_run", "resume_run", "stop_stage", "propose"}
 	if !slices.Equal(names, want) {
 		t.Errorf("tools = %v", names)
 	}
 	f := newFixture(t)
-	for _, name := range []string{"approve", "answer", "merge", "send", "close_task", "cancel_run", "set_autopilot", "open", "../open"} {
+	for _, name := range []string{"approve", "answer", "merge", "send", "close_task", "cancel_run", "set_autopilot", "take", "take_proposal", "decline", "decide", "open", "../open"} {
 		if _, failed := f.call(f.root, name, `{}`); !failed {
 			t.Errorf("%s is a tool", name)
 		}
@@ -181,6 +184,164 @@ func TestTheToolsLeadATask(t *testing.T) {
 		if strings.Contains(said, "code=") || strings.Contains(said, "/enter") {
 			t.Errorf("a way into the page: %s", said)
 		}
+	}
+}
+
+// An agent lays a proposal ready and reads the list; what `projects` says waits is that list's count.
+func TestAProposalAndWhatWaits(t *testing.T) {
+	f := newFixture(t)
+	f.must(f.root, "file_tasks", two)
+	f.classed("a")
+	run, err := f.engine.StartManual(f.ctx, f.project, "a", "abc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var made []nodes.Node
+	if err := f.store.Read(f.ctx, func(tx nodes.Tx) (err error) { made, err = tx.Nodes(run.ID); return err }); err != nil {
+		t.Fatal(err)
+	}
+	attempt, err := f.engine.Claim(f.ctx, made[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.engine.Started(f.ctx, attempt.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.engine.Finish(f.ctx, attempt.ID, executors.Result{Status: executors.Completed, Kind: artifacts.Questions, Artifact: []byte(
+		`{"questions":[{"id":"q1","text":"Which way?","options":["short","long"],"recommended":"short","reason":"less to break"}]}`)}); err != nil {
+		t.Fatal(err)
+	}
+	var view struct {
+		Waiting struct {
+			Node string
+			Stop int64
+		}
+	}
+	if err := json.Unmarshal([]byte(f.must(f.root, "run", `{"run":"`+run.ID+`"}`)), &view); err != nil {
+		t.Fatal(err)
+	}
+	stop, _ := json.Marshal(view.Waiting.Stop)
+	var proposed struct {
+		Proposal   int64
+		Page, Said string
+	}
+	text := f.must(f.root, "propose", `{"kind":"answer","run":"`+run.ID+`","node":"`+view.Waiting.Node+`","stop":`+string(stop)+
+		`,"answers":[{"id":"q1","choice":"long"}],"reason":"long is safer"}`)
+	if err := json.Unmarshal([]byte(text), &proposed); err != nil || proposed.Proposal == 0 || !strings.Contains(proposed.Said, "Nothing changes until") ||
+		proposed.Page != fmt.Sprintf("http://reel.localhost:4747/projects/%s/waiting#proposal-%d", f.project, proposed.Proposal) {
+		t.Fatalf("%v %s", err, text)
+	}
+	f.must(f.root, "propose", `{"kind":"autopilot","position":"stops","reason":"b waits in the queue"}`)
+	// A proposal is in the session's project alone, as every action.
+	for _, args := range []string{
+		`{"project":"` + f.project + `","kind":"autopilot","position":"stops","reason":"x"}`,
+		`{"kind":"cancel_run","run":"` + run.ID + `","reason":"x"}`,
+	} {
+		if text, failed := f.call(f.other, "propose", args); !failed {
+			t.Errorf("%s: %s", args, text)
+		}
+	}
+	if text, failed := f.call(f.root, "propose", `{"kind":"answer","run":"`+run.ID+`","node":"`+view.Waiting.Node+`","stop":1,"answers":[{"id":"q1","choice":"long"}],"reason":"x"}`); !failed || !strings.Contains(text, "moved on") {
+		t.Errorf("a stale stop: %v %s", failed, text)
+	}
+
+	var waiting struct {
+		Project string
+		Count   int
+		Waits   []struct {
+			Kind, Run, Task string
+			Proposals       []struct {
+				ID                  int64
+				Kind, State, Reason string
+				Client, Position    string
+				Answers             []artifacts.Answer
+			}
+		}
+		Decided []struct {
+			ID                       int64
+			Kind, State, Outcome, By string
+		}
+	}
+	// Reading may name another project.
+	said := f.must(f.other, "waiting", `{"project":"`+f.project+`"}`)
+	if err := json.Unmarshal([]byte(said), &waiting); err != nil || waiting.Count != 2 || len(waiting.Waits) != 2 {
+		t.Fatalf("%v %s", err, said)
+	}
+	for _, item := range waiting.Waits {
+		if item.Kind == "question" && (item.Run != run.ID || len(item.Proposals) != 1 || item.Proposals[0].ID != proposed.Proposal || item.Proposals[0].State != "open" || item.Proposals[0].Reason != "long is safer" || len(item.Proposals[0].Answers) != 1) {
+			t.Errorf("%s", said)
+		}
+	}
+	var list struct {
+		Projects []struct {
+			ID      string
+			Waiting int
+		}
+	}
+	if err := json.Unmarshal([]byte(f.must(f.root, "projects", `{}`)), &list); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range list.Projects {
+		if p.ID == f.project && p.Waiting != waiting.Count {
+			t.Errorf("projects says %d, the list %d", p.Waiting, waiting.Count)
+		}
+	}
+	// What was decided is told with who and why.
+	if err := f.engine.SettleProposal(f.ctx, proposed.Proposal, nodes.ProposalDeclined, ""); err != nil {
+		t.Fatal(err)
+	}
+	said = f.must(f.root, "waiting", `{}`)
+	if err := json.Unmarshal([]byte(said), &waiting); err != nil || len(waiting.Decided) != 1 || waiting.Decided[0].State != "declined" || waiting.Decided[0].By != "person" {
+		t.Errorf("%v %s", err, said)
+	}
+}
+
+// A small fix is filed as a T0, started and never queued, in the session's project alone, and what
+// reads it says that it is one.
+func TestASmallFixIsStartedAndNeverQueued(t *testing.T) {
+	f := newFixture(t)
+	f.must(f.root, "file_tasks", two)
+	queue := filepath.Join(f.root, ".ai", "runtime", "queue")
+	before, err := os.ReadFile(queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var started struct{ Task, Run, Page string }
+	if err := json.Unmarshal([]byte(f.must(f.root, "small_fix", `{"id":"word","title":"The word","goal":"Change the word in a.go.","notes":"Only there."}`)), &started); err != nil ||
+		started.Task != "word" || started.Run == "" || started.Page != "http://reel.localhost:4747/projects/"+f.project+"/runs/"+started.Run {
+		t.Fatalf("%v %+v", err, started)
+	}
+	if now, _ := os.ReadFile(queue); string(now) != string(before) {
+		t.Errorf("the queue changed: %q", now)
+	}
+	brief, err := os.ReadFile(filepath.Join(f.root, ".ai", "workspace", "tasks", "word", "task.md"))
+	if err != nil || !strings.Contains(string(brief), "Change the word in a.go.") || !strings.Contains(string(brief), "Only there.") {
+		t.Errorf("%v %s", err, brief)
+	}
+	state, err := os.ReadFile(filepath.Join(f.root, ".ai", "workspace", "tasks", "word", "state"))
+	if err != nil || !strings.Contains(string(state), "class: T0\n") {
+		t.Errorf("%v %s", err, state)
+	}
+	for _, name := range []string{"runs", "run"} {
+		args := `{}`
+		if name == "run" {
+			args = `{"run":"` + started.Run + `"}`
+		}
+		if said := f.must(f.root, name, args); !strings.Contains(said, `"fix":true`) {
+			t.Errorf("%s does not say that it is a fix: %s", name, said)
+		}
+	}
+	for _, args := range []string{
+		`{"project":"` + f.project + `","id":"other","goal":"Do."}`,
+		`{"id":"nogoal"}`,
+		`{"id":"key","goal":"ghp_` + strings.Repeat("a1B2", 9) + `"}`,
+	} {
+		if text, failed := f.call(f.other, "small_fix", args); !failed {
+			t.Errorf("%s: %s", args, text)
+		}
+	}
+	if !strings.Contains(tools.Instructions, "small_fix") {
+		t.Error("the instructions do not say when to take it")
 	}
 }
 

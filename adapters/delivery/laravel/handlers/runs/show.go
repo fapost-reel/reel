@@ -74,22 +74,6 @@ func (h *Handler) request(r *web.Request) string {
 	return frame.Words(r, h.Words, p.Path).Request
 }
 
-// Home leads to the first project, or says how to add one.
-func (h *Handler) Home(r *web.Request) *web.Response {
-	var projects []frame.Project
-	if err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
-		projects, err = frame.Projects(tx)
-		return err
-	}); err != nil {
-		return frame.Fail(err)
-	}
-	if len(projects) == 0 {
-		return inertia.Render("Empty")
-	}
-	r.Session().Reflash()
-	return web.Redirect("/projects/" + projects[0].ID)
-}
-
 // Show is a project's page with the run of the address. A project's address without one leads to
 // its newest run, and shows the page without a run while there is none.
 func (h *Handler) Show(r *web.Request) *web.Response {
@@ -130,26 +114,11 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		// With no attempt at work nothing is being stopped: the outcome of the last one is unknown.
 		s.run.Cancelling = requested && s.run.working
 	}
-	// The address of the pull request and what it does to the version are in what the run sent, a file
-	// read after the snapshot. A question without it still says which commit it is about, and leaves
-	// the version as not known.
-	if s.run != nil && s.run.Asked != nil && s.sent != "" {
-		content, err := h.Content.Get(r, s.sent)
-		var pull artifacts.PullRequestContent
-		if err == nil {
-			pull, err = artifacts.ParsePullRequest(content)
-		}
-		if err != nil {
-			h.Log.Warn("what a run sent cannot be read", "run", s.run.ID, "error", err)
-		}
-		s.run.Asked.Number, s.run.Asked.URL, s.run.Asked.Version = pull.Number, pull.URL, Version(pull.Version)
-		// What was sent says nothing of a later commit: a raise that only that one may make is not known.
-		if s.run.Asked.held && !pull.Version.Holds() {
-			s.run.Asked.Version = Version{}
-		}
+	if s.run != nil && s.run.Asked != nil {
+		FillAsked(r, h.Content, h.Log, s.run.ID, s.run.Asked, s.sent)
 	}
 	props := s.frame.Props()
-	props["journal"] = s.journal
+	props["journal"] = inertia.Lazy(func(ctx context.Context) (Journal, error) { return h.withFailed(ctx, s.journal), nil })
 	if s.run == nil {
 		// Jig's files, so read after the snapshot like every file.
 		props["first"] = inertia.Lazy(func(ctx context.Context) (firstRun, error) { return h.firstRun(ctx, s.frame.Project), nil })

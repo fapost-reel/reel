@@ -604,6 +604,8 @@ func TestTheTeamsRulesAreAskedAgainBeforeShip(t *testing.T) {
 			t.Run(name+" "+string(mode), func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					w := newWorld(t)
+					// The verification would meet a file that cannot be read before ship does.
+					w.unmarked()
 					w.reach(c.level)
 					if mode == nodes.Off {
 						w.manual("a")
@@ -682,7 +684,7 @@ func TestARunThatWaitsToBeShownIsHeldByTheRules(t *testing.T) {
 					return
 				}
 				w.must(preview())
-				w.must(w.engine(w.store).Send(w.ctx, run.ID, digest))
+				w.must(w.engine(w.store).Send(w.ctx, run.ID, digest, false))
 				settle()
 				if got, _, started := w.shipping(); got.Status != nodes.RunCompleted || started != 1 || w.shipped()[0].Run.Reach != reach.Commit {
 					t.Errorf("%s %s, %d started", got.Status, got.Need, started)

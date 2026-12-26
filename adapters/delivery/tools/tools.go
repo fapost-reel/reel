@@ -6,6 +6,8 @@ package tools
 import (
 	_ "embed"
 	"encoding/json"
+
+	"github.com/fapost-reel/reel/domain/nodes"
 )
 
 // Instructions say which tool to take when. A client cuts longer ones off.
@@ -83,7 +85,7 @@ func All() []Tool {
 		"existing": map[string]any{"type": "boolean", "description": "Queue a task an earlier file_tasks made and did not queue; only id, priority and after are read."},
 	})
 	return []Tool{
-		{"projects", "Every project of Reel on this Mac: its autopilot, unfinished runs and how many wait for the person.", schema(nil, map[string]any{})},
+		{"projects", "Every project of Reel on this Mac: its autopilot, unfinished runs and how many things wait for the person: waiting runs but paused ones, merge questions and open proposals.", schema(nil, map[string]any{})},
 		{"queue", "The queue: each task's priority, order, waits and why it is held, the advised next one, and the revision a change needs." + untrusted, reading(map[string]any{})},
 		{"runs", "The unfinished runs and the last 20 finished ones." + untrusted, reading(map[string]any{})},
 		{"run", "One run: its stages, where and why it stands, whose pause, its question, tokens and cost. Ask this before saying why something stands." + untrusted,
@@ -93,6 +95,7 @@ func All() []Tool {
 		{"specs", "The specifications of the default branch with their roadmap progress." + untrusted, reading(map[string]any{})},
 		{"spec", "One specification: phases, items, waves, and the state of the tasks filed from it." + untrusted,
 			reading(map[string]any{"spec": str("Id from `specs`.")}, "spec")},
+		{"waiting", "Everything that waits for the person's press in a project, with the open proposals, and the last proposals that were decided." + untrusted, reading(map[string]any{})},
 		{"file_tasks", "Create one or several tasks and queue them all in one write, with priorities and dependencies. Anything wrong writes nothing.",
 			schema([]string{"tasks"}, map[string]any{"tasks": map[string]any{"type": "array", "minItems": 1, "items": map[string]any{
 				"type": "object", "additionalProperties": false, "required": []string{"id"}, "properties": newTask,
@@ -112,11 +115,33 @@ func All() []Tool {
 			})},
 		{"start_task", "Start a manual run of a task in the person's checkout, as the Start button does.",
 			schema([]string{"task"}, map[string]any{"task": str("Task id, or `next` for the one the queue advises.")})},
+		{"small_fix", "Make a T0 task of a small change the person asked for and start it at once in a tree of Reel's own, leaving their checkout alone. It is never queued. The person says one yes on the run's page: to send it and, at the level merge, to merge it once its checks pass.",
+			schema([]string{"id"}, map[string]any{
+				"id":       str("Up to 64 letters, digits, dots, dashes, underscores; it names the branch."),
+				"title":    str("One line."),
+				"goal":     str("What to change and where; needed unless existing."),
+				"notes":    str("Anything else."),
+				"existing": map[string]any{"type": "boolean", "description": "Start a task an earlier small_fix made and did not start; only id is read."},
+			})},
 		{"pause_run", "Ask a run to begin no further stage.",
 			schema([]string{"run", "reason"}, map[string]any{"run": str("Run id."), "reason": str("Why.")})},
 		{"resume_run", "Go on from a pause an agent set. Give node and stop from `run`; leave both out to take back a pause not honoured yet.",
 			schema([]string{"run"}, map[string]any{"run": str("Run id."), "node": str("waiting.node of `run`."), "stop": num("waiting.stop of `run`."), "reason": str("Why.")})},
 		{"stop_stage", "End the attempt at work now; paid work of it is lost.",
 			schema([]string{"run", "attempt"}, map[string]any{"run": str("Run id."), "attempt": str("stoppable.attempt of `run`."), "reason": str("Why.")})},
+		{"propose", "Lay ready for the person's press what only they do; nothing changes by itself. A newer proposal for the same thing replaces the older.",
+			schema([]string{"kind", "reason"}, map[string]any{
+				"kind": map[string]any{"type": "string", "enum": nodes.ProposalKinds},
+				"run":  str("For answer, cancel_run, send and merge: the run id."),
+				"task": str("For close_task: a queued task with no unfinished run, to be taken out of the queue."),
+				"node": str("For answer: waiting.node of `run`."),
+				"stop": num("For answer: waiting.stop of `run`."),
+				"answers": map[string]any{"type": "array", "description": "For answer: one draft for every question of `run`.", "items": map[string]any{
+					"type": "object", "additionalProperties": false, "required": []string{"id", "choice"},
+					"properties": map[string]any{"id": str("Question id."), "choice": str("An option, or your own words.")},
+				}},
+				"position": map[string]any{"type": "string", "enum": []string{"stops", "free"}, "description": "For autopilot."},
+				"reason":   str("Why, for the person to judge it."),
+			})},
 	}
 }

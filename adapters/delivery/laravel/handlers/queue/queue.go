@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -88,6 +89,11 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 // Read is the queue of a project for a page. A queue that cannot be read says why in its place.
 func Read(ctx context.Context, engine *nodes.Engine, log *slog.Logger, project frame.Project) View {
 	out := View{Items: []item{}, Blocked: []blocked{}, Alone: []string{}}
+	// To Jig a project without the file has an empty queue, and so would one whose folder is gone.
+	if why := missing(project.Path); why != "" {
+		out.Error = why
+		return out
+	}
 	q, err := engine.Queue(ctx, project.ID)
 	if err != nil {
 		log.Warn("the queue cannot be read", "project", project.ID, "error", err)
@@ -115,6 +121,20 @@ func Read(ctx context.Context, engine *nodes.Engine, log *slog.Logger, project f
 		out.Items = append(out.Items, row)
 	}
 	return out
+}
+
+// missing is why nothing can be read in a project's folder, "" when it is there.
+func missing(root string) string {
+	info, err := os.Stat(root)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return "The folder " + root + " is not there. If it was moved, put it back; if it is on another disk, connect the disk. Then reload the page."
+	case err != nil:
+		return "The folder of the project cannot be read. " + frame.Said(err) + " Make it readable, then reload the page."
+	case !info.IsDir():
+		return root + " is not a folder any more. Put the project's folder back, then reload the page."
+	}
+	return ""
 }
 
 // unreadable is why the whole queue cannot be shown, and what to do.

@@ -24,7 +24,7 @@ var other = strings.Repeat("b", 64)
 
 func (w *world) send(run, digest string) {
 	w.t.Helper()
-	w.must(w.engine(w.store).Send(w.ctx, run, digest))
+	w.must(w.engine(w.store).Send(w.ctx, run, digest, false))
 }
 
 func (w *world) waitsToSend(run string) {
@@ -63,7 +63,7 @@ func TestTheStopBeforeShip(t *testing.T) {
 					t.Fatalf("%d failures, %s", p.Failures, w.state(r.ID))
 				}
 				for _, bad := range []string{"", "a", strings.ToUpper(digest), strings.Repeat("g", 64)} {
-					if err := e.Send(w.ctx, r.ID, bad); !errors.Is(err, nodes.ErrRefused) {
+					if err := e.Send(w.ctx, r.ID, bad, false); !errors.Is(err, nodes.ErrRefused) {
 						t.Errorf("%q was taken: %v", bad, err)
 					}
 				}
@@ -71,7 +71,7 @@ func TestTheStopBeforeShip(t *testing.T) {
 					t.Errorf("repeated: %v", err)
 				}
 				w.send(r.ID, digest)
-				if err := e.Send(w.ctx, r.ID, digest); !errors.Is(err, nodes.ErrRefused) {
+				if err := e.Send(w.ctx, r.ID, digest, false); !errors.Is(err, nodes.ErrRefused) {
 					t.Errorf("a second yes: %v", err)
 				}
 				settle()
@@ -96,7 +96,7 @@ func TestCancelClosesAStopBeforeShip(t *testing.T) {
 		if got := w.run(r.ID); got.Status != nodes.RunCancelled || len(w.shipped()) != 0 {
 			t.Fatal(w.state(r.ID))
 		}
-		if err := w.engine(w.store).Send(w.ctx, r.ID, digest); !errors.Is(err, nodes.ErrRefused) {
+		if err := w.engine(w.store).Send(w.ctx, r.ID, digest, false); !errors.Is(err, nodes.ErrRefused) {
 			t.Errorf("a yes to a closed run: %v", err)
 		}
 	})
@@ -378,7 +378,8 @@ func TestShipIsToldWhatTheRouteLeftOut(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.reach(reach.Ask)
-		route := processtest.Shipping(process.T1)
+		// The world's route and settings: a project whose checks Reel runs.
+		route := w.source.Proc.Routes[process.T1]
 		route.Depth = process.Hotfix
 		w.source.Proc.Depths = map[process.Depth]process.Routes{process.Hotfix: {process.T1: route}}
 		w.task("a")

@@ -7,6 +7,7 @@ Make the change that the inputs describe, in the project's tree, and prove that 
 1. Read the brief and the specification, then every knowledge document that applies to the files you will
    change. Look at the tree first: an interrupted attempt may have left part of the work there.
    If the inputs hold a verification, the change did not pass it: repair the faults it names first.
+   A check marked "red without the change too" is not one of them: leave it (see Repair).
    If the findings list knowledge to check against, check the change against each of those documents and mend
    what breaks it; if nothing does, leave the change as it is and say so in your report.
    When the inputs hold a plan or a design, build that. With neither a specification, a plan nor a design, the
@@ -48,6 +49,15 @@ it points: the same mistake often sits elsewhere too.
 3. Repair every place, or send them through one helper and repair that. For a place you leave, say why it is
    not the same mistake.
 4. Write the cause, the search and each place with its file and line in your report.
+
+A line of a verification marked "red without the change too" was red the same way without the change. Do not
+repair it, and do not skip, edit or bend a test for it, unless a remark of the person asks you to: what it needs is
+for the person, most often a program of this Mac that is missing or too old.
+
+If a verification sent you back and nothing it names can be mended by changing the tree (it needs a program, a
+setting or a right of the person's), change nothing and say why under `## Nothing to repair` in your report. The
+checks run again: green ones lead the run on, and a red one then waits for the person with your reason instead of
+being sent back once more. Do not write the section when you changed anything.
 
 A P2 is repaired only when it is cheap: a few lines, in a file the change already touches, adding no behaviour
 (no new branch, option, message or output), and needing no test of its own. A P3 is left alone.
@@ -93,6 +103,9 @@ Reel adds the diff to your report, so do not copy code into it. Write these sect
 - **Assumptions**: what you decided without asking.
 - **Unfinished**: what does not work, was not checked, or could not run here. Write "Nothing" if so.
 - **Noticed**: problems outside this task that you left alone.
+
+Add **Nothing to repair** only as Repair says: you left the tree as it was, and the section says why no change of
+it mends what you were sent back for.
 
 ## Project checks
 

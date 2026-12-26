@@ -215,39 +215,95 @@ func (e *Engine) hold(c *change, r *Run, n *Node, steps history) error {
 
 // repairable reports whether there is a change of the run to repair and a repair left for it.
 func repairable(r *Run, steps history, repairs []Decision) bool {
-	return steps.wrote(r.ID) >= 0 && len(repairs) < repairLimit
+	return steps.wrote(r.ID) >= 0 && len(repairs) < RepairLimit
 }
 
 // checkFacts says whether a verification that did not pass, or a refusal of the project's scripts,
 // is repaired: what Reel ran itself, on a route whose repairs are read again. What was blocked is not
-// the change's to mend, and what a stage that acts outside was refused may only be "not now".
-func (c *change) checkFacts(r *Run, n *Node, s *Situation) error {
+// the change's to mend, and what a stage that acts outside was refused may only be "not now". why is
+// what a person is told where no repair is made and more is known than that it did not pass.
+func (c *change) checkFacts(r *Run, n *Node, s *Situation) (why string, err error) {
 	stage, _ := r.Route.Stage(n.Stage)
 	if unready, err := c.waitsUnready(stage, n, s); unready || err != nil {
-		return err
+		return "", err
 	}
 	if !stage.Checks && !stage.Hooks || !r.Route.HasReReview() || n.Output == "" {
-		return nil
+		return "", nil
 	}
 	a, err := c.Artifact(n.Output)
 	if err != nil || !(stage.Checks && a.Kind == artifacts.Verification || stage.Hooks && a.Kind == artifacts.Refusal) {
-		return err
+		return "", err
 	}
 	content, err := c.content.Get(c.ctx, a.Digest)
 	if err != nil {
-		return err
+		return "", err
 	}
 	checks := artifacts.ChecksOf(content)
 	if checks == "" {
-		return nil
+		return "", nil
 	}
 	steps, err := c.history(r)
 	if err != nil {
-		return err
+		return "", err
 	}
 	repairs, err := c.repairs(r)
+	if err != nil {
+		return "", err
+	}
 	s.Repairable, s.RepairsLeft = true, checks != "blocked" && !stage.ActsOutside && repairable(r, steps, repairs)
-	return err
+	if a.Kind == artifacts.Verification && artifacts.DidNotPass(a.Kind, content) {
+		reason, err := c.nothingToRepair(r, steps)
+		if err != nil {
+			return "", err
+		}
+		if reason != "" {
+			s.RepairsLeft = false
+			return "the author says there is nothing to repair: " + cutTo(reason, ignoredLimit), nil
+		}
+	}
+	// Beside a fault of the change it would hide what is still to mend.
+	if checks == "blocked" {
+		why = strings.Join(artifacts.OldRed(content), "; ")
+	}
+	return why, nil
+}
+
+// nothingToRepair is the reason the author of the run's last change gave for having nothing to repair,
+// "" unless a verification sent them back and they left the tree as the change before had it.
+func (c *change) nothingToRepair(r *Run, steps history) (string, error) {
+	at := steps.wrote(r.ID)
+	if at < 0 {
+		return "", nil
+	}
+	now, err := c.changeOf(steps[at].made)
+	if err != nil {
+		return "", err
+	}
+	reason := artifacts.NothingToRepair(now.Summary)
+	if reason == "" {
+		return "", nil
+	}
+	sent, err := c.inputsOf(steps[at].Node, artifacts.Verification)
+	if err != nil || len(sent) == 0 {
+		return "", err
+	}
+	first, changed, err := c.treeChanged(steps[:at], now)
+	if first || changed {
+		return "", err
+	}
+	return reason, nil
+}
+
+// treeChanged compares the tree of a change with that of the change before it; first says that there is none.
+func (c *change) treeChanged(before history, now artifacts.ChangeContent) (first, changed bool, err error) {
+	for _, s := range slices.Backward(before) {
+		if s.made.Kind != artifacts.Change {
+			continue
+		}
+		was, err := c.changeOf(s.made)
+		return false, was.Tree != now.Tree, err
+	}
+	return true, true, nil
 }
 
 // checkSigns are the signs at a verification that did not pass.
@@ -641,17 +697,9 @@ func (c *change) recordChange(r *Run, n *Node) error {
 	if err != nil {
 		return err
 	}
-	first, changed := true, true
-	for _, s := range slices.Backward(steps[:at]) {
-		if s.made.Kind != artifacts.Change {
-			continue
-		}
-		before, err := c.changeOf(s.made)
-		if err != nil {
-			return err
-		}
-		first, changed = false, before.Tree != now.Tree
-		break
+	first, changed, err := c.treeChanged(steps[:at], now)
+	if err != nil {
+		return err
 	}
 	list, err := ledger(c, *r, nil)
 	if err != nil {

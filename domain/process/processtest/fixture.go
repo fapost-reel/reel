@@ -162,6 +162,7 @@ func withReReview(r process.Route) process.Route {
 		r.Stages[i].Covers = r.Stages[i].Checks
 		r.Stages[i].Proves = r.Stages[i].Checks
 		r.Stages[i].Carries = r.Stages[i].Checks
+		r.Stages[i].Compares = r.Stages[i].Checks
 		r.Stages[i].Knowledge = r.Stages[i].Checks
 		r.Stages[i].Hooks = slices.Contains([]a.Kind{a.Verification, a.Knowledge, a.PullRequest}, r.Stages[i].Output)
 		r.Stages[i].Settles = r.Stages[i].Output == a.Knowledge

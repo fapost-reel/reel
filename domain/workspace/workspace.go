@@ -26,6 +26,9 @@ type Limits struct {
 	// Read are the places under the closed ones (home directories, temporary files, volumes) that
 	// may be read besides Tree and State.
 	Read []string
+	// Tools are read as Read is, but for files and folders in them whose names say that they hold a
+	// login: folders of a HomeFolder. One that holds Tree or State is refused.
+	Tools []string
 	// Hidden are paths in Tree, relative to it, that are neither read nor written; Frozen are only
 	// not written.
 	Hidden, Frozen []string

@@ -84,7 +84,7 @@ func (l *Leader) Stands(ctx context.Context, run string) error {
 		}
 		p, err = tx.Project(r.Project)
 		return err
-	}); err != nil || r.Mode != nodes.Manual {
+	}); err != nil || !r.InCheckout() {
 		return err
 	}
 	head, err := l.Head(ctx, p.Path)
@@ -116,7 +116,7 @@ func (l *Leader) ready(ctx context.Context, project, task string, begun *nodes.B
 		}
 		runs, err := tx.Runs(nodes.RunFilter{Project: project})
 		for _, r := range runs {
-			if !r.Status.Finished() && (r.Task == task || r.Mode == nodes.Manual) {
+			if !r.Status.Finished() && (r.Task == task || r.InCheckout()) {
 				unfinished = append(unfinished, r)
 			}
 		}
@@ -151,6 +151,9 @@ func (l *Leader) ready(ctx context.Context, project, task string, begun *nodes.B
 	if errors.Is(err, settings.ErrInvalid) {
 		return "", fmt.Errorf("%w: %w", nodes.ErrRefused, err)
 	} else if err != nil {
+		return "", err
+	}
+	if _, err := l.homeTools(p); err != nil {
 		return "", err
 	}
 	var where executors.Place

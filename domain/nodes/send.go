@@ -6,11 +6,15 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/reach"
 )
 
 // A yes is a decision of the run, kept with the digest of what was shown.
 const sendDecision = "send"
+
+// sendAndMerge is the choice of a send whose yes is to the merge too.
+const sendAndMerge = "send_and_merge"
 
 // yes is the digest of the last thing the person said yes to sending in a run, or "".
 func (c *change) yes(run string) (digest string, err error) {
@@ -113,9 +117,11 @@ func (e *Engine) ClaimShip(ctx context.Context, node string, seen Previewed) (a 
 	return a, sent, held, err
 }
 
-// Send is a person's yes to what a run that waits to be seen would send, named by its digest. The
-// run goes on; a ship that would send anything else refuses.
-func (e *Engine) Send(ctx context.Context, run, digest string) error {
+// Send is a person's yes to what a run that waits to be seen would send, named by its digest. merge
+// is whether what was shown said that the yes is to the merge too: when that is no longer so, or is
+// so now and was not shown, the yes is refused. The run goes on; a ship that would send anything else
+// refuses.
+func (e *Engine) Send(ctx context.Context, run, digest string, merge bool) error {
 	if !artifacts.IsDigest(digest) {
 		return fmt.Errorf("%w: %q names nothing that was shown", ErrRefused, digest)
 	}
@@ -124,9 +130,70 @@ func (e *Engine) Send(ctx context.Context, run, digest string) error {
 		if err != nil {
 			return err
 		}
-		if err := c.decide(Decision{Scope: nodeScope(&r, &n), Kind: sendDecision, Question: "Send the work as it was shown?", Options: []string{sendDecision, "close"}, Choice: sendDecision, Reason: digest}); err != nil {
+		merges, err := c.mergesOnYes(r)
+		if err != nil {
+			return err
+		}
+		if merge != merges {
+			return fmt.Errorf("%w: what would happen has changed since it was shown: look again", ErrRefused)
+		}
+		question, choice := "Send the work as it was shown?", sendDecision
+		if merge {
+			question, choice = "Send the work as it was shown, and merge it once its checks pass?", sendAndMerge
+		}
+		if err := c.decide(Decision{Scope: nodeScope(&r, &n), Kind: sendDecision, Question: question, Options: []string{choice, "close"}, Choice: choice, Reason: digest}); err != nil {
 			return err
 		}
 		return c.goOn(&r)
 	})
+}
+
+// MergesOnYes reports whether a yes to sending the run's work names its merge too: a small fix of
+// class T0, at the level merge, whose checks Reel ran itself and left none to CI. What the merge
+// asks a person about for another reason, such as a raised version, it asks all the same.
+func (e *Engine) MergesOnYes(ctx context.Context, run string) (merges bool, err error) {
+	err = e.Store.Read(ctx, func(tx Tx) error {
+		r, err := tx.Run(run)
+		if err != nil {
+			return err
+		}
+		merges, err = (&change{Tx: tx}).mergesOnYes(r)
+		return err
+	})
+	return merges, err
+}
+
+func (c *change) mergesOnYes(r Run) (bool, error) {
+	if !r.Fix || r.Class != process.T0 {
+		return false, nil
+	}
+	p, err := c.Project(r.Project)
+	if err != nil {
+		return false, err
+	}
+	if to, _ := reach.Effective(r.Reach, p.Reach); to != reach.Merge {
+		return false, nil
+	}
+	left, err := LeftOf(c, r.ID)
+	if err != nil || len(left) > 0 {
+		return false, err
+	}
+	own, err := OwnChecksOf(c, r.ID)
+	return own.All(), err
+}
+
+// OneYes reports whether the person's yes to sending the run's work was to its merge too and still
+// holds: their last yes says so, and nothing has joined the branch since.
+func OneYes(tx Tx, run string, standing PullStanding) (bool, error) {
+	list, err := tx.Decisions(run)
+	if err != nil || len(standing.Updates) > 0 {
+		return false, err
+	}
+	choice := ""
+	for _, d := range list {
+		if d.Kind == sendDecision {
+			choice = d.Choice
+		}
+	}
+	return choice == sendAndMerge, nil
 }

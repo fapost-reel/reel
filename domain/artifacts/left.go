@@ -10,6 +10,9 @@ var (
 	unprovedLine = regexp.MustCompile(`^((?:risk|bug) test: .+?): skip \(not proved: .*the sandbox refused it, left to CI`)
 )
 
+// MacUnchecked is said wherever something was left to CI.
+const MacUnchecked = "If CI does not run on macOS, nobody checked the tests that are for macOS alone."
+
 // LeftName is what a result line of the checks says was left to CI, by its name alone.
 func LeftName(line string) (string, bool) {
 	if m := leftLine.FindStringSubmatch(line); m != nil {

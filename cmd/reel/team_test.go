@@ -95,7 +95,7 @@ func (v *visitor) sendAndMerge(at string, query url.Values, got shownPreview) sh
 func TestATeamChangeGoesFromThePageToAMerge(t *testing.T) {
 	t.Parallel()
 	repo := newRepository(t)
-	const before = "# ours\ngit.branch_template: task/{id}   # ids\nx.unknown: 1\n"
+	const before = "# ours\ngit.branch_template: task/{id}   # ids\nx.unknown: 1\nprofiles: [go]\n"
 	put(t, filepath.Join(repo.path, ".ai", "config.yaml"), before)
 	gitOut(t, repo.path, nil, "add", "-A")
 	gitOut(t, repo.path, []string{"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@example.invalid", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@example.invalid"},
@@ -108,7 +108,7 @@ func TestATeamChangeGoesFromThePageToAMerge(t *testing.T) {
 
 	query := url.Values{"branch_template": {"reel/{id}"}}
 	got := v.teamPreview(at, query)
-	want := "# ours\ngit.branch_template: reel/{id}   # ids\nx.unknown: 1\n"
+	want := "# ours\ngit.branch_template: reel/{id}   # ids\nx.unknown: 1\nprofiles: [go]\n"
 	if got.Preview.Old != before || got.Preview.New != want || got.Preview.Created || got.Preview.Level != "merge" {
 		t.Fatalf("%+v", got.Preview)
 	}

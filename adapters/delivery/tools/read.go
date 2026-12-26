@@ -37,7 +37,8 @@ type projectLine struct {
 	Path      string `json:"path"`
 	Autopilot string `json:"autopilot"`
 	Suspended string `json:"suspended,omitempty"`
-	// Unfinished are its runs that have not ended, Waiting those among them that wait for the person.
+	// Unfinished are its runs that have not ended, Waiting how many things wait for the person, as
+	// the list of `waiting` counts them: it may be more than Unfinished.
 	Unfinished int `json:"unfinished"`
 	Waiting    int `json:"waiting"`
 }
@@ -61,12 +62,13 @@ func (c call) projects() (any, error) {
 			for _, r := range runs {
 				if !r.Status.Finished() {
 					line.Unfinished++
-					// A paused run asks for nothing, as on the page.
-					if r.Status == nodes.RunWaiting && r.Need != nodes.NeedPaused {
-						line.Waiting++
-					}
 				}
 			}
+			waits, err := acts.ForPerson(tx, p.ID)
+			if err != nil {
+				return err
+			}
+			line.Waiting = waits.Count()
 			out = append(out, line)
 		}
 		return nil
@@ -123,6 +125,8 @@ type runLine struct {
 	Task   string `json:"task"`
 	Status string `json:"status"`
 	Mode   string `json:"mode"`
+	// Fix says that the run is a small fix: by hand, in a tree of Reel's own.
+	Fix bool `json:"fix,omitempty"`
 	// Stage is the one an unfinished run stands at.
 	Stage  string `json:"stage,omitempty"`
 	Need   string `json:"need,omitempty"`
@@ -146,7 +150,7 @@ func (c call) runs() (any, error) {
 		}
 		// Newest first.
 		for _, r := range slices.Backward(all) {
-			line := runLine{ID: r.ID, Task: r.Task, Status: string(r.Status), Mode: string(r.Mode), Need: string(r.Need), Reason: r.Reason}
+			line := runLine{ID: r.ID, Task: r.Task, Status: string(r.Status), Mode: string(r.Mode), Fix: r.Fix, Need: string(r.Need), Reason: r.Reason}
 			if r.Status.Finished() {
 				if finished == finishedShown {
 					continue

@@ -55,7 +55,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **The daemon and the interface** (adr-20261222-one-door-in-front-of-the-daemon, convention-daemon-and-page):
   - `cmd/reel` — the program, which keeps the last build that served beside the records (`last-good/` of the data folder) and
     says on "This Mac" which build runs and what a stop would cut off; and where the product's adapters are wired: the command `serve`
-    (adr-20261222-everything-is-done-on-the-page), and `mcp`, which an agent's client starts
+    (adr-20261222-everything-is-done-on-the-page), `login`, which starts stable when the person logs in, and `mcp`, which an agent's client starts
     (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own); running a task needs macOS, elsewhere the page only shows;
   - `serve --next` is the line *next* beside stable: a data folder marked `next`, no messages, checks closed and in no container, and no project
     that stable has (`nodes.Engine.MayAdd` and `MayDrive`, asked over the other line's socket);
@@ -66,16 +66,23 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     put in place last;
   - `adapters/delivery/daemon` — the door, the way in, the socket on which `reel serve` asks for a link and the other line what to keep
     away from, the socket of an agent's tools, start and stop; no framework;
-  - `adapters/delivery/acts` — the checks, locks and reading of a run that the page's handlers and an agent's tools share; no framework;
+  - `adapters/delivery/acts` — the checks, locks and reading of a run that the page's handlers and an agent's tools share, an
+    agent's proposals and the person's press on them (`Propose`, `Take`, `Decline`), and the one list and count of what waits for the
+    person (`ForPerson`), which the page "Waiting for you", the page of all projects, the rail, the `projects` tool and the `waiting` tool read
+    (adr-20261226-an-agent-proposes-and-only-a-persons-press-carries-it-out); no framework;
   - `adapters/delivery/tools` — the closed list of an agent's tools and what each does, served on the tools socket; which repository a
     folder is of, it gets from `cmd/reel`. `adapters/delivery/tools/mcp` is the Model Context Protocol server of `reel mcp`
     (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own);
   - `adapters/desktop/macos` — the system's window that chooses a project's folder, for the interface's `Folders`, and Reel's notifications, shown by
     `Reel.app`, a small Swift program that `make build` compiles into `reel`; macOS only;
+  - `adapters/desktop/launchd` — the launchd agent that starts stable when the person logs in: its file, the copy of the program it
+    runs, the record of its starts and their log, outside the data folder; `cmd/reel` alone gives it the home and `launchctl`
+    (`reel login`, `reel serve --at-login`, the row on "This Mac");
   - `adapters/channel/telegram` — messages through the person's own bot;
   - `adapters/delivery/laravel` — the framework application: pages, actions, Reverb and the Vue interface; `live`
-    tells the pages of new events. It shows runs, adds projects, creates tasks (feature-new-task-page), starts, answers,
-    repeats and cancels runs, moves the autopilot's switch, shows and arranges the queue (feature-queue-page), takes a person's
+    tells the pages of new events. It shows all projects on one page (feature-all-projects-page) and runs (feature-run-list), adds projects, creates tasks (feature-new-task-page), starts, answers,
+    repeats and cancels runs, moves the autopilot's switch, lays out what waits for the person with an agent's proposals on the
+    page "Waiting for you" (`handlers/waiting`), shows and arranges the queue (feature-queue-page), takes a person's
     decisions on knowledge (feature-knowledge-page), shows the specifications with their roadmaps (feature-specs-page), and has the settings of a project and of the machine;
   - `cmd/reel-demo` — for development: runs of a fake executor in a data directory of its own.
 - **Where a node works** (`domain/workspace`) — the ports of the sandbox, of the programs it finds, of the trees and of the containers, with their adapters
@@ -83,6 +90,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   which runs a project's checks in its Devilbox container (adr-20261225-checks-run-in-the-container-a-person-allowed). The set of
   projects git is held off lies there too, and whoever starts git asks it. Two starts there have no
   limits: the port `Scripts`, for a script a person allowed, and the sandbox's `StartDocker`, for Docker's client alone.
+  `adapters/hometools` finds the versions of tools in the person's home folder that they may let a project's runs read.
 - **Claude Code** (`adapters/runtime/claude-code`) — the first runtime: one attempt in the sandbox, from the inputs to
   an artifact, events, usage and an outcome. It knows the sandbox as a port only, so its tests on recorded streams run
   on Linux too. Its raw stream, cleared of known secrets, is kept in Reel's data directory and is no artifact, as are
@@ -156,7 +164,7 @@ Adapters live under `adapters/<port>/<name>/`.
 | sandbox | seatbelt |
 | trees | apfs |
 | containers | docker |
-| desktop | macos: the window that chooses a folder, notifications |
+| desktop | macos: the window that chooses a folder, notifications; launchd: starting at login |
 | secrets | keychain |
 | store | sqlite, files |
 | tasks | jig |

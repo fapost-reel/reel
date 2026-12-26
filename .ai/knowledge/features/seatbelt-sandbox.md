@@ -56,8 +56,13 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
   - A command just started has no mark yet, so `Stop` also kills what it started itself.
   - Two attempts with one id stop each other.
 - **Reading is closed in home directories, temporary files, volumes and `/dev`**, but for the tree, the state
-  directory and the listed places. A listed place must exist and be a real path, or the attempt is refused. Tools installed in the
-  home directory need an entry. Of `/dev` only the plain devices are open: a node that opened the person's terminal
+  directory and the listed places. A listed place must exist and be a real path, or the attempt is refused. A tool installed in the
+  home directory is read only as a version a person chose for the project (`Limits.Tools`,
+  adr-20261226-a-person-lets-runs-read-one-tool-of-the-home-folder): its folders are opened, and then names that logins are kept under are closed
+  in them again. That ban is a rule of its own after each allowance, because of rules that match the last one wins; it takes the folder as a
+  parameter, so it reaches neither the tree nor `Limits.Read`, and it matches the path a file really has, whatever symbolic link led there; a hard link is
+  a second real path, which only something outside the sandbox can make. A program alone starts from a
+  closed folder too, since `process-exec` is not closed; its libraries and whatever else it reads there are not found. Of `/dev` only the plain devices are open: a node that opened the person's terminal
   would take what is typed there.
 - **A conversation gets its terminal by descriptor, and the profile is the same.** Reel opens the pseudo-terminal outside and hands
   it over as input and output (`Command.Terminal`). It is made the controlling terminal before the profile holds, only so that a
@@ -67,7 +72,9 @@ A node writes only where it may, cannot push, and cannot make Reel, macOS or the
 - **Apple's `git`, `clang`, `python3` and `ruby` in `/usr/bin` only look for the real tool**, and remember it in a file of the
   person's temporary folder, which is closed. Without it each start searched again, for 1 to 3 seconds of CPU instead of 0.05. The
   variable `xcrun_db`, not documented by Apple, puts that file into the attempt's own `tmp`. An agent can write there, so the state is emptied
-  before each check, and the git that Reel runs itself has a file of its own. Rejected: opening the person's file, and
+  before each check, and the git that Reel runs itself has a file of its own. A build of Swift asks for five SDKs and six tools, about 10 seconds of each command, more than
+  its compiling takes. So Reel asks these questions once for a verification, keeps the file in memory and gives each command a copy; it is never read back from a command that ran code of
+  the project, which could name another compiler there. Asked side by side the questions lose answers. A file made under another `HOME` stays valid (both tried on macOS 27, Xcode 27.3). Rejected: opening the person's file, and
   `DEVELOPER_DIR`, which would take the choice of Xcode from the person.
 - **Seatbelt filters the network by port, not by name**, so a node reaches only its own proxy, which lets through
   exact host names on port 443.

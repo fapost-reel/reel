@@ -213,7 +213,7 @@ func (m maker) place(ctx context.Context, folder local.Folder, stable bool) erro
 	if err := folder.Save(builds.State{Current: commit}); err != nil {
 		return err
 	}
-	fmt.Fprintf(m.out, "%s is stable. `reel serve` runs it from now on; a Reel that runs goes on until it is stopped.\n", commit)
+	fmt.Fprintf(m.out, "%s is stable. `reel serve` runs it from now on; a Reel that runs goes on until it is stopped: Ctrl+C in its terminal, or `reel login stop` for one started at login.\n", commit)
 	return nil
 }
 

@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -170,6 +171,33 @@ func (c call) startTask() (any, error) {
 		return nil, err
 	}
 	return map[string]any{"task": in.Task, "run": run.ID, "page": c.page(run.ID)}, nil
+}
+
+func (c call) smallFix() (any, error) {
+	var in struct {
+		ID       string `json:"id"`
+		Title    string `json:"title"`
+		Goal     string `json:"goal"`
+		Notes    string `json:"notes"`
+		Existing bool   `json:"existing"`
+	}
+	if err := c.read(&in); err != nil {
+		return nil, err
+	}
+	if !in.Existing && strings.TrimSpace(in.Goal) == "" {
+		return nil, fmt.Errorf("%w: say in goal what to change and where", nodes.ErrRefused)
+	}
+	title := cmp.Or(strings.TrimSpace(in.Title), in.ID)
+	task := newTask{ID: in.ID, Title: title, Goal: in.Goal, Notes: &in.Notes}.filed().Task
+	task.Class = process.T0
+	run, err := c.h.Acts.Fix(c.ctx, c.own.ID, task, in.Existing)
+	if errors.Is(err, nodes.ErrTaskSaved) {
+		return nil, fmt.Errorf("the task %s was made and not started or queued: tell the person why and ask what to do (small_fix with existing starts it): %w", in.ID, err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"task": in.ID, "run": run.ID, "page": c.page(run.ID)}, nil
 }
 
 // acted answers an action on a run, with its page where only the person goes on.

@@ -110,7 +110,7 @@ func (r *Runtime) Talk(ctx context.Context, t executors.Talk) (executors.Convers
 		return nil, ended(ctx, err)
 	}
 	a := &attempt{
-		runtime: r, request: executors.Request{Attempt: t.Attempt, Executor: t.Executor, Tree: t.Tree},
+		runtime: r, request: executors.Request{Attempt: t.Attempt, Executor: t.Executor, Tree: t.Tree, Tools: t.Tools},
 		program: program, home: home,
 		events: make(chan executors.Event, 1), cancelled: make(chan struct{}), done: make(chan struct{}),
 	}
@@ -265,7 +265,7 @@ func (c *conversation) start(ctx context.Context) (workspace.Process, error) {
 	}
 	defer token.Close()
 	return a.runtime.Sandbox.Start(ctx, a.limits, workspace.Command{
-		Path: a.program, Args: talkArguments(c.model, a.limits.State, session), Env: talkEnv(a.program, a.home, a.limits.State, c.keep),
+		Path: a.program, Args: talkArguments(c.model, a.limits.State, session), Env: talkEnv(a.env(), a.limits.State, c.keep),
 		Extra: []*os.File{token}, Stdin: slave, Stdout: slave, Stderr: slave, Terminal: true,
 	})
 }
@@ -297,8 +297,8 @@ func quoted(word string) string { return "'" + strings.ReplaceAll(word, "'", `'\
 // talkEnv is a node's, for a terminal. The CLI reads no instruction file or memory, leaves the screen
 // and the title of the page's terminal alone, and keeps a history of what was said only where the
 // session is to be kept, in its state directory.
-func talkEnv(program, home, state string, keep bool) []string {
-	env := override(append(nodeEnv(program, home, state), tokenVariable+"=3"),
+func talkEnv(env []string, state string, keep bool) []string {
+	env = override(append(env, tokenVariable+"=3"),
 		"TERM=xterm-256color", "CLAUDE_CONFIG_DIR="+filepath.Join(state, configDir),
 		"CLAUDE_CODE_DISABLE_CLAUDE_MDS=1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1",
 		"CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1", "CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1")

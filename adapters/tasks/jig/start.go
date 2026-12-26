@@ -67,6 +67,22 @@ func (a Tasks) MayStartNew(root string, t nodes.NewTask) error {
 	return a.checkoutFree(root, t.ID, ttl)
 }
 
+// MayFix says what Jig's files hold against a small fix of the task, one that is there or about to
+// be made. It works in a tree of Reel's own, so what a session of Jig does in the checkout is
+// nothing to it.
+func (a Tasks) MayFix(root string, t nodes.NewTask) error {
+	text := brief(t)
+	switch dir, err := filed(root, t.ID); {
+	case err == nil:
+		if text, err = os.ReadFile(filepath.Join(dir, briefFile)); err != nil {
+			return notFound(err)
+		}
+	case !errors.Is(err, nodes.ErrNotFound):
+		return err
+	}
+	return onNoEpic(root, text, "start the task in Jig, or take the Spec: line out")
+}
+
 // onNoEpic refuses a task whose work Jig would send into the epic of its specification, or could
 // not say where to. Reel sends everything into the main branch. instead is what to do then.
 func onNoEpic(root string, brief []byte, instead string) error {

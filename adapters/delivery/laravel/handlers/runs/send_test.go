@@ -9,6 +9,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
@@ -130,7 +131,7 @@ func TestTheLevelInTheListOfTasks(t *testing.T) {
 func said(e *reeltest.Env, run string) {
 	e.Helper()
 	hold(e, run)
-	e.Must(e.Engine.Send(e.Ctx, run, yes))
+	e.Must(e.Engine.Send(e.Ctx, run, yes, false))
 }
 
 // shippedForMerge is a manual run of the level merge that sent its pull request and has ended.
@@ -375,5 +376,30 @@ func TestTheQuestionAfterAnUpdate(t *testing.T) {
 				t.Errorf("the yes: %q", said)
 			}
 		})
+	}
+}
+
+// The page says of sent work what Reel did not check itself, and nothing where it checked all.
+func TestThePageSaysWhatReelDidNotCheck(t *testing.T) {
+	for word, want := range map[string]string{
+		"":          `{"known":true,"ran":false,"without":[]}`,
+		"none":      `{"known":true,"ran":false,"without":[]}`,
+		"later":     `{"known":false,"ran":false,"without":[]}`,
+		"part dart": `{"known":true,"ran":true,"without":["dart"]}`,
+		"all":       "null",
+	} {
+		e, _ := shipping(t, reach.Merge)
+		r := shippedForMerge(e, "a", strings.Repeat("0", 40))
+		if word != "" {
+			e.Must(e.Store.Write(e.Ctx, func(tx nodes.Tx) error {
+				return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: r.Project, Task: r.Task, Run: r.ID},
+					Type: "checks.ran", Actor: journal.Reel, Reason: word, Version: "t", OccurredAt: r.CreatedAt, RecordedAt: r.CreatedAt})
+			}))
+		}
+		var run struct{ Own json.RawMessage }
+		e.Get("/projects/"+e.Project.ID+"/runs/"+r.ID).Prop(e, "run", &run)
+		if got := string(run.Own); got != want {
+			t.Errorf("%q: %s, want %s", word, got, want)
+		}
 	}
 }

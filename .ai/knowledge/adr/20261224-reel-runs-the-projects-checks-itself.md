@@ -33,7 +33,7 @@ and the agent closes the task. In Reel a program leads the route, so the program
 - **The document is Reel's.** Its front matter says `result` and `checks`. The agent runs only after checks that did not fail, and its
   "passed" never overrides them.
 - **Three things are told apart.** `failed` is the change's to mend. `blocked` is a check that the sandbox, the closed network or
-  the set-up refused: no repair mends that, so the run waits for a person in every mode. A check that was killed or ran out
+  the set-up refused, or a package of Go that is red without the change too (adr-20261226-a-check-red-without-the-change-is-for-a-person): no repair mends that, so the run waits for a person in every mode. A check that was killed or ran out
   of time judges nothing, and the attempt is repeated.
 - **Files that the checks change fail them.** What is sent is what was checked, so the change has to hold what they write. A tree
   that differs from the change before the checks, as after an attempt that was broken off, is `blocked`: a person looks.
@@ -59,7 +59,8 @@ and the agent closes the task. In Reel a program leads the route, so the program
 - **A stack joins when an ordinary project of it can pass in the sandbox as it is.** What its tools write outside is first moved into the state directory by
   their own variables; one that could still only block is left out until the owner opens more: `dart`, `dotnet` and `jvm` (feature-seatbelt-sandbox).
 - **`swift` runs with nothing of the sandbox opened** (accepted by the owner, 2026-12-25). A script of the check moves the person's temporary folder of macOS and
-  the caches into an empty folder of the command, and wraps the tools of the toolchain, since Swift's build system starts them without the variables. Each command builds from
+  the caches into a folder of the command, and wraps the tools of the toolchain, since Swift's build system starts them without the variables. The folder holds nothing but the
+  answers of `xcrun`, which Reel asks for itself before any code of the project runs and copies anew for each command (feature-seatbelt-sandbox). Each command builds from
   nothing; of the project's `.build` it takes what SwiftPM fetched, binary artifacts among it, and never what the project built. A Swift that a check does not find, or that does not start, blocks, where Jig skips.
 - **The commands of `node`, `php`, `python`, `ruby`, `rust`, `shell` and `swift` have an empty home folder** in the state directory. The person's is closed, and pnpm, yarn and
   composer break on that or make every red test look refused.
@@ -68,7 +69,8 @@ and the agent closes the task. In Reel a program leads the route, so the program
 - **The list of profiles and `verify.full_run` are the base commit's; profiles, maps and scripts are the tree's**, since a task may
   mend the checks. The document names a change of them.
 - **A verification that did not pass is repaired as a P0 or a P1 is**: the same count, the same limit of two, the same sign when the
-  same checks are red again. After that the run waits for a person in every mode. It still counts as a failed run.
+  same checks are red again, but for an author who left the tree as it was and says there is nothing to repair
+  (adr-20261226-a-check-red-without-the-change-is-for-a-person). After that the run waits for a person in every mode. It still counts as a failed run.
 - **After a proven merge of an autopilot run Reel closes the task** with the knowledge decision, in one write under Jig's
   revision, and prunes the queue. A T4 is closed by the records of its route
   (adr-20261224-the-gate-of-a-critical-task-holds-three-texts). It stays open without them, and the journal says why. So does a T2 or a T3 filed with `route_evidence: required`, as every new one is, whose receipt does not name the review of

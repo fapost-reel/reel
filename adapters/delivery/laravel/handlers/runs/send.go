@@ -2,7 +2,6 @@ package runs
 
 import (
 	"context"
-	"errors"
 
 	"go.laravel.com/web"
 
@@ -26,6 +25,8 @@ type preview struct {
 	// To is how far a yes would take the run now. It may be nearer than when the run stopped: a
 	// level lowered to a commit sends nothing.
 	To string `json:"to"`
+	// Merges says that a yes is to the merge too, once the checks pass (nodes.Engine.MergesOnYes).
+	Merges bool `json:"merges"`
 }
 
 // Preview answers with what a run that waits to be seen would send. It is a request of its own: git
@@ -51,6 +52,9 @@ func (h *Handler) Preview(r *web.Request) *web.Response {
 		return frame.Fail(err)
 	}
 	out.To = string(to)
+	if out.Merges, err = h.Engine.MergesOnYes(r, id); err != nil {
+		return frame.Fail(err)
+	}
 	p, err := h.Machine.Preview(r, id)
 	if err != nil {
 		h.Log.Info("what a run would send cannot be shown", "run", id, "error", err)
@@ -65,6 +69,8 @@ func (h *Handler) Preview(r *web.Request) *web.Response {
 type sendForm struct {
 	Named
 	Digest string `json:"digest"`
+	// Merge is whether what was shown named the merge too.
+	Merge bool `json:"merge"`
 }
 
 // Send is the person's yes to what was shown.
@@ -77,7 +83,7 @@ func (h *Handler) Send(r *web.Request) *web.Response {
 	if form.Named == (Named{}) {
 		return web.Invalid("action", movedOn)
 	}
-	return h.act(r, &form.Named, "", func(ctx context.Context, run string) error { return h.Engine.Send(ctx, run, form.Digest) })
+	return h.act(r, &form.Named, "", func(ctx context.Context, run string) error { return h.Engine.Send(ctx, run, form.Digest, form.Merge) })
 }
 
 type mergeForm struct {
@@ -92,14 +98,7 @@ func (h *Handler) Merge(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	do := h.Engine.LeaveOpen
-	if form.Merge {
-		do = h.Engine.AllowMerge
-	}
-	// The commit names the question: a page that shows another one, or a question that was answered,
-	// is refused like any stale page.
-	return h.onPull(r, func(p nodes.PullStanding) bool { return p.Waits() && p.Commit == form.Commit },
-		func(ctx context.Context, run string) error { return do(ctx, run, form.Commit) })
+	return h.answered(h.Acts.Merge(r, r.PathValue("project"), r.PathValue("run"), form.Commit, form.Merge), "")
 }
 
 type againForm struct {
@@ -113,37 +112,7 @@ func (h *Handler) CheckAgain(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return h.onPull(r, func(p nodes.PullStanding) bool { return p.Left && p.End == form.Left },
-		func(ctx context.Context, run string) error { return h.Engine.CheckAgain(ctx, run, form.Left) })
-}
-
-// onPull does one thing to the pull request of a finished run, if it still stands as the page showed
-// it. The run has ended, so no stop names what is answered.
-func (h *Handler) onPull(r *web.Request, shown func(nodes.PullStanding) bool, do func(context.Context, string) error) *web.Response {
-	defer h.Acts.Acting()()
-	id := r.PathValue("run")
-	var now nodes.PullStanding
-	if err := h.Store.Read(r, func(tx nodes.Tx) error {
-		run, err := tx.Run(id)
-		if err != nil {
-			return err
-		}
-		if run.Project != r.PathValue("project") {
-			return nodes.ErrNotFound
-		}
-		now, err = nodes.PullOf(tx, id)
-		return err
-	}); err != nil {
-		return frame.Fail(err)
-	}
-	if !shown(now) {
-		return web.Invalid("action", movedOn)
-	}
-	switch err := do(r, id); {
-	case errors.Is(err, nodes.ErrRefused):
-		return web.Invalid("action", "Nothing was done. "+said(err))
-	case err != nil:
-		return frame.Fail(err)
-	}
-	return web.Back()
+	return h.answered(h.Acts.Pull(r, r.PathValue("project"), r.PathValue("run"),
+		func(p nodes.PullStanding) bool { return p.Left && p.End == form.Left },
+		func(ctx context.Context, run string) error { return h.Engine.CheckAgain(ctx, run, form.Left) }), "")
 }

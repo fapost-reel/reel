@@ -47,6 +47,14 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   pause an agent set: never a person's, nor that of a terminal conversation on the page. Checked by `adapters/delivery/acts/acts_test.go`, `domain/nodes/control_test.go`,
   `domain/nodes/agentpause_test.go`, `domain/nodes/circles_test.go` and `domain/nodes/history_test.go`.
   (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
+- A proposal changes nothing until a person presses it: `propose` writes only proposals and their events (the new one, and
+  the older open one of the same kind for the same thing settled `replaced`), the press runs the very call of the run page's
+  button as the person, and a proposal whose state has passed does nothing when pressed. An agent never takes or declines
+  one: only a person does, once (the domain refuses an agent), and a refusal is written in Reel's name. Checked by
+  `domain/nodes/proposal_test.go` (`TestOnlyAnAgentProposes`, `TestAnAgentNeverDecidesAProposal`,
+  `TestAProposalIsNoDecisionOfTheRun`) and `adapters/delivery/acts/proposals_test.go` (`TestAProposalDoesNothingByItself`,
+  `TestAPressDoesItAsThePerson`, `TestAPassedStateIsRefused`, `TestTwoPressesAreOneAction`).
+  (adr-20261226-an-agent-proposes-and-only-a-persons-press-carries-it-out)
 
 ## Rules
 
@@ -57,6 +65,10 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - Agents run inside the Seatbelt sandbox, write only in their own tree, its `.git` excepted, and in their own
   state directory beside it, and never push. Checked by
   `adapters/sandbox/seatbelt/run_darwin_test.go`. (adr-20261222-a-node-runs-on-a-token-of-its-own)
+- Nothing of the person's home folder is read by a run beyond what Reel lists itself, but for one version from each version manager that a
+  person chose for that project: its own folders, for reading, no link followed, names that hold logins closed. No agent and no file of a
+  repository chooses it. Checked by `adapters/sandbox/seatbelt/hometools_darwin_test.go`, `adapters/hometools/hometools_test.go`,
+  `domain/nodes/hometools_test.go` and `adapters/runtime/claude-code/hometools_test.go`. (adr-20261226-a-person-lets-runs-read-one-tool-of-the-home-folder)
 - A project's checks run outside the sandbox in one case alone: in the container a person allowed for that project, started by
   Reel's own `docker exec` with a command Reel built. Reel runs `docker` outside the sandbox, with the attempt's mark and no other
   program that way; no agent, git or script goes into a container, and nothing runs there while the container holds Docker's
@@ -78,7 +90,8 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   A branch that fell behind gets one
   thing more, a merge of the default branch, whose checks are waited for anew; it is pushed without a
   question, also in a manual run, and merged only after a yes to that commit where one is asked for. It runs no script of the project (adr-20261223-a-merge-follows-the-latest-checks-on-an-up-to-date-branch,
-  checked by `adapters/runtime/ship/update_test.go` and `domain/lead/update_test.go`). A manual run sends and merges only after the person's yes,
+  checked by `adapters/runtime/ship/update_test.go` and `domain/lead/update_test.go`). A manual run sends and merges only after the person's yes, a small fix after one yes to both for the commit that was shown
+  (adr-20261226-a-small-fix-runs-in-a-tree-of-its-own-and-asks-one-yes, checked by `domain/lead/fix_test.go`),
   and a change that raises the version is merged only after it in every mode (adr-20261223-a-raised-version-waits-for-a-person, checked by
   `domain/lead/release_test.go`). Checked by `adapters/runtime/ship/ship_test.go` and
   `domain/lead/reach_test.go`. (adr-20261222-reel-ships-the-work-itself, adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks)
@@ -91,9 +104,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   and its row is written in the same change. Checked for settings by `TestEverySettingHasARow`.
   (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel)
 - Reel fetches only into repositories of its own, the copy of the default branch and one that lives as long as an update of a pull
-  request, never into the person's repository, and no autopilot run
-  that sends anything starts from an older commit than the forge gave for it. Checked by `adapters/runtime/ship/base_test.go`, `adapters/runtime/ship/update_test.go` and
-  `domain/lead/queue_test.go`. (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps)
+  request, never into the person's repository, and no autopilot run or small fix
+  that sends anything starts from an older commit than the forge gave for it. Checked by `adapters/runtime/ship/base_test.go`, `adapters/runtime/ship/update_test.go`,
+  `domain/lead/queue_test.go` and `domain/lead/fix_test.go`. (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps)
 - No process of a run is left after a stage, after a cancel or while the run waits. Checked by
   `TestNothingIsLeftRunning` in `cmd/reel`. (adr-20261222-everything-is-done-on-the-page) The agent of an open conversation is no process of the
   run: it works in a copy and ends with its terminal. Checked by `cmd/reel/dialog_darwin_test.go`. (adr-20261225-a-person-talks-about-a-step-and-the-stage-runs-again) In a container the promise is weaker: a

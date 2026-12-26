@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useForge } from '../forge'
-import type { Team, TeamChange } from '../settings'
+import { fullRunNames, type FullRun, type Team, type TeamChange } from '../settings'
 import { reload } from '../socket'
 import { useTeamForm } from '../teamForm'
 import type { Level } from '../types'
@@ -24,7 +24,7 @@ const form = useTeamForm(
     () => props.address,
     () => props.team,
 )
-const { template, carry, typed, errors, shown, loading, failed, open, dirty, busy, refusal } = form
+const { template, carry, fullRun, typed, errors, shown, loading, failed, open, dirty, busy, refusal } = form
 
 const forge = useForge()
 const absent = computed(() => props.team.state === 'absent')
@@ -98,6 +98,7 @@ async function back() {
                         <th scope="row">
                             <label v-if="editable && row.key === 'git.branch_template'" for="team-template"><code>{{ row.key }}</code></label>
                             <label v-else-if="editable && row.key === 'worktree.carry'" for="team-path"><code>{{ row.key }}</code></label>
+                            <label v-else-if="editable && row.key === 'verify.full_run'" for="team-full-run"><code>{{ row.key }}</code></label>
                             <code v-else>{{ row.key }}</code>
                         </th>
                         <td v-if="editable && row.key === 'git.branch_template'" class="set-value">
@@ -148,7 +149,13 @@ async function back() {
                             </span>
                             <p v-if="errors.carry" id="team-path-error" class="tone-fail" role="alert">{{ errors.carry }}</p>
                         </td>
-                        <td v-else class="set-value">{{ row.value }} <span v-if="!row.set" class="tag">default</span></td>
+                        <td v-else-if="editable && row.key === 'verify.full_run'" class="set-value">
+                            <select id="team-full-run" v-model="fullRun" class="field" :disabled="closed">
+                                <option v-for="(name, value) in fullRunNames" :key="value" :value="value">{{ name }}</option>
+                            </select>
+                            <span v-if="!row.set && fullRun === team.fullRun" class="tag">default</span>
+                        </td>
+                        <td v-else class="set-value">{{ row.key === 'verify.full_run' ? fullRunNames[row.value as FullRun] : row.value }} <span v-if="!row.set" class="tag">default</span></td>
                         <td class="set-means c2">{{ row.means }}</td>
                     </tr>
                 </tbody>
@@ -164,7 +171,7 @@ async function back() {
         <p v-if="team.why && team.state !== 'unreadable'" class="set-note c2">{{ team.why }}</p>
         <p v-if="team.commit" class="set-note c3">
             The same for everybody who works on the project, read from <code>.ai/config.yaml</code> at commit <code>{{ team.commit.slice(0, 10) }}</code>.
-            <template v-if="editable">The branch template and the carried paths are changed here; for another key, edit the file and commit it.</template>
+            <template v-if="editable">The branch template, the carried paths and <code>verify.full_run</code> are changed here; for another key, edit the file and commit it.</template>
             <template v-else>To change one, edit the file and commit it.</template>
         </p>
     </section>

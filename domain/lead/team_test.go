@@ -731,3 +731,55 @@ func TestAProjectWithoutATeamFile(t *testing.T) {
 		t.Errorf("without origin: %+v", got)
 	}
 }
+
+// A change that leaves the full set to CI says before the yes whether there is one. What cannot be told
+// is not known, and never "none", and it keeps nobody from seeing the change.
+func TestAChangeToCISaysWhetherThereIsOne(t *testing.T) {
+	ci := settings.Values{FullRun: "ci"}
+	for name, c := range map[string]struct {
+		want   settings.Values
+		level  reach.Level
+		alone  bool
+		found  forge.ChecksRun
+		err    error
+		hangs  bool
+		state  lead.CISeen
+		looked int
+		why    string
+		looks  int
+	}{
+		"checks run":         {want: ci, level: reach.Merge, found: forge.ChecksRun{Seen: true, Looked: 1}, state: lead.CIRuns, looked: 1, looks: 1},
+		"none ran":           {want: ci, level: reach.Branch, found: forge.ChecksRun{Looked: 2}, state: lead.CINone, looked: 2, looks: 1},
+		"no pull request":    {want: ci, level: reach.PullRequest, state: lead.CIUnknown, why: "found no recent pull request from the repository's own branches", looks: 1},
+		"a forge that fails": {want: ci, level: reach.Merge, err: errors.New("ship: github: it failed"), state: lead.CIUnknown, why: "github: it failed", looks: 1},
+		"one that is silent": {want: ci, level: reach.Merge, hangs: true, state: lead.CIUnknown, why: "GitHub did not answer in time", looks: 1},
+		"level commit":       {want: ci, level: reach.Commit, state: lead.CIUnknown, why: "stays on this Mac"},
+		"no origin":          {want: ci, level: reach.Merge, alone: true, state: lead.CIUnknown, why: "stays on this Mac"},
+		"another key":        {want: want, level: reach.Merge},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newPublishing(t)
+				w.pub.origin = !c.alone
+				w.reach(c.level)
+				w.outbox.checksRun, w.outbox.ciErr, w.outbox.ciHangs = c.found, c.err, c.hangs
+				got, err := w.publisherLeader().PreviewTeam(w.ctx, w.project, c.want)
+				w.must(err)
+				if w.outbox.ciLooks != c.looks || (got.CI == nil) != (c.state == "") {
+					t.Fatalf("%+v after %d looks", got.CI, w.outbox.ciLooks)
+				}
+				if got.CI != nil && (got.CI.Seen != c.state || got.CI.Looked != c.looked || !strings.Contains(got.CI.Why, c.why) || (c.why == "") != (got.CI.Why == "")) {
+					t.Errorf("%+v", *got.CI)
+				}
+			})
+		})
+	}
+	// Back to this Mac leaves nothing to CI.
+	synctest.Test(t, func(t *testing.T) {
+		w := newPublishing(t)
+		w.pub.files[base] = "verify.full_run: ci\n"
+		if got, err := w.publisherLeader().PreviewTeam(w.ctx, w.project, settings.Values{FullRun: "local"}); err != nil || got.CI != nil || w.outbox.ciLooks != 0 {
+			t.Errorf("%+v %v", got.CI, err)
+		}
+	})
+}

@@ -7,6 +7,7 @@ import Agreement from '../components/Agreement.vue'
 import AppLayout from '../components/AppLayout.vue'
 import CancelRun from '../components/CancelRun.vue'
 import Conversation from '../components/Conversation.vue'
+import CopyId from '../components/CopyId.vue'
 import Design from '../components/Design.vue'
 import Dock from '../components/Dock.vue'
 import Findings from '../components/Findings.vue'
@@ -24,6 +25,7 @@ import RunControl from '../components/RunControl.vue'
 import RunStatus from '../components/RunStatus.vue'
 import SidePanel from '../components/SidePanel.vue'
 import TalkWaits from '../components/TalkWaits.vue'
+import TaskRuns from '../components/TaskRuns.vue'
 import { useClock } from '../clock'
 import { holdsThree } from '../gate'
 import { merge } from '../live'
@@ -186,10 +188,11 @@ function loadOlder() {
 </script>
 
 <template>
-    <AppLayout :frame="$props" :connection="connection" :run="run?.id">
+    <AppLayout :frame="$props" :connection="connection" :run="run?.id" :task="run?.task">
         <template #title>
             <template v-if="run">
                 <h1>{{ run.task }}</h1>
+                <CopyId :id="run.task" :key="run.id" />
                 <span v-if="run.class || run.status !== 'superseded'" class="tag">{{ run.class || 'no class yet' }}</span>
                 <span v-if="run.depth" class="tag">{{ run.depth }}</span>
                 <span v-if="run.lowered" class="c2">lowered from {{ run.lowered.from }}: {{ run.lowered.reason }}</span>
@@ -205,6 +208,7 @@ function loadOlder() {
         <FirstRunBlock v-if="!run" :key="project.id" :project="project.id" :autopilot="autopilot" :first="first" />
         <template v-else>
             <RunStatus :run="run" :clock="clock" />
+            <TaskRuns :key="run.id" :runs="run.runs ?? []" :current="run.id" :address="'/projects/' + project.id + '/runs/'" :now="now" />
             <p v-if="run.status === 'superseded' && run.next" class="banner quiet superseded">
                 <Icon name="pending" />
                 <span class="banner-text">
@@ -242,7 +246,7 @@ function loadOlder() {
             <div class="detail">
                 <OutsidePanel v-if="outside" :stage="outside" :clock="clock" :busy="busy" @end="act('end-external', $event)" />
                 <NodePanel v-else :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" :busy="busy" :talking="!!chat" @again="act('check-again', { left: $event })" @stop="act('stop', $event)" @hold="act('hold-merge', $event)" @discuss="discuss($event, node!.stage)" />
-                <SidePanel :key="run.id" :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" :history="run.history ?? []" @older="loadOlder" />
+                <SidePanel :key="run.id" :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" :history="run.history ?? []" :outside="run.outside" :root="journal.root ?? ''" :repairs="journal.repairs ?? 0" :now="clock" @older="loadOlder" />
             </div>
         </template>
 
@@ -290,7 +294,7 @@ function loadOlder() {
             <template v-else-if="talking" />
             <Paused v-else-if="run && waiting?.need === 'paused'" :run="run" :waiting="waiting" :busy="busy" :clock="clock" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
             <Dock v-else-if="run && waiting" :pause="pauseAsked" :stopped="run.stopped" :waiting="waiting" :run-class="run.class" :busy="busy" :findings="run.findings" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
-            <MergeAsk v-else-if="run?.asked" :asked="run.asked" :busy="busy" @answer="act('merge', $event)" />
+            <MergeAsk v-else-if="run?.asked" :asked="run.asked" :own="run.own" :busy="busy" @answer="act('merge', $event)" />
         </template>
     </AppLayout>
 </template>

@@ -18,6 +18,7 @@ import (
 	"github.com/fapost-reel/reel/domain/reach"
 	"github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/verify"
+	"github.com/fapost-reel/reel/domain/workspace"
 )
 
 // Taking is what a project's autopilot does on its own: while it is on, the next task of the queue
@@ -294,6 +295,9 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 			return l.suspend(ctx, p, "The work could not be sent", err, "Put that right")
 		}
 	}
+	if _, err := l.homeTools(p); err != nil {
+		return l.suspend(ctx, p, "No task was started", err, "See the settings of the project")
+	}
 	// Before the tree: a task whose checks have nowhere to run is not started.
 	var where executors.Place
 	if checkable(team) {
@@ -322,14 +326,29 @@ func (l *Leader) take(ctx context.Context, t *taker, project nodes.Project, gran
 		}
 		return fmt.Errorf("what the profiles ask a tree to be given cannot be read: %w", err)
 	}
-	// What the team names itself Create takes, with all that lies below it.
+	return l.start(ctx, t, p, task, base, mend, team.Carry, beyond(derived, team.Carry), where.Kind == verify.InContainer, begun)
+}
+
+// beyond is what the profiles ask a tree to be given but for what the team names itself, which Create
+// takes with all that lies below it.
+func beyond(derived settings.Derived, carry []string) settings.Derived {
 	derived.Carry = slices.DeleteFunc(slices.Clone(derived.Carry), func(d settings.DerivedPath) bool {
-		return slices.ContainsFunc(team.Carry, func(named string) bool {
+		return slices.ContainsFunc(carry, func(named string) bool {
 			named = path.Clean(named)
 			return d.Path == named || strings.HasPrefix(d.Path, named+"/")
 		})
 	})
-	return l.start(ctx, t, p, task, base, mend, team.Carry, derived, where.Kind == verify.InContainer, begun)
+	return derived
+}
+
+// removeTree removes a tree that no run has. On a context of its own: a daemon that stops, or a call
+// that was given up, leaves no tree without a run either.
+func (l *Leader) removeTree(ctx context.Context, tree workspace.Tree) {
+	removing, done := context.WithTimeout(context.WithoutCancel(ctx), finishing)
+	defer done()
+	if err := l.Trees.Remove(removing, tree); err != nil {
+		l.log().Error("a tree could not be removed", "tree", tree.Path, "error", err)
+	}
 }
 
 // start makes a tree and the run in it. Making the tree takes a while, so Jig's files are read
@@ -355,14 +374,7 @@ func (l *Leader) start(ctx context.Context, t *taker, p nodes.Project, task, bas
 		}
 		return l.suspend(ctx, p, "A tree for "+task+" could not be made", err, "Put that right")
 	}
-	// On a context of its own: a daemon that stops leaves no tree without a run either.
-	remove := func() {
-		removing, done := context.WithTimeout(context.WithoutCancel(ctx), finishing)
-		defer done()
-		if failed := l.Trees.Remove(removing, tree); failed != nil {
-			l.log().Error("a tree could not be removed", "tree", tree.Path, "error", failed)
-		}
-	}
+	remove := func() { l.removeTree(ctx, tree) }
 	// Before the queue is read again, so that the look at it covers the time of the copy too.
 	left, err := l.Trees.Fill(ctx, tree, p.Path, derived)
 	if err != nil {

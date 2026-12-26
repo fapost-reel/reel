@@ -26,8 +26,9 @@ interface Connector {
     pusher: { connection: { state: string } }
 }
 
+/** The messages of a project, or with "" those of every project, also of one added later. */
 export function projectSource(project: string): Source {
-    const name = 'projects.' + project
+    const name = project ? 'projects.' + project : 'projects'
     const connector = () => echo().connector as unknown as Connector
     let close = () => {}
     let open = () => {}
@@ -127,22 +128,25 @@ function request(only: string[], headers: Record<string, string>) {
     })
 }
 
-export const frameProps = ['projects', 'autopilot', 'runs', 'decided', 'decidedCount', 'notice', 'now']
+export const frameProps = ['projects', 'autopilot', 'runs', 'decided', 'decidedCount', 'waitingCount', 'notice', 'now']
 
 interface Followed {
+    /** "" for every project. */
     project: string
     run(): string
+    pause?: number
     /** The props and headers that bring the page up to date. */
     request(part: Part): { only: string[]; headers?: Record<string, string> }
 }
 
 /** Follows a project for as long as the component is shown. */
-export function useLive({ project, run, request }: Followed): Ref<State> {
+export function useLive({ project, run, pause, request }: Followed): Ref<State> {
     const state = ref<State>('connecting')
     let stop = () => {}
     onMounted(() => {
         stop = follow(projectSource(project), {
             run,
+            pause,
             reload(part) {
                 const { only, headers } = request(part)
                 return reload(only, headers)

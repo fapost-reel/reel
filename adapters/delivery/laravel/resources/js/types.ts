@@ -28,6 +28,8 @@ export interface RunEntry {
     task: string
     class: string
     mode: string
+    /** A small fix: a manual run in a tree of Reel's own, not in the checkout. */
+    fix?: boolean
     status: string
     need: string
     reason: string
@@ -39,6 +41,18 @@ export interface RunEntry {
     asksMerge: boolean
     /** A script of the run's merge wants the person: "failed", "unknown" or "waits". */
     script?: '' | 'failed' | 'unknown' | 'waits'
+    /** The server's word that nothing of the run goes on or waits for anybody. */
+    finished?: boolean
+}
+
+/** One of the runs of a task, as the page of any of them lists them. */
+export interface TaskRun {
+    id: string
+    status: string
+    need: string
+    asksMerge: boolean
+    reason: string
+    createdAt: string
 }
 
 export interface NodeBrief {
@@ -182,6 +196,10 @@ export interface Changes {
 }
 
 export interface Run extends RunEntry {
+    /** The yes to sending was to the merge too. */
+    oneYes?: boolean
+    /** Every run of the task, this one among them, the newest first. */
+    runs?: TaskRun[]
     /** Every decision about the run and those it replaced, the oldest first. */
     history?: Intervention[]
     /** The project's scripts of the run's merge; null when there are none. */
@@ -225,10 +243,19 @@ export interface Run extends RunEntry {
     allowed: boolean
     /** Who said yes to the design; null while nobody did. */
     approved?: { by: 'person' | 'reel'; at: string } | null
+    /** What is known of the checks Reel ran itself; null when it ran them all, or nothing is sent. */
+    own?: OwnChecks | null
     /** What the person is asked about merging; null while they are not. */
     asked: { commit: string; number: number; url: string; version: Version; updated: boolean; left?: string[] | null } | null
     /** How the wait for a merge ended; null while it has not. left names an end that left it open. */
     merge: { merged: boolean; reason: string; left: number } | null
+}
+
+/** The checks of the project that Reel itself ran; without are the profiles it does not run. */
+export interface OwnChecks {
+    known: boolean
+    ran: boolean
+    without: string[] | null
 }
 
 /** How far Reel takes the work of a run by itself. */
@@ -250,6 +277,8 @@ export interface Preview {
     digest: string
     /** How far a yes would take the run now. */
     to: Level
+    /** Whether a yes to this is to the merge too, once the checks pass. */
+    merges?: boolean
 }
 
 export interface Artifact {
@@ -369,6 +398,12 @@ export interface JournalEvent {
     at: string
     node: string
     attempt: string
+    /** What a published verification says of the work and of the checks Reel ran; left out where it cannot be read. */
+    result?: 'passed' | 'failed'
+    checks?: string
+    /** What a published verification calls failed, and whether there may be more. */
+    failed?: string[]
+    more?: boolean
 }
 
 export interface JournalPart {
@@ -378,6 +413,9 @@ export interface JournalPart {
     before: number
     older: boolean
     replaced: boolean
+    /** The folder of the run's tree, and how often Reel repairs by itself. */
+    root?: string
+    repairs?: number
 }
 
 export interface Decision {
@@ -426,12 +464,36 @@ export interface Frame {
     runs: RunEntry[]
     decided: Decision[]
     decidedCount: number
+    /** How many things wait for the person in the project. */
+    waitingCount?: number
     /** Stands over every page while the newest Telegram message did not certainly go out. */
     notice?: Notice | null
     /** When the server read this, by its clock. */
     now: string
     /** Absent only where the server has no forge. */
     forge?: Forge
+}
+
+/** One project as the page of all of them shows it. */
+export interface Overview extends Project {
+    suspended: string
+    /** Why its runs cannot be shown, "" when they can. */
+    error: string
+    /** What goes on in it, without what waits for the person. */
+    going: RunEntry[]
+    waiting: number
+    /** Why its queue cannot be shown, "" when it can. */
+    unread: string
+    queue: Pick<QueueItem, 'id' | 'started' | 'finished' | 'run'>[]
+    next: string
+}
+
+/** One thing that waits for the person in one of the projects. */
+export interface Wait extends Pick<WaitingItem, 'kind' | 'run' | 'task' | 'need' | 'stage' | 'at'> {
+    project: string
+    name: string
+    /** An agent's proposal that stands alone. */
+    proposal: Pick<Proposal, 'id' | 'kind' | 'task' | 'position'> | null
 }
 
 /** What the project's forge calls itself and a pull request, and the program that signs in. */
@@ -635,4 +697,57 @@ export interface FirstRun {
     queue: Queue
     /** Why the next task of the queue cannot be run by hand now, "" when it can. */
     why: string
+}
+
+/** An agent's proposal: what it lays ready for the person's press, and how that ended. */
+export interface Proposal {
+    id: number
+    kind: 'answer' | 'cancel_run' | 'send' | 'merge' | 'close_task' | 'autopilot'
+    run: string
+    task: string
+    reason: string
+    client: string
+    madeAt: string
+    answers: { id: string; choice: string }[]
+    position: '' | 'stops' | 'free'
+    state: 'open' | 'taken' | 'declined' | 'refused' | 'replaced'
+    /** Why an open one no longer stands, "" while it does. */
+    why: string
+    /** How a settled one ended, and who by: "you", "reel" or "agent". */
+    outcome: string
+    by: string
+    settledAt: string | null
+}
+
+export interface WaitingQuestion {
+    id: string
+    text: string
+    options: string[]
+    recommended: string
+    reason: string
+}
+
+/** One thing that waits for the person, with the open proposals about it. */
+export interface WaitingItem {
+    kind: 'gate' | 'question' | 'send' | 'merge' | 'stop' | 'proposal'
+    run: string
+    task: string
+    class: string
+    need: string
+    reason: string
+    stage: string
+    node: string
+    stop: number
+    at: string
+    questions: WaitingQuestion[]
+    unreadable: string
+    asked: Run['asked']
+    proposals: Proposal[]
+}
+
+export interface WaitingList {
+    important: WaitingItem[]
+    rest: WaitingItem[]
+    outdated: Proposal[]
+    decided: Proposal[]
 }

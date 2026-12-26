@@ -80,18 +80,8 @@ type Control struct {
 
 // StopOf is where a run waits, or nothing when it does not.
 func StopOf(tx nodes.Tx, run nodes.Run) (Named, error) {
-	if run.Status != nodes.RunWaiting {
-		return Named{}, nil
-	}
-	made, err := tx.Nodes(run.ID)
-	if err != nil || len(made) == 0 {
-		return Named{}, err
-	}
-	events, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{"run." + string(nodes.RunWaiting)}, Limit: 1})
-	if err != nil || len(events) == 0 {
-		return Named{}, err
-	}
-	return Named{Node: made[len(made)-1].ID, Stop: events[len(events)-1].Seq}, nil
+	node, stop, err := nodes.StoppedAt(tx, run)
+	return Named{Node: node, Stop: stop}, err
 }
 
 // ReadWaiting is where and why a run whose nodes are made waits, nil when it does not.
@@ -256,6 +246,7 @@ type View struct {
 	Task    string   `json:"task"`
 	Status  string   `json:"status"`
 	Mode    string   `json:"mode"`
+	Fix     bool     `json:"fix,omitempty"`
 	Class   string   `json:"class"`
 	Waiting *Waiting `json:"waiting"`
 	Control
@@ -285,7 +276,7 @@ func Read(ctx context.Context, store nodes.Store, content nodes.Content, project
 		if run.Project != project {
 			return nodes.ErrNotFound
 		}
-		v = View{ID: run.ID, Task: run.Task, Status: string(run.Status), Mode: string(run.Mode), Class: string(run.Class), Stages: []Stage{}}
+		v = View{ID: run.ID, Task: run.Task, Status: string(run.Status), Mode: string(run.Mode), Fix: run.Fix, Class: string(run.Class), Stages: []Stage{}}
 		made, err := tx.Nodes(run.ID)
 		if err != nil {
 			return err
@@ -324,23 +315,13 @@ func Read(ctx context.Context, store nodes.Store, content nodes.Content, project
 		if v.Waiting, err = ReadWaiting(tx, run, made); err != nil {
 			return err
 		}
-		if v.Waiting == nil || len(made) == 0 || made[len(made)-1].Output == "" {
-			return nil
-		}
-		out, err := tx.Artifact(made[len(made)-1].Output)
-		if err == nil && out.Kind == artifacts.Questions {
-			asked = out.Digest
-		}
+		asked, err = Asked(tx, run, made)
 		return err
 	})
 	if err != nil || asked == "" {
 		return v, err
 	}
-	text, err := content.Get(ctx, asked)
-	if err != nil {
-		return v, err
-	}
-	v.Questions, err = artifacts.ParseQuestions(text)
+	v.Questions, err = ReadQuestions(ctx, content, asked)
 	return v, err
 }
 

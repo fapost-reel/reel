@@ -1,22 +1,24 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useForge } from '../forge'
-import type { Run } from '../types'
+import { lack } from '../levels'
+import type { OwnChecks, Run } from '../types'
 import Icon from './Icon.vue'
 
 /**
  * A finished run whose checks passed: whether its pull request is merged is the person's to say. An
- * autopilot run asks for a raise of the version and for checks that did not run here, so the question
- * says which.
+ * autopilot run asks for a raise of the version, for checks that did not run here and for work that Reel
+ * did not check itself, so the question says which.
  */
-const props = defineProps<{ asked: NonNullable<Run['asked']>; busy: boolean }>()
+const props = defineProps<{ asked: NonNullable<Run['asked']>; own?: OwnChecks | null; busy: boolean }>()
 // The answer names the commit that was shown, so that it fits no other.
 const emit = defineEmits<{ answer: [data: { commit: string; merge: boolean }] }>()
 
 const forge = useForge()
+const missing = computed(() => lack(props.own))
 const why = computed(() => {
     const { known, file } = props.asked.version
-    const left = props.asked.left?.length ? 'Not all of them ran here. ' : ''
+    const left = props.asked.left?.length && !missing.value ? 'Not all of them ran here. ' : ''
     if (!known) return left + 'Reel cannot tell whether this raises the version. '
     return left + (file ? 'This raises the version. ' : '')
 })
@@ -29,7 +31,8 @@ function answer(merge: boolean) {
 <template>
     <section class="dock" aria-label="Waiting for you">
         <p class="dock-kicker tone-wait"><Icon name="waiting" />Waiting for you</p>
-        <p><b>The checks passed. {{ why }}Merge it?</b></p>
+        <p><b>{{ missing ? `The checks on ${forge.service} passed, but ${missing}.` : 'The checks passed.' }} {{ why }}Merge it?</b></p>
+        <p v-if="missing">Reel merges by itself only what it checked itself, and a green CI does not say what it ran.</p>
         <p v-if="asked.updated">
             The branch had fallen behind, so Reel merged the default branch into it. The checks passed on this commit.
         </p>
@@ -49,7 +52,7 @@ function answer(merge: boolean) {
                     <ul>
                         <li v-for="name in asked.left" :key="name"><code>{{ name }}</code></li>
                     </ul>
-                    A green CI does not say that it ran them.
+                    A green CI does not say that it ran them. If CI does not run on macOS, nobody checked the tests that are for macOS alone.
                 </dd>
             </template>
         </dl>

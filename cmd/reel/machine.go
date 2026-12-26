@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"path/filepath"
@@ -37,6 +38,8 @@ type machine struct {
 	containers workspace.Containers
 	// scripts starts a project's scripts after a merge, without limits; nil runs none.
 	scripts workspace.Scripts
+	// homeTools finds the tools of the home folder a person may allow.
+	homeTools workspace.HomeShelf
 	// ports are told what the daemon listens on; nil where no check runs.
 	ports *ownPorts
 	trees workspace.Trees
@@ -86,6 +89,9 @@ var (
 	_ knowing.Decisions = (*starter)(nil)
 )
 
+// startAgain is how a Reel that cannot take up its work is started anew.
+const startAgain = "stop it and run `reel serve` again; a Reel started at login stops with `reel login stop`"
+
 // copies are where Reel keeps its copies of the projects' default branches, in the data directory.
 func copies(data string) git.Copies { return git.Copies{Dir: filepath.Join(data, "bases")} }
 
@@ -110,7 +116,7 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 		Data:      data,
 		Publisher: shipping,
 		Scripts:   m.scripts, HookFiles: git.Source{Copies: copies(data)},
-		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Containers: m.containers, Programs: programs, Outbox: shipping,
+		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Containers: m.containers, Programs: programs, HomeTools: m.homeTools, Outbox: shipping,
 		Head: git.Head, Base: git.Base, Bases: shipping, Log: log,
 		Telegram: m.telegram, Desktop: m.desktop, Keys: m.secrets, Keeper: m.keeper,
 		Poll: m.poll, Grace: m.grace, OutsideGrace: m.outsideGrace,
@@ -133,6 +139,15 @@ func (s *starter) StartManual(ctx context.Context, project, task string) (nodes.
 	return s.starting(func() (nodes.Run, error) { return s.leader.StartManual(ctx, project, task) })
 }
 
+func (s *starter) StartFix(ctx context.Context, project string, task nodes.NewTask, existing bool, hold func() func()) (nodes.Run, error) {
+	run, err := s.starting(func() (nodes.Run, error) { return s.leader.StartFix(ctx, project, task, existing, hold) })
+	var choose *runs.ChooseAccount
+	if errors.As(err, &choose) {
+		err = fmt.Errorf("%w: the person chooses the account on the page, then try again: %w", nodes.ErrRefused, err)
+	}
+	return run, err
+}
+
 func (s *starter) StartNew(ctx context.Context, project string, task nodes.NewTask) (nodes.Run, error) {
 	return s.starting(func() (nodes.Run, error) { return s.leader.StartNew(ctx, project, task) })
 }
@@ -141,7 +156,7 @@ func (s *starter) StartNew(ctx context.Context, project string, task nodes.NewTa
 // an account has to be chosen.
 func (s *starter) starting(start func() (nodes.Run, error)) (nodes.Run, error) {
 	if s.lost.Load() {
-		return nodes.Run{}, errors.New("Reel could not take up its runs when it started: stop it and run `reel serve` again")
+		return nodes.Run{}, errors.New("Reel could not take up its runs when it started: " + startAgain)
 	}
 	run, err := start()
 	var choose *ship.ChooseAccount
@@ -155,7 +170,7 @@ func (s *starter) starting(start func() (nodes.Run, error)) (nodes.Run, error) {
 // swept what was left.
 func (s *starter) Talk(ctx context.Context, what terminal.What) (executors.Conversation, error) {
 	if s.lost.Load() {
-		return nil, errors.New("Reel could not take up its work when it started: stop it and run `reel serve` again")
+		return nil, errors.New("Reel could not take up its work when it started: " + startAgain)
 	}
 	if what.Run != "" {
 		return s.leader.Discuss(ctx, what.Run, what.Node, what.Name)
@@ -170,7 +185,7 @@ func (s *starter) PreviewTeam(ctx context.Context, project string, want rules.Va
 
 func (s *starter) SendTeam(ctx context.Context, project string, want rules.Values, base, digest string) (nodes.FileChange, error) {
 	if s.lost.Load() {
-		return nodes.FileChange{}, errors.New("Reel could not take up its work when it started: stop it and run `reel serve` again")
+		return nodes.FileChange{}, errors.New("Reel could not take up its work when it started: " + startAgain)
 	}
 	return s.leader.SendTeam(ctx, project, want, base, digest)
 }
@@ -185,7 +200,7 @@ func (s *starter) ReadSpecs(ctx context.Context, project string) (lead.Specs, er
 
 func (s *starter) SendDecisions(ctx context.Context, project string, decisions []knowledge.Decision) (nodes.FileChange, error) {
 	if s.lost.Load() {
-		return nodes.FileChange{}, errors.New("Reel could not take up its work when it started: stop it and run `reel serve` again")
+		return nodes.FileChange{}, errors.New("Reel could not take up its work when it started: " + startAgain)
 	}
 	return s.leader.SendDecisions(ctx, project, decisions)
 }

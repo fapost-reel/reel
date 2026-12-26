@@ -132,6 +132,14 @@ type Tx interface {
 	AppendFinding(Finding) error
 	Findings(project, task string) ([]Finding, error)
 
+	// AddProposal keeps a new proposal and gives its number. Of one that exists, only the state, its
+	// outcome, who settled it and when are written, once, by SettleProposal, which refuses
+	// (ErrRefused) one that is not open.
+	AddProposal(Proposal) (int64, error)
+	Proposal(id int64) (Proposal, error)
+	Proposals(ProposalFilter) ([]Proposal, error)
+	SettleProposal(id int64, state ProposalState, outcome string, by journal.Actor, at time.Time) error
+
 	Accept(run string, a Acceptance) error
 	// Acceptance is Pending while nobody has decided.
 	Acceptance(run string) (Acceptance, error)
@@ -151,7 +159,9 @@ type RunFilter struct {
 // first. An empty Types selects all, an entry that ends in "." selects every type it starts. Before
 // 0 and Limit 0 mean no bound.
 type EventFilter struct {
-	Run           string
+	Run string
+	// Every selects the events of every run instead, and leaves out those of none.
+	Every         bool
 	Types         []string
 	After, Before int64
 	Limit         int
@@ -325,6 +335,9 @@ type GateDecision struct {
 // Jig holds. They wrap ErrRefused, say what to do and write nothing. The autopilot asks neither:
 // Queue says what it may take.
 //
+// MayFix says what they hold against a small fix, which works in a tree of Reel's own: the epic of a
+// task's specification alone.
+//
 // IssuePattern is the project's task.issue_pattern as `jig task new` in the checkout reads it, the
 // zero value where none is set, and an error where it cannot be read. Create writes the issue the
 // pattern reads off the id, none where it cannot be read, and Check refuses what Jig refuses of the
@@ -371,6 +384,7 @@ type Tasks interface {
 	ReplaceBrief(root, id string, content []byte, expected string) error
 	MayStart(root, id string) error
 	MayStartNew(root string, task NewTask) error
+	MayFix(root string, task NewTask) error
 	ChangeQueue(root string, change QueueChange) error
 	Prune(root string, dry bool, revision *int64, working []string) (Pruned, error)
 	SetGate(root, id string, gate GateRecord) error

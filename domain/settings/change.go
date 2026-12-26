@@ -2,6 +2,7 @@ package settings
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -15,16 +16,19 @@ import (
 // A person changes the team's file on the page. What is changed is worked out here and nothing else
 // of the file is touched; sending it is not this package's.
 
-// Values are what the page lets a person change. An empty template stands for the default one.
+// Values are what the page lets a person change. An empty template stands for the default one. An empty
+// FullRun leaves verify.full_run as it is: a page that knows nothing of it must not change it.
 type Values struct {
 	BranchTemplate string
 	Carry          []string
+	FullRun        string
 }
 
 // The fields a change is refused at.
 const (
 	FieldTemplate = "branch_template"
 	FieldCarry    = "carry"
+	FieldFullRun  = "full_run"
 	FieldFile     = "file"
 )
 
@@ -125,6 +129,14 @@ func Edit(current []byte, had bool, want Values, baseBranch string) (next []byte
 			return refuse(FieldCarry, "A path to carry holds no comma, quote, bracket or #.")
 		}
 		if err := set(FieldCarry, "worktree.carry", value); err != nil {
+			return nil, nil, err
+		}
+	}
+	if want.FullRun != "" && want.FullRun != "local" && want.FullRun != "ci" {
+		return refuse(FieldFullRun, "The full set of the checks runs at local or at ci, not at %q.", want.FullRun)
+	}
+	if want.FullRun != "" && want.FullRun != cmp.Or(team.FullRun, "local") {
+		if err := set(FieldFullRun, "verify.full_run", want.FullRun); err != nil {
 			return nil, nil, err
 		}
 	}

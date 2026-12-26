@@ -21,6 +21,9 @@ export const who = (by: string) => names[by] ?? words(by)
 
 export const when = (at: string) => day(at) + ' ' + minutes(Date.parse(at))
 
+/** What an agent proposed, by the kind its event's reason begins with. */
+const proposals: Record<string, string> = { answer: 'an answer', cancel_run: 'to cancel the run', send: 'to send the work', merge: 'to merge' }
+
 export function what(entry: Intervention, forge: ForgeWords, talk = false): string {
     const request = forge.request
     const { choice, question } = entry
@@ -47,7 +50,7 @@ export function what(entry: Intervention, forge: ForgeWords, talk = false): stri
         case 'gate':
             return choice === 'approved' ? 'approved the design' : 'sent the design back'
         case 'send':
-            return 'sent the work'
+            return choice === 'send_and_merge' ? 'sent the work and said yes to merging it' : 'sent the work'
         case 'merge':
             return choice === 'merge' ? 'said yes to merging the ' + request : 'left the ' + request + ' open'
         case 'mode':
@@ -83,6 +86,16 @@ export function what(entry: Intervention, forge: ForgeWords, talk = false): stri
             return 'kept the class'
         case 'plan.unchecked':
             return 'went on without a reader of the plan'
+        case 'proposal.made':
+            return 'proposed ' + (proposals[entry.reason.split(':')[0]] ?? 'an action')
+        case 'proposal.taken':
+            return 'took the proposal'
+        case 'proposal.declined':
+            return 'dismissed the proposal'
+        case 'proposal.refused':
+            return 'refused the proposal'
+        case 'proposal.replaced':
+            return 'replaced the proposal'
     }
     // An answer, and a kind this page does not know: the question and the choice as recorded.
     return question ? 'answered “' + question + '”: ' + choice : (words(entry.kind) + ' ' + choice).trim()
@@ -92,6 +105,11 @@ export function what(entry: Intervention, forge: ForgeWords, talk = false): stri
 export function why(entry: Intervention, talk = false): string {
     // What was agreed is named by a digest, and a conversation's hold has no reason to give.
     if (talk || entry.kind === 'agreement') return ''
+    // A proposal's event says the kind before the agent's reason, and a replaced one names the newer.
+    if (entry.kind.startsWith('proposal.')) {
+        if (entry.kind === 'proposal.made') return entry.reason.slice(entry.reason.indexOf(':') + 1).trim()
+        return entry.kind === 'proposal.replaced' ? '' : entry.reason
+    }
     if (entry.reason) return entry.reason
     if (entry.for) return 'for ' + entry.for.slice(0, 7)
     // Only a pause has Reel hold a merge by itself.

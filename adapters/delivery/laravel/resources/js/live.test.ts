@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { follow, merge, type Handlers, type Part, type Source, type State } from './live'
 import type { JournalPart } from './types'
 
-function setup(run = 'r1') {
+function setup(run = 'r1', pause?: number) {
     let handlers!: Handlers
     const states: State[] = []
     const asked: Part[] = []
@@ -19,7 +19,7 @@ function setup(run = 'r1') {
         asked.push(part)
         return true
     })
-    const stop = follow(source, { run: () => run, reload, state: (s) => states.push(s) })
+    const stop = follow(source, { run: () => run, pause, reload, state: (s) => states.push(s) })
     return { handlers: () => handlers, source, reload, asked, states, stop }
 }
 
@@ -47,6 +47,21 @@ describe('following a run', () => {
             await after(1000)
             expect(t.asked, run).toEqual([part])
         }
+    })
+
+    // The page of all projects hears every one of them, and each answer reads them all.
+    it('gathers the messages of a page that is dear to read, but not its first question', async () => {
+        const t = setup('', 1000)
+        t.handlers().subscribed()
+        await after(200)
+        expect(t.asked).toEqual(['run'])
+        for (let seq = 1; seq <= 40; seq++) {
+            t.handlers().message({ project: 'p' + (seq % 10), run: 'r' + seq, seq })
+            await after(100)
+        }
+        await after(1000)
+        expect(t.asked.length).toBeLessThanOrEqual(6)
+        expect(t.asked.length).toBeGreaterThanOrEqual(4)
     })
 
     // The page does not leave its run for a newer one: only what stands around it is asked for.

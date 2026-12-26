@@ -24,6 +24,9 @@ var ErrMoved = errors.New("the run has moved on since this was shown")
 // Machine is what starts and checks manual runs.
 type Machine interface {
 	StartManual(ctx context.Context, project, task string) (nodes.Run, error)
+	// StartFix files a small fix and starts it in a tree of Reel's own. hold is taken around making
+	// the task and the run.
+	StartFix(ctx context.Context, project string, task nodes.NewTask, existing bool, hold func() func()) (nodes.Run, error)
 	// Stands says why a manual run may not go on where its checkout is now.
 	Stands(ctx context.Context, run string) error
 }
@@ -84,6 +87,15 @@ func (a *Acts) Start(ctx context.Context, project, task string) (nodes.Run, erro
 	return a.Machine.StartManual(ctx, project, task)
 }
 
+// Fix files a small fix and starts it in a tree of Reel's own; existing starts one that was filed
+// and not started. The lock of the starts is taken by the Machine, around the task and the run alone.
+func (a *Acts) Fix(ctx context.Context, project string, task nodes.NewTask, existing bool) (nodes.Run, error) {
+	if a.Machine == nil {
+		return nodes.Run{}, fmt.Errorf("%w: %s", nodes.ErrRefused, a.noMachine())
+	}
+	return a.Machine.StartFix(ctx, project, task, existing, a.Starting)
+}
+
 func (a *Acts) noMachine() string {
 	if a.NoRuns == "" {
 		return "This Reel starts no runs."
@@ -96,6 +108,11 @@ func (a *Acts) noMachine() string {
 // stands where it was seen until this one is done.
 func (a *Acts) Act(ctx context.Context, project, run string, at *Named, do func(ctx context.Context, run string) error) error {
 	defer a.Acting()()
+	return a.act(ctx, project, run, at, do)
+}
+
+// act is Act with the lock of the actions held.
+func (a *Acts) act(ctx context.Context, project, run string, at *Named, do func(ctx context.Context, run string) error) error {
 	var now Named
 	if err := a.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
 		r, err := tx.Run(run)

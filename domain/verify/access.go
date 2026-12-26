@@ -6,6 +6,7 @@ package verify
 // fail on a refusal keeps its own word.
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"regexp"
@@ -83,7 +84,7 @@ func (c *checks) portBusy(done Done) bool {
 func (c *checks) left() bool { return c.req.Place == "" && c.req.Access != "" && c.req.ToCI }
 
 func (r *result) leftToCI(check, note string) {
-	r.lines = append(r.lines, line{"left", r.profile + ": " + check + ": left to CI (" + note + ")", check})
+	r.lines = append(r.lines, line{state: "left", text: r.profile + ": " + check + ": left to CI (" + note + ")", check: check})
 }
 
 // refuse is the line of a check that the sandbox refused.
@@ -109,13 +110,27 @@ type goFailed struct {
 	name  string
 	said  met
 	built bool // false for one whose build or set-up failed with nothing said of it
+	tests testsOf
+	// over says that not every line of its tests was kept.
+	over bool
 }
 
-// goRun reads what go test writes, package by package. It keeps the names of the packages and what
-// was seen of each, and nothing of the text.
+// ordinary says that the package failed in its tests and in nothing else that is seen, and each of them
+// told why.
+func (p goFailed) ordinary() bool {
+	return p.built && !p.over && !p.tests.hidden && p.tests.ending && p.tests.told()
+}
+
+// goRun reads what go test writes, package by package. It keeps the names of the packages, what was seen
+// of each, and of the text the lines of the failed tests alone.
 type goRun struct {
 	failed []goFailed
 	passed bool
+	// tests are the failed tests of the package under way, read what is kept of their lines, over that
+	// there was more of them than is kept.
+	tests testsOf
+	read  int
+	over  bool
 	// now is what the package under way said, blocks what builds said, block the one under way.
 	now    met
 	blocks map[string]met
@@ -129,12 +144,17 @@ func (g *goRun) see(line []byte, refused, busy bool) {
 		if m[1] == "FAIL" {
 			said, has := g.blocks[m[2]]
 			unbuilt := strings.Contains(m[3], "[build failed]") || strings.Contains(m[3], "[setup failed]")
-			g.failed = append(g.failed, goFailed{m[2], g.now.with(said), has || !unbuilt})
+			g.failed = append(g.failed, goFailed{name: m[2], said: g.now.with(said), built: has || !unbuilt, tests: g.tests, over: g.over})
 		}
 		g.passed = g.passed || m[1] == "ok  "
-		g.now = met{}
+		g.now, g.tests = met{}, testsOf{}
 		return
 	}
+	g.tests.hear(text, func(line string) bool {
+		g.read += len(line)
+		g.over = g.over || g.read > testsRead
+		return !g.over
+	})
 	if m := goBlock.FindStringSubmatch(text); m != nil {
 		if g.blocks == nil {
 			g.blocks = map[string]met{}
@@ -160,17 +180,18 @@ func (g *goRun) see(line []byte, refused, busy bool) {
 }
 
 // judge gives the check by package, and reports false when no package is named as failed: the
-// check is then judged whole.
-func (g *goRun) judge(c *checks, r *result, check, note string, done Done) bool {
+// check is then judged whole. cmd is what wrote the output.
+func (g *goRun) judge(ctx context.Context, c *checks, r *result, cmd Command, check, note string, done Done) (bool, error) {
 	if len(g.failed) == 0 {
-		return false
+		return false, nil
 	}
 	// A package that did not build and was told nothing of did not build for another one.
 	var builds met
 	for _, name := range slices.Sorted(maps.Keys(g.blocks)) {
 		builds = builds.with(g.blocks[name])
 	}
-	var fail, held, refused []string
+	var held, refused []string
+	var failed []goFailed
 	for _, p := range g.failed {
 		if !p.built {
 			p.said = p.said.with(builds)
@@ -181,24 +202,32 @@ func (g *goRun) judge(c *checks, r *result, check, note string, done Done) bool 
 		case p.said.refused:
 			refused = append(refused, p.name)
 		default:
-			fail = append(fail, p.name)
+			failed = append(failed, p)
 		}
+	}
+	fail, old, err := c.oldPackages(ctx, cmd, failed)
+	if err != nil {
+		return true, err
 	}
 	r.output = append(r.output, done.Output...)
 	if len(fail) > 0 {
 		r.line(check, "fail", note)
 	}
+	if old != "" {
+		r.line(check, "fail", "")
+		r.old(len(r.lines)-1, old)
+	}
 	if len(held) > 0 {
 		r.line(check, "blocked", busyNote+": "+packages(held))
 	}
 	if len(refused) == 0 {
-		return true
+		return true, nil
 	}
 	c.refuse(r, check, packages(refused)+": not judged here, and may hold real faults; the sandbox or the closed network refused them")
 	if c.left() && g.passed && len(fail) == 0 && len(held) == 0 {
 		r.line(check, "pass", note+", the other packages")
 	}
-	return true
+	return true, nil
 }
 
 func packages(names []string) string {

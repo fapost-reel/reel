@@ -1,0 +1,101 @@
+package nodes
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+
+	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/reach"
+)
+
+// A small fix is a manual run, so a person decides for it, that works in a tree of Reel's own and
+// not in the checkout. It takes no slot.
+
+// Prepared is what the run of a fix is started with that is chosen before anything is made for it,
+// so that the forge is not asked once the task's folder is there.
+type Prepared struct {
+	id, task, base string
+	names          names
+}
+
+// PrepareFix chooses the id and the branch names of the run of a fix of the task, which may not be
+// made yet. It runs git and may ask the forge.
+func (e *Engine) PrepareFix(ctx context.Context, project, task, base string) (Prepared, error) {
+	p, err := e.project(ctx, project)
+	if err != nil {
+		return Prepared{}, err
+	}
+	proc, err := e.Source.Process(ctx, p.Path, base)
+	if errors.Is(err, process.ErrInvalid) {
+		return Prepared{}, fmt.Errorf("%w: %w", ErrRefused, err)
+	} else if err != nil {
+		return Prepared{}, err
+	}
+	id, branches, err := e.naming(ctx, p, proc, process.T0, task, base)
+	if err != nil {
+		return Prepared{}, err
+	}
+	return Prepared{id: id, task: task, base: base, names: branches}, nil
+}
+
+// StartFix starts the run of a fix in the tree made for it. chosenFor is the level of the project
+// the base was chosen for: under another one the start is refused.
+func (e *Engine) StartFix(ctx context.Context, project, task string, chosen Prepared, tree string, chosenFor reach.Level) (Run, error) {
+	if task != chosen.task {
+		return Run{}, fmt.Errorf("%w: what was prepared is of another task", ErrRefused)
+	}
+	p, err := e.project(ctx, project)
+	if err != nil {
+		return Run{}, err
+	}
+	if err := e.Drivable(ctx, p.Path); err != nil {
+		return Run{}, err
+	}
+	return e.start(ctx, project, task, chosen.base, tree, nil, &chosen, func(c *change, p Project) (Mode, error) {
+		switch {
+		case !filepath.IsAbs(tree) || filepath.Clean(tree) == p.Path:
+			return "", fmt.Errorf("%w: a small fix needs a tree of its own", ErrRefused)
+		case p.Reach != chosenFor:
+			return "", fmt.Errorf("%w: %w while the fix was being prepared: start it again as existing", ErrRefused, ErrLevelMoved)
+		}
+		return Manual, nil
+	})
+}
+
+// CreateFix creates the task of a fix and notes that a tool made it, so that one whose run did not
+// start can be started as existing. It is never queued.
+func (e *Engine) CreateFix(ctx context.Context, project string, task NewTask) error {
+	err := e.CreateTask(ctx, project, task)
+	if err != nil && !errors.Is(err, ErrTaskSaved) {
+		return err
+	}
+	noted := e.write(ctx, journal.Person, func(c *change) error {
+		return c.event(journal.Scope{Project: project, Task: task.ID}, taskFiled, "")
+	})
+	// The folder is made by now: whatever fails after it leaves a saved task, as FileTasks says.
+	if noted != nil && err == nil {
+		return fmt.Errorf("%w: %w", ErrTaskSaved, noted)
+	}
+	return errors.Join(err, noted)
+}
+
+// Unqueued says why a task is not one a tool made and did not queue: only such a one is taken up
+// again as existing, a fix's too.
+func (e *Engine) Unqueued(ctx context.Context, project, task string) error {
+	p, err := e.project(ctx, project)
+	if err != nil {
+		return err
+	}
+	queue, err := e.Tasks.Queue(p.Path)
+	if err != nil {
+		return fmt.Errorf("the queue cannot be read: %w", err)
+	}
+	queued := map[string]bool{}
+	for _, item := range queue.Items {
+		queued[item.ID] = true
+	}
+	return e.leftOut(ctx, project, p.Path, task, queued)
+}

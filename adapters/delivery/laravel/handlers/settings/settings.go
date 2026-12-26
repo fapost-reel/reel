@@ -66,6 +66,8 @@ type Handler struct {
 	// Places is nil where Reel looks for no container, and NoPlaces says why.
 	Places   Places
 	NoPlaces string
+	// HomeTools is nil where no run is given a tool of the home folder.
+	HomeTools HomeTools
 	// Home is the person's home folder, written "~" on the page.
 	Home string
 	// Address and Data are where the daemon listens and keeps its data.
@@ -78,6 +80,8 @@ type Handler struct {
 	Backups  string
 	// Builds is nil where there are no builds to switch between.
 	Builds Builds
+	// Login is nil where this Reel is not one to start at login: in next.
+	Login Login
 	// Stable says how the stable Reel stands beside this one; nil where this one is stable.
 	Stable func(context.Context) Stable
 	// ChecksClosed is why this Reel keeps the checks closed whatever a project says, "" where it does not.
@@ -131,6 +135,10 @@ func (h *Handler) Machine(r *web.Request) *web.Response {
 		return machine{Parallel: set.Parallel, Token: h.token(ctx), Address: h.Address, Data: h.Data}, nil
 	})
 	props["bot"] = inertia.Lazy(h.bot)
+	if login := h.login(); login != nil {
+		// Lazy as the token is: launchd is asked when the page is loaded and after a press.
+		props["login"] = inertia.Lazy(func(ctx context.Context) (AtLogin, error) { return login.Login(ctx), nil })
+	}
 	return inertia.Render("Machine", props)
 }
 

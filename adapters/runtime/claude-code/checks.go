@@ -104,7 +104,7 @@ func (a *attempt) checked() (node cli, end *executors.Result) {
 	// The scripts of the gate run on the very change the checks passed, before an agent could leave
 	// anything there.
 	if err == nil && a.stopErr == nil && report.Verdict == verify.Passed && a.request.Hooks != nil && len(a.request.Hooks.Paths) > 0 {
-		err = a.gate(ctx, &report, nil)
+		err = a.gate(ctx, &report, nil, a.emit)
 	}
 	outcome := func(res executors.Result) (cli, *executors.Result) { return cli{}, &res }
 	// broken is why the checks, or the start after them, were broken off.
@@ -218,8 +218,9 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 			return none, err
 		}
 	}
-	// What a container gave is neither carried nor kept: it is not only the tree that was checked.
-	if box != nil {
+	// What a container gave is neither carried nor kept: it is not only the tree that was checked. Nor is
+	// what a tool of the home folder ran: a package installed into it changes no key.
+	if box != nil || len(a.request.Tools) > 0 {
 		kept = nil
 	}
 	if kept != nil {
@@ -236,7 +237,9 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 		Root: a.limits.Tree, Base: a.request.BaseCommit, Changed: splitZero(changed),
 		Evidence: a.request.Checks.Evidence, Before: filepath.Join(a.limits.State, copyDir), Stacks: a.request.Checks.Stacks,
 		Main:   main,
-		Proves: a.request.Checks.Proves, Clean: a.clear,
+		Proves: a.request.Checks.Proves, Compares: a.request.Checks.Compares, Clean: a.clear,
+		// What runs now, for the page: the checks are silent for minutes.
+		Began: func(command string) { a.emit("check", short(a.clear(command))) },
 	}
 	if a.request.Hooks != nil {
 		req.Scripts = a.request.Hooks.All
@@ -246,7 +249,10 @@ func (a *attempt) runChecks(ctx context.Context, until time.Time, open checkAcce
 		req.Search = a.searcher(git, before)
 	}
 	open.set(&req, a.request.Checks.ToCI)
-	runner := &checkRunner{a: a, until: until, base: base, ports: open.ports, box: box, paths: a.paths()}
+	runner := &checkRunner{a: a, until: until, base: base, known: files, ports: open.ports, box: box, paths: a.paths()}
+	if a.request.Checks.Compares && box == nil {
+		runner.stood, runner.unfit = a.stands(files)
+	}
 	var guarded map[string]string
 	if box != nil {
 		// Before the first command in the container.
@@ -510,6 +516,11 @@ type checkRunner struct {
 	paths *strings.Replacer
 	// base are the changed files as the base commit has them, for the copy without the change.
 	base map[string]baseFile
+	// known are the files of the snapshot: what else the tree holds git does not know.
+	known map[string]blob
+	// stood is the tree before the first check, unfit why no copy of it would be the base.
+	stood map[string]time.Time
+	unfit error
 	// ports are Reel's own when the checks reach the loopback, nil when they do not.
 	ports []int
 	// box is the container the checks run in, nil for the sandbox of this Mac. A script of the
@@ -564,7 +575,7 @@ func (r *checkRunner) Run(ctx context.Context, c verify.Command) (verify.Done, e
 		process, err = a.runtime.Sandbox.Start(ctx, here.limits, workspace.Command{
 			// The login shell of the agent's own commands, so that a check finds the tools they find.
 			Path: "/bin/zsh", Args: append([]string{"-lc", `exec "$@"`, "zsh"}, here.args...),
-			Env: override(nodeEnv(a.program, a.home, a.limits.State), here.env...), Stdin: stdin, Stdout: toStdout, Stderr: stderr,
+			Env: override(a.env(), here.env...), Stdin: stdin, Stdout: toStdout, Stderr: stderr,
 		})
 	}
 	_ = toStdout.Close()
@@ -664,7 +675,7 @@ func (r *checkRunner) sandboxed(ctx context.Context, c verify.Command) (ready sa
 	}
 	if c.Without != nil {
 		copying, stop := context.WithDeadline(ctx, r.until)
-		err := r.copyBefore(copying, c.Without)
+		err := r.copyBefore(copying, c)
 		late := errors.Is(copying.Err(), context.DeadlineExceeded)
 		stop()
 		a.stopErr = a.stop()
