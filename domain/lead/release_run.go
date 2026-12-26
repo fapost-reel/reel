@@ -137,6 +137,10 @@ func (l *Leader) releaseRun(ctx context.Context, project, planned string) (*Rele
 		if planned != "" && planned != last.Task && view.Merged {
 			return nil
 		}
+		// One that ended unmerged says something only while its task is still the plan.
+		if planned != last.Task && !view.Merged && !view.Open && last.Status == nodes.RunCompleted {
+			return nil
+		}
 		out = view
 		return nil
 	})

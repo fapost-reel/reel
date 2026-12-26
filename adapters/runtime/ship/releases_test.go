@@ -381,3 +381,32 @@ func TestAReleaseWithNoTagAtAllIsUntagged(t *testing.T) {
 		t.Errorf("%+v %v", got, err)
 	}
 }
+
+// A branch sent with no request is known by the commit that was sent alone: no commit without a
+// number is taken for it.
+func TestReelsRecordOfABranchWithNoRequest(t *testing.T) {
+	t.Parallel()
+	r := newReleasing(t)
+	noted := r.commit("noted.txt", "Noted")
+	r.commit("by-hand.txt", "Nothing to do with it")
+	read := func(known release.Described) release.Since {
+		t.Helper()
+		r.push()
+		got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", nil, known)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := read(release.Described{Through: noted, Sent: strings.Repeat("f", 40)}); got.Recorded {
+		t.Errorf("%+v", got)
+	}
+	git(t, r.dir, "checkout", "-qb", "notes")
+	sent := r.commit("notes.txt", "Release notes")
+	git(t, r.dir, "checkout", "-q", "main")
+	git(t, r.dir, "merge", "-q", "--no-ff", "-m", "Release 0.1.0", "notes")
+	made := r.head()
+	if got := read(release.Described{Through: noted, Sent: sent}); !got.Recorded || got.Release != made || got.Through != noted {
+		t.Errorf("%+v", got)
+	}
+}

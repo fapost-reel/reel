@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -423,7 +424,11 @@ type replaced struct {
 // ask chooses the tags the replaced run chose.
 func (r replaced) ask() ReleaseAsk {
 	out := ReleaseAsk{told: &r.told}
+	// Rules that name no tag leave the choice made on the page, which the last tag shows.
 	if prefix, says := (release.Rules{Tag: r.told.Rules.Tag}).Prefix(); says {
+		out.Prefix = &prefix
+	} else if last := r.told.Last; last.Tag != "" {
+		prefix = strings.TrimSuffix(last.Tag, last.Number)
 		out.Prefix = &prefix
 	}
 	return out

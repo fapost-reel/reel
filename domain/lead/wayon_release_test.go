@@ -102,7 +102,7 @@ func TestASecondReleaseAtTheLevelBranch(t *testing.T) {
 		if got := p.read(l); got.Run == nil || got.Run.Merged || got.Run.Open || got.Plan == nil {
 			t.Fatalf("%+v", got.Run)
 		}
-		p.origin.since.Through = base
+		p.origin.since.Tip, p.origin.since.Through = base, base
 		if got := p.read(l); got.Run == nil || !got.Run.Merged || got.Plan != nil {
 			t.Fatalf("%+v %+v", got.Run, got.Plan)
 		}
@@ -174,4 +174,88 @@ func TestNoDocumentOfRulesIsNoFault(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Once an unmerged release is dropped it is gone from the page, and another may be planned.
+func TestADroppedReleaseLeavesThePage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, r, l, stop := sentAt(t, reach.PullRequest, 1)
+		defer func() { stop() }()
+		p.must(l.DropRelease(p.ctx, p.project, r.Task, p.read(l).Revision))
+		if got := p.read(l); got.Run != nil || got.Plan != nil {
+			t.Errorf("%+v %+v", got.Run, got.Plan)
+		}
+		p.must(l.PlanRelease(p.ctx, p.project, nil))
+	})
+}
+
+// A release prepared anew has the base of the one before. The branch says that a release was cut
+// with those notes and not which of the two: neither is taken for merged on that word.
+func TestTheBranchDoesNotSayWhichOfTwoRunsWasMerged(t *testing.T) {
+	for name, merged := range map[string]int{"neither known": -1, "the old one merged": 0, "the new one merged": 1} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				p, old, l, stop := sentAt(t, reach.PullRequest, 1)
+				defer func() { stop() }()
+				p.releasesBy(p.agent.do)
+				next, err := l.PrepareRelease(p.ctx, p.project, lead.ReleaseAsk{}, nil)
+				p.must(err)
+				settle()
+				p.must(p.engine(p.store).Answer(p.ctx, next.ID, []artifacts.Answer{{ID: "release_number", Choice: "1.1.0"}}))
+				p.waitingToSend(next)
+				p.must(p.sender(&bases{commit: base}).Send(p.ctx, next.ID, digest, false))
+				settle()
+				if got := p.run(next.ID); got.Status != nodes.RunCompleted || got.BaseCommit != old.BaseCommit {
+					t.Fatalf("%s", p.state(next.ID))
+				}
+				runs := []nodes.Run{old, next}
+				if merged >= 0 {
+					p.must(p.engine(p.store).Landed(p.ctx, runs[merged].ID, time.Time{}))
+				}
+				p.origin.since.Tip, p.origin.since.Through = base, base
+				p.read(l)
+				for i, r := range runs {
+					if got := len(p.events(r.ID, lead.PullMerged)); got != 0 && i != merged {
+						t.Errorf("run %d is taken for merged", i)
+					}
+				}
+			})
+		})
+	}
+}
+
+// Where the rules name no tag, the prefix chosen for the replaced run is that of its last tag.
+func TestAddingKeepsThePrefixWhereTheRulesNameNone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, r, tip, first := sendingRelease(t, nil, writtenAgain, func(p *preparing) {
+			p.files[artifacts.ReleaseRulesFile] = strings.Replace(releaseRules, "vX.Y.Z by a person", "none", 1)
+		})
+		first()
+		l := p.leading()
+		l.Bases, l.Engine.Files = tip, released{p.files, &p.document}
+		stop := run(p.world, l)
+		defer stop()
+		p.mergedSince(tip)
+		p.origin.prefix = nil
+		p.again(l, r)
+		if p.origin.prefix == nil || *p.origin.prefix != "v" {
+			t.Errorf("%v", p.origin.prefix)
+		}
+	})
+}
+
+// The record of an unmerged run that the branch's last release matches says it was merged.
+func TestTheRecordSaysAnUnmergedRunWasMerged(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, r, l, stop := sentAt(t, reach.PullRequest, 1)
+		defer func() { stop() }()
+		p.origin.since.Tip, p.origin.since.Recorded = base, true
+		got := p.read(l)
+		if len(p.events(r.ID, lead.PullMerged)) != 1 || got.Plan != nil {
+			t.Errorf("%+v %+v", got.Plan, p.events(r.ID, "pull."))
+		}
+		if known := p.origin.known; known.Request != 1 || known.Sent != release {
+			t.Errorf("%+v", known)
+		}
+	})
 }

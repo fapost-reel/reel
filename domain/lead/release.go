@@ -134,14 +134,24 @@ func (l *Leader) ReadRelease(ctx context.Context, project string, known *Release
 		if err := l.changesOfRelease(ctx, p, &out); err != nil {
 			return out, err
 		}
-		if err := l.shippedByBranch(ctx, p.ID, out.Since.Through); err != nil {
-			return out, err
-		}
 	}
 	out.QueueErr = l.planOfRelease(ctx, p, &out)
 	planned := ""
 	if out.Plan != nil {
 		planned = out.Plan.Task
+	}
+	if known == nil && planned != "" {
+		landed, err := l.shippedByBranch(ctx, p, prefix, out.Since, planned)
+		if err != nil {
+			return out, err
+		}
+		if landed {
+			out.Plan, out.Queue, planned = nil, nil, ""
+			out.QueueErr = l.planOfRelease(ctx, p, &out)
+			if out.Plan != nil {
+				planned = out.Plan.Task
+			}
+		}
 	}
 	var err error
 	if out.Run, err = l.releaseRun(ctx, p.ID, planned); err != nil {
@@ -325,7 +335,6 @@ func (l *Leader) planOfRelease(ctx context.Context, p nodes.Project, out *Releas
 // described is what Reel's record says of the last release it merged, zero where it has none. The line
 // that says how far notes go may be lost on the way to the branch, as a squash loses it.
 func (l *Leader) described(ctx context.Context, project string) (release.Described, error) {
-	var out release.Described
 	var digest string
 	var last nodes.Run
 	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
@@ -354,28 +363,34 @@ func (l *Leader) described(ctx context.Context, project string) (release.Describ
 				return err
 			}
 			if at >= 0 {
-				newest, out.Through, digest, last = merged[0].OccurredAt, run.BaseCommit, output.Digest, run
+				newest, digest, last = merged[0].OccurredAt, output.Digest, run
 			}
 		}
 		return nil
 	}); err != nil || digest == "" {
 		return release.Described{}, err
 	}
+	return l.recordOf(ctx, last, digest)
+}
+
+// recordOf is what the run sent, by the pull request at digest: nothing where that cannot be read.
+func (l *Leader) recordOf(ctx context.Context, run nodes.Run, digest string) (release.Described, error) {
+	out := release.Described{Through: run.BaseCommit}
 	content, err := l.Engine.Content.Get(ctx, digest)
 	var pull artifacts.PullRequestContent
 	if err == nil {
 		pull, err = artifacts.ParsePullRequest(content)
 	}
 	if err != nil {
-		l.log().Warn("what a release sent cannot be read", "project", project, "error", err)
+		l.log().Warn("what a release sent cannot be read", "project", run.Project, "error", err)
 		return release.Described{}, nil
 	}
 	out.Request, out.Sent = pull.Number, pull.Commit
 	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
-		if out.Number, err = nodes.NumberAnswered(ctx, tx, l.Engine.Content, last); err != nil {
+		if out.Number, err = nodes.NumberAnswered(ctx, tx, l.Engine.Content, run); err != nil {
 			return err
 		}
-		told, err := nodes.ToldRelease(ctx, tx, l.Engine.Content, last)
+		told, err := nodes.ToldRelease(ctx, tx, l.Engine.Content, run)
 		if prefix, says := (release.Rules{Tag: told.Rules.Tag}).Prefix(); err == nil && says {
 			out.Prefix = &prefix
 		}
@@ -384,38 +399,75 @@ func (l *Leader) described(ctx context.Context, project string) (release.Describ
 	return out, err
 }
 
-// shippedByBranch records as merged a finished release run whose notes the branch says the last
-// release was cut with: where Reel neither merges nor watches, only the branch tells.
-func (l *Leader) shippedByBranch(ctx context.Context, project, through string) error {
-	if through == "" {
-		return nil
+// shippedByBranch records as merged the finished run of the planned release that the branch says it
+// was: where Reel neither merges nor watches, only the branch tells. The commit the notes go to says
+// it where one run alone has that commit; otherwise the record of each run is asked of the branch.
+func (l *Leader) shippedByBranch(ctx context.Context, p nodes.Project, prefix *string, since release.Since, task string) (bool, error) {
+	if since.Tip == "" {
+		return false, nil
 	}
-	var found []string
+	type sent struct {
+		run    nodes.Run
+		digest string
+	}
+	var open []sent
+	merged := false
 	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
-		runs, err := tx.Runs(nodes.RunFilter{Project: project, Status: nodes.RunCompleted})
+		runs, err := tx.Runs(nodes.RunFilter{Project: p.ID, Task: task})
 		if err != nil {
 			return err
 		}
-		for _, r := range runs {
-			if !r.Release || r.BaseCommit != through {
+		for _, r := range slices.Backward(runs) {
+			if !r.Release {
 				continue
 			}
-			merged, err := tx.RunEvents(nodes.EventFilter{Run: r.ID, Types: []string{nodes.PullMerged}, Limit: 1})
+			events, err := tx.RunEvents(nodes.EventFilter{Run: r.ID, Types: []string{nodes.PullMerged}, Limit: 1})
 			if err != nil {
 				return err
 			}
-			if len(merged) == 0 {
-				found = append(found, r.ID)
+			if merged = merged || len(events) > 0; merged || r.Status != nodes.RunCompleted {
+				continue
+			}
+			made, err := tx.Nodes(r.ID)
+			if err != nil {
+				return err
+			}
+			at, output, err := sentBy(tx, made)
+			if err != nil {
+				return err
+			}
+			if at >= 0 {
+				open = append(open, sent{r, output.Digest})
 			}
 		}
 		return nil
-	}); err != nil {
-		return err
+	}); err != nil || merged {
+		return false, err
 	}
-	for _, run := range found {
-		if err := l.Engine.Landed(ctx, run, time.Time{}); err != nil {
-			return err
+	var based []sent
+	for _, s := range open {
+		if s.run.BaseCommit == since.Through {
+			based = append(based, s)
 		}
 	}
-	return nil
+	if len(based) == 1 {
+		return true, l.Engine.Landed(ctx, based[0].run.ID, time.Time{})
+	}
+	forge, cancel := context.WithTimeout(ctx, forgeWithin)
+	defer cancel()
+	for _, s := range open {
+		known, err := l.recordOf(ctx, s.run, s.digest)
+		if err != nil {
+			return false, err
+		}
+		// A silent forge says nothing of any of them.
+		read, err := l.Releases.SinceRelease(forge, p.Path, p.Account, prefix, known)
+		if err != nil {
+			return false, nil
+		}
+		if read.Recorded {
+			return true, l.Engine.Landed(ctx, s.run.ID, time.Time{})
+		}
+	}
+	return false, nil
 }

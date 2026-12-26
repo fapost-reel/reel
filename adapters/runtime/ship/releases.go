@@ -102,7 +102,7 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix
 	// Among several things released apart it counts for its own tags alone.
 	recorded := -1
 	ours := !several || known.Prefix != nil && *known.Prefix == *prefix
-	if through, ok := line.at[known.Through]; ok && known.Request > 0 && ours {
+	if through, ok := line.at[known.Through]; ok && ours {
 		made, err := line.releaseOf(ctx, mine, through, known)
 		if err != nil {
 			return none, err
@@ -351,7 +351,8 @@ func (l firstParentLine) releaseOf(ctx context.Context, mine repo, through int, 
 			return -1, ctx.Err()
 		}
 	}
-	for n := len(after) - 1; n >= 0; n-- {
+	// A branch sent with no request has no number to know it by.
+	for n := len(after) - 1; n >= 0 && known.Request > 0; n-- {
 		if release.Land(after[n]).Request == known.Request {
 			return n, nil
 		}
