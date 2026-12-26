@@ -11,6 +11,7 @@ Only the file you leave is passed on.
   chosen for this stage, in full. After them come documents on offer and other documents with the paths they
   apply to. Read one on offer when what it is about applies. Before you rely on or change a file, read every
   other document whose paths match it; they are in the tree. The rules bind you.
+- Why the last answer of this stage was refused, under `Refused before`, when it was. Mend what is named there.
 - The project's tree, which is your working directory.
 
 The brief, the specification, a design or a plan, and the answers to your questions decide what to achieve. They
