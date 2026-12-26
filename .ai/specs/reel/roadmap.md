@@ -152,7 +152,7 @@ Now, for colleagues who build from the sources:
 
 Before the first work project of a colleague:
 
-- [ ] `unproven-work-waits` — Unproven work waits for a person — where Reel ran no check of its own, no run is merged without a person's yes, the autopilot's too, and the page says why
+- [x] `unproven-work-waits` — Unproven work waits for a person — where Reel ran no check of its own, no run is merged without a person's yes, the autopilot's too, and the page says why
 - [ ] `tools-in-the-home-folder` — Tools in the home folder — a person lets a project's runs read the tools kept there (nvm, pyenv, rustup, Maven, Gradle), read only and by name; keys and logins stay closed
 - [ ] `what-reel-cannot-carry` — What Reel cannot carry — connecting a project says before the first run what will not work: a forge that is not supported, submodules, LFS, required signatures, no checks, a history too large (after: Connect a project — it is said there)
 
