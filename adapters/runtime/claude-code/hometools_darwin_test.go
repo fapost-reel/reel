@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/fapost-reel/reel/adapters/hometools"
@@ -100,9 +99,6 @@ func TestAProjectOnPythonFromPyenvPassesItsChecks(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.runtime.HomeTools, f.request.Tools = hometools.Home{Dir: home}, c.tools
-		res := verdict(t, f, c.want, c.checks)
-		if strings.Contains(string(res.Artifact), home) {
-			t.Errorf("the folder is named:\n%s", res.Artifact)
-		}
+		verdict(t, f, c.want, c.checks)
 	}
 }

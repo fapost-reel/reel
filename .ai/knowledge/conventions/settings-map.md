@@ -133,6 +133,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `handlers/specs/specs.go` | `within` 2 min for a request over all |
 | `resources/js/pages/Specs.vue` | `freshFor` 30 s before the window's focus reads the default branch again, the tasks alone before it |
 | `resources/js/components/KnowledgeDocument.vue` | `few` 4 files of a glob stand open, the others behind "more"; `compared` 4 million, lines of the one text times lines of the other, above which no difference is shown |
+| `domain/workspace/hometools.go` | `homeVersion`: the name of a tool's version has at most 80 characters |
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `spareProxies` 32 listeners held back, so that a proxy opened after a check began is still closed to it |
 | `adapters/container/docker/docker.go` | `callLimit` 10 s for a call of Docker but the check's own command; `answerLimit` 256 MB of an answer |
 | `adapters/container/docker/sweep.go` | `clientGrace` 2 s a client is given to end before the search; 2 s between TERM and KILL in the container |

@@ -43,9 +43,7 @@ It extends, and leaves standing:
 
 - adr-20261222-a-node-runs-on-a-token-of-its-own: this is how an entry for a tool of the home directory comes about;
 - adr-20261224-reel-runs-the-projects-checks-itself: an environment made on a Python of the chosen version of pyenv runs, too;
-- adr-20261224-a-green-result-is-carried-over-documents: nothing is carried while a tool is chosen;
-- adr-20261226-an-old-program-stops-a-run-before-it-starts: beside installing Node or changing the project's file, choosing a version is a way
-  past the refusal, and the question for the version is asked with the chosen tools.
+- adr-20261224-a-green-result-is-carried-over-documents: nothing is carried while a tool is chosen.
 
 ## Alternatives
 
@@ -60,6 +58,8 @@ It extends, and leaves standing:
 
 ## Consequences
 
+- Whoever asks the sandbox which version of a program a project finds has to ask with the tools chosen for that project, or a project is
+  refused for want of the very Node it was allowed.
 - Agents read the packages a person installed globally into the version, private ones too, and could send them to the model.
 - A login under a name that is not in the list, or in the text of a package, is read. The list is code: a new name is a change of it.
 - After a version is removed or replaced by a newer one the person chooses again, for each project.
