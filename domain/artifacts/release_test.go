@@ -95,7 +95,7 @@ func TestAReleaseReportIsHeldToTheRunAndTheFiles(t *testing.T) {
 }
 
 func TestTheReportOfAReleaseIsReadFromItsBlock(t *testing.T) {
-	block := "## Release\n\n```json\n{\"number\":\"0.2.0\",\"section\":\"s\",\"changes\":[{\"commit\":\"abc\",\"left_out\":\"x\"}]}\n```\n"
+	block := "## Release\n\n```json\n{\"number\":\"0.2.0\",\"section\":\"s\",\"changes\":[{\"change\":\"abc\",\"left_out\":\"x\"}]}\n```\n"
 	got, err := ParseReleaseReport("The notes.\n\n" + block)
 	if err != nil || got.Number != "0.2.0" || got.Section != "s" || len(got.Changes) != 1 || got.Changes[0].LeftOut != "x" {
 		t.Fatalf("%+v, %v", got, err)

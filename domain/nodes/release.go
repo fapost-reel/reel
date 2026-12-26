@@ -1,0 +1,156 @@
+package nodes
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/process"
+	"github.com/fapost-reel/reel/domain/release"
+)
+
+// The run of a release is a manual run, so a person decides for it, that works in a tree of Reel's
+// own. Its route is Reel's, whatever class the task or a stage names.
+
+// PrepareRelease chooses the id and the branch names of the run of a release of the task.
+func (e *Engine) PrepareRelease(ctx context.Context, project, task, base string) (Prepared, error) {
+	return e.prepare(ctx, project, task, base, process.T2)
+}
+
+// StartRelease starts the run of a release in the tree made for it, told what content says, a
+// release artifact. begun.Level is the level of the project the base was chosen for. A person does.
+func (e *Engine) StartRelease(ctx context.Context, project, task string, chosen Prepared, tree string, begun Begun, content []byte) (Run, error) {
+	if byAgent(ctx) {
+		return Run{}, fmt.Errorf("%w: a release is prepared by a person, on its page", ErrRefused)
+	}
+	if task != chosen.task {
+		return Run{}, fmt.Errorf("%w: what was prepared is of another task", ErrRefused)
+	}
+	if err := artifacts.Check(artifacts.Release, content); err != nil {
+		return Run{}, fmt.Errorf("%w: %w", ErrRefused, err)
+	}
+	// Titles of commits and the person's rules go into it.
+	if kinds := artifacts.FindSecrets(content); len(kinds) > 0 {
+		return Run{}, fmt.Errorf("%w: what the release is told holds what looks like a secret (%s)", ErrRefused, strings.Join(kinds, ", "))
+	}
+	p, err := e.project(ctx, project)
+	if err != nil {
+		return Run{}, err
+	}
+	if err := e.Drivable(ctx, p.Path); err != nil {
+		return Run{}, err
+	}
+	chosen.release = content
+	return e.start(ctx, project, task, chosen.base, tree, []Begun{begun}, &chosen, func(c *change, p Project) (Mode, error) {
+		switch {
+		case !filepath.IsAbs(tree) || filepath.Clean(tree) == p.Path:
+			return "", fmt.Errorf("%w: a release needs a tree of its own", ErrRefused)
+		case p.Reach != begun.Level:
+			return "", fmt.Errorf("%w: %w while the release was being prepared: press Prepare again", ErrRefused, ErrLevelMoved)
+		}
+		return Manual, nil
+	})
+}
+
+// errReleaseClass refuses a word on the class of a release's run.
+var errReleaseClass = fmt.Errorf("%w: a release has one route, whatever its class", ErrRefused)
+
+// ReleaseNumber is the id of the question a release's analysis asks: which number it gets.
+const ReleaseNumber = "release_number"
+
+// asksNumber reports whether the number is among the questions.
+func asksNumber(questions []artifacts.Question) bool {
+	return slices.ContainsFunc(questions, func(q artifacts.Question) bool { return q.ID == ReleaseNumber })
+}
+
+// NumberAnswered is what a person answered in the run on the number of its release, "" where nobody
+// did: an answer Reel took by itself is none.
+func NumberAnswered(ctx context.Context, tx Tx, content Content, r Run) (answer string, err error) {
+	ns, err := tx.Nodes(r.ID)
+	if err != nil {
+		return "", err
+	}
+	list, err := tx.Artifacts(r.Project, r.Task)
+	if err != nil {
+		return "", err
+	}
+	for _, a := range list {
+		if a.Kind != artifacts.Answers || a.Producer.Actor != journal.Person ||
+			!slices.ContainsFunc(ns, func(n Node) bool { return slices.Contains(a.Inputs, n.Output) && n.Output != "" }) {
+			continue
+		}
+		b, err := content.Get(ctx, a.Digest)
+		if err != nil {
+			return "", err
+		}
+		answers, err := artifacts.ParseAnswers(b)
+		if err != nil {
+			return "", err
+		}
+		for _, x := range answers {
+			if x.ID == ReleaseNumber {
+				answer = x.Choice
+			}
+		}
+	}
+	return answer, nil
+}
+
+// told is what the node of a release's run is told of the release.
+func (e *Engine) told(ctx context.Context, tx Tx, n Node) (artifacts.ReleaseContent, error) {
+	for _, id := range n.Inputs {
+		a, err := tx.Artifact(id)
+		if err != nil {
+			return artifacts.ReleaseContent{}, err
+		}
+		if a.Kind == artifacts.Release {
+			b, err := e.Content.Get(ctx, a.Digest)
+			if err != nil {
+				return artifacts.ReleaseContent{}, err
+			}
+			return artifacts.ParseRelease(b)
+		}
+	}
+	return artifacts.ReleaseContent{}, fmt.Errorf("%w: the run is told of no release", ErrNotFound)
+}
+
+// laterNumber refuses an answer on the number that is not later than the last release's. A project
+// whose numbers are of another form is the judge of its own.
+func (e *Engine) laterNumber(ctx context.Context, tx Tx, n Node, answers []artifacts.Answer) error {
+	i := slices.IndexFunc(answers, func(a artifacts.Answer) bool { return a.ID == ReleaseNumber })
+	if i < 0 {
+		return nil
+	}
+	told, err := e.told(ctx, tx, n)
+	if err != nil {
+		return err
+	}
+	last, choice := told.Last.Number, answers[i].Choice
+	if release.Valid(last) && !(release.Valid(choice) && release.Later(last, choice)) {
+		return fmt.Errorf("%w: %q is not a number later than %s, the last release: give it as X.Y.Z", ErrRefused, choice, last)
+	}
+	return nil
+}
+
+// releaseInput adds to the inputs of a node of a release's run what the run is told, as its first
+// node has it.
+func (c *change) releaseInput(r *Run, inputs []string) ([]string, error) {
+	ns, err := c.Nodes(r.ID)
+	if err != nil || len(ns) == 0 {
+		return inputs, err
+	}
+	for _, id := range ns[0].Inputs {
+		a, err := c.Artifact(id)
+		if err != nil {
+			return nil, err
+		}
+		if a.Kind == artifacts.Release && !slices.Contains(inputs, id) {
+			inputs = append(slices.Clone(inputs), id)
+		}
+	}
+	return inputs, nil
+}

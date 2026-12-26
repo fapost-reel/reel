@@ -25,12 +25,12 @@ type ReleaseContent struct {
 type ReleaseLast struct {
 	Number string `json:"number"`
 	Tag    string `json:"tag"`
-	Commit string `json:"commit"`
+	Commit string `json:"hash"`
 }
 
 // ReleaseInputChange is one commit the notes have to account for.
 type ReleaseInputChange struct {
-	Commit  string `json:"commit"`
+	Commit  string `json:"change"`
 	Title   string `json:"title"`
 	Request int    `json:"request,omitempty"`
 	Task    string `json:"task,omitempty"`
@@ -58,7 +58,7 @@ type ReleaseReport struct {
 
 // ReleaseReportChange is one commit: the line of the section that tells it, or why it is left out.
 type ReleaseReportChange struct {
-	Commit  string `json:"commit"`
+	Commit  string `json:"change"`
 	Line    string `json:"line,omitempty"`
 	LeftOut string `json:"left_out,omitempty"`
 }

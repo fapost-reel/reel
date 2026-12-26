@@ -18,11 +18,18 @@ import (
 type Prepared struct {
 	id, task, base string
 	names          names
+	// release is what the run of a release is told, nil for a fix.
+	release []byte
 }
 
 // PrepareFix chooses the id and the branch names of the run of a fix of the task, which may not be
 // made yet. It runs git and may ask the forge.
 func (e *Engine) PrepareFix(ctx context.Context, project, task, base string) (Prepared, error) {
+	return e.prepare(ctx, project, task, base, process.T0)
+}
+
+// prepare chooses the names of a run in a tree of Reel's own along the route of a class.
+func (e *Engine) prepare(ctx context.Context, project, task, base string, class process.Class) (Prepared, error) {
 	p, err := e.project(ctx, project)
 	if err != nil {
 		return Prepared{}, err
@@ -33,7 +40,7 @@ func (e *Engine) PrepareFix(ctx context.Context, project, task, base string) (Pr
 	} else if err != nil {
 		return Prepared{}, err
 	}
-	id, branches, err := e.naming(ctx, p, proc, process.T0, task, base)
+	id, branches, err := e.naming(ctx, p, proc, class, task, base)
 	if err != nil {
 		return Prepared{}, err
 	}
