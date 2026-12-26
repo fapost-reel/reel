@@ -43,6 +43,8 @@ const (
 	// Issue is the card of the tracker's issue as it was read for a task. Reel writes it. It is not
 	// Known on purpose: no process can name it, so it never reaches a stage.
 	Issue Kind = "issue"
+	// Release is what a run that prepares a release is told, written by Reel at its start.
+	Release Kind = "release"
 )
 
 // SchemaVersion is the version of the forms Check knows.
@@ -80,5 +82,5 @@ func Digest(content []byte) string {
 
 // Known reports whether k is one of the kinds.
 func (k Kind) Known() bool {
-	return slices.Contains([]Kind{Brief, Discovery, Design, Specification, Plan, PlanCheck, Change, Review, Verification, Knowledge, PullRequest, Questions, Answers, Findings, Classification, Refusal, Alternatives}, k)
+	return slices.Contains([]Kind{Brief, Discovery, Design, Specification, Plan, PlanCheck, Change, Review, Verification, Knowledge, PullRequest, Questions, Answers, Findings, Classification, Refusal, Alternatives, Release}, k)
 }
