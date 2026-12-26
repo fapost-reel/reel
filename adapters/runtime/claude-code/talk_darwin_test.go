@@ -130,7 +130,7 @@ func TestTheCLITalks(t *testing.T) {
 	if err := talk.Resize(130, 40); err != nil {
 		t.Fatal(err)
 	}
-	for deadline := time.Now().Add(15 * time.Second); !strings.Contains(talk.said.since(at), wide); time.Sleep(100 * time.Millisecond) {
+	for deadline := time.Now().Add(patience); !strings.Contains(talk.said.since(at), wide); time.Sleep(100 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the new size was not taken: %q", talk.said.since(at))
 		}
@@ -370,7 +370,7 @@ func TestATalkGoesOn(t *testing.T) {
 		if !strings.Contains(n, "starts anew") {
 			t.Errorf("the notice is %q", n)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(patience):
 		t.Error("nobody was told")
 	}
 	third.next("after the instruction")

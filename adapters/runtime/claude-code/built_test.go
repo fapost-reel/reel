@@ -5,7 +5,11 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
+
+// patience is how long a test waits for an event: longer than a busy Mac needs, and a hang is still told.
+const patience = 2 * time.Minute
 
 // builtDir holds what the tests of this package build once for all of them.
 var builtDir string

@@ -192,7 +192,7 @@ func (r *terminal) next(what string) asked {
 		return one
 	case <-r.Done():
 		r.of.Fatalf("%s: the CLI ended: %q", what, r.said.since(0))
-	case <-time.After(time.Minute):
+	case <-time.After(patience):
 		// What stands in the way, a greeting or a question of the CLI, is on the screen.
 		r.of.Fatalf("%s: no request came: %q", what, r.said.since(0))
 	}
