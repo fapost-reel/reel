@@ -77,7 +77,15 @@ func led(t *testing.T, then func(*preparing, nodes.Run)) (p *preparing, r nodes.
 	first()
 	l = p.leading()
 	l.Bases, l.Engine.Files = tip, released{p.files, &p.document}
-	return p, r, tip, l, run(p.world, l)
+	return p, r, tip, l, p.started(l)
+}
+
+// started runs the leader and returns once the sweep of its start is over: leading says that it is, so
+// a press would else go ahead of it and lose its new tree.
+func (p *preparing) started(l *lead.Leader) (stop func()) {
+	stop = run(p.world, l)
+	synctest.Wait()
+	return stop
 }
 
 func (p *preparing) untouched(r nodes.Run, status nodes.RunStatus) {
@@ -85,6 +93,42 @@ func (p *preparing) untouched(r nodes.Run, status nodes.RunStatus) {
 	if got := p.run(r.ID); got.Status != status || len(p.runs()) != 1 {
 		p.t.Errorf("%d runs, the old one %s", len(p.runs()), p.state(r.ID))
 	}
+}
+
+// The sweep of a start takes a tree that has no run for one that was left, and the new tree has none for
+// a moment. So a press that comes in the middle of it makes nothing, and one after it keeps its tree.
+func TestAReleaseIsNotWrittenAgainWhileAStartSweeps(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, r, tip, first := sendingRelease(t, nil, writtenAgain)
+		first()
+		p.mergedSince(tip)
+		// Not as leading gives it: only its own Run says that the sweep is over.
+		l := p.leader(p.store)
+		l.Releases, l.Bases, l.Engine.Files = p.origin, tip, released{p.files, &p.document}
+		pressed, made := false, len(p.trees.made())
+		p.trees.listing = func() {
+			if pressed {
+				return
+			}
+			pressed = true
+			if next, err := l.AddToNotes(p.ctx, p.project, r.ID, nil); err == nil || len(p.trees.made()) != made {
+				t.Errorf("pressed during the sweep: %v, %s, trees %q", err, next.ID, p.trees.made())
+			}
+		}
+		stop := run(p.world, l)
+		defer func() { stop() }()
+		synctest.Wait()
+		if !pressed {
+			t.Fatal("nothing was swept")
+		}
+		next := p.again(l, r)
+		p.waitingToSend(next)
+		stop()
+		stop = p.started(p.leading())
+		if gone := p.trees.gone(); slices.Contains(gone, next.Tree) || p.run(next.ID).Status != nodes.RunWaiting {
+			t.Errorf("%s, removed %q", p.state(next.ID), gone)
+		}
+	})
 }
 
 // The notes written again take the place of the ones that wait: a short run from the branch as it
@@ -140,7 +184,7 @@ func TestAddingKeepsTheRulesTheBranchDoesNotHave(t *testing.T) {
 		first()
 		l := p.leading()
 		l.Bases, l.Engine.Files = tip, released{p.files, &p.document}
-		stop := run(p.world, l)
+		stop := p.started(l)
 		defer stop()
 		p.mergedSince(tip)
 		next := p.again(l, r)
@@ -332,7 +376,7 @@ func TestAddingOverAnUnreadableDocumentUsesWhatWasAnswered(t *testing.T) {
 		p.files[artifacts.ReleaseRulesFile] = "somebody's words\n"
 		l := p.leading()
 		l.Bases, l.Engine.Files = tip, released{p.files, &p.document}
-		stop := run(p.world, l)
+		stop := p.started(l)
 		defer stop()
 		p.mergedSince(tip)
 		next := p.again(l, r)
@@ -395,7 +439,7 @@ func TestAFirstReleaseWrittenAgainCountsFromTheSameCommit(t *testing.T) {
 		first()
 		l := p.leading()
 		l.Bases, l.Engine.Files = tip, released{p.files, &p.document}
-		stop := run(p.world, l)
+		stop := p.started(l)
 		defer stop()
 		p.mergedSince(tip)
 		p.agent.do = func(req executors.Request) turn {
