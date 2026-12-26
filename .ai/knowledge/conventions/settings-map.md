@@ -184,6 +184,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/trees/apfs/fill_darwin.go` | 5 min for all that is copied into a tree for the profiles |
 | `adapters/runtime/claude-code/carry.go` | `carriedLimit` 2 GiB of a tree that is hashed for a green run; a larger one is never carried |
 | `adapters/runtime/claude-code/evidence.go` | `keptLines` 64 KB of the lines of a test's output that are kept wherever they stand |
+| `domain/verify/before.go` | `testsRead` 256 KB of the lines of failed Go tests that are compared; past it none is called old. `testsNamed` 3 old tests a line names |
 | `domain/verify/evidence.go` | `copyTimeout` 3 min for a run of a Go test in a copy of the tree; `noteLimit` 300 characters of a note |
 | `domain/verify/witness.go` | `runLimit` 3 min for a run of one test of node, php or shell, the same as `copyTimeout` |
 | `adapters/runtime/claude-code/runtime.go` | An attempt ends after 45 min; `lineLimit` 16 MiB, `resultLimit` 1 MiB, `patchLimit` 10 MiB, `streamLimit` 100 MiB |

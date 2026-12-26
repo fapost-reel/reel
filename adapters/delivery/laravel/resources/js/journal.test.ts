@@ -61,6 +61,15 @@ describe('the headline of a stage', () => {
         expect(verify({ result: 'failed', checks: 'blocked', failed: ['tests/x.py::test_it'] }, [blocked])).toBe('verify: checks could not run: python: tests (pytest)')
     })
 
+    it('says of a check red without the change too that it failed, not that it could not run', () => {
+        const old = event('executor.checks', { node: 'h', reason: 'go: tests (go test): blocked (red without the change too: x/sub TestA: a_test.go:3: no Node)' })
+        const refused = event('executor.checks', { node: 'h', reason: 'go: static (go vet): blocked (refused)' })
+        expect(verify({ result: 'failed', checks: 'blocked' }, [old])).toBe('verify: checks failed, without the change too: go: tests (go test)')
+        expect(verify({ result: 'failed', checks: 'blocked' }, [old, refused])).toBe(
+            'verify: checks could not run: go: static (go vet); checks failed, without the change too: go: tests (go test)',
+        )
+    })
+
     it('says who stopped a stage, an agent as an agent', () => {
         const stopped = (actor: string) => heads(entries([event('decision.stop', { node: 'h', actor }), event('run.waiting', { reason: 'stopped' })], about({ stages: [stage('implement', 'h', 'cancelled')] })))
         expect(stopped('agent')).toEqual(['Waits for you, because an agent stopped implement', 'implement: stopped by an agent'])

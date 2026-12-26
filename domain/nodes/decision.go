@@ -52,7 +52,8 @@ func (e *Engine) settle(c *change, r *Run, n *Node, s Situation, p pending) (Act
 			return "", err
 		}
 	case NeedVerification, NeedHooks:
-		if err := c.checkFacts(r, n, &s); err != nil {
+		why, err := c.checkFacts(r, n, &s)
+		if err != nil {
 			return "", err
 		}
 		// Asked again about a run that waits, there is nothing new to tell.
@@ -65,6 +66,8 @@ func (e *Engine) settle(c *change, r *Run, n *Node, s Situation, p pending) (Act
 				p.stuck = p.signs[0]
 			}
 		}
+		// Why it waits, ahead of any sign; the signs still go to who repairs.
+		p.stuck = cmp.Or(why, p.stuck)
 	}
 	action := Decide(r.Mode, s)
 	// A run that stops with no attempt left, with an outcome nobody knows, with a verification

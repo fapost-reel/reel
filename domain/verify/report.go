@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/jigformat"
 )
 
@@ -36,7 +37,11 @@ type Report struct {
 }
 
 // line is one result line, "<profile>: <check>: <state> (<note>)".
-type line struct{ state, text, check string }
+type line struct {
+	state, text, check string
+	// old says that the check was red without the change too.
+	old bool
+}
 
 // result is what one profile came to.
 type result struct {
@@ -67,7 +72,7 @@ func (r *result) line(check, state, note string) {
 	if note != "" {
 		text += " (" + note + ")"
 	}
-	r.lines = append(r.lines, line{state, text, check})
+	r.lines = append(r.lines, line{state: state, text: text, check: check})
 }
 
 func (r *result) skip(check, why string) { r.line(check, "skip", why) }
@@ -129,7 +134,7 @@ func (c *checks) scripted(r *result, done Done) {
 		m := verdictLine.FindStringSubmatchIndex(text)
 		if check, ok := strings.CutPrefix(text, r.profile+": "); ok && m != nil {
 			check = check[:max(0, m[0]-len(r.profile)-2)]
-			r.lines = append(r.lines, line{text[m[2]:m[3]], text, check})
+			r.lines = append(r.lines, line{state: text[m[2]:m[3]], text: text, check: check})
 		}
 	}
 	// own says what the script's lines do not.
@@ -149,7 +154,7 @@ func (c *checks) scripted(r *result, done Done) {
 				head, _, _ := strings.Cut(l.text, ": fail")
 				said := &result{profile: r.profile}
 				set(said, strings.TrimPrefix(head, r.profile+": "), note)
-				r.lines[i] = line{said.lines[0].state, said.lines[0].text, l.check}
+				r.lines[i] = line{state: said.lines[0].state, text: said.lines[0].text, check: l.check}
 				found = true
 			}
 		}
@@ -316,14 +321,27 @@ func (r Report) text(show func(*result) bool) string {
 	for _, note := range r.notes {
 		out.WriteString("\n" + note + "\n")
 	}
+	old := slices.ContainsFunc(r.results, func(p *result) bool { return slices.ContainsFunc(p.lines, func(l line) bool { return l.old }) })
+	if old {
+		out.WriteString("\n" + oldAdvice + "\n")
+	}
+	// Blocked by nothing but old reds, the advice about a refusal would say nothing true.
+	other := slices.ContainsFunc(r.results, func(p *result) bool {
+		return slices.ContainsFunc(p.lines, func(l line) bool { return l.state == "blocked" && !l.old })
+	})
 	// The advice is of a check that was refused, and no script's.
 	refusedScript := func(p *result) bool { return p.hook && p.state() == "blocked" }
-	if r.Verdict == Blocked && !r.contained && r.results[0].profile != "tree" && !r.unproved() && !slices.ContainsFunc(r.results, refusedScript) {
+	if r.Verdict == Blocked && (!old || other) && !r.contained && r.results[0].profile != "tree" && !r.unproved() && !slices.ContainsFunc(r.results, refusedScript) {
 		out.WriteString("\nWhat the sandbox refuses a repair does not mend. For later runs, `verify.full_run: ci` and a line with `-` in " +
 			".ai/verify/<profile>.map leave such a check to CI.\n")
 	}
 	return out.String()
 }
+
+// It says what was seen and not whose fault it is, which two runs cannot prove.
+const oldAdvice = "A check marked \"" + artifacts.OldWords + "\" failed with the same words in a copy of the tree without the change, " +
+	"so it was not sent to repair. Its output says what it needs, most often a program of this Mac that is missing or too old: mend that, " +
+	"then press \"Verify again\". If the change is at fault after all, or mending this is its task, send it back instead."
 
 // unproved says that what a person is asked about is a test that was not proved: the hint about
 // what the sandbox refuses a check would not mend it.
@@ -367,6 +385,8 @@ var refusals = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)/(Users|Volumes|tmp|var/folders)/[^:'"]*['"]?: operation not permitted`),
 	regexp.MustCompile(`(?i)operation not permitted, \w+ '(/private)?/(Users|Volumes|tmp|var/folders)/`),
 	regexp.MustCompile(`dial (tcp|udp).*no such host|getaddrinfo ENOTFOUND|Could not resolve host`),
+	// security names no sandbox for a Keychain it is not let make; the words alone are of many faults.
+	regexp.MustCompile(`SecKeychainCreate .*: One or more parameters passed to a function were not valid\.`),
 	// A database of PHP, and a manager that may fetch nothing, say it their own way.
 	regexp.MustCompile(`SQLSTATE\[\w+\] \[2002\] Operation not permitted|connection to server .* failed: Operation not permitted`),
 	regexp.MustCompile(`Network access disabled by the environment`),
