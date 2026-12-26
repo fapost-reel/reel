@@ -34,9 +34,9 @@ var noKinds = strings.Fields(`agreement.json alternatives.md brief.json design.m
 var notOfARun = strings.Fields(`autopilot.resumed autopilot.suspended autopilot.switched brief.changed_outside
 	dialog.ended dialog.started issue.read issue.reading machine.notices machine.parallel project.account
 	project.added project.check_access project.check_place project.checks_wait project.conversations
-	project.depth project.git_changed project.git_looked project.parallel project.reach
+	project.depth project.git_changed project.home_tools project.git_looked project.parallel project.reach
 	project.scripts_allowed project.scripts_off project.tracker_allowed pull.watching queue.changed
-	queue.prune_failed queue.pruned task.added task.queued`)
+	queue.prune_failed queue.pruned task.added task.edited task.queued tasks.filed`)
 
 // built are the places that put a kind together from parts that are followed elsewhere here, or
 // that write no record of a run.
@@ -54,7 +54,10 @@ var passed = []string{"executors.Event{Type: kind}"}
 var kindShape = regexp.MustCompile(`^[a-z]+\.[a-z_]+$`)
 
 // statusOf are the prefixes a status follows, by the type of the status.
-var statusOf = map[string]string{"RunStatus": "run.", "NodeStatus": "node.", "AttemptStatus": "attempt."}
+var statusOf = map[string]string{"RunStatus": "run.", "NodeStatus": "node.", "AttemptStatus": "attempt.", "ProposalState": "proposal."}
+
+// followed are the prefixes whose second part is read elsewhere here.
+var followed = []string{"run.", "node.", "attempt.", "proposal.", "decision."}
 
 // kindsOf reads the files, by their paths from the root of the module, for the kinds they can write,
 // and for what of them it cannot follow.
@@ -124,7 +127,8 @@ func kindsOf(t *testing.T, files map[string]string) (kinds, unknown []string) {
 				inside := false
 				// A dot at the end of a chain ends a sentence or a name of a file, and builds no kind.
 				for i, part := range parts[:len(parts)-1] {
-					inside = inside || dotted(part, i)
+					text, ok := value(part)
+					inside = inside || ok && (text == "." && i > 0 || prefix.MatchString(text))
 				}
 				if !inside {
 					return true
@@ -133,7 +137,7 @@ func kindsOf(t *testing.T, files map[string]string) (kinds, unknown []string) {
 					return false
 				}
 				// A status after its prefix is one of the constants read above.
-				if first, ok := literal(parts[0]); !ok || len(parts) != 2 || first != "run." && first != "node." && first != "attempt." && first != "decision." {
+				if first, ok := value(parts[0]); !ok || len(parts) != 2 || !slices.Contains(followed, first) {
 					unknown = append(unknown, name+": "+show(v))
 				}
 				return false
@@ -184,12 +188,6 @@ func joined(e ast.Expr) []ast.Expr {
 		return append(joined(b.X), joined(b.Y)...)
 	}
 	return []ast.Expr{e}
-}
-
-// dotted reports whether a part ends a prefix of a kind, or stands between two parts of one.
-func dotted(e ast.Expr, at int) bool {
-	text, ok := literal(e)
-	return ok && (text == "." && at > 0 || prefix.MatchString(text))
 }
 
 var prefix = regexp.MustCompile(`^[a-z]+\.$`)
@@ -270,11 +268,13 @@ func TestAPlantedKindIsFound(t *testing.T) {
 		"domain/nodes/planted.go": `package nodes
 const PlantedRun RunStatus = "planted"
 const plantedDecision = "planted"
+const plantedPrefix = "plantedby."
 func plant(c *change, name string) {
 	c.event(scope, "plant.literal", "")
 	c.decide(Decision{Kind: plantedDecision})
 	c.decide(Decision{Kind: name})
 	c.event(scope, "planted."+name, "")
+	c.event(scope, plantedPrefix+name, "")
 }`,
 		"adapters/runtime/ship/planted.go": `package ship
 func plant(s *shipping, name string) {
@@ -286,7 +286,7 @@ func plant(s *shipping, name string) {
 	if want := []string{"decision.planted", "executor.planted", "executor.planted_too", "plant.literal", "run.planted"}; !slices.Equal(kinds, want) {
 		t.Errorf("found %q, want %q", kinds, want)
 	}
-	if len(unknown) != 3 {
+	if len(unknown) != 4 {
 		t.Errorf("not followed: %q", unknown)
 	}
 }

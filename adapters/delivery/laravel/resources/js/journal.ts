@@ -78,6 +78,14 @@ const plain = (place: Place, before: string, icon: IconName = 'pending', tone: S
 const decision = () =>
     row('own', (e) => ({ parts: [who(e.actor) + ' decided: ' + words(e.reason)], icon: 'pending', tone: 'plain' }))
 
+/** What an agent proposed and what came of it, as the tab of the decisions says it. */
+const proposal = () =>
+    row('own', (e, a) => {
+        const entry: Intervention = { at: e.at, by: e.actor, stage: '', kind: e.type, question: '', choice: '', reason: e.reason, for: '' }
+        const because = why(entry)
+        return { parts: [who(e.actor) + ' ' + what(entry, a.forge) + (because && because !== 'No reason named' ? ': ' + because : '')] }
+    })
+
 const leftToCI = (reason: string): Part[] => {
     const [check, ...rest] = reason.split(', packages ')
     return rest.length ? ['Left to CI: ' + check + ', ', code(short(rest.join(' ').split(' ')).join(', '))] : told('Left to CI', reason)
@@ -88,6 +96,13 @@ const branched = (before: string) =>
         const [branch, commit] = e.reason.split(' ')
         return { parts: [before + ' ', code(branch), ...(commit ? [' at ', code(commit.slice(0, 7))] : [])] }
     })
+
+const states: Record<string, string> = { pass: 'passed', fail: 'failed', blocked: 'could not run', incomplete: 'did not finish', skip: 'skipped' }
+/** A line of the checks: what is planned, or how one ended. */
+const ended = (reason: string) =>
+    reason.startsWith('plan: ')
+        ? 'Planned: ' + reason.slice('plan: '.length)
+        : reason.replace(/^([^:\s][^:]*: [^:]+): (pass|fail|blocked|incomplete|skip)\b/, (_, check, state) => check + ': ' + states[state])
 
 const conversation: Record<string, string> = { ended: 'nothing agreed', agreement: 'an agreement written', 'broken off': 'broke off', held: 'ended, the run stays held', 'not started': 'did not start' }
 
@@ -154,6 +169,16 @@ const kinds: Record<string, Row> = {
     'checkout.left': own('In the checkout'),
     'checkout.restored': plain('own', 'Reel put the checkout back as it was'),
     'checks.left': row('line', (e) => ({ parts: leftToCI(e.reason) })),
+    'checks.ran': row('line', (e) => {
+        const [much, ...profiles] = e.reason.split(' ')
+        return { parts: [much === 'all' ? 'Reel ran all the checks itself' : much === 'none' ? 'Reel ran no check itself' : told('Reel ran a part of the checks itself, not those of', profiles.join(', ')).join('')] }
+    }),
+    'proposal.open': plain('own', 'A proposal waits for your word'),
+    'proposal.made': proposal(),
+    'proposal.taken': proposal(),
+    'proposal.declined': proposal(),
+    'proposal.refused': proposal(),
+    'proposal.replaced': proposal(),
     'class.kept': own('The class stays'),
     'plan.unchecked': own('The plan went on without a reader'),
     'gate.opened': plain('line', 'Reel asked for a yes to the design', 'waiting'),
@@ -201,7 +226,7 @@ const kinds: Record<string, Row> = {
     'executor.started': line('The agent started'),
     'executor.tool': row('line', (e, a) => ({ parts: tool(e.reason, a.root).parts })),
     'executor.check': row('line', (e, a) => ({ parts: ['Ran ', code(clean(e.reason, a.root))] })),
-    'executor.checks': row('line', (e) => ({ parts: [e.reason.replace(/^plan: /, 'Planned: ')] })),
+    'executor.checks': row('line', (e) => ({ parts: [ended(e.reason)] })),
     'executor.hooks': line('A script of the project said'),
     'executor.state': line('Note'),
     'executor.retry': line('The provider asked to try again'),
@@ -222,13 +247,15 @@ const unknown: Row = plain('own', 'A record this page has no words for. Raw show
 // Paths.
 
 const stateFile = /(?:\/(?:Application Support|[^/\s'"]+))+\/state\/[0-9a-f-]+\/(?:in|out)\/([\w.-]+)/g
+/** A command that begins by going into that folder reads without it; unfolded it is whole. */
+const stateFolder = /^cd (["']?)(?:\/(?:Application Support|[^/\s'"]+))+\/state\/[0-9a-f-]+(?:\/(?:in|out))?\1 ?(?:&&|;) */
 /** A file of the run's own folder is named by what it holds: "the brief". */
 const named = (file: string) => 'the ' + file.replace(/^\d+-/, '').replace(/\.\w+$/, '').replace(/[-_]/g, ' ')
 
 const escaped = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 function clean(value: string, root: string): string {
-    const out = value.replace(stateFile, (_, file) => named(file))
+    const out = value.replace(stateFolder, '').replace(stateFile, (_, file) => named(file))
     if (!root) return out
     return out.replace(new RegExp('^cd ["\']?' + escaped(root) + '[^&;]*(?:&&|;)\\s*'), '').replaceAll(root + '/', '')
 }
@@ -446,7 +473,7 @@ function stageEntry(
         fail(['checks failed: ', code(names.join(', ')), published.more ? ' and others' : ''])
     } else if (published?.reason === 'verification' && (red.length || blocked.length)) {
         const which = (red.length ? red : blocked).map((r) => r[1])
-        fail([red.length ? 'checks failed: ' : 'checks blocked: ', code(which.join(', '))])
+        fail([red.length ? 'checks failed: ' : 'checks could not run: ', code(which.join(', '))])
     } else if (published?.reason === 'verification') parts.push('checks passed')
     else if (published) parts.push(made[published.reason] ?? 'the agent wrote the ' + about.forge.kind(published.reason))
     else parts.push('done')
@@ -499,6 +526,7 @@ function stageEntry(
         if (e.type === 'executor.check') {
             const next = g.events.find((x) => x.seq > e.seq && ends(x))
             if (next) out.took = Math.max(0, Date.parse(next.at) - Date.parse(e.at))
+            else if (status === 'running') out.parts[0] = 'Running '
         }
         return out
     })

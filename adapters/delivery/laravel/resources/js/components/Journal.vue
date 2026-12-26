@@ -57,7 +57,7 @@ const elapsed = (note: NonNullable<Entry['note']>) => (note.since === undefined 
                         <li v-for="line in entry.lines" :key="line.key">
                             <time class="c3" :datetime="line.at">{{ time(line.at) }}</time>
                             <details v-if="line.whole" class="told-long">
-                                <summary><JournalParts :parts="line.parts" /></summary>
+                                <summary><span class="told-begin"><JournalParts :parts="line.parts" /></span><span class="c3 told-less">Fold</span></summary>
                                 <span class="told-whole"><JournalParts :parts="line.whole" /></span>
                             </details>
                             <span v-else><JournalParts :parts="line.parts" /></span>

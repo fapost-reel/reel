@@ -60,6 +60,7 @@
 .event-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .journal .btn { align-self: flex-start; }
 .journal h2 { display: flex; align-items: center; gap: 8px; }
+.journal h2 .btn { align-self: center; }
 .journal h2 .seg { margin-left: auto; font-size: 14px; font-weight: 400; }
 .history li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .history-why { display: block; }
@@ -79,6 +80,8 @@ details[open] > .told-head .told-folded .icon { transform: none; }
 .told-took { text-align: right; white-space: nowrap; }
 .told-lines { padding-left: 22px; }
 .told-long summary { cursor: pointer; }
+/* Unfolded, the whole text stands in place of its beginning. */
+.told-long[open] .told-begin, .told-long:not([open]) .told-less { display: none; }
 .told-whole { display: block; white-space: pre-wrap; padding: 4px 8px; background: var(--sunk); }
 
 .decisions ol { display: flex; flex-direction: column; }

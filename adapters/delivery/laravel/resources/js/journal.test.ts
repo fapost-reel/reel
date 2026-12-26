@@ -26,6 +26,30 @@ const event = (type: string, over: Partial<JournalEvent> = {}): JournalEvent => 
 const stage = (name: string, id: string, status: string): Stage =>
     ({ name, nodes: [{ id, status, attempts: [{ id: 'a' + id, number: 1, status, span: null }] }] }) as unknown as Stage
 
+describe('a line under a stage', () => {
+    const lines = (events: JournalEvent[], status: string) => entries(events, about({ stages: [stage('verify', 'l', status)] })).at(-1)!.lines
+
+    it('says how a check ended in words, and what is still running as running', () => {
+        const events = [event('executor.check', { node: 'l', reason: 'go vet ./...' }), event('executor.check', { node: 'l', reason: 'go test ./...' })]
+        expect(lines(events, 'running').map((l) => text(l.parts))).toEqual(['Ran go vet ./...', 'Running go test ./...'])
+        const ended = lines([event('executor.checks', { node: 'l', reason: 'go: tests (go test): fail (go 1)' }), event('executor.checks', { node: 'l', reason: 'plan: go: pass' })], 'completed')
+        expect(ended.map((l) => text(l.parts))).toEqual(['go: tests (go test): failed (go 1)', 'Planned: go: pass'])
+    })
+
+    it('leaves out the folder of the run a command goes into, and keeps it unfolded', () => {
+        const [one] = lines([event('executor.tool', { node: 'l', reason: 'Bash cd "/Users/ada/Library/Application Support/Reel/state/01a2-b/in" && head 1-brief.md' })], 'running')
+        expect(text(one.parts)).toBe('Ran head 1-brief.md')
+        expect(text(one.whole!)).toContain('/state/01a2-b/in')
+    })
+})
+
+describe('what an agent proposed', () => {
+    it('reads as the decisions say it, whatever came of it', () => {
+        const list = entries([event('proposal.made', { actor: 'agent', reason: 'merge: the checks are green' }), event('proposal.taken', { actor: 'person', reason: 'as proposed' })], about())
+        expect(heads(list)).toEqual(['You took the proposal: as proposed', 'An agent proposed to merge: the checks are green'])
+    })
+})
+
 describe('the journal of two real runs', () => {
     it('says what was done, why the run did not finish and how long each stage took', () => {
         const list = read(runs[0])
