@@ -14,8 +14,9 @@ paths:
   - adapters/delivery/laravel/resources/js/components/IssueChange.vue
   - adapters/delivery/laravel/resources/js/components/TrackerConsent.vue
   - adapters/delivery/laravel/resources/js/reading.ts
+  - domain/process/defaults/dialog.md
 summary: What the page that creates a task promises, why a refusal must leave nothing on the disk, and which traps of Jig, git and the session cookie it avoids.
-reviewed_at: 2026-12-24
+reviewed_at: 2026-12-26
 ---
 # The New task page
 
@@ -75,6 +76,11 @@ everything that can be known is asked first, and a refusal leaves the form as it
   only when title, description and every comment were word for word the tracker's both times and are equal, and a digest of all the
   tracker answered is the same. The agent has no part in that digest, so what it left out or cut in a copy cannot pass for "the same", and
   a text the tracker still gives is never told as gone. Whatever falls short of that is named, not guessed.
+- The agent of the dialog leads to the brief by itself: whatever the person reports, a fault of Reel's own terminal too, is what the
+  task is about. So its instruction says this first, lets it read the code but not reproduce, work round or mend anything, and
+  asks for the brief as soon as the goal is clear, with what is assumed named under it. With the ban as its last line, and a list of
+  things to find out before it, the agent questioned the person or tried to mend the fault. No test can hold this: after a change of the
+  text, try it with a real agent (a bug, a fault of the terminal, "fix it", an unclear request).
 - An id the agent chose may be taken or odd: that is told at saving, as for a typed one, and does not hold the conversation.
 
 ## Known limits
