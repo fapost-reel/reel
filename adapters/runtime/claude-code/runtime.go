@@ -61,6 +61,8 @@ type Runtime struct {
 
 	// reading is the one reading of an issue that goes.
 	reading readings
+	// asking keeps one question for the version of a program at a time.
+	asking sync.Mutex
 
 	// Set only by tests.
 	// home stands for the person's home.
@@ -75,6 +77,8 @@ type Runtime struct {
 	checksLimit time.Duration
 	// issueLimit bounds the reading of an issue, issueTime when zero.
 	issueLimit time.Duration
+	// programLimit bounds the question for the version of a program, programTime when zero.
+	programLimit time.Duration
 	// look is how often a conversation is looked at for its result, resultLook when zero.
 	look time.Duration
 }

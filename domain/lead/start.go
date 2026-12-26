@@ -18,7 +18,8 @@ import (
 // to do.
 func (l *Leader) StartManual(ctx context.Context, project, task string) (nodes.Run, error) {
 	mayStart := func(root string) error { return l.Engine.Tasks.MayStart(root, task) }
-	head, err := l.ready(ctx, project, task, mayStart, func(root string) process.Class {
+	var begun nodes.Begun
+	head, err := l.ready(ctx, project, task, &begun, mayStart, func(root string) process.Class {
 		// Files that cannot be read give no class; the start says why.
 		files, err := l.Engine.Tasks.Read(root, task)
 		if err != nil {
@@ -29,7 +30,7 @@ func (l *Leader) StartManual(ctx context.Context, project, task string) (nodes.R
 	if err != nil {
 		return nodes.Run{}, err
 	}
-	return l.Engine.StartManual(ctx, project, task, head)
+	return l.Engine.StartManual(ctx, project, task, head, begun)
 }
 
 // StartNew creates a task and starts a manual run of it. The task's folder cannot be taken back, so
@@ -43,7 +44,8 @@ func (l *Leader) StartNew(ctx context.Context, project string, task nodes.NewTas
 		return none, err
 	}
 	mayStart := func(root string) error { return l.Engine.Tasks.MayStartNew(root, task) }
-	head, err := l.ready(ctx, project, task.ID, mayStart, func(string) process.Class { return task.Class })
+	var begun nodes.Begun
+	head, err := l.ready(ctx, project, task.ID, &begun, mayStart, func(string) process.Class { return task.Class })
 	if err != nil {
 		return none, err
 	}
@@ -64,7 +66,7 @@ func (l *Leader) StartNew(ctx context.Context, project string, task nodes.NewTas
 	if err := l.Engine.CreateTask(ctx, project, task); err != nil {
 		return none, err
 	}
-	run, err := l.Engine.StartManual(ctx, project, task.ID, head)
+	run, err := l.Engine.StartManual(ctx, project, task.ID, head, begun)
 	if err != nil {
 		return none, fmt.Errorf("%w: %w", nodes.ErrTaskSaved, err)
 	}
@@ -98,8 +100,9 @@ func (l *Leader) Stands(ctx context.Context, run string) error {
 
 // ready asks what would stop a manual run of the task in the project's checkout, and gives the
 // commit it would start from. may says what Jig's files hold against the start, and is asked before
-// git and the forge. class is the task's, read once the checkout has passed.
-func (l *Leader) ready(ctx context.Context, project, task string, may func(root string) error, class func(root string) process.Class) (string, error) {
+// git and the forge. class is the task's, read once the checkout has passed. begun gets what the run is
+// to say of its start.
+func (l *Leader) ready(ctx context.Context, project, task string, begun *nodes.Begun, may func(root string) error, class func(root string) process.Class) (string, error) {
 	// Asked before anything is made or fetched, and again where the run is written.
 	if err := l.Engine.MayBegin(nodes.WorkRun); err != nil {
 		return "", err
@@ -149,13 +152,8 @@ func (l *Leader) ready(ctx context.Context, project, task string, may func(root 
 	} else if err != nil {
 		return "", err
 	}
-	if _, err := l.homeTools(p); err != nil {
+	if _, begun.Programs, err = l.surroundings(ctx, p, head, team); err != nil {
 		return "", err
-	}
-	if checkable(team) {
-		if _, err := l.place(ctx, p, head); err != nil {
-			return "", err
-		}
 	}
 	// Asked here and not only at the start: a new task's folder is made in between, and stays.
 	if err := l.Engine.CheckBranch(ctx, project, task, head); errors.Is(err, settings.ErrInvalid) {

@@ -52,7 +52,7 @@ func (m *machine) StartFix(ctx context.Context, project string, task nodes.NewTa
 	if err != nil {
 		return nodes.Run{}, err
 	}
-	return m.engine.StartFix(ctx, project, task.ID, chosen, filepath.Join(os.TempDir(), "reel-fix", task.ID), reach.Merge)
+	return m.engine.StartFix(ctx, project, task.ID, chosen, filepath.Join(os.TempDir(), "reel-fix", task.ID), nodes.Begun{Level: reach.Merge})
 }
 
 func (m *machine) Stands(context.Context, string) error { return nil }

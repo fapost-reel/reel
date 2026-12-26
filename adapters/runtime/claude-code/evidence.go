@@ -27,6 +27,8 @@ const (
 	copyDir = "before"
 	// keptLines bounds the lines of an output that are kept wherever they stand.
 	keptLines = 64 << 10
+	// gitTries is how often the copy of .git is made before the copy of the tree is given up.
+	gitTries = 5
 )
 
 // baseFile is a changed file as the base commit has it.
@@ -195,12 +197,7 @@ func (r *checkRunner) copyEntries(ctx context.Context, dir string, skip []string
 	if err != nil {
 		return err
 	}
-	flag := "-R"
-	if goruntime.GOOS == "darwin" {
-		// A clone of APFS: the copy takes no room and no time.
-		flag = "-cR"
-	}
-	args := []string{flag}
+	var from []string
 	for _, e := range entries {
 		switch {
 		case slices.Contains(skip, e.Name()):
@@ -211,18 +208,103 @@ func (r *checkRunner) copyEntries(ctx context.Context, dir string, skip []string
 			if err := r.copyEntries(ctx, ".ai", settled); err != nil {
 				return err
 			}
+		// A worktree's .git is a file, which nothing works on.
+		case dir == "." && e.Name() == ".git" && e.IsDir():
+			if err := r.copyGit(ctx); err != nil {
+				return err
+			}
 		default:
-			args = append(args, filepath.Join(a.limits.Tree, dir, e.Name()))
+			from = append(from, filepath.Join(a.limits.Tree, dir, e.Name()))
 		}
 	}
-	if len(args) == 1 {
+	if len(from) == 0 {
 		return nil
+	}
+	return r.cp(ctx, dir, from...)
+}
+
+// cp copies paths of the tree into a folder of the copy, by a command in the sandbox.
+func (r *checkRunner) cp(ctx context.Context, dir string, from ...string) error {
+	a := r.a
+	flag := "-R"
+	if goruntime.GOOS == "darwin" {
+		// A clone of APFS: the copy takes no room and no time.
+		flag = "-cR"
 	}
 	limits := a.limits
 	limits.Hosts = nil
-	_, err = a.runtime.Sandbox.Run(ctx, limits, workspace.Command{
-		Path: "/bin/cp", Args: append(args, filepath.Join(a.limits.State, copyDir, dir)),
+	_, err := a.runtime.Sandbox.Run(ctx, limits, workspace.Command{
+		Path: "/bin/cp", Args: append(append([]string{flag}, from...), filepath.Join(a.limits.State, copyDir, dir)),
 		Env: a.env(),
 	})
 	return err
+}
+
+// copyGit copies the tree's .git. git's maintenance runs in the background: it removes files under a
+// copy, and it may move objects into a new pack, so that cp succeeds and the copy lacks them. A copy
+// counts only when cp took it and .git stayed as it was meanwhile; else it is made anew.
+func (r *checkRunner) copyGit(ctx context.Context) error {
+	a := r.a
+	from := filepath.Join(a.limits.Tree, ".git")
+	for try, pause := 1, 100*time.Millisecond; ; try, pause = try+1, 2*pause {
+		before, err := listGit(from)
+		if err == nil {
+			err = r.cp(ctx, ".", from)
+		}
+		if err == nil {
+			var after map[string]gitFile
+			if after, err = listGit(from); err == nil && !maps.Equal(before, after) {
+				err = errors.New("git kept changing .git while it was copied")
+			}
+		}
+		if err == nil || try == gitTries {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(pause):
+		}
+		if err := a.root.RemoveAll(path.Join(copyDir, ".git")); err != nil {
+			return err
+		}
+	}
+}
+
+// gitFile is what tells that a file of .git is still the one it was.
+type gitFile struct{ size, written int64 }
+
+// listGit lists the files of .git by their names in it.
+func listGit(root string) (map[string]gitFile, error) {
+	files := map[string]gitFile{}
+	return files, filepath.WalkDir(root, func(at string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
+			return err
+		}
+		name, err := filepath.Rel(root, at)
+		if err != nil {
+			return err
+		}
+		if name = filepath.ToSlash(name); comesAndGoes(name) {
+			return nil
+		}
+		info, err := e.Info()
+		if err != nil {
+			return err
+		}
+		files[name] = gitFile{info.Size(), info.ModTime().UnixNano()}
+		return nil
+	})
+}
+
+// comesAndGoes says of a file of .git that no check needs it: git writes it and takes it away as it
+// works, so it says nothing about the copy. A lock of the index or of a ref is no such file.
+func comesAndGoes(name string) bool {
+	dir, base := path.Split(name)
+	if base == "gc.pid" || base == "gc.pid.lock" {
+		return true
+	}
+	// Submodules keep their objects under modules.
+	return (strings.HasPrefix(base, "tmp_") || strings.HasSuffix(base, ".lock")) &&
+		slices.Contains(strings.Split(dir, "/"), "objects")
 }

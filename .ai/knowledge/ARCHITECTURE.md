@@ -20,7 +20,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **The core** (feature-core-model) — plain Go packages; `nodes` depends on the others, never the reverse:
   - **process** (`domain/process`) — a project's process: routes and stages, Reel's default process file and stage
     instructions, a project's override of them, and the versions of both (feature-process-file);
-  - **verify** (`domain/verify`) — which project checks and scripts of a gate run, what they came to, what the profiles ask a tree to be given and which risk tests are proven, over a
+  - **verify** (`domain/verify`) — which project checks and scripts of a gate run, what they came to, what the profiles ask a tree to be given, which version of a program the project asks for and which risk tests are proven, over a
     tree and a runner it is given;
   - **knowledge** (`domain/knowledge`) — which documents a stage is given, their check and the decisions about
     them, as in Jig, and what the program judges and writes in what consolidation left (feature-knowledge);
@@ -89,7 +89,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     page "Waiting for you" (`handlers/waiting`), shows and arranges the queue (feature-queue-page), takes a person's
     decisions on knowledge (feature-knowledge-page), shows the specifications with their roadmaps (feature-specs-page), and has the settings of a project and of the machine;
   - `cmd/reel-demo` — for development: runs of a fake executor in a data directory of its own.
-- **Where a node works** (`domain/workspace`) — the ports of the sandbox, of the trees and of the containers, with their adapters
+- **Where a node works** (`domain/workspace`) — the ports of the sandbox, of the programs it finds, of the trees and of the containers, with their adapters
   `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox), and `adapters/container/docker`,
   which runs a project's checks in its Devilbox container (adr-20261225-checks-run-in-the-container-a-person-allowed). The set of
   projects git is held off lies there too, and whoever starts git asks it. Two starts there have no
@@ -102,7 +102,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   the project's checks and its scripts at the gates too, for ship through the port `Gates`
   (adr-20261224-the-projects-scripts-guard-three-gates), and the short step that reads an issue, outside any run. An
   agent runs on a token of its own, read through the secrets port when an attempt starts, never on the person's login
-  (adr-20261222-a-node-runs-on-a-token-of-its-own).
+  (adr-20261222-a-node-runs-on-a-token-of-its-own). It also asks a program for its version as a check would find it.
 - **Conversations** (adr-20261224-one-terminal-is-one-socket-and-one-agent) — a person talks with an agent in a terminal on the
   page: the port `Talker` (`domain/executors`), which Claude Code fills; `domain/lead` gives the agent a copy of the project and
   cleans up; `adapters/delivery/laravel/terminal` is the ticket and the WebSocket. One is the dialog about a new task, no node:

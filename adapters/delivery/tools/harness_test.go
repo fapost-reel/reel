@@ -45,7 +45,7 @@ func (m machine) StartFix(ctx context.Context, project string, task nodes.NewTas
 	if err := m.engine.Store.Read(ctx, func(tx nodes.Tx) (err error) { p, err = tx.Project(project); return err }); err != nil {
 		return nodes.Run{}, err
 	}
-	return m.engine.StartFix(ctx, project, task.ID, chosen, filepath.Join(os.TempDir(), "reel-fix", task.ID), p.Reach)
+	return m.engine.StartFix(ctx, project, task.ID, chosen, filepath.Join(os.TempDir(), "reel-fix", task.ID), nodes.Begun{Level: p.Reach})
 }
 
 func (m machine) Stands(context.Context, string) error { return nil }

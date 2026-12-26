@@ -1,11 +1,17 @@
 package claudecode
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	goruntime "runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -308,6 +314,172 @@ func TestACopyThatCannotBeMade(t *testing.T) {
 	doc := string(res.Artifact)
 	if artifacts.ChecksOf(res.Artifact) != "blocked" || f.ran() || strings.Contains(doc, f.request.Tree) ||
 		!strings.Contains(doc, "risk test: x_test.go: blocked (the copy of the tree could not be made: no space left in <tree>") {
+		t.Errorf("%s %+v\n%s", res.Status, res.Failure, doc)
+	}
+}
+
+// Why .git is copied apart: cp reads the list of a folder and copies its files after, so one that is
+// removed meanwhile ends it in an error. The unread pipe holds cp in the middle of the folder.
+func TestCpFailsOnAFileThatIsGone(t *testing.T) {
+	t.Parallel()
+	from, to := filepath.Join(realDir(t), "from"), filepath.Join(realDir(t), "to")
+	// The names make what cp says far longer than a pipe and its own buffer hold.
+	names := make([]string, 3000)
+	for i := range names {
+		names[i] = fmt.Sprintf("%s%04d", strings.Repeat("n", 100), i)
+		write(t, filepath.Join(from, "d", names[i]), "x")
+	}
+	flag := "-Rv"
+	if goruntime.GOOS == "darwin" {
+		flag = "-cRv"
+	}
+	ctx, stop := context.WithTimeout(context.Background(), patience)
+	defer stop()
+	cmd := exec.CommandContext(ctx, "/bin/cp", flag, from, to)
+	var said bytes.Buffer
+	cmd.Stderr = &said
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	lines := bufio.NewReader(out)
+	for {
+		line, err := lines.ReadString('\n')
+		if err != nil {
+			t.Fatalf("cp named no file of the folder: %v %s", err, said.String())
+		}
+		if strings.Contains(line, "/d/nnn") {
+			break
+		}
+	}
+	var gone []string
+	for _, name := range names {
+		if _, err := os.Lstat(filepath.Join(to, "d", name)); errors.Is(err, fs.ErrNotExist) {
+			if err := os.Remove(filepath.Join(from, "d", name)); err != nil {
+				t.Fatal(err)
+			}
+			gone = append(gone, name)
+		}
+	}
+	if _, err := io.Copy(io.Discard, lines); err != nil {
+		t.Fatal(err)
+	}
+	var exit *exec.ExitError
+	if err := cmd.Wait(); !errors.As(err, &exit) || !slices.ContainsFunc(gone, func(name string) bool { return strings.Contains(said.String(), name) }) {
+		t.Errorf("%d files gone, cp ended with %v: %.500s", len(gone), err, said.String())
+	}
+}
+
+// onCopy calls before ahead of each cp of a copy; git and work say what that one takes.
+func onCopy(f *fixtureRun, before func(git, work bool, to string) error) {
+	f.sandbox.git = func(_ context.Context, args []string) error {
+		if len(args) == 0 || args[0] != "-cR" && args[0] != "-R" {
+			return nil
+		}
+		takes := func(end string) bool {
+			return slices.ContainsFunc(args, func(a string) bool { return strings.HasSuffix(a, end) })
+		}
+		return before(takes("/.git"), takes("/kept.txt"), args[len(args)-1])
+	}
+}
+
+// A copy of .git counts only when cp took all of it and git left it alone meanwhile.
+func TestTheCopyOfGit(t *testing.T) {
+	t.Parallel()
+	pack := func(n int) string { return fmt.Sprintf(".git/objects/pack/pack-%d.pack", n) }
+	for name, c := range map[string]struct {
+		// during is what happens while the n-th cp of .git runs; an error is cp's.
+		during func(t *testing.T, tree, to string, n int) error
+		// again is how many copies of .git were made over; holds is a file every copy has to have.
+		again int
+		holds string
+		// blocked is why no copy was made.
+		blocked string
+	}{
+		"cp fails": {again: 1, holds: ".git/HEAD", during: func(t *testing.T, _, to string, n int) error {
+			if n > 1 {
+				return nil
+			}
+			write(t, filepath.Join(to, ".git", "partial"), "half\n")
+			return errors.New("cp: a file is gone")
+		}},
+		"a new pack": {again: 1, holds: pack(1), during: func(t *testing.T, tree, _ string, n int) error {
+			if n == 1 {
+				write(t, filepath.Join(tree, pack(n)), "new\n")
+			}
+			return nil
+		}},
+		"files that come and go": {holds: ".git/HEAD", during: func(t *testing.T, tree, _ string, n int) error {
+			for _, file := range []string{"objects/maintenance.lock", "modules/m/objects/pack/tmp_pack_1", "gc.pid", "gc.pid.lock"} {
+				write(t, filepath.Join(tree, ".git", file), fmt.Sprint(n))
+			}
+			return nil
+		}},
+		"git never rests": {blocked: "git kept changing .git while it was copied", during: func(t *testing.T, tree, _ string, n int) error {
+			write(t, filepath.Join(tree, pack(n)), "new\n")
+			return nil
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			pass := proves(nil)
+			f := changedRun(t, func(line, in string, without bool) checked {
+				if c.blocked != "" {
+					t.Error("run without a copy")
+				} else if _, err := os.Stat(filepath.Join(in, c.holds)); err != nil {
+					t.Error(err)
+				}
+				if _, err := os.Stat(filepath.Join(in, ".git", "partial")); err == nil {
+					t.Error("what a failed cp left is in the copy")
+				}
+				return pass(line, in, without)
+			})
+			gits, works := 0, 0
+			onCopy(f, func(git, work bool, to string) error {
+				if work {
+					works++
+				}
+				if !git {
+					return nil
+				}
+				gits++
+				return c.during(t, f.request.Tree, to, gits)
+			})
+			res := result(t, f.start(t))
+			doc := string(res.Artifact)
+			if c.blocked != "" {
+				if gits != 5 || artifacts.ChecksOf(res.Artifact) != "blocked" || f.ran() ||
+					!strings.Contains(doc, "risk test: x_test.go: blocked (the copy of the tree could not be made: "+c.blocked) {
+					t.Errorf("%d copies of .git, %s\n%s", gits, res.Status, doc)
+				}
+				return
+			}
+			if works != 2 || gits != works+c.again || artifacts.ChecksOf(res.Artifact) != "passed" ||
+				!strings.Contains(doc, "\nrisk test: x_test.go: pass (") {
+				t.Errorf("%d copies of .git, %d of the work, %s\n%s", gits, works, res.Status, doc)
+			}
+		})
+	}
+}
+
+// A file of the work that is gone is an error still, unlike one of .git.
+func TestAFileOfTheWorkThatIsGone(t *testing.T) {
+	t.Parallel()
+	f := changedRun(t, proves(func(string) { t.Error("run without a copy") }))
+	onCopy(f, func(_, work bool, _ string) error {
+		if !work {
+			return nil
+		}
+		return os.Remove(filepath.Join(f.request.Tree, "kept.txt"))
+	})
+	res := result(t, f.start(t))
+	doc := string(res.Artifact)
+	// The file is gone from the tree too, so the verification fails for that as well.
+	if artifacts.ChecksOf(res.Artifact) == "passed" || f.ran() || strings.Contains(doc, f.request.Tree) || strings.Contains(doc, f.runtime.Data) ||
+		!strings.Contains(doc, "risk test: x_test.go: blocked (the copy of the tree could not be made: ") || !strings.Contains(doc, "<tree>/kept.txt") {
 		t.Errorf("%s %+v\n%s", res.Status, res.Failure, doc)
 	}
 }

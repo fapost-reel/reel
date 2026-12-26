@@ -482,7 +482,7 @@ func TestAFixAboveT0IsAskedTwice(t *testing.T) {
 		e := w.engine(w.store)
 		chosen, err := e.PrepareFix(w.ctx, w.project, "a", base)
 		w.must(err)
-		r, err := e.StartFix(w.ctx, w.project, "a", chosen, "/work/trees/a", reach.Merge)
+		r, err := e.StartFix(w.ctx, w.project, "a", chosen, "/work/trees/a", nodes.Begun{Level: reach.Merge})
 		w.must(err)
 		w.outbox.state.Passed = 1
 		stop := w.daemon(w.store)
