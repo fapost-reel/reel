@@ -203,6 +203,27 @@ func (s *starter) ReadRelease(ctx context.Context, project string, known *lead.R
 	return s.leader.ReadRelease(ctx, project, known, prefix)
 }
 
+func (s *starter) PlanRelease(ctx context.Context, project string, chosen []string) error {
+	if s.lost.Load() {
+		return errors.New("Reel could not take up its work when it started: " + startAgain)
+	}
+	return s.leader.PlanRelease(ctx, project, chosen)
+}
+
+func (s *starter) ChangeRelease(ctx context.Context, project, task string, wait bool, revision int64) error {
+	if s.lost.Load() {
+		return errors.New("Reel could not take up its work when it started: " + startAgain)
+	}
+	return s.leader.ChangeRelease(ctx, project, task, wait, revision)
+}
+
+func (s *starter) DropRelease(ctx context.Context, project, task string, revision int64) error {
+	if s.lost.Load() {
+		return errors.New("Reel could not take up its work when it started: " + startAgain)
+	}
+	return s.leader.DropRelease(ctx, project, task, revision)
+}
+
 func (s *starter) SendDecisions(ctx context.Context, project string, decisions []knowledge.Decision) (nodes.FileChange, error) {
 	if s.lost.Load() {
 		return nodes.FileChange{}, errors.New("Reel could not take up its work when it started: " + startAgain)

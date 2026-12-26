@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ask } from '../actions'
+import { ask, useAction } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
 import CopyId from '../components/CopyId.vue'
 import Icon from '../components/Icon.vue'
 import Status from '../components/Status.vue'
 import { forgeWords } from '../forge'
 import { day } from '../format'
-import { detail, merged, standing, type Read } from '../release'
+import { detail, merged, standing, type Read, type Task } from '../release'
 import { frameProps, useLive } from '../socket'
 import type { Frame } from '../types'
 import '../../css/queue.css'
@@ -99,7 +99,45 @@ const since = computed(() => (tag.value ? tag.value.number : read.value!.release
 // A long list is folded until asked.
 const all = ref({ changes: false, queue: false })
 const changes = computed(() => (all.value.changes ? read.value!.changes : read.value!.changes.slice(0, 5)))
-const queue = computed(() => (all.value.queue ? read.value!.queue : read.value!.queue.slice(0, 3)))
+const queue = computed(() => (all.value.queue ? rest.value : rest.value.slice(0, 3)))
+// What a plan waits for is chosen on the page until it is planned, and in the queue after.
+const chosen = ref<string[]>([])
+const plan = computed(() => read.value?.plan ?? null)
+/** Whether the plan, or what is chosen for one, can still be changed. */
+const open = computed(() => !!read.value && !read.value.queueError && !plan.value?.started && !plan.value?.left)
+const picked = computed(() => chosen.value.map((id) => read.value!.queue.find((t) => t.id === id)).filter((t): t is Task => !!t))
+const waits = computed(() => (plan.value ? plan.value.waits : picked.value))
+const rest = computed(() => (plan.value ? read.value!.queue : read.value!.queue.filter((t) => !chosen.value.includes(t.id))))
+const waitsSaid = computed(() => {
+    if (!plan.value) return picked.value.length ? picked.value.length + ' chosen' : 'nothing chosen'
+    if (!plan.value.chosen) return 'nothing chosen'
+    return plan.value.waits.length === plan.value.chosen ? plan.value.chosen + ' chosen' : plan.value.waits.length + ' of ' + plan.value.chosen
+})
+const named = (ids: string[]) => (ids.length > 1 ? ids.slice(0, -1).join(', ') + ' and ' + ids.at(-1) : ids[0])
+
+const { busy, refusal, post } = useAction()
+/** What was pressed last: a task's row, or "" for the foot of the page; why it failed is said there. */
+const pressed = ref('')
+const dropping = ref(false)
+function write(at: string, what: 'plan' | 'wait' | 'drop', data: Record<string, unknown>) {
+    pressed.value = at
+    dropping.value = false
+    post('/projects/' + props.project.id + '/release/' + what, data, { onFinish: () => void load(true) })
+}
+const planned = () => write('', 'plan', { tasks: picked.value.map((t) => t.id) })
+function add(id: string) {
+    if (plan.value) write(id, 'wait', { task: id, wait: true, revision: read.value!.revision })
+    else chosen.value = [...chosen.value, id]
+}
+function takeOut(id: string) {
+    if (plan.value) write(id, 'wait', { task: id, wait: false, revision: read.value!.revision })
+    else chosen.value = chosen.value.filter((one) => one !== id)
+}
+const drop = () => write('', 'drop', { task: plan.value!.task, revision: read.value!.revision })
+/** Why a press at a row failed; said at the foot when the row is gone. */
+const failedAt = (id: string) => (pressed.value === id ? refusal.value : '')
+const atFoot = computed(() => (pressed.value && [...waits.value, ...rest.value.slice(0, queue.value.length)].some((t) => t.id === pressed.value) ? '' : refusal.value))
+
 const request = (n: number) => (n ? forge.value.Request + ' ' + forge.value.sigil + n : '')
 </script>
 
@@ -138,14 +176,16 @@ const request = (n: number) => (n ? forge.value.Request + ' ' + forge.value.sigi
                 <p v-if="read.plan?.others.length" class="banner quiet">
                     <Icon name="pause" /><span class="banner-text">More than one release task is queued: also {{ read.plan.others.join(', ') }}.</span>
                 </p>
-                <section v-if="read.plan" aria-labelledby="rel-waits">
-                    <h2 id="rel-waits" class="queue-head">Waits for <span class="c3">{{ !read.plan.chosen ? 'nothing chosen' : read.plan.waits.length === read.plan.chosen ? read.plan.chosen + ' chosen' : read.plan.waits.length + ' of ' + read.plan.chosen }}</span></h2>
-                    <p v-if="!read.plan.waits.length" class="rel-line c2">{{ read.plan.chosen ? 'Everything chosen is merged.' : 'The release waits for nothing.' }}</p>
+                <section v-if="(plan && !plan.left) || (!plan && open)" aria-labelledby="rel-waits">
+                    <h2 id="rel-waits" class="queue-head">Waits for <span class="c3">{{ waitsSaid }}</span></h2>
+                    <p v-if="!waits.length" class="rel-line c2">{{ !plan ? 'Add tasks from the queue below, or plan the release with what is merged.' : plan.chosen ? 'Everything chosen is merged.' : 'The release waits for nothing.' }}</p>
                     <ul v-else>
-                        <li v-for="t in read.plan.waits" :key="t.id" class="rel-row">
+                        <li v-for="t in waits" :key="t.id" class="rel-row">
                             <div class="what"><b>{{ t.title || t.id }}</b><code>{{ t.id }}</code><CopyId :id="t.id" /></div>
                             <Status :said="standing(t)" />
                             <span class="why c2">{{ detail(t) }}</span>
+                            <button v-if="open" type="button" class="btn small" :disabled="busy" @click="takeOut(t.id)">Take out</button>
+                            <p v-if="failedAt(t.id)" class="rel-refused" role="alert">{{ failedAt(t.id) }}</p>
                         </li>
                     </ul>
                 </section>
@@ -166,18 +206,41 @@ const request = (n: number) => (n ? forge.value.Request + ' ' + forge.value.sigi
                     <Icon name="failed" class="tone-fail" /><span class="banner-text">{{ read.queueError }}</span>
                 </p>
                 <section v-else aria-labelledby="rel-queue">
-                    <h2 id="rel-queue" class="queue-head">In the queue <span class="c3">{{ read.queue.length }}</span> <span class="c2 queue-note">The order is set on the page Queue.</span></h2>
-                    <p v-if="!read.queue.length" class="rel-line c2">The queue holds nothing else.</p>
+                    <h2 id="rel-queue" class="queue-head">In the queue <span class="c3">{{ rest.length }}</span> <span class="c2 queue-note">The order is set on the page Queue.</span></h2>
+                    <p v-if="!rest.length" class="rel-line c2">The queue holds nothing else.</p>
                     <ul v-else>
                         <li v-for="t in queue" :key="t.id" class="rel-row">
                             <div class="what"><b>{{ t.title || t.id }}</b><code>{{ t.id }}</code><CopyId :id="t.id" /></div>
                             <Status :said="standing(t)" />
                             <span class="why c2">{{ detail(t) }}</span>
+                            <button v-if="open" type="button" class="btn small" :disabled="busy" @click="add(t.id)">Add</button>
+                            <p v-if="failedAt(t.id)" class="rel-refused" role="alert">{{ failedAt(t.id) }}</p>
                         </li>
                     </ul>
-                    <p v-if="queue.length < read.queue.length" class="rel-line"><button type="button" class="btn small ghost" @click="all.queue = true">Show {{ read.queue.length - queue.length }} more</button></p>
+                    <p v-if="queue.length < rest.length" class="rel-line"><button type="button" class="btn small ghost" @click="all.queue = true">Show {{ rest.length - queue.length }} more</button></p>
                 </section>
             </template>
         </div>
+        <template v-if="read && !read.queueError" #dock>
+            <div class="rel-bar">
+                <template v-if="!plan">
+                    <p><template v-if="picked.length">{{ picked.length === 1 ? '1 task' : picked.length + ' tasks' }} chosen. </template>Planning files one task, <code>{{ read.next }}</code><template v-if="picked.length">, that waits for {{ picked.length === 1 ? 'it' : 'them' }} in the queue.</template><template v-else>. The autopilot never takes it.</template></p>
+                    <button type="button" class="btn primary" :disabled="busy" @click="planned">Plan the release</button>
+                </template>
+                <p v-else-if="plan.started"><code>{{ plan.task }}</code> was started in Jig: finish it there.</p>
+                <template v-else>
+                    <p v-if="dropping">Drop <code>{{ plan.task }}</code>? It is given up in Jig and leaves the queue.</p>
+                    <p v-else-if="plan.left"><code>{{ plan.task }}</code> is out of the queue and not given up in Jig. Drop the plan to finish.</p>
+                    <p v-else-if="plan.waits.length"><b>The release waits for {{ named(plan.waits.map((t) => t.id)) }}.</b> Take {{ plan.waits.length === 1 ? 'it' : 'them' }} out to release without {{ plan.waits.length === 1 ? 'it' : 'them' }}.</p>
+                    <p v-else><b>Everything is in.</b></p>
+                    <span v-if="dropping" class="rel-ask" @keydown.escape="dropping = false">
+                        <button type="button" class="btn danger" :disabled="busy" @click="drop">Drop the plan</button>
+                        <button type="button" class="btn ghost" @click="dropping = false">Keep it</button>
+                    </span>
+                    <button v-else type="button" class="btn" :disabled="busy" @click="dropping = true">Drop the plan</button>
+                </template>
+                <p v-if="atFoot" class="rel-refused" role="alert">{{ atFoot }}</p>
+            </div>
+        </template>
     </AppLayout>
 </template>

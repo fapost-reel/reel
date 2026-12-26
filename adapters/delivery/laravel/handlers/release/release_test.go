@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +27,24 @@ type leader struct {
 	read     []lead.Release
 	known    []*lead.Release
 	prefixes []*string
+	// did are the writes that came, refuse what they are answered with.
+	did    []string
+	refuse error
+}
+
+func (l *leader) PlanRelease(_ context.Context, _ string, chosen []string) error {
+	l.did = append(l.did, "plan "+strings.Join(chosen, ","))
+	return l.refuse
+}
+
+func (l *leader) ChangeRelease(_ context.Context, _, task string, wait bool, revision int64) error {
+	l.did = append(l.did, fmt.Sprintf("wait %s %v %d", task, wait, revision))
+	return l.refuse
+}
+
+func (l *leader) DropRelease(_ context.Context, _, task string, revision int64) error {
+	l.did = append(l.did, fmt.Sprintf("drop %s %d", task, revision))
+	return l.refuse
 }
 
 func (l *leader) ReadRelease(_ context.Context, _ string, known *lead.Release, prefix *string) (lead.Release, error) {
@@ -43,7 +63,8 @@ func (l *leader) ReadRelease(_ context.Context, _ string, known *lead.Release, p
 func given() lead.Release {
 	at := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	return lead.Release{
-		Since: release.Since{Tip: tip, Release: strings.Repeat("1", 40), Tag: release.Tag{Name: "v0.1.0", Number: "0.1.0"}, Tagged: at, Through: strings.Repeat("2", 40)},
+		Revision: 7,
+		Since:    release.Since{Tip: tip, Release: strings.Repeat("1", 40), Tag: release.Tag{Name: "v0.1.0", Number: "0.1.0"}, Tagged: at, Through: strings.Repeat("2", 40)},
 		Changes: []lead.ReleaseChange{
 			{Landed: release.Landed{Commit: strings.Repeat("3", 40), Title: "Lead a project <b>by conversation</b>", Request: 141, At: at.Add(96 * time.Hour)}, Task: "project-conversations"},
 			{Landed: release.Landed{Commit: strings.Repeat("4", 40), Title: "Pushed as it is", At: at}},
@@ -159,5 +180,51 @@ func TestTheChosenTagsGoWithTheReading(t *testing.T) {
 	read(e, at+"?live=1&prefix=made-up")
 	if l.known[5] != nil {
 		t.Errorf("held for a prefix of nothing: %+v", l.known[5])
+	}
+}
+
+func TestWhatThePageWritesReachesTheLeader(t *testing.T) {
+	l := &leader{read: []lead.Release{given()}}
+	e, _ := served(t, l)
+	at := "/projects/" + e.Project.ID + "/release"
+	send := func(path, body string) (refusal string) {
+		page := e.Post(at, at+path, body)
+		if page.Component != "Release" {
+			e.Fatalf("%s: %d %q", path, page.Status, page.Component)
+		}
+		var errs map[string]string
+		page.Prop(e, "errors", &errs)
+		return errs["action"]
+	}
+	for _, c := range [][2]string{
+		{"/plan", `{"tasks":["a","b"]}`},
+		{"/wait", `{"task":"a","wait":true,"revision":7}`},
+		{"/wait", `{"task":"b","wait":false,"revision":8}`},
+		{"/drop", `{"task":"release-notes-2026-12-30","revision":7}`},
+	} {
+		if refusal := send(c[0], c[1]); refusal != "" {
+			t.Errorf("%s: %q", c[0], refusal)
+		}
+	}
+	want := []string{"plan a,b", "wait a true 7", "wait b false 8", "drop release-notes-2026-12-30 7"}
+	if !slices.Equal(l.did, want) {
+		t.Errorf("%q, want %q", l.did, want)
+	}
+	// Without the revision it read, a change is made over anything.
+	for _, path := range []string{"/wait", "/drop"} {
+		if refusal := send(path, `{"task":"a"}`); refusal == "" || len(l.did) != len(want) {
+			t.Errorf("%s: %q, %q", path, refusal, l.did)
+		}
+	}
+	l.refuse = fmt.Errorf("%w: a release is planned already", nodes.ErrRefused)
+	if refusal := send("/plan", `{"tasks":[]}`); refusal != "A release is planned already." {
+		t.Errorf("%q", refusal)
+	}
+	l.refuse = nil
+	if page := e.PostWithoutToken(at+"/plan", `{"tasks":[]}`); page.Status != 403 {
+		t.Errorf("without the token: %d", page.Status)
+	}
+	if page := e.Post(at, "/projects/nope/release/plan", `{"tasks":[]}`); page.Status != 404 {
+		t.Errorf("an unknown project: %d", page.Status)
 	}
 }

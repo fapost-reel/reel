@@ -35,6 +35,10 @@ export interface Plan {
     chosen: number
     waits: Task[]
     others: string[]
+    /** The release is under way, and its plan is not changed any more. */
+    started: boolean
+    /** It is out of the queue and not given up: a drop finishes it. */
+    left: boolean
 }
 
 export interface Read {
@@ -55,6 +59,10 @@ export interface Read {
     plan: Plan | null
     queue: Task[]
     queueError: string
+    /** The queue's, which a change of the plan answers with. */
+    revision: number
+    /** The name the task of a plan would have, "" while one is planned. */
+    next: string
 }
 
 const said = (icon: Said['icon'], label: string, tone: Said['tone']): Said => ({ icon, label, tone })

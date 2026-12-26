@@ -1,3 +1,4 @@
+import { router } from '@inertiajs/vue3'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref, type Ref } from 'vue'
@@ -10,7 +11,18 @@ import type { Forge } from './types'
 const server = vi.hoisted(() => ({ ask: vi.fn(), connection: undefined as unknown as Ref<string> }))
 vi.mock('./socket', () => ({ frameProps: ['now'], useLive: () => server.connection }))
 vi.mock('./actions', async (original) => ({ ...(await original<typeof import('./actions')>()), ask: server.ask }))
+vi.mock('@inertiajs/vue3', async (original) => ({ ...(await original<typeof import('@inertiajs/vue3')>()), router: { post: vi.fn() } }))
 enableAutoUnmount(afterEach)
+
+const posted = () => vi.mocked(router.post).mock.calls.map(([path, data]) => [path, data])
+/** Answers the last write as the daemon does: with a refusal, or with none. */
+async function answered_(refusal = '') {
+    const options = vi.mocked(router.post).mock.lastCall![2]!
+    if (refusal) options.onError!({ action: refusal })
+    else await options.onSuccess?.({} as never)
+    await options.onFinish?.({} as never)
+    await flushPromises()
+}
 
 // The handler's own answer: a Go test holds the file to it.
 const fixture = () => JSON.parse(answered) as Read
@@ -19,13 +31,14 @@ beforeEach(() => {
     answer = fixture()
     server.connection = ref('live')
     server.ask.mockReset().mockImplementation(async () => structuredClone(answer))
+    vi.mocked(router.post).mockReset()
 })
 
 const frame = {
     projects: [], project: { id: 'p', name: 'shop', path: '/shop' }, autopilot: { position: 'free' as const, suspended: '', reach: 'merge' as const },
     runs: [], decided: [], decidedCount: 0, now: '2026-12-25T09:05:00Z',
 }
-const layout = { template: '<div><slot name="title" /><slot /></div>' }
+const layout = { template: '<div><slot name="title" /><slot /><slot name="dock" /></div>' }
 async function show(forge?: Forge) {
     const page = mount(Release, { props: { ...frame, forge }, attachTo: document.body, global: { stubs: { AppLayout: layout } } })
     await flushPromises()
@@ -55,8 +68,7 @@ describe('the release page', () => {
         expect(section(page, 'In the queue').find('h2').text()).toBe('In the queue 2 The order is set on the page Queue.')
         expect(said(rows(page, 'In the queue')[0]!)).toEqual(['Conversations go on', 'conversations-live-on', 'Running', 'Autopilot, P5'])
         expect(said(rows(page, 'In the queue')[1]!)).toEqual(['Say what Reel cannot carry', 'what-reel-cannot-carry', 'In the queue', 'Waits for connect-a-project'])
-        // Each id can be copied, and nothing here plans or changes a release.
-        expect(page.findAll('button').map((b) => b.attributes('aria-label'))).toEqual(
+        expect(page.findAll('button').map((b) => b.attributes('aria-label')).filter(Boolean)).toEqual(
             ['connect-a-project', 'project-conversations', 'conversations-live-on', 'what-reel-cannot-carry'].map((id) => 'Copy the id ' + id))
         expect(asked()).toEqual(['/projects/p/release/read'])
     })
@@ -99,7 +111,7 @@ describe('the release page', () => {
         expect(page.find('.rel-head h2').text()).toBe('The first release')
         expect(page.find('.rel-head p').text()).toBe('The project has no release yet: no tag names a number. The notes of a first release tell what the project does, not every pull request.')
         expect(section(page, 'Already in').find('h2').text()).toBe('Already in, since the first commit 2')
-        expect(section(page, 'Waits for')).toBeUndefined()
+        expect(section(page, 'Waits for').find('h2').text()).toBe('Waits for nothing chosen')
 
         answer = { ...fixture(), tag: null, described: false, plan: null }
         page = await show()
@@ -181,6 +193,94 @@ describe('the release page', () => {
         await page.setProps({ now: '2026-12-25T09:07:00Z' })
         await flushPromises()
         expect(page.find('.banner').text()).toContain('as it was last seen. The forge was not reached.')
+    })
+
+    /** The buttons that write, and those of them that are blue. */
+    const acts = (page: Page) => page.findAll('button.btn').filter((b) => !b.attributes('aria-label')).map((b) => b.text()).filter((name) => !name.startsWith('Show '))
+    const blue = (page: Page) => page.findAll('button.primary').map((b) => b.text())
+    const bar = (page: Page) => page.find('.rel-bar p').text()
+    const base = '/projects/p/release'
+
+    it('plans a release where the branch was not read', async () => {
+        answer = { ...answer, commit: '', released: '', tag: null, why: 'At the level Commit Reel asks the forge nothing.', changes: [], plan: null, next: 'release-notes-2026-12-30' }
+        const page = await show()
+        expect(acts(page)).toContain('Plan the release')
+    })
+
+    it('plans a release with what is chosen on the page', async () => {
+        answer.plan = null
+        answer.next = 'release-notes-2026-12-30'
+        const page = await show()
+        expect(section(page, 'Waits for').find('h2').text()).toBe('Waits for nothing chosen')
+        expect(section(page, 'Waits for').text()).toContain('Add tasks from the queue below, or plan the release with what is merged.')
+        expect(bar(page)).toBe('Planning files one task, release-notes-2026-12-30. The autopilot never takes it.')
+        expect(acts(page)).toEqual(['Add', 'Add', 'Plan the release'])
+        expect(blue(page)).toEqual(['Plan the release'])
+
+        await button(page, 'Add').trigger('click')
+        expect(rows(page, 'Waits for').map((r) => said(r)[1])).toEqual(['conversations-live-on'])
+        expect(rows(page, 'In the queue')).toHaveLength(1)
+        expect(bar(page)).toBe('1 task chosen. Planning files one task, release-notes-2026-12-30, that waits for it in the queue.')
+        await button(page, 'Add').trigger('click')
+        expect(bar(page)).toBe('2 tasks chosen. Planning files one task, release-notes-2026-12-30, that waits for them in the queue.')
+        await button(page, 'Take out').trigger('click')
+        expect(posted()).toEqual([])
+        await button(page, 'Plan the release').trigger('click')
+        expect(posted()).toEqual([[base + '/plan', { tasks: ['what-reel-cannot-carry'] }]])
+        await answered_('A release is planned already, as x. Reload the page.')
+        expect(page.find('.rel-bar [role="alert"]').text()).toBe('A release is planned already, as x. Reload the page.')
+    })
+
+    it('adds to and takes out of a planned release, and says what it waits for', async () => {
+        const page = await show()
+        expect(bar(page)).toBe('The release waits for connect-a-project. Take it out to release without it.')
+        expect(acts(page)).toEqual(['Take out', 'Add', 'Add', 'Drop the plan'])
+        expect(blue(page)).toEqual([])
+        await button(page, 'Take out').trigger('click')
+        expect(posted().at(-1)).toEqual([base + '/wait', { task: 'connect-a-project', wait: false, revision: 7 }])
+        const before = asked().length
+        await answered_()
+        expect(asked().length).toBe(before + 1)
+        await button(page, 'Add').trigger('click')
+        expect(posted().at(-1)).toEqual([base + '/wait', { task: 'conversations-live-on', wait: true, revision: 7 }])
+        await answered_('Nothing was changed: the queue moved.')
+        expect(rows(page, 'In the queue')[0]!.find('[role="alert"]').text()).toBe('Nothing was changed: the queue moved.')
+        expect(page.findAll('[role="alert"]')).toHaveLength(1)
+
+        answer.plan!.waits = [queued('x', { state: 'not_started' }), queued('y', { state: 'broken' })]
+        await page.setProps({ now: '2026-12-25T09:06:00Z' })
+        await flushPromises()
+        expect(bar(page)).toBe('The release waits for x and y. Take them out to release without them.')
+    })
+
+    it('asks before it drops a plan, and only once everything is in says so', async () => {
+        answer.plan!.waits = []
+        const page = await show()
+        expect(bar(page)).toBe('Everything is in.')
+        expect(blue(page)).toEqual([])
+        await button(page, 'Drop the plan').trigger('click')
+        expect(posted()).toEqual([])
+        expect(page.find('.rel-bar').text()).toContain('Drop release-notes-2026-12-30? It is given up in Jig and leaves the queue.')
+        expect(acts(page).slice(-2)).toEqual(['Drop the plan', 'Keep it'])
+        await button(page, 'Keep it').trigger('click')
+        expect(page.find('.rel-bar').text()).not.toContain('given up')
+        await button(page, 'Drop the plan').trigger('click')
+        await button(page, 'Drop the plan').trigger('click')
+        expect(posted()).toEqual([[base + '/drop', { task: 'release-notes-2026-12-30', revision: 7 }]])
+    })
+
+    it('offers nothing to change on a release that is under way, and only a drop for one left out of the queue', async () => {
+        answer.plan!.started = true
+        const page = await show()
+        expect(bar(page)).toBe('release-notes-2026-12-30 was started in Jig: finish it there.')
+        expect(acts(page)).toEqual([])
+
+        answer.plan = { task: 'release-notes-2026-12-30', chosen: 0, waits: [], others: [], started: false, left: true }
+        await page.setProps({ now: '2026-12-25T09:06:00Z' })
+        await flushPromises()
+        expect(bar(page)).toBe('release-notes-2026-12-30 is out of the queue and not given up in Jig. Drop the plan to finish.')
+        expect(acts(page)).toEqual(['Drop the plan'])
+        expect(section(page, 'Waits for')).toBeUndefined()
     })
 
     it('stands in the rail after the queue', () => {

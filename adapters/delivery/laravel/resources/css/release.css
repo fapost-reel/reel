@@ -10,9 +10,18 @@
 .rel-row code { color: var(--ink3); }
 .rel-row .n { text-align: right; }
 .rel-line { padding: 6px 18px; border-bottom: 1px solid var(--line); }
+.rel-row > .btn { grid-column: 4; justify-self: end; }
+.rel-row > .rel-refused { grid-column: 1 / -1; }
+.rel-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; flex: none; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--pane); }
+.rel-bar p { flex: 1 1 280px; max-width: 90ch; }
+.rel-ask { display: flex; gap: 8px; }
+.rel-bar > .rel-refused { flex-basis: 100%; }
+.rel-refused { color: var(--fail); }
 @media (max-width: 1099px) {
     .rel-row { grid-template-columns: minmax(0, 1fr) auto; }
     .rel-row > .what, .rel-row > .why { grid-column: 1 / -1; }
     .rel-row > .status { grid-column: 1; }
-    .rel-row > .n { grid-column: 2; grid-row: 2; }
+    .rel-row > .n, .rel-row > .btn { grid-column: 2; grid-row: 2; }
+    .rel-bar .btn { width: 100%; }
+    .rel-ask { width: 100%; flex-direction: column; }
 }

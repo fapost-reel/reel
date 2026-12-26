@@ -49,6 +49,9 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}/release", h.Release.Show)
 	// The forge is asked; the handler has its own limit.
 	r.Get("/projects/{project}/release/read", h.Release.Read).Timeout(0)
+	r.Post("/projects/{project}/release/plan", h.Release.Plan)
+	r.Post("/projects/{project}/release/wait", h.Release.Wait)
+	r.Post("/projects/{project}/release/drop", h.Release.Drop)
 	r.Get("/projects/{project}/specs", h.Specs.Show)
 	// As for knowledge: the handler has its own limit.
 	r.Get("/projects/{project}/specs/documents", h.Specs.Documents).Timeout(0)

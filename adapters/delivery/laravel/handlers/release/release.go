@@ -1,4 +1,4 @@
-// Package release shows what a project's next release holds. It changes nothing.
+// Package release shows what a project's next release holds, and plans it.
 package release
 
 import (
@@ -14,24 +14,30 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
-// Reader is what the leader gives of a project's next release.
-type Reader interface {
+// Leader reads a project's next release and changes its plan.
+type Leader interface {
 	ReadRelease(ctx context.Context, project string, known *lead.Release, prefix *string) (lead.Release, error)
+	PlanRelease(ctx context.Context, project string, chosen []string) error
+	ChangeRelease(ctx context.Context, project, task string, wait bool, revision int64) error
+	DropRelease(ctx context.Context, project, task string, revision int64) error
 }
 
 type Handler struct {
 	Store nodes.Store
-	// Reader is nil where nothing is read, for the reason NoReader says.
-	Reader   Reader
-	NoReader string
-	Now      func() time.Time
-	Log      *slog.Logger
+	// Leader is nil where nothing is read, for the reason NoLeader says.
+	Leader   Leader
+	NoLeader string
+	// Acts holds off starts and filings while a plan changes.
+	Acts *acts.Acts
+	Now  func() time.Time
+	Log  *slog.Logger
 
 	// last is what was last read of each project's branch, for a live message and for a forge that
 	// stops answering.
@@ -91,6 +97,9 @@ type plan struct {
 	Chosen int      `json:"chosen"`
 	Waits  []task   `json:"waits"`
 	Others []string `json:"others"`
+	// Started says that the release is under way, Left that it is out of the queue and not given up.
+	Started bool `json:"started"`
+	Left    bool `json:"left"`
 }
 
 type answer struct {
@@ -107,12 +116,15 @@ type answer struct {
 	// Untagged says that the last release is merged and not tagged: Tag is then that of the one before.
 	Untagged bool `json:"untagged"`
 	// Described says that the branch tells what the last release's notes cover.
-	Described  bool     `json:"described"`
-	Prefixes   []string `json:"prefixes"`
-	Changes    []change `json:"changes"`
-	Plan       *plan    `json:"plan"`
-	Queue      []task   `json:"queue"`
-	QueueError string   `json:"queueError"`
+	Described bool     `json:"described"`
+	Prefixes  []string `json:"prefixes"`
+	Changes   []change `json:"changes"`
+	Plan      *plan    `json:"plan"`
+	Queue     []task   `json:"queue"`
+	// Revision is the queue's, which a change of the plan answers with; Next the name a plan would have.
+	Revision   int64  `json:"revision"`
+	Next       string `json:"next"`
+	QueueError string `json:"queueError"`
 }
 
 // Show is the page. What the release holds comes after it: reading it asks git and the forge.
@@ -139,8 +151,8 @@ func (h *Handler) Read(r *web.Request) *web.Response {
 		return frame.Fail(err)
 	}
 	out := answer{Prefixes: []string{}, Changes: []change{}, Queue: []task{}}
-	if h.Reader == nil {
-		out.Error = cmp.Or(h.NoReader, "This Reel reads no releases.")
+	if h.Leader == nil {
+		out.Error = cmp.Or(h.NoLeader, "This Reel reads no releases.")
 		return web.JSON(out)
 	}
 	ctx, cancel := context.WithTimeout(r, within)
@@ -166,11 +178,12 @@ func (h *Handler) Read(r *web.Request) *web.Response {
 		out.Changes = append(out.Changes, change{c.Commit, c.Title, c.Request, c.Task, c.At})
 	}
 	if p := read.Plan; p != nil {
-		out.Plan = &plan{Task: p.Task, Chosen: p.Chosen, Waits: []task{}, Others: append([]string{}, p.Others...)}
+		out.Plan = &plan{Task: p.Task, Chosen: p.Chosen, Waits: []task{}, Others: append([]string{}, p.Others...), Started: p.Started, Left: p.Left}
 		for _, w := range p.Waits {
 			out.Plan.Waits = append(out.Plan.Waits, shown(w.ReleaseTask, w.State))
 		}
 	}
+	out.Revision, out.Next = read.Revision, read.Next
 	for _, t := range read.Queue {
 		out.Queue = append(out.Queue, shown(t, ""))
 	}
@@ -194,7 +207,7 @@ func (h *Handler) read(ctx context.Context, of choice, live bool) (lead.Release,
 	var got lead.Release
 	var err error
 	if !live || !ok {
-		if got, err = h.Reader.ReadRelease(ctx, of.project, nil, prefix); err != nil {
+		if got, err = h.Leader.ReadRelease(ctx, of.project, nil, prefix); err != nil {
 			return got, false, err
 		}
 		if got.Why == "" {
@@ -208,7 +221,7 @@ func (h *Handler) read(ctx context.Context, of choice, live bool) (lead.Release,
 			return got, false, nil
 		}
 	}
-	got, err = h.Reader.ReadRelease(ctx, of.project, &last.read, prefix)
+	got, err = h.Leader.ReadRelease(ctx, of.project, &last.read, prefix)
 	got.Why = last.why
 	return got, last.why != "" && last.read.Since.Tip != "", err
 }
@@ -230,6 +243,78 @@ func (h *Handler) keep(of choice, last kept, prefixes []string) {
 func shown(t lead.ReleaseTask, state string) task {
 	return task{ID: t.ID, Title: t.Title, Priority: t.Priority, Place: t.Place, Queued: t.Queued, Started: t.Started,
 		Hold: string(t.Hold), Run: t.Run, Mode: string(t.Mode), After: append([]string{}, t.After...), State: state}
+}
+
+type planForm struct {
+	Tasks []string `json:"tasks"`
+}
+
+type changeForm struct {
+	Task string `json:"task"`
+	Wait bool   `json:"wait"`
+	// Revision is the one the page read; a change without it is refused.
+	Revision *int64 `json:"revision"`
+}
+
+const noRevision = "Nothing was changed: the page did not say which queue it read. Reload the page."
+
+// Plan files the task of the next release, which waits for what was chosen.
+func (h *Handler) Plan(r *web.Request) *web.Response {
+	form, err := r.Bind[planForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	return h.write(r, func(project string) error { return h.Leader.PlanRelease(r, project, form.Tasks) })
+}
+
+// Wait has the planned release wait for a task, or no longer.
+func (h *Handler) Wait(r *web.Request) *web.Response {
+	return h.change(r, func(project string, form changeForm) error {
+		return h.Leader.ChangeRelease(r, project, form.Task, form.Wait, *form.Revision)
+	})
+}
+
+// Drop gives up the planned release.
+func (h *Handler) Drop(r *web.Request) *web.Response {
+	return h.change(r, func(project string, form changeForm) error {
+		return h.Leader.DropRelease(r, project, form.Task, *form.Revision)
+	})
+}
+
+func (h *Handler) change(r *web.Request, do func(project string, form changeForm) error) *web.Response {
+	form, err := r.Bind[changeForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	if form.Revision == nil {
+		return web.Invalid("action", noRevision)
+	}
+	return h.write(r, func(project string) error { return do(project, form) })
+}
+
+// write makes a change of a release in a project that is there, with no start or filing beside it,
+// and sends the page back with why it was refused.
+func (h *Handler) write(r *web.Request, do func(project string) error) *web.Response {
+	project := r.PathValue("project")
+	if err := h.Store.Read(r, func(tx nodes.Tx) error {
+		_, err := tx.Project(project)
+		return err
+	}); err != nil {
+		return frame.Fail(err)
+	}
+	if h.Leader == nil {
+		return web.Invalid("action", cmp.Or(h.NoLeader, "This Reel plans no releases."))
+	}
+	defer h.Acts.Starting()()
+	err := do(project)
+	switch {
+	case err == nil:
+		return web.Back()
+	case errors.Is(err, nodes.ErrFileChanged):
+		return web.Invalid("action", "Nothing was changed: the queue moved since it was read. This is how it is now.")
+	}
+	h.Log.Warn("the release cannot be changed", "project", project, "error", err)
+	return web.Invalid("action", plain(err))
 }
 
 // plain is an error as a person reads it, with no known kind of key in it.
