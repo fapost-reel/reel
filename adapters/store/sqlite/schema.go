@@ -134,6 +134,11 @@ func migrations() []db.Migration {
 		statements("0017_small_fix",
 			"alter table runs add column fix integer not null default 0 check (fix in (0, 1))",
 			"create trigger runs_fix_identity before update on runs when new.fix is not old.fix begin select raise(abort, 'written once'); end"),
+		// A run that prepares a release works in a tree of Reel's own and is told what it releases. An
+		// older build would take it for one in the checkout, so it refuses the records.
+		statements("0018_release",
+			"alter table runs add column release integer not null default 0 check (release in (0, 1))",
+			"create trigger runs_release_identity before update on runs when new.release is not old.release begin select raise(abort, 'written once'); end"),
 	}
 }
 
