@@ -7,8 +7,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,17 +23,18 @@ type origin struct {
 	t *testing.T
 	// bare is the origin, repo the clone the commands are run in.
 	bare, repo string
-	// github is what the check comes to, mac what the tests of this Mac do.
+	// github is what the check comes to, checks what it comes to for one commit, mac what the tests of
+	// this Mac do.
 	github string
+	checks map[string]string
 	mac    func() error
-	// typed is what the person types when asked, after before, which runs first.
-	typed    string
-	noTyping bool
-	before   func()
-	asked    []string
-	ran      []string
-	said     bytes.Buffer
-	when     int
+	// onPush runs before a push, for what another run does meanwhile.
+	onPush func()
+	// asked are the commits GitHub was asked about.
+	asked []string
+	ran   []string
+	said  bytes.Buffer
+	when  int
 }
 
 func newOrigin(t *testing.T) *origin {
@@ -41,7 +42,8 @@ func newOrigin(t *testing.T) *origin {
 	dir := t.TempDir()
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	o := &origin{t: t, bare: filepath.Join(dir, "origin.git"), repo: filepath.Join(dir, "repo"), github: "success"}
+	t.Setenv("GITHUB_ACTIONS", "true")
+	o := &origin{t: t, bare: filepath.Join(dir, "origin.git"), repo: filepath.Join(dir, "repo"), github: "success", checks: map[string]string{}}
 	o.gitIn(dir, "init", "--quiet", "--bare", "--initial-branch", "main", o.bare)
 	o.gitIn(dir, "clone", "--quiet", o.bare, o.repo)
 	o.git("symbolic-ref", "HEAD", "refs/heads/main")
@@ -139,10 +141,14 @@ func (o *origin) run(ctx context.Context, dir string, out io.Writer, name string
 	o.ran = append(o.ran, what)
 	switch filepath.Base(name) {
 	case "git":
+		if o.onPush != nil && slices.Contains(args, "push") {
+			o.onPush()
+		}
 		return command(ctx, dir, out, name, args...)
-	case "jig":
+	case "jig", "gh":
 		commit, _, _ := strings.Cut(what[strings.Index(what, "/commits/")+len("/commits/"):], "/")
-		return []byte(`{"check_runs":[{"id":1,"name":"checks","head_sha":"` + commit + `","status":"completed","conclusion":"` + o.github + `"}]}`), nil
+		o.asked = append(o.asked, commit)
+		return o.answer(commit)
 	}
 	switch args[0] {
 	case "build":
@@ -159,21 +165,37 @@ func (o *origin) run(ctx context.Context, dir string, out io.Writer, name string
 	return nil, nil
 }
 
+// answer is what GitHub says of a commit: the conclusion of its check, the status of one that has
+// not ended, "absent" where it has none, "down" where GitHub does not answer, or the whole answer.
+func (o *origin) answer(commit string) ([]byte, error) {
+	state, ok := o.checks[commit]
+	if !ok {
+		state = o.github
+	}
+	status, conclusion := "completed", state
+	switch {
+	case state == "down":
+		return nil, errors.New("exit status 1: gh: Service Unavailable (HTTP 503)")
+	case state == "absent":
+		return []byte(`{"check_runs":[]}`), nil
+	case strings.HasPrefix(state, "{"):
+		return []byte(state), nil
+	case state == "queued" || state == "in_progress":
+		status, conclusion = state, ""
+	}
+	return []byte("{\"check_runs\":[" + checkRun(1, commit, status, conclusion) + "]}"), nil
+}
+
+func checkRun(id int, commit, status, conclusion string) string {
+	return fmt.Sprintf(`{"id":%d,"name":"checks","head_sha":%q,"status":%q,"conclusion":%q}`, id, commit, status, conclusion)
+}
+
 func (o *origin) did(what string) bool {
 	return slices.ContainsFunc(o.ran, func(ran string) bool { return strings.HasPrefix(ran, what) })
 }
 
 func (o *origin) maker() maker {
-	return maker{repo: o.repo, run: o.run, out: &o.said, ask: func(prompt string) (string, error) {
-		o.asked = append(o.asked, prompt)
-		if o.before != nil {
-			o.before()
-		}
-		if o.noTyping {
-			return "", errors.New("there is no terminal")
-		}
-		return o.typed, nil
-	}}
+	return maker{repo: o.repo, run: o.run, out: &o.said}
 }
 
 func (o *origin) make(data, kind string) error {
@@ -201,7 +223,7 @@ func TestWithNoReleaseStableDoesNothing(t *testing.T) {
 		o.tag(tag, "HEAD", false)
 	}
 	err := o.make(data, "stable")
-	if err == nil || !strings.Contains(err.Error(), "Reel has no release yet") || !strings.Contains(err.Error(), "make release") || !strings.Contains(err.Error(), "make build") {
+	if err == nil || !strings.Contains(err.Error(), "Reel has no release yet") || !strings.Contains(err.Error(), "raises VERSION") || !strings.Contains(err.Error(), "make build") {
 		t.Error(err)
 	}
 	if o.did("make") || o.did("jig") {
@@ -395,137 +417,317 @@ func TestABuildPutMeanwhileStays(t *testing.T) {
 	}
 }
 
-func (o *origin) releasing(args ...string) error {
+// tagging runs the command of CI, told that the commit passed its checks in this run.
+func (o *origin) tagging(checked string) error {
 	o.t.Helper()
 	o.said.Reset()
-	return run(context.Background(), append([]string{"release"}, args...), o.maker())
+	o.ran, o.asked = nil, nil
+	return run(context.Background(), []string{"tag", "--checked", checked}, o.maker())
 }
 
-// The tag is put only by a person who types the number, and it is the only thing sent.
-func TestMakeReleaseTagsOnTheTypedNumber(t *testing.T) {
+func (o *origin) tip() string { o.t.Helper(); return o.git("rev-parse", "HEAD") }
+
+// at is the tag of origin: its object and the commit it is on.
+func (o *origin) at(tag string) (object, commit string) {
+	o.t.Helper()
+	return o.gitIn(o.bare, "rev-parse", "refs/tags/"+tag), o.gitIn(o.bare, "rev-parse", "refs/tags/"+tag+"^{commit}")
+}
+
+const bot = "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
+
+// message is what an annotated tag of origin says and who made it.
+func (o *origin) message(tag string) (text, by string) {
+	o.t.Helper()
+	said, err := command(context.Background(), o.bare, nil, "git", "cat-file", "tag", tag)
+	if err != nil {
+		o.t.Fatal(err)
+	}
+	head, text, _ := strings.Cut(string(said), "\n\n")
+	_, by, _ = strings.Cut(head, "\ntagger ")
+	return text, by[:strings.LastIndex(by, ">")+1]
+}
+
+// The tag stands on the merge that raised the number, with the notes that commit has of it, though
+// more was merged since and the change log was edited; a changed line end is no raise; and a second
+// run changes nothing.
+func TestTagStandsOnTheMergeThatRaised(t *testing.T) {
 	o := newOrigin(t)
 	o.commit("before the raise", map[string]string{"a": "1"})
-	o.merge("raise", numbered("0.1.0"), true)
-	o.merge("said too late", map[string]string{"b": "1"}, true)
-	tip := o.git("rev-parse", "HEAD")
-	// A tag the person has locally is not sent along.
-	o.git("tag", "mine")
-	o.noTyping = true
-	if err := o.releasing(); err == nil || o.tags() != "" {
-		t.Fatal(err, o.tags())
-	}
-	o.noTyping = false
-	for _, typed := range []string{"", "y", "v0.1.0", "0.1.1"} {
-		o.typed = typed
-		if err := o.releasing(); err == nil || o.tags() != "" {
-			t.Fatal(typed, err, o.tags())
-		}
-	}
-	o.typed, o.ran = "0.1.0", nil
-	if err := o.releasing(); err != nil {
+	o.merge("raise", map[string]string{"VERSION": "0.1.0\n", "CHANGELOG.md": "# Changes\n\n## 0.1.0\n\n- what 0.1.0 brings\n\n## 0.0.1\n\n- older\n"}, true)
+	raised := o.tip()
+	o.merge("said too late", map[string]string{"b": "1", "CHANGELOG.md": "# Changes\n\n## 0.1.0\n\n- added after\n"}, true)
+	o.commit("line ends", map[string]string{"VERSION": "0.1.0\r\n"})
+	o.merge("more", map[string]string{"c": "1"}, true)
+	if err := o.tagging(o.tip()); err != nil {
 		t.Fatal(err)
 	}
-	said := o.said.String()
-	for _, want := range []string{"0.1.0", tip, "what 0.1.0 brings", "said too late"} {
-		if !strings.Contains(said, want) {
-			t.Errorf("%q is not said:\n%s", want, said)
-		}
+	object, commit := o.at("v0.1.0")
+	if commit != raised || o.tags() != "v0.1.0 tag" {
+		t.Error("on", commit, "not", raised, o.tags())
 	}
-	if strings.Contains(said, "before the raise") {
-		t.Error("what came before the raise is in its notes:", said)
+	if text, by := o.message("v0.1.0"); text != "Reel 0.1.0\n\n- what 0.1.0 brings\n" || by != bot {
+		t.Errorf("%q by %q", text, by)
 	}
-	if got := o.tags(); got != "v0.1.0 tag" {
-		t.Error(got)
+	if !slices.Equal(o.asked, []string{raised}) || o.did("jig") {
+		t.Error("GitHub was asked about", o.asked, o.ran)
 	}
-	if got := o.gitIn(o.bare, "rev-parse", "v0.1.0^{commit}"); got != tip {
-		t.Error(got)
+	if err := o.tagging(o.tip()); err != nil {
+		t.Fatal(err)
 	}
-	if got := o.gitIn(o.bare, "tag", "-l", "--format=%(contents) by %(taggername)", "v0.1.0"); !strings.Contains(got, "Reel 0.1.0") || !strings.Contains(got, "what 0.1.0 brings") || !strings.Contains(got, "by A Person") {
-		t.Error(got)
-	}
-	// Both the clone and the push ask for the access of this clone's account, never the one gh has active.
-	for _, what := range []string{" clone ", " push "} {
-		i := slices.IndexFunc(o.ran, func(ran string) bool { return strings.Contains(ran, what) })
-		if i < 0 || !strings.Contains(o.ran[i], "-c credential.helper= -c credential.helper=!cd '") || !strings.Contains(o.ran[i], ".ai/scripts/jig gh auth git-credential") {
-			t.Error(what, o.ran)
-		} else if what == " push " && !strings.HasSuffix(o.ran[i], "push origin refs/tags/v0.1.0") {
-			t.Error(o.ran[i])
-		}
-	}
-	if err := o.releasing(); err == nil || o.tags() != "v0.1.0 tag" {
-		t.Error("released twice", err)
+	if again, _ := o.at("v0.1.0"); again != object || len(o.asked) != 0 || strings.Contains(strings.Join(o.ran, "\n"), "push") {
+		t.Error("a second run:", again, o.asked, o.ran)
 	}
 }
 
-func TestWhatMakeReleaseRefuses(t *testing.T) {
+// The commit of this run passed its checks, or the job would not have begun: GitHub is not asked.
+func TestTagOfTheCommitOfThisRunAsksNobody(t *testing.T) {
+	o := newOrigin(t)
+	o.commit("raise", numbered("0.1.0"))
+	o.github = "down"
+	if err := o.tagging(o.tip()); err != nil {
+		t.Fatal(err)
+	}
+	if _, commit := o.at("v0.1.0"); commit != o.tip() || len(o.asked) != 0 {
+		t.Error(commit, o.asked)
+	}
+}
+
+// An earlier commit is tagged only when GitHub says that its check passed. One that still runs is
+// left to its own run, or to the next push.
+func TestTagWaitsForTheCheckOfTheRaise(t *testing.T) {
+	o := newOrigin(t)
+	raised := o.commit("raise", numbered("0.1.0"))
+	o.commit("past it", map[string]string{"new": "x"})
 	for name, c := range map[string]struct {
-		make func(o *origin) []string
-		why  string
+		state  func(raised string) string
+		tagged bool
+		why    string
 	}{
-		"a check that failed": {func(o *origin) []string { o.commit("x", numbered("0.2.0")); o.github = "failure"; return nil }, "checks"},
-		"not on main": {func(o *origin) []string {
-			return []string{"--commit", o.merge("feature", numbered("0.2.0"), true)}
-		}, "main"},
-		"no number yet": {func(o *origin) []string { o.commit("x", map[string]string{"VERSION": "0.0.0\n"}); return nil }, "VERSION"},
-		"no notes":      {func(o *origin) []string { o.commit("x", map[string]string{"VERSION": "0.2.0\n"}); return nil }, "CHANGELOG.md"},
-		"a number that is not higher": {func(o *origin) []string {
-			o.tag("v0.3.0", "HEAD", false)
-			o.commit("x", numbered("0.2.0"))
-			return nil
-		}, "v0.3.0"},
+		"passed":        {func(string) string { return "success" }, true, ""},
+		"queued":        {func(string) string { return "queued" }, false, ""},
+		"running":       {func(string) string { return "in_progress" }, false, ""},
+		"failed":        {func(string) string { return "failure" }, false, "failure"},
+		"cancelled":     {func(string) string { return "cancelled" }, false, "cancelled"},
+		"skipped":       {func(string) string { return "skipped" }, false, "skipped"},
+		"never run":     {func(string) string { return "absent" }, false, "no run"},
+		"not answering": {func(string) string { return "down" }, false, "Service Unavailable"},
+		"of another commit": {func(string) string {
+			return "{\"check_runs\":[" + checkRun(1, "2222", "completed", "success") + "]}"
+		}, false, "no run"},
+		"run again and failed": {func(r string) string {
+			return "{\"check_runs\":[" + checkRun(2, r, "completed", "failure") + "," + checkRun(1, r, "completed", "success") + "]}"
+		}, false, "failure"},
+		"run again and passed": {func(r string) string {
+			return "{\"check_runs\":[" + checkRun(1, r, "completed", "failure") + "," + checkRun(2, r, "completed", "success") + "]}"
+		}, true, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			o := newOrigin(t)
-			args := c.make(o)
-			before := o.tags()
-			o.typed = "0.2.0"
-			if err := o.releasing(args...); err == nil || !strings.Contains(err.Error(), c.why) || len(o.asked) != 0 || o.tags() != before {
-				t.Error(err, o.asked, o.tags())
+			o.t = t
+			// The case before this one may have tagged.
+			if o.tags() != "" {
+				o.gitIn(o.bare, "tag", "-d", "v0.1.0")
+			}
+			o.checks[raised] = c.state(raised)
+			err := o.tagging(o.tip())
+			if c.why == "" && err != nil || c.why != "" && (err == nil || !strings.Contains(err.Error(), c.why)) {
+				t.Error(err)
+			}
+			if got := o.tags(); c.tagged != (got == "v0.1.0 tag") || !c.tagged && got != "" {
+				t.Error("tags:", got)
+			}
+			if !slices.Equal(o.asked, []string{raised}) {
+				t.Error("asked about", o.asked)
 			}
 		})
 	}
 }
 
-// An earlier tip of main may be released, and a tag another put meanwhile is not overwritten.
-func TestMakeReleaseOfAnEarlierCommit(t *testing.T) {
-	o := newOrigin(t)
-	raised := o.commit("raise", numbered("0.1.0"))
-	o.commit("past it", numbered("0.2.0"))
-	o.typed = "0.1.0"
-	o.before = func() { o.tag("v0.1.0", "HEAD", false); o.git("tag", "-d", "v0.1.0") }
-	if err := o.releasing("--commit", raised); err == nil || o.tags() != "v0.1.0 commit" {
-		t.Fatal(err, o.tags())
-	}
-	o.gitIn(o.bare, "tag", "-d", "v0.1.0")
-	o.before = nil
-	if err := o.releasing("--commit", raised[:10]); err != nil {
-		t.Fatal(err)
-	}
-	if got := o.gitIn(o.bare, "rev-parse", "v0.1.0^{commit}"); got != raised {
-		t.Error(got)
+func TestWhatTagRefuses(t *testing.T) {
+	for name, c := range map[string]struct {
+		make func(o *origin)
+		why  string
+	}{
+		"no number":   {func(o *origin) { o.commit("x", map[string]string{"VERSION": "0.2\n"}) }, "VERSION"},
+		"no notes":    {func(o *origin) { o.commit("x", map[string]string{"VERSION": "0.2.0\n"}) }, "CHANGELOG.md"},
+		"a lower one": {func(o *origin) { o.release("0.3.0"); o.commit("x", numbered("0.2.0")) }, "0.3.0"},
+		"0.0.0 after a release": {func(o *origin) {
+			o.release("0.3.0")
+			o.commit("x", map[string]string{"VERSION": "0.0.0\n"})
+		}, "0.3.0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			o := newOrigin(t)
+			c.make(o)
+			before := o.tags()
+			if err := o.tagging(o.tip()); err == nil || !strings.Contains(err.Error(), c.why) || o.tags() != before {
+				t.Error(err, o.tags())
+			}
+		})
 	}
 }
 
-// Only a terminal is asked: a script or an agent gets a refusal, not a release.
-func TestNoTerminalNoAnswer(t *testing.T) {
-	read, write, err := os.Pipe()
-	if err != nil {
+// A commit that was never the tip of main is no release, whatever it is said to have passed.
+func TestTagRefusesACommitThatWasNeverTheTipOfMain(t *testing.T) {
+	o := newOrigin(t)
+	side := o.merge("raise", numbered("0.1.0"), true)
+	if err := o.tagging(side); err == nil || !strings.Contains(err.Error(), "never the tip") || o.tags() != "" {
+		t.Error(err, o.tags())
+	}
+}
+
+// Before the first raise every push is green and tags nothing.
+func TestTagOfNoReleaseYetDoesNothing(t *testing.T) {
+	o := newOrigin(t)
+	o.commit("work", map[string]string{"a": "1"})
+	if err := o.tagging(o.tip()); err != nil || o.tags() != "" {
+		t.Error(err, o.tags())
+	}
+}
+
+// A number that has its tag is done with, wherever the tag stands: it is never moved.
+func TestTagLeavesATagWhereItStands(t *testing.T) {
+	for name, annotated := range map[string]bool{"annotated": true, "lightweight": false} {
+		t.Run(name, func(t *testing.T) {
+			o := newOrigin(t)
+			o.commit("raise", numbered("0.1.0"))
+			o.commit("past it", map[string]string{"new": "x"})
+			o.tag("v0.1.0", o.tip(), annotated)
+			object, _ := o.at("v0.1.0")
+			if err := o.tagging(o.tip()); err != nil {
+				t.Fatal(err)
+			}
+			if again, _ := o.at("v0.1.0"); again != object {
+				t.Error("moved to", again)
+			}
+		})
+	}
+}
+
+// Only origin's tags count, and only the new one is sent.
+func TestTagAsksOriginAndSendsOneTag(t *testing.T) {
+	o := newOrigin(t)
+	start := o.tip()
+	raised := o.commit("raise", numbered("0.1.0"))
+	for _, stray := range []string{"v0.1.0", "v9.9.9", "mine"} {
+		o.git("tag", "-a", "-m", "stray", stray, start)
+	}
+	o.git("config", "push.followTags", "true")
+	if err := o.tagging(o.tip()); err != nil {
 		t.Fatal(err)
 	}
-	defer read.Close()
-	if _, err := write.WriteString("0.1.0\n"); err != nil {
+	if _, commit := o.at("v0.1.0"); commit != raised || o.tags() != "v0.1.0 tag" {
+		t.Error(commit, o.tags())
+	}
+	if text, _ := o.message("v0.1.0"); !strings.Contains(text, "what 0.1.0 brings") {
+		t.Error(text)
+	}
+}
+
+// Another run may put the tag between the reading and the push: on the same commit that is what was
+// wanted, on another one it stays where it is and the run is red.
+func TestTagPutMeanwhile(t *testing.T) {
+	for name, same := range map[string]bool{"on the same commit": true, "on another commit": false} {
+		t.Run(name, func(t *testing.T) {
+			o := newOrigin(t)
+			start := o.tip()
+			raised := o.commit("raise", numbered("0.1.0"))
+			on := raised
+			if !same {
+				on = start
+			}
+			var rival string
+			o.onPush = func() {
+				o.onPush = nil
+				o.gitIn(o.bare, "-c", "user.name=Rival", "-c", "user.email=rival@example.invalid", "tag", "-a", "-m", "the other run", "v0.1.0", on)
+				rival, _ = o.at("v0.1.0")
+			}
+			err := o.tagging(o.tip())
+			if same && err != nil || !same && (err == nil || !strings.Contains(err.Error(), "rejected")) {
+				t.Error(err)
+			}
+			if object, _ := o.at("v0.1.0"); rival == "" || object != rival {
+				t.Error("moved:", object, rival)
+			}
+			reads := 0
+			for _, ran := range o.ran {
+				if strings.Contains(ran, "ls-remote") {
+					reads++
+				}
+			}
+			if reads != 2 {
+				t.Error("origin was read", reads, "times:", o.ran)
+			}
+		})
+	}
+}
+
+// What origin says when it refuses the tag stands in the job's log.
+func TestTagThatOriginRefuses(t *testing.T) {
+	o := newOrigin(t)
+	o.commit("raise", numbered("0.1.0"))
+	if err := os.WriteFile(filepath.Join(o.bare, "hooks", "pre-receive"), []byte("#!/bin/sh\necho 'without workflows permission' >&2\nexit 1\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	write.Close()
-	null, err := os.Open(os.DevNull)
-	if err != nil {
-		t.Fatal(err)
+	if err := o.tagging(o.tip()); err == nil || !strings.Contains(err.Error(), "without workflows permission") || o.tags() != "" {
+		t.Error(err, o.tags())
 	}
-	defer null.Close()
-	for name, in := range maps.All(map[string]*os.File{"a pipe": read, "nothing": null}) {
-		if typed, err := terminal(in, io.Discard)("Type: "); err == nil {
-			t.Errorf("%s answered %q", name, typed)
+}
+
+// In a shallow checkout the oldest commit it has would seem to have raised the number.
+func TestTagRefusesAShallowCheckout(t *testing.T) {
+	o := newOrigin(t)
+	o.commit("raise", numbered("0.1.0"))
+	o.commit("past it", map[string]string{"new": "x"})
+	shallow := filepath.Join(t.TempDir(), "shallow")
+	o.gitIn(o.repo, "clone", "--quiet", "--depth", "1", "file://"+o.bare, shallow)
+	o.repo = shallow
+	if err := o.tagging(o.tip()); err == nil || !strings.Contains(err.Error(), "fetch-depth: 0") || o.tags() != "" {
+		t.Error(err, o.tags())
+	}
+}
+
+// Only CI tags: not a person and not an agent on a Mac.
+func TestTagOutsideGitHubActionsIsRefused(t *testing.T) {
+	o := newOrigin(t)
+	o.commit("raise", numbered("0.1.0"))
+	for _, value := range []string{"", "false"} {
+		t.Setenv("GITHUB_ACTIONS", value)
+		if err := o.tagging(o.tip()); err == nil || !strings.Contains(err.Error(), "GitHub Actions") || o.tags() != "" || len(o.ran) != 0 {
+			t.Error(value, err, o.tags(), o.ran)
 		}
+	}
+}
+
+func TestTagWantsTheCheckedCommit(t *testing.T) {
+	o := newOrigin(t)
+	o.commit("raise", numbered("0.1.0"))
+	for _, args := range [][]string{{"tag"}, {"tag", "--checked", ""}, {"tag", "--checked", "0000000000000000000000000000000000000000"}} {
+		if err := run(context.Background(), args, o.maker()); err == nil || o.tags() != "" {
+			t.Error(args, err, o.tags())
+		}
+	}
+}
+
+// "make stable" takes what CI tagged, with the notes of its number.
+func TestStableTakesWhatCITagged(t *testing.T) {
+	o := newOrigin(t)
+	o.merge("raise", numbered("0.1.0"), true)
+	raised := o.tip()
+	o.commit("past it", map[string]string{"new": "x"})
+	if err := o.tagging(o.tip()); err != nil {
+		t.Fatal(err)
+	}
+	o.ran = nil
+	data := t.TempDir()
+	if err := o.make(data, "stable"); err != nil {
+		t.Fatal(err)
+	}
+	b, err := (local.Folder{Data: data}).Read(raised)
+	if err != nil || b.Release == nil || b.Release.Version != "0.1.0" || len(b.Release.News) != 1 || b.Release.News[0].Text != "- what 0.1.0 brings" {
+		t.Fatalf("%+v %v", b.Release, err)
+	}
+	if o.did("gh ") || !o.did("jig gh api") {
+		t.Error("stable asks as this clone's account:", o.ran)
 	}
 }
 

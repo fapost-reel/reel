@@ -67,7 +67,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     one back when a new one does not start; the build that runs carries out a switch a person asked for;
   - `adapters/builds/local` — the folder of the builds, `builds.json`, the parent's lock and the child processes; no framework;
   - `cmd/reel-build` — `make next` and `make stable`: a build of origin's main, or of its newest release, in a clone of its own, its checks, and
-    the folder put in place last; `make release` tags a release once a person typed its number;
+    the folder put in place last; `reel-build tag`, which only CI runs, tags the merge that raised `VERSION`;
   - `scripts/build-tools` — what `make build`, `next` and `stable` run first: it names all a build lacks. The versions asked are stated
     in `go.mod` and the page's `package.json` alone;
   - `VERSION` and `CHANGELOG.md` at the root — the number, which `version.go` embeds, and what each release brings, for people;

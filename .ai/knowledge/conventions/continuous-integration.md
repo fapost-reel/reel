@@ -14,7 +14,7 @@ paths:
   - ".ai/verify/**"
   - "internal/verifymap/**"
 summary: What CI runs on Linux and what a short check of an edit runs by .ai/verify/go.map, why macOS-only code is verified on a developer's Mac before a merge, and why a new check belongs to a Jig profile.
-reviewed_at: 2026-12-25
+reviewed_at: 2026-12-26
 ---
 # Continuous integration
 
@@ -23,6 +23,8 @@ reviewed_at: 2026-12-25
 - `.github/workflows/checks.yml` runs `.ai/scripts/jig verify` on Linux for every pull request and every
   push to `main`. A new check goes into a Jig profile, not into the workflow, so a developer and CI run
   the same checks; on a Mac they are narrowed to the change.
+- The job `release` of the same file runs after `checks` on a push to `main` and tags the merge that raised `VERSION`. It alone may write to
+  the repository. What it decides is `reel-build tag`; `cmd/reel-build/workflow_test.go` holds the permissions of every workflow.
 - Code that builds or runs only on macOS lives in files named `*_darwin.go` and `*_darwin_test.go`, so the
   Linux run skips it.
 - **A change is shipped only after `make mac` passed on it, on a Mac.** CI does not check this: a green Linux run says

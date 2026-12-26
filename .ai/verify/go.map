@@ -95,6 +95,8 @@ scripts/**  ./internal/turn/ ./internal/verifymap/
 VERSION  ./internal/buildinfo/ ./internal/verifymap/
 CHANGELOG.md  ./internal/buildinfo/ ./internal/verifymap/
 version.go  ./internal/buildinfo/ ./internal/verifymap/
+# The test of the release job reads every workflow.
+.github/workflows/**  ./cmd/reel-build/ ./internal/verifymap/
 # Documents: no test reads them.
 .ai/**  -
 *.md  -

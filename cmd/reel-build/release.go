@@ -1,39 +1,24 @@
 package main
 
 // A release is a commit that was the tip of origin's main, carries the tag "vX.Y.Z", holds X.Y.Z in
-// VERSION and says in CHANGELOG.md what it brings. All of it is read from origin. "make stable" takes
-// the newest one; "make release" helps a person put the tag and decides nothing by itself.
+// VERSION and says in CHANGELOG.md what it brings. All of it is read from origin. CI tags the merge
+// that raises VERSION, once its checks have passed ("tag"); "make stable" takes the newest one.
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
-	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
-	"golang.org/x/term"
-
 	"github.com/fapost-reel/reel/adapters/builds/local"
 	"github.com/fapost-reel/reel/domain/builds"
 	"github.com/fapost-reel/reel/domain/release"
 )
-
-// terminal asks at in, and refuses where no person can be typing there.
-func terminal(in *os.File, out io.Writer) func(string) (string, error) {
-	return func(prompt string) (string, error) {
-		if !term.IsTerminal(int(in.Fd())) {
-			return "", errors.New("there is no terminal to type the number in: `make release` is for a person")
-		}
-		fmt.Fprint(out, prompt)
-		line, err := bufio.NewReader(in).ReadString('\n')
-		return strings.TrimSpace(line), err
-	}
-}
 
 // released is a commit of origin's main that may be released.
 type released struct {
@@ -50,7 +35,7 @@ func (m maker) access() []string {
 }
 
 // clone makes a clone of origin's main in work. A release is read in its whole history, and with the
-// access its tag is sent with.
+// access of this clone's own account.
 func (m maker) clone(ctx context.Context, work string, history bool) (string, error) {
 	origin, err := m.run(ctx, m.repo, nil, "git", "remote", "get-url", "origin")
 	if err != nil {
@@ -156,7 +141,7 @@ func (m maker) newest(ctx context.Context, clone string) (released, error) {
 	}
 	version := highest(tagged)
 	if version == "" {
-		return released{}, errors.New("Reel has no release yet, so nothing was built. A Reel built with `make build` works as before; the first release is made with `make release`.")
+		return released{}, errors.New("Reel has no release yet, so nothing was built. A Reel built with `make build` works as before; CI makes the first release when the pull request that raises VERSION is merged.")
 	}
 	tag := "v" + version
 	commit, err := m.git(ctx, clone, "rev-parse", "refs/tags/"+tag+"^{commit}")
@@ -203,80 +188,146 @@ func (m maker) standing(folder local.Folder, r released) (done bool, err error) 
 	return false, nil
 }
 
-// cut tags a commit of origin's main as a release, after the person typed its number. commit is ""
-// for the tip.
-func (m maker) cut(ctx context.Context, commit string) error {
-	work, err := os.MkdirTemp("", "reel-release")
+// tagger is who the tag of CI is made by.
+var tagger = []string{"-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"}
+
+// tag is what CI does after the checks of a push to main passed on checked: where VERSION holds a
+// number that origin has no tag for, it tags the merge that raised it. It works in the checkout
+// itself, whose git config holds the job's token. A tag that is there is never moved.
+func (m maker) tag(ctx context.Context, checked string) error {
+	if os.Getenv("GITHUB_ACTIONS") != "true" {
+		return errors.New("only CI tags a release, in GitHub Actions: merge the pull request that raises VERSION, and the tag follows from it")
+	}
+	// In a shallow clone the oldest commit there is would seem to have raised the number.
+	shallow, err := m.git(ctx, m.repo, "rev-parse", "--is-shallow-repository")
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(work)
-	clone, err := m.clone(ctx, work, true)
+	if shallow != "false" {
+		return errors.New("the checkout lacks the history of main: check it out with fetch-depth: 0")
+	}
+	checked, err = m.git(ctx, m.repo, "rev-parse", "--verify", "--end-of-options", checked+"^{commit}")
+	if err != nil {
+		return fmt.Errorf("the checked commit is not in the checkout: %w", err)
+	}
+	version, err := m.git(ctx, m.repo, "show", checked+":VERSION")
+	if err != nil {
+		return fmt.Errorf("VERSION of %s cannot be read: %w", checked, err)
+	}
+	if !release.Valid(version) {
+		return fmt.Errorf("VERSION holds %q, which is no number X.Y.Z: correct it", version)
+	}
+	sent, err := m.sent(ctx)
 	if err != nil {
 		return err
 	}
-	if commit == "" {
-		commit = "origin/main"
+	name := "v" + version
+	if at, ok := sent[version]; ok {
+		fmt.Fprintf(m.out, "%s is tagged already, on %s: there is nothing to do.\n", name, at)
+		return nil
 	}
-	full, err := m.git(ctx, clone, "rev-parse", "--verify", "--end-of-options", commit+"^{commit}")
-	if err != nil {
-		return fmt.Errorf("origin has no commit %s: %w", commit, err)
+	last := highest(slices.Collect(maps.Keys(sent)))
+	switch {
+	case last == "" && version == "0.0.0":
+		fmt.Fprintln(m.out, "VERSION holds 0.0.0: there is no release yet.")
+		return nil
+	case last != "" && !release.Later(last, version):
+		return fmt.Errorf("v%s is released already, so VERSION has to be raised past it: it holds %s", last, version)
 	}
-	r, err := m.releasable(ctx, clone, full)
-	if err != nil {
-		return fmt.Errorf("this cannot be released: %w", err)
-	}
-	tagged, err := m.tags(ctx, clone)
+	commit, err := m.raise(ctx, checked, version)
 	if err != nil {
 		return err
 	}
-	if last := highest(tagged); last != "" && !release.Later(last, r.version) {
-		return fmt.Errorf("v%s is released already, so VERSION has to be raised past it: it holds %s", last, r.version)
-	}
-	if m.github(ctx, r.commit) != builds.Passed {
-		return fmt.Errorf("the checks of %s on GitHub are not known to have passed: a release waits for the check “%s”", r.commit, check)
+	r, err := m.releasable(ctx, m.repo, commit)
+	if err != nil {
+		return fmt.Errorf("%s cannot be released: %w", version, err)
 	}
 
-	// What was merged after the number was raised is released too, and the notes may not tell it.
-	raised, err := m.git(ctx, clone, "log", "--first-parent", "-1", "--format=%H", r.commit, "--", "VERSION")
-	if err != nil {
-		return err
+	// The commit of this run passed, or the job would not have begun. An earlier one is asked about.
+	if r.commit != checked {
+		said, err := m.checkRuns(ctx, r.commit, "gh")
+		if err != nil {
+			return fmt.Errorf("%s is not tagged, since GitHub cannot be asked whether the check “%s” passed on %s: %w. The next push asks again", name, check, r.commit, err)
+		}
+		status, conclusion, err := newestRun(said, r.commit)
+		switch {
+		case err != nil:
+			return fmt.Errorf("%s is not tagged, since GitHub's answer about %s cannot be read: %w. The next push asks again", name, r.commit, err)
+		case status == "":
+			return fmt.Errorf("%s is not tagged: the check “%s” has no run on %s. Run it there, then run this job again", name, check, r.commit)
+		case status != "completed":
+			fmt.Fprintf(m.out, "The check “%s” of %s is %s: its own run, or the next push, tags %s.\n", check, r.commit, status, name)
+			return nil
+		case conclusion != "success":
+			return fmt.Errorf("%s is not tagged: the check “%s” of %s ended in %s. Run it again, or raise the number", name, check, r.commit, conclusion)
+		}
 	}
-	later, err := m.git(ctx, clone, "log", "--first-parent", "--format=  %s", raised+".."+r.commit)
-	if err != nil {
-		return err
-	}
+
 	var notes strings.Builder
 	for _, s := range r.news {
-		if s.Version == r.version {
+		if s.Version == version {
 			notes.WriteString(s.Text)
 		}
 	}
-	fmt.Fprintf(m.out, "Release %s of the commit %s\n\n%s\n\n", r.version, r.commit, notes.String())
-	if later != "" {
-		fmt.Fprintf(m.out, "Merged after the number was raised, and so perhaps not in these notes:\n  %s\n\n", later)
+	// -f replaces only a tag of this checkout, which origin does not have; the push is without force.
+	if _, err := m.git(ctx, m.repo, append(slices.Clone(tagger), "tag", "-f", "-a", "--cleanup=verbatim", "-m", "Reel "+version+"\n\n"+notes.String()+"\n", name, r.commit)...); err != nil {
+		return fmt.Errorf("%s cannot be tagged: %w", name, err)
 	}
-	typed, err := m.ask("Type the number to tag it and send the tag to origin: ")
-	if err != nil {
-		return fmt.Errorf("nothing was tagged: %w", err)
+	if _, err := m.git(ctx, m.repo, "push", "--no-follow-tags", "origin", "refs/tags/"+name); err != nil {
+		// Another run may have been first.
+		if now, failed := m.sent(ctx); failed == nil && now[version] == r.commit {
+			fmt.Fprintf(m.out, "Another run has tagged %s on %s meanwhile.\n", name, r.commit)
+			return nil
+		}
+		return fmt.Errorf("origin did not take %s of %s: %w. A person who may change workflows can send this tag, or raise the number", name, r.commit, err)
 	}
-	if typed != r.version {
-		return fmt.Errorf("nothing was tagged: %q was typed, not %s", typed, r.version)
-	}
+	fmt.Fprintf(m.out, "%s is released, on %s. `make stable` builds it on a Mac.\n", name, r.commit)
+	return nil
+}
 
-	tag := "v" + r.version
-	var as []string
-	for _, key := range []string{"user.name", "user.email"} {
-		if value, err := m.git(ctx, m.repo, "config", "--get", key); err == nil && value != "" {
-			as = append(as, "-c", key+"="+value)
+// sent are the releases origin has a tag for, each with the commit of its tag. The tags of the
+// checkout are not asked: one that was never sent would hide that the number has no release.
+func (m maker) sent(ctx context.Context) (map[string]string, error) {
+	said, err := m.git(ctx, m.repo, "ls-remote", "--tags", "origin")
+	if err != nil {
+		return nil, fmt.Errorf("the tags of origin cannot be read: %w", err)
+	}
+	out := map[string]string{}
+	// An annotated tag has two lines: its object, then, with "^{}", the commit.
+	for line := range strings.SplitSeq(said, "\n") {
+		object, ref, _ := strings.Cut(line, "\t")
+		name, peeled := strings.CutSuffix(strings.TrimPrefix(ref, "refs/tags/"), "^{}")
+		if version, ok := release.Of(name); ok && (peeled || out[version] == "") {
+			out[version] = object
 		}
 	}
-	if _, err := m.git(ctx, clone, append(as, "tag", "-a", "--cleanup=verbatim", "-m", "Reel "+r.version+"\n\n"+notes.String()+"\n", tag, r.commit)...); err != nil {
-		return fmt.Errorf("%s cannot be tagged: %w", tag, err)
+	return out, nil
+}
+
+// raise is the commit of main's first-parent line that raised VERSION to version, which checked
+// holds. Not the newest change of the file: a changed line end is no raise.
+func (m maker) raise(ctx context.Context, checked, version string) (string, error) {
+	said, err := m.git(ctx, m.repo, "log", "--first-parent", "--format=%H", checked, "--", "VERSION")
+	if err != nil {
+		return "", err
 	}
-	if _, err := m.git(ctx, clone, append(m.access(), "push", "origin", "refs/tags/"+tag)...); err != nil {
-		return fmt.Errorf("origin did not confirm %s: %w. Look with `git ls-remote --tags origin` whether it is there: if so, it is released", tag, err)
+	raised := checked
+	for _, commit := range strings.Fields(said) {
+		there, err := m.git(ctx, m.repo, "ls-tree", "--name-only", commit, "--", "VERSION")
+		if err != nil {
+			return "", err
+		}
+		if there == "" {
+			break
+		}
+		held, err := m.git(ctx, m.repo, "show", commit+":VERSION")
+		if err != nil {
+			return "", fmt.Errorf("VERSION of %s cannot be read: %w", commit, err)
+		}
+		if held != version {
+			break
+		}
+		raised = commit
 	}
-	fmt.Fprintf(m.out, "%s is released. `make stable` builds it on this Mac.\n", tag)
-	return nil
+	return raised, nil
 }
