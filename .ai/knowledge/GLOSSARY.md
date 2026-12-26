@@ -174,8 +174,9 @@ Use in: source code, schema, documentation.
 
 ## Unproven
 
-The result of a verification that found nothing broken and could not prove a criterion on this Mac. The run waits for a person and nothing is
-repaired. It is neither passed nor failed, and never sent.
+The result of a verification that found nothing broken and could not prove a criterion on this Mac. Nothing is
+repaired. The run waits for a person and nothing is sent, unless all that is open is proven by a named check of the pull request: then the
+work is sent and merged only once that check passed.
 
 Informal synonyms: not checked, not proven here.
 Use in: source code, documentation.

@@ -43,7 +43,7 @@ from the words of the report, "None" and "but" among them, and three reviews in 
   question is asked as before.
 - **Where nobody waits for CI there is no such row.** At the levels Commit and Branch a check the sandbox refused is `blocked` and stops the run, as before. With no CI seen, and where Reel runs no check of
   its own, the criterion is `unproven`. Both wait before anything is sent. At the level Pull request the text of the pull request names the criterion and its check, and Reel merges
-  nothing. A level lowered below it after the verification has the run wait at its verification again, and no yes sends it.
+  nothing. A level lowered below it after the verification has the run wait at its verification again, and no yes sends it. This stop is no failure of the autopilot.
 - **A verification refused until no attempt is left waits for a person without stops too**, since nobody showed a fault and a closed run cannot go on.
 - **Reel says what the person can do about a port, not the agent**, and only where one of its own checks was refused a port of this Mac and opening it would help.
 - A run begun before goes on as it did: the mark is the stage's own, `Grounds`.
