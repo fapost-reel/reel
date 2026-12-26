@@ -52,13 +52,18 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   `domain/nodes/agentpause_test.go`, `domain/nodes/circles_test.go` and `domain/nodes/history_test.go`.
   (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
 - A proposal changes nothing until a person presses it: `propose` writes only proposals and their events (the new one, and
-  the older open one of the same kind for the same thing settled `replaced`), the press runs the very call of the run page's
+  the older open one of the same kind for the same thing settled `replaced`; a draft of a specification's edits reads the default
+  branch first, into Reel's own copy, and writes nothing of the project), the press runs the very call of the run page's
   button as the person, and a proposal whose state has passed does nothing when pressed. An agent never takes or declines
   one: only a person does, once (the domain refuses an agent), and a refusal is written in Reel's name. Checked by
   `domain/nodes/proposal_test.go` (`TestOnlyAnAgentProposes`, `TestAnAgentNeverDecidesAProposal`,
   `TestAProposalIsNoDecisionOfTheRun`) and `adapters/delivery/acts/proposals_test.go` (`TestAProposalDoesNothingByItself`,
   `TestAPressDoesItAsThePerson`, `TestAPassedStateIsRefused`, `TestTwoPressesAreOneAction`).
-  (adr-20261226-an-agent-proposes-and-only-a-persons-press-carries-it-out)
+  A draft of a specification's edits is refused at the press, and settled `refused` by Reel, when a file it changes is not on the default
+  branch as the draft found it; Reel never applies its edits to moved text. Checked by `adapters/delivery/acts/specedit_test.go`
+  (`TestAProposedSpecEditSendsNothing`, `TestAPressOnAMovedSpecSpendsTheDraft`, `TestAMovedDraftIsNotDismissedAsThePersons`) and
+  `domain/lead/specedit_test.go` (`TestAMovedSpecIsNotSent`).
+  (adr-20261226-an-agent-proposes-and-only-a-persons-press-carries-it-out, adr-20261226-a-specification-is-edited-by-an-agents-draft-and-a-persons-press)
 
 ## Rules
 
@@ -70,7 +75,7 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   state directory beside it, and never push. Checked by
   `adapters/sandbox/seatbelt/run_darwin_test.go`. (adr-20261222-a-node-runs-on-a-token-of-its-own)
 - Nothing of the person's home folder is read by a run beyond what Reel lists itself, but for one version from each version manager that a
-  person chose for that project: its own folders, for reading, no link followed, names that hold logins closed. No agent and no file of a
+  person chose for that project: its own folders, or its one file where a version is a single program, for reading, no link followed, names that hold logins closed. No agent and no file of a
   repository chooses it. Checked by `adapters/sandbox/seatbelt/hometools_darwin_test.go`, `adapters/hometools/hometools_test.go`,
   `domain/nodes/hometools_test.go` and `adapters/runtime/claude-code/hometools_test.go`. (adr-20261226-a-person-lets-runs-read-one-tool-of-the-home-folder)
 - A project's checks run outside the sandbox in one case alone: in the container a person allowed for that project, started by
@@ -99,14 +104,18 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   and a change that raises the version is merged only after it in every mode (adr-20261223-a-raised-version-waits-for-a-person, checked by
   `domain/lead/release_test.go`). Checked by `adapters/runtime/ship/ship_test.go` and
   `domain/lead/reach_test.go`. (adr-20261222-reel-ships-the-work-itself, adr-20261223-a-project-has-one-level-and-the-mode-says-who-asks)
-  Beside that it sends three things, each made and seen by the person on the page and alone in its commit: a change of `.ai/config.yaml`, a set of
+  Beside that it sends four things, each seen by the person on the page and alone in its commit: a change of `.ai/config.yaml`, a set of
   decisions on proposed or linked knowledge, which changes documents under `.ai/knowledge/` only, and a set of roadmap edits, which changes one
-  `.ai/specs/<id>/roadmap.md` only. Before it merges any, what the person saw has to be what the default branch holds: for a roadmap, the items chosen,
-  each as it was shown, while the rest of the file may have changed. Checked by `TestOnlyWhatWasShownIsSent`, `TestOnlyDecidedDocumentsAreSent`,
+  `.ai/specs/<id>/roadmap.md` only, all three made by the person; and a set of an agent's edits of a specification, shown to the person word for word
+  before their press, which changes `spec.md` and `roadmap.md` of one specification only and keeps every task id, check mark and item a roadmap set holds.
+  Before it merges any, what the person saw has to be what the default branch holds: for a roadmap, the items chosen,
+  each as it was shown, while the rest of the file may have changed; for a specification, each file whole. Checked by `TestOnlyWhatWasShownIsSent`, `TestOnlyDecidedDocumentsAreSent`,
   `TestATeamChangeKeepsToTheLevel`, `TestDecisionsKeepToTheLevel`, `TestWhatMovedIsNotMerged`, `TestARoadmapCommitHoldsOneRoadmap`,
-  `TestOnlyTheItemThatWasShownIsFiled`, `TestAMovedItemIsNotMerged`, `TestARoadmapKeepsToTheRulesAndTheLevel` and `TestARoadmapIsSentPastTheWorkingFolder`.
+  `TestOnlyTheItemThatWasShownIsFiled`, `TestAMovedItemIsNotMerged`, `TestARoadmapKeepsToTheRulesAndTheLevel`, `TestARoadmapIsSentPastTheWorkingFolder`,
+  `TestASpecCommitHoldsOneSpecification`, `TestAnEditOfASpecificationKeepsFormatAndProgress`, `TestASpecSetIsMergedOnlyAsItWasSeen`, `TestASpecSetKeepsToItsGuards`,
+  `TestAHeldItemIsNotRewritten`, `TestASpecEditIsSentPastTheWorkingFolder` and `TestJigReadsASentSpecEdit`.
   (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel, adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does,
-  adr-20261226-roadmap-edits-travel-as-decisions-on-knowledge-do)
+  adr-20261226-roadmap-edits-travel-as-decisions-on-knowledge-do, adr-20261226-a-specification-is-edited-by-an-agents-draft-and-a-persons-press)
 - A new setting, or a number in code that a person might want to change, is first looked up in convention-settings-map,
   and its row is written in the same change. Checked for settings by `TestEverySettingHasARow`.
   (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel)

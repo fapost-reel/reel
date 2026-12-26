@@ -10,7 +10,10 @@ import type { Login } from '../settings'
 import { reload } from '../socket'
 import SettingRow from './SettingRow.vue'
 
-const props = defineProps<{ login: Login }>()
+const props = defineProps<{ login: Login; here?: string[] }>()
+
+/** What only a start at login misses: what this Reel misses too is told in the list of programs. */
+const missing = computed(() => (props.login.missing ?? []).filter((name) => !props.here?.includes(name)))
 
 const busy = ref(false)
 const refusal = ref('')
@@ -62,7 +65,7 @@ async function set(on: boolean) {
                 {{ ' ' }}<code>reel serve</code> opens its page.<template v-if="login.commit"> It starts the program of <code>{{ login.commit }}</code>, until it is turned on again.</template>
             </template>
             <template v-if="!login.unknown">
-                <span v-if="login.missing?.length"> Not found by a Reel started at login: {{ login.missing.join(', ') }}. Run <code>reel login on</code> in a terminal that finds them.</span>
+                <span v-if="missing.length"> Not found by a Reel started at login: {{ missing.join(', ') }}. Run <code>reel login on</code> in a terminal that finds them.</span>
                 <span v-if="login.leftOut?.length"> Left out, since it may hold a password: {{ login.leftOut.join(', ') }}. A Reel started at login goes without it.</span>
                 <span v-if="login.gaveUp"> It gave up after too many starts that did not end well, until your next login.</span>
                 <span v-if="login.failure"> Last failure, {{ moment(login.failure.at) }}: {{ login.failure.why }}. The log is <code>{{ login.log }}</code>.</span>

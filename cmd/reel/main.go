@@ -186,6 +186,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 				deps.Machine, deps.Changes, deps.Decisions = leading, leading, leading
 				deps.Specs = leading
 				deps.Scripts, deps.Places, deps.HomeTools = leading.leader, leading.leader, leading.leader
+				deps.Programs, deps.Missing = leading.leader.Programs, notOnPath
 				deps.Talk, deps.Talks = leading.Talk, leading.leader
 				deps.Conversations = leading.leader
 				deps.Tokens, deps.DefaultBranch, deps.Words = carry.secrets, leading.leader.Outbox.DefaultBranch, leading.leader.Outbox.Words
@@ -225,6 +226,9 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			}
 			// One instance for both ways in, or a button and a tool would not see each other.
 			deps.Acts = acts.New(made, deps.Machine, deps.NoRuns)
+			if leading != nil {
+				deps.Acts.Specs = leading.leader
+			}
 			agents := &tools.Handler{Acts: deps.Acts, Origin: origin, Log: log, CommonDir: git.CommonDir}
 			if deps.Specs != nil {
 				agents.Specs = deps.Specs.ReadSpecs

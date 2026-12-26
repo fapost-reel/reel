@@ -52,8 +52,8 @@ func (a *attempt) collect(until time.Time) executors.Result {
 		content = taken
 	}
 	// Judge refuses it too; here it does not even leave the adapter.
-	if kinds := artifacts.FindSecrets(content); len(kinds) > 0 {
-		return failed(executors.Validation, "the artifact holds a secret: "+strings.Join(kinds, ", "))
+	if named := artifacts.NameSecrets(content); named != "" {
+		return failed(executors.Validation, "the artifact "+artifacts.HoldsSecret+": "+named)
 	}
 	// The result is Reel's to write where it ran the checks; questions stay the agent's.
 	if a.report != nil && kind == a.request.Output {

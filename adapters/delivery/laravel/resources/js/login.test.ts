@@ -59,6 +59,15 @@ describe('Start at login', () => {
         expect(got.text).toContain('gave up')
     })
 
+    it('does not say again what the list of programs says of this Reel', () => {
+        const said = (missing: string[], here: string[]) =>
+            mount(ReelItself, { props: { reel, login: { ...on, missing }, here, now: '2026-12-26T12:00:00Z', project: 'p', going: true }, global: { stubs: { Link: true } } })
+                .text()
+                .replace(/\s+/g, ' ')
+        expect(said(['gh', 'glab'], ['glab'])).toContain('Not found by a Reel started at login: gh. Run reel login on')
+        expect(said(['gh', 'glab'], ['gh', 'glab'])).not.toContain('Not found by a Reel started at login')
+    })
+
     it('is there with builds too, and not in next or where none is given', () => {
         document.head.innerHTML = ''
         expect(page(undefined).text()).not.toContain('Start at login')

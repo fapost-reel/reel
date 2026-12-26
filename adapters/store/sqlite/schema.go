@@ -135,6 +135,10 @@ func migrations() []db.Migration {
 			"alter table runs add column fix integer not null default 0 check (fix in (0, 1))",
 			"create trigger runs_fix_identity before update on runs when new.fix is not old.fix begin select raise(abort, 'written once'); end"),
 		statements("0018_roadmap", roadmapRecords...),
+		statements("0019_spec_text", specRecords...),
+		// A project may now name a PHP of Laravel Herd's in home_tools. An older build knows no such
+		// manager, so it refuses the records rather than read the choice as none.
+		statements("0020_php_of_herd"),
 	}
 }
 
@@ -225,6 +229,32 @@ var roadmapRecords = []string{
 		reason, pull_url, pull_number, opened_at, landed, updated_at, kind, files, decisions)
 		select id, project_id, branch, base, base_branch, level, keys, created, content, commit_hash, created_at, state,
 		reason, pull_url, pull_number, opened_at, landed, updated_at, kind, files, decisions from team_changes order by rowid`,
+	"drop table team_changes",
+	"alter table team_changes_new rename to team_changes",
+	"create unique index one_team_change on team_changes (project_id, kind) where state in ('sending', 'waiting')",
+	"create trigger team_changes_kept before delete on team_changes begin select raise(abort, 'nothing is deleted'); end",
+	"create trigger team_changes_identity before update on team_changes when new.id is not old.id or new.project_id is not old.project_id or new.branch is not old.branch or new.base is not old.base or new.base_branch is not old.base_branch or new.level is not old.level or new.keys is not old.keys or new.created is not old.created or new.content is not old.content or new.commit_hash is not old.commit_hash or new.created_at is not old.created_at begin select raise(abort, 'written once'); end",
+	"create trigger team_changes_finished before update on team_changes when old.state not in ('sending', 'waiting') begin select raise(abort, 'the change has ended'); end",
+	"create trigger team_changes_forward before update on team_changes when new.state = 'sending' and old.state <> 'sending' begin select raise(abort, 'a status does not go back'); end",
+	"create trigger team_changes_kind_identity before update on team_changes when new.kind is not old.kind or new.files is not old.files or new.decisions is not old.decisions or new.edits is not old.edits begin select raise(abort, 'written once'); end",
+}
+
+// specRecords rebuild the table of changes as roadmapRecords did: an edit of a specification is a
+// fourth kind. Its files are written once, as those of the others are.
+var specRecords = []string{
+	`create table team_changes_new (
+		id text primary key, project_id text not null references projects (id), branch text not null, base text not null,
+		base_branch text not null, level text not null check (level in ('commit', 'branch', 'pull_request', 'merge')),
+		keys text not null, created integer not null, content text not null, commit_hash text not null, created_at text not null,
+		state text not null check (state in ('sending', 'waiting', 'merged', 'opened', 'pushed', 'kept', 'failed')),
+		reason text not null, pull_url text not null, pull_number integer not null, opened_at text not null,
+		landed text not null, updated_at text not null,
+		kind text not null default 'team' check (kind in ('team', 'knowledge', 'roadmap', 'spec')),
+		files text not null default '', decisions text not null default '', edits text not null default '') strict`,
+	`insert into team_changes_new (id, project_id, branch, base, base_branch, level, keys, created, content, commit_hash, created_at, state,
+		reason, pull_url, pull_number, opened_at, landed, updated_at, kind, files, decisions, edits)
+		select id, project_id, branch, base, base_branch, level, keys, created, content, commit_hash, created_at, state,
+		reason, pull_url, pull_number, opened_at, landed, updated_at, kind, files, decisions, edits from team_changes order by rowid`,
 	"drop table team_changes",
 	"alter table team_changes_new rename to team_changes",
 	"create unique index one_team_change on team_changes (project_id, kind) where state in ('sending', 'waiting')",

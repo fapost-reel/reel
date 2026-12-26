@@ -57,7 +57,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   branch). What the ports promise: convention-core-ports.
 - **The daemon and the interface** (adr-20261222-one-door-in-front-of-the-daemon, convention-daemon-and-page):
   - `cmd/reel` — the program, which keeps the last build that served beside the records (`last-good/` of the data folder) and
-    says on "This Mac" which build runs and what a stop would cut off; and where the product's adapters are wired: the command `serve`
+    says on "This Mac" which build runs and what a stop would cut off, and lists the programs Reel itself uses: whether
+    each is there by Reel's own `PATH`, its version as the sandbox finds it; and where the product's adapters are wired: the command `serve`
     (adr-20261222-everything-is-done-on-the-page), `login`, which starts stable when the person logs in, and `mcp`, which an agent's client starts
     (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own); running a task needs macOS, elsewhere the page only shows;
   - `serve --next` is the line *next* beside stable: a data folder marked `next`, no messages, checks closed and in no container, and no project
@@ -67,11 +68,14 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - `adapters/builds/local` — the folder of the builds, `builds.json`, the parent's lock and the child processes; no framework;
   - `cmd/reel-build` — `make next` and `make stable`: a build of origin's main, or of its newest release, in a clone of its own, its checks, and
     the folder put in place last; `make release` tags a release once a person typed its number;
+  - `scripts/build-tools` — what `make build`, `next` and `stable` run first: it names all a build lacks. The versions asked are stated
+    in `go.mod` and the page's `package.json` alone;
   - `VERSION` and `CHANGELOG.md` at the root — the number, which `version.go` embeds, and what each release brings, for people;
   - `adapters/delivery/daemon` — the door, the way in, the socket on which `reel serve` asks for a link and the other line what to keep
     away from, the socket of an agent's tools (and `reel mcp --socket` to a conversation's own), start and stop; no framework;
   - `adapters/delivery/acts` — the checks, locks and reading of a run that the page's handlers and an agent's tools share, an
-    agent's proposals and the person's press on them (`Propose`, `Take`, `Decline`), and the one list and count of what waits for the
+    agent's proposals and the person's press on them (`Propose`, `Take`, `Decline`), the draft of a specification's edits through the
+    leader's `SpecDrafts` (draft, standing, send), and the one list and count of what waits for the
     person (`ForPerson`), which the page "Waiting for you", the page of all projects, the rail, the `projects` tool and the `waiting` tool read
     (adr-20261226-an-agent-proposes-and-only-a-persons-press-carries-it-out); no framework;
   - `adapters/delivery/tools` — the closed list of an agent's tools and what each does, served on the tools socket; which repository a
@@ -102,7 +106,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   the project's checks and its scripts at the gates too, for ship through the port `Gates`
   (adr-20261224-the-projects-scripts-guard-three-gates), and the short step that reads an issue, outside any run. An
   agent runs on a token of its own, read through the secrets port when an attempt starts, never on the person's login
-  (adr-20261222-a-node-runs-on-a-token-of-its-own). It also asks a program for its version as a check would find it.
+  (adr-20261222-a-node-runs-on-a-token-of-its-own). It also asks a program for its version as a check would find it, whether
+  Claude Code is installed or not.
 - **Conversations** (adr-20261224-one-terminal-is-one-socket-and-one-agent) — a person talks with an agent in a terminal on the
   page: the port `Talker` (`domain/executors`), which Claude Code fills; `domain/lead` gives the agent a copy of the project and
   cleans up; `adapters/delivery/laravel/terminal` is the ticket and the WebSocket. One is the dialog about a new task, no node:
@@ -123,7 +128,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   (adr-20261223-an-autopilot-run-starts-from-a-copy-of-main-that-reel-keeps), and sends a person's change of the team's
   file (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel) or a set of their decisions on knowledge
   (adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does) or a set of their roadmap edits
-  (adr-20261226-roadmap-edits-travel-as-decisions-on-knowledge-do), and reads a change from its patch
+  (adr-20261226-roadmap-edits-travel-as-decisions-on-knowledge-do) or a set of an agent's edits of a specification that the person pressed
+  (adr-20261226-a-specification-is-edited-by-an-agents-draft-and-a-persons-press), and reads a change from its patch
   for the receipt of a review. It also puts the knowledge of a consolidation together for judging and writes the
   finished documents into the run's tree, in a manual run the person's checkout (feature-knowledge).
 - **Secrets** (`domain/secrets`) — the port that gives a secret the person saved, and its adapter

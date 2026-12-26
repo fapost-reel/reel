@@ -116,6 +116,22 @@ export interface Machine {
     data: string
 }
 
+/** A program Reel uses, and whether Reel's own PATH has it. */
+export interface Program {
+    name: 'git' | 'gh' | 'glab' | 'claude'
+    found: boolean
+}
+
+/** What takes longer to tell of a program. */
+export interface ProgramAnswer {
+    /** As a stage finds it, "" where it said none. */
+    version: string
+    /** Of gh and glab: whether an account is signed in for the projects on their forge, "" where none is. */
+    account: '' | 'yes' | 'no' | 'unknown'
+    /** The project `account` is about, or that needs the program that is missing. */
+    project: string
+}
+
 /** How starting at login stands for the Reel that shows the page. */
 export interface Login {
     /** Why it cannot be told, "" when it can. */

@@ -14,12 +14,14 @@ export function action(p: Proposal): string {
             return 'Turn the autopilot on — ' + (p.position === 'free' ? 'without stops' : 'with stops')
         case 'merge':
             return 'Merge'
+        case 'spec_edit':
+            return 'Send as one pull request'
     }
     return 'Send'
 }
 
 /** What was proposed, for the list of those decided. */
-export function proposed(p: Pick<Proposal, 'kind' | 'task' | 'position'>): string {
+export function proposed(p: Pick<Proposal, 'kind' | 'task' | 'position' | 'spec'>): string {
     switch (p.kind) {
         case 'answer':
             return 'An answer for ' + p.task
@@ -33,6 +35,8 @@ export function proposed(p: Pick<Proposal, 'kind' | 'task' | 'position'>): strin
             return 'Taking ' + p.task + ' out of the queue'
         case 'autopilot':
             return 'Turning the autopilot on ' + (p.position === 'free' ? 'without stops' : 'with stops')
+        case 'spec_edit':
+            return 'An edit of the specification ' + (p.spec?.id ?? '')
     }
     return words(p.kind)
 }

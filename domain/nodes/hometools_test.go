@@ -71,3 +71,22 @@ func TestAnAgentAllowsItselfNoTool(t *testing.T) {
 		t.Errorf("now %q", p.HomeTools)
 	}
 }
+
+// A PHP of Herd's is allowed and taken back beside the others, under the name of its one program.
+func TestAPersonAllowsAndTakesBackAPHPOfHerds(t *testing.T) {
+	h := newHarness(t, nodes.Off)
+	h.must(h.engine.SetHomeTool(h.ctx, h.project, "nvm", "v20.1.0"))
+	h.must(h.engine.SetHomeTool(h.ctx, h.project, "herd", "php84"))
+	if p := h.projectNow(); p.HomeTools != "herd/php84 nvm/v20.1.0" {
+		t.Errorf("kept %q", p.HomeTools)
+	}
+	for _, name := range []string{"composer", "expose", "php", "php84-fpm", "v8.4"} {
+		if err := h.engine.SetHomeTool(h.ctx, h.project, "herd", name); !errors.Is(err, nodes.ErrRefused) {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+	h.must(h.engine.SetHomeTool(h.ctx, h.project, "herd", ""))
+	if p := h.projectNow(); p.HomeTools != "nvm/v20.1.0" {
+		t.Errorf("taken back: %q", p.HomeTools)
+	}
+}

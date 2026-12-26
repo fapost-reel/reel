@@ -536,6 +536,16 @@ func (l *Leader) unseenRoadmap(ctx context.Context, p nodes.Project, c nodes.Fil
 	if len(moved) > 0 {
 		return "changed on the default branch since you saw it" + left + ": " + strings.Join(moved, ", "), false
 	}
+	return l.unruled(ctx, p, c, tip)
+}
+
+// unruled is unseen's last look at a set: the team's rules on the default branch have to allow a merge.
+func (l *Leader) unruled(ctx context.Context, p nodes.Project, c nodes.FileChange, tip string) (reason string, later bool) {
+	const left = ", so it was not merged"
+	unread := func(err error) (string, bool) {
+		l.log().Warn("the default branch cannot be read before a merge", "change", c.ID, "error", err)
+		return "", true
+	}
 	content, _, err := l.Publisher.TeamFile(ctx, p.Path, tip)
 	switch {
 	case errors.Is(err, settings.ErrInvalid):

@@ -53,6 +53,17 @@ describe('the tools of the home folder', () => {
         expect((await shown([])).text()).toContain('None found')
     })
 
+    it('offer a PHP of Herd, which is one program, and name Herd where nothing is found', async () => {
+        const herd = { name: 'herd', program: 'PHP', folder: '~/Library/Application Support/Herd/bin', versions: ['php84', 'php83'], chosen: '', problem: '' }
+        const page = await shown([herd])
+        expect(page.findAll('option').map((o) => o.text())).toEqual(['Not allowed', 'php84', 'php83'])
+        expect(page.text()).toContain('From herd, in ~/Library/Application Support/Herd/bin')
+        expect(page.text()).toContain('that one program and nothing beside it')
+        await page.find('#home-herd').setValue('php84')
+        expect(vi.mocked(router.post).mock.lastCall!.slice(0, 2)).toEqual(['/projects/p/settings/home_tools', { manager: 'herd', version: 'php84' }])
+        expect((await shown([])).text()).toContain('PHP with Laravel Herd')
+    })
+
     it('do not pass for none when they cannot be read', async () => {
         for (const page of [await shown(undefined), await shown([], 'This Reel runs nothing.')]) {
             expect(page.find('[role="alert"]').exists()).toBe(true)

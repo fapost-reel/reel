@@ -36,6 +36,7 @@ import (
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/tracker"
+	"github.com/fapost-reel/reel/domain/workspace"
 	"github.com/fapost-reel/reel/internal/buildinfo"
 )
 
@@ -86,7 +87,10 @@ type Deps struct {
 	HomeTools settings.HomeTools
 	// Scripts runs the projects' scripts; nil leaves them out, for the reason NoRuns says.
 	Scripts Scripts
-	Data    string
+	// Programs and Missing are what "This Mac" says of the programs Reel uses; see settings.Handler.
+	Programs workspace.Programs
+	Missing  func() []string
+	Data     string
 	// Build, LastCopy and Backups are what "This Mac" says of Reel itself; see settings.Handler.
 	Build    *buildinfo.Build
 	LastCopy func() (settings.Copy, bool, error)
@@ -198,6 +202,10 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 			return d.Talks.CanDiscuss(ctx, run, node)
 		}
 	}
+	var accounts func(context.Context, string) ([]string, forge.Words, error)
+	if d.Machine != nil {
+		accounts = d.Machine.Accounts
+	}
 	if d.Acts == nil {
 		d.Acts = acts.New(d.Engine, d.Machine, d.NoRuns)
 	}
@@ -223,7 +231,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 			Places: d.Places, HomeTools: d.HomeTools, NoPlaces: d.NoRuns, Home: d.Home,
 			DefaultBranch: d.DefaultBranch, Words: d.Words, Tokens: d.Tokens, NoTokens: d.NoTokens, Messages: d.Messages, NoMessages: cmp.Or(d.NoMessages, d.NoRuns), Address: origin, Data: d.Data,
 			Build: d.Build, LastCopy: d.LastCopy, Backups: d.Backups, Builds: d.Builds, Login: d.Login,
-			Stable: d.Stable, ChecksClosed: d.ChecksClosed},
+			Stable: d.Stable, ChecksClosed: d.ChecksClosed, Programs: d.Programs, Missing: d.Missing, Accounts: accounts},
 	}
 	app, err := laravel.New(bootstrap.Options(bootstrap.Settings{
 		Origin: origin, ReverbPort: port, Log: d.Log,

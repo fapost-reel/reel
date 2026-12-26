@@ -63,6 +63,16 @@ func RoadmapPath(spec string) string { return ".ai/specs/" + spec + "/roadmap.md
 
 func IsRoadmapPath(path string) bool { return roadmapPath.MatchString(path) }
 
+var specFilePath = regexp.MustCompile(`^\.ai/specs/([A-Za-z0-9][A-Za-z0-9._-]*)/(spec|roadmap)\.md$`)
+
+// SpecOfPath is the specification whose spec.md or roadmap.md a path is, "" for any other path.
+func SpecOfPath(path string) string {
+	if m := specFilePath.FindStringSubmatch(path); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
 // SpecValue is what a brief's "Spec:" line says of a task of a phase of a specification, -1 for one
 // outside a phase, as `jig spec item file` writes it.
 func SpecValue(spec string, phase int) string {

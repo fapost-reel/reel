@@ -19,8 +19,12 @@ type proposalLine struct {
 	Reason   string             `json:"reason"`
 	Answers  []artifacts.Answer `json:"answers,omitempty"`
 	Position string             `json:"position,omitempty"`
-	Client   string             `json:"client"`
-	MadeAt   time.Time          `json:"madeAt"`
+	// Spec, Commit and Files are of an edit of a specification: never the texts.
+	Spec   string    `json:"spec,omitempty"`
+	Commit string    `json:"commit,omitempty"`
+	Files  []string  `json:"files,omitempty"`
+	Client string    `json:"client"`
+	MadeAt time.Time `json:"madeAt"`
 	// Outcome is why it was refused, "edited" or the number of the one that replaced it, By who
 	// settled it.
 	Outcome string `json:"outcome,omitempty"`
@@ -30,9 +34,13 @@ type proposalLine struct {
 }
 
 func lineOf(p nodes.Proposal) proposalLine {
-	return proposalLine{ID: p.ID, Kind: string(p.Kind), State: string(p.State), Run: p.Run, Task: p.Task, Reason: p.Reason,
+	out := proposalLine{ID: p.ID, Kind: string(p.Kind), State: string(p.State), Run: p.Run, Task: p.Task, Reason: p.Reason,
 		Answers: p.Body.Answers, Position: string(p.Body.Position), Client: acts.ClientName(p.Client), MadeAt: p.MadeAt,
 		Outcome: p.Outcome, By: string(p.SettledBy)}
+	if d := p.Body.Spec; d != nil {
+		out.Spec, out.Commit, out.Files = d.ID, d.Commit, d.Paths()
+	}
+	return out
 }
 
 type waitingLine struct {
@@ -99,13 +107,15 @@ func (c call) propose() (any, error) {
 		Stop     int64              `json:"stop"`
 		Answers  []artifacts.Answer `json:"answers"`
 		Position string             `json:"position"`
+		Spec     string             `json:"spec"`
+		Edits    []nodes.SpecEdit   `json:"edits"`
 		Reason   string             `json:"reason"`
 	}
 	if err := c.read(&in); err != nil {
 		return nil, err
 	}
 	p, err := c.h.Acts.Propose(c.ctx, c.own.ID, acts.ProposeInput{Kind: nodes.ProposalKind(in.Kind), Run: in.Run, Task: in.Task,
-		Node: in.Node, Stop: in.Stop, Answers: in.Answers, Position: nodes.Switch(in.Position), Reason: in.Reason})
+		Node: in.Node, Stop: in.Stop, Answers: in.Answers, Position: nodes.Switch(in.Position), Spec: in.Spec, Edits: in.Edits, Reason: in.Reason})
 	if err != nil {
 		return nil, err
 	}

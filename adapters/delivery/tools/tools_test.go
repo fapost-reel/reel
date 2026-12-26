@@ -1,8 +1,12 @@
 package tools_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
+	"github.com/fapost-reel/reel/domain/jigformat"
+	"github.com/fapost-reel/reel/domain/lead"
 	"os"
 	"path/filepath"
 	"slices"
@@ -391,4 +395,77 @@ func TestARepeatedActIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	refused("propose", `{"kind":"cancel_run","run":"`+fixed.Run+`","reason":"x"}`)
+}
+
+// drafter stands for the leader that drafts an edit of a specification.
+type drafter struct{ asked []nodes.SpecEdit }
+
+func (d *drafter) DraftSpec(_ context.Context, _, spec string, edits []nodes.SpecEdit) (nodes.SpecDraft, error) {
+	d.asked = edits
+	return nodes.SpecDraft{ID: spec, Commit: "abc", Files: []nodes.DraftFile{
+		{Path: ".ai/specs/" + spec + "/spec.md", Before: "# BEFORE-TEXT\n", After: "# AFTER-TEXT\n"}}}, nil
+}
+
+func (d *drafter) SpecStanding(context.Context, string, nodes.SpecDraft) (nodes.SpecStanding, error) {
+	return nodes.SpecStanding{}, nil
+}
+
+func (d *drafter) SendSpec(context.Context, string, nodes.SpecDraft) (nodes.FileChange, error) {
+	return nodes.FileChange{}, nil
+}
+
+// specsFixture is a fixture whose tools read one specification and draft edits of it.
+func specsFixture(t *testing.T) (*fixture, *drafter) {
+	t.Helper()
+	f := newFixture(t)
+	d := &drafter{}
+	a := acts.New(f.engine, machine{f.engine}, "")
+	a.Specs = d
+	h := &tools.Handler{Acts: a, Origin: "http://reel.localhost:4747", CommonDir: commonDir,
+		Specs: func(context.Context, string) (lead.Specs, error) {
+			return lead.Specs{Commit: "abc", Files: []jigformat.SpecFiles{{ID: "reel", Spec: []byte("# Reel\n\nEXACT-SPEC\n"), Roadmap: []byte("## Phase 1\n- [ ] EXACT-ITEM\n")}}}, nil
+		}}
+	f.handler = h.HTTP()
+	return f, d
+}
+
+// An agent reads the exact text its replacements apply to, and its edits reach the draft.
+func TestASpecIsReadWholeAndItsEditsAreProposed(t *testing.T) {
+	f, d := specsFixture(t)
+	var got struct {
+		Commit string
+		Files  map[string]string
+	}
+	if err := json.Unmarshal([]byte(f.must(f.root, "spec", `{"spec":"reel","text":true}`)), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Commit != "abc" || got.Files["spec.md"] != "# Reel\n\nEXACT-SPEC\n" || got.Files["roadmap.md"] != "## Phase 1\n- [ ] EXACT-ITEM\n" {
+		t.Errorf("%+v", got)
+	}
+	if plain := f.must(f.root, "spec", `{"spec":"reel"}`); strings.Contains(plain, "EXACT-SPEC") {
+		t.Errorf("the text unasked: %s", plain)
+	}
+	f.must(f.root, "propose", `{"kind":"spec_edit","spec":"reel","edits":[{"file":"spec.md","old":"EXACT-SPEC","new":"NEW"}],"reason":"agreed"}`)
+	if !slices.Equal(d.asked, []nodes.SpecEdit{{File: "spec.md", Old: "EXACT-SPEC", New: "NEW"}}) {
+		t.Errorf("%+v", d.asked)
+	}
+	if !strings.Contains(tools.Instructions, "spec_edit") {
+		t.Error("the instructions do not say when to take it")
+	}
+}
+
+// What counts and lists carries no whole text of a specification.
+func TestAListCarriesNoSpecText(t *testing.T) {
+	f, _ := specsFixture(t)
+	f.must(f.root, "propose", `{"kind":"spec_edit","spec":"reel","edits":[{"file":"spec.md","old":"x","new":"y"}],"reason":"agreed"}`)
+	for _, call := range [][2]string{{"waiting", `{}`}, {"projects", `{}`}} {
+		said := f.must(f.root, call[0], call[1])
+		if strings.Contains(said, "BEFORE-TEXT") || strings.Contains(said, "AFTER-TEXT") {
+			t.Errorf("%s: %s", call[0], said)
+		}
+	}
+	said := f.must(f.root, "waiting", `{}`)
+	if !strings.Contains(said, `"kind":"spec_edit"`) || !strings.Contains(said, `.ai/specs/reel/spec.md`) || !strings.Contains(said, `"commit":"abc"`) {
+		t.Errorf("%s", said)
+	}
 }
