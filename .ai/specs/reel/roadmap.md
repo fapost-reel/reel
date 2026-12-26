@@ -148,7 +148,7 @@ The number is a name, not an order: the first five items come now, beside phase 
 
 Now, for those who build from the sources:
 
-- [ ] `readme-and-licence` — README and licence — what to install, the build, the first run, the token, where to report a fault, changes by pull request only; `LICENSE` (MIT), the notices of what Reel carries from others; the ADR on the node's token says that everybody runs on a subscription of their own
+- [x] `readme-and-licence` — README and licence — what to install, the build, the first run, the token, where to report a fault, changes by pull request only; `LICENSE` (MIT), the notices of what Reel carries from others; an ADR says that everybody brings access to Claude of their own, for now a subscription
 - [ ] `open-the-repository` — Open the repository — the audit of 2026-12-26 found no keys, so only what came after it is read again; the other authors' consent to MIT; the owner decides whether the history opens as it is, then opens it; protection of `main` right after (after: README and licence — it is what a stranger reads first)
 - [x] `reel-names-its-programs` — Reel names what it lacks — the build and This Mac say which program Reel itself needs is missing or too old (Go, Node, Xcode's tools, git, gh or glab, Claude Code, the token) and how to get it; what a project asks for is `old-programs-are-told-before-a-run`
 
@@ -164,6 +164,10 @@ For the closed circle:
 - [ ] `update-by-button` — Update by a button — This Mac shows a new release, downloads it, checks its signature and switches as it does today; a bad release is withdrawn, and a fix goes out the same way (after: A signed release — there is nothing to download before it)
 - [ ] `report-a-fault` — Report a fault — a button prepares a report (versions, the step, the error; no code, task texts, keys or paths), the person reads and edits it word for word and sends it to GitHub Issues themself (after: Open the repository — anybody can report there)
 - [ ] `first-run-guide` — The first run is led — the page leads from an empty Mac to a first finished task: programs, the token, a first project, the first run by hand (after: Reel names what it lacks — it shows that list; after: Connect a project — it is a step of it; after: A signed release — it starts from the download)
+
+Later, and the circle does not wait for it:
+
+- [ ] `claude-access-is-chosen` — Access to Claude is chosen — Reel asks, a subscription or an API key, when Claude is connected; the choice is a setting on This Mac, changed at any time; the secret stays in the Keychain, and Reel never goes over from one to the other by itself
 
 For everybody, once the circle is through:
 
@@ -186,7 +190,7 @@ For everybody, once the circle is through:
 13. The cutover; Review and board screen
 14. Forks; Multi-review; Evaluators and gates; Dashboards; A signed release
 15. Reference tasks and experiments; Review quality and instruction regression; Update by a button; The first run is led
-16. Homebrew
+16. Homebrew; Access to Claude is chosen
 
 <!--
 Rules (jig-idea §8):
