@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { minutes } from '../format'
 import type { Agreed, DocumentKind, Gate } from '../types'
+import CancelAsk from './CancelAsk.vue'
 
 /**
  * The questions of a design and the two ways out of its gate. A yes takes every recommendation, so
@@ -14,7 +15,7 @@ const emit = defineEmits<{
     approve: [digest: string]
     answer: [data: { digest: string; choices: { id: string; choice: string }[]; remark: string; about: string; draft: string }]
     discuss: [node: string, stage: string]
-    close: []
+    cancel: [data: Record<string, unknown>]
 }>()
 
 // The recommendation is the option it starts with, when a mark and not a word follows: "Not now" is
@@ -174,7 +175,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
     <div class="actions">
         <button type="button" class="btn" :class="{ primary: !changed }" :disabled="busy || changed" @click="approve">{{ several ? 'Approve all three' : 'Approve the design' }}</button>
         <button type="button" class="btn" :class="{ primary: changed }" :disabled="busy || !changed" @click="sendBack">Send back to {{ backTo }}</button>
-        <button type="button" class="btn" :disabled="busy" @click="emit('close')">Close</button>
+        <CancelAsk :busy="busy" @cancel="emit('cancel', $event)" />
         <span class="discuss-gate">
             <button v-for="d in shown" :key="d.kind" type="button" class="btn" :disabled="busy || talking" @click="emit('discuss', d.node, d.stage)">Discuss the {{ d.kind }}</button>
         </span>

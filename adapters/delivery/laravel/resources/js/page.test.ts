@@ -168,17 +168,17 @@ describe('answering', () => {
             const page = show({ waiting: { ...waiting, questions: [], ...w } })
             return page.findAll('.dock button').map((b) => (b.classes('primary') ? '*' : '') + b.text())
         }
-        for (const need of ['attempts', 'unknown', 'access']) expect(buttons({ need })).toEqual(['*Repeat', 'Close'])
-        expect(buttons({ need: 'class', raised: 'T3' })).toEqual(['*Continue as T1', 'Close'])
-        expect(buttons({ need: 'class', raised: 'T3', higher: true })).toEqual(['*Start again as T3', 'Continue as T1', 'Close'])
-        expect(buttons({ need: 'verification' })).toEqual(['*Send back to implement', 'Verify again', 'Close'])
+        for (const need of ['attempts', 'unknown', 'access']) expect(buttons({ need })).toEqual(['*Repeat', 'Cancel the run'])
+        expect(buttons({ need: 'class', raised: 'T3' })).toEqual(['*Continue as T1', 'Cancel the run'])
+        expect(buttons({ need: 'class', raised: 'T3', higher: true })).toEqual(['*Start again as T3', 'Continue as T1', 'Cancel the run'])
+        expect(buttons({ need: 'verification' })).toEqual(['*Send back to implement', 'Verify again', 'Cancel the run'])
         expect(show({ waiting: { ...waiting, questions: [], need: 'verification' } }).text()).toContain('The verification did not pass.')
     })
 
     it('names the stop with each action', async () => {
         for (const [label, path, more] of [
             ['Send back to implement', 'rework', {}],
-            ['Close', 'cancel', {}],
+            ['Verify again', 'repeat', {}],
         ] as const) {
             vi.mocked(router.post).mockReset()
             const page = show({ waiting: { ...waiting, questions: [], need: 'verification' } })
@@ -283,7 +283,7 @@ describe('a run of another route', () => {
         const lower = stop({ raised: 'T1', higher: true, lower: true, why: 'one file and a test' })
         expect(lower.text()).toContain('plan asks to lower the class of the task to T1.')
         expect(lower.text()).toContain('one file and a test')
-        expect(lower.findAll('button').map((b) => b.text())).toEqual(['Start again as T1', 'Continue as T1', 'Close'])
+        expect(lower.findAll('button').map((b) => b.text())).toEqual(['Start again as T1', 'Continue as T1', 'Cancel the run'])
         expect(stop({ raised: 'T3', stage: 'implement' }).text()).toContain('implement raised the class of the task to T3.')
     })
 
@@ -291,7 +291,7 @@ describe('a run of another route', () => {
         const dock = show({ waiting: { ...waiting, need: 'review', reason: 'review', questions: [], stage: 'review-standards' } }).find('.dock')
         expect(dock.text()).toContain('A review found a P0 or a P1.')
         expect(dock.findAll('button').map((b) => [b.text(), b.classes('primary')])).toEqual([
-            ['Send back to implement', true], ['Review again', false], ['Close', false],
+            ['Send back to implement', true], ['Review again', false], ['Cancel the run', false],
         ])
         await dock.findAll('button')[0].trigger('click')
         vi.mocked(router.post).mock.lastCall![2]!.onFinish!({} as never)

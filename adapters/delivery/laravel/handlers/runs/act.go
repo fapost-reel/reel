@@ -169,7 +169,7 @@ func (h *Handler) EndExternal(r *web.Request) *web.Response {
 	return h.act(r, nil, "", func(ctx context.Context, run string) error { return h.Engine.EndExternal(ctx, run, form.Wait) })
 }
 
-// Cancel asks for a run to be closed: the one of the header, whatever it does, or the "Close" of a
+// Cancel asks for a run to be closed: the one of the header, whatever it does, or the one of a
 // stop, which closes only a run that still waits there.
 func (h *Handler) Cancel(r *web.Request) *web.Response {
 	form, refused := h.told(r)

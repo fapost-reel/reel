@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { minutes } from '../format'
 import { asked, saidBy } from '../status'
 import type { Finding, Question, Said, Talk, Waiting } from '../types'
+import CancelAsk from './CancelAsk.vue'
 import GateAsk from './GateAsk.vue'
 import Icon from './Icon.vue'
 import Outcome from './Outcome.vue'
@@ -85,6 +86,9 @@ const answerTo = (q: Question) => {
 }
 const complete = computed(() => props.waiting.questions.every((q) => answerTo(q) !== ''))
 
+/** The stop the page shows. */
+const standing = computed(() => props.waiting.node + ' ' + props.waiting.stop)
+
 function send(path: string, data: Record<string, unknown> = {}) {
     if (!props.busy) emit('act', path, { node: props.waiting.node, stop: props.waiting.stop, ...data })
 }
@@ -157,7 +161,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
         </template>
         <p v-if="pause" class="c2">A pause is requested: after your answer the run pauses.</p>
         <p v-if="unjudged && waiting.raised && !waiting.higher && !waiting.error">
-            There is no route for {{ waiting.raised }} in this project yet, so nothing was started. Choose another class or close the run.
+            There is no route for {{ waiting.raised }} in this project yet, so nothing was started. Choose another class or cancel the run.
         </p>
 
         <template v-if="waiting.questions.length">
@@ -203,26 +207,26 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             @discuss="(node, stage) => emit('discuss', node, stage)"
             @approve="(digest) => send('approve', { digest })"
             @answer="send('design-answer', $event)"
-            @close="send('cancel')"
+            @cancel="send('cancel', $event)"
         />
         <!-- Another stop asks anew; a refresh of the same one keeps what was read. -->
         <SendPreview
             v-else-if="waiting.need === 'send'"
-            :key="waiting.node + ' ' + waiting.stop"
+            :key="standing"
             :address="address ?? ''"
             :busy="busy"
             @send="(digest) => send('send', { digest })"
-            @close="send('cancel')"
+            @cancel="send('cancel', $event)"
         />
         <div v-else-if="unjudged" class="actions">
             <button v-if="waiting.higher && waiting.raised" type="button" class="btn primary" :disabled="busy" @click="send('class', { class: waiting.raised })">Go on as {{ waiting.raised }}</button>
             <button v-for="c in others" :key="c" type="button" class="btn" :disabled="busy" @click="send('class', { class: c })">Start as {{ c }}</button>
-            <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
+            <CancelAsk :key="standing" :busy="busy" @cancel="send('cancel', $event)" />
         </div>
         <div v-else-if="waiting.need === 'class'" class="actions">
             <button v-if="waiting.higher" type="button" class="btn primary" :disabled="busy" @click="send('class', { raise: true })">Start again as {{ waiting.raised }}</button>
             <button type="button" class="btn" :class="{ primary: !waiting.higher }" :disabled="busy" @click="send('class', { raise: false })">Continue as {{ runClass }}</button>
-            <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
+            <CancelAsk :key="standing" :busy="busy" @cancel="send('cancel', $event)" />
         </div>
         <template v-else-if="waiting.need === 'review' && waiting.reReview">
             <ul v-if="blocking.length" class="dismissals">
@@ -245,7 +249,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             </ul>
             <div class="actions">
                 <button type="button" class="btn primary" :disabled="busy" @click="send('rework')">Send back to implement</button>
-                <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
+                <CancelAsk :key="standing" :busy="busy" @cancel="send('cancel', $event)" />
             </div>
         </template>
         <template v-else-if="['verification', 'review', 'hooks'].includes(waiting.need)">
@@ -270,31 +274,31 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             <div class="actions">
                 <button type="button" class="btn primary" :disabled="busy" @click="send('rework')">Send back to implement</button>
                 <button type="button" class="btn" :disabled="busy" @click="send('repeat')">{{ { review: 'Review again', verification: 'Verify again', hooks: 'Run again' }[waiting.need] }}</button>
-                <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
+                <CancelAsk :key="standing" :busy="busy" @cancel="send('cancel', $event)" />
             </div>
         </template>
         <div v-else-if="waiting.need === 'stopped'" class="actions">
             <button type="button" class="btn primary" :disabled="busy" @click="send('repeat')">Run it again</button>
-            <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
+            <CancelAsk :key="standing" :busy="busy" @cancel="send('cancel', $event)" />
         </div>
         <!-- Another stop looks anew; a refresh of the same one keeps what was seen. -->
         <Outcome
             v-else-if="waiting.need === 'unknown'"
-            :key="waiting.node + ' ' + waiting.stop"
+            :key="standing"
             :address="address ?? ''"
             :busy="busy"
             :cancelled="!!waiting.cancel"
             :still-runs="waiting.stillRuns"
             @repeat="send('repeat')"
-            @close="send('cancel')"
+            @cancel="send('cancel', $event)"
         />
         <div v-else-if="['attempts', 'access'].includes(waiting.need)" class="actions">
             <button type="button" class="btn primary" :disabled="busy" @click="send('repeat')">Repeat</button>
-            <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
+            <CancelAsk :key="standing" :busy="busy" @cancel="send('cancel', $event)" />
         </div>
         <!-- A question that cannot be read leaves only the way out. -->
         <div v-else class="actions">
-            <button type="button" class="btn" :disabled="busy" @click="send('cancel')">Close</button>
+            <CancelAsk :key="standing" :busy="busy" @cancel="send('cancel', $event)" />
         </div>
     </section>
 </template>

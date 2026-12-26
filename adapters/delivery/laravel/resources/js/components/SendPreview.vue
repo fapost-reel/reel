@@ -3,10 +3,11 @@ import { onMounted, ref } from 'vue'
 import { ask } from '../actions'
 import { useForge } from '../forge'
 import type { Preview } from '../types'
+import CancelAsk from './CancelAsk.vue'
 
 /** What would go out, word for word, and the person's yes to exactly that. */
 const props = defineProps<{ address: string; busy: boolean }>()
-const emit = defineEmits<{ send: [digest: string]; close: [] }>()
+const emit = defineEmits<{ send: [digest: string]; cancel: [data: Record<string, unknown>] }>()
 
 const shown = ref<Preview>()
 const failed = ref('')
@@ -77,6 +78,6 @@ onMounted(load)
     <div class="actions stay">
         <button type="button" class="btn primary" :disabled="busy || !shown" @click="emit('send', shown!.digest)">Send</button>
         <button v-if="failed" type="button" class="btn" :disabled="busy" @click="load">Try again</button>
-        <button type="button" class="btn" :disabled="busy" @click="emit('close')">Close</button>
+        <CancelAsk :busy="busy" @cancel="emit('cancel', $event)" />
     </div>
 </template>
