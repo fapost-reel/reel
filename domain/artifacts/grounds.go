@@ -25,6 +25,8 @@ const (
 	agentHeading = "\n## The agent's report\n"
 	// seenCheck begins a line of Reel's section that names a check of a pull request.
 	seenCheck = "check seen in CI: "
+	// leftAs begins a line of Reel's section that gives a name left to CI as a row writes it.
+	leftAs = "name left to CI: "
 
 	rowForms = "write one row for each criterion, risk, rule or check under `## Judged`: `- proven | <what> | <what proves it>`, " +
 		"`- broken | <what> | <what showed it>`, `- accepted | <what> | <the person's words>`, `- unproven | <what> | <why it cannot be proven here>` or " +
@@ -171,6 +173,15 @@ func SeenChecks(names []string) string {
 		if name != "" && !strings.ContainsAny(name, "\r\n|") && nameOf(name) == name {
 			lines = append(lines, seenCheck+name)
 		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// LeftAs is what Reel's section says of the names left to CI, each as a row writes it.
+func LeftAs(left []string) string {
+	lines := make([]string, len(left))
+	for i, name := range left {
+		lines[i] = leftAs + name
 	}
 	return strings.Join(lines, "\n")
 }

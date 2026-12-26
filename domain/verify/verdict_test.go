@@ -359,3 +359,17 @@ func TestTheSeenChecksStandBesideWhatWasLeft(t *testing.T) {
 		}
 	}
 }
+
+// A row copies the name of what was left from the line that gives it, packages included.
+func TestARowCanCopyTheNameOfWhatWasLeft(t *testing.T) {
+	t.Parallel()
+	p := &project{files: map[string]string{".ai/profiles/a/verify.sh": ""}}
+	p.answer = func(string) verify.Done { return verify.Done{Code: 1, Refused: true} }
+	report := p.run(t, verify.Request{Profiles: []string{"a"}, FullRun: "local", Access: "closed", ToCI: true, Seen: []string{"checks"}})
+	_, after, ok := strings.Cut(report.Section(), "\nname left to CI: ")
+	name, _, _ := strings.Cut(after, "\n")
+	doc := verify.Document(report, []byte("---\nresult: unproven\njudged: 1\n---\n## Judged\n\n- ci | AC-01 | "+name+" | checks\n"))
+	if err := artifacts.CheckGrounds(doc, true, false); !ok || err != nil {
+		t.Errorf("%v\n%s", err, doc)
+	}
+}

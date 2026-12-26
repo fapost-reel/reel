@@ -281,34 +281,37 @@ func TestAnOlderRunKeepsItsRules(t *testing.T) {
 	}
 }
 
+// loweredAtShip leads a run with a row for CI to ship, lowers the level and has ship claimed.
+func loweredAtShip(t *testing.T, mode nodes.Switch, level reach.Level) (*harness, nodes.Run) {
+	h := newHarness(t, mode)
+	h.shipping()
+	r := h.started(mode, process.T1, "")
+	h.must(h.engine.SetReach(h.ctx, h.project, reach.Merge))
+	h.until("verify")
+	h.send(judged("none", "unproven", seenGo, ciRow))
+	h.until(process.Ship)
+	h.must(h.engine.SetReach(h.ctx, h.project, level))
+	node := h.node(r.ID)
+	_, _, held, err := h.engine.ClaimShip(h.ctx, node.ID, nodes.Previewed{})
+	h.must(err)
+	got := h.last()
+	if !held || got.Status != nodes.RunWaiting || got.Need != nodes.NeedVerification || len(h.attemptsOf(node.ID)) != 0 || h.projectNow().Failures != 0 {
+		t.Fatalf("%s %s: %v %s %s %q", mode, level, held, got.Status, got.Need, got.Reason)
+	}
+	return h, got
+}
+
 // A level lowered below the pull request after the verification sends nothing that waits for its check: no yes
 // is asked and no attempt spent, the run waits at its verification in every mode, and raising the level wakes
-// nothing. Verify again makes a new node of the verification.
+// nothing. Verify again makes a new node of the verification, and the run goes on to be sent.
 func TestALoweredLevelHoldsWhatOnlyCIProves(t *testing.T) {
 	t.Parallel()
 	for _, mode := range modes {
 		for _, level := range []reach.Level{reach.Commit, reach.Branch} {
-			h := newHarness(t, mode)
-			h.shipping()
-			r := h.started(mode, process.T1, "")
-			h.must(h.engine.SetReach(h.ctx, h.project, reach.Merge))
-			h.until("verify")
-			h.send(judged("none", "unproven", seenGo, ciRow))
-			for h.stage() != process.Ship {
-				stage, _ := h.last().Route.Stage(h.stage())
-				h.send(output(stage.Output))
-			}
-			h.must(h.engine.SetReach(h.ctx, h.project, level))
-			node := h.node(r.ID)
-			_, _, held, err := h.engine.ClaimShip(h.ctx, node.ID, nodes.Previewed{})
-			h.must(err)
-			got := h.last()
-			if !held || got.Status != nodes.RunWaiting || got.Need != nodes.NeedVerification || len(h.attemptsOf(node.ID)) != 0 || h.projectNow().Failures != 0 {
-				t.Fatalf("%s %s: %v %s %s %q", mode, level, held, got.Status, got.Need, got.Reason)
-			}
+			h, r := loweredAtShip(t, mode, level)
 			for _, want := range []string{"AC-02", "checks", string(level)} {
-				if !strings.Contains(got.Reason, want) {
-					t.Errorf("no %q in %q", want, got.Reason)
+				if !strings.Contains(r.Reason, want) {
+					t.Errorf("no %q in %q", want, r.Reason)
 				}
 			}
 			if err := h.engine.Send(h.ctx, r.ID, artifacts.Digest([]byte("x")), false); !refused(err) {
@@ -323,9 +326,37 @@ func TestALoweredLevelHoldsWhatOnlyCIProves(t *testing.T) {
 			}
 			h.must(h.engine.Repeat(h.ctx, r.ID))
 			if got := h.stage(); got != "verify" {
-				t.Errorf("%s %s: at %s", mode, level, got)
+				t.Fatalf("%s %s: at %s", mode, level, got)
+			}
+			if mode != nodes.Off {
+				_, _, err := h.engine.Activate(h.ctx, h.project)
+				h.must(err)
+			}
+			h.send(judged("none", "unproven", seenGo, ciRow))
+			h.until(process.Ship)
+			_, _, held, err := h.engine.ClaimShip(h.ctx, h.node(r.ID).ID, nodes.Previewed{})
+			h.must(err)
+			if held && h.last().Need == nodes.NeedVerification {
+				t.Errorf("%s %s: held again: %q", mode, level, h.last().Reason)
 			}
 		}
+	}
+}
+
+// Rework and a conversation about the verification work at that stop as at the verification.
+func TestALoweredLevelIsReworkedAndTalkedAbout(t *testing.T) {
+	t.Parallel()
+	h, r := loweredAtShip(t, nodes.Off, reach.Commit)
+	h.must(h.engine.Rework(h.ctx, r.ID))
+	h.goTo("implement")
+
+	h, r = loweredAtShip(t, nodes.Off, reach.Commit)
+	talk := talking(h)
+	talk.confirm(r.ID, "verify", "The criterion is not needed.")
+	h.goTo("verify")
+	h.send(byAgent("passed", agreedRow))
+	if got := h.run(r.ID); got.Need != nodes.NeedNothing {
+		t.Errorf("%s %s %q", got.Status, got.Need, got.Reason)
 	}
 }
 

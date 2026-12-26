@@ -282,7 +282,7 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 	}
 	// Named only where something was left to CI: a row of the verification may rest on one of them.
 	if names := artifacts.SeenChecks(req.Seen); names != "" && len(report.Left()) > 0 {
-		report.notes = append(report.notes, names)
+		report.notes = append(report.notes, artifacts.LeftAs(report.Left()), names)
 	}
 	// The setting is named only where changing it would help.
 	if port && unread == nil && req.Access == "closed" && req.AccessNote == "" && req.Place == "" &&

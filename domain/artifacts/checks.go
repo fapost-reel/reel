@@ -49,10 +49,12 @@ func OldRed(content []byte) (out []string) {
 
 var oldCheck = regexp.MustCompile(`^[^:\s][^:]*: [^:]+: blocked \(` + OldWords + `: `)
 
-// section are the lines of the section that Reel writes, but for the names of the checks of pull
-// requests: a check may be named anything.
+// section are the lines of the section that Reel writes, but for the names it gives a row to copy: a check
+// may be named anything.
 func section(content []byte) []string {
-	return slices.DeleteFunc(wholeSection(content), func(line string) bool { return strings.HasPrefix(line, seenCheck) })
+	return slices.DeleteFunc(wholeSection(content), func(line string) bool {
+		return strings.HasPrefix(line, seenCheck) || strings.HasPrefix(line, leftAs)
+	})
 }
 
 func wholeSection(content []byte) (out []string) {

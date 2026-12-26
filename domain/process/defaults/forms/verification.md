@@ -42,7 +42,7 @@ were given, Reel refuses the row.
 
 `ci` is for a criterion that only a check of CI proves. Write it only when all of this holds:
 
-- Reel left a test of it to CI, and you copy that name as Reel wrote it in its section;
+- Reel left a test of it to CI, and you copy its name from the line `name left to CI:` of what Reel wrote;
 - the check is one of those Reel lists as `check seen in CI:`;
 - you read in the files of CI that this very test runs in that check, on the system it is written for too.
 

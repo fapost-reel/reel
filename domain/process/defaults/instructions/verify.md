@@ -13,7 +13,7 @@ yourself. Do not repair anything. A fault you find is your result.
    documents, not the full suite of the code.
 4. Prove each criterion with a check of its own: a test that covers it, a command and its output, or the code
    read line by line when nothing can be run. Passing tests alone do not prove a criterion that none of them
-   covers. A criterion whose only proof is a test that Reel left to CI is not proven. An agreement of the person
+   covers. A criterion whose only proof is a test that Reel left to CI is `ci` where the form allows it, else `unproven`. An agreement of the person
    that withdraws a criterion, or accepts it as proven, settles it.
 5. For each risk under What can break, find its test and decide whether that test would fail without the change.
    Where Reel ran the checks, its lines of `risk test` say which tests it saw fail so and which it did not prove;
