@@ -1,6 +1,7 @@
 package acts
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,6 +23,9 @@ type ProposeInput struct {
 	Answers  []artifacts.Answer
 	Position nodes.Switch
 	Reason   string
+	// Spec and Edits are of an edit of a specification.
+	Spec  string
+	Edits []nodes.SpecEdit
 }
 
 // TakeInput is what the person's press carries: the answers as they stand on the page, nil for the
@@ -57,8 +61,16 @@ func (a *Acts) Propose(ctx context.Context, project string, in ProposeInput) (no
 	for _, answer := range in.Answers {
 		texts = append(texts, answer.ID, answer.Choice)
 	}
+	for _, edit := range in.Edits {
+		texts = append(texts, edit.New)
+	}
 	if kinds := artifacts.FindSecrets([]byte(strings.Join(texts, "\n"))); len(kinds) > 0 {
 		return p, fmt.Errorf("%w: it holds what looks like a secret (%s), so nothing was proposed", nodes.ErrRefused, strings.Join(kinds, ", "))
+	}
+	if in.Kind == nodes.ProposeSpec {
+		if err := a.draftSpec(ctx, project, &p, in); err != nil {
+			return p, err
+		}
 	}
 	defer a.Acting()()
 	switch in.Kind {
@@ -262,6 +274,15 @@ func (a *Acts) Take(ctx context.Context, project string, id int64, in TakeInput)
 		err = a.ChangeQueue(ctx, project, nodes.QueueChange{Op: "remove", Ref: "task:" + p.Task})
 	case nodes.ProposeAutopilot:
 		err = a.Engine.SetAutopilot(ctx, project, p.Body.Position)
+	case nodes.ProposeSpec:
+		if a.Specs == nil {
+			return errNoSpecs
+		}
+		_, err = a.Specs.SendSpec(ctx, project, *p.Body.Spec)
+	}
+	// A file that moved, or a draft that is sent already, is a passed state; any other refusal is not.
+	if passedDraft(err) {
+		return a.refuse(ctx, id, err.Error())
 	}
 	if errors.Is(err, ErrMoved) {
 		why := "The run has moved on since the agent proposed this."
@@ -287,6 +308,11 @@ func (a *Acts) refuse(ctx context.Context, id int64, why string) error {
 // Decline is the person's dismissal of a proposal. One that no longer stands is refused by Reel
 // instead, so that the record says that the state passed, not that the person turned it down.
 func (a *Acts) Decline(ctx context.Context, project string, id int64) error {
+	// The forge is asked how a draft stands before the lock is taken.
+	moved, err := a.movedDraft(ctx, project, id)
+	if err != nil {
+		return err
+	}
 	defer a.Acting()()
 	p, err := a.open(ctx, project, id)
 	if err != nil {
@@ -296,7 +322,7 @@ func (a *Acts) Decline(ctx context.Context, project string, id int64) error {
 	if err != nil {
 		return err
 	}
-	if why != "" {
+	if why = cmp.Or(why, moved); why != "" {
 		return a.Engine.SettleProposal(ctx, id, nodes.ProposalRefused, why)
 	}
 	return a.Engine.SettleProposal(ctx, id, nodes.ProposalDeclined, "")

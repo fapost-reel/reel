@@ -158,15 +158,15 @@ func admit(t executors.Talk) error {
 			return misconfigured("%q is no name for a file of a conversation, or names two", f.Name)
 		}
 		names[f.Name] = true
-		if kinds := artifacts.FindSecrets(f.Content); len(kinds) > 0 {
-			return misconfigured("%s holds a secret: %s", f.Name, strings.Join(kinds, ", "))
+		if named := artifacts.NameSecrets(f.Content); named != "" {
+			return misconfigured("%s %s: %s", f.Name, artifacts.HoldsSecret, named)
 		}
 	}
 	if t.Result != "" && !fileName.MatchString(t.Result) {
 		return misconfigured("%q is no name for a result file", t.Result)
 	}
-	if kinds := artifacts.FindSecrets(t.Patch); len(kinds) > 0 {
-		return misconfigured("the change holds a secret: %s", strings.Join(kinds, ", "))
+	if named := artifacts.NameSecrets(t.Patch); named != "" {
+		return misconfigured("the change %s: %s", artifacts.HoldsSecret, named)
 	}
 	return nil
 }
@@ -409,8 +409,8 @@ func (a *attempt) apply(ctx context.Context, patch []byte) error {
 		if err != nil {
 			return err
 		}
-		if kinds := artifacts.FindSecrets(content); len(kinds) > 0 {
-			return misconfigured("the change holds a secret: %s", strings.Join(kinds, ", "))
+		if named := artifacts.NameSecretsIn(name, content); named != "" {
+			return misconfigured("the change %s: %s", artifacts.HoldsSecret, named)
 		}
 	}
 	return nil
@@ -538,8 +538,8 @@ func (c *conversation) left() ([]byte, error) {
 }
 
 func (c *conversation) judge(content []byte) error {
-	if kinds := artifacts.FindSecrets(content); len(kinds) > 0 {
-		return fmt.Errorf("the result holds a secret: %s", strings.Join(kinds, ", "))
+	if named := artifacts.NameSecrets(content); named != "" {
+		return fmt.Errorf("the result %s: %s", artifacts.HoldsSecret, named)
 	}
 	if c.check == nil {
 		return nil

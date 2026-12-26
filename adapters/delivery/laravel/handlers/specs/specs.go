@@ -189,18 +189,27 @@ func last(all []nodes.FileChange) *set {
 // Show is the page. The specifications come after it: reading them asks git and the forge.
 func (h *Handler) Show(r *web.Request) *web.Response {
 	var f frame.Frame
-	var sets []nodes.FileChange
+	var sets, specSets []nodes.FileChange
 	if err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
 		if f, err = frame.Load(tx, r.PathValue("project"), h.Now()); err != nil {
 			return err
 		}
-		sets, err = tx.FileChanges(f.Project.ID, nodes.RoadmapEdits)
+		if sets, err = tx.FileChanges(f.Project.ID, nodes.RoadmapEdits); err != nil {
+			return err
+		}
+		specSets, err = tx.FileChanges(f.Project.ID, nodes.SpecEdits)
 		return err
 	}); err != nil {
 		return frame.Fail(err)
 	}
 	props := f.Props()
 	props["set"] = last(sets)
+	// Where the last edit of each specification's text went: they come oldest first.
+	texts := map[string]*set{}
+	for _, c := range specSets {
+		texts[c.SpecID()] = last([]nodes.FileChange{c})
+	}
+	props["specSets"] = texts
 	return inertia.Render("Specs", props)
 }
 

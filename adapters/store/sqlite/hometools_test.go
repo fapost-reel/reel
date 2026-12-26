@@ -65,7 +65,7 @@ func TestABuildFromBeforeHerdRefusesTheRecords(t *testing.T) {
 	f.must(f.engine.SetHomeTool(f.ctx, f.project.ID, "herd", "php84"))
 	known := migrations()
 	for i, m := range known {
-		if m.Name == "0019_php_of_herd" {
+		if m.Name == "0020_php_of_herd" {
 			known = known[:i]
 			break
 		}

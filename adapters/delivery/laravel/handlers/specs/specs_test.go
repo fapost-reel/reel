@@ -389,3 +389,31 @@ func TestALongRefusalOfASending(t *testing.T) {
 		}
 	}
 }
+
+// The page says where each specification's last edit of its text went.
+func TestTheLastSpecEditIsOnThePage(t *testing.T) {
+	e, at := served(t, &leader{read: given()})
+	then := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
+	set := func(id, spec string, at time.Time, state nodes.ChangeState) {
+		e.Must(e.Store.Write(e.Ctx, func(tx nodes.Tx) error {
+			return tx.InsertFileChange(nodes.FileChange{ID: id, Project: e.Project.ID, Kind: nodes.SpecEdits, Branch: "task/spec-" + id, Base: commit,
+				BaseBranch: "main", Level: reach.PullRequest, State: state, Commit: commit, At: at, UpdatedAt: at,
+				PullURL: "https://github.com/o/r/pull/" + id, PullNumber: 3,
+				Files: []nodes.WrittenFile{{Path: ".ai/specs/" + spec + "/spec.md", Before: []byte("a"), After: []byte("b")}}})
+		}))
+	}
+	page := func() (sets map[string]map[string]any) {
+		e.Get(strings.TrimSuffix(at, "/documents")).Prop(e, "specSets", &sets)
+		return sets
+	}
+	if got := page(); len(got) != 0 {
+		e.Errorf("%v", got)
+	}
+	set("1", "reel", then, nodes.ChangeMerged)
+	set("2", "reel", then.Add(time.Hour), nodes.ChangeOpened)
+	set("3", "epic", then, nodes.ChangeMerged)
+	got := page()
+	if len(got) != 2 || got["reel"]["id"] != "2" || got["reel"]["state"] != "opened" || got["reel"]["url"] != "https://github.com/o/r/pull/2" || got["epic"]["id"] != "3" {
+		e.Errorf("%v", got)
+	}
+}

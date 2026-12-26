@@ -50,7 +50,8 @@ Use in: source code, documentation.
 ## Proposal
 
 A step only the person presses, laid ready by an agent with the tool `propose`: a draft answer to a run's questions,
-cancelling, sending or merging a run, taking a queued task out of the queue, or switching the autopilot on. It records
+cancelling, sending or merging a run, taking a queued task out of the queue, switching the autopilot on, or a draft of a
+specification's edits. It records
 the state it was made for and changes nothing by itself. It is `open` until a person takes it (as proposed or edited)
 or declines it, a newer one of the same kind for the same thing replaces it (`replaced`), or Reel refuses it because
 its state has passed (`refused`). It is no decision of the run: what the press does is the person's decision, as before.
@@ -208,8 +209,8 @@ Use in: API, documentation.
 ## Stage request
 
 Everything the agent of a stage is given: its instruction, the project's knowledge, what reviews of other tasks found in
-its files, the input artifacts, for a verification the output of the project's checks and scripts and, after a refused
-consolidation, why. A consolidation is also told how the documents' paths describe the change.
+its files, the input artifacts, for a verification the output of the project's checks and scripts and, when the last answer
+of the stage was refused, why. A consolidation is also told how the documents' paths describe the change.
 
 Informal synonyms: stage brief (avoid: a brief is the task's `task.md`), prompt.
 Use in: source code, documentation.
@@ -503,6 +504,17 @@ whose task merged. Reel sends it as one commit and one pull request, as a set of
 (adr-20261226-roadmap-edits-travel-as-decisions-on-knowledge-do). Source code says `RoadmapEdits`.
 
 Informal synonyms: roadmap set, the changes (on the page).
+Use in: source code, schema, API, documentation.
+
+## Draft of a specification's edits
+
+A proposal of the kind `spec_edit`: an agent's exact-once replacements of a specification's `spec.md` and `roadmap.md`,
+applied by Reel to the default branch and kept whole, as each file was and is to be. A person's press sends it as a set of
+spec edits, one commit and one pull request; a file that moved since the draft refuses it
+(adr-20261226-a-specification-is-edited-by-an-agents-draft-and-a-persons-press). Source code says `SpecDraft`, and the
+set it becomes `SpecEdits`.
+
+Informal synonyms: spec draft, spec edit.
 Use in: source code, schema, API, documentation.
 
 ## Phase

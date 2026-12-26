@@ -56,17 +56,21 @@ const redacted = "[redacted]"
 
 // FindSecrets names the kinds of keys a content holds, and never the keys themselves.
 func FindSecrets(content []byte) []string {
-	_, kinds := redact(content)
+	_, kinds := redact(content, hidden)
 	return kinds
 }
 
 // Redact replaces every key it knows.
 func Redact(content []byte) []byte {
-	clean, _ := redact(content)
+	clean, _ := redact(content, hidden)
 	return clean
 }
 
-func redact(content []byte) (clean []byte, kinds []string) {
+// hidden is what stands in the place of a key.
+func hidden(string, int, int) []byte { return []byte(redacted) }
+
+// redact puts what fill gives for a kind and its bounds in the place of each key.
+func redact(content []byte, fill func(kind string, from, to int) []byte) (clean []byte, kinds []string) {
 	clean = content
 	for _, s := range secretShapes {
 		if !bytes.Contains(clean, []byte(s.hint)) {
@@ -79,7 +83,7 @@ func redact(content []byte) (clean []byte, kinds []string) {
 			if s.real != nil && !s.real(clean[from:to]) {
 				continue
 			}
-			out = append(append(out, clean[done:from]...), redacted...)
+			out = append(append(out, clean[done:from]...), fill(s.kind, from, to)...)
 			done = to
 		}
 		if done == 0 {

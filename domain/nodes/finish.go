@@ -2,7 +2,6 @@ package nodes
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
@@ -24,8 +23,8 @@ func Judge(stage process.Stage, r executors.Result) (AttemptStatus, executors.Fa
 			return AttemptFailed, executors.Failure{Kind: executors.Validation, Message: fmt.Sprintf("the stage %s writes a %s, not a %q", stage.Name, stage.Output, r.Kind)}
 		}
 		// Before the form check, whose message may quote the content, and before anything is stored.
-		if kinds := artifacts.FindSecrets(r.Artifact); len(kinds) > 0 {
-			return AttemptFailed, executors.Failure{Kind: executors.Validation, Message: "the artifact holds a secret: " + strings.Join(kinds, ", ")}
+		if named := artifacts.NameSecrets(r.Artifact); named != "" {
+			return AttemptFailed, executors.Failure{Kind: executors.Validation, Message: "the artifact " + artifacts.HoldsSecret + ": " + named}
 		}
 		if err := artifacts.Check(r.Kind, r.Artifact); err != nil {
 			return AttemptFailed, executors.Failure{Kind: executors.Validation, Message: err.Error()}
