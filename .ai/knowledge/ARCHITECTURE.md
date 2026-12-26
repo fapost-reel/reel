@@ -69,7 +69,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     the folder put in place last; `make release` tags a release once a person typed its number;
   - `VERSION` and `CHANGELOG.md` at the root — the number, which `version.go` embeds, and what each release brings, for people;
   - `adapters/delivery/daemon` — the door, the way in, the socket on which `reel serve` asks for a link and the other line what to keep
-    away from, the socket of an agent's tools, start and stop; no framework;
+    away from, the socket of an agent's tools (and `reel mcp --socket` to a conversation's own), start and stop; no framework;
   - `adapters/delivery/acts` — the checks, locks and reading of a run that the page's handlers and an agent's tools share, an
     agent's proposals and the person's press on them (`Propose`, `Take`, `Decline`), and the one list and count of what waits for the
     person (`ForPerson`), which the page "Waiting for you", the page of all projects, the rail, the `projects` tool and the `waiting` tool read
@@ -106,8 +106,11 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **Conversations** (adr-20261224-one-terminal-is-one-socket-and-one-agent) — a person talks with an agent in a terminal on the
   page: the port `Talker` (`domain/executors`), which Claude Code fills; `domain/lead` gives the agent a copy of the project and
   cleans up; `adapters/delivery/laravel/terminal` is the ticket and the WebSocket. One is the dialog about a new task, no node:
-  no task exists yet. The others are about a step of a run or a gate (adr-20261225-a-person-talks-about-a-step-and-the-stage-runs-again,
-  feature-stage-conversations).
+  no task exists yet. Others are about a step of a run or a gate (adr-20261225-a-person-talks-about-a-step-and-the-stage-runs-again,
+  feature-stage-conversations). A conversation about a project (`lead.Converse`, the page's section Conversations,
+  `handlers/conversations`) acts through Reel's tools on a socket of its own that `cmd/reel` opens behind
+  `tools.Handler.Bound` through the port `lead.ToolSockets`, bound to its project and name; any terminal takes a pasted image
+  into its own state directory (adr-20261226-a-project-conversation-acts-through-a-socket-of-its-own).
 - **Ship** (`adapters/runtime/ship`, `adapters/forge`) — the last stage, to GitHub or a GitLab
   (adr-20261224-reel-asks-a-gitlab-itself-with-the-token-glab-holds): Reel builds the commit from the
   artifacts and takes it as far as the level says (adr-20261222-reel-ships-the-work-itself,

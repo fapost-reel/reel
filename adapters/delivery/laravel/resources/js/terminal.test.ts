@@ -14,7 +14,7 @@ afterEach(() => {
     vi.restoreAllMocks()
 })
 
-const ticket = async (): Promise<Ticket> => ({ id: 't1', error: '' })
+const ticket = async (): Promise<Ticket> => ({ id: 't1', talk: 'dialog-one', error: '' })
 
 async function connected(give = ticket) {
     daemon()
@@ -282,5 +282,86 @@ describe('leaving the page', () => {
         socket().tell({ type: 'ended', why: '' })
         expect(asks()).toBe(false)
         page.unmount()
+    })
+})
+
+describe('an image pasted or dropped into the terminal', () => {
+    /** The page of a working terminal, with a daemon that answers a paste with what is given. */
+    async function working(answer: { status?: number; path?: string; error?: string } = { path: '/state/tmp/paste-1.png' }) {
+        const made = await screen()
+        const posted: { path: string; init: RequestInit }[] = []
+        vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+            posted.push({ path, init })
+            const status = answer.status ?? 200
+            return { ok: status < 300, status, json: async () => answer }
+        })
+        const typed = vi.spyOn(made.xterm, 'paste')
+        socket().tell({ type: 'started' })
+        await flushPromises()
+        const box = made.page.element.querySelector('.terminal-box')!
+        return { ...made, box, posted, typed }
+    }
+
+    const png = () => new File(['\x89PNG'], 'shot.png', { type: 'image/png' })
+
+    /** What a browser hands a listener of a paste or a drop. */
+    function fire(box: Element, type: 'paste' | 'drop', files: File[], text = '') {
+        const event = new Event(type, { bubbles: true, cancelable: true })
+        const data = { files, items: [], types: files.length ? ['Files'] : ['text/plain'], getData: () => text }
+        Object.defineProperty(event, type === 'paste' ? 'clipboardData' : 'dataTransfer', { value: data })
+        box.querySelector('textarea')!.dispatchEvent(event)
+        return event
+    }
+
+    it.each(['paste', 'drop'] as const)('on %s goes to the daemon and its path is typed as a paste', async (type) => {
+        const meta = document.head.appendChild(Object.assign(document.createElement('meta'), { name: 'csrf-token', content: 'tok' }))
+        const { box, posted, typed } = await working()
+        const file = png()
+        const event = fire(box, type, [file])
+        await flushPromises()
+        expect(event.defaultPrevented).toBe(true)
+        expect(posted.map((p) => p.path)).toEqual(['/terminal/dialog-one/paste'])
+        expect(posted[0].init.body).toBe(file)
+        expect(posted[0].init.method).toBe('POST')
+        expect((posted[0].init.headers as Record<string, string>)['X-CSRF-TOKEN']).toBe('tok')
+        expect(typed.mock.calls).toEqual([['/state/tmp/paste-1.png']])
+        meta.remove()
+    })
+
+    it.each([
+        ['a refusal of the daemon', { error: 'Only png, jpeg, gif and webp images can be pasted.' }, 'Only png, jpeg, gif and webp images can be pasted.'],
+        ['an image over the limit', { status: 413 }, 'The image is larger than 10 MB.'],
+        ['a failed request', { status: 500 }, 'Reel answered 500.'],
+    ])('types nothing on %s and says why', async (_, answer, why) => {
+        const { box, typed, page } = await working(answer)
+        fire(box, 'paste', [png()])
+        await flushPromises()
+        expect(typed).not.toHaveBeenCalled()
+        expect(socket().typed).toEqual([])
+        expect(page.text()).toContain(why)
+    })
+
+    it('of a type that is not taken is not sent', async () => {
+        const { box, typed, posted, page } = await working()
+        fire(box, 'paste', [new File(['<svg/>'], 'a.svg', { type: 'image/svg+xml' })])
+        await flushPromises()
+        expect([posted.length, typed.mock.calls.length]).toEqual([0, 0])
+        expect(page.text()).toContain('Only png, jpeg, gif and webp images can be pasted.')
+    })
+
+    it('leaves a paste of text to the terminal', async () => {
+        const { box, posted } = await working()
+        fire(box, 'paste', [], 'words')
+        await flushPromises()
+        expect(posted).toEqual([])
+    })
+
+    it('is not sent once the agent has ended', async () => {
+        const { box, posted } = await working()
+        socket().tell({ type: 'ended', why: '' })
+        await flushPromises()
+        fire(box, 'paste', [png()])
+        await flushPromises()
+        expect(posted).toEqual([])
     })
 })

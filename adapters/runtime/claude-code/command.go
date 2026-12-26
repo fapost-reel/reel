@@ -28,6 +28,9 @@ func arguments(model, out string) []string {
 // tools are what an agent is offered, in a stage and in a conversation alike.
 const tools = "Bash,Read,Edit,Write,Glob,Grep"
 
+// readingTools are those of a conversation that changes no file.
+const readingTools = "Bash,Read,Glob,Grep"
+
 // confined are the flags of every start of the CLI.
 func confined(model string) []string {
 	return []string{
