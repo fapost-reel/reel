@@ -940,7 +940,7 @@ func answered(listed map[string]artifacts.LedgerEntry, report []byte) error {
 	}
 	for id, x := range listed {
 		if major(x) && x.Status == string(FindingFixed) {
-			return fmt.Errorf("artifacts: the review gives no verdict on %s, which was repaired", id)
+			return fmt.Errorf("artifacts: the review gives no verdict on %s, which was repaired; %s", id, artifacts.VerdictForm(id))
 		}
 	}
 	return nil

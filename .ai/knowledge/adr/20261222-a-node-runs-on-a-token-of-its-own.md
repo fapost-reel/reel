@@ -72,8 +72,8 @@ decision with both changes, so that one document says what a node may touch. Dec
   runtime; Reel does not check that.
 - Any program of the person's outside the sandbox can read the token through `security`, as it could the login.
 - A node still reads the environment of the person's other processes; Reel's token is not there, other secrets may be.
-- Reel uses the subscription token only while Reel runs for its owner alone; before anybody else gets Reel it moves to
-  an API key.
+- Whoever uses Reel brings access to Claude of their own, and how it is paid for is their choice
+  (adr-20261226-how-claude-is-paid-for-is-the-persons-choice).
 - An agent cannot commit, and a tool in the home directory needs an entry in the list.
 - `sandbox_check`, which finds the processes, is private to macOS. Without it Reel refuses to start nodes.
 - A changed form of `change` needs a new schema version, because kept artifacts never change.

@@ -1,6 +1,7 @@
 package artifacts
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -31,8 +32,9 @@ type ReviewContent struct {
 }
 
 var (
-	severities = []string{"P0", "P1", "P2", "P3"}
-	statuses   = []string{"open", "fixed", "closed", "deferred", "dismissed"}
+	severities    = []string{"P0", "P1", "P2", "P3"}
+	verdictValues = []string{"repaired", "not repaired"}
+	statuses      = []string{"open", "fixed", "closed", "deferred", "dismissed"}
 	// What a line starts with that is meant as a finding, or as a word on one.
 	severityWord = regexp.MustCompile(`(?i)^P[0-3]($|[^0-9A-Za-z])`)
 	noticedWord  = regexp.MustCompile(`(?i)^P[0-9]($|[^0-9A-Za-z])`)
@@ -46,7 +48,28 @@ var (
 	// A severity anywhere in a text, and the sentence that there is none of it.
 	severityIn = regexp.MustCompile(`(?i)\bP[0-3]\b`)
 	noSeverity = regexp.MustCompile(`(?i)\bno P[0-3]((, | or | and |/)P[0-3])*( (findings?|issues?|found))* *([.\n]|$)`)
+	// The part of a verdict's line that names the finding: its number, then words nobody reads.
+	judged = regexp.MustCompile("^(F[0-9]+)[*_`]*($|[ (,:])")
+	anyID  = regexp.MustCompile(`(?i)\bF[0-9]+\b`)
 )
+
+// quotedLimit is how much of a line that was not taken its refusal quotes.
+const quotedLimit = 300
+
+// VerdictForm is how the verdict on a finding is written, told to whoever wrote one that was not taken.
+func VerdictForm(id string) string {
+	return fmt.Sprintf(`write one line for the finding under ## Each repaired finding, outside a block of code, "- %s | repaired | what shows it" or "- %[1]s | not repaired | what shows it": the second part alone is the verdict, and holds nothing else`, id)
+}
+
+// fixedValue reads a field that holds one of a few values and nothing else: marks round it, spaces and the
+// case of its letters apart, it is one of them word for word, or it is "". What stands beside such a field is for people
+// and never read.
+func fixedValue(field string, values ...string) string {
+	if said := strings.ToLower(oneLine(unmarked(field))); slices.Contains(values, said) {
+		return said
+	}
+	return ""
+}
 
 // ParseReview reads a review. It refuses one that it cannot read in full: a finding passed over
 // would read as a clean report. Verdicts are not held against the findings so far here.
@@ -75,7 +98,7 @@ func ParseReview(content []byte) (ReviewContent, error) {
 			continue
 		}
 		if !ok || detail {
-			return bad("has a finding that is not in the form: %q", l.text)
+			return bad(`has a finding that is not in the form: %q; write it as "- P1 | src/cart.go:42 | what is wrong"`, quoted(l.text))
 		}
 		out.Findings = append(out.Findings, f)
 	}
@@ -91,12 +114,18 @@ func ParseReview(content []byte) (ReviewContent, error) {
 	verdicts, _ := under(text, "each repaired finding")
 	for _, l := range verdicts {
 		word := bare(l.text)
-		if l.fenced || indented(l.text) || !idWord.MatchString(word) || word == l.text && !strings.Contains(word, "|") {
+		// A line that gives a verdict is one, wherever it stands: passed over, a "not repaired" would be lost.
+		meant := verdictIn(l.text) != ""
+		if l.fenced || !meant && (indented(l.text) || !idWord.MatchString(word) || word == l.text && !strings.Contains(word, "|")) {
 			continue
 		}
+		form := VerdictForm(cmp.Or(strings.ToUpper(anyID.FindString(l.text)), "F1"))
 		v, ok := verdictLine(l.text)
-		if !ok || slices.ContainsFunc(out.Verdicts, func(x Verdict) bool { return x.ID == v.ID }) {
-			return bad("has a verdict that is repeated or not in the form: %q", l.text)
+		if !ok {
+			return bad("has a verdict that is not in the form: %q; %s", quoted(l.text), form)
+		}
+		if slices.ContainsFunc(out.Verdicts, func(x Verdict) bool { return x.ID == v.ID }) {
+			return bad("has a finding judged twice: %q; %s", quoted(l.text), form)
 		}
 		out.Verdicts = append(out.Verdicts, v)
 	}
@@ -134,16 +163,38 @@ func findingLine(line string) (Finding, bool) {
 	return f, slices.Contains(severities, f.Severity) && f.Summary != "" && inProject(f.Where)
 }
 
-// verdictLine reads "- F<n> | repaired or not repaired | <why>".
+// verdictIn is the verdict in the second part of a line, a row of a table included, "" for none.
+func verdictIn(line string) string {
+	parts := strings.Split(strings.TrimLeft(line, " \t|"), "|")
+	if len(parts) < 2 {
+		return ""
+	}
+	return fixedValue(parts[1], verdictValues...)
+}
+
+// verdictLine reads "- F<n> | repaired or not repaired | <why>". The second part alone is the verdict. Words after
+// the number and the evidence are for people, whatever they say.
 func verdictLine(line string) (Verdict, bool) {
 	rest, ok := item(line)
 	parts := strings.SplitN(rest, "|", 3)
 	if !ok || len(parts) != 3 {
 		return Verdict{}, false
 	}
-	word := strings.ToLower(unmarked(parts[1]))
-	v := Verdict{ID: unmarked(parts[0]), Repaired: word == "repaired", Evidence: oneLine(parts[2])}
-	return v, findingID.MatchString(v.ID) && (v.Repaired || word == "not repaired") && v.Evidence != ""
+	id := judged.FindStringSubmatch(unmarked(parts[0]))
+	said := fixedValue(parts[1], verdictValues...)
+	if id == nil || len(anyID.FindAllString(parts[0], 2)) != 1 || said == "" {
+		return Verdict{}, false
+	}
+	v := Verdict{ID: id[1], Repaired: said == "repaired", Evidence: oneLine(parts[2])}
+	return v, v.Evidence != ""
+}
+
+// quoted is the start of a line, as much of it as a refusal holds.
+func quoted(line string) string {
+	if runes := []rune(line); len(runes) > quotedLimit {
+		return string(runes[:quotedLimit])
+	}
+	return line
 }
 
 // inProject reports whether a place can be one in the project: it becomes text that people and
@@ -346,9 +397,9 @@ func settledLine(line string) (Settled, bool) {
 	if !ok || len(fields) != 3 {
 		return Settled{}, false
 	}
-	word := strings.ToLower(unmarked(fields[1]))
+	word := fixedValue(fields[1], "fixed", "dismissed")
 	s := Settled{ID: unmarked(fields[0]), Dismissed: word == "dismissed", Reason: oneLine(fields[2])}
-	return s, findingID.MatchString(s.ID) && (s.Dismissed || word == "fixed") && s.Reason != ""
+	return s, findingID.MatchString(s.ID) && word != "" && s.Reason != ""
 }
 
 // withoutStory stands where a report has no section a reader is given.
