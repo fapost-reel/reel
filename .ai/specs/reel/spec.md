@@ -383,19 +383,24 @@ Leading a project by conversation (decided with the owner, 2026-12-25)
 
 Reel for other people (decided with the owner, 2026-12-25 and 2026-12-26)
 
-- Reel reaches people in three steps: colleagues who develop it, now, building from the sources; a closed circle of
-  three to five engineers on Macs, after the cutover, with a ready program; everybody, once the circle works without the
-  owner's help. Rejected: everybody at once — the first faults in full view and one person to answer; colleagues only —
-  nobody would learn whether Reel works on a stranger's project.
+- Reel reaches people in three steps: those who build it from the sources, now; a closed circle of three to five
+  engineers on Macs, after the cutover, with a ready program; everybody, with the same program, once the circle works
+  without the owner's help. Rejected: the ready program for everybody at once — the first faults in full view and one
+  person to answer; colleagues only — nobody would learn whether Reel works on a stranger's project.
 - Colleagues develop Reel first; it moves onto work projects gradually, one at a time.
-- The code opens at the third step under MIT, as Jig and Jig UI are. Rejected: FSL, which keeps a business open; AGPL,
-  which many companies forbid; closed code, which asks for trust in a program that starts agents. This replaces "public
-  when the free plan's limits bite".
+- The code opens at the first step, once the README is written and the other authors agree, and does not wait for the
+  circle: open code is read and built, a ready program is promised (the owner, 2026-12-26; before that it was the
+  third step). It opens under MIT, as Jig and Jig UI are. Rejected: FSL, which keeps a business open; AGPL, which many
+  companies forbid; closed code, which asks for trust in a program that starts agents. This replaces "public when the
+  free plan's limits bite".
 - Everybody runs on a Claude subscription of their own, on their own Mac, with the unmodified Claude Code and a token
   they make themselves. Rejected: an API key for everybody but the owner, as
   adr-20261222-a-node-runs-on-a-token-of-its-own has it — paying for each task would turn people away. Keys stay in phase 5.
 - Reel sends nothing out about its use. A fault is reported by a button: the person reads the report and sends it.
   Rejected: automatic crash reports — a server, rules for keeping data, and less trust.
+- Releases lie in the same repository, marked as a trial until the circle is through: anybody can download one, and the
+  README offers it to nobody before that. Rejected: a second repository for releases — needed only while the code is
+  closed.
 - An Apple Developer account (99 USD a year, in the owner's legal name, opened by the owner only) is needed for the
   closed circle and not before. Rejected: an unsigned program — people would have to go around their Mac's protection.
 - No epic: each step gives people something by itself.
@@ -499,7 +504,7 @@ Borrowed from others (details in `research.md`)
   changing the course of a long stage depends on it; decided in the task that builds the conversations.
 - Whether Anthropic counts a program that reads the person's own token on their own Mac as one that stores or
   intermediates it; its page allows signing in to the unmodified Claude Code with one's own subscription. Asked before
-  the repository opens.
+  the first ready program, not before the repository opens: until then people build Reel themselves.
 - What the owner promises in support, and who answers when they cannot — decided with the closed circle.
 
 ## Set aside
@@ -544,6 +549,8 @@ Borrowed from others (details in `research.md`)
 - Codex can ask before a tool and read the same skills as Claude Code does — taken from its documentation; tested by
   the task that builds the tools.
 - macOS stays the only system in this phase — taken by the agent; tested by who asks to join.
-- Three people with five tasks each are enough to open to everybody — taken by the agent; tested by the circle.
+- Three people with five tasks each are enough to offer the ready program to everybody — taken by the agent; tested by
+  the circle.
 - The first work project comes after the cutover, and a person merges in it — taken by the agent from "gradually".
-- The releases can stand in a public repository while the code is private — taken by the agent.
+- Open code before the cutover brings no more questions than the owner can answer — taken by the agent; tested by the
+  first weeks after it opens.
