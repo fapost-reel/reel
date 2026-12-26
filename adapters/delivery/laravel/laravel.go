@@ -24,6 +24,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/knowledge"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/queue"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/release"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/specs"
@@ -98,6 +99,9 @@ type Deps struct {
 	// What the specs page asks of the leader; see specs.Handler. It may be left out.
 	Specs   specs.Reader
 	NoSpecs string
+	// What the release page asks of the leader; see release.Handler. It may be left out.
+	Releases   release.Reader
+	NoReleases string
 	// Acts are the checks and locks the buttons share with an agent's tools; made here when the daemon
 	// gives none.
 	Acts *acts.Acts
@@ -207,6 +211,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Autopilot: &autopilot.Handler{Engine: d.Engine},
 		Knowledge: &knowledge.Handler{Store: d.Store, Decisions: d.Decisions, NoDecisions: d.NoDecisions, Now: time.Now, Log: d.Log},
 		Specs:     &specs.Handler{Store: d.Store, Engine: d.Engine, Reader: d.Specs, NoReader: d.NoSpecs, Now: time.Now, Log: d.Log},
+		Release:   &release.Handler{Store: d.Store, Reader: d.Releases, NoReader: d.NoReleases, Now: time.Now, Log: d.Log},
 		Waiting:   &waiting.Handler{Store: d.Store, Content: d.Content, Acts: d.Acts, Now: time.Now, Log: d.Log},
 		Queue:     &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,

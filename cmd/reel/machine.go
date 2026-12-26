@@ -23,6 +23,7 @@ import (
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/notices"
+	"github.com/fapost-reel/reel/domain/release"
 	"github.com/fapost-reel/reel/domain/secrets"
 	rules "github.com/fapost-reel/reel/domain/settings"
 	"github.com/fapost-reel/reel/domain/tracker"
@@ -114,6 +115,7 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 	leader := &lead.Leader{
 		Data:      data,
 		Publisher: shipping,
+		Releases:  shipping,
 		Scripts:   m.scripts, HookFiles: git.Source{Copies: copies(data)},
 		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Containers: m.containers, HomeTools: m.homeTools, Outbox: shipping,
 		Head: git.Head, Base: git.Base, Bases: shipping, Log: log,
@@ -195,6 +197,10 @@ func (s *starter) ReadKnowledge(ctx context.Context, project string) (lead.Knowl
 
 func (s *starter) ReadSpecs(ctx context.Context, project string) (lead.Specs, error) {
 	return s.leader.ReadSpecs(ctx, project)
+}
+
+func (s *starter) ReadRelease(ctx context.Context, project string, known *release.Since) (lead.Release, error) {
+	return s.leader.ReadRelease(ctx, project, known)
 }
 
 func (s *starter) SendDecisions(ctx context.Context, project string, decisions []knowledge.Decision) (nodes.FileChange, error) {

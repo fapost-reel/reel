@@ -11,6 +11,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/knowledge"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/queue"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/release"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/settings"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/specs"
@@ -28,6 +29,7 @@ type Handlers struct {
 	Projects  *projects.Handler
 	Settings  *settings.Handler
 	Specs     *specs.Handler
+	Release   *release.Handler
 	Waiting   *waiting.Handler
 	Terminals *terminal.Terminals
 }
@@ -44,6 +46,9 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/projects/{project}/queue", h.Queue.Show)
 	r.Post("/projects/{project}/queue/change", h.Queue.Change)
 	r.Post("/projects/{project}/queue/prune", h.Queue.Prune)
+	r.Get("/projects/{project}/release", h.Release.Show)
+	// The forge is asked; the handler has its own limit.
+	r.Get("/projects/{project}/release/read", h.Release.Read).Timeout(0)
 	r.Get("/projects/{project}/specs", h.Specs.Show)
 	// As for knowledge: the handler has its own limit.
 	r.Get("/projects/{project}/specs/documents", h.Specs.Documents).Timeout(0)

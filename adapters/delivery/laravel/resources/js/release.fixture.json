@@ -1,0 +1,81 @@
+{
+  "changes": [
+    {
+      "at": "2026-12-30T12:00:00Z",
+      "commit": "3333333333333333333333333333333333333333",
+      "request": 141,
+      "task": "project-conversations",
+      "title": "Lead a project <b>by conversation</b>"
+    },
+    {
+      "at": "2026-12-26T12:00:00Z",
+      "commit": "4444444444444444444444444444444444444444",
+      "request": 0,
+      "task": "",
+      "title": "Pushed as it is"
+    }
+  ],
+  "commit": "abababababababababababababababababababab",
+  "described": true,
+  "error": "",
+  "plan": {
+    "chosen": 2,
+    "others": [],
+    "task": "release-notes-2026-12-30",
+    "waits": [
+      {
+        "after": [],
+        "hold": "",
+        "id": "connect-a-project",
+        "mode": "",
+        "place": 2,
+        "priority": "5",
+        "queued": true,
+        "run": "",
+        "started": false,
+        "state": "not_started",
+        "title": "Connect a project"
+      }
+    ]
+  },
+  "prefixes": [],
+  "queue": [
+    {
+      "after": [],
+      "hold": "in_progress",
+      "id": "conversations-live-on",
+      "mode": "free",
+      "place": 0,
+      "priority": "5",
+      "queued": true,
+      "run": "r1",
+      "started": true,
+      "state": "",
+      "title": "Conversations go on"
+    },
+    {
+      "after": [
+        "connect-a-project"
+      ],
+      "hold": "waiting",
+      "id": "what-reel-cannot-carry",
+      "mode": "",
+      "place": 3,
+      "priority": "-",
+      "queued": true,
+      "run": "",
+      "started": false,
+      "state": "",
+      "title": "Say what Reel cannot carry"
+    }
+  ],
+  "queueError": "",
+  "released": "1111111111111111111111111111111111111111",
+  "stale": false,
+  "tag": {
+    "at": "2026-12-26T12:00:00Z",
+    "name": "v0.1.0",
+    "number": "0.1.0"
+  },
+  "why": ""
+}

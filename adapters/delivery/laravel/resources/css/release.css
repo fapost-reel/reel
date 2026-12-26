@@ -1,0 +1,17 @@
+/* The release: what it says of itself, and rows of what is in it and what could be. */
+.release { display: flex; flex-direction: column; }
+.rel-head { display: flex; flex-direction: column; gap: 8px; padding: 18px; border-bottom: 1px solid var(--line); }
+.rel-head h2 { font-size: 16px; }
+.rel-head p { max-width: 90ch; }
+.rel-row { display: grid; grid-template-columns: minmax(200px, 1.6fr) 150px minmax(0, 1.2fr) 96px; gap: 4px 18px; align-items: center; min-height: 40px; padding: 6px 18px; border-bottom: 1px solid var(--line); }
+.rel-row > * { min-width: 0; overflow-wrap: anywhere; }
+.rel-row .what b, .rel-row .what code, .rel-row .what .c3 { display: block; }
+.rel-row code { color: var(--ink3); }
+.rel-row .n { text-align: right; }
+.rel-line { padding: 6px 18px; border-bottom: 1px solid var(--line); }
+@media (max-width: 1099px) {
+    .rel-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .rel-row > .what, .rel-row > .why { grid-column: 1 / -1; }
+    .rel-row > .status { grid-column: 1; }
+    .rel-row > .n { grid-column: 2; grid-row: 2; }
+}

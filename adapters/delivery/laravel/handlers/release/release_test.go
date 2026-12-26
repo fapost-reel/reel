@@ -1,0 +1,126 @@
+package release_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
+	"github.com/fapost-reel/reel/domain/lead"
+	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/release"
+)
+
+const tip = "abababababababababababababababababababab"
+
+// leader stands for the leader: it gives the next of its answers and keeps what it was told the
+// branch was.
+type leader struct {
+	read  []lead.Release
+	known []*release.Since
+}
+
+func (l *leader) ReadRelease(_ context.Context, _ string, known *release.Since) (lead.Release, error) {
+	l.known = append(l.known, known)
+	next := l.read[0]
+	if len(l.read) > 1 {
+		l.read = l.read[1:]
+	}
+	if known != nil {
+		next.Since, next.Why = *known, ""
+	}
+	return next, nil
+}
+
+func given() lead.Release {
+	at := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	return lead.Release{
+		Since: release.Since{Tip: tip, Release: strings.Repeat("1", 40), Tag: release.Tag{Name: "v0.1.0", Number: "0.1.0"}, Tagged: at, Through: strings.Repeat("2", 40)},
+		Changes: []lead.ReleaseChange{
+			{Landed: release.Landed{Commit: strings.Repeat("3", 40), Title: "Lead a project <b>by conversation</b>", Request: 141, At: at.Add(96 * time.Hour)}, Task: "project-conversations"},
+			{Landed: release.Landed{Commit: strings.Repeat("4", 40), Title: "Pushed as it is", At: at}},
+		},
+		Plan: &lead.ReleasePlan{Task: "release-notes-2026-12-30", Chosen: 2, Waits: []lead.ReleaseWait{{State: nodes.DepNotStarted,
+			ReleaseTask: lead.ReleaseTask{ID: "connect-a-project", Title: "Connect a project", Priority: "5", Place: 2, Queued: true}}}},
+		Queue: []lead.ReleaseTask{
+			{ID: "conversations-live-on", Title: "Conversations go on", Priority: "5", Queued: true, Started: true, Hold: nodes.HoldInProgress, Run: "r1", Mode: nodes.AutopilotFree},
+			{ID: "what-reel-cannot-carry", Title: "Say what Reel cannot carry", Priority: "-", Place: 3, Queued: true, Hold: nodes.HoldWaiting, After: []string{"connect-a-project"}},
+		},
+	}
+}
+
+func served(t *testing.T, l *leader) (e *reeltest.Env, at string) {
+	t.Helper()
+	e = reeltest.New(t)
+	d := e.Deps()
+	if l != nil {
+		d.Releases = l
+	} else {
+		d.NoReleases = "Runs need macOS."
+	}
+	e.Serve(d)
+	return e, "/projects/" + e.Project.ID + "/release/read"
+}
+
+func read(e *reeltest.Env, at string) (out map[string]any) {
+	e.Helper()
+	res, err := e.Client().Get(e.URL() + at)
+	e.Must(err)
+	defer func() { _ = res.Body.Close() }()
+	raw, err := io.ReadAll(res.Body)
+	e.Must(err)
+	if res.StatusCode != 200 {
+		e.Fatalf("%d %.300s", res.StatusCode, raw)
+	}
+	e.Must(json.Unmarshal(raw, &out))
+	return out
+}
+
+// The answer the tests of the page read is the handler's own.
+func TestTheAnswerIsWhatThePageReads(t *testing.T) {
+	e, at := served(t, &leader{read: []lead.Release{given()}})
+	got := read(e, at)
+	b, err := os.ReadFile("../../resources/js/release.fixture.json")
+	e.Must(err)
+	var want map[string]any
+	e.Must(json.Unmarshal(b, &want))
+	if !reflect.DeepEqual(got, want) {
+		out, _ := json.MarshalIndent(got, "", "  ")
+		e.Errorf("release.fixture.json is not what the handler answers:\n%s", out)
+	}
+}
+
+// A live message reads the tasks over the branch as it was read, and a forge that stops answering
+// leaves that branch on the page, said to be old, never an empty one.
+func TestTheBranchAsItWasSeenLast(t *testing.T) {
+	silent := lead.Release{Why: "ship: the forge was not reached: no network", Changes: given().Changes, Queue: given().Queue}
+	l := &leader{read: []lead.Release{given(), given(), silent}}
+	e, at := served(t, l)
+	read(e, at)
+	if got := read(e, at+"?live=1"); got["stale"] != false || got["commit"] != tip || l.known[1] == nil {
+		t.Errorf("live: %v, told %v", got, l.known[1])
+	}
+	got := read(e, at)
+	if got["stale"] != true || got["commit"] != tip || len(got["changes"].([]any)) != 2 || got["why"] != "The forge was not reached: no network." {
+		t.Errorf("silent: %v", got)
+	}
+}
+
+// With no forge answer yet there is no branch to show, and a Reel that reads nothing says why.
+func TestNothingToShow(t *testing.T) {
+	e, at := served(t, &leader{read: []lead.Release{{Why: "no network", QueueErr: errors.New("the queue is of a newer Jig")}}})
+	got := read(e, at)
+	if got["stale"] != false || got["commit"] != "" || got["why"] == "" || got["queueError"] == "" || len(got["changes"].([]any)) != 0 {
+		t.Errorf("%v", got)
+	}
+	e, at = served(t, nil)
+	if got := read(e, at); got["error"] != "Runs need macOS." {
+		t.Errorf("%v", got)
+	}
+}
