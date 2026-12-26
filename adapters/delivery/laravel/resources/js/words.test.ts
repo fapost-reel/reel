@@ -1,7 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import Artifact from './components/Artifact.vue'
-import Decisions from './components/Decisions.vue'
 import Dock from './components/Dock.vue'
 import JournalRaw from './components/JournalRaw.vue'
 import NodeAttempts from './components/NodeAttempts.vue'
@@ -39,9 +38,10 @@ describe('an attempt', () => {
     }
 
     it('that runs has not reported what runs it', () => {
-        const text = show({}).text()
-        expect(text).toContain('Ran not reported yet')
-        expect(text).not.toContain('unknown')
+        const page = show({})
+        const pairs = page.findAll('dt').map((dt) => [dt.text(), dt.element.nextElementSibling!.textContent!.trim()])
+        expect(pairs).toContainEqual(['Ran', 'not reported yet'])
+        expect(page.text()).not.toContain('unknown')
     })
 
     it('that ended unknown says that Reel does not know how, in the colour of the unknown', () => {
@@ -83,17 +83,6 @@ describe('small things said right', () => {
         expect(duration(0)).toBe('<1s')
         expect(duration(999)).toBe('<1s')
         expect(duration(1000)).toBe('1s')
-    })
-
-    it('dates a decision as the page does, apart from its task', () => {
-        const at = new Date(2026, 11, 22, 20, 37).toISOString()
-        const page = mount(Decisions, {
-            props: {
-                project: { id: 'p', name: 'app', path: '/app' },
-                decisions: [{ seq: 1, run: 'r', task: 'tidy-logs', kind: 'answer', question: 'Q?', options: [], choice: 'a', reason: '', at }],
-            },
-        })
-        expect(page.text()).toContain('tidy-logs · 22 Dec, 20:37')
     })
 
     it('says that a lost file is gone, and a changed one that it changed', () => {

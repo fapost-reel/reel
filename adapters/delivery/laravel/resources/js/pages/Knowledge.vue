@@ -163,11 +163,11 @@ function isDecided(d: Doc) {
 const decided = computed(() => !!doc.value && isDecided(doc.value))
 // The button goes with its press, so the focus is handed on.
 async function decideAgain(d: Doc, from: Event) {
-    const place = (from.currentTarget as HTMLElement).parentElement
+    // Its own place: of the row and the bar only one is shown.
+    const place = (from.currentTarget as HTMLElement).closest('.know-bar') ? '.know-bar .know-offer' : '.know-row .know-act'
     again.value.set(d.path, heldBy(d)!.set)
     await nextTick()
-    const at = place?.isConnected ? place : document.querySelector('.know-row .know-acts')
-    at?.querySelector<HTMLElement>('button')?.focus()
+    document.querySelector<HTMLElement>(place)?.focus()
 }
 // The rules forbid a sending; a set under way only delays it, and says so itself.
 const forbidden = computed(() => (read.value && !read.value.stale && !read.value.underWay ? read.value.why : ''))
@@ -176,7 +176,7 @@ const meant = computed(() => (doc.value && !read.value?.stale && !forbidden.valu
 
 /** Whether the row of a document holds its buttons: that of the one the person is reading. */
 const open = (d: Doc) => d.path === current.value && !unmet.value && !read.value!.stale && !forbidden.value && !isDecided(d)
-const reopens = (d: Doc) => d.path === current.value && isDecided(d) && !heldBy(d)!.underWay && !read.value!.stale && !forbidden.value
+const reopens = (d: Doc) => d.path === current.value && !unmet.value && isDecided(d) && !heldBy(d)!.underWay && !read.value!.stale && !forbidden.value
 function choose(d: Doc, to: Verdict) {
     const next = { ...marks.value }
     if (next[d.path]?.verdict === to) delete next[d.path]

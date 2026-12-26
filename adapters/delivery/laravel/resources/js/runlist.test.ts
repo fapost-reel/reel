@@ -56,6 +56,12 @@ describe('the list of runs', () => {
         expect(page.text()).toContain('Waiting for you')
     })
 
+    it('says the class before the steps of a row, and nothing while none is judged', () => {
+        const steps = (of: List) => of.findAll('.run-steps').map((s) => [...s.element.children].map((c) => c.className + ' ' + c.textContent))
+        expect(steps(list({ runs: [entry('r1', 'alpha', { class: 'T3' })] }))).toEqual([['run-class T3', 'strip ']])
+        expect(steps(list({ runs: [entry('r1', 'alpha', { class: '' })] }))).toEqual([['strip ']])
+    })
+
     it('has no button while nothing is finished', () => {
         expect(fold(list({ runs: [entry('r1', 'alpha')] })).exists()).toBe(false)
     })

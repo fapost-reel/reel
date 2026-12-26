@@ -358,12 +358,14 @@ describe('at a gate', () => {
     const atDesign = (given: Given = {}) => show({ run: designed, waiting: atGate, node: null, ...given })
     const remark = (page: Page) => page.find<HTMLTextAreaElement>('.dock textarea.remark')
 
-    it('is discussed from the decision, and the conversation stands above the line that leads there', async () => {
+    it('is discussed from the decision, on a tab of its own beside it', async () => {
         const page = atDesign()
         await open(page, 'Discuss the design')
         expect(bodies()).toEqual([['/projects/p/runs/r1/talk', { node: 'n7' }]])
         expect(chat(page).text()).toContain('Discussing design')
-        expect(page.find('.gate-line').exists()).toBe(true)
+        expect(page.findAll('.run-tab').map((b) => [b.text(), b.attributes('aria-pressed')])).toEqual([
+            ['Stages and journal', 'false'], ['Artifacts', 'false'], ['Conversation', 'true'], ['Your decision', 'false'],
+        ])
     })
 
     it('has a button for each document of a T4 gate', () => {

@@ -63,44 +63,39 @@ const three: Gate = {
     ],
 }
 const critical = (part: Partial<Waiting> = {}) => show({ gate: three, ...part }, { class: 'T4' })
-const line = (page: Page) => page.find('.gate-line')
+const turn = (page: Page, name: string) => page.findAll('.run-tab').find((b) => b.text() === name)!.trigger('click')
+const items = (page: Page) => page.findAll('.arts-branch')[0].findAll('.arts-item')
 
 describe('a design that waits', () => {
-    it('is shown whole in the body, as text and never as markup', () => {
+    it('is shown whole among the artifacts, as text and never as markup', async () => {
         const page = show()
+        await turn(page, 'Artifacts')
         const shown = page.find('.design')
+        expect(items(page).map((b) => [b.text(), b.attributes('aria-pressed')])).toEqual([['Design', 'true']])
         expect(shown.find('h2').text()).toBe('Design')
         expect(shown.find('pre.artifact-text.whole').element.textContent).toBe(text)
         expect(page.find('img').exists()).toBe(false)
         expect(page.find('.dock .design').exists()).toBe(false)
-        expect(page.find('.dock').text()).toContain('Read the design above, then approve it or send it back.')
-        expect(line(page).text()).toContain('Read the design, then decide.')
-        // One document needs no way between them.
-        expect(page.find('.gate-jumps').exists()).toBe(false)
+        expect(page.find('.dock').text()).toContain('Read the design, then approve it or send it back.')
+        // One document needs no word on which of them the remark is.
         expect(page.find('.dock .seg').exists()).toBe(false)
     })
 
-    it('is decided after the text, in the body, and the bottom only leads there', async () => {
+    it('is decided on a tab of its own, which waits in sight and is not opened for the person', async () => {
         const page = show()
-        const decision = page.find('.content .dock')
-        expect(decision.exists()).toBe(true)
+        const tabs = () => page.findAll('.run-tab').map((b) => [b.text(), b.attributes('aria-pressed'), b.classes('asks')])
+        expect(tabs()).toEqual([['Stages and journal', 'true', false], ['Artifacts', 'false', false], ['Your decision', 'false', true]])
         expect(page.findAll('.dock')).toHaveLength(1)
-        const follows = page.find('.design').element.compareDocumentPosition(decision.element) & Node.DOCUMENT_POSITION_FOLLOWING
-        expect(follows).toBeTruthy()
-        expect(page.find('.content .gate-line').exists()).toBe(false)
-        expect(line(page).text()).toContain('Waiting for you')
-        expect(line(page).findAll('button').map((b) => b.text())).toEqual(['Go to the decision'])
-        expect(line(page).find('textarea, input').exists()).toBe(false)
-        const scrolled = vi.fn()
-        decision.element.scrollIntoView = scrolled
-        await line(page).find('button').trigger('click')
-        expect(scrolled).toHaveBeenCalled()
-        expect(document.activeElement).toBe(decision.element)
+        expect(page.find('.dock').isVisible()).toBe(false)
+        await turn(page, 'Your decision')
+        expect(page.find('.dock').isVisible()).toBe(true)
+        expect(page.find('.route').isVisible()).toBe(false)
+        // What was written stays while the text is read again.
+        await remark(page).setValue('half written')
+        await turn(page, 'Artifacts')
+        await turn(page, 'Your decision')
+        expect((remark(page).element as HTMLTextAreaElement).value).toBe('half written')
         expect(sent()).toEqual([])
-        // From there a digit chooses.
-        press('2', document.activeElement!)
-        await page.vm.$nextTick()
-        expect(off(page, 'Approve the design')).toBe(true)
     })
 
     it('takes no option for the recommendation that only begins like it', async () => {
@@ -166,7 +161,7 @@ describe('a design that waits', () => {
         // The decision may be out of sight: a digit pressed outside it changes nothing.
         press('2')
         press('2', page.find('.design').element)
-        press('2', line(page).find('button').element)
+        press('2', page.find('.run-tab').element)
         await page.vm.$nextTick()
         expect(off(page, 'Approve the design')).toBe(false)
         press('2', page.find('.dock .option').element)
@@ -217,9 +212,7 @@ describe('a design that waits', () => {
         const page = show({ gate: null, error: 'The design cannot be read: its file was removed outside Reel.' })
         expect(page.find('.design').exists()).toBe(false)
         expect(page.find('.dock').text()).toContain('its file was removed outside Reel')
-        expect(page.find('.dock').text()).not.toContain('Read the design above')
-        expect(line(page).exists()).toBe(false)
-        expect(page.find('.content .dock').exists()).toBe(false)
+        expect(page.find('.dock').text()).not.toContain('Read the design')
         expect(page.findAll('.dock button').map((b) => b.text())).toEqual(['Cancel the run'])
         await page.find('.dock button').trigger('click')
         await page.find('.dock .btn.danger').trigger('click')
@@ -236,23 +229,18 @@ describe('a design that waits', () => {
 })
 
 describe('three texts that wait', () => {
-    it('are all shown whole in order, as text and never as markup, with a way to each', async () => {
+    it('are listed in order, each shown whole, as text and never as markup', async () => {
         const page = critical()
-        const shown = page.findAll('.design')
-        expect(shown.map((s) => s.find('h2').text())).toEqual(['Specification', 'Alternatives', 'Design'])
-        expect(shown.map((s) => s.find('pre.artifact-text.whole').element.textContent)).toEqual([specText, altsText, text])
+        await turn(page, 'Artifacts')
+        expect(items(page).map((b) => b.text())).toEqual(['Specification', 'Alternatives', 'Design'])
+        for (const [at, whole] of [specText, altsText, text].entries()) {
+            await items(page)[at].trigger('click')
+            expect(items(page).map((b) => b.attributes('aria-pressed') === 'true')).toEqual([0, 1, 2].map((n) => n === at))
+            const seen = page.findAll('.design').filter((s) => s.isVisible())
+            expect(seen.map((s) => s.find('pre.artifact-text.whole').element.textContent)).toEqual([whole])
+        }
         expect(page.find('script').exists()).toBe(false)
-        expect(new Set(shown.map((s) => s.attributes('aria-labelledby'))).size).toBe(3)
-        const jumps = page.findAll('.gate-jumps button')
-        expect(jumps.map((b) => b.text())).toEqual(['Specification', 'Alternatives', 'Design', 'Decision'])
-        const scrolled = vi.fn()
-        shown[1].element.scrollIntoView = scrolled
-        await jumps[1].trigger('click')
-        expect(scrolled).toHaveBeenCalled()
-        expect(page.find('a[href^="#"]').exists()).toBe(false)
-        const decision = page.find('.content .dock').element
-        expect(shown[2].element.compareDocumentPosition(decision) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-        expect(line(page).text()).toContain('Read the three documents, then decide.')
+        expect(new Set(page.findAll('.design').map((s) => s.attributes('aria-labelledby'))).size).toBe(3)
         expect(page.find('.dock').text()).toContain('the specification, the alternatives and the design')
     })
 
@@ -312,7 +300,7 @@ describe('three texts that wait', () => {
 })
 
 describe('what names the three texts', () => {
-    const stages = ['specification', 'alternatives', 'design'].map((writes) => ({ name: writes, writes, nodes: [] })) as unknown as Run['stages']
+    const stages = ['specification', 'alternatives', 'design'].map((writes) => ({ name: writes, writes, executor: { runtime: 'claude-code', provider: 'subscription', model: 'sonnet' }, nodes: [] })) as unknown as Run['stages']
 
     it('is the line after the yes', () => {
         const said = (by: 'person' | 'reel') => show({ need: 'attempts', gate: null }, { class: 'T4', stages, approved: { by, at } }).text()

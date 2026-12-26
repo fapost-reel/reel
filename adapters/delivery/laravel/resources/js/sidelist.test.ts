@@ -10,7 +10,10 @@ vi.mock('@inertiajs/vue3', () => ({
 }))
 // The shell listens to the whole document.
 enableAutoUnmount(afterEach)
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+})
 
 const frame: Frame = {
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
@@ -67,7 +70,7 @@ describe('the list on a narrow screen', () => {
 
     it('stays through a press inside', async () => {
         const shell = await open()
-        await press(shell.find('#side-list .decided h2').element)
+        await press(shell.find('#side-list .runs-none').element)
         expect(opened(shell)).toBe(true)
     })
 
@@ -83,12 +86,13 @@ describe('the list on a narrow screen', () => {
     })
 
     it('stays when Escape or a press belongs to a window it opened', async () => {
+        // The window reads the tasks, which never arrive.
+        vi.stubGlobal('fetch', () => new Promise(() => {}))
         const shell = await open()
-        const add = shell.findAll('#side-list button').find((b) => b.text() === 'Add project')!
-        await add.trigger('click')
+        await shell.findAll('#side-list button').find((b) => b.text() === 'Run a task')!.trigger('click')
         await flushPromises()
         const window = shell.find('#side-list [role="dialog"]')
-        await press(window.find('input').element)
+        await press(window.find('h2').element)
         expect(opened(shell)).toBe(true)
         await escape()
         expect(shell.find('[role="dialog"]').exists()).toBe(false)
@@ -110,7 +114,8 @@ describe('the list on a narrow screen', () => {
         const removed = [vi.spyOn(window, 'removeEventListener'), vi.spyOn(document, 'removeEventListener')]
         const shell = show()
         const listening = added.map((spy) => spy.mock.calls.filter(([type]) => type === 'keydown' || type === 'pointerdown'))
-        expect(listening.flat()).toHaveLength(2)
+        // The shell's two, and one of each drop-down in it: the projects and the theme.
+        expect(listening.flat()).toHaveLength(4)
         shell.unmount()
         for (const [i, calls] of listening.entries()) {
             for (const [type, listener] of calls) expect(removed[i]).toHaveBeenCalledWith(type, listener)

@@ -3,8 +3,8 @@ import { router } from '@inertiajs/vue3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { ended, proposed } from './proposal'
-import Waiting from './pages/Waiting.vue'
-import type { Frame, Proposal, WaitingList } from './types'
+import WaitingList from './components/WaitingList.vue'
+import type { Proposal, WaitingList as List } from './types'
 
 vi.mock('./socket', () => ({ frameProps: ['runs'], useLive: () => ref('live') }))
 vi.mock('@inertiajs/vue3', () => ({
@@ -14,16 +14,12 @@ vi.mock('@inertiajs/vue3', () => ({
 }))
 enableAutoUnmount(afterEach)
 
-const frame: Frame = {
-    projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
-    runs: [], now: '2026-01-01T12:00:00Z',
-}
 const draft: Proposal = {
     id: 4, kind: 'spec_edit', run: '', task: '', reason: 'agreed with you', client: 'Claude Code', madeAt: '2026-01-01T11:00:00Z',
     answers: [], position: '', state: 'open', why: '', outcome: '', by: '', settledAt: null,
     spec: { id: 'reel', commit: 'abcdef1234567', files: [{ path: '.ai/specs/reel/spec.md', before: '# Old\n', after: '# <b>New</b>\n' }] },
 }
-const list: WaitingList = {
+const list: List = {
     important: [], outdated: [], decided: [],
     rest: [{
         kind: 'proposal', run: '', task: '', class: '', need: '', reason: '', stage: '', node: '', stop: 0, at: draft.madeAt,
@@ -39,8 +35,7 @@ beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn(() => answer()))
 })
 
-const show = () =>
-    mount(Waiting, { props: { ...frame, list }, global: { stubs: { AppLayout: { template: '<div><slot /></div>' } } } })
+const show = () => mount(WaitingList, { props: { project: 'p', list } })
 type Page = ReturnType<typeof show>
 const button = (page: Page, name: string) => page.findAll('button').find((b) => b.text() === name)!
 const send = (page: Page) => button(page, 'Send as one pull request')
