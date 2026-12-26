@@ -1,6 +1,9 @@
 package artifacts
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
 var (
 	// leftLine is a check that was left to CI, "<profile>: <check>: left to CI (<note>)"; a note may
@@ -30,6 +33,10 @@ func LeftName(line string) (string, bool) {
 // LeftToCI are the names of what the section of a verification that Reel writes says was left to CI.
 func LeftToCI(content []byte) (out []string) {
 	for _, line := range section(content) {
+		// A check of a pull request may be named anything.
+		if strings.HasPrefix(line, seenCheck) {
+			continue
+		}
 		if name, ok := LeftName(line); ok {
 			out = append(out, name)
 		}

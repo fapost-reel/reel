@@ -140,23 +140,27 @@ func AskedClass(kind Kind, content []byte) (class, reason string) {
 	return class, reason
 }
 
-// DidNotPass reports whether a verification or a review says that the work did not pass. A refusal
-// never passed, and neither did a verification of work that could not be proven.
+// DidNotPass reports whether a verification or a review says that the work may not go on. A refusal never
+// does. A verification of work that could not be proven here goes on only where nothing but checks of the
+// pull request is open.
 func DidNotPass(kind Kind, content []byte) bool {
-	result := resultWord(content)
-	return kind == Refusal || (kind == Verification || kind == Review) && result == "failed" || kind == Verification && result == "unproven"
+	switch kind {
+	case Refusal:
+		return true
+	case Review:
+		return resultWord(content) == "failed"
+	case Verification:
+		result := resultWord(content)
+		return result != "passed" && !(result == "unproven" && onlyCI(content))
+	}
+	return false
 }
 
 // ResultOf is what a verification says of the work, "passed", "failed" or "unproven", and "" for one that
-// says none. One that says unproven and names a fault says failed.
+// says none.
 func ResultOf(content []byte) string {
 	switch result := resultWord(content); result {
-	case "passed", "failed":
-		return result
-	case "unproven":
-		if saysFault(agentPart(content)) {
-			return "failed"
-		}
+	case "passed", "failed", "unproven":
 		return result
 	}
 	return ""

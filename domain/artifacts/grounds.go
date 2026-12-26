@@ -3,16 +3,18 @@ package artifacts
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/jigformat"
 )
 
-// A verification says what its result rests on: a failure names what is broken, "unproven" what could not be
-// proven here, and a pass leaves neither. Reel reads it of the agent's part alone, so no output of a check
-// passes for the agent's word.
+// A verification says what its result rests on in rows, one for each criterion, risk, rule or check. Reel
+// reads the fields of the agent's rows alone, so no output of a check passes for the agent's word, and no
+// text of a field is read for what it says.
 
 const (
 	// NoGrounds begins every message of CheckGrounds.
@@ -21,91 +23,206 @@ const (
 	NeedsPort = "A check needs a port of this Mac, which the project's access of checks does not give."
 	// agentHeading is where the agent's part begins in a document Reel wrote.
 	agentHeading = "\n## The agent's report\n"
+	// seenCheck begins a line of Reel's section that names a check of a pull request.
+	seenCheck = "check of a pull request: "
 
-	faultForm = "`- check | <the check> | <what it showed>` or `- criterion | <the criterion, risk or rule> | <what proves it is broken>`"
-	openForm  = "`- <what> | <why it cannot be proven here>`"
+	rowForms = "write one row for each criterion, risk, rule or check under `## Judged`: `- proven | <what> | <what proves it>`, " +
+		"`- broken | <what> | <what showed it>`, `- accepted | <what> | <the person's words>`, `- unproven | <what> | <why it cannot be proven here>` or " +
+		"`- ci | <what> | <the name left to CI, as Reel wrote it> | <the check of the pull request>`, and `judged: <n>` in the front matter, n the number of rows"
 )
 
-// noneLine is a line of a section that says there is nothing: the words alone, or ended before what
-// follows. "None of the criteria could be proven" is not one, and neither is one with an exception.
-var noneLine = regexp.MustCompile("(?i)^[^\\pL\\pN]*(none( (found|known))?|n/a|нет|nothing( (is )?(broken|wrong|found))?|no (faults?|defects?)( (were )?found)?)[*_` ]*($|[.;:,()—–-])")
-
-// exception takes back a "none" in whose sentence it stands, and laterOne at the start of a later one.
-var (
-	exception   = regexp.MustCompile(`(?i)\b(but|except|apart|however)\b`)
-	laterOne    = regexp.MustCompile(`(?i)[.;]\s+(but|except|apart|however)\b`)
-	sentenceEnd = regexp.MustCompile(`[.;](\s|$)`)
-)
-
-// noProof is what stands for no proof of a fault.
-var noProof = regexp.MustCompile(`(?i)^[^\pL\pN]*((not checked|could not be run)($|[^\pL\pN])|none\s*($|[^\s\pL\pN]))`)
-
-// openWord begins the last cell of a criterion that is not met or not proven, whatever is said after it.
-var openWord = regexp.MustCompile(`(?i)^[^\pL\pN]*(not (yet )?(met|checked|proven|verified)|unmet|unproven|partly|partially)($|[^\pL\pN])`)
-
-// ruleOrComment is a line that says nothing: a break between sections or a comment of Markdown.
-var ruleOrComment = regexp.MustCompile(`^\s*((-\s*){3,}|(\*\s*){3,}|(_\s*){3,}|<!--.*-->)\s*$`)
+// Row is a row of a verification. Word is "proven", "broken", "accepted", "unproven" or "ci", Proof what the
+// word rests on, of a "ci" row the name left to CI, and Check the check of a pull request such a row names.
+type Row struct{ Word, What, Proof, Check string }
 
 // Unproven is one thing a verification says it could not prove here.
 type Unproven struct{ What, Why string }
 
+// CIRow is a criterion that only a check of the pull request proves.
+type CIRow struct {
+	What  string `json:"what"`
+	Left  string `json:"left"`
+	Check string `json:"check"`
+}
+
+// Accepted is a criterion a person accepted or withdrew, with their words.
+type Accepted struct{ What, Words string }
+
+var rowStart = regexp.MustCompile(`^([-*+]|[0-9]+[.)])([ \t]|$)`)
+
+// rowsOf are the rows of a verification, or why they cannot be read.
+func rowsOf(content []byte) (out []Row, why string) {
+	list, _ := under(agentPart(content), "judged")
+	for _, l := range list {
+		if l.fenced || !rowStart.MatchString(l.text) || thematic.MatchString(l.text) {
+			continue
+		}
+		row, why := rowOf(l.text)
+		if why != "" {
+			return nil, why
+		}
+		out = append(out, row)
+	}
+	said, _ := jigformat.ParseDocument(content).Get("judged")
+	if n, err := strconv.Atoi(said); err != nil || n != len(out) {
+		return nil, fmt.Sprintf("its front matter says `judged: %s` and `## Judged` holds %d rows", said, len(out))
+	}
+	return out, ""
+}
+
+// thematic is a line that only separates, which begins as an item does.
+var thematic = regexp.MustCompile(`^([-*_][ \t]*){3,}$`)
+
+func rowOf(line string) (Row, string) {
+	bad := func(why string) (Row, string) { return Row{}, fmt.Sprintf("the row %q %s", quoted(line), why) }
+	rest, ok := item(line)
+	if !ok {
+		return bad("does not begin with `- `")
+	}
+	parts := strings.Split(rest, "|")
+	row := Row{Word: fixedValue(parts[0], "proven", "broken", "accepted", "unproven", "ci")}
+	switch {
+	case row.Word == "":
+		return bad("does not begin with proven, broken, accepted, unproven or ci")
+	case row.Word == "ci" && len(parts) != 4:
+		return bad("does not have the four fields of a `ci` row")
+	case len(parts) < 3:
+		return bad("does not have three fields")
+	}
+	row.What = oneLine(unmarked(parts[1]))
+	if row.Word == "ci" {
+		row.Proof, row.Check = nameOf(parts[2]), nameOf(parts[3])
+	} else {
+		row.Proof = oneLine(strings.Join(parts[2:], "|"))
+	}
+	if row.What == "" || unmarked(row.Proof) == "" || row.Word == "ci" && row.Check == "" {
+		return bad("has an empty field")
+	}
+	return row, ""
+}
+
+// nameOf is the name of a check in a field, in backticks or not. A name is compared as it is.
+func nameOf(field string) string { return strings.TrimSpace(strings.Trim(strings.TrimSpace(field), "`")) }
+
+// resultOfRows is the result that follows from rows, "" for none.
+func resultOfRows(rows []Row) string {
+	switch {
+	case len(rows) == 0:
+		return ""
+	case slices.ContainsFunc(rows, func(r Row) bool { return r.Word == "broken" }):
+		return "failed"
+	case slices.ContainsFunc(rows, func(r Row) bool { return r.Word == "unproven" || r.Word == "ci" }):
+		return "unproven"
+	}
+	return "passed"
+}
+
 // UnprovenOf are the things a verification says it could not prove here, none for one that says anything
-// else than "unproven", or names a fault too.
-func UnprovenOf(content []byte) []Unproven {
+// but "unproven".
+func UnprovenOf(content []byte) (out []Unproven) {
 	if resultWord(content) != "unproven" {
 		return nil
 	}
-	text := agentPart(content)
-	if saysFault(text) {
-		return nil
-	}
-	var out []Unproven
-	for _, line := range entries(text, "not proven") {
-		if u, ok := unprovenLine(line); ok {
-			out = append(out, u)
+	rows, _ := rowsOf(content)
+	for _, r := range rows {
+		if r.Word == "unproven" {
+			out = append(out, Unproven{r.What, r.Proof})
 		}
 	}
 	return out
 }
 
-// CheckGrounds refuses a verification whose result is not borne out by what it says. framed says that Reel
-// wrote the start of the document: then a failure of its own checks needs no word of the agent.
-func CheckGrounds(content []byte, framed bool) error {
-	text := agentPart(content)
-	refuse := func(why string) error { return errors.New(NoGrounds + ": " + why) }
-	switch resultWord(content) {
-	case "failed":
-		if checks := ChecksOf(content); framed && (checks == "failed" || checks == "blocked") {
-			return nil
-		}
-		if slices.ContainsFunc(entries(text, "faults"), isFault) {
-			return nil
-		}
-		return refuse("it says failed, and its `## Faults` has no line in the form " + faultForm +
-			". If nothing is broken and something cannot be proven here, write `result: unproven` with its lines under `## Not proven`.")
-	case "unproven":
-		// Doubt counts as a fault, in whatever words: read as a failure, it is repaired.
-		if saysFault(text) {
-			return nil
-		}
-		lines := entries(text, "not proven")
-		bad := slices.ContainsFunc(lines, func(line string) bool { _, ok := unprovenLine(line); return !ok })
-		if len(lines) == 0 || bad {
-			return refuse("it says unproven, and its `## Not proven` has to hold a line for each thing that is not proven, each in the form " + openForm + ".")
-		}
-	case "passed":
-		if saysFault(text) {
-			return refuse("it says passed, and its `## Faults` names something. Write `result: failed`, or `None` there.")
-		}
-		if len(entries(text, "not proven")) > 0 {
-			return refuse("it says passed, and its `## Not proven` names something. A verification passes only when all is proven: write `result: unproven`, or `None` there.")
-		}
-		if openCriterion(text) {
-			return refuse("it says passed, and a row of its `## Criteria` table says not met or not checked. Write `result: failed` with a line under `## Faults` in the form " +
-				faultForm + ", or `result: unproven` with a line under `## Not proven` in the form " + openForm + ".")
+// CIRows are the criteria a verification leaves to a check of the pull request.
+func CIRows(content []byte) (out []CIRow) {
+	rows, _ := rowsOf(content)
+	for _, r := range rows {
+		if r.Word == "ci" {
+			out = append(out, CIRow{r.What, r.Proof, r.Check})
 		}
 	}
+	return out
+}
+
+// AcceptedRows are the criteria a person accepted, as a verification says it.
+func AcceptedRows(content []byte) (out []Accepted) {
+	rows, _ := rowsOf(content)
+	for _, r := range rows {
+		if r.Word == "accepted" {
+			out = append(out, Accepted{r.What, r.Proof})
+		}
+	}
+	return out
+}
+
+// onlyCI reports whether nothing but checks of the pull request is open in a verification.
+func onlyCI(content []byte) bool {
+	rows, why := rowsOf(content)
+	return why == "" && slices.ContainsFunc(rows, func(r Row) bool { return r.Word == "ci" }) &&
+		!slices.ContainsFunc(rows, func(r Row) bool { return r.Word == "unproven" || r.Word == "broken" })
+}
+
+// SeenChecks is what Reel's section says of the checks seen on the pull requests of a project, "" for none.
+// A name a row cannot hold as it is, is left out.
+func SeenChecks(names []string) string {
+	var lines []string
+	for _, name := range names {
+		if name != "" && !strings.ContainsAny(name, "\r\n|") && nameOf(name) == name {
+			lines = append(lines, seenCheck+name)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// namedChecks are the checks of pull requests that Reel's section names.
+func namedChecks(content []byte) (out []string) {
+	for _, line := range section(content) {
+		if name, ok := strings.CutPrefix(line, seenCheck); ok {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// CheckGrounds refuses a verification whose result is not borne out by its rows. framed says that Reel
+// wrote the start of the document: then a failure of its own checks needs no rows. agreed says that the
+// stage was given what a person agreed about it.
+func CheckGrounds(content []byte, framed, agreed bool) error {
+	if checks := ChecksOf(content); framed && (checks == "failed" || checks == "blocked") {
+		return nil
+	}
+	refuse := func(why string) error { return errors.New(NoGrounds + ": " + why + ". To mend it, " + rowForms + ".") }
+	rows, why := rowsOf(content)
+	switch {
+	case why != "":
+		return refuse(why)
+	case len(rows) == 0:
+		return refuse("`## Judged` holds no row")
+	}
+	var left, seen []string
+	if framed {
+		left, seen = LeftToCI(content), namedChecks(content)
+	}
+	for _, r := range rows {
+		switch {
+		case r.Word == "accepted" && !agreed:
+			return refuse(fmt.Sprintf("the row of %q says accepted, and no person agreed anything about this step", r.What))
+		case r.Word == "ci" && !slices.Contains(left, r.Proof):
+			return refuse(fmt.Sprintf("the row of %q names %q as left to CI, and Reel %s; without such a name write `unproven`", r.What, r.Proof, namesOf("left", left)))
+		case r.Word == "ci" && !slices.Contains(seen, r.Check):
+			return refuse(fmt.Sprintf("the row of %q names the check %q, and Reel %s; without such a name write `unproven`", r.What, r.Check, namesOf("saw on pull requests", seen)))
+		}
+	}
+	if said, want := resultWord(content), resultOfRows(rows); said != want {
+		return refuse(fmt.Sprintf("it says `result: %s`, and its rows make it `%s`", said, want))
+	}
 	return nil
+}
+
+func namesOf(how string, names []string) string {
+	if len(names) == 0 {
+		return how + " nothing"
+	}
+	return how + " these: " + `"` + strings.Join(names, `", "`) + `"`
 }
 
 // Advice is what a person can do about what was not proven, in Reel's words: from the section Reel wrote,
@@ -153,128 +270,13 @@ func resultWord(content []byte) string {
 }
 
 // agentPart is what the agent wrote, cut before it is read as Markdown: a block of code in the output Reel
-// quotes would hide the rest.
+// quotes would hide the rest. A document Reel wrote alone has none.
 func agentPart(content []byte) []textLine {
 	body := "\n" + strings.ReplaceAll(string(bytes.TrimSpace(jigformat.ParseDocument(content).Body())), "\r\n", "\n") + "\n"
 	if _, after, ok := strings.Cut(body, agentHeading); ok {
 		body = after
+	} else if section(content) != nil {
+		body = ""
 	}
 	return markdown(body)
-}
-
-// groundNames are the names Reel reads a verification's grounds by.
-var groundNames = []string{"criteria", "faults", "not proven"}
-
-// grounds are the lines under every heading of level two or three with the name, a number before it or not.
-func grounds(text []textLine, name string) (out []textLine) {
-	in := 0
-	for _, l := range text {
-		level, title := l.heading()
-		title = strings.TrimSpace(numbered.ReplaceAllString(title, ""))
-		switch {
-		case (level == 2 || level == 3) && slices.Contains(groundNames, title):
-			in = 0
-			if title == name {
-				in = level
-			}
-		case level > 0 && level <= in:
-			in = 0
-		case in > 0 && level > 0:
-			out = append(out, textLine{}) // a deeper heading ends a paragraph
-		case in > 0:
-			out = append(out, l)
-		}
-	}
-	return out
-}
-
-// entries are the paragraphs, items and rows of a section that say something: no detail indented under another,
-// not in code and no word that there is none.
-func entries(text []textLine, name string) (out []string) {
-	// base is how far the first line that counts is indented, and open whether the next line goes on with the last.
-	base, open := -1, false
-	var blocks []string
-	for _, l := range grounds(text, name) {
-		line := strings.TrimSpace(l.text)
-		if line == "" || l.fenced || ruleOrComment.MatchString(l.text) {
-			open = false
-			continue
-		}
-		depth := len(l.text) - len(strings.TrimLeft(l.text, " \t"))
-		if depth > 3 || strings.HasPrefix(l.text, "\t") || base >= 0 && depth > base {
-			continue
-		}
-		if base < 0 {
-			base = depth
-		}
-		if open && !listed(line) {
-			blocks[len(blocks)-1] += " " + line
-			continue
-		}
-		blocks, open = append(blocks, line), true
-	}
-	for _, block := range blocks {
-		// A criterion that is open may stand in the sentence after the word, and a pass must not hide it.
-		if !saysNone(block) || name == "not proven" && laterOne.MatchString(block) {
-			out = append(out, block)
-		}
-	}
-	return out
-}
-
-// saysNone reports whether a paragraph says there is nothing, whatever it remarks after that sentence.
-func saysNone(block string) bool {
-	if strings.Contains(block, "|") || !noneLine.MatchString(block) {
-		return false
-	}
-	sentence := block
-	if end := sentenceEnd.FindStringIndex(block); end != nil {
-		sentence = block[:end[0]]
-	}
-	return !exception.MatchString(sentence)
-}
-
-// listed reports whether a line stands in a list or a table, as one that names a thing does.
-func listed(line string) bool {
-	_, ok := item(line)
-	return ok || strings.Contains(line, "|") || numbered.MatchString(line)
-}
-
-// saysFault reports whether the section of faults holds anything at all.
-func saysFault(text []textLine) bool { return len(entries(text, "faults")) > 0 }
-
-func isFault(line string) bool {
-	rest, ok := item(line)
-	parts := strings.SplitN(rest, "|", 3)
-	if !ok || len(parts) != 3 {
-		return false
-	}
-	kind, what, proof := strings.ToLower(unmarked(parts[0])), unmarked(parts[1]), unmarked(parts[2])
-	return (kind == "check" || kind == "criterion") && what != "" && proof != "" && !noProof.MatchString(proof)
-}
-
-func unprovenLine(line string) (Unproven, bool) {
-	rest, ok := item(line)
-	what, why, cut := strings.Cut(rest, "|")
-	u := Unproven{What: oneLine(unmarked(what)), Why: oneLine(why)}
-	return u, ok && cut && u.What != "" && u.Why != ""
-}
-
-// openCriterion reports whether a row of the table of criteria ends in "not met", "not checked" or the like.
-func openCriterion(text []textLine) bool {
-	return slices.ContainsFunc(grounds(text, "criteria"), func(l textLine) bool {
-		if l.fenced || !strings.Contains(l.text, "|") {
-			return false
-		}
-		word := func(cell string) string { return strings.ToLower(strings.Trim(cell, emphasis+" .,;:!")) }
-		cells := cellsOf(strings.TrimSpace(l.text))
-		for _, cell := range slices.Backward(cells) {
-			if last := word(cell); last != "" {
-				// A last column of remarks may begin with "partly" beside a criterion that is met.
-				met := strings.HasPrefix(last, "part") && slices.ContainsFunc(cells, func(c string) bool { return word(c) == "met" })
-				return openWord.MatchString(cell) && !met
-			}
-		}
-		return false
-	})
 }
