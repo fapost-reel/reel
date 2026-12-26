@@ -33,6 +33,10 @@ git and the queue and keeps nothing of its own.
 - The last release is the nearer to the tip of the greatest tag `X.Y.Z` and the last merged release, by Reel's record or by a commit
   with `Release-Notes-Through:`. Tags of several prefixes are several things released apart: the rules' `Tag:` line picks one, or the
   person does on the page; a release that is merged and not tagged is then not recognised, and its changes are listed again.
+- A release that ended without a merge is not a dead end: the page says how it ended and offers "Prepare it anew" or "Drop the plan",
+  and asks to close the old request. Reel closes no request.
+- The task of a merged release is no plan any more: a new one may be made, and "Drop the plan" does not give up what shipped. A merge the
+  branch shows and Reel did not make is recorded when the page is read.
 - What was merged between the notes and the release is not known unless something says how far the notes went, and the page says that.
 - One open release task a project. Further ones are named, never touched. A task begun in Jig is shown and left to Jig.
 - "Take out" ends only the wait. "Drop the plan" takes the task out of the queue and gives it up in Jig; if the second half fails,

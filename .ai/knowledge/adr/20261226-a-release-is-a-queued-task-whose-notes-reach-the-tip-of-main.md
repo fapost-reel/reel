@@ -59,7 +59,8 @@ of the first in one transaction, keeps the number the person chose unless the ne
 reported before. The
 branch of a release is never brought up to date by itself. `Release-Notes-Through:` in the commit and in the request's text says
 what was described, for Jig and for the next release; both read the first such line, so one written by an agent is sent quoted. Reel's
-own record of the last release it merged stands before the line, which a squash may lose.
+own record of the last release it merged stands before the line, which a squash may lose. The record finds its commit as the one that
+brought what was sent, and after a squash as the oldest later one with the request's number; it counts only for the prefix it was made for.
 
 **One yes sends and merges** the commit that was shown, a raised version included. It is asked again when the commit changes, the
 branch moves, a check was left to CI or Reel did not check the work itself. A release waits for a person even where Reel sees no
@@ -97,4 +98,5 @@ It replaces, for a release alone:
 - A merge by somebody else between the last look and the merge itself is not seen: no forge merges only where the branch stands
   still. That commit is told in the next release.
 - An older build does not open a store once a release was prepared in it.
+- After a squash the record rests on the request's number alone, so a "(#N)" written by hand can be taken for it.
 - A person sets the tag, by the rule of their project; Reel says when.
