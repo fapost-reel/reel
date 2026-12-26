@@ -32,6 +32,8 @@ const usage = `Usage:
       the tools of the daemon for an agent, over standard input and output: started by an agent's
       client, not by hand.
   reel version
+      the release number, where "make stable" found this build to be one; else that of the last
+      release with a "+" and the commit.
   reel help
 `
 
@@ -84,7 +86,7 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	case "help", "-h", "--help":
 		return flag.ErrHelp
 	case "version":
-		fmt.Fprintln(stdout, buildinfo.Version())
+		fmt.Fprintln(stdout, version())
 		return nil
 	case "mcp":
 		data := ""
@@ -214,6 +216,23 @@ type options struct {
 	program string
 	// parent is the process that started this build, nil when none did.
 	parent *local.Parent
+}
+
+// version is what "reel version" says: the release's number where the folder of this program says
+// that it is one, else what Version says.
+func version() string {
+	program, err := running()
+	if err != nil {
+		return buildinfo.Version()
+	}
+	number, ok := local.ReleaseBeside(program)
+	if !ok {
+		return buildinfo.Version()
+	}
+	if built, ok := ownBuild(); ok {
+		return number + " (" + built.Commit + ")"
+	}
+	return number
 }
 
 // running is the file of the running program.

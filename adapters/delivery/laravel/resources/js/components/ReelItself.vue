@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * "Reel itself" on This Mac: which build runs, what a stop would cut off and the last copy of the records. Where
- * there are builds to switch between, it says which one runs, offers the newer one and the way back instead. In
+ * there are builds to switch between, it says which release runs, offers a newer one and the way back instead. In
  * next it says that this is next and where stable, which carries the work, is.
  */
 import { Link } from '@inertiajs/vue3'
@@ -10,8 +10,9 @@ import { useClock } from '../clock'
 import { moment } from '../format'
 import type { Reel, UnderWay } from '../settings'
 import { execution } from '../status'
-import { short, useSwitching } from '../switching'
+import { called, short, useSwitching } from '../switching'
 import NoData from './NoData.vue'
+import ReleaseNotes from './ReleaseNotes.vue'
 import SettingRow from './SettingRow.vue'
 import Status from './Status.vue'
 
@@ -24,6 +25,8 @@ const managed = computed(() => (switching.value?.managed ? switching.value : nul
 /** Something is under way, so that the press waits for it. */
 const waits = computed(() => props.reel.inTheWay.length > 0 || !!managed.value?.busy)
 const failedOffer = computed(() => !!managed.value?.failed && managed.value.failed.commit === managed.value.offer?.commit)
+/** The release number of the build that runs, where it is a release. */
+const number = computed(() => managed.value?.versions?.[managed.value.current])
 
 function lasted(since: string): string {
     const minutes = Math.floor((clock.value - Date.parse(since)) / 60_000)
@@ -66,14 +69,14 @@ const unsafe = { ...execution('running'), label: 'No' }
         <table v-if="reel.stable" class="set-table">
             <tbody>
                 <SettingRow name="Runs now">
-                    <span>Next<template v-if="reel.build">, <code>{{ reel.build.commit }}</code></template></span>
+                    <span>Next<template v-if="reel.build">, <code>{{ reel.build.version || reel.build.commit }}</code></template></span>
                     <template #means>
                         <template v-if="reel.build">Built from main as it was on {{ moment(reel.build.at) }}<template v-if="reel.build.changed">, with changes that are in no commit</template>. </template>
                         For trying Reel itself: it has its own records and sends no messages.
                     </template>
                 </SettingRow>
                 <SettingRow name="Stable">
-                    <span v-if="reel.stable.runs"><template v-if="reel.stable.build"><code>{{ reel.stable.build }}</code>, runs</template><template v-else>Runs</template></span>
+                    <span v-if="reel.stable.runs"><template v-if="reel.stable.build"><code>{{ reel.stable.release || reel.stable.version || reel.stable.build }}</code>, runs</template><template v-else>Runs</template></span>
                     <span v-else>Does not answer</span>
                     <template #means>
                         <template v-if="reel.stable.runs">Your work goes on there, at <code>{{ reel.stable.address }}</code>. A project that stable has cannot be added here.</template>
@@ -85,14 +88,18 @@ const unsafe = { ...execution('running'), label: 'No' }
         <table v-else-if="managed" class="set-table">
             <tbody>
                 <SettingRow name="Runs now">
-                    <span>Stable<template v-if="reel.build">, <code>{{ reel.build.commit }}</code></template></span>
+                    <span>Stable<template v-if="number">, <code>{{ number }}</code></template><template v-else-if="reel.build">, <code>{{ reel.build.version || reel.build.commit }}</code></template></span>
                     <template #means>
-                        <template v-if="reel.build">Built from main as it was on {{ moment(reel.build.at) }}.</template>
+                        <template v-if="reel.build">Built from the commit <code>{{ reel.build.commit }}</code> of main, as it was on {{ moment(reel.build.at) }}.</template>
+                        <details v-if="number && managed.news?.length">
+                            <summary>What is new in {{ number }}</summary>
+                            <ReleaseNotes v-for="n in managed.news" :key="n.version" :text="n.text" />
+                        </details>
                     </template>
                 </SettingRow>
-                <SettingRow name="Newer build" :refusal="refusal">
+                <SettingRow name="New release" :refusal="refusal">
                     <template v-if="managed.offer">
-                        <code>{{ short(managed.offer.commit) }}</code>
+                        <code>{{ managed.offer.version }}</code>
                         <p v-if="managed.phase === 'waiting'">
                             <template v-if="reel.inTheWay.length">
                                 Waits:
@@ -110,16 +117,16 @@ const unsafe = { ...execution('running'), label: 'No' }
                             <p>
                                 <button v-if="failedOffer" type="button" class="btn" :disabled="busy" @click="press('/reel/switch', { commit: managed.offer.commit, wait: waits })">Try again</button>
                                 <button v-else type="button" class="btn primary" :disabled="busy" @click="press('/reel/switch', { commit: managed.offer.commit, wait: waits })">
-                                    {{ waits ? 'Switch when it ends' : 'Switch to ' + short(managed.offer.commit) }}
+                                    {{ waits ? 'Switch when it ends' : 'Switch to ' + managed.offer.version }}
                                 </button>
                             </p>
                         </template>
                     </template>
                     <template v-else>None</template>
                     <template #means>
-                        <template v-if="!managed.offer">A build appears here after <code>make next</code> in Reel’s own repository.</template>
+                        <template v-if="!managed.offer"><code>make stable</code> in Reel’s own repository looks for a new release and builds it.</template>
                         <template v-else-if="failedOffer && managed.failed">{{ managed.failed.why.charAt(0).toUpperCase() + managed.failed.why.slice(1).replace(/\.$/, '') }}. What it said is in <code>builds/{{ managed.offer.commit }}/start.log</code> in Reel’s data folder.</template>
-                        <template v-else-if="managed.offer.missing.length">From main as it was on {{ moment(managed.offer.at) }}. It cannot be switched to: {{ managed.offer.missing.join(', and ') }}. Run <code>make next</code> again in Reel’s own repository to ask once more.</template>
+                        <template v-else-if="managed.offer.missing.length">From main as it was on {{ moment(managed.offer.at) }}. It cannot be switched to: {{ managed.offer.missing.join(', and ') }}. Run <code>make stable</code> again in Reel’s own repository to ask once more.</template>
                         <template v-else>
                             From main as it was on {{ moment(managed.offer.at) }}. Its checks passed on GitHub and on this Mac.
                             <template v-if="managed.phase === 'waiting'"> To switch sooner, pause the run: its stage ends first, and it goes on after the switch when you resume it.</template>
@@ -134,13 +141,20 @@ const unsafe = { ...execution('running'), label: 'No' }
                             </template>
                             <template v-else> Your records are copied first, and Reel tries the new build on a copy before it stops this one. This page opens again by itself.</template>
                         </template>
+                        <template v-if="managed.offer">
+                            <template v-for="n in managed.offer.news" :key="n.version">
+                                <p>New in {{ n.version }}:</p>
+                                <ReleaseNotes :text="n.text" />
+                            </template>
+                        </template>
+                        <p v-if="managed.unreleased">The newest build of main, <code>{{ short(managed.unreleased.commit) }}</code>, runs in next alone: it is not a release.</p>
                     </template>
                 </SettingRow>
                 <SettingRow v-if="managed.previous" name="Earlier build">
-                    <code>{{ short(managed.previous.commit) }}</code>
+                    <code>{{ called(managed.previous.commit, managed.versions) }}</code>
                     <p>
                         <button type="button" class="btn" :disabled="busy || !!managed.phase || !!managed.previous.why" @click="press('/reel/back', { wait: waits })">
-                            {{ waits && !managed.previous.why ? 'Go back when it ends' : 'Go back to ' + short(managed.previous.commit) }}
+                            {{ waits && !managed.previous.why ? 'Go back when it ends' : 'Go back to ' + called(managed.previous.commit, managed.versions) }}
                         </button>
                     </p>
                     <template #means>
@@ -152,11 +166,11 @@ const unsafe = { ...execution('running'), label: 'No' }
         </table>
         <table v-else class="set-table">
             <tbody>
-                <SettingRow name="Build">
-                    <code v-if="reel.build">{{ reel.build.commit }}</code>
+                <SettingRow name="Version">
+                    <code v-if="reel.build">{{ reel.build.version || reel.build.commit }}</code>
                     <NoData v-else why="This build carries no version information" />
                     <template #means>
-                        <template v-if="reel.build">Built from the commit of {{ moment(reel.build.at) }}<template v-if="reel.build.changed">, with changes that are in no commit</template>.</template>
+                        <template v-if="reel.build">Not a release. Built from the commit <code>{{ reel.build.commit }}</code> of {{ moment(reel.build.at) }}<template v-if="reel.build.changed">, with changes that are in no commit</template>.</template>
                         <template v-else>This build does not say which commit it was made from. One built with <code>make build</code> in Reel’s repository does.</template>
                     </template>
                 </SettingRow>

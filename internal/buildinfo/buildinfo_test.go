@@ -1,43 +1,46 @@
 package buildinfo
 
 import (
+	"os"
 	"runtime/debug"
+	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/fapost-reel/reel"
+	"github.com/fapost-reel/reel/domain/release"
 )
 
-func TestVersionOf(t *testing.T) {
-	build := func(version string) *debug.BuildInfo {
-		return &debug.BuildInfo{Main: debug.Module{Version: version}}
+// A build says its number with a "+": it does not promise to be that release.
+func TestVersion(t *testing.T) {
+	number := reel.Version()
+	for want, got := range map[string]string{
+		number + "+abc1234":         Build{Commit: "abc1234"}.Version(),
+		number + "+abc1234.changed": Build{Commit: "abc1234", Changed: true}.Version(),
+		number + "+unknown":         Build{}.Version(),
+	} {
+		if got != want {
+			t.Errorf("%q, not %q", got, want)
+		}
 	}
-
-	tests := []struct {
-		name string
-		info *debug.BuildInfo
-		ok   bool
-		want string
-	}{
-		{"stamped version", build("v1.2.3"), true, "v1.2.3"},
-		{"no build information", nil, false, Unknown},
-		{"build information not reported as read", build("v1.2.3"), false, Unknown},
-		{"nil build information", nil, true, Unknown},
-		{"empty version", build(""), true, Unknown},
-		{"development build", build("(devel)"), true, Unknown},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := versionOf(tt.info, tt.ok); got != tt.want {
-				t.Errorf("versionOf() = %q, want %q", got, tt.want)
-			}
-		})
+	if got := Version(); !strings.HasPrefix(got, number+"+") {
+		t.Errorf("Version() = %q", got)
 	}
 }
 
-// A test binary carries no version worth pinning, so only the promise is checked.
-func TestVersionIsNeverEmpty(t *testing.T) {
-	if Version() == "" {
-		t.Error("Version() is empty")
+// What the next tag would release is a number, and one that has its notes.
+func TestTheNumberInTheRepository(t *testing.T) {
+	number := reel.Version()
+	if !release.Valid(number) {
+		t.Fatalf("VERSION holds %q, not X.Y.Z", number)
+	}
+	changelog, err := os.ReadFile("../../CHANGELOG.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if number != "0.0.0" && !slices.ContainsFunc(release.Notes(changelog), func(s release.Section) bool { return s.Version == number }) {
+		t.Errorf("CHANGELOG.md says nothing under \"## %s\"", number)
 	}
 }
 

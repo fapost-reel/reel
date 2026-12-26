@@ -37,12 +37,30 @@ type Switching struct {
 	WaitsFor []WaitedFor `json:"waitsFor"`
 	// Problem is why the last press came to nothing, or why the builds cannot be read.
 	Problem string `json:"problem"`
-	// Offer is the newest build past the current one, nil when there is none.
+	// Offer is the release with the highest number past the current build, nil when there is none.
 	Offer *OfferedBuild `json:"offer"`
 	// Previous is nil where there is none to go back to.
 	Previous *PreviousBuild `json:"previous"`
 	// Failed is the build that did not start, until it is closed.
 	Failed *FailedBuild `json:"failed"`
+	// Versions are the release numbers of the builds that are releases, by commit; News is what the
+	// release that runs says of itself.
+	Versions map[string]string `json:"versions"`
+	News     []Section         `json:"news"`
+	// Unreleased is the newest build of main where it is past the current one and no release, so
+	// that stable does not take it.
+	Unreleased *UnreleasedBuild `json:"unreleased"`
+}
+
+// Section is what the change log says of one release.
+type Section struct {
+	Version string `json:"version"`
+	Text    string `json:"text"`
+}
+
+type UnreleasedBuild struct {
+	Commit string    `json:"commit"`
+	At     time.Time `json:"at"`
 }
 
 type WaitedFor struct {
@@ -56,6 +74,9 @@ type OfferedBuild struct {
 	At     time.Time `json:"at"`
 	// Missing names the checks that did not pass; with any there is no button.
 	Missing []string `json:"missing"`
+	// Version is its release number, and News what a switch to it brings.
+	Version string    `json:"version"`
+	News    []Section `json:"news"`
 }
 
 type PreviousBuild struct {

@@ -309,6 +309,10 @@ func (l line) install(commit, plays string, at time.Time) {
 	if err := local.Describe(dir, builds.Build{Commit: commit, At: at, GitHub: builds.Passed, Mac: builds.Passed}); err != nil {
 		l.t.Fatal(err)
 	}
+	// Stable takes only a release: the number follows the day of the commit.
+	if err := local.DescribeRelease(dir, builds.Release{Version: fmt.Sprintf("0.%d.0", at.Day())}); err != nil {
+		l.t.Fatal(err)
+	}
 }
 
 func (l line) state() builds.State {
@@ -512,6 +516,29 @@ func TestASecondServeWaitsForASwitch(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 	p.serving(t, 2)
+}
+
+// A press for a build of main that is no release is refused by the Reel that runs, and the page says
+// that such a build is there and names the release it offers by its number.
+func TestABuildThatIsNoReleaseIsNotSwitchedTo(t *testing.T) {
+	t.Parallel()
+	l := newLine(t, "newer")
+	const main = "ddddddd"
+	l.install(main, "newer", time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC))
+	must(t, os.Remove(filepath.Join(l.folder().Dir(main), "release.json")))
+	p := l.serve("")
+	p.serving(t, 1)
+	got := l.shows()
+	if got.Offer == nil || got.Offer.Commit != later || got.Offer.Version != "0.2.0" || got.Versions[older] != "0.1.0" ||
+		got.Unreleased == nil || got.Unreleased.Commit != main {
+		t.Fatalf("%+v %+v %+v", got, got.Offer, got.Unreleased)
+	}
+	if why := l.ask("/reel/switch", map[string]any{"commit": main}); !strings.Contains(why, "not a release") {
+		t.Error(why)
+	}
+	if s := l.state(); s.Current != older || s.Trying != nil {
+		t.Errorf("%+v", s)
+	}
 }
 
 // A build that does not start leaves the previous one working on the records as they were, and says
