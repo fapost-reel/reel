@@ -3,6 +3,9 @@
   "stale": false,
   "why": "",
   "commit": "abababababababababababababababababababab",
+  "level": "merge",
+  "unsendable": "",
+  "holding": [],
   "specs": [
     {
       "id": "broken",
@@ -15,7 +18,9 @@
       "hasWaves": false,
       "waves": [],
       "problems": [],
-      "phases": []
+      "phases": [],
+      "blocked": "",
+      "unnamed": []
     },
     {
       "id": "epic",
@@ -28,7 +33,9 @@
       "hasWaves": false,
       "waves": [],
       "problems": [],
-      "phases": []
+      "phases": [],
+      "blocked": "An open epic holds the roadmap of epic.",
+      "unnamed": []
     },
     {
       "id": "reel",
@@ -70,7 +77,7 @@
           "fog": 0,
           "items": [
             {
-              "handle": "H",
+              "handle": "h:Old thing",
               "title": "Old thing",
               "goal": "was done",
               "task": "",
@@ -87,7 +94,10 @@
               "paused": false,
               "autopilot": "",
               "answered": false,
-              "run": ""
+              "run": "",
+              "text": "Old thing — was done",
+              "queued": false,
+              "held": null
             }
           ]
         },
@@ -100,7 +110,7 @@
           "fog": 1,
           "items": [
             {
-              "handle": "H",
+              "handle": "h:Done thing",
               "title": "Done thing",
               "goal": "was done",
               "task": "first",
@@ -117,10 +127,13 @@
               "paused": false,
               "autopilot": "",
               "answered": false,
-              "run": ""
+              "run": "",
+              "text": "`first` — Done thing — was done",
+              "queued": false,
+              "held": null
             },
             {
-              "handle": "H",
+              "handle": "h:Merged thing",
               "title": "Merged thing",
               "goal": "goal <script>x</script>",
               "task": "merged",
@@ -137,10 +150,13 @@
               "paused": false,
               "autopilot": "",
               "answered": false,
-              "run": ""
+              "run": "",
+              "text": "`merged` — Merged thing — goal <script>x</script>",
+              "queued": false,
+              "held": null
             },
             {
-              "handle": "H",
+              "handle": "h:Going thing",
               "title": "Going thing",
               "goal": "goal",
               "task": "going",
@@ -157,10 +173,13 @@
               "paused": false,
               "autopilot": "",
               "answered": false,
-              "run": ""
+              "run": "",
+              "text": "`going` — Going thing — goal",
+              "queued": false,
+              "held": null
             },
             {
-              "handle": "H",
+              "handle": "h:Filed thing",
               "title": "Filed thing",
               "goal": "goal",
               "task": "filed",
@@ -179,10 +198,13 @@
               "paused": false,
               "autopilot": "",
               "answered": false,
-              "run": ""
+              "run": "",
+              "text": "`filed` — Filed thing — goal (after: Going thing — reason)",
+              "queued": false,
+              "held": null
             },
             {
-              "handle": "H",
+              "handle": "h:Free thing",
               "title": "Free thing",
               "goal": "goal",
               "task": "",
@@ -199,10 +221,13 @@
               "paused": false,
               "autopilot": "",
               "answered": false,
-              "run": ""
+              "run": "",
+              "text": "Free thing — goal",
+              "queued": false,
+              "held": null
             },
             {
-              "handle": "H",
+              "handle": "h:Far thing",
               "title": "Far thing",
               "goal": "unclear",
               "task": "",
@@ -219,10 +244,17 @@
               "paused": false,
               "autopilot": "",
               "answered": false,
-              "run": ""
+              "run": "",
+              "text": "fog: Far thing — unclear",
+              "queued": false,
+              "held": null
             }
           ]
         }
+      ],
+      "blocked": "",
+      "unnamed": [
+        "stray"
       ]
     }
   ]

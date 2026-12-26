@@ -197,6 +197,13 @@ func (s *starter) ReadSpecs(ctx context.Context, project string) (lead.Specs, er
 	return s.leader.ReadSpecs(ctx, project)
 }
 
+func (s *starter) SendRoadmap(ctx context.Context, project string, set lead.RoadmapSet) (nodes.FileChange, error) {
+	if s.lost.Load() {
+		return nodes.FileChange{}, errors.New("Reel could not take up its work when it started: " + startAgain)
+	}
+	return s.leader.SendRoadmap(ctx, project, set)
+}
+
 func (s *starter) SendDecisions(ctx context.Context, project string, decisions []knowledge.Decision) (nodes.FileChange, error) {
 	if s.lost.Load() {
 		return nodes.FileChange{}, errors.New("Reel could not take up its work when it started: " + startAgain)

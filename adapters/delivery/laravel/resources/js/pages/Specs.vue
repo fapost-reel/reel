@@ -1,22 +1,29 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ask } from '../actions'
+import { ask, useAction } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
 import Icon from '../components/Icon.vue'
 import RoadmapItem from '../components/RoadmapItem.vue'
+import SentRoadmap from '../components/SentRoadmap.vue'
 import Status from '../components/Status.vue'
 import { forgeWords } from '../forge'
 import { frameProps, useLive } from '../socket'
-import { counts, nextUp, opens, phaseName, type Phase, type Read, type Spec } from '../specs'
+import {
+    after, changes, counts, fell, markOf, nextUp, offered, opens, phaseName, settle, summary, useMarks, waits,
+    type Fell, type Item, type Mark, type Marks, type Phase, type Read, type SentSet, type Spec,
+} from '../specs'
 import type { Frame } from '../types'
 import '../../css/knowledge.css'
+import '../../css/settings.css'
 import '../../css/specs.css'
 
-const props = defineProps<Frame>()
+const props = defineProps<Frame & { set?: SentSet | null }>()
 
 const forge = computed(() => forgeWords(props.forge))
 const address = computed(() => '/projects/' + props.project.id + '/specs')
-const connection = useLive({ project: props.project.id, run: () => '', request: () => ({ only: [...frameProps] }) })
+const connection = useLive({ project: props.project.id, run: () => '', request: () => ({ only: [...frameProps, 'set'] }) })
+const { marks, set: keep } = useMarks(props.project.id)
+const { busy, refusal, post } = useAction()
 
 /** The reading on the page; null before the first. */
 const read = ref<Read | null>(null)
@@ -27,6 +34,8 @@ const silent = ref(false)
 
 /** The window's focus asks git and the forge again no sooner than this; before it, the tasks' files alone. */
 const freshFor = 30_000
+/** An ended set stands on the page this long. */
+const endedFor = 24 * 60 * 60 * 1000
 
 let asked = 0
 let askedAt = 0
@@ -64,8 +73,24 @@ async function load(live = false) {
         }
     }
     read.value = got
+    // A sending holds what it sends; what is left of the marks is judged by the reading after it.
+    if (!live && !got.stale && !busy.value) judge()
 }
 
+/** The marks the last reading took off. */
+const fallen = ref<{ heading: string; why: Fell }[]>([])
+function judge() {
+    const gone: typeof fallen.value = []
+    for (const [id, of] of Object.entries(marks.value)) {
+        const judged = settle(of, specs.value.find((s) => s.id === id))
+        if (!judged.fallen.length) continue
+        keep(id, judged.kept)
+        gone.push(...judged.fallen)
+    }
+    if (gone.length) fallen.value = gone
+}
+
+watch([() => (props.set ? props.set.id + props.set.state : ''), () => props.autopilot.reach], () => void load())
 // The tasks moved: the frame is read again at every live message.
 watch(() => props.now, () => void load(true))
 let lost = false
@@ -84,7 +109,17 @@ onMounted(() => {
 })
 onBeforeUnmount(() => window.removeEventListener('focus', focused))
 
-const specs = computed(() => read.value?.specs ?? [])
+// The set of the props is there before the next reading, so its items are held at once.
+const specs = computed(() => {
+    const all = read.value?.specs ?? []
+    const s = props.set
+    if (!s?.underWay) return all
+    const held = (spec: Spec, i: Item): Item => {
+        const e = s.edits.find((e) => e.spec === spec.id && e.handle === i.handle)
+        return e ? { ...i, held: { action: e.action, task: e.task, url: s.url, number: s.number, branch: s.branch, underWay: true } } : i
+    }
+    return all.map((spec) => ({ ...spec, phases: spec.phases.map((p) => ({ ...p, items: p.items.map((i) => held(spec, i)) })) }))
+})
 // The open specification, and whether a narrow screen shows it in place of the list.
 const current = ref('')
 const reading = ref(false)
@@ -115,6 +150,93 @@ async function goUp() {
     document.querySelectorAll<HTMLElement>('.phase-head')[up.value.at]?.scrollIntoView({ block: 'start' })
 }
 
+const underWay = computed(() => !!props.set?.underWay)
+const stale = computed(() => !!read.value?.stale || silent.value)
+const editable = computed(() => !stale.value && !underWay.value && !read.value?.unsendable && !spec.value?.blocked)
+
+const chosenMarks = computed<Marks>(() => marks.value[spec.value?.id ?? ''] ?? {})
+const marked = computed(() => Object.values(chosenMarks.value))
+/** The item whose form is open, by specification and handle. */
+const form = ref('')
+const formKey = (i: Item) => spec.value!.id + ':' + i.handle
+function choose(i: Item, mark: Mark | null) {
+    const next = { ...chosenMarks.value }
+    if (mark) next[i.handle] = mark
+    else delete next[i.handle]
+    fallen.value = []
+    refused.value = null
+    keep(spec.value!.id, next)
+    form.value = ''
+}
+function press(phase: number, i: Item) {
+    const mark = chosenMarks.value[i.handle]
+    if (mark?.action === 'check') choose(i, null)
+    else if (!mark && offered(i) === 'check') choose(i, markOf('check', phase, i))
+    else form.value = form.value === formKey(i) ? '' : formKey(i)
+}
+/** The unnamed tasks no other choice names already. */
+const unnamedFor = (i: Item) => spec.value!.unnamed.filter((u) => !marked.value.some((m) => m.handle !== i.handle && (m.linked === u || m.id === u)))
+
+const blocked = computed(() => spec.value?.blocked || read.value?.unsendable || '')
+const off = computed(() => !marked.value.length || busy.value || !editable.value || !!failed.value)
+const line = computed(() => {
+    if (busy.value) return 'Reel is filing the tasks and writing the roadmap.'
+    if (underWay.value) return 'The last changes are still under way.'
+    if (stale.value) return `${forge.value.Service} did not answer, so nothing can be sent now.`
+    if (failed.value || blocked.value) return 'Nothing can be sent now.'
+    return marked.value.length ? summary(marked.value, read.value!.level, forge.value) : 'Nothing is written until you send.'
+})
+
+/** The last sending that was refused. */
+const refused = ref<{ title: string; text: string } | null>(null)
+function send() {
+    if (off.value) return
+    const id = spec.value!.id
+    const sent = marked.value
+    const items = sent.map((m) => {
+        const item = spec.value!.phases.flatMap((p) => p.items).find((i) => i.handle === m.handle)!
+        return {
+            handle: m.handle, text: m.text, phase: m.phase, checked: m.checked, task: m.task, action: m.action,
+            title: m.title, id: m.id, goal: m.goal, priority: m.priority,
+            after: m.action === 'check' ? [] : after(waits(spec.value!, item, chosenMarks.value)), linked: m.linked,
+        }
+    })
+    refused.value = null
+    fallen.value = []
+    const drop = (gone: Mark[]) => keep(id, Object.fromEntries(Object.entries(marks.value[id] ?? {}).filter(([h]) => !gone.some((m) => m.handle === h))))
+    post(address.value + '/send', { spec: id, items }, {
+        onSuccess: () => drop(sent),
+        onError: (errors) => {
+            // Said here, and not as one general refusal.
+            refusal.value = ''
+            const names = (lines: string) => sent.filter((m) => lines.split('\n').includes(m.handle)).map((m) => `“${m.heading}”`).join(', ') || 'an item'
+            const many = (lines: string) => lines.split('\n').length > 1
+            if (errors.filed) {
+                // Those tasks are there now: filing them again would only say that their ids are taken.
+                drop(sent.filter((m) => m.action === 'file'))
+                refused.value = { title: 'The tasks are filed, the roadmap was not sent.', text: errors.filed + ' Link each to its item with “One that is there” and send again.' }
+            } else if (errors.saved) {
+                // Which of them were made the next reading says: theirs are the ids no item names.
+                refused.value = { title: 'Tasks were made, the roadmap was not sent.', text: errors.saved + ' Link each of them to its item with “One that is there” and send again.' }
+            } else if (errors.changed) {
+                refused.value = { title: `Nothing was sent: ${names(errors.changed)} changed since you read ${many(errors.changed) ? 'them' : 'it'}.`, text: 'Your other choices are kept.' }
+            } else if (errors.held) {
+                refused.value = { title: `Nothing was sent: ${names(errors.held)} ${many(errors.held) ? 'were' : 'was'} changed in an earlier set that is not done with.`, text: 'Your other choices are kept.' }
+            } else {
+                refused.value = { title: 'The changes were not sent.', text: (errors.roadmap ?? 'No reason was given.') + ' Your choices are kept.' }
+            }
+        },
+        onFinish: () => void load(),
+    })
+}
+
+const shownSet = computed(() => {
+    const s = props.set
+    if (!s) return null
+    const ended = (s.state === 'failed' || s.state === 'merged') && Date.parse(props.now) - Date.parse(s.changedAt) < endedFor
+    return s.underWay || ended || read.value?.holding.includes(s.id) ? s : null
+})
+
 const short = (s: Spec) => s.title.split(' — ').slice(1).join(' — ') || s.title
 const unreadable = (label: string) => ({ icon: 'failed', label, tone: 'fail' }) as const
 </script>
@@ -128,12 +250,21 @@ const unreadable = (label: string) => ({ icon: 'failed', label, tone: 'fail' }) 
                     <Icon name="failed" class="tone-fail" /><span class="banner-text">{{ failed }}</span>
                     <button type="button" class="btn small" @click="load()">Try again</button>
                 </div>
+                <div v-if="refused || refusal" class="banner fails" role="alert">
+                    <Icon name="failed" class="tone-fail" />
+                    <span class="banner-text"><template v-if="refused"><b>{{ refused.title }}</b> {{ refused.text }}</template><template v-else>{{ refusal }}</template></span>
+                </div>
+                <p v-if="fallen.length" class="banner quiet" role="status">
+                    <Icon name="pause" />
+                    <span class="banner-text"><template v-for="f in fallen" :key="f.heading + f.why">Your choice on “{{ f.heading }}” was taken off: {{ fell[f.why] }}. </template></span>
+                </p>
                 <div v-if="silent || read?.stale" class="banner quiet" role="status">
                     <Icon name="pause" />
                     <span v-if="silent" class="banner-text"><b>{{ forge.Service }} did not answer.</b> The page is as it was read before.</span>
                     <span v-else class="banner-text"><b>{{ forge.Service }} did not answer.</b> This is the main branch as it was last seen. {{ read!.why }}</span>
                     <button type="button" class="btn small" @click="load()">Try again</button>
                 </div>
+                <SentRoadmap v-if="shownSet" :set="shownSet" :now="now" />
             </div>
             <p v-if="!read" class="empty" role="status"><template v-if="!failed">Reading the main branch</template></p>
             <div v-else-if="!spec" class="empty">
@@ -190,6 +321,7 @@ const unreadable = (label: string) => ({ icon: 'failed', label, tone: 'fail' }) 
                     <p v-else-if="spec.broken" />
                     <p v-else-if="spec.epic" class="banner quiet"><Icon name="pause" /><span class="banner-text"><b>Progress is on the epic.</b> This roadmap is built on a branch of its own, so nothing is counted here.</span></p>
                     <template v-else>
+                        <p v-if="blocked" class="banner quiet"><Icon name="pause" /><span class="banner-text">{{ blocked }}</span></p>
                         <p v-if="!spec.hasWaves" class="banner quiet"><Icon name="pause" /><span class="banner-text">This roadmap has no waves.</span></p>
                         <p v-if="spec.problems.length" class="banner quiet">
                             <Icon name="pause" />
@@ -210,7 +342,12 @@ const unreadable = (label: string) => ({ icon: 'failed', label, tone: 'fail' }) 
                             <template v-if="open(p, at)">
                                 <ul>
                                     <template v-for="i in p.items" :key="i.handle">
-                                        <RoadmapItem v-if="!i.checked || !folded(p, at)" :spec="spec" :item="i" />
+                                        <RoadmapItem
+                                            v-if="!i.checked || !folded(p, at)" :key="spec.id + ':' + i.handle" :spec="spec" :phase="p.phase" :item="i" :editable="editable"
+                                            :mark="chosenMarks[i.handle]" :open="form === formKey(i)"
+                                            :waits="form === formKey(i) ? waits(spec, i, chosenMarks) : []" :unnamed="unnamedFor(i)"
+                                            @press="press(p.phase, i)" @add="choose(i, $event)" @leave="choose(i, null)"
+                                        />
                                     </template>
                                 </ul>
                                 <p v-if="folded(p, at)" class="more"><button type="button" class="btn small ghost" @click="shown.add(key(at))">Show {{ folded(p, at) }} done {{ folded(p, at) === 1 ? 'item' : 'items' }}</button></p>
@@ -220,5 +357,13 @@ const unreadable = (label: string) => ({ icon: 'failed', label, tone: 'fail' }) 
                 </div>
             </template>
         </div>
+        <template v-if="read && spec && !spec.broken && !spec.epic && tab === 'roadmap'" #dock>
+            <div class="road-bar">
+                <p class="c2">{{ line }}</p>
+                <button type="button" class="btn primary" :disabled="off" @click="send">
+                    {{ busy ? 'Sending' : marked.length ? 'Send ' + changes(marked.length) : 'Send changes' }}
+                </button>
+            </div>
+        </template>
     </AppLayout>
 </template>
