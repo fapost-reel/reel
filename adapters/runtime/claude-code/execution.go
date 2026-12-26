@@ -23,6 +23,8 @@ type attempt struct {
 	program string
 	home    string
 	limits  workspace.Limits
+	// bins are where the programs of the chosen tools of the home folder lie.
+	bins []string
 	// root is the state directory, opened before the node ran: what it did to the path since
 	// does not move it.
 	root   *os.Root
@@ -93,6 +95,11 @@ func (a *attempt) abandon(ctx context.Context, err error) error {
 // prepare makes the state directory of the attempt. One that exists belongs to an attempt that
 // ran already.
 func (a *attempt) prepare() (state string, err error) {
+	// As they lie now, and before anything of the attempt is made.
+	folders, err := a.runtime.open(a.request.Tools)
+	if err != nil {
+		return "", err
+	}
 	data := a.runtime.Data
 	for _, dir := range []string{"state", "streams"} {
 		if err := os.MkdirAll(filepath.Join(data, dir), 0o700); err != nil {
@@ -115,6 +122,9 @@ func (a *attempt) prepare() (state string, err error) {
 		return "", err
 	}
 	a.limits = a.runtime.limits(a.request.Attempt, a.program, a.home, tree, state)
+	for _, f := range folders {
+		a.limits.Tools, a.bins = append(a.limits.Tools, f.Read...), append(a.bins, f.Bin)
+	}
 	return state, nil
 }
 
@@ -190,7 +200,7 @@ func (a *attempt) layOut() error {
 			return err
 		}
 	}
-	return a.root.WriteFile(loginFile, loginText(a.program), 0o600)
+	return a.root.WriteFile(loginFile, loginText(a.program, a.bins...), 0o600)
 }
 
 // brief writes what the CLI is told: the input artifacts, the output of the checks when Reel ran
@@ -250,7 +260,7 @@ func (a *attempt) startCLI(ctx context.Context) (cli, error) {
 	// The variable and the file are the CLI's alone: git and the checks get neither.
 	process, err := a.runtime.Sandbox.Start(ctx, a.limits, workspace.Command{
 		Path: a.program, Args: arguments(a.request.Executor.Model, filepath.Join(a.limits.State, "out")),
-		Env:   append(nodeEnv(a.program, a.home, a.limits.State), tokenVariable+"=3"),
+		Env:   append(a.env(), tokenVariable+"=3"),
 		Extra: []*os.File{token}, Stdin: stdin, Stdout: toStdout, Stderr: toStderr,
 	})
 	// Only the node's processes may hold the writing ends, so that the reading ends with them, and

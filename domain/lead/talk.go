@@ -51,6 +51,10 @@ func (l *Leader) Talk(ctx context.Context, project, name, previous, opening stri
 	if !ok {
 		return nil, fmt.Errorf("the runtime %s of the classify stage cannot hold a conversation: choose another for that stage in .reel/process.yaml", executor.Runtime)
 	}
+	tools, err := l.homeTools(p)
+	if err != nil {
+		return nil, err
+	}
 	// In the way of a stop from before its copy is made until it is closed.
 	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkDialog, Project: project})
 	if err != nil {
@@ -65,7 +69,7 @@ func (l *Leader) Talk(ctx context.Context, project, name, previous, opening stri
 	talk := executors.Talk{
 		Attempt: name, Executor: executor,
 		Instruction: process.Dialog(), Files: []executors.File{{Name: "1-opening.md", Content: []byte(opening)}},
-		Result: "brief.json", Check: l.checkDraft(project), Keep: l.keeps(p),
+		Result: "brief.json", Check: l.checkDraft(project), Keep: l.keeps(p), Tools: tools,
 	}
 	before := memoryOfDialog(project, previous)
 	if talk.Keep {

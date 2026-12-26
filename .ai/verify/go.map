@@ -9,6 +9,7 @@
 # internal/verifymap/map_test.go holds the rules to the imports and prints a line that is missing. It
 # is in every rule: a new package falls under the rule of the folder above it, which does not test it.
 # The first rule that matches wins, so a deeper folder stands first.
+adapters/hometools/**  ./adapters/hometools/ ./internal/verifymap/
 adapters/delivery/laravel/handlers/autopilot/*.go  ./adapters/delivery/laravel/handlers/autopilot/ ./adapters/delivery/laravel/ ./internal/verifymap/
 adapters/delivery/laravel/handlers/decisions/*.go  ./adapters/delivery/laravel/handlers/decisions/ ./adapters/delivery/laravel/ ./internal/verifymap/
 adapters/delivery/laravel/handlers/knowledge/*.go  ./adapters/delivery/laravel/handlers/knowledge/ ./adapters/delivery/laravel/ ./internal/verifymap/
@@ -73,7 +74,7 @@ domain/release/**  ./domain/release/ ./internal/verifymap/
 domain/secrets/**  ./domain/secrets/ ./adapters/delivery/laravel/handlers/settings/ ./domain/lead/ ./internal/verifymap/
 domain/settings/**  ./domain/settings/ ./adapters/delivery/laravel/handlers/settings/ ./domain/lead/ ./domain/nodes/ ./domain/verify/ ./internal/verifymap/
 domain/verify/**  ./domain/verify/ ./domain/lead/ ./internal/verifymap/
-domain/workspace/**  ./domain/workspace/ ./adapters/container/docker/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
+domain/workspace/**  ./domain/workspace/ ./adapters/container/docker/ ./adapters/delivery/laravel/handlers/settings/ ./adapters/hometools/ ./adapters/store/sqlite/ ./domain/lead/ ./domain/nodes/ ./internal/verifymap/
 internal/buildinfo/**  ./internal/buildinfo/ ./adapters/delivery/laravel/ ./adapters/delivery/laravel/handlers/settings/ ./internal/verifymap/
 internal/prepared/**  ./internal/prepared/ ./internal/verifymap/
 internal/turn/**  ./internal/turn/ ./internal/verifymap/
