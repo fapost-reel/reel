@@ -196,6 +196,8 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `handlers/conversations/conversations.go` | `spentWindow` 30 days over which the cost of a project's conversations is summed on the page |
 | `terminal/socket.go` | A frame of the page is at most 64 KiB, 1 MiB may wait to be typed; 30 s to send a frame, 5 s to read out an ended agent; at most 500 columns and 300 rows |
 | `resources/js/terminal.ts` | Input is sent in pieces of 16 KiB; the same bounds of the size |
+| `domain/report/report.go` | `Repository`, the address of the issues of a fault report (`https://github.com/fapost-reel/reel`), and `LinkLimit` 6000 characters of the whole encoded link, past which the person copies the text |
+| `resources/js/components/FaultReport.vue` | `quiet` 250 ms the person stops typing before the text is checked |
 | `domain/hooks/hooks.go` | `DefaultTimeout` 10 min and `MaxTimeout` 1 h of a script after a merge; the list and the files of its folder hold 1 MiB together |
 | `domain/nodes/hookruns.go` | `ScriptAge` 24 h after a merge, by the forge's time, or after a pull request was opened, past which no script of it starts by itself |
 | `domain/lead/after.go` | `scriptGrace` 5 s a script is given when the daemon stops; `scriptShown` 32 KB of the end of its output kept, out of `scriptRead` 64 KB; the leader's 250 ms and 30 s pause; `journalRead` 1000 events read at once |

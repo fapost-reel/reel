@@ -99,7 +99,9 @@ The whole plan is in the [roadmap](.ai/specs/reel/roadmap.md).
 
 ## Report a fault
 
-Open an [issue](https://github.com/fapost-reel/reel/issues): what you did, what you expected, what happened, and the output
+Press "Report a fault" on "This Mac", or at a stage that failed. Reel lays out a report of its version, your macOS and, for a
+stage, its name, its runtime and the kind of its error; you read it, change it and open the issue on GitHub yourself. Or open an
+[issue](https://github.com/fapost-reel/reel/issues) by hand: what you did, what you expected, what happened, and the output
 of `bin/reel version`. Read it once more before you send it: no keys, no code of a project that is not yours to show.
 
 Reel itself sends nothing about its use to anybody.
