@@ -125,6 +125,8 @@ func migrations() []db.Migration {
 		statements("0014_agents",
 			"alter table events add column conversation text", "alter table events add column client text",
 			"alter table decisions add column conversation text", "alter table decisions add column client text"),
+		// What agents propose. An older build would not know the records, so it refuses them.
+		statements("0015_proposals", proposalRecords...),
 	}
 }
 

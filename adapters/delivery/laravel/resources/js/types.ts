@@ -426,6 +426,8 @@ export interface Frame {
     runs: RunEntry[]
     decided: Decision[]
     decidedCount: number
+    /** How many things wait for the person in the project. */
+    waitingCount?: number
     /** Stands over every page while the newest Telegram message did not certainly go out. */
     notice?: Notice | null
     /** When the server read this, by its clock. */
@@ -635,4 +637,57 @@ export interface FirstRun {
     queue: Queue
     /** Why the next task of the queue cannot be run by hand now, "" when it can. */
     why: string
+}
+
+/** An agent's proposal: what it lays ready for the person's press, and how that ended. */
+export interface Proposal {
+    id: number
+    kind: 'answer' | 'cancel_run' | 'send' | 'merge' | 'close_task' | 'autopilot'
+    run: string
+    task: string
+    reason: string
+    client: string
+    madeAt: string
+    answers: { id: string; choice: string }[]
+    position: '' | 'stops' | 'free'
+    state: 'open' | 'taken' | 'declined' | 'refused' | 'replaced'
+    /** Why an open one no longer stands, "" while it does. */
+    why: string
+    /** How a settled one ended, and who by: "you", "reel" or "agent". */
+    outcome: string
+    by: string
+    settledAt: string | null
+}
+
+export interface WaitingQuestion {
+    id: string
+    text: string
+    options: string[]
+    recommended: string
+    reason: string
+}
+
+/** One thing that waits for the person, with the open proposals about it. */
+export interface WaitingItem {
+    kind: 'gate' | 'question' | 'send' | 'merge' | 'stop' | 'proposal'
+    run: string
+    task: string
+    class: string
+    need: string
+    reason: string
+    stage: string
+    node: string
+    stop: number
+    at: string
+    questions: WaitingQuestion[]
+    unreadable: string
+    asked: Run['asked']
+    proposals: Proposal[]
+}
+
+export interface WaitingList {
+    important: WaitingItem[]
+    rest: WaitingItem[]
+    outdated: Proposal[]
+    decided: Proposal[]
 }
