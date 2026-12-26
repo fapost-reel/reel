@@ -637,7 +637,7 @@ func TestTheRouteNamesEveryFileOfTheRun(t *testing.T) {
 			}
 		}
 	}
-	if got := strings.Join(files, ", "); got != "given brief, questions, given answers, analysis" {
+	if got := strings.Join(files, ", "); got != "given brief, questions, given answers, specification" {
 		t.Error(got)
 	}
 }
