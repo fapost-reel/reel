@@ -47,7 +47,10 @@ type Event struct {
 	Checks string `json:"checks,omitempty"`
 	// Failed are what a published verification calls failed, More that there may be others.
 	Failed []string `json:"failed,omitempty"`
-	More   bool     `json:"more,omitempty"`
+	// Waits are the checks of the pull request that a published verification waits for, where nothing else is
+	// open in it.
+	Waits []string `json:"waits,omitempty"`
+	More  bool     `json:"more,omitempty"`
 }
 
 func loadJournal(tx nodes.Tx, a ask) (j Journal, err error) {
@@ -116,6 +119,13 @@ func (h *Handler) withFailed(ctx context.Context, j Journal) Journal {
 		}
 		j.Events[i].Result, j.Events[i].Checks = artifacts.ResultOf(content), artifacts.ChecksOf(content)
 		j.Events[i].Failed, j.Events[i].More = artifacts.FailedNames(content)
+		if j.Events[i].Result == "unproven" && !artifacts.DidNotPass(artifacts.Verification, content) {
+			for _, row := range artifacts.CIRows(content) {
+				if !slices.Contains(j.Events[i].Waits, row.Check) {
+					j.Events[i].Waits = append(j.Events[i].Waits, row.Check)
+				}
+			}
+		}
 	}
 	return j
 }

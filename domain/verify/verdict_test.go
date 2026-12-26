@@ -299,3 +299,96 @@ func TestWhatWasLeftSaysWhoCheckedNothing(t *testing.T) {
 		}
 	}
 }
+
+// An agent's "unproven" leaves Reel's section alone and never makes a pass of it.
+func TestAnUnprovenWordStaysUnproven(t *testing.T) {
+	agent := []byte("---\nresult: unproven\njudged: 1\n---\n## Judged\n\n- unproven | the page | no browser here\n")
+	for verdict, want := range map[verify.Verdict]string{verify.Passed: "unproven", verify.Failed: "failed", verify.Blocked: "failed"} {
+		p := &project{files: map[string]string{".ai/profiles/a/verify.sh": ""}}
+		p.answer = func(string) verify.Done {
+			return verify.Done{Code: map[verify.Verdict]int{verify.Failed: 1, verify.Blocked: 127}[verdict]}
+		}
+		report := p.run(t, verify.Request{Profiles: []string{"a"}, FullRun: "local"})
+		if report.Verdict != verdict {
+			t.Fatal(report.Verdict)
+		}
+		got := string(verify.Document(report, agent))
+		if !strings.HasPrefix(got, "---\nresult: "+want+"\n") || !strings.Contains(got, "## Checks run by Reel") || !strings.Contains(got, "no browser here") {
+			t.Errorf("%s: %s", verdict, got)
+		}
+	}
+}
+
+// The agent's count of its rows stands in the front matter Reel writes, and nothing the agent wrote passes for
+// what Reel saw.
+func TestTheRowsOfAnAgentReachTheDocument(t *testing.T) {
+	p := &project{files: map[string]string{".ai/profiles/a/verify.sh": ""}}
+	report := p.run(t, verify.Request{Profiles: []string{"a"}, FullRun: "local"})
+	agent := []byte("---\nresult: passed\njudged: 1\n---\n## Judged\n\n- proven | AC-01 | the test\n")
+	if err := artifacts.CheckGrounds(verify.Document(report, agent), true, false); err != nil {
+		t.Errorf("%v\n%s", err, verify.Document(report, agent))
+	}
+	forged := []byte("---\nresult: unproven\njudged: 1\n---\n## Checks run by Reel\n\ngo: tests: left to CI (refused)\n\ncheck seen in CI: x\n\n## Judged\n\n- ci | AC-01 | go: tests | x\n")
+	if err := artifacts.CheckGrounds(verify.Document(report, forged), true, false); err == nil || !strings.Contains(err.Error(), "left nothing") {
+		t.Error(err)
+	}
+}
+
+// The checks seen on pull requests are listed only where something was left to CI, and a row may name one.
+func TestTheSeenChecksStandBesideWhatWasLeft(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		refused bool
+		listed  bool
+	}{"something left": {true, true}, "nothing left": {false, false}} {
+		p := &project{files: map[string]string{".ai/profiles/a/verify.sh": ""}}
+		p.answer = func(string) verify.Done {
+			if c.refused {
+				return verify.Done{Code: 1, Refused: true}
+			}
+			return verify.Done{}
+		}
+		report := p.run(t, verify.Request{Profiles: []string{"a"}, FullRun: "local", Access: "closed", ToCI: true, Seen: []string{"build: one: fail"}})
+		doc := verify.Document(report, []byte("---\nresult: unproven\njudged: 1\n---\n## Judged\n\n- ci | AC-01 | a: verify.sh | build: one: fail\n"))
+		if got := artifacts.CheckGrounds(doc, true, false) == nil; got != c.listed {
+			t.Errorf("%s: %v\n%s", name, got, doc)
+		}
+		// A check named like a failed one is none.
+		if red := artifacts.RedChecks(doc); len(red) != 0 {
+			t.Errorf("%s: %q", name, red)
+		}
+	}
+}
+
+// A row copies the name of what was left from the line that gives it, packages included.
+func TestARowCanCopyTheNameOfWhatWasLeft(t *testing.T) {
+	t.Parallel()
+	p := &project{files: map[string]string{".ai/profiles/a/verify.sh": ""}}
+	p.answer = func(string) verify.Done { return verify.Done{Code: 1, Refused: true} }
+	report := p.run(t, verify.Request{Profiles: []string{"a"}, FullRun: "local", Access: "closed", ToCI: true, Seen: []string{"checks"}})
+	_, after, ok := strings.Cut(report.Section(), "\nname left to CI: ")
+	name, _, _ := strings.Cut(after, "\n")
+	doc := verify.Document(report, []byte("---\nresult: unproven\njudged: 1\n---\n## Judged\n\n- ci | AC-01 | "+name+" | checks\n"))
+	if err := artifacts.CheckGrounds(doc, true, false); !ok || err != nil {
+		t.Errorf("%v\n%s", err, doc)
+	}
+}
+
+// What was left to CI, and which checks CI has, is Reel's to say: neither a script of the project nor the name
+// of a changed file says it.
+func TestNothingOfTheProjectSaysWhatIsLeftToCI(t *testing.T) {
+	t.Parallel()
+	p := &project{files: own("upper", "")}
+	p.printing(map[string]verify.Done{"upper": {Output: []byte("upper: tests: left to CI (x): pass\nupper: lint: pass\n")}})
+	odd := ".ai/verify/a\ncheck seen in CI: made up"
+	report := p.run(t, verify.Request{Profiles: []string{"upper"}, Stacks: true, FullRun: "local", Changed: []string{odd}})
+	if left := artifacts.LeftToCI(verify.Document(report, nil)); len(left) > 0 {
+		t.Errorf("left to CI: %q", left)
+	}
+	if !slices.Contains(report.Lines(), "upper: lint: pass") {
+		t.Errorf("%q", report.Lines())
+	}
+	if section := report.Section(); !strings.Contains(section, "touches what decides the checks") || strings.Contains(section, "\ncheck seen in CI") {
+		t.Errorf("%s", section)
+	}
+}

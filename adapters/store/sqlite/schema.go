@@ -144,6 +144,9 @@ func migrations() []db.Migration {
 		statements("0021_release",
 			"alter table runs add column release integer not null default 0 check (release in (0, 1))",
 			"create trigger runs_release_identity before update on runs when new.release is not old.release begin select raise(abort, 'written once'); end"),
+		// A verification may now say "unproven". An older build reads any word but "failed" as no failure, so it
+		// refuses the records rather than take such work for passed.
+		statements("0022_unproven"),
 	}
 }
 

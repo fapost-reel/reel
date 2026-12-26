@@ -245,7 +245,7 @@ func (f *fakeForge) Open(ctx context.Context, _ forge.Repository, _ string, p fo
 }
 
 // State shows the pull request's branch as the bare repository holds it.
-func (f *fakeForge) State(ctx context.Context, _ forge.Repository, _ string, number int) (forge.State, error) {
+func (f *fakeForge) State(ctx context.Context, _ forge.Repository, _ string, number int, _ []string) (forge.State, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
@@ -285,7 +285,11 @@ func (f *fakeForge) ChecksRun(context.Context, forge.Repository, string, string)
 }
 
 // Merge refuses a commit with no check as GitHub's adapter does; MergeUnchecked takes it.
-func (f *fakeForge) Merge(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
+func (f *fakeForge) CheckNames(context.Context, forge.Repository, string, string) ([]string, error) {
+	return nil, nil
+}
+
+func (f *fakeForge) Merge(ctx context.Context, r forge.Repository, account string, number int, commit string, _ []string) error {
 	f.mu.Lock()
 	unchecked := f.unchecked
 	f.mu.Unlock()

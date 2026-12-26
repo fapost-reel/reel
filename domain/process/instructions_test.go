@@ -88,7 +88,7 @@ func TestAHeadingInsideCodeIsText(t *testing.T) {
 		t.Errorf("%s", got)
 	}
 	// The default's own examples stay whole when a later section is replaced.
-	if got := text(t, p, "verify"); !strings.Contains(got, "```\n---\nresult: passed\n---\n```") {
+	if got := text(t, p, "verify"); !strings.Contains(got, "```\n---\nresult: passed\njudged: 3\n---\n```") {
 		t.Errorf("%s", got)
 	}
 }

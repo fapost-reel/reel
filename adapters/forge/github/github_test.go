@@ -414,7 +414,7 @@ func TestALookStartsGhOnce(t *testing.T) {
 	server := httptest.NewServer(h)
 	t.Cleanup(server.Close)
 	program, seen := fakeGH(t)
-	if _, err := (&Forge{BaseURL: server.URL, GH: program}).State(context.Background(), repo, "first", 7); err != nil {
+	if _, err := (&Forge{BaseURL: server.URL, GH: program}).State(context.Background(), repo, "first", 7, nil); err != nil {
 		t.Fatal(err)
 	}
 	if n := strings.Count(seen(), "args: "); n != 1 {

@@ -44,6 +44,8 @@ type Request struct {
 	// the sandbox refused is left to it.
 	Access, AccessNote string
 	ToCI               bool
+	// Seen are the names of the checks seen on the pull requests of the project.
+	Seen []string
 	// Place is "" for checks in the sandbox of this Mac and InContainer for checks in the container
 	// named Container, where Root is the tree as the container has it. Nothing is left to CI then, a
 	// project's own verify.sh is blocked and no test is run in a copy.
@@ -120,6 +122,8 @@ type Done struct {
 	Refused bool
 	// Busy says that the whole output names a port that somebody else holds.
 	Busy bool
+	// Port says that the whole output shows a port of this Mac refused.
+	Port bool
 	// Late says that the time of the checks ran out, so that no further command is run.
 	Late bool
 	// Kept are the lines Keep asked for, Uncopied why the copy could not be made: nothing ran then.
@@ -157,6 +161,21 @@ func (t told) Run(ctx context.Context, c Command) (Done, error) {
 	return t.Runner.Run(ctx, c)
 }
 
+// ported notes whether a command of the checks did not pass and met a refused port of this Mac. A script of the
+// project has the access it always had.
+type ported struct {
+	Runner
+	refused *bool
+}
+
+func (p ported) Run(ctx context.Context, c Command) (Done, error) {
+	done, err := p.Runner.Run(ctx, c)
+	if !c.Own && !c.Question && done.Code != 0 && done.Port {
+		*p.refused = true
+	}
+	return done, err
+}
+
 // all is the decision that no filter narrows.
 const all = "ALL"
 
@@ -184,6 +203,8 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 		// Around the runner, so that no way of starting a command goes untold.
 		runner = told{runner, req.Began, req.Root}
 	}
+	port := false
+	runner = ported{runner, &port}
 	c := &checks{req: req, files: tree.Files(), tree: tree, run: runner}
 	var report Report
 	names := req.Profiles
@@ -259,6 +280,15 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 	if note := req.accessNote(); note != "" && unread == nil {
 		report.notes = append(report.notes, note)
 	}
+	// Named only where something was left to CI: a row of the verification may rest on one of them.
+	if names := artifacts.SeenChecks(req.Seen); names != "" && len(report.Left()) > 0 {
+		report.notes = append(report.notes, artifacts.LeftAs(report.Left()), names)
+	}
+	// The setting is named only where changing it would help.
+	if port && unread == nil && req.Access == "closed" && req.AccessNote == "" && req.Place == "" &&
+		(len(report.Left()) > 0 || report.Verdict == Blocked) {
+		report.notes = append(report.notes, artifacts.NeedsPort)
+	}
 	if req.FullRun == "ci" && unread == nil {
 		of := "Reel ran only what changed since %.12s"
 		if reused != nil {
@@ -273,7 +303,7 @@ func Run(ctx context.Context, req Request, tree Tree, runner Runner) (Report, er
 	var rules []string
 	for _, name := range req.Changed {
 		if c.judges(name) {
-			rules = append(rules, name)
+			rules = append(rules, quoted(name))
 		}
 	}
 	if len(rules) > 0 {

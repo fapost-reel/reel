@@ -38,6 +38,9 @@ const (
 	base = "2222222222222222222222222222222222222222"
 )
 
+// judgedOne is what the agent wrote in a verification Reel wrote: one row, proven.
+const judgedOne = "\n## The agent's report\n\n## Judged\n\n- proven | the brief | go test\n"
+
 // content is text in the form its kind asks for.
 func content(kind artifacts.Kind) []byte {
 	text := "# " + string(kind) + "\n"
@@ -46,7 +49,7 @@ func content(kind artifacts.Kind) []byte {
 	var err error
 	switch kind {
 	case artifacts.Verification:
-		return []byte("---\nresult: passed\n---\n\n## Checks run by Reel\n\ngo: tests (go test): pass (go version go9)\n\n## The agent's report\n\n" + text)
+		return []byte("---\nresult: passed\njudged: 1\n---\n\n## Checks run by Reel\n\ngo: tests (go test): pass (go version go9)\n\n## The agent's report\n\n" + text + "## Judged\n\n- proven | the brief | go test\n")
 	case artifacts.Review:
 		return []byte("---\nresult: passed\nfindings: 0\n---\n" + text + "## Findings\nNone\n")
 	case artifacts.Classification:
@@ -390,6 +393,11 @@ type outbox struct {
 	asked  []string
 	// levels are those Ready was asked for.
 	levels []reach.Level
+	// names are the checks seen on pull requests.
+	names    []string
+	namesErr error
+	// required are the names a look at a pull request was last asked about.
+	required []string
 	// digest is what a preview is named by; noPreview makes one fail. previews are the requests.
 	digest    string
 	noPreview error
@@ -560,9 +568,18 @@ func (o *outbox) Sent(ctx context.Context, _ executors.Request, commit string) f
 	return sent
 }
 
-func (o *outbox) State(ctx context.Context, _, _ string, _ artifacts.PullRequestContent) (forge.State, error) {
+func (o *outbox) CheckNames(context.Context, string, string) ([]string, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	return o.names, o.namesErr
+}
+
+func (o *outbox) State(ctx context.Context, _, _ string, _ artifacts.PullRequestContent, required []string) (forge.State, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if len(required) > 0 {
+		o.required = required
+	}
 	o.looks++
 	if len(o.stateErrs) > 0 {
 		err := o.stateErrs[0]
@@ -616,7 +633,13 @@ func (o *outbox) Ending(ctx context.Context, _, _ string, pull artifacts.PullReq
 	return out, ctx.Err()
 }
 
-func (o *outbox) Merge(_ context.Context, _, _ string, pull artifacts.PullRequestContent) error {
+func (o *outbox) Merge(_ context.Context, _, _ string, pull artifacts.PullRequestContent, required []string) error {
+	o.mu.Lock()
+	missing := o.state.Missing
+	o.mu.Unlock()
+	if len(required) > 0 && len(missing) > 0 {
+		return fmt.Errorf("%w: the check did not pass", forge.ErrRefused)
+	}
 	return o.merge(pull, false)
 }
 

@@ -222,8 +222,8 @@ type headOfTheChange struct {
 	w *publishing
 }
 
-func (o headOfTheChange) State(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.State, error) {
-	state, err := o.outbox.State(ctx, root, account, pull)
+func (o headOfTheChange) State(ctx context.Context, root, account string, pull artifacts.PullRequestContent, required []string) (forge.State, error) {
+	state, err := o.outbox.State(ctx, root, account, pull, required)
 	if state.Head == "" {
 		state.Head = pull.Commit
 	}

@@ -479,7 +479,7 @@ func (r *Runtime) Ended(ctx context.Context, root, account, head, commit string)
 	}
 	var merged forge.PullRequest
 	for _, pr := range all {
-		state, err := r.Forge.State(ctx, repository, account, pr.Number)
+		state, err := r.Forge.State(ctx, repository, account, pr.Number, nil)
 		switch {
 		// A forge that answers for none that is open: it opened again after the look above.
 		case errors.Is(err, forge.ErrRefused):

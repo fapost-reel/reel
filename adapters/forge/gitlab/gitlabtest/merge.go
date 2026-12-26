@@ -18,7 +18,7 @@ type Pipeline struct {
 
 // Job is one of a pipeline. A trigger starts another pipeline, a retried one was run again.
 type Job struct {
-	Status                         string
+	Name, Status                   string
 	Trigger, Retried, AllowFailure bool
 }
 
@@ -100,7 +100,7 @@ func (s *Server) ofMerge(m Merge) (found []map[string]any) {
 func jobs(p Pipeline, scope []string) (found []map[string]any) {
 	for i, j := range p.Jobs {
 		if !j.Trigger && !j.Retried && (len(scope) == 0 || slices.Contains(scope, j.Status)) {
-			found = append(found, map[string]any{"id": p.ID*100 + i, "status": j.Status, "allow_failure": j.AllowFailure})
+			found = append(found, map[string]any{"id": p.ID*100 + i, "name": j.Name, "status": j.Status, "allow_failure": j.AllowFailure})
 		}
 	}
 	return found

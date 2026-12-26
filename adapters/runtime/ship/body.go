@@ -221,6 +221,19 @@ func block(title string, texts []string) string {
 	return out
 }
 
+// proof names what the verification did not prove itself: the criteria that wait for a check of this pull
+// request and those a person accepted.
+func proof(verification []byte) string {
+	var ci, accepted []string
+	for _, row := range artifacts.CIRows(verification) {
+		ci = append(ci, row.What+": proven only by the check `"+row.Check+"` of this pull request; Reel merges only once it passed")
+	}
+	for _, row := range artifacts.AcceptedRows(verification) {
+		accepted = append(accepted, row.What+": "+row.Words)
+	}
+	return strings.TrimSpace(block("Left to CI", ci) + "\n\n" + block("Accepted by the person", accepted))
+}
+
 // pullBody is the description of the pull request.
 func pullBody(p bodyParts) string {
 	var left, route []string
@@ -233,6 +246,7 @@ func pullBody(p bodyParts) string {
 	var sections []string
 	for _, s := range []struct{ title, text string }{
 		{"What", cmp.Or(named(p.knowledge, "goal"), goal(p.brief))},
+		{"Proof", proof(p.verification)},
 		{"Route", strings.Join(route, "\n")},
 		{"Review", strings.Join(slices.DeleteFunc([]string{block("Deferred findings", p.deferred), block("Dismissed findings", p.dismissed),
 			block("Hook waivers", p.waived)}, func(s string) bool { return s == "" }), "\n\n")},

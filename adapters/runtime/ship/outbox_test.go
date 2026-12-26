@@ -3,6 +3,7 @@ package ship
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -21,11 +22,11 @@ func TestAPullRequestIsAskedOnlyWhereItIs(t *testing.T) {
 		git(t, w.person, "remote", "set-url", "origin", origin)
 		w.forge.stands = forge.State{Head: commit, Passed: 2}
 		before := dotGit(t, w)
-		got, err := w.ship.State(ctx, w.person, "", pull)
-		if err != nil || got != w.forge.stands {
+		got, err := w.ship.State(ctx, w.person, "", pull, nil)
+		if err != nil || !reflect.DeepEqual(got, w.forge.stands) {
 			t.Errorf("%s: %+v %v", origin, got, err)
 		}
-		if err := w.ship.Merge(ctx, w.person, "bob", pull); err != nil {
+		if err := w.ship.Merge(ctx, w.person, "bob", pull, nil); err != nil {
 			t.Errorf("%s: %v", origin, err)
 		}
 		if len(w.forge.outbox) != 2 || w.forge.outbox[1][:6] != "merge " || !slices.Equal(w.forge.asked, []string{"ada", "bob"}) {
@@ -59,10 +60,10 @@ func TestAPullRequestIsAskedOnlyWhereItIs(t *testing.T) {
 		if c.pull != nil {
 			c.pull(&asked)
 		}
-		if _, err := w.ship.State(ctx, w.person, "", asked); err == nil {
+		if _, err := w.ship.State(ctx, w.person, "", asked, nil); err == nil {
 			t.Errorf("%s: state", name)
 		}
-		if err := w.ship.Merge(ctx, w.person, "", asked); err == nil || errors.Is(err, forge.ErrUnknown) {
+		if err := w.ship.Merge(ctx, w.person, "", asked, nil); err == nil || errors.Is(err, forge.ErrUnknown) {
 			t.Errorf("%s: merge %v", name, err)
 		}
 		if len(w.forge.outbox) != 0 {

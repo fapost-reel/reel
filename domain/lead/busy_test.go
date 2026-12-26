@@ -146,14 +146,14 @@ type watchedOutbox struct {
 	seen *seen
 }
 
-func (o watchedOutbox) State(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.State, error) {
+func (o watchedOutbox) State(ctx context.Context, root, account string, pull artifacts.PullRequestContent, required []string) (forge.State, error) {
 	o.seen.note("state")
-	return o.Outbox.State(ctx, root, account, pull)
+	return o.Outbox.State(ctx, root, account, pull, required)
 }
 
-func (o watchedOutbox) Merge(ctx context.Context, root, account string, pull artifacts.PullRequestContent) error {
+func (o watchedOutbox) Merge(ctx context.Context, root, account string, pull artifacts.PullRequestContent, required []string) error {
 	o.seen.note("merge")
-	return o.Outbox.Merge(ctx, root, account, pull)
+	return o.Outbox.Merge(ctx, root, account, pull, required)
 }
 
 func (o watchedOutbox) Update(ctx context.Context, root, account string, pull artifacts.PullRequestContent, into, base string,

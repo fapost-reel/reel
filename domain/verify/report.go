@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -131,6 +132,10 @@ func (c *checks) scripted(r *result, done Done) {
 	r.output = append(r.output, done.Output...)
 	for text := range strings.SplitSeq(string(done.Output), "\n") {
 		text = strings.TrimRight(text, "\r")
+		// What is left to CI is Reel's to say, and a row of the verification may rest on it.
+		if _, ok := artifacts.LeftName(text); ok {
+			continue
+		}
 		m := verdictLine.FindStringSubmatchIndex(text)
 		if check, ok := strings.CutPrefix(text, r.profile+": "); ok && m != nil {
 			check = check[:max(0, m[0]-len(r.profile)-2)]
@@ -417,22 +422,46 @@ func Refusal(line []byte) bool {
 	return false
 }
 
+var (
+	listening = regexp.MustCompile(`(?i)(^|[^\w/.-])(bind|listen)\b`)
+	dialing   = regexp.MustCompile(`(?i)\bconnect(ion)?\b`)
+	loopback  = regexp.MustCompile(`(?i)\blocalhost\b|\b127\.\d+\.\d+\.\d+\b|::1\b`)
+	// inFile is a socket that is a file, which no port of this Mac opens.
+	inFile = regexp.MustCompile(`(?i)\bunix(packet)?\b|\.sock\b|\b(listen|connect|bind) EPERM\b[^\n]*\s/`)
+)
+
+// PortRefusal reports whether a line of output shows that a port of this Mac was refused: listening on one,
+// or a connection to this Mac itself. Opening the ports mends neither the internet, a folder nor a socket
+// that is a file.
+func PortRefusal(line []byte) bool {
+	denied := bytes.Contains(bytes.ToLower(line), []byte("operation not permitted")) || eperm.Match(line)
+	return denied && Refusal(line) && !inFile.Match(line) && (listening.Match(line) || dialing.Match(line) && loopback.Match(line))
+}
+
+var eperm = regexp.MustCompile(`\bEPERM\b`)
+
 // Document is the verification Reel writes: its own front matter and section, and then what the
 // agent wrote, when one ran. An agent's report that names no result is left as it is, for the check
 // of its form to refuse.
 func Document(r Report, agent []byte) []byte {
 	result := "failed"
 	var said []byte
+	// rows is the agent's count of its rows, which its result is checked against.
+	rows := ""
 	if agent != nil {
 		doc := jigformat.ParseDocument(agent)
 		claimed, _ := doc.Get("result")
-		if claimed != "passed" && claimed != "failed" {
+		if claimed != "passed" && claimed != "failed" && claimed != "unproven" {
 			return agent
 		}
 		if r.Verdict == Passed {
 			result = claimed
 		}
 		said = bytes.TrimSpace(doc.Body())
+		n, _ := doc.Get("judged")
+		if _, err := strconv.Atoi(n); err == nil {
+			rows = "\njudged: " + n
+		}
 	}
 	checks, left := string(r.Verdict), r.Left()
 	// Nothing passed is no pass, whether Reel does not know a profile or left all of it to CI.
@@ -443,7 +472,7 @@ func Document(r Report, agent []byte) []byte {
 		checks += fmt.Sprintf("\nleft_to_ci: %d", len(left))
 	}
 	var out bytes.Buffer
-	fmt.Fprintf(&out, "---\nresult: %s\nchecks: %s\n---\n\n## Checks run by Reel\n\n%s", result, checks, r.Section())
+	fmt.Fprintf(&out, "---\nresult: %s\nchecks: %s%s\n---\n\n## Checks run by Reel\n\n%s", result, checks, rows, r.Section())
 	if len(said) > 0 {
 		fmt.Fprintf(&out, "\n## The agent's report\n\n%s\n", said)
 	}

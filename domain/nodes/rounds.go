@@ -224,6 +224,10 @@ func repairable(r *Run, steps history, repairs []Decision) bool {
 // what a person is told where no repair is made and more is known than that it did not pass.
 func (c *change) checkFacts(r *Run, n *Node, s *Situation) (why string, err error) {
 	stage, _ := r.Route.Stage(n.Stage)
+	// First, whoever ran the checks and whatever the route: what is not proven here is no fault to repair.
+	if why, err := c.unproven(n, s); why != "" || err != nil {
+		return why, err
+	}
 	if unready, err := c.waitsUnready(stage, n, s); unready || err != nil {
 		return "", err
 	}
@@ -263,9 +267,39 @@ func (c *change) checkFacts(r *Run, n *Node, s *Situation) (why string, err erro
 	}
 	// Beside a fault of the change it would hide what is still to mend.
 	if checks == "blocked" {
-		why = strings.Join(artifacts.OldRed(content), "; ")
+		why = strings.TrimSpace(strings.Join(artifacts.OldRed(content), "; ") + " " + artifacts.PortAdvice(content))
 	}
 	return why, nil
+}
+
+// unprovenHere begins the reason of a run that waits for what could not be proven here.
+const unprovenHere = "not proven here: "
+
+// unproven is why a run waits at a verification of work that could not be proven here, "" for any other stop.
+// No repair brings the proof, so the run waits for a person.
+func (c *change) unproven(n *Node, s *Situation) (string, error) {
+	if s.Need != NeedVerification || n.Output == "" {
+		return "", nil
+	}
+	a, err := c.Artifact(n.Output)
+	if err != nil || a.Kind != artifacts.Verification {
+		return "", err
+	}
+	content, err := c.content.Get(c.ctx, a.Digest)
+	if err != nil {
+		return "", err
+	}
+	var said []string
+	for _, u := range artifacts.UnprovenOf(content) {
+		said = append(said, u.What+": "+u.Why)
+	}
+	// Where only checks of the pull request are open, the stop is for something else.
+	if len(said) == 0 {
+		return "", nil
+	}
+	s.Repairable, s.RepairsLeft = true, false
+	why := unprovenHere + strings.TrimRight(cutTo(strings.Join(said, "; "), ignoredLimit), ".") + "."
+	return strings.TrimSpace(why + " " + artifacts.Advice(content)), nil
 }
 
 // nothingToRepair is the reason the author of the run's last change gave for having nothing to repair,

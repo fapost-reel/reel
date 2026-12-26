@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Link } from '@inertiajs/vue3'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { minutes } from '../format'
 import { asked, saidBy } from '../status'
@@ -19,6 +20,10 @@ const emit = defineEmits<{ act: [path: string, data: Record<string, unknown>]; d
 /** The run waits for the word on the class the agent judged; it has none of its own yet. */
 const unjudged = computed(() => props.waiting.need === 'class' && !props.runClass)
 const others = computed(() => (props.waiting.classes ?? []).filter((c) => c !== props.waiting.raised))
+
+// What a verification could not prove here: no fault, so another verification comes first.
+const unproven = computed(() => (props.waiting.need === 'verification' ? (props.waiting.unproven ?? []) : []))
+const settings = computed(() => (props.address ?? '').replace(/\/runs\/.*$/, '/settings'))
 
 // One sentence for each need of the domain.
 const sentence = computed(() => {
@@ -41,7 +46,7 @@ const sentence = computed(() => {
               ? 'Read the specification, the alternatives and the design above, then approve all three or send them back.'
               : 'Read the design above, then approve it or send it back.',
         send: 'Look at what goes out before it is sent.',
-        verification: 'The verification did not pass.',
+        verification: unproven.value.length || props.waiting.lowered ? 'The work could not be proven here.' : 'The verification did not pass.',
         hooks: 'A script of the project refused at ' + stage + '.',
         discussed: 'The run waits for what comes of a conversation about ' + stage + '.',
         stopped: asked(props.stopped) + ' stopped ' + stage + '.',
@@ -60,7 +65,8 @@ const given = (id: string) => (reasons.value[id] ?? '').trim()
 // The questions say it themselves when they are shown.
 const said = computed(() => (props.waiting.need === 'question' && props.waiting.questions.length ? '' : sentence.value))
 // The engine gives the need itself as the reason when it has no more to say.
-const more = computed(() => (props.waiting.reason === props.waiting.need || props.waiting.stillRuns ? '' : props.waiting.reason))
+// The list and the advice say what a reason for work not proven says.
+const more = computed(() => (props.waiting.reason === props.waiting.need || props.waiting.stillRuns || unproven.value.length ? '' : props.waiting.reason))
 
 // The choice of each question: the number of an option, or the person's own words.
 const chosen = ref<Record<string, number | 'own'>>({})
@@ -153,6 +159,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
         <p v-if="waiting.error" class="tone-fail">{{ waiting.error }}</p>
         <p v-if="said"><b>{{ said }}</b></p>
         <p v-if="more" class="c2">{{ more }}</p>
+        <template v-if="unproven.length">
+            <ul>
+                <li v-for="(u, i) in unproven" :key="i"><b>{{ u.what }}</b>: <span class="c2">{{ u.why }}</span></li>
+            </ul>
+            <p v-if="waiting.advice" class="c2">{{ waiting.advice }} <Link v-if="waiting.ports" :href="settings">Open the settings</Link></p>
+            <p class="c2">Is a criterion proven well enough for you, or not needed? Say so in "Discuss" at this step: the stage runs again and follows it.</p>
+        </template>
         <p v-if="waiting.why" class="c2">{{ waiting.why }}</p>
         <p v-if="waiting.cancel" class="c2">{{ saidBy(waiting.cancel, minutes(Date.parse(waiting.cancel.at))) }}</p>
         <template v-if="waiting.need === 'stopped'">
@@ -272,8 +285,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
                 </li>
             </ul>
             <div class="actions">
-                <button type="button" class="btn primary" :disabled="busy" @click="send('rework')">Send back to implement</button>
-                <button type="button" class="btn" :disabled="busy" @click="send('repeat')">{{ { review: 'Review again', verification: 'Verify again', hooks: 'Run again' }[waiting.need] }}</button>
+                <button type="button" class="btn" :class="{ primary: !unproven.length && !waiting.lowered }" :disabled="busy" @click="send('rework')">Send back to implement</button>
+                <button type="button" class="btn" :class="{ primary: unproven.length || waiting.lowered }" :disabled="busy" @click="send('repeat')">{{ { review: 'Review again', verification: 'Verify again', hooks: 'Run again' }[waiting.need] }}</button>
                 <CancelAsk :key="standing" :busy="busy" @cancel="send('cancel', $event)" />
             </div>
         </template>

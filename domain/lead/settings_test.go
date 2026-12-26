@@ -751,3 +751,37 @@ func TestTheAccessOfTheChecksIsReadAtEachAttempt(t *testing.T) {
 		})
 	}
 }
+
+// The names of the checks seen on pull requests are asked for at each attempt of a verification whose checks
+// may be left to CI, and a forge that does not answer gives none and fails no attempt.
+func TestTheChecksOfPullRequestsAreNamed(t *testing.T) {
+	for name, failing := range map[string]error{"answered": nil, "silent": errors.New("no answer")} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.accessed()
+				w.source.Settings = settings.Team{Profiles: []string{"go"}}
+				w.reach(reach.Merge)
+				w.outbox.names, w.outbox.namesErr = []string{"checks"}, failing
+				var told []executors.Checks
+				w.agent.do = func(req executors.Request) turn {
+					if req.Stage == "verify" {
+						told = append(told, *req.Checks)
+					}
+					return turn{}
+				}
+				w.auto("a", nodes.Free)
+				stop := w.daemon(w.store)
+				defer stop()
+				settle()
+				want := []string{"checks"}
+				if failing != nil {
+					want = nil
+				}
+				if len(told) != 1 || !slices.Equal(told[0].Seen, want) {
+					t.Errorf("told %+v", told)
+				}
+			})
+		})
+	}
+}

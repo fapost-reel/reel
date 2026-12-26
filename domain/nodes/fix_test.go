@@ -73,7 +73,7 @@ func TestWhenAYesToSendIsToTheMergeToo(t *testing.T) {
 			verification := output(artifacts.Verification)
 			if !c.checked {
 				// The word of the agent alone: Reel ran nothing.
-				verification.Artifact = []byte("---\nresult: passed\n---\n\nIt works.\n")
+				verification.Artifact = []byte("---\nresult: passed\njudged: 1\n---\n\n## Judged\n\n" + proofRow + "\n")
 				verification.Checked = false
 			}
 			for _, res := range []executors.Result{output(artifacts.Specification), output(artifacts.Change), verification, output(artifacts.Knowledge)} {

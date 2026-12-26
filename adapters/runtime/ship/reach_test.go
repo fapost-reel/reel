@@ -386,3 +386,24 @@ func TestACommitNeedsNoYes(t *testing.T) {
 		t.Errorf("%+v", result.Failure)
 	}
 }
+
+// Work of which only checks of the pull request are open goes to the pull request, and nowhere short of it.
+func TestWhatOnlyCIProvesNeedsAPullRequest(t *testing.T) {
+	t.Parallel()
+	row := "- ci | AC-01 | go: tests | checks"
+	w := newWorld(t)
+	req := w.simple()
+	req.Inputs[3].Content = judgedBy(row)
+	result, _ := run(t, w.ship, req)
+	if pr := completed(t, result); pr.Number == 0 {
+		t.Errorf("%+v", pr)
+	}
+	w, req = local(t)
+	req.Inputs[3].Content = judgedBy(row)
+	before := dotGit(t, w)
+	result, _ = run(t, w.ship, req)
+	if result.Status != executors.Failed || !strings.Contains(result.Failure.Message, "only by a check of a pull request") {
+		t.Errorf("%s %s", result.Status, result.Failure.Message)
+	}
+	unchanged(t, w, before)
+}

@@ -5,6 +5,7 @@ package forge
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -71,10 +72,11 @@ type Forge interface {
 	// All returns every pull request of a branch, open or not.
 	All(ctx context.Context, r Repository, account, head string) ([]PullRequest, error)
 	Open(ctx context.Context, r Repository, account string, p NewPullRequest) (PullRequest, error)
-	// State is how a pull request stands now, with the checks of its last commit. It may refuse
+	// State is how a pull request stands now, with the checks of its last commit, and which of the
+	// required names no check of it proves. It may refuse
 	// (ErrRefused) an open one that Reel can never merge there, and fails with ErrMerging while the forge
 	// is merging it.
-	State(ctx context.Context, r Repository, account string, number int) (State, error)
+	State(ctx context.Context, r Repository, account string, number int, required []string) (State, error)
 	// Ending is whether a pull request is over and, of a merged one, what was merged: whether its
 	// commits hold the commit, where it went and when. An open one takes one request, beside what
 	// proves the account, and reads no check. It fails with ErrMerging while the forge is merging it.
@@ -83,6 +85,10 @@ type Forge interface {
 	// open or not: at the newest ones, NewestPulls at the most, until one is found on whose last commit
 	// a check ran or runs. A skipped check is none, and so is a run of base itself. It changes nothing.
 	ChecksRun(ctx context.Context, r Repository, account, base string) (ChecksRun, error)
+	// CheckNames are the names of the checks that ran on the newest pull requests of the repository's
+	// own branches into base, NewestPulls of them at the most, sorted, each once. A skipped or neutral
+	// check is none, and so is a run of base itself. It changes nothing.
+	CheckNames(ctx context.Context, r Repository, account, base string) ([]string, error)
 	// Merge merges a pull request as the commit and as no other, in the way the repository sets, or
 	// where it leaves the choice with a merge commit, else squashed, else rebased. It passes by no
 	// protection of the branch. It returns nil only when the forge says that the commit is merged; any
@@ -90,7 +96,9 @@ type Forge interface {
 	// A refusal of the forge is ErrRefused and says why, but one that passes by itself, such as a main
 	// branch that moved a moment before or a branch that is behind its base, which is a failure to be
 	// tried again.
-	Merge(ctx context.Context, r Repository, account string, number int, commit string) error
+	// Right before it merges it reads the required names again (see Missing), and refuses where one is not
+	// proven on the commit; while a check still runs that is a failure to be tried again.
+	Merge(ctx context.Context, r Repository, account string, number int, commit string, required []string) error
 	// MergeUnchecked is Merge for a change the person saw in full before they said yes to it, of the
 	// team's file or of decisions on knowledge and never the work of a run: a commit on which no check
 	// ran at all is merged too. A check that failed or has not ended holds it as in Merge, and so does
@@ -162,6 +170,20 @@ type State struct {
 	// wants the branch to hold the base's latest commits, Blocked that a rule still asks for something
 	// else, such as a review. All are false while the forge does not know.
 	Conflict, Behind, Blocked bool
+	// Missing are the required names that no check of Head proves, in the order they were asked, nil for a
+	// pull request that is over.
+	Missing []string
+}
+
+// Missing are the required names that are not proven. succeeded holds, for each name of a check that ran,
+// whether every one of that name succeeded: a skipped, neutral, cancelled or unfinished one did not.
+func Missing(required []string, succeeded map[string]bool) (out []string) {
+	for _, name := range required {
+		if !succeeded[name] && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // Held is what is known of a branch in one place, beside the commit a run made.

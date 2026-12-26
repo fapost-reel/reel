@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -144,23 +145,35 @@ func Run(t *testing.T, stand func(*testing.T) Stand) {
 	} {
 		with(name+" is not merged", func(t *testing.T, s Stand) {
 			move(s)(strings.Repeat("cd", 20))
-			if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head); !errors.Is(err, forge.ErrRefused) {
+			if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head, nil); !errors.Is(err, forge.ErrRefused) {
 				t.Errorf("%v", err)
 			}
-			if state, err := s.Forge.State(ctx, s.Repository, s.Account, 1); err != nil || state.Merged {
+			if state, err := s.Forge.State(ctx, s.Repository, s.Account, 1, nil); err != nil || state.Merged {
 				t.Errorf("%+v %v", state, err)
 			}
 		})
 	}
-	with("a lost answer of a merge is unknown, and it is not merged twice", func(t *testing.T, s Stand) {
-		s.Lose()
-		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head); !errors.Is(err, forge.ErrUnknown) {
-			t.Errorf("%v", err)
-		}
-		if state, err := s.Forge.State(ctx, s.Repository, s.Account, 1); err != nil || !state.Merged || state.Closed {
+	with("a required check that is not on the commit holds the merge", func(t *testing.T, s Stand) {
+		state, err := s.Forge.State(ctx, s.Repository, s.Account, 1, []string{"test", "lint"})
+		if err != nil || !slices.Equal(state.Missing, []string{"lint"}) {
 			t.Errorf("%+v %v", state, err)
 		}
-		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head); err != nil || s.Merges() != 1 {
+		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head, []string{"lint"}); !errors.Is(err, forge.ErrRefused) || s.Merges() != 0 {
+			t.Errorf("%v, %d merges", err, s.Merges())
+		}
+		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head, []string{"test"}); err != nil || s.Merges() != 1 {
+			t.Errorf("with it: %v, %d merges", err, s.Merges())
+		}
+	})
+	with("a lost answer of a merge is unknown, and it is not merged twice", func(t *testing.T, s Stand) {
+		s.Lose()
+		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head, nil); !errors.Is(err, forge.ErrUnknown) {
+			t.Errorf("%v", err)
+		}
+		if state, err := s.Forge.State(ctx, s.Repository, s.Account, 1, nil); err != nil || !state.Merged || state.Closed {
+			t.Errorf("%+v %v", state, err)
+		}
+		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head, nil); err != nil || s.Merges() != 1 {
 			t.Errorf("again: %v, %d merges", err, s.Merges())
 		}
 	})
@@ -180,6 +193,9 @@ func Run(t *testing.T, stand func(*testing.T) Stand) {
 		if got, err := s.Forge.ChecksRun(ctx, s.Repository, s.Account, "main"); err != nil || got != (forge.ChecksRun{}) {
 			t.Errorf("%+v %v", got, err)
 		}
+		if got, err := s.Forge.CheckNames(ctx, s.Repository, s.Account, "main"); err != nil || len(got) != 0 {
+			t.Errorf("%v %v", got, err)
+		}
 	})
 	with("a merged one still shows that checks run", func(t *testing.T, s Stand) {
 		s.Merging.ByHand([]string{s.Merging.Head}, "main")
@@ -195,6 +211,17 @@ func Run(t *testing.T, stand func(*testing.T) Stand) {
 		s.Merging.ChecksOf("main")
 		if got, err := s.Forge.ChecksRun(ctx, s.Repository, s.Account, "main"); err != nil || got != (forge.ChecksRun{Looked: 1}) {
 			t.Errorf("%+v %v", got, err)
+		}
+	})
+	with("the names of the checks are those of a merged one, none of the base's own", func(t *testing.T, s Stand) {
+		s.Merging.ByHand([]string{s.Merging.Head}, "main")
+		got, err := s.Forge.CheckNames(ctx, s.Repository, s.Account, "main")
+		if err != nil || len(got) != 1 || got[0] == "" {
+			t.Errorf("%q %v", got, err)
+		}
+		s.Merging.ChecksOf("main")
+		if got, err := s.Forge.CheckNames(ctx, s.Repository, s.Account, "main"); err != nil || len(got) != 0 {
+			t.Errorf("of the base: %v %v", got, err)
 		}
 	})
 	other := strings.Repeat("cd", 20)
@@ -230,13 +257,13 @@ func Run(t *testing.T, stand func(*testing.T) Stand) {
 		if s.Merging.Underway != nil {
 			s.Merging.Underway()
 			s.Lose()
-			s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head)
+			s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head, nil)
 			if got, err := s.Forge.Ending(ctx, s.Repository, s.Account, 1, s.Merging.Head); !errors.Is(err, forge.ErrMerging) || got.Merged {
 				t.Errorf("%+v %v", got, err)
 			}
 			return
 		}
-		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head); err != nil {
+		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head, nil); err != nil {
 			t.Fatal(err)
 		}
 		if got, err := s.Forge.Ending(ctx, s.Repository, s.Account, 1, s.Merging.Head); err != nil || !got.Merged || !got.Holds || got.At.IsZero() {
@@ -249,13 +276,13 @@ func Run(t *testing.T, stand func(*testing.T) Stand) {
 		}
 		s.Merging.Underway()
 		s.Lose()
-		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head); !errors.Is(err, forge.ErrUnknown) {
+		if err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head, nil); !errors.Is(err, forge.ErrUnknown) {
 			t.Errorf("%v", err)
 		}
-		if state, err := s.Forge.State(ctx, s.Repository, s.Account, 1); !errors.Is(err, forge.ErrMerging) || state.Closed || state.Merged {
+		if state, err := s.Forge.State(ctx, s.Repository, s.Account, 1, nil); !errors.Is(err, forge.ErrMerging) || state.Closed || state.Merged {
 			t.Errorf("%+v %v", state, err)
 		}
-		err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head)
+		err := s.Forge.Merge(ctx, s.Repository, s.Account, 1, s.Merging.Head, nil)
 		if !errors.Is(err, forge.ErrMerging) || errors.Is(err, forge.ErrRefused) || errors.Is(err, forge.ErrUnknown) || s.Merges() != 1 {
 			t.Errorf("again: %v, %d merges", err, s.Merges())
 		}
