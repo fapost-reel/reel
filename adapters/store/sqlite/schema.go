@@ -125,6 +125,8 @@ func migrations() []db.Migration {
 		statements("0014_agents",
 			"alter table events add column conversation text", "alter table events add column client text",
 			"alter table decisions add column conversation text", "alter table decisions add column client text"),
+		// Nothing for every project there is: what of the home folder is read is a person's to allow.
+		statements("0015_home_tools", "alter table projects add column home_tools text not null default ''"),
 	}
 }
 

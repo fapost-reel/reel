@@ -15,6 +15,7 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/reach"
+	"github.com/fapost-reel/reel/domain/workspace"
 )
 
 // Executor is what runs a node.
@@ -73,6 +74,10 @@ type Request struct {
 	Checks *Checks
 	// Hooks has the runtime run the project's scripts of the stage's gate, nil where there are none.
 	Hooks *Hooks
+	// Tools are the versions in the person's home folder that they let the project's runs read, by name.
+	// The runtime opens them where it runs an agent, a check or a script, and refuses the attempt when
+	// one is not there.
+	Tools []workspace.HomeTool
 }
 
 // Hooks are the project's scripts at one gate, as the team's file at the run's base commit has them.
