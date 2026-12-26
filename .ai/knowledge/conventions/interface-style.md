@@ -6,7 +6,7 @@ domains: []
 paths:
   - "adapters/delivery/**"
 summary: "Rules and values for interface code: status shapes, meaning and values of colours in both themes, missing data, contrast, type, sizes, breakpoints, buttons and error texts."
-reviewed_at: 2026-12-25
+reviewed_at: 2026-12-26
 ---
 # How the interface looks
 
@@ -123,6 +123,8 @@ The values, for both themes, are in `adapters/delivery/laravel/resources/css/tok
   neither: a yes is pressed on its button. There the decision stands after the texts, one line at the bottom leads to it, and
   digits choose only while the focus is in it.
 - A button names its action: "Add to queue", not "OK".
+- A button that cancels a run says so, never "Close", and asks in its place before it does: `CancelAsk.vue`, at every stop and in the
+  header. "Close" only puts a panel, a window or a message away. Checked for every kind of stop by `resources/js/cancel.test.ts`.
 - An error says what happened, then what to do: "Give the task a title. It names the run and the pull request."
 - English, terms of `GLOSSARY.md`, sentence case.
 

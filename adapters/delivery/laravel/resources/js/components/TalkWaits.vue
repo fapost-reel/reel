@@ -7,7 +7,7 @@ import Icon from './Icon.vue'
 
 /**
  * A conversation that holds the run without a terminal here: open in another window, or broken off.
- * The dock of another stop would offer to close the run, so this stands in its place.
+ * The dock of another stop would offer to cancel the run, so this stands in its place.
  */
 const props = defineProps<{ address: string; run: Run; waiting: Waiting | null; talk: Talk | null; elsewhere: boolean; why?: string }>()
 const emit = defineEmits<{ again: [] }>()

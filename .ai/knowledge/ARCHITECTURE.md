@@ -56,7 +56,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - `cmd/reel` — the program, which keeps the last build that served beside the records (`last-good/` of the data folder) and
     says on "This Mac" which build runs and what a stop would cut off; and where the product's adapters are wired: the one command `serve`
     (adr-20261222-everything-is-done-on-the-page); running a task needs macOS, elsewhere the page only shows;
-  - `serve --next` is the line *next* beside stable: a data folder marked `next`, no messages, checks closed, and no project
+  - `serve --next` is the line *next* beside stable: a data folder marked `next`, no messages, checks closed and in no container, and no project
     that stable has (`nodes.Engine.MayAdd` and `MayDrive`, asked over the other line's socket);
   - on a data folder with `builds.json` `cmd/reel serve` is a parent that runs the current build as a child and puts the previous
     one back when a new one does not start; the build that runs carries out a switch a person asked for;
@@ -73,9 +73,11 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     repeats and cancels runs, moves the autopilot's switch, shows and arranges the queue (feature-queue-page), takes a person's
     decisions on knowledge (feature-knowledge-page), shows the specifications with their roadmaps (feature-specs-page), and has the settings of a project and of the machine;
   - `cmd/reel-demo` — for development: runs of a fake executor in a data directory of its own.
-- **Where a node works** (`domain/workspace`) — the ports of the sandbox and of the trees, with their adapters
-  `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox). The port `Scripts` there, and
-  only it, starts a process without limits, for a script a person allowed.
+- **Where a node works** (`domain/workspace`) — the ports of the sandbox, of the trees and of the containers, with their adapters
+  `adapters/sandbox/seatbelt` and `adapters/trees/apfs`, macOS only (feature-seatbelt-sandbox), and `adapters/container/docker`,
+  which runs a project's checks in its Devilbox container (adr-20261225-checks-run-in-the-container-a-person-allowed). The set of
+  projects git is held off lies there too, and whoever starts git asks it. Two starts there have no
+  limits: the port `Scripts`, for a script a person allowed, and the sandbox's `StartDocker`, for Docker's client alone.
 - **Claude Code** (`adapters/runtime/claude-code`) — the first runtime: one attempt in the sandbox, from the inputs to
   an artifact, events, usage and an outcome. It knows the sandbox as a port only, so its tests on recorded streams run
   on Linux too. Its raw stream, cleared of known secrets, is kept in Reel's data directory and is no artifact, as are
@@ -106,8 +108,9 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
 - **Recorded runtime streams** (`adapters/runtime/<name>/testdata`, recorder in `adapters/runtime/testdata/tools`)
   — what Claude Code, Codex CLI and OpenCode really send, for the adapters' contract tests, and the matrix of
   what each can do (feature-cli-capabilities). The adapters of Codex CLI and OpenCode are not built.
-- **Which tests a short check runs** (`.ai/verify/go.map`, held to the imports by `internal/verifymap`) — tests only, nothing of the
-  program (convention-continuous-integration).
+- **Which tests run when** — tests only, nothing of the program: `.ai/verify/go.map`, held to the imports by
+  `internal/verifymap`, for a short check; `make mac` for the heavy tests; `scripts/in-turn`, which every check on a Mac goes
+  through, held by `internal/turn` (convention-checks-on-this-mac, convention-continuous-integration).
 - **Sandbox experiment** (`spikes/parallel-sandbox`) — a Seatbelt profile, a proxy with a host list and a run of
   two real CLIs at once, as evidence for the sandbox adapter (feature-seatbelt-sandbox). It is not the adapter,
   and its tests run by hand on macOS, not in CI. `spikes/` holds such experiments; no product code uses them.
@@ -147,6 +150,7 @@ Adapters live under `adapters/<port>/<name>/`.
 | channel | telegram: messages to the person themself; later slack, the team's channel |
 | sandbox | seatbelt |
 | trees | apfs |
+| containers | docker |
 | desktop | macos: the window that chooses a folder, notifications |
 | secrets | keychain |
 | store | sqlite, files |

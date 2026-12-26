@@ -2,11 +2,12 @@
 // commit, and the carried paths cloned on APFS.
 //
 // A tree is <root>/<run>/tree, and <root>/<run>/reel.json beside it, out of the node's reach, is what
-// says that Create made it.
+// says that Create made it. Place moves a tree beside its project; the marker stays and says where.
 package apfs
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -46,6 +47,8 @@ type Trees struct {
 	git  func() (string, error)
 	// filling bounds all that Fill copies, 5 minutes unless a test sets it.
 	filling time.Duration
+	// move renames a placed tree; a test sets it to stand for another volume or a crash.
+	move func(from, to string) error
 }
 
 // New keeps trees under root; box runs git in the main checkout.
@@ -129,11 +132,11 @@ func (t *Trees) Create(ctx context.Context, run, repo, project, commit string, c
 		}
 	}()
 	// The marker comes first, so that what a crash leaves can still be removed.
-	note, err := json.Marshal(map[string]string{"repository": repo, "commit": commit})
+	first, err := json.Marshal(note{Repository: repo, Commit: commit})
 	if err != nil {
 		return tree, err
 	}
-	if err := os.WriteFile(filepath.Join(dir, marker), note, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, marker), first, 0o600); err != nil {
 		return tree, err
 	}
 
@@ -305,6 +308,7 @@ func seen(ctx context.Context, git, tree, name string) (bool, error) {
 func command(ctx context.Context, git, dir string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, git, append(append([]string{"-C", dir}, quiet...), args...)...)
 	cmd.Env = gitEnv("/var/empty")
+	cmd.Err = cmp.Or(workspace.GitHeld(dir), cmd.Err)
 	return cmd
 }
 
@@ -566,7 +570,7 @@ func (t *Trees) Changes(ctx context.Context, repo string) (paths []string, err e
 	return paths, err
 }
 
-// List returns the trees Create made.
+// List returns the trees Create made, each where it lies.
 func (t *Trees) List(context.Context) ([]workspace.Tree, error) {
 	root, err := filepath.EvalSymlinks(t.root)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -582,43 +586,218 @@ func (t *Trees) List(context.Context) ([]workspace.Tree, error) {
 	var trees []workspace.Tree
 	for _, entry := range entries {
 		tree := workspace.Tree{Run: entry.Name(), Path: filepath.Join(root, entry.Name(), "tree")}
-		if made(tree) == nil {
+		if note, err := noted(filepath.Join(root, entry.Name())); err == nil && note.At != "" {
+			if _, err := os.Lstat(note.At); err == nil {
+				tree.Path = note.At
+			}
+		}
+		if _, err := made(root, tree); err == nil {
 			trees = append(trees, tree)
 		}
 	}
 	return trees, nil
 }
 
+// note is what the marker of a tree says.
+type note struct {
+	Repository string `json:"repository"`
+	Commit     string `json:"commit"`
+	// At is where Place put the tree, "" for one that was not placed.
+	At string `json:"at,omitempty"`
+}
+
+// noted reads the marker of a run's directory, which has to be a file and no link.
+func noted(dir string) (note, error) {
+	var n note
+	at := filepath.Join(dir, marker)
+	info, err := os.Lstat(at)
+	if err != nil {
+		return n, err
+	}
+	if !info.Mode().IsRegular() {
+		return n, fmt.Errorf("apfs: %s is not a marker", at)
+	}
+	content, err := os.ReadFile(at)
+	if err != nil {
+		return n, err
+	}
+	return n, json.Unmarshal(content, &n)
+}
+
 // made refuses a tree that is not a directory of Create's: nothing on the way to it is a link, and
-// the marker is beside it. A tree that is already gone passes, so that the rest can be removed.
-func made(tree workspace.Tree) error {
-	dir := filepath.Dir(tree.Path)
+// the marker says so. A tree that is already gone passes, so that the rest can be removed.
+func made(root string, tree workspace.Tree) (note, error) {
+	var n note
 	refuse := fmt.Errorf("apfs: %s is not a tree of Reel's", tree.Path)
+	dir := filepath.Join(root, tree.Run)
+	if !runID.MatchString(tree.Run) {
+		return n, refuse
+	}
 	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
-		return refuse
+		return n, refuse
 	}
-	if info, err := os.Lstat(filepath.Join(dir, marker)); err != nil || !info.Mode().IsRegular() {
-		return refuse
+	// A marker that cannot be read still marks a tree that was never placed.
+	n, err := noted(dir)
+	if info, statErr := os.Lstat(filepath.Join(dir, marker)); statErr != nil || !info.Mode().IsRegular() {
+		return n, refuse
 	}
-	if info, err := os.Lstat(tree.Path); !errors.Is(err, fs.ErrNotExist) && (err != nil || !info.IsDir()) {
-		return refuse
+	switch {
+	case n.At != "" && (err != nil || !placedOf(n.At, tree.Run)):
+		return n, refuse
+	case tree.Path != filepath.Join(dir, "tree") && tree.Path != n.At:
+		return n, refuse
+	}
+	for _, path := range []string{filepath.Join(dir, "tree"), n.At} {
+		if path == "" {
+			continue
+		}
+		if err := unlinked(path); err != nil {
+			return n, fmt.Errorf("%w: %w", refuse, err)
+		}
+	}
+	return n, nil
+}
+
+// placedOf says whether path has the shape Place gives the tree of a run, so that no marker sends a
+// removal elsewhere.
+func placedOf(path, run string) bool {
+	return filepath.IsAbs(path) && filepath.Clean(path) == path && workspace.Placed(path) && filepath.Base(filepath.Dir(path)) == run
+}
+
+// unlinked refuses a path that passes a link or ends in another thing than a folder. What is not
+// there passes.
+func unlinked(path string) error {
+	at := string(filepath.Separator)
+	for _, part := range strings.Split(strings.Trim(path, at), at) {
+		at = filepath.Join(at, part)
+		info, err := os.Lstat(at)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("apfs: %s is a link or no folder", at)
+		}
 	}
 	return nil
 }
 
-// Remove deletes a tree of Create. Nothing of the run may still work in it.
+// Remove deletes a tree of Create, from where it was made and from where it was placed. Nothing of
+// the run may still work in it.
 func (t *Trees) Remove(_ context.Context, tree workspace.Tree) error {
 	root, err := filepath.EvalSymlinks(t.root)
 	if err != nil {
 		return fmt.Errorf("apfs: %w", err)
 	}
-	if !runID.MatchString(tree.Run) || tree.Path != filepath.Join(root, tree.Run, "tree") {
-		return fmt.Errorf("apfs: %q is not the tree of run %q", tree.Path, tree.Run)
-	}
-	if err := made(tree); err != nil {
+	n, err := made(root, tree)
+	if err != nil {
 		return err
 	}
-	return discard(filepath.Dir(tree.Path))
+	if n.At != "" {
+		if err := remove(n.At); err != nil {
+			return fmt.Errorf("apfs: %w", err)
+		}
+		// The folders that Place made, while they are empty; the project's .worktrees stays.
+		run := filepath.Dir(n.At)
+		for _, dir := range []string{run, filepath.Dir(run)} {
+			_ = syscall.Rmdir(dir)
+		}
+	}
+	return discard(filepath.Join(root, tree.Run))
+}
+
+// Place moves a tree beside its project. The marker names the new path before anything is there, so
+// that a crash at any step leaves nothing that Remove cannot take away.
+func (t *Trees) Place(ctx context.Context, tree workspace.Tree, beside string) (workspace.Tree, error) {
+	none := workspace.Tree{}
+	root, err := filepath.EvalSymlinks(t.root)
+	if err != nil {
+		return none, fmt.Errorf("apfs: %w", err)
+	}
+	n, err := made(root, tree)
+	if err != nil {
+		return none, err
+	}
+	dir := filepath.Join(root, tree.Run)
+	to := filepath.Join(beside, tree.Run, "tree")
+	switch {
+	case n.At != "" || tree.Path != filepath.Join(dir, "tree"):
+		return none, fmt.Errorf("apfs: the tree of run %s is placed already", tree.Run)
+	case !placedOf(to, tree.Run):
+		return none, fmt.Errorf("apfs: %s is no folder for trees beside a project", beside)
+	}
+	if err := unlinked(to); err != nil {
+		return none, err
+	}
+	if _, err := os.Lstat(filepath.Dir(to)); !errors.Is(err, fs.ErrNotExist) {
+		return none, fmt.Errorf("apfs: %s is there already", filepath.Dir(to))
+	}
+	// Written through the tree's own folder: a link the commit holds does not lead it out.
+	held, err := os.OpenRoot(tree.Path)
+	if err != nil {
+		return none, fmt.Errorf("apfs: %w", err)
+	}
+	defer held.Close()
+	if err := held.WriteFile(workspace.Probe, []byte(rand.Text()), 0o644); err != nil {
+		return none, fmt.Errorf("apfs: %w", err)
+	}
+	n.At = to
+	if err := mark(dir, n); err != nil {
+		return none, err
+	}
+	if err := ctx.Err(); err != nil {
+		return none, err
+	}
+	// The run's own folder is new: what is there is nobody else's.
+	if err := errors.Join(os.MkdirAll(beside, 0o755), unlinked(beside)); err != nil {
+		return none, fmt.Errorf("apfs: %w", err)
+	}
+	if err := os.Mkdir(filepath.Dir(to), 0o755); err != nil {
+		return none, fmt.Errorf("apfs: %w", err)
+	}
+	move := os.Rename
+	if t.move != nil {
+		move = t.move
+	}
+	err = move(tree.Path, to)
+	// Another volume takes no rename.
+	if errors.Is(err, syscall.EXDEV) {
+		if err = clone(ctx, tree.Path, to); err == nil {
+			err = remove(tree.Path)
+		}
+	}
+	if err != nil {
+		return none, fmt.Errorf("apfs: moving the tree of run %s beside the project: %w", tree.Run, err)
+	}
+	return workspace.Tree{Run: tree.Run, Path: to}, nil
+}
+
+// mark puts a new marker in place of the old one, on the disk before anything relies on it.
+func mark(dir string, n note) error {
+	content, err := json.Marshal(n)
+	if err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(dir, marker+".*")
+	if err != nil {
+		return fmt.Errorf("apfs: %w", err)
+	}
+	defer os.Remove(file.Name())
+	_, err = file.Write(content)
+	if err = errors.Join(err, file.Sync(), file.Close()); err != nil {
+		return fmt.Errorf("apfs: %w", err)
+	}
+	if err := os.Rename(file.Name(), filepath.Join(dir, marker)); err != nil {
+		return fmt.Errorf("apfs: %w", err)
+	}
+	folder, err := os.Open(dir)
+	if err != nil {
+		return fmt.Errorf("apfs: %w", err)
+	}
+	defer folder.Close()
+	return folder.Sync()
 }
 
 // discard removes a run's directory without following a link, the marker last but one so that a

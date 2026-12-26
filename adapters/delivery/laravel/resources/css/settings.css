@@ -24,6 +24,22 @@
 /* A command is longer than a phone is wide. */
 .settings .cmd { max-width: 100%; }
 
+/* Where the checks run. */
+.place { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.place > p, .place > ul, .place > details { max-width: 80ch; overflow-wrap: anywhere; }
+.place .pairs { display: grid; grid-template-columns: 120px 1fr; gap: 4px 8px; margin: 0; overflow-wrap: anywhere; }
+.place .pairs dt { color: var(--ink3); }
+.place .pairs dd { margin: 0; }
+.place-can { list-style: disc; display: flex; flex-direction: column; gap: 4px; padding-left: 18px; margin: 0; }
+.place-can li { display: list-item; }
+.place-files { list-style: none; margin: 0; padding: 0; }
+.place details { width: 100%; }
+.place-mounts { list-style: none; margin: 4px 0 0; padding: 0; }
+.place-mounts li { display: grid; grid-template-columns: 1fr 1fr 110px; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.place-mounts li.new { background: var(--sel); }
+.place-mounts code { min-width: 0; overflow-wrap: anywhere; }
+.place .set-actions { margin-top: 4px; }
+
 /* The change of the team's file. */
 .set-value .field.mono { width: 100%; }
 .set-paths { display: flex; flex-direction: column; margin-bottom: 4px; }

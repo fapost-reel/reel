@@ -52,6 +52,12 @@ const texts = computed(() => (props.run && holdsThree(props.run.class, props.run
 const gate = computed(() => (props.run && props.waiting?.need === 'gate' ? props.waiting.gate : null))
 const unshipped = computed(() => props.run?.status === 'completed' && !props.run.stages.some((s) => s.name === 'ship'))
 
+/** A cancelled manual run whose task has not been run again since. */
+const startsAgain = computed(() => {
+    const run = props.run
+    return run?.status === 'cancelled' && run.mode === 'manual' && !props.runs.some((r) => r.task === run.task && r.createdAt > run.createdAt)
+})
+
 /** A pause that was asked for and waits behind the question the run stops at. */
 const pauseAsked = computed(() => !!props.run?.pause && !props.run.pause.honoured)
 
@@ -155,7 +161,7 @@ const talking = computed<'' | 'chat' | 'agreement' | 'ending' | 'elsewhere' | 'b
     if (!draft.value && talk && talk.name === mine.value && !talk.how) return 'ending'
     if (talk?.live && talk.name !== mine.value) return 'elsewhere'
     if (!draft.value && talk?.holds && !talk.live && talk.how !== 'agreement' && talk.how) return 'broken'
-    // The dock of another stop would offer to close the run.
+    // The dock of another stop would offer to cancel the run.
     return props.waiting?.need === 'discussed' && !draft.value ? 'broken' : ''
 })
 
@@ -209,6 +215,12 @@ function loadOlder() {
             <Judged :run="run" :address="'/projects/' + project.id + '/runs/'" />
             <p v-if="unshipped" class="banner quiet"><Icon name="pending" /><span class="banner-text">This route has no ship stage; nothing was sent.</span></p>
             <p v-if="run.left" class="banner quiet"><Icon name="pending" /><span class="banner-text">In the checkout: {{ run.left }}</span></p>
+            <!-- Without a word of what was left the folder may be clean, or not looked at yet. -->
+            <p v-if="startsAgain" class="banner quiet">
+                <Icon name="pending" />
+                <span v-if="run.left" class="banner-text">To start {{ run.task }} again, first commit, stash or undo these changes. Then choose it under "Run a task".</span>
+                <span v-else class="banner-text">To start {{ run.task }} again, choose it under "Run a task". The project folder must have no uncommitted changes.</span>
+            </p>
             <p v-if="run.approved" class="banner quiet">
                 <Icon name="pending" /><span class="banner-text">{{ run.approved.by === 'reel' ? 'Reel approved ' + texts + ' itself: this run goes without stops.' : 'You approved ' + texts + '.' }}</span>
             </p>

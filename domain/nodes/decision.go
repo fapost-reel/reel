@@ -556,7 +556,7 @@ func (e *Engine) Repeat(ctx context.Context, run string) error {
 			return err
 		}
 		if !due && r.Need == NeedReview && r.Route.HasReReview() {
-			return fmt.Errorf("%w: a second reader of the same change could only overrule the finding: send the change back, dismiss the finding or close the run", ErrRefused)
+			return fmt.Errorf("%w: a second reader of the same change could only overrule the finding: send the change back, dismiss the finding or cancel the run", ErrRefused)
 		}
 		if err := c.decide(Decision{Scope: nodeScope(&r, &n), Kind: "retry", Question: "Repeat the stage?", Options: []string{"retry", "close"}, Choice: "retry"}); err != nil {
 			return err

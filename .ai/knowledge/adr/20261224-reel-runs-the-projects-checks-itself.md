@@ -126,3 +126,5 @@ where Reel ran the checks.
 - `.env` comes into an autopilot's tree only when `worktree.carry` names it, never by a profile, and then an agent can read it. Without it a Laravel test
   that needs the key of the application is `blocked`; a key for the tests in `phpunit.xml` mends that.
 - `covers` of a profile hands a check over, but not in a change that edits it, and `requires` warns (adr-20261224-a-covered-check-runs-once).
+- "The checks run in the sandbox of the stage" has one exception since: a container a person allowed
+  (adr-20261225-checks-run-in-the-container-a-person-allowed).

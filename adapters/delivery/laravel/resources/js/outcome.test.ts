@@ -41,7 +41,7 @@ describe('an unknown outcome', () => {
         expect(fetched.mock.calls[0][0]).toBe('/projects/p/runs/r/outcome')
         for (const text of ['Nobody knows how the last attempt of implement ended.', 'Process', 'Ended. Reel checked.', 'Files', 'Different from how the stage found them.', 'Repeat goes on from the files as they are.'])
             expect(page.text()).toContain(text)
-        expect(buttons(page)).toEqual(['Repeat', 'Close'])
+        expect(buttons(page)).toEqual(['Repeat', 'Cancel the run'])
         await press(page, 'Repeat')
         expect(page.emitted('act')).toEqual([['repeat', { node: 'n2', stop: 7 }]])
     })
@@ -54,15 +54,15 @@ describe('an unknown outcome', () => {
         expect(page.text()).not.toContain('Its process may still be running')
     })
 
-    it('can be repeated or closed while it is looked at, and after a look that failed', async () => {
+    it('can be repeated or cancelled while it is looked at, and after a look that failed', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('down'))))
         const page = mount(Dock, { props: { waiting, runClass: 'T1', busy: false, address: '/projects/p/runs/r' } })
         await page.vm.$nextTick()
         expect(page.text()).toContain('Looking at what is known')
-        expect(buttons(page)).toEqual(['Repeat', 'Close'])
+        expect(buttons(page)).toEqual(['Repeat', 'Cancel the run'])
         await flushPromises()
         expect(page.text()).toContain('could not be read')
-        expect(buttons(page)).toEqual(['Repeat', 'Close', 'Ask again'])
+        expect(buttons(page)).toEqual(['Repeat', 'Cancel the run', 'Ask again'])
     })
 
     it('tells the branch and the pull request of a sending', async () => {
@@ -82,7 +82,7 @@ describe('an unknown outcome', () => {
         await flushPromises()
         expect(page.text()).toContain('#84 is merged.')
         expect(page.text()).not.toContain('Repeat is safe')
-        expect(buttons(page)).toEqual(['Repeat', 'Close'])
+        expect(buttons(page)).toEqual(['Repeat', 'Cancel the run'])
     })
 
     it('does not blame a forge that was not asked', async () => {
@@ -107,7 +107,7 @@ describe('an unknown outcome', () => {
 
     it('says of a cancelled sending too that a lost process may run', async () => {
         const page = await dock([sent()], { stage: 'ship', stillRuns: true, cancel: { by: 'you', at, why: '' } })
-        expect(page.text()).toContain('Its process may still be running. Reel tries to stop it again when you close the run.')
+        expect(page.text()).toContain('Its process may still be running. Reel tries to stop it again when you cancel the run.')
     })
 
     it('keeps saying at a sending that a lost process may run', async () => {
@@ -130,14 +130,15 @@ describe('an unknown outcome', () => {
         expect(page.text()).not.toContain('GitHub')
     })
 
-    it('that was to be cancelled can only be closed: Reel refuses a repeat', async () => {
+    it('that was to be cancelled can only be cancelled: Reel refuses a repeat', async () => {
         const page = await dock([step], { cancel: { by: 'you', at, why: 'no longer needed' } })
         expect(page.text()).toContain('You asked to cancel this run, and nobody knows how its last attempt ended.')
         expect(page.text()).toContain('You, ' + minutes(Date.parse(at)) + ': no longer needed')
         expect(page.text()).toContain('Different from how the stage found them.')
         expect(page.text()).not.toContain('Repeat')
-        expect(buttons(page)).toEqual(['Close the run'])
-        await press(page, 'Close the run')
+        expect(buttons(page)).toEqual(['Cancel the run'])
+        await press(page, 'Cancel the run')
+        await press(page, 'Cancel the run')
         expect(page.emitted('act')).toEqual([['cancel', { node: 'n2', stop: 7 }]])
     })
 })

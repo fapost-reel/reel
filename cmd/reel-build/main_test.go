@@ -6,12 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -22,24 +20,20 @@ import (
 
 const sha = "1111111111111111111111111111111111111111"
 
-// world answers for git, make, go and gh.
+// world answers for git, make and gh.
 type world struct {
 	github string
 	ghFail error
 	mac    error
 	broken error
-	// tests, where given, answers for the tests of a set in place of mac.
-	tests func(set string, out io.Writer) error
-
-	mu  sync.Mutex
-	ran []string
+	// tests, where given, is what "make mac" does in place of answering mac.
+	tests func(out io.Writer) error
+	ran   []string
 }
 
 func (w *world) run(_ context.Context, dir string, out io.Writer, name string, args ...string) ([]byte, error) {
 	what := filepath.Base(name) + " " + args[0]
-	w.mu.Lock()
 	w.ran = append(w.ran, what)
-	w.mu.Unlock()
 	switch what {
 	case "git show":
 		return []byte(sha + " 2026-12-25T15:40:00+02:00\n"), nil
@@ -55,9 +49,11 @@ func (w *world) run(_ context.Context, dir string, out io.Writer, name string, a
 		return nil, os.WriteFile(filepath.Join(dir, "bin", "reel"), []byte("program"), 0o700)
 	case "jig gh":
 		return []byte(w.github), w.ghFail
-	case "go test":
+	case "make -n":
+		return []byte("scripts/in-turn go test ./cmd/reel/ \\\n\t./adapters/project/git/ ./internal/turn/ && \\\n"), nil
+	case "make mac":
 		if w.tests != nil {
-			return nil, w.tests(args[1], out)
+			return nil, w.tests(out)
 		}
 		return nil, w.mac
 	}
@@ -89,8 +85,9 @@ func TestWhatABuildHasPassed(t *testing.T) {
 	if err := place(t, w, data, "next"); err != nil {
 		t.Fatal(err)
 	}
-	if b := read(); b.GitHub != builds.Unknown || b.Mac != builds.Passed {
-		t.Fatalf("%+v", b)
+	// The list of the Mac's tests and their queue are the Makefile's of the commit that is built.
+	if b := read(); b.GitHub != builds.Unknown || b.Mac != builds.Passed || !slices.Contains(w.ran, "make mac") {
+		t.Fatalf("%+v %q", b, w.ran)
 	}
 	for _, said := range []string{green("in_progress", ""), `{"check_runs":[]}`, strings.Replace(green("completed", "success"), sha, "2222", 1)} {
 		w = &world{github: said}
@@ -100,7 +97,7 @@ func TestWhatABuildHasPassed(t *testing.T) {
 		if b := read(); b.GitHub != builds.Unknown {
 			t.Errorf("%s: %s", said, b.GitHub)
 		}
-		if slices.Contains(w.ran, "make build") || slices.Contains(w.ran, "go test") {
+		if slices.Contains(w.ran, "make build") || slices.Contains(w.ran, "make mac") {
 			t.Errorf("done again: %q", w.ran)
 		}
 	}
@@ -147,77 +144,37 @@ func TestStableIsMadeOnce(t *testing.T) {
 	}
 }
 
-// The tests take minutes: what is tested is said at once, what still runs now and then, and what a set
-// printed only where it failed.
+// The tests take minutes: what is tested is said at once, and now and then what is waited for and for
+// how long. Waiting for the turn is not testing.
 func TestTheTestsSayHowFarTheyAre(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		slow, broken := macTests[0], macTests[1]
-		w := &world{tests: func(set string, out io.Writer) error {
-			fmt.Fprintln(out, "output of "+set)
-			switch set {
-			case slow:
-				time.Sleep(70 * time.Second)
-			case broken:
-				time.Sleep(10 * time.Second)
-				return errors.New("exit status 1")
-			}
-			return nil
+		w := &world{tests: func(out io.Writer) error {
+			fmt.Fprintln(out, "in-turn: waiting for the turn, held by /other since 10:00:00")
+			time.Sleep(40 * time.Second)
+			fmt.Fprint(out, "in-turn: waited 40 s\nok  \tgithub.com/fapost-reel/reel/cmd/")
+			time.Sleep(35 * time.Second)
+			fmt.Fprint(out, "reel\t35.0s\n")
+			time.Sleep(30 * time.Second)
+			fmt.Fprint(out, "FAIL\tgithub.com/fapost-reel/reel/adapters/project/git\t30.0s\nFAIL")
+			return errors.New("exit status 1")
 		}}
 		var out bytes.Buffer
 		if (maker{run: w.run, out: &out}).tested(context.Background(), t.TempDir()) {
-			t.Error("a set that failed passed")
+			t.Error("tests that failed passed")
 		}
-		said := out.String()
-		for _, want := range []string{
-			"Testing on this Mac, which takes several minutes: " + strings.Join(macTests, " ") + "\n",
-			"output of " + broken + "\nfailed after 10s: " + broken + ": exit status 1\n",
-			"still testing after 30s: " + slow + "\n",
-			"still testing after 1m0s: " + slow + "\n",
-			"passed after 1m10s: " + slow + "\n",
-		} {
-			if !strings.Contains(said, want) {
-				t.Errorf("%q is not said:\n%s", want, said)
-			}
-		}
-		if strings.Contains(said, "output of "+slow) || len(w.ran) != len(macTests) {
-			t.Errorf("%d sets ran:\n%s", len(w.ran), said)
+		want := `Testing on this Mac, which takes several minutes: ./cmd/reel/ ./adapters/project/git/ ./internal/turn/
+in-turn: waiting for the turn, held by /other since 10:00:00
+still waiting for the turn after 30s
+in-turn: waited 40 s
+still testing after 20s: ./cmd/reel/ (0 of 3 done)
+ok  	github.com/fapost-reel/reel/cmd/reel	35.0s
+still testing after 50s: ./adapters/project/git/ (1 of 3 done)
+FAIL	github.com/fapost-reel/reel/adapters/project/git	30.0s
+FAIL
+The tests of this Mac failed after 1m5s
+`
+		if out.String() != want {
+			t.Errorf("said:\n%s\nwant:\n%s", out.String(), want)
 		}
 	})
-}
-
-// Every package with tests that Linux leaves out is tested on this Mac before a build may take over.
-func TestTheMacTestsMissNoPackage(t *testing.T) {
-	root := filepath.Join("..", "..")
-	found := 0
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() && (d.Name() == "node_modules" || path != root && strings.HasPrefix(d.Name(), ".") && d.Name() != "..") {
-			return filepath.SkipDir
-		}
-		if !strings.HasSuffix(d.Name(), "_test.go") {
-			return nil
-		}
-		content, err := os.ReadFile(path)
-		if err != nil || !strings.HasSuffix(d.Name(), "_darwin_test.go") && !strings.Contains(string(content), "\n//go:build darwin") && !strings.HasPrefix(string(content), "//go:build darwin") {
-			return err
-		}
-		found++
-		dir, err := filepath.Rel(root, filepath.Dir(path))
-		if err != nil {
-			return err
-		}
-		covered := slices.ContainsFunc(macTests, func(pattern string) bool {
-			base := strings.TrimSuffix(strings.TrimPrefix(pattern, "./"), "/...")
-			return dir == base || strings.HasPrefix(dir, base+"/")
-		})
-		if !covered {
-			t.Errorf("the tests of %s run neither on GitHub nor before a switch", dir)
-		}
-		return nil
-	})
-	if err != nil || found == 0 {
-		t.Fatal(found, err)
-	}
 }
