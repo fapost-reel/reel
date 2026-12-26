@@ -110,6 +110,20 @@ func TestTheBranchAsItWasSeenLast(t *testing.T) {
 	if got["stale"] != true || got["commit"] != tip || len(got["changes"].([]any)) != 2 || got["why"] != "The forge was not reached: no network." {
 		t.Errorf("silent: %v", got)
 	}
+	if got := read(e, at+"?live=1"); got["stale"] != true || got["why"] != "The forge was not reached: no network." {
+		t.Errorf("live after silent: %v", got)
+	}
+}
+
+// A live message comes at every step of a run: after a forge that never answered it asks it nothing.
+func TestALiveMessageDoesNotAskASilentForge(t *testing.T) {
+	l := &leader{read: []lead.Release{{Why: "no network"}}}
+	e, at := served(t, l)
+	read(e, at)
+	got := read(e, at+"?live=1")
+	if len(l.known) != 2 || l.known[1] == nil || got["why"] != "No network." || got["stale"] != false || got["commit"] != "" {
+		t.Errorf("told %v: %v", l.known, got)
+	}
 }
 
 // With no forge answer yet there is no branch to show, and a Reel that reads nothing says why.

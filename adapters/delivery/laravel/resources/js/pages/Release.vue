@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ask } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
+import CopyId from '../components/CopyId.vue'
 import Icon from '../components/Icon.vue'
 import Status from '../components/Status.vue'
 import { forgeWords } from '../forge'
@@ -53,8 +54,6 @@ async function load(live = false) {
     // What a full reading could not do stands until the next one.
     if (!live || got.error) failed.value = got.error
     if (got.error) return
-    // A reading of the tasks alone says nothing of the forge, so what was said of it stands.
-    if (live && read.value?.stale) got = { ...got, stale: true, why: read.value.why }
     read.value = got
 }
 
@@ -123,7 +122,7 @@ const request = (n: number) => (n ? forge.value.Request + ' ' + forge.value.sigi
                     <p v-if="!read.plan.waits.length" class="rel-line c2">{{ read.plan.chosen ? 'Everything chosen is merged.' : 'The release waits for nothing.' }}</p>
                     <ul v-else>
                         <li v-for="t in read.plan.waits" :key="t.id" class="rel-row">
-                            <div class="what"><b>{{ t.title || t.id }}</b><code>{{ t.id }}</code></div>
+                            <div class="what"><b>{{ t.title || t.id }}</b><code>{{ t.id }}</code><CopyId :id="t.id" /></div>
                             <Status :said="standing(t)" />
                             <span class="why c2">{{ detail(t) }}</span>
                         </li>
@@ -134,7 +133,7 @@ const request = (n: number) => (n ? forge.value.Request + ' ' + forge.value.sigi
                     <p v-if="!read.changes.length" class="rel-line c2">Nothing is merged since {{ since }}.</p>
                     <ul v-else>
                         <li v-for="c in changes" :key="c.commit" class="rel-row">
-                            <div class="what"><b>{{ c.title }}</b><code v-if="c.task">{{ c.task }}</code><span v-else class="c3">no task</span></div>
+                            <div class="what"><b>{{ c.title }}</b><template v-if="c.task"><code>{{ c.task }}</code><CopyId :id="c.task" :key="c.task" /></template><span v-else class="c3">no task</span></div>
                             <Status :said="merged" />
                             <span class="why c2">{{ request(c.request) }}</span>
                             <span class="n c3">{{ day(c.at) }}</span>
@@ -150,7 +149,7 @@ const request = (n: number) => (n ? forge.value.Request + ' ' + forge.value.sigi
                     <p v-if="!read.queue.length" class="rel-line c2">The queue holds nothing else.</p>
                     <ul v-else>
                         <li v-for="t in queue" :key="t.id" class="rel-row">
-                            <div class="what"><b>{{ t.title || t.id }}</b><code>{{ t.id }}</code></div>
+                            <div class="what"><b>{{ t.title || t.id }}</b><code>{{ t.id }}</code><CopyId :id="t.id" /></div>
                             <Status :said="standing(t)" />
                             <span class="why c2">{{ detail(t) }}</span>
                         </li>

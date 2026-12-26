@@ -5,7 +5,7 @@
 .rel-head p { max-width: 90ch; }
 .rel-row { display: grid; grid-template-columns: minmax(200px, 1.6fr) 150px minmax(0, 1.2fr) 96px; gap: 4px 18px; align-items: center; min-height: 40px; padding: 6px 18px; border-bottom: 1px solid var(--line); }
 .rel-row > * { min-width: 0; overflow-wrap: anywhere; }
-.rel-row .what b, .rel-row .what code, .rel-row .what .c3 { display: block; }
+.rel-row .what b, .rel-row .what > .c3 { display: block; }
 .rel-row code { color: var(--ink3); }
 .rel-row .n { text-align: right; }
 .rel-line { padding: 6px 18px; border-bottom: 1px solid var(--line); }

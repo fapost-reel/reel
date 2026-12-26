@@ -1,6 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick, ref, type Ref } from 'vue'
+import { ref, type Ref } from 'vue'
 import answered from './release.fixture.json?raw'
 import type { Read, Task } from './release'
 import Release from './pages/Release.vue'
@@ -55,8 +55,9 @@ describe('the release page', () => {
         expect(section(page, 'In the queue').find('h2').text()).toBe('In the queue 2 The order is set on the page Queue.')
         expect(said(rows(page, 'In the queue')[0]!)).toEqual(['Conversations go on', 'conversations-live-on', 'Running', 'Autopilot, P5'])
         expect(said(rows(page, 'In the queue')[1]!)).toEqual(['Say what Reel cannot carry', 'what-reel-cannot-carry', 'In the queue', 'Waits for connect-a-project'])
-        // Nothing here plans or changes a release.
-        expect(page.findAll('button')).toHaveLength(0)
+        // Each id can be copied, and nothing here plans or changes a release.
+        expect(page.findAll('button').map((b) => b.attributes('aria-label'))).toEqual(
+            ['connect-a-project', 'project-conversations', 'conversations-live-on', 'what-reel-cannot-carry'].map((id) => 'Copy the id ' + id))
         expect(asked()).toEqual(['/projects/p/release/read'])
     })
 
@@ -142,7 +143,11 @@ describe('the release page', () => {
         await flushPromises()
         expect(asked().at(-1)).toBe('/projects/p/release/read?live=1')
         expect(page.text()).toContain('The queue holds nothing else.')
-        await nextTick()
+        // What the handler says of the forge at a live message is what the page says.
+        answer = { ...fixture(), stale: true, why: 'The forge was not reached.' }
+        await page.setProps({ now: '2026-12-25T09:07:00Z' })
+        await flushPromises()
+        expect(page.find('.banner').text()).toContain('as it was last seen. The forge was not reached.')
     })
 
     it('stands in the rail after the queue', () => {

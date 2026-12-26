@@ -33,10 +33,17 @@ type Handler struct {
 	Now      func() time.Time
 	Log      *slog.Logger
 
-	// last is the branch of each project as it was last read, for a live message and for a forge
-	// that stops answering.
+	// last is what was last read of each project's branch, for a live message and for a forge that
+	// stops answering.
 	mu   sync.Mutex
-	last map[string]released.Since
+	last map[string]kept
+}
+
+// kept is the branch as it was last read, zero when it never was, and why the latest asking brought
+// nothing newer, "" when it did.
+type kept struct {
+	since released.Since
+	why   string
 }
 
 // within bounds a request over all, in place of the framework's 30 s.
@@ -160,36 +167,43 @@ func (h *Handler) Read(r *web.Request) *web.Response {
 	return web.JSON(out)
 }
 
-// read takes the branch from the leader, or from what was read before: for a live message, and where
-// the forge no longer answers, which is then stale.
+// read takes the branch from the leader, or from what was read before: for a live message, which
+// asks the forge nothing whatever it said, and where the forge no longer answers. A branch that was
+// read before is then stale.
 func (h *Handler) read(ctx context.Context, project string, live bool) (lead.Release, bool, error) {
 	h.mu.Lock()
 	last, ok := h.last[project]
 	h.mu.Unlock()
-	if live && ok {
-		got, err := h.Reader.ReadRelease(ctx, project, &last)
-		return got, false, err
-	}
-	got, err := h.Reader.ReadRelease(ctx, project, nil)
-	if err != nil {
-		return got, false, err
-	}
-	if got.Why != "" {
-		if !ok {
+	var got lead.Release
+	var err error
+	if !live || !ok {
+		if got, err = h.Reader.ReadRelease(ctx, project, nil); err != nil {
+			return got, false, err
+		}
+		if got.Why == "" {
+			last, ok = kept{since: got.Since}, true
+			h.keep(project, last)
 			return got, false, nil
 		}
-		why := got.Why
-		got, err = h.Reader.ReadRelease(ctx, project, &last)
-		got.Why = why
-		return got, true, err
+		// The branch read before stays; with none there is only why.
+		last.why = got.Why
+		h.keep(project, last)
+		if last.since.Tip == "" {
+			return got, false, nil
+		}
 	}
+	got, err = h.Reader.ReadRelease(ctx, project, &last.since)
+	got.Why = last.why
+	return got, last.why != "" && last.since.Tip != "", err
+}
+
+func (h *Handler) keep(project string, last kept) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.last == nil {
-		h.last = map[string]released.Since{}
+		h.last = map[string]kept{}
 	}
-	h.last[project] = got.Since
-	return got, false, nil
+	h.last[project] = last
 }
 
 func shown(t lead.ReleaseTask, state string) task {
