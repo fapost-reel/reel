@@ -47,7 +47,8 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     begins and ends them after ship, as events of the completed run (adr-20261225-an-external-stage-is-events-after-a-completed-run);
   - **builds** (`domain/builds`) — what `builds.json` holds, which build may take over the records (a release alone), which builds are kept and when
     going back is allowed (convention-core-ports);
-  - **release** (`domain/release`) — whether a change raises the version the project declares, and what a release tag and the change log say;
+  - **release** (`domain/release`) — whether a change raises the version the project declares, what a release tag and the change log say, and what a
+    project's branch holds since its last release and by which rules it releases (adr-20261226-a-release-is-a-queued-task-whose-notes-reach-the-tip-of-main);
   - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks and its merge.
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL; it copies them before a migration,
   puts the copy back when one fails and refuses those of a newer build, convention-core-ports),

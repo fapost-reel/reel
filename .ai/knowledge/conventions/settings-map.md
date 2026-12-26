@@ -22,6 +22,8 @@ same change.
 - The project's tracker is in `.reel/tracker.md`, beside the process, and a person's consent to it in the database
   (adr-20261224-an-issue-is-read-by-a-short-step).
 - The project's scripts after a pull request is opened or merged are listed in `.reel/hooks.yaml`, and a person's yes to their text is in the database.
+- How a project releases, the file of the number, the file of the notes and the form of the tag, stands in its knowledge document
+  `convention-releases`, which Reel asks for once and reads from the default branch.
 - The stages of a route that happen outside Reel are in `.reel/process.yaml`, each with its `signal`; the one signal is `person`.
 - A setting of Reel is listed in `settings.All()` (`domain/settings/settings.go`).
 - `TestEverySettingHasARow` (`domain/settings/map_test.go`) holds the first two tables to `jig config keys --json` and to
@@ -67,7 +69,7 @@ A decision is one of:
 | `autopilot.unattended` | Own | `autopilot` | The "Without stops" position of the switch |
 | `autopilot.parallel` | Own | `parallel` | "Tasks at a time" of the project, 1 to 64, 1 unless set; the machine's limit stands beside it |
 | `autopilot.runner` | Not needed | — | Reel carries a run itself |
-| `agent.ci_timeout` | Own | `checks_wait` | "Wait for checks" before a merge, 1 to 1440 minutes, 30 unless set |
+| `agent.ci_timeout` | Own | `checks_wait` | "Wait for checks" before a merge, 1 to 1440 minutes, 30 unless set; a release that waits holds the other merges no longer than this |
 | `github.account` | Own | `account` | The project's account, on GitHub or on its GitLab |
 | `release.merge` | Not needed | — | Every raise of the version waits for a person, a minor one too, where Jig may let the agent merge it: adr-20261223-a-raised-version-waits-for-a-person |
 | `route.depth` | Own | `route_depth` | "Route depth" of the project, `full` or `lean`, `full` unless set. A task's own `route_depth` in its `state` wins; `hotfix` is a task's alone and such a task runs alone |
