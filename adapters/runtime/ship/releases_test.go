@@ -582,3 +582,119 @@ func TestAReleaseThatBroughtMoreThanWasSentIsListed(t *testing.T) {
 		})
 	}
 }
+
+// chosen reads the releases of the tags with the prefix "v".
+func (r *releasing) chosen(known release.Described) release.Since {
+	r.t.Helper()
+	r.push()
+	v := "v"
+	got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", &v, known)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return got
+}
+
+// severalOf is a world with things released apart, whose releases before the last are tagged.
+func severalOf(t *testing.T) *releasing {
+	t.Helper()
+	r := newReleasing(t)
+	r.tag("1.0.0", r.commit("plain.txt", "Plain 1.0.0"))
+	r.tag("v1.1.0", r.commit("old.txt", "Release 1.1.0"))
+	return r
+}
+
+// described commits a release that says how far its notes go: to the commit before it.
+func (r *releasing) described(name string) (noted, made string) {
+	r.t.Helper()
+	noted = r.commit(name+".noted", "Noted "+name)
+	return noted, r.commit(name, "Release\n\nRelease-Notes-Through: "+noted)
+}
+
+// Among tags of several prefixes too a tag set after more was merged hides nothing: it is of the
+// oldest release since the tag before it that says how far its notes go, a line naming no prefix.
+func TestATagOfSeveralPrefixesSetAfterMoreWasMerged(t *testing.T) {
+	t.Parallel()
+	later := func(r *releasing) (y, x, z string) {
+		y = r.commit("y.txt", "Y")
+		x = r.commit("x.txt", "X")
+		r.tag("v1.2.0", x)
+		return y, x, r.commit("z.txt", "Z")
+	}
+	check := func(t *testing.T, got release.Since, made, noted string, listed ...string) {
+		t.Helper()
+		if got.Release != made || got.Through != noted || got.Untagged || got.Tag.Name != "v1.2.0" || got.Tagged.IsZero() || !slices.Equal(shas(got), listed) {
+			t.Errorf("release %s, want %s: %v, want %v: %+v", got.Release, made, shas(got), listed, got.Tag)
+		}
+	}
+	t.Run("one release before the tag", func(t *testing.T) {
+		t.Parallel()
+		r := severalOf(t)
+		noted, made := r.described("release.txt")
+		y, x, z := later(r)
+		check(t, r.chosen(release.Described{}), made, noted, z, x, y)
+		// With Reel's record of it, which nothing but the line bears out.
+		v := "v"
+		got := r.chosen(release.Described{Through: noted, Request: 12, Sent: strings.Repeat("f", 40), Number: "1.2.0", Prefix: &v})
+		check(t, got, made, noted, z, x, y)
+		if !got.Recorded {
+			t.Error("not by the record")
+		}
+	})
+	t.Run("two releases before the tag", func(t *testing.T) {
+		t.Parallel()
+		r := severalOf(t)
+		noted, first := r.described("first.txt")
+		notedSecond, second := r.described("second.txt")
+		y, x, z := later(r)
+		check(t, r.chosen(release.Described{}), first, noted, z, x, y, second, notedSecond)
+	})
+	t.Run("another thing's tagged release is not ours", func(t *testing.T) {
+		t.Parallel()
+		r := severalOf(t)
+		_, other := r.described("api.txt")
+		r.tag("api-2.0.0", other)
+		noted, made := r.described("release.txt")
+		y, x, z := later(r)
+		check(t, r.chosen(release.Described{}), made, noted, z, x, y)
+	})
+	t.Run("tagged on its own commit", func(t *testing.T) {
+		t.Parallel()
+		r := severalOf(t)
+		_, other := r.described("api.txt")
+		r.tag("api-2.0.0", other)
+		noted, made := r.described("release.txt")
+		r.tag("v1.2.0", made)
+		check(t, r.chosen(release.Described{}), made, noted)
+	})
+	t.Run("a release after the tag is not recognised", func(t *testing.T) {
+		t.Parallel()
+		r := severalOf(t)
+		made := r.commit("release.txt", "Release 1.2.0")
+		r.tag("v1.2.0", made)
+		notedAfter, after := r.described("untagged.txt")
+		got := r.chosen(release.Described{})
+		if got.Release != made || got.Untagged || !slices.Equal(shas(got), []string{after, notedAfter}) {
+			t.Errorf("release %s, want %s: %v", got.Release, made, shas(got))
+		}
+	})
+}
+
+// A proven release whose line was lost is the boundary also where a later commit carries a tag whose
+// number is not later than its own.
+func TestATagOfAnEarlierNumberAfterAProvenRelease(t *testing.T) {
+	t.Parallel()
+	r := newReleasing(t)
+	noted, sent := r.drafted()
+	made := r.squashed("Release")
+	after := r.commit("x.txt", "X")
+	r.tag("v1.1.5", after)
+	r.push()
+	got, err := r.ship.SinceRelease(context.Background(), r.person, "ada", nil, release.Described{Through: noted, Request: 12, Sent: sent, Number: "1.2.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Release != made || got.Through != noted || !got.Untagged || !got.Recorded || !slices.Equal(shas(got), []string{after}) {
+		t.Errorf("release %s, want %s: %v, %+v", got.Release, made, shas(got), got)
+	}
+}

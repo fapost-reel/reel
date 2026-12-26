@@ -45,12 +45,15 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix
 	}
 	out := release.Since{Tip: tip}
 	tags, prefixes := release.Ranked(listed)
+	// others are the tags of the things released apart from the chosen one.
+	var others []release.Tag
 	several := len(prefixes) > 1
 	if several {
 		out.Prefixes = prefixes
 		if prefix == nil || !slices.Contains(prefixes, *prefix) {
 			return out, nil
 		}
+		others = slices.DeleteFunc(slices.Clone(tags), func(t release.Tag) bool { return t.Prefix == *prefix })
 		tags = slices.DeleteFunc(tags, func(t release.Tag) bool { return t.Prefix != *prefix })
 	}
 
@@ -81,10 +84,22 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix
 	// A release that is merged and not yet tagged tells of itself in its commit, and the nearer the
 	// tip of the two is the last. Among several things released apart such a commit does not say
 	// whose it is, and taking another's would leave changes untold.
+	// A tag of one of several set after more was merged is taken back to the release that says how far
+	// its notes go, by a rule of its own.
+	tagAt := at
+	if several && at >= 0 {
+		if at, err = line.releasedBy(ctx, there, mine, dir, at, tags[last+1:], others); err != nil {
+			return none, err
+		}
+	}
 	if !several {
-		described, err := line.described(ctx, mine)
+		places, err := line.described(ctx, mine, len(line.commits), 1)
 		if err != nil {
 			return none, err
+		}
+		described := -1
+		if len(places) > 0 {
+			described = places[0]
 		}
 		through, noted := line.at[known.Through]
 		switch {
@@ -141,7 +156,10 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix
 		}
 		switch {
 		case made >= 0:
-			if at < 0 || made <= at || tagged {
+			// A boundary that a tag set, of a number not later than this release's, is not of a release
+			// made since: a line nearer the tip is.
+			earlier := at == tagAt && at >= 0 && !out.Untagged && !release.Later(known.Number, out.Tag.Number)
+			if at < 0 || made <= at || tagged || earlier {
 				out.Untagged = !tagged && (out.Untagged || at != made)
 				at, recorded = made, through
 				if more {
@@ -323,16 +341,67 @@ func (l firstParentLine) taggedSince(ctx context.Context, there remote, mine rep
 	return false, nil
 }
 
-// described is where on the line the newest commit that says what a release describes came, -1 when
-// none says it.
-func (l firstParentLine) described(ctx context.Context, mine repo) (int, error) {
-	tip := l.commits[0].SHA
-	out, err := mine.run(ctx, nil, "log", "-z", "--date-order", "--grep=^Release-Notes-Through:", "--format=%H%x00%B", tip, "--")
-	if err != nil {
-		return -1, refuse(executors.Configuration, "%w", err)
+// releasedBy is where the release of the tag at the place came, among several things released apart:
+// the oldest commit that says how far its notes go, from the tag back to the tag of the same prefix
+// before it, since such a line names no prefix and too long a list is the lesser harm. One that a tag
+// of another prefix stands at is that thing's. The tag's own place where there is none. lower are the
+// tags of the prefix after the one at place, greatest first.
+func (l firstParentLine) releasedBy(ctx context.Context, there remote, mine repo, dir string, place int, lower, others []release.Tag) (int, error) {
+	before := len(l.commits)
+	for _, tag := range lower {
+		at, err := l.beside(ctx, there, mine, dir, tag)
+		if err != nil {
+			return -1, err
+		}
+		// One set out of order, nearer the tip, bounds nothing.
+		if at >= place {
+			before = at
+			break
+		}
 	}
+	lines, err := l.described(ctx, mine, before, 0)
+	if err != nil {
+		return -1, err
+	}
+	// Oldest first.
+	slices.Sort(lines)
+	slices.Reverse(lines)
+	var taken map[int]bool
+	for _, n := range lines {
+		if n <= place || n >= before {
+			continue
+		}
+		if taken == nil {
+			taken = map[int]bool{}
+			for _, tag := range others {
+				at, err := l.beside(ctx, there, mine, dir, tag)
+				if err != nil {
+					return -1, err
+				}
+				taken[at] = true
+			}
+		}
+		if !taken[n] {
+			return n, nil
+		}
+	}
+	return place, nil
+}
+
+// described are the places on the line of the commits that say what a release describes and came
+// after the commit at before, the newest commit's first, at most limit of them when limit is not 0.
+func (l firstParentLine) described(ctx context.Context, mine repo, before, limit int) ([]int, error) {
+	revisions := l.commits[0].SHA
+	if before < len(l.commits) {
+		revisions = l.commits[before].SHA + ".." + revisions
+	}
+	out, err := mine.run(ctx, nil, "log", "-z", "--date-order", "--grep=^Release-Notes-Through:", "--format=%H%x00%B", revisions, "--")
+	if err != nil {
+		return nil, refuse(executors.Configuration, "%w", err)
+	}
+	var places []int
 	fields := strings.Split(string(out), "\x00")
-	for i := 0; i+1 < len(fields); i += 2 {
+	for i := 0; i+1 < len(fields) && (limit == 0 || len(places) < limit); i += 2 {
 		commit := fields[i]
 		if through := release.Through(fields[i+1]); through == "" {
 			continue
@@ -345,11 +414,13 @@ func (l firstParentLine) described(ctx context.Context, mine repo) (int, error) 
 			return !ok
 		})
 		if failed != nil {
-			return -1, failed
+			return nil, failed
 		}
-		return held - 1, nil
+		if held > 0 {
+			places = append(places, held-1)
+		}
 	}
-	return -1, nil
+	return places, nil
 }
 
 func ancestor(ctx context.Context, mine repo, commit, of string) (bool, error) {
