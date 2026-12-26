@@ -31,7 +31,7 @@ func TestTheSetOfToolsIsClosed(t *testing.T) {
 			t.Errorf("%s: %v %s", tool.Name, err, tool.InputSchema)
 		}
 	}
-	want := []string{"projects", "queue", "runs", "run", "task", "specs", "spec", "waiting", "file_tasks", "edit_task", "change_queue", "start_task", "pause_run", "resume_run", "stop_stage", "propose"}
+	want := []string{"projects", "queue", "runs", "run", "task", "specs", "spec", "waiting", "file_tasks", "edit_task", "change_queue", "start_task", "small_fix", "pause_run", "resume_run", "stop_stage", "propose"}
 	if !slices.Equal(names, want) {
 		t.Errorf("tools = %v", names)
 	}
@@ -293,6 +293,55 @@ func TestAProposalAndWhatWaits(t *testing.T) {
 	said = f.must(f.root, "waiting", `{}`)
 	if err := json.Unmarshal([]byte(said), &waiting); err != nil || len(waiting.Decided) != 1 || waiting.Decided[0].State != "declined" || waiting.Decided[0].By != "person" {
 		t.Errorf("%v %s", err, said)
+	}
+}
+
+// A small fix is filed as a T0, started and never queued, in the session's project alone, and what
+// reads it says that it is one.
+func TestASmallFixIsStartedAndNeverQueued(t *testing.T) {
+	f := newFixture(t)
+	f.must(f.root, "file_tasks", two)
+	queue := filepath.Join(f.root, ".ai", "runtime", "queue")
+	before, err := os.ReadFile(queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var started struct{ Task, Run, Page string }
+	if err := json.Unmarshal([]byte(f.must(f.root, "small_fix", `{"id":"word","title":"The word","goal":"Change the word in a.go.","notes":"Only there."}`)), &started); err != nil ||
+		started.Task != "word" || started.Run == "" || started.Page != "http://reel.localhost:4747/projects/"+f.project+"/runs/"+started.Run {
+		t.Fatalf("%v %+v", err, started)
+	}
+	if now, _ := os.ReadFile(queue); string(now) != string(before) {
+		t.Errorf("the queue changed: %q", now)
+	}
+	brief, err := os.ReadFile(filepath.Join(f.root, ".ai", "workspace", "tasks", "word", "task.md"))
+	if err != nil || !strings.Contains(string(brief), "Change the word in a.go.") || !strings.Contains(string(brief), "Only there.") {
+		t.Errorf("%v %s", err, brief)
+	}
+	state, err := os.ReadFile(filepath.Join(f.root, ".ai", "workspace", "tasks", "word", "state"))
+	if err != nil || !strings.Contains(string(state), "class: T0\n") {
+		t.Errorf("%v %s", err, state)
+	}
+	for _, name := range []string{"runs", "run"} {
+		args := `{}`
+		if name == "run" {
+			args = `{"run":"` + started.Run + `"}`
+		}
+		if said := f.must(f.root, name, args); !strings.Contains(said, `"fix":true`) {
+			t.Errorf("%s does not say that it is a fix: %s", name, said)
+		}
+	}
+	for _, args := range []string{
+		`{"project":"` + f.project + `","id":"other","goal":"Do."}`,
+		`{"id":"nogoal"}`,
+		`{"id":"key","goal":"ghp_` + strings.Repeat("a1B2", 9) + `"}`,
+	} {
+		if text, failed := f.call(f.other, "small_fix", args); !failed {
+			t.Errorf("%s: %s", args, text)
+		}
+	}
+	if !strings.Contains(tools.Instructions, "small_fix") {
+		t.Error("the instructions do not say when to take it")
 	}
 }
 

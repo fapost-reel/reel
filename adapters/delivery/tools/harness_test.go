@@ -19,6 +19,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	jig "github.com/fapost-reel/reel/adapters/tasks/jig"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
 )
 
@@ -26,6 +27,25 @@ type machine struct{ engine *nodes.Engine }
 
 func (m machine) StartManual(ctx context.Context, project, task string) (nodes.Run, error) {
 	return m.engine.StartManual(ctx, project, task, "abc")
+}
+
+// StartFix does as the leader does, but for the network and the tree.
+func (m machine) StartFix(ctx context.Context, project string, task nodes.NewTask, existing bool, hold func() func()) (nodes.Run, error) {
+	defer hold()()
+	if !existing {
+		if err := m.engine.CreateFix(ctx, project, task); err != nil {
+			return nodes.Run{}, err
+		}
+	}
+	chosen, err := m.engine.PrepareFix(ctx, project, task.ID, "abc")
+	if err != nil {
+		return nodes.Run{}, err
+	}
+	var p nodes.Project
+	if err := m.engine.Store.Read(ctx, func(tx nodes.Tx) (err error) { p, err = tx.Project(project); return err }); err != nil {
+		return nodes.Run{}, err
+	}
+	return m.engine.StartFix(ctx, project, task.ID, chosen, filepath.Join(os.TempDir(), "reel-fix", task.ID), p.Reach)
 }
 
 func (m machine) Stands(context.Context, string) error { return nil }
@@ -87,8 +107,10 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
+	source := processtest.New()
+	source.Proc.Routes[process.T0] = processtest.Route(process.T0)
 	engine := &nodes.Engine{Version: "reel-test", Store: store, Content: files.New(data),
-		Tasks: jig.Tasks{Now: time.Now}, Source: processtest.New(), Now: time.Now}
+		Tasks: jig.Tasks{Now: time.Now}, Source: source, Now: time.Now}
 	f := &fixture{T: t, ctx: ctx, engine: engine, store: store, root: repository(t), other: repository(t)}
 	p, err := engine.AddProject(ctx, f.root)
 	if err != nil {

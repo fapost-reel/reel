@@ -44,6 +44,7 @@ type Run struct {
 	Task       string    `json:"task"`
 	Class      string    `json:"class"`
 	Mode       string    `json:"mode"`
+	Fix        bool      `json:"fix"`
 	Status     string    `json:"status"`
 	Need       string    `json:"need"`
 	Reason     string    `json:"reason"`
@@ -246,7 +247,7 @@ func NewRun(tx nodes.Tx, r nodes.Run) (Run, error) {
 
 func newRun(tx nodes.Tx, r nodes.Run, s standing) (Run, error) {
 	out := Run{
-		ID: r.ID, Task: r.Task, Class: string(r.Class), Mode: string(r.Mode), Status: string(r.Status),
+		ID: r.ID, Task: r.Task, Class: string(r.Class), Mode: string(r.Mode), Fix: r.Fix, Status: string(r.Status),
 		Need: string(r.Need), Reason: r.Reason, Evaluation: string(r.Evaluation()), CreatedAt: r.CreatedAt,
 		AsksMerge: s.asks, Script: s.script, Finished: s.finished,
 	}

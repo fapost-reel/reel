@@ -131,7 +131,7 @@ func TestTheLevelInTheListOfTasks(t *testing.T) {
 func said(e *reeltest.Env, run string) {
 	e.Helper()
 	hold(e, run)
-	e.Must(e.Engine.Send(e.Ctx, run, yes))
+	e.Must(e.Engine.Send(e.Ctx, run, yes, false))
 }
 
 // shippedForMerge is a manual run of the level merge that sent its pull request and has ended.

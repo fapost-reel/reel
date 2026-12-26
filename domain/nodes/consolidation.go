@@ -103,7 +103,7 @@ func (e *Engine) settleKnowledge(ctx context.Context, run Run, project Project, 
 	var judged knowledge.Settled
 	finished, inTree, err := e.Keeper.Settle(ctx, project.Path, run.Tree, change, written, func(after knowledge.Base, outside []string) (knowledge.Edits, error) {
 		judged = knowledge.Settle(before, after, named, day, !team.FrontmatterOptional)
-		if refused := append(touchedOutside(run.Mode, before, after, outside), judged.Refused...); len(refused) > 0 {
+		if refused := append(touchedOutside(!run.InCheckout(), before, after, outside), judged.Refused...); len(refused) > 0 {
 			if more := len(refused) - refusedLines; more > 0 {
 				refused = append(refused[:refusedLines], fmt.Sprintf("and %d more", more))
 			}
@@ -148,16 +148,16 @@ func (e *Engine) changeWritten(ctx context.Context, run Run) (out artifacts.Chan
 // touchedOutside refuses what the stage did beside the knowledge. In a tree of Reel's own only the
 // agent wrote; in a checkout a person may have, and ship says of that what it always did. A linked
 // source is a person's to change in either.
-func touchedOutside(mode Mode, before, after knowledge.Base, outside []string) (refused []string) {
+func touchedOutside(own bool, before, after knowledge.Base, outside []string) (refused []string) {
 	linked := append(before.Linked(), after.Linked()...)
 	for _, p := range outside {
 		switch {
-		case slices.Contains(linked, p) && !mode.Autopilot():
+		case slices.Contains(linked, p) && !own:
 			// A person may have edited it in the checkout, and nobody can tell.
 			refused = append(refused, p+": a document links it as its source, and only a person changes it here: put back only what this stage changed in it itself; else leave the file as it is and say so in the report")
 		case slices.Contains(linked, p):
 			refused = append(refused, p+": a document links it as its source, and only a person changes it here: put it back, and name the section and the new text in the report")
-		case mode.Autopilot():
+		case own:
 			refused = append(refused, p+": changed after the verification, and this stage changes only the knowledge: put it back")
 		}
 	}

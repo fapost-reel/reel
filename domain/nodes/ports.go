@@ -329,6 +329,9 @@ type GateDecision struct {
 // Jig holds. They wrap ErrRefused, say what to do and write nothing. The autopilot asks neither:
 // Queue says what it may take.
 //
+// MayFix says what they hold against a small fix, which works in a tree of Reel's own: the epic of a
+// task's specification alone.
+//
 // IssuePattern is the project's task.issue_pattern as `jig task new` in the checkout reads it, the
 // zero value where none is set, and an error where it cannot be read. Create writes the issue the
 // pattern reads off the id, none where it cannot be read, and Check refuses what Jig refuses of the
@@ -375,6 +378,7 @@ type Tasks interface {
 	ReplaceBrief(root, id string, content []byte, expected string) error
 	MayStart(root, id string) error
 	MayStartNew(root string, task NewTask) error
+	MayFix(root string, task NewTask) error
 	ChangeQueue(root string, change QueueChange) error
 	Prune(root string, dry bool, revision *int64, working []string) (Pruned, error)
 	SetGate(root, id string, gate GateRecord) error

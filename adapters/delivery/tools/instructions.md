@@ -12,6 +12,9 @@ Which tool when:
 - Order and dependencies: `queue` for the `revision`, then `change_queue`. It moves and ties queued tasks only.
 - Start a task now, as the Start button does: `start_task`, with a task id or `next`. It runs in the person's
   checkout and is refused while that has changes; tell the person what the refusal says.
+- A small change the person asks for now ("fix that"): `small_fix`. It starts at once beside their work, is never
+  queued, and its one yes on the page sends it and, at the level merge, merges it. When it refuses, say why and ask what to do: do not file
+  or start the same work another way until they say.
 - `pause_run` lets the stage under way finish. `resume_run` takes the `node` and `stop` that `run` showed.
   `stop_stage` takes the `attempt` that `run` showed as stoppable.
 

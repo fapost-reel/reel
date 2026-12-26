@@ -246,6 +246,7 @@ type View struct {
 	Task    string   `json:"task"`
 	Status  string   `json:"status"`
 	Mode    string   `json:"mode"`
+	Fix     bool     `json:"fix,omitempty"`
 	Class   string   `json:"class"`
 	Waiting *Waiting `json:"waiting"`
 	Control
@@ -275,7 +276,7 @@ func Read(ctx context.Context, store nodes.Store, content nodes.Content, project
 		if run.Project != project {
 			return nodes.ErrNotFound
 		}
-		v = View{ID: run.ID, Task: run.Task, Status: string(run.Status), Mode: string(run.Mode), Class: string(run.Class), Stages: []Stage{}}
+		v = View{ID: run.ID, Task: run.Task, Status: string(run.Status), Mode: string(run.Mode), Fix: run.Fix, Class: string(run.Class), Stages: []Stage{}}
 		made, err := tx.Nodes(run.ID)
 		if err != nil {
 			return err

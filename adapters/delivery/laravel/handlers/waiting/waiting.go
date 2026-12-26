@@ -195,6 +195,8 @@ type takeForm struct {
 	Answers []artifacts.Answer `json:"answers"`
 	// Digest names what the person was shown would be sent, for a send alone.
 	Digest string `json:"digest"`
+	// Merge is whether that named the merge too.
+	Merge bool `json:"merge"`
 }
 
 // Take is the person's press on a proposal.
@@ -204,7 +206,7 @@ func (h *Handler) Take(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	return h.press(r, func(project string, id int64) error {
-		return h.Acts.Take(r, project, id, acts.TakeInput{Answers: form.Answers, Digest: form.Digest})
+		return h.Acts.Take(r, project, id, acts.TakeInput{Answers: form.Answers, Digest: form.Digest, Merge: form.Merge})
 	})
 }
 

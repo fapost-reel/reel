@@ -90,7 +90,7 @@ func (f *fixture) merging(task string) nodes.Run {
 	if held, _ := f.claimShip(run.ID); !held {
 		f.Fatal("not held")
 	}
-	f.must(f.engine.Send(f.ctx, run.ID, digestShown))
+	f.must(f.engine.Send(f.ctx, run.ID, digestShown, false))
 	_, a := f.claimShip(run.ID)
 	pull, err := artifacts.EncodePullRequest(artifacts.PullRequestContent{Branch: "b", Commit: commit, URL: "https://example.invalid/pull/2", Number: 2})
 	f.must(err)
@@ -197,7 +197,7 @@ func kinds() []struct {
 		{nodes.ProposeSend, moved, func(f *fixture) (acts.ProposeInput, acts.TakeInput, func(), func() string) {
 			run := f.sending("a")
 			return acts.ProposeInput{Kind: nodes.ProposeSend, Run: run.ID, Reason: "the work is good"}, acts.TakeInput{Digest: digestShown},
-				func() { f.must(f.engine.Send(f.ctx, run.ID, digestShown)) }, decided(f, run.ID, "send")
+				func() { f.must(f.engine.Send(f.ctx, run.ID, digestShown, false)) }, decided(f, run.ID, "send")
 		}},
 		{nodes.ProposeMerge, "The merge question was answered or is about another commit.", func(f *fixture) (acts.ProposeInput, acts.TakeInput, func(), func() string) {
 			run := f.merging("a")
@@ -256,6 +256,19 @@ func TestAProposalDoesNothingByItself(t *testing.T) {
 
 // AC-02 and AC-04: a press does what the button of the run's page does, as the person, and the
 // journal holds the agent that proposed and the person that decided.
+// A press of a send carries what the person was shown of the merge: another state sends nothing.
+func TestAPressOfASendCarriesWhatWasShownOfTheMerge(t *testing.T) {
+	f := newFixture(t)
+	run := f.sending("a")
+	p, err := f.acts.Propose(f.agent, f.project, acts.ProposeInput{Kind: nodes.ProposeSend, Run: run.ID, Reason: "good"})
+	f.must(err)
+	err = f.acts.Take(f.ctx, f.project, p.ID, acts.TakeInput{Digest: digestShown, Merge: true})
+	if !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "look again") {
+		t.Fatalf("%v", err)
+	}
+	f.must(f.acts.Take(f.ctx, f.project, p.ID, acts.TakeInput{Digest: digestShown}))
+}
+
 func TestAPressDoesItAsThePerson(t *testing.T) {
 	want := map[nodes.ProposalKind]string{
 		nodes.ProposeAnswer: "person ", nodes.ProposeCancel: "person cancel", nodes.ProposeSend: "person send",

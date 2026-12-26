@@ -28,6 +28,8 @@ export interface RunEntry {
     task: string
     class: string
     mode: string
+    /** A small fix: a manual run in a tree of Reel's own, not in the checkout. */
+    fix?: boolean
     status: string
     need: string
     reason: string
@@ -194,6 +196,8 @@ export interface Changes {
 }
 
 export interface Run extends RunEntry {
+    /** The yes to sending was to the merge too. */
+    oneYes?: boolean
     /** Every run of the task, this one among them, the newest first. */
     runs?: TaskRun[]
     /** Every decision about the run and those it replaced, the oldest first. */
@@ -273,6 +277,8 @@ export interface Preview {
     digest: string
     /** How far a yes would take the run now. */
     to: Level
+    /** Whether a yes to this is to the merge too, once the checks pass. */
+    merges?: boolean
 }
 
 export interface Artifact {

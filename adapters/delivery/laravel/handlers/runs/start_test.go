@@ -49,6 +49,35 @@ func TestRunPressedTwice(t *testing.T) {
 	}
 }
 
+// A small fix works in a tree of its own: the checkout is not taken by it.
+func TestAFixLeavesTheCheckoutFree(t *testing.T) {
+	t.Parallel()
+	e := reeltest.New(t)
+	e.Engine.Source = &processtest.Source{Proc: processtest.Classes()}
+	task(e, "fix", process.T0)
+	task(e, "other", process.T1)
+	chosen, err := e.Engine.PrepareFix(e.Ctx, e.Project.ID, "fix", "abc")
+	e.Must(err)
+	_, err = e.Engine.StartFix(e.Ctx, e.Project.ID, "fix", chosen, filepath.Join(t.TempDir(), "tree"), e.Project.Reach)
+	e.Must(err)
+	d := e.Deps()
+	d.Machine = &machine{e: e}
+	url := e.Serve(d)
+	res, err := e.Client().Get(url + "/projects/" + e.Project.ID + "/tasks")
+	e.Must(err)
+	defer func() { _ = res.Body.Close() }()
+	var list struct{ Tasks []struct{ ID, Why string } }
+	e.Must(json.NewDecoder(res.Body).Decode(&list))
+	for _, t2 := range list.Tasks {
+		if t2.ID == "other" && t2.Why != "" {
+			t.Errorf("other: %q", t2.Why)
+		}
+	}
+	if len(list.Tasks) != 2 {
+		t.Errorf("%+v", list.Tasks)
+	}
+}
+
 // Jig starts a T0 to T2 task that says nothing of its goal and warns; T3 and T4 it refuses.
 func TestATaskWithoutAGoalIsStartedWithAWarning(t *testing.T) {
 	t.Parallel()

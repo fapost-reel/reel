@@ -28,7 +28,7 @@ func (l *Leader) tidy(ctx context.Context, id string) {
 	switch {
 	case err != nil:
 		l.log().Error("an ended run cannot be read", "run", id, "error", err)
-	case run.Mode == nodes.Manual:
+	case run.InCheckout():
 		l.checkout(ctx, run.Project)
 	case run.Status == nodes.RunCompleted:
 		l.removeTrees(ctx, false)
@@ -187,7 +187,7 @@ func (l *Leader) checkout(ctx context.Context, project string) {
 			return err
 		}
 		for _, r := range runs {
-			if r.Mode == nodes.Manual {
+			if r.InCheckout() {
 				run = r
 			}
 		}

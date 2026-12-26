@@ -126,6 +126,7 @@ type Tasks struct {
 	refused  map[string]error
 	// unstartable is what a start of a task is refused with.
 	unstartable map[string]error
+	uncreatable map[string]error
 	revision    int64
 	asked       map[string]bool
 	alter       func(string, *nodes.Queue)
@@ -243,6 +244,9 @@ func (t *Tasks) Check(_ string, n nodes.NewTask) error {
 func (t *Tasks) Create(_ string, n nodes.NewTask) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if err := t.uncreatable[n.ID]; err != nil {
+		return err
+	}
 	if t.all == nil {
 		t.all = map[string]nodes.TaskFiles{}
 	}
@@ -370,6 +374,9 @@ func (t *Tasks) MayStartNew(_ string, n nodes.NewTask) error {
 	defer t.mu.Unlock()
 	return t.unstartable[n.ID]
 }
+
+// MayFix refuses, as the adapter does, what RefuseStart says of the task's id.
+func (t *Tasks) MayFix(_ string, n nodes.NewTask) error { return t.MayStartNew("", n) }
 
 // RefuseStart makes a start of the task fail with err, until it is nil again.
 func (t *Tasks) RefuseStart(id string, err error) {
@@ -592,6 +599,16 @@ func (t *Tasks) FailQueue(err error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.queueErr = err
+}
+
+// FailCreate makes making the task's folder fail with err.
+func (t *Tasks) FailCreate(id string, err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.uncreatable == nil {
+		t.uncreatable = map[string]error{}
+	}
+	t.uncreatable[id] = err
 }
 
 // FailRead makes every read of a task fail with err, until it is nil again.
