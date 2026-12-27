@@ -85,6 +85,7 @@ type answer struct {
 	State, Error, Path, Project, Service, URL string
 	Moved, Add, Noted, NoRepository           bool
 	Accounts                                  []string
+	Branch                                    *struct{ Bare bool }
 	Plan                                      *struct {
 		Base, Digest, Branch string
 		Bare                 bool
@@ -325,6 +326,10 @@ func TestAFolderWithoutJigIsShownWhole(t *testing.T) {
 	got := e.connect(root, seen)
 	if got.State != "waits" || got.Error != "" {
 		t.Fatalf("%+v", got)
+	}
+	// Looked at anew, the waiting branch still says which steps it had.
+	if at := e.look(root); at.Branch == nil || !at.Branch.Bare {
+		t.Errorf("%+v", at.Branch)
 	}
 	shown := map[string]string{}
 	for _, f := range seen.Plan.Added {

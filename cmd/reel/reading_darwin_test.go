@@ -115,6 +115,18 @@ func TestAReadingLeavesTheFolderAsItWas(t *testing.T) {
 			}
 			agent := filepath.Base(left[0])
 			t.Cleanup(func() { must(t, d.box.Stop(context.Background(), agent)) })
+			forget := func() string {
+				res, err := d.v.client.Do(d.v.request(page, "/connect/forget", `{"path":`+strconv.Quote(folder)+`}`))
+				must(t, err)
+				defer res.Body.Close()
+				var said struct{ Error string }
+				must(t, json.NewDecoder(res.Body).Decode(&said))
+				return said.Error
+			}
+			// The daemon's presses on the folder wait for the agent.
+			if said := forget(); !strings.Contains(said, "Stop it first") {
+				t.Errorf("forgotten while the agent reads: %q", said)
+			}
 			if now := standingOf(t, folder); now != before {
 				t.Errorf("the agent changed the folder:\n%s", now)
 			}
@@ -150,6 +162,12 @@ func TestAReadingLeavesTheFolderAsItWas(t *testing.T) {
 			must(t, json.NewDecoder(res.Body).Decode(&look))
 			if (look.Reading != nil && len(look.Reading.Documents) == 3) != finishes {
 				t.Errorf("%+v", look.Reading)
+			}
+			// And the place is given back once the agent is gone.
+			for deadline := time.Now().Add(patience); forget() != ""; time.Sleep(50 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatalf("the folder stays held: %s", forget())
+				}
 			}
 		})
 	}

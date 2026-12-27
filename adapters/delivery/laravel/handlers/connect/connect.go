@@ -119,6 +119,8 @@ type branch struct {
 	Commit string    `json:"commit"`
 	Files  int       `json:"files"`
 	Since  time.Time `json:"since"`
+	// Bare says that the folder had no Jig before the branch.
+	Bare bool `json:"bare"`
 }
 
 // words are what the folder's forge calls itself and its pull request.
@@ -214,7 +216,7 @@ func (h *Handler) look(ctx context.Context, path string) answer {
 	default:
 		b := seen.Branch
 		out.State = string(b.State)
-		out.Branch = &branch{b.On, b.Commit, b.Files, b.Since}
+		out.Branch = &branch{b.On, b.Commit, b.Files, b.Since, b.Bare}
 		out.Unpushed = commits(seen.Unpushed)
 		if seen.Barred != nil {
 			out.Barred = plain(seen.Barred)

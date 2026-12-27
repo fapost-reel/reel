@@ -37,7 +37,7 @@ export interface Look {
     path: string; name: string; project: string
     add: boolean; noted: boolean; noRepository: boolean
     plan: Plan | null
-    branch: { on: string; commit: string; files: number; since: string } | null
+    branch: { on: string; commit: string; files: number; since: string; bare?: boolean } | null
     unpushed: Commit[]
     reading?: Reading | null
     barred: string

@@ -203,6 +203,8 @@ describe('an agent that reads the code', () => {
     it('has four steps for a folder without Jig and three for one with it', async () => {
         expect(steps(await show(look('plan', { plan: bare })))).toEqual(['1 Folder', '2 What changes *', '3 Knowledge', '4 Merge'])
         expect(steps(await show(look('plan')))).toEqual(['1 Folder', '2 What changes *', '3 Merge'])
+        const waiting = look('waits')
+        expect(steps(await show({ ...waiting, branch: { ...waiting.branch!, bare: true } }))).toEqual(['1 Folder', '2 What changes', '3 Knowledge', '4 Merge *'])
     })
 
     it('is off where no agent can be started, with the reason', async () => {

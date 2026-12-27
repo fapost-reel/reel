@@ -50,7 +50,7 @@ function show(got: Look) {
     look.value = got
     shown.value++
     decided.value = new Map()
-    if (got.plan) bare.value = got.plan.bare
+    bare.value = got.plan?.bare ?? got.branch?.bare ?? bare.value
 }
 
 const proposed = computed(() => look.value?.reading?.documents.length ? look.value.reading : null)
