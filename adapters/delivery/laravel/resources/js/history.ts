@@ -81,7 +81,7 @@ export function what(entry: Intervention, forge: ForgeWords, talk = false): stri
         case 'script.left':
             return ('left a script alone ' + choice).trim()
         case 'external.ended':
-            return 'ended the wait outside'
+            return entry.by === 'reel' ? 'saw the ' + request + ' approved, which ended the wait outside' : 'ended the wait outside'
         case 'class.kept':
             return 'kept the class'
         case 'plan.unchecked':

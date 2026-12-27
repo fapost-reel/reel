@@ -147,7 +147,7 @@ func (l *layered) external(base File, instructions map[string][]byte) error {
 			return invalid(from, "%ssignal: the stage %s is Reel's own and does not happen outside it", at, name)
 		}
 		if !external.Signal(*s.Signal).Known() {
-			return invalid(from, "%ssignal: there is no signal %q, only %s", at, *s.Signal, external.Person)
+			return invalid(from, "%ssignal: there is no signal %q, only %s and %s", at, *s.Signal, external.Person, external.Approved)
 		}
 		if field := besideSignal(s); field != "" {
 			return invalid(from, "%s%s: a stage with a signal happens outside Reel and has no other field", at, field)
@@ -242,7 +242,12 @@ func Build(base File, project *File, instructions map[string][]byte) (Process, e
 				return Process{}, invalid(from, "routes.%s: the stage %q is not described", class, name)
 			}
 			if s.Signal != nil {
-				route.External = append(route.External, external.Stage{Name: name, Signal: external.Signal(*s.Signal)})
+				stage := external.Stage{Name: name, Signal: external.Signal(*s.Signal)}
+				// A pull request is approved once, and what would the second one wait for?
+				if at := slices.IndexFunc(route.External, func(e external.Stage) bool { return e.Name != name && e.Signal == stage.Signal }); at >= 0 && stage.Signal == external.Approved {
+					return Process{}, invalid(ProjectPath, "routes.%s: the stages %s and %s both wait for the signal %s, and one of a route may", class, route.External[at].Name, name, stage.Signal)
+				}
+				route.External = append(route.External, stage)
 				from = ProjectPath
 				continue
 			}

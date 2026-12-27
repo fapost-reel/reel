@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+
+	"github.com/fapost-reel/reel/domain/nodes"
 )
 
 // A switch of builds is not confirmed until the new one has served. Until then the records can be
@@ -104,14 +106,16 @@ func Keep(ctx context.Context, dir string) (name string, err error) {
 	return filepath.Base(path), nil
 }
 
-// LastEvent is the number of the last event of the journal, for a parent while no build runs.
-func LastEvent(ctx context.Context, dir string) (last int64, err error) {
+// LastWork is the number of the last event of the journal that going back would lose. A reading of the
+// reviews is none: it is read again. The records may be open meanwhile.
+func LastWork(ctx context.Context, dir string) (last int64, err error) {
 	d, err := readOnly(filepath.Join(dir, File))
 	if err != nil {
 		return 0, err
 	}
 	defer func() { err = errors.Join(err, d.Close()) }()
-	err = d.QueryRowContext(ctx, "select coalesce(max(seq), 0) from events").Scan(&last)
+	err = d.QueryRowContext(ctx, "select coalesce(max(seq), 0) from events where type not in (?, ?)",
+		nodes.PullReviews, nodes.PullReviewsUnread).Scan(&last)
 	return last, err
 }
 

@@ -97,12 +97,55 @@ export interface Stage {
 /** A stage of the route that people carry out outside Reel, once the run sent its pull request. */
 export interface Outside {
     name: string
-    /** What ends its wait: "person" is the person's word on this page. */
+    /** What ends its wait: "person" is the person's word on this page, "approved" also the approval of the pull request. */
     signal: string
     /** Names the wait for the press that ends it, 0 before it began. */
     wait: number
     /** null before it began. */
     span: Span | null
+    /** Why the approval is not read any more; only the person's word ends the wait then. */
+    stuck?: '' | 'over' | 'unread'
+}
+
+/** The review of the pull request on the forge, as it was last read. */
+export interface Review {
+    read: boolean
+    /** It was read for the last time. */
+    over: boolean
+    /** Why what was read cannot be shown. */
+    error: string
+    /** Why it is not read since unreadAt, "" when it is. */
+    unread: string
+    unreadAt: string | null
+    /** The rounds of the people together. */
+    rounds: number
+    reviewers: Reviewer[]
+}
+
+export interface Reviewer {
+    /** "" for one the forge does not name. */
+    name: string
+    kind: 'person' | 'bot' | 'team'
+    /** Whose turn it is, "" when that is not known. */
+    state: 'new' | 'follow_up' | 'author' | 'done' | ''
+    rounds: ReviewRound[]
+}
+
+export interface ReviewRound {
+    verdict: string
+    /** False for a round that is only waited for. */
+    reviewed: boolean
+    /** null where nobody waited. */
+    review: ReviewWait | null
+    fixes: ReviewWait | null
+}
+
+export interface ReviewWait {
+    from: string | null
+    /** null while it goes on. */
+    to: string | null
+    /** Why neither is known. */
+    why: '' | 'not_asked' | 'untold' | 'overlapped'
 }
 
 export interface Sum {
@@ -200,6 +243,8 @@ export interface Changes {
 export interface Run extends RunEntry {
     /** The yes to sending was to the merge too. */
     oneYes?: boolean
+    /** Of its pull request; null when it opened none. */
+    review?: Review | null
     /** Every run of the task, this one among them, the newest first. */
     runs?: TaskRun[]
     /** Every decision about the run and those it replaced, the oldest first. */

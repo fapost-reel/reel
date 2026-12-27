@@ -37,6 +37,8 @@ type Run struct {
 	Stages []Stage `json:"stages"`
 	// Outside are the stages that people carry out outside Reel once the run sent its pull request.
 	Outside []Outside `json:"outside"`
+	// Review is that of its pull request; null for a run that opened none.
+	Review *Review `json:"review"`
 	// Findings are what review found, what blocks first.
 	Findings []Finding `json:"findings"`
 	// Approved is the yes to the design, null while there is none.
@@ -251,6 +253,9 @@ type Outside struct {
 	// Wait names its wait for the press that ends it. Before the stage began it is 0, and Span null.
 	Wait int64 `json:"wait"`
 	Span *Span `json:"span"`
+	// Stuck says why the approval it waits for is not read any more: "over" with the pull request, or
+	// "unread". "" while it may still come, and for a stage of another signal.
+	Stuck string `json:"stuck"`
 }
 
 // Sum is a metric added up over finished attempts. Value is null when nothing was counted.
@@ -332,6 +337,9 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 			out.Span = &Span{From: w.Began, To: w.Began.Add(w.Lasted(now)), Open: w.Open()}
 		}
 		l.Outside = append(l.Outside, out)
+	}
+	if err := l.loadReview(tx, run); err != nil {
+		return l, err
 	}
 
 	left, err := tx.RunEvents(nodes.EventFilter{Run: run.ID, Types: []string{nodes.CheckoutLeft}, Limit: 1})

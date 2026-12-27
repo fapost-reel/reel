@@ -262,6 +262,19 @@ func (f *fakeForge) State(ctx context.Context, _ forge.Repository, _ string, num
 	return s, err
 }
 
+// Reviews has none, and ends as Ending says.
+func (f *fakeForge) Reviews(ctx context.Context, r forge.Repository, account string, number int) (forge.Reviews, error) {
+	end, err := f.Ending(ctx, r, account, number, "HEAD")
+	if err != nil {
+		return forge.Reviews{}, err
+	}
+	out := forge.Reviews{Author: "author"}
+	if !end.Open {
+		out.Ended = f.mergedAt
+	}
+	return out, nil
+}
+
 // Ending is merged once the head of the branch was, and holds what that head has in it.
 func (f *fakeForge) Ending(ctx context.Context, _ forge.Repository, _ string, number int, commit string) (forge.Ending, error) {
 	f.mu.Lock()

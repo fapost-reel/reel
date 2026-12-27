@@ -1106,6 +1106,15 @@ func (r *Runtime) Ending(ctx context.Context, root, account string, pull artifac
 	return end, err
 }
 
+// Reviews is what the forge holds of the review of the pull request of a run.
+func (r *Runtime) Reviews(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.Reviews, error) {
+	repository, account, _, err := r.at(ctx, root, account, pull)
+	if err != nil {
+		return forge.Reviews{}, err
+	}
+	return r.Forge.Reviews(ctx, repository, account, pull.Number)
+}
+
 // Merge merges the pull request of a run, as the commit the run sent and as no other, once the required
 // checks passed on it.
 func (r *Runtime) Merge(ctx context.Context, root, account string, pull artifacts.PullRequestContent, required []string) error {

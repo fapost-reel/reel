@@ -1,0 +1,227 @@
+{
+ "data": {
+  "repository": {
+   "pullRequest": {
+    "state": "MERGED",
+    "createdAt": "2026-12-10T14:27:00Z",
+    "closedAt": "2026-12-10T17:45:27Z",
+    "headRefName": "work",
+    "author": {
+     "login": "author"
+    },
+    "reviewDecision": "APPROVED",
+    "writers": {
+     "pageInfo": {
+      "hasNextPage": false
+     },
+     "nodes": [
+      {
+       "state": "APPROVED",
+       "submittedAt": "2026-12-10T17:40:37Z",
+       "author": {
+        "__typename": "User",
+        "login": "alice"
+       }
+      }
+     ]
+    },
+    "reviewRequests": {
+     "pageInfo": {
+      "hasNextPage": false
+     },
+     "nodes": [
+      {
+       "requestedReviewer": {
+        "__typename": "User",
+        "login": "bob"
+       }
+      }
+     ]
+    },
+    "reviews": {
+     "pageInfo": {
+      "hasNextPage": false
+     },
+     "nodes": [
+      {
+       "state": "APPROVED",
+       "submittedAt": "2026-12-10T16:27:30Z",
+       "commit": {
+        "oid": "3d83adde9d21a8977c3c6e53ac98344beda1b067"
+       },
+       "author": {
+        "__typename": "User",
+        "login": "alice"
+       }
+      },
+      {
+       "state": "COMMENTED",
+       "submittedAt": "2026-12-10T16:36:06Z",
+       "commit": {
+        "oid": "05a44031db2ad84aaa70ab00c929320bc11cfcef"
+       },
+       "author": {
+        "__typename": "Bot",
+        "login": "copilot-pull-request-reviewer"
+       }
+      },
+      {
+       "state": "APPROVED",
+       "submittedAt": "2026-12-10T16:41:36Z",
+       "commit": {
+        "oid": "e3f44610b318b180ab8bab388317ebce3a06f990"
+       },
+       "author": {
+        "__typename": "User",
+        "login": "alice"
+       }
+      },
+      {
+       "state": "COMMENTED",
+       "submittedAt": "2026-12-10T17:02:46Z",
+       "commit": {
+        "oid": "827545033682f7ccfb24f136a3efe7056f2331e2"
+       },
+       "author": {
+        "__typename": "User",
+        "login": "author"
+       }
+      },
+      {
+       "state": "COMMENTED",
+       "submittedAt": "2026-12-10T17:02:48Z",
+       "commit": {
+        "oid": "827545033682f7ccfb24f136a3efe7056f2331e2"
+       },
+       "author": {
+        "__typename": "User",
+        "login": "author"
+       }
+      },
+      {
+       "state": "COMMENTED",
+       "submittedAt": "2026-12-10T17:02:50Z",
+       "commit": {
+        "oid": "827545033682f7ccfb24f136a3efe7056f2331e2"
+       },
+       "author": {
+        "__typename": "User",
+        "login": "author"
+       }
+      },
+      {
+       "state": "COMMENTED",
+       "submittedAt": "2026-12-10T17:02:52Z",
+       "commit": {
+        "oid": "827545033682f7ccfb24f136a3efe7056f2331e2"
+       },
+       "author": {
+        "__typename": "User",
+        "login": "author"
+       }
+      },
+      {
+       "state": "COMMENTED",
+       "submittedAt": "2026-12-10T17:02:54Z",
+       "commit": {
+        "oid": "827545033682f7ccfb24f136a3efe7056f2331e2"
+       },
+       "author": {
+        "__typename": "User",
+        "login": "author"
+       }
+      },
+      {
+       "state": "COMMENTED",
+       "submittedAt": "2026-12-10T17:39:10Z",
+       "commit": {
+        "oid": "cf883f7aa55705e81cedc8cdea8adadf2a2a3bfa"
+       },
+       "author": {
+        "__typename": "User",
+        "login": "author"
+       }
+      },
+      {
+       "state": "COMMENTED",
+       "submittedAt": "2026-12-10T17:39:12Z",
+       "commit": {
+        "oid": "cf883f7aa55705e81cedc8cdea8adadf2a2a3bfa"
+       },
+       "author": {
+        "__typename": "User",
+        "login": "author"
+       }
+      },
+      {
+       "state": "COMMENTED",
+       "submittedAt": "2026-12-10T17:39:13Z",
+       "commit": {
+        "oid": "cf883f7aa55705e81cedc8cdea8adadf2a2a3bfa"
+       },
+       "author": {
+        "__typename": "User",
+        "login": "author"
+       }
+      },
+      {
+       "state": "APPROVED",
+       "submittedAt": "2026-12-10T17:40:37Z",
+       "commit": {
+        "oid": "cf883f7aa55705e81cedc8cdea8adadf2a2a3bfa"
+       },
+       "author": {
+        "__typename": "User",
+        "login": "alice"
+       }
+      }
+     ]
+    },
+    "timelineItems": {
+     "pageInfo": {
+      "hasNextPage": false
+     },
+     "nodes": [
+      {
+       "__typename": "ReviewRequestedEvent",
+       "createdAt": "2026-12-10T14:27:01Z",
+       "requestedReviewer": null
+      },
+      {
+       "__typename": "ReviewRequestedEvent",
+       "createdAt": "2026-12-10T14:27:01Z",
+       "requestedReviewer": {
+        "__typename": "Bot",
+        "login": "copilot-pull-request-reviewer"
+       }
+      },
+      {
+       "__typename": "ReviewRequestedEvent",
+       "createdAt": "2026-12-10T14:27:01Z",
+       "requestedReviewer": {
+        "__typename": "User",
+        "login": "bob"
+       }
+      },
+      {
+       "__typename": "ReviewRequestedEvent",
+       "createdAt": "2026-12-10T14:27:19Z",
+       "requestedReviewer": {
+        "__typename": "User",
+        "login": "alice"
+       }
+      },
+      {
+       "__typename": "ReviewRequestedEvent",
+       "createdAt": "2026-12-10T16:24:59Z",
+       "requestedReviewer": {
+        "__typename": "Bot",
+        "login": "copilot-pull-request-reviewer"
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

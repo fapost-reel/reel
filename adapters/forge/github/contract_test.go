@@ -55,6 +55,27 @@ func (s *standing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	path := strings.TrimPrefix(r.URL.Path, "/repos/owner/name")
 	switch {
+	case path == "/graphql":
+		var asked struct {
+			Variables struct {
+				Owner, Name string
+				Number      int
+			}
+		}
+		json.NewDecoder(r.Body).Decode(&asked)
+		if v := asked.Variables; v.Owner != "owner" || v.Name != "name" || v.Number < 1 || v.Number > len(s.pulls) {
+			reply(200, object{"data": object{"repository": object{"pullRequest": nil}}, "errors": []object{{"type": "NOT_FOUND"}}})
+			return
+		}
+		p := s.pulls[asked.Variables.Number-1]
+		reply(200, object{"data": object{"repository": object{"pullRequest": questioned(func(q object) {
+			q["headRefName"] = p["head"].(object)["ref"]
+			if p["state"] != "open" {
+				q["state"], q["closedAt"] = "CLOSED", minute(5)
+			}
+		})}}})
+	case path == "/activity":
+		reply(200, []object{})
 	case path == "":
 		reply(200, object{"default_branch": "main", "allow_merge_commit": true, "permissions": object{"push": true}})
 	case path == "/pulls" && r.Method == "POST":

@@ -67,6 +67,8 @@ const code = (value: string): Part => ({ code: value })
 const told = (before: string, reason: string): Part[] => (reason ? [before + ': ', reason] : [before])
 const row = (place: Place, say: Row['say']): Row => ({ place, say })
 const head = () => row('head', () => ({ parts: [] }))
+/** Why the reviews are not read, without the mark of a last reading. */
+export const unreadWhy = (reason: string) => reason.replace(/^over: /, '')
 const line = (before: string, icon?: IconName, tone?: Said['tone']) => row('line', (e) => ({ parts: told(before, e.reason), icon, tone }))
 /** A reason that is a name of Reel's, such as a kind of failure, reads as words; a sentence stays as it is. */
 const worded = (place: Place, before: string, icon: IconName, tone: Said['tone']) => row(place, (e) => ({ parts: told(before, words(e.reason)), icon, tone }))
@@ -218,6 +220,8 @@ const kinds: Record<string, Row> = {
     'external.waiting': row('own', (e) => ({ parts: ['Waiting outside: ' + e.reason], icon: 'waiting', tone: 'plain' })),
     'external.ended': row('own', (e) => ({ parts: ['The wait outside ended: ' + e.reason], icon: 'completed', tone: 'plain' })),
     'pull.opened': row('own', (e, a) => ({ parts: ['Reel opened the ' + a.forge.request, ...(e.reason ? [': ', code(e.reason)] : [])], icon: 'link' })),
+    'pull.reviews': row('own', (_, a) => ({ parts: ['Reel read the reviews of the ' + a.forge.request], icon: 'ready' })),
+    'pull.reviews_unread': row('own', (e, a) => ({ parts: told('The reviews of the ' + a.forge.request + ' cannot be read', unreadWhy(e.reason)), icon: 'unknown' })),
     'pull.ready': row('own', (_, a) => ({ parts: ['The ' + a.forge.request + ' is ready to merge'], icon: 'ready' })),
     'pull.hold': row('own', (e, a) => ({ parts: told('The ' + a.forge.request + ' is held from merging', e.reason), icon: 'paused' })),
     'pull.left': row('own', (e, a) => ({ parts: told('The ' + a.forge.request + ' was left open', e.reason), icon: 'pending' })),

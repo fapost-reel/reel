@@ -20,6 +20,7 @@
 /* Isolated, so that its sticky heads stay under the list of runs that opens over the page. */
 .run-work > .route { isolation: isolate; flex: none; max-height: 50%; overflow: auto; }
 .run-work > .route .row.head { position: sticky; top: 40px; z-index: 2; }
+.run-work > .review { flex: none; max-height: 40%; overflow: auto; }
 .run-work > .detail { flex: 1; min-height: 180px; grid-template-rows: minmax(0, 1fr); }
 .run-work .node, .run-work .journal { min-height: 0; overflow: auto; }
 .run-work :is(.node, .journal) > * { flex: none; }
@@ -28,7 +29,7 @@
 .run-work .node .artifact-text { max-height: none; overflow: visible; }
 /* In one column two windows would be two slits, so the tab is one window. */
 @container (max-width: 759px) {
-    .run-work > .route { max-height: none; overflow: visible; }
+    .run-work > :is(.route, .review) { max-height: none; overflow: visible; }
     .run-work > .route :is(.route-bar, .row.head) { position: relative; top: 0; }
     .run-work > .detail { flex: none; grid-template-rows: none; }
     .run-work .node, .run-work .journal { overflow: visible; }

@@ -256,6 +256,11 @@ func (s *session) jobs(ctx context.Context, pipeline int) ([]job, error) {
 	return pages[job](ctx, s, s.project()+"/pipelines/"+strconv.Itoa(pipeline)+"/jobs", url.Values{}, "jobs of a pipeline")
 }
 
+// Reviews are not read here yet: an approval of GitLab is no review of a commit.
+func (*Forge) Reviews(context.Context, forge.Repository, string, int) (forge.Reviews, error) {
+	return forge.Reviews{}, failed(executors.Configuration, "Reel does not read reviews on GitLab yet", forge.ErrNoReviews)
+}
+
 // Ending is how a merge request ended, if it has.
 func (f *Forge) Ending(ctx context.Context, r forge.Repository, account string, number int, commit string) (forge.Ending, error) {
 	var none forge.Ending

@@ -73,14 +73,6 @@ func (s *switcher) read() (builds.State, []builds.Build, error) {
 	return state, list, err
 }
 
-func (s *switcher) lastEvent(ctx context.Context) (last int64, err error) {
-	err = s.engine.Store.Read(ctx, func(tx nodes.Tx) error {
-		last, err = tx.LastEvent()
-		return err
-	})
-	return last, err
-}
-
 func (s *switcher) busy(ctx context.Context) (out []nodes.Work, err error) {
 	err = s.engine.Store.Read(ctx, func(tx nodes.Tx) error {
 		out, err = s.engine.InTheWay(tx)
@@ -132,7 +124,7 @@ func (s *switcher) Switching(ctx context.Context) settings.Switching {
 	}
 	if state.Previous != "" {
 		out.Previous = &settings.PreviousBuild{Commit: state.Previous}
-		last, err := s.lastEvent(ctx)
+		last, err := sqlite.LastWork(ctx, s.data)
 		if err == nil {
 			_, err = builds.GoBack(state, last)
 		}
@@ -162,7 +154,7 @@ func (s *switcher) Back(ctx context.Context, wait bool) error {
 	if err != nil {
 		return err
 	}
-	last, err := s.lastEvent(ctx)
+	last, err := sqlite.LastWork(ctx, s.data)
 	if err != nil {
 		return err
 	}
@@ -291,7 +283,7 @@ func (s *switcher) carry(ctx context.Context, press int, program, commit string,
 		state, _, err := s.read()
 		if err == nil {
 			var last int64
-			if last, err = s.lastEvent(ctx); err == nil {
+			if last, err = sqlite.LastWork(ctx, s.data); err == nil {
 				_, err = builds.GoBack(state, last)
 			}
 		}

@@ -120,10 +120,18 @@ Use in: source code, schema, API, documentation.
 ## External stage
 
 A stage of a route that people carry out outside Reel, such as a team's review or a check by hand. It comes after ship, has no
-executor and no node, and ends on its *signal*: so far the person's word. While it lasts the run is completed and the work *waits
+executor and no node, and ends on its *signal*: the person's word, or the approval of the pull request on the forge. While it lasts the run is completed and the work *waits
 outside*; that time is neither work nor waiting for the person.
 
 Informal synonyms: outside stage.
+Use in: source code, API, documentation.
+
+## External review round
+
+The reviews of one commit of a pull request on the forge, by one reviewer or by all the people together. A review of a later commit begins the next
+round; the author's own reviews and those of bots are in none of the pull request's. Not to be mixed up with the rounds of Reel's own review stage.
+
+Informal synonyms: review round.
 Use in: source code, API, documentation.
 
 ## Issue

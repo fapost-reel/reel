@@ -40,7 +40,7 @@ func (l *Leader) watching(ctx context.Context) {
 			}
 		}
 		if begun {
-			l.watch(ctx, next)
+			l.watch(ctx, next, l.watchable, l.watchOne)
 		}
 		select {
 		case <-ctx.Done():
@@ -52,6 +52,8 @@ func (l *Leader) watching(ctx context.Context) {
 
 // watched is a run whose pull request is watched.
 type watched struct {
+	// turn names the run among the times of the next looks.
+	turn          string
 	run           nodes.Run
 	root, account string
 	// output is the digest of what ship wrote, shipped when its node ended.
@@ -61,19 +63,26 @@ type watched struct {
 
 // watchable are the completed runs that sent a pull request, or may have, and that neither say it is
 // merged, nor gave the watch up, nor are waited for by merging.
-func (l *Leader) watchable(ctx context.Context) (out []watched, err error) {
+func (l *Leader) watchable(ctx context.Context) ([]watched, error) {
+	return l.senders(ctx, func(tx nodes.Tx, w *watched) (bool, error) {
+		standing, err := nodes.PullOf(tx, w.run.ID)
+		merged := standing.Ended && !standing.Left
+		return !merged && !standing.Unwatched && (w.run.Reach != reach.Merge || standing.Ended || standing.Waits()), err
+	})
+}
+
+// senders are the completed runs that sent a pull request, or may have, and that wanted takes.
+func (l *Leader) senders(ctx context.Context, wanted func(nodes.Tx, *watched) (bool, error)) (out []watched, err error) {
 	err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) error {
 		runs, err := tx.Runs(nodes.RunFilter{Status: nodes.RunCompleted})
 		if err != nil {
 			return err
 		}
 		for _, r := range runs {
-			standing, err := nodes.PullOf(tx, r.ID)
-			if err != nil {
+			w := watched{turn: r.ID, run: r, shipped: r.CreatedAt}
+			if ok, err := wanted(tx, &w); err != nil {
 				return err
-			}
-			merged := standing.Ended && !standing.Left
-			if merged || standing.Unwatched || r.Reach == reach.Merge && !standing.Ended && !standing.Waits() {
+			} else if !ok {
 				continue
 			}
 			// A project that is gone is passed over, as a run that sent nothing.
@@ -97,7 +106,7 @@ func (l *Leader) watchable(ctx context.Context) (out []watched, err error) {
 			if at < 0 {
 				continue
 			}
-			w := watched{run: r, root: p.Path, account: p.Account, output: output.Digest, shipped: r.CreatedAt}
+			w.root, w.account, w.output = p.Path, p.Account, output.Digest
 			events, err := tx.RunEvents(nodes.EventFilter{Run: r.ID, Types: []string{"node." + string(nodes.NodeCompleted)}})
 			if err != nil {
 				return err
@@ -114,10 +123,10 @@ func (l *Leader) watchable(ctx context.Context) (out []watched, err error) {
 	return out, err
 }
 
-// watch looks at the pull request whose look is the most urgent. A run that turns out to have sent none
-// takes no look.
-func (l *Leader) watch(ctx context.Context, next map[string]time.Time) {
-	all, err := l.watchable(ctx)
+// watch takes one look at the pull request of those whose look is the most urgent. A run that turns out to
+// have sent none takes no look.
+func (l *Leader) watch(ctx context.Context, next map[string]time.Time, those func(context.Context) ([]watched, error), look func(context.Context, watched) bool) {
+	all, err := those(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
 			l.log().Error("which pull requests are watched cannot be read", "error", err)
@@ -126,8 +135,8 @@ func (l *Leader) watch(ctx context.Context, next map[string]time.Time) {
 	}
 	now := l.Engine.Now()
 	for _, w := range all {
-		if _, seen := next[w.run.ID]; !seen {
-			next[w.run.ID] = now
+		if _, seen := next[w.turn]; !seen {
+			next[w.turn] = now
 		}
 	}
 	for ctx.Err() == nil {
@@ -135,8 +144,8 @@ func (l *Leader) watch(ctx context.Context, next map[string]time.Time) {
 		if pick == nil {
 			return
 		}
-		next[pick.run.ID] = now.Add(pick.every(now))
-		if l.watchOne(ctx, *pick) {
+		next[pick.turn] = now.Add(pick.every(now))
+		if look(ctx, *pick) {
 			return
 		}
 	}
@@ -154,7 +163,7 @@ func urgent(all []watched, next map[string]time.Time, now time.Time) (pick *watc
 	var until time.Time
 	for i := range all {
 		w := &all[i]
-		at := next[w.run.ID]
+		at := next[w.turn]
 		if at.After(now) {
 			continue
 		}
@@ -165,11 +174,9 @@ func urgent(all []watched, next map[string]time.Time, now time.Time) (pick *watc
 	return pick
 }
 
-// watchOne asks how one watched pull request ended, if it has, and reports false for a run with none to
-// ask about. A failure is for the next look.
-func (l *Leader) watchOne(ctx context.Context, w watched) (looked bool) {
+// pull is the pull request a run sent, false when it sent none or that cannot be read.
+func (l *Leader) pull(ctx context.Context, w watched) (pull artifacts.PullRequestContent, ok bool) {
 	content, err := l.Engine.Content.Get(ctx, w.output)
-	var pull artifacts.PullRequestContent
 	if err == nil {
 		pull, err = artifacts.ParsePullRequest(content)
 	}
@@ -177,6 +184,16 @@ func (l *Leader) watchOne(ctx context.Context, w watched) (looked bool) {
 		if err != nil {
 			l.log().Debug("what a run sent cannot be read", "run", w.run.ID, "error", err)
 		}
+		return pull, false
+	}
+	return pull, true
+}
+
+// watchOne asks how one watched pull request ended, if it has, and reports false for a run with none to
+// ask about. A failure is for the next look.
+func (l *Leader) watchOne(ctx context.Context, w watched) (looked bool) {
+	pull, ok := l.pull(ctx, w)
+	if !ok {
 		return false
 	}
 	asking, cancel := context.WithTimeout(ctx, watchLook)

@@ -138,6 +138,32 @@ func TestAReleaseThatCannotBeMergedLetsGo(t *testing.T) {
 	})
 }
 
+// A reading of the reviews says when Reel looked, not that the release moved: it neither lengthens the
+// hold nor starts it again.
+func TestAReadingOfReviewsDoesNotLengthenAHold(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, r, tip, stop := sendingRelease(t, nil)
+		defer stop()
+		tip.mu.Lock()
+		tip.err = errors.New("no network")
+		tip.mu.Unlock()
+		p.yes(r)
+		p.wait(time.Minute)
+		until, held, _ := p.leading().HeldMerges(p.ctx, p.project)
+		if !held {
+			t.Fatal("a release sent does not hold")
+		}
+		for i := range 4 {
+			p.wait(5 * time.Minute)
+			p.must(p.engine(p.store).RecordReviews(p.ctx, r.ID, forge.Reviews{Author: strings.Repeat("a", i+1)}))
+			p.must(p.engine(p.store).ReviewsUnread(p.ctx, r.ID, "no account", true))
+			if now, held, _ := p.leading().HeldMerges(p.ctx, p.project); !held || !now.Equal(until) {
+				t.Fatalf("held %v until %v, before the readings until %v", held, now, until)
+			}
+		}
+	})
+}
+
 // A change of a file is held as a run is, and its wait begins anew.
 func TestAReleaseHoldsAChangeOfAFile(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

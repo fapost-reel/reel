@@ -69,7 +69,7 @@ func TestAStageWaitsUntilItsEnd(t *testing.T) {
 }
 
 func TestOnlyASignalReelHasIsKnown(t *testing.T) {
-	for signal, want := range map[external.Signal]bool{external.Person: true, "": false, "forge": false, "Person": false} {
+	for signal, want := range map[external.Signal]bool{external.Person: true, external.Approved: true, "": false, "forge": false, "Person": false} {
 		if signal.Known() != want {
 			t.Errorf("%q: known %v", signal, !want)
 		}

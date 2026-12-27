@@ -11,8 +11,9 @@ paths:
   - "domain/external/**"
   - domain/nodes/external.go
   - cmd/reel/switcher.go
+  - domain/nodes/reviews.go
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
-reviewed_at: 2026-12-26
+reviewed_at: 2026-12-27
 ---
 # How the daemon carries a run
 
@@ -185,14 +186,23 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 
 ## Stages outside Reel
 
-- An external stage begins and ends as events of a completed run (adr-20261225-an-external-stage-is-events-after-a-completed-run). No loop looks at it: a
-  restart changes nothing, and its time counts from the event.
+- An external stage begins and ends as events of a completed run (adr-20261225-an-external-stage-is-events-after-a-completed-run): a restart changes nothing, and
+  its time counts from the event.
+- The reviews are read by a loop of their own (`domain/lead/reviews.go`), with the schedule of the watch: every pull request a run sent, at any level,
+  until its end was read once (adr-20261227-review-rounds-are-counted-from-readings-of-the-forge). The reading after the end is due at once. A stage that
+  waits for the approval and begins only after that last reading ends by it, in the transaction of the person's press before it.
+- A failure that may pass, such as a lost network, is written after a day; one that will not, at once. After the end only the second closes the reading:
+  its reason begins with `over: `, so a day without a network never loses the last words.
+- A reading is an event of the run and no move of it. Whoever asks for a run's last event asks `nodes.LastMove`; whoever asks for the family `pull.` names
+  the kinds it means, since `pull.reviews` may come at any time.
 - It begins only where the run opened a pull request. When the outcome of ship was unknown, it begins with the end of the repeat, and never
   in a run a person closed, though a pull request may be open.
 - A merge, a closed pull request, a conversation about the run, a closed task or a new run of the task leaves the wait as it is: only its signal
   ends it.
 - Its beginning is told beside "Run ended", not in its place, since that one carries the count of the findings; at the level Merge, where
   "Run ended" is silent, it is told all the same. One begun by the person's own press is not told, nor one that ended before the message was sent.
+- One with `approved` is told at its beginning only where no approval can be read any more. Else it is told once, by the first reading, or failure to
+  read, after which none can.
 
 ## Scripts after a merge
 
@@ -217,7 +227,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - The selection reads the records alone, never a file, and always moves its cursor: a damaged text or event costs its own message and
   no other. The title and a question are read only when the message is sent, and Reel's own words stand in for what cannot be read.
 - A run that is to be merged by Reel says nothing of its end when it completes: that is the merge, or a pull request left open. A stage outside that begins
-  then is told.
+  then is told, by the rules of such a stage.
 - `notices_after` started at the end of the journal when the table was made: an update of Reel tells nothing of the past.
 - A path is told by its beginning, so some of it can stay in a message: what follows a space in an unquoted path, a path in no known root that is joined
   to what stands before it, as in `log./work/x`, and one inside a web address.

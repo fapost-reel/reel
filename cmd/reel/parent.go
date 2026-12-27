@@ -386,7 +386,7 @@ func (p *parent) prepare(ctx context.Context) (again bool, err error) {
 	if err == nil {
 		// Asked again now that nobody writes: the build that ran took answers until it ended.
 		var last int64
-		if last, err = sqlite.LastEvent(ctx, p.o.data); err == nil {
+		if last, err = sqlite.LastWork(ctx, p.o.data); err == nil {
 			err = p.state.MayReturn(last)
 		}
 	}

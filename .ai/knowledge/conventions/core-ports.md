@@ -94,7 +94,8 @@ contract only grows and each side ignores what it does not know.
   itself. It alone, holding `parent.lock`, writes `builds.json`, returns a copy, and reads `trying` as a switch that failed. A
   `builds.json` that cannot be read, or a current program that is missing, starts nothing and is named.
 - The parent MUST compare the journal's last event again once the build is gone, before it puts a copy back: a build takes answers
-  until it ends. With a newer one the newer build starts again, on its own records.
+  until it ends. With a newer one the newer build starts again, on its own records. Readings of reviews are no such event, for the parent and
+  for the page alike (`sqlite.LastWork`).
 - After the confirmation there is no automatic way back.
 
 **The other line** (`MayAdd`, `MayDrive` of `nodes.Engine`)
@@ -320,6 +321,11 @@ attempt alone.
 - MUST take for merged only an answer that says so of the commit, say `ErrUnknown` of any other success, and `ErrMerging` in `State` while the forge is merging.
 - MUST answer `Ending` of an open pull request with one request for it, beside what proves the account, and read no check, say `Holds` only when the commit was seen among those of
   the merged pull request, and leave `At` zero where the forge names no time (adr-20261225-a-merge-counts-whoever-made-it).
+- MAY answer `ErrNoReviews` in `Reviews` while it reads no reviews of its forge, and leave out the pushes when it says so (`PushesUnread`) and has the rest.
+- MUST, in `Reviews`, read each list to its end or fail, since a part is never given for the whole; give only times and commits the forge named, and a
+  verdict it has no word for as none; tell a bot from a person and a team from both; and keep in the list, without a name, whom the forge does not
+  name (adr-20261227-review-rounds-are-counted-from-readings-of-the-forge).
+- MUST NOT, in `Reviews`, change anything on the forge, give the text of a review, or take the time of a push from the date of a commit.
 - MUST read in `ChecksRun` the last commits of merged and closed pull requests too, only those of the repository's own branches, and count no
   skipped check, nor a run of the base branch itself, whose commit a fast-forwarded pull request shares; fail for what it could not read, never say that none ran; and name how many it looked at, since none seen on none says nothing.
 - MAY count in `ChecksRun` a check that names no branch, as GitHub's of another app and its commit statuses do: outside CI that runs on the
@@ -468,10 +474,11 @@ attempt alone.
   a run's tree; and keep "not there" apart from "could not be read".
 - MUST NOT write anything or run what the project names.
 
-**Signals of external stages** (`Engine.EndExternal` in `domain/nodes`), whoever tells Reel that a stage outside is over; so far the page alone
+**Signals of external stages** (`Engine.EndExternal` and `Engine.RecordReviews` in `domain/nodes`), whoever tells Reel that a stage outside is over: the page, and
+the loop that reads the reviews
 
 - MAY tell it late, twice or never.
-- MUST name the wait it answers by the number of its event `external.waiting`, give the time it happened outside where that is
+- MUST name the wait it answers by the number of its event `external.waiting`, or, for a signal that one stage of a route alone may wait for, by that signal; give the time it happened outside where that is
   known, no earlier than the wait began and no later than now, and take "that wait has ended already" for an end, not a failure.
 - MUST NOT end a stage of another signal, which only a person may; begin a stage, or end one that has not begun; change the run's
   status, its evaluation or acceptance; merge the pull request or close the task. A signal says what happened outside, not that the work is good.

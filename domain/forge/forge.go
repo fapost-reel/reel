@@ -81,6 +81,10 @@ type Forge interface {
 	// commits hold the commit, where it went and when. An open one takes one request, beside what
 	// proves the account, and reads no check. It fails with ErrMerging while the forge is merging it.
 	Ending(ctx context.Context, r Repository, account string, number int, commit string) (Ending, error)
+	// Reviews is what the forge holds of the review of a pull request, open or not, with no text of it. It
+	// reads every list to its end or fails; only the pushes may be missing, and then it says so. It fails
+	// with ErrNoReviews where Reel does not read reviews. It changes nothing.
+	Reviews(ctx context.Context, r Repository, account string, number int) (Reviews, error)
 	// ChecksRun looks whether checks run on the pull requests of the repository's own branches into base,
 	// open or not: at the newest ones, NewestPulls at the most, until one is found on whose last commit
 	// a check ran or runs. A skipped check is none, and so is a run of base itself. It changes nothing.
@@ -146,6 +150,76 @@ type Ending struct {
 	// Holds says that the commit asked about is among the commits of a merged one. It is false too
 	// when they cannot all be read.
 	Holds bool
+}
+
+// ErrNoReviews says that Reel does not read the reviews of this forge.
+var ErrNoReviews = errors.New("reviews are not read there")
+
+// Reviews is the review of a pull request as the forge tells it, each list the oldest first. It is kept
+// as it is in the contents, so its names in JSON stay.
+type Reviews struct {
+	Author string `json:"author"`
+	// Opened is each time it was put up for review: when it was made, then each time a draft became ready.
+	Opened []time.Time `json:"opened"`
+	// Ended is when it was merged or closed, Approved since when the rules of the forge count it as
+	// approved. Each is zero until then.
+	Ended    time.Time `json:"ended,omitzero"`
+	Approved time.Time `json:"approved,omitzero"`
+	// Requests are those to review it, Asked who is still asked.
+	Requests []Request  `json:"requests,omitempty"`
+	Asked    []Reviewer `json:"asked,omitempty"`
+	Reviews  []Review   `json:"reviews,omitempty"`
+	// Pushes are the moves of its branch from one commit to another. PushesUnread says that they were not
+	// read; there are none then.
+	Pushes       []Push `json:"pushes,omitempty"`
+	PushesUnread bool   `json:"pushes_unread,omitempty"`
+}
+
+// ReviewerKind tells a person from a bot and from a team.
+type ReviewerKind string
+
+const (
+	ReviewerPerson ReviewerKind = "person"
+	ReviewerBot    ReviewerKind = "bot"
+	ReviewerTeam   ReviewerKind = "team"
+)
+
+// Reviewer is who was asked for a review or gave one. Name is "" for one the forge does not name.
+type Reviewer struct {
+	Name string       `json:"name"`
+	Kind ReviewerKind `json:"kind"`
+}
+
+// Request asks somebody for a review.
+type Request struct {
+	Who Reviewer  `json:"who"`
+	At  time.Time `json:"at"`
+}
+
+// Verdict is what a review said. One in a word Reel does not know is "".
+type Verdict string
+
+const (
+	VerdictApproved  Verdict = "approved"
+	VerdictChanges   Verdict = "changes_requested"
+	VerdictCommented Verdict = "commented"
+	// VerdictDismissed is a review that was taken back since, whatever it had said.
+	VerdictDismissed Verdict = "dismissed"
+)
+
+// Review is one review. Commit is what was reviewed, "" when the forge does not say.
+type Review struct {
+	Who     Reviewer  `json:"who"`
+	At      time.Time `json:"at"`
+	Verdict Verdict   `json:"verdict"`
+	Commit  string    `json:"commit,omitempty"`
+}
+
+// Push moved the branch from the commit Before to After.
+type Push struct {
+	At     time.Time `json:"at"`
+	Before string    `json:"before"`
+	After  string    `json:"after"`
 }
 
 // ErrRefused says that the forge did not merge and will not as things stand.

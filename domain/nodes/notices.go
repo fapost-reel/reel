@@ -158,6 +158,7 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 		if e.Actor != journal.Autopilot {
 			return out, false, nil
 		}
+	case PullReviews, PullReviewsUnread:
 	case external.Waiting:
 		// One that a person's press began is on the page they pressed on.
 		if e.Actor == journal.Person {
@@ -250,8 +251,47 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 		if err != nil {
 			return out, false, err
 		}
-		if slices.ContainsFunc(waits, func(w external.Wait) bool { return w.Open() && w.Seq == e.Seq }) {
+		at := slices.IndexFunc(waits, func(w external.Wait) bool { return w.Open() && w.Seq == e.Seq })
+		if at < 0 {
+			break
+		}
+		// Nothing is asked of a person while the approval may still come.
+		mute := false
+		if waits[at].Signal == external.Approved {
+			if mute, err = mayBeApproved(tx, r.ID, e.Seq); err != nil {
+				return out, false, err
+			}
+		}
+		if !mute {
 			kind = noticeOutside
+		}
+	case PullReviews, PullReviewsUnread:
+		waits, err := WaitsOf(tx, r)
+		if err != nil {
+			return out, false, err
+		}
+		at := slices.IndexFunc(waits, func(w external.Wait) bool { return w.Open() && w.Signal == external.Approved && w.Seq < e.Seq })
+		if at < 0 {
+			break
+		}
+		may, err := mayBeApproved(tx, r.ID, waits[at].Seq)
+		if err != nil {
+			return out, false, err
+		}
+		// The first is the event the wait began with. One of Reel's was told then, if no approval could come.
+		events, err := tx.RunEvents(EventFilter{Run: r.ID, Types: []string{external.Waiting, PullReviews, PullReviewsUnread}, After: waits[at].Seq - 1, Before: e.Seq + 1})
+		if err != nil || !may && events[0].Actor != journal.Person {
+			return out, false, err
+		}
+		// It is told once, by the first event after which none can come though one could before.
+		for _, x := range events[1:] {
+			if may && lastReading(x) {
+				if x.Seq == e.Seq {
+					kind = noticeOutside
+				}
+				break
+			}
+			may = !lastReading(x)
 		}
 	default:
 		if r.Mode != AutopilotFree || r.Class == "" {
@@ -809,7 +849,17 @@ func (e *Engine) NoticeMessage(ctx context.Context, n Notice) (notices.Message, 
 		case noticeMaybeMerged:
 			m.Body = "It is not known whether the pull request was merged"
 		case noticeOutside:
-			m.Body = "The work waits outside: " + events[0].Reason + ". Tell Reel when it is over"
+			name := events[0].Reason
+			// An event about the reviews names no stage: it speaks for the one that waits for them.
+			if events[0].Type != external.Waiting {
+				name = ""
+				for _, s := range r.Route.External {
+					if s.Signal == external.Approved {
+						name = s.Name
+					}
+				}
+			}
+			m.Body = "The work waits outside: " + name + ". Tell Reel when it is over"
 		case noticeFailed:
 			m.Body = "Failed at " + last.Stage
 		case noticeClosed:

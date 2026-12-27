@@ -3,10 +3,11 @@ package main
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
-	"github.com/fapost-reel/reel/domain/external"
+	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
@@ -371,36 +372,59 @@ func (d *demo) classWithoutRoute(r repository) error {
 	return d.attempt(run.ID, classified("T4", "money moves: a wrong charge is not taken back by a revert"), "Weighing what a mistake would cost.")
 }
 
-// waitingOutside sent its pull request, which the team has looked at since, and waits for the testers.
+// waitingOutside sent its pull request, which was approved in the second round, and waits for the testers.
 func (d *demo) waitingOutside(r repository) error {
-	if err := d.engine.SetReach(d.ctx, r.ID, reach.PullRequest); err != nil {
-		return err
-	}
-	run, err := d.auto(r, nodes.Stops, "night-theme", "Read at night with a dark theme")
+	run, err := d.sentOutside(r, "night-theme", "Read at night with a dark theme")
 	if err != nil {
 		return err
 	}
-	if err := d.stages(run.ID, rest()...); err != nil {
+	now := time.Now().UTC()
+	ago := func(hours float64) time.Time { return now.Add(-time.Duration(hours * float64(time.Hour))) }
+	ada, bot := forge.Reviewer{Name: "ada", Kind: forge.ReviewerPerson}, forge.Reviewer{Name: "copilot", Kind: forge.ReviewerBot}
+	team := forge.Reviewer{Kind: forge.ReviewerTeam}
+	return d.engine.RecordReviews(d.ctx, run, forge.Reviews{
+		Author: "reader", Opened: []time.Time{ago(29)}, Approved: now,
+		Requests: []forge.Request{{Who: ada, At: ago(29)}, {Who: team, At: ago(29)}, {Who: bot, At: ago(29)}}, Asked: []forge.Reviewer{team},
+		Reviews: []forge.Review{
+			{Who: bot, At: ago(28.9), Verdict: forge.VerdictCommented, Commit: "a"}, {Who: ada, At: ago(25), Verdict: forge.VerdictChanges, Commit: "a"},
+			{Who: bot, At: ago(4.9), Verdict: forge.VerdictCommented, Commit: "b"}, {Who: ada, At: now, Verdict: forge.VerdictApproved, Commit: "b"},
+		},
+		Pushes: []forge.Push{{At: ago(5), Before: "a", After: "b"}},
+	})
+}
+
+// reviewUnread waits for an approval that Reel can no longer see.
+func (d *demo) reviewUnread(r repository) error {
+	run, err := d.sentOutside(r, "large-print", "Offer every book in large print")
+	if err != nil {
 		return err
 	}
-	if err := d.pause(); err != nil {
-		return err
-	}
-	var waits []external.Wait
-	if err := d.store.Read(d.ctx, func(tx nodes.Tx) error {
-		ended, err := tx.Run(run.ID)
-		if err != nil {
-			return err
-		}
-		waits, err = nodes.WaitsOf(tx, ended)
-		return err
+	since := time.Now().UTC().Add(-3 * time.Hour)
+	bo := forge.Reviewer{Name: "bo", Kind: forge.ReviewerPerson}
+	if err := d.engine.RecordReviews(d.ctx, run, forge.Reviews{
+		Author: "reader", Opened: []time.Time{since}, Requests: []forge.Request{{Who: bo, At: since}}, Asked: []forge.Reviewer{bo},
 	}); err != nil {
 		return err
 	}
-	if err := d.engine.EndExternal(d.ctx, run.ID, waits[0].Seq); err != nil {
-		return err
+	return d.engine.ReviewsUnread(d.ctx, run, "GitHub does not take the token of reader; sign it in again with: gh auth login", true)
+}
+
+// sentOutside carries a run of a new task as far as its pull request.
+func (d *demo) sentOutside(r repository, task, title string) (string, error) {
+	if err := d.engine.SetReach(d.ctx, r.ID, reach.PullRequest); err != nil {
+		return "", err
 	}
-	return d.engine.SetReach(d.ctx, r.ID, reach.Default)
+	run, err := d.auto(r, nodes.Stops, task, title)
+	if err != nil {
+		return "", err
+	}
+	if err := d.stages(run.ID, rest()...); err != nil {
+		return "", err
+	}
+	if err := d.pause(); err != nil {
+		return "", err
+	}
+	return run.ID, d.engine.SetReach(d.ctx, r.ID, reach.Default)
 }
 
 // talked records a conversation about the latest step of a stage of a run, as the daemon does when

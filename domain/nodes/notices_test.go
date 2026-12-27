@@ -740,6 +740,71 @@ func TestEveryKindOfMessageHasItsMarkAndBody(t *testing.T) {
 	}
 }
 
+// A stage that the approval ends is told once it cannot come by itself any more, and once only: not when
+// it begins, and not again with the next failure.
+func TestAStageThatWaitsForAnApprovalIsToldWhenOnlyThePersonCanEndIt(t *testing.T) {
+	const line = "⏸ app · a\nThe work waits outside: team-review. Tell Reel when it is over\nhttps://example.invalid/pull/1"
+	const unread, over, read, approved = "unread", "over", "read", "approved"
+	for name, c := range map[string]struct {
+		stages []string
+		// before happens while a stage of the person's stands first, after once the approval is waited for.
+		before, after []string
+		want          int
+	}{
+		"it waits":                       {stages: []string{"team-review"}, after: []string{read}},
+		"approved":                       {stages: []string{"team-review"}, after: []string{read, approved}},
+		"it cannot be read":              {stages: []string{"team-review"}, after: []string{read, unread}, want: 1},
+		"it cannot be read, twice":       {stages: []string{"team-review"}, after: []string{unread, read, unread, over}, want: 1},
+		"it is over":                     {stages: []string{"team-review"}, after: []string{read, over}, want: 1},
+		"it was over before its turn":    {stages: []string{"qa", "team-review"}, before: []string{over}},
+		"it was unread before its turn":  {stages: []string{"qa", "team-review"}, before: []string{unread}, after: []string{read}},
+		"it is over after it was mended": {stages: []string{"qa", "team-review"}, before: []string{unread}, after: []string{read, over}, want: 1},
+		"no stage waits for an approval": {stages: []string{"qa"}, after: []string{unread, read, over}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, nodes.Off)
+			h.listen()
+			h.byApproval(c.stages...)
+			h.must(h.engine.SetReach(h.ctx, h.project, reach.PullRequest))
+			r := h.manual("a")
+			h.follow(r.ID)
+			// A stage of the person's is told when it begins, which is not what is asked here.
+			began := h.heard(nodes.ChannelMac)
+			if c.stages[0] == "team-review" && len(began) != 0 {
+				t.Errorf("told at its beginning: %q", began)
+			}
+			happen := func(what string) {
+				got := open(time.Time{})
+				switch what {
+				case unread:
+					h.must(h.engine.ReviewsUnread(h.ctx, r.ID, "no account", true))
+					return
+				case over:
+					got.Ended = h.engine.Now()
+				case approved:
+					got.Approved = h.engine.Now()
+				}
+				h.must(h.engine.RecordReviews(h.ctx, r.ID, got))
+			}
+			for _, what := range c.before {
+				happen(what)
+			}
+			if c.before != nil {
+				h.must(h.engine.EndExternal(h.ctx, r.ID, h.waits(r.ID)[0].Seq))
+			}
+			var got []string
+			for _, what := range c.after {
+				happen(what)
+				got = append(got, h.heard(nodes.ChannelMac)...)
+			}
+			got = append(got, h.heard(nodes.ChannelMac)...)
+			if len(got) != c.want || c.want == 1 && got[0] != line {
+				t.Errorf("%q", got)
+			}
+		})
+	}
+}
+
 // A stage outside that Reel began waits for the person's word: each channel says it once, beside the end
 // of the run. One that their own press began, or that is over before its turn, is not told.
 func TestAStageOutsideIsTold(t *testing.T) {

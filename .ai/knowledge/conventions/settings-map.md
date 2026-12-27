@@ -24,7 +24,7 @@ same change.
 - The project's scripts after a pull request is opened or merged are listed in `.reel/hooks.yaml`, and a person's yes to their text is in the database.
 - How a project releases, the file of the number, the file of the notes and the form of the tag, stands in its knowledge document
   `convention-releases`, which Reel asks for once and reads from the default branch.
-- The stages of a route that happen outside Reel are in `.reel/process.yaml`, each with its `signal`; the one signal is `person`.
+- The stages of a route that happen outside Reel are in `.reel/process.yaml`, each with its `signal`: `person` or `approved`.
 - A setting of Reel is listed in `settings.All()` (`domain/settings/settings.go`).
 - `TestEverySettingHasARow` (`domain/settings/map_test.go`) holds the first two tables to `jig config keys --json` and to
   `settings.All()`. It does not see a number written into code: that is for review.
@@ -179,7 +179,8 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/lead/changes.go` | `fetchWait` 15 s that a look at a pause waits for the copy of the default branch |
 | `domain/nodes/pausefiles.go` | `filesNamed` 2000 files the record of a pause names; past it the tree alone |
 | `domain/lead/queue.go` | Queues looked at every 5 s; 30 s pause after a failure; a task whose start was refused is left 10 min |
-| `domain/lead/watch.go` | A pull request Reel does not merge: one look every 30 s at the most, at the same one again after a 50th of its age, no sooner than 5 min and no later than 24 h; a look ends after 2 min |
+| `domain/lead/watch.go` | A pull request Reel does not merge: one look every 30 s at the most, at the same one again after a 50th of its age, no sooner than 5 min and no later than 24 h; a look ends after 2 min. The reviews are read by the same times |
+| `domain/lead/reviews.go` | `readPatience` 24 h that a failure which may pass is waited out before the page says that the reviews are not read |
 | `domain/lead/merge.go` | A pull request looked at every 30 s; no check at all after 2 min means none runs; `mergesFor` 10 min past the limit for a forge that is still merging |
 | `domain/executors/talk.go` | `ConversationLimit` 4 hours, the longest a conversation in a terminal lasts |
 | `domain/nodes/draft.go` | The agent's brief is at most 64 KiB and its title 200 characters |
@@ -229,6 +230,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/runtime/ship/body.go` | `bodyLimit` 60,000, `titleLimit` 200 |
 | `adapters/forge/github/github.go` | `ghLimit` and `httpLimit` 30 s; `replyLimit` 4 MiB; `quoted` 300; `sshLimit` 5 s to ask ssh about an alias of a host |
 | `adapters/forge/github/merge.go` | `pageSize` 100, `maxPages` 10; `shownCommits` 250, all that GitHub lists of a pull request |
+| `adapters/forge/github/reviews.go` | One page of 100 of each list of the reviews: more of a list is a failure, more pushes are "not read" |
 | `adapters/forge/gitlab/merge.go` | `lookLimit` 2 min for one look at a merge request, and for the reading before one merge |
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `outputLimit` 64 MiB, `tailLimit` 2 KiB, `bound` 5 s that a stop is given |
 | `adapters/sandbox/seatbelt/proxy.go` | `headerLimit` 16 KiB, `headerWait` 30 s, `dialWait` 20 s |

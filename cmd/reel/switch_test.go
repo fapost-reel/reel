@@ -70,11 +70,14 @@ const (
 // stop, instead of a kill.
 const lateEvent = "late-event"
 
-func lateAnswer() {
-	d, err := sql.Open("sqlite", filepath.Join(os.Getenv(dataVar), sqlite.File)+"?_pragma=busy_timeout(5000)")
+func lateAnswer() { happened(os.Getenv(dataVar), "answered.late", "person") }
+
+// happened writes an event into the journal of the data folder beside the build that runs.
+func happened(data, kind, actor string) {
+	d, err := sql.Open("sqlite", filepath.Join(data, sqlite.File)+"?_pragma=busy_timeout(5000)")
 	if err == nil {
 		_, err = d.Exec(`insert into events (project_id, task_id, run_id, node_id, attempt_id, type, actor, reason, version, occurred_at, recorded_at)
-			values ('', '', '', '', '', 'answered.late', 'person', '', 'v', '2026-12-25T00:00:00Z', '2026-12-25T00:00:00Z')`)
+			values ('', '', '', '', '', ?, ?, '', 'v', '2026-12-25T00:00:00Z', '2026-12-25T00:00:00Z')`, kind, actor)
 		err = errors.Join(err, d.Close())
 	}
 	if err != nil {
@@ -492,6 +495,8 @@ func TestANewerBuildTakesOverAndGivesBack(t *testing.T) {
 	if !l.migrated() {
 		t.Fatal("not migrated")
 	}
+	// It reads the reviews by itself, which takes the way back from nobody.
+	happened(l.data, nodes.PullReviews, "reel")
 	if got := l.shows(); got.Previous == nil || got.Previous.Commit != older || got.Previous.Why != "" || got.Offer != nil {
 		t.Fatalf("%+v", got.Previous)
 	}

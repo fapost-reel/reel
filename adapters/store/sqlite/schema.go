@@ -154,6 +154,9 @@ func migrations() []db.Migration {
 		// and leave its row, so it refuses the records.
 		statements("0024_connections", "create table connections (path text primary key, account text not null, at text not null) strict"),
 		statements("0025_readings", "create table readings (path text primary key, content blob not null, at text not null) strict"),
+		// The reviews of a pull request are read into the journal. An older build would take a reading for the
+		// last move of its run, so it refuses the records.
+		statements("0026_reviews"),
 	}
 }
 

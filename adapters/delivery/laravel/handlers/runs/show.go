@@ -125,7 +125,7 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 	}
 	// The files are read only when the answer carries what is made of them.
 	props["run"] = inertia.Lazy(func(ctx context.Context) (*Run, error) {
-		return h.withOutputs(ctx, h.withCriteria(ctx, s.run, s.criteria)), nil
+		return h.withReview(ctx, h.withOutputs(ctx, h.withCriteria(ctx, s.run, s.criteria))), nil
 	})
 	props["node"] = inertia.Lazy(func(ctx context.Context) (*Node, error) {
 		return h.withDiscuss(ctx, ask.project, ask.run, s.task, h.withTexts(ctx, s.node)), nil

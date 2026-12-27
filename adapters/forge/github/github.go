@@ -355,6 +355,11 @@ type reply struct {
 // ask makes one request as the account. For one that changes something (anything but GET), an
 // error that leaves open whether it took effect is forge.ErrUnknown.
 func (f *Forge) ask(ctx context.Context, r forge.Repository, account, method, path string, body any) (reply, error) {
+	return f.send(ctx, r, account, method, "/repos/"+r.Owner+"/"+r.Name+path, method == http.MethodGet, body)
+}
+
+// send makes one request to a path of the API. reads says that it changes nothing, whatever its method.
+func (f *Forge) send(ctx context.Context, r forge.Repository, account, method, path string, reads bool, body any) (reply, error) {
 	var none reply
 	switch {
 	case !valid(r):
@@ -382,7 +387,7 @@ func (f *Forge) ask(ctx context.Context, r forge.Repository, account, method, pa
 	// Until the headers are written nothing can have taken effect.
 	var wrote atomic.Bool
 	asking = httptrace.WithClientTrace(asking, &httptrace.ClientTrace{WroteHeaders: func() { wrote.Store(true) }})
-	req, err := http.NewRequestWithContext(asking, method, strings.TrimSuffix(base, "/")+"/repos/"+r.Owner+"/"+r.Name+path, bytes.NewReader(content))
+	req, err := http.NewRequestWithContext(asking, method, strings.TrimSuffix(base, "/")+path, bytes.NewReader(content))
 	if err != nil {
 		return none, failed(executors.Configuration, "the request cannot be made")
 	}
@@ -401,7 +406,7 @@ func (f *Forge) ask(ctx context.Context, r forge.Repository, account, method, pa
 
 	lost := func(why string, cause error) error {
 		causes := []error{cause}
-		if method != http.MethodGet && wrote.Load() {
+		if !reads && wrote.Load() {
 			causes = append(causes, forge.ErrUnknown)
 		}
 		return failed(executors.Network, why, causes...)
