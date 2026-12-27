@@ -7,11 +7,13 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
 )
 
@@ -186,6 +188,33 @@ func Run(t *testing.T, stand func(*testing.T) Stand) {
 		s.Merging.Close()
 		if got, err := s.Forge.Ending(ctx, s.Repository, s.Account, 1, s.Merging.Head); err != nil || got != (forge.Ending{}) {
 			t.Errorf("%+v %v", got, err)
+		}
+	})
+	with("what is known of the reviews of a merge request, open and closed", func(t *testing.T, s Stand) {
+		for _, closed := range []bool{false, true} {
+			if closed {
+				s.Merging.Close()
+			}
+			got, err := s.Forge.Reviews(ctx, s.Repository, s.Account, 1)
+			if errors.Is(err, forge.ErrNoReviews) {
+				// None that it did not read, and nothing that may pass by itself.
+				if !reflect.DeepEqual(got, forge.Reviews{}) || executors.FailureOf(err).Kind == executors.Network {
+					t.Errorf("%+v %v", got, err)
+				}
+				continue
+			}
+			if err != nil || got.Author == "" || len(got.Opened) == 0 || got.Opened[0].IsZero() || got.Ended.IsZero() == closed || !got.Approved.IsZero() {
+				t.Errorf("closed %v: %+v %v", closed, got, err)
+			}
+		}
+	})
+	with("the reviews of none are a failure, and a lost answer about them is not unknown", func(t *testing.T, s Stand) {
+		if got, err := s.Forge.Reviews(ctx, s.Repository, s.Account, 9); err == nil {
+			t.Errorf("%+v", got)
+		}
+		s.Lose()
+		if _, err := s.Forge.Reviews(ctx, s.Repository, s.Account, 1); err == nil || errors.Is(err, forge.ErrUnknown) {
+			t.Errorf("%v", err)
 		}
 	})
 	with("no pull request says nothing of the checks, a fork's neither", func(t *testing.T, s Stand) {

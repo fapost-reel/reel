@@ -15,6 +15,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
@@ -153,6 +154,31 @@ func TestTheNumbersAreThoseOfTheProject(t *testing.T) {
 	e.Get("/projects/"+e.Project.ID+"/queue").Prop(t, "queue", &q)
 	if !slices.Equal(one.Queue, q.Items) || len(q.Items) != 3 {
 		t.Errorf("%+v, on its page %+v", one.Queue, q)
+	}
+}
+
+// What asks for a merge waits since it was asked: a reading of the reviews does not make it new again.
+func TestAReadingOfReviewsLeavesAWaitAsOld(t *testing.T) {
+	t.Parallel()
+	e := reeltest.New(t)
+	e.Serve(e.Deps())
+	merge := stands(e, e.Start("a"), "merge", nodes.RunCompleted, nodes.NeedNothing, "pull.opened https://example.invalid/1", "pull.ready c1")
+	since := func() (at time.Time) {
+		e.Must(e.Store.Read(e.Ctx, func(tx nodes.Tx) error {
+			list, err := acts.ForPerson(tx, e.Project.ID)
+			if err == nil && len(list.Rest) != 1 {
+				t.Fatalf("%+v", list)
+			}
+			at = list.Rest[0].At
+			return err
+		}))
+		return at
+	}
+	before := since()
+	e.Must(e.Engine.RecordReviews(e.Ctx, merge.ID, forge.Reviews{Author: "a"}))
+	e.Must(e.Engine.ReviewsUnread(e.Ctx, merge.ID, "no account", true))
+	if after := since(); !after.Equal(before) {
+		t.Errorf("waits since %v, before the readings since %v", after, before)
 	}
 }
 

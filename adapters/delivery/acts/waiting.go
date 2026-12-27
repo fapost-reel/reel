@@ -148,7 +148,7 @@ func itemOf(tx nodes.Tx, r nodes.Run) (Item, bool, error) {
 		if err != nil || !asks {
 			return item, false, err
 		}
-		item.Kind, since = ItemMerge, "pull."
+		item.Kind, since = ItemMerge, nodes.PullReady
 	}
 	events, err := tx.RunEvents(nodes.EventFilter{Run: r.ID, Types: []string{since}, Limit: 1})
 	if err != nil {

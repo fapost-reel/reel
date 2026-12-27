@@ -220,7 +220,7 @@ func Kept(s State, list []Build) []string {
 }
 
 // GoBack says whether the previous build may take over again, and whether that takes putting the
-// copy of the records back. last is the number of the last event of the journal now.
+// copy of the records back. last is the number of the last event of the journal now that is work.
 func GoBack(s State, last int64) (returns bool, err error) {
 	switch {
 	case s.Trying != nil:

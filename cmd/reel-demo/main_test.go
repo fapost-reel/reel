@@ -253,17 +253,22 @@ func TestDemoShowsEveryState(t *testing.T) {
 				t.Errorf("%s: %d questions, settled %+v", r.Task, len(said.Questions), said.Settled)
 			}
 		}
-		// One stage outside Reel is over and the next one waits.
+		// One stage outside Reel is over by its approval and the next one waits; another cannot be seen to end.
 		for _, r := range runs {
-			if r.Task != "night-theme" {
+			if r.Task != "night-theme" && r.Task != "large-print" {
 				continue
+			}
+			read, err := nodes.ReviewsOf(tx, r.ID)
+			if err != nil {
+				return err
 			}
 			waits, err := nodes.WaitsOf(tx, r)
 			if err != nil {
 				return err
 			}
-			if len(waits) != 2 || waits[0].Seq == 0 || waits[0].Open() || !waits[1].Open() {
-				t.Errorf("outside Reel: %+v", waits)
+			unread := r.Task == "large-print"
+			if len(waits) != 2 || waits[0].Seq == 0 || waits[0].Open() != unread || waits[1].Open() == unread || read.Digest == "" || (read.Unread != "") != unread {
+				t.Errorf("%s outside Reel: %+v, %+v", r.Task, waits, read)
 			}
 		}
 		// What can come of a conversation: a text that waits at a gate, one about a stage still at work,

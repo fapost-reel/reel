@@ -1,5 +1,6 @@
 // Package external holds the stages of a route that happen outside Reel, after it opened a pull
-// request: what each waits for, and how long it has waited. Nothing here runs or asks anybody.
+// request: what each waits for, and how long it has waited; and the rounds of its review. Nothing here runs or asks
+// anybody.
 package external
 
 import (
@@ -12,11 +13,18 @@ import (
 // Signal is what ends an external stage.
 type Signal string
 
-// Person is a person's press on the page.
-const Person Signal = "person"
+const (
+	// Person is a person's press on the page. It ends a stage of any signal.
+	Person Signal = "person"
+	// Approved is the approval of the pull request on the forge. One stage of a route may wait for it.
+	Approved Signal = "approved"
+)
+
+// Signals are those Reel can receive.
+var Signals = []Signal{Person, Approved}
 
 // Known reports whether Reel can receive the signal.
-func (s Signal) Known() bool { return s == Person }
+func (s Signal) Known() bool { return slices.Contains(Signals, s) }
 
 // Stage is one external stage of a route.
 type Stage struct {

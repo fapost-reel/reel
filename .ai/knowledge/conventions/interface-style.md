@@ -22,7 +22,7 @@ names and never writes a colour value into a component.
   yet. This fixes the shapes, not which task builds them.
 - The words are those of `domain/nodes`. An unknown outcome is a triangle in place of the circle.
 - Colour never stands alone: a shape and a word are beside it.
-- A stage outside Reel is amber only while the person's word is what ends it. It has no bar: days on the shared scale would leave the work no room.
+- A stage outside Reel is amber only while the person's word alone is what ends it: one that waits for the approval is not, until no approval can be read. It has no bar: days on the shared scale would leave the work no room.
 
 | Colour | Means | Never |
 |---|---|---|

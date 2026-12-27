@@ -427,6 +427,12 @@ type outbox struct {
 	endErr   error
 	// ending runs while the forge is asked how one ended, without the fake's lock.
 	ending func(context.Context)
+	// reads is how often the reviews were asked for, reviews what they are beside the end of the pull
+	// request, readErr what such a look fails with. reading runs meanwhile, without the fake's lock.
+	reads   int
+	reviews forge.Reviews
+	readErr error
+	reading func(context.Context)
 	// words are the forge's, GitHub's when empty.
 	words forge.Words
 	// base is the default branch the forge names, "main" when empty.
@@ -631,6 +637,31 @@ func (o *outbox) Ending(ctx context.Context, _, _ string, pull artifacts.PullReq
 		out.At = time.Now()
 	}
 	return out, ctx.Err()
+}
+
+// Reviews fails as State does, and says that the pull request ended when Ending would.
+func (o *outbox) Reviews(ctx context.Context, _, _ string, pull artifacts.PullRequestContent) (forge.Reviews, error) {
+	o.mu.Lock()
+	o.reads++
+	hook := o.reading
+	o.mu.Unlock()
+	if hook != nil {
+		hook(ctx)
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if err := cmp.Or(o.readErr, o.stateErr, ctx.Err()); err != nil {
+		return forge.Reviews{}, err
+	}
+	if pull.Number < 1 {
+		return forge.Reviews{}, fault{executors.Configuration}
+	}
+	out := o.reviews
+	out.Author = "author"
+	if o.state.Merged || o.state.Closed || o.closed {
+		out.Ended = time.Date(2000, 1, 2, 0, 0, 0, 0, time.UTC)
+	}
+	return out, nil
 }
 
 func (o *outbox) Merge(_ context.Context, _, _ string, pull artifacts.PullRequestContent, required []string) error {
@@ -858,7 +889,9 @@ func (w *world) events(run, kind string) (out []journal.Event) {
 	w.read(func(tx nodes.Tx) (err error) {
 		out, err = tx.RunEvents(nodes.EventFilter{Run: run, Types: []string{kind}})
 		if kind == "pull." {
-			out = slices.DeleteFunc(out, func(e journal.Event) bool { return e.Type == nodes.PullOpened })
+			out = slices.DeleteFunc(out, func(e journal.Event) bool {
+				return e.Type == nodes.PullOpened || strings.HasPrefix(e.Type, nodes.PullReviews)
+			})
 		}
 		return err
 	})

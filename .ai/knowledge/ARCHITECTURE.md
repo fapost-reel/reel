@@ -44,15 +44,16 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - **notices** (`domain/notices`) — the text of a message to the person, what is cut out of it, and the ports `Telegram` and `Desktop`.
     `nodes` says which events are told and keeps a record of each, `lead` sends them on a loop of its own
     (adr-20261225-reel-tells-the-person-once-through-their-own-bot-and-a-program-of-its-own);
-  - **external** (`domain/external`) — the stages of a route that happen outside Reel, the signals that end them, and how long each waited. `nodes`
-    begins and ends them after ship, as events of the completed run (adr-20261225-an-external-stage-is-events-after-a-completed-run);
+  - **external** (`domain/external`) — the stages of a route that happen outside Reel, the signals that end them, how long each waited, and the rounds of the
+    review on the forge. `nodes` begins and ends them after ship, as events of the completed run (adr-20261225-an-external-stage-is-events-after-a-completed-run),
+    and `lead` reads the reviews (adr-20261227-review-rounds-are-counted-from-readings-of-the-forge);
   - **builds** (`domain/builds`) — what `builds.json` holds, which build may take over the records (a release alone), which builds are kept and when
     going back is allowed (convention-core-ports);
   - **release** (`domain/release`) — whether a change raises the version the project declares, what a release tag and the change log say, and what a
     project's branch holds since its last release and by which rules it releases (adr-20261226-a-release-is-a-queued-task-whose-notes-reach-the-tip-of-main);
   - **report** (`domain/report`) — the fault report: closed fields, their form, the title, the link and the check of the person's edit
     (adr-20261226-a-fault-is-reported-by-the-persons-own-press);
-  - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks and its merge.
+  - **forge** (`domain/forge`) — the port of the code host: account, remote, pull request, its checks, its reviews and its merge.
 - **Its adapters** — `adapters/store/sqlite` (records, with the framework's database package and plain SQL; it copies them before a migration,
   puts the copy back when one fails and refuses those of a newer build, convention-core-ports),
   `adapters/store/files` (contents of artifacts and texts of instructions), `adapters/tasks/jig` (task folders
@@ -165,8 +166,7 @@ Plain Go packages under `domain/<module>/`; none imports the framework
 - **workspace** — still to come: one shared reading tree per commit, port offsets and the fork limit
   (adr-20261221-macos-only-with-a-launchd-daemon).
 - **evaluation** — checkers, evaluators, verdicts, evidence, reference tasks and experiments.
-- **external** — still to come: the signals of the forge, the board and the channel, external review rounds per
-  reviewer and pull request, incoming review requests by state and their macOS notification, the board's
+- **external** — still to come: the signals of the board and the channel, incoming review requests by state and their macOS notification, the board's
   move policy and event mapping
   (adr-20261221-the-external-contour-is-ports-for-board-channel-and-forge).
 
@@ -178,7 +178,7 @@ Adapters live under `adapters/<port>/<name>/`.
 |---|---|
 | runtime | claude-code, ship (Reel itself), codex, opencode, script |
 | provider | subscriptions, openrouter, ollama |
-| forge | github (its API, the token from `gh`): pull requests, checks, merge; gitlab (its API, the token from `glab`): merge requests, pipelines, merge; the address of `origin` chooses. Later requested reviewers, reviews, commits |
+| forge | github (its API, the token from `gh`): pull requests, checks, reviews, merge; gitlab (its API, the token from `glab`): merge requests, pipelines, merge; the address of `origin` chooses. Later the reviews of GitLab |
 | board | youtrack |
 | channel | telegram: messages to the person themself; later slack, the team's channel |
 | sandbox | seatbelt |

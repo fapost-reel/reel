@@ -26,9 +26,9 @@ const executions: Record<string, Said> = {
 export const execution = (status: string) => executions[status] ?? said('unknown', status, 'unknown')
 
 /** A stage outside Reel is in the colour of waiting while it is the person's word that ends it. */
-export function outsideStatus({ span, signal }: Outside): Said {
+export function outsideStatus({ span, signal, stuck }: Outside): Said {
     if (!span) return execution('pending')
-    return span.open ? said('waiting', 'Waiting outside', signal === 'person' ? 'wait' : 'plain') : execution('completed')
+    return span.open ? said('waiting', 'Waiting outside', signal === 'person' || stuck ? 'wait' : 'plain') : execution('completed')
 }
 
 /** A run waits for the person; a node only waits. */

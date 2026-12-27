@@ -38,6 +38,30 @@ func TestExternalStagesStandAfterShipAtEveryDepth(t *testing.T) {
 	}
 }
 
+// The approval of the pull request is one moment, so one stage of a route may wait for it.
+func TestAStageMayWaitForTheApproval(t *testing.T) {
+	file := waits("ship", "team-review", "qa")
+	file.Stages["team-review"] = process.StageFile{Signal: ptr("approved")}
+	want := []external.Stage{{Name: "team-review", Signal: external.Approved}, {Name: "qa", Signal: external.Person}}
+	p := build(t, file, nil)
+	if got := p.Routes[process.T2]; !slices.Equal(got.External, want) || got.Version == build(t, waits("ship", "team-review", "qa"), nil).Routes[process.T2].Version {
+		t.Errorf("%+v, version %s", got.External, got.Version)
+	}
+	file.Stages["qa"] = process.StageFile{Signal: ptr("approved")}
+	_, err := process.Build(base(), file, nil)
+	if !errors.Is(err, process.ErrInvalid) {
+		t.Fatalf("twice: %v", err)
+	}
+	for _, name := range []string{"routes.T2", "team-review", "qa", "approved"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("%q does not name %q", err, name)
+		}
+	}
+	// Two such stages that no one route has together hold nothing up.
+	file.Routes["T2"] = file.Routes["T2"][:len(file.Routes["T2"])-1]
+	build(t, file, nil)
+}
+
 // A run is told from another by the version of its route, so a route nobody changed keeps its own.
 func TestTheVersionCountsTheExternalStages(t *testing.T) {
 	const before = "T1/8a0871b0faea"
@@ -71,7 +95,7 @@ func TestAnExternalStageNoRunCouldFollowIsRefused(t *testing.T) {
 		instructions map[string]string
 		names        []string
 	}{
-		"an unknown signal":            {file: stage("qa", process.StageFile{Signal: ptr("forge")}), names: []string{"stages.qa.signal", `"forge"`, "person"}},
+		"an unknown signal":            {file: stage("qa", process.StageFile{Signal: ptr("forge")}), names: []string{"stages.qa.signal", `"forge"`, "person", "approved"}},
 		"an empty signal":              {file: stage("qa", process.StageFile{Signal: ptr("")}), names: []string{"stages.qa.signal"}},
 		"unknown and in no route":      {file: stage("legal", process.StageFile{Signal: ptr("forge")}), names: []string{"stages.legal.signal"}},
 		"with inputs":                  {file: stage("qa", process.StageFile{Signal: person, Inputs: []string{"brief"}}), names: []string{"stages.qa.inputs"}},

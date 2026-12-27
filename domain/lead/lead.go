@@ -53,6 +53,9 @@ type Outbox interface {
 	// Ending is how the pull request of a run ended, of the commit pull names: Holds says that this
 	// commit is in what was merged into the default branch. It fails as State does.
 	Ending(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.Ending, error)
+	// Reviews is what the forge holds of the review of that pull request. It fails as State does, and with
+	// forge.ErrNoReviews where Reel does not read reviews.
+	Reviews(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.Reviews, error)
 	// Update brings the branch of a pull request, which holds pull.Commit, up to date with into, the
 	// branch it goes into, and pushes without force. base is "" for a new update; with the recorded base
 	// of one that was cut short it makes the same commit. record is asked right before the push with
@@ -157,7 +160,8 @@ type Leader struct {
 	// zero; MergeNoChecks how long no check
 	// at all may be there before it is taken that none runs, 2 min when zero.
 	MergePoll, MergeWithin, MergeNoChecks time.Duration
-	// WatchPoll is how often one pull request that Reel does not merge is looked at, 30 s when zero.
+	// WatchPoll is how often one pull request that Reel does not merge is looked at, and how often the
+	// reviews of one are read, 30 s when zero.
 	WatchPoll time.Duration
 	// QueuePoll is how often the queue is looked at, 5 s when zero; Aside is how long a task whose
 	// start was refused is left alone, 10 min when zero.
@@ -264,6 +268,7 @@ func (l *Leader) Run(ctx context.Context) error {
 	// either. The queue comes after recover, whose sweep removes a tree that has no run.
 	l.wg.Go(func() { l.merging(ctx) })
 	l.wg.Go(func() { l.watching(ctx) })
+	l.wg.Go(func() { l.readingReviews(ctx) })
 	l.wg.Go(func() { l.taking(ctx) })
 	if l.Publisher != nil {
 		l.wg.Go(func() { l.publishing(ctx) })

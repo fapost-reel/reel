@@ -3,11 +3,11 @@ import { useForge } from '../forge'
 import { duration, moment } from '../format'
 import { outsideStatus } from '../status'
 import { duration as lasted } from '../timeline'
-import type { Outside } from '../types'
+import type { Outside, Review } from '../types'
 import Status from './Status.vue'
 
 /** A stage that people carry out outside Reel: how long it waits, and the word that ends it. */
-defineProps<{ stage: Outside; clock: number; busy: boolean }>()
+defineProps<{ stage: Outside; review?: Review | null; clock: number; busy: boolean }>()
 defineEmits<{ end: [data: Record<string, unknown>] }>()
 const forge = useForge()
 </script>
@@ -26,9 +26,12 @@ const forge = useForge()
             <dd>{{ duration(lasted(stage.span, clock) ?? 0) }}</dd>
             <template v-if="stage.span.open">
                 <dt>Ends</dt>
-                <dd>when you say that it is over</dd>
+                <dd v-if="stage.signal === 'approved' && !stage.stuck">when the {{ forge.request }} is approved, or when you say that it is over</dd>
+                <dd v-else>when you say that it is over</dd>
             </template>
         </dl>
+        <p v-if="stage.span?.open && stage.stuck === 'over'">The {{ forge.request }} is over, and Reel read no approval of it.</p>
+        <p v-else-if="stage.span?.open && stage.stuck">Reel does not see an approval any more: {{ review?.unread }}</p>
         <div v-if="stage.span?.open" class="actions">
             <button type="button" class="btn" :disabled="busy" @click="$emit('end', { wait: stage.wait })">End the wait</button>
         </div>

@@ -146,6 +146,14 @@ func (f *fakeForge) Ending(_ context.Context, r forge.Repository, account string
 	return end, nil
 }
 
+// Reviews has an author and nothing else.
+func (f *fakeForge) Reviews(_ context.Context, r forge.Repository, account string, number int) (forge.Reviews, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.outbox = append(f.outbox, fmt.Sprintf("reviews %s/%s %s %d", r.Owner, r.Name, account, number))
+	return forge.Reviews{Author: "author"}, nil
+}
+
 func (f *fakeForge) ChecksRun(_ context.Context, r forge.Repository, account, base string) (forge.ChecksRun, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

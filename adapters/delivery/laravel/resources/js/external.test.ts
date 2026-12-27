@@ -2,13 +2,16 @@ import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { router } from '@inertiajs/vue3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
+import Journal from './components/Journal.vue'
+import JournalRaw from './components/JournalRaw.vue'
+import ReviewRounds from './components/ReviewRounds.vue'
 import RouteTable from './components/RouteTable.vue'
 import RunStatus from './components/RunStatus.vue'
 import TaskRoute from './components/TaskRoute.vue'
 import { forgeKey, forgeWords } from './forge'
 import { what, why } from './history'
 import Project from './pages/Project.vue'
-import type { Intervention, Outside, Run, Stage } from './types'
+import type { Intervention, JournalEvent, Outside, Review, Reviewer, ReviewRound, ReviewWait, Run, Stage } from './types'
 
 vi.mock('./socket', () => ({ frameProps: [], choose: vi.fn(), useLive: () => ref('live') }))
 vi.mock('@inertiajs/vue3', () => ({
@@ -137,6 +140,138 @@ describe('the wait of a stage outside', () => {
             expect(button(page, 'End the wait')).toBeUndefined()
         }
     })
+})
+
+const wait = (from: number, to: number | null = null): ReviewWait => ({ from: iso(from), to: to === null ? null : iso(to), why: '' })
+const unknown = (why: ReviewWait['why']): ReviewWait => ({ from: null, to: null, why })
+const round = (part: Partial<ReviewRound> = {}): ReviewRound => ({ verdict: 'commented', reviewed: true, review: wait(start, start + hour), fixes: null, ...part })
+const reviewer = (part: Partial<Reviewer> = {}): Reviewer => ({ name: 'alice', kind: 'person', state: 'done', rounds: [round()], ...part })
+const review = (part: Partial<Review> = {}): Review => ({ read: true, over: false, error: '', unread: '', unreadAt: null, rounds: 1, reviewers: [reviewer()], ...part })
+
+describe('the review of the pull request', () => {
+    const section = (part: Partial<Review>, clock = now) =>
+        mount(ReviewRounds, { props: { review: review(part), clock }, global: { provide: { [forgeKey as symbol]: computed(() => forgeWords()) } } })
+    /** The cells of each row, without the reviewer and the state, which stand once for all the rounds. */
+    const cells = (page: ReturnType<typeof section>) => page.findAll('tbody tr').map((r) => r.findAll('td.round-cell').map((c) => c.text()))
+
+    it('stands under the route of a run that opened one, and nowhere else', () => {
+        expect(show({ review: review() }).find('[aria-label="Review"]').text()).toContain('alice')
+        expect(show({ review: null }).find('[aria-label="Review"]').exists()).toBe(false)
+        expect(show().find('[aria-label="Review"]').exists()).toBe(false)
+    })
+
+    it('says that it was not read yet, and that nobody was asked', () => {
+        const unread = section({ read: false, rounds: 0, reviewers: [] })
+        expect(unread.text()).toContain('Not read yet')
+        expect(unread.text()).not.toMatch(/\d/)
+        expect(section({ rounds: 0, reviewers: [] }).text()).toContain('Nobody was asked and nobody has reviewed')
+    })
+
+    it('counts the rounds, with a row for each', () => {
+        const page = section({ rounds: 2, reviewers: [reviewer({ state: 'follow_up', rounds: [
+            round({ verdict: 'changes_requested', fixes: wait(start + hour, start + 3 * hour) }),
+            round({ verdict: 'approved', review: wait(start + 3 * hour, start + 3 * hour + 5 * minute) }),
+        ] })] })
+        expect(page.find('h2').text()).toBe('Review: 2 rounds')
+        expect(section({}).find('h2').text()).toBe('Review: 1 round')
+        expect(page.findAll('th[scope=rowgroup]').map((h) => h.text())).toEqual(['alice'])
+        expect(page.text()).toContain('follow-up')
+        expect(cells(page)).toEqual([['1', 'asked for changes', '1h 00m', '2h 00m'], ['2', 'approved', '5m 00s', 'none']])
+    })
+
+    it('says whose turn it is in words', () => {
+        const words = (state: Reviewer['state']) => section({ reviewers: [reviewer({ state })] }).find('.review-state').text()
+        expect(words('new')).toBe('new')
+        expect(words('author')).toBe('waiting for the author')
+        expect(words('done')).toBe('done')
+        expect(words('')).toBe('no data')
+    })
+
+    it('goes on counting what still waits', async () => {
+        const page = section({ rounds: 0, reviewers: [reviewer({ state: 'new', rounds: [round({ verdict: '', reviewed: false, review: wait(now - 3 * hour) })] })] })
+        expect(cells(page)).toEqual([['1', 'not yet', '3h 00m so far', 'none']])
+        await page.setProps({ clock: now + 2 * minute })
+        expect(cells(page)[0][2]).toBe('3h 02m so far')
+    })
+
+    it('has no number for what nobody knows, and says why', () => {
+        const page = section({ reviewers: [reviewer({ rounds: [round({ review: unknown('not_asked'), fixes: unknown('untold') }), round({ review: unknown('overlapped') })] })] })
+        expect(cells(page).map((c) => c.slice(2))).toEqual([['no data', 'no data'], ['no data', 'none']])
+        const why = page.findAll('.nod').map((n) => n.attributes('title'))
+        expect(why[0]).toContain('asked')
+        expect(why[1]).toContain('GitHub')
+        expect(why[2]).toContain('pushed')
+        expect(new Set(why).size).toBe(3)
+    })
+
+    it('names whom the forge does not name, and tells a bot and a team', () => {
+        const names = section({ reviewers: [
+            reviewer({ name: '', kind: 'team' }), reviewer({ name: 'core', kind: 'team' }), reviewer({ name: 'copilot', kind: 'bot' }), reviewer({ name: '' }),
+        ] }).findAll('th[scope=rowgroup]').map((h) => h.text())
+        expect(names).toEqual(['a team GitHub does not name', 'core team', 'copilot bot', 'an account GitHub does not name'])
+    })
+
+    it('says since when it is not read and why, and stops the waits there', () => {
+        const at = now - hour
+        const page = section({ unread: 'first may not read it', unreadAt: iso(at), reviewers: [reviewer({ state: 'new', rounds: [round({ reviewed: false, review: wait(now - 3 * hour) })] })] }, now + 9 * hour)
+        expect(page.find('.banner').text()).toMatch(/^GitHub has not been read since \d+ Dec, \d\d:\d\d: first may not read it$/)
+        expect(cells(page)[0][2]).toBe('2h 00m')
+        const never = section({ read: false, unread: 'Reel does not read reviews on GitLab yet', unreadAt: iso(at), rounds: 0, reviewers: [] })
+        expect(never.find('.banner').text()).toBe('Reel does not read reviews on GitLab yet')
+        expect(never.text()).not.toContain('Not read yet')
+    })
+
+    it('that cannot be opened says so in its place', () => {
+        const page = section({ error: 'The file was changed.', rounds: 0, reviewers: [] })
+        expect(page.text()).toContain('The file was changed.')
+        expect(page.text()).not.toContain('Nobody')
+    })
+})
+
+describe('a stage that the approval ends', () => {
+    const open = (part: Partial<Outside> = {}): Outside => ({ ...waits, name: 'team-review', signal: 'approved', ...part })
+    const panel = async (part: Partial<Outside>, more: Partial<Run> = {}) => {
+        const page = show({ outside: [open(part)], ...more })
+        await row(page, 'team-review').find('button').trigger('click')
+        return page.find('.node')
+    }
+
+    it('says what ends it and asks nothing of the person', async () => {
+        const said = await panel({})
+        expect(said.text()).toContain('when the pull request is approved, or when you say that it is over')
+        expect(said.find('.tone-wait').exists()).toBe(false)
+        expect(said.findAll('button').map((b) => b.text())).toEqual(['End the wait'])
+    })
+
+    it('is the person’s to end once no approval is read any more, and says why', async () => {
+        const over = await panel({ stuck: 'over' })
+        expect(over.text()).toContain('The pull request is over')
+        expect(over.find('.tone-wait').exists()).toBe(true)
+        const unread = await panel({ stuck: 'unread' }, { review: review({ unread: 'first may not read it', unreadAt: iso(now) }) })
+        expect(unread.text()).toContain('first may not read it')
+        expect(unread.find('.tone-wait').exists()).toBe(true)
+        for (const said of [over, unread]) expect(said.text()).toContain('when you say that it is over')
+        for (const said of [over, unread]) expect(said.text()).not.toContain('is approved, or')
+    })
+})
+
+it('the journal tells of a reading without its digest', () => {
+    const event = (seq: number, type: string, reason: string) => ({ seq, at: iso(now), type, actor: 'reel', reason, node: '', attempt: '' }) as unknown as JournalEvent
+    const digest = 'e'.repeat(64)
+    const page = show({ review: review() , outside: [] })
+    expect(page.exists()).toBe(true)
+    for (const component of [Journal, JournalRaw]) {
+        const text = mount(component as typeof JournalRaw, { props: { events: [event(1, 'pull.reviews', digest + ' over'), event(2, 'pull.reviews_unread', 'over: github: no account')], stages: [], older: false, live: false, history: [], now } as never }).text()
+        expect(text).not.toContain('eeee')
+        expect(text).toContain('no account')
+        expect(text).not.toContain('over: ')
+    }
+})
+
+it('an end that Reel read is not told as the person’s word', () => {
+    const entry: Intervention = { at: iso(now), by: 'reel', stage: 'team-review', kind: 'external.ended', question: '', choice: '', reason: '', for: '' }
+    expect(what(entry, forgeWords())).toBe('saw the pull request approved, which ended the wait outside')
+    expect(why(entry)).toBe('')
 })
 
 it('the end of a wait is told as the person’s word, with no reason missed', () => {

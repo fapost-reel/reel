@@ -157,3 +157,14 @@ details[open] > .told-head .told-folded .icon { transform: none; }
 .waits-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .waits .dock { border: 0; padding: 0; }
 .proposal { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+
+/* The rounds of the review on the forge. A narrow window scrolls the table, not the page. */
+.review { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.review .banner { padding: 8px; border: 0; overflow-wrap: anywhere; }
+.review-scroll { overflow-x: auto; }
+.review table { min-width: 640px; border-collapse: collapse; }
+.review :is(th, td) { padding: 4px 24px 4px 0; text-align: left; vertical-align: top; white-space: nowrap; }
+.review .num { text-align: right; }
+.review thead th { color: var(--ink3); font-weight: 400; }
+.review tbody { border-top: 1px solid var(--line); }
+.review tbody th { max-width: 240px; font-weight: 600; white-space: normal; overflow-wrap: anywhere; }

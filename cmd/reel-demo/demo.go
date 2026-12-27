@@ -82,7 +82,7 @@ routes:
   T1: [analyze, implement, verify, consolidate, ship, team-review, qa]
   T4: [analyze, implement, verify, consolidate, ship]
 stages:
-  team-review: {signal: person}
+  team-review: {signal: approved}
   qa: {signal: person}
 `})
 	if err != nil {
@@ -110,6 +110,7 @@ stages:
 		func() error { return d.classJudged(bookshelf) },
 		func() error { return d.classWithoutRoute(bookshelf) },
 		func() error { return d.waitingOutside(bookshelf) },
+		func() error { return d.reviewUnread(bookshelf) },
 	} {
 		if err := scene(); err != nil {
 			return err

@@ -18,6 +18,7 @@ import MergeAsk from '../components/MergeAsk.vue'
 import NodePanel from '../components/NodePanel.vue'
 import OutsidePanel from '../components/OutsidePanel.vue'
 import Paused from '../components/Paused.vue'
+import ReviewRounds from '../components/ReviewRounds.vue'
 import RouteTable from '../components/RouteTable.vue'
 import RunArtifacts from '../components/RunArtifacts.vue'
 import RunControl from '../components/RunControl.vue'
@@ -302,8 +303,9 @@ function loadOlder() {
             <!-- Hidden, never taken away: what was written, unfolded or scrolled to is there on the way back. -->
             <div v-show="view === 'work'" class="run-window run-work">
                 <RouteTable :step="step" :stages="run.stages" :outside="run.outside" :completed="run.status === 'completed'" :clock="clock" :node="node?.id" :stage="(stage ?? outside)?.name" @node="showNode" @stage="chosen = $event" />
+                <ReviewRounds v-if="run.review" :review="run.review" :clock="clock" />
                 <div class="detail">
-                    <OutsidePanel v-if="outside" :stage="outside" :clock="clock" :busy="busy" @end="act('end-external', $event)" />
+                    <OutsidePanel v-if="outside" :stage="outside" :review="run.review" :clock="clock" :busy="busy" @end="act('end-external', $event)" />
                     <NodePanel v-else :project="project.id" :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" :busy="busy" :talking="!!chat" @again="act('check-again', { left: $event })" @stop="act('stop', $event)" @hold="act('hold-merge', $event)" @discuss="discuss($event, node!.stage)" />
                     <SidePanel :key="run.id" :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" :history="run.history ?? []" :outside="run.outside" :root="journal.root ?? ''" :repairs="journal.repairs ?? 0" :now="clock" @older="loadOlder" />
                 </div>

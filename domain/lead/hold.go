@@ -27,7 +27,7 @@ func heldForRelease(tx nodes.Tx, project string, within time.Duration, now time.
 		if !r.Release {
 			continue
 		}
-		last, err := tx.RunEvents(nodes.EventFilter{Run: r.ID, Limit: 1})
+		last, err := nodes.LastMove(tx, r.ID)
 		if err != nil {
 			return until, false, ended, err
 		}

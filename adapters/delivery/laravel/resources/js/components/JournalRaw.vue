@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { time } from '../format'
+import { unreadWhy } from '../journal'
 import type { JournalEvent, Stage } from '../types'
 
 /** The records as they are written: where a cause is looked for. */
@@ -31,6 +32,9 @@ const ends: Record<string, string> = { ended: 'nothing agreed', agreement: 'an a
 function told(event: JournalEvent) {
     const [, ...rest] = event.reason.split(' ')
     if (event.type === 'talk.started' || event.type === 'decision.agreement') return ''
+    // The reason of a reading is its digest.
+    if (event.type === 'pull.reviews') return 'read'
+    if (event.type === 'pull.reviews_unread') return unreadWhy(event.reason)
     if (event.type === 'talk.drafted') return ends.agreement
     if (event.type === 'talk.ended') return ends[rest.join(' ')] ?? rest.join(' ')
     if (event.type === 'run.waiting' && event.reason === 'discussed') return 'a conversation'
