@@ -15,6 +15,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -118,6 +119,11 @@ func TestTheNumbersAreThoseOfTheProject(t *testing.T) {
 	propose(acts.ProposeInput{Kind: nodes.ProposeAutopilot, Position: nodes.Stops})
 	merge := stands(e, asks, "merge", nodes.RunCompleted, nodes.NeedNothing, "pull.opened https://example.invalid/1", "pull.ready c1")
 	stands(e, asks, "paused", nodes.RunWaiting, nodes.NeedPaused)
+	// A question about its card holds no run.
+	e.Must(e.Engine.AllowBoard(e.Ctx, e.Project.ID, external.Setup{Digest: "d1"}))
+	issue := asks
+	issue.Issue = "FP-1"
+	stands(e, issue, "carded", nodes.RunRunning, nodes.NeedNothing, `card.asks {"schema":1,"issue":"FP-1","column":"Open","why":"back"}`)
 	stands(e, asks, "open", nodes.RunCompleted, nodes.NeedNothing, "pull.opened https://example.invalid/2")
 	stands(e, asks, "merged", nodes.RunCompleted, nodes.NeedNothing, "pull.opened https://example.invalid/3", "pull.merged c3")
 	for _, id := range []string{"later", "last"} {
@@ -140,12 +146,12 @@ func TestTheNumbersAreThoseOfTheProject(t *testing.T) {
 	own.Prop(t, "waitingCount", &stops)
 	own.Prop(t, "runs", &rows)
 	own.Prop(t, "list", &waiting)
-	if shown := len(waiting.Important) + len(waiting.Rest); shown != 4 || one.Waiting != shown || stops != 2 {
+	if shown := len(waiting.Important) + len(waiting.Rest); shown != 5 || one.Waiting != shown || stops != 3 {
 		t.Errorf("%d wait on its page, %d of them in runs, %d here", shown, stops, one.Waiting)
 	}
 	// What goes on is the top of the list of runs, less the runs that ask above.
 	rows = slices.DeleteFunc(rows, func(r row) bool { return r.Finished || r.ID == asks.ID || r.ID == merge.ID })
-	if !slices.Equal(one.Going, rows) || !slices.Equal(tasks(rows), []string{"open", "paused", "runs"}) {
+	if !slices.Equal(one.Going, rows) || !slices.Equal(tasks(rows), []string{"open", "carded", "paused", "runs"}) {
 		t.Errorf("%+v, in the list %+v", one.Going, rows)
 	}
 	var q struct {

@@ -4,6 +4,7 @@ package nodestest
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -40,6 +41,7 @@ type records struct {
 	proposals    []nodes.Proposal
 	connections  []nodes.Connection
 	readings     []nodes.FolderReading
+	silences     map[string]nodes.Silence
 }
 
 func (m *Memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
@@ -53,6 +55,8 @@ func (m *Memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
 	next.proposals = slices.Clone(m.proposals)
 	next.connections = slices.Clone(m.connections)
 	next.readings = slices.Clone(m.readings)
+	next.silences = map[string]nodes.Silence{}
+	maps.Copy(next.silences, m.silences)
 	next.events, next.observations, next.decisions = slices.Clone(m.events), slices.Clone(m.observations), slices.Clone(m.decisions)
 	next.accepted = map[string]nodes.Acceptance{}
 	for k, v := range m.accepted {
@@ -114,6 +118,18 @@ func (r *records) DropConnection(path string) error {
 	r.connections = slices.DeleteFunc(r.connections, func(c nodes.Connection) bool { return c.Path == path })
 	return nil
 }
+
+func (r *records) Silence(what string) (nodes.Silence, error) {
+	s, found := r.silences[what]
+	if !found {
+		return s, nodes.ErrNotFound
+	}
+	return s, nil
+}
+
+func (r *records) PutSilence(s nodes.Silence) error { r.silences[s.What] = s; return nil }
+
+func (r *records) DropSilence(what string) error { delete(r.silences, what); return nil }
 
 func (r *records) FolderReadings() ([]nodes.FolderReading, error) {
 	return slices.Clone(r.readings), nil

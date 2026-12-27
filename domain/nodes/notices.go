@@ -97,11 +97,13 @@ const (
 	noticeScriptFailed  = "script_failed"
 	noticeScriptUnknown = "script_unknown"
 	noticeOutside       = "outside"
+	noticeCardAsks      = "card_asks"
+	noticeCardUnread    = "card_unread"
 )
 
 // onMac are the kinds a person is waited for in: macOS tells of these alone.
 var onMac = []string{noticeStop, noticeMergeAsk, noticeLeft, noticeMaybeMerged, noticeSuspended,
-	noticeScriptWaits, noticeScriptFailed, noticeScriptUnknown, noticeOutside}
+	noticeScriptWaits, noticeScriptFailed, noticeScriptUnknown, noticeOutside, noticeCardAsks, noticeCardUnread}
 
 const suspendedEvent = "autopilot.suspended"
 
@@ -159,6 +161,7 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 			return out, false, nil
 		}
 	case PullReviews, PullReviewsUnread:
+	case external.CardFailed, external.CardAsks, external.CardUnread:
 	case external.Waiting:
 		// One that a person's press began is on the page they pressed on.
 		if e.Actor == journal.Person {
@@ -264,6 +267,10 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 		}
 		if !mute {
 			kind = noticeOutside
+		}
+	case external.CardFailed, external.CardAsks, external.CardUnread:
+		if kind, err = cardKind(tx, r, e); err != nil {
+			return out, false, err
 		}
 	case PullReviews, PullReviewsUnread:
 		waits, err := WaitsOf(tx, r)
@@ -461,6 +468,35 @@ func scriptKind(tx Tx, e journal.Event) (kind, moment string, err error) {
 		}
 	}
 	return "", moment, nil
+}
+
+// cardKind is what an event of a card says. A board that is not read is said once a day for the whole
+// project, not for each of its cards.
+func cardKind(tx Tx, r Run, e journal.Event) (string, error) {
+	p, err := tx.Project(r.Project)
+	if err != nil || p.BoardDigest == "" {
+		return "", err
+	}
+	card, _, err := CardOfRun(tx, p, r)
+	if err != nil {
+		return "", err
+	}
+	if e.Type != external.CardUnread {
+		if card.Ask != nil && card.Ask.Seq == e.Seq {
+			return noticeCardAsks, nil
+		}
+		return "", nil
+	}
+	if card.Unread == "" {
+		return "", nil
+	}
+	before, err := tx.RunEvents(EventFilter{Every: true, Types: []string{external.CardUnread}, Before: e.Seq})
+	if err != nil || slices.ContainsFunc(before, func(x journal.Event) bool {
+		return x.Project == e.Project && e.RecordedAt.Sub(x.RecordedAt) < 24*time.Hour
+	}) {
+		return "", err
+	}
+	return noticeCardUnread, nil
 }
 
 // SelectNotices reads a part of the journal after the cursor, writes the messages it asks for and moves
@@ -778,6 +814,7 @@ const askedUnread = "A stage asks you a question"
 var marks = map[string]string{
 	noticeStop: "⏸", noticeMergeAsk: "⏸", noticeLeft: "⏸", noticeMaybeMerged: "⏸", noticeSuspended: "⏸",
 	noticeScriptWaits: "⏸", noticeScriptFailed: "⏸", noticeScriptUnknown: "⏸", noticeOutside: "⏸",
+	noticeCardAsks: "⏸", noticeCardUnread: "⏸",
 	noticeFailed: "⛔", noticeClosed: "⛔", noticeEndedRun: "✅", noticeMerged: "✅", noticeDecided: "🤖",
 }
 
@@ -860,6 +897,14 @@ func (e *Engine) NoticeMessage(ctx context.Context, n Notice) (notices.Message, 
 				}
 			}
 			m.Body = "The work waits outside: " + name + ". Tell Reel when it is over"
+		case noticeCardAsks:
+			record, err := external.ReadCard(events[0])
+			if err != nil {
+				return err
+			}
+			m.Body = external.Asked{Why: record.Why}.Said(r.Issue)
+		case noticeCardUnread:
+			m.Body = "The team's board has not been read for a day, the card of " + r.Issue + " on it"
 		case noticeFailed:
 			m.Body = "Failed at " + last.Stage
 		case noticeClosed:

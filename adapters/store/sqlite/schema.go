@@ -157,6 +157,12 @@ func migrations() []db.Migration {
 		// The reviews of a pull request are read into the journal. An older build would take a reading for the
 		// last move of its run, so it refuses the records.
 		statements("0026_reviews"),
+		// A person lets Reel move cards on a project's board, and what does not answer is known over a restart.
+		// An older build would take what happens to a card for the last move of its run, so it refuses the records.
+		statements("0027_board", "alter table projects add column board_digest text not null default ''",
+			"alter table projects add column board_since integer not null default 0",
+			"alter table projects add column board_leads text not null default ''",
+			"create table silences (what text primary key, since text not null, looks integer not null) strict"),
 	}
 }
 

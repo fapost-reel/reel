@@ -247,7 +247,7 @@ func (a Tasks) List(root string) ([]nodes.TaskInfo, error) {
 		if err != nil {
 			continue
 		}
-		out = append(out, nodes.TaskInfo{ID: e.Name(), Title: title(files.Brief, e.Name()), Class: files.Class, Status: files.Status, NoGoal: !hasGoal(files.Brief)})
+		out = append(out, nodes.TaskInfo{ID: e.Name(), Title: title(files.Brief, e.Name()), Class: files.Class, Status: files.Status, Issue: files.Issue, NoGoal: !hasGoal(files.Brief)})
 	}
 	return out, nil
 }

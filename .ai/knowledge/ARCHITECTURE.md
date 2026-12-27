@@ -46,7 +46,9 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     (adr-20261225-reel-tells-the-person-once-through-their-own-bot-and-a-program-of-its-own);
   - **external** (`domain/external`) — the stages of a route that happen outside Reel, the signals that end them, how long each waited, and the rounds of the
     review on the forge. `nodes` begins and ends them after ship, as events of the completed run (adr-20261225-an-external-stage-is-events-after-a-completed-run),
-    and `lead` reads the reviews (adr-20261227-review-rounds-are-counted-from-readings-of-the-forge);
+    and `lead` reads the reviews (adr-20261227-review-rounds-are-counted-from-readings-of-the-forge). It holds the team's board too: its description, the port
+    `Board`, the state of a card out of its events and the decision what to do with it. `nodes` says where a card belongs and writes, `lead` reads and moves
+    on a loop of its own (adr-20261227-a-program-moves-the-card-and-never-twice);
   - **builds** (`domain/builds`) — what `builds.json` holds, which build may take over the records (a release alone), which builds are kept and when
     going back is allowed (convention-core-ports);
   - **release** (`domain/release`) — whether a change raises the version the project declares, what a release tag and the change log say, and what a
@@ -92,6 +94,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     runs, the record of its starts and their log, outside the data folder; `cmd/reel` alone gives it the home and `launchctl`
     (`reel login`, `reel serve --at-login`, the row on "This Mac");
   - `adapters/channel/telegram` — messages through the person's own bot;
+  - `adapters/board/mcp` — the team's board, through the server of its tracker that a person allowed, in the sandbox and with no agent;
   - `adapters/delivery/laravel` — the framework application: pages, actions, Reverb and the Vue interface; `live`
     tells the pages of new events. It shows all projects on one page (feature-all-projects-page) and runs (feature-run-list), adds and disconnects projects (feature-disconnect-a-project), creates tasks (feature-new-task-page), starts, answers,
     repeats and cancels runs, moves the autopilot's switch, lays out an agent's proposals beside the
@@ -166,8 +169,7 @@ Plain Go packages under `domain/<module>/`; none imports the framework
 - **workspace** — still to come: one shared reading tree per commit, port offsets and the fork limit
   (adr-20261221-macos-only-with-a-launchd-daemon).
 - **evaluation** — checkers, evaluators, verdicts, evidence, reference tasks and experiments.
-- **external** — still to come: the signals of the board and the channel, incoming review requests by state and their macOS notification, the board's
-  move policy and event mapping
+- **external** — still to come: stages that end by the board or the channel, incoming review requests by state and their macOS notification
   (adr-20261221-the-external-contour-is-ports-for-board-channel-and-forge).
 
 ### Ports and adapters
@@ -179,7 +181,7 @@ Adapters live under `adapters/<port>/<name>/`.
 | runtime | claude-code, ship (Reel itself), codex, opencode, script |
 | provider | subscriptions, openrouter, ollama |
 | forge | github (its API, the token from `gh`): pull requests, checks, reviews, merge; gitlab (its API, the token from `glab`): merge requests, pipelines, merge; the address of `origin` chooses. Later the reviews of GitLab |
-| board | youtrack |
+| board | mcp: any tracker with a server of the Model Context Protocol on stdio; later over HTTP |
 | channel | telegram: messages to the person themself; later slack, the team's channel |
 | sandbox | seatbelt |
 | trees | apfs |

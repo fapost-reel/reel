@@ -15,6 +15,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
@@ -420,11 +421,12 @@ func TestAnOlderDatabaseAllowsNoScripts(t *testing.T) {
 		upgraded.read(func(tx nodes.Tx) (err error) { p, err = tx.Project(now.project.ID); return err })
 		return p
 	}
-	if p := read(); p.ScriptsDigest != "" || p.ScriptsSince != 0 {
+	if p := read(); p.ScriptsDigest != "" || p.ScriptsSince != 0 || p.BoardDigest != "" || p.BoardSince != 0 {
 		t.Errorf("the project allows %+v", p)
 	}
 	upgraded.must(engine.AllowScripts(now.ctx, now.project.ID, "d1"))
-	if p := read(); p.ScriptsDigest != "d1" || p.ScriptsSince == 0 {
+	upgraded.must(engine.AllowBoard(now.ctx, now.project.ID, external.Setup{Digest: "b1"}))
+	if p := read(); p.ScriptsDigest != "d1" || p.ScriptsSince == 0 || p.BoardDigest != "b1" || p.BoardSince <= p.ScriptsSince {
 		t.Errorf("the yes is not kept: %+v", p)
 	}
 }

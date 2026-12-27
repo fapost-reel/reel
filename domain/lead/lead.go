@@ -23,6 +23,7 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/attach"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/knowledge"
@@ -131,6 +132,10 @@ type Leader struct {
 	// Bases nil, none runs. No runtime is given Scripts.
 	Scripts   workspace.Scripts
 	HookFiles ScriptFiles
+	// Board opens a team's board, and BoardSource reads what a project says of it. With one of them or Bases
+	// nil, no card is read or moved.
+	Board       external.Board
+	BoardSource BoardSource
 	// Telegram and Desktop carry the messages to the person; with neither, none is made. Keys holds
 	// the bot's token, which Keeper writes, and Page is the address the daemon's page is served at.
 	Telegram notices.Telegram
@@ -160,8 +165,8 @@ type Leader struct {
 	// zero; MergeNoChecks how long no check
 	// at all may be there before it is taken that none runs, 2 min when zero.
 	MergePoll, MergeWithin, MergeNoChecks time.Duration
-	// WatchPoll is how often one pull request that Reel does not merge is looked at, and how often the
-	// reviews of one are read, 30 s when zero.
+	// WatchPoll is how often one pull request that Reel does not merge is looked at, how often the
+	// reviews of one are read, and how often it is asked whether a card is to be read, 30 s when zero.
 	WatchPoll time.Duration
 	// QueuePoll is how often the queue is looked at, 5 s when zero; Aside is how long a task whose
 	// start was refused is left alone, 10 min when zero.
@@ -275,6 +280,9 @@ func (l *Leader) Run(ctx context.Context) error {
 	}
 	if l.runsAfter() {
 		l.wg.Go(func() { l.afterMerges(ctx) })
+	}
+	if l.Board != nil && l.BoardSource != nil && l.Bases != nil {
+		l.wg.Go(func() { l.movingCards(ctx) })
 	}
 	if l.tells() {
 		l.wg.Go(func() { l.noticing(ctx) })

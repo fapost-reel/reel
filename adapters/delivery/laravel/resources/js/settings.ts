@@ -209,7 +209,7 @@ export function useSetting(setting: Setting) {
 
 /** One thing a stop would cut off; run is "" where it belongs to no run. */
 export interface UnderWay {
-    kind: 'run' | 'script' | 'dialog' | 'issue' | 'merge' | 'update' | 'send' | 'connect'
+    kind: 'run' | 'script' | 'dialog' | 'issue' | 'merge' | 'update' | 'send' | 'connect' | 'board'
     project: string
     name: string
     task: string

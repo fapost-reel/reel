@@ -16,7 +16,7 @@ import (
 	"github.com/fapost-reel/reel/domain/process/processtest"
 )
 
-// stubTasks answers for any task as a T1 whose brief is its id.
+// stubTasks answers for any task as a T1 whose brief is its id, of an issue where the id has its number.
 type stubTasks struct{}
 
 func (stubTasks) Check(string, nodes.NewTask) error     { return nil }
@@ -51,7 +51,11 @@ func (stubTasks) MayFix(string, nodes.NewTask) error                           {
 func (stubTasks) SetGate(string, string, nodes.GateRecord) error               { return nil }
 func (stubTasks) SetClass(string, string, process.Class, string, string) error { return nil }
 func (stubTasks) Read(_, id string) (nodes.TaskFiles, error) {
-	return nodes.TaskFiles{Brief: []byte("# " + id + "\n"), Class: process.T1}, nil
+	issue := ""
+	if strings.HasPrefix(id, "FP-") {
+		issue = id
+	}
+	return nodes.TaskFiles{Brief: []byte("# " + id + "\n"), Class: process.T1, Issue: issue}, nil
 }
 
 type fixture struct {

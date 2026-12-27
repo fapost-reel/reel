@@ -1,0 +1,81 @@
+/** The card of a run's issue on the team's board, as Reel's records have it. */
+export interface Card {
+    issue: string
+    /** "" before the first reading. */
+    column: string
+    byReel: boolean
+    at: string | null
+    /** The column an event led to while the card was let be, "" for none; left says that the person let it be. */
+    instead: string
+    left: boolean
+    /** Where a move under way leads, and where the person said to move it; "" for none. */
+    moving: string
+    order: string
+    ask: CardAsk | null
+    /** Why the board is not read, recorded at unreadAt after a day of it. */
+    unread: string
+    unreadAt: string | null
+}
+
+export interface CardAsk {
+    seq: number
+    why: string
+    column: string
+    to: string
+}
+
+/** What the default branch says of the board, all that a yes covers. */
+export interface Board {
+    found: boolean
+    /** Why it cannot be taken, "" when it can. */
+    problem: string
+    digest: string
+    allowed: boolean
+    allowedAt: string | null
+    command: string[]
+    hosts: string[]
+    reads: string[]
+    columns: string[]
+    policy: string
+    moves: BoardMove[]
+    read: BoardCall
+    move: BoardCall
+}
+
+export interface BoardMove {
+    event: string
+    stage: string
+    column: string
+}
+
+export interface BoardCall {
+    tool: string
+    arguments: string
+    /** Where the answer of a reading has the column. */
+    column: string
+}
+
+const reasons: Record<string, (ask: CardAsk) => string> = {
+    failed: (a) => `A move of the card did not come through, and it is in ${a.column}.`,
+    lost: (a) => `A move of the card was cut off, and it is in ${a.column}.`,
+    unknown: (a) => `The card is in ${a.column}, a column the project does not list.`,
+    back: (a) => `Somebody took the card back to ${a.column}.`,
+    behind: (a) => `An event leads the card back from ${a.column} to ${a.to}.`,
+    gone: (a) => `Reel put the card in a column the project does not list any more, and it is in ${a.column}.`,
+}
+export const asks = (ask: CardAsk) => reasons[ask.why]?.(ask) ?? `The card is in ${ask.column}.`
+
+/** What each policy does with a card that is not where an event leads. */
+export const policies: Record<string, string> = {
+    forward: 'Cards go forward by themselves. An event that leads back moves nothing.',
+    ask: 'Cards go forward by themselves. Reel asks before it moves one back.',
+    free: 'Cards go forward and back by themselves, back only where Reel put them.',
+}
+
+const events: Record<string, string> = { started: 'A run starts', merged: 'The work is merged' }
+export function when(move: BoardMove, request: string): string {
+    if (move.event === 'opened') return `The ${request} is opened`
+    if (move.event === 'waiting') return `The stage ${move.stage} begins to wait`
+    if (move.event === 'ended') return `The stage ${move.stage} is over`
+    return events[move.event] ?? move.event
+}

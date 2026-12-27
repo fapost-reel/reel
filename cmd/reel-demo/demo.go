@@ -77,7 +77,7 @@ func play(ctx context.Context, dir string, delay time.Duration, out io.Writer) e
 	}
 	// Its own route of T4 has no design, so a task judged T4 cannot start there. That of T1 goes on
 	// outside Reel.
-	bookshelf, err := d.repository("bookshelf", file{".reel/process.yaml", `schema: 1
+	bookshelf, err := d.repository("bookshelf", file{".ai/config.yaml", "task.issue_pattern: '[A-Z]+-[0-9]+'\n"}, file{".reel/process.yaml", `schema: 1
 routes:
   T1: [analyze, implement, verify, consolidate, ship, team-review, qa]
   T4: [analyze, implement, verify, consolidate, ship]
@@ -111,6 +111,7 @@ stages:
 		func() error { return d.classWithoutRoute(bookshelf) },
 		func() error { return d.waitingOutside(bookshelf) },
 		func() error { return d.reviewUnread(bookshelf) },
+		func() error { return d.cards(bookshelf) },
 	} {
 		if err := scene(); err != nil {
 			return err

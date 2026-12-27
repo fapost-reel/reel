@@ -6,6 +6,7 @@ import AfterMerge from '../components/AfterMerge.vue'
 import Agreement from '../components/Agreement.vue'
 import AppLayout from '../components/AppLayout.vue'
 import CancelRun from '../components/CancelRun.vue'
+import CardPanel from '../components/CardPanel.vue'
 import Conversation from '../components/Conversation.vue'
 import CopyId from '../components/CopyId.vue'
 import Dock from '../components/Dock.vue'
@@ -69,7 +70,7 @@ const others = computed(() => {
 /** The tabs under the run's line. */
 const views = computed(() => {
     const list: { view: View; name: string; asks?: boolean }[] = [
-        { view: 'work', name: 'Stages and journal' },
+        { view: 'work', name: 'Stages and journal', asks: !!props.run?.card?.ask },
         { view: 'artifacts', name: 'Artifacts', asks: others.value.some((o) => o.asks) },
     ]
     if (talking.value) list.push({ view: 'talk', name: 'Conversation', asks: talking.value === 'agreement' || (talking.value === 'broken' && props.run?.status === 'waiting') })
@@ -304,6 +305,7 @@ function loadOlder() {
             <div v-show="view === 'work'" class="run-window run-work">
                 <RouteTable :step="step" :stages="run.stages" :outside="run.outside" :completed="run.status === 'completed'" :clock="clock" :node="node?.id" :stage="(stage ?? outside)?.name" @node="showNode" @stage="chosen = $event" />
                 <ReviewRounds v-if="run.review" :review="run.review" :clock="clock" />
+                <CardPanel v-if="run.card" :card="run.card" :busy="busy" @answer="act('card', $event)" />
                 <div class="detail">
                     <OutsidePanel v-if="outside" :stage="outside" :review="run.review" :clock="clock" :busy="busy" @end="act('end-external', $event)" />
                     <NodePanel v-else :project="project.id" :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" :busy="busy" :talking="!!chat" @again="act('check-again', { left: $event })" @stop="act('stop', $event)" @hold="act('hold-merge', $event)" @discuss="discuss($event, node!.stage)" />

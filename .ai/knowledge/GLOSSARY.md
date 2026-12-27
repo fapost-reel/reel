@@ -85,7 +85,7 @@ Use in: source code, schema, documentation.
 
 ## Waiting for you
 
-Everything that waits for the person's press in a project: gates, runs' questions, sends, merge questions, other stops and the proposals
+Everything that waits for the person's press in a project: gates, runs' questions, sends, merge questions, questions about a board card, other stops and the proposals
 that stand alone. The one list and count of it is `acts.ForPerson`, which the rail, the page "All projects", the page of conversations and the tools
 `projects` and `waiting` read. A stop is decided on its run's page; what an agent proposed, on the page of conversations. It has no page of its own.
 
@@ -137,10 +137,18 @@ Use in: source code, API, documentation.
 ## Issue
 
 A piece of work in the team's own tracker, named by its number (`SRD-12`). A task may carry one, read off the beginning of its id.
-Reel reads it and never writes it. What it read when the task was created is kept as the issue's *card*, to compare a later reading with.
+Reel never changes its text. What it read when the task was created is kept as `tracker.Card`, to compare a later reading with: that is no board card.
 
 Informal synonyms: ticket.
 Use in: source code, schema, API, documentation.
+
+## Board card
+
+An issue as it stands in a column of the team's board. Reel moves it when something happens in a run of that issue, as the project wrote down and a person
+allowed. On the pages it is "the card". Not to be mixed up with the kept reading of an issue.
+
+Informal synonyms: ticket on the board.
+Use in: source code, API, documentation.
 
 ## Gate
 

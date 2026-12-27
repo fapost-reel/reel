@@ -14,8 +14,8 @@ import (
 )
 
 type row struct {
-	ID, Task, Status    string
-	Finished, AsksMerge bool
+	ID, Task, Status              string
+	Finished, AsksMerge, CardAsks bool
 }
 
 // records makes runs as they stand, without leading each of them there.
@@ -130,6 +130,10 @@ func TestWhenARunIsFinished(t *testing.T) {
 	waitsOutside := func(r *nodes.Run) {
 		r.Route.External = []external.Stage{{Name: "qa", Signal: external.Person}}
 	}
+	e.Must(e.Engine.AllowBoard(e.Ctx, e.Project.ID, external.Setup{Digest: "d1"}))
+	carded := func(r nodes.Run) {
+		e.event(r, external.CardAsks, `{"schema":1,"issue":"`+r.Issue+`","column":"Open","to":"Done","for":1,"why":"back"}`)
+	}
 	cases := []struct {
 		name     string
 		status   nodes.RunStatus
@@ -137,6 +141,7 @@ func TestWhenARunIsFinished(t *testing.T) {
 		then     func(nodes.Run)
 		finished bool
 		asks     bool
+		card     bool
 	}{
 		{name: "ready", status: nodes.RunReady},
 		{name: "running", status: nodes.RunRunning},
@@ -193,6 +198,8 @@ func TestWhenARunIsFinished(t *testing.T) {
 			e.event(r, external.Waiting, "qa")
 			e.event(r, external.Ended, "qa")
 		}},
+		{name: "its card asks", status: nodes.RunCompleted, card: true, set: func(r *nodes.Run) { r.Issue = "FP-1" }, then: carded},
+		{name: "the card of a cancelled run asks", status: nodes.RunCancelled, card: true, set: func(r *nodes.Run) { r.Issue = "FP-2" }, then: carded},
 		{name: "a script is held", status: nodes.RunCompleted, then: func(r nodes.Run) { e.scripts(r, true) }},
 		{name: "a script is due", status: nodes.RunCompleted, then: func(r nodes.Run) { e.scripts(r, false) }},
 		{name: "a script runs", status: nodes.RunCompleted, then: func(r nodes.Run) { e.ended(r, nodes.ScriptRunning) }},
@@ -216,8 +223,8 @@ func TestWhenARunIsFinished(t *testing.T) {
 		at := slices.IndexFunc(list, func(one row) bool { return one.ID == made[i].ID })
 		if at < 0 {
 			t.Errorf("%s: not in the list", c.name)
-		} else if got := list[at]; got.Finished != c.finished || got.AsksMerge != c.asks {
-			t.Errorf("%s: finished %v, asks %v", c.name, got.Finished, got.AsksMerge)
+		} else if got := list[at]; got.Finished != c.finished || got.AsksMerge != c.asks || got.CardAsks != c.card {
+			t.Errorf("%s: finished %v, asks %v, its card %v", c.name, got.Finished, got.AsksMerge, got.CardAsks)
 		}
 	}
 }
@@ -277,6 +284,7 @@ func TestThePageOfARunListsTheRunsOfItsTask(t *testing.T) {
 	type one struct {
 		ID, Status, Need, Reason string
 		AsksMerge                bool
+		CardAsks                 bool
 		CreatedAt                time.Time
 	}
 	for _, open := range []nodes.Run{last, judged} {

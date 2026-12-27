@@ -23,9 +23,10 @@ is often what explains the next one.
 
 - The server says whether a run is finished (`finished`, `standingOf` in `handlers/frame/frame.go`); its status does not. A completed run
   is still going while its pull request is neither merged nor closed as far as Reel knows, also when a person left it open; while a
-  stage outside Reel is open; and while a script of the project is due, runs, failed, is unknown or waits.
-- A run that is not finished is never hidden. So an earlier run of a task that still asks about its merge has a row of its own beside the
-  last one: the only case of two rows for a task.
+  stage outside Reel is open; while a script of the project is due, runs, failed, is unknown or waits; and while the card of its issue is asked about, also when
+  the run was cancelled.
+- A run that is not finished is never hidden. So an earlier run of a task that still asks about its merge, or about the card of its issue, has a row of its own
+  beside the last one: the only cases of two rows for a task.
 - Every task is in the list, with no limit: the count would be wrong without the old ones, and they could not be reached. The list is read
   again at every live message, so what is read for a finished run is paid each time.
 - The open run is seen though its group is folded. An earlier run has no row: that of its task is marked for it.

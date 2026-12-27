@@ -271,6 +271,21 @@ func TestDemoShowsEveryState(t *testing.T) {
 				t.Errorf("%s outside Reel: %+v, %+v", r.Task, waits, read)
 			}
 		}
+		// One card waits for the person's word, and the board of another is not read any more.
+		for _, r := range runs {
+			p, err := tx.Project(r.Project)
+			if err != nil {
+				return err
+			}
+			card, _, err := nodes.CardOfRun(tx, p, r)
+			if err != nil {
+				return err
+			}
+			asks, unread := r.Task == "BOOK-12-audio-books", r.Task == "BOOK-15-gift-cards"
+			if (card.Ask != nil) != asks || (card.Unread != "") != unread || unread && (card.Column != "In Progress" || !card.ByReel) {
+				t.Errorf("the card of %s: %+v", r.Task, card)
+			}
+		}
 		// What can come of a conversation: a text that waits at a gate, one about a stage still at work,
 		// and a talk that broke off before the next stage.
 		talks := map[string]string{}
@@ -353,6 +368,9 @@ func TestDemoShowsEveryState(t *testing.T) {
 		"monthly-bill":     "stops waiting gate",
 		"delete-accounts":  "stops waiting gate",
 		"night-theme":      "stops completed",
+		// Their cards are asked about or not read, which stops no run.
+		"BOOK-12-audio-books": "stops running",
+		"BOOK-15-gift-cards":  "stops running",
 	} {
 		if states[task] != want {
 			t.Errorf("%s is %q, want %q", task, states[task], want)

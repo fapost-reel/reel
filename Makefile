@@ -51,7 +51,7 @@ stable: tools
 # The tests that `jig verify --files` leaves to once before a change is shipped: the heavy ones and
 # those Linux does not run (internal/verifymap holds the list). A pass is recorded, and
 # .claude/hooks/before-command.sh asks for it before `jig task ship`; so the list cannot be shortened on the command line.
-override MAC := ./cmd/reel/ ./adapters/runtime/ship/ ./adapters/runtime/claude-code/ ./adapters/tasks/jig/ ./adapters/project/git/ \
+override MAC := ./cmd/reel/ ./adapters/board/mcp/ ./adapters/runtime/ship/ ./adapters/runtime/claude-code/ ./adapters/tasks/jig/ ./adapters/project/git/ \
 	./adapters/delivery/laravel/handlers/runs/ \
 	./adapters/sandbox/seatbelt/ ./adapters/trees/apfs/ ./adapters/secrets/keychain/ ./adapters/desktop/macos/ ./adapters/desktop/launchd/ \
 	./cmd/reel-build/ ./internal/turn/

@@ -171,6 +171,25 @@ func TestAFailureThatPassesIsSaidAfterADay(t *testing.T) {
 	})
 }
 
+// The day is counted over restarts: a Mac that sleeps at night has none in one piece.
+func TestAFailureThatPassesIsSaidThoughReelIsStartedEveryDay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		r := w.opened("a")
+		w.outbox.set(func(o *outbox) { o.readErr = noNetwork })
+		for range 4 {
+			stop := w.daemon(w.store)
+			time.Sleep(10 * time.Hour)
+			synctest.Wait()
+			stop()
+			time.Sleep(14 * time.Hour)
+		}
+		if got := w.events(r.ID, nodes.PullReviewsUnread); len(got) != 1 || got[0].Reason != noNetwork.Error() {
+			t.Errorf("%q", w.readings(r.ID))
+		}
+	})
+}
+
 // A forge that does not answer holds the readings alone, and not for good.
 func TestASilentForgeHoldsOnlyTheReadings(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

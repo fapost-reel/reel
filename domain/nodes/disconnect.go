@@ -126,6 +126,7 @@ var underWay = map[WorkKind]string{
 	WorkUpdate:  "a branch is being brought up to date: let that end first",
 	WorkSend:    "a change of the project's files is on its way: let it be merged or end first",
 	WorkConnect: "its folder is being connected: let that end first",
+	WorkBoard:   "its team's board is being read: let that end first",
 }
 
 // connectedRuns are the runs without those of a disconnected project, whose files Reel leaves alone.

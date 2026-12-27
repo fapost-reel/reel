@@ -93,6 +93,8 @@ type Deps struct {
 	HomeTools settings.HomeTools
 	// Scripts runs the projects' scripts; nil leaves them out, for the reason NoRuns says.
 	Scripts Scripts
+	// Boards reads the boards of the projects; nil leaves them out, for the reason NoRuns says.
+	Boards settings.Boards
 	// Programs and Missing are what "This Mac" says of the programs Reel uses; see settings.Handler.
 	Programs workspace.Programs
 	Missing  func() []string
@@ -251,7 +253,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Queue:         &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
 		Report:        &report.Handler{Store: d.Store, Reel: reelVersion(d), OS: d.OS, Home: d.Home, User: d.User},
 		Settings: &settings.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Repository: d.Repository,
-			Changes: d.Changes, NoChanges: d.NoChanges, Scripts: d.Scripts, NoScripts: d.NoRuns,
+			Changes: d.Changes, NoChanges: d.NoChanges, Scripts: d.Scripts, NoScripts: d.NoRuns, Boards: d.Boards,
 			Places: d.Places, HomeTools: d.HomeTools, NoPlaces: d.NoRuns, Home: d.Home,
 			DefaultBranch: d.DefaultBranch, Words: d.Words, Tokens: d.Tokens, NoTokens: d.NoTokens, Messages: d.Messages, NoMessages: cmp.Or(d.NoMessages, d.NoRuns), Address: origin, Data: d.Data,
 			Build: d.Build, LastCopy: d.LastCopy, Backups: d.Backups, Builds: d.Builds, Login: d.Login,

@@ -28,10 +28,10 @@ var sources = map[string]bool{
 // noKinds are literals of the shape of a kind that are none: names of files and of settings.
 var noKinds = strings.Fields(`agreement.json alternatives.md before.md brief.json design.md discovery.md export.go
 	gatekeeper.go git.branch_template git.flow hooks.ready hooks.ship knowledge.json model.go notices.go plan.md
-	process.yaml roadmap.md spec.md task.md tokens.input tokens.output verification.md verify.full_run worktree.carry`)
+	moves.merged moves.opened moves.started process.yaml roadmap.md spec.md task.md tokens.input tokens.output verification.md verify.full_run worktree.carry`)
 
 // notOfARun are the kinds that are never written under a run, so the journal of a run has none.
-var notOfARun = strings.Fields(`autopilot.resumed autopilot.suspended autopilot.switched brief.changed_outside
+var notOfARun = strings.Fields(`autopilot.resumed autopilot.suspended autopilot.switched board.allowed board.off brief.changed_outside
 	conversation.ended conversation.started dialog.ended dialog.started issue.read issue.reading machine.notices machine.parallel project.account
 	project.added project.check_access project.check_place project.checks_wait project.conversations
 	project.connected project.depth project.disconnected project.git_changed project.home_tools project.git_looked project.parallel project.reach
@@ -42,6 +42,7 @@ var notOfARun = strings.Fields(`autopilot.resumed autopilot.suspended autopilot.
 // that write no record of a run.
 var built = map[string]string{
 	`"executor."+ev.Type`:                    "the types an executor emits, read from the adapters",
+	`at+"."+key`:                             "where a value of the board's section stands, in a refusal",
 	`c.Kind.word()+"."+string(c.State)`:      "a change of the project's files, of no run",
 	`was.Kind.word()+"."+string(c.State)`:    "a change of the project's files, of no run",
 	`"hooks."+gate+""+path`:                  "what a person set aside, the choice of a decision",

@@ -4,6 +4,7 @@ import { Link } from '@inertiajs/vue3'
 import { ask } from '../actions'
 import { choicesOf } from '../choice'
 import AppLayout from '../components/AppLayout.vue'
+import BoardSettings from '../components/BoardSettings.vue'
 import CheckPlace from '../components/CheckPlace.vue'
 import Command from '../components/Command.vue'
 import Dropdown from '../components/Dropdown.vue'
@@ -149,6 +150,7 @@ watch(
             <CheckPlace :key="project.id" :address="address('')" />
             <HomeTools :key="project.id" :address="address('')" />
             <ProjectScripts :key="project.id" :address="address('')" />
+            <BoardSettings :key="project.id" :address="address('')" />
             <TeamSettings :key="project.id" :team="team" :base="base" :change="teamChange ?? null" :address="address('')" :level="autopilot.reach" />
         </div>
     </AppLayout>

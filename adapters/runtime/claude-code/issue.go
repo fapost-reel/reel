@@ -178,36 +178,10 @@ func (r *Runtime) checkIssue(ctx context.Context, req tracker.Request) (program,
 	return program, home, r.checkToken(ctx, cmp.Or(r.issueLimit, issueTime))
 }
 
-// serverProgram is the real path of the server's program. A bare name is found where a node's tools
-// are, not on the daemon's PATH, which is whatever launchd gave it.
-func serverProgram(name, cli, home string) (string, error) {
-	var places []string
-	switch rest, own := strings.CutPrefix(name, "~/"); {
-	case own:
-		places = []string{filepath.Join(home, rest)}
-	case filepath.IsAbs(name):
-		places = []string{name}
-	default:
-		for _, dir := range filepath.SplitList(searchPath(cli)) {
-			places = append(places, filepath.Join(dir, name))
-		}
-	}
-	for _, path := range places {
-		path, err := filepath.EvalSymlinks(path)
-		if err != nil {
-			continue
-		}
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
-			return path, nil
-		}
-	}
-	return "", errors.New("the server's program is not found")
-}
-
 // readIssue makes the directory of the reading, runs it, and removes the directory once nothing of
 // it runs. limit ends when the reading's time has.
 func (r *Runtime) readIssue(ctx, limit context.Context, req tracker.Request, program, home string) (reading tracker.Reading) {
-	server, err := serverProgram(req.Config.Command[0], program, home)
+	server, err := req.Config.Program(home, searchPath(program))
 	if err != nil {
 		return tracker.Reading{Outcome: tracker.NoServer}
 	}

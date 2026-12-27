@@ -78,6 +78,12 @@ type Tx interface {
 	PutFolderReading(FolderReading) error
 	DropFolderReading(path string) error
 
+	// Silence is what the key names while it does not answer, ErrNotFound else. PutSilence writes it, anew or
+	// over; dropping one that is not there does nothing.
+	Silence(what string) (Silence, error)
+	PutSilence(Silence) error
+	DropSilence(what string) error
+
 	// Project and Projects know the connected ones alone; Disconnected are the others.
 	Project(id string) (Project, error)
 	Projects() ([]Project, error)
@@ -289,6 +295,8 @@ type TaskInfo struct {
 	ID, Title string
 	Class     process.Class
 	Status    string
+	// Issue is the tracker's issue the task carries, "" when it names none.
+	Issue string
 	// NoGoal says that the brief says nothing of what the task is for.
 	NoGoal bool
 }

@@ -85,7 +85,7 @@ func All() []Tool {
 		"existing": map[string]any{"type": "boolean", "description": "Queue a task an earlier file_tasks made and did not queue; only id, priority and after are read."},
 	})
 	return []Tool{
-		{"projects", "Every project of Reel on this Mac: its autopilot, unfinished runs and how many things wait for the person: waiting runs but paused ones, merge questions and open proposals.", schema(nil, map[string]any{})},
+		{"projects", "Every project of Reel on this Mac: its autopilot, unfinished runs and how many things wait for the person: waiting runs but paused ones, merge questions, questions about a card of the team's board and open proposals.", schema(nil, map[string]any{})},
 		{"queue", "The queue: each task's priority, order, waits and why it is held, the advised next one, and the revision a change needs." + untrusted, reading(map[string]any{})},
 		{"runs", "The unfinished runs and the last 20 finished ones." + untrusted, reading(map[string]any{})},
 		{"run", "One run: its stages, where and why it stands, whose pause, its question, tokens and cost. Ask this before saying why something stands." + untrusted,
