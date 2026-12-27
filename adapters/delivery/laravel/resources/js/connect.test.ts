@@ -111,7 +111,7 @@ describe('connecting a folder', () => {
         }
         expect(page.find('img').exists()).toBe(false)
         const text = page.text()
-        for (const part of ['the last line of the form', 'profiles: [generic, node]', '"mcpServers"', '## Run by Reel', 'package.json', '.ai/knowledge/RULES.md', '3 files']) {
+        for (const part of ['the last line of the form', 'profiles: [generic, node]', '"mcpServers"', '## Run by Reel', 'package.json', '.ai/knowledge/RULES.md', 'Files with uncommitted work: 3']) {
             expect(text).toContain(part)
         }
         expect(text).not.toContain('stops working')
