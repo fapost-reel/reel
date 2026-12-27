@@ -390,7 +390,8 @@ attempt alone.
 
 - MUST refuse in `Free` a folder whose git is held off, by the records of both lines, without starting git.
 - MUST write nothing in `Branch`, `Propose` and `Unpushed`, and name a branch that does not add Reel's record foreign, never one that waits.
-- MUST plan anew in `Commit` and commit only the plan of that base and digest, else answer `ErrMoved` with nothing done.
+- MUST plan anew in `Commit` and commit only the plan of that base and digest, else answer `ErrMoved` with nothing done; a document of the
+  answer takes the place of an empty form of that plan and of nothing else.
 - MUST push in `PushReady` only the commit the branch of the folder holds, one commit on its parent that adds the record, from a
   repository of Reel's own; ask `may` right before; do nothing for a branch of the forge that holds it already.
 - MUST NOT merge, force a push, or delete a branch, here or on the forge.

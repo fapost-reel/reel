@@ -21,6 +21,8 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   `adapters/project/git/attach_test.go`, `cmd/reel/attach_test.go` and `adapters/delivery/acts/connect_test.go`. (adr-20261221-reel-is-a-separate-successor-of-jig)
 - Reel sends the branch that connects a project only by a person's press, as the commit they said yes to, and never merges it, at any level.
   Checked by `domain/lead/connect_test.go` and `adapters/runtime/ship/connect_test.go`. (adr-20261227-connecting-a-folder-is-a-press-and-the-team-merges)
+- Nothing an agent proposes for a folder being connected reaches its commit without a person's yes to that document, given to exactly the text that was shown; Reel takes the text
+  from its own record. Checked by `adapters/delivery/acts/connect_knowledge_test.go` and `domain/attach/reading_test.go`. (adr-20261227-a-project-without-jig-is-connected-with-documents-a-person-accepted)
 - A node's and an attempt's identity, inputs and parameters are never modified, their status only moves forward,
   and a finished one never changes; a published artifact is never modified. A change is a new attempt, a new node
   or a new artifact. Checked by store tests that refuse an update. (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes)

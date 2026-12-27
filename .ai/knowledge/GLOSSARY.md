@@ -497,8 +497,8 @@ Use in: source code, schema, documentation.
 
 ## Attach
 
-Moving a Jig project to Reel: Jig's machinery removed, its data kept. Its reverse is detach. The page calls it
-"Connect project". A **connection** is a folder noted once its branch `reel/attach`
+Moving a project to Reel: Jig's machinery removed and its data kept, or, where there never was Jig, an empty `.ai/` begun. Its reverse is detach. The page calls it
+"Connect project". The **reading** of a folder is what an agent proposes for its three shared documents before the commit. A **connection** is a folder noted once its branch `reel/attach`
 was made or sent from the page, that is no project of the list yet; the note stays until the folder is added or forgotten.
 
 Informal synonyms: connect, migrate, install Reel.
