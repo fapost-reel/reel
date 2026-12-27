@@ -4,9 +4,12 @@ package acts
 // attach.Folder, the forge through Sender.
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -50,6 +53,8 @@ type Looked struct {
 	Barred   error
 	// Plan is set where a commit can be made.
 	Plan *attach.Proposal
+	// Reading is what an agent proposed for it, with the documents this plan would take.
+	Reading *attach.Reading
 	// Why none can be made, where nothing else says it: an attach.ErrNoJig among others.
 	Why error
 }
@@ -231,7 +236,73 @@ func (a *Acts) Look(ctx context.Context, home, path string) (Looked, error) {
 		return out, nil
 	}
 	out.Plan = &plan
+	if plan.Bare {
+		if out.Reading, err = a.proposed(ctx, path, plan); err != nil {
+			return Looked{}, err
+		}
+	}
 	return out, nil
+}
+
+// proposed is what an agent proposed for the folder, nil when nothing is kept, with the documents the
+// plan would take: one the project has by now is not offered.
+func (a *Acts) proposed(ctx context.Context, path string, plan attach.Proposal) (*attach.Reading, error) {
+	kept, err := a.Engine.ReadingOf(ctx, path)
+	if errors.Is(err, nodes.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var r attach.Reading
+	if err := json.Unmarshal(kept.Content, &r); err != nil {
+		return nil, fmt.Errorf("the documents proposed for %s cannot be read: %w", path, err)
+	}
+	maps.DeleteFunc(r.Documents, func(file, _ string) bool { return !slices.Contains(plan.Blank, file) })
+	return &r, nil
+}
+
+// accepted are the texts a yes was given to, from Reel's own record and never from the page. Where
+// documents are kept for the plan, each of them needs a decision on exactly the text that is kept;
+// where none are, a decision is of another page. Else ErrMoved.
+func (a *Acts) accepted(ctx context.Context, path string, shown Shown) (map[string]string, error) {
+	var kept *attach.Reading
+	_, err := a.Engine.ReadingOf(ctx, path)
+	if errors.Is(err, nodes.ErrNotFound) {
+		if len(shown.Decisions) > 0 {
+			return nil, attach.ErrMoved
+		}
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	plan, err := a.Folder.Propose(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	if plan.Base != shown.Base || plan.Digest() != shown.Digest {
+		return nil, attach.ErrMoved
+	}
+	if kept, err = a.proposed(ctx, path, plan); err != nil || kept == nil {
+		return nil, cmp.Or(err, attach.ErrMoved)
+	}
+	undecided := maps.Clone(kept.Documents)
+	texts := map[string]string{}
+	for _, d := range shown.Decisions {
+		text, waits := undecided[d.Path]
+		if !waits || attach.TextDigest(text) != d.Digest {
+			return nil, attach.ErrMoved
+		}
+		delete(undecided, d.Path)
+		if d.Accept {
+			texts[d.Path] = text
+		}
+	}
+	if len(undecided) > 0 {
+		return nil, attach.ErrMoved
+	}
+	return texts, nil
 }
 
 // Shown is a press on "Connect": what the page showed and what the person said to it.
@@ -239,6 +310,14 @@ type Shown struct {
 	// Base and Digest name the plan; Yes are the IDs of its questions that have a yes.
 	Base, Digest string
 	Yes          map[string]bool
+	// Decisions are on the proposed documents, one for each that was shown.
+	Decisions []Decision
+}
+
+// Decision is a person's yes or no to one proposed document, named by the digest of the text shown.
+type Decision struct {
+	Path, Digest string
+	Accept       bool
 }
 
 // Connect makes the commit of the plan that was shown. A folder whose branch waits already is answered
@@ -272,20 +351,25 @@ func (a *Acts) Connect(ctx context.Context, home, path string, shown Shown) (Loo
 	if out.Branch, err = a.Folder.Branch(ctx, path); err != nil {
 		return none, err
 	}
-	if out.Branch.State != attach.BranchWaits && out.Branch.State != attach.BranchBehind {
+	switch {
+	case out.Branch.State != attach.BranchWaits && out.Branch.State != attach.BranchBehind:
 		answer := attach.Answer{Base: shown.Base, Digest: shown.Digest, Yes: shown.Yes}
+		if answer.Knowledge, err = a.accepted(ctx, path, shown); err != nil {
+			return none, err
+		}
 		if _, err := a.Folder.Commit(ctx, path, answer); err != nil {
 			return none, err
 		}
 		if out.Branch, err = a.Folder.Branch(ctx, path); err != nil {
 			return none, fmt.Errorf("the branch %s was made, but it cannot be read: %w. Look at the folder again", attach.AttachBranch, err)
 		}
+	// Decisions on documents are never answered with a branch that may hold others.
+	case len(shown.Decisions) > 0:
+		return none, refusef("The branch %s is made already, so this answer was not used. Look at the folder again.", attach.AttachBranch)
 	}
-	// A project of the list has a row of its own.
-	if known.ID == "" {
-		if err := a.Engine.KeepConnection(ctx, path, ""); err != nil {
-			return none, fmt.Errorf("the branch %s was made, but Reel could not note the folder: %w. Look at the folder again", attach.AttachBranch, err)
-		}
+	// A folder that is no project goes on the list, and what was proposed for any folder is used up.
+	if err := a.Engine.KeepConnection(ctx, path, ""); err != nil {
+		return none, fmt.Errorf("the branch %s was made, but Reel could not note the folder: %w. Look at the folder again", attach.AttachBranch, err)
 	}
 	return out, nil
 }

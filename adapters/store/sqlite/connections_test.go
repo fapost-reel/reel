@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -79,4 +80,56 @@ func TestAConnectionIsKeptUntilItsFolderIsAProject(t *testing.T) {
 		}
 		return err
 	})
+}
+
+func TestAReadingIsKeptUntilItsFolderIsConnected(t *testing.T) {
+	f := newFixture(t)
+	folder := filepath.Join(t.TempDir(), "app")
+	f.must(os.Mkdir(folder, 0o700))
+	link := filepath.Join(t.TempDir(), "link")
+	f.must(os.Symlink(folder, link))
+	kept := func() string {
+		got, err := f.engine.ReadingOf(f.ctx, folder)
+		if errors.Is(err, nodes.ErrNotFound) {
+			return ""
+		}
+		f.must(err)
+		return string(got.Content)
+	}
+	connections := func() (n int) {
+		f.read(func(tx nodes.Tx) error {
+			all, err := tx.Connections()
+			n = len(all)
+			return err
+		})
+		return n
+	}
+
+	// It puts its folder on the list of those being connected, and there is one for a folder.
+	f.must(f.engine.KeepReading(f.ctx, link, "", []byte("one")))
+	f.must(f.engine.KeepReading(f.ctx, folder, "", []byte("two")))
+	if kept() != "two" || connections() != 1 {
+		t.Fatalf("%q %d", kept(), connections())
+	}
+	for name, drop := range map[string]func() error{
+		"forgotten":  func() error { return f.engine.ForgetConnection(f.ctx, link) },
+		"the branch": func() error { return f.engine.KeepConnection(f.ctx, folder, "") },
+		"added":      func() error { _, err := f.engine.AddProject(f.ctx, folder); return err },
+	} {
+		f.must(f.engine.KeepReading(f.ctx, folder, "", []byte(name)))
+		f.must(drop())
+		if kept() != "" {
+			t.Errorf("%s: kept", name)
+		}
+	}
+	// A project of the list gets no row, and loses its reading with the branch too.
+	f.must(f.engine.ForgetConnection(f.ctx, folder))
+	f.must(f.engine.KeepReading(f.ctx, folder, "p", []byte("listed")))
+	if connections() != 0 || kept() != "listed" {
+		t.Errorf("%d %q", connections(), kept())
+	}
+	f.must(f.engine.KeepConnection(f.ctx, folder, ""))
+	if kept() != "" {
+		t.Error("a listed project keeps its reading")
+	}
 }

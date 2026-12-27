@@ -18,6 +18,72 @@ type Connection struct {
 	At      time.Time
 }
 
+// FolderReading is what an agent proposed for a folder that is being connected. Its content is the caller's.
+type FolderReading struct {
+	// Path is the folder by its real name; there is one reading of a folder.
+	Path    string
+	Content []byte
+	At      time.Time
+}
+
+// ReadingOf is what is kept of the folder, ErrNotFound when nothing is.
+func (e *Engine) ReadingOf(ctx context.Context, path string) (out FolderReading, err error) {
+	err = e.Store.Read(ctx, func(tx Tx) error {
+		var there bool
+		out, there, err = reading(tx, path)
+		if err == nil && !there {
+			err = ErrNotFound
+		}
+		return err
+	})
+	return out, err
+}
+
+// KeepReading keeps what an agent proposed for a folder, in place of what was there. A folder that is
+// no project, project "", goes on the list of those being connected in the same write.
+func (e *Engine) KeepReading(ctx context.Context, path, project string, content []byte) error {
+	return e.Store.Write(ctx, func(tx Tx) error {
+		kept, there, err := reading(tx, path)
+		if err != nil {
+			return err
+		}
+		if !there {
+			kept.Path = RealFolder(path)
+		}
+		kept.Content, kept.At = content, e.Now().UTC()
+		if err := tx.PutFolderReading(kept); err != nil {
+			return err
+		}
+		if project != "" {
+			return nil
+		}
+		_, there, err = connection(tx, path)
+		if err != nil || there {
+			return err
+		}
+		return tx.PutConnection(Connection{Path: RealFolder(path), At: e.Now().UTC()})
+	})
+}
+
+// reading is the one of the folder among those there are.
+func reading(tx Tx, path string) (FolderReading, bool, error) {
+	all, err := tx.FolderReadings()
+	at := slices.IndexFunc(all, func(r FolderReading) bool { return SameFolder(r.Path, path) })
+	if at < 0 {
+		return FolderReading{}, false, err
+	}
+	return all[at], true, err
+}
+
+// dropReading takes what was proposed for the folder away: it was used, or nobody will use it.
+func dropReading(tx Tx, path string) error {
+	kept, there, err := reading(tx, path)
+	if err != nil || !there {
+		return err
+	}
+	return tx.DropFolderReading(kept.Path)
+}
+
 // RealFolder is the name a connection is kept under: the path with its links followed, or cleaned
 // where the folder is not there.
 func RealFolder(path string) string {
@@ -48,9 +114,13 @@ func connection(tx Tx, path string) (Connection, bool, error) {
 }
 
 // KeepConnection notes that the folder is being connected; an account "" keeps the one there is. A
-// folder that became a project meanwhile gets no note, and the account where it has none.
+// folder that became a project meanwhile gets no note, and the account where it has none. What was
+// proposed for the folder goes in the same write: its commit is made.
 func (e *Engine) KeepConnection(ctx context.Context, path, account string) error {
 	return e.Store.Write(ctx, func(tx Tx) error {
+		if err := dropReading(tx, path); err != nil {
+			return err
+		}
 		projects, err := tx.Projects()
 		if err != nil {
 			return err
@@ -76,9 +146,13 @@ func (e *Engine) KeepConnection(ctx context.Context, path, account string) error
 	})
 }
 
-// ForgetConnection takes the note of the folder away. Nothing of the folder is touched.
+// ForgetConnection takes the note of the folder away, and what was proposed for it. Nothing of the
+// folder is touched.
 func (e *Engine) ForgetConnection(ctx context.Context, path string) error {
 	return e.Store.Write(ctx, func(tx Tx) error {
+		if err := dropReading(tx, path); err != nil {
+			return err
+		}
 		c, there, err := connection(tx, path)
 		if err != nil || !there {
 			return err

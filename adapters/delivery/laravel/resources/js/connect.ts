@@ -20,6 +20,13 @@ export interface Plan {
 
 export type State = 'plan' | 'refused' | 'waits' | 'behind' | 'old' | 'foreign' | 'pull' | 'connected'
 
+/** What an agent proposed for a folder without Jig; a yes to a document goes by its digest. */
+export interface Reading {
+    commit: string; files: number; read: number; notRead: string[]; unsure: string[]
+    documents: { path: string; text: string; digest: string }[]
+    usd: number; priced: boolean; seconds: number; at: string
+}
+
 export interface Look {
     forge?: Forge | null
     state: State
@@ -30,6 +37,7 @@ export interface Look {
     plan: Plan | null
     branch: { on: string; commit: string; files: number; since: string } | null
     unpushed: Commit[]
+    reading?: Reading | null
     barred: string
 }
 

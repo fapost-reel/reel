@@ -93,6 +93,11 @@ type answer struct {
 		Profiles             []struct{ Name, Because string }
 		Kept                 []string
 	}
+	Reading *struct {
+		Read, Files int
+		Unsure      []string
+		Documents   []struct{ Path, Text, Digest string }
+	}
 	Rows []struct{ Path, Name, State string }
 }
 
@@ -337,5 +342,36 @@ func TestAFolderWithoutJigIsShownWhole(t *testing.T) {
 		if at := gitIn(t, root, "show", "reel/attach:"+path); path != "AGENTS.md" && at != want {
 			t.Errorf("%s: %q, shown %q", path, at, want)
 		}
+	}
+}
+
+// The page is given each proposed document word for word, and its yes goes by the digest of that text.
+func TestTheProposedDocumentsAreShownAndDecidedOnByTheirDigest(t *testing.T) {
+	e := serve(t, false)
+	root := repository(t, map[string]string{"a": "b"})
+	text := "# Glossary\n\nTab\there, <b>é</b> \U0001F600.\n"
+	content, err := json.Marshal(attach.Reading{Commit: "c", Files: 9, Read: 4, Unsure: []string{"who calls it"}, Documents: map[string]string{attach.Glossary: text}})
+	e.Must(err)
+	e.Must(e.Engine.KeepReading(t.Context(), root, "", content))
+	seen := e.look(root)
+	if seen.Reading == nil || seen.Reading.Read != 4 || seen.Reading.Files != 9 || len(seen.Reading.Documents) != 1 {
+		t.Fatalf("%+v", seen)
+	}
+	d := seen.Reading.Documents[0]
+	if d.Path != attach.Glossary || d.Text != text || d.Digest != attach.TextDigest(text) {
+		t.Errorf("%+v", d)
+	}
+	press := func(digest string) answer {
+		return e.post("/connect", map[string]any{"path": root, "base": seen.Plan.Base, "digest": seen.Plan.Digest,
+			"decisions": []map[string]any{{"path": d.Path, "digest": digest, "accept": true}}})
+	}
+	if got := press("0"); !got.Moved || got.Reading == nil || branches(t, root) != "" {
+		t.Errorf("another text: %+v", got)
+	}
+	if got := press(d.Digest); got.State != "waits" || got.Error != "" {
+		t.Fatalf("%+v", got)
+	}
+	if at := gitIn(t, root, "show", "reel/attach:"+attach.Glossary); at != strings.TrimSpace(text) {
+		t.Errorf("%q", at)
 	}
 }

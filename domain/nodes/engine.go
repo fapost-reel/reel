@@ -297,6 +297,9 @@ func (e *Engine) AddProject(ctx context.Context, path string) (Project, error) {
 				return err
 			}
 		}
+		if err := dropReading(c, p.Path); err != nil {
+			return err
+		}
 		known, back, err := c.connect(p.Path, kept.Account)
 		if err != nil || back {
 			p = known

@@ -124,6 +124,28 @@ type words struct {
 	Tool    string `json:"tool"`
 }
 
+// document is a proposed text word for word, named by the digest a decision on it goes by.
+type document struct {
+	Path   string `json:"path"`
+	Text   string `json:"text"`
+	Digest string `json:"digest"`
+}
+
+// reading is what an agent proposed for a folder.
+type reading struct {
+	// Commit is the one it read, Read what it says it read of the Files of it.
+	Commit    string     `json:"commit"`
+	Files     int        `json:"files"`
+	Read      int        `json:"read"`
+	NotRead   []string   `json:"notRead"`
+	Unsure    []string   `json:"unsure"`
+	Documents []document `json:"documents"`
+	USD       float64    `json:"usd"`
+	Priced    bool       `json:"priced"`
+	Seconds   int        `json:"seconds"`
+	At        time.Time  `json:"at"`
+}
+
 type answer struct {
 	// Forge is null where no forge is asked: the page then has its usual words.
 	Forge *words `json:"forge"`
@@ -143,6 +165,8 @@ type answer struct {
 	Plan         *plan    `json:"plan"`
 	Branch       *branch  `json:"branch"`
 	Unpushed     []commit `json:"unpushed"`
+	// Reading is null where nothing is proposed.
+	Reading *reading `json:"reading"`
 	// Barred says why no pull request can be opened of a waiting branch.
 	Barred string `json:"barred"`
 }
@@ -180,6 +204,9 @@ func (h *Handler) look(ctx context.Context, path string) answer {
 		out.Error = plain(seen.Why)
 	case seen.Plan != nil:
 		out.State, out.Plan = statePlan, planned(*seen.Plan)
+		if seen.Reading != nil {
+			out.Reading = proposed(*seen.Reading)
+		}
 	default:
 		b := seen.Branch
 		out.State = string(b.State)
@@ -196,6 +223,24 @@ func commits(all []attach.Commit) []commit {
 	out := []commit{}
 	for _, c := range all {
 		out = append(out, commit{c.Hash, c.Title})
+	}
+	return out
+}
+
+// proposed is the reading as the page shows it, the documents in the order of the forms.
+func proposed(r attach.Reading) *reading {
+	out := &reading{Commit: r.Commit, Files: r.Files, Read: r.Read, USD: r.USD, Priced: r.Priced, Seconds: int(r.Took.Seconds()), At: r.At,
+		NotRead: []string{}, Unsure: []string{}, Documents: []document{}}
+	for _, note := range r.NotRead {
+		out.NotRead = append(out.NotRead, visible([]byte(note)))
+	}
+	for _, note := range r.Unsure {
+		out.Unsure = append(out.Unsure, visible([]byte(note)))
+	}
+	for _, path := range []string{attach.Glossary, attach.Architecture, attach.Rules} {
+		if text, there := r.Documents[path]; there {
+			out.Documents = append(out.Documents, document{path, visible([]byte(text)), attach.TextDigest(text)})
+		}
 	}
 	return out
 }
@@ -295,6 +340,14 @@ type form struct {
 	Commit string `json:"commit"`
 	// Yes are the IDs of the questions that were answered.
 	Yes []string `json:"yes"`
+	// Decisions are on the proposed documents.
+	Decisions []decision `json:"decisions"`
+}
+
+type decision struct {
+	Path   string `json:"path"`
+	Digest string `json:"digest"`
+	Accept bool   `json:"accept"`
 }
 
 // Connect makes the commit of the plan that was shown.
@@ -307,7 +360,11 @@ func (h *Handler) Connect(r *web.Request) *web.Response {
 	for _, id := range in.Yes {
 		yes[id] = true
 	}
-	_, err = h.Acts.Connect(r, h.Home, in.Path, acts.Shown{Base: in.Base, Digest: in.Digest, Yes: yes})
+	shown := acts.Shown{Base: in.Base, Digest: in.Digest, Yes: yes}
+	for _, d := range in.Decisions {
+		shown.Decisions = append(shown.Decisions, acts.Decision{Path: d.Path, Digest: d.Digest, Accept: d.Accept})
+	}
+	_, err = h.Acts.Connect(r, h.Home, in.Path, shown)
 	switch {
 	case errors.Is(err, attach.ErrMoved):
 		out := h.look(r, in.Path)

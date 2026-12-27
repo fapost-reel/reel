@@ -263,9 +263,12 @@ func matching(detect string, paths []string) (string, bool) {
 // Fill is the plan with the texts a person accepted in place of empty forms, by their paths. A text for
 // a file the plan does not add as an empty form is of another plan.
 func (p Plan) Fill(knowledge map[string]string) (Plan, error) {
-	for file := range knowledge {
+	for file, text := range knowledge {
 		if !slices.Contains(p.Blank, file) {
 			return Plan{}, ErrMoved
+		}
+		if err := Sound(file, text); err != nil {
+			return Plan{}, refuse("%w", err)
 		}
 	}
 	p.changes = slices.Clone(p.changes)
