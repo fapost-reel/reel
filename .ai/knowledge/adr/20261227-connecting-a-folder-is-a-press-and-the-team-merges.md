@@ -46,7 +46,7 @@ The owner approved the design on 2026-12-26, with the four answers the decision 
 
 - A window over the list, as "Add project" — rejected: a plan with differences does not fit there.
 - Reel merges as far as the project's level — rejected: a new project stands at Merge, and one press would take Jig from a whole team.
-- The project joins the list when its branch is made — rejected: a project cannot be taken off the list, so a connection given up would stay for good.
+- The project joins the list when its branch is made — rejected: Reel would lead and watch a folder in which Jig still works, and a connection given up would have to be disconnected.
 - The state of a connection kept in the records — rejected: git and the forge change without Reel, and the record would be believed.
 
 ## Consequences

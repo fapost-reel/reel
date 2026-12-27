@@ -71,7 +71,7 @@ Use in: source code, documentation.
 ## All projects
 
 The entry page of Reel: a card for each project of this Mac with how much waits for the person, is under way and is in its queue.
-Projects are added and disconnected here. It leads to the place where a thing is decided and decides nothing itself.
+It leads to connecting a folder, shows the folders being connected, and a project is disconnected here. It leads to the place where a thing is decided and decides nothing itself.
 
 Informal synonyms: overview, home, dashboard (avoid).
 Use in: source code, documentation.
