@@ -276,6 +276,11 @@ func TestOneFolderHasOneThingUnderWay(t *testing.T) {
 		if _, err := r.start(); err == nil || len(r.talker.talks) != 1 {
 			t.Errorf("a second agent: %v", err)
 		}
+		// A switch of builds waits for it.
+		if in, err := r.l.Engine.CloseIfIdle(r.ctx, "a switch"); err != nil || len(in) != 1 || in[0].Kind != nodes.WorkDialog || in[0].What != r.path {
+			t.Errorf("in the way: %+v %v", in, err)
+		}
+		r.l.Engine.Reopen()
 		r.must(c.Close(r.ctx))
 
 		release, err := r.l.HoldFolder(r.path)
