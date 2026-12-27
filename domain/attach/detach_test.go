@@ -3,6 +3,7 @@ package attach
 import (
 	"errors"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -165,5 +166,71 @@ func TestJigsEndMarkerStaysALineOfItsOwn(t *testing.T) {
 	now["AGENTS.md"] += "Team rule."
 	if got := detached(t, now, before, after, nil)["AGENTS.md"]; got != "# Ours\n"+jigSection+"Team rule." {
 		t.Errorf("%q", got)
+	}
+}
+
+// begunAndAttached is a folder without Jig before and after Reel connected it.
+func begunAndAttached(t *testing.T, before tree) (tree, tree) {
+	t.Helper()
+	return before, written(t, before, begun(t, before))
+}
+
+func TestDetachingAFolderThatNeverHadJig(t *testing.T) {
+	for name, before := range map[string]tree{
+		"with files of its own": bare(),
+		"with nothing":          {"main.go": "package main\n"},
+		"with another server":   {".mcp.json": "{\n  \"mcpServers\": {\n    \"ours\": {}\n  }\n}\n", ".codex/config.toml": "[mcp_servers.ours]\ncommand = \"o\"\n", "CLAUDE.md": "ours\n"},
+	} {
+		before, after := begunAndAttached(t, before)
+		p, err := Detach(after, before, after)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(p.Questions) != 0 || !strings.Contains(strings.Join(p.Notes, " "), "jig init") {
+			t.Errorf("%s: %+v", name, p)
+		}
+		got := detached(t, after, before, after, nil)
+		// The knowledge, the settings, the checks and the lines git passes over stay the team's.
+		want := maps.Clone(before)
+		for path, content := range after {
+			if strings.HasPrefix(path, ".ai/") || path == ".gitignore" {
+				want[path] = content
+			}
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("%s: %v\nwant %v", name, got, want)
+		}
+	}
+}
+
+func TestDetachingLeavesTheTeamsOwnBesideReels(t *testing.T) {
+	before, after := begunAndAttached(t, bare())
+	now := maps.Clone(after)
+	now[".reel/notes.md"] = "ours\n"
+	now[".reel/process.yaml"] += "routes: {}\n"
+	now["CLAUDE.md"] += "A rule of ours.\n"
+	now["AGENTS.md"] += "A rule of today.\n"
+	p, err := Detach(now, before, after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	yes := map[string]bool{}
+	for _, q := range p.Questions {
+		asked, yes[q.ID] = append(asked, q.Path), true
+	}
+	slices.Sort(asked)
+	if !slices.Equal(asked, []string{".reel/process.yaml", "CLAUDE.md"}) {
+		t.Fatalf("asked: %v", asked)
+	}
+	if _, err := p.Changes(nil); !errors.Is(err, ErrUnanswered) {
+		t.Errorf("without a yes: %v", err)
+	}
+	got := detached(t, now, before, after, yes)
+	if got[".reel/notes.md"] != "ours\n" || got[".reel/process.yaml"] != "" || got["CLAUDE.md"] != "" || got[RecordPath] != "" {
+		t.Errorf("%v", got)
+	}
+	if a := got["AGENTS.md"]; strings.Contains(a, ReelBegin) || !strings.Contains(a, "Our own rule.") || !strings.Contains(a, "A rule of today.") {
+		t.Errorf("AGENTS.md: %q", a)
 	}
 }

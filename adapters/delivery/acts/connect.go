@@ -234,9 +234,16 @@ func (a *Acts) Look(ctx context.Context, home, path string) (Looked, error) {
 	return out, nil
 }
 
-// Connect makes the commit of the plan that was shown, named by its base and digest, with a yes to
-// each of its questions. A folder whose branch waits already is answered with its state.
-func (a *Acts) Connect(ctx context.Context, home, path, base, digest string, yes map[string]bool) (Looked, error) {
+// Shown is a press on "Connect": what the page showed and what the person said to it.
+type Shown struct {
+	// Base and Digest name the plan; Yes are the IDs of its questions that have a yes.
+	Base, Digest string
+	Yes          map[string]bool
+}
+
+// Connect makes the commit of the plan that was shown. A folder whose branch waits already is answered
+// with its state.
+func (a *Acts) Connect(ctx context.Context, home, path string, shown Shown) (Looked, error) {
 	var none Looked
 	a.adding.Lock()
 	defer a.adding.Unlock()
@@ -266,7 +273,8 @@ func (a *Acts) Connect(ctx context.Context, home, path, base, digest string, yes
 		return none, err
 	}
 	if out.Branch.State != attach.BranchWaits && out.Branch.State != attach.BranchBehind {
-		if _, err := a.Folder.Commit(ctx, path, base, digest, yes); err != nil {
+		answer := attach.Answer{Base: shown.Base, Digest: shown.Digest, Yes: shown.Yes}
+		if _, err := a.Folder.Commit(ctx, path, answer); err != nil {
 			return none, err
 		}
 		if out.Branch, err = a.Folder.Branch(ctx, path); err != nil {

@@ -44,7 +44,6 @@ const (
 // The states of a folder that the branch's own do not name.
 const (
 	statePlan    = "plan"
-	stateBare    = "bare"
 	stateRefused = "refused"
 )
 
@@ -86,6 +85,29 @@ type plan struct {
 	Uncommitted int      `json:"uncommitted"`
 	Unpushed    []commit `json:"unpushed"`
 	OwnHooks    bool     `json:"ownHooks"`
+	// Where the folder never had Jig: a yes is asked for every file of the commit, so each is given whole.
+	Bare     bool      `json:"bare"`
+	Added    []added   `json:"added"`
+	Changed  []changed `json:"changed"`
+	Profiles []profile `json:"profiles"`
+	Kept     []string  `json:"kept"`
+}
+
+// added is a file a bare plan adds, whole; changed is one it changes, as it is and as it becomes.
+type added struct {
+	Path    string `json:"path"`
+	Content string `json:"content"`
+}
+
+type changed struct {
+	Path string `json:"path"`
+	Was  string `json:"was"`
+	Now  string `json:"now"`
+}
+
+type profile struct {
+	Name    string `json:"name"`
+	Because string `json:"because"`
 }
 
 type branch struct {
@@ -154,8 +176,6 @@ func (h *Handler) look(ctx context.Context, path string) answer {
 		out.Forge = &words{w.Service, w.Request, tool}
 	}
 	switch {
-	case errors.Is(seen.Why, attach.ErrNoJig):
-		out.State = stateBare
 	case seen.Why != nil:
 		out.Error = plain(seen.Why)
 	case seen.Plan != nil:
@@ -191,8 +211,21 @@ func planned(p attach.Proposal) *plan {
 		asked := question{ID: q.ID, Path: q.Path, What: q.What, Unknown: q.Was == nil, Was: visible(q.Was), Now: visible(q.Now)}
 		out.Questions = append(out.Questions, asked)
 	}
+	out.Bare, out.Added, out.Changed, out.Profiles = p.Bare, []added{}, []changed{}, []profile{}
+	out.Kept = append([]string{}, p.Kept...)
+	for _, f := range p.Profiles {
+		out.Profiles = append(out.Profiles, profile{f.Name, f.Because})
+	}
 	var removed []string
 	for _, c := range p.Preview() {
+		if p.Bare {
+			if was, held := p.Was[c.Path]; held {
+				out.Changed = append(out.Changed, changed{c.Path, visible(was), visible(c.Content)})
+			} else {
+				out.Added = append(out.Added, added{c.Path, visible(c.Content)})
+			}
+			continue
+		}
 		switch {
 		case c.Mode == "":
 			removed = append(removed, c.Path)
@@ -274,7 +307,7 @@ func (h *Handler) Connect(r *web.Request) *web.Response {
 	for _, id := range in.Yes {
 		yes[id] = true
 	}
-	_, err = h.Acts.Connect(r, h.Home, in.Path, in.Base, in.Digest, yes)
+	_, err = h.Acts.Connect(r, h.Home, in.Path, acts.Shown{Base: in.Base, Digest: in.Digest, Yes: yes})
 	switch {
 	case errors.Is(err, attach.ErrMoved):
 		out := h.look(r, in.Path)

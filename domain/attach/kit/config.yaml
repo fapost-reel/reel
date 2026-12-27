@@ -1,0 +1,4 @@
+# The settings Jig and Reel read from this project.
+profiles: [{profiles}]
+adapters: [claude, codex]
+git.base_branch: {main}

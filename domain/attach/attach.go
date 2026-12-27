@@ -65,6 +65,13 @@ type Plan struct {
 	// Notes are for the person: what stays, or was not found.
 	Notes   []string
 	changes []Change
+
+	// What Begin says of a folder that never had Jig: Bare; Blank the shared documents it adds as empty
+	// forms, in their order; Profiles the checks it found; Kept the project's own files that stay.
+	Bare     bool
+	Blank    []string
+	Profiles []Found
+	Kept     []string
 }
 
 // Preview is what would change when every question had a yes. It is for showing.

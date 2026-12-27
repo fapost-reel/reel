@@ -41,8 +41,8 @@ func (f *folder) Unpushed(ctx context.Context, root, on, of string) ([]attach.Co
 	return git.Unpushed(ctx, root, on, of)
 }
 
-func (f *folder) Commit(ctx context.Context, root, base, digest string, yes map[string]bool) (string, error) {
-	return git.CommitShown(ctx, root, base, digest, yes)
+func (f *folder) Commit(ctx context.Context, root string, a attach.Answer) (string, error) {
+	return git.CommitShown(ctx, root, a)
 }
 
 // sender stands for the leader and the forge: it asks for an account until one is given.
@@ -85,8 +85,13 @@ type answer struct {
 	Moved, Add, Noted, NoRepository           bool
 	Accounts                                  []string
 	Plan                                      *struct {
-		Base, Digest string
-		Questions    []struct{ ID, Path, Was, Now string }
+		Base, Digest, Branch string
+		Bare                 bool
+		Questions            []struct{ ID, Path, Was, Now string }
+		Added                []struct{ Path, Content string }
+		Changed              []struct{ Path, Was, Now string }
+		Profiles             []struct{ Name, Because string }
+		Kept                 []string
 	}
 	Rows []struct{ Path, Name, State string }
 }
@@ -218,7 +223,7 @@ func TestAFolderThatCanBeAddedTodayStillCanBe(t *testing.T) {
 		}
 	}
 	e := serve(t, false)
-	added(e, repository(t, map[string]string{"a": "b"}), "bare")
+	added(e, repository(t, map[string]string{"a": "b"}), "plan")
 	foreign := jigs(t, installed)
 	gitIn(t, foreign, "branch", "reel/attach")
 	added(e, foreign, "foreign")
@@ -293,6 +298,44 @@ func TestOnlyAFolderInNoRepositoryIsOfferedOne(t *testing.T) {
 	for _, path := range []string{inside, filepath.Join(t.TempDir(), "gone")} {
 		if got := e.look(path); got.State != "refused" || got.NoRepository {
 			t.Errorf("%s: %+v", path, got)
+		}
+	}
+}
+
+// A yes is asked for every file of the commit, so the page is given each of them whole.
+func TestAFolderWithoutJigIsShownWhole(t *testing.T) {
+	e := serve(t, false)
+	root := repository(t, map[string]string{"package.json": "{}\n", "AGENTS.md": "# Ours \u202e\n", ".ai/knowledge/RULES.md": "# Ours\n"})
+	seen := e.look(root)
+	if seen.State != "plan" || seen.Plan == nil || !seen.Plan.Bare || len(seen.Plan.Questions) != 0 {
+		t.Fatalf("%+v", seen)
+	}
+	if fmt.Sprint(seen.Plan.Profiles) != "[{generic } {node package.json}]" || fmt.Sprint(seen.Plan.Kept) != "[.ai/knowledge/RULES.md]" {
+		t.Errorf("%v %v", seen.Plan.Profiles, seen.Plan.Kept)
+	}
+	got := e.connect(root, seen)
+	if got.State != "waits" || got.Error != "" {
+		t.Fatalf("%+v", got)
+	}
+	shown := map[string]string{}
+	for _, f := range seen.Plan.Added {
+		shown[f.Path] = f.Content
+	}
+	for _, f := range seen.Plan.Changed {
+		shown[f.Path] = f.Now
+		if f.Path == "AGENTS.md" && f.Was != "# Ours \\u202e\n" {
+			t.Errorf("was: %q", f.Was)
+		}
+	}
+	made := strings.Fields(gitIn(t, root, "diff", "--no-renames", "--name-only", "main", "reel/attach"))
+	if len(made) != len(shown) || shown[".ai/knowledge/GLOSSARY.md"] == "" {
+		t.Errorf("shown %d, made %v", len(shown), made)
+	}
+	for _, path := range made {
+		// git() takes the line break of the end off, here as in the file that was shown.
+		want := strings.TrimSpace(shown[path])
+		if at := gitIn(t, root, "show", "reel/attach:"+path); path != "AGENTS.md" && at != want {
+			t.Errorf("%s: %q, shown %q", path, at, want)
 		}
 	}
 }

@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/vue3'
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import { ask, tell, useAction } from '../actions'
 import Command from '../components/Command.vue'
+import ConnectBare from '../components/ConnectBare.vue'
 import ConnectMerge from '../components/ConnectMerge.vue'
 import ConnectPlan from '../components/ConnectPlan.vue'
 import Icon from '../components/Icon.vue'
@@ -87,7 +88,7 @@ const form = computed(() => !reading.value && (!look.value || look.value.state =
 const step = computed(() => {
     const state = reading.value ? undefined : look.value?.state
     if (!state || state === 'refused') return 0
-    return state === 'plan' || state === 'bare' || state === 'connected' || state === 'pull' ? 1 : 2
+    return state === 'plan' || state === 'connected' || state === 'pull' ? 1 : 2
 })
 const steps = ['Folder', 'What changes', 'Merge']
 </script>
@@ -130,27 +131,11 @@ const steps = ['Folder', 'What changes', 'Merge']
                     </div>
                 </form>
             </div>
-            <ConnectPlan
+            <component
+                :is="look.plan.bare ? ConnectBare : ConnectPlan"
                 v-else-if="look?.state === 'plan' && look.plan" :key="shown" :name="look.name" :plan="look.plan" :moved="look.moved" :request="forgeWords(look.forge ?? undefined).request"
                 :refusal="refusal || add.refusal.value" :busy="connecting" :add="look.add" :adding="add.busy.value" @connect="connect" @add="addIt"
             />
-            <template v-else-if="look?.state === 'bare'">
-                <div class="content">
-                    <div class="cn-lead">
-                        <h2>{{ look.name }} has no Jig</h2>
-                        <p>Reel cannot connect a folder without Jig yet. Nothing was changed.</p>
-                        <p v-if="add.refusal.value" class="tone-fail" role="alert">{{ add.refusal.value }}</p>
-                    </div>
-                </div>
-                <div class="cn-bar">
-                    <p class="c2">{{ look.add ? 'It opens on its Settings.' : look.project ? 'It is one of your projects already.' : '' }}</p>
-                    <div class="actions">
-                        <button v-if="look.add" type="button" class="btn primary" :disabled="add.busy.value" @click="addIt">{{ add.busy.value ? 'Adding' : 'Add without changing it' }}</button>
-                        <Link v-else-if="look.project" class="btn primary" :href="'/projects/' + look.project">Open the project</Link>
-                        <button v-else type="button" class="btn primary" @click="read(look.path)">Look again</button>
-                    </div>
-                </div>
-            </template>
             <ConnectMerge v-else-if="look" :key="'m' + shown" :look="look" :adding="add.busy.value" :refusal="add.refusal.value" @again="read(look.path)" @add="addIt" />
         </main>
     </div>

@@ -34,6 +34,8 @@ type Branch struct {
 	Commit, Parent string
 	Files          int
 	Since          time.Time
+	// Bare says that the commit reel/attach stands on had no Jig.
+	Bare bool
 }
 
 // Commit is a commit as a person is shown it.
@@ -42,7 +44,7 @@ type Commit struct{ Hash, Title string }
 // Proposal is a plan with all a person is shown of it.
 type Proposal struct {
 	Plan
-	// Jig is the version that wrote the project.
+	// Jig is the version that wrote the project, "" where there was none.
 	Jig string
 	// Base is the commit it is made on, On the branch that stands there and Branch the one it makes.
 	Base, On, Branch string
@@ -53,6 +55,9 @@ type Proposal struct {
 	Unpushed []Commit
 	// OwnHooks says that the person's own settings of Claude Code call Jig's scripts.
 	OwnHooks bool
+	// Where the plan is bare: Was is what a file it changes holds now, Total the files of the commit.
+	Was   map[string][]byte
+	Total int
 }
 
 // Digest names what was shown: the commit it stands on, every file it changes and every question.
@@ -74,6 +79,16 @@ func (p Proposal) Digest() string {
 	return hex.EncodeToString(sum.Sum(nil))
 }
 
+// Answer is a person's yes to what was shown.
+type Answer struct {
+	// Base and Digest name the plan, Yes are the edited files it was given to by their IDs.
+	Base, Digest string
+	Yes          map[string]bool
+	// Knowledge are the accepted documents of a bare plan by their paths; what is not here stays an
+	// empty form.
+	Knowledge map[string]string
+}
+
 // Folder is what connecting asks of a project's folder. cmd/reel gives one to the command and to the page.
 type Folder interface {
 	// Free refuses a project whose git is held off, by the records of both lines, and starts no git.
@@ -83,5 +98,5 @@ type Folder interface {
 	// Unpushed are the commits up to of that origin's branch on, as last fetched, lacks.
 	Unpushed(ctx context.Context, root, on, of string) ([]Commit, error)
 	// Commit plans again and commits only the plan of that base and digest; else ErrMoved, nothing done.
-	Commit(ctx context.Context, root, base, digest string, yes map[string]bool) (string, error)
+	Commit(ctx context.Context, root string, a Answer) (string, error)
 }

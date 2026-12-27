@@ -12,9 +12,13 @@ export interface Plan {
     goes: { path: string; count: number }[]
     cleared: string[]; comes: string[]; notes: string[]; mentions: string[]; openTasks: string[]
     uncommitted: number; unpushed: Commit[]; ownHooks: boolean
+    /** A folder that never had Jig: every file of the commit is given whole. */
+    bare: boolean
+    added: { path: string; content: string }[]; changed: { path: string; was: string; now: string }[]
+    profiles: { name: string; because: string }[]; kept: string[]
 }
 
-export type State = 'plan' | 'bare' | 'refused' | 'waits' | 'behind' | 'old' | 'foreign' | 'pull' | 'connected'
+export type State = 'plan' | 'refused' | 'waits' | 'behind' | 'old' | 'foreign' | 'pull' | 'connected'
 
 export interface Look {
     forge?: Forge | null

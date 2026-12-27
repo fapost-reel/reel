@@ -19,12 +19,23 @@ const plan: Plan = {
     jig: '1.5.0', base: 'b07f3aa000', on: 'main', branch: 'reel/attach', digest: 'd1',
     questions: [{ id: 'q1', path: '.claude/skills/x/SKILL.md', what: 'was changed', was: 'a\n', now: '<img src=x>\n', unknown: false }],
     goes: [{ path: '.ai/scripts/', count: 19 }], cleared: [], comes: ['AGENTS.md'], notes: [], mentions: [], openTasks: [],
-    uncommitted: 0, unpushed: [], ownHooks: false,
+    uncommitted: 0, unpushed: [], ownHooks: false, bare: false, added: [], changed: [], profiles: [], kept: [],
+}
+const bare: Plan = {
+    ...plan, jig: '', questions: [], goes: [], comes: [], uncommitted: 3, bare: true, digest: 'b1',
+    added: [
+        { path: '.ai/knowledge/GLOSSARY.md', content: '# Glossary\n\n<img src=x>\nthe last line of the form\n' },
+        { path: '.ai/config.yaml', content: 'profiles: [generic, node]\n' },
+        { path: '.mcp.json', content: '{"mcpServers":{}}\n' },
+    ],
+    changed: [{ path: 'AGENTS.md', was: '# Ours\n', now: '# Ours\n\n## Run by Reel\n' }],
+    profiles: [{ name: 'generic', because: '' }, { name: 'node', because: 'package.json' }],
+    kept: ['.ai/knowledge/RULES.md'],
 }
 const look = (state: Look['state'], more: Partial<Look> = {}): Look => ({
     state, error: '', moved: false, path: '/work/a b', name: 'a b', project: '', add: true, noted: false, noRepository: false,
     plan: state === 'plan' ? plan : null,
-    branch: state === 'plan' || state === 'bare' || state === 'refused' ? null : { on: 'main', commit: '9d20c7e000', files: 14, since: '2026-01-01T00:00:00Z' },
+    branch: state === 'plan' || state === 'refused' ? null : { on: 'main', commit: '9d20c7e000', files: 14, since: '2026-01-01T00:00:00Z' },
     unpushed: [], barred: '', ...more,
 })
 
@@ -56,7 +67,7 @@ const button = (page: Page, name: string) => page.findAll('button').find((b) => 
 describe('connecting a folder', () => {
     it.each<[string, Look, string]>([
         ['a plan', look('plan'), 'Connect'],
-        ['no Jig', look('bare'), 'Add without changing it'],
+        ['no Jig', look('plan', { plan: bare }), 'Connect without it'],
         ['a refusal', look('refused', { error: 'No.' }), 'Look again'],
         ['a waiting branch', look('waits'), 'Open a pull request'],
         ['no origin', look('waits', { barred: 'No remote.' }), 'Look again'],
@@ -82,6 +93,25 @@ describe('connecting a folder', () => {
         expect(page.text()).toContain('The plan changed')
         expect(page.find<HTMLInputElement>('input[type="checkbox"]').element.checked).toBe(false)
         expect(primary(page)[0]!.attributes('disabled')).toBeDefined()
+    })
+
+    it('shows every file of a folder without Jig whole, and connects what was shown', async () => {
+        const page = await show(look('plan', { plan: bare }))
+        for (const file of [...bare.added, ...bare.changed]) {
+            const one = page.findAll('details').find((d) => d.find('summary').text() === file.path)!
+            expect(one, file.path).toBeDefined()
+        }
+        expect(page.find('img').exists()).toBe(false)
+        const text = page.text()
+        for (const part of ['the last line of the form', 'profiles: [generic, node]', '"mcpServers"', '## Run by Reel', 'package.json', '.ai/knowledge/RULES.md', '3 files']) {
+            expect(text).toContain(part)
+        }
+        expect(text).not.toContain('stops working')
+        expect(button(page, 'Add it without changing it')).toBeDefined()
+        answers['/connect'] = [look('waits')]
+        await primary(page)[0]!.trigger('click')
+        await flushPromises()
+        expect(asked.find((a) => a.path === '/connect')!.body).toEqual({ path: '/work/a b', base: 'b07f3aa000', digest: 'b1', yes: [] })
     })
 
     it('offers to make a repository only where there is none', async () => {
