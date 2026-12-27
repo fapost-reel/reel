@@ -18,6 +18,7 @@ import (
 	claudecode "github.com/fapost-reel/reel/adapters/runtime/claude-code"
 	"github.com/fapost-reel/reel/adapters/runtime/ship"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/knowledge"
 	"github.com/fapost-reel/reel/domain/lead"
@@ -40,6 +41,8 @@ type machine struct {
 	scripts workspace.Scripts
 	// homeTools finds the tools of the home folder a person may allow.
 	homeTools workspace.HomeShelf
+	// board moves the cards of the teams' boards; nil moves none.
+	board external.Board
 	// ports are told what the daemon listens on; nil where no check runs.
 	ports *ownPorts
 	trees workspace.Trees
@@ -119,6 +122,7 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 		Publisher: shipping,
 		Releases:  shipping,
 		Scripts:   m.scripts, HookFiles: git.Source{Copies: copies(data)},
+		Board: m.board, BoardSource: git.Source{Copies: copies(data)},
 		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Containers: m.containers, Programs: programs, HomeTools: m.homeTools, Outbox: shipping,
 		Head: git.Head, Base: git.Base, Bases: shipping, Log: log,
 		Telegram: m.telegram, Desktop: m.desktop, Keys: m.secrets, Keeper: m.keeper,

@@ -55,6 +55,7 @@ function said(w: UnderWay): [string, string] {
         case 'dialog': return w.run ? ['A conversation about a step of ', ' is open'] : w.what ? ['An agent reads the folder ' + w.what, ''] : ['A dialog about a new task is open', '']
         case 'issue': return ['The issue ' + w.what + ' is being read', '']
         case 'connect': return ['The folder ' + w.what + ' is being connected', '']
+        case 'board': return ['The cards of the board are being looked at', '']
     }
 }
 

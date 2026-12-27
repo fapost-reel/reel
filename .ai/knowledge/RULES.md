@@ -101,6 +101,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   `adapters/sandbox/seatbelt/run_darwin_test.go`. (adr-20261225-a-projects-scripts-run-after-a-merge-once-allowed)
 - A pull request counts as merged only by Reel's own merge or once the commit the run sent is proved to be in it and it went into the default
   branch; what cannot be proved is unknown. Checked by `domain/lead/watch_test.go` and `adapters/forge/forgetest`. (adr-20261225-a-merge-counts-whoever-made-it)
+- Reel moves a card on the team's board only as the text of the default branch says that a person allowed, never the same move twice without a person's word
+  unless Reel itself took the card back in between, and never takes the server's answer to a move for proof of where the card is. Checked by
+  `domain/external/board_test.go`, `domain/lead/board_test.go` and `adapters/board/mcp/mcp_test.go`. (adr-20261227-a-program-moves-the-card-and-never-twice)
 - Reel commits and pushes at ship, outside the sandbox: only what was verified and the knowledge, built from artifacts.
   The project's scripts of `hooks.ship` run in the sandbox before anything is written or sent, and nothing else of the tree is run
   (adr-20261224-the-projects-scripts-guard-three-gates, checked by `adapters/runtime/ship/hooks_test.go`). It never forces a push and never goes further than the project's level.

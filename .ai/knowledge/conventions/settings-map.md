@@ -22,6 +22,8 @@ same change.
 - The project's tracker is in `.reel/tracker.md`, beside the process, and a person's consent to it in the database
   (adr-20261224-an-issue-is-read-by-a-short-step).
 - The project's scripts after a pull request is opened or merged are listed in `.reel/hooks.yaml`, and a person's yes to their text is in the database.
+- The team's board, the policy of its cards and where each event leads them are the section `board` of `.reel/process.yaml`, read from the default branch; a
+  person's yes to it is in the database, with the number of the event it counts from (adr-20261227-a-program-moves-the-card-and-never-twice).
 - How a project releases, the file of the number, the file of the notes and the form of the tag, stands in its knowledge document
   `convention-releases`, which Reel asks for once and reads from the default branch.
 - The stages of a route that happen outside Reel are in `.reel/process.yaml`, each with its `signal`: `person` or `approved`.
@@ -180,7 +182,10 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/nodes/pausefiles.go` | `filesNamed` 2000 files the record of a pause names; past it the tree alone |
 | `domain/lead/queue.go` | Queues looked at every 5 s; 30 s pause after a failure; a task whose start was refused is left 10 min |
 | `domain/lead/watch.go` | A pull request Reel does not merge: one look every 30 s at the most, at the same one again after a 50th of its age, no sooner than 5 min and no later than 24 h; a look ends after 2 min. The reviews are read by the same times |
-| `domain/lead/reviews.go` | `readPatience` 24 h that a failure which may pass is waited out before the page says that the reviews are not read |
+| `domain/lead/reviews.go` | `readPatience` 24 h that a failure which may pass is waited out before the page says that the reviews are not read; since when is kept over a restart, and it takes 3 failed looks (`silentLooks` in `domain/nodes/silence.go`) |
+| `domain/lead/board.go` | Boards looked at every 30 s, a card at once after an event or an answer, else by the times of `watch.go`; `boardTime` 3 min for one run of a project's server; `boardMoves` 3 moves after one reading; a board not read for 24 h (`readPatience`, counted as for the reviews) is said on the page |
+| `domain/external/board.go` | `maxColumn` 100 characters of a column's name |
+| `adapters/board/mcp/mcp.go` | `longest` 4 MiB of an answer; `answerTime` 60 s for one, `writeTime` 10 s to send a request, `stopTime` 30 s to stop the server |
 | `domain/lead/merge.go` | A pull request looked at every 30 s; no check at all after 2 min means none runs; `mergesFor` 10 min past the limit for a forge that is still merging |
 | `domain/executors/talk.go` | `ConversationLimit` 4 hours, the longest a conversation in a terminal lasts |
 | `domain/nodes/draft.go` | The agent's brief is at most 64 KiB and its title 200 characters |
@@ -236,7 +241,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/sandbox/seatbelt/proxy.go` | `headerLimit` 16 KiB, `headerWait` 30 s, `dialWait` 20 s |
 | `adapters/secrets/keychain/keychain_darwin.go` | An answer within 10 s, `answerLimit` 4 KiB |
 | `domain/notices/text.go` | A message: a title of 80 characters, a line of 300, a reason of 200; the first 2000 of a text are searched for paths |
-| `domain/nodes/notices.go` | A message is sent within a day of its event (`noticeAge` 24 h) or dropped; `noticeRead` 1000 events read at once; a question or a decision is cut at 260, so that the count of the others stands |
+| `domain/nodes/notices.go` | A message is sent within a day of its event (`noticeAge` 24 h) or dropped; `noticeRead` 1000 events read at once; a question or a decision is cut at 260, so that the count of the others stands; that a board is not read is said once in 24 h for a whole project |
 | `adapters/channel/telegram/telegram.go` | One request within 10 s; 64 KiB of an answer to a message, 1 MiB of the updates a chat is found in |
 | `adapters/desktop/macos/notice.go`, `program/main.swift` | The notification program is waited for 30 s; it ends by itself after 25 s, 10 s when started by a press, and 10 min while macOS asks the person for permission |
 | `adapters/desktop/macos/folder.go` | The window that chooses a folder is closed after 4 min; `waitDelay` 1 s; `quoted` 300 |

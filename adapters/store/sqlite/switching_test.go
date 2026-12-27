@@ -11,6 +11,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 )
 
@@ -71,5 +72,44 @@ func TestABuildFromBeforeReviewsRefusesTheRecords(t *testing.T) {
 	known := slices.DeleteFunc(migrations(), func(m db.Migration) bool { return m.Name == "0026_reviews" })
 	if _, err := open(context.Background(), f.dir, known, hooks{}); !errors.Is(err, ErrNewer) {
 		t.Error("an older build opened the records", err)
+	}
+}
+
+// Where a card was read is no work which going back would lose: it is read again. A move is.
+func TestAReadingOfACardIsNoWorkToLose(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	d := external.DeclaredBoard{Server: external.BoardServer{Command: []string{"tracker-mcp"}}, Columns: []string{"Open", "Doing"},
+		Policy: external.Forward, Moves: external.BoardMoves{Started: "Doing"}}
+	d.Read.Tool, d.Read.Arguments, d.Read.Column = "get", map[string]any{"id": "{issue}"}, "state"
+	d.Move.Tool, d.Move.Arguments = "set", map[string]any{"id": "{issue}", "state": "{column}"}
+	setup, err := external.BuildBoard(d, nil)
+	f.must(err)
+	f.must(f.engine.AllowBoard(f.ctx, f.project.ID, setup))
+	run := f.manual("FP-1")
+	look := nodes.CardLook{Project: f.project.ID, Issue: "FP-1", Setup: setup, Files: nodes.BoardFiles{Open: map[string]string{"FP-1": "FP-1"}}}
+	last := func() int64 {
+		n, err := LastWork(f.ctx, f.dir)
+		f.must(err)
+		return n
+	}
+	before := last()
+	f.must(f.engine.CardUnread(f.ctx, look, "no answer"))
+	look.Column = "Doing"
+	if to, err := f.engine.CardRead(f.ctx, look); to != "" || err != nil {
+		t.Fatalf("%q %v", to, err)
+	}
+	if got := last(); before == 0 || got != before {
+		t.Errorf("after a reading the last is %d, it was %d", got, before)
+	}
+	f.must(f.engine.Cancel(f.ctx, run.ID, ""))
+	f.manual("FP-1")
+	before = last()
+	look.Column = "Open"
+	if _, err := f.engine.CardRead(f.ctx, look); err != nil {
+		t.Fatal(err)
+	}
+	if got := last(); got <= before {
+		t.Errorf("a question about the card is not counted: %d, it was %d", got, before)
 	}
 }

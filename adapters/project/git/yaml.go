@@ -30,6 +30,10 @@ func decode(name string, content []byte) (file process.File, err error) {
 	if err := yaml.Load(content, &tree); err != nil {
 		return file, fmt.Errorf("%w: %s: %w", process.ErrInvalid, name, err)
 	}
+	// What the board's section says is read by Board alone, and a fault in it stops no run.
+	if fields, ok := tree.(map[string]any); ok {
+		delete(fields, "board")
+	}
 	if at, found := null(tree, ""); found {
 		if at == "" {
 			at = "the document"

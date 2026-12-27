@@ -137,6 +137,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/runs/{run}/stop", h.Runs.StopStage)
 	r.Post("/projects/{project}/runs/{run}/hold-merge", h.Runs.HoldMerge)
 	r.Post("/projects/{project}/runs/{run}/end-external", h.Runs.EndExternal)
+	r.Post("/projects/{project}/runs/{run}/card", h.Runs.AnswerCard)
 	r.Get("/projects/{project}/machine", h.Settings.Machine)
 	r.Get("/projects/{project}/settings", h.Settings.Show)
 	r.Get("/projects/{project}/settings/base", h.Settings.Base)
@@ -153,10 +154,14 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/settings/place/allow", h.Settings.AllowPlace).Timeout(0)
 	r.Post("/projects/{project}/settings/place", h.Settings.SetPlace)
 	r.Post("/projects/{project}/settings/place/looked", h.Settings.Looked)
-	// Both ask the forge for the default branch, which may take longer than the framework's 30 s.
+	// These and the two of the board ask the forge for the default branch, which may take longer than the
+	// framework's 30 s.
 	r.Get("/projects/{project}/settings/scripts", h.Settings.ReadScripts).Timeout(0)
 	r.Post("/projects/{project}/settings/scripts/allow", h.Settings.AllowScripts).Timeout(0)
 	r.Post("/projects/{project}/settings/scripts/off", h.Settings.ScriptsOff)
+	r.Get("/projects/{project}/settings/board", h.Settings.ReadBoard).Timeout(0)
+	r.Post("/projects/{project}/settings/board/allow", h.Settings.AllowBoard).Timeout(0)
+	r.Post("/projects/{project}/settings/board/off", h.Settings.BoardOff)
 	r.Get("/projects/{project}/settings/home_tools", h.Settings.ReadHomeTools)
 	r.Post("/projects/{project}/settings/home_tools", h.Settings.ChooseHomeTool)
 	r.Get("/reel", h.Settings.Reel)

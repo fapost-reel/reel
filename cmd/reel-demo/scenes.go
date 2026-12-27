@@ -7,6 +7,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -407,6 +408,56 @@ func (d *demo) reviewUnread(r repository) error {
 		return err
 	}
 	return d.engine.ReviewsUnread(d.ctx, run, "GitHub does not take the token of reader; sign it in again with: gh auth login", true)
+}
+
+// cards are two runs whose cards Reel moved: one was taken back by somebody, and the board of the other is
+// not read any more.
+func (d *demo) cards(r repository) error {
+	declared := external.DeclaredBoard{
+		Server:  external.BoardServer{Command: []string{"tracker-mcp"}, Hosts: []string{"tracker.example.com"}},
+		Columns: []string{"Open", "In Progress", "In Review", "Done"}, Policy: external.Forward,
+		Moves: external.BoardMoves{Started: "In Progress", Opened: "In Review", Merged: "Done"},
+	}
+	declared.Read.Tool, declared.Read.Arguments, declared.Read.Column = "get_issue", map[string]any{"id": "{issue}"}, "state"
+	declared.Move.Tool, declared.Move.Arguments = "update_issue", map[string]any{"id": "{issue}", "state": "{column}"}
+	board, err := external.BuildBoard(declared, nil)
+	if err != nil {
+		return err
+	}
+	if err := d.engine.AllowBoard(d.ctx, r.ID, board); err != nil {
+		return err
+	}
+	for _, one := range []struct{ issue, name, title string }{{"BOOK-12", "audio-books", "Sell audio books"}, {"BOOK-15", "gift-cards", "Sell gift cards"}} {
+		run, err := d.auto(r, nodes.Stops, one.issue+"-"+one.name, one.title)
+		if err != nil {
+			return err
+		}
+		files, err := d.engine.BoardFiles(d.ctx, r.Project)
+		if err != nil {
+			return err
+		}
+		look := nodes.CardLook{Project: r.ID, Issue: one.issue, Setup: board, Files: files}
+		for _, column := range []string{"Open", "In Progress"} {
+			look.Column, look.Moved = column, column == "In Progress"
+			if _, err := d.engine.CardRead(d.ctx, look); err != nil {
+				return err
+			}
+		}
+		look.Moved = false
+		if one.issue == "BOOK-12" {
+			look.Column = "Open"
+			_, err = d.engine.CardRead(d.ctx, look)
+		} else {
+			err = d.engine.CardUnread(d.ctx, look, "the program of the board is not found: tracker-mcp")
+		}
+		if err != nil {
+			return err
+		}
+		if err := d.attempt(run.ID, nil, "Reading the project."); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // sentOutside carries a run of a new task as far as its pull request.

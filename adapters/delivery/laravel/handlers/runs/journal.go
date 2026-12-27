@@ -3,9 +3,11 @@ package runs
 import (
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -78,6 +80,9 @@ func loadJournal(tx nodes.Tx, a ask) (j Journal, err error) {
 	}
 	for _, e := range events {
 		why := nodes.ScriptSaid(e)
+		if strings.HasPrefix(e.Type, external.CardEvents) {
+			why = external.CardSaid(e)
+		}
 		// A record of up to two thousand files, for Reel to read.
 		if e.Type == nodes.RunFiles {
 			why = ""

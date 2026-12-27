@@ -15,6 +15,8 @@
     max-height: 24rem; margin: 0 0 8px; padding: 8px 18px; overflow: auto;
     background: var(--sunk); white-space: pre-wrap; overflow-wrap: anywhere;
 }
+/* What an event does is a sentence, longer than the names of .pairs. */
+.board-pairs { grid-template-columns: minmax(104px, 220px) minmax(0, 1fr); margin-bottom: 8px; }
 .script-warning { max-width: 68ch; margin-top: 8px; }
 .scripts > ul + .btn, .script-warning + .btn { margin-top: 8px; }
 .after-merge { padding: 12px 18px; border-bottom: 1px solid var(--line); }
@@ -22,6 +24,8 @@
 .after-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
 @media (max-width: 719px) {
+    .board-pairs { grid-template-columns: minmax(0, 1fr); gap: 0 12px; }
+    .board-pairs dd { margin-bottom: 8px; }
     .script-row, .after-row { grid-template-columns: minmax(0, 1fr); }
     .script-row > span:last-child, .after-actions { justify-self: start; justify-content: flex-start; }
 }

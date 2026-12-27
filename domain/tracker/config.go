@@ -7,15 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
-	"net"
-	"os"
-	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"unicode"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -27,14 +21,10 @@ var ErrInvalid = errors.New("the tracker's file cannot be used")
 
 const maxTools = 20
 
-var (
-	toolName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-	// The last label holds a letter, so that an address is no name.
-	hostName = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]*[a-z][a-z0-9-]*$`)
-)
+var toolName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 func invalid(format string, args ...any) error {
-	return fmt.Errorf("%w: %s: %s", ErrInvalid, File, fmt.Sprintf(format, args...))
+	return fmt.Errorf("%w: %s: %w", ErrInvalid, File, fmt.Errorf(format, args...))
 }
 
 // Parse reads File.
@@ -75,8 +65,8 @@ func Parse(content []byte) (Config, error) {
 		}
 		*field = items
 	}
-	if err := program(c.Command); err != nil {
-		return c, err
+	if err := c.server().Check(); err != nil {
+		return c, invalid("%w", err)
 	}
 	if len(c.Tools) == 0 || len(c.Tools) > maxTools {
 		return c, invalid("tools names %d tools: name the 1 to %d that read an issue", len(c.Tools), maxTools)
@@ -86,37 +76,13 @@ func Parse(content []byte) (Config, error) {
 			return c, invalid("tools names %q: a tool is 1 to 64 letters, digits, _ and -, and each is named, with no *", name)
 		}
 	}
-	for _, host := range c.Hosts {
-		if len(host) > 253 || !hostName.MatchString(host) || net.ParseIP(host) != nil {
-			return c, invalid("hosts names %q: a host is its exact name in lower case with a dot, without a scheme, a port or *", host)
-		}
-	}
-	for _, name := range c.Reads {
-		rest, own := strings.CutPrefix(name, "~/")
-		if !own && !filepath.IsAbs(name) || own && (rest == "" || strings.HasPrefix(rest, "/")) || filepath.Clean(name) != name ||
-			own && (rest == ".." || strings.HasPrefix(rest, "../")) {
-			return c, invalid("reads names %q: a path begins with / or ~/, has no . or .. and no closing /, and is not the home directory", name)
-		}
-	}
 	if c.Instruction = strings.TrimSpace(string(doc.Body())); c.Instruction == "" {
 		return c, invalid("it has no instruction: say below the front matter how an issue is read")
 	}
 	return c, nil
 }
 
-// program refuses a first word that names a script of the repository, which would change without a
-// person's new yes.
-func program(command []string) error {
-	if len(command) == 0 || command[0] == "" {
-		return invalid("command is empty: write command: [program, argument]")
-	}
-	name := command[0]
-	rooted := filepath.IsAbs(name) || strings.HasPrefix(name, "~/")
-	if !rooted && (strings.Contains(name, "/") || strings.HasPrefix(name, "~")) || slices.Contains(strings.Split(name, "/"), "..") || name == "." {
-		return invalid("command begins with %q: name a program of the PATH, or its path from / or ~/, without ..", name)
-	}
-	return nil
-}
+func (c Config) server() Server { return Server{Command: c.Command, Hosts: c.Hosts, Reads: c.Reads} }
 
 // Digest names what a person allows: all but the instruction, which changes neither what runs nor
 // what it reaches. Each word stands behind its length, so that no two sets read alike.
@@ -131,108 +97,15 @@ func (c Config) Digest() string {
 	return hex.EncodeToString(all.Sum(nil))
 }
 
-// within reports whether a is b or lies in it. A Mac's disk folds case, so this does.
-func within(a, b string) bool {
-	a, b = strings.ToLower(filepath.Clean(a)), strings.ToLower(filepath.Clean(b))
-	return a == b || strings.HasPrefix(a, strings.TrimSuffix(b, "/")+"/")
-}
+// Program is where the server's program is, as that of a Server.
+func (c Config) Program(home, path string) (string, error) { return c.server().Program(home, path) }
 
-// resolve is a path with its links followed, as far as it is there.
-func resolve(path string) string {
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		return real
-	}
-	if above := filepath.Dir(path); above != path {
-		return filepath.Join(resolve(above), filepath.Base(path))
-	}
-	return path
-}
-
-// Places are the real paths of Reads. It refuses one that would show the server the person's own
-// keys and settings, Reel's data or a project: a path that is the home directory or holds it, that
-// is, holds or lies in data, a login or setting of Claude Code, the Keychain or a place of closed,
-// and one with .ai in or above it below home, where Jig keeps a file with a token. Each is checked
-// as written and as its links lead, and a path that is not there is refused.
-//
-// server is the real path of the program the command names. It may lie in none of these places
-// either: an agent that works in a project could put another program there, under the same yes.
+// Places are the real paths of Reads, as those of a Server.
 func (c Config) Places(home, data, server string, closed []string) ([]string, error) {
-	entries, err := os.ReadDir(home)
-	if err != nil {
-		return nil, err
+	places, err := c.server().Places(home, data, server, closed)
+	var unfit Unfit
+	if errors.As(err, &unfit) {
+		return nil, invalid("%w", err)
 	}
-	kept := append([]string{data, filepath.Join(home, "Library", "Keychains"), filepath.Join(home, ".claude"), filepath.Join(home, ".claude.json")}, closed...)
-	for _, e := range entries {
-		if strings.HasPrefix(strings.ToLower(e.Name()), ".claude") {
-			kept = append(kept, filepath.Join(home, e.Name()))
-		}
-	}
-	for _, path := range slices.Clone(kept) {
-		kept = append(kept, resolve(path))
-	}
-	homes := []string{home, resolve(home)}
-	why := func(path string) string {
-		for _, home := range homes {
-			if within(home, path) {
-				return "is or holds your home directory"
-			}
-			// Anything named .claude in the home directory, there or not.
-			if within(path, home) && len(path) > len(home) {
-				first, _, _ := strings.Cut(strings.TrimPrefix(path[len(home):], "/"), "/")
-				if strings.HasPrefix(strings.ToLower(first), ".claude") {
-					return "is a place of Claude Code, with its login"
-				}
-			}
-		}
-		for _, other := range kept {
-			if other != "" && (within(path, other) || within(other, path)) {
-				return "is, holds or lies in " + other + ", which no server reads"
-			}
-		}
-		for dir := path; !slices.ContainsFunc(homes, func(home string) bool { return strings.EqualFold(dir, home) }); dir = filepath.Dir(dir) {
-			_, err := os.Lstat(filepath.Join(dir, ".ai"))
-			// A file has nothing in it, so it has no .ai.
-			if strings.EqualFold(filepath.Base(dir), ".ai") || !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
-				return "is in or under a project with .ai, whose settings may hold a token"
-			}
-			if filepath.Dir(dir) == dir {
-				break
-			}
-		}
-		return ""
-	}
-	programs := []string{server}
-	if name := c.Command[0]; filepath.IsAbs(name) {
-		programs = append(programs, name)
-	} else if rest, own := strings.CutPrefix(name, "~/"); own {
-		programs = append(programs, filepath.Join(home, rest))
-	}
-	for _, path := range programs {
-		if reason := why(path); reason != "" {
-			return nil, invalid("command names %s, which %s: install the server outside it", c.Command[0], reason)
-		}
-	}
-	var out []string
-	for _, name := range c.Reads {
-		written := name
-		if rest, own := strings.CutPrefix(name, "~/"); own {
-			written = filepath.Join(home, rest)
-		}
-		reason := why(written)
-		real, err := filepath.EvalSymlinks(written)
-		switch {
-		case reason != "":
-		case errors.Is(err, fs.ErrNotExist):
-			return nil, invalid("reads names %s, which is not there: sign the server in, or take it out", name)
-		case err != nil:
-			return nil, invalid("reads names %s, which cannot be looked at: %v", name, err)
-		default:
-			reason = why(real)
-		}
-		if reason != "" {
-			return nil, invalid("reads names %s, which %s: name the file or folder that holds the server's login alone", name, reason)
-		}
-		out = append(out, real)
-	}
-	return out, nil
+	return places, err
 }

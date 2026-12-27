@@ -38,6 +38,9 @@ export const runExecution = (status: string, need = '') => {
     return status === 'waiting' ? said('waiting', 'Waiting for you', 'wait') : execution(status)
 }
 
+/** The word of a run in the list whose card asks for the person; the run itself goes on. */
+export const cardAsks = said('waiting', 'card waits for you', 'wait')
+
 /** Who asked, when and why, on one line; a reason that was not named is said to be missing. */
 export const saidBy = (word: { by: string; client?: string; why: string }, at: string) =>
     asked(word) + ', ' + at + ': ' + (word.why || 'no reason named')

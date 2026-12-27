@@ -2,6 +2,7 @@ package lead
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
@@ -21,10 +22,9 @@ const readPatience = 24 * time.Hour
 func (l *Leader) readingReviews(ctx context.Context) {
 	ticker := time.NewTicker(orElse(l.WatchPoll, 30*time.Second))
 	defer ticker.Stop()
-	// failing is since when the readings of a run fail with what passes by itself.
-	next, failing := map[string]time.Time{}, map[string]time.Time{}
+	next := map[string]time.Time{}
 	for ctx.Err() == nil {
-		l.watch(ctx, next, l.reviewable, func(ctx context.Context, w watched) bool { return l.readReviews(ctx, w, failing) })
+		l.watch(ctx, next, l.reviewable, l.readReviews)
 		select {
 		case <-ctx.Done():
 			return
@@ -51,7 +51,7 @@ func (l *Leader) reviewable(ctx context.Context) ([]watched, error) {
 }
 
 // readReviews reads the reviews of one pull request, and reports false for a run with none.
-func (l *Leader) readReviews(ctx context.Context, w watched, failing map[string]time.Time) (looked bool) {
+func (l *Leader) readReviews(ctx context.Context, w watched) (looked bool) {
 	pull, ok := l.pull(ctx, w)
 	if !ok {
 		return false
@@ -62,19 +62,19 @@ func (l *Leader) readReviews(ctx context.Context, w watched, failing map[string]
 	if ctx.Err() != nil {
 		return true
 	}
-	live, now := context.WithoutCancel(ctx), l.Engine.Now()
+	live, silence := context.WithoutCancel(ctx), "reviews "+w.run.ID
 	if err == nil {
-		delete(failing, w.run.ID)
-		err = l.Engine.RecordReviews(live, w.run.ID, read)
+		err = errors.Join(l.Engine.Heard(live, silence), l.Engine.RecordReviews(live, w.run.ID, read))
 	} else {
 		l.log().Debug("the reviews cannot be read", "run", w.run.ID, "error", err)
 		why := executors.FailureOf(err)
 		goes := asking.Err() != nil || passes(why.Kind)
 		if goes {
-			if _, seen := failing[w.run.ID]; !seen {
-				failing[w.run.ID] = now
+			long, err := l.Engine.Silent(live, silence, readPatience)
+			if err != nil {
+				l.log().Error("that the reviews are not read could not be noted", "run", w.run.ID, "error", err)
 			}
-			if now.Sub(failing[w.run.ID]) < readPatience {
+			if !long {
 				return true
 			}
 		}

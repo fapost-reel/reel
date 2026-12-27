@@ -12,6 +12,7 @@ import (
 
 	"go.laravel.com/db"
 
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -107,15 +108,15 @@ func Keep(ctx context.Context, dir string) (name string, err error) {
 }
 
 // LastWork is the number of the last event of the journal that going back would lose. A reading of the
-// reviews is none: it is read again. The records may be open meanwhile.
+// reviews or of a card is none: it is read again. The records may be open meanwhile.
 func LastWork(ctx context.Context, dir string) (last int64, err error) {
 	d, err := readOnly(filepath.Join(dir, File))
 	if err != nil {
 		return 0, err
 	}
 	defer func() { err = errors.Join(err, d.Close()) }()
-	err = d.QueryRowContext(ctx, "select coalesce(max(seq), 0) from events where type not in (?, ?)",
-		nodes.PullReviews, nodes.PullReviewsUnread).Scan(&last)
+	err = d.QueryRowContext(ctx, "select coalesce(max(seq), 0) from events where type not in (?, ?, ?, ?)",
+		nodes.PullReviews, nodes.PullReviewsUnread, external.CardFound, external.CardUnread).Scan(&last)
 	return last, err
 }
 

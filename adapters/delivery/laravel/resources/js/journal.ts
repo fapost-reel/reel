@@ -218,6 +218,13 @@ const kinds: Record<string, Row> = {
         return { parts: ['A message to you' + (channel === 'telegram' ? ' on Telegram' : channel === 'mac' ? ' on this Mac' : '') + (state ? ': ' + state : '')] }
     }),
     'external.waiting': row('own', (e) => ({ parts: ['Waiting outside: ' + e.reason], icon: 'waiting', tone: 'plain' })),
+    'card.found': row('own', (e) => ({ parts: [e.reason] })),
+    'card.moving': row('line', (e) => ({ parts: [e.reason] })),
+    'card.moved': row('own', (e) => ({ parts: [e.reason], icon: 'completed', tone: 'plain' })),
+    'card.failed': row('own', (e) => ({ parts: [e.reason], icon: 'failed', tone: 'fail' })),
+    'card.asks': row('own', (e) => ({ parts: [e.reason], icon: 'waiting', tone: 'wait' })),
+    'card.answered': row('own', (e) => ({ parts: [e.reason] })),
+    'card.unread': row('own', (e) => ({ parts: [e.reason], icon: 'unknown', tone: 'unknown' })),
     'external.ended': row('own', (e) => ({ parts: ['The wait outside ended: ' + e.reason], icon: 'completed', tone: 'plain' })),
     'pull.opened': row('own', (e, a) => ({ parts: ['Reel opened the ' + a.forge.request, ...(e.reason ? [': ', code(e.reason)] : [])], icon: 'link' })),
     'pull.reviews': row('own', (_, a) => ({ parts: ['Reel read the reviews of the ' + a.forge.request], icon: 'ready' })),

@@ -55,6 +55,8 @@ type Run struct {
 	AsksMerge bool `json:"asksMerge"`
 	// Script is the word for the scripts of the run's merge: "failed", "unknown", "waits" or "".
 	Script string `json:"script"`
+	// CardAsks says that a question about the card of the run's issue waits for the person.
+	CardAsks bool `json:"cardAsks"`
 	// Finished is the server's word that nothing of the run goes on or waits for anybody.
 	Finished bool `json:"finished"`
 }
@@ -165,7 +167,7 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 	if len(all) > 0 {
 		f.Newest = all[len(all)-1].ID
 	}
-	if f.Runs, err = rows(tx, all, true); err != nil {
+	if f.Runs, err = rows(tx, p, all, true); err != nil {
 		return f, err
 	}
 	waits, err := acts.ForPerson(tx, project)
@@ -178,16 +180,24 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 
 // Unfinished are the rows of the project's list of runs that stand over its finished ones.
 func Unfinished(tx nodes.Tx, project string) ([]Run, error) {
+	p, err := tx.Project(project)
+	if err != nil {
+		return nil, err
+	}
 	all, err := tx.Runs(nodes.RunFilter{Project: project})
 	if err != nil {
 		return nil, err
 	}
-	return rows(tx, all, false)
+	return rows(tx, p, all, false)
 }
 
 // rows are the list of all a project's runs, the newest first, with those that are finished or without.
-func rows(tx nodes.Tx, all []nodes.Run, finished bool) ([]Run, error) {
+func rows(tx nodes.Tx, p nodes.Project, all []nodes.Run, finished bool) ([]Run, error) {
 	out := []Run{}
+	cards, err := nodes.AskedCards(tx, p)
+	if err != nil {
+		return nil, err
+	}
 	seen := map[string]bool{}
 	for _, r := range slices.Backward(all) {
 		// The run that only judged the class would show its task twice; the run that followed
@@ -199,13 +209,15 @@ func rows(tx nodes.Tx, all []nodes.Run, finished bool) ([]Run, error) {
 		// the newer one must not hide what waits for a person.
 		earlier := seen[r.Task]
 		seen[r.Task] = true
-		if earlier && calledOff(r.Status) {
+		carded := slices.ContainsFunc(cards, func(c nodes.AskedCard) bool { return c.Run.ID == r.ID })
+		if earlier && calledOff(r.Status) && !carded {
 			continue
 		}
 		s, err := standingOf(tx, r)
 		if err != nil {
 			return nil, err
 		}
+		s.card, s.finished = carded, s.finished && !carded
 		if s.finished && (earlier || !finished) {
 			continue
 		}
@@ -230,7 +242,7 @@ func newRun(tx nodes.Tx, r nodes.Run, s standing) (Run, error) {
 	out := Run{
 		ID: r.ID, Task: r.Task, Class: string(r.Class), Mode: string(r.Mode), Fix: r.Fix, Status: string(r.Status),
 		Need: string(r.Need), Reason: r.Reason, Evaluation: string(r.Evaluation()), CreatedAt: r.CreatedAt,
-		AsksMerge: s.asks, Script: s.script, Finished: s.finished,
+		AsksMerge: s.asks, Script: s.script, CardAsks: s.card, Finished: s.finished,
 	}
 	acceptance, err := tx.Acceptance(r.ID)
 	if err != nil {
@@ -249,6 +261,7 @@ func newRun(tx nodes.Tx, r nodes.Run, s standing) (Run, error) {
 type standing struct {
 	asks     bool
 	script   string
+	card     bool
 	finished bool
 }
 

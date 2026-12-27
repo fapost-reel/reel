@@ -12,6 +12,7 @@ paths:
   - domain/nodes/external.go
   - cmd/reel/switcher.go
   - domain/nodes/reviews.go
+  - domain/nodes/board.go
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
 reviewed_at: 2026-12-27
 ---
@@ -34,10 +35,10 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 ## Constraints
 
 - What a stop of the daemon would cut off is `Engine.InTheWay`: the running runs, read from the store, and what is counted in
-  memory while it is under way (a script after a merge, a dialog, a conversation about a step, the reading of an issue, a merge, an update of a branch, the
+  memory while it is under way (a script after a merge, a dialog, a conversation about a step, the reading of an issue, a look at a board, a merge, an update of a branch, the
   sending of a change, the connecting of a folder). A new way to begin such work passes `Engine.Enter`, or "This Mac" says that a stop is safe when it is not.
 - The same entry is a gate that a switch of builds shuts (`nodes.WorkGate`, shared by copies of the engine, in memory only). While
-  Reel waits to switch (`Drain`) new runs, dialogs, conversations, readings of issues, connecting a folder and whatever would set a waiting manual run
+  Reel waits to switch (`Drain`) new runs, dialogs, conversations, readings of issues, looks at a board, connecting a folder and whatever would set a waiting manual run
   going are refused with the reason; merges, updates, scripts and sends of finished runs go on, and a run that runs may be replaced by
   one of another class. Closed, it lets nothing in; it is closed first and looked at second (`CloseIfIdle`, one writing
   transaction). A run asks twice: early (`MayBegin`, before the task's folder, the fetch and the tree) and in the transaction that
@@ -191,7 +192,7 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - The reviews are read by a loop of their own (`domain/lead/reviews.go`), with the schedule of the watch: every pull request a run sent, at any level,
   until its end was read once (adr-20261227-review-rounds-are-counted-from-readings-of-the-forge). The reading after the end is due at once. A stage that
   waits for the approval and begins only after that last reading ends by it, in the transaction of the person's press before it.
-- A failure that may pass, such as a lost network, is written after a day; one that will not, at once. After the end only the second closes the reading:
+- A failure that may pass, such as a lost network, is written after a day, which is counted in the records over restarts (`Engine.Silent`); one that will not, at once. After the end only the second closes the reading:
   its reason begins with `over: `, so a day without a network never loses the last words.
 - A reading is an event of the run and no move of it. Whoever asks for a run's last event asks `nodes.LastMove`; whoever asks for the family `pull.` names
   the kinds it means, since `pull.reviews` may come at any time.
@@ -203,6 +204,29 @@ tree or an answer of GitHub takes seconds that no run should wait for.
   "Run ended" is silent, it is told all the same. One begun by the person's own press is not told, nor one that ended before the message was sent.
 - One with `approved` is told at its beginning only where no approval can be read any more. Else it is told once, by the first reading, or failure to
   read, after which none can.
+
+## The card of an issue
+
+- A loop of its own (`domain/lead/board.go`) starts the board's server once for all cards of a project that are due, one project at a time, so a board that hangs
+  holds only the boards of other projects, for three minutes. Before the first reading it stops what a killed Reel left of a server: a late call could land after it.
+  While that cannot be stopped no card is read, and it counts as silence of the board.
+- The tasks of a project are read again after each answer of the server, since one of the same issue may have begun meanwhile.
+- The events are written under the newest run of the issue, and the card is folded from those of all its runs. A move that was begun and has no reading after it
+  is a move cut off: a reading at its goal, where the newest event wants the card, or, after a move forward, further on settles it, any other asks, also when no event leads the
+  card any more. An error of the call itself says nothing of where the card is.
+- The yes is looked at again after the default branch was fetched and right before the server starts, and once more before each move.
+- A press of "Move" is an order that stands until a reading finds the card there; it falls when the card is no longer where the page showed it. "Leave" makes the
+  present column the record.
+- Where a card belongs: at a stage outside that waits and is named; else at `merged`, once merged and with no named stage ahead; else where the newest event led.
+  A started task without an event since the yes holds the card, since Reel does not know how far it is. A task folder that cannot be read counts as open once
+  a run of that task was there.
+- An issue whose tasks are all merged or closed, with nothing left to do, is read no more. A card that no event leads is not read either, and no silence of the
+  board is counted for it; only words of silence that were said already are read back.
+- A question about a card keeps no run waiting, and a run that goes on or asks about its merge shows both. It is told once; that a board is not read once a day
+  for the project, not for each card. The day of silence begins with the first failure, that of reading the default branch included, and goes on over restarts
+  of Reel; it takes three failed looks, so that a Mac which slept between two of them has no such day.
+- A column outside the list is anybody's text. It is shown on the page alone, cut to 100 characters: no message and no answer of Reel's tools names a column.
+- Next moves cards too, once a person said yes there: its records and its yes are its own, so both builds allowed at once would move the same cards.
 
 ## Scripts after a merge
 

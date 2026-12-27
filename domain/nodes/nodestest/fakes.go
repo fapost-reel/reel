@@ -302,8 +302,12 @@ func (t *Tasks) List(string) ([]nodes.TaskInfo, error) {
 	defer t.mu.Unlock()
 	var out []nodes.TaskInfo
 	for id, f := range t.all {
+		// As the adapter does with a folder it cannot read.
+		if t.refused[id] != nil {
+			continue
+		}
 		title, _, _ := strings.Cut(strings.TrimPrefix(string(f.Brief), "# "), "\n")
-		out = append(out, nodes.TaskInfo{ID: id, Title: title, Class: f.Class, Status: f.Status})
+		out = append(out, nodes.TaskInfo{ID: id, Title: title, Class: f.Class, Status: f.Status, Issue: f.Issue})
 	}
 	slices.SortFunc(out, func(a, b nodes.TaskInfo) int { return strings.Compare(a.ID, b.ID) })
 	return out, nil

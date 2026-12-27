@@ -1,5 +1,6 @@
 // The props the handlers send, by the same names.
 
+import type { Card } from './board'
 import type { MergeScripts } from './scripts'
 
 /** The accounts known here for the forge of a project, with its name and its command to sign in. */
@@ -41,6 +42,8 @@ export interface RunEntry {
     asksMerge: boolean
     /** A script of the run's merge wants the person: "failed", "unknown" or "waits". */
     script?: '' | 'failed' | 'unknown' | 'waits'
+    /** A question about the card of its issue waits for the person. */
+    cardAsks?: boolean
     /** The server's word that nothing of the run goes on or waits for anybody. */
     finished?: boolean
 }
@@ -245,6 +248,8 @@ export interface Run extends RunEntry {
     oneYes?: boolean
     /** Of its pull request; null when it opened none. */
     review?: Review | null
+    /** That of its issue on the team's board; null when there is none to follow. */
+    card?: Card | null
     /** Every run of the task, this one among them, the newest first. */
     runs?: TaskRun[]
     /** Every decision about the run and those it replaced, the oldest first. */
@@ -810,7 +815,7 @@ export interface WaitingQuestion {
 
 /** One thing that waits for the person, with the open proposals about it. */
 export interface WaitingItem {
-    kind: 'gate' | 'question' | 'send' | 'merge' | 'stop' | 'proposal'
+    kind: 'gate' | 'question' | 'send' | 'merge' | 'stop' | 'card' | 'proposal'
     run: string
     task: string
     class: string

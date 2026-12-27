@@ -41,6 +41,7 @@ beforeEach(() => {
     answers.ask.mockReset().mockImplementation(async (path: string) => {
         if (path.endsWith('/accounts')) return { logins: [], error: '' }
         if (path.endsWith('/settings/scripts')) return { scripts: null, error: '' }
+        if (path.endsWith('/settings/board')) return { board: null, error: '' }
         if (path.endsWith('/settings/place')) return null
         if (path.endsWith('/settings/home_tools')) return { managers: [], error: '' }
         asked.push(path)

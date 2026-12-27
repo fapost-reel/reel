@@ -70,6 +70,8 @@ type Handler struct {
 	// Scripts is nil where Reel runs none, and NoScripts says why.
 	Scripts   Scripts
 	NoScripts string
+	// Boards is nil where Reel moves no cards, for the reason NoScripts says.
+	Boards Boards
 	// Places is nil where Reel looks for no container, and NoPlaces says why.
 	Places   Places
 	NoPlaces string

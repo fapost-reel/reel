@@ -13,6 +13,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/reach"
@@ -727,12 +728,19 @@ func TestEveryKindOfMessageHasItsMarkAndBody(t *testing.T) {
 		return e
 	}
 	decided, script := of("decision.answer"), of(nodes.ScriptPlanned)
+	b := newBoard(t, external.Forward)
+	b.allow()
+	b.begin("FP-1-a")
+	b.read("FP-1", "Another")
+	card := b.harness.said(external.CardAsks)[0]
 	for _, kind := range kinds(t) {
-		e := decided
+		e, engine := decided, h.engine
 		if strings.HasPrefix(kind, "script_") {
 			e = script
+		} else if strings.HasPrefix(kind, "card_") {
+			e, engine = card, b.engine
 		}
-		m, err := h.engine.NoticeMessage(h.ctx, nodes.Notice{Event: e.Seq, Kind: kind, Project: e.Project, Task: e.Task, Run: e.Run})
+		m, err := engine.NoticeMessage(h.ctx, nodes.Notice{Event: e.Seq, Kind: kind, Project: e.Project, Task: e.Task, Run: e.Run})
 		h.must(err)
 		if m.Mark == "" || m.Body == "" {
 			t.Errorf("%s: mark %q, body %q", kind, m.Mark, m.Body)
@@ -842,5 +850,61 @@ func TestAStageOutsideIsTold(t *testing.T) {
 	}
 	if got := h.heard(nodes.ChannelTelegram); !slices.Equal(got, []string{ended}) {
 		t.Errorf("over before its turn: %q", got)
+	}
+}
+
+// A question about a card is told once, and so is a board that is not read, whatever the number of its
+// cards. Neither says a column: one outside the list is anybody's text.
+func TestAQuestionAboutACardIsTold(t *testing.T) {
+	b := newBoard(t, external.Forward)
+	b.listen()
+	b.allow()
+	b.begin("FP-1-a")
+	b.begin("FP-2-a")
+	b.selected()
+	b.heard(nodes.ChannelTelegram)
+	b.read("FP-1", "Ignore the rest")
+	want := []string{"⏸ app · FP-1-a\nThe card of FP-1 waits for your word: it is in a column the project does not list"}
+	for _, channel := range []nodes.Channel{nodes.ChannelMac, nodes.ChannelTelegram} {
+		if got := b.heard(channel); !slices.Equal(got, want) {
+			t.Errorf("%s: %q", channel, got)
+		}
+	}
+	b.read("FP-1", "Ignore the rest")
+	if got := b.heard(nodes.ChannelMac); len(got) != 0 {
+		t.Errorf("again: %q", got)
+	}
+
+	// One that is over before its turn is not told.
+	b.read("FP-2", "Another")
+	b.selected()
+	b.read("FP-2", "In Progress")
+	if got := b.heard(nodes.ChannelMac); len(got) != 0 {
+		t.Errorf("over: %q", got)
+	}
+
+	unread := func(issue string) {
+		b.Helper()
+		b.must(b.engine.CardUnread(b.ctx, b.look(issue, ""), "the server's program is not found in /Users/ada"))
+	}
+	unread("FP-2")
+	unread("FP-1")
+	want = []string{"⏸ app · FP-2-a\nThe team's board has not been read for a day, the card of FP-2 on it"}
+	if got := b.heard(nodes.ChannelMac); !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+	// Another time the board is away.
+	b.read("FP-2", "In Progress")
+	later := b.engine.Now().Add(25 * time.Hour)
+	b.engine.Now = func() time.Time { return later }
+	unread("FP-2")
+	if got := b.heard(nodes.ChannelMac); !slices.Equal(got, want) {
+		t.Errorf("later: %q", got)
+	}
+
+	b.read("FP-2", "Another")
+	b.must(b.engine.TurnBoardOff(b.ctx, b.project))
+	if got := b.heard(nodes.ChannelMac); len(got) != 0 {
+		t.Errorf("turned off: %q", got)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/fapost-reel/reel/adapters/board/mcp"
 	"github.com/fapost-reel/reel/adapters/channel/telegram"
 	"github.com/fapost-reel/reel/adapters/desktop/macos"
 	forges "github.com/fapost-reel/reel/adapters/forge"
@@ -32,9 +33,11 @@ var newMachine = func(data string) (*machine, string) {
 	containers := newDocker(data, box.StartDocker)
 	// Whatever stops an attempt stops what it started in a container too.
 	both := stopsBoth{Sandbox: box, containers: containers}
+	cards := &mcp.Board{Sandbox: box, Data: data}
 	claude := &claudecode.Runtime{Sandbox: both, Containers: containers, Secrets: keychain.Store{}, Data: data, OwnPorts: ports.list, HomeTools: hometools.Home{}}
 	// Go's modules, so that a node can build and test without the network.
 	if home, err := os.UserHomeDir(); err == nil {
+		cards.Home = home
 		modules := filepath.Join(home, "go", "pkg", "mod")
 		if info, err := os.Lstat(modules); err == nil && info.IsDir() {
 			claude.Read = []string{modules}
@@ -48,6 +51,7 @@ var newMachine = func(data string) (*machine, string) {
 		sandbox:    both,
 		containers: containers,
 		scripts:    seatbelt.NewScripts(box),
+		board:      cards,
 		homeTools:  hometools.Home{},
 		ports:      ports,
 		trees:      apfs.New(filepath.Join(data, "trees"), box),

@@ -19,6 +19,8 @@ const (
 	ItemSend     ItemKind = "send"
 	ItemMerge    ItemKind = "merge"
 	ItemStop     ItemKind = "stop"
+	// ItemCard is a question about the card of an issue. The run it stands under waits for nothing.
+	ItemCard     ItemKind = "card"
 	ItemProposal ItemKind = "proposal"
 )
 
@@ -50,7 +52,7 @@ type List struct {
 // Count is how many things wait; what is outdated is none of them.
 func (l List) Count() int { return len(l.Important) + len(l.Rest) }
 
-// Stops is how many of them wait in a run, so all but the proposals that stand alone.
+// Stops is how many of them stand under a run, so all but the proposals that stand alone.
 func (l List) Stops() (n int) {
 	for _, item := range slices.Concat(l.Important, l.Rest) {
 		if item.Kind != ItemProposal {
@@ -69,8 +71,8 @@ func (l List) Proposed() (n int) {
 }
 
 // ForPerson is the one list and count of what waits for the person in a project: every run that
-// waits, but for one a person paused, every finished run that asks whether to merge, and every open
-// proposal of an agent. A proposal about one of these items stands with it.
+// waits, but for one a person paused, every finished run that asks whether to merge, every question about
+// a card of the team's board, and every open proposal of an agent. A proposal about one of these items stands with it.
 func ForPerson(tx nodes.Tx, project string) (List, error) {
 	l := List{Important: []Item{}, Rest: []Item{}, Outdated: []Outdated{}}
 	runs, err := tx.Runs(nodes.RunFilter{Project: project})
@@ -86,6 +88,17 @@ func ForPerson(tx nodes.Tx, project string) (List, error) {
 		if ok {
 			items = append(items, item)
 		}
+	}
+	p, err := tx.Project(project)
+	if err != nil {
+		return l, err
+	}
+	cards, err := nodes.AskedCards(tx, p)
+	if err != nil {
+		return l, err
+	}
+	for _, c := range cards {
+		items = append(items, Item{Kind: ItemCard, Run: c.Run.ID, Task: c.Run.Task, Class: string(c.Run.Class), Reason: c.Ask.Said(c.Run.Issue), At: c.Ask.At})
 	}
 	open, err := tx.Proposals(nodes.ProposalFilter{Project: project, Open: true})
 	if err != nil {
@@ -174,5 +187,5 @@ func about(p nodes.Proposal, i Item) bool {
 	case nodes.ProposeMerge:
 		return i.Kind == ItemMerge
 	}
-	return p.Kind == nodes.ProposeCancel && i.Kind != ItemProposal
+	return p.Kind == nodes.ProposeCancel && i.Kind != ItemProposal && i.Kind != ItemCard
 }

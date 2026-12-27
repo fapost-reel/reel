@@ -29,7 +29,9 @@ paths:
   - domain/nodes/other.go
   - "adapters/hometools/**"
   - domain/nodes/files.go
-summary: What implementations of Store, Content, Source, Bases, Releases, Files, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram and Desktop, and whoever signals the end of an external stage, may, must and must not do.
+  - "adapters/board/**"
+  - domain/lead/board.go
+summary: What implementations of Store, Content, Source, Bases, Releases, Files, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram, Desktop and Board, and whoever signals the end of an external stage, may, must and must not do.
 reviewed_at: 2026-12-27
 ---
 # What the core's ports promise
@@ -59,6 +61,7 @@ An implementation of a port keeps these promises, and its tests show it.
 - MUST give the rows of a task's findings in the order they were added, and refuse an unknown severity or status and a
   deferred P0 or P1; it changes and removes none of them. Asked of the task `""`, `Findings` gives the rows of every task
   of the project, and of no other.
+- MUST keep a `Silence` until it is dropped, over a restart too: by it a day without an answer is known.
 - MUST keep one notice of an event on a channel, whoever inserts it again, and refuse a state of it that goes back.
 - MUST keep a proposal as it was written and give each a number of its own; of one that exists it writes only the state,
   the outcome, who settled it and when, once, through `SettleProposal`, which refuses (`ErrRefused`) one that is no longer
@@ -94,7 +97,7 @@ contract only grows and each side ignores what it does not know.
   itself. It alone, holding `parent.lock`, writes `builds.json`, returns a copy, and reads `trying` as a switch that failed. A
   `builds.json` that cannot be read, or a current program that is missing, starts nothing and is named.
 - The parent MUST compare the journal's last event again once the build is gone, before it puts a copy back: a build takes answers
-  until it ends. With a newer one the newer build starts again, on its own records. Readings of reviews are no such event, for the parent and
+  until it ends. With a newer one the newer build starts again, on its own records. Readings of reviews and of cards are no such event, for the parent and
   for the page alike (`sqlite.LastWork`).
 - After the confirmation there is no automatic way back.
 
@@ -482,6 +485,16 @@ the loop that reads the reviews
   known, no earlier than the wait began and no later than now, and take "that wait has ended already" for an end, not a failure.
 - MUST NOT end a stage of another signal, which only a person may; begin a stage, or end one that has not begun; change the run's
   status, its evaluation or acceptance; merge the pull request or close the task. A signal says what happened outside, not that the work is good.
+
+**Board** and its **Cards** (`domain/external`), the team's board
+
+- MAY refuse a server that does not start, does not answer or answers with no JSON.
+- MUST make exactly the named call with the issue and the column put in as text; give an error of a move without a word on whether the card
+  went, since a server gives one of a call that did its work too; start the server in a sandbox alone, with the named hosts and files and nothing of a project, of
+  Reel's data or of Claude Code's logins; and return nil from `Close` and `Sweep` only when nothing of a server is left.
+- MUST NOT call another tool, repeat a move, take one for done, or put a word of the server or of its login into an error.
+
+It is somebody else's system. Whether a card went is said by the next reading alone.
 
 **KnowledgeKeeper** (`domain/nodes`)
 

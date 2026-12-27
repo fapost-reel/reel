@@ -28,6 +28,9 @@ type File struct {
 	MaxAttempts *int                 `yaml:"max_attempts"`
 	Stages      map[string]StageFile `yaml:"stages"`
 	Routes      map[string][]string  `yaml:"routes"`
+	// Board is the team's board. It is no part of the process and is read apart, so that a fault in it
+	// stops no run.
+	Board any `yaml:"board"`
 }
 
 // StageFile is what a file says about one stage.

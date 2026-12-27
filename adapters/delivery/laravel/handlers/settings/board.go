@@ -1,0 +1,159 @@
+package settings
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"go.laravel.com/web"
+
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/domain/external"
+	"github.com/fapost-reel/reel/domain/lead"
+	"github.com/fapost-reel/reel/domain/nodes"
+)
+
+// Boards reads the board a project's default branch describes and takes a person's yes to it; lead.Leader
+// does.
+type Boards interface {
+	ReadBoard(ctx context.Context, project string) (lead.ProjectBoard, error)
+	AllowBoard(ctx context.Context, project, digest string) error
+}
+
+// boardShown is all that the yes covers.
+type boardShown struct {
+	Found   bool   `json:"found"`
+	Problem string `json:"problem"`
+	Digest  string `json:"digest"`
+	// Allowed says that this very text is the one the person allowed, last at AllowedAt.
+	Allowed   bool        `json:"allowed"`
+	AllowedAt *time.Time  `json:"allowedAt"`
+	Command   []string    `json:"command"`
+	Hosts     []string    `json:"hosts"`
+	Reads     []string    `json:"reads"`
+	Columns   []string    `json:"columns"`
+	Policy    string      `json:"policy"`
+	Moves     []boardMove `json:"moves"`
+	Read      boardCall   `json:"read"`
+	Move      boardCall   `json:"move"`
+}
+
+// boardMove is where an event of a run leads its card: "started", "opened" or "merged", or "waiting" or
+// "ended" of a stage outside.
+type boardMove struct {
+	Event  string `json:"event"`
+	Stage  string `json:"stage"`
+	Column string `json:"column"`
+}
+
+// boardCall is a call as it is made, but for the marks. Column is where a reading says the column is.
+type boardCall struct {
+	Tool      string `json:"tool"`
+	Arguments string `json:"arguments"`
+	Column    string `json:"column"`
+}
+
+type boardAnswer struct {
+	Board *boardShown `json:"board"`
+	// Standing says that a yes stands, to whatever text: it can be taken back also when the branch
+	// holds another one or cannot be read.
+	Standing bool   `json:"standing"`
+	Error    string `json:"error"`
+}
+
+func (h *Handler) noBoards() string {
+	if h.NoScripts != "" {
+		return h.NoScripts
+	}
+	return "This Reel moves no cards."
+}
+
+// ReadBoard answers what the default branch says of the board. It asks the forge, so the page asks for it
+// on its own.
+func (h *Handler) ReadBoard(r *web.Request) *web.Response {
+	if h.Boards == nil {
+		return web.JSON(boardAnswer{Error: h.noBoards()})
+	}
+	id := r.PathValue("project")
+	var project nodes.Project
+	if err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
+		project, err = tx.Project(id)
+		return err
+	}); err != nil {
+		return frame.Fail(err)
+	}
+	standing := project.BoardDigest != ""
+	read, err := h.Boards.ReadBoard(r, id)
+	if err != nil {
+		return web.JSON(boardAnswer{Standing: standing, Error: plain(err)})
+	}
+	out := &boardShown{Found: read.Found, Problem: read.Problem}
+	if read.Found && read.Problem == "" {
+		if err := out.show(read.Setup); err != nil {
+			return frame.Fail(err)
+		}
+	}
+	if out.Allowed = out.Digest != "" && project.BoardDigest == out.Digest; out.Allowed {
+		at, err := h.Engine.BoardAllowedAt(r, id)
+		if err != nil {
+			return frame.Fail(err)
+		}
+		out.AllowedAt = &at
+	}
+	return web.JSON(boardAnswer{Board: out, Standing: standing})
+}
+
+func (b *boardShown) show(s external.Setup) (err error) {
+	b.Digest, b.Policy = s.Digest, string(s.Policy)
+	b.Command, b.Hosts, b.Reads, b.Columns = s.Server.Command, s.Server.Hosts, s.Server.Reads, s.Columns
+	add := func(event, stage, column string) {
+		if column != "" {
+			b.Moves = append(b.Moves, boardMove{Event: event, Stage: stage, Column: column})
+		}
+	}
+	add("started", "", s.Moves.Started)
+	add("opened", "", s.Moves.Opened)
+	for _, stage := range slices.Sorted(maps.Keys(s.Moves.Stages)) {
+		add("waiting", stage, s.Moves.Stages[stage].Waiting)
+		add("ended", stage, s.Moves.Stages[stage].Ended)
+	}
+	add("merged", "", s.Moves.Merged)
+	b.Read = boardCall{Tool: s.Read.Tool, Column: s.Read.Column}
+	if b.Read.Arguments, err = written(s.Read.Arguments); err != nil {
+		return err
+	}
+	b.Move = boardCall{Tool: s.Move.Tool}
+	b.Move.Arguments, err = written(s.Move.Arguments)
+	return err
+}
+
+// written is what a call is given, letter for letter.
+func written(arguments map[string]any) (string, error) {
+	var out bytes.Buffer
+	to := json.NewEncoder(&out)
+	to.SetEscapeHTML(false)
+	to.SetIndent("", "  ")
+	err := to.Encode(arguments)
+	return strings.TrimSpace(out.String()), err
+}
+
+// AllowBoard is the yes to the text that was shown.
+func (h *Handler) AllowBoard(r *web.Request) *web.Response {
+	form, err := r.Bind[allowForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	if h.Boards == nil {
+		return web.Invalid("action", h.noBoards())
+	}
+	return scriptsDone(h.Boards.AllowBoard(r, r.PathValue("project"), form.Digest))
+}
+
+// BoardOff takes the yes back.
+func (h *Handler) BoardOff(r *web.Request) *web.Response {
+	return scriptsDone(h.Engine.TurnBoardOff(r, r.PathValue("project")))
+}

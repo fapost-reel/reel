@@ -330,10 +330,15 @@ func (e *Engine) TurnScriptsOff(ctx context.Context, project string) error {
 }
 
 // ScriptsAllowedAt is when the person last allowed the project's scripts, zero when never.
-func (e *Engine) ScriptsAllowedAt(ctx context.Context, project string) (at time.Time, err error) {
+func (e *Engine) ScriptsAllowedAt(ctx context.Context, project string) (time.Time, error) {
+	return e.lastOf(ctx, project, ScriptsAllowed)
+}
+
+// lastOf is when the newest event of the type was recorded for a project, zero when there is none.
+func (e *Engine) lastOf(ctx context.Context, project, kind string) (at time.Time, err error) {
 	err = e.Store.Read(ctx, func(tx Tx) error {
 		// An event of a project stands under no run.
-		events, err := tx.RunEvents(EventFilter{Types: []string{ScriptsAllowed}})
+		events, err := tx.RunEvents(EventFilter{Types: []string{kind}})
 		for _, event := range events {
 			if event.Project == project {
 				at = event.RecordedAt

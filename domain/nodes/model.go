@@ -72,6 +72,13 @@ type Project struct {
 	// ScriptsSince numbers the event after which merges run them.
 	ScriptsDigest string
 	ScriptsSince  int64
+	// BoardDigest names the board that the person lets Reel move cards on, "" for none, and BoardSince
+	// numbers the event after which runs move them.
+	BoardDigest string
+	BoardSince  int64
+	// BoardLeads are the external.Leads of that board, as JSON: where the cards belong is known also while
+	// the default branch cannot be read.
+	BoardLeads string
 	// CheckPlace is where the person set the checks to run, PlaceDigest the container they allowed
 	// and PlaceConsent what they saw of it, as JSON.
 	CheckPlace   CheckPlace

@@ -1,0 +1,789 @@
+package external_test
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/fapost-reel/reel/domain/external"
+	"github.com/fapost-reel/reel/domain/journal"
+)
+
+func declared() external.DeclaredBoard {
+	d := external.DeclaredBoard{
+		Server:  external.BoardServer{Command: []string{"tracker-mcp", "--login", "~/.config/tracker/board.json"}, Hosts: []string{"tracker.example.com"}, Reads: []string{"~/.config/tracker/board.json"}},
+		Columns: []string{"Open", "In Progress", "In Review", "QA", "Done"},
+		Policy:  "forward",
+		Moves: external.BoardMoves{Started: "In Progress", Opened: "In Review", Merged: "Done",
+			Stages: map[string]external.StageMoves{"qa": {Waiting: "QA"}}},
+	}
+	d.Read.Tool, d.Read.Arguments, d.Read.Column = "get_issue", map[string]any{"issueId": "{issue}"}, "customFields[name=State].value.name"
+	d.Move.Tool, d.Move.Arguments = "update_issue", map[string]any{"issueId": "{issue}", "customFields": map[string]any{"State": "{column}"}}
+	return d
+}
+
+func built(t *testing.T, change func(*external.DeclaredBoard)) external.Setup {
+	t.Helper()
+	d := declared()
+	if change != nil {
+		change(&d)
+	}
+	s, err := external.BuildBoard(d, []string{"qa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestABoardThatCannotBeFollowedIsRefusedWithWhatToDo(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		change func(*external.DeclaredBoard)
+		says   string
+	}{
+		"no columns":              {func(d *external.DeclaredBoard) { d.Columns = nil }, "columns"},
+		"one column":              {func(d *external.DeclaredBoard) { d.Columns = []string{"Done"} }, "columns"},
+		"a column twice":          {func(d *external.DeclaredBoard) { d.Columns = append(d.Columns, "Open") }, "twice"},
+		"an empty column":         {func(d *external.DeclaredBoard) { d.Columns[1] = "" }, "columns"},
+		"a column too long":       {func(d *external.DeclaredBoard) { d.Columns[0] = strings.Repeat("x", 101) }, "100"},
+		"a move past the list":    {func(d *external.DeclaredBoard) { d.Moves.Opened = "Review" }, "Review"},
+		"a stage's column":        {func(d *external.DeclaredBoard) { d.Moves.Stages["qa"] = external.StageMoves{Ended: "Tested"} }, "Tested"},
+		"a stage with no column":  {func(d *external.DeclaredBoard) { d.Moves.Stages["qa"] = external.StageMoves{} }, "qa"},
+		"a stage of no route":     {func(d *external.DeclaredBoard) { d.Moves.Stages["uat"] = external.StageMoves{Waiting: "QA"} }, "uat"},
+		"no move at all":          {func(d *external.DeclaredBoard) { d.Moves = external.BoardMoves{} }, "moves"},
+		"no policy":               {func(d *external.DeclaredBoard) { d.Policy = "" }, "policy"},
+		"another policy":          {func(d *external.DeclaredBoard) { d.Policy = "back" }, "forward, ask or free"},
+		"no command":              {func(d *external.DeclaredBoard) { d.Server.Command = nil }, "command"},
+		"a script of the project": {func(d *external.DeclaredBoard) { d.Server.Command = []string{"./mcp.sh"} }, "command"},
+		"a host with a port":      {func(d *external.DeclaredBoard) { d.Server.Hosts = []string{"tracker.example.com:443"} }, "hosts"},
+		"a path with ..":          {func(d *external.DeclaredBoard) { d.Server.Reads = []string{"~/../x"} }, "reads"},
+		"no reading tool":         {func(d *external.DeclaredBoard) { d.Read.Tool = "" }, "read"},
+		"a tool with a *":         {func(d *external.DeclaredBoard) { d.Move.Tool = "update_*" }, "move"},
+		"a reading of no issue":   {func(d *external.DeclaredBoard) { d.Read.Arguments = map[string]any{"id": "FP-1"} }, "{issue}"},
+		"an issue without quotes": {func(d *external.DeclaredBoard) { d.Read.Arguments = map[string]any{"id": map[string]any{"issue": nil}} }, `"{issue}"`},
+		"a move of no issue":      {func(d *external.DeclaredBoard) { d.Move.Arguments = map[string]any{"state": "{column}"} }, "{issue}"},
+		"a move to no column":     {func(d *external.DeclaredBoard) { d.Move.Arguments = map[string]any{"id": "{issue}"} }, "{column}"},
+		"a reading of a column":   {func(d *external.DeclaredBoard) { d.Read.Arguments["state"] = "{column}" }, "{column}"},
+		"no place of the column":  {func(d *external.DeclaredBoard) { d.Read.Column = "" }, "column"},
+		"a broken place":          {func(d *external.DeclaredBoard) { d.Read.Column = "fields[name" }, "column"},
+		"a hidden order":          {func(d *external.DeclaredBoard) { d.Columns[0] = "Op\u202een" }, "character"},
+		"a secret":                {func(d *external.DeclaredBoard) { d.Move.Arguments["token"] = "ghp_" + strings.Repeat("a1B2", 9) }, "secret"},
+	} {
+		d := declared()
+		c.change(&d)
+		if _, err := external.BuildBoard(d, []string{"qa"}); !errors.Is(err, external.ErrBoard) || !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// A yes is kept as a digest: whatever a person was shown and that changes what is run, reached or moved asks again.
+func TestTheDigestCoversAllAPersonWasShown(t *testing.T) {
+	t.Parallel()
+	allowed := built(t, nil)
+	if again := built(t, nil); again.Digest != allowed.Digest || allowed.Digest == "" {
+		t.Fatal("the same text has two digests")
+	}
+	for name, change := range map[string]func(*external.DeclaredBoard){
+		"an argument of the command": func(d *external.DeclaredBoard) { d.Server.Command[1] = "--log" },
+		"the login":                  func(d *external.DeclaredBoard) { d.Server.Reads = []string{"~/.config/tracker/other.json"} },
+		"a host":                     func(d *external.DeclaredBoard) { d.Server.Hosts = []string{"example.org"} },
+		"no host":                    func(d *external.DeclaredBoard) { d.Server.Hosts = nil },
+		"the order of the columns":   func(d *external.DeclaredBoard) { d.Columns[0], d.Columns[1] = d.Columns[1], d.Columns[0] },
+		"the policy":                 func(d *external.DeclaredBoard) { d.Policy = "free" },
+		"a move":                     func(d *external.DeclaredBoard) { d.Moves.Started = "" },
+		"a stage":                    func(d *external.DeclaredBoard) { d.Moves.Stages["qa"] = external.StageMoves{Ended: "QA"} },
+		"the reading tool":           func(d *external.DeclaredBoard) { d.Read.Tool = "issue" },
+		"an argument of the reading": func(d *external.DeclaredBoard) { d.Read.Arguments["full"] = true },
+		"the place of the column":    func(d *external.DeclaredBoard) { d.Read.Column = "state" },
+		"the moving tool":            func(d *external.DeclaredBoard) { d.Move.Tool = "delete_issue" },
+		"an argument of the move":    func(d *external.DeclaredBoard) { d.Move.Arguments["notify"] = false },
+		"a kind of an argument":      func(d *external.DeclaredBoard) { d.Move.Arguments["notify"] = "false" },
+		"a word moved between lists": func(d *external.DeclaredBoard) {
+			d.Server.Hosts, d.Server.Reads = nil, []string{"~/.config/tracker/board.json", "/tracker.example.com"}
+		},
+	} {
+		if other := built(t, change); other.Digest == allowed.Digest {
+			t.Errorf("%s does not change the digest", name)
+		}
+	}
+}
+
+func TestTheCallsHoldTheIssueAndTheColumnAsText(t *testing.T) {
+	t.Parallel()
+	s := built(t, func(d *external.DeclaredBoard) {
+		d.Move.Arguments = map[string]any{"query": "issue {issue} state {column}", "list": []any{"{issue}", 1, true}, "{issue}": "kept"}
+	})
+	issue := `FP-1","x":"{column}`
+	content, err := json.Marshal(s.MoveArguments(issue, "In Review"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back map[string]any
+	if err := json.Unmarshal(content, &back); err != nil {
+		t.Fatal(err)
+	}
+	// What was put in is not looked at again, and no key is changed.
+	if len(back) != 3 || back["query"] != "issue "+issue+" state In Review" || back["list"].([]any)[0] != issue || back["{issue}"] != "kept" {
+		t.Errorf("%s", content)
+	}
+	if s.Move.Arguments["query"] != "issue {issue} state {column}" {
+		t.Error("the setup was changed")
+	}
+}
+
+func TestTheColumnIsFoundWhereTheProjectSays(t *testing.T) {
+	t.Parallel()
+	answer := `{"id":"FP-1","customFields":[{"name":"Priority","value":{"name":"High"}},{"name":"State","value":{"name":"In Review"}},{"name":"Fix 1.2","value":7}],"state":"Open"}`
+	for place, want := range map[string]string{
+		"state":                                "Open",
+		"customFields[name=State].value.name":  "In Review",
+		"customFields[name=Fix 1.2].value":     "!text",
+		"customFields[name=Nobody].value.name": "!customFields[name=Nobody]",
+		"customFields[name=State].value":       "!text",
+		"customFields.name":                    "!name",
+		"fields.state":                         "!fields",
+		"state[name=x]":                        "!state",
+	} {
+		p, err := external.ParsePlace(place)
+		if err != nil {
+			t.Errorf("%s: %v", place, err)
+			continue
+		}
+		var v any
+		if err := json.Unmarshal([]byte(answer), &v); err != nil {
+			t.Fatal(err)
+		}
+		got, err := p.In(v)
+		if fault, bad := strings.CutPrefix(want, "!"); bad && (err == nil || !strings.Contains(err.Error(), fault)) || !bad && (err != nil || got != want) {
+			t.Errorf("%s: %q, %v", place, got, err)
+		}
+		if err != nil && (strings.Contains(err.Error(), "In Review") || strings.Contains(err.Error(), "High")) {
+			t.Errorf("%s: the error quotes the answer: %v", place, err)
+		}
+	}
+	for _, place := range []string{"", ".", "a.", ".a", "a..b", "a[", "a[b]", "a[=b]", "a[b=c", "a]b", "a[b=c]d"} {
+		if _, err := external.ParsePlace(place); err == nil {
+			t.Errorf("%q is taken", place)
+		}
+	}
+	if p, err := external.ParsePlace("[id=2].state"); err != nil {
+		t.Error(err)
+	} else if got, err := p.In([]any{map[string]any{"id": "1"}, map[string]any{"id": "2", "state": "QA"}}); err != nil || got != "QA" {
+		t.Errorf("a list at the top: %q, %v", got, err)
+	}
+}
+
+// told is a card's story: each entry is written as the engine would, and numbered from 100 on.
+type told struct {
+	t      *testing.T
+	setup  external.Setup
+	events []journal.Event
+}
+
+func (s *told) say(kind string, r external.CardRecord) int64 {
+	s.t.Helper()
+	reason, err := r.Reason()
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	seq := int64(100 + len(s.events))
+	s.events = append(s.events, journal.Event{Seq: seq, Type: kind, Reason: reason})
+	return seq
+}
+
+func (s *told) card() external.Card {
+	s.t.Helper()
+	c, err := external.CardOf(s.events, 0)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return c
+}
+
+// read has the card be read in a column and writes what is decided, as often as it takes, with every move
+// landing. It gives the moves, the questions and where the card is then.
+func (s *told) read(column string, want external.Want) (moves, asks []string, at string) {
+	s.t.Helper()
+	at = column
+	for range 6 {
+		d := external.Decide(s.setup, s.card(), at, want)
+		if d.Event != "" {
+			s.say(d.Event, d.Record)
+		}
+		if d.Event == external.CardAsks {
+			asks = append(asks, d.Record.Why)
+		}
+		if d.Event == external.CardMoving {
+			moves = append(moves, d.Record.To)
+			at = d.Record.To
+			continue
+		}
+		if d.Event == "" || !d.Again {
+			return moves, asks, at
+		}
+	}
+	s.t.Fatal("the card does not come to rest")
+	return nil, nil, ""
+}
+
+func (s *told) expect(what, column string, want external.Want, moves, asks string) {
+	s.t.Helper()
+	m, a, _ := s.read(column, want)
+	if strings.Join(m, ",") != moves || strings.Join(a, ",") != asks {
+		s.t.Errorf("%s: moved to %q and asked %q, not %q and %q", what, m, a, moves, asks)
+	}
+}
+
+func (s *told) answer(leave bool) {
+	s.t.Helper()
+	ask := s.card().Ask
+	if ask == nil {
+		s.t.Fatal("nothing is asked")
+	}
+	s.say(external.CardAnswered, ask.Answer(leave))
+}
+
+func want(column string, event int64) external.Want {
+	return external.Want{Column: column, Event: event}
+}
+
+func story(t *testing.T, policy string) *told {
+	return &told{t: t, setup: built(t, func(d *external.DeclaredBoard) { d.Policy = external.Policy(policy) })}
+}
+
+var policies = []string{"forward", "ask", "free"}
+
+func TestEveryPolicyMovesForwardByItself(t *testing.T) {
+	t.Parallel()
+	for _, policy := range policies {
+		s := story(t, policy)
+		s.expect(policy+": the first reading", "Open", want("In Progress", 1), "In Progress", "")
+		if c := s.card(); c.Column != "In Progress" || !c.ByReel || c.Moving != nil {
+			t.Errorf("%s: %+v", policy, c)
+		}
+		s.expect(policy+": again", "In Progress", want("In Progress", 1), "", "")
+		s.expect(policy+": the next event", "In Progress", want("In Review", 2), "In Review", "")
+		s.expect(policy+": the first reading further on", "Done", want("Done", 3), "", "")
+	}
+}
+
+// A card somebody took back is theirs, whatever the policy and however often it is read.
+func TestACardSomebodyTookBackIsAskedAboutUnderEveryPolicy(t *testing.T) {
+	t.Parallel()
+	for _, policy := range policies {
+		s := story(t, policy)
+		s.read("Open", want("In Review", 1))
+		s.expect(policy, "Open", want("In Review", 1), "", "back")
+		s.expect(policy+": the same reading", "Open", want("In Review", 1), "", "")
+		// Another column meanwhile is another question, and a new event changes where it would go.
+		s.expect(policy+": elsewhere", "In Progress", want("In Review", 1), "", "back")
+		s.expect(policy+": a new event", "In Progress", want("Done", 2), "", "back")
+		if c := s.card(); c.Ask.To != "Done" || c.Ask.Column != "In Progress" {
+			t.Errorf("%s: %+v", policy, c.Ask)
+		}
+	}
+}
+
+func TestLeaveHoldsUntilANewEvent(t *testing.T) {
+	t.Parallel()
+	for _, policy := range policies {
+		s := story(t, policy)
+		s.read("Open", want("In Review", 5))
+		s.read("Open", want("In Review", 5))
+		s.answer(true)
+		s.expect(policy+": left", "Open", want("In Review", 5), "", "")
+		// Another task gave way, and an older event of the same column leads again.
+		s.expect(policy+": an older event", "Open", want("In Review", 3), "", "")
+		s.expect(policy+": a new event", "Open", want("Done", 9), "Done", "")
+	}
+}
+
+func TestMoveIsCarriedOutOnceAndOnlyFromWhereItWasSeen(t *testing.T) {
+	t.Parallel()
+	for _, policy := range policies {
+		s := story(t, policy)
+		s.read("Open", want("In Review", 5))
+		s.read("Open", want("In Review", 5))
+		s.answer(false)
+		s.expect(policy, "Open", want("In Review", 5), "In Review", "")
+		s.expect(policy+": taken back again", "Open", want("In Review", 5), "", "back")
+		s.answer(false)
+		// Somebody was quicker: what was pressed is dropped, and does not wait for the card to come back.
+		s.expect(policy+": it is there already", "In Review", want("In Review", 5), "", "")
+		s.expect(policy+": and is taken back", "Open", want("In Review", 5), "", "back")
+		s.answer(false)
+		s.expect(policy+": it is elsewhere", "In Progress", want("In Review", 5), "", "back")
+		s.expect(policy+": where it was", "Open", want("In Review", 5), "", "back")
+	}
+}
+
+func TestOnlyWhatReelPutThereGoesBack(t *testing.T) {
+	t.Parallel()
+	for policy, c := range map[string]struct{ moves, asks string }{"forward": {}, "ask": {asks: "behind"}, "free": {moves: "In Progress"}} {
+		s := story(t, policy)
+		s.read("Open", want("In Review", 1))
+		s.expect(policy+": put by Reel", "In Review", want("In Progress", 2), c.moves, c.asks)
+
+		s = story(t, policy)
+		s.read("Open", want("In Progress", 1))
+		s.expect(policy+": put further by somebody", "QA", want("In Progress", 2), "", "")
+		s.expect(policy+": still", "QA", want("In Review", 3), "", "")
+		s.expect(policy+": an event further still", "QA", want("Done", 4), "Done", "")
+
+		s = story(t, policy)
+		s.expect(policy+": found there at first", "QA", want("In Progress", 1), "", "")
+	}
+}
+
+// A card that is let be where it is says where the event led, and why it stays: once for an event.
+func TestACardThatIsLetBeSaysWhereItWasExpected(t *testing.T) {
+	t.Parallel()
+	is := func(s *told, what, instead string, reel, left bool) {
+		t.Helper()
+		if c := s.card(); c.Instead != instead || c.ByReel != reel || c.Left != left || c.Ask != nil {
+			t.Errorf("%s: %+v", what, c)
+		}
+	}
+	s := story(t, "forward")
+	s.read("Open", want("In Review", 1))
+	is(s, "where it was led", "", true, false)
+	s.expect("an event leads back", "In Review", want("In Progress", 2), "", "")
+	is(s, "led back", "In Progress", true, false)
+	wrote := len(s.events)
+	s.expect("again", "In Review", want("In Progress", 2), "", "")
+	if len(s.events) != wrote {
+		t.Error("written again")
+	}
+	s.expect("on", "In Review", want("Done", 3), "Done", "")
+	is(s, "led on", "", true, false)
+
+	s = story(t, "free")
+	s.expect("further at first", "QA", want("In Progress", 1), "", "")
+	is(s, "further at first", "In Progress", false, false)
+	s.expect("and an event after", "QA", want("In Review", 2), "", "")
+	is(s, "an event after", "In Review", false, false)
+
+	s = story(t, "forward")
+	s.read("Open", want("In Review", 5))
+	s.read("Open", want("In Review", 5))
+	s.answer(true)
+	is(s, "left by the person", "In Review", false, true)
+}
+
+// Under free a newer event led the card back; an older one of another column has not acted yet.
+func TestAnOlderEventOfAnotherColumnStillActs(t *testing.T) {
+	t.Parallel()
+	s := story(t, "free")
+	s.read("Open", want("In Review", 10))
+	s.expect("a second task began", "In Review", want("In Progress", 22), "In Progress", "")
+	s.expect("it was given up", "In Progress", want("Done", 20), "Done", "")
+}
+
+// A person moved the card themselves to where an event would lead, or past it: that event has nothing left
+// to do, also after they take it back.
+func TestAnEventThatAPersonDidIsDone(t *testing.T) {
+	t.Parallel()
+	for _, policy := range policies {
+		for _, column := range []string{"In Review", "QA"} {
+			s := story(t, policy)
+			s.read("Open", want("In Progress", 1))
+			s.expect(policy, column, want("In Review", 2), "", "")
+			s.expect(policy+": taken back", "In Progress", want("In Review", 2), "", "back")
+		}
+	}
+}
+
+func TestAMoveThatWasCutOffIsAskedAbout(t *testing.T) {
+	t.Parallel()
+	for _, policy := range policies {
+		begin := func() *told {
+			s := story(t, policy)
+			s.read("Open", want("In Progress", 1))
+			d := external.Decide(s.setup, s.card(), "In Progress", want("In Review", 2))
+			if d.Event != external.CardMoving {
+				t.Fatalf("%s: %+v", policy, d)
+			}
+			s.say(d.Event, d.Record)
+			return s
+		}
+		s := begin()
+		s.expect(policy+": it may have been taken back", "In Progress", want("In Review", 2), "", "lost")
+		s.expect(policy+": once", "In Progress", want("In Review", 2), "", "")
+		s = begin()
+		s.expect(policy+": it arrived", "In Review", want("In Review", 2), "", "")
+		if c := s.card(); !c.ByReel || c.Column != "In Review" {
+			t.Errorf("%s: %+v", policy, c)
+		}
+		// It arrived, and meanwhile another event came.
+		s = begin()
+		s.expect(policy+": it arrived late", "In Review", want("Done", 3), "Done", "")
+		s = begin()
+		s.expect(policy+": somebody took it further back", "Open", want("In Review", 2), "", "lost")
+		s = begin()
+		s.expect(policy+": somebody took it on", "QA", want("In Review", 2), "", "")
+		if c := s.card(); c.ByReel || c.Moving != nil {
+			t.Errorf("%s: %+v", policy, c)
+		}
+	}
+}
+
+func TestAMoveThatDidNothingIsNotRepeated(t *testing.T) {
+	t.Parallel()
+	for _, policy := range policies {
+		s := story(t, policy)
+		d := external.Decide(s.setup, external.Card{Column: "Open"}, "Open", want("In Review", 2))
+		s.say(external.CardFound, external.CardRecord{Column: "Open"})
+		s.say(d.Event, d.Record)
+		s.say(external.CardFailed, s.card().Moving.Failed())
+		if c := s.card(); c.Ask == nil || c.Ask.Why != external.AskFailed || c.Moving != nil {
+			t.Fatalf("%s: %+v", policy, c)
+		}
+		s.expect(policy, "Open", want("In Review", 2), "", "")
+		s.answer(false)
+		s.expect(policy+": a person says so", "Open", want("In Review", 2), "In Review", "")
+	}
+}
+
+func TestAColumnOutsideTheListIsAskedAboutOncePerEvent(t *testing.T) {
+	t.Parallel()
+	for _, policy := range policies {
+		s := story(t, policy)
+		s.read("Open", want("In Progress", 1))
+		s.expect(policy, "Blocked", want("In Progress", 1), "", "unknown")
+		s.expect(policy+": the same", "Blocked", want("In Progress", 1), "", "")
+		s.expect(policy+": another one", "Frozen", want("In Progress", 1), "", "unknown")
+		s.answer(true)
+		for range 3 {
+			s.expect(policy+": answered", "Frozen", want("In Progress", 1), "", "")
+		}
+		s.expect(policy+": a new event", "Frozen", want("In Review", 2), "", "unknown")
+		s.answer(false)
+		s.expect(policy+": moved on", "Frozen", want("In Review", 2), "In Review", "")
+		// Its name is anybody's text: it is kept short.
+		s.expect(policy+": a long name", strings.Repeat("ї", 300), want("Done", 3), "", "unknown")
+		if n := len([]rune(s.card().Ask.Column)); n != 100 {
+			t.Errorf("%s: %d letters are kept", policy, n)
+		}
+		s.expect(policy+": the same long name", strings.Repeat("ї", 300), want("Done", 3), "", "")
+	}
+}
+
+// What was asked or pressed before the person took their yes back counts no more; where the card is does.
+func TestAYesThatWasTakenBackEndsQuestionsAndOrders(t *testing.T) {
+	t.Parallel()
+	s := story(t, "forward")
+	s.read("Open", want("In Review", 1))
+	s.read("Open", want("In Review", 1))
+	asked, err := external.CardOf(s.events, 1000)
+	if err != nil || asked.Ask != nil || asked.Column != "In Review" {
+		t.Errorf("%+v, %v", asked, err)
+	}
+	s.answer(false)
+	pressed, err := external.CardOf(s.events, 1000)
+	if err != nil || pressed.Order != nil {
+		t.Errorf("%+v, %v", pressed, err)
+	}
+	// The text changed, and the column a person chose is in it no more.
+	s.setup = built(t, func(d *external.DeclaredBoard) {
+		d.Columns, d.Moves.Opened = []string{"Open", "In Progress", "Review", "QA", "Done"}, "Review"
+	})
+	if d := external.Decide(s.setup, s.card(), "Open", want("Review", 1)); d.Event == external.CardMoving && d.Record.To == "In Review" {
+		t.Errorf("%+v", d)
+	}
+}
+
+// After a day of silence the first reading says that the board is read again, and closes no question.
+func TestAReadingAfterADayOfSilenceIsWritten(t *testing.T) {
+	t.Parallel()
+	s := story(t, "forward")
+	s.read("Open", want("In Review", 1))
+	s.read("Open", want("In Review", 1))
+	s.say(external.CardUnread, external.CardRecord{Why: "no answer"})
+	if c := s.card(); c.Unread != "no answer" || c.Ask == nil {
+		t.Fatalf("%+v", c)
+	}
+	s.expect("read again", "Open", want("In Review", 1), "", "")
+	if c := s.card(); c.Unread != "" || c.Ask == nil || c.Ask.Why != external.AskBack {
+		t.Errorf("%+v", c)
+	}
+}
+
+func TestARecordOfANewerFormIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, reason := range []string{`{"schema":2}`, `{}`, `moved`} {
+		if _, err := external.CardOf([]journal.Event{{Seq: 1, Type: external.CardMoved, Reason: reason}}, 0); err == nil {
+			t.Errorf("%s is read", reason)
+		}
+	}
+}
+
+// begun is a card in Open whose move to In Review for the event 2 has no known end.
+func begun(t *testing.T, policy string) *told {
+	s := story(t, policy)
+	s.say(external.CardFound, external.CardRecord{Column: "Open"})
+	d := external.Decide(s.setup, s.card(), "Open", want("In Review", 2))
+	if d.Event != external.CardMoving {
+		t.Fatalf("%s: %+v", policy, d)
+	}
+	s.say(d.Event, d.Record)
+	return s
+}
+
+// Such a move may have landed, and somebody taken the card back a part of the way.
+func TestAMoveIsMadeOnceForAnEventWhereverTheCardIsThen(t *testing.T) {
+	t.Parallel()
+	for _, policy := range policies {
+		s := begun(t, policy)
+		s.expect(policy+": part of the way", "In Progress", want("In Review", 2), "", "lost")
+		s.expect(policy+": once", "In Progress", want("In Review", 2), "", "")
+		s.expect(policy+": a new event does not answer it", "In Progress", want("Done", 3), "", "lost")
+		s.expect(policy+": where it was led, and on", "In Review", want("Done", 3), "Done", "")
+
+		s = begun(t, policy)
+		s.expect(policy+": a new event at once", "In Progress", want("Done", 3), "", "lost")
+		s.answer(true)
+		s.expect(policy+": left", "In Progress", want("Done", 3), "", "")
+		s.expect(policy+": the event after", "In Progress", want("Done", 4), "Done", "")
+
+		s = begun(t, policy)
+		s.expect(policy+": a column not listed", "Blocked", want("In Review", 2), "", "lost")
+		s.expect(policy+": and part of the way", "In Progress", want("In Review", 2), "", "lost")
+		s.answer(false)
+		s.expect(policy+": a person says so", "In Progress", want("In Review", 2), "In Review", "")
+
+		// A move that did nothing has a known end, and is a person's to repeat all the same.
+		s = begun(t, policy)
+		s.say(external.CardFailed, s.card().Moving.Failed())
+		s.expect(policy+": failed, then moved a part by somebody", "In Progress", want("In Review", 2), "", "failed")
+		s.expect(policy+": failed: once", "In Progress", want("In Review", 2), "", "")
+		s.answer(false)
+		s.expect(policy+": failed: elsewhere when it was pressed", "Open", want("In Review", 2), "", "back")
+		s.expect(policy+": failed: a new event", "In Progress", want("Done", 3), "Done", "")
+	}
+}
+
+// A move back that was cut off and landed after all is no question any more.
+func TestAMoveBackIsSettledByItsGoalAlone(t *testing.T) {
+	t.Parallel()
+	for _, late := range []string{"In Progress", "In Review"} {
+		s := story(t, "free")
+		s.read("Open", want("In Review", 1))
+		d := external.Decide(s.setup, s.card(), "In Review", want("In Progress", 2))
+		s.say(d.Event, d.Record)
+		s.expect("cut off", "In Review", want("In Progress", 2), "", "lost")
+		if late == "In Progress" {
+			s.expect("landed late", late, want("Done", 3), "Done", "")
+		} else {
+			s.expect("where it was", late, want("Done", 3), "", "lost")
+		}
+	}
+}
+
+// What became of a move is asked also when nothing leads the card any more.
+func TestAMoveThatWasCutOffIsAskedAboutWhenNothingLeadsTheCard(t *testing.T) {
+	t.Parallel()
+	for _, policy := range policies {
+		s := begun(t, policy)
+		s.expect(policy, "Open", external.Want{}, "", "lost")
+		if q := s.card().Ask; q == nil || q.To != "In Review" || q.For != 2 {
+			t.Errorf("%s: %+v", policy, q)
+		}
+		s.expect(policy+": once", "Open", external.Want{}, "", "")
+		s = begun(t, policy)
+		s.expect(policy+": it arrived", "In Review", external.Want{}, "", "")
+		if c := s.card(); c.Moving != nil || !c.ByReel {
+			t.Errorf("%s: %+v", policy, c)
+		}
+		s = begun(t, policy)
+		s.expect(policy+": somebody took it on", "QA", external.Want{}, "", "")
+		if c := s.card(); c.Moving != nil || c.ByReel || c.Column != "QA" {
+			t.Errorf("%s: %+v", policy, c)
+		}
+	}
+}
+
+// Once Reel itself took the card back, what led it further before may lead it there again.
+func TestACardThatReelTookBackGoesOnAgain(t *testing.T) {
+	t.Parallel()
+	for _, policy := range []string{"ask", "free"} {
+		s := story(t, policy)
+		s.read("Open", want("Done", 20))
+		if policy == "ask" {
+			s.expect("asked first", "Done", want("In Progress", 22), "", "behind")
+			s.answer(false)
+		}
+		s.expect(policy+": another task began", "Done", want("In Progress", 22), "In Progress", "")
+		s.expect(policy+": and is where it is led", "In Progress", want("In Progress", 22), "", "")
+		s.expect(policy+": it was given up", "In Progress", want("Done", 20), "Done", "")
+		// That the event acts again is owed to Reel's own move, not to a person's.
+		s.expect(policy+": a person takes it back", "In Progress", want("Done", 20), "", "back")
+		s.answer(true)
+		s.expect(policy+": left", "In Progress", want("Done", 20), "", "")
+	}
+}
+
+// An event that acted is spent, whatever its column is called or wherever it leads by a new text.
+func TestAChangedTextDoesNotLetAnEventActAgain(t *testing.T) {
+	t.Parallel()
+	for _, policy := range policies {
+		s := story(t, policy)
+		s.read("Open", want("Done", 2))
+		s.setup = built(t, func(d *external.DeclaredBoard) {
+			d.Policy, d.Columns, d.Moves.Merged = external.Policy(policy), append(d.Columns, "Released"), "Released"
+		})
+		if !s.card().Done(want("Released", 2)) {
+			t.Errorf("%s: the merge is to act again", policy)
+		}
+		s.expect(policy+": the old merge", "Done", want("Released", 2), "", "")
+		s.expect(policy+": a new one", "Done", want("Released", 3), "Released", "")
+
+		// The column where Reel put it has another name now.
+		renamed := func() *told {
+			s := story(t, policy)
+			s.read("Open", want("In Review", 2))
+			s.setup = built(t, func(d *external.DeclaredBoard) {
+				d.Policy, d.Columns[2], d.Moves.Opened = external.Policy(policy), "Review", "Review"
+			})
+			return s
+		}
+		s = renamed()
+		s.expect(policy+": renamed on the board too", "Review", want("Review", 2), "", "")
+		s = renamed()
+		s.expect(policy+": taken back meanwhile", "Open", want("Review", 2), "", "gone")
+		s.expect(policy+": once", "Open", want("Review", 2), "", "")
+		s.expect(policy+": and a new event", "Open", want("Done", 3), "", "gone")
+		s.answer(true)
+		s.expect(policy+": left", "Open", want("Done", 3), "", "")
+		s.expect(policy+": the event after", "Open", want("Done", 4), "Done", "")
+	}
+}
+
+// A person said to move a card out of a column that is not listed. Their word is not lost there.
+func TestAnOrderOutOfAColumnNotListedIsNotLost(t *testing.T) {
+	t.Parallel()
+	for _, policy := range policies {
+		ordered := func() *told {
+			s := story(t, policy)
+			s.expect(policy, "Blocked", want("In Review", 2), "", "unknown")
+			s.answer(false)
+			return s
+		}
+		s := ordered()
+		d := external.Decide(s.setup, s.card(), "Blocked", want("In Review", 2))
+		if d.Event != external.CardMoving {
+			t.Fatalf("%s: %+v", policy, d)
+		}
+		s.say(d.Event, d.Record)
+		s.expect(policy+": cut off", "Blocked", want("In Review", 2), "", "lost")
+		s.expect(policy+": once", "Blocked", want("In Review", 2), "", "")
+		s.answer(true)
+		s.expect(policy+": left", "Blocked", want("In Review", 2), "", "")
+		s.expect(policy+": a new event", "Blocked", want("Done", 3), "", "unknown")
+		s = ordered()
+		s.expect(policy+": elsewhere before it was carried out", "Frozen", want("In Review", 2), "", "unknown")
+	}
+}
+
+// Reel's own move back lets an event act again, but not one a person said to leave.
+func TestALeaveOutlivesAMoveBackByReel(t *testing.T) {
+	t.Parallel()
+	s := story(t, "free")
+	s.read("Open", want("In Review", 5))
+	s.expect("taken back", "Open", want("In Review", 5), "", "back")
+	s.answer(true)
+	s.expect("a second task begins", "Open", want("In Progress", 7), "In Progress", "")
+	s.expect("opens its own", "In Progress", want("In Review", 8), "In Review", "")
+	s.expect("and is begun anew", "In Review", want("In Progress", 9), "In Progress", "")
+	s.expect("it is given up", "In Progress", want("In Review", 5), "", "")
+}
+
+// Whatever happens to a card in whatever order: no event moves it twice and nothing moves it after an unknown
+// end unless a person says so, and it never stands short of where it is led with nobody asked.
+func TestNoStoryOfACardMovesItUnaskedOrLosesIt(t *testing.T) {
+	t.Parallel()
+	columns := []string{"Open", "In Progress", "In Review", "QA", "Done", "Blocked", "Frozen"}
+	for seed := range uint64(20000) {
+		r := rand.New(rand.NewPCG(seed, 7))
+		s := story(t, policies[r.IntN(len(policies))])
+		place := func(name string) int { return slices.Index(s.setup.Columns, name) }
+		var lines []string
+		note := func(format string, args ...any) { lines = append(lines, fmt.Sprintf(format, args...)) }
+		wrong := func(what string) {
+			t.Fatalf("story %d, %s: %s\n%s", seed, s.setup.Policy, what, strings.Join(lines, "\n"))
+		}
+		at, led := "Open", []external.Want{want("In Progress", 1)}
+		w := led[0]
+		// begun are the events a move was made for, unknown the goal of a move with no known end. The card settles it
+		// at that goal, where the newest event wants it, or further, when it was a move forward.
+		begun, unknown, back := map[int64]bool{}, "", false
+		for range 9 {
+			switch r.IntN(6) {
+			case 0:
+				w = want(columns[1+r.IntN(4)], int64(len(led)+1))
+				led = append(led, w)
+			case 1:
+				w = led[r.IntN(len(led))]
+			case 2:
+				at = columns[r.IntN(len(columns))]
+			case 3:
+				if s.card().Ask != nil {
+					leave := r.IntN(2) == 0
+					note("answered, leave %v", leave)
+					s.answer(leave)
+					unknown = ""
+				}
+			case 4:
+				w = external.Want{}
+			}
+			note("in %s, led to %+v", at, w)
+			for turn := 0; ; turn++ {
+				c := s.card()
+				d := external.Decide(s.setup, c, at, w)
+				if turn > 8 {
+					wrong("it does not come to rest")
+				}
+				if d.Event == "" {
+					if c.Moving != nil {
+						wrong("a move under way, and nobody is asked")
+					}
+					if w.Column != "" && place(at) < place(w.Column) && c.Ask == nil && !c.Done(w) {
+						wrong("short of where it is led, and nobody is asked")
+					}
+					break
+				}
+				note("  %s %+v", d.Event, d.Record)
+				s.say(d.Event, d.Record)
+				if at == w.Column || at == unknown || !back && place(at) > place(unknown) {
+					unknown = ""
+				}
+				if d.Event != external.CardMoving {
+					if d.Event == external.CardMoved && c.Moving.Back {
+						begun = map[int64]bool{d.Record.For: true}
+					}
+					continue
+				}
+				if c.Order == nil && (unknown != "" || begun[d.Record.For]) {
+					wrong("moved with no word")
+				}
+				begun[d.Record.For], unknown, back = true, "", d.Record.Back
+				end := r.IntN(4)
+				if end == 0 {
+					s.say(external.CardFailed, s.card().Moving.Failed())
+				} else if end != 1 {
+					at = d.Record.To
+				}
+				if end == 1 || end == 2 {
+					unknown = d.Record.To
+				}
+				if end != 3 {
+					break
+				}
+			}
+		}
+	}
+}

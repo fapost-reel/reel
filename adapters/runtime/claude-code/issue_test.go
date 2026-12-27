@@ -215,7 +215,7 @@ func TestTheServersProgram(t *testing.T) {
 		"~/serve": filepath.Join(home, "serve"), link: f.server, "tracker-server": f.server,
 		"elsewhere": "", "~/plain": "", "~/gone": "", "~": "", other: "",
 	} {
-		got, err := serverProgram(name, f.runtime.Program, home)
+		got, err := tracker.Server{Command: []string{name}}.Program(home, searchPath(f.runtime.Program))
 		if got != want || (err != nil) != (want == "") {
 			t.Errorf("%s: %q %v, want %q", name, got, err, want)
 		}

@@ -99,8 +99,9 @@ func standing(tx nodes.Tx, project string) (acts.List, []frame.Run, error) {
 	}
 	return waits, slices.DeleteFunc(going, func(r frame.Run) bool {
 		return slices.ContainsFunc(slices.Concat(waits.Important, waits.Rest), func(i acts.Item) bool {
-			// A proposal about a run that goes on is no wait of the run itself.
-			return i.Run == r.ID && i.Kind != acts.ItemProposal
+			// Neither a proposal about a run that goes on nor a question about its card is a wait of the run
+			// itself.
+			return i.Run == r.ID && i.Kind != acts.ItemProposal && i.Kind != acts.ItemCard
 		})
 	}), nil
 }

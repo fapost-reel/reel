@@ -39,6 +39,8 @@ type Run struct {
 	Outside []Outside `json:"outside"`
 	// Review is that of its pull request; null for a run that opened none.
 	Review *Review `json:"review"`
+	// Card is that of its issue on the team's board; null where there is none to follow.
+	Card *Card `json:"card"`
 	// Findings are what review found, what blocks first.
 	Findings []Finding `json:"findings"`
 	// Approved is the yes to the design, null while there is none.
@@ -339,6 +341,9 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		l.Outside = append(l.Outside, out)
 	}
 	if err := l.loadReview(tx, run); err != nil {
+		return l, err
+	}
+	if err := l.loadCard(tx, run); err != nil {
 		return l, err
 	}
 

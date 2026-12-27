@@ -1,0 +1,282 @@
+package lead
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/external"
+	"github.com/fapost-reel/reel/domain/nodes"
+)
+
+// The cards of a team's board follow the runs of their issues. A card is read before it is moved and once
+// more after, and no move is made twice: what became of one that was cut off only a reading says, and where
+// that is not enough a person is asked. All of it stands on a loop of its own, one project at a time, so a
+// board that hangs holds itself alone.
+
+const (
+	// boardTime bounds one run of a project's server, for all its cards that are due.
+	boardTime = 3 * time.Minute
+	// boardMoves is how many moves may follow one reading: events may come while a card is moved.
+	boardMoves = 3
+)
+
+// BoardSource reads what a commit says of the project's board.
+type BoardSource interface {
+	// Board is the board at a commit, false when the commit describes none. What cannot be taken wraps
+	// external.ErrBoard.
+	Board(ctx context.Context, root, commit string) (external.Setup, bool, error)
+}
+
+// ProjectBoard is what a project's default branch says of its board.
+type ProjectBoard struct {
+	// Commit is where it was read.
+	Commit string
+	// Found says that a board is described; Problem why it cannot be taken, with what to put right.
+	Found   bool
+	Problem string
+	Setup   external.Setup
+}
+
+func (l *Leader) boardOf(ctx context.Context, p nodes.Project) (ProjectBoard, error) {
+	tip, err := l.Bases.Fresh(ctx, p.Path, p.Account)
+	if err != nil {
+		return ProjectBoard{}, err
+	}
+	setup, found, err := l.BoardSource.Board(ctx, p.Path, tip)
+	if errors.Is(err, external.ErrBoard) {
+		return ProjectBoard{Commit: tip, Found: true, Problem: err.Error()}, nil
+	}
+	return ProjectBoard{Commit: tip, Found: found, Setup: setup}, err
+}
+
+// ReadBoard reads the board from the default branch as the forge has it now.
+func (l *Leader) ReadBoard(ctx context.Context, project string) (ProjectBoard, error) {
+	if l.BoardSource == nil || l.Bases == nil {
+		return ProjectBoard{}, fmt.Errorf("%w: this Reel moves no cards", nodes.ErrRefused)
+	}
+	var p nodes.Project
+	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		p, err = tx.Project(project)
+		return err
+	}); err != nil {
+		return ProjectBoard{}, err
+	}
+	return l.boardOf(ctx, p)
+}
+
+// AllowBoard is a person's yes to the board the digest names, which the default branch has to describe
+// still: a page that was left open shows another text.
+func (l *Leader) AllowBoard(ctx context.Context, project, digest string) error {
+	now, err := l.ReadBoard(ctx, project)
+	if err != nil {
+		return err
+	}
+	if !now.Found || now.Problem != "" || now.Setup.Digest != digest {
+		return fmt.Errorf("%w: the board has changed since it was shown, so nothing was allowed; read it again", nodes.ErrRefused)
+	}
+	return l.Engine.AllowBoard(ctx, project, now.Setup)
+}
+
+// boardTurns is what the loop keeps of a project between two looks. It is kept in memory alone: after a
+// restart each card that is not over is read once more.
+type boardTurns struct {
+	// other is the yes that the default branch had another text for, and again when it is asked anew.
+	other string
+	again time.Time
+	// next is when a card is due, and seen its last event then.
+	next map[string]time.Time
+	seen map[string]int64
+}
+
+func (l *Leader) movingCards(ctx context.Context) {
+	ticker := time.NewTicker(orElse(l.WatchPoll, 30*time.Second))
+	defer ticker.Stop()
+	turns, swept := map[string]*boardTurns{}, false
+	for ctx.Err() == nil {
+		var stuck error
+		if !swept {
+			if stuck = l.Board.Sweep(ctx); stuck != nil && ctx.Err() == nil {
+				l.log().Warn("what an earlier Reel left of a board's server may still run", "error", stuck)
+			}
+		}
+		swept = l.lookAtBoards(ctx, turns, stuck) && stuck == nil
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// lookAtBoards reads the cards that are due, one project after another. It reports false when a server may
+// still run. While stuck says that an earlier one does, none is started and no card is read.
+func (l *Leader) lookAtBoards(ctx context.Context, turns map[string]*boardTurns, stuck error) (ended bool) {
+	var projects []nodes.Project
+	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+		projects, err = tx.Projects()
+		return err
+	}); err != nil {
+		if ctx.Err() == nil {
+			l.log().Error("the projects cannot be read", "error", err)
+		}
+		return true
+	}
+	var closed []string
+	for _, p := range projects {
+		closed = append(closed, p.Path)
+	}
+	for _, p := range projects {
+		if ctx.Err() != nil || p.BoardDigest == "" || p.Tampered != "" {
+			continue
+		}
+		if turns[p.ID] == nil {
+			turns[p.ID] = &boardTurns{next: map[string]time.Time{}, seen: map[string]int64{}}
+		}
+		if !l.lookAtBoard(ctx, p, closed, turns[p.ID], stuck) {
+			return false
+		}
+	}
+	return true
+}
+
+// lookAtBoard reads the cards of one project that are due.
+func (l *Leader) lookAtBoard(ctx context.Context, p nodes.Project, closed []string, turns *boardTurns, stuck error) (ended bool) {
+	now := l.Engine.Now()
+	log := l.log().With("project", p.ID)
+	if turns.other == p.BoardDigest && now.Before(turns.again) {
+		return true
+	}
+	files, err := l.Engine.BoardFiles(ctx, p)
+	var cards []nodes.IssueCard
+	if err == nil {
+		err = l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) {
+			cards, err = nodes.BoardCards(tx, p, files)
+			return err
+		})
+	}
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Error("where the cards are to go cannot be read", "error", err)
+		}
+		return true
+	}
+	due := slices.DeleteFunc(cards, func(c nodes.IssueCard) bool {
+		// Without anything that leads the card, a reading says nothing but that the board is there again.
+		idle := c.Want.Column == "" && c.Card.Order == nil && c.Card.Moving == nil && c.Card.Unread == ""
+		return c.Over || idle || c.Last <= turns.seen[c.Issue] && now.Before(turns.next[c.Issue])
+	})
+	if len(due) == 0 {
+		return true
+	}
+	board, unread := l.boardOf(ctx, p)
+	setup := board.Setup
+	if unread != nil {
+		// By its digest alone the records take the words that nobody can read it.
+		setup = external.Setup{Digest: p.BoardDigest}
+	}
+	look := func(issue string) nodes.CardLook {
+		return nodes.CardLook{Project: p.ID, Issue: issue, Setup: setup, Files: files}
+	}
+	// took ends the turn of a card, and says after a day of failures that it is not read.
+	took := func(c nodes.IssueCard, err error) {
+		if ctx.Err() != nil {
+			return
+		}
+		turns.seen[c.Issue], turns.next[c.Issue] = c.Last, now.Add(watched{shipped: c.LastAt}.every(now))
+		// Another yes begins another count.
+		live, silence := context.WithoutCancel(ctx), fmt.Sprintf("card %s %d %s", p.ID, p.BoardSince, c.Issue)
+		if err == nil {
+			err = l.Engine.Heard(live, silence)
+		} else {
+			log.Debug("a card cannot be read", "error", err)
+			why := string(artifacts.Redact([]byte(err.Error())))
+			var long bool
+			if long, err = l.Engine.Silent(live, silence, readPatience); long {
+				err = l.Engine.CardUnread(live, look(c.Issue), why)
+			}
+		}
+		if err != nil && !errors.Is(err, nodes.ErrRefused) {
+			log.Error("whether a card is read could not be written", "error", err)
+		}
+	}
+	fail := func(err error) bool {
+		for _, c := range due {
+			took(c, err)
+		}
+		return true
+	}
+	if unread != nil {
+		return fail(unread)
+	}
+	if board.Problem != "" || setup.Digest != p.BoardDigest {
+		turns.other, turns.again = p.BoardDigest, now.Add(watchSoonest)
+		return true
+	}
+	if stuck != nil {
+		return fail(stuck)
+	}
+
+	leave, err := l.Engine.Enter(nodes.Work{Kind: nodes.WorkBoard, Project: p.ID})
+	if err != nil {
+		return true
+	}
+	defer leave()
+	// The branch was asked meanwhile, and other projects before.
+	if err := l.Engine.Store.Read(ctx, func(tx nodes.Tx) (err error) { p, err = tx.Project(p.ID); return err }); err != nil ||
+		p.BoardDigest != setup.Digest || p.Tampered != "" {
+		return true
+	}
+	limit, cancel := context.WithTimeout(ctx, boardTime)
+	defer cancel()
+	talk, err := l.Board.Open(limit, setup, closed)
+	if err != nil {
+		// It may not have been able to end what it began.
+		return fail(err) && l.Board.Sweep(context.WithoutCancel(ctx)) == nil
+	}
+	for _, c := range due {
+		err := l.followCard(limit, talk, p, look(c.Issue))
+		if errors.Is(err, nodes.ErrRefused) {
+			// The yes was taken back meanwhile.
+			break
+		}
+		took(c, err)
+	}
+	if err := talk.Close(context.WithoutCancel(ctx)); err != nil {
+		log.Warn("the board's server may still run", "error", err)
+		return false
+	}
+	return true
+}
+
+// followCard reads one card and moves it where the records say, reading it again after each move. Its error
+// is that of a reading, or of the records.
+func (l *Leader) followCard(ctx context.Context, board external.Cards, p nodes.Project, look nodes.CardLook) (err error) {
+	live := context.WithoutCancel(ctx)
+	if look.Column, err = board.Column(ctx, look.Issue); err != nil {
+		return err
+	}
+	// After the last of them the next look says where the card came to.
+	for moves := 0; moves < boardMoves && ctx.Err() == nil; moves++ {
+		// A task of the issue may have begun while the server answered.
+		if look.Files, err = l.Engine.BoardFiles(ctx, p); err != nil {
+			return err
+		}
+		to, err := l.Engine.CardRead(live, look)
+		if err != nil || to == "" {
+			return err
+		}
+		if err := board.Move(ctx, look.Issue, to); err != nil {
+			l.log().Warn("a card may not have been moved", "project", look.Project, "issue", look.Issue, "error", err)
+		}
+		// Whatever came back, only a reading says whether it went.
+		if look.Column, err = board.Column(ctx, look.Issue); err != nil {
+			return err
+		}
+		look.Moved = true
+	}
+	return ctx.Err()
+}
