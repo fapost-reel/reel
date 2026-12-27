@@ -160,3 +160,18 @@ func TestNothingIsWrittenOfADisconnectedProject(t *testing.T) {
 		t.Errorf("%d events more", got-before)
 	}
 }
+
+func TestEveryKindOfWorkInTheWayIsNamed(t *testing.T) {
+	for _, kind := range []nodes.WorkKind{
+		nodes.WorkRun, nodes.WorkScript, nodes.WorkDialog, nodes.WorkIssue, nodes.WorkMerge, nodes.WorkUpdate, nodes.WorkSend, nodes.WorkConnect,
+	} {
+		h := newHarness(t, nodes.Off)
+		leave, err := h.engine.Enter(nodes.Work{Kind: kind, Project: h.project})
+		h.must(err)
+		err = h.engine.DisconnectProject(h.ctx, h.project)
+		if !errors.Is(err, nodes.ErrRefused) || !strings.Contains(err.Error(), "first") {
+			t.Errorf("%s: %v", kind, err)
+		}
+		leave()
+	}
+}
