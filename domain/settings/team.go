@@ -142,7 +142,8 @@ func (t Team) Permits(level reach.Level, defaultBranch, service string) error {
 }
 
 // Ungated refuses to open a pull request where the project's scripts would be passed by: in a run
-// begun before Reel ran them, and for a change of the team's file, which passes no gate.
+// begun before Reel ran them, and for a change of the team's file or the branch that connects a project, which
+// pass no gate.
 func (t Team) Ungated(level reach.Level) error {
 	if level == reach.Commit || level == reach.Branch {
 		return nil
