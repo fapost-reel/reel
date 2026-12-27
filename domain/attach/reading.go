@@ -150,9 +150,9 @@ func shown(text string) bool {
 }
 
 var (
-	// ruleItem is the start of an item of a list at the top level.
-	ruleItem = regexp.MustCompile(`^ {0,3}([-*+]|[0-9]+[.)])[ \t]`)
-	heading  = regexp.MustCompile(`^#`)
+	// ruleItem is the start of a rule.
+	ruleItem = regexp.MustCompile(`^- \S`)
+	heading  = regexp.MustCompile(`^#{1,6} `)
 )
 
 // Sound says why a document cannot stand in a commit, nil when it can. It is asked when the agent's
@@ -178,34 +178,30 @@ func Sound(path, text string) error {
 		return refused("it has more than two empty lines in a row")
 	}
 	if path == Rules && !sourced(text) {
-		return refused(`it holds headings and lists alone, and each rule names where it was seen, in a part "Source:" of its item`)
+		return refused(`it holds headings and rules alone: a rule begins with "- " at the start of a line, its other lines are indented by two spaces, and it names where it was seen in a part "Source:"`)
 	}
 	return nil
 }
 
-// sourced says that a text holds headings and lists alone, and that each item of the top level has a
-// source. A paragraph beside the list would be a rule that says none.
+// sourced holds the rules to one narrow form, so that nothing Markdown shows as a rule of its own is
+// without a source: headings, items that begin with "- " at the start of a line, and under an item
+// lines indented by two spaces or more. Each item has a source.
 func sourced(text string) bool {
-	item, has, gap := false, true, false
+	item, has := false, true
 	for line := range strings.Lines(text) {
 		line = strings.TrimRight(line, " \t\n")
-		inside := item && (strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "\t"))
+		starts := ruleItem.MatchString(line)
 		switch {
 		case line == "":
-			gap = true
 			continue
-		case inside:
-		case heading.MatchString(line), ruleItem.MatchString(line):
+		case starts, heading.MatchString(line):
 			if !has {
 				return false
 			}
-			item = ruleItem.MatchString(line)
-			has = !item
-		// What follows an item with no gap belongs to it.
-		case !item || gap:
+			item, has = starts, !starts
+		case !item || !strings.HasPrefix(line, "  "):
 			return false
 		}
-		gap = false
 		has = has || strings.Contains(line, "Source:")
 	}
 	return has

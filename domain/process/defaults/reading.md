@@ -36,7 +36,7 @@ the code or the team's documents show to be so.
    - **Architecture**: begins with `# Architecture`. The domains with their folders, the boundaries and which way
      dependencies go, the two or three flows a newcomer must know, what holds everywhere.
    - **Rules**: begins with `# Rules and Invariants`, with the sections `## Invariants` and `## Rules`. Each rule is one
-     item of a list (`- `) and ends in `Source:` with the file that shows it; beside headings and these items the document
+     item that begins with `- ` at the start of a line, its other lines indented by two spaces, and ends in `Source:` with the file that shows it; beside headings and these items the document
      holds nothing. What merely happens to be so is no
      rule: name it under `unsure`.
 4. Show in the terminal what you did not read and what you are not sure of, in a few lines. Do not ask whether you may
