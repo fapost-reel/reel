@@ -48,7 +48,8 @@ What you can do now
 - Let a project's runs use one PHP version of Laravel Herd, as they could already use a Node of nvm's or a Python of pyenv's.
 - Take a project out of Reel, with the button beside Open on the page of projects. Reel then leaves it alone; its folder and
   records stay, and adding the same folder again brings back its tasks and runs, with the autopilot off. It is refused while
-  anything of the project is under way or waits to be merged.
+  anything of the project is under way, or while Reel is to merge a pull request of it or asks you about one. A pull request
+  you merge yourself does not hold it back, but Reel stops watching it until the project is back.
 - Choose a light or a dark look, or the one your Mac has.
 - Report a fault from This Mac or from a stage that failed. Reel lays out its version, your macOS and, for a stage, its name,
   its runtime and the kind of its error. You read it, change it and open the issue on GitHub yourself: Reel sends nothing.
