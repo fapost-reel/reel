@@ -31,6 +31,38 @@ type Sender interface {
 	ConnectionRequest(ctx context.Context, path, account string) (forge.Sent, error)
 }
 
+// Places is the leader's one place of a folder.
+type Places interface {
+	HoldFolder(path string) (release func(), err error)
+}
+
+// hold takes the folder's place for a press on it, and refuses in words while an agent reads it.
+func (a *Acts) hold(path string) (func(), error) {
+	if a.Places == nil {
+		return func() {}, nil
+	}
+	release, err := a.Places.HoldFolder(path)
+	if err != nil {
+		return nil, Refusal(err.Error())
+	}
+	return release, nil
+}
+
+// Readable is the folder an agent is asked to read, by its real name, or why none may. It starts no git.
+func (a *Acts) Readable(ctx context.Context, home, path string) (string, error) {
+	path, known, err := a.opened(ctx, home, path)
+	if err != nil {
+		return "", err
+	}
+	if err := a.Folder.Free(ctx, path); err != nil {
+		return "", err
+	}
+	if known.ID == "" {
+		return path, a.Engine.Addable(ctx, path)
+	}
+	return path, nil
+}
+
 // Refusal is why a folder is not taken up, in words for the person.
 type Refusal string
 
@@ -146,6 +178,11 @@ func (a *Acts) AddProject(ctx context.Context, home, path string) (nodes.Project
 	}
 	a.adding.Lock()
 	defer a.adding.Unlock()
+	release, err := a.hold(path)
+	if err != nil {
+		return none, err
+	}
+	defer release()
 	known, err := a.projectIn(ctx, path)
 	switch {
 	case err != nil:
@@ -330,6 +367,11 @@ func (a *Acts) Connect(ctx context.Context, home, path string, shown Shown) (Loo
 	if err != nil {
 		return none, err
 	}
+	release, err := a.hold(path)
+	if err != nil {
+		return none, err
+	}
+	defer release()
 	// Everything that can refuse is asked before git starts.
 	if err := a.Folder.Free(ctx, path); err != nil {
 		return none, err
@@ -417,6 +459,11 @@ func (a *Acts) ConnectionRequest(ctx context.Context, home, path, account string
 func (a *Acts) ForgetConnection(ctx context.Context, path string) error {
 	a.adding.Lock()
 	defer a.adding.Unlock()
+	release, err := a.hold(path)
+	if err != nil {
+		return err
+	}
+	defer release()
 	return a.Engine.ForgetConnection(ctx, path)
 }
 

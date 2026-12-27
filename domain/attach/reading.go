@@ -129,6 +129,18 @@ func ParseReading(content []byte, want []string) (Reading, error) {
 	return r, nil
 }
 
+// Earlier is the reading as the next agent is given it: what an agent writes, by its own field names,
+// with the documents that are asked for again.
+func (r Reading) Earlier(want []string) ([]byte, error) {
+	out := map[string]any{"read": r.Read, "notRead": append([]string{}, r.NotRead...), "unsure": append([]string{}, r.Unsure...)}
+	for _, d := range documents {
+		if text, there := r.Documents[d.path]; there && slices.Contains(want, d.path) {
+			out[d.field] = text
+		}
+	}
+	return json.Marshal(out)
+}
+
 // shown says that a text is seen as it is: nothing hides, turns around or is left unseen.
 func shown(text string) bool {
 	return utf8.ValidString(text) && !strings.ContainsFunc(text, func(r rune) bool {
@@ -189,6 +201,17 @@ var manifests = []string{"package.json", "composer.json", "go.mod", "Cargo.toml"
 
 // listLimit bounds each part of the overview, so that a huge project does not fill the agent's mind.
 const listLimit = 500
+
+// Briefing is the overview an agent is given: the documents asked for, then the files by name.
+func Briefing(want []string, files map[string]File) []byte {
+	var asked []string
+	for _, d := range documents {
+		if slices.Contains(want, d.path) {
+			asked = append(asked, d.field)
+		}
+	}
+	return append([]byte("Documents asked for: "+strings.Join(asked, ", ")+".\n\n"), Overview(files)...)
+}
 
 // Overview lists a commit for the agent: folders with their numbers of files, manifests and documents.
 // Names only.

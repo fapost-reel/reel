@@ -277,6 +277,9 @@ func TestAFolderWithoutJigIsConnectedByOneCommit(t *testing.T) {
 	if !p.Bare || p.Jig != "" || p.Total != 3 || len(p.Mentions) != 0 || len(p.Questions) != 0 || string(p.Was["AGENTS.md"]) != "# Ours\n" || len(p.Was) != 1 {
 		t.Fatalf("%+v", p)
 	}
+	if got := string(p.Overview); !strings.HasPrefix(got, "Documents asked for: glossary, architecture, rules.\n") || !strings.Contains(got, "package.json") {
+		t.Errorf("overview: %q", got)
+	}
 	before := standing(t, root)
 	text := "# Glossary\n\nA word.\n"
 	commit, err := CommitShown(t.Context(), root, attach.Answer{Base: p.Base, Digest: p.Digest(), Knowledge: map[string]string{attach.Glossary: text}})

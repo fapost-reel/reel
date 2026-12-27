@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,9 +19,11 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
+	"github.com/fapost-reel/reel/domain/attach"
 	"github.com/fapost-reel/reel/domain/executors"
 )
 
@@ -747,6 +751,86 @@ func TestOtherTerminalsStillEndWithTheirPage(t *testing.T) {
 			_ = s.conn.CloseNow()
 			if !c.isClosed() {
 				t.Error("the agent was not stopped")
+			}
+		})
+	}
+}
+
+// free is a folder Reel may start git in, unless held says why not.
+type free struct {
+	attach.Folder
+	held error
+}
+
+func (f free) Free(context.Context, string) error { return f.held }
+
+// A folder being connected is named by the person; the server finds it, and the socket carries the
+// ticket alone.
+func TestAskingForAnAgentThatReadsAFolder(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(root, link); err != nil {
+		t.Fatal(err)
+	}
+	for name, tt := range map[string]struct {
+		path, want string
+		held       error
+		asks       int
+	}{
+		"a repository":    {path: link, asks: 1},
+		"no repository":   {path: t.TempDir(), want: "not a git repository", asks: 1},
+		"git is held off": {path: root, held: errors.New("git is held off the project"), want: "held off", asks: 1},
+		"one too many":    {path: root, want: "terminals at once", asks: 5},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := reeltest.New(t)
+			deps := e.Deps()
+			got := make(chan terminal.What, 1)
+			deps.NoRuns = ""
+			deps.Talk = func(_ context.Context, what terminal.What) (executors.Conversation, error) {
+				got <- what
+				return nil, errors.New("Enough.")
+			}
+			deps.Acts = acts.New(e.Engine, nil, "")
+			deps.Acts.Folder = free{held: tt.held}
+			url := e.Serve(deps)
+			var answer struct{ ID, Talk, Error string }
+			for range tt.asks {
+				page := e.Post("/connect", "/connect/read", `{"path":`+strconv.Quote(tt.path)+`}`)
+				answer.ID, answer.Talk, answer.Error = "", "", ""
+				if err := json.Unmarshal([]byte(page.HTML), &answer); err != nil {
+					t.Fatalf("%v: %s", err, page.HTML)
+				}
+			}
+			if tt.want != "" {
+				if answer.ID != "" || !strings.Contains(answer.Error, tt.want) || len(got) != 0 {
+					t.Errorf("%+v", answer)
+				}
+				return
+			}
+			if answer.ID == "" || !strings.HasPrefix(answer.Talk, executors.ConversationPrefix) || len(got) != 0 {
+				t.Fatalf("%+v", answer)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			conn, _, err := websocket.Dial(ctx, url+"/terminals/"+answer.ID, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = conn.CloseNow() }()
+			select {
+			case what := <-got:
+				if what != (terminal.What{Folder: root, Name: answer.Talk}) {
+					t.Errorf("%+v", what)
+				}
+			case <-ctx.Done():
+				t.Fatal("nothing was started")
 			}
 		})
 	}

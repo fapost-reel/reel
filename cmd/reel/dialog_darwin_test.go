@@ -84,13 +84,19 @@ type dialogs struct {
 
 func newDialogs(t *testing.T) *dialogs {
 	t.Helper()
+	return newDialogsRunning(t, talks)
+}
+
+// newDialogsRunning is newDialogs with a script of its own in the place of the CLI.
+func newDialogsRunning(t *testing.T, script string) *dialogs {
+	t.Helper()
 	d := &dialogs{t: t, data: sandbox(t), repo: newRepository(t), box: seatbelt.New()}
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	program := filepath.Join(dir, "claude")
-	if err := os.WriteFile(program, []byte(talks), 0o755); err != nil {
+	if err := os.WriteFile(program, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	token := "sk-" + "ant-" + "oat01-" + (rand.Text() + rand.Text() + rand.Text() + rand.Text())[:95]

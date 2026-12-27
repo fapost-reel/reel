@@ -58,6 +58,9 @@ type Proposal struct {
 	// Where the plan is bare: Was is what a file it changes holds now, Total the files of the commit.
 	Was   map[string][]byte
 	Total int
+	// Overview is what an agent that reads the folder is given first: the documents asked for, then
+	// the folders, manifests and documents by name.
+	Overview []byte
 }
 
 // Digest names what was shown: the commit it stands on, every file it changes and every question.

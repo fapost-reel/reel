@@ -1,6 +1,7 @@
 package acts_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -201,5 +202,50 @@ func TestADocumentTheProjectHasByNowIsNotOffered(t *testing.T) {
 	f.must(err)
 	if got := gitIn(t, root, "show", "reel/attach:"+attach.Rules); got != "ours" {
 		t.Errorf("%q", got)
+	}
+}
+
+// reading stands for the leader whose agent reads the folder.
+type reading struct{ released int }
+
+func (r *reading) HoldFolder(string) (func(), error) {
+	return nil, errors.New("An agent is reading this folder. Stop it first.")
+}
+
+func TestNothingIsDoneWithAFolderAnAgentReads(t *testing.T) {
+	f, root, seen := read(t)
+	f.acts.Places = &reading{}
+	before := untouched(t, root)
+	for name, press := range map[string]func() error{
+		"connect":            func() error { _, err := f.acts.Connect(f.ctx, "", root, decided(seen, attach.Glossary)); return err },
+		"connect without it": func() error { _, err := f.acts.Connect(f.ctx, "", root, asShown(seen)); return err },
+		"forget":             func() error { return f.acts.ForgetConnection(f.ctx, root) },
+		"add":                func() error { _, err := f.acts.AddProject(f.ctx, "", root); return err },
+	} {
+		var why acts.Refusal
+		if err := press(); !errors.As(err, &why) || !strings.Contains(err.Error(), "Stop it first") {
+			t.Errorf("%s: %v", name, err)
+		}
+		if untouched(t, root) != before || !f.kept(root) || branches(t, root) != "" || f.projects() != 1 {
+			t.Errorf("%s: something was done", name)
+		}
+	}
+}
+
+func TestOnlyAFolderThatCouldBeConnectedIsRead(t *testing.T) {
+	f, root, _ := read(t)
+	link := filepath.Join(t.TempDir(), "link")
+	f.must(os.Symlink(root, link))
+	got, err := f.acts.Readable(f.ctx, "", link)
+	if err != nil || got != root {
+		t.Errorf("%q %v", got, err)
+	}
+	var why acts.Refusal
+	if _, err := f.acts.Readable(f.ctx, "", t.TempDir()); !errors.As(err, &why) {
+		t.Errorf("no repository: %v", err)
+	}
+	f.engine.MayAdd = func(context.Context, string) error { return nodes.Elsewhere("a project of stable") }
+	if _, err := f.acts.Readable(f.ctx, "", root); !errors.Is(err, nodes.ErrElsewhere) {
+		t.Errorf("the other line's: %v", err)
 	}
 }

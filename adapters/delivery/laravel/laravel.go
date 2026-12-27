@@ -231,6 +231,11 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 	if d.Talk == nil {
 		noTalks = d.NoRuns
 	}
+	if d.Talk != nil {
+		terminals.Readable = func(ctx context.Context, path string) (string, error) {
+			return d.Acts.Readable(ctx, d.Home, path)
+		}
+	}
 	handlers := routes.Handlers{
 		Terminals: terminals,
 		Runs: &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns, Scripts: d.Scripts, Words: d.Words, Acts: d.Acts,

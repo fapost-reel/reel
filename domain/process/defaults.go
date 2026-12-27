@@ -20,6 +20,10 @@ func Dialog() []byte { return slices.Clone(defaultText("dialog.md")) }
 // project cannot replace it.
 func Discuss() []byte { return slices.Clone(defaultText("discuss.md")) }
 
+// Reading is what the agent that reads a folder being connected is told. A project cannot replace it: a
+// folder has none, and Reel reads the result it asks for.
+func Reading() []byte { return slices.Clone(defaultText("reading.md")) }
+
 // defaultText is an embedded default by its name under defaults/, or nil when there is none.
 func defaultText(name string) []byte {
 	b, err := defaults.ReadFile("defaults/" + name)

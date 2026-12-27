@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
+
+	"github.com/fapost-reel/reel/domain/journal"
 )
 
 // Connection is a folder a person is connecting that is no project yet. All else about it is read
@@ -158,5 +160,22 @@ func (e *Engine) ForgetConnection(ctx context.Context, path string) error {
 			return err
 		}
 		return tx.DropConnection(c.Path)
+	})
+}
+
+// FolderReadingStarted writes into the journal that an agent reads a folder being connected, of the project
+// it is or of none. Nothing of what is said is written.
+func (e *Engine) FolderReadingStarted(ctx context.Context, project, path string) error {
+	return e.folderReadingEvent(ctx, journal.Person, project, "reading.started", path)
+}
+
+// FolderReadingEnded writes how it ended.
+func (e *Engine) FolderReadingEnded(ctx context.Context, project, path, how string) error {
+	return e.folderReadingEvent(ctx, journal.Reel, project, "reading.ended", path+": "+how)
+}
+
+func (e *Engine) folderReadingEvent(ctx context.Context, by journal.Actor, project, kind, reason string) error {
+	return e.write(ctx, by, func(c *change) error {
+		return c.event(journal.Scope{Project: project}, kind, reason)
 	})
 }

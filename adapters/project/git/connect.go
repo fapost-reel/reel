@@ -150,6 +150,7 @@ func Propose(ctx context.Context, root string) (attach.Proposal, error) {
 	p := attach.Proposal{Plan: m.Plan, Base: m.Base, On: m.On, Branch: m.Branch, Mentions: m.Mentions}
 	if m.Bare {
 		p.Total, p.Was = len(tree.files), map[string][]byte{}
+		p.Overview = attach.Briefing(m.Blank, tree.files)
 		for _, c := range m.Preview() {
 			if _, held := tree.files[c.Path]; !held {
 				continue

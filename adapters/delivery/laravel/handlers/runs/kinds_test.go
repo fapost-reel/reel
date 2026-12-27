@@ -27,7 +27,7 @@ var sources = map[string]bool{
 
 // noKinds are literals of the shape of a kind that are none: names of files and of settings.
 var noKinds = strings.Fields(`agreement.json alternatives.md before.md brief.json design.md discovery.md export.go
-	gatekeeper.go git.branch_template git.flow hooks.ready hooks.ship model.go notices.go plan.md
+	gatekeeper.go git.branch_template git.flow hooks.ready hooks.ship knowledge.json model.go notices.go plan.md
 	process.yaml roadmap.md spec.md task.md tokens.input tokens.output verification.md verify.full_run worktree.carry`)
 
 // notOfARun are the kinds that are never written under a run, so the journal of a run has none.
@@ -35,7 +35,7 @@ var notOfARun = strings.Fields(`autopilot.resumed autopilot.suspended autopilot.
 	conversation.ended conversation.started dialog.ended dialog.started issue.read issue.reading machine.notices machine.parallel project.account
 	project.added project.check_access project.check_place project.checks_wait project.conversations
 	project.connected project.depth project.disconnected project.git_changed project.home_tools project.git_looked project.parallel project.reach
-	project.scripts_allowed project.scripts_off project.tracker_allowed pull.watching queue.changed
+	project.scripts_allowed project.scripts_off project.tracker_allowed pull.watching queue.changed reading.ended reading.started
 	queue.prune_failed queue.pruned task.added task.edited task.queued tasks.filed`)
 
 // built are the places that put a kind together from parts that are followed elsewhere here, or

@@ -313,11 +313,16 @@ func (l *Leader) didBefore(ctx context.Context, p nodes.Project, previous string
 
 // talkerOf is who holds a conversation that is about no stage: the executor of the classify stage.
 func (l *Leader) talkerOf(ctx context.Context, project, commit string) (executors.Talker, executors.Executor, error) {
-	var none executors.Executor
 	proc, err := l.Engine.Process(ctx, project, commit)
 	if err != nil {
-		return nil, none, err
+		return nil, executors.Executor{}, err
 	}
+	return l.talkerIn(proc)
+}
+
+// talkerIn is that executor in a process.
+func (l *Leader) talkerIn(proc process.Process) (executors.Talker, executors.Executor, error) {
+	var none executors.Executor
 	if len(proc.Unclassed.Stages) == 0 {
 		return nil, none, errors.New("the process has no classify stage to take the agent from")
 	}

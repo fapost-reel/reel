@@ -153,7 +153,10 @@ func traces(tree Tree, files map[string]File) error {
 		if err != nil {
 			return err
 		}
-		if _, cut, err := cutHooks(text); err != nil || len(cut) > 0 {
+		switch _, cut, err := cutHooks(text); {
+		case err != nil:
+			return refuse("%s cannot be read: %w", file, err)
+		case len(cut) > 0:
 			return found(file + " has hooks that call Jig")
 		}
 	}
