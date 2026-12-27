@@ -12,9 +12,22 @@ export interface Plan {
     goes: { path: string; count: number }[]
     cleared: string[]; comes: string[]; notes: string[]; mentions: string[]; openTasks: string[]
     uncommitted: number; unpushed: Commit[]; ownHooks: boolean
+    /** A folder that never had Jig: every file of the commit is given whole. */
+    bare: boolean
+    added: { path: string; content: string }[]; changed: { path: string; was: string; now: string }[]
+    profiles: { name: string; because: string }[]; kept: string[]
+    /** The shared documents the commit adds, which an agent may write. */
+    blank: string[]
 }
 
-export type State = 'plan' | 'bare' | 'refused' | 'waits' | 'behind' | 'old' | 'foreign' | 'pull' | 'connected'
+export type State = 'plan' | 'refused' | 'waits' | 'behind' | 'old' | 'foreign' | 'pull' | 'connected'
+
+/** What an agent proposed for a folder without Jig; a yes to a document goes by its digest. */
+export interface Reading {
+    commit: string; files: number; read: number; notRead: string[]; unsure: string[]
+    documents: { path: string; text: string; digest: string }[]
+    usd: number; priced: boolean; seconds: number; at: string
+}
 
 export interface Look {
     forge?: Forge | null
@@ -24,14 +37,15 @@ export interface Look {
     path: string; name: string; project: string
     add: boolean; noted: boolean; noRepository: boolean
     plan: Plan | null
-    branch: { on: string; commit: string; files: number; since: string } | null
+    branch: { on: string; commit: string; files: number; since: string; bare?: boolean } | null
     unpushed: Commit[]
+    reading?: Reading | null
     barred: string
 }
 
 export interface Sent { error: string; url: string; accounts?: string[] | null; service: string }
 export interface Request { error: string; remote: string; pull: string; url: string }
-export interface Row { path: string; name: string; state: string; why: string; since: string }
+export interface Row { path: string; name: string; state: string; why: string; since: string; reading: boolean }
 
 export const connectAt = (path: string) => '/connect?path=' + encodeURIComponent(path)
 

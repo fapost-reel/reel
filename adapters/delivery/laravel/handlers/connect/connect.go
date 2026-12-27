@@ -30,6 +30,8 @@ type Handler struct {
 	Acts *acts.Acts
 	// Home is the person's home directory.
 	Home string
+	// NoAgents says why no agent can be started, "" where one can.
+	NoAgents string
 	// Words are those of the forge of a checkout's origin; nil where none is asked.
 	Words func(ctx context.Context, root string) forge.Words
 	Log   *slog.Logger
@@ -44,7 +46,6 @@ const (
 // The states of a folder that the branch's own do not name.
 const (
 	statePlan    = "plan"
-	stateBare    = "bare"
 	stateRefused = "refused"
 )
 
@@ -86,6 +87,31 @@ type plan struct {
 	Uncommitted int      `json:"uncommitted"`
 	Unpushed    []commit `json:"unpushed"`
 	OwnHooks    bool     `json:"ownHooks"`
+	// Where the folder never had Jig: a yes is asked for every file of the commit, so each is given whole.
+	Bare     bool      `json:"bare"`
+	Added    []added   `json:"added"`
+	Changed  []changed `json:"changed"`
+	Profiles []profile `json:"profiles"`
+	Kept     []string  `json:"kept"`
+	// Blank are the shared documents the commit adds, which an agent may write.
+	Blank []string `json:"blank"`
+}
+
+// added is a file a bare plan adds, whole; changed is one it changes, as it is and as it becomes.
+type added struct {
+	Path    string `json:"path"`
+	Content string `json:"content"`
+}
+
+type changed struct {
+	Path string `json:"path"`
+	Was  string `json:"was"`
+	Now  string `json:"now"`
+}
+
+type profile struct {
+	Name    string `json:"name"`
+	Because string `json:"because"`
 }
 
 type branch struct {
@@ -93,6 +119,8 @@ type branch struct {
 	Commit string    `json:"commit"`
 	Files  int       `json:"files"`
 	Since  time.Time `json:"since"`
+	// Bare says that the folder had no Jig before the branch.
+	Bare bool `json:"bare"`
 }
 
 // words are what the folder's forge calls itself and its pull request.
@@ -100,6 +128,28 @@ type words struct {
 	Service string `json:"service"`
 	Request string `json:"request"`
 	Tool    string `json:"tool"`
+}
+
+// document is a proposed text word for word, named by the digest a decision on it goes by.
+type document struct {
+	Path   string `json:"path"`
+	Text   string `json:"text"`
+	Digest string `json:"digest"`
+}
+
+// reading is what an agent proposed for a folder.
+type reading struct {
+	// Commit is the one it read, Read what it says it read of the Files of it.
+	Commit    string     `json:"commit"`
+	Files     int        `json:"files"`
+	Read      int        `json:"read"`
+	NotRead   []string   `json:"notRead"`
+	Unsure    []string   `json:"unsure"`
+	Documents []document `json:"documents"`
+	USD       float64    `json:"usd"`
+	Priced    bool       `json:"priced"`
+	Seconds   int        `json:"seconds"`
+	At        time.Time  `json:"at"`
 }
 
 type answer struct {
@@ -121,13 +171,15 @@ type answer struct {
 	Plan         *plan    `json:"plan"`
 	Branch       *branch  `json:"branch"`
 	Unpushed     []commit `json:"unpushed"`
+	// Reading is null where nothing is proposed.
+	Reading *reading `json:"reading"`
 	// Barred says why no pull request can be opened of a waiting branch.
 	Barred string `json:"barred"`
 }
 
 // Show is the page. What the folder holds comes after it: reading it starts git.
 func (h *Handler) Show(r *web.Request) *web.Response {
-	return inertia.Render("Connect", inertia.Props{"path": r.URL.Query().Get("path")})
+	return inertia.Render("Connect", inertia.Props{"path": r.URL.Query().Get("path"), "startable": h.NoAgents})
 }
 
 // Look answers with what connecting the folder would do.
@@ -154,16 +206,17 @@ func (h *Handler) look(ctx context.Context, path string) answer {
 		out.Forge = &words{w.Service, w.Request, tool}
 	}
 	switch {
-	case errors.Is(seen.Why, attach.ErrNoJig):
-		out.State = stateBare
 	case seen.Why != nil:
 		out.Error = plain(seen.Why)
 	case seen.Plan != nil:
 		out.State, out.Plan = statePlan, planned(*seen.Plan)
+		if seen.Reading != nil {
+			out.Reading = proposed(*seen.Reading)
+		}
 	default:
 		b := seen.Branch
 		out.State = string(b.State)
-		out.Branch = &branch{b.On, b.Commit, b.Files, b.Since}
+		out.Branch = &branch{b.On, b.Commit, b.Files, b.Since, b.Bare}
 		out.Unpushed = commits(seen.Unpushed)
 		if seen.Barred != nil {
 			out.Barred = plain(seen.Barred)
@@ -180,6 +233,24 @@ func commits(all []attach.Commit) []commit {
 	return out
 }
 
+// proposed is the reading as the page shows it, the documents in the order of the forms.
+func proposed(r attach.Reading) *reading {
+	out := &reading{Commit: r.Commit, Files: r.Files, Read: r.Read, USD: r.USD, Priced: r.Priced, Seconds: int(r.Took.Seconds()), At: r.At,
+		NotRead: []string{}, Unsure: []string{}, Documents: []document{}}
+	for _, note := range r.NotRead {
+		out.NotRead = append(out.NotRead, visible([]byte(note)))
+	}
+	for _, note := range r.Unsure {
+		out.Unsure = append(out.Unsure, visible([]byte(note)))
+	}
+	for _, path := range []string{attach.Glossary, attach.Architecture, attach.Rules} {
+		if text, there := r.Documents[path]; there {
+			out.Documents = append(out.Documents, document{path, visible([]byte(text)), attach.TextDigest(text)})
+		}
+	}
+	return out
+}
+
 // hooks are the files Jig shares with a tool: a plan writes them anew without its hooks.
 var hooks = []string{".claude/settings.json", ".codex/hooks.json"}
 
@@ -191,8 +262,21 @@ func planned(p attach.Proposal) *plan {
 		asked := question{ID: q.ID, Path: q.Path, What: q.What, Unknown: q.Was == nil, Was: visible(q.Was), Now: visible(q.Now)}
 		out.Questions = append(out.Questions, asked)
 	}
+	out.Bare, out.Added, out.Changed, out.Profiles = p.Bare, []added{}, []changed{}, []profile{}
+	out.Kept, out.Blank = append([]string{}, p.Kept...), append([]string{}, p.Blank...)
+	for _, f := range p.Profiles {
+		out.Profiles = append(out.Profiles, profile{f.Name, f.Because})
+	}
 	var removed []string
 	for _, c := range p.Preview() {
+		if p.Bare {
+			if was, held := p.Was[c.Path]; held {
+				out.Changed = append(out.Changed, changed{c.Path, visible(was), visible(c.Content)})
+			} else {
+				out.Added = append(out.Added, added{c.Path, visible(c.Content)})
+			}
+			continue
+		}
 		switch {
 		case c.Mode == "":
 			removed = append(removed, c.Path)
@@ -262,6 +346,14 @@ type form struct {
 	Commit string `json:"commit"`
 	// Yes are the IDs of the questions that were answered.
 	Yes []string `json:"yes"`
+	// Decisions are on the proposed documents.
+	Decisions []decision `json:"decisions"`
+}
+
+type decision struct {
+	Path   string `json:"path"`
+	Digest string `json:"digest"`
+	Accept bool   `json:"accept"`
 }
 
 // Connect makes the commit of the plan that was shown.
@@ -274,7 +366,11 @@ func (h *Handler) Connect(r *web.Request) *web.Response {
 	for _, id := range in.Yes {
 		yes[id] = true
 	}
-	_, err = h.Acts.Connect(r, h.Home, in.Path, in.Base, in.Digest, yes)
+	shown := acts.Shown{Base: in.Base, Digest: in.Digest, Yes: yes}
+	for _, d := range in.Decisions {
+		shown.Decisions = append(shown.Decisions, acts.Decision{Path: d.Path, Digest: d.Digest, Accept: d.Accept})
+	}
+	_, err = h.Acts.Connect(r, h.Home, in.Path, shown)
 	switch {
 	case errors.Is(err, attach.ErrMoved):
 		out := h.look(r, in.Path)
@@ -354,6 +450,8 @@ type row struct {
 	State string    `json:"state"`
 	Why   string    `json:"why"`
 	Since time.Time `json:"since"`
+	// Reading says that an agent's documents wait for the person.
+	Reading bool `json:"reading"`
 }
 
 type rows struct {
@@ -370,7 +468,7 @@ func (h *Handler) Rows(r *web.Request) *web.Response {
 	}
 	out := rows{Rows: []row{}}
 	for _, c := range all {
-		one := row{Path: c.Path, Name: filepath.Base(c.Path), State: string(c.Branch.State), Since: c.Branch.Since}
+		one := row{Path: c.Path, Name: filepath.Base(c.Path), State: string(c.Branch.State), Since: c.Branch.Since, Reading: c.Proposed}
 		if c.Why != nil {
 			one.State, one.Why = stateRefused, plain(c.Why)
 		}

@@ -206,7 +206,12 @@ func (l *Leader) SendConnection(ctx context.Context, path, account, commit strin
 			return none, err
 		}
 	}
-	pr, err := l.Publisher.Open(ctx, path, c.account, forge.NewPullRequest{Title: connectTitle, Body: connectBody, Head: attach.AttachBranch, Base: into}, may)
+	request := forge.NewPullRequest{Title: connectTitle, Body: connectBody, Head: attach.AttachBranch, Base: into}
+	// Where Jig never was, nobody is told that it stops.
+	if branch.Bare {
+		request.Title, request.Body = beginTitle, beginBody
+	}
+	pr, err := l.Publisher.Open(ctx, path, c.account, request, may)
 	if err != nil {
 		return none, err
 	}
@@ -220,6 +225,15 @@ const connectBody = `This takes Jig's scripts, skills and hooks out of the proje
 Once it is merged Jig stops working for everyone in the project, and whoever works on it with an agent needs Reel. Finish what is started in Jig before the merge, or start it anew in Reel.
 
 Back to Jig: ` + "`reel detach`" + `.
+`
+
+const beginTitle = "Run the project with Reel"
+
+const beginBody = `This puts Reel's skill and tools into the project, with an empty or accepted knowledge under ` + "`.ai/`" + ` and the checks Reel runs. No file of the project is written over.
+
+Once it is merged, whoever works on it with an agent through Reel needs Reel.
+
+To take Reel out again: ` + "`reel detach`" + `.
 `
 
 // ConnectionRequest is what the checkout and the forge hold of the folder's branch. It changes nothing.

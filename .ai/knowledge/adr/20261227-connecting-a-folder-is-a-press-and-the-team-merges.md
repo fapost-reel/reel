@@ -35,7 +35,8 @@ The owner approved the design on 2026-12-26, with the four answers the decision 
 - **The sending is a step of its own** and not `lead.Publisher`, which builds its commits itself and lets no new or removed file
   through. It asks the forge first: is the project connected there already, does the default branch there hold the commit under the
   branch, was the pull request closed. Nothing is forced, and a repeat finds the same branch and pull request.
-- **Reel keeps two things of a connection**: the folder's real path and the account chosen to send it. All else is read from git
+- **Reel keeps two things of a connection**: the folder's real path and the account chosen to send it, and for a folder without Jig what an agent
+  proposed for it (adr-20261227-a-project-without-jig-is-connected-with-documents-a-person-accepted). All else is read from git
   and the forge each time. The folder becomes a project only when a person adds it after the merge, and takes the account along. Until then it
   stands under "Being connected", and "Forget it" takes the row away and leaves the branch.
 - **"Add without changing it"** stays for every folder that could be added before. For a folder with Jig it is an exception to "Jig and Reel
@@ -51,7 +52,7 @@ The owner approved the design on 2026-12-26, with the four answers the decision 
 
 ## Consequences
 
-- A folder without Jig can be added and not connected, until the task `connect-without-jig`.
+- A folder without Jig is connected as adr-20261227-a-project-without-jig-is-connected-with-documents-a-person-accepted says.
 - After a closed pull request the branch has to be removed here and on the forge before connecting again: Reel deletes neither.
 - An older build refuses the records once migration `0024_connections` ran.
 - The list of folders being connected starts git for each, so it is read when the page opens or gets the focus, and never by the live refresh.

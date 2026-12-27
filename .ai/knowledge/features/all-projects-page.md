@@ -39,6 +39,7 @@ Before it `/` opened one project, and what another one needed was seen only by g
   there, or the page slows down with every finished run. `TestFinishedRunsCostNoQuery` in `overview_test.go` holds it.
 - The queues are read at every refresh, unlike in the frame of a project's pages: a run that starts changes its queue too. The page therefore refreshes
   once a second at the most (`pause`).
+- A folder an agent has read stands under "Being connected" before it has a branch, since its documents wait there.
 - "Being connected" (`BeingConnected.vue`, `GET /connect/rows`) starts git for each folder, so it is read when the page opens and when the
   window gets the focus, never with the refresh.
 - The whole look is in `ProjectList.vue` and `projects.css`.

@@ -235,7 +235,7 @@ func serve(ctx context.Context, o options, stdout, stderr io.Writer) error {
 			if leading != nil {
 				deps.Acts.Specs = leading.leader
 				leading.leader.Folder, leading.leader.Connector = folder, leading.shipping
-				deps.Acts.Sender = leading
+				deps.Acts.Sender, deps.Acts.Places = leading, leading
 			}
 			agents := &tools.Handler{Acts: deps.Acts, Origin: origin, Log: log, CommonDir: git.CommonDir}
 			if deps.Specs != nil {

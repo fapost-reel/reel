@@ -207,6 +207,8 @@ type Leader struct {
 	conversations map[string]bool
 	// continued are the conversations gone on from, by project and name; talkMu guards them.
 	continued map[string]bool
+	// folders are the places of folders being connected, true where an agent reads one; talkMu too.
+	folders map[string]bool
 	// releases are the runs whose merge a conversation held and lets go of.
 	releases map[string]bool
 	// letting is held while a merge is let go of and while a conversation begins, before talkMu.

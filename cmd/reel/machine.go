@@ -190,11 +190,17 @@ func (s *starter) ConnectionRequest(ctx context.Context, path, account string) (
 	return sent, choosing(err)
 }
 
-// Talk starts a conversation, about a new task or a step of a run, while there is a leader that
-// swept what was left.
+// HoldFolder is the leader's one place of a folder, against the agent that reads it.
+func (s *starter) HoldFolder(path string) (func(), error) { return s.leader.HoldFolder(path) }
+
+// Talk starts a conversation, about a new task or a step of a run, or the reading of a folder, while
+// there is a leader that swept what was left.
 func (s *starter) Talk(ctx context.Context, what terminal.What) (executors.Conversation, error) {
 	if s.lost.Load() {
 		return nil, errors.New("Reel could not take up its work when it started: " + startAgain)
+	}
+	if what.Folder != "" {
+		return s.leader.ReadFolder(ctx, what.Folder, what.Name)
 	}
 	if what.Conversation {
 		return s.leader.Converse(ctx, what.Project, what.Name, what.Previous)

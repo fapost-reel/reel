@@ -188,7 +188,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/nodes/discuss.go` | `agreementLimit` 4000 characters of an agreement |
 | `domain/lead/discuss.go` | `journalShown` 2000 events of a step its conversation is given; 5 s before the end of one is written again |
 | `domain/lead/memory.go` | `memoryLimit` 64 MiB of a file of what was said; `dialogKept` 24 h for that of a dialog that made no task |
-| `terminal/ticket.go` | 4 agents of terminals at once on the machine: open dialogs and conversations about steps, live conversations about projects and the unused tickets for a new one; a ticket lives 30 s, and one that returns to a live conversation takes no place |
+| `terminal/ticket.go` | 4 agents of terminals at once on the machine: open dialogs, conversations about steps and readings of folders, live conversations about projects and the unused tickets for a new one; a ticket lives 30 s, and one that returns to a live conversation takes no place |
 | `terminal/live.go` | `liveLimit` 3 live conversations about projects at once, unused tickets for a new one counted |
 | `terminal/live.go` | `aloneLimit` 1 h that a conversation about a project runs with no page |
 | `terminal/live.go` | `replayLimit` 1 MiB of what the agent wrote, kept in memory for a page that returns, sent in frames of 32 KiB; a page with over 4 MiB waiting for it is disconnected; 20 notices are told again; `redrawPause` 100 ms that the agent of a returning page has another size, so that it draws anew |
@@ -259,6 +259,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/delivery/laravel/handlers/frame/frame.go` | `wordsWithin` 2 s to ask a forge for the words of a page, which may start git, ssh or glab |
 | `adapters/delivery/laravel/live/live.go` | Journal looked at every 250 ms, in a `batch` of 500 |
 | `adapters/delivery/laravel/handlers` | `journalShown` 200, `textShown` 200 KiB; `reasonLimit`, which is `acts.ReasonLimit`, for the reason of a dismissed finding; `answerLimit` 4000 characters for a remark on a design and for each answer there |
+| `domain/attach/reading.go` | of what an agent proposes for a folder: `answerLimit` 256 KiB in all, `documentLimit` 64 KiB for a document, `noteLimit` 1 KiB for each of at most `notesLimit` 100 notes; `listLimit` 500 lines in each list it is given |
 | `handlers/connect/connect.go` | `lookWithin` 1 min to read a folder or ask the forge about its branch, `sendWithin` 10 min to send it |
 | `adapters/delivery/acts/connect.go` | `readWithin` 3 s for one folder in the list of those being connected, `connectWithin` 5 min for a commit whose page is gone |
 | `handlers/projects/overview.go` | `answerWithin` 3 s for the folder of one project on the page of all of them |

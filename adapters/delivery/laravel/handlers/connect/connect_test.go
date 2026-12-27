@@ -41,8 +41,8 @@ func (f *folder) Unpushed(ctx context.Context, root, on, of string) ([]attach.Co
 	return git.Unpushed(ctx, root, on, of)
 }
 
-func (f *folder) Commit(ctx context.Context, root, base, digest string, yes map[string]bool) (string, error) {
-	return git.CommitShown(ctx, root, base, digest, yes)
+func (f *folder) Commit(ctx context.Context, root string, a attach.Answer) (string, error) {
+	return git.CommitShown(ctx, root, a)
 }
 
 // sender stands for the leader and the forge: it asks for an account until one is given.
@@ -72,6 +72,7 @@ func serve(t *testing.T, without bool) env {
 	t.Helper()
 	e := env{Env: reeltest.Empty(t), folder: &folder{}, sender: &sender{}}
 	d := e.Deps()
+	d.NoRuns = "no runs here"
 	d.Acts = acts.New(e.Engine, nil, "no runs here")
 	if !without {
 		d.Acts.Folder, d.Acts.Sender = e.folder, e.sender
@@ -84,11 +85,25 @@ type answer struct {
 	State, Error, Path, Project, Service, URL string
 	Moved, Add, Noted, NoRepository           bool
 	Accounts                                  []string
+	Branch                                    *struct{ Bare bool }
 	Plan                                      *struct {
-		Base, Digest string
-		Questions    []struct{ ID, Path, Was, Now string }
+		Base, Digest, Branch string
+		Bare                 bool
+		Questions            []struct{ ID, Path, Was, Now string }
+		Added                []struct{ Path, Content string }
+		Changed              []struct{ Path, Was, Now string }
+		Profiles             []struct{ Name, Because string }
+		Kept, Blank          []string
 	}
-	Rows []struct{ Path, Name, State string }
+	Reading *struct {
+		Read, Files int
+		Unsure      []string
+		Documents   []struct{ Path, Text, Digest string }
+	}
+	Rows []struct {
+		Path, Name, State string
+		Reading           bool
+	}
 }
 
 func (e env) read(page reeltest.Page) (out answer) {
@@ -218,7 +233,7 @@ func TestAFolderThatCanBeAddedTodayStillCanBe(t *testing.T) {
 		}
 	}
 	e := serve(t, false)
-	added(e, repository(t, map[string]string{"a": "b"}), "bare")
+	added(e, repository(t, map[string]string{"a": "b"}), "plan")
 	foreign := jigs(t, installed)
 	gitIn(t, foreign, "branch", "reel/attach")
 	added(e, foreign, "foreign")
@@ -294,5 +309,99 @@ func TestOnlyAFolderInNoRepositoryIsOfferedOne(t *testing.T) {
 		if got := e.look(path); got.State != "refused" || got.NoRepository {
 			t.Errorf("%s: %+v", path, got)
 		}
+	}
+}
+
+// A yes is asked for every file of the commit, so the page is given each of them whole.
+func TestAFolderWithoutJigIsShownWhole(t *testing.T) {
+	e := serve(t, false)
+	root := repository(t, map[string]string{"package.json": "{}\n", "AGENTS.md": "# Ours \u202e\n", ".ai/knowledge/RULES.md": "# Ours\n"})
+	seen := e.look(root)
+	if seen.State != "plan" || seen.Plan == nil || !seen.Plan.Bare || len(seen.Plan.Questions) != 0 {
+		t.Fatalf("%+v", seen)
+	}
+	if fmt.Sprint(seen.Plan.Profiles) != "[{generic } {node package.json}]" || fmt.Sprint(seen.Plan.Kept) != "[.ai/knowledge/RULES.md]" {
+		t.Errorf("%v %v", seen.Plan.Profiles, seen.Plan.Kept)
+	}
+	got := e.connect(root, seen)
+	if got.State != "waits" || got.Error != "" {
+		t.Fatalf("%+v", got)
+	}
+	// Looked at anew, the waiting branch still says which steps it had.
+	if at := e.look(root); at.Branch == nil || !at.Branch.Bare {
+		t.Errorf("%+v", at.Branch)
+	}
+	shown := map[string]string{}
+	for _, f := range seen.Plan.Added {
+		shown[f.Path] = f.Content
+	}
+	for _, f := range seen.Plan.Changed {
+		shown[f.Path] = f.Now
+		if f.Path == "AGENTS.md" && f.Was != "# Ours \\u202e\n" {
+			t.Errorf("was: %q", f.Was)
+		}
+	}
+	made := strings.Fields(gitIn(t, root, "diff", "--no-renames", "--name-only", "main", "reel/attach"))
+	if len(made) != len(shown) || shown[".ai/knowledge/GLOSSARY.md"] == "" {
+		t.Errorf("shown %d, made %v", len(shown), made)
+	}
+	for _, path := range made {
+		// git() takes the line break of the end off, here as in the file that was shown.
+		want := strings.TrimSpace(shown[path])
+		if at := gitIn(t, root, "show", "reel/attach:"+path); path != "AGENTS.md" && at != want {
+			t.Errorf("%s: %q, shown %q", path, at, want)
+		}
+	}
+}
+
+// The page is given each proposed document word for word, and its yes goes by the digest of that text.
+func TestTheProposedDocumentsAreShownAndDecidedOnByTheirDigest(t *testing.T) {
+	e := serve(t, false)
+	root := repository(t, map[string]string{"a": "b"})
+	text := "# Glossary\n\nTab\there, <b>é</b> \U0001F600.\n"
+	content, err := json.Marshal(attach.Reading{Commit: "c", Files: 9, Read: 4, Unsure: []string{"who calls it"}, Documents: map[string]string{attach.Glossary: text}})
+	e.Must(err)
+	e.Must(e.Engine.KeepReading(t.Context(), root, "", content))
+	seen := e.look(root)
+	if seen.Reading == nil || seen.Reading.Read != 4 || seen.Reading.Files != 9 || len(seen.Reading.Documents) != 1 {
+		t.Fatalf("%+v", seen)
+	}
+	d := seen.Reading.Documents[0]
+	if d.Path != attach.Glossary || d.Text != text || d.Digest != attach.TextDigest(text) {
+		t.Errorf("%+v", d)
+	}
+	press := func(digest string) answer {
+		return e.post("/connect", map[string]any{"path": root, "base": seen.Plan.Base, "digest": seen.Plan.Digest,
+			"decisions": []map[string]any{{"path": d.Path, "digest": digest, "accept": true}}})
+	}
+	if got := press("0"); !got.Moved || got.Reading == nil || branches(t, root) != "" {
+		t.Errorf("another text: %+v", got)
+	}
+	if got := press(d.Digest); got.State != "waits" || got.Error != "" {
+		t.Fatalf("%+v", got)
+	}
+	if at := gitIn(t, root, "show", "reel/attach:"+attach.Glossary); at != strings.TrimSpace(text) {
+		t.Errorf("%q", at)
+	}
+}
+
+// The page is told what an agent could write, why none can be started, and which of the folders
+// being connected has documents that wait.
+func TestThePageIsToldWhatAnAgentCanDo(t *testing.T) {
+	e := serve(t, false)
+	root := repository(t, map[string]string{".ai/knowledge/RULES.md": "# Ours\n"})
+	if page := e.Get("/connect"); string(page.Props["startable"]) != `"no runs here"` {
+		t.Errorf("%s", page.Props["startable"])
+	}
+	if seen := e.look(root); fmt.Sprint(seen.Plan.Blank) != fmt.Sprint([]string{attach.Glossary, attach.Architecture}) {
+		t.Errorf("%v", seen.Plan.Blank)
+	}
+	e.Must(e.Engine.KeepConnection(t.Context(), root, ""))
+	if rows := e.read(e.Get("/connect/rows")).Rows; len(rows) != 1 || rows[0].Reading {
+		t.Errorf("%+v", rows)
+	}
+	e.Must(e.Engine.KeepReading(t.Context(), root, "", []byte(`{}`)))
+	if rows := e.read(e.Get("/connect/rows")).Rows; len(rows) != 1 || !rows[0].Reading {
+		t.Errorf("%+v", rows)
 	}
 }

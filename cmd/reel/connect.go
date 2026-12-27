@@ -81,6 +81,6 @@ func (f connectFolder) Unpushed(ctx context.Context, root, on, of string) ([]att
 	return git.Unpushed(ctx, root, on, of)
 }
 
-func (f connectFolder) Commit(ctx context.Context, root, base, digest string, yes map[string]bool) (string, error) {
-	return git.CommitShown(ctx, root, base, digest, yes)
+func (f connectFolder) Commit(ctx context.Context, root string, a attach.Answer) (string, error) {
+	return git.CommitShown(ctx, root, a)
 }

@@ -29,7 +29,7 @@ boundary. Approved by the agent of an unattended run (`agent-dialog`, 2026-12-24
   second writer and nothing to keep for a page that comes back.
 - **A socket needs a ticket**: a name that the page asks for with an ordinary change (the door, the token of the form),
   that works once and for 30 seconds. Asking for it starts nothing.
-- **The page names no program, argument, environment or folder.** It sends typed bytes and the size of its window; any other
+- **The page names no program, argument, environment or folder** over the socket. It sends typed bytes and the size of its window; any other
   message ends the terminal. What the person runs from inside the agent is bounded by the sandbox, as anything of a stage is.
 - **The agent has the rights of a stage and not one more**: the same limits, tools, hosts and token on a descriptor. Reel opens the
   pseudo-terminal and hands it over; `/dev/tty` and `/dev/ptmx` stay closed. It works in a copy of the project at the
@@ -39,6 +39,9 @@ boundary. Approved by the agent of an unattended run (`agent-dialog`, 2026-12-24
 - **The result is an offer.** It fills an empty form; over typed text it waits for a yes. It creates and starts nothing.
 - A text with a known kind of key starts no conversation, since the agent reads it from a file. What was said is kept nowhere. The project's journal says that a conversation was held and how it ended; of
   one cut off by a killed daemon it has only the beginning. Its use of tokens is not known: the CLI does not report it in a terminal.
+
+A conversation that reads a folder being connected has no project: the folder is found when the ticket is given, the socket names none, and the journal
+has its beginning and end with the folder's path (adr-20261227-a-project-without-jig-is-connected-with-documents-a-person-accepted).
 
 Changed in four things by adr-20261225-a-person-talks-about-a-step-and-the-stage-runs-again: what a copy may hold, where the result is kept, whether
 what was said is kept, and that the cost may be known.

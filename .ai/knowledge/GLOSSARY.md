@@ -437,7 +437,7 @@ Use in: source code, documentation.
 ## Conversation
 
 A person talking with an agent in a terminal on the page, from the opening of the terminal until the agent has written its
-result or either of them ends it. It is about a new task, about a step of a run, or about the project (a *project
+result or either of them ends it. It is about a new task, about a step of a run, about the first knowledge of a folder being connected, or about the project (a *project
 conversation*, in the section Conversations, whose agent acts through Reel's tools), and is no node itself. A project
 conversation is held by the daemon, not by its page: closing the page detaches it, and it goes on until it is ended, reaches
 its limits or the daemon stops.
@@ -497,8 +497,8 @@ Use in: source code, schema, documentation.
 
 ## Attach
 
-Moving a Jig project to Reel: Jig's machinery removed, its data kept. Its reverse is detach. The page calls it
-"Connect project". A **connection** is a folder noted once its branch `reel/attach`
+Moving a project to Reel: Jig's machinery removed and its data kept, or, where there never was Jig, an empty `.ai/` begun. Its reverse is detach. The page calls it
+"Connect project". The **reading** of a folder is what an agent proposes for its three shared documents before the commit. A **connection** is a folder noted once an agent has read it or its branch `reel/attach`
 was made or sent from the page, that is no project of the list yet; the note stays until the folder is added or forgotten.
 
 Informal synonyms: connect, migrate, install Reel.

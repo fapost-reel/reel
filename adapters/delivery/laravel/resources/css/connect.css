@@ -20,6 +20,15 @@
 .cn-form .folder { display: flex; flex-wrap: wrap; gap: 4px 8px; width: 100%; }
 .cn-form .folder label { width: 100%; }
 .cn-form .folder input { flex: 1; min-width: 0; }
+.cn-file summary { cursor: pointer; }
+.cn-file summary code { display: inline; }
+.cn-file pre { margin: 6px 0 10px; font: 400 12.5px/1.4 var(--font-mono); max-height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cn-link { border: 0; padding: 0; background: none; color: var(--acc); text-decoration: underline; cursor: pointer; font: inherit; }
+.cn-screen { display: flex; flex-direction: column; height: 100%; }
+.cn-screen .terminal-frame { flex: 1; height: auto; min-height: 320px; }
+.cn-text { margin: 0; max-width: 68ch; font: inherit; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cn-verdict .actions { align-items: center; }
+.cn-verdict .btn[aria-pressed='true'] { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
 .cn-failed { padding: 8px 18px; overflow-wrap: anywhere; }
 .cn-rows + .projects { border-top: 1px solid var(--line); }
 
@@ -28,4 +37,6 @@
     .cn-bar .actions, .cn-dock .actions { width: 100%; }
     .cn-bar .actions > *, .cn-dock .actions > * { flex: 1 0 auto; }
     .cn-bar > p, .cn-bar > div:first-child { flex-basis: 100%; }
+    /* A verdict is given on the text in sight. */
+    .cn-verdict.list .cn-say { display: none; }
 }

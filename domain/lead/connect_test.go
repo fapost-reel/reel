@@ -220,3 +220,15 @@ func TestNoConnectionIsSentWhileReelDrains(t *testing.T) {
 		t.Errorf("%v %v", err, w.c.pushes)
 	}
 }
+
+// A folder that never had Jig is not told of Jig stopping.
+func TestAPullRequestOfAFolderWithoutJigSaysNothingOfJig(t *testing.T) {
+	w := newConnecting(t)
+	w.c.branch.Bare = true
+	_, err := w.l.SendConnection(w.ctx, root, "", connection)
+	w.must(err)
+	n := w.pub.opened[0]
+	if n.Title == "" || strings.Contains(n.Title, "Jig") || strings.Contains(n.Body, "Jig will stop") || strings.Contains(n.Body, "stops working") || !strings.Contains(n.Body, "reel detach") {
+		t.Errorf("%+v", n)
+	}
+}

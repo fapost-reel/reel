@@ -72,6 +72,12 @@ type Tx interface {
 	PutConnection(Connection) error
 	DropConnection(path string) error
 
+	// FolderReadings are what agents proposed for folders being connected. PutFolderReading writes the one of its
+	// path, anew or over; dropping one that is not there does nothing.
+	FolderReadings() ([]FolderReading, error)
+	PutFolderReading(FolderReading) error
+	DropFolderReading(path string) error
+
 	// Project and Projects know the connected ones alone; Disconnected are the others.
 	Project(id string) (Project, error)
 	Projects() ([]Project, error)

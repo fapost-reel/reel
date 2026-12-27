@@ -4,9 +4,11 @@ package acts
 // attach.Folder, the forge through Sender.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,6 +28,38 @@ type Sender interface {
 	ConnectionBarred(ctx context.Context, path string) error
 	SendConnection(ctx context.Context, path, account, commit string) (lead.ConnectionSent, error)
 	ConnectionRequest(ctx context.Context, path, account string) (forge.Sent, error)
+}
+
+// Places is the leader's one place of a folder.
+type Places interface {
+	HoldFolder(path string) (release func(), err error)
+}
+
+// hold takes the folder's place for a press on it, and refuses in words while an agent reads it.
+func (a *Acts) hold(path string) (func(), error) {
+	if a.Places == nil {
+		return func() {}, nil
+	}
+	release, err := a.Places.HoldFolder(path)
+	if err != nil {
+		return nil, Refusal(err.Error())
+	}
+	return release, nil
+}
+
+// Readable is the folder an agent is asked to read, by its real name, or why none may. It starts no git.
+func (a *Acts) Readable(ctx context.Context, home, path string) (string, error) {
+	path, known, err := a.opened(ctx, home, path)
+	if err != nil {
+		return "", err
+	}
+	if err := a.Folder.Free(ctx, path); err != nil {
+		return "", err
+	}
+	if known.ID == "" {
+		return path, a.Engine.Addable(ctx, path)
+	}
+	return path, nil
 }
 
 // Refusal is why a folder is not taken up, in words for the person.
@@ -50,6 +84,8 @@ type Looked struct {
 	Barred   error
 	// Plan is set where a commit can be made.
 	Plan *attach.Proposal
+	// Reading is what an agent proposed for it, with the documents this plan would take.
+	Reading *attach.Reading
 	// Why none can be made, where nothing else says it: an attach.ErrNoJig among others.
 	Why error
 }
@@ -60,6 +96,8 @@ type Connecting struct {
 	Branch attach.Branch
 	// Why the folder was not read: then nothing is known of the branch.
 	Why error
+	// Proposed says that an agent's documents are kept for the folder.
+	Proposed bool
 }
 
 // readWithin bounds the reading of one folder for the list of those being connected.
@@ -141,6 +179,11 @@ func (a *Acts) AddProject(ctx context.Context, home, path string) (nodes.Project
 	}
 	a.adding.Lock()
 	defer a.adding.Unlock()
+	release, err := a.hold(path)
+	if err != nil {
+		return none, err
+	}
+	defer release()
 	known, err := a.projectIn(ctx, path)
 	switch {
 	case err != nil:
@@ -231,12 +274,93 @@ func (a *Acts) Look(ctx context.Context, home, path string) (Looked, error) {
 		return out, nil
 	}
 	out.Plan = &plan
+	if plan.Bare {
+		if out.Reading, err = a.proposed(ctx, path, plan); err != nil {
+			return Looked{}, err
+		}
+	}
 	return out, nil
 }
 
-// Connect makes the commit of the plan that was shown, named by its base and digest, with a yes to
-// each of its questions. A folder whose branch waits already is answered with its state.
-func (a *Acts) Connect(ctx context.Context, home, path, base, digest string, yes map[string]bool) (Looked, error) {
+// proposed is what an agent proposed for the folder, nil when nothing is kept, with the documents the
+// plan would take: one the project has by now is not offered.
+func (a *Acts) proposed(ctx context.Context, path string, plan attach.Proposal) (*attach.Reading, error) {
+	kept, err := a.Engine.ReadingOf(ctx, path)
+	if errors.Is(err, nodes.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	r, err := attach.StoredReading(kept.Content)
+	if err != nil {
+		return nil, fmt.Errorf("the documents proposed for %s cannot be read: %w", path, err)
+	}
+	maps.DeleteFunc(r.Documents, func(file, _ string) bool { return !slices.Contains(plan.Blank, file) })
+	return &r, nil
+}
+
+// accepted are the texts a yes was given to, from Reel's own record and never from the page. Where
+// documents are kept for the plan, each of them needs a decision on exactly the text that is kept;
+// where none are, a decision is of another page. Else ErrMoved.
+func (a *Acts) accepted(ctx context.Context, path string, shown Shown) (map[string]string, error) {
+	var kept *attach.Reading
+	_, err := a.Engine.ReadingOf(ctx, path)
+	if errors.Is(err, nodes.ErrNotFound) {
+		if len(shown.Decisions) > 0 {
+			return nil, attach.ErrMoved
+		}
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	plan, err := a.Folder.Propose(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	if plan.Base != shown.Base || plan.Digest() != shown.Digest {
+		return nil, attach.ErrMoved
+	}
+	if kept, err = a.proposed(ctx, path, plan); err != nil || kept == nil {
+		return nil, cmp.Or(err, attach.ErrMoved)
+	}
+	undecided := maps.Clone(kept.Documents)
+	texts := map[string]string{}
+	for _, d := range shown.Decisions {
+		text, waits := undecided[d.Path]
+		if !waits || attach.TextDigest(text) != d.Digest {
+			return nil, attach.ErrMoved
+		}
+		delete(undecided, d.Path)
+		if d.Accept {
+			texts[d.Path] = text
+		}
+	}
+	if len(undecided) > 0 {
+		return nil, attach.ErrMoved
+	}
+	return texts, nil
+}
+
+// Shown is a press on "Connect": what the page showed and what the person said to it.
+type Shown struct {
+	// Base and Digest name the plan; Yes are the IDs of its questions that have a yes.
+	Base, Digest string
+	Yes          map[string]bool
+	// Decisions are on the proposed documents, one for each that was shown.
+	Decisions []Decision
+}
+
+// Decision is a person's yes or no to one proposed document, named by the digest of the text shown.
+type Decision struct {
+	Path, Digest string
+	Accept       bool
+}
+
+// Connect makes the commit of the plan that was shown. A folder whose branch waits already is answered
+// with its state.
+func (a *Acts) Connect(ctx context.Context, home, path string, shown Shown) (Looked, error) {
 	var none Looked
 	a.adding.Lock()
 	defer a.adding.Unlock()
@@ -244,6 +368,11 @@ func (a *Acts) Connect(ctx context.Context, home, path, base, digest string, yes
 	if err != nil {
 		return none, err
 	}
+	release, err := a.hold(path)
+	if err != nil {
+		return none, err
+	}
+	defer release()
 	// Everything that can refuse is asked before git starts.
 	if err := a.Folder.Free(ctx, path); err != nil {
 		return none, err
@@ -265,19 +394,25 @@ func (a *Acts) Connect(ctx context.Context, home, path, base, digest string, yes
 	if out.Branch, err = a.Folder.Branch(ctx, path); err != nil {
 		return none, err
 	}
-	if out.Branch.State != attach.BranchWaits && out.Branch.State != attach.BranchBehind {
-		if _, err := a.Folder.Commit(ctx, path, base, digest, yes); err != nil {
+	switch {
+	case out.Branch.State != attach.BranchWaits && out.Branch.State != attach.BranchBehind:
+		answer := attach.Answer{Base: shown.Base, Digest: shown.Digest, Yes: shown.Yes}
+		if answer.Knowledge, err = a.accepted(ctx, path, shown); err != nil {
+			return none, err
+		}
+		if _, err := a.Folder.Commit(ctx, path, answer); err != nil {
 			return none, err
 		}
 		if out.Branch, err = a.Folder.Branch(ctx, path); err != nil {
 			return none, fmt.Errorf("the branch %s was made, but it cannot be read: %w. Look at the folder again", attach.AttachBranch, err)
 		}
+	// Decisions on documents are never answered with a branch that may hold others.
+	case len(shown.Decisions) > 0:
+		return none, refusef("The branch %s is made already, so this answer was not used. Look at the folder again.", attach.AttachBranch)
 	}
-	// A project of the list has a row of its own.
-	if known.ID == "" {
-		if err := a.Engine.KeepConnection(ctx, path, ""); err != nil {
-			return none, fmt.Errorf("the branch %s was made, but Reel could not note the folder: %w. Look at the folder again", attach.AttachBranch, err)
-		}
+	// A folder that is no project goes on the list, and what was proposed for any folder is used up.
+	if err := a.Engine.KeepConnection(ctx, path, ""); err != nil {
+		return none, fmt.Errorf("the branch %s was made, but Reel could not note the folder: %w. Look at the folder again", attach.AttachBranch, err)
 	}
 	return out, nil
 }
@@ -325,6 +460,11 @@ func (a *Acts) ConnectionRequest(ctx context.Context, home, path, account string
 func (a *Acts) ForgetConnection(ctx context.Context, path string) error {
 	a.adding.Lock()
 	defer a.adding.Unlock()
+	release, err := a.hold(path)
+	if err != nil {
+		return err
+	}
+	defer release()
 	return a.Engine.ForgetConnection(ctx, path)
 }
 
@@ -340,6 +480,12 @@ func (a *Acts) Connecting(ctx context.Context) ([]Connecting, error) {
 	out := make([]Connecting, len(all))
 	for i, c := range all {
 		out[i] = Connecting{Connection: c}
+		switch _, err := a.Engine.ReadingOf(ctx, c.Path); {
+		case err == nil:
+			out[i].Proposed = true
+		case !errors.Is(err, nodes.ErrNotFound):
+			return nil, err
+		}
 		within, cancel := context.WithTimeout(ctx, readWithin)
 		if out[i].Why = a.Folder.Free(within, c.Path); out[i].Why == nil {
 			out[i].Branch, out[i].Why = a.Folder.Branch(within, c.Path)

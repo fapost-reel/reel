@@ -41,9 +41,9 @@ func (f *folder) Unpushed(ctx context.Context, root, on, of string) ([]attach.Co
 	return git.Unpushed(ctx, root, on, of)
 }
 
-func (f *folder) Commit(ctx context.Context, root, base, digest string, yes map[string]bool) (string, error) {
+func (f *folder) Commit(ctx context.Context, root string, a attach.Answer) (string, error) {
 	f.asked.Add(1)
-	return git.CommitShown(ctx, root, base, digest, yes)
+	return git.CommitShown(ctx, root, a)
 }
 
 func gitIn(t *testing.T, dir string, args ...string) string {
@@ -98,6 +98,11 @@ func connecting(t *testing.T) (*fixture, *folder, string, acts.Looked) {
 	return f, git, root, seen
 }
 
+// asShown is a yes to the plan a look gave, with no question of it answered.
+func asShown(seen acts.Looked) acts.Shown {
+	return acts.Shown{Base: seen.Plan.Base, Digest: seen.Plan.Digest()}
+}
+
 func branches(t *testing.T, root string) string {
 	t.Helper()
 	return gitIn(t, root, "for-each-ref", "--format=%(refname)", "refs/heads/reel")
@@ -123,7 +128,7 @@ func (f *fixture) projects() (n int) {
 func TestAYesToAnOldPlanCommitsNothing(t *testing.T) {
 	f, _, root, seen := connecting(t)
 	gitIn(t, root, "commit", "-q", "--allow-empty", "-m", "main moved")
-	_, err := f.acts.Connect(f.ctx, "", root, seen.Plan.Base, seen.Plan.Digest(), nil)
+	_, err := f.acts.Connect(f.ctx, "", root, asShown(seen))
 	if !errors.Is(err, attach.ErrMoved) || branches(t, root) != "" || len(f.connections()) != 0 {
 		t.Errorf("%v %q", err, branches(t, root))
 	}
@@ -137,7 +142,7 @@ func TestAHeldOrTakenFolderGetsNoBranch(t *testing.T) {
 	if err != nil || again.Why == nil || again.Plan != nil {
 		t.Errorf("looked at: %+v %v", again, err)
 	}
-	if _, err := f.acts.Connect(f.ctx, "", root, seen.Plan.Base, seen.Plan.Digest(), nil); !errors.Is(err, git.held) {
+	if _, err := f.acts.Connect(f.ctx, "", root, asShown(seen)); !errors.Is(err, git.held) {
 		t.Errorf("connected: %v", err)
 	}
 	if git.asked.Load() != before || branches(t, root) != "" {
@@ -145,7 +150,7 @@ func TestAHeldOrTakenFolderGetsNoBranch(t *testing.T) {
 	}
 	git.held = nil
 	f.engine.MayAdd = func(context.Context, string) error { return nodes.Elsewhere("a project of stable") }
-	if _, err := f.acts.Connect(f.ctx, "", root, seen.Plan.Base, seen.Plan.Digest(), nil); !errors.Is(err, nodes.ErrElsewhere) {
+	if _, err := f.acts.Connect(f.ctx, "", root, asShown(seen)); !errors.Is(err, nodes.ErrElsewhere) {
 		t.Errorf("the other line's: %v", err)
 	}
 	if branches(t, root) != "" || len(f.connections()) != 0 {
@@ -159,7 +164,7 @@ func TestTwoPressesMakeOneBranchAndOneProject(t *testing.T) {
 	var commits [2]string
 	for i := range commits {
 		wg.Go(func() {
-			done, err := f.acts.Connect(f.ctx, "", root, seen.Plan.Base, seen.Plan.Digest(), nil)
+			done, err := f.acts.Connect(f.ctx, "", root, asShown(seen))
 			if err != nil {
 				t.Error(err)
 			}
@@ -192,7 +197,7 @@ func TestTwoPressesMakeOneBranchAndOneProject(t *testing.T) {
 func TestNothingIsConnectedWhileReelDrains(t *testing.T) {
 	f, _, root, seen := connecting(t)
 	f.engine.Drain("Reel is about to switch builds")
-	_, err := f.acts.Connect(f.ctx, "", root, seen.Plan.Base, seen.Plan.Digest(), nil)
+	_, err := f.acts.Connect(f.ctx, "", root, asShown(seen))
 	if !errors.Is(err, nodes.ErrShut) || branches(t, root) != "" {
 		t.Errorf("%v %q", err, branches(t, root))
 	}
@@ -200,7 +205,7 @@ func TestNothingIsConnectedWhileReelDrains(t *testing.T) {
 
 func TestAConnectionGivenUpLeavesNoProject(t *testing.T) {
 	f, _, root, seen := connecting(t)
-	done, err := f.acts.Connect(f.ctx, "", root, seen.Plan.Base, seen.Plan.Digest(), nil)
+	done, err := f.acts.Connect(f.ctx, "", root, asShown(seen))
 	f.must(err)
 	all := f.connections()
 	if done.Branch.State != attach.BranchWaits || len(all) != 1 || all[0].Path != root || all[0].Branch.State != attach.BranchWaits || f.projects() != 1 {
@@ -215,9 +220,15 @@ func TestAConnectionGivenUpLeavesNoProject(t *testing.T) {
 func TestAFolderIsLookedAtAsItIs(t *testing.T) {
 	f, _, root, _ := connecting(t)
 	gitIn(t, root, "rm", "-q", ".ai/manifest")
-	gitIn(t, root, "commit", "-qm", "no Jig")
+	gitIn(t, root, "commit", "-qm", "a part of Jig is left")
 	seen, err := f.acts.Look(f.ctx, "", root)
-	if err != nil || !errors.Is(seen.Why, attach.ErrNoJig) || seen.Plan != nil || seen.Branch.State != attach.BranchNone {
+	if err != nil || !errors.Is(seen.Why, attach.ErrRefused) || seen.Plan != nil || seen.Branch.State != attach.BranchNone {
+		t.Errorf("a trace of Jig: %+v %v", seen, err)
+	}
+	gitIn(t, root, "rm", "-q", "-r", ".ai")
+	gitIn(t, root, "commit", "-qm", "no Jig")
+	seen, err = f.acts.Look(f.ctx, "", root)
+	if err != nil || seen.Why != nil || seen.Plan == nil || !seen.Plan.Bare {
 		t.Errorf("no Jig: %+v %v", seen, err)
 	}
 	var why acts.Refusal

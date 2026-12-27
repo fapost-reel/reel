@@ -21,6 +21,8 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   `adapters/project/git/attach_test.go`, `cmd/reel/attach_test.go` and `adapters/delivery/acts/connect_test.go`. (adr-20261221-reel-is-a-separate-successor-of-jig)
 - Reel sends the branch that connects a project only by a person's press, as the commit they said yes to, and never merges it, at any level.
   Checked by `domain/lead/connect_test.go` and `adapters/runtime/ship/connect_test.go`. (adr-20261227-connecting-a-folder-is-a-press-and-the-team-merges)
+- Nothing an agent proposes for a folder being connected reaches its commit without a person's yes to that document, given to exactly the text that was shown; Reel takes the text
+  from its own record. Checked by `adapters/delivery/acts/connect_knowledge_test.go` and `domain/attach/reading_test.go`. (adr-20261227-a-project-without-jig-is-connected-with-documents-a-person-accepted)
 - A node's and an attempt's identity, inputs and parameters are never modified, their status only moves forward,
   and a finished one never changes; a published artifact is never modified. A change is a new attempt, a new node
   or a new artifact. Checked by store tests that refuse an update. (adr-20261221-stages-exchange-only-artifacts-and-runs-are-immutable-nodes)
@@ -151,7 +153,8 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   cookie of the page. Checked by `adapters/delivery/daemon/tools_test.go`.
   (adr-20261226-an-agent-acts-through-reels-tools-on-a-socket-of-its-own)
 - A terminal on the page runs one agent, in the sandbox and with the limits of a stage, and nothing the page sends can name a
-  program or a folder. No process of it is left when its page is gone; of a conversation about a project, when it has ended
+  program, or a folder but the one a person is connecting, which the daemon looks at before it gives the ticket and of which the agent has a copy alone
+  (`cmd/reel/reading_darwin_test.go`). No process of it is left when its page is gone; of a conversation about a project, when it has ended
   (a press, the agent's exit, 4 hours, an hour with no page, the daemon's stop), and the daemon's stop waits for that. Checked by the tests of
   `adapters/delivery/laravel/terminal` (`live_test.go` among them), `adapters/delivery/daemon/terminal_test.go`, `TestATalkIsBoundAsAStage`,
   `TestAClosedDialogLeavesNothing` and `TestADetachedConversationLeavesNothing`. (adr-20261224-one-terminal-is-one-socket-and-one-agent,

@@ -19,6 +19,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/project/git"
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	"github.com/fapost-reel/reel/adapters/tasks/jig"
+	"github.com/fapost-reel/reel/domain/attach"
 )
 
 // moving is one `reel attach` or `reel detach`.
@@ -84,6 +85,10 @@ func (m moving) run(ctx context.Context) error {
 		plan = git.PlanDetach
 	}
 	move, err := plan(ctx, m.folder)
+	// The documents of a folder without Jig are agreed to on the page, where each is shown.
+	if !m.detach && errors.Is(err, attach.ErrNoJig) {
+		return fmt.Errorf("%w. The page \"Connect project\" of Reel connects such a folder", err)
+	}
 	if err != nil {
 		return err
 	}
@@ -228,6 +233,10 @@ func (m moving) show(move git.Move, open []string) {
 	}
 	for _, note := range move.Notes {
 		m.say("%s\n", note)
+	}
+	// A folder that never had Jig goes over to nothing: the plan's note says how to have Jig there.
+	if m.detach && move.Bare {
+		return
 	}
 	if m.detach {
 		m.say("\nKnowledge, specifications, tasks and the queue stay as they are.\n" +

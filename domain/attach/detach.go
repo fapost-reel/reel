@@ -15,16 +15,27 @@ import (
 // Reel put is what Attach gives on before, and all else in attached is the team's.
 func Detach(now, before, attached Tree) (Plan, error) {
 	d := detaching{now: side{now, now.Files()}, before: side{before, before.Files()}, attached: side{attached, attached.Files()}}
+	_, hadJig := d.before.files[jigformat.ManifestPath]
 	// A project that another version attached may give no plan now: then every part is looked at by itself.
-	if p, err := Attach(before); err == nil {
+	made := Attach
+	if !hadJig {
+		// The branch of the config is not looked at here: only shared files are given back.
+		made = func(tree Tree) (Plan, error) { return Begin(tree, "main") }
+	}
+	if p, err := made(before); err == nil {
 		d.put = map[string]File{}
 		for _, c := range p.changes {
 			if c.Mode != "" {
-				d.put[c.Path] = File{c.Mode, jigformat.BlobHash(d.before.files[jigformat.ManifestPath].Blob, c.Content)}
+				// The record's name says which hash the repository uses.
+				d.put[c.Path] = File{c.Mode, jigformat.BlobHash(d.attached.files[RecordPath].Blob, c.Content)}
 			}
 		}
 	}
-	if err := d.plan(); err != nil {
+	plan := d.plan
+	if !hadJig {
+		plan = d.leave
+	}
+	if err := plan(); err != nil {
 		return Plan{}, err
 	}
 	return d.Plan, nil
@@ -108,6 +119,11 @@ func (d *detaching) plan() error {
 			return err
 		}
 	}
+	return d.skills()
+}
+
+// skills takes Reel's skills and its record away.
+func (d *detaching) skills() error {
 	for _, file := range []string{claudeSkill, codexSkill} {
 		_, there := d.attached.files[file]
 		_, still := d.now.files[file]
@@ -125,6 +141,84 @@ func (d *detaching) plan() error {
 	}
 	d.remove(RecordPath)
 	return nil
+}
+
+// leave takes Reel's parts out of a project that never had Jig. Its knowledge, settings and checks, the
+// lines of .gitignore and whatever else stands under .reel/ are the team's and stay.
+func (d *detaching) leave() error {
+	d.Bare = true
+	if err := Attached(d.now); err != nil {
+		return err
+	}
+	for _, one := range []struct {
+		file string
+		undo func(string, []byte) ([]byte, error)
+	}{{instructions, d.dropSection}, {claudeServers, d.dropServer}, {codexConfig, d.dropCodex}} {
+		if err := d.restore(one.file, one.undo); err != nil {
+			return err
+		}
+	}
+	for _, one := range []struct {
+		file string
+		put  []byte
+	}{{processFile, beginProcess}, {claudeInstructions, []byte(claudeInclude)}} {
+		if err := d.drop(one.file, one.put); err != nil {
+			return err
+		}
+	}
+	d.Notes = append(d.Notes, "Knowledge, specifications, tasks and the checks under .ai/ stay. To run this project in Jig, run `jig init` in it.")
+	return d.skills()
+}
+
+// drop takes away a file of Reel's that the connecting commit added, and asks when it is not as Reel put it.
+func (d *detaching) drop(file string, put []byte) error {
+	_, had := d.before.files[file]
+	_, added := d.attached.files[file]
+	f, still := d.now.files[file]
+	if had || !added || !still {
+		return nil
+	}
+	now, err := d.now.Read(file)
+	if err != nil {
+		return err
+	}
+	if !f.regular() || !bytes.Equal(bytes.ReplaceAll(now, []byte("\r"), nil), put) {
+		d.ask(file, "it is not as this Reel puts it", "", put, now)
+	}
+	d.remove(file)
+	return nil
+}
+
+// cut is a shared file without Reel's part, and without the empty line that was put before it.
+func cut(s jigformat.Marked) []byte {
+	head := s.Head
+	if len(s.Tail) == 0 {
+		for bytes.HasSuffix(head, []byte("\n\n")) {
+			head = head[:len(head)-1]
+		}
+	}
+	return slices.Concat(head, s.Tail)
+}
+
+func (d *detaching) dropSection(file string, text []byte) ([]byte, error) {
+	s, err := d.ours(file, ReelBegin, ReelEnd, text, section)
+	if err != nil || !s.Found {
+		return text, err
+	}
+	return cut(s), nil
+}
+
+func (d *detaching) dropServer(file string, text []byte) ([]byte, error) {
+	return d.server(file, text)
+}
+
+func (d *detaching) dropCodex(file string, text []byte) ([]byte, error) {
+	out, err := d.codex(file, text)
+	if err != nil || bytes.Equal(out, text) {
+		return out, err
+	}
+	s, err := jigformat.FindSection(text, codexBegin, codexEnd)
+	return cut(s), err
 }
 
 // restore gives a shared file back as it was when nobody but Reel touched it. Otherwise it takes only
@@ -156,10 +250,23 @@ func (d *detaching) restore(file string, undo func(string, []byte) ([]byte, erro
 		}
 		return refuse("%s: %w", file, err)
 	}
-	if !bytes.Equal(out, text) {
+	switch {
+	// A file that connecting made and that holds nothing of the team's goes with Reel.
+	case d.Bare && !had && still && empty(out):
+		d.remove(file)
+	case !bytes.Equal(out, text):
 		d.write(d.now.files, file, out)
 	}
 	return nil
+}
+
+// empty says that a shared file holds only what Reel starts it with.
+func empty(text []byte) bool {
+	switch string(bytes.ReplaceAll(bytes.TrimSpace(text), []byte("\r"), nil)) {
+	case "", "# Agent instructions", "{}", "{\n  \"mcpServers\": {}\n}", "{\"mcpServers\":{}}":
+		return true
+	}
+	return false
 }
 
 // part is a marked part of a shared file at one of the commits.

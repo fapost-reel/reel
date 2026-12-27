@@ -44,6 +44,8 @@ type Acts struct {
 	// is connected, without Sender none is sent.
 	Folder attach.Folder
 	Sender Sender
+	// Places holds the one place of a folder against the agent that reads it; nil where none can.
+	Places Places
 
 	// One start at a time, so that of two presses the second is told of the run the first made, and
 	// one action on a run at a time.

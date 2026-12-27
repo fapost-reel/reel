@@ -24,8 +24,8 @@ var (
 	liveFull = fmt.Sprintf("Reel holds %d conversations about projects at once. End one, then try again.", liveLimit)
 )
 
-// What is what one terminal is opened for: a dialog about a new task of a project, or a conversation
-// about a step of a run.
+// What is what one terminal is opened for: a dialog about a new task of a project, a conversation
+// about a step of a run, or the agent that reads a folder being connected.
 type What struct {
 	Project string
 	// Opening is the text a dialog's agent reads first, Previous the name of an earlier dialog of the
@@ -33,6 +33,8 @@ type What struct {
 	Opening, Previous string
 	// Run and Node are the step talked about, "" for a dialog.
 	Run, Node string
+	// Folder is the real path of a folder being connected that an agent reads.
+	Folder string
 	// Name is the conversation's, made with its ticket.
 	Name string
 	// Conversation says that the terminal is the project's conversation, which lives in the daemon.
@@ -101,6 +103,30 @@ func (t *Terminals) issue(out *answer, what What) {
 		return
 	}
 	out.ID, out.Talk = id, what.Name
+}
+
+// Reading answers the page with a ticket for the agent that reads a folder being connected. The path
+// is looked up here: the socket carries the ticket alone.
+func (t *Terminals) Reading(r *web.Request) *web.Response {
+	var out answer
+	holds, err := r.Bind[struct {
+		Path string `json:"path"`
+	}]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	switch {
+	case t.Open == nil || t.Readable == nil:
+		out.Error = t.No
+	default:
+		folder, err := t.Readable(r, holds.Path)
+		if err != nil {
+			out.Error = err.Error()
+			break
+		}
+		t.issue(&out, What{Folder: folder})
+	}
+	return web.JSON(out)
 }
 
 // Conversation answers the page with a ticket for a terminal of a conversation about the project: a

@@ -52,6 +52,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/connect", h.Connect.Connect).Timeout(0)
 	r.Post("/connect/send", h.Connect.Send).Timeout(0)
 	r.Post("/connect/forget", h.Connect.Forget)
+	r.Post("/connect/read", h.Terminals.Reading)
 	r.Get("/projects/{project}", h.Runs.Show)
 	r.Get("/projects/{project}/runs/{run}", h.Runs.Show)
 	r.Get("/projects/{project}/waiting", h.Waiting.Moved)

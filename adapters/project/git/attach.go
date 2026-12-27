@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/attach"
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -87,6 +88,9 @@ func PlanDetach(ctx context.Context, root string) (Move, error) {
 	before, err := committed(ctx, root, of[1])
 	if err != nil {
 		return Move{}, err
+	}
+	if _, hadJig := before.files[jigformat.ManifestPath]; !hadJig {
+		m.subject = "Take Reel out of the project"
 	}
 	if m.Plan, err = attach.Detach(tree, before, put); err != nil {
 		return Move{}, err

@@ -39,6 +39,7 @@ type records struct {
 	notices      []nodes.Notice
 	proposals    []nodes.Proposal
 	connections  []nodes.Connection
+	readings     []nodes.FolderReading
 }
 
 func (m *Memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
@@ -51,6 +52,7 @@ func (m *Memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
 	next.notices = slices.Clone(m.notices)
 	next.proposals = slices.Clone(m.proposals)
 	next.connections = slices.Clone(m.connections)
+	next.readings = slices.Clone(m.readings)
 	next.events, next.observations, next.decisions = slices.Clone(m.events), slices.Clone(m.observations), slices.Clone(m.decisions)
 	next.accepted = map[string]nodes.Acceptance{}
 	for k, v := range m.accepted {
@@ -110,6 +112,23 @@ func (r *records) PutConnection(c nodes.Connection) error {
 
 func (r *records) DropConnection(path string) error {
 	r.connections = slices.DeleteFunc(r.connections, func(c nodes.Connection) bool { return c.Path == path })
+	return nil
+}
+
+func (r *records) FolderReadings() ([]nodes.FolderReading, error) {
+	return slices.Clone(r.readings), nil
+}
+
+// PutFolderReading keeps one of a path, as the real store's key does.
+func (r *records) PutFolderReading(n nodes.FolderReading) error {
+	if replace(r.readings, n, func(x nodes.FolderReading) bool { return x.Path == n.Path }) != nil {
+		r.readings = append(r.readings, n)
+	}
+	return nil
+}
+
+func (r *records) DropFolderReading(path string) error {
+	r.readings = slices.DeleteFunc(r.readings, func(n nodes.FolderReading) bool { return n.Path == path })
 	return nil
 }
 

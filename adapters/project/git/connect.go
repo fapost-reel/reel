@@ -101,6 +101,7 @@ func (a *asking) ours(b *attach.Branch, commit string) {
 		return
 	}
 	b.Parent = line[1]
+	b.Bare = !a.has(b.Parent, jigformat.ManifestPath)
 	files := a.text("diff-tree", "-r", "-z", "--no-renames", "--name-only", b.Parent, commit)
 	b.Files = len(strings.FieldsFunc(files, func(r rune) bool { return r == 0 }))
 	if at, err := strconv.ParseInt(a.text("log", "-1", "--format=%ct", commit), 10, 64); err == nil {
@@ -119,26 +120,57 @@ func (a *asking) ours(b *attach.Branch, commit string) {
 	}
 }
 
+// shownPlan is the commit the page shows and makes: the command's, or for a folder that never had Jig the
+// one that begins it, with the files of the commit it stands on.
+func shownPlan(ctx context.Context, root string) (Move, commitTree, error) {
+	m, err := PlanAttach(ctx, root)
+	if !errors.Is(err, attach.ErrNoJig) {
+		return m, commitTree{}, err
+	}
+	m, tree, err := opened(ctx, root, attach.AttachBranch, "Run the project with Reel")
+	if err != nil {
+		return Move{}, tree, err
+	}
+	if m.Plan, err = attach.Begin(tree, m.On); err != nil {
+		return Move{}, tree, err
+	}
+	return m, tree, m.unheld(ctx, tree)
+}
+
 // Propose works out the connection of the project and all a person is shown of it. It writes nothing.
 func Propose(ctx context.Context, root string) (attach.Proposal, error) {
 	var none attach.Proposal
 	if _, err := Head(ctx, root); errors.Is(err, nodes.ErrNotFound) {
 		return none, notMoved("%s has no commit yet: make the first one with `git commit`, then look again", root)
 	}
-	m, err := PlanAttach(ctx, root)
+	m, tree, err := shownPlan(ctx, root)
 	if err != nil {
 		return none, err
 	}
-	p := attach.Proposal{Plan: m.Plan, Base: m.Base, On: m.On, Branch: m.Branch, Mentions: m.Mentions, OwnHooks: OwnHooks(root)}
-	text, err := git(ctx, root, nil, "cat-file", "blob", m.Base+":"+jigformat.ManifestPath)
-	if err != nil {
-		return none, err
+	p := attach.Proposal{Plan: m.Plan, Base: m.Base, On: m.On, Branch: m.Branch, Mentions: m.Mentions}
+	if m.Bare {
+		p.Total, p.Was = len(tree.files), map[string][]byte{}
+		p.Overview = attach.Briefing(m.Blank, tree.files)
+		for _, c := range m.Preview() {
+			if _, held := tree.files[c.Path]; !held {
+				continue
+			}
+			if p.Was[c.Path], err = tree.Read(c.Path); err != nil {
+				return none, err
+			}
+		}
+	} else {
+		p.OwnHooks = OwnHooks(root)
+		text, err := git(ctx, root, nil, "cat-file", "blob", m.Base+":"+jigformat.ManifestPath)
+		if err != nil {
+			return none, err
+		}
+		manifest, err := jigformat.ParseManifest(text)
+		if err != nil {
+			return none, err
+		}
+		p.Jig = manifest.Version
 	}
-	manifest, err := jigformat.ParseManifest(text)
-	if err != nil {
-		return none, err
-	}
-	p.Jig = manifest.Version
 	if p.Uncommitted, err = Uncommitted(ctx, root); err != nil {
 		return none, err
 	}
@@ -146,16 +178,20 @@ func Propose(ctx context.Context, root string) (attach.Proposal, error) {
 	return p, err
 }
 
-// CommitShown plans again and commits only the plan that was shown, named by its base and digest.
-func CommitShown(ctx context.Context, root, base, digest string, yes map[string]bool) (string, error) {
-	m, err := PlanAttach(ctx, root)
+// CommitShown plans again and commits only the plan that was shown, named by its base and digest, with
+// the accepted documents in place of the empty forms.
+func CommitShown(ctx context.Context, root string, a attach.Answer) (string, error) {
+	m, _, err := shownPlan(ctx, root)
 	if err != nil {
 		return "", err
 	}
-	if m.Base != base || (attach.Proposal{Plan: m.Plan, Base: m.Base, On: m.On}).Digest() != digest {
+	if m.Base != a.Base || (attach.Proposal{Plan: m.Plan, Base: m.Base, On: m.On}).Digest() != a.Digest {
 		return "", attach.ErrMoved
 	}
-	return m.Commit(ctx, yes)
+	if m.Plan, err = m.Fill(a.Knowledge); err != nil {
+		return "", err
+	}
+	return m.Commit(ctx, a.Yes)
 }
 
 // Uncommitted counts the files of the folder that no commit holds as they are.

@@ -29,6 +29,9 @@ type Terminals struct {
 	// Can says why no terminal can be opened about a step of a run of the project, "" when one can; nil
 	// where none is.
 	Can func(ctx context.Context, project, run, node string) string
+	// Readable is the real name of a folder an agent may be asked to read, or why it may not; nil where
+	// no folder is read.
+	Readable func(ctx context.Context, path string) (string, error)
 	// Known fails for a project Reel does not have.
 	Known func(ctx context.Context, project string) error
 	// Stop ends with the daemon.

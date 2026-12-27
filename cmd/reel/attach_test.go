@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/store/sqlite"
 	"github.com/fapost-reel/reel/adapters/tasks/jig"
+	"github.com/fapost-reel/reel/domain/attach"
 	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
@@ -317,5 +319,15 @@ func TestAnotherFormatIsRefused(t *testing.T) {
 	commitIn(t, root, "another Jig")
 	if _, err := move(t, root, data, "y\n", false); !errors.Is(err, jigformat.ErrUnknownFormat) || branches(t, root) != "" {
 		t.Errorf("%v", err)
+	}
+}
+
+// A folder without Jig is connected on the page alone: the documents are agreed to there.
+func TestTheCommandConnectsNoFolderWithoutJig(t *testing.T) {
+	t.Parallel()
+	root := bareProject(t)
+	said, err := move(t, root, t.TempDir(), "y\n", false)
+	if !errors.Is(err, attach.ErrNoJig) || !strings.Contains(fmt.Sprint(err), "Connect project") || branches(t, root) != "" {
+		t.Errorf("%v\n%s", err, said)
 	}
 }
