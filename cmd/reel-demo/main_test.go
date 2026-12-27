@@ -308,18 +308,22 @@ func TestDemoShowsEveryState(t *testing.T) {
 		if !seen[nodes.PullReady] {
 			t.Error("no run waits for the answer about its merge")
 		}
-		decisions, derr := tx.AutopilotDecisions(projects[0].ID, 0)
 		var kinds []string
-		for _, d := range decisions {
-			kinds = append(kinds, d.Kind)
+		for _, r := range runs {
+			decisions, err := tx.Decisions(r.ID)
+			if err != nil {
+				return err
+			}
+			for _, d := range decisions {
+				if d.By == journal.Autopilot {
+					kinds = append(kinds, d.Kind)
+				}
+			}
 		}
 		if !slices.Contains(kinds, "answer") || !slices.Contains(kinds, "close") {
 			t.Errorf("the autopilot decided %q", kinds)
 		}
-		if err != nil {
-			return err
-		}
-		return derr
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)

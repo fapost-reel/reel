@@ -93,6 +93,13 @@ func (c *change) touch(run string) {
 // AppendEvent is the one way an event is written, so that each says which Reel wrote it, and an
 // agent's in which conversation.
 func (c *change) AppendEvent(ev journal.Event) error {
+	// Every move of a project is written here, so none is made in one that was disconnected, whatever
+	// it began with: a run, a change, a page left open.
+	if ev.Project != "" {
+		if _, err := c.Project(ev.Project); err != nil {
+			return err
+		}
+	}
 	ev.Version = c.version
 	if ev.Actor == journal.Agent {
 		who := whoOf(c.ctx)
@@ -268,7 +275,7 @@ func (c *change) lastNode(run string) (Node, error) {
 	return list[len(list)-1], nil
 }
 
-// AddProject registers a repository. Its autopilot is off.
+// AddProject registers a repository, or connects again the one that was disconnected. Its autopilot is off.
 func (e *Engine) AddProject(ctx context.Context, path string) (Project, error) {
 	if !filepath.IsAbs(path) {
 		return Project{}, fmt.Errorf("%w: the project path %q is not absolute", ErrRefused, path)
@@ -279,12 +286,17 @@ func (e *Engine) AddProject(ctx context.Context, path string) (Project, error) {
 	if err := notTaken(ctx, e.MayAdd, p.Path); err != nil {
 		return Project{}, err
 	}
-	return p, e.write(ctx, journal.Person, func(c *change) error {
+	err := e.write(ctx, journal.Person, func(c *change) error {
+		if known, back, err := c.connect(p.Path); err != nil || back {
+			p = known
+			return err
+		}
 		if err := c.InsertProject(p); err != nil {
 			return err
 		}
 		return c.event(journal.Scope{Project: p.ID}, "project.added", p.Path)
 	})
+	return p, err
 }
 
 // SetAutopilot moves a project's switch. Runs that have started keep their own mode.

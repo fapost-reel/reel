@@ -41,7 +41,7 @@ const usual = () => queue([under('busy'), item('swift'), item('later'), item('ol
 const show = (read: Queue, why = '', autopilot: Autopilot = { position: 'off', suspended: '', reach: 'merge' }) =>
     mount(Project, {
         props: {
-            projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot, runs: [], decided: [], decidedCount: 0,
+            projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot, runs: [],
             now: '2026-01-01T12:00:00Z', run: null, node: null, waiting: null, first: { queue: read, why },
             journal: { run: '', events: [], cursor: 0, before: 0, older: false, replaced: false },
         },

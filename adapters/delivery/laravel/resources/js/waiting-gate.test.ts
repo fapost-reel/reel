@@ -2,8 +2,8 @@ import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { router } from '@inertiajs/vue3'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
-import Waiting from './pages/Waiting.vue'
-import type { Frame, WaitingList } from './types'
+import WaitingList from './components/WaitingList.vue'
+import type { WaitingList as List } from './types'
 
 vi.mock('./socket', () => ({ frameProps: ['runs'], useLive: () => ref('live') }))
 vi.mock('@inertiajs/vue3', () => ({
@@ -13,11 +13,7 @@ vi.mock('@inertiajs/vue3', () => ({
 }))
 enableAutoUnmount(afterEach)
 
-const frame: Frame = {
-    projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
-    runs: [], decided: [], decidedCount: 0, now: '2026-01-01T12:00:00Z',
-}
-const list: WaitingList = {
+const list: List = {
     rest: [], outdated: [], decided: [],
     important: [{
         kind: 'gate', run: 'r2', task: 'big', class: 'T3', need: 'gate', reason: '', stage: '', node: 'n1', stop: 7, at: '2026-01-01T11:00:00Z',
@@ -31,7 +27,7 @@ const list: WaitingList = {
 
 describe('a proposal about a run at its gate', () => {
     it('stands under the design, to be taken or dismissed, and approves nothing', async () => {
-        const page = mount(Waiting, { props: { ...frame, list }, global: { stubs: { AppLayout: { template: '<div><slot /></div>' } } } })
+        const page = mount(WaitingList, { props: { project: 'p', list } })
         expect(page.find('#proposal-12').text()).toContain('the design is moot')
         expect(page.findAll('button:not([aria-label])').map((b) => b.text())).toEqual(['Cancel run r2 of big', 'Dismiss'])
         await page.findAll('button:not([aria-label])')[0].trigger('click')

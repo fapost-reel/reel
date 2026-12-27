@@ -20,7 +20,7 @@ function asNext(commit: string) {
 }
 const frame = {
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
-    runs: [], decided: [], decidedCount: 0, now: '2026-12-25T14:00:00Z',
+    runs: [], now: '2026-12-25T14:00:00Z',
 } as unknown as Frame
 const header = () => mount(TopBar, { props: { frame, connection: 'live', list: false }, slots: { default: '<h1>This Mac</h1>' }, ...link })
 

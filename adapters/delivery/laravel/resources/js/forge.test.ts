@@ -42,7 +42,7 @@ const gitlab: Forge = { service: 'GitLab', request: 'merge request', tool: 'glab
 const url = 'https://gitlab.example/g/p/-/merge_requests/7'
 const frame = {
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'free' as const, suspended: '', reach: 'pull_request' as const },
-    runs: [], decided: [], decidedCount: 0, now: '2026-12-24T09:05:00Z',
+    runs: [], now: '2026-12-24T09:05:00Z',
 }
 
 /** Mounts with the words of a forge, as the layout of a project's page hands them down; null hands down none. */
@@ -138,8 +138,11 @@ describe('a project on GitLab', () => {
             return path.endsWith('/accounts') ? { logins: ['ada'], service: 'GitLab', signIn: 'glab auth login', error: '' } : { error: '', scripts: null, standing: false }
         })
         const page = await show(Settings, { ...frame, forge: gitlab, own: { parallel: 1, checksWait: 30, account: '' }, team }, null)
-        expect(page.findAll('#set-level option').map((o) => o.text())).toContain('Merge request')
         speaks(page.text(), 'the default branch on GitLab', "How long a merge request's checks")
+        await page.find('#set-level').trigger('click')
+        const offered = page.findAll('[role="option"]').map((o) => o.text())
+        expect(offered).toContain('Merge request')
+        speaks(offered.join(' '))
     })
 
     const reading = JSON.parse(answered).documents
@@ -150,9 +153,9 @@ describe('a project on GitLab', () => {
     const mark = (page: Awaited<ReturnType<typeof knowledge>>) => page.find('.know-choose button').trigger('click')
 
     it.each([
-        ['pull_request', 'Reel opens one merge request and leaves it for you to merge.'],
-        ['branch', 'Reel pushes one branch to GitLab and opens no merge request.'],
-        ['merge', 'Reel opens one merge request and merges it once its checks pass.'],
+        ['pull_request', 'One merge request, you merge it.'],
+        ['branch', 'One branch on GitLab, no merge request.'],
+        ['merge', 'One merge request, merged once checks pass.'],
     ])('says what a sending at the level %s does', async (level, said) => {
         const page = await knowledge({ level })
         await mark(page)
@@ -161,7 +164,8 @@ describe('a project on GitLab', () => {
 
     it('says so of a silent forge', async () => {
         const page = await knowledge({ stale: true, why: '' })
-        speaks(page.text(), 'GitLab did not answer. This is the main branch', 'GitLab did not answer, so nothing can be sent now.')
+        speaks(page.text(), 'GitLab did not answer. This is the main branch')
+        speaks(page.find('.know-send').text(), 'GitLab did not answer.')
     })
 
     it('says so of a forge that falls silent', async () => {
@@ -179,7 +183,7 @@ describe('a project on GitLab', () => {
         const doc = reading.docs[0]
         const held = { set: 's', verdict: 'accept', state: 'opened', underWay: true, reason: '', url, number: 7, branch: 'b' }
         const page = await knowledge({ underWay: true, docs: [{ ...doc, held }] })
-        speaks(page.text(), 'in force once the merge request is merged', 'when this merge request is merged')
+        speaks(page.text(), 'in force once the merge request is merged', 'Merge this merge request to send more.')
         server.ask.mockResolvedValue({ ...reading, docs: [{ ...doc, held: { ...held, underWay: false } }] })
         speaks((await knowledge({ docs: [{ ...doc, held: { ...held, underWay: false } }] })).text(), 'Merge request #7')
     })

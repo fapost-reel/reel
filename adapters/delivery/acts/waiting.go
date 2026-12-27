@@ -50,6 +50,24 @@ type List struct {
 // Count is how many things wait; what is outdated is none of them.
 func (l List) Count() int { return len(l.Important) + len(l.Rest) }
 
+// Stops is how many of them wait in a run, so all but the proposals that stand alone.
+func (l List) Stops() (n int) {
+	for _, item := range slices.Concat(l.Important, l.Rest) {
+		if item.Kind != ItemProposal {
+			n++
+		}
+	}
+	return n
+}
+
+// Proposed is how many open proposals the list holds, those that stand with something else too.
+func (l List) Proposed() (n int) {
+	for _, item := range slices.Concat(l.Important, l.Rest) {
+		n += len(item.Proposals)
+	}
+	return n
+}
+
 // ForPerson is the one list and count of what waits for the person in a project: every run that
 // waits, but for one a person paused, every finished run that asks whether to merge, and every open
 // proposal of an agent. A proposal about one of these items stands with it.

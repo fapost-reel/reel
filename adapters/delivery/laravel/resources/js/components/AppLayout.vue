@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { provideForge } from '../forge'
 import type { State } from '../live'
 import type { Frame } from '../types'
@@ -9,7 +9,9 @@ import SwitchBar from './SwitchBar.vue'
 import TopBar from './TopBar.vue'
 
 /** The shell of a project's pages: the rail, the list and the page under its header. */
-const props = defineProps<{ frame: Frame; connection: State; run?: string; task?: string; section?: 'runs' | 'waiting' | 'conversations' | 'queue' | 'release' | 'specs' | 'knowledge' | 'settings' | 'machine' }>()
+const props = defineProps<{ frame: Frame; connection: State; run?: string; task?: string; section?: 'runs' | 'conversations' | 'queue' | 'release' | 'specs' | 'knowledge' | 'settings' | 'machine' }>()
+/** What waits in the runs, and what agents proposed, which is read on the conversations' page. */
+const counts = computed(() => ({ runs: props.frame.waitingCount ?? 0, conversations: props.frame.proposedCount ?? 0 }))
 provideForge(() => props.frame.forge)
 
 // On a narrow screen the list stands behind a button.
@@ -56,7 +58,7 @@ onBeforeUnmount(() => {
 
 <template>
     <div class="shell" :class="{ stale: connection === 'reconnecting' || connection === 'restarted' }">
-        <Rail :href="'/projects/' + frame.project.id" :section="section" :waiting="frame.waitingCount" />
+        <Rail :href="'/projects/' + frame.project.id" :section="section" :counts="counts" />
         <SideList id="side-list" :frame="frame" :current="run" :task="task" :class="{ open: list }" @close="close" />
         <main class="main">
             <TopBar :key="frame.project.id" :frame="frame" :connection="connection" :list="list" :machine="section === 'machine'" @list="toggle">

@@ -41,8 +41,8 @@
 .queue-links h3 { font-size: 14px; font-weight: 600; }
 .queue-links li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; border-bottom: 1px solid var(--line); }
 .queue-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.queue-add .field { flex: 1 1 160px; min-width: 0; }
-.queue-add input.field { flex-grow: 3; }
+.queue-add > .field, .queue-add > .dropdown { flex: 1 1 160px; min-width: 0; }
+.queue-add > input.field { flex-grow: 3; }
 .queue-moves .btn[aria-expanded='true'] { background: var(--sel); border-color: var(--acc); }
 /* A project without runs: what its queue holds and which task to run. */
 .first { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px 18px; }

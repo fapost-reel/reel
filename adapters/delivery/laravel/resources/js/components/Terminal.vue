@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ITheme } from '@xterm/xterm'
-import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { theme as chosenTheme } from '../theme'
 import type { useTerminal } from '../terminal'
 
 /**
@@ -97,7 +98,10 @@ async function show() {
     fit.fit()
     props.terminal.resize(term.cols, term.rows)
     if (typeof ResizeObserver === 'function') {
-        const watcher = new ResizeObserver(() => fit.fit())
+        const watcher = new ResizeObserver(([entry]) => {
+            // In a tab that is not shown it has no size, and the agent would draw for a tiny screen.
+            if (entry.contentRect.width) fit.fit()
+        })
         watcher.observe(box.value)
         undo.push(() => watcher.disconnect())
     }
@@ -105,6 +109,7 @@ async function show() {
     const recolour = () => (term.options.theme = theme())
     scheme.addEventListener('change', recolour)
     undo.push(() => scheme.removeEventListener('change', recolour))
+    undo.push(watch(chosenTheme, recolour))
     undo.push(props.terminal.read((bytes) => term.write(bytes)))
     // Not out of a field the person went on typing in while the agent started.
     const at = document.activeElement

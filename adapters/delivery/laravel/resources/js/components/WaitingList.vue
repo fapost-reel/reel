@@ -12,10 +12,7 @@ import ProposalRow from './ProposalRow.vue'
 import QuestionCard from './QuestionCard.vue'
 import SendPreview from './SendPreview.vue'
 
-/**
- * Everything that waits for the person in a project, with the proposals of agents and the person's
- * presses on them: on the page "Waiting for you" and beside a conversation.
- */
+/** What waits for the person in a project, with the proposals of agents and the person's presses on them, beside the conversations. */
 const props = defineProps<{ project: string; list: WaitingList }>()
 
 const at = computed(() => '/projects/' + props.project)
@@ -58,7 +55,7 @@ function merge(item: WaitingItem, data: { commit: string; merge: boolean }) {
         <p v-if="refusal" class="banner fails waiting-refusal" role="alert">
             <Icon name="failed" class="tone-fail" /><span class="banner-text">{{ refusal }}</span>
         </p>
-        <div v-if="!list.important.length && !list.rest.length && !list.outdated.length" class="empty">
+        <div v-if="!list.important.length && !list.rest.length && !list.outdated.length && !list.decided.length" class="empty">
             <h2>Nothing waits for you.</h2>
         </div>
 

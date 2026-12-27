@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { router } from '@inertiajs/vue3'
 import Project from './pages/Project.vue'
-import WaitingPage from './pages/Waiting.vue'
+import WaitingList from './components/WaitingList.vue'
 import type { Gate, Proposal, Run, RunEntry, Waiting, WaitingItem } from './types'
 
 vi.mock('./socket', () => ({ frameProps: [], choose: vi.fn(), useLive: () => ref('live') }))
@@ -39,7 +39,7 @@ const show = (over: object) =>
     mount(Project, {
         props: {
             projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
-            runs: [], decided: [], decidedCount: 0, now: at, run, node: null, waiting: null,
+            runs: [], now: at, run, node: null, waiting: null,
             journal: { run: 'r1', events: [], cursor: 0, before: 0, older: false, replaced: false },
             ...over,
         },
@@ -120,13 +120,7 @@ describe('cancelling a run from the list of what waits', () => {
         questions: [], unreadable: '', asked: null, proposals,
     })
     const list = (important: WaitingItem[], rest: WaitingItem[]) =>
-        mount(WaitingPage, {
-            props: {
-                projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
-                runs: [], decided: [], decidedCount: 0, now: at, list: { important, rest, outdated: [], decided: [] },
-            },
-            global: { stubs: { AppLayout: { template: '<div><slot /></div>' } } },
-        })
+        mount(WaitingList, { props: { project: 'p', list: { important, rest, outdated: [], decided: [] } } })
     const click = (page: ReturnType<typeof list>, text: string) => page.findAll('button').find((b) => b.text() === text)!.trigger('click')
     const posts = () => vi.mocked(router.post).mock.calls.map(([path, data]) => [path, data])
 

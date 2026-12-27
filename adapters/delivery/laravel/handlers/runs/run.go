@@ -205,12 +205,21 @@ type NodeBrief struct {
 	From string `json:"from"`
 	// Wrote is the kind of the artifact the node ended with: its output, or questions.
 	Wrote string `json:"wrote"`
+	// Given are the artifacts that came to the run with this node and that no stage of it wrote:
+	// the brief, a person's answers, what Reel itself wrote down. Their texts come with the node.
+	Given []Given `json:"given"`
 	// Attempts are the node's, each with what it used and when it ran; Waits are the times the
 	// run waited for a person at this node.
 	Attempts    []RouteAttempt `json:"attempts"`
 	Waits       []Span         `json:"waits"`
 	Sums        []Sum          `json:"sums"`
 	MaxAttempts int            `json:"maxAttempts"`
+}
+
+// Given is an artifact a node was the first to receive.
+type Given struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
 }
 
 type RouteAttempt struct {
@@ -453,6 +462,10 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		return l, err
 	}
 
+	given, err := givenOf(tx, l.nodes)
+	if err != nil {
+		return l, err
+	}
 	l.Stages = []Stage{}
 	taken := frame.Taken(run, l.nodes)
 	for i, stage := range acts.Stages(run.Route, l.nodes) {
@@ -469,7 +482,7 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 			}
 			brief := NodeBrief{
 				ID: n.ID, Status: l.shown(n), From: l.grewFrom(n),
-				Attempts: []RouteAttempt{}, Waits: append([]Span{}, waits[n.ID]...),
+				Given: append([]Given{}, given[n.ID]...), Attempts: []RouteAttempt{}, Waits: append([]Span{}, waits[n.ID]...),
 				Sums: sums(l.attempts[n.ID], l.observations), MaxAttempts: n.MaxAttempts,
 			}
 			if n.Output != "" {
@@ -490,6 +503,29 @@ func loadRun(tx nodes.Tx, run nodes.Run, now time.Time) (l loaded, err error) {
 		l.Stages = append(l.Stages, s)
 	}
 	return l, nil
+}
+
+// givenOf is, by node, the artifacts no node of the run wrote, each at the first node that received it.
+func givenOf(tx nodes.Tx, made []nodes.Node) (map[string][]Given, error) {
+	known := map[string]bool{}
+	for _, n := range made {
+		known[n.Output] = true
+	}
+	out := map[string][]Given{}
+	for _, n := range made {
+		for _, id := range n.Inputs {
+			if known[id] {
+				continue
+			}
+			known[id] = true
+			a, err := tx.Artifact(id)
+			if err != nil {
+				return nil, err
+			}
+			out[n.ID] = append(out[n.ID], Given{ID: a.ID, Kind: string(a.Kind)})
+		}
+	}
+	return out, nil
 }
 
 // loadControl reads what was asked of the run: to pause it, or to stop its stage.

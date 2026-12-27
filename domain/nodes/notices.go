@@ -133,6 +133,10 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 	switch {
 	case e.Type == suspendedEvent:
 		p, err := tx.Project(e.Project)
+		// It may have been disconnected since.
+		if errors.Is(err, ErrNotFound) {
+			return out, false, nil
+		}
 		if err != nil || p.Suspended == "" {
 			return out, false, err
 		}

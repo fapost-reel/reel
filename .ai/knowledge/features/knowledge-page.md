@@ -12,7 +12,7 @@ paths:
   - adapters/delivery/laravel/resources/css/knowledge.css
   - domain/knowledge/about.go
 summary: "What the knowledge page promises: a verdict goes out for the text that was read, how marks are kept and fall, and what the page does when GitHub is silent."
-reviewed_at: 2026-12-24
+reviewed_at: 2026-12-27
 ---
 # The knowledge page
 
@@ -36,6 +36,8 @@ the page follows from that.
 - A verdict is offered only on the document and the text the person went to (`met`). A reading may change that text, or put another document in the
   place of one that waits no more, while the person looks elsewhere. The bar, always in sight, says so and leads to the new text. A list of the ways a
   text can change was tried first and missed one.
+- So the buttons stand in the row of the open document alone, by the owner's choice: a press needs no way to the bottom, and no row offers a verdict on a
+  text that is not read. In a narrow window they stand in the bar. The other rows say their mark in a word.
 - The marks are kept in the browser's tab, since the page reloads by itself when Reel restarts.
 - When GitHub is silent the page keeps the newer reading and the marks, and sends nothing. An older reading never takes a newer one's place.
 - `Shown` covers the linked file, so a proposal that links one shows it whole too. What is no UTF-8 text cannot be shown word for word,
@@ -59,6 +61,8 @@ the page follows from that.
 
 ## Decisions and rejected alternatives
 
+- The verdicts in the bar at the bottom, and as outlined or square buttons in the row — tried and rejected by the owner, 2026-12-27: the first is far from
+  the document, the others draw all the attention.
 - Sending each verdict at once — rejected by the owner, 2026-12-24: one press, one pull request.
 - A question before the page is left with marks — rejected: they are kept, and a reload Reel makes itself could not ask.
 - The text drawn as Markdown — rejected: what is approved is the source, and a drawn text hides parts of it.

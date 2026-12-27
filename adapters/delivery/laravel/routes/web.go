@@ -8,7 +8,6 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/autopilot"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/conversations"
-	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/decisions"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/knowledge"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/queue"
@@ -25,7 +24,6 @@ import (
 // Handlers answer the requests of the page.
 type Handlers struct {
 	Runs      *runs.Handler
-	Decisions *decisions.Handler
 	Autopilot *autopilot.Handler
 	Knowledge *knowledge.Handler
 	Queue     *queue.Handler
@@ -45,8 +43,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Get("/", h.Projects.Show)
 	r.Get("/projects/{project}", h.Runs.Show)
 	r.Get("/projects/{project}/runs/{run}", h.Runs.Show)
-	r.Get("/projects/{project}/decisions", h.Decisions.Index)
-	r.Get("/projects/{project}/waiting", h.Waiting.Show)
+	r.Get("/projects/{project}/waiting", h.Waiting.Moved)
 	r.Get("/projects/{project}/waiting/proposals/{proposal}/standing", h.Waiting.Standing).Timeout(0)
 	r.Post("/projects/{project}/proposals/{proposal}/take", h.Waiting.Take)
 	r.Post("/projects/{project}/proposals/{proposal}/decline", h.Waiting.Decline)
@@ -78,6 +75,7 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/autopilot", h.Autopilot.Set)
 	r.Post("/projects/{project}/autopilot/resume", h.Autopilot.Resume)
 	r.Post("/projects", h.Projects.Add)
+	r.Post("/projects/{project}/disconnect", h.Projects.Disconnect)
 	// It answers when the person has chosen, and the window has a limit of its own.
 	r.Post("/projects/folder", h.Projects.Choose).Timeout(0)
 	r.Get("/projects/{project}/tasks", h.Runs.Tasks)

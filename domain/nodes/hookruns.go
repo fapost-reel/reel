@@ -471,26 +471,32 @@ func (e *Engine) PlanScripts(ctx context.Context, run string, plan ScriptPlan) e
 
 // OpenScripts are the moments of runs with a script that is due or runs, the oldest first.
 func (e *Engine) OpenScripts(ctx context.Context) (out []MergeScripts, err error) {
-	err = e.Store.Read(ctx, func(tx Tx) error {
-		runs, err := tx.Runs(RunFilter{Status: RunCompleted})
-		if err != nil {
-			return err
-		}
-		for _, r := range runs {
-			for _, moment := range ScriptMoments {
-				s, err := ScriptsOf(tx, r.ID, moment)
-				if err != nil {
-					return err
-				}
-				if slices.ContainsFunc(s.List, func(one Script) bool { return one.State == ScriptDue || one.State == ScriptRunning }) {
-					out = append(out, MergeScripts{Run: r.ID, Project: r.Project, Moment: moment, Merged: s.Merged})
-				}
-			}
-		}
-		return nil
+	err = e.Store.Read(ctx, func(tx Tx) (err error) {
+		out, err = openScripts(tx, "")
+		return err
 	})
 	slices.SortFunc(out, byMerge)
 	return out, err
+}
+
+// openScripts are those of a project, of every one with "".
+func openScripts(tx Tx, project string) (out []MergeScripts, err error) {
+	runs, err := tx.Runs(RunFilter{Project: project, Status: RunCompleted})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range runs {
+		for _, moment := range ScriptMoments {
+			s, err := ScriptsOf(tx, r.ID, moment)
+			if err != nil {
+				return nil, err
+			}
+			if slices.ContainsFunc(s.List, func(one Script) bool { return one.State == ScriptDue || one.State == ScriptRunning }) {
+				out = append(out, MergeScripts{Run: r.ID, Project: r.Project, Moment: moment, Merged: s.Merged})
+			}
+		}
+	}
+	return out, nil
 }
 
 // onScript reads a script of a run in a transaction that may move it. The path may stand under each

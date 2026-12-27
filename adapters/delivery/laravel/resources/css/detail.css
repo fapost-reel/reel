@@ -1,11 +1,22 @@
 /* The line under the header, the node, the journal, the decisions and the dock. */
+.step-now {
+    display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: -5px 0; padding: 4px 12px; border: 1px solid var(--line2);
+    border-radius: var(--radius-control); background: var(--raise); text-align: left; cursor: pointer;
+}
+.step-now:hover { background: var(--sel); }
+.step-now.running { border-color: var(--clipr); background: var(--runbg); }
+.step-now.waiting { border-color: var(--clipw); background: var(--waitbg); }
+.step-now.failed { border-color: var(--clipf); background: var(--failbg); }
 .run-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
 .metrics { display: flex; flex-wrap: wrap; gap: 8px 24px; }
-.metrics div, .sum { display: flex; gap: 8px; }
+.metrics div { display: flex; gap: 8px; }
+/* The columns of .pairs, so that every number of a step stands in one. */
+.sum { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; }
 .metrics dt, .sum dt { color: var(--ink3); }
 .metrics dd { font-weight: 600; }
 .run-reason { flex-basis: 100%; }
-.sums { display: flex; flex-direction: column; gap: 4px; }
+.sums { display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
+.sums .sum { padding: 5px 0; border-top: 1px solid var(--line); }
 
 /* The class with its reason, and the criteria, between the run's line and its route. */
 .judged { display: flex; flex-direction: column; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -50,9 +61,18 @@
 .design-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .artifact-text.whole { max-height: none; overflow: visible; }
 .design .artifact-text + .artifact-text { padding-top: 12px; border-top: 1px solid var(--line); }
-.gate-jumps { padding: 12px 18px; border-bottom: 1px solid var(--line); }
 .remark { flex: none; max-width: 68ch; }
+.input-name, .input-file { display: flex; align-items: center; min-height: calc(var(--control-height) - 4px); }
+.input-file { gap: 12px; }
+.asked { display: flex; flex-direction: column; gap: 8px; max-width: 68ch; overflow-wrap: anywhere; }
+.asked + .asked { padding-top: 12px; border-top: 1px solid var(--line); }
+.asked h4 { font-size: 15px; }
+.asked ul { display: flex; flex-direction: column; gap: 4px; padding: 0; list-style: none; }
+.asked li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 12px; border-left: 2px solid var(--line2); }
+.asked li.recommended { border-left-color: var(--acc); font-weight: 600; }
+.asked .tag { font-weight: 400; }
 .attempts { display: flex; flex-direction: column; gap: 12px; }
+.attempts li { display: flex; flex-direction: column; gap: 8px; }
 .attempts p { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .journal-raw li { display: grid; grid-template-columns: 58px 146px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 4px 0; }
@@ -119,19 +139,10 @@ details[open] > .told-head .told-folded .icon { transform: none; }
 .option .c3 { flex: none; }
 /* The answer stays in sight under a long text. */
 .dock .actions.stay { position: sticky; bottom: -12px; margin-bottom: -12px; padding: 12px 0; background: inherit; }
-/* At a gate the decision stands in the page, as tall as it needs, and the bottom only leads there. */
-.dock.inline { max-height: none; overflow: visible; animation: none; border-top: 0; border-bottom: 1px solid var(--clipw); }
-.remark-on { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.gate-line {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; flex: none;
-    padding: 8px 18px; background: var(--waitbg); border-top: 1px solid var(--clipw);
-}
-.gate-line-text { flex: 1 1 12rem; min-width: 0; }
-.gate-line .btn { margin-left: auto; }
-/* One row on a phone, where the text needs the height: the decision says the same words. */
-@media (max-width: 719px) {
-    .gate-line-text { display: none; }
-}
+/* On the run's page it has a tab of its own, as tall as it needs. */
+.run-window > .dock { max-height: none; overflow: visible; animation: none; border-top: 0; border-bottom: 1px solid var(--clipw); }
+.run-window > .dock.quiet { border-bottom-color: var(--line2); }
+.remark-on, .gate-unread { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .send-preview { display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }
 .send-title { font-weight: 600; }
 

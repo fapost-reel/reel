@@ -286,12 +286,14 @@ const unreadable = (label: string) => ({ icon: 'failed', label, tone: 'fail' }) 
                     <section>
                         <h2>Specifications <span class="c3">{{ specs.length }}</span></h2>
                         <ul>
-                            <li v-for="s in specs" :key="s.id">
+                            <li v-for="s in specs" :key="s.id" class="know-row" :class="{ current: s.id === spec.id }">
                                 <button type="button" class="know-item" :aria-current="s.id === spec.id ? 'true' : undefined" @click="show(s.id)">
-                                    <b>{{ s.id }}</b>
-                                    <Status v-if="s.broken" :said="unreadable('Cannot be read')" />
-                                    <span v-else-if="s.epic" class="c3">on its epic</span>
-                                    <span v-else class="c3">{{ counts(s).done }} of {{ counts(s).total }}</span>
+                                    <span class="spec-name">
+                                        <b>{{ s.id }}</b>
+                                        <Status v-if="s.broken" :said="unreadable('Cannot be read')" />
+                                        <span v-else-if="s.epic" class="c3">on its epic</span>
+                                        <span v-else class="c3">{{ counts(s).done }} of {{ counts(s).total }}</span>
+                                    </span>
                                     <span class="c2">{{ s.broken || short(s) }}</span>
                                     <span v-if="!s.broken && !s.epic" class="meter" aria-hidden="true">
                                         <i :style="{ flexGrow: counts(s).done }" /><i class="filed" :style="{ flexGrow: counts(s).filed }" /><i class="none" :style="{ flexGrow: counts(s).total - counts(s).done - counts(s).filed }" />

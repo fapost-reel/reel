@@ -141,40 +141,10 @@ func TestRunEventsAreLimited(t *testing.T) {
 	})
 }
 
-func TestDecidedWithoutYou(t *testing.T) {
+func TestProjectsComeInTheOrderTheyWereAdded(t *testing.T) {
 	f := newFixture(t)
-	other, err := f.engine.AddProject(f.ctx, "/work/other")
+	_, err := f.engine.AddProject(f.ctx, "/work/other")
 	f.must(err)
-	f.put(func(tx nodes.Tx) error {
-		for _, d := range []struct {
-			project, choice string
-			by              journal.Actor
-		}{
-			{f.project.ID, "first", journal.Autopilot},
-			{f.project.ID, "a person's", journal.Person},
-			{other.ID, "another project's", journal.Autopilot},
-			{f.project.ID, "second", journal.Autopilot},
-			{f.project.ID, "third", journal.Autopilot},
-		} {
-			if err := tx.AppendDecision(nodes.Decision{Scope: journal.Scope{Project: d.project}, Kind: "answer", Choice: d.choice, By: d.by}); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	for limit, want := range map[int]string{0: "third,second,first", 2: "third,second"} {
-		f.read(func(tx nodes.Tx) error {
-			list, err := tx.AutopilotDecisions(f.project.ID, limit)
-			var got []string
-			for _, d := range list {
-				got = append(got, d.Choice)
-			}
-			if strings.Join(got, ",") != want {
-				t.Errorf("limit %d: got %q, want %q", limit, strings.Join(got, ","), want)
-			}
-			return err
-		})
-	}
 	f.read(func(tx nodes.Tx) error {
 		list, err := tx.Projects()
 		var got []string

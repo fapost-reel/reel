@@ -1,11 +1,11 @@
-/* A conversation with an agent about a step, at the bottom of the run's page. */
-.conversation { display: flex; flex-direction: column; flex: none; min-width: 0; border-top: 1px solid var(--line2); background: var(--pane); overflow-wrap: anywhere; animation: rise 160ms ease-out; }
+/* A conversation with an agent about a step, in a tab of the run's page. */
+.conversation { display: flex; flex-direction: column; flex: none; min-width: 0; min-height: 100%; background: var(--pane); overflow-wrap: anywhere; }
 .conversation-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 18px; }
 .conversation-bar h2 { font-size: 14px; font-weight: 600; }
 .conversation-bar p { flex: 1 1 12rem; min-width: 0; }
 .conversation-bar > .btn, .conversation-bar > .actions { margin-left: auto; }
 .conversation-line { display: flex; align-items: center; gap: 8px; padding: 0 18px 8px; }
-.conversation .terminal-frame { height: clamp(180px, 40vh, 480px); padding: 12px 18px; }
+.conversation .terminal-frame { flex: 1 0 320px; height: 320px; padding: 12px 18px; }
 .conversation > .c3 { padding: 4px 18px; }
 /* The frame reaches the edges of the page, so its outline stands inside. */
 .conversation .terminal-frame:focus-within { outline-offset: -2px; }
@@ -22,6 +22,7 @@
 
 /* The conversations of a project: the past ones, the terminal, what waits. */
 .talks { display: grid; grid-template-columns: minmax(200px, 256px) minmax(0, 1fr) minmax(240px, 340px); height: 100%; min-height: 0; overflow-wrap: anywhere; }
+.talks.two { grid-template-columns: minmax(200px, 256px) minmax(0, 1fr); }
 .talks > section { min-width: 0; min-height: 0; overflow: auto; }
 .talks-past { border-right: 1px solid var(--line); }
 .talks-spent { padding: 8px 12px; border-bottom: 1px solid var(--line); }
@@ -34,7 +35,7 @@
 .terminal-refused { overflow-wrap: anywhere; }
 .stale .talks { opacity: .5; }
 @media (max-width: 1099px) {
-    .talks { grid-template-columns: minmax(0, 1fr); height: auto; }
+    .talks, .talks.two { grid-template-columns: minmax(0, 1fr); height: auto; }
     .talks > section { overflow: visible; }
     .talks-main { order: -1; }
     .talks-past, .talks-waiting { border: 0; border-top: 1px solid var(--line); }

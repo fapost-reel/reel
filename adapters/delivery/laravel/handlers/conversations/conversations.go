@@ -42,7 +42,7 @@ type Lives interface {
 
 type Handler struct {
 	Store nodes.Store
-	// Waiting reads the list beside the terminal, as the page "Waiting for you" shows it.
+	// Waiting reads the list beside the terminal.
 	Waiting *waiting.Handler
 	// Talks is nil where no conversation is held, and No says why.
 	Talks Talks

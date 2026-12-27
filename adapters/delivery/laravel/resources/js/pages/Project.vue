@@ -8,11 +8,9 @@ import AppLayout from '../components/AppLayout.vue'
 import CancelRun from '../components/CancelRun.vue'
 import Conversation from '../components/Conversation.vue'
 import CopyId from '../components/CopyId.vue'
-import Design from '../components/Design.vue'
 import Dock from '../components/Dock.vue'
 import Findings from '../components/Findings.vue'
 import FirstRunBlock from '../components/FirstRun.vue'
-import GateLine from '../components/GateLine.vue'
 import Icon from '../components/Icon.vue'
 import IssueChange from '../components/IssueChange.vue'
 import Judged from '../components/Judged.vue'
@@ -21,6 +19,7 @@ import NodePanel from '../components/NodePanel.vue'
 import OutsidePanel from '../components/OutsidePanel.vue'
 import Paused from '../components/Paused.vue'
 import RouteTable from '../components/RouteTable.vue'
+import RunArtifacts from '../components/RunArtifacts.vue'
 import RunControl from '../components/RunControl.vue'
 import RunStatus from '../components/RunStatus.vue'
 import SidePanel from '../components/SidePanel.vue'
@@ -28,9 +27,11 @@ import TalkWaits from '../components/TalkWaits.vue'
 import TaskRuns from '../components/TaskRuns.vue'
 import { useClock } from '../clock'
 import { holdsThree } from '../gate'
+import { stepOf } from '../route'
 import { merge } from '../live'
+import { mark } from '../scripts'
 import { choose, frameProps, reload, useLive } from '../socket'
-import type { FirstRun, Frame, IssueSeen, JournalPart, Node, Run, Talk, Tracker, Waiting } from '../types'
+import type { DocumentKind, FirstRun, Frame, IssueSeen, JournalPart, Node, Run, Talk, Tracker, Waiting } from '../types'
 
 const props = defineProps<Frame & { run: Run | null; node: Node | null; journal: JournalPart; waiting: Waiting | null; issue?: IssueSeen | null; tracker?: Tracker; talk?: Talk | null; first?: FirstRun }>()
 
@@ -50,10 +51,56 @@ function act(path: string, data: Record<string, unknown> = {}) {
 }
 /** What the yes of this run was to, in words. */
 const texts = computed(() => (props.run && holdsThree(props.run.class, props.run.stages) ? 'the specification, the alternatives and the design' : 'the design'))
-// A gate that can be read is decided in the page, after its documents; any other stop at the bottom.
 const gate = computed(() => (props.run && props.waiting?.need === 'gate' ? props.waiting.gate : null))
 const unshipped = computed(() => props.run?.status === 'completed' && !props.run.stages.some((s) => s.name === 'ship'))
 
+type View = 'work' | 'artifacts' | 'talk' | 'decision'
+/** What the list of artifacts holds beside what the stages made. */
+const others = computed(() => {
+    const { run, issue } = props
+    if (!run) return []
+    const list: { item: string; name: string; asks?: boolean }[] = []
+    if (run.judged || run.criteria || (run.runs?.length ?? 0) > 1 || issue) list.push({ item: 'task', name: 'Class and criteria' })
+    if (run.findings?.length) list.push({ item: 'findings', name: 'Findings ' + run.findings.length, asks: run.status === 'waiting' && run.need === 'review' })
+    if (run.scripts) list.push({ item: 'scripts', name: 'After the merge', asks: !!mark(run.script) })
+    return list
+})
+/** The tabs under the run's line. */
+const views = computed(() => {
+    const list: { view: View; name: string; asks?: boolean }[] = [
+        { view: 'work', name: 'Stages and journal' },
+        { view: 'artifacts', name: 'Artifacts', asks: others.value.some((o) => o.asks) },
+    ]
+    if (talking.value) list.push({ view: 'talk', name: 'Conversation', asks: talking.value === 'agreement' || (talking.value === 'broken' && props.run?.status === 'waiting') })
+    // A pause asks for nothing, so it is not in the colour of waiting.
+    if (decides.value) list.push(props.waiting?.need === 'paused' ? { view: 'decision', name: 'Paused' } : { view: 'decision', name: 'Your decision', asks: true })
+    return list
+})
+const picked = ref<View>('work')
+const view = computed<View>(() => (views.value.some((v) => v.view === picked.value) ? picked.value : 'work'))
+/** What is chosen in the list of artifacts, "" until the person chooses. */
+const chosenItem = ref('')
+const item = computed({
+    get: () => {
+        const documents = props.waiting?.gate?.documents ?? []
+        const there = chosenItem.value === 'node' || chosenItem.value.startsWith('file:') || documents.some((d) => d.kind === chosenItem.value) || others.value.some((o) => o.item === chosenItem.value)
+        if (there) return chosenItem.value
+        return others.value.find((o) => o.asks)?.item ?? documents[0]?.kind ?? (props.node?.output ? 'node' : (others.value[0]?.item ?? 'node'))
+    },
+    set: (to) => (chosenItem.value = to),
+})
+/** The documents of the gate that were on the screen. A yes is given only once each was. */
+const seen = ref(new Set<string>())
+// Another run, or another thing to decide, starts from the stages again.
+watch(
+    () => [props.run?.id, props.waiting?.node, props.waiting?.stop, props.waiting?.gate?.digest].join(),
+    () => {
+        // To discuss a stage may stop it, and the conversation stays in sight.
+        if (picked.value !== 'talk') picked.value = 'work'
+        chosenItem.value = ''
+        seen.value.clear()
+    },
+)
 /** A cancelled manual run whose task has not been run again since. */
 const startsAgain = computed(() => {
     const run = props.run
@@ -122,6 +169,14 @@ function showNode(id: string) {
     )
 }
 
+/** Where the run is now, whatever the person looks at. */
+const step = computed(() => (props.run ? stepOf(props.run, props.waiting) : null))
+function showStep() {
+    picked.value = 'work'
+    if (step.value?.node) showNode(step.value.node)
+    else chosen.value = step.value?.stage
+}
+
 // The conversation this window has open. It stays while the person looks at another node.
 const chat = ref<{ n: number; node: string; stage: string; ask: string; continues: boolean } | null>(null)
 let opened = 0
@@ -141,6 +196,7 @@ function discuss(node: string, stage: string) {
     // What is known of a node is what was shown of it.
     const known = props.node?.id === node ? props.node.discuss : undefined
     broke.value = ''
+    picked.value = 'talk'
     chat.value = { n: ++opened, node, stage, ask: known?.ask ?? '', continues: !!known?.continues }
 }
 function chatOver(why = '') {
@@ -153,7 +209,7 @@ const draft = computed(() => props.talk?.draft ?? null)
 const gateDraft = computed(() => (gate.value && draft.value?.text && ['design', 'specify', 'alternatives'].includes(draft.value.stage) ? draft.value : null))
 const address = computed(() => '/projects/' + props.project.id + '/runs/' + props.run?.id)
 
-/** What the conversations put in the dock's place; "" leaves the dock as it is. */
+/** What there is to show of a conversation; "" when there is none. */
 const talking = computed<'' | 'chat' | 'agreement' | 'ending' | 'elsewhere' | 'broken'>(() => {
     const talk = props.talk
     if (!props.run) return ''
@@ -163,9 +219,21 @@ const talking = computed<'' | 'chat' | 'agreement' | 'ending' | 'elsewhere' | 'b
     if (!draft.value && talk && talk.name === mine.value && !talk.how) return 'ending'
     if (talk?.live && talk.name !== mine.value) return 'elsewhere'
     if (!draft.value && talk?.holds && !talk.live && talk.how !== 'agreement' && talk.how) return 'broken'
-    // The dock of another stop would offer to cancel the run.
     return props.waiting?.need === 'discussed' && !draft.value ? 'broken' : ''
 })
+
+/** Whether something waits for the person's word. A conversation holds the run and stands before any stop but a gate. */
+const decides = computed(() => !!props.run && (!!gate.value || (!talking.value && (!!props.waiting || !!props.run.asked))))
+
+// Watched here, for the tabs ask what is above.
+watch([view, item, gate], () => {
+    if (view.value === 'artifacts' && gate.value?.documents.some((d) => d.kind === item.value)) seen.value.add(item.value)
+}, { flush: 'post' })
+const unread = computed(() => (gate.value?.documents ?? []).map((d) => d.kind).filter((kind) => !seen.value.has(kind)))
+function read(document: DocumentKind) {
+    picked.value = 'artifacts'
+    chosenItem.value = document
+}
 
 // The agreement is about one node: what it says of running again is there.
 watch(
@@ -206,9 +274,8 @@ function loadOlder() {
         </template>
 
         <FirstRunBlock v-if="!run" :key="project.id" :project="project.id" :autopilot="autopilot" :first="first" />
-        <template v-else>
-            <RunStatus :run="run" :clock="clock" />
-            <TaskRuns :key="run.id" :runs="run.runs ?? []" :current="run.id" :address="'/projects/' + project.id + '/runs/'" :now="now" />
+        <div v-else class="run-view">
+            <RunStatus :run="run" :clock="clock" :step="step" @step="showStep" />
             <p v-if="run.status === 'superseded' && run.next" class="banner quiet superseded">
                 <Icon name="pending" />
                 <span class="banner-text">
@@ -216,7 +283,6 @@ function loadOlder() {
                     <Link :href="'/projects/' + project.id + '/runs/' + run.next">Open the next run</Link>
                 </span>
             </p>
-            <Judged :run="run" :address="'/projects/' + project.id + '/runs/'" />
             <p v-if="unshipped" class="banner quiet"><Icon name="pending" /><span class="banner-text">This route has no ship stage; nothing was sent.</span></p>
             <p v-if="run.left" class="banner quiet"><Icon name="pending" /><span class="banner-text">In the checkout: {{ run.left }}</span></p>
             <!-- Without a word of what was left the folder may be clean, or not looked at yet. -->
@@ -228,73 +294,84 @@ function loadOlder() {
             <p v-if="run.approved" class="banner quiet">
                 <Icon name="pending" /><span class="banner-text">{{ run.approved.by === 'reel' ? 'Reel approved ' + texts + ' itself: this run goes without stops.' : 'You approved ' + texts + '.' }}</span>
             </p>
-            <!-- First, so that it is what the person sees above the question. -->
-            <Design v-if="waiting?.gate" :key="[waiting.node, waiting.stop, waiting.gate.digest].join()" :gate="waiting.gate" />
-            <Dock v-if="gate && waiting" inline :waiting="waiting" :run-class="run.class" :busy="busy" :pause="pauseAsked" :talk="talk" :talking="!!chat || !!talk?.live" @act="act" @discuss="discuss" />
-            <RouteTable :stages="run.stages" :outside="run.outside" :completed="run.status === 'completed'" :clock="clock" :node="node?.id" :stage="(stage ?? outside)?.name" @node="showNode" @stage="chosen = $event" />
-            <AfterMerge
-                v-if="run.scripts"
-                :key="run.id"
-                :scripts="run.scripts"
-                :address="'/projects/' + project.id + '/runs/' + run.id"
-                :settings="'/projects/' + project.id + '/settings'"
-                :clock="clock"
-            />
-            <Findings v-if="run.findings?.length" :findings="run.findings" :waits="run.status === 'waiting' && run.need === 'review'" />
-            <!-- Keyed by the task: an answer about one issue never stands under another. -->
-            <IssueChange v-if="issue" :key="project.id + '/' + run.task" :project="project.id" :task="run.task" :issue="issue" :tracker="tracker" />
-            <div class="detail">
-                <OutsidePanel v-if="outside" :stage="outside" :clock="clock" :busy="busy" @end="act('end-external', $event)" />
-                <NodePanel v-else :project="project.id" :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" :busy="busy" :talking="!!chat" @again="act('check-again', { left: $event })" @stop="act('stop', $event)" @hold="act('hold-merge', $event)" @discuss="discuss($event, node!.stage)" />
-                <SidePanel :key="run.id" :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" :history="run.history ?? []" :outside="run.outside" :root="journal.root ?? ''" :repairs="journal.repairs ?? 0" :now="clock" @older="loadOlder" />
-            </div>
-        </template>
-
-        <template #dock>
             <p v-if="refusal" class="banner fails" role="alert"><Icon name="failed" class="tone-fail" /><span class="banner-text">{{ refusal }}</span></p>
             <p v-if="broke && talking !== 'broken'" class="banner fails" role="alert"><Icon name="failed" class="tone-fail" /><span class="banner-text">{{ broke }}</span></p>
-            <Conversation
-                v-if="run && chat"
-                :key="chat.n"
-                :address="address"
-                :run="run"
-                :node="chat.node"
-                :stage="chat.stage"
-                :ask="chat.ask"
-                :continues="chat.continues"
-                :note="talk?.name === mine ? talk.note : ''"
-                @started="mine = $event"
-                @ended="chatOver()"
-                @broke="chatOver"
-            />
-            <Agreement
-                v-else-if="talking === 'agreement'"
-                :key="draft!.digest"
-                :address="address"
-                :draft="draft!"
-                :discuss="node?.id === draft!.node ? node.discuss : undefined"
-                :stops="run!.stoppable?.node === draft!.node"
-                :note="talk!.note"
-                @again="discuss(draft!.node, draft!.stage)"
-            />
-            <section v-else-if="talking === 'ending'" class="dock quiet" aria-label="Conversation">
-                <p role="status">The conversation is ending.</p>
-            </section>
-            <TalkWaits
-                v-else-if="talking === 'elsewhere' || talking === 'broken'"
-                :address="address"
-                :run="run!"
-                :waiting="waiting"
-                :talk="talk ?? null"
-                :elsewhere="talking === 'elsewhere'"
-                :why="talk?.name === mine ? broke : ''"
-                @again="discuss(talk!.node, talk!.stage)"
-            />
-            <GateLine v-if="gate" :documents="gate.documents.length" />
-            <template v-else-if="talking" />
-            <Paused v-else-if="run && waiting?.need === 'paused'" :run="run" :waiting="waiting" :busy="busy" :clock="clock" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
-            <Dock v-else-if="run && waiting" :pause="pauseAsked" :stopped="run.stopped" :waiting="waiting" :run-class="run.class" :busy="busy" :findings="run.findings" :address="'/projects/' + project.id + '/runs/' + run.id" @act="act" />
-            <MergeAsk v-else-if="run?.asked" :asked="run.asked" :own="run.own" :busy="busy" @answer="act('merge', $event)" />
-        </template>
+            <div class="run-tabs" role="group" aria-label="Show of the run">
+                <button v-for="v in views" :key="v.view" type="button" class="run-tab" :class="{ asks: v.asks }" :aria-label="v.asks ? v.name + ', waits for you' : undefined" :aria-pressed="v.view === view" @click="picked = v.view"><Icon v-if="v.asks" name="waiting" />{{ v.name }}</button>
+            </div>
+            <!-- Hidden, never taken away: what was written, unfolded or scrolled to is there on the way back. -->
+            <div v-show="view === 'work'" class="run-window run-work">
+                <RouteTable :step="step" :stages="run.stages" :outside="run.outside" :completed="run.status === 'completed'" :clock="clock" :node="node?.id" :stage="(stage ?? outside)?.name" @node="showNode" @stage="chosen = $event" />
+                <div class="detail">
+                    <OutsidePanel v-if="outside" :stage="outside" :clock="clock" :busy="busy" @end="act('end-external', $event)" />
+                    <NodePanel v-else :project="project.id" :node="node" :stage="stage" :base-commit="run.baseCommit" :run="run" :clock="clock" :busy="busy" :talking="!!chat" @again="act('check-again', { left: $event })" @stop="act('stop', $event)" @hold="act('hold-merge', $event)" @discuss="discuss($event, node!.stage)" />
+                    <SidePanel :key="run.id" :events="held.events" :stages="run.stages" :older="held.older" :live="connection === 'live'" :history="run.history ?? []" :outside="run.outside" :root="journal.root ?? ''" :repairs="journal.repairs ?? 0" :now="clock" @older="loadOlder" />
+                </div>
+            </div>
+            <div v-show="view === 'artifacts'" class="run-window">
+                <RunArtifacts v-model="item" :stages="run.stages" :node="node" :gate="waiting?.gate" :gate-key="[waiting?.node, waiting?.stop, waiting?.gate?.digest].join()" :others="others" @node="showNode">
+                    <div v-show="item === 'task'">
+                        <Judged :run="run" :address="'/projects/' + project.id + '/runs/'" />
+                        <TaskRuns :key="run.id" :runs="run.runs ?? []" :current="run.id" :address="'/projects/' + project.id + '/runs/'" :now="now" />
+                        <!-- Keyed by the task: an answer about one issue never stands under another. -->
+                        <IssueChange v-if="issue" :key="project.id + '/' + run.task" :project="project.id" :task="run.task" :issue="issue" :tracker="tracker" />
+                    </div>
+                    <Findings v-if="run.findings?.length" v-show="item === 'findings'" :findings="run.findings" :waits="run.status === 'waiting' && run.need === 'review'" />
+                    <AfterMerge
+                        v-if="run.scripts"
+                        v-show="item === 'scripts'"
+                        :key="run.id"
+                        :scripts="run.scripts"
+                        :address="'/projects/' + project.id + '/runs/' + run.id"
+                        :settings="'/projects/' + project.id + '/settings'"
+                        :clock="clock"
+                    />
+                </RunArtifacts>
+            </div>
+            <div v-if="talking" v-show="view === 'talk'" class="run-window">
+                <Conversation
+                    v-if="chat"
+                    :key="chat.n"
+                    :address="address"
+                    :run="run"
+                    :node="chat.node"
+                    :stage="chat.stage"
+                    :ask="chat.ask"
+                    :continues="chat.continues"
+                    :note="talk?.name === mine ? talk.note : ''"
+                    @started="mine = $event"
+                    @ended="chatOver()"
+                    @broke="chatOver"
+                />
+                <Agreement
+                    v-else-if="talking === 'agreement'"
+                    :key="draft!.digest"
+                    :address="address"
+                    :draft="draft!"
+                    :discuss="node?.id === draft!.node ? node.discuss : undefined"
+                    :stops="run.stoppable?.node === draft!.node"
+                    :note="talk!.note"
+                    @again="discuss(draft!.node, draft!.stage)"
+                />
+                <section v-else-if="talking === 'ending'" class="dock quiet" aria-label="Conversation">
+                    <p role="status">The conversation is ending.</p>
+                </section>
+                <TalkWaits
+                    v-else-if="talking === 'elsewhere' || talking === 'broken'"
+                    :address="address"
+                    :run="run"
+                    :waiting="waiting"
+                    :talk="talk ?? null"
+                    :elsewhere="talking === 'elsewhere'"
+                    :why="talk?.name === mine ? broke : ''"
+                    @again="discuss(talk!.node, talk!.stage)"
+                />
+            </div>
+            <div v-if="decides" v-show="view === 'decision'" class="run-window">
+                <Paused v-if="waiting?.need === 'paused'" :run="run" :waiting="waiting" :busy="busy" :clock="clock" :address="address" @act="act" />
+                <Dock v-else-if="waiting" :away="view !== 'decision'" :waiting="waiting" :run-class="run.class" :busy="busy" :pause="pauseAsked" :stopped="run.stopped" :findings="run.findings" :address="address" :talk="talk" :talking="!!chat || !!talk?.live" :unread="unread" @read="read" @act="act" @discuss="discuss" />
+                <MergeAsk v-else-if="run.asked" :asked="run.asked" :own="run.own" :busy="busy" @answer="act('merge', $event)" />
+            </div>
+        </div>
     </AppLayout>
 </template>

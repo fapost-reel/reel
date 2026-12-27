@@ -384,7 +384,7 @@ func (e *Engine) receipt(ctx context.Context, f reviewFacts) (*jigformat.Receipt
 func (e *Engine) writeReviews(ctx context.Context) error {
 	newest := map[[2]string]Run{}
 	if err := e.Store.Read(ctx, func(tx Tx) error {
-		runs, err := tx.Runs(RunFilter{})
+		runs, err := connectedRuns(tx, RunFilter{})
 		for _, r := range runs {
 			newest[[2]string{r.Project, r.Task}] = r
 		}

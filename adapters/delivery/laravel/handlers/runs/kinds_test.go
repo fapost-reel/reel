@@ -34,7 +34,7 @@ var noKinds = strings.Fields(`agreement.json alternatives.md before.md brief.jso
 var notOfARun = strings.Fields(`autopilot.resumed autopilot.suspended autopilot.switched brief.changed_outside
 	conversation.ended conversation.started dialog.ended dialog.started issue.read issue.reading machine.notices machine.parallel project.account
 	project.added project.check_access project.check_place project.checks_wait project.conversations
-	project.depth project.git_changed project.home_tools project.git_looked project.parallel project.reach
+	project.connected project.depth project.disconnected project.git_changed project.home_tools project.git_looked project.parallel project.reach
 	project.scripts_allowed project.scripts_off project.tracker_allowed pull.watching queue.changed
 	queue.prune_failed queue.pruned task.added task.edited task.queued tasks.filed`)
 

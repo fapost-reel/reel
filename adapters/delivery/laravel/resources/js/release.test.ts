@@ -37,7 +37,7 @@ beforeEach(() => {
 
 const frame = {
     projects: [], project: { id: 'p', name: 'shop', path: '/shop' }, autopilot: { position: 'free' as const, suspended: '', reach: 'merge' as const },
-    runs: [], decided: [], decidedCount: 0, now: '2026-12-25T09:05:00Z',
+    runs: [], now: '2026-12-25T09:05:00Z',
 }
 const layout = { template: '<div><slot name="title" /><slot /><slot name="dock" /></div>' }
 async function show(forge?: Forge) {
@@ -598,7 +598,8 @@ describe('the release page', () => {
     it('stands in the rail after the queue', () => {
         const rail = mount(Rail, { props: { href: '/projects/p', section: 'release' }, global: { stubs: { Link: { template: '<a><slot /></a>' } } } })
         const names = rail.findAll('a').map((a) => a.attributes('aria-label'))
-        expect(names.slice(4, 7)).toEqual(['Queue', 'Release', 'Specs'])
+        const queue = names.indexOf('Queue')
+        expect(names.slice(queue, queue + 3)).toEqual(['Queue', 'Release', 'Specs'])
         expect(rail.find('[aria-current="page"]').attributes('aria-label')).toBe('Release')
     })
 })

@@ -1,28 +1,25 @@
 /* The rail, the list beside the page and the header. */
-.shell { display: flex; height: 100vh; height: 100dvh; }
+/* Holds what is placed absolutely, the words for a screen reader too: else a long list makes the page itself scroll. */
+.shell { position: relative; display: flex; height: 100vh; height: 100dvh; overflow: hidden; overflow: clip; }
 .rail { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; width: 48px; padding: 12px 0; }
 .rail-item { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; color: var(--ink2); }
 .rail-item:hover, .rail-item.on { background: var(--sel); color: var(--ink); }
+.rail-theme { margin-top: auto; }
 .rail-count { position: absolute; top: -2px; right: -4px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--wait); color: var(--onacc); font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; }
 
 .side { display: flex; flex-direction: column; flex: none; width: 256px; padding: 0 8px 8px 0; background: var(--bg); }
 .side-head { display: flex; align-items: center; gap: 4px; flex: none; height: 46px; }
-.switcher { display: flex; flex: 1; }
-.switcher select {
-    height: var(--control-height); padding: 0 8px; border: 1px solid var(--line2);
-    border-radius: var(--radius-control); background: var(--raise); font-weight: 600;
-}
-.switcher select { width: 100%; }
-.run-task-button { margin: 0 0 8px 8px; }
+.switcher { flex: 1; font-weight: 600; }
 .list-close { display: none; }
-.runs { flex: 1; min-height: 0; overflow: auto; }
+.runs { position: relative; flex: 1; min-height: 0; overflow: auto; }
 .runs-none { padding: 8px; }
 .run-item {
     display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 4px 8px; align-items: center;
     padding: 8px; border-radius: 6px; color: var(--ink); text-decoration: none;
 }
 .run-item:hover { background: var(--sel); }
-.run-item[aria-current] { background: var(--pane); box-shadow: 0 0 0 1px var(--line2); }
+/* Inside the row: the list scrolls, and cuts off what lies outside it. */
+.run-item[aria-current] { background: var(--pane); box-shadow: inset 0 0 0 1px var(--line2); }
 /* The head of the finished, as that of a phase of a roadmap. */
 .runs-fold { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px; background: none; border: 0; border-radius: 6px; font-weight: 600; text-align: left; cursor: pointer; }
 .runs-fold:hover { background: var(--sel); }
@@ -30,7 +27,9 @@
 .runs-fold .c3 { font-weight: 400; }
 .runs-fold.shut .icon { transform: rotate(-90deg); }
 .run-task { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.strip { grid-column: 2 / -1; display: inline-flex; gap: 2px; }
+.run-steps { grid-column: 2 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.run-class { flex: none; font-size: 12.5px; line-height: 1.2; color: var(--ink2); }
+.strip { display: inline-flex; gap: 2px; }
 .strip i { width: 9px; height: 4px; border-radius: 1px; background: var(--line2); }
 .strip i.running { background: var(--clipr); }
 .strip i.done { background: var(--clip); }
@@ -38,10 +37,6 @@
 .strip i.failed { background: var(--clipf); }
 /* Hollow: it began and was called off. */
 .strip i.cancelled { background: none; box-shadow: inset 0 0 0 1px var(--ink3); }
-.decided { display: flex; flex-direction: column; gap: 8px; flex: none; max-height: 40%; overflow: auto; padding: 12px 8px 4px; border-top: 1px solid var(--line); }
-.decided h2 a { color: var(--ink); text-decoration: none; }
-.decided ul { display: flex; flex-direction: column; gap: 8px; }
-.decided li { display: flex; flex-direction: column; overflow-wrap: anywhere; }
 
 .main { display: flex; flex-direction: column; flex: 1; min-width: 0; background: var(--pane); border-left: 1px solid var(--line); }
 .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; flex: none; min-height: 46px; padding: 4px 18px; border-bottom: 1px solid var(--line); }
@@ -52,9 +47,9 @@
 .reaches { white-space: nowrap; }
 .list-button { display: none; }
 .content { flex: 1; min-height: 0; overflow: auto; }
-.stale .content, .stale .runs, .stale .decided, .stale .dock, .stale .gate-line { opacity: .5; }
-/* The decision in the page is dimmed with the page, not twice. */
-.stale .dock.inline { opacity: 1; }
+.stale .content, .stale .runs, .stale .dock { opacity: .5; }
+/* What stands in the page is dimmed with the page, not twice. */
+.stale .run-window > :is(.dock, .conversation) { opacity: 1; }
 
 @media (max-width: 1099px) {
     .list-button { display: inline-flex; }
@@ -71,7 +66,8 @@
     :root { --control-height: 36px; }
     .shell { flex-direction: column; }
     .main { order: 1; min-height: 0; border-left: 0; }
-    .rail { order: 2; flex-direction: row; justify-content: center; gap: 6px; width: auto; padding: 4px 0; border-top: 1px solid var(--line); }
+    .rail { order: 2; flex-direction: row; justify-content: space-between; gap: 0; width: auto; padding: 4px 12px; border-top: 1px solid var(--line); }
+    .rail-theme { margin-top: 0; }
     .side.open { left: 0; }
     .autopilot { flex-wrap: wrap; }
 }
@@ -84,6 +80,14 @@
     background: var(--raise); border: 1px solid var(--line2); border-radius: var(--radius-overlay);
     box-shadow: 0 8px 24px var(--line);
 }
+.window-shade { position: fixed; z-index: 4; inset: 0; background: color-mix(in srgb, var(--bg) 70%, transparent); }
+/* One to read in: its head stays while the text scrolls. */
+.window.shaded { z-index: 5; }
+.window.wide { z-index: 5; width: min(860px, calc(100vw - 24px)); max-height: calc(100dvh - 80px); padding: 0 18px 18px; background: var(--pane); }
+.window.wide > .window-head { position: sticky; z-index: 1; top: 0; margin: 0 -18px; padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--pane); }
+.window.wide .artifact { padding-top: 0; border-top: 0; }
+.window.wide .artifact > h3 { font-weight: 400; color: var(--ink3); }
+.window.wide .artifact-text { max-width: none; max-height: none; overflow: visible; }
 .window-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tasks { display: flex; flex-direction: column; gap: 8px; }
 .tasks li { display: flex; flex-direction: column; gap: 4px; }

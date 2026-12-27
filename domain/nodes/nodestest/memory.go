@@ -95,9 +95,14 @@ func keep[T any](list []T, match func(T) bool) []T {
 }
 
 func (r *records) Project(id string) (nodes.Project, error) {
-	return find(r.projects, func(p nodes.Project) bool { return p.ID == id })
+	return find(r.projects, func(p nodes.Project) bool { return p.ID == id && !p.Disconnected })
 }
-func (r *records) Projects() ([]nodes.Project, error) { return slices.Clone(r.projects), nil }
+func (r *records) Projects() ([]nodes.Project, error) {
+	return keep(r.projects, func(p nodes.Project) bool { return !p.Disconnected }), nil
+}
+func (r *records) Disconnected() ([]nodes.Project, error) {
+	return keep(r.projects, func(p nodes.Project) bool { return p.Disconnected }), nil
+}
 func (r *records) InsertProject(p nodes.Project) error {
 	r.projects = append(r.projects, p)
 	return nil
@@ -228,14 +233,6 @@ func (r *records) AppendDecision(d nodes.Decision) error {
 }
 func (r *records) Decisions(run string) ([]nodes.Decision, error) {
 	return keep(r.decisions, func(d nodes.Decision) bool { return d.Run == run }), nil
-}
-func (r *records) AutopilotDecisions(project string, limit int) ([]nodes.Decision, error) {
-	out := keep(r.decisions, func(d nodes.Decision) bool { return d.Project == project && d.By == journal.Autopilot })
-	slices.Reverse(out)
-	if limit > 0 && len(out) > limit {
-		out = out[:limit]
-	}
-	return out, nil
 }
 func (r *records) AppendFinding(f nodes.Finding) error {
 	if err := f.Validate(); err != nil {

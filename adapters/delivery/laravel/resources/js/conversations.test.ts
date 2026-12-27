@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import Conversations from './pages/Conversations.vue'
 import { daemon, socket, Socket } from './testterminal'
-import type { ConversationRow, Frame, Spent, WaitingList } from './types'
+import type { ConversationRow, Frame, Proposal, Spent, WaitingItem, WaitingList } from './types'
 
 vi.mock('./socket', () => ({ frameProps: ['runs'], useLive: () => ref('live') }))
 vi.mock('@inertiajs/vue3', () => ({
@@ -20,14 +20,14 @@ afterEach(() => {
 
 const frame: Frame = {
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
-    runs: [], decided: [], decidedCount: 0, now: '2026-01-01T12:00:00Z',
+    runs: [], now: '2026-01-01T12:00:00Z',
 }
 const empty: WaitingList = { important: [], rest: [], outdated: [], decided: [] }
 const row = (name: string, more: Partial<ConversationRow> = {}): ConversationRow => ({
     name, previous: '', continuedIn: '', live: false, startedAt: '2026-01-01T10:00:00Z', endedAt: '2026-01-01T10:30:00Z',
     end: 'closed', continue: false, why: '', cost: 0.42, links: [], ...more,
 })
-const show = (sessions: ConversationRow[] = [], more: { spent?: Spent; unavailable?: string } = {}) =>
+const show = (sessions: ConversationRow[] = [], more: { spent?: Spent; unavailable?: string; list?: WaitingList } = {}) =>
     mount(Conversations, {
         props: { ...frame, sessions, list: empty, spent: { usd: 0, counted: 0, missing: 0 }, unavailable: '', ...more },
         attachTo: document.body,
@@ -42,12 +42,36 @@ describe('the page of a project’s conversations', () => {
         const asked = daemon(async () => ({ id: 't1', talk: 'dialog-a', error: '' }))
         const page = show()
         expect(page.text()).toContain('No conversations yet')
-        expect(page.text()).toContain('Nothing waits for you.')
+        expect(page.find('#proposals').exists()).toBe(false)
         await button(page, 'Start a conversation')!.trigger('click')
         expect(page.text()).toContain('Starting the agent.')
         await flushPromises()
         expect(posted(asked)).toEqual([['/projects/p/conversations/talk', { continue: '' }]])
         expect(socket().url).toContain('/terminals/t1')
+    })
+
+    it('shows what an agent proposed, and not what waits without a proposal', () => {
+        const stop = (task: string, proposals: Proposal[] = []): WaitingItem => ({
+            kind: 'stop', run: 'r-' + task, task, class: 'T1', need: 'stopped', reason: '', stage: 'implement', node: 'n1', stop: 1,
+            at: '2026-01-01T11:00:00Z', questions: [], unreadable: '', asked: null, proposals,
+        })
+        const gate: WaitingItem = { ...stop('designed'), kind: 'gate', need: 'gate' }
+        const bare = show([], { list: { ...empty, important: [gate], rest: [stop('bare')] } })
+        expect(bare.find('#proposals').exists()).toBe(false)
+        expect(bare.text()).not.toContain('designed')
+        expect(bare.text()).not.toContain('bare')
+        bare.unmount()
+
+        const moot: Proposal = {
+            id: 6, kind: 'cancel_run', run: 'r-proposed', task: 'proposed', reason: 'it is moot', client: 'Claude Code', madeAt: '2026-01-01T11:00:00Z',
+            answers: [], position: '', state: 'open', why: '', outcome: '', by: '', settledAt: null,
+        }
+        const page = show([], { list: { ...empty, important: [gate], rest: [stop('bare'), stop('proposed', [moot])] } })
+        const beside = page.find('#proposals')
+        expect(beside.text()).toContain('it is moot')
+        expect(beside.findAll('.waits')).toHaveLength(1)
+        expect(page.text()).not.toContain('designed')
+        expect(page.text()).not.toContain('bare')
     })
 
     it('says in place of the terminal why none can be opened', async () => {
@@ -109,7 +133,7 @@ describe('the page of a project’s conversations', () => {
         expect(page.findAll('.talk-row a').map((a) => [a.text(), a.attributes('href')])).toEqual([
             ['Task filed', '/projects/p/queue'],
             ['Run of a', '/projects/p/runs/r1'],
-            ['A proposal', '/projects/p/waiting'],
+            ['A proposal', '/projects/p/conversations#proposals'],
         ])
     })
 

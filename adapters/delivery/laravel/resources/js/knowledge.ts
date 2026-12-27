@@ -90,11 +90,11 @@ export function groups(docs: Doc[]) {
 const pack = (d: Doc) => ['domain', 'glossary', 'rule'].includes(d.type)
 const refusal = (d: Doc) => (pack(d) ? 'Not this domain' : 'Reject')
 
-export function choices(d: Doc): { to: Verdict; label: string; means: string }[] {
-    const all: { to: Verdict; label: string; means: string }[] = d.link
+export function choices(d: Doc): { to: Verdict; label: string; short?: string; means: string }[] {
+    const all: { to: Verdict; label: string; short?: string; means: string }[] = d.link
         ? [
-              { to: 'reviewed', label: 'Keep the link', means: 'The new text becomes the approved one.' },
-              { to: 'reject', label: 'Drop the link', means: 'No stage is given the file any more. The file itself stays.' },
+              { to: 'reviewed', label: 'Keep the link', short: 'Keep', means: 'The new text becomes the approved one.' },
+              { to: 'reject', label: 'Drop the link', short: 'Drop', means: 'No stage is given the file any more. The file itself stays.' },
           ]
         : [
               { to: 'accept', label: 'Accept', means: 'It is in force for every run that starts after this is merged.' },
@@ -107,6 +107,12 @@ export function choices(d: Doc): { to: Verdict; label: string; means: string }[]
               },
           ]
     return all.filter((c) => d.verdicts.includes(c.to))
+}
+
+/** The same in one line, for the bar; the whole of it is on the button and in the document. */
+export function meansInShort(d: Doc, to: Verdict | undefined): string {
+    if (d.link || !pack(d) || to === 'accept') return means(d, to)
+    return means(d, to) && `“Not this domain” means no ${kind(d).toLowerCase()} for ${d.domain || 'the project'}, now or later.`
 }
 
 /** What the choice made means; before one, what cannot be taken back. */
@@ -131,11 +137,11 @@ export function standing(d: Doc, held: Held | null, mark: Mark | undefined, agai
 
 /** What a yes does at each level. */
 export const sends = ({ service, request }: ForgeWords): Record<Level, string> => ({
-    ask: 'Reel takes it as far as the level of the project says.',
-    commit: 'Reel keeps the commit in a branch of your repository and sends nothing.',
-    branch: `Reel pushes one branch to ${service} and opens no ${request}.`,
-    pull_request: `Reel opens one ${request} and leaves it for you to merge.`,
-    merge: `Reel opens one ${request} and merges it once its checks pass.`,
+    ask: 'Goes as far as the project allows.',
+    commit: 'Stays a commit in your repository.',
+    branch: `One branch on ${service}, no ${request}.`,
+    pull_request: `One ${request}, you merge it.`,
+    merge: `One ${request}, merged once checks pass.`,
 })
 
 export interface Mark {

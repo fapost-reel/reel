@@ -12,7 +12,7 @@ paths:
   - domain/lead/plan.go
   - domain/lead/release_run.go
 summary: "What the release page shows and promises: what is merged since the last release as the forge has it now, the plan in the queue, the number, the notes and the one yes, with every press asking anew."
-reviewed_at: 2026-12-26
+reviewed_at: 2026-12-27
 ---
 # The release page
 
@@ -71,4 +71,4 @@ git and the queue and keeps nothing of its own.
 
 - A build of Reel is released by CI, which tags the merge that raised `VERSION`
   (adr-20261226-ci-tags-the-merge-that-raised-the-version); this page knows nothing of it.
-- The number and the notes also wait under "Waiting for you", as every stop of a run does; there is no second list of stops.
+- The number and the notes also wait on the run's own page, as every stop of a run does; there is no second list of stops.

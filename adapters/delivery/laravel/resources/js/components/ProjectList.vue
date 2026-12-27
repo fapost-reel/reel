@@ -1,101 +1,75 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
-import { computed } from 'vue'
-import { age, words } from '../format'
-import { proposed } from '../proposal'
+import { computed, ref } from 'vue'
+import { useAction } from '../actions'
 import { queued, underWay } from '../queue'
 import { mark } from '../scripts'
-import { runExecution } from '../status'
-import type { Overview, RunEntry, Wait } from '../types'
+import type { Overview } from '../types'
 import CopyId from './CopyId.vue'
 import Icon from './Icon.vue'
+import NoData from './NoData.vue'
 import Status from './Status.vue'
+import Window from './Window.vue'
 import '../../css/projects.css'
 
-/**
- * What waits for the person in every project, then a row for each project. It says where something waits
- * and leads there; what is asked, and the buttons, are on that page.
- */
-const props = defineProps<{ projects: Overview[]; waits: Wait[]; now: string }>()
+/** A card for each project: how much waits for the person, is under way and is in the queue. Which tasks these are is on its own pages. */
+const props = defineProps<{ projects: Overview[] }>()
 
-const at = (project: string) => '/projects/' + project
-/** The page that takes the decision: a run's own where "Waiting for you" would only lead on to it. */
-function place(w: Wait) {
-    if (w.proposal) return at(w.project) + '/waiting#proposal-' + w.proposal.id
-    if (w.kind === 'gate' || w.kind === 'stop') return at(w.project) + '/runs/' + w.run
-    return at(w.project) + '/waiting#waits-' + w.run
-}
-function what(w: Wait) {
-    if (w.proposal) return 'proposed by an agent'
-    const need = w.kind === 'gate' ? 'design to approve' : w.kind === 'merge' ? 'merge' : words(w.need)
-    return need + (w.stage ? ' · ' + w.stage : '')
-}
-const key = (w: Wait) => [w.project, w.kind, w.run, w.proposal?.id].join()
+const at = (p: Overview) => '/projects/' + p.id
+/** null where a part of the number cannot be read. */
+const working = (p: Overview) => (p.error || p.unread ? null : p.going.length + underWay(p.queue).filter((i) => !i.run).length)
+const numbers = (p: Overview) => [
+    { name: p.waiting === 1 ? 'waits for you' : 'wait for you', count: p.error ? null : p.waiting, href: at(p), waits: p.waiting > 0 },
+    { name: 'under way', count: working(p), href: at(p), waits: false },
+    { name: 'in the queue', count: p.unread ? null : queued(p.queue).length, href: at(p) + '/queue', waits: false },
+]
+/** Runs whose script wants the person: no number tells of them. */
+const marked = (p: Overview) => p.going.flatMap((run) => { const said = mark(run.script); return said ? [{ run, said }] : [] })
 
-const goingShown = 5
-/**
- * What of a project's work has a line of its own: always a script that wants the person, then what is not
- * done, and last what only its pull request keeps open.
- */
-function shown(going: RunEntry[]) {
-    const marked = going.filter((r) => mark(r.script))
-    const plain = going.filter((r) => !mark(r.script))
-    const rest = [...plain.filter((r) => r.status !== 'completed'), ...plain.filter((r) => r.status === 'completed')]
-    return [...marked, ...rest.slice(0, Math.max(goingShown - marked.length, 0))]
+/** The project the person is asked about; it is said in the window why it cannot be taken out. */
+const leaving = ref('')
+const left = computed(() => props.projects.find((p) => p.id === leaving.value))
+const { busy, refusal, post } = useAction()
+function ask(id: string) {
+    refusal.value = ''
+    leaving.value = id
 }
-const inJig = (p: Overview) => underWay(p.queue).filter((i) => !i.run).length
-const unknown = computed(() => props.projects.some((p) => p.error))
+const disconnect = () => post(at(left.value!) + '/disconnect', {}, { onSuccess: () => (leaving.value = '') })
 </script>
 
 <template>
-    <section aria-labelledby="all-waits">
-        <h2 id="all-waits" class="queue-head">Waiting for you <span class="c3">{{ waits.length }}</span></h2>
-        <ul v-if="waits.length">
-            <li v-for="w in waits" :key="key(w)" class="all-wait">
-                <Icon name="waiting" class="tone-wait" />
-                <span class="all-of c2">{{ w.name }}</span>
-                <span class="all-task">
-                    <Link class="all-link" :href="place(w)">{{ w.proposal ? proposed(w.proposal) : w.task }}</Link>
-                    <CopyId v-if="w.task" :id="w.task" />
-                </span>
-                <span class="all-what c2">{{ what(w) }}</span>
-                <span class="all-age c3">{{ age(w.at, Date.parse(now)) }}</span>
-            </li>
-        </ul>
-        <p v-else class="all-none c2">Nothing waits for you{{ unknown ? ' in the projects that can be read' : '' }}.</p>
-    </section>
-
-    <section aria-labelledby="all-projects">
-        <h2 id="all-projects" class="queue-head">Projects <span class="c3">{{ projects.length }}</span></h2>
-        <ul>
-            <li v-for="p in projects" :key="p.id" class="all-project">
+    <ul class="projects">
+        <li v-for="p in projects" :key="p.id" class="project" :class="{ 'needs-you': p.waiting }">
+            <div class="project-head">
                 <div>
-                    <Link class="all-link" :href="at(p.id)">{{ p.name }}</Link>
+                    <h2>{{ p.name }}</h2>
                     <p class="c3">{{ p.path }}</p>
                     <Status v-if="p.suspended" :said="{ icon: 'failed', label: 'Autopilot is suspended', tone: 'fail' }" />
+                    <template v-for="why in [p.error, p.unread]" :key="why">
+                        <p v-if="why" class="project-fault"><Icon name="failed" class="tone-fail" /><span>{{ why }}</span></p>
+                    </template>
+                    <p v-for="m in marked(p)" :key="m.run.id" class="project-fault"><Status :said="m.said" /><Link :href="at(p) + '/runs/' + m.run.id">{{ m.run.task }}</Link><CopyId :id="m.run.task" /></p>
                 </div>
-                <p v-if="p.error" class="all-going all-unread"><Icon name="failed" class="tone-fail" /><span>{{ p.error }}</span></p>
-                <ul v-else class="all-going">
-                    <li v-for="r in shown(p.going)" :key="r.id">
-                        <Status :said="runExecution(r.status, r.need)" wordless />
-                        <Link :href="at(p.id) + '/runs/' + r.id">{{ r.task }}</Link>
-                        <CopyId :id="r.task" />
-                        <Status v-if="mark(r.script)" :said="mark(r.script)!" />
-                    </li>
-                    <li v-if="p.going.length > shown(p.going).length">
-                        <Link :href="at(p.id)">and {{ p.going.length - shown(p.going).length }} more</Link>
-                    </li>
-                    <li v-if="inJig(p)" class="c2">{{ inJig(p) }} under way in Jig</li>
-                    <li v-if="!p.going.length && !inJig(p) && !p.unread" class="c3">Nothing under way</li>
-                </ul>
-                <p v-if="p.unread" class="all-queue all-unread"><Icon name="failed" class="tone-fail" /><span>{{ p.unread }}</span></p>
-                <div v-else class="all-queue">
-                    <Link v-if="queued(p.queue).length" :href="at(p.id) + '/queue'">{{ queued(p.queue).length }} in the queue</Link>
-                    <span v-else class="c3">Nothing in the queue</span>
-                    <p v-if="p.next" class="c2">Next: {{ p.next }}</p>
+                <div class="project-acts">
+                    <Link class="btn" :href="at(p)" :aria-label="'Open ' + p.name">Open</Link>
+                    <button type="button" class="btn ghost" :aria-label="'Disconnect ' + p.name" title="Disconnect" aria-haspopup="dialog" @click="ask(p.id)"><Icon name="unplug" /></button>
                 </div>
-                <Link v-if="p.waiting" class="all-waiting" :href="at(p.id) + '/waiting'">{{ p.waiting === 1 ? '1 waits' : p.waiting + ' wait' }} for you</Link>
-            </li>
-        </ul>
-    </section>
+            </div>
+            <div class="project-numbers">
+                <Link v-for="n in numbers(p)" :key="n.name" class="project-number" :class="{ 'needs-you': n.waits, none: !n.count }" :href="n.href">
+                    <NoData v-if="n.count === null" /><b v-else>{{ n.count }}</b>
+                    <span>{{ n.name }}</span>
+                </Link>
+            </div>
+        </li>
+    </ul>
+    <Window v-if="left" :title="'Disconnect ' + left.name + '?'" shade @close="leaving = ''">
+        <p>Reel leaves the project alone: it starts no run in it and watches none of its pull requests. The folder and its files stay as they are.</p>
+        <p class="c2">Add the same folder again, and its tasks and runs are back.</p>
+        <p v-if="refusal" class="tone-fail" role="alert">{{ refusal }}</p>
+        <div class="actions">
+            <button type="button" class="btn danger" :disabled="busy" @click="disconnect">{{ busy ? 'Disconnecting' : 'Disconnect' }}</button>
+            <button type="button" class="btn ghost" @click="leaving = ''">Cancel</button>
+        </div>
+    </Window>
 </template>

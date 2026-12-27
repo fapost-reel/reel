@@ -65,7 +65,7 @@ const change = (more: Partial<TeamChange> = {}): TeamChange => ({
 })
 const props = (more: Partial<Team> = {}, teamChange: TeamChange | null = null) => ({
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off' as const, suspended: '', reach: 'merge' as const },
-    runs: [], decided: [], decidedCount: 0, now: '2026-12-23T12:00:00Z', own: { parallel: 1, checksWait: 30, account: '' },
+    runs: [], now: '2026-12-23T12:00:00Z', own: { parallel: 1, checksWait: 30, account: '' },
     team: team(more), teamChange,
 })
 async function show(more: Partial<Team> = {}, last: TeamChange | null = null) {
@@ -330,18 +330,24 @@ describe('editing the team file', () => {
 describe('where the full set runs', () => {
     const row = (value: string, set: boolean) => ({ key: 'verify.full_run', value, means: 'Where.', set })
     const at = (fullRun: 'local' | 'ci', set = true): Partial<Team> => ({ fullRun, rows: [row(fullRun, set), ...team().rows] })
-    const chosen = (page: Page) => (page.find('#team-full-run').element as HTMLSelectElement).value
+    const chosen = (page: Page) => page.find('#team-full-run').text()
+    async function rowsOf(page: Page) {
+        await page.find('#team-full-run').trigger('click')
+        return page.findAll('#team-full-run ~ * [role="option"]')
+    }
+    const chooseCI = async (page: Page) => (await rowsOf(page)).find((o) => o.text() === 'In CI')!.trigger('click')
     const tagged = (page: Page) => section(page).find('tr').text().includes('default')
 
     it('shows the value that holds, and that it is the default only while it is', async () => {
         const page = await show(at('local', false))
-        expect(chosen(page)).toBe('local')
-        expect(page.findAll('#team-full-run option').map((o) => o.text())).toEqual(['On this Mac', 'In CI'])
+        expect(chosen(page)).toBe('On this Mac')
+        expect((await rowsOf(page)).map((o) => o.text())).toEqual(['On this Mac', 'In CI'])
+        await page.find('#team-full-run').trigger('click')
         expect(tagged(page)).toBe(true)
-        await page.find('#team-full-run').setValue('ci')
+        await chooseCI(page)
         expect(tagged(page)).toBe(false)
         await page.setProps(props(at('ci')))
-        expect(chosen(page)).toBe('ci')
+        expect(chosen(page)).toBe('In CI')
         expect(tagged(page)).toBe(false)
     })
 
@@ -352,9 +358,9 @@ describe('where the full set runs', () => {
 
     it('is an edit like the others: asked for, kept through a refresh and sent', async () => {
         const page = await show(at('local', false))
-        await page.find('#team-full-run').setValue('ci')
+        await chooseCI(page)
         await page.setProps(props({ ...at('local', false), found: [] }))
-        expect(chosen(page)).toBe('ci')
+        expect(chosen(page)).toBe('In CI')
         await shown(page)
         expect(new URL(asked[0]!, 'http://x').searchParams.get('full_run')).toBe('ci')
         await button(page, 'Send to the team')!.trigger('click')
@@ -374,7 +380,7 @@ describe('where the full set runs', () => {
         const page = await show(at('local', false))
         await page.find('#team-template').setValue('x/{id}')
         await page.setProps(props(at('ci')))
-        expect(chosen(page)).toBe('ci')
+        expect(chosen(page)).toBe('In CI')
         await shown(page)
         const query = new URL(asked[0]!, 'http://x').searchParams
         expect([query.get('full_run'), query.get('branch_template')]).toEqual(['', 'x/{id}'])
@@ -387,7 +393,7 @@ describe('where the full set runs', () => {
     ] as const)('warns before it is sent when CI is %s, %i', async (seen, looked, why, words) => {
         answer = { preview: preview({ keys: ['verify.full_run'], ci: { seen, looked, why } }), field: '', reason: '' }
         const page = await show(at('local', false))
-        await page.find('#team-full-run').setValue('ci')
+        await chooseCI(page)
         await shown(page)
         const warning = section(page).find(seen === 'none' ? '.banner.fails' : '.banner.unsure')
         expect(warning.text()).toContain(words)
@@ -398,7 +404,7 @@ describe('where the full set runs', () => {
     it('says without a warning that checks run, and nothing for another key', async () => {
         answer = { preview: preview({ ci: { seen: 'runs', looked: 1, why: '' } }), field: '', reason: '' }
         const page = await show(at('local', false))
-        await page.find('#team-full-run').setValue('ci')
+        await chooseCI(page)
         await shown(page)
         expect(section(page).find('.banner').exists()).toBe(false)
         expect(section(page).text()).toContain('Whether they are the full set, Reel cannot tell.')

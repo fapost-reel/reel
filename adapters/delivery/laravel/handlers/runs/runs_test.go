@@ -601,3 +601,43 @@ func TestARunWithoutAClass(t *testing.T) {
 		t.Errorf("%d %+v", page.Status, got)
 	}
 }
+
+// Every file of a run is named on its page: what a stage was given, at the first that received it, and what it made.
+func TestTheRouteNamesEveryFileOfTheRun(t *testing.T) {
+	t.Parallel()
+	e := reeltest.New(t)
+	r := e.Start("a")
+	ask(e, r.ID)
+	e.Must(e.Engine.Answer(e.Ctx, r.ID, []artifacts.Answer{{ID: "q1", Choice: "short"}}))
+	done(e, r.ID, "")
+	e.Serve(e.Deps())
+	var run struct {
+		Stages []struct {
+			Nodes []struct {
+				ID, Wrote string
+				Given     []struct{ ID, Kind string }
+			}
+		}
+	}
+	e.Get(path(e, r)).Prop(e, "run", &run)
+	var files []string
+	for _, s := range run.Stages {
+		for _, n := range s.Nodes {
+			for _, g := range n.Given {
+				files = append(files, "given "+g.Kind)
+				// The page reads it among the inputs of that very node.
+				var node struct{ Inputs []struct{ ID string } }
+				e.Get(path(e, r)+"?node="+n.ID).Prop(e, "node", &node)
+				if !slices.ContainsFunc(node.Inputs, func(in struct{ ID string }) bool { return in.ID == g.ID }) {
+					t.Errorf("%s is not among the inputs of its node", g.Kind)
+				}
+			}
+			if n.Wrote != "" {
+				files = append(files, n.Wrote)
+			}
+		}
+	}
+	if got := strings.Join(files, ", "); got != "given brief, questions, given answers, specification" {
+		t.Error(got)
+	}
+}

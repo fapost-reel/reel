@@ -6,7 +6,7 @@ domains: []
 paths:
   - "adapters/delivery/**"
 summary: "Rules and values for interface code: status shapes, meaning and values of colours in both themes, missing data, contrast, type, sizes, breakpoints, buttons and error texts."
-reviewed_at: 2026-12-26
+reviewed_at: 2026-12-27
 ---
 # How the interface looks
 
@@ -41,7 +41,8 @@ names and never writes a colour value into a component.
 
 ### Colours
 
-The values, for both themes, are in `adapters/delivery/laravel/resources/css/tokens.css`, their one source.
+The values, for both themes, are in `adapters/delivery/laravel/resources/css/tokens.css`, their one source. The theme is the system's unless the person
+chose light or dark, which the browser keeps (`theme.ts`).
 
 | Name | Use |
 |---|---|
@@ -58,6 +59,7 @@ The values, for both themes, are in `adapters/delivery/laravel/resources/css/tok
 | `--acc` | action: main button, link, focus |
 | `--onacc` | text on `acc` |
 | `--run` | running |
+| `--runbg` | background of running |
 | `--wait` | waits for the person |
 | `--waitbg` | background of waiting |
 | `--fail` | error |
@@ -88,6 +90,7 @@ The values, for both themes, are in `adapters/delivery/laravel/resources/css/tok
 | Text | Size / weight |
 |---|---|
 | screen title | 16 / 600 |
+| number on the card of a project | 24 / 600 |
 | question to the person | 15 / 600 |
 | everything else | 14 / 400, line 1.4 |
 | name, block title | 14 / 600 |
@@ -107,21 +110,23 @@ The values, for both themes, are in `adapters/delivery/laravel/resources/css/tok
 | radius of an answer option, `--radius-option` | 6 |
 | radius of a menu and a window, `--radius-overlay` | 8 |
 
-- Areas of the screen are divided by lines and planes, not cards: no radius, no shadow. A shadow belongs to menus,
+- Areas of the screen are divided by lines and planes, not cards: no radius, no shadow. The page of all projects is the one with cards. A shadow belongs to menus,
   windows and notifications only.
+- The page never scrolls as a whole: each window in it does, and what says where the person is stays in sight.
 - Below 1100 the list hides behind a button. Opened, it lies over the page and covers that button, so it has a Close
   button of its own; Escape and a press beside it close it too. Below 720 there is one column, the rail moves to the
   bottom, and the time bar goes under its row.
-- A running bar grows once a second; a question slides in from the bottom in 160 ms. With "Reduce motion" on, both are
-  in place at once.
+- A running bar grows once a second; the block of a running stage moves quietly. With "Reduce motion" on, nothing moves.
 
 ### Actions and words
 
 - A screen has one main button, the blue one.
+- A choice from a list is `Dropdown.vue`, never the system's `<select>`; it has a search where the list may be long.
+- A question before an action that cannot be missed stands in `Window.vue` with `shade`. A press on what can be read opens a `wide` one.
 - A decision looks the same everywhere: the question, numbered options, the recommended one already chosen, a line for
   an answer of one's own. Digits choose, Enter answers. At a gate Enter does
-  neither: a yes is pressed on its button. There the decision stands after the texts, one line at the bottom leads to it, and
-  digits choose only while the focus is in it.
+  neither: a yes is pressed on its button, and digits choose only while the focus is in the decision. A run's decision has a tab of its own
+  (adr-20261227-a-run-is-read-in-tabs-and-decided-on-one); no key answers while it is not shown.
 - A button names its action: "Add to queue", not "OK".
 - A button that cancels a run says so, never "Close", and asks in its place before it does: `CancelAsk.vue`, at every stop and in the
   header. "Close" only puts a panel, a window or a message away. Checked for every kind of stop by `resources/js/cancel.test.ts`.

@@ -139,7 +139,12 @@ func sameFolder(a, b string) bool {
 func (e *Engine) HoldStored(ctx context.Context) error {
 	return e.Store.Read(ctx, func(tx Tx) error {
 		projects, err := tx.Projects()
-		for _, p := range projects {
+		if err != nil {
+			return err
+		}
+		// One that is connected again is not free of it either.
+		gone, err := tx.Disconnected()
+		for _, p := range append(projects, gone...) {
 			if p.Tampered != "" {
 				workspace.HoldGit(p.Path)
 			}

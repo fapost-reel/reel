@@ -33,7 +33,7 @@ afterEach(() => void vi.useRealTimers())
 
 const frame = {
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off' as const, suspended: '', reach: 'merge' as const },
-    runs: [], decided: [], decidedCount: 0, now: '2026-01-01T12:00:00Z',
+    runs: [], now: '2026-01-01T12:00:00Z',
 }
 const global = { stubs: { AppLayout: { template: '<div><slot name="title" /><slot /></div>' } } }
 

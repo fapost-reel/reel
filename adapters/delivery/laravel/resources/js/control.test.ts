@@ -33,7 +33,7 @@ const show = (ran: Partial<Run> = {}, waits: Partial<Waiting> | null = null) =>
         attachTo: document.body,
         props: {
             projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
-            runs: [], decided: [], decidedCount: 0, now: at, run: { ...run, ...ran }, node: null, waiting: waits && waiting(waits),
+            runs: [], now: at, run: { ...run, ...ran }, node: null, waiting: waits && waiting(waits),
             journal: { run: 'r1', events: [], cursor: 0, before: 0, older: false, replaced: false },
         },
     })
