@@ -147,9 +147,12 @@ func migrations() []db.Migration {
 		// A verification may now say "unproven". An older build reads any word but "failed" as no failure, so it
 		// refuses the records rather than take such work for passed.
 		statements("0022_unproven"),
+		// A person may take a project out of Reel. An older build would lead it on, so it refuses the
+		// records.
+		statements("0023_disconnected", "alter table projects add column disconnected integer not null default 0 check (disconnected in (0, 1))"),
 		// The folders being connected that are no projects yet. An older build would add such a folder
 		// and leave its row, so it refuses the records.
-		statements("0023_connections", "create table connections (path text primary key, account text not null, at text not null) strict"),
+		statements("0024_connections", "create table connections (path text primary key, account text not null, at text not null) strict"),
 	}
 }
 

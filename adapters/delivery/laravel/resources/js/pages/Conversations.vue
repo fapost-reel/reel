@@ -13,10 +13,18 @@ import type { ConversationLink, ConversationRow, Frame, Spent, WaitingList as Li
 
 /**
  * The conversations of a project: the past ones, the terminal of the one held here, and beside it
- * what waits for the person. A conversation lives in the daemon: this page connects to it, leaves it by
+ * what agents proposed; what else waits for the person stands in its run. A conversation lives in the daemon: this page connects to it, leaves it by
  * closing or going away, and ends it only by a press.
  */
 const props = defineProps<Frame & { sessions: ConversationRow[]; spent: Spent; list: List; unavailable: string }>()
+
+/** What an agent proposed, with the stop it is about; null when there is none. */
+const proposed = computed<List | null>(() => {
+    const { important, rest, outdated, decided } = props.list
+    const about = (items: List['rest']) => items.filter((i) => i.proposals.length)
+    const list = { important: about(important), rest: about(rest), outdated, decided }
+    return list.important.length + list.rest.length + outdated.length + decided.length ? list : null
+})
 
 const connection = useLive({
     project: props.project.id,
@@ -27,7 +35,7 @@ const connection = useLive({
 /** The conversation the next terminal goes on from, and the live one it returns to; "" for none. */
 let previous = ''
 let returning = ''
-// The agent leaves no result: what it did stands in the list and in "Waiting for you".
+// The agent leaves no result: what it did stands in the list and among what was proposed.
 const terminal = useTerminal(
     (signal) => tell<Ticket>(at.value + '/conversations/talk', signal, returning ? { attach: returning } : { continue: previous }),
     () => {},
@@ -80,7 +88,7 @@ const linked = (l: ConversationLink) =>
     l.kind === 'run'
         ? { text: 'Run of ' + l.task, href: at.value + '/runs/' + l.run }
         : l.kind === 'proposal'
-          ? { text: 'A proposal', href: at.value + '/waiting' }
+          ? { text: 'A proposal', href: at.value + '/conversations#proposals' }
           : { text: 'Task ' + l.task, href: at.value + '/queue' }
 
 const closer = ref<HTMLButtonElement>()
@@ -98,7 +106,7 @@ onBeforeUnmount(() => {
 <template>
     <AppLayout :frame="$props" :connection="connection" section="conversations">
         <template #title><h1>Conversations</h1></template>
-        <div class="talks">
+        <div class="talks" :class="{ two: !proposed }">
             <section class="talks-past" aria-label="Past conversations">
                 <p v-if="spent.counted" class="talks-spent c2">
                     Last 30 days: <template v-if="spent.counted > spent.missing">{{ money(spent.usd) }}</template><NoData v-else why="The CLI did not say what they cost" /><template v-if="spent.missing && spent.counted > spent.missing">, {{ spent.missing }} with no data</template>
@@ -163,9 +171,9 @@ onBeforeUnmount(() => {
                 <p v-if="unavailable" class="c3">{{ unavailable }}</p>
             </section>
 
-            <section class="talks-waiting" aria-label="Waiting for you">
-                <h2 class="queue-head">Waiting for you</h2>
-                <WaitingList :project="project.id" :list="list" />
+            <section v-if="proposed" id="proposals" class="talks-waiting" aria-label="Proposed by agents">
+                <h2 class="queue-head">Proposed by agents</h2>
+                <WaitingList :project="project.id" :list="proposed" />
             </section>
         </div>
     </AppLayout>

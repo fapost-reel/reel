@@ -1,6 +1,6 @@
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { router } from '@inertiajs/vue3'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 import RouteTable from './components/RouteTable.vue'
 import RunStatus from './components/RunStatus.vue'
@@ -18,6 +18,9 @@ vi.mock('@inertiajs/vue3', () => ({
 }))
 enableAutoUnmount(afterEach)
 afterEach(() => vi.mocked(router.post).mockReset())
+// The rows of the timeline; the blocks are looked at in flow.test.ts.
+beforeEach(() => localStorage.setItem('reel.route.timed', 'yes'))
+afterEach(() => localStorage.clear())
 
 const start = Date.parse('2026-12-20T09:00:00Z')
 const minute = 60_000
@@ -48,7 +51,7 @@ const show = (part: Partial<Run> = {}) =>
     mount(Project, {
         props: {
             projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'pull_request' },
-            runs: [], decided: [], decidedCount: 0, now: iso(now), run: { ...run, ...part }, node: null, waiting: null,
+            runs: [], now: iso(now), run: { ...run, ...part }, node: null, waiting: null,
             journal: { run: 'r1', events: [], cursor: 0, before: 0, older: false, replaced: false },
         },
     })

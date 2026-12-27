@@ -56,6 +56,12 @@ describe('the list of runs', () => {
         expect(page.text()).toContain('Waiting for you')
     })
 
+    it('says the class before the steps of a row, and nothing while none is judged', () => {
+        const steps = (of: List) => of.findAll('.run-steps').map((s) => [...s.element.children].map((c) => c.className + ' ' + c.textContent))
+        expect(steps(list({ runs: [entry('r1', 'alpha', { class: 'T3' })] }))).toEqual([['run-class T3', 'strip ']])
+        expect(steps(list({ runs: [entry('r1', 'alpha', { class: '' })] }))).toEqual([['strip ']])
+    })
+
     it('has no button while nothing is finished', () => {
         expect(fold(list({ runs: [entry('r1', 'alpha')] })).exists()).toBe(false)
     })
@@ -96,7 +102,7 @@ describe('the list of runs', () => {
     it('scrolls to it again when a narrow screen opens the list', async () => {
         const frame: Frame = {
             projects: [], project: project(), autopilot: { position: 'off', suspended: '', reach: 'merge' },
-            runs, decided: [], decidedCount: 0, now,
+            runs, now,
         }
         const shell = mount(AppLayout, { props: { frame, connection: 'live', run: 'r4', task: 'delta' }, attachTo: document.body })
         const scrolled = vi.fn()
@@ -115,10 +121,20 @@ describe('the list of runs', () => {
         expect(tasks(list())).toEqual(['alpha', 'gamma'])
     })
 
+    it('has beside it, in the rail, the numbers the server counted', () => {
+        const frame: Frame = {
+            projects: [], project: project(), autopilot: { position: 'off', suspended: '', reach: 'merge' },
+            runs, now, waitingCount: 4, proposedCount: 2,
+        }
+        const rail = mount(AppLayout, { props: { frame, connection: 'live' } }).find('.rail').text()
+        expect(rail).toContain('4')
+        expect(rail).toContain('2')
+    })
+
     it('is told the task of the open run by the shell', () => {
         const frame: Frame = {
             projects: [], project: project(), autopilot: { position: 'off', suspended: '', reach: 'merge' },
-            runs, decided: [], decidedCount: 0, now,
+            runs, now,
         }
         const shell = mount(AppLayout, { props: { frame, connection: 'live', run: 'r0', task: 'delta' } })
         expect(marked(shell.find('.runs'))).toEqual([['delta', 'true']])
@@ -161,7 +177,7 @@ describe('the runs of a task on the page of one', () => {
         const page = mount(Project, {
             props: {
                 projects: [], project: project(), autopilot: { position: 'off', suspended: '', reach: 'merge' },
-                runs, decided: [], decidedCount: 0, now, run, node: null, waiting: null,
+                runs, now, run, node: null, waiting: null,
                 journal: { run: 'r0', events: [], cursor: 0, before: 0, older: false, replaced: false },
             },
         })

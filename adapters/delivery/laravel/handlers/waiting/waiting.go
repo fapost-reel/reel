@@ -6,11 +6,11 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/url"
 	"path"
 	"strconv"
 	"time"
 
-	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
@@ -104,25 +104,10 @@ type List struct {
 	Decided   []Proposal `json:"decided"`
 }
 
-// Show is the page of what waits for the person in a project.
-func (h *Handler) Show(r *web.Request) *web.Response {
-	var f frame.Frame
-	var list List
-	now := h.Now()
-	err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
-		if f, err = frame.Load(tx, r.PathValue("project"), now); err != nil {
-			return err
-		}
-		list, err = Read(tx, f.Project.ID, now)
-		return err
-	})
-	if err != nil {
-		return frame.Fail(err)
-	}
-	h.Fill(r, list)
-	props := f.Props()
-	props["list"] = list
-	return inertia.Render("Waiting", props)
+// Moved leads to what agents proposed: an address of the page this list once had is still in the
+// person's messages and in what an agent said. The browser keeps the "#proposal-7" of it.
+func (h *Handler) Moved(r *web.Request) *web.Response {
+	return web.Redirect("/projects/" + url.PathEscape(r.PathValue("project")) + "/conversations")
 }
 
 // Read is what waits for the person in a project, as every page that shows it has it, inside the

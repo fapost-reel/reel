@@ -41,7 +41,7 @@ beforeEach(() => {
 
 const frame = {
     projects: [], project: { id: 'p', name: 'shop', path: '/shop' }, autopilot: { position: 'free' as const, suspended: '', reach: 'merge' as const },
-    runs: [], decided: [], decidedCount: 0, now: '2026-12-24T09:05:00Z',
+    runs: [], now: '2026-12-24T09:05:00Z',
 }
 const layout = { template: '<div><slot name="title" /><slot /><slot name="dock" /></div>' }
 async function show(set: SentSet | null = null) {
@@ -58,10 +58,13 @@ const free = () => {
     answer = { ...answer, holding: [] }
 }
 const title = (id: string) => answer.docs.find((d) => d.id === id)!.title
-const row = (page: Page, id: string) => page.findAll('.know-item').find((r) => r.find('b').text() === title(id))!
+const row = (page: Page, id: string) => page.findAll('.know-row').find((r) => r.find('b').text() === title(id))!
+const item = (page: Page, id: string) => row(page, id).find('.know-item')
+/** The buttons of a row, by their words; what a wide screen decides by. */
+const acts = (page: Page, id: string) => row(page, id).findAll('.know-act').map((b) => b.text())
 const button = (page: Page, name: string) => page.findAll('button').find((b) => b.text() === name)
 const open = async (page: Page, id: string) => {
-    await row(page, id).trigger('click')
+    await item(page, id).trigger('click')
     await flushPromises()
 }
 const press = async (page: Page, id: string, name: string) => {
@@ -131,6 +134,43 @@ describe('a document on the knowledge page', () => {
         const page = await show()
         await open(page, RULES)
         expect(page.findAll('.nod').map((n) => n.attributes('title'))).toEqual(Array(2).fill('The document names no type'))
+    })
+})
+
+describe('the list', () => {
+    it('has buttons in the open document’s row alone, and elsewhere says the decision or nothing', async () => {
+        free()
+        const page = await show()
+        await open(page, RULES)
+        expect(page.findAll('.know-acts')).toHaveLength(1)
+        expect(acts(page, RULES)).toEqual(['Accept', 'Not this domain'])
+        expect(acts(page, API)).toEqual([])
+        // "Undecided" is there for a narrow screen only, which has no buttons in the list.
+        expect(row(page, API).find('.status').classes()).toContain('unsaid')
+
+        await row(page, RULES).findAll('.know-act')[0]!.trigger('click')
+        expect(row(page, RULES).findAll('.know-act').map((b) => b.attributes('aria-pressed'))).toEqual(['true', 'false'])
+        await open(page, API)
+        expect(acts(page, RULES)).toEqual([])
+        expect(marked(page, RULES)).toBe('Accept')
+        expect(row(page, RULES).find('.status').classes()).not.toContain('unsaid')
+        expect(acts(page, API)).toEqual(['Keep', 'Drop'])
+
+        await row(page, API).findAll('.know-act')[0]!.trigger('click')
+        expect(marked(page, API)).toBe('Keep')
+        // The same press takes the choice back.
+        await row(page, API).findAll('.know-act')[0]!.trigger('click')
+        expect(marked(page, API)).toBe('Undecided')
+    })
+
+    it('offers the same choices in the bar, for a narrow screen', async () => {
+        const page = await show()
+        await open(page, API)
+        const offered = () => page.findAll('.know-bar .know-offer')
+        expect(offered().map((b) => b.text())).toEqual(['Keep the link', 'Drop the link'])
+        await offered()[1]!.trigger('click')
+        expect(offered().map((b) => b.attributes('aria-pressed'))).toEqual(['false', 'true'])
+        expect(row(page, API).findAll('.know-act').map((b) => b.attributes('aria-pressed'))).toEqual(['false', 'true'])
     })
 })
 
@@ -206,13 +246,13 @@ describe('a sending', () => {
         expect(page.text()).toContain('Nothing is written until you send.')
         await press(page, RULES, 'Accept')
         expect(sendButton(page).element.disabled).toBe(false)
-        expect(page.text()).toContain('merges it once its checks pass')
+        expect(page.text()).toContain('One pull request, merged once checks pass.')
         page.unmount()
 
         answer = { ...answer, underWay: true, why: 'The last set of decisions is still under way.' }
         const waiting = await show()
         expect(sendButton(waiting).element.disabled).toBe(true)
-        expect(waiting.text()).toContain('The next ones can be sent when this pull request is merged.')
+        expect(waiting.text()).toContain('Merge this pull request to send more.')
         expect(button(waiting, 'Accept')).toBeDefined()
         waiting.unmount()
 
@@ -365,6 +405,14 @@ describe('an earlier set', () => {
         expect(posted()[0]![1]).toEqual({ decisions: [{ id: BASKET, path: doc(BASKET).path, verdict: 'reject', shown: doc(BASKET).shown, again: true }] })
     })
 
+    it('hands the focus on in the bar when it was pressed there, for a narrow screen shows no other', async () => {
+        const page = await show(fixture().set)
+        await open(page, BASKET)
+        await page.find('.know-bar .know-offer').trigger('click')
+        await flushPromises()
+        expect(document.activeElement).toBe(page.find('.know-bar .know-offer').element)
+    })
+
     it('is passed over alone: a set made after it holds the document again', async () => {
         const page = await show(fixture().set)
         await open(page, BASKET)
@@ -441,7 +489,7 @@ describe('the states of the page', () => {
 
     it('decides nothing by Enter, and keeps the focus with what is opened', async () => {
         const page = await show()
-        await row(page, RULES).trigger('keydown', { key: 'Enter' })
+        await item(page, RULES).trigger('keydown', { key: 'Enter' })
         await open(page, RULES)
         const heading = page.find('.know-doc h2')
         expect(document.activeElement).toBe(heading.element)
@@ -450,7 +498,7 @@ describe('the states of the page', () => {
         expect(posted()).toEqual([])
         expect(marked(page, RULES)).toBe('Undecided')
         // A new reading moves no focus.
-        const row1 = row(page, API).element as HTMLButtonElement
+        const row1 = item(page, API).element as HTMLButtonElement
         row1.focus()
         server.connection.value = 'reconnecting'
         await nextTick()
@@ -459,7 +507,7 @@ describe('the states of the page', () => {
         expect(document.activeElement).toBe(row1)
         await button(page, 'Back to the list')!.trigger('click')
         await flushPromises()
-        expect(document.activeElement).toBe(row(page, RULES).element)
+        expect(document.activeElement).toBe(item(page, RULES).element)
     })
 })
 

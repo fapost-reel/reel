@@ -22,9 +22,6 @@ import (
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
-// decidedShown is how many of the autopilot's decisions stand by the list.
-const decidedShown = 3
-
 type Project struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -62,19 +59,6 @@ type Run struct {
 	Finished bool `json:"finished"`
 }
 
-// Decision is something the autopilot chose.
-type Decision struct {
-	Seq      int64     `json:"seq"`
-	Run      string    `json:"run"`
-	Task     string    `json:"task"`
-	Kind     string    `json:"kind"`
-	Question string    `json:"question"`
-	Options  []string  `json:"options"`
-	Choice   string    `json:"choice"`
-	Reason   string    `json:"reason"`
-	At       time.Time `json:"at"`
-}
-
 // Notice is the newest Telegram message when it did not certainly go out.
 type Notice struct {
 	// State is "failed" or "unknown", Where the project and the task.
@@ -103,6 +87,10 @@ func Undelivered(tx nodes.Tx, channel nodes.Channel) (*Notice, error) {
 	}
 	n := list[0]
 	p, err := tx.Project(n.Project)
+	// It tells of a project that was disconnected since: there is nothing to look at.
+	if errors.Is(err, nodes.ErrNotFound) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -121,11 +109,10 @@ type Frame struct {
 	// first. Newest is the id of the newest run of all, or "".
 	Runs   []Run
 	Newest string
-	// Decided are the autopilot's newest decisions, DecidedCount all it ever made.
-	Decided      []Decision
-	DecidedCount int
-	// Waiting is how many things wait for the person in the project.
+	// Waiting is how many runs of the project wait for the person.
 	Waiting int
+	// Proposed is how many proposals of agents are open, those about something that waits too.
+	Proposed int
 	// Notice is nil when there is nothing to warn of.
 	Notice *Notice
 	// Now is when this was read, by the server's clock.
@@ -136,7 +123,7 @@ type Frame struct {
 func (f Frame) Props() inertia.Props {
 	return inertia.Props{
 		"projects": f.Projects, "project": f.Project, "autopilot": f.Autopilot, "runs": f.Runs,
-		"decided": f.Decided, "decidedCount": f.DecidedCount, "waitingCount": f.Waiting, "notice": f.Notice, "now": f.Now,
+		"waitingCount": f.Waiting, "proposedCount": f.Proposed, "notice": f.Notice, "now": f.Now,
 	}
 }
 
@@ -185,14 +172,7 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 	if err != nil {
 		return f, err
 	}
-	f.Waiting = waits.Count()
-	// The count takes reading them all: the store has no count of its own.
-	decisions, err := tx.AutopilotDecisions(project, 0)
-	if err != nil {
-		return f, err
-	}
-	f.DecidedCount = len(decisions)
-	f.Decided = Decisions(decisions[:min(len(decisions), decidedShown)])
+	f.Waiting, f.Proposed = waits.Stops(), waits.Proposed()
 	return f, nil
 }
 
@@ -236,23 +216,6 @@ func rows(tx nodes.Tx, all []nodes.Run, finished bool) ([]Run, error) {
 		out = append(out, run)
 	}
 	return out, nil
-}
-
-// Decisions are the records as the page gets them.
-func Decisions(list []nodes.Decision) []Decision {
-	out := make([]Decision, len(list))
-	for i, d := range list {
-		reason := d.Reason
-		// A word at the gate keeps the digest of its text before what it says, which is no reading.
-		if d.Kind == "gate" {
-			_, reason, _ = strings.Cut(reason, " ")
-		}
-		out[i] = Decision{
-			Seq: d.Seq, Run: d.Run, Task: d.Task, Kind: d.Kind, Question: d.Question,
-			Options: append([]string{}, d.Options...), Choice: d.Choice, Reason: reason, At: d.At,
-		}
-	}
-	return out
 }
 
 func NewRun(tx nodes.Tx, r nodes.Run) (Run, error) {

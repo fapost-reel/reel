@@ -19,6 +19,7 @@ vi.mock('@inertiajs/vue3', () => ({
 enableAutoUnmount(afterEach)
 afterEach(() => {
     connection.state = 'live'
+    localStorage.clear()
     vi.mocked(router.post).mockReset()
 })
 const sent = () => vi.mocked(router.post).mock.calls.map(([path, data]) => [path, data])
@@ -51,14 +52,18 @@ const show = (props: object = {}) =>
     mount(Project, {
         props: {
             projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
-            runs: [], decided: [], decidedCount: 0, now: at(50), run, node: null, waiting,
+            runs: [], now: at(50), run, node: null, waiting,
             journal: { run: 'r1', events: [], cursor: 0, before: 0, older: false, replaced: false },
             ...props,
         },
     })
 
+/** The tab of the run the person looks at. */
+const turn = (page: { findAll: (s: string) => { text: () => string; trigger: (e: string) => Promise<void> }[] }, name: string) =>
+    page.findAll('.run-tab').find((b) => b.text() === name)!.trigger('click')
+
 describe('the run page', () => {
-    it('shows the route and what the run waits for, the recommended option chosen', () => {
+    it('shows the route and what the run waits for, the recommended option chosen', async () => {
         const page = show()
         expect(page.find('h1').text()).toBe('small-change')
         expect(page.text()).toContain('Waiting for you')
@@ -70,6 +75,8 @@ describe('the run page', () => {
         expect(dock.findAll('.option').map((b) => b.attributes('aria-pressed'))).toEqual(['true', 'false'])
         expect(dock.findAll('.btn.primary').map((b) => b.text())).toEqual(['Answer'])
         expect(page.find('.route').text()).toContain('implement')
+        expect(page.find('.flow-block.waiting').text()).toContain('waiting 30s')
+        await page.findAll('.route .seg button').find((b) => b.text() === 'Timeline')!.trigger('click')
         expect(page.find('.clip.waiting').exists()).toBe(true)
         expect(page.find('.route').text()).toContain('completed in 20s, waiting for you for 30s')
     })
@@ -115,7 +122,12 @@ const answered = (choices: string[]) => [
 
 describe('answering', () => {
     it('lets digits choose, question by question, and Enter answer all at once, once', async () => {
-        show({ waiting: two })
+        const page = show({ waiting: two })
+        // The questions are on a tab that is not shown yet: no key answers what nobody sees.
+        press('2')
+        press('Enter')
+        expect(sent()).toEqual([])
+        await turn(page, 'Your decision')
         press('2')
         press('3')
         await nextTick()
@@ -126,6 +138,7 @@ describe('answering', () => {
 
     it('takes no key that is meant for something else', async () => {
         const page = show()
+        await turn(page, 'Your decision')
         const field = document.createElement('input')
         document.body.append(field)
         press('2', {}, field)
@@ -173,6 +186,11 @@ describe('answering', () => {
         expect(buttons({ need: 'class', raised: 'T3', higher: true })).toEqual(['*Start again as T3', 'Continue as T1', 'Cancel the run'])
         expect(buttons({ need: 'verification' })).toEqual(['*Send back to implement', 'Verify again', 'Cancel the run'])
         expect(show({ waiting: { ...waiting, questions: [], need: 'verification' } }).text()).toContain('The verification did not pass.')
+    })
+
+    it('marks the tab that asks by a sign and in words, not by colour alone', () => {
+        const tabs = show().findAll('.run-tab').map((b) => [b.text(), b.attributes('aria-label'), b.find('.icon').exists()])
+        expect(tabs).toEqual([['Stages and journal', undefined, false], ['Artifacts', undefined, false], ['Your decision', 'Your decision, waits for you', true]])
     })
 
     it('names the stop with each action', async () => {
@@ -331,11 +349,11 @@ describe('a run of another route', () => {
     it('shows a stage the run before did as done there, not as not started', async () => {
         const taken = { ...stage('analyze', []), before: true }
         const page = show({ run: { ...run, stages: [taken, stage('implement', [])] }, waiting: null })
-        const [first, second] = page.findAll('.route .row:not(.head)')
+        const [first, second] = page.findAll('.route .flow-block')
         expect(first.text()).toContain('from the run before')
         expect(first.find('.sr').text()).not.toBe('')
         expect(first.text()).not.toContain('not started')
-        expect(second.text()).toContain('not started')
+        expect(second.text()).toContain('Pending')
         await first.find('.row-button').trigger('click')
         expect(page.find('.node').text()).toContain('analyze was done in the run before')
     })

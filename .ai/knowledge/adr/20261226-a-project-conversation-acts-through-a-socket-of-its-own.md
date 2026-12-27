@@ -60,7 +60,7 @@ has not yet seen the page.
 - The socket is shut first in every close, also one whose agent could not be proved stopped, and what a killed daemon
   left in `c/` is removed at the next start.
 - So the agent still reaches no page, token, cookie, data directory or other socket, and no tool presses for the person:
-  `propose` lays a step ready in "Waiting for you".
+  `propose` lays a step ready in "Proposed by agents".
 
 **What is kept**
 

@@ -1,7 +1,7 @@
 /* The New task page: the form, the routes of the classes beside it and the actions under both. */
 textarea { font: inherit; color: inherit; }
-.side-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px 8px; }
-.side-actions .run-task-button { margin: 0; }
+.side-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: none; margin-bottom: 8px; }
+.side-actions .btn { justify-content: center; text-align: center; }
 
 .new-task { display: flex; flex-direction: column; min-height: 100%; }
 .new-grid { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
@@ -59,3 +59,7 @@ textarea.field { height: auto; min-height: var(--control-height); padding: 8px; 
 /* An id or a reason may be one long word, which must not widen a narrow page. */
 .queued, .banner.fails { overflow-wrap: anywhere; }
 .stale .new-bar { opacity: .5; }
+
+/* The folder of a project is of this type only to keep password managers away. */
+.cn-form .field { appearance: none; }
+.cn-form .field::-webkit-search-cancel-button { display: none; }

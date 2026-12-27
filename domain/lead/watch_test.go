@@ -379,3 +379,23 @@ func TestANewPullRequestIsNotHeldUpByOldOnes(t *testing.T) {
 		}
 	})
 }
+
+// Nothing of a disconnected project is looked at, and it is looked at again once it is back.
+func TestADisconnectedProjectIsNotWatched(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		r := w.opened("a")
+		e := w.engine(w.store)
+		w.must(e.DisconnectProject(w.ctx, w.project))
+		w.outbox.set(byHand)
+		w.watched()
+		if got := w.events(r.ID, lead.PullMerged); len(got) != 0 {
+			t.Fatalf("%+v", got)
+		}
+		if _, err := e.AddProject(w.ctx, root); err != nil {
+			t.Fatal(err)
+		}
+		w.watched()
+		w.ended(r.ID, "")
+	})
+}

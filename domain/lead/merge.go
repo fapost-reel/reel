@@ -164,7 +164,9 @@ func (l *Leader) due(ctx context.Context) (out []due, err error) {
 				continue
 			}
 			p, err := tx.Project(r.Project)
-			if err != nil {
+			if errors.Is(err, nodes.ErrNotFound) {
+				continue
+			} else if err != nil {
 				return err
 			}
 			// Nothing of the forge is asked from a folder git is held off.

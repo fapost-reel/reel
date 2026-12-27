@@ -2,7 +2,7 @@
 import { duration } from './format'
 import { bar, duration as lasted, scale, type Bar, type Scale } from './timeline'
 import { execution, outsideStatus, type Said } from './status'
-import type { NodeBrief, Outside, RouteAttempt, Span, Stage, Sum } from './types'
+import type { NodeBrief, Outside, RouteAttempt, Run, Span, Stage, Sum, Waiting } from './types'
 
 export interface Row {
     key: string
@@ -120,4 +120,24 @@ export function rowsOutside(stages: Outside[], completed: boolean, now: number, 
             ms: null, unknown: 0, bars: [], label: words, words,
         }
     })
+}
+
+/** The step a run is at: its stage, the node there if there is one yet, and what goes on. */
+export interface Step { stage: string; node: string; at: number; kind: 'running' | 'waiting' | 'failed' | 'next' }
+
+/** null for a run that is over, and where the step cannot be told. */
+export function stepOf(run: Pick<Run, 'status' | 'need' | 'stages'>, waiting: Pick<Waiting, 'stage' | 'node'> | null): Step | null {
+    const { stages, status } = run
+    const last = (s: Stage) => s.nodes.at(-1)
+    const step = (kind: Step['kind'], found?: Stage): Step | null =>
+        found ? { stage: found.name, node: last(found)?.id ?? '', at: stages.indexOf(found) + 1, kind } : null
+    const having = (...of: string[]) => stages.find((s) => of.includes(last(s)?.status ?? ''))
+    // The wait is written at the node before it, so what the run waits at is asked of the wait itself.
+    if (status === 'waiting') {
+        const at = waiting && (stages.find((s) => s.name === waiting.stage) ?? stages.find((s) => s.nodes.some((n) => n.id === waiting.node)))
+        return step(run.need === 'paused' ? 'next' : 'waiting', at || undefined)
+    }
+    if (status === 'failed') return step('failed', having('failed', 'unknown'))
+    if (status !== 'running' && status !== 'ready') return null
+    return step('running', having('running')) ?? step('next', having('pending', 'ready') ?? stages.find((s) => !s.nodes.length))
 }

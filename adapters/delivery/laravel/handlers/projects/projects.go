@@ -57,3 +57,15 @@ func (h *Handler) Add(r *web.Request) *web.Response {
 	}
 	return web.Redirect("/projects/" + p.ID + "/settings")
 }
+
+// Disconnect takes a project out of Reel, or says what of it goes on yet. Its folder is not touched.
+func (h *Handler) Disconnect(r *web.Request) *web.Response {
+	err := h.Engine.DisconnectProject(r, r.PathValue("project"))
+	if errors.Is(err, nodes.ErrRefused) {
+		return web.Invalid("action", frame.Said(err))
+	}
+	if err != nil {
+		return frame.Fail(err)
+	}
+	return web.Redirect("/")
+}

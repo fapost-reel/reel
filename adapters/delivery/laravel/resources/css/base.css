@@ -15,7 +15,7 @@ h1 { font-size: 16px; font-weight: 600; }
 h2, h3, h4 { font-size: 14px; font-weight: 600; }
 a { color: var(--acc); }
 code { font: 400 12.5px/1.4 var(--font-mono); overflow-wrap: anywhere; }
-button, select, input { font: inherit; color: inherit; }
+button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
 
 .c2 { color: var(--ink2); }
@@ -44,6 +44,8 @@ button, select, input { font: inherit; color: inherit; }
 .btn:hover { background: var(--sel); }
 .btn.primary { background: var(--acc); border-color: var(--acc); color: var(--onacc); }
 .btn.ghost { background: none; border-color: transparent; color: var(--ink2); }
+.btn.outline { background: none; border-color: var(--ink3); }
+.btn.outline:hover { background: var(--sel); }
 .btn.small { height: calc(var(--control-height) - 4px); padding: 0 8px; }
 .btn:disabled { opacity: .45; cursor: default; }
 .btn.danger { border-color: var(--fail); color: var(--fail); }
@@ -52,6 +54,42 @@ button, select, input { font: inherit; color: inherit; }
     width: 100%; height: var(--control-height); padding: 0 8px;
     border: 1px solid var(--line2); border-radius: var(--radius-control); background: var(--raise);
 }
+/* One of several: the only list of its kind, so that it looks the same on every page and machine. */
+.dropdown { position: relative; width: 100%; min-width: 0; line-height: 1.4; }
+.dropdown-button {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: var(--control-height); padding: 0 12px;
+    border: 1px solid var(--line2); border-radius: var(--radius-control); background: var(--raise); font-weight: inherit; text-align: left; cursor: pointer;
+}
+.dropdown-button:hover { background: var(--sel); }
+.dropdown-button:disabled { opacity: .45; cursor: default; }
+.dropdown-button.empty { color: var(--ink3); }
+.dropdown-button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dropdown-button > .icon { flex: none; color: var(--ink2); transition: transform 160ms; }
+.dropdown-button[aria-expanded='true'] > .icon { transform: rotate(180deg); }
+/* A menu over the page, so it may cast a shadow. */
+.dropdown-list {
+    position: absolute; z-index: 3; top: calc(100% + 4px); left: 0; right: 0; padding: 8px; font-weight: 400;
+    border: 1px solid var(--line2); border-radius: var(--radius-overlay); background: var(--raise); box-shadow: 0 8px 24px var(--line);
+}
+.dropdown-list.up { top: auto; bottom: calc(100% + 4px); }
+.dropdown-list .field { appearance: none; margin-bottom: 8px; background: var(--pane); }
+.dropdown-list .field::-webkit-search-cancel-button { display: none; }
+.dropdown-list ul { max-height: min(360px, 60vh); padding: 0; overflow: auto; list-style: none; }
+.dropdown-row { display: flex; align-items: center; gap: 8px; min-height: var(--control-height); padding: 4px 8px; border-radius: 6px; overflow-wrap: anywhere; cursor: pointer; }
+.dropdown-row > span { min-width: 0; }
+.dropdown-row small { display: block; font-size: 12.5px; font-weight: 400; }
+.dropdown-check { margin-left: auto; }
+.dropdown-row.at { background: var(--sel); }
+.dropdown-row.chosen { font-weight: 600; }
+.dropdown.compact { width: 32px; }
+.dropdown.compact .dropdown-button { justify-content: center; height: 32px; padding: 0; border-color: transparent; border-radius: 6px; background: none; color: var(--ink2); }
+.dropdown.compact .dropdown-button:is(:hover, [aria-expanded='true']) { background: var(--sel); color: var(--ink); }
+.dropdown.compact .dropdown-button > .icon { color: inherit; transform: none; }
+.dropdown.compact .dropdown-list { z-index: 4; right: auto; width: max-content; min-width: 160px; }
+@media (max-width: 719px) {
+    .dropdown.compact .dropdown-list { left: auto; right: 0; }
+}
+.dropdown-none { padding: 4px 8px; }
 /* The button beside a task's id. Its words lie over the page, above the rows below, so that nothing moves. */
 .copy-id { display: inline-block; position: relative; vertical-align: middle; }
 .copy-note {

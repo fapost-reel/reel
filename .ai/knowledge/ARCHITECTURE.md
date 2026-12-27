@@ -80,7 +80,7 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
   - `adapters/delivery/acts` — the checks, locks and reading of a run that the page's handlers and an agent's tools share, an
     agent's proposals and the person's press on them (`Propose`, `Take`, `Decline`), the draft of a specification's edits through the
     leader's `SpecDrafts` (draft, standing, send), and the one list and count of what waits for the
-    person (`ForPerson`), which the page "Waiting for you", the page of all projects, the rail, the `projects` tool and the `waiting` tool read
+    person (`ForPerson`), which the page of conversations, the page of all projects, the rail, the `projects` tool and the `waiting` tool read
     (adr-20261226-an-agent-proposes-and-only-a-persons-press-carries-it-out); no framework;
   - `adapters/delivery/tools` — the closed list of an agent's tools and what each does, served on the tools socket; which repository a
     folder is of, it gets from `cmd/reel`. `adapters/delivery/tools/mcp` is the Model Context Protocol server of `reel mcp`
@@ -92,9 +92,9 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     (`reel login`, `reel serve --at-login`, the row on "This Mac");
   - `adapters/channel/telegram` — messages through the person's own bot;
   - `adapters/delivery/laravel` — the framework application: pages, actions, Reverb and the Vue interface; `live`
-    tells the pages of new events. It shows all projects on one page (feature-all-projects-page) and runs (feature-run-list), adds projects, creates tasks (feature-new-task-page), starts, answers,
-    repeats and cancels runs, moves the autopilot's switch, lays out what waits for the person with an agent's proposals on the
-    page "Waiting for you" (`handlers/waiting`), shows and arranges the queue (feature-queue-page), takes a person's
+    tells the pages of new events. It shows all projects on one page (feature-all-projects-page) and runs (feature-run-list), adds and disconnects projects (feature-disconnect-a-project), creates tasks (feature-new-task-page), starts, answers,
+    repeats and cancels runs, moves the autopilot's switch, lays out an agent's proposals beside the
+    conversations (`handlers/waiting`, `handlers/conversations`), shows and arranges the queue (feature-queue-page), takes a person's
     decisions on knowledge (feature-knowledge-page), shows the specifications with their roadmaps (feature-specs-page), and has the settings of a project and of the machine;
   - `cmd/reel-demo` — for development: runs of a fake executor in a data directory of its own.
 - **Where a node works** (`domain/workspace`) — the ports of the sandbox, of the programs it finds, of the trees and of the containers, with their adapters
@@ -206,7 +206,9 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
   (adr-20261221-one-repository-with-an-inertia-vue-interface). The exceptions are the unsent draft of a new task
   (feature-new-task-page), the marks on knowledge that are not sent yet (feature-knowledge-page), the roadmap edits chosen and not sent yet
   (feature-specs-page), the edited text of an agreement that is not confirmed yet (feature-stage-conversations) and the edited text of a
-  fault report (adr-20261226-a-fault-is-reported-by-the-persons-own-press), which the browser tab keeps.
+  fault report (adr-20261226-a-fault-is-reported-by-the-persons-own-press), which the browser tab keeps,
+  and how a person likes to look at a page: the theme, and the view of a run's route (adr-20261227-a-run-is-read-in-tabs-and-decided-on-one), which
+  the browser keeps.
 
 ### Runtime flows
 

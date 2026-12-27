@@ -39,7 +39,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const frame: Frame = {
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'free', suspended: '', reach: 'pull_request' },
-    runs: [], decided: [], decidedCount: 0, now: '2026-01-01T12:00:00Z',
+    runs: [], now: '2026-01-01T12:00:00Z',
 }
 const ready: Tracker = {
     state: 'ready', why: '', command: ['tracker-mcp', '--read-only'], tools: ['get_issue'], hosts: ['tracker.example.com'], reads: ['~/.config/tracker-mcp'], digest: 'd1', pattern: '[A-Z]+-[0-9]+',

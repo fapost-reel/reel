@@ -2,9 +2,11 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import { ask } from '../actions'
+import { choicesOf } from '../choice'
 import AppLayout from '../components/AppLayout.vue'
 import CheckPlace from '../components/CheckPlace.vue'
 import Command from '../components/Command.vue'
+import Dropdown from '../components/Dropdown.vue'
 import HomeTools from '../components/HomeTools.vue'
 import ProjectScripts from '../components/ProjectScripts.vue'
 import SettingRow from '../components/SettingRow.vue'
@@ -92,23 +94,15 @@ watch(
                             <template #means>Jig runs this project. Reel can take its place in one commit, once you have seen what changes.</template>
                         </SettingRow>
                         <SettingRow name="Level" field="set-level" :refusal="level.refusal()">
-                            <select id="set-level" v-model="fields.level.value" class="field" :disabled="level.busy.value" @change="level.save()">
-                                <option v-for="l in levels(said)" :key="l.level" :value="l.level">{{ l.name }}</option>
-                            </select>
+                            <Dropdown id="set-level" v-model="fields.level.value" :options="levels(said).map((l) => ({ value: l.level, name: l.name }))" :disabled="level.busy.value" @change="level.save()" />
                             <template #means>How far Reel takes the work. {{ levelMeans(autopilot.reach) }}</template>
                         </SettingRow>
                         <SettingRow name="Route depth" field="set-depth" :refusal="depth.refusal()">
-                            <select id="set-depth" v-model="fields.depth.value" class="field" :disabled="depth.busy.value" @change="depth.save()">
-                                <option value="full">Full</option>
-                                <option value="lean">Lean</option>
-                            </select>
+                            <Dropdown id="set-depth" v-model="fields.depth.value" :options="choicesOf({ full: 'Full', lean: 'Lean' })" :disabled="depth.busy.value" @change="depth.save()" />
                             <template #means>How much of its route a task takes unless it says so itself. Lean leaves out the plan of a T2 task.</template>
                         </SettingRow>
                         <SettingRow name="Conversations" field="set-conversations" :refusal="conversations.refusal()">
-                            <select id="set-conversations" v-model="fields.conversations.value" class="field" :disabled="conversations.busy.value" @change="conversations.save()">
-                                <option value="one">One for the whole task</option>
-                                <option value="new">A new one every time</option>
-                            </select>
+                            <Dropdown id="set-conversations" v-model="fields.conversations.value" :options="choicesOf({ one: 'One for the whole task', new: 'A new one every time' })" :disabled="conversations.busy.value" @change="conversations.save()" />
                             <template #means>
                                 What the agent you talk with remembers. One for the whole task: the talk about the new task, its design and every
                                 later stage goes on as one, and Reel keeps what was said on this Mac until the task is over. A new one every
@@ -120,10 +114,7 @@ watch(
                             <template #means>{{ own.accessClosedBy }}</template>
                         </SettingRow>
                         <SettingRow v-else name="Access of checks" field="set-access" :refusal="access.refusal()">
-                            <select id="set-access" v-model="fields.access.value" class="field" :disabled="access.busy.value" @change="access.save()">
-                                <option value="closed">Closed</option>
-                                <option value="open">Open</option>
-                            </select>
+                            <Dropdown id="set-access" v-model="fields.access.value" :options="choicesOf({ closed: 'Closed', open: 'Open' })" :disabled="access.busy.value" @change="access.save()" />
                             <template #means>
                                 What the checks of a task reach on this Mac when they run on it; checks in a container do not use it. Closed: no port. Open: every port but Reel's own, so code of a task
                                 can read and change what listens there without a password, such as a local database, and a port its test opens
@@ -145,10 +136,7 @@ watch(
                         </SettingRow>
                         <SettingRow :name="forge.service ? `${forge.service} account` : 'Account'" field="set-account" :refusal="account.refusal()">
                             <p v-if="logins === null" class="c2" role="status">Reading the accounts</p>
-                            <select v-else id="set-account" v-model="fields.account.value" class="field" :disabled="account.busy.value" @change="account.save()">
-                                <option value="">Not chosen</option>
-                                <option v-for="login in choices" :key="login" :value="login">{{ login }}</option>
-                            </select>
+                            <Dropdown v-else id="set-account" v-model="fields.account.value" :options="[{ value: '', name: 'Not chosen' }, ...choices.map((login) => ({ value: login, name: login }))]" :disabled="account.busy.value" @change="account.save()" />
                             <template #means>
                                 The account the project's work is sent as.
                                 <span v-if="unknown" class="tone-fail">{{ unknown }}</span>

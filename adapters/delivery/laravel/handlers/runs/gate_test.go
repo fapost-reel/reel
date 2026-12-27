@@ -251,13 +251,15 @@ func reelApproves(t *testing.T, findings string) {
 	if w, by := gateOf(e, r); w != nil || by == nil || by.By != "reel" {
 		t.Errorf("%+v %+v", w, by)
 	}
-	// The list of what was decided says it in words, not with the digest of the text.
-	// Only the newest three are shown, and a rejected finding stands after the yes.
+	// The run's own list of what was decided says it in words, not with the digest of the text.
 	if findings != "0" {
 		return
 	}
-	var decided []struct{ Kind, Choice, Reason string }
-	e.Get(path(e, r)).Prop(e, "decided", &decided)
+	var run struct {
+		History []struct{ Kind, Choice, Reason string }
+	}
+	e.Get(path(e, r)).Prop(e, "run", &run)
+	decided := run.History
 	at := slices.IndexFunc(decided, func(d struct{ Kind, Choice, Reason string }) bool { return d.Kind == "gate" })
 	if at < 0 || decided[at].Choice != "approved" || !strings.HasPrefix(decided[at].Reason, "2 recommendations taken") {
 		t.Errorf("%+v", decided)

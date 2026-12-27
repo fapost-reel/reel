@@ -1,27 +1,17 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3'
-import { ref } from 'vue'
+import { computed } from 'vue'
 import type { Project } from '../types'
-import AddProject from './AddProject.vue'
-import Window from './Window.vue'
+import Dropdown from './Dropdown.vue'
 
-defineProps<{ projects: Project[]; current: Project }>()
-const adding = ref(false)
+/** The project of the page, and under it the list of all. */
+const props = defineProps<{ projects: Project[]; current: Project }>()
 
-function go(event: Event) {
-    router.visit('/projects/' + (event.target as HTMLSelectElement).value)
-}
+/** Two projects of one name are told apart by their paths. */
+const twin = (p: Project) => props.projects.some((o) => o.id !== p.id && o.name === p.name)
+const options = computed(() => props.projects.map((p) => ({ value: p.id, name: p.name, title: p.path, note: twin(p) ? p.path : undefined })))
 </script>
 
 <template>
-    <label class="switcher">
-        <span class="sr">Project</span>
-        <select :value="current.id" :title="current.path" @change="go">
-            <option v-for="project in projects" :key="project.id" :value="project.id">{{ project.name }}</option>
-        </select>
-    </label>
-    <button type="button" class="btn ghost small" @click="adding = true">Add project</button>
-    <Window v-if="adding" title="Add project" @close="adding = false">
-        <AddProject @added="adding = false" />
-    </Window>
+    <Dropdown class="switcher" :model-value="current.id" :options="options" label="Project" :title="current.path" search="Find a project" @change="router.visit('/projects/' + $event)" />
 </template>

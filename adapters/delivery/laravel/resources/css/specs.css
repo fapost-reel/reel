@@ -10,7 +10,11 @@
 .meter i { background: var(--clip); }
 .meter i.filed { background: var(--line2); }
 .meter i.none { background: none; }
-.know-item .meter { grid-column: 1 / -1; }
+.spec-name { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; }
+.spec-name b { min-width: 0; }
+.spec-name > :last-child { flex: none; }
+.specs .know-item > .c2 { white-space: normal; }
+@media (min-width: 720px) { .spec-body { overflow-y: auto; } }
 .phase-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 18px; background: var(--sunk); border: 0; border-bottom: 1px solid var(--line); font-weight: 600; text-align: left; cursor: pointer; }
 .phase-head .n { margin-left: auto; font-weight: 400; white-space: nowrap; }
 .phase-head .icon { color: var(--ink3); }

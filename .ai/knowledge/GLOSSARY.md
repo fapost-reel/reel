@@ -70,18 +70,24 @@ Use in: source code, documentation.
 
 ## All projects
 
-The entry page of Reel: what waits for the person in every project of this Mac, and a row for each project with what goes on and its queue.
-It leads to the place where a thing is decided and decides nothing itself.
+The entry page of Reel: a card for each project of this Mac with how much waits for the person, is under way and is in its queue.
+Projects are added and disconnected here. It leads to the place where a thing is decided and decides nothing itself.
 
 Informal synonyms: overview, home, dashboard (avoid).
 Use in: source code, documentation.
 
+## Disconnected project
+
+A project a person took out of Reel. Reel neither shows, leads nor watches it, and keeps its records; the same folder added again brings it back.
+
+Informal synonyms: deleted, removed project (avoid: nothing is deleted).
+Use in: source code, schema, documentation.
+
 ## Waiting for you
 
-A project's page, with its section in the rail and the count beside it, of everything that waits for the person's
-press: gates first and apart, then runs' questions, sends, merge questions, other stops and the proposals that stand
-alone, then proposals whose state has passed and the last ones decided. Its list and count are `acts.ForPerson`, which
-the rail, the page "All projects" and the tools `projects` and `waiting` read too.
+Everything that waits for the person's press in a project: gates, runs' questions, sends, merge questions, other stops and the proposals
+that stand alone. The one list and count of it is `acts.ForPerson`, which the rail, the page "All projects", the page of conversations and the tools
+`projects` and `waiting` read. A stop is decided on its run's page; what an agent proposed, on the page of conversations. It has no page of its own.
 
 Informal synonyms: inbox (avoid).
 Use in: source code, documentation.

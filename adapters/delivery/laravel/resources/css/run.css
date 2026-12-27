@@ -1,0 +1,123 @@
+/* The run's page: what it says of itself, tabs, and under them the window of the chosen one. The page
+   never scrolls: each window does by itself. */
+.content:has(> .run-view) { overflow: hidden; }
+.run-view { display: flex; flex-direction: column; height: 100%; }
+.run-view > * { flex: none; }
+.run-tabs { display: flex; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--sunk); }
+.run-tab {
+    flex: none; height: 36px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: none;
+    color: var(--ink2); font-weight: 500; white-space: nowrap; cursor: pointer;
+}
+.run-tab:hover { color: var(--ink); background: var(--sel); }
+.run-tab[aria-pressed='true'] { border-bottom-color: var(--acc); color: var(--ink); font-weight: 600; }
+.run-tab.asks { color: var(--wait); }
+:is(.run-tab, .arts-item).asks > .icon { margin-right: 6px; vertical-align: -2px; }
+.run-tab:focus-visible { outline-offset: -2px; }
+.run-view > .run-window { flex: 1; min-height: 0; overflow: auto; }
+
+/* The route over the node and the journal, side by side. */
+.run-work { container-type: inline-size; display: flex; flex-direction: column; }
+/* Isolated, so that its sticky heads stay under the list of runs that opens over the page. */
+.run-work > .route { isolation: isolate; flex: none; max-height: 50%; overflow: auto; }
+.run-work > .route .row.head { position: sticky; top: 40px; z-index: 2; }
+.run-work > .detail { flex: 1; min-height: 180px; grid-template-rows: minmax(0, 1fr); }
+.run-work .node, .run-work .journal { min-height: 0; overflow: auto; }
+.run-work :is(.node, .journal) > * { flex: none; }
+/* Its tabs stay in sight while a window scrolls. */
+.run-work :is(.node-head, .journal > h2) { position: sticky; z-index: 2; top: -14px; margin: -14px 0 -12px; padding: 14px 0 12px; background: var(--pane); }
+.run-work .node .artifact-text { max-height: none; overflow: visible; }
+/* In one column two windows would be two slits, so the tab is one window. */
+@container (max-width: 759px) {
+    .run-work > .route { max-height: none; overflow: visible; }
+    .run-work > .route :is(.route-bar, .row.head) { position: relative; top: 0; }
+    .run-work > .detail { flex: none; grid-template-rows: none; }
+    .run-work .node, .run-work .journal { overflow: visible; }
+    .run-work :is(.node-head, .journal > h2) { position: static; }
+}
+.route-bar { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 40px; padding: 4px 18px; border-bottom: 1px solid var(--line); background: var(--sunk); }
+.route-fold { display: flex; align-items: center; gap: 8px; min-height: var(--control-height); padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.route-fold[aria-expanded='false'] .icon { transform: rotate(-90deg); }
+
+/* The route as blocks: they wrap, so that no stage is out of sight. */
+.flow { display: flex; flex-wrap: wrap; gap: 8px 4px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.flow > li { display: flex; align-items: center; gap: 4px; }
+.flow-arrow { color: var(--line2); transform: rotate(-90deg); transition: color 300ms; }
+.passed > .flow-arrow { color: var(--ink2); }
+.flow > li:last-child > .flow-arrow { visibility: hidden; }
+.flow-block {
+    position: relative; display: flex; flex-direction: column; gap: 2px; width: 148px; min-height: 68px; padding: 6px 10px;
+    border: 1px solid var(--line2); border-radius: var(--radius-option); background: var(--pane);
+    transition: background-color 300ms, border-color 300ms, box-shadow 160ms;
+}
+.flow-block:hover { background: var(--sel); }
+/* What is behind the run is filled, what is to come an outline. Done is not green: that is earned from a checker. */
+.flow-block.done { border-color: var(--clip); background: color-mix(in srgb, var(--clip) 16%, var(--pane)); }
+.flow-block.coming { border-style: dashed; background: none; }
+.flow-block.coming :is(.flow-name, .flow-said) { color: var(--ink3); }
+.flow-block.coming .flow-name { font-weight: 400; }
+.flow-block.coming .row-button { font-weight: 500; }
+.flow-block:is(.done, .coming):hover { background: var(--sel); }
+.flow-block.outside { border-style: dashed; }
+.flow-block.running { border-color: var(--clipr); }
+.flow-block.waiting { border-color: var(--clipw); background: var(--waitbg); }
+.flow-block.failed { border-color: var(--clipf); background: var(--failbg); }
+.flow-block.unknown { border-color: var(--unk); border-style: dashed; }
+.flow-block.running { background: var(--runbg); }
+/* Motion tells what goes on now. "Reduce motion" stops all of it: base.css. */
+.flow-block:is(.running, .waiting)::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 3px var(--clipr), 0 0 14px 2px var(--clipr); opacity: 0; animation: flow-breathe 1.6s ease-in-out infinite alternate; }
+.flow-block.waiting::before { box-shadow: 0 0 14px 2px var(--clipw); animation-duration: 2.4s; }
+.flow-block.running::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 0; height: 2px; border-radius: 1px; background: linear-gradient(90deg, transparent, var(--clipr), transparent) no-repeat; background-size: 40% 100%; animation: flow-run 1.4s linear infinite; }
+.leads > .flow-arrow { color: var(--clipr); animation: flow-lead 1.2s ease-in-out infinite; }
+.leads:has(+ li > .waiting) > .flow-arrow { color: var(--clipw); }
+.flow-pass { animation: flow-pop 200ms ease-out; }
+@keyframes flow-breathe { from { opacity: .1; } to { opacity: .55; } }
+@keyframes flow-run { from { background-position: -70% 0; } to { background-position: 170% 0; } }
+@keyframes flow-lead { 0%, 100% { translate: -2px 0; opacity: .5; } 50% { translate: 2px 0; opacity: 1; } }
+@keyframes flow-pop { from { transform: scale(.6); opacity: 0; } }
+.flow-block.on { box-shadow: 0 0 0 2px var(--acc); }
+.flow-name { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.flow-name .row-button { font-weight: 600; white-space: nowrap; }
+.flow-who { overflow: hidden; font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.flow-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 20px; margin-top: auto; }
+.flow-said { min-width: 0; overflow: hidden; font-size: 12.5px; color: var(--ink2); text-overflow: ellipsis; white-space: nowrap; }
+.flow-block.waiting .flow-said { color: var(--wait); }
+.flow-block.running .flow-said { color: var(--run); }
+.flow-block.failed .flow-said { color: var(--fail); }
+.flow-pass { flex: none; min-width: 20px; height: 20px; padding: 0 4px; border: 1px solid var(--line2); border-radius: 4px; background: var(--raise); font-size: 12.5px; font-weight: 600; line-height: 18px; text-align: center; }
+
+/* The artifacts: their list and the chosen one, each with a scroll of its own. */
+.run-view > .run-window:has(> .arts) { overflow: hidden; }
+.arts { display: grid; grid-template-columns: 240px minmax(0, 1fr); height: 100%; }
+.arts-list { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: auto; padding: 12px 8px; border-right: 1px solid var(--line); }
+/* A tree: a branch folds, and a thin line holds what is in it together. */
+.arts-branch { flex: none; }
+.arts-list > .arts-branch + .arts-branch { margin-top: 8px; }
+.arts-branch > summary { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 6px; color: var(--ink2); list-style: none; cursor: pointer; }
+.arts-branch > summary::-webkit-details-marker { display: none; }
+.arts-branch > summary:hover { background: var(--sel); }
+.arts-branch > summary > .icon { flex: none; color: var(--ink3); transition: transform 160ms; }
+.arts-branch:not([open]) > summary > .icon { transform: rotate(-90deg); }
+.arts-list > .arts-branch > summary { background: var(--sunk); font-size: 12.5px; font-weight: 600; }
+.arts-list > .arts-branch > summary:hover { background: var(--sel); }
+.arts-branch > ul { display: flex; flex-direction: column; gap: 1px; margin: 4px 0 4px 15px; padding-left: 8px; border-left: 1px solid var(--line2); }
+.arts-branch li > .arts-item { width: 100%; }
+.arts-item { flex: none; padding: 5px 8px; border: 0; border-radius: 6px; background: none; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.arts-item:hover { background: var(--sel); }
+.arts-item[aria-pressed='true'] { background: var(--sel); font-weight: 600; }
+.arts-item .c3 { font-weight: 400; }
+.arts-item.asks { color: var(--wait); }
+.arts-none { padding: 6px 23px; }
+.arts-text { min-width: 0; min-height: 0; overflow: auto; }
+.arts-made { padding: 12px 18px; }
+.arts-made .artifact { padding-top: 0; border-top: 0; }
+.arts-made .artifact-text { max-height: none; overflow: visible; }
+
+@media (max-width: 719px) {
+    .run-view > .run-window:has(> .arts) { overflow: auto; }
+    .arts { display: block; height: auto; }
+    .arts-list { overflow: visible; border-right: 0; border-bottom: 1px solid var(--line); }
+    .arts-text { overflow: visible; }
+    .flow { padding: 12px; }
+    .flow > li { flex: 1 1 148px; min-width: 0; }
+    .flow-block { flex: 1; min-width: 0; width: auto; }
+}

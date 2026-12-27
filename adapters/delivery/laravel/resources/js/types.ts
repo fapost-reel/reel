@@ -60,6 +60,8 @@ export interface NodeBrief {
     status: string
     from: string
     wrote: string
+    /** What came to the run with this node and no stage of it wrote. */
+    given?: { id: string; kind: string }[]
     attempts: RouteAttempt[]
     waits: Span[]
     sums: Sum[]
@@ -420,18 +422,6 @@ export interface JournalPart {
     repairs?: number
 }
 
-export interface Decision {
-    seq: number
-    run: string
-    task: string
-    kind: string
-    question: string
-    options: string[]
-    choice: string
-    reason: string
-    at: string
-}
-
 export interface Startable {
     id: string
     title: string
@@ -464,10 +454,10 @@ export interface Frame {
     project: Project
     autopilot: Autopilot
     runs: RunEntry[]
-    decided: Decision[]
-    decidedCount: number
-    /** How many things wait for the person in the project. */
+    /** How many runs of the project wait for the person. */
     waitingCount?: number
+    /** The open proposals of agents, those about something that waits too. */
+    proposedCount?: number
     /** Stands over every page while the newest Telegram message did not certainly go out. */
     notice?: Notice | null
     /** When the server read this, by its clock. */
@@ -531,15 +521,6 @@ export interface Overview extends Project {
     /** Why its queue cannot be shown, "" when it can. */
     unread: string
     queue: Pick<QueueItem, 'id' | 'started' | 'finished' | 'run'>[]
-    next: string
-}
-
-/** One thing that waits for the person in one of the projects. */
-export interface Wait extends Pick<WaitingItem, 'kind' | 'run' | 'task' | 'need' | 'stage' | 'at'> {
-    project: string
-    name: string
-    /** An agent's proposal that stands alone. */
-    proposal: Pick<Proposal, 'id' | 'kind' | 'task' | 'position'> | null
 }
 
 /** What the project's forge calls itself and a pull request, and the program that signs in. */

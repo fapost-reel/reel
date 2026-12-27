@@ -30,7 +30,7 @@ func unclosed(tx Tx, r Run) (bool, error) {
 // Unclosed are the runs whose task may still be closed.
 func (e *Engine) Unclosed(ctx context.Context) (out []string, err error) {
 	err = e.Store.Read(ctx, func(tx Tx) error {
-		runs, err := tx.Runs(RunFilter{Status: RunCompleted})
+		runs, err := connectedRuns(tx, RunFilter{Status: RunCompleted})
 		if err != nil {
 			return err
 		}

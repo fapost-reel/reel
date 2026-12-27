@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { ask, useAction } from '../actions'
+import Dropdown from './Dropdown.vue'
 import SettingRow from './SettingRow.vue'
 
 /** The versions of Node, Python and PHP in the person's home folder, and which of them the project's runs may read. */
@@ -42,6 +43,11 @@ function choose(m: Manager) {
     post(props.address + '/settings/home_tools', { manager: m.name, version: shown.value[m.name] }, { onFinish: read })
 }
 const gone = (m: Manager) => m.chosen !== '' && !m.versions.includes(m.chosen)
+const versions = (m: Manager) => [
+    { value: '', name: 'Not allowed' },
+    ...(gone(m) ? [{ value: m.chosen, name: m.chosen + ', not there now' }] : []),
+    ...m.versions.map((version) => ({ value: version, name: version })),
+]
 </script>
 
 <template>
@@ -61,11 +67,7 @@ const gone = (m: Manager) => m.chosen !== '' && !m.versions.includes(m.chosen)
                 <table class="set-table">
                     <tbody>
                         <SettingRow v-for="m in managers" :key="m.name" :name="m.program" :field="'home-' + m.name" :refusal="refused === m.name ? refusal : ''">
-                            <select :id="'home-' + m.name" v-model="shown[m.name]" class="field" :disabled="busy" @change="choose(m)">
-                                <option value="">Not allowed</option>
-                                <option v-if="gone(m)" :value="m.chosen">{{ m.chosen }}, not there now</option>
-                                <option v-for="version in m.versions" :key="version" :value="version">{{ version }}</option>
-                            </select>
+                            <Dropdown :id="'home-' + m.name" v-model="shown[m.name]" :options="versions(m)" :disabled="busy" @change="choose(m)" />
                             <template #means>
                                 From {{ m.name }}, in <code>{{ m.folder }}</code>.
                                 <span v-if="gone(m)" class="tone-fail">Reel starts no run until you choose another version, or none.</span>

@@ -69,19 +69,24 @@ const made = (row: Row) => (row.state === 'waits' || row.state === 'behind') && 
 <template>
     <section v-if="rows.length || failed" class="cn-rows" aria-labelledby="being-connected">
         <h2 id="being-connected" class="queue-head">Being connected <span class="c3">{{ rows.length }}</span></h2>
-        <p v-if="failed" class="all-none tone-fail" role="alert">{{ failed }} <button type="button" class="btn small" @click="load">Try again</button></p>
-        <ul>
-            <li v-for="row in rows" :key="row.path" class="all-project">
-                <div>
-                    <Link class="all-link" :href="connectAt(row.path)">{{ row.name }}</Link>
-                    <p class="c3">{{ row.path }}</p>
+        <p v-if="failed" class="cn-failed tone-fail" role="alert">{{ failed }} <button type="button" class="btn small" @click="load">Try again</button></p>
+        <ul class="projects">
+            <li v-for="row in rows" :key="row.path" class="project">
+                <div class="project-head">
+                    <div>
+                        <h2>{{ row.name }}</h2>
+                        <p class="c3">{{ row.path }}</p>
+                    </div>
+                    <div class="project-acts">
+                        <Link class="btn" :href="connectAt(row.path)" :aria-label="'Open ' + row.name">Open</Link>
+                        <button type="button" class="btn ghost" :disabled="!!forgetting" :aria-label="'Forget ' + row.name" @click="forget(row.path)">{{ forgetting === row.path ? 'Forgetting' : 'Forget it' }}</button>
+                    </div>
                 </div>
-                <span class="status" :class="said(row.state)[2]"><Icon :name="said(row.state)[1]" />{{ said(row.state)[0] }}</span>
-                <p class="c2">
-                    <template v-if="row.why">{{ row.why }}</template>
-                    <template v-else-if="made(row)">Branch <code>reel/attach</code>, made {{ day(row.since) }}</template>
-                </p>
-                <button type="button" class="btn" :disabled="!!forgetting" :aria-label="'Forget ' + row.name" @click="forget(row.path)">{{ forgetting === row.path ? 'Forgetting' : 'Forget it' }}</button>
+                <div>
+                    <span class="status" :class="said(row.state)[2]"><Icon :name="said(row.state)[1]" />{{ said(row.state)[0] }}</span>
+                    <p v-if="row.why" class="c2">{{ row.why }}</p>
+                    <p v-else-if="made(row)" class="c2">Branch <code>reel/attach</code>, made {{ day(row.since) }}</p>
+                </div>
             </li>
         </ul>
     </section>

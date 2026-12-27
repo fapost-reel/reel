@@ -8,7 +8,7 @@ paths:
   - "adapters/**"
   - "cmd/**"
 summary: "Look up a new setting or changeable number here first and write its row: every Jig key, Reel's own settings and the numbers kept in code."
-reviewed_at: 2026-12-26
+reviewed_at: 2026-12-27
 ---
 # Settings map: every setting has a row
 
@@ -171,6 +171,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/artifacts/review.go` | `quotedLimit` 300 characters of a line of a review that was not taken are quoted by its refusal |
 | `domain/artifacts/secretplaces.go` | `placesNamed` 3 places named of each kind of key a refusal found, the rest counted |
 | `adapters/tasks/jig/review.go` | `reviewTries` 3 writings of a task's review files when somebody writes in between |
+| `domain/nodes/disconnect.go` | `namedTasks` 3 tasks are named by the refusal to disconnect a project, the rest counted |
 | `domain/nodes/suspend.go` | `failuresToSuspend` 3 failed autopilot runs in a row |
 | `domain/nodes/findings.go`, `circles.go`, `rounds.go` | `RepairLimit` 2 repairs before a person is asked; `minorLimit` 5 P2 and P3 of a report, or of the first report's Noticed; `circleLimit` 3 refusals the same way, told apart by 200 characters; `ignoredLimit` 300 characters of an ignored line |
 | `domain/lead/lead.go` | Store looked at every 250 ms; 30 s pause after a network or provider failure; grace at stop 15 s, 30 s for a stage that acts outside; `finishing` 30 s to write a result; `namesWithin` 30 s for the names of the checks on the newest pull requests, asked before a verification |
@@ -257,13 +258,13 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/delivery/laravel/laravel.go`, `reverb.go` | `sendWithin` 2 s; `reverbStarts` 10 s, `reverbPause` 1 s |
 | `adapters/delivery/laravel/handlers/frame/frame.go` | `wordsWithin` 2 s to ask a forge for the words of a page, which may start git, ssh or glab |
 | `adapters/delivery/laravel/live/live.go` | Journal looked at every 250 ms, in a `batch` of 500 |
-| `adapters/delivery/laravel/handlers` | `decidedShown` 3, `listed` 50 decisions, `journalShown` 200, `textShown` 200 KiB; `reasonLimit`, which is `acts.ReasonLimit`, for the reason of a dismissed finding; `answerLimit` 4000 characters for a remark on a design and for each answer there |
+| `adapters/delivery/laravel/handlers` | `journalShown` 200, `textShown` 200 KiB; `reasonLimit`, which is `acts.ReasonLimit`, for the reason of a dismissed finding; `answerLimit` 4000 characters for a remark on a design and for each answer there |
 | `handlers/connect/connect.go` | `lookWithin` 1 min to read a folder or ask the forge about its branch, `sendWithin` 10 min to send it |
 | `adapters/delivery/acts/connect.go` | `readWithin` 3 s for one folder in the list of those being connected, `connectWithin` 5 min for a commit whose page is gone |
 | `handlers/projects/overview.go` | `answerWithin` 3 s for the folder of one project on the page of all of them |
 | `resources/js/pages/Projects.vue` | `pause` 1 s between two refreshes of the page of all projects |
-| `resources/js/components/ProjectList.vue` | `goingShown` 5 runs of a project have a line, the rest counted; a run with a script that wants the person always has one |
-| `adapters/delivery/acts` | `SettledShown` 20 proposals decided lately, on the page "Waiting for you" and in the tool `waiting` |
+| `adapters/delivery/acts` | `SettledShown` 20 proposals decided lately, on the page of conversations and in the tool `waiting` |
+| `resources/js/components/Dropdown.vue` | Letters typed on a list are taken together until a pause of 600 ms |
 | `resources/js/components/CopyId.vue` | "Copied" stands for 2 s after a task's id was copied |
 | `resources/js/components/FileNames.vue` | `few` 5 names of a list are shown, the rest counted |
 | `resources/js/journal.ts` | `shown` 120 characters of a line stand before it is unfolded |

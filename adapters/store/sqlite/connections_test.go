@@ -59,11 +59,22 @@ func TestAConnectionIsKeptUntilItsFolderIsAProject(t *testing.T) {
 	if all := connections(); len(all) != 0 {
 		t.Errorf("a project is being connected: %+v", all)
 	}
+	// Disconnected and connected again, it is the same project, sent as the account chosen last.
+	f.must(f.engine.DisconnectProject(f.ctx, p.ID))
+	f.must(f.engine.KeepConnection(f.ctx, folder, "eve"))
+	if all := connections(); len(all) != 1 {
+		t.Errorf("a disconnected project cannot be connected: %+v", all)
+	}
+	back, err := f.engine.AddProject(f.ctx, folder)
+	f.must(err)
+	if back.ID != p.ID || back.Account != "eve" || len(connections()) != 0 {
+		t.Errorf("came back as %q sent as %q, %+v", back.ID, back.Account, connections())
+	}
 	f.read(func(tx nodes.Tx) error {
 		first, err := tx.Project(p.ID)
 		f.must(err)
 		second, err := tx.Project(late.ID)
-		if first.Account != "ada" || second.Account != "bob" {
+		if first.Account != "eve" || second.Account != "bob" {
 			t.Errorf("accounts %q %q", first.Account, second.Account)
 		}
 		return err

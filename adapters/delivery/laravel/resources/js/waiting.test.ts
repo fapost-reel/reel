@@ -1,13 +1,11 @@
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { router } from '@inertiajs/vue3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
 import Rail from './components/Rail.vue'
 import { what, why } from './history'
-import Waiting from './pages/Waiting.vue'
-import type { Frame, Intervention, Proposal, WaitingItem, WaitingList } from './types'
+import WaitingList from './components/WaitingList.vue'
+import type { Intervention, Proposal, WaitingItem, WaitingList as List } from './types'
 
-vi.mock('./socket', () => ({ frameProps: ['runs'], useLive: () => ref('live') }))
 vi.mock('@inertiajs/vue3', () => ({
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
     router: { post: vi.fn() },
@@ -19,10 +17,6 @@ beforeEach(() => {
     document.body.innerHTML = ''
 })
 
-const frame: Frame = {
-    projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off', suspended: '', reach: 'merge' },
-    runs: [], decided: [], decidedCount: 0, now: '2026-01-01T12:00:00Z',
-}
 const proposal = (id: number, kind: Proposal['kind'], more: Partial<Proposal> = {}): Proposal => ({
     id, kind, run: 'r1', task: 'a', reason: 'it is safer', client: 'Claude Code', madeAt: '2026-01-01T11:00:00Z', answers: [],
     position: '', state: 'open', why: '', outcome: '', by: '', settledAt: null, ...more,
@@ -32,9 +26,8 @@ const item = (kind: WaitingItem['kind'], more: Partial<WaitingItem> = {}): Waiti
     questions: [], unreadable: '', asked: null, proposals: [], ...more,
 })
 const question = { id: 'q1', text: 'Which way?', options: ['short', 'long'], recommended: 'short', reason: 'less to break' }
-const list = (more: Partial<WaitingList>): WaitingList => ({ important: [], rest: [], outdated: [], decided: [], ...more })
-const show = (read: WaitingList) =>
-    mount(Waiting, { props: { ...frame, list: read }, attachTo: document.body, global: { stubs: { AppLayout: { template: '<div><slot /></div>' } } } })
+const list = (more: Partial<List>): List => ({ important: [], rest: [], outdated: [], decided: [], ...more })
+const show = (read: List) => mount(WaitingList, { props: { project: 'p', list: read }, attachTo: document.body })
 type Page = ReturnType<typeof show>
 const button = (page: Page, name: string) => page.findAll('button').find((b) => b.text() === name)!
 const posted = () => vi.mocked(router.post).mock.calls.map(([path, data]) => [path, data])
@@ -121,14 +114,13 @@ describe('the list of what waits for the person', () => {
 })
 
 describe('the rail', () => {
-    const rail = (waiting?: number) => mount(Rail, { props: { href: '/projects/p', waiting } })
-
-    it('counts what waits, and shows nothing for none', () => {
-        const entry = rail(3).find('a[aria-label="Waiting for you: 3"]')
-        expect(entry.attributes('href')).toBe('/projects/p/waiting')
+    it('counts what waits in a section, and shows nothing for none', () => {
+        const rail = (conversations: number) => mount(Rail, { props: { href: '/projects/p', counts: { runs: 0, conversations } } })
+        const entry = rail(3).find('a[aria-label="Conversations: 3 wait for you"]')
+        expect(entry.attributes('href')).toBe('/projects/p/conversations')
         expect(entry.find('.rail-count').text()).toBe('3')
         expect(rail(0).find('.rail-count').exists()).toBe(false)
-        expect(rail(0).find('a[aria-label="Waiting for you"]').exists()).toBe(true)
+        expect(rail(0).find('a[aria-label="Conversations"]').exists()).toBe(true)
     })
 })
 

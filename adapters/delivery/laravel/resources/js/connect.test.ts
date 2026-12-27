@@ -93,14 +93,14 @@ describe('connecting a folder', () => {
 
     it.each([
         ['the page without projects', () => mount(Empty)],
-        ['All projects', () => mount(Projects, { props: { projects: [], waits: [], notice: null, now: '2026-01-01T12:00:00Z' } })],
+        ['All projects', () => mount(Projects, { props: { projects: [], notice: null, now: '2026-01-01T12:00:00Z' } })],
     ])('lists a folder being connected on %s, and forgets it', async (_, open) => {
         const row = { path: '/work/a b', name: 'a b', state: 'waits', why: '', since: '2026-01-01T00:00:00Z' }
         answers['/connect/rows'] = [{ error: '', rows: [row] }, { error: '', rows: [] }]
         answers['/connect/forget'] = [{ error: '' }]
         const page = open()
         await flushPromises()
-        expect(page.find('a[href="/connect?path=%2Fwork%2Fa%20b"]').text()).toBe('a b')
+        expect(page.find('a[href="/connect?path=%2Fwork%2Fa%20b"]').attributes('aria-label')).toBe('Open a b')
         expect(page.text()).toContain('Waits for the merge')
         await button(page as never, 'Forget it').trigger('click')
         await flushPromises()

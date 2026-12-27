@@ -4,14 +4,14 @@ import { useForge } from '../forge'
 import { named, ran } from '../format'
 import type { Node } from '../types'
 import Artifact from './Artifact.vue'
+import Window from './Window.vue'
 
 const props = defineProps<{ node: Node; baseCommit: string }>()
 
-// What cannot be shown says so without being asked.
-const open = ref(new Set(props.node.inputs.filter((i) => i.error).map((i) => i.id)))
-function toggle(id: string) {
-    if (!open.value.delete(id)) open.value.add(id)
-}
+/** The one that is open in a window, "" for none. */
+const open = ref('')
+const shown = computed(() => props.node.inputs.find((i) => i.id === open.value))
+const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 const forge = useForge()
 const last = computed(() => props.node.attempts.at(-1))
 </script>
@@ -19,12 +19,11 @@ const last = computed(() => props.node.attempts.at(-1))
 <template>
     <dl class="pairs">
         <template v-for="input in node.inputs" :key="input.id">
-            <dt>{{ forge.kind(input.kind) }}</dt>
-            <dd>
+            <dt class="input-name">{{ forge.kind(input.kind) }}</dt>
+            <dd class="input-file">
                 <code :title="input.digest">{{ input.digest.slice(0, 8) }}</code>
-                <button type="button" class="btn ghost small" :aria-expanded="open.has(input.id)" @click="toggle(input.id)">
-                    {{ open.has(input.id) ? 'Close' : 'Open' }}
-                </button>
+                <button type="button" class="btn outline small" aria-haspopup="dialog" :aria-label="'Open the ' + forge.kind(input.kind)" @click="open = input.id">Open</button>
+                <span v-if="input.error" class="tone-fail">{{ input.gone ? 'the file is gone' : 'it cannot be shown' }}</span>
             </dd>
         </template>
         <template v-if="node.inputs.length === 0">
@@ -41,7 +40,8 @@ const last = computed(() => props.node.attempts.at(-1))
         <dt>Base commit</dt>
         <dd><code :title="baseCommit">{{ baseCommit.slice(0, 8) }}</code></dd>
     </dl>
-    <template v-for="input in node.inputs" :key="input.id">
-        <Artifact v-if="open.has(input.id)" :artifact="input" />
-    </template>
+    <!-- In the body: the window of the stages holds what is fixed inside it. -->
+    <Teleport to="body">
+        <Window v-if="shown" wide :title="upper(forge.kind(shown.kind))" @close="open = ''"><Artifact :artifact="shown" /></Window>
+    </Teleport>
 </template>

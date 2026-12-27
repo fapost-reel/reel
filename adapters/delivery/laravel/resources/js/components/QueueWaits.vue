@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { how, ofEpic, target } from '../queue'
 import type { QueueItem, QueueWait } from '../types'
+import Dropdown from './Dropdown.vue'
 import NoData from './NoData.vue'
 
 /** What a task is for and what it waits for, open under its row. The page keeps what was typed. */
@@ -30,10 +31,7 @@ const emit = defineEmits<{ add: []; remove: [wait: QueueWait] }>()
         </ul>
         <p v-else class="c3">Nothing.{{ item.hold === '' ? ' It can start as soon as its turn comes.' : '' }}</p>
         <form class="queue-add" @submit.prevent="emit('add')">
-            <select v-model="on" class="field" aria-label="Task to wait for">
-                <option value="" disabled>Choose a task</option>
-                <option v-for="o in choices" :key="o.id" :value="o.id">{{ o.id }}{{ o.title ? ': ' + o.title : '' }}</option>
-            </select>
+            <Dropdown v-model="on" :options="choices.map((o) => ({ value: o.id, name: o.id, note: o.title || undefined, title: o.title }))" label="Task to wait for" placeholder="Choose a task" search="Find a task" />
             <input v-model="reason" type="text" class="field" aria-label="Why it waits" placeholder="Why it waits" />
             <button type="submit" class="btn" :aria-label="'Add what ' + item.id + ' waits for'">Add</button>
         </form>

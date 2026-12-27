@@ -1,4 +1,4 @@
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { router } from '@inertiajs/vue3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
@@ -20,10 +20,25 @@ beforeEach(() => {
     answers.ask.mockReset().mockImplementation(async (path: string) => (path.endsWith('/accounts') ? { logins: ['octocat', 'team-bot'], service: 'GitHub', signIn: 'gh auth login', error: '' } : { holds: '' }))
 })
 
+/** Opens the list of a Dropdown and gives its rows. */
+async function rows(page: VueWrapper, field: string) {
+    await page.find(field).trigger('click')
+    return new DOMWrapper(page.find(field).element.parentElement!).findAll('[role="option"]')
+}
+/** A field of text takes the words; of a Dropdown the row of that name is pressed. */
+async function put(page: VueWrapper, field: string, name: string) {
+    if (page.find(field).element.tagName === 'INPUT') return page.find(field).setValue(name)
+    await (await rows(page, field)).find((o) => o.text() === name)!.trigger('click')
+}
+/** What a field shows. */
+const holds = (page: VueWrapper, field: string) => {
+    const { element } = page.find(field)
+    return element instanceof HTMLInputElement ? element.value : page.find(field).text()
+}
 const sent = () => vi.mocked(router.post).mock.calls.map(([path, data]) => [path, data])
 const frame = {
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off' as const, suspended: '', reach: 'merge' as const },
-    runs: [], decided: [], decidedCount: 0, now: '2026-12-23T12:00:00Z',
+    runs: [], now: '2026-12-23T12:00:00Z',
 }
 const team = (more: Partial<Team> = {}): Team => ({
     state: 'read', reason: '', commit: '0123456789abcdef', holds: '', askBase: false,
@@ -43,8 +58,8 @@ describe('a setting of your own', () => {
         await flushPromises()
         await page.find('#set-parallel').setValue('3')
         await page.find('#set-wait').setValue('90')
-        await page.find('#set-level').setValue('branch')
-        await page.find('#set-account').setValue('team-bot')
+        await put(page, '#set-level', 'Branch')
+        await put(page, '#set-account', 'team-bot')
         expect(sent()).toEqual([
             ['/projects/p/settings/parallel', { value: '3' }],
             ['/projects/p/settings/checks_wait', { value: '90' }],
@@ -56,17 +71,17 @@ describe('a setting of your own', () => {
     it.each([
         ['#set-parallel', '99', '1', 'parallel'],
         ['#set-wait', 'soon', '30', 'checks_wait'],
-        ['#set-level', 'branch', 'merge', 'autopilot'],
-        ['#set-account', 'team-bot', '', 'start'],
+        ['#set-level', 'Branch', 'Merge', 'autopilot'],
+        ['#set-account', 'team-bot', 'Not chosen', 'start'],
     ])('shows why %s was refused, and the former value returns', async (field, typed, former, key) => {
         const page = settings()
         await flushPromises()
-        await page.find(field).setValue(typed)
+        await put(page, field, typed)
         const options = vi.mocked(router.post).mock.lastCall![2]!
         options.onError!({ [key]: 'refused: not that one' })
         options.onFinish!({} as never)
         await flushPromises()
-        expect((page.find(field).element as HTMLInputElement).value).toBe(former)
+        expect(holds(page, field)).toBe(former)
         expect(page.find('[role="alert"]').text()).toBe('not that one')
     })
 
@@ -85,7 +100,7 @@ describe('the account', () => {
         const page = settings()
         expect(page.text()).toContain('Reading the accounts')
         await flushPromises()
-        expect(page.findAll('#set-account option').map((o) => o.text())).toEqual(['Not chosen', 'octocat', 'team-bot'])
+        expect((await rows(page, '#set-account')).map((o) => o.text())).toEqual(['Not chosen', 'octocat', 'team-bot'])
     })
 
     it('says how to sign in when none is known, and why when gh did not answer', async () => {
@@ -189,12 +204,11 @@ describe('this Mac', () => {
 })
 
 describe('the rail', () => {
-    it('leads to all projects, the runs, what waits, the conversations, the queue, the release, the specs, the knowledge, the settings and this Mac, and marks where you are', () => {
+    it('leads to all projects, the runs, the conversations, the queue, the release, the specs, the knowledge, the settings and this Mac, and marks where you are', () => {
         const links = mount(Rail, { props: { href: '/projects/p', section: 'settings' } }).findAll('a')
         expect(links.map((l) => [l.attributes('aria-label'), l.attributes('href'), l.attributes('aria-current')])).toEqual([
             ['All projects', '/', undefined],
             ['Runs', '/projects/p', undefined],
-            ['Waiting for you', '/projects/p/waiting', undefined],
             ['Conversations', '/projects/p/conversations', undefined],
             ['Queue', '/projects/p/queue', undefined],
             ['Release', '/projects/p/release', undefined],
@@ -204,21 +218,41 @@ describe('the rail', () => {
             ['This Mac', '/projects/p/machine', undefined],
         ])
     })
+
+    it('says in words what waits for the person in the runs and the conversations', () => {
+        const rail = mount(Rail, { props: { href: '/projects/p', counts: { runs: 1, conversations: 2 } } })
+        const item = (path: string) => rail.find('a[href="/projects/p' + path + '"]')
+        for (const [path, words, count] of [['', 'Runs: 1 waits for you', '1'], ['/conversations', 'Conversations: 2 wait for you', '2']]) {
+            expect([item(path).attributes('aria-label'), item(path).attributes('title')]).toEqual([words, words])
+            // The number is for the eye: the words above say it already.
+            expect(item(path).find('.rail-count').text()).toBe(count)
+            expect(item(path).find('.rail-count').attributes('aria-hidden')).toBe('true')
+        }
+        expect(item('/queue').attributes('aria-label')).toBe('Queue')
+        expect(rail.findAll('.rail-count')).toHaveLength(2)
+    })
+
+    it('says nothing of a count of none', () => {
+        const rail = mount(Rail, { props: { href: '/projects/p', counts: { runs: 0, conversations: 0 } } })
+        expect(rail.find('a[href="/projects/p"]').attributes('aria-label')).toBe('Runs')
+        expect(rail.find('.rail-count').exists()).toBe(false)
+    })
 })
+
 
 describe('the depth of the route', () => {
     it('is chosen as Full or Lean, saved at once, and says why it was refused', async () => {
         const page = mount(Settings, { props: { ...frame, own: { parallel: 1, checksWait: 30, account: '', depth: 'full' }, team: team() } })
         await flushPromises()
-        const field = page.find<HTMLSelectElement>('#set-depth')
-        expect(field.findAll('option').map((o) => o.text())).toEqual(['Full', 'Lean'])
-        await field.setValue('lean')
+        expect((await rows(page, '#set-depth')).map((o) => o.text())).toEqual(['Full', 'Lean'])
+        await page.find('#set-depth').trigger('click')
+        await put(page, '#set-depth', 'Lean')
         expect(sent()).toEqual([['/projects/p/settings/route_depth', { value: 'lean' }]])
         const options = vi.mocked(router.post).mock.lastCall![2]!
         options.onError!({ route_depth: 'refused: not that one' })
         options.onFinish!({} as never)
         await flushPromises()
-        expect(field.element.value).toBe('full')
+        expect(holds(page, '#set-depth')).toBe('Full')
         expect(page.find('[role="alert"]').text()).toBe('not that one')
     })
 })
@@ -227,11 +261,11 @@ describe('the access of the checks', () => {
     it('is Closed or Open, says what Open gives away, and is saved at once', async () => {
         const page = mount(Settings, { props: { ...frame, own: { parallel: 1, checksWait: 30, account: '', access: 'closed' }, team: team() } })
         await flushPromises()
-        const field = page.find<HTMLSelectElement>('#set-access')
-        expect(field.findAll('option').map((o) => o.text())).toEqual(['Closed', 'Open'])
-        expect(field.element.value).toBe('closed')
+        expect(holds(page, '#set-access')).toBe('Closed')
+        expect((await rows(page, '#set-access')).map((o) => o.text())).toEqual(['Closed', 'Open'])
+        await page.find('#set-access').trigger('click')
         for (const word of ['local network', "Reel's own", 'one at a time', 'may reach the internet', 'A second Reel', "agent's rights stay as they are"]) expect(page.text()).toContain(word)
-        await field.setValue('open')
+        await put(page, '#set-access', 'Open')
         expect(sent()).toEqual([['/projects/p/settings/check_access', { value: 'open' }]])
     })
 
@@ -248,26 +282,26 @@ describe('what the agent you talk with remembers', () => {
     it('is one for the whole task unless said otherwise, in the words of the design, and saved at once', async () => {
         const page = mount(Settings, { props: { ...frame, own: { parallel: 1, checksWait: 30, account: '' }, team: team() } })
         await flushPromises()
-        const field = page.find<HTMLSelectElement>('#set-conversations')
-        expect(field.findAll('option').map((o) => o.text())).toEqual(['One for the whole task', 'A new one every time'])
-        expect(field.element.value).toBe('one')
+        expect(holds(page, '#set-conversations')).toBe('One for the whole task')
+        expect((await rows(page, '#set-conversations')).map((o) => o.text())).toEqual(['One for the whole task', 'A new one every time'])
+        await page.find('#set-conversations').trigger('click')
         expect(page.text().replace(/\s+/g, ' ')).toContain(
             'What the agent you talk with remembers. One for the whole task: the talk about the new task, its design and every later stage goes on as one, ' +
                 'and Reel keeps what was said on this Mac until the task is over. A new one every time: it knows only what you agreed on before, and nothing said is kept.',
         )
-        await field.setValue('new')
+        await put(page, '#set-conversations', 'A new one every time')
         expect(sent()).toEqual([['/projects/p/settings/conversations', { value: 'new' }]])
     })
 
     it('shows why it was refused, and the former value returns', async () => {
         const page = mount(Settings, { props: { ...frame, own: { parallel: 1, checksWait: 30, account: '', conversations: 'new' }, team: team() } })
         await flushPromises()
-        await page.find('#set-conversations').setValue('one')
+        await put(page, '#set-conversations', 'One for the whole task')
         const options = vi.mocked(router.post).mock.lastCall![2]!
         options.onError!({ conversations: 'refused: not that one' })
         options.onFinish!({} as never)
         await flushPromises()
-        expect((page.find('#set-conversations').element as HTMLSelectElement).value).toBe('new')
+        expect(holds(page, '#set-conversations')).toBe('A new one every time')
         expect(page.find('[role="alert"]').text()).toBe('not that one')
     })
 })

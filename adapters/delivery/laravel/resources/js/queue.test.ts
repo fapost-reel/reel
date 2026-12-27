@@ -32,7 +32,7 @@ const queue = (items: QueueItem[], more: Partial<Read> = {}): Read => ({
 })
 const frame: Frame = {
     projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'free', suspended: '', reach: 'merge' },
-    runs: [], decided: [], decidedCount: 0, now: '2026-01-01T12:00:00Z',
+    runs: [], now: '2026-01-01T12:00:00Z',
 }
 const show = (read: Read, more: Partial<Frame> = {}) =>
     mount(Queue, { props: { ...frame, ...more, queue: read }, attachTo: document.body, global: { stubs: { AppLayout: { template: '<div><slot /></div>' } } } })
@@ -42,6 +42,12 @@ const row = (page: VueWrapper, id: string) => page.find('[data-task="' + id + '"
 const button = (page: VueWrapper, label: string) => page.find<HTMLButtonElement>('button[aria-label="' + label + '"]')
 const posted = () => vi.mocked(router.post).mock.calls.map(([path, data]) => [path, data])
 const last = () => vi.mocked(router.post).mock.lastCall![1] as unknown as Record<string, unknown>
+const waitFor = (page: VueWrapper) => page.find('[aria-label="Task to wait for"]')
+/** Opens the list of tasks to wait for and presses the one of this id, which stands before its title. */
+async function choose(page: VueWrapper, id: string) {
+    await waitFor(page).trigger('click')
+    await page.findAll('[role="option"]').find((o) => o.find('span').element.firstChild!.textContent!.trim() === id)!.trigger('click')
+}
 async function answer(page: Page, read?: Read, errors?: Record<string, string>) {
     const options = vi.mocked(router.post).mock.lastCall![2]!
     if (read) await page.setProps({ queue: read })
@@ -308,12 +314,12 @@ describe('pause and waits on the queue page', () => {
     it('keeps the open form and what was typed over a reload, and shows the new order', async () => {
         const page = show(usual())
         await button(page, 'What b waits for').trigger('click')
-        await page.find('select').setValue('c')
+        await choose(page, 'c')
         await page.find('input[aria-label="Why it waits"]').setValue('it needs c')
         const next = usual()
         next.items = [next.items[0], next.items[1], next.items[3], { ...next.items[2], priority: '3' }, ...next.items.slice(4)]
         await page.setProps({ queue: { ...next, revision: 9 } })
-        expect((page.find('select').element as HTMLSelectElement).value).toBe('c')
+        expect(waitFor(page).text()).toBe('c')
         expect(page.find<HTMLInputElement>('input[aria-label="Why it waits"]').element.value).toBe('it needs c')
         expect(page.find('[aria-labelledby="q-3"]').text()).toContain('The b')
         await button(page, 'Add what b waits for').trigger('click')
@@ -329,7 +335,7 @@ describe('pause and waits on the queue page', () => {
         await button(page, 'What b waits for').trigger('click')
         await button(page, 'Add what b waits for').trigger('click')
         expect(page.text()).toContain('Choose the task')
-        await page.find('select').setValue('c')
+        await choose(page, 'c')
         await button(page, 'Add what b waits for').trigger('click')
         expect(page.text()).toContain('Say why it waits')
         expect(posted()).toEqual([])

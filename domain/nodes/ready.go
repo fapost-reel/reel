@@ -377,7 +377,7 @@ func takenBack(tx Tx, r Run) (open bool, last Run, err error) {
 func (e *Engine) Unready(ctx context.Context) (out []string, err error) {
 	err = e.Store.Read(ctx, func(tx Tx) error {
 		for _, status := range []RunStatus{RunCompleted, RunFailed, RunCancelled, RunSuperseded} {
-			runs, err := tx.Runs(RunFilter{Status: status})
+			runs, err := connectedRuns(tx, RunFilter{Status: status})
 			if err != nil {
 				return err
 			}

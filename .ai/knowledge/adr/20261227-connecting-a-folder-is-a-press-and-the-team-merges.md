@@ -53,5 +53,5 @@ The owner approved the design on 2026-12-26, with the four answers the decision 
 
 - A folder without Jig can be added and not connected, until the task `connect-without-jig`.
 - After a closed pull request the branch has to be removed here and on the forge before connecting again: Reel deletes neither.
-- An older build refuses the records once migration `0023_connections` ran.
+- An older build refuses the records once migration `0024_connections` ran.
 - The list of folders being connected starts git for each, so it is read when the page opens or gets the focus, and never by the live refresh.

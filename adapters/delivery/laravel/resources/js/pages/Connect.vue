@@ -117,7 +117,8 @@ const steps = ['Folder', 'What changes', 'Merge']
                     </template>
                     <div class="folder">
                         <label class="c3" :for="field">Folder of the repository</label>
-                        <input :id="field" v-model="typed" type="text" class="field" placeholder="~/code/app" autocomplete="off" spellcheck="false" />
+                        <!-- Not a type of "text": a password manager takes a form with one such field for a sign-in, whatever autocomplete says. -->
+                        <input :id="field" v-model="typed" type="search" role="textbox" name="folder" class="field" placeholder="~/code/app" autocomplete="off" spellcheck="false" />
                         <button type="button" class="btn" :disabled="choosing" @click="choose">{{ choosing ? 'Choosing' : 'Choose…' }}</button>
                     </div>
                     <p v-if="windowFailed" class="tone-fail" role="alert">{{ windowFailed }}</p>

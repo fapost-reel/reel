@@ -9,13 +9,13 @@ paths:
   - adapters/delivery/laravel/resources/js/components/RunRow.vue
   - adapters/delivery/laravel/resources/js/components/TaskRuns.vue
 summary: "What the list of runs shows: one row per task, when a run counts as finished, and which runs are never hidden."
-reviewed_at: 2026-12-26
+reviewed_at: 2026-12-27
 ---
 # The list of runs
 
 ## What
 
-The list beside every page of a project has one row for a task: its last run. What goes on or waits is on top, the rest is folded under
+The list beside every page of a project has one row for a task: its last run, with the class before its steps. What goes on or waits is on top, the rest is folded under
 "Finished" with a count. The earlier runs of a task open from "2 runs" on the page of any of them. Nothing is deleted: a cancelled run
 is often what explains the next one.
 
@@ -41,7 +41,6 @@ is often what explains the next one.
   too, shows in the list at once, and there after the next visit.
 - 300 finished tasks take about 120 ms to read on the owner's Mac (2026-12-26), 40 ms more than when 50 runs were listed.
 - The page of all projects shows the unfinished rows of this list (`Unfinished`), read by the same loop.
-- What waits for the person is also on the page "Waiting for you", which leaves out what only waits for a merge or for a script.
 
 ## Decisions and rejected alternatives
 
