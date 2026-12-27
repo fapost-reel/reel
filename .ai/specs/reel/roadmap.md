@@ -105,6 +105,7 @@ Goal: any stage can run on any of the three CLIs and several providers. Done whe
 and on OpenCode with a local model; a preflight refuses a combination that cannot work.
 
 - [ ] Codex CLI executor — the adapter, in Seatbelt (after: Claude Code executor — it follows the same contract)
+- [ ] Choice of the agent in a conversation — the head of every terminal on the page (a talk about the project, a new task, a step, a design at its gate) names the agent, and the person switches it there at any moment; no setting of the project or of Reel, the last choice is what the next conversation begins with. An agent that is not installed or not signed in stands in the list with the reason. The design settles what the new agent is given of what was said so far, since each CLI keeps a memory of its own, and what a switch does while the old one is answering (after: Codex CLI executor — with one agent there is nothing to choose)
 - [ ] OpenCode executor — the adapter, with Ollama for local models (after: Claude Code executor — the same contract)
 - [ ] Providers — OpenRouter and Ollama profiles, keys in the Keychain, budgets, the context-window and memory check before a local stage
 - [ ] Limits and live executor switch — a provider's limit pauses its work and resumes after the reset; a running task moves to another executor, carrying the interrupted attempt's tree and inputs (after: Providers — it needs a second provider)
