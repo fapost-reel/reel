@@ -97,6 +97,8 @@ type Connecting struct {
 	Branch attach.Branch
 	// Why the folder was not read: then nothing is known of the branch.
 	Why error
+	// Proposed says that an agent's documents are kept for the folder.
+	Proposed bool
 }
 
 // readWithin bounds the reading of one folder for the list of those being connected.
@@ -479,6 +481,12 @@ func (a *Acts) Connecting(ctx context.Context) ([]Connecting, error) {
 	out := make([]Connecting, len(all))
 	for i, c := range all {
 		out[i] = Connecting{Connection: c}
+		switch _, err := a.Engine.ReadingOf(ctx, c.Path); {
+		case err == nil:
+			out[i].Proposed = true
+		case !errors.Is(err, nodes.ErrNotFound):
+			return nil, err
+		}
 		within, cancel := context.WithTimeout(ctx, readWithin)
 		if out[i].Why = a.Folder.Free(within, c.Path); out[i].Why == nil {
 			out[i].Branch, out[i].Why = a.Folder.Branch(within, c.Path)

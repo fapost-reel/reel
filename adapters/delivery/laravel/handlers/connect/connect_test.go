@@ -72,6 +72,7 @@ func serve(t *testing.T, without bool) env {
 	t.Helper()
 	e := env{Env: reeltest.Empty(t), folder: &folder{}, sender: &sender{}}
 	d := e.Deps()
+	d.NoRuns = "no runs here"
 	d.Acts = acts.New(e.Engine, nil, "no runs here")
 	if !without {
 		d.Acts.Folder, d.Acts.Sender = e.folder, e.sender
@@ -91,14 +92,17 @@ type answer struct {
 		Added                []struct{ Path, Content string }
 		Changed              []struct{ Path, Was, Now string }
 		Profiles             []struct{ Name, Because string }
-		Kept                 []string
+		Kept, Blank          []string
 	}
 	Reading *struct {
 		Read, Files int
 		Unsure      []string
 		Documents   []struct{ Path, Text, Digest string }
 	}
-	Rows []struct{ Path, Name, State string }
+	Rows []struct {
+		Path, Name, State string
+		Reading           bool
+	}
 }
 
 func (e env) read(page reeltest.Page) (out answer) {
@@ -373,5 +377,26 @@ func TestTheProposedDocumentsAreShownAndDecidedOnByTheirDigest(t *testing.T) {
 	}
 	if at := gitIn(t, root, "show", "reel/attach:"+attach.Glossary); at != strings.TrimSpace(text) {
 		t.Errorf("%q", at)
+	}
+}
+
+// The page is told what an agent could write, why none can be started, and which of the folders
+// being connected has documents that wait.
+func TestThePageIsToldWhatAnAgentCanDo(t *testing.T) {
+	e := serve(t, false)
+	root := repository(t, map[string]string{".ai/knowledge/RULES.md": "# Ours\n"})
+	if page := e.Get("/connect"); string(page.Props["startable"]) != `"no runs here"` {
+		t.Errorf("%s", page.Props["startable"])
+	}
+	if seen := e.look(root); fmt.Sprint(seen.Plan.Blank) != fmt.Sprint([]string{attach.Glossary, attach.Architecture}) {
+		t.Errorf("%v", seen.Plan.Blank)
+	}
+	e.Must(e.Engine.KeepConnection(t.Context(), root, ""))
+	if rows := e.read(e.Get("/connect/rows")).Rows; len(rows) != 1 || rows[0].Reading {
+		t.Errorf("%+v", rows)
+	}
+	e.Must(e.Engine.KeepReading(t.Context(), root, "", []byte(`{}`)))
+	if rows := e.read(e.Get("/connect/rows")).Rows; len(rows) != 1 || !rows[0].Reading {
+		t.Errorf("%+v", rows)
 	}
 }

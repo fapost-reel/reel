@@ -4,8 +4,10 @@ import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import { ask, tell, useAction } from '../actions'
 import Command from '../components/Command.vue'
 import ConnectBare from '../components/ConnectBare.vue'
+import ConnectKnowledge from '../components/ConnectKnowledge.vue'
 import ConnectMerge from '../components/ConnectMerge.vue'
 import ConnectPlan from '../components/ConnectPlan.vue'
+import ConnectRead from '../components/ConnectRead.vue'
 import Icon from '../components/Icon.vue'
 import LineMark from '../components/LineMark.vue'
 import Rail from '../components/Rail.vue'
@@ -15,7 +17,7 @@ import '../../css/queue.css'
 import '../../css/connect.css'
 
 /** Connecting a folder: choose it, see what changes, get the branch merged. */
-const props = defineProps<{ path: string }>()
+const props = defineProps<{ path: string; startable?: string }>()
 
 const typed = ref(props.path)
 const look = ref<Look | null>(null)
@@ -36,14 +38,34 @@ onBeforeUnmount(() => {
     gone.abort()
 })
 
+/** A folder without Jig has a step more: what an agent says about it. */
+const bare = ref(false)
+/** Of its two views with no agent, the plan was asked for; and the agent is at work. */
+const changes = ref(false)
+const agent = ref(false)
+/** The answers on the documents of the look that is shown. */
+const decided = ref(new Map<string, boolean>())
+
 function show(got: Look) {
     look.value = got
     shown.value++
+    decided.value = new Map()
+    if (got.plan) bare.value = got.plan.bare
 }
+
+const proposed = computed(() => look.value?.reading?.documents.length ? look.value.reading : null)
+const view = computed(() => {
+    if (look.value?.state !== 'plan' || !look.value.plan) return ''
+    if (!look.value.plan.bare) return 'jig'
+    if (agent.value) return 'read'
+    return proposed.value && !changes.value ? 'knowledge' : 'bare'
+})
 
 async function read(path: string) {
     if (!path.trim()) return
     const mine = ++asked
+    if (path !== look.value?.path) bare.value = changes.value = false
+    agent.value = false
     reading.value = true
     failed.value = ''
     refusal.value = ''
@@ -65,16 +87,18 @@ async function read(path: string) {
 }
 onMounted(() => void read(props.path))
 
-async function connect(yes: string[]) {
+async function connect(yes: string[], decisions: { path: string; digest: string; accept: boolean }[] = []) {
     const plan = look.value?.plan
     if (!plan || connecting.value) return
     connecting.value = true
     refusal.value = ''
     try {
-        const got = await tell<Look>('/connect', gone.signal, { path: look.value!.path, base: plan.base, digest: plan.digest, yes })
+        const got = await tell<Look>('/connect', gone.signal, { path: look.value!.path, base: plan.base, digest: plan.digest, yes, ...(plan.bare && { decisions }) })
         // An answer with no state is a press that did nothing: the plan stays.
-        if (got.state) show(got)
-        else refusal.value = got.error
+        if (got.state) {
+            agent.value = false
+            show(got)
+        } else refusal.value = got.error
     } catch {
         if (!gone.signal.aborted) refusal.value = 'Reel does not answer, so it is not known whether the commit was made. Reload the page.'
     } finally {
@@ -88,9 +112,10 @@ const form = computed(() => !reading.value && (!look.value || look.value.state =
 const step = computed(() => {
     const state = reading.value ? undefined : look.value?.state
     if (!state || state === 'refused') return 0
-    return state === 'plan' || state === 'connected' || state === 'pull' ? 1 : 2
+    if (view.value === 'read' || view.value === 'knowledge') return 2
+    return state === 'plan' || state === 'connected' || state === 'pull' ? 1 : steps.value.length - 1
 })
-const steps = ['Folder', 'What changes', 'Merge']
+const steps = computed(() => (bare.value ? ['Folder', 'What changes', 'Knowledge', 'Merge'] : ['Folder', 'What changes', 'Merge']))
 </script>
 
 <template>
@@ -131,10 +156,22 @@ const steps = ['Folder', 'What changes', 'Merge']
                     </div>
                 </form>
             </div>
-            <component
-                :is="look.plan.bare ? ConnectBare : ConnectPlan"
-                v-else-if="look?.state === 'plan' && look.plan" :key="shown" :name="look.name" :plan="look.plan" :moved="look.moved" :request="forgeWords(look.forge ?? undefined).request"
-                :refusal="refusal || add.refusal.value" :busy="connecting" :add="look.add" :adding="add.busy.value" @connect="connect" @add="addIt"
+            <ConnectPlan
+                v-else-if="view === 'jig'" :key="shown" :name="look!.name" :plan="look!.plan!" :moved="look!.moved" :request="forgeWords(look!.forge ?? undefined).request"
+                :refusal="refusal || add.refusal.value" :busy="connecting" :add="look!.add" :adding="add.busy.value" @connect="connect" @add="addIt"
+            />
+            <ConnectRead
+                v-else-if="view === 'read'" :path="look!.path" :proposed="!!proposed" :busy="connecting" :refusal="refusal"
+                @ready="changes = false; read(look!.path)" @stopped="read(look!.path)" @without="connect([])"
+            />
+            <ConnectKnowledge
+                v-else-if="view === 'knowledge'" :key="'k' + shown" :plan="look!.plan!" :reading="proposed!" :moved="look!.moved" :refusal="refusal" :busy="connecting"
+                :unavailable="startable ?? ''" :decided="decided" @connect="connect([], $event)" @discuss="agent = true" @changes="changes = true"
+            />
+            <ConnectBare
+                v-else-if="view === 'bare'" :key="'b' + shown" :name="look!.name" :plan="look!.plan!" :moved="look!.moved" :request="forgeWords(look!.forge ?? undefined).request"
+                :refusal="refusal || add.refusal.value" :busy="connecting" :add="look!.add" :adding="add.busy.value" :unavailable="startable ?? ''" :proposed="!!proposed"
+                @connect="connect" @add="addIt" @read="agent = true" @documents="changes = false"
             />
             <ConnectMerge v-else-if="look" :key="'m' + shown" :look="look" :adding="add.busy.value" :refusal="add.refusal.value" @again="read(look.path)" @add="addIt" />
         </main>

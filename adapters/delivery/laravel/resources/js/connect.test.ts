@@ -1,10 +1,12 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
-import type { Look, Plan } from './connect'
+import BeingConnected from './components/BeingConnected.vue'
+import type { Look, Plan, Reading } from './connect'
 import Connect from './pages/Connect.vue'
 import Empty from './pages/Empty.vue'
 import Projects from './pages/Projects.vue'
+import { Socket, socket } from './testterminal'
 
 const post = vi.hoisted(() => vi.fn())
 vi.mock('@inertiajs/vue3', () => ({
@@ -13,13 +15,15 @@ vi.mock('@inertiajs/vue3', () => ({
 }))
 vi.mock('./socket', () => ({ frameProps: [], reload: vi.fn(), useLive: () => ref('live') }))
 vi.mock('./switching', () => ({ short: (c: string) => c, useSwitching: () => ({ switching: ref(null), busy: ref(false), refusal: ref(''), press: vi.fn() }) }))
+// The screen itself is the terminal's to test.
+vi.mock('./components/Terminal.vue', () => ({ default: { template: '<div class="screen"></div>' } }))
 enableAutoUnmount(afterEach)
 
 const plan: Plan = {
     jig: '1.5.0', base: 'b07f3aa000', on: 'main', branch: 'reel/attach', digest: 'd1',
     questions: [{ id: 'q1', path: '.claude/skills/x/SKILL.md', what: 'was changed', was: 'a\n', now: '<img src=x>\n', unknown: false }],
     goes: [{ path: '.ai/scripts/', count: 19 }], cleared: [], comes: ['AGENTS.md'], notes: [], mentions: [], openTasks: [],
-    uncommitted: 0, unpushed: [], ownHooks: false, bare: false, added: [], changed: [], profiles: [], kept: [],
+    uncommitted: 0, unpushed: [], ownHooks: false, bare: false, added: [], changed: [], profiles: [], kept: [], blank: [],
 }
 const bare: Plan = {
     ...plan, jig: '', questions: [], goes: [], comes: [], uncommitted: 3, bare: true, digest: 'b1',
@@ -31,6 +35,7 @@ const bare: Plan = {
     changed: [{ path: 'AGENTS.md', was: '# Ours\n', now: '# Ours\n\n## Run by Reel\n' }],
     profiles: [{ name: 'generic', because: '' }, { name: 'node', because: 'package.json' }],
     kept: ['.ai/knowledge/RULES.md'],
+    blank: ['.ai/knowledge/GLOSSARY.md'],
 }
 const look = (state: Look['state'], more: Partial<Look> = {}): Look => ({
     state, error: '', moved: false, path: '/work/a b', name: 'a b', project: '', add: true, noted: false, noRepository: false,
@@ -43,6 +48,8 @@ const look = (state: Look['state'], more: Partial<Look> = {}): Look => ({
 let answers: Record<string, unknown[]>
 const asked: { path: string; body: unknown }[] = []
 beforeEach(() => {
+    Socket.all = []
+    vi.stubGlobal('WebSocket', Socket)
     answers = { '/connect/request': [{ error: '', remote: 'none', pull: 'none', url: '' }] }
     asked.length = 0
     vi.stubGlobal('fetch', vi.fn(async (address: string, init?: { body?: string }) => {
@@ -67,7 +74,8 @@ const button = (page: Page, name: string) => page.findAll('button').find((b) => 
 describe('connecting a folder', () => {
     it.each<[string, Look, string]>([
         ['a plan', look('plan'), 'Connect'],
-        ['no Jig', look('plan', { plan: bare }), 'Connect without it'],
+        ['no Jig', look('plan', { plan: bare }), 'Read the code'],
+        ['no Jig and nothing to read', look('plan', { plan: { ...bare, blank: [] } }), 'Connect'],
         ['a refusal', look('refused', { error: 'No.' }), 'Look again'],
         ['a waiting branch', look('waits'), 'Open a pull request'],
         ['no origin', look('waits', { barred: 'No remote.' }), 'Look again'],
@@ -109,9 +117,9 @@ describe('connecting a folder', () => {
         expect(text).not.toContain('stops working')
         expect(button(page, 'Add it without changing it')).toBeDefined()
         answers['/connect'] = [look('waits')]
-        await primary(page)[0]!.trigger('click')
+        await button(page, 'Connect without it').trigger('click')
         await flushPromises()
-        expect(asked.find((a) => a.path === '/connect')!.body).toEqual({ path: '/work/a b', base: 'b07f3aa000', digest: 'b1', yes: [] })
+        expect(asked.find((a) => a.path === '/connect')!.body).toEqual({ path: '/work/a b', base: 'b07f3aa000', digest: 'b1', yes: [], decisions: [] })
     })
 
     it('offers to make a repository only where there is none', async () => {
@@ -168,5 +176,148 @@ describe('connecting a folder', () => {
         expect(page.text()).toContain('git branch -D reel/attach')
         expect(page.text()).toContain('git push origin --delete reel/attach')
         expect(button(page, 'Open a pull request')).toBeUndefined()
+    })
+})
+
+const reading: Reading = {
+    commit: 'b07f3aa000', files: 214, read: 58, notRead: ['src/legacy'], unsure: ['whether it is meant'],
+    documents: [
+        { path: '.ai/knowledge/GLOSSARY.md', text: '# Glossary\n<img src=x>\n', digest: 'g1' },
+        { path: '.ai/knowledge/RULES.md', text: '# Rules and Invariants\n', digest: 'r1' },
+    ],
+    usd: 0, priced: false, seconds: 840, at: '2026-01-01T00:00:00Z',
+}
+const proposedLook = (more: Partial<Reading> = {}, rest: Partial<Look> = {}) => look('plan', { plan: bare, reading: { ...reading, ...more }, ...rest })
+const steps = (page: Page) => page.findAll('.cn-steps span').map((s) => s.text() + (s.attributes('aria-current') ? ' *' : ''))
+
+async function readCode(page: Page) {
+    answers['/connect/read'] = [{ id: 't1', error: '' }]
+    await button(page, 'Read the code').trigger('click')
+    await flushPromises()
+    socket().accept()
+    socket().tell({ type: 'started' })
+    await flushPromises()
+}
+
+describe('an agent that reads the code', () => {
+    it('has four steps for a folder without Jig and three for one with it', async () => {
+        expect(steps(await show(look('plan', { plan: bare })))).toEqual(['1 Folder', '2 What changes *', '3 Knowledge', '4 Merge'])
+        expect(steps(await show(look('plan')))).toEqual(['1 Folder', '2 What changes *', '3 Merge'])
+    })
+
+    it('is off where no agent can be started, with the reason', async () => {
+        answers['/connect/look'] = [look('plan', { plan: bare })]
+        const page = mount(Connect, { props: { path: '/work/a b', startable: 'This Reel has no machine.' } })
+        await flushPromises()
+        expect(button(page, 'Read the code').attributes('disabled')).toBeDefined()
+        expect(page.text()).toContain('This Reel has no machine.')
+    })
+
+    it('is started for this folder, and leaves the page asking before a reload', async () => {
+        const page = await show(look('plan', { plan: bare }))
+        await readCode(page)
+        expect(asked.at(-1)).toEqual({ path: '/connect/read', body: { path: '/work/a b' } })
+        expect(steps(page)).toContain('3 Knowledge *')
+        expect(page.text()).toContain('The agent reads the code')
+        expect(page.text()).toContain('Cost: no data until it ends')
+        const event = new Event('beforeunload', { cancelable: true })
+        window.dispatchEvent(event)
+        expect(event.defaultPrevented).toBe(true)
+        answers['/connect/look'] = [look('plan', { plan: bare })]
+        await button(page, 'Stop the agent').trigger('click')
+        expect(socket().closed).toBe(true)
+        socket().onclose?.()
+        await flushPromises()
+        expect(button(page, 'Read the code').exists()).toBe(true)
+    })
+
+    it('shows what was proposed once it is ready', async () => {
+        const page = await show(look('plan', { plan: bare }))
+        await readCode(page)
+        answers['/connect/look'] = [proposedLook()]
+        socket().tell({ type: 'result', result: { ready: true } })
+        socket().tell({ type: 'ended', why: '' })
+        await flushPromises()
+        expect(page.text()).toContain('What the agent proposes')
+        expect(socket().closed).toBe(true)
+    })
+
+    it.each([
+        ['an agent that proposed nothing', '', 'The agent proposed nothing'],
+        ['one that failed', 'The agent stopped.', 'The agent stopped.'],
+    ])('says so of %s, and offers to try again or go without', async (_, why, says) => {
+        const page = await show(look('plan', { plan: bare }))
+        await readCode(page)
+        socket().tell({ type: 'ended', why })
+        await flushPromises()
+        expect(page.text()).toContain(says)
+        expect(button(page, 'Try again').exists()).toBe(true)
+        answers['/connect'] = [look('waits')]
+        await button(page, 'Connect without it').trigger('click')
+        await flushPromises()
+        expect(asked.find((a) => a.path === '/connect')!.body).toMatchObject({ digest: 'b1', yes: [], decisions: [] })
+        expect(steps(page)).toEqual(['1 Folder', '2 What changes', '3 Knowledge', '4 Merge *'])
+    })
+})
+
+describe('what an agent proposed', () => {
+    it('says what was read, what was not, and what is not known', async () => {
+        const page = await show(proposedLook())
+        for (const said of ['It says it read 58 of 214 files at b07f3aa', 'src/legacy', 'whether it is meant', '14 min', 'What it cost is not known']) expect(page.text()).toContain(said)
+        expect(page.text()).not.toContain('moved on')
+        expect((await show(proposedLook({ commit: '1111111222', priced: true, usd: 1.5 }))).text()).toContain('main moved on since')
+    })
+
+    it('connects only when each document open was decided, with the digests shown', async () => {
+        const page = await show(proposedLook())
+        expect(page.find('img').exists()).toBe(false)
+        expect(page.find('.know-doc pre').element.textContent).toBe(reading.documents[0]!.text)
+        expect(page.findAll('.know-list .status').map((s) => s.text())).toEqual(['Not decided', 'Not decided'])
+        expect(primary(page)[0]!.attributes('disabled')).toBeDefined()
+        expect(page.text()).toContain('2 of 2 are not decided')
+        await button(page, 'Accept').trigger('click')
+        expect(page.text()).toContain('1 of 2 is not decided')
+        await page.findAll('.know-item')[1]!.trigger('click')
+        await button(page, 'Leave out').trigger('click')
+        expect(page.findAll('.know-list .status').map((s) => s.text())).toEqual(['Accept', 'Leave out'])
+        answers['/connect'] = [proposedLook({}, { moved: true })]
+        await primary(page)[0]!.trigger('click')
+        await flushPromises()
+        expect(asked.at(-1)!.body).toEqual({ path: '/work/a b', base: 'b07f3aa000', digest: 'b1', yes: [], decisions: [
+            { path: '.ai/knowledge/GLOSSARY.md', digest: 'g1', accept: true },
+            { path: '.ai/knowledge/RULES.md', digest: 'r1', accept: false },
+        ] })
+        expect(page.text()).toContain('The plan changed')
+        expect(page.findAll('.know-list .status').map((s) => s.text())).toEqual(['Not decided', 'Not decided'])
+    })
+
+    it('keeps the plan within reach, with the answers given, and starts the agent anew to discuss', async () => {
+        const page = await show(proposedLook())
+        await button(page, 'Accept').trigger('click')
+        await button(page, 'What changes').trigger('click')
+        expect(page.text()).toContain('Is added')
+        expect(steps(page)).toContain('2 What changes *')
+        expect(page.findAll('button').map((b) => b.text())).not.toContain('Connect without it')
+        await button(page, 'Back to the documents').trigger('click')
+        expect(page.findAll('.know-list .status')[0]!.text()).toBe('Accept')
+        answers['/connect/read'] = [{ id: 't1', error: '' }]
+        await button(page, 'Discuss').trigger('click')
+        await flushPromises()
+        socket().tell({ type: 'ended', why: '' })
+        await flushPromises()
+        expect(asked.at(-1)!.path).toBe('/connect/read')
+        expect(page.findAll('button').map((b) => b.text())).not.toContain('Connect without it')
+    })
+})
+
+describe('a folder being connected that has documents', () => {
+    it('says they wait for the person', async () => {
+        answers['/connect/rows'] = [{ error: '', rows: [
+            { path: '/work/a', name: 'a', state: 'none', why: '', since: '', reading: true },
+            { path: '/work/b', name: 'b', state: 'none', why: '', since: '', reading: false },
+        ] }]
+        const page = mount(BeingConnected)
+        await flushPromises()
+        expect(page.findAll('.status').map((s) => s.text())).toEqual(['Documents wait for you', 'No branch yet'])
     })
 })

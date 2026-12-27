@@ -52,6 +52,7 @@ onBeforeUnmount(() => {
     asked++
 })
 
+const proposed: [string, IconName, string] = ['Documents wait for you', 'waiting', 'tone-wait']
 const words: Record<string, [string, IconName, string]> = {
     waits: ['Waits for the merge', 'waiting', 'tone-wait'],
     behind: ['Waits for the merge, the branch is behind', 'waiting', 'tone-wait'],
@@ -62,7 +63,7 @@ const words: Record<string, [string, IconName, string]> = {
     connected: ['Merged, ready to add', 'completed', ''],
     refused: ['Cannot be read', 'failed', 'tone-fail'],
 }
-const said = (state: string) => words[state] ?? words.refused!
+const said = (row: Row) => (row.state === 'none' && row.reading ? proposed : (words[row.state] ?? words.refused!))
 const made = (row: Row) => (row.state === 'waits' || row.state === 'behind') && Date.parse(row.since) > 0
 </script>
 
@@ -83,7 +84,7 @@ const made = (row: Row) => (row.state === 'waits' || row.state === 'behind') && 
                     </div>
                 </div>
                 <div>
-                    <span class="status" :class="said(row.state)[2]"><Icon :name="said(row.state)[1]" />{{ said(row.state)[0] }}</span>
+                    <span class="status" :class="said(row)[2]"><Icon :name="said(row)[1]" />{{ said(row)[0] }}</span>
                     <p v-if="row.why" class="c2">{{ row.why }}</p>
                     <p v-else-if="made(row)" class="c2">Branch <code>reel/attach</code>, made {{ day(row.since) }}</p>
                 </div>

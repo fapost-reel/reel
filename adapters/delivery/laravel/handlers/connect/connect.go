@@ -30,6 +30,8 @@ type Handler struct {
 	Acts *acts.Acts
 	// Home is the person's home directory.
 	Home string
+	// NoAgents says why no agent can be started, "" where one can.
+	NoAgents string
 	// Words are those of the forge of a checkout's origin; nil where none is asked.
 	Words func(ctx context.Context, root string) forge.Words
 	Log   *slog.Logger
@@ -91,6 +93,8 @@ type plan struct {
 	Changed  []changed `json:"changed"`
 	Profiles []profile `json:"profiles"`
 	Kept     []string  `json:"kept"`
+	// Blank are the shared documents the commit adds, which an agent may write.
+	Blank []string `json:"blank"`
 }
 
 // added is a file a bare plan adds, whole; changed is one it changes, as it is and as it becomes.
@@ -173,7 +177,7 @@ type answer struct {
 
 // Show is the page. What the folder holds comes after it: reading it starts git.
 func (h *Handler) Show(r *web.Request) *web.Response {
-	return inertia.Render("Connect", inertia.Props{"path": r.URL.Query().Get("path")})
+	return inertia.Render("Connect", inertia.Props{"path": r.URL.Query().Get("path"), "startable": h.NoAgents})
 }
 
 // Look answers with what connecting the folder would do.
@@ -257,7 +261,7 @@ func planned(p attach.Proposal) *plan {
 		out.Questions = append(out.Questions, asked)
 	}
 	out.Bare, out.Added, out.Changed, out.Profiles = p.Bare, []added{}, []changed{}, []profile{}
-	out.Kept = append([]string{}, p.Kept...)
+	out.Kept, out.Blank = append([]string{}, p.Kept...), append([]string{}, p.Blank...)
 	for _, f := range p.Profiles {
 		out.Profiles = append(out.Profiles, profile{f.Name, f.Because})
 	}
@@ -444,6 +448,8 @@ type row struct {
 	State string    `json:"state"`
 	Why   string    `json:"why"`
 	Since time.Time `json:"since"`
+	// Reading says that an agent's documents wait for the person.
+	Reading bool `json:"reading"`
 }
 
 type rows struct {
@@ -460,7 +466,7 @@ func (h *Handler) Rows(r *web.Request) *web.Response {
 	}
 	out := rows{Rows: []row{}}
 	for _, c := range all {
-		one := row{Path: c.Path, Name: filepath.Base(c.Path), State: string(c.Branch.State), Since: c.Branch.Since}
+		one := row{Path: c.Path, Name: filepath.Base(c.Path), State: string(c.Branch.State), Since: c.Branch.Since, Reading: c.Proposed}
 		if c.Why != nil {
 			one.State, one.Why = stateRefused, plain(c.Why)
 		}

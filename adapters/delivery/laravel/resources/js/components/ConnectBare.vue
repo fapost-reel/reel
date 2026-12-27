@@ -8,15 +8,17 @@ import TeamDiff from './TeamDiff.vue'
  * commit, so each opens whole, and a changed one with its difference. A project's own words are
  * interpolated only, never markup.
  */
-const props = defineProps<{ name: string; plan: Plan; moved: boolean; request: string; refusal: string; busy: boolean; add: boolean; adding: boolean }>()
-const emit = defineEmits<{ connect: [yes: string[]]; add: [] }>()
+const props = defineProps<{ name: string; plan: Plan; moved: boolean; request: string; refusal: string; busy: boolean; add: boolean; adding: boolean; unavailable: string; proposed: boolean }>()
+const emit = defineEmits<{ connect: [yes: string[]]; add: []; read: []; documents: [] }>()
 
 const short = (hash: string) => hash.slice(0, 7)
+/** Whether there is a document an agent could write. */
+const toRead = computed(() => props.plan.blank.length > 0)
 const checks = computed(() => props.plan.profiles.filter((p) => p.because))
 const keptConfig = computed(() => props.plan.kept.includes('.ai/config.yaml'))
 
 const kinds: { start: string[]; says: string }[] = [
-    { start: ['.ai/knowledge/'], says: 'What every agent is told about the project. Each is added as Jig’s empty form.' },
+    { start: ['.ai/knowledge/'], says: '' },
     { start: ['.ai/config.yaml', '.ai/profiles/'], says: '' },
     { start: ['.reel/'], says: 'Reel’s usual routes, the project’s own differences go here later, and the record that Reel is connected.' },
     { start: ['.claude/', '.agents/', '.codex/', '.mcp.json'], says: 'How Claude Code and Codex reach Reel’s tools in this project.' },
@@ -28,7 +30,7 @@ const groups = computed(() => {
     return kinds.map(({ start, says }) => {
         const files = left.filter((f) => start.some((s) => f.path.startsWith(s)))
         for (const f of files) left.splice(left.indexOf(f), 1)
-        return { says, files, checks: start[0] === '.ai/config.yaml' }
+        return { says, files, about: start[0] }
     }).filter((g) => g.files.length)
 })
 const changes: Record<string, string> = {
@@ -61,7 +63,8 @@ const changes: Record<string, string> = {
                             <pre v-else tabindex="0">{{ f.content }}</pre>
                         </details>
                     </div>
-                    <p v-if="!g.checks" class="c2">{{ g.says }}</p>
+                    <p v-if="g.about === '.ai/knowledge/'" class="c2">What every agent is told about the project. {{ toRead ? 'An agent reads the code and proposes the texts, you accept them in the next step.' : 'Each is added as Jig’s empty form.' }}</p>
+                    <p v-else-if="g.about !== '.ai/config.yaml'" class="c2">{{ g.says }}</p>
                     <p v-else class="c2">
                         <template v-if="keptConfig">The project’s own <code>.ai/config.yaml</code> stays.</template>
                         <template v-else>
@@ -103,10 +106,16 @@ const changes: Record<string, string> = {
     <div class="cn-bar">
         <div>
             <p v-if="refusal" class="tone-fail" role="alert">{{ refusal }}</p>
-            <p class="c2" role="status">{{ busy ? 'Making the commit' : 'Your folder stays as it is: the commit goes to the new branch.' }}</p>
+            <p class="c2" role="status">{{ busy ? 'Making the commit' : toRead && !proposed ? 'An agent reads the code in a copy, with your Claude subscription. How many tokens it takes is not known beforehand.' : 'Your folder stays as it is: the commit goes to the new branch.' }}</p>
+            <p v-if="toRead && !proposed && unavailable" class="c3">{{ unavailable }}</p>
         </div>
         <div class="actions">
-            <button type="button" class="btn primary" :disabled="busy || adding" @click="emit('connect', [])">{{ busy ? 'Connecting' : 'Connect without it' }}</button>
+            <button v-if="proposed" type="button" class="btn primary" @click="emit('documents')">Back to the documents</button>
+            <button v-else-if="!toRead" type="button" class="btn primary" :disabled="busy || adding" @click="emit('connect', [])">{{ busy ? 'Connecting' : 'Connect' }}</button>
+            <template v-else>
+                <button type="button" class="btn" :disabled="busy || adding" @click="emit('connect', [])">{{ busy ? 'Connecting' : 'Connect without it' }}</button>
+                <button type="button" class="btn primary" :disabled="busy || adding || !!unavailable" @click="emit('read')">Read the code</button>
+            </template>
         </div>
     </div>
 </template>

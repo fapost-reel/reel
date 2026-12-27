@@ -16,6 +16,8 @@ export interface Plan {
     bare: boolean
     added: { path: string; content: string }[]; changed: { path: string; was: string; now: string }[]
     profiles: { name: string; because: string }[]; kept: string[]
+    /** The shared documents the commit adds, which an agent may write. */
+    blank: string[]
 }
 
 export type State = 'plan' | 'refused' | 'waits' | 'behind' | 'old' | 'foreign' | 'pull' | 'connected'
@@ -43,7 +45,7 @@ export interface Look {
 
 export interface Sent { error: string; url: string; accounts?: string[] | null; service: string }
 export interface Request { error: string; remote: string; pull: string; url: string }
-export interface Row { path: string; name: string; state: string; why: string; since: string }
+export interface Row { path: string; name: string; state: string; why: string; since: string; reading: boolean }
 
 export const connectAt = (path: string) => '/connect?path=' + encodeURIComponent(path)
 
