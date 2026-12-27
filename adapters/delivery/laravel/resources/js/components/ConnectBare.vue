@@ -48,7 +48,7 @@ const changes: Record<string, string> = {
             <h2>{{ name }}</h2>
             <p>There is no Jig here. Reel adds the files below in one commit on a new branch, <code>{{ plan.branch }}</code>, made from <code>{{ plan.on }}</code> at <code>{{ short(plan.base) }}</code>. It holds once your team merges it.</p>
             <p class="c2">
-                <template v-if="plan.uncommitted">{{ plan.uncommitted }} files with uncommitted work stay as they are and are not in the commit. </template>
+                <template v-if="plan.uncommitted">Files with uncommitted work: {{ plan.uncommitted }}. They stay as they are and are not in the commit. </template>
                 <button v-if="add" type="button" class="cn-link" :disabled="busy || adding" @click="emit('add')">{{ adding ? 'Adding' : 'Add it without changing it' }}</button>
             </p>
         </div>
