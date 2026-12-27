@@ -6,7 +6,6 @@ package lead
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"sync"
@@ -182,8 +181,8 @@ func (l *Leader) earlier(ctx context.Context, path string, want []string) ([]byt
 	if err != nil {
 		return nil, err
 	}
-	var r attach.Reading
-	if err := json.Unmarshal(kept.Content, &r); err != nil {
+	r, err := attach.StoredReading(kept.Content)
+	if err != nil {
 		return nil, err
 	}
 	return r.Earlier(want)
@@ -232,7 +231,7 @@ func (r *folderReading) keep() {
 	reading.Commit, reading.Files, reading.At = r.commit, r.files, r.leader.Engine.Now().UTC()
 	reading.Took = time.Since(r.began)
 	reading.USD, reading.Priced = r.Cost()
-	content, err := json.Marshal(reading)
+	content, err := reading.Stored()
 	if err == nil {
 		err = r.leader.Engine.KeepReading(context.Background(), r.path, r.project, content)
 	}

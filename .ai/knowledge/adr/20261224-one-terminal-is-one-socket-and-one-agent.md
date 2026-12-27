@@ -29,7 +29,7 @@ boundary. Approved by the agent of an unattended run (`agent-dialog`, 2026-12-24
   second writer and nothing to keep for a page that comes back.
 - **A socket needs a ticket**: a name that the page asks for with an ordinary change (the door, the token of the form),
   that works once and for 30 seconds. Asking for it starts nothing.
-- **The page names no program, argument, environment or folder.** It sends typed bytes and the size of its window; any other
+- **The page names no program, argument, environment or folder** over the socket. It sends typed bytes and the size of its window; any other
   message ends the terminal. What the person runs from inside the agent is bounded by the sandbox, as anything of a stage is.
 - **The agent has the rights of a stage and not one more**: the same limits, tools, hosts and token on a descriptor. Reel opens the
   pseudo-terminal and hands it over; `/dev/tty` and `/dev/ptmx` stay closed. It works in a copy of the project at the

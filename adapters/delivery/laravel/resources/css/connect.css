@@ -26,7 +26,7 @@
 .cn-link { border: 0; padding: 0; background: none; color: var(--acc); text-decoration: underline; cursor: pointer; font: inherit; }
 .cn-screen { display: flex; flex-direction: column; height: 100%; }
 .cn-screen .terminal-frame { flex: 1; height: auto; min-height: 320px; }
-.cn-text { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cn-text { margin: 0; max-width: 68ch; font: inherit; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cn-verdict .actions { align-items: center; }
 .cn-verdict .btn[aria-pressed='true'] { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
 .cn-failed { padding: 8px 18px; overflow-wrap: anywhere; }

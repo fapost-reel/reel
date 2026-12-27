@@ -288,7 +288,7 @@ describe('what an agent proposed', () => {
 
     it('says what was read, what was not, and what is not known', async () => {
         const page = await documents(proposedLook())
-        for (const said of ['It says it read 58 of 214 files at b07f3aa', 'src/legacy', 'whether it is meant', '14 min', 'What it cost is not known']) expect(page.text()).toContain(said)
+        for (const said of ['It says it read 58 of 214 files at b07f3aa', 'src/legacy', 'whether it is meant', '14 min', 'Cost: no data']) expect(page.text()).toContain(said)
         expect(page.text()).not.toContain('moved on')
         expect((await documents(proposedLook({ commit: '1111111222', priced: true, usd: 1.5 }))).text()).toContain('main moved on since')
     })

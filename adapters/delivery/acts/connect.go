@@ -6,7 +6,6 @@ package acts
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -293,8 +292,8 @@ func (a *Acts) proposed(ctx context.Context, path string, plan attach.Proposal) 
 	if err != nil {
 		return nil, err
 	}
-	var r attach.Reading
-	if err := json.Unmarshal(kept.Content, &r); err != nil {
+	r, err := attach.StoredReading(kept.Content)
+	if err != nil {
 		return nil, fmt.Errorf("the documents proposed for %s cannot be read: %w", path, err)
 	}
 	maps.DeleteFunc(r.Documents, func(file, _ string) bool { return !slices.Contains(plan.Blank, file) })

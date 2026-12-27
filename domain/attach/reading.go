@@ -23,6 +23,8 @@ import (
 
 // Reading is what an agent proposed for a folder, as it is kept.
 type Reading struct {
+	// Schema is the form it is kept in, readingSchema.
+	Schema int `json:"schema"`
 	// Commit is the one the agent read, Files those of it and Read the number the agent says it read.
 	Commit string `json:"commit"`
 	Files  int    `json:"files"`
@@ -36,6 +38,25 @@ type Reading struct {
 	Priced    bool              `json:"priced"`
 	Took      time.Duration     `json:"took"`
 	At        time.Time         `json:"at"`
+}
+
+const readingSchema = 1
+
+// Stored is the reading as it is kept, and StoredReading reads that.
+func (r Reading) Stored() ([]byte, error) {
+	r.Schema = readingSchema
+	return json.Marshal(r)
+}
+
+func StoredReading(content []byte) (Reading, error) {
+	var r Reading
+	if err := json.Unmarshal(content, &r); err != nil {
+		return Reading{}, err
+	}
+	if r.Schema > readingSchema {
+		return Reading{}, errors.New("a newer Reel kept it")
+	}
+	return r, nil
 }
 
 // TextDigest names a text a person is shown, so that a yes holds for it alone.
@@ -171,7 +192,7 @@ func Sound(path, text string) error {
 	case !strings.HasPrefix(text, documents[at].heading+"\n"):
 		return refused("it does not begin with the line \"" + documents[at].heading + "\"")
 	case artifacts.FindSecrets([]byte(text)) != nil:
-		return refused("it holds what looks like a key")
+		return refused("it holds what looks like a key: " + artifacts.NameSecrets([]byte(text)))
 	}
 	// What stands below would look like the end of the document.
 	if strings.Contains(text, "\n\n\n\n") {

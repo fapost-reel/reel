@@ -204,7 +204,8 @@ skeleton. It is a delivery adapter and gets everything it works with from `cmd/r
   runs need, and `cmd/reel-build` what places a build.
 - The interface (Inertia + Vue) receives server props and journal events; it never owns state
   (adr-20261221-one-repository-with-an-inertia-vue-interface). The exceptions are the unsent draft of a new task
-  (feature-new-task-page), the marks on knowledge that are not sent yet (feature-knowledge-page), the roadmap edits chosen and not sent yet
+  (feature-new-task-page), the marks on knowledge that are not sent yet (feature-knowledge-page), the answers on a folder's
+  proposed documents until "Connect" (lost with the page), the roadmap edits chosen and not sent yet
   (feature-specs-page), the edited text of an agreement that is not confirmed yet (feature-stage-conversations) and the edited text of a
   fault report (adr-20261226-a-fault-is-reported-by-the-persons-own-press), which the browser tab keeps,
   and how a person likes to look at a page: the theme, and the view of a run's route (adr-20261227-a-run-is-read-in-tabs-and-decided-on-one), which

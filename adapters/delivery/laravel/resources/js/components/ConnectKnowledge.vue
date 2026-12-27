@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import type { Plan, Reading } from '../connect'
 import { money } from '../format'
 import type { Said } from '../status'
+import NoData from './NoData.vue'
 import Status from './Status.vue'
 import '../../css/knowledge.css'
 
@@ -53,7 +54,7 @@ function connect() {
                 <p v-if="reading.commit !== plan.base"><code>{{ plan.on }}</code> moved on since: the commit is made from <code>{{ short(plan.base) }}</code>.</p>
                 <p v-if="reading.notRead.length"><b>Not read:</b> <span class="c2">{{ reading.notRead.join('; ') }}</span></p>
                 <p v-if="reading.unsure.length"><b>Not sure:</b> <span class="c2">{{ reading.unsure.join('; ') }}</span></p>
-                <p class="c3">{{ Math.round(reading.seconds / 60) }} min. {{ reading.priced ? money(reading.usd) + ', as Claude Code estimates it at list prices.' : 'What it cost is not known.' }}</p>
+                <p class="c3">{{ Math.round(reading.seconds / 60) }} min. Cost: <template v-if="reading.priced">{{ money(reading.usd) }} estimated, by Claude Code at list prices.</template><NoData v-else why="Claude Code said nothing of the cost" /></p>
                 <p><button type="button" class="cn-link" @click="emit('changes')">What changes</button></p>
             </div>
             <div class="know-list">
