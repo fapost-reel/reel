@@ -22,7 +22,7 @@
 .cn-form .folder input { flex: 1; min-width: 0; }
 .cn-file summary { cursor: pointer; }
 .cn-file summary code { display: inline; }
-.cn-file pre { margin: 6px 0 10px; max-height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cn-file pre { margin: 6px 0 10px; font: 400 12.5px/1.4 var(--font-mono); max-height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cn-link { border: 0; padding: 0; background: none; color: var(--acc); text-decoration: underline; cursor: pointer; font: inherit; }
 .cn-failed { padding: 8px 18px; overflow-wrap: anywhere; }
 .cn-rows + .projects { border-top: 1px solid var(--line); }

@@ -252,7 +252,7 @@ func (d *detaching) restore(file string, undo func(string, []byte) ([]byte, erro
 	}
 	switch {
 	// A file that connecting made and that holds nothing of the team's goes with Reel.
-	case !had && still && empty(out):
+	case d.Bare && !had && still && empty(out):
 		d.remove(file)
 	case !bytes.Equal(out, text):
 		d.write(d.now.files, file, out)

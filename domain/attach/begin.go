@@ -204,26 +204,36 @@ func (p *Plan) detect(files map[string]File) (listed []string, err error) {
 	if err != nil {
 		return nil, err
 	}
-	var found []Found
+	profile := func(name string) ([]byte, error) { return forms.ReadFile("kit/profiles/" + name + "/profile.yaml") }
+	because := map[string]string{}
 	bases := map[string]bool{}
 	for _, entry := range all {
-		content, err := forms.ReadFile("kit/profiles/" + entry.Name() + "/profile.yaml")
+		content, err := profile(entry.Name())
 		if err != nil {
 			return nil, err
 		}
-		because, matches := matching(profileValue(content, "detect"), paths)
+		file, matches := matching(profileValue(content, "detect"), paths)
 		if entry.Name() == "generic" || !matches {
 			continue
 		}
-		found = append(found, Found{entry.Name(), because})
-		if base := profileValue(content, "extends"); base != "" {
+		because[entry.Name()] = file
+		// The bases a profile extends come with it, detected or not, and are not named in the config.
+		for base := profileValue(content, "extends"); base != "" && !bases[base]; base = profileValue(content, "extends") {
 			bases[base] = true
+			if content, err = profile(base); err != nil {
+				return nil, err
+			}
 		}
 	}
-	p.Profiles = append([]Found{{Name: "generic"}}, found...)
-	for _, f := range p.Profiles {
-		if !bases[f.Name] {
-			listed = append(listed, f.Name)
+	p.Profiles, listed = []Found{{Name: "generic"}}, []string{"generic"}
+	for _, entry := range all {
+		name := entry.Name()
+		file, matched := because[name]
+		if matched || bases[name] {
+			p.Profiles = append(p.Profiles, Found{name, file})
+		}
+		if matched && !bases[name] {
+			listed = append(listed, name)
 		}
 	}
 	return listed, nil

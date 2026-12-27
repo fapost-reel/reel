@@ -58,7 +58,7 @@ const changes: Record<string, string> = {
                         <details v-for="f in g.files" :key="f.path" class="cn-file">
                             <summary><code>{{ f.path }}</code></summary>
                             <p v-if="!f.content" class="c2">It is empty.</p>
-                            <pre v-else>{{ f.content }}</pre>
+                            <pre v-else tabindex="0">{{ f.content }}</pre>
                         </details>
                     </div>
                     <p v-if="!g.checks" class="c2">{{ g.says }}</p>

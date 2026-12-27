@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/fapost-reel/reel/domain/attach"
+	"github.com/fapost-reel/reel/domain/settings"
 )
 
 // kept is what a refusal or a stop must not change besides what standing reads: the branches and the
@@ -424,5 +425,22 @@ func TestDetachingAFolderThatNeverHadJig(t *testing.T) {
 	}
 	if was := runGit(t, root, "cat-file", "blob", commit+":AGENTS.md"); was != "# Ours" {
 		t.Errorf("AGENTS.md: %q", was)
+	}
+}
+
+// What Reel reads of a project after the merge reads in the skeleton.
+func TestARunReadsAProjectConnectedWithoutJig(t *testing.T) {
+	root := neverJig(t)
+	p := proposed(t, root)
+	commit, err := CommitShown(t.Context(), root, attach.Answer{Base: p.Base, Digest: p.Digest()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (Source{}).Process(t.Context(), root, commit); err != nil {
+		t.Error(err)
+	}
+	team, err := settings.ParseTeam([]byte(runGit(t, root, "cat-file", "blob", commit+":.ai/config.yaml")))
+	if err != nil {
+		t.Errorf("%+v %v", team, err)
 	}
 }

@@ -117,6 +117,7 @@ func TestChecksAreFoundAsJigFindsThem(t *testing.T) {
 	}{
 		"nothing":          {[]string{"a.txt"}, []string{"generic"}, []string{"generic"}},
 		"a base not named": {[]string{"artisan", "composer.json"}, []string{"generic", "laravel"}, []string{"generic", "laravel", "php"}},
+		"a base unmatched": {[]string{"artisan"}, []string{"generic", "laravel"}, []string{"generic", "laravel", "php"}},
 		"at any depth":     {[]string{"a/b/App.csproj"}, []string{"generic", "dotnet"}, []string{"dotnet", "generic"}},
 		"at the top only":  {[]string{"sub/package.json"}, []string{"generic"}, []string{"generic"}},
 		"a script":         {[]string{"run.sh"}, []string{"generic", "shell"}, []string{"generic", "shell"}},
