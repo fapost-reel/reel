@@ -75,6 +75,7 @@ A decision is one of:
 | `route.depth` | Own | `route_depth` | "Route depth" of the project, `full` or `lean`, `full` unless set. A task's own `route_depth` in its `state` wins; `hotfix` is a task's alone and such a task runs alone |
 | `verify.full_run` | Changes | `full_run` | `On this Mac` and `In CI` on the page. `local`, the default: the checks Reel runs before a verification are the full set, but for a change of documents no check reads, which runs none, and for a repeat of a green run, which is carried under both values. `ci`: what changed since the run's base, and the full set is left to CI. Read at the base commit. A change to `ci` says before the yes whether checks run on the project's pull requests, or that Reel cannot tell; it forbids nothing |
 | `verify.busy_ttl` | Not needed | — | It guards `jig verify`, which Reel does not run. Reel queues its own checks of one container in memory |
+| `monitor.steps` | Not needed | — | How many last steps `jig monitor` shows in a terminal. Reel's page of a run shows its whole journal |
 | `housekeeping.cadence` | Not needed | — | Task folders are Jig's to clean |
 | `housekeeping.fetch` | Not needed | — | Reel fetches the default branch into its own copy before each autopilot run |
 | `housekeeping.trash_ttl` | Not needed | — | Task folders are Jig's to clean |
