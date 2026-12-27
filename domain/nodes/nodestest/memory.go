@@ -38,6 +38,7 @@ type records struct {
 	findings     []nodes.Finding
 	notices      []nodes.Notice
 	proposals    []nodes.Proposal
+	connections  []nodes.Connection
 }
 
 func (m *Memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
@@ -49,6 +50,7 @@ func (m *Memory) Write(_ context.Context, fn func(nodes.Tx) error) error {
 	next.team, next.findings = slices.Clone(m.team), slices.Clone(m.findings)
 	next.notices = slices.Clone(m.notices)
 	next.proposals = slices.Clone(m.proposals)
+	next.connections = slices.Clone(m.connections)
 	next.events, next.observations, next.decisions = slices.Clone(m.events), slices.Clone(m.observations), slices.Clone(m.decisions)
 	next.accepted = map[string]nodes.Acceptance{}
 	for k, v := range m.accepted {
@@ -92,6 +94,23 @@ func keep[T any](list []T, match func(T) bool) []T {
 		}
 	}
 	return out
+}
+
+func (r *records) Connections() ([]nodes.Connection, error) {
+	return slices.Clone(r.connections), nil
+}
+
+// PutConnection keeps one of a path, as the real store's key does.
+func (r *records) PutConnection(c nodes.Connection) error {
+	if replace(r.connections, c, func(x nodes.Connection) bool { return x.Path == c.Path }) != nil {
+		r.connections = append(r.connections, c)
+	}
+	return nil
+}
+
+func (r *records) DropConnection(path string) error {
+	r.connections = slices.DeleteFunc(r.connections, func(c nodes.Connection) bool { return c.Path == path })
+	return nil
 }
 
 func (r *records) Project(id string) (nodes.Project, error) {

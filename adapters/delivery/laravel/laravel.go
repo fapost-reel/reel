@@ -20,6 +20,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/bootstrap"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/autopilot"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/connect"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/conversations"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/knowledge"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/projects"
@@ -234,7 +235,8 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Terminals: terminals,
 		Runs: &runs.Handler{Store: d.Store, Content: d.Content, Log: d.Log, Now: time.Now, Engine: d.Engine, Machine: d.Machine, NoRuns: d.NoRuns, Scripts: d.Scripts, Words: d.Words, Acts: d.Acts,
 			Issues: d.Issues, Stop: ctx, Talks: d.Talks, Full: terminals.Full},
-		Projects:      &projects.Handler{Store: d.Store, Engine: d.Engine, Home: d.Home, Folders: d.Folders, Now: time.Now, Stop: ctx, Log: d.Log},
+		Projects:      &projects.Handler{Store: d.Store, Engine: d.Engine, Acts: d.Acts, Home: d.Home, Folders: d.Folders, Now: time.Now, Stop: ctx, Log: d.Log},
+		Connect:       &connect.Handler{Acts: d.Acts, Home: d.Home, Words: d.Words, Log: d.Log},
 		Autopilot:     &autopilot.Handler{Engine: d.Engine},
 		Knowledge:     &knowledge.Handler{Store: d.Store, Decisions: d.Decisions, NoDecisions: d.NoDecisions, Now: time.Now, Log: d.Log},
 		Specs:         &specs.Handler{Store: d.Store, Engine: d.Engine, Reader: d.Specs, NoReader: d.NoSpecs, Now: time.Now, Log: d.Log},

@@ -38,7 +38,7 @@ func notMoved(format string, args ...any) error {
 
 // PlanAttach works out the commit that attaches Reel to the project whose main folder is root.
 func PlanAttach(ctx context.Context, root string) (Move, error) {
-	m, tree, err := opened(ctx, root, "reel/attach", "Run the project with Reel in place of Jig")
+	m, tree, err := opened(ctx, root, attach.AttachBranch, "Run the project with Reel in place of Jig")
 	if err != nil {
 		return Move{}, err
 	}
@@ -159,12 +159,7 @@ func opened(ctx context.Context, root, branch, subject string) (m Move, tree com
 	if at[1] != at[2] {
 		return m, tree, notMoved("%s is a second working copy: run this in the project's main folder", root)
 	}
-	name, found := strings.CutPrefix(text("symbolic-ref", "-q", "refs/remotes/origin/HEAD"), "refs/remotes/origin/")
-	for _, usual := range []string{"main", "master"} {
-		if !found && text("rev-parse", "--verify", "-q", "refs/heads/"+usual) != "" {
-			name, found = usual, true
-		}
-	}
+	name, found := defaultBranch(text)
 	m.On = strings.TrimPrefix(text("symbolic-ref", "-q", "HEAD"), "refs/heads/")
 	if m.On == "" || found && m.On != name {
 		return m, tree, notMoved("the folder does not stand on %s, the project's default branch: check it out first, or work of another branch would go along", name)
@@ -182,6 +177,17 @@ func opened(ctx context.Context, root, branch, subject string) (m Move, tree com
 	}
 	tree, err = committed(ctx, root, m.Base)
 	return m, tree, err
+}
+
+// defaultBranch is the name of origin's default branch, else main or master where there is one.
+func defaultBranch(text func(args ...string) string) (name string, found bool) {
+	name, found = strings.CutPrefix(text("symbolic-ref", "-q", "refs/remotes/origin/HEAD"), "refs/remotes/origin/")
+	for _, usual := range []string{"main", "master"} {
+		if !found && text("rev-parse", "--verify", "-q", "refs/heads/"+usual) != "" {
+			name, found = usual, true
+		}
+	}
+	return name, found
 }
 
 // commitTree is a commit's files as the domain reads them.

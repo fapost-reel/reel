@@ -66,6 +66,12 @@ type Tx interface {
 	InsertFileChange(FileChange) error
 	UpdateFileChange(FileChange) error
 
+	// Connections are the folders being connected, in the order they were first kept. PutConnection
+	// writes the one of its path, anew or over; dropping one that is not there does nothing.
+	Connections() ([]Connection, error)
+	PutConnection(Connection) error
+	DropConnection(path string) error
+
 	// Project and Projects know the connected ones alone; Disconnected are the others.
 	Project(id string) (Project, error)
 	Projects() ([]Project, error)

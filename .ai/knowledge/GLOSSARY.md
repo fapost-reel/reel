@@ -71,7 +71,7 @@ Use in: source code, documentation.
 ## All projects
 
 The entry page of Reel: a card for each project of this Mac with how much waits for the person, is under way and is in its queue.
-Projects are added and disconnected here. It leads to the place where a thing is decided and decides nothing itself.
+It leads to connecting a folder, shows the folders being connected, and a project is disconnected here. It leads to the place where a thing is decided and decides nothing itself.
 
 Informal synonyms: overview, home, dashboard (avoid).
 Use in: source code, documentation.
@@ -497,9 +497,11 @@ Use in: source code, schema, documentation.
 
 ## Attach
 
-Moving a Jig project to Reel: Jig's machinery removed, its data kept. Its reverse is detach.
+Moving a Jig project to Reel: Jig's machinery removed, its data kept. Its reverse is detach. The page calls it
+"Connect project". A **connection** is a folder noted once its branch `reel/attach`
+was made or sent from the page, that is no project of the list yet; the note stays until the folder is added or forgotten.
 
-Informal synonyms: migrate, install Reel.
+Informal synonyms: connect, migrate, install Reel.
 Use in: source code, CLI, documentation.
 
 ## Reference task

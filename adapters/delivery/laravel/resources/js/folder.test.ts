@@ -1,9 +1,8 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { router } from '@inertiajs/vue3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import AddProject from './components/AddProject.vue'
+import Connect from './pages/Connect.vue'
 
-vi.mock('@inertiajs/vue3', () => ({ router: { post: vi.fn() } }))
+vi.mock('@inertiajs/vue3', () => ({ Link: { template: '<a><slot /></a>' }, router: { post: vi.fn() }, usePage: () => ({ url: '/connect' }) }))
 enableAutoUnmount(afterEach)
 
 interface Asked {
@@ -16,7 +15,6 @@ let asked: Asked[]
 
 beforeEach(() => {
     asked = []
-    vi.mocked(router.post).mockReset()
     document.head.innerHTML = '<meta name="csrf-token" content="t0ken">'
     // The window of the daemon answers when the test says so.
     vi.stubGlobal('fetch', (path: string, init: RequestInit) =>
@@ -38,9 +36,9 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 function opened() {
-    const page = mount(AddProject, { attachTo: document.body })
-    const input = page.find('input')
-    const choose = page.find('button[type="button"]')
+    const page = mount(Connect, { props: { path: '' }, attachTo: document.body })
+    const input = page.find('input[name="folder"]')
+    const choose = page.find('.cn-form button[type="button"]')
     const add = page.find('button[type="submit"]')
     const value = () => (input.element as HTMLInputElement).value
     const alerts = () => page.findAll('[role="alert"]').map((p) => p.text())
@@ -68,7 +66,7 @@ describe('choosing the folder of a project', () => {
 
     it('names the field by its label alone', () => {
         const { page, input } = opened()
-        const label = page.find('label')
+        const label = page.find('.cn-form label')
         expect(input.attributes('id')).toBeTruthy()
         expect(label.attributes('for')).toBe(input.attributes('id'))
         expect(label.text()).toBe('Folder of the repository')
@@ -81,8 +79,8 @@ describe('choosing the folder of a project', () => {
         await asked[0].answer({ path: folder, error: '' })
         expect(value()).toContain('/x/a "b"')
         expect(choose.text()).toBe('Choose…')
-        await page.find('form').trigger('submit')
-        expect(vi.mocked(router.post).mock.lastCall![1]).toEqual({ path: folder })
+        await page.find('.cn-form').trigger('submit')
+        expect(asked[1].path).toBe('/connect/look?path=' + encodeURIComponent(folder))
     })
 
     it('leaves the field and says nothing after a cancel', async () => {
@@ -114,26 +112,6 @@ describe('choosing the folder of a project', () => {
         expect(alerts()[0]).toContain('Reel does not answer')
         expect(value()).toBe('')
         expect(choose.attributes('disabled')).toBeUndefined()
-    })
-
-    it('takes an old refusal away with a newly chosen folder', async () => {
-        const { page, input, choose, alerts } = opened()
-        await input.setValue('~/no')
-        await page.find('form').trigger('submit')
-        const options = vi.mocked(router.post).mock.lastCall![2]!
-        options.onError!({ path: '~/no is not a folder.' })
-        options.onFinish!({} as never)
-        await flushPromises()
-        await choose.trigger('click')
-        await asked[0].answer({ path: '/x/app/', error: '' })
-        expect(alerts()).toEqual([])
-    })
-
-    it('cannot be opened while the project is being added', async () => {
-        const { page, input, choose } = opened()
-        await input.setValue('~/app')
-        await page.find('form').trigger('submit')
-        expect(choose.attributes('disabled')).toBeDefined()
     })
 
     // The daemon closes its window when the request goes.

@@ -15,8 +15,12 @@ import (
 // Sent is what is out there of the run of a request, which made commit, "" where nobody can tell. It
 // reads the project's .git and asks the forge, and changes neither.
 func (r *Runtime) Sent(ctx context.Context, req executors.Request, commit string) forge.Sent {
-	sent := forge.Sent{Branch: branchOf(req.Run), Local: forge.HeldUnknown, Remote: forge.HeldUnknown, Pull: forge.PullUnknown}
-	root := req.Run.Repository
+	return r.BranchSent(ctx, req.Run.Repository, req.Run.Account, branchOf(req.Run), commit)
+}
+
+// BranchSent is Sent of a branch and a commit of the checkout at root, as the account.
+func (r *Runtime) BranchSent(ctx context.Context, root, account, branch, commit string) forge.Sent {
+	sent := forge.Sent{Branch: branch, Local: forge.HeldUnknown, Remote: forge.HeldUnknown, Pull: forge.PullUnknown}
 	git, err := opened(root)
 	if err != nil {
 		return sent
@@ -27,7 +31,7 @@ func (r *Runtime) Sent(ctx context.Context, req executors.Request, commit string
 	if r.Forge == nil {
 		return sent
 	}
-	repository, account, err := r.forgeOf(ctx, root, req.Run.Account)
+	repository, account, err := r.forgeOf(ctx, root, account)
 	switch {
 	case errors.Is(err, ErrNoRepository):
 		sent.Remote, sent.Pull = forge.HeldNoForge, forge.PullNoForge

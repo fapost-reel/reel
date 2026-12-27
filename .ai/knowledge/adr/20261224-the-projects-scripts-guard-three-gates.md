@@ -46,12 +46,12 @@ program runs them and decides what a refusal means.
 - **Only a person sets a refusal aside**, on the page, while the run waits on it, for one script at one gate and with a reason. It holds
   for the task's chain of runs. The script still runs, and the commit and the pull request name what was set aside.
 - **Where no gate is passed, the scripts still hold the pull request back** (`Team.Ungated`): in a run begun before this, whose stages
-  have no mark `Hooks`, and for a change of the team's file from the page, which is no run.
+  have no mark `Hooks`, and for a change of the team's file from the page and for the branch that connects a project, which are no runs.
 
 It replaces, and leaves the rest standing: of adr-20261222-reel-ships-the-work-itself, that nothing is read or run in the tree at ship:
 the scripts run there first, and the commit is built from artifacts alone as before; of
 adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel, that a project with hooks gets no pull
-request, which now holds for the two cases above only.
+request, which now holds for the three cases above only.
 
 adr-20261224-reel-runs-the-projects-checks-itself rejected a stage of the runtime `reel` with processes, since none could be found after a
 restart. These carry the mark of ship's attempt, so the recovery stops them. That proves nothing about the sending, whose

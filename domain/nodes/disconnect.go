@@ -118,13 +118,14 @@ func unfinished(tasks []string) string {
 }
 
 var underWay = map[WorkKind]string{
-	WorkRun:    "a run is under way: cancel it or let it end first",
-	WorkScript: "a script of the project is due or runs: let it end first",
-	WorkDialog: "a conversation is open: end it first",
-	WorkIssue:  "an issue is being read: let that end first",
-	WorkMerge:  "a pull request is being merged: let that end first",
-	WorkUpdate: "a branch is being brought up to date: let that end first",
-	WorkSend:   "a change of the project's files is on its way: let it be merged or end first",
+	WorkRun:     "a run is under way: cancel it or let it end first",
+	WorkScript:  "a script of the project is due or runs: let it end first",
+	WorkDialog:  "a conversation is open: end it first",
+	WorkIssue:   "an issue is being read: let that end first",
+	WorkMerge:   "a pull request is being merged: let that end first",
+	WorkUpdate:  "a branch is being brought up to date: let that end first",
+	WorkSend:    "a change of the project's files is on its way: let it be merged or end first",
+	WorkConnect: "its folder is being connected: let that end first",
 }
 
 // connectedRuns are the runs without those of a disconnected project, whose files Reel leaves alone.
@@ -141,18 +142,22 @@ func connectedRuns(tx Tx, f RunFilter) ([]Run, error) {
 	return slices.DeleteFunc(runs, func(r Run) bool { return !known[r.Project] }), err
 }
 
-// connect brings a disconnected project of the folder back, false when there is none.
-func (c *change) connect(path string) (Project, bool, error) {
+// connect brings a disconnected project of the folder back, false when there is none. An account chosen
+// while the folder was being connected is the later word, and "" leaves the one it had.
+func (c *change) connect(path, account string) (Project, bool, error) {
 	gone, err := c.Disconnected()
 	if err != nil {
 		return Project{}, false, err
 	}
-	at := slices.IndexFunc(gone, func(p Project) bool { return sameFolder(p.Path, path) })
+	at := slices.IndexFunc(gone, func(p Project) bool { return SameFolder(p.Path, path) })
 	if at < 0 {
 		return Project{}, false, nil
 	}
 	p := gone[at]
 	p.Disconnected = false
+	if account != "" {
+		p.Account = account
+	}
 	if err := c.UpdateProject(p); err != nil {
 		return p, false, err
 	}

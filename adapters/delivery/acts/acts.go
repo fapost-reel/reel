@@ -12,6 +12,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/fapost-reel/reel/domain/attach"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -39,10 +40,17 @@ type Acts struct {
 	NoRuns  string
 	// Specs drafts and sends edits of specifications; nil when this Reel sends none.
 	Specs SpecDrafts
+	// Folder is asked about folders that are connected, Sender sends their branch; without Folder none
+	// is connected, without Sender none is sent.
+	Folder attach.Folder
+	Sender Sender
 
 	// One start at a time, so that of two presses the second is told of the run the first made, and
 	// one action on a run at a time.
 	starting, acting sync.Mutex
+	// One adding or connecting of a folder at a time, so that two presses cannot both find it new or
+	// both make its branch; and one sending of a connection, which waits for the forge.
+	adding, sending sync.Mutex
 }
 
 // New are the actions of one daemon.

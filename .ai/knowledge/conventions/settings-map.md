@@ -48,7 +48,7 @@ A decision is one of:
 | `forge` | Reads | `forge` | `none`: no pull request is opened. `github` and `gitlab` choose nothing: the address of `origin` does (adr-20261224-reel-asks-a-gitlab-itself-with-the-token-glab-holds) |
 | `hooks.ready` | Reads | `hooks_ready` | The project's scripts Reel runs in the verification, after its checks and before the agent, in the sandbox. Read at the run's base commit. A refusal is repaired or waits for a person |
 | `hooks.consolidate` | Reads | `hooks_consolidate` | As `hooks.ready`, after the consolidation and before its report is published |
-| `hooks.ship` | Reads | `hooks_ship` | As `hooks.ready`, at ship before anything is committed or sent; a refusal waits for a person. A change of the team's file, a set of decisions on knowledge, and a run begun before Reel ran the scripts, open no pull request where any of the three is set |
+| `hooks.ship` | Reads | `hooks_ship` | As `hooks.ready`, at ship before anything is committed or sent; a refusal waits for a person. A change of the team's file, a set of decisions on knowledge, the branch that connects a project, and a run begun before Reel ran the scripts, open no pull request where any of the three is set |
 | `checkout.busy_ttl` | Reads | `busy_ttl` | So as not to take the task of a live Jig session, or start by hand in a checkout one works in. Read from the checkout, as Jig does, not from a commit |
 | `git.staging_branch` | Later | — | With the staging flow |
 | `git.staging_land` | Later | — | With the staging flow |
@@ -259,6 +259,8 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/delivery/laravel/handlers/frame/frame.go` | `wordsWithin` 2 s to ask a forge for the words of a page, which may start git, ssh or glab |
 | `adapters/delivery/laravel/live/live.go` | Journal looked at every 250 ms, in a `batch` of 500 |
 | `adapters/delivery/laravel/handlers` | `journalShown` 200, `textShown` 200 KiB; `reasonLimit`, which is `acts.ReasonLimit`, for the reason of a dismissed finding; `answerLimit` 4000 characters for a remark on a design and for each answer there |
+| `handlers/connect/connect.go` | `lookWithin` 1 min to read a folder or ask the forge about its branch, `sendWithin` 10 min to send it |
+| `adapters/delivery/acts/connect.go` | `readWithin` 3 s for one folder in the list of those being connected, `connectWithin` 5 min for a commit whose page is gone |
 | `handlers/projects/overview.go` | `answerWithin` 3 s for the folder of one project on the page of all of them |
 | `resources/js/pages/Projects.vue` | `pause` 1 s between two refreshes of the page of all projects |
 | `adapters/delivery/acts` | `SettledShown` 20 proposals decided lately, on the page of conversations and in the tool `waiting` |

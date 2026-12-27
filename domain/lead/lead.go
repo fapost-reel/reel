@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
+	"github.com/fapost-reel/reel/domain/attach"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
 	"github.com/fapost-reel/reel/domain/journal"
@@ -115,6 +116,10 @@ type Leader struct {
 	Bases Bases
 	// Publisher takes changes of the team's file and decisions on knowledge out; with nil none is made.
 	Publisher Publisher
+	// Folder reads how far the connection of a folder is, Connector sends its branch; with either
+	// missing none is sent.
+	Folder    attach.Folder
+	Connector Connector
 	// Releases reads what a project's next release holds; the page of releases asks it.
 	Releases Releases
 	// planning holds one change of a release's plan at a time.

@@ -287,10 +287,22 @@ func (e *Engine) AddProject(ctx context.Context, path string) (Project, error) {
 		return Project{}, err
 	}
 	err := e.write(ctx, journal.Person, func(c *change) error {
-		if known, back, err := c.connect(p.Path); err != nil || back {
+		// A folder that was being connected is a project now, and takes the account chosen for it.
+		kept, there, err := connection(c, p.Path)
+		if err != nil {
+			return err
+		}
+		if there {
+			if err := c.DropConnection(kept.Path); err != nil {
+				return err
+			}
+		}
+		known, back, err := c.connect(p.Path, kept.Account)
+		if err != nil || back {
 			p = known
 			return err
 		}
+		p.Account = kept.Account
 		if err := c.InsertProject(p); err != nil {
 			return err
 		}

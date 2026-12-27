@@ -23,6 +23,7 @@ vi.mock('@inertiajs/vue3', () => ({
     router: { post: vi.fn() }, usePage: () => ({ url: '/' }),
 }))
 enableAutoUnmount(afterEach)
+vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ error: '', rows: [] }) })))
 beforeEach(() => void vi.mocked(router.post).mockReset())
 
 const now = '2026-01-01T12:00:00Z'
@@ -123,11 +124,8 @@ describe('the page of all projects', () => {
         expect([home.attributes('href'), home.attributes('aria-label'), home.attributes('aria-current')]).toEqual(['/', 'All projects', undefined])
     })
 
-    it('opens a window to add a project', async () => {
-        const page = show([project('p')])
-        expect(page.find('[role="dialog"]').exists()).toBe(false)
-        await page.findAll('button').find((b) => b.text() === 'Add project')!.trigger('click')
-        expect(page.find('[role="dialog"] input[name="folder"]').exists()).toBe(true)
+    it('leads to connecting a project', () => {
+        expect(show([project('p')]).find('.top a[href="/connect"]').text()).toBe('Connect project')
     })
 })
 

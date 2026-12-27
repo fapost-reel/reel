@@ -17,8 +17,9 @@ reviewed_at: 2026-12-27
 ## What
 
 `/` shows a card for each project of this Mac, two in a row, with three numbers: what waits for the person, what is under way, what is in the queue.
-Each leads to its place, and "Open" to the project. A project is added here (`AddProject.vue` in a window) and disconnected here
-(feature-disconnect-a-project). The Reel logo in the rail, or in the title in a narrow window, leads back here from any page. With no project it is the page that adds the first one.
+Each leads to its place, and "Open" to the project. "Connect project" stands in its head and leads to the page that connects or adds a folder; above the
+projects stand the folders that are being connected and are no projects yet. A project is disconnected here
+(feature-disconnect-a-project). The Reel logo in the rail, or in the title in a narrow window, leads back here from any page. With no project it is the page that leads to connecting the first one.
 
 ## Why
 
@@ -38,6 +39,8 @@ Before it `/` opened one project, and what another one needed was seen only by g
   there, or the page slows down with every finished run. `TestFinishedRunsCostNoQuery` in `overview_test.go` holds it.
 - The queues are read at every refresh, unlike in the frame of a project's pages: a run that starts changes its queue too. The page therefore refreshes
   once a second at the most (`pause`).
+- "Being connected" (`BeingConnected.vue`, `GET /connect/rows`) starts git for each folder, so it is read when the page opens and when the
+  window gets the focus, never with the refresh.
 - The whole look is in `ProjectList.vue` and `projects.css`.
 
 ## Known limits

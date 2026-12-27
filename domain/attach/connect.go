@@ -1,0 +1,87 @@
+package attach
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"time"
+)
+
+// AttachBranch is the branch a connection is made on, beside the default one.
+const AttachBranch = "reel/attach"
+
+// BranchState is how far the connection of a folder is.
+type BranchState string
+
+const (
+	BranchNone    BranchState = "none"    // no reel/attach: a plan can be made
+	BranchWaits   BranchState = "waits"   // ours, on the tip of the default branch
+	BranchBehind  BranchState = "behind"  // ours, the default branch moved on since
+	BranchOld     BranchState = "old"     // ours, but merged and taken back, or its parent is not in the default branch
+	BranchForeign BranchState = "foreign" // the name is taken by a commit that does not add the record
+	Pull          BranchState = "pull"    // origin's default branch, as last fetched, has the record and the folder's has not
+	Connected     BranchState = "connected"
+)
+
+// Branch is how far the connection of a folder is, read from its git alone.
+type Branch struct {
+	State BranchState
+	// On is the default branch and Tip the commit the folder has at its end.
+	On, Tip string
+	// Commit is what reel/attach holds, Parent its parent when it is ours.
+	Commit, Parent string
+	Files          int
+	Since          time.Time
+}
+
+// Commit is a commit as a person is shown it.
+type Commit struct{ Hash, Title string }
+
+// Proposal is a plan with all a person is shown of it.
+type Proposal struct {
+	Plan
+	// Jig is the version that wrote the project.
+	Jig string
+	// Base is the commit it is made on, On the branch that stands there and Branch the one it makes.
+	Base, On, Branch string
+	// Mentions are the files that still name Jig's scripts afterwards.
+	Mentions, OpenTasks []string
+	Uncommitted         int
+	// Unpushed are the commits of the default branch that origin, as last fetched, lacks.
+	Unpushed []Commit
+	// OwnHooks says that the person's own settings of Claude Code call Jig's scripts.
+	OwnHooks bool
+}
+
+// Digest names what was shown: the commit it stands on, every file it changes and every question.
+func (p Proposal) Digest() string {
+	sum := sha256.New()
+	put := func(parts ...string) {
+		for _, part := range parts {
+			// Its length first, so that no two lists read as one.
+			_, _ = io.WriteString(sum, fmt.Sprintf("%d:%s", len(part), part))
+		}
+	}
+	put(p.Base, p.On)
+	for _, c := range p.Preview() {
+		put("change", c.Path, c.Mode, c.Blob, string(c.Content))
+	}
+	for _, q := range p.Questions {
+		put("question", q.ID)
+	}
+	return hex.EncodeToString(sum.Sum(nil))
+}
+
+// Folder is what connecting asks of a project's folder. cmd/reel gives one to the command and to the page.
+type Folder interface {
+	// Free refuses a project whose git is held off, by the records of both lines, and starts no git.
+	Free(ctx context.Context, root string) error
+	Branch(ctx context.Context, root string) (Branch, error)
+	Propose(ctx context.Context, root string) (Proposal, error)
+	// Unpushed are the commits up to of that origin's branch on, as last fetched, lacks.
+	Unpushed(ctx context.Context, root, on, of string) ([]Commit, error)
+	// Commit plans again and commits only the plan of that base and digest; else ErrMoved, nothing done.
+	Commit(ctx context.Context, root, base, digest string, yes map[string]bool) (string, error)
+}

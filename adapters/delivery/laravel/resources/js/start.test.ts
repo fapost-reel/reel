@@ -1,7 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { router } from '@inertiajs/vue3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import AddProject from './components/AddProject.vue'
 import RunTask from './components/RunTask.vue'
 import type { TaskList } from './types'
 
@@ -115,21 +114,6 @@ describe('the list of tasks', () => {
         await page.findAll('button').find((b) => b.text() === 'Change')!.trigger('click')
         await flushPromises()
         expect(page.findAll('.accounts button').map((b) => b.text())).toEqual(['ada', 'bob'])
-    })
-})
-
-describe('adding a project', () => {
-    it('sends the path once, and keeps what was typed when it is refused', async () => {
-        const page = mount(AddProject)
-        const input = page.find('input')
-        await input.setValue('  ~/code/app ')
-        await page.find('form').trigger('submit')
-        await page.find('form').trigger('submit')
-        expect(sent()).toEqual([['/projects', { path: '~/code/app' }]])
-        answer({ path: '~/code/app is already a project.' })
-        await flushPromises()
-        expect(page.find('[role="alert"]').text()).toContain('already a project')
-        expect((input.element as HTMLInputElement).value).toBe('  ~/code/app ')
     })
 })
 

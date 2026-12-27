@@ -1,0 +1,298 @@
+package connect_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
+	"github.com/fapost-reel/reel/adapters/project/git"
+	"github.com/fapost-reel/reel/domain/attach"
+	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/jigformat"
+	"github.com/fapost-reel/reel/domain/lead"
+	"github.com/fapost-reel/reel/domain/nodes"
+)
+
+// folder asks real git.
+type folder struct{ held error }
+
+func (f *folder) Free(context.Context, string) error { return f.held }
+
+func (f *folder) Branch(ctx context.Context, root string) (attach.Branch, error) {
+	return git.BranchOf(ctx, root)
+}
+
+func (f *folder) Propose(ctx context.Context, root string) (attach.Proposal, error) {
+	return git.Propose(ctx, root)
+}
+
+func (f *folder) Unpushed(ctx context.Context, root, on, of string) ([]attach.Commit, error) {
+	return git.Unpushed(ctx, root, on, of)
+}
+
+func (f *folder) Commit(ctx context.Context, root, base, digest string, yes map[string]bool) (string, error) {
+	return git.CommitShown(ctx, root, base, digest, yes)
+}
+
+// sender stands for the leader and the forge: it asks for an account until one is given.
+type sender struct{ sentAs []string }
+
+func (s *sender) ConnectionBarred(context.Context, string) error { return nil }
+
+func (s *sender) SendConnection(_ context.Context, _, account, _ string) (lead.ConnectionSent, error) {
+	if account == "" {
+		return lead.ConnectionSent{}, &runs.ChooseAccount{Logins: []string{"ada", "bob"}, Service: "GitHub", Err: errors.New("choose")}
+	}
+	s.sentAs = append(s.sentAs, account)
+	return lead.ConnectionSent{URL: "https://github.example/pr/1", Number: 1}, nil
+}
+
+func (s *sender) ConnectionRequest(context.Context, string, string) (forge.Sent, error) {
+	return forge.Sent{}, errors.New("fetch https://ada:hunter2@github.example/a.git failed")
+}
+
+type env struct {
+	*reeltest.Env
+	folder *folder
+	sender *sender
+}
+
+func serve(t *testing.T, without bool) env {
+	t.Helper()
+	e := env{Env: reeltest.Empty(t), folder: &folder{}, sender: &sender{}}
+	d := e.Deps()
+	d.Acts = acts.New(e.Engine, nil, "no runs here")
+	if !without {
+		d.Acts.Folder, d.Acts.Sender = e.folder, e.sender
+	}
+	e.Serve(d)
+	return e
+}
+
+type answer struct {
+	State, Error, Path, Project, Service, URL string
+	Moved, Add, Noted, NoRepository           bool
+	Accounts                                  []string
+	Plan                                      *struct {
+		Base, Digest string
+		Questions    []struct{ ID, Path, Was, Now string }
+	}
+	Rows []struct{ Path, Name, State string }
+}
+
+func (e env) read(page reeltest.Page) (out answer) {
+	e.Helper()
+	if err := json.Unmarshal([]byte(page.HTML), &out); err != nil {
+		e.Fatalf("%d: %v\n%.300s", page.Status, err, page.HTML)
+	}
+	return out
+}
+
+func (e env) look(root string) answer {
+	e.Helper()
+	return e.read(e.Get("/connect/look?path=" + url.QueryEscape(root)))
+}
+
+func (e env) post(path string, body map[string]any) answer {
+	e.Helper()
+	raw, err := json.Marshal(body)
+	e.Must(err)
+	return e.read(e.Post("/connect", path, string(raw)))
+}
+
+func (e env) connect(root string, seen answer, yes ...string) answer {
+	e.Helper()
+	if seen.Plan == nil {
+		e.Fatalf("no plan: %+v", seen)
+	}
+	return e.post("/connect", map[string]any{"path": root, "base": seen.Plan.Base, "digest": seen.Plan.Digest, "yes": yes})
+}
+
+func gitIn(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// repository is one commit of the files.
+func repository(t *testing.T, files map[string]string) string {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range files {
+		at := filepath.Join(root, name)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(at), 0o755), os.WriteFile(at, []byte(content), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitIn(t, root, "init", "-q", "-b", "main")
+	gitIn(t, root, "config", "user.name", "Ada")
+	gitIn(t, root, "config", "user.email", "ada@example.invalid")
+	gitIn(t, root, "add", "-A")
+	gitIn(t, root, "commit", "-qm", "first")
+	return root
+}
+
+// jigs is a repository with Jig in it; script is what stands in the one file Jig installed.
+func jigs(t *testing.T, script string) string {
+	t.Helper()
+	return repository(t, map[string]string{
+		".ai/scripts/jig": script,
+		".ai/manifest": fmt.Sprintf("jig.version: 1.5.0\njig.mode: copy\nadapters: [claude]\n---\n%s .ai/scripts/jig\n",
+			jigformat.BlobHash("", []byte(installed))),
+	})
+}
+
+const installed = "#!/bin/sh\n"
+
+func branches(t *testing.T, root string) string {
+	t.Helper()
+	return gitIn(t, root, "for-each-ref", "--format=%(refname)", "refs/heads/reel")
+}
+
+func TestAnEditedFileGoesOnlyWithItsOwnYes(t *testing.T) {
+	e := serve(t, false)
+	root := jigs(t, "#!/bin/sh\necho mine\n")
+	seen := e.look(root)
+	if seen.State != "plan" || seen.Plan == nil || len(seen.Plan.Questions) != 1 {
+		t.Fatalf("%+v", seen)
+	}
+	q := seen.Plan.Questions[0]
+	if q.Path != ".ai/scripts/jig" || !strings.Contains(q.Now, "echo mine") {
+		t.Errorf("%+v", q)
+	}
+	for _, yes := range [][]string{{}, {"another file"}} {
+		if got := e.connect(root, seen, yes...); got.Error == "" || branches(t, root) != "" {
+			t.Errorf("%v: %+v %q", yes, got, branches(t, root))
+		}
+	}
+	got := e.connect(root, seen, q.ID)
+	if got.State != "waits" || got.Error != "" || !got.Noted || branches(t, root) != "refs/heads/reel/attach" {
+		t.Errorf("%+v %q", got, branches(t, root))
+	}
+}
+
+// A yes is for what was shown, so a file that is no plain text is shown too, with nothing in it hidden.
+func TestAnEditThatIsNoPlainTextIsShown(t *testing.T) {
+	e := serve(t, false)
+	seen := e.look(jigs(t, "#!/bin/sh\necho caf\xe9\x00 \u202e\n"))
+	if seen.Plan == nil || len(seen.Plan.Questions) != 1 {
+		t.Fatalf("%+v", seen)
+	}
+	if now := seen.Plan.Questions[0].Now; now != "#!/bin/sh\necho caf\\xe9\\x00 \\u202e\n" {
+		t.Errorf("%q", now)
+	}
+}
+
+func TestAFolderThatCanBeAddedTodayStillCanBe(t *testing.T) {
+	added := func(e env, root, state string) {
+		t.Helper()
+		if got := e.look(root); got.State != state || !got.Add {
+			t.Errorf("%s: %+v", state, got)
+		}
+		body := `{"path":` + strconv.Quote(root) + `}`
+		if page := e.Post("/connect", "/projects", body); page.Component != "Settings" {
+			t.Errorf("%s: not added: %s %d", state, page.Component, page.Status)
+		}
+		if got := e.look(root); got.Add || got.Project == "" {
+			t.Errorf("%s, listed: %+v", state, got)
+		}
+	}
+	e := serve(t, false)
+	added(e, repository(t, map[string]string{"a": "b"}), "bare")
+	foreign := jigs(t, installed)
+	gitIn(t, foreign, "branch", "reel/attach")
+	added(e, foreign, "foreign")
+	e.folder.held = errors.New("git is held off the project")
+	added(e, jigs(t, installed), "refused")
+	added(serve(t, true), jigs(t, installed), "refused")
+
+	other := serve(t, false)
+	other.Engine.MayAdd = func(context.Context, string) error { return nodes.Elsewhere("a project of stable") }
+	if got := other.look(jigs(t, installed)); got.State != "refused" || got.Add {
+		t.Errorf("the other line's: %+v", got)
+	}
+}
+
+func TestTheFirstConnectionIsOnAPageWhileThereIsNoProject(t *testing.T) {
+	e := serve(t, false)
+	root := jigs(t, installed)
+	at := "/connect?path=" + url.QueryEscape(root)
+	if page := e.Get(at); page.Component != "Connect" || string(page.Props["path"]) != strconv.Quote(root) {
+		t.Errorf("%s %s", page.Component, page.Props["path"])
+	}
+	e.connect(root, e.look(root))
+	if page := e.Get("/"); page.Component != "Empty" {
+		t.Errorf("a project before the merge: %s", page.Component)
+	}
+	rows := e.read(e.Get("/connect/rows")).Rows
+	if len(rows) != 1 || rows[0].Path != root || rows[0].State != "waits" || rows[0].Name != filepath.Base(root) {
+		t.Fatalf("%+v", rows)
+	}
+	if got := e.post("/connect/forget", map[string]any{"path": root}); got.Error != "" {
+		t.Errorf("%+v", got)
+	}
+	if rows := e.read(e.Get("/connect/rows")).Rows; len(rows) != 0 || branches(t, root) == "" {
+		t.Errorf("%+v %q", rows, branches(t, root))
+	}
+}
+
+func TestAMovedPlanIsShownAnewAndCommitsNothing(t *testing.T) {
+	e := serve(t, false)
+	root := jigs(t, "#!/bin/sh\necho mine\n")
+	seen := e.look(root)
+	gitIn(t, root, "commit", "-q", "--allow-empty", "-m", "main moved")
+	got := e.connect(root, seen, seen.Plan.Questions[0].ID)
+	if !got.Moved || got.Plan == nil || got.Plan.Base == seen.Plan.Base || branches(t, root) != "" {
+		t.Errorf("%+v %q", got, branches(t, root))
+	}
+}
+
+func TestAnAccountIsChosenAndNoPasswordIsShown(t *testing.T) {
+	e := serve(t, false)
+	root := jigs(t, installed)
+	got := e.post("/connect/send", map[string]any{"path": root})
+	if fmt.Sprint(got.Accounts) != "[ada bob]" || got.Service != "GitHub" || got.URL != "" {
+		t.Errorf("%+v", got)
+	}
+	got = e.post("/connect/send", map[string]any{"path": root, "account": "bob"})
+	if got.URL == "" || fmt.Sprint(e.sender.sentAs) != "[bob]" {
+		t.Errorf("%+v %v", got, e.sender.sentAs)
+	}
+	said := e.read(e.Get("/connect/request?path=" + url.QueryEscape(root))).Error
+	if said == "" || strings.Contains(said, "hunter2") {
+		t.Errorf("%q", said)
+	}
+}
+
+func TestOnlyAFolderInNoRepositoryIsOfferedOne(t *testing.T) {
+	e := serve(t, false)
+	if got := e.look(t.TempDir()); got.State != "refused" || !got.NoRepository || got.Add {
+		t.Errorf("a plain folder: %+v", got)
+	}
+	inside := filepath.Join(repository(t, map[string]string{"sub/a": "b"}), "sub")
+	for _, path := range []string{inside, filepath.Join(t.TempDir(), "gone")} {
+		if got := e.look(path); got.State != "refused" || got.NoRepository {
+			t.Errorf("%s: %+v", path, got)
+		}
+	}
+}

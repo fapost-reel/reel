@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -95,7 +94,7 @@ func (e *Engine) HoldGit(ctx context.Context, repository string, files []string)
 		if err != nil {
 			return err
 		}
-		at := slices.IndexFunc(projects, func(p Project) bool { return sameFolder(p.Path, repository) })
+		at := slices.IndexFunc(projects, func(p Project) bool { return SameFolder(p.Path, repository) })
 		if at < 0 {
 			return fmt.Errorf("%w: no project lies where files changed", ErrNotFound)
 		}
@@ -120,18 +119,6 @@ func (e *Engine) HoldGit(ctx context.Context, repository string, files []string)
 		}
 		return c.event(journal.Scope{Project: p.ID}, suspendedEvent, p.Suspended)
 	})
-}
-
-func sameFolder(a, b string) bool {
-	if a == b {
-		return true
-	}
-	one, err := os.Stat(a)
-	if err != nil {
-		return false
-	}
-	two, err := os.Stat(b)
-	return err == nil && os.SameFile(one, two)
 }
 
 // HoldStored holds git off every project whose changes nobody has looked at. The daemon asks it

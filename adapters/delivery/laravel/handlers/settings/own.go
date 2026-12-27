@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -11,6 +13,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/domain/jigformat"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 	rules "github.com/fapost-reel/reel/domain/settings"
@@ -25,6 +28,8 @@ type own struct {
 	Access     string `json:"access"`
 	// AccessClosedBy is why the checks are closed whatever Access says, "" where it holds.
 	AccessClosedBy string `json:"accessClosedBy"`
+	// Jig says that the folder still has Jig in it, so that it can be connected.
+	Jig bool `json:"jig,omitempty"`
 	// Conversations is "one" or "new": what the agent the person talks with remembers.
 	Conversations string `json:"conversations"`
 }
@@ -47,7 +52,8 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		return frame.Fail(err)
 	}
 	props := f.Props()
-	props["own"] = own{Parallel: p.Parallel, ChecksWait: p.ChecksWait, Account: p.Account, Depth: string(p.Depth), Access: string(p.Access), AccessClosedBy: h.ChecksClosed,
+	_, noJig := os.Stat(filepath.Join(p.Path, jigformat.ManifestPath))
+	props["own"] = own{Jig: noJig == nil, Parallel: p.Parallel, ChecksWait: p.ChecksWait, Account: p.Account, Depth: string(p.Depth), Access: string(p.Access), AccessClosedBy: h.ChecksClosed,
 		Conversations: string(p.Conversations)}
 	// Read from the database alone, so that a live refresh can ask for it.
 	props["teamChange"] = shown(changes)

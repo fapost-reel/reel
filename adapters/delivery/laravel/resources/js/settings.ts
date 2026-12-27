@@ -11,6 +11,8 @@ export interface Own {
     access?: string
     /** Why the checks are closed whatever `access` says: in next. Empty elsewhere. */
     accessClosedBy?: string
+    /** Whether the folder still has Jig in it. */
+    jig?: boolean
     /** What the agent a person talks with remembers: 'one' or 'new'. */
     conversations?: string
 }
@@ -207,7 +209,7 @@ export function useSetting(setting: Setting) {
 
 /** One thing a stop would cut off; run is "" where it belongs to no run. */
 export interface UnderWay {
-    kind: 'run' | 'script' | 'dialog' | 'issue' | 'merge' | 'update' | 'send'
+    kind: 'run' | 'script' | 'dialog' | 'issue' | 'merge' | 'update' | 'send' | 'connect'
     project: string
     name: string
     task: string

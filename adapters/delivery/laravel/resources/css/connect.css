@@ -1,0 +1,31 @@
+/* Connecting a folder: its steps, what a commit would change, and the folders being connected. */
+.cn-steps { display: flex; flex-wrap: wrap; gap: 4px 18px; flex: none; padding: 8px 18px; border-bottom: 1px solid var(--line); color: var(--ink3); }
+.cn-steps [aria-current] { color: var(--ink); font-weight: 600; }
+.cn-lead { display: flex; flex-direction: column; gap: 8px; padding: 18px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.cn-lead h2 { font-size: 16px; }
+.cn-lead p { max-width: 90ch; }
+.cn-row { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); gap: 4px 18px; padding: 8px 18px; min-height: 40px; align-items: start; border-bottom: 1px solid var(--line); }
+.cn-row > * { min-width: 0; overflow-wrap: anywhere; }
+.cn-row code { display: block; }
+.cn-row p code { display: inline; }
+.cn-ask { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }
+.cn-ask .cmd, .cn-lead .cmd, .cn-bar .cmd, .cn-dock .cmd, .cn-form .cmd { flex-wrap: wrap; align-self: flex-start; max-width: 100%; }
+.cn-ask .cmd code, .cn-lead .cmd code, .cn-bar .cmd code, .cn-dock .cmd code, .cn-form .cmd code { min-width: 0; overflow-wrap: anywhere; }
+.cn-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; flex: none; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--pane); }
+.cn-bar > p, .cn-bar > div:first-child { flex: 1 1 280px; max-width: 90ch; min-width: 0; overflow-wrap: anywhere; }
+.cn-dock > div:first-child { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 90ch; min-width: 0; overflow-wrap: anywhere; }
+.cn-tick { display: flex; gap: 8px; align-items: flex-start; }
+.cn-tick input { margin: 3px 0 0; flex: none; }
+.cn-form { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px 18px; max-width: 620px; overflow-wrap: anywhere; }
+.cn-form .folder { display: flex; flex-wrap: wrap; gap: 4px 8px; width: 100%; }
+.cn-form .folder label { width: 100%; }
+.cn-form .folder input { flex: 1; min-width: 0; }
+.cn-failed { padding: 8px 18px; overflow-wrap: anywhere; }
+.cn-rows + .projects { border-top: 1px solid var(--line); }
+
+@media (max-width: 719px) {
+    .cn-row { grid-template-columns: minmax(0, 1fr); }
+    .cn-bar .actions, .cn-dock .actions { width: 100%; }
+    .cn-bar .actions > *, .cn-dock .actions > * { flex: 1 0 auto; }
+    .cn-bar > p, .cn-bar > div:first-child { flex-basis: 100%; }
+}

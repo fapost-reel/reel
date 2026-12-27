@@ -1,0 +1,196 @@
+package git
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/fapost-reel/reel/domain/attach"
+	"github.com/fapost-reel/reel/domain/jigformat"
+	"github.com/fapost-reel/reel/domain/nodes"
+)
+
+// BranchOf says how far the connection of the project at root is, whatever is checked out there. It
+// refuses nothing: an error is what git could not answer.
+func BranchOf(ctx context.Context, root string) (attach.Branch, error) {
+	a := &asking{ctx: ctx, root: root}
+	var b attach.Branch
+	name, found := defaultBranch(a.text)
+	if !found {
+		name = strings.TrimPrefix(a.text("symbolic-ref", "-q", "HEAD"), "refs/heads/")
+	}
+	b.On = name
+	b.Tip = a.commit("refs/heads/" + name)
+	origin := a.commit("refs/remotes/origin/" + name)
+	commit := a.commit("refs/heads/" + attach.AttachBranch)
+	switch {
+	case a.connected(b.Tip):
+		b.State = attach.Connected
+	// An origin that the folder has passed says nothing: what was connected there is taken back here.
+	case a.connected(origin) && !a.ancestor(origin, b.Tip):
+		b.State = attach.Pull
+	case commit == "":
+		b.State = attach.BranchNone
+	default:
+		a.ours(&b, commit)
+	}
+	if a.failed != nil {
+		return attach.Branch{}, a.failed
+	}
+	return b, nil
+}
+
+// asking reads a repository and keeps the first thing git could not answer.
+type asking struct {
+	ctx    context.Context
+	root   string
+	failed error
+}
+
+// run is the output of a command and whether git said yes: its exit 1 is a no, and no failure.
+func (a *asking) run(args ...string) (string, bool) {
+	out, err := git(a.ctx, a.root, nil, args...)
+	var exit *exec.ExitError
+	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
+		a.failed = cmp.Or(a.failed, err)
+	}
+	return string(bytes.TrimSpace(out)), err == nil
+}
+
+func (a *asking) text(args ...string) string {
+	out, _ := a.run(args...)
+	return out
+}
+
+// commit is the one a ref holds, "" where there is no such ref.
+func (a *asking) commit(ref string) string {
+	return a.text("rev-parse", "--verify", "-q", ref+"^{commit}")
+}
+
+func (a *asking) ancestor(commit, of string) bool {
+	if commit == "" || of == "" {
+		return false
+	}
+	_, yes := a.run("merge-base", "--is-ancestor", commit, of)
+	return yes
+}
+
+// has says whether a commit holds a path.
+func (a *asking) has(commit, path string) bool {
+	return commit != "" && a.text("ls-tree", commit, "--", path) != ""
+}
+
+// connected says whether a commit has Reel's record and no Jig. Both at once are Jig put back, which
+// the plan refuses.
+func (a *asking) connected(commit string) bool {
+	return a.has(commit, attach.RecordPath) && !a.has(commit, jigformat.ManifestPath)
+}
+
+// ours reads what reel/attach holds: it is a connection when it adds the record to its one parent.
+func (a *asking) ours(b *attach.Branch, commit string) {
+	b.State, b.Commit = attach.BranchForeign, commit
+	line := strings.Fields(a.text("rev-list", "--parents", "-n", "1", commit))
+	if len(line) != 2 || !a.has(commit, attach.RecordPath) || a.has(line[1], attach.RecordPath) {
+		return
+	}
+	b.Parent = line[1]
+	files := a.text("diff-tree", "-r", "-z", "--no-renames", "--name-only", b.Parent, commit)
+	b.Files = len(strings.FieldsFunc(files, func(r rune) bool { return r == 0 }))
+	if at, err := strconv.ParseInt(a.text("log", "-1", "--format=%ct", commit), 10, 64); err == nil {
+		b.Since = time.Unix(at, 0).UTC()
+	}
+	// Merged and taken back: the branch is in the default one, or a squash of it added the record since.
+	back := a.ancestor(commit, b.Tip) || b.Tip != "" &&
+		a.text("log", "-1", "--format=%H", "--full-history", "--no-renames", "--diff-filter=A", b.Parent+".."+b.Tip, "--", attach.RecordPath) != ""
+	switch {
+	case back || !a.ancestor(b.Parent, b.Tip):
+		b.State = attach.BranchOld
+	case b.Parent == b.Tip:
+		b.State = attach.BranchWaits
+	default:
+		b.State = attach.BranchBehind
+	}
+}
+
+// Propose works out the connection of the project and all a person is shown of it. It writes nothing.
+func Propose(ctx context.Context, root string) (attach.Proposal, error) {
+	var none attach.Proposal
+	if _, err := Head(ctx, root); errors.Is(err, nodes.ErrNotFound) {
+		return none, notMoved("%s has no commit yet: make the first one with `git commit`, then look again", root)
+	}
+	m, err := PlanAttach(ctx, root)
+	if err != nil {
+		return none, err
+	}
+	p := attach.Proposal{Plan: m.Plan, Base: m.Base, On: m.On, Branch: m.Branch, Mentions: m.Mentions, OwnHooks: OwnHooks(root)}
+	text, err := git(ctx, root, nil, "cat-file", "blob", m.Base+":"+jigformat.ManifestPath)
+	if err != nil {
+		return none, err
+	}
+	manifest, err := jigformat.ParseManifest(text)
+	if err != nil {
+		return none, err
+	}
+	p.Jig = manifest.Version
+	if p.Uncommitted, err = Uncommitted(ctx, root); err != nil {
+		return none, err
+	}
+	p.Unpushed, err = Unpushed(ctx, root, m.On, m.Base)
+	return p, err
+}
+
+// CommitShown plans again and commits only the plan that was shown, named by its base and digest.
+func CommitShown(ctx context.Context, root, base, digest string, yes map[string]bool) (string, error) {
+	m, err := PlanAttach(ctx, root)
+	if err != nil {
+		return "", err
+	}
+	if m.Base != base || (attach.Proposal{Plan: m.Plan, Base: m.Base, On: m.On}).Digest() != digest {
+		return "", attach.ErrMoved
+	}
+	return m.Commit(ctx, yes)
+}
+
+// Uncommitted counts the files of the folder that no commit holds as they are.
+func Uncommitted(ctx context.Context, root string) (int, error) {
+	out, err := git(ctx, root, nil, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=all")
+	return bytes.Count(out, []byte{0}), err
+}
+
+// Unpushed are the commits up to of that origin's branch on, as last fetched, lacks: none where nothing
+// was fetched.
+func Unpushed(ctx context.Context, root, on, of string) ([]attach.Commit, error) {
+	a := &asking{ctx: ctx, root: root}
+	origin := a.commit("refs/remotes/origin/" + on)
+	if a.failed != nil || origin == "" {
+		return nil, a.failed
+	}
+	out, err := git(ctx, root, nil, "log", "-z", "--format=%H %s", origin+".."+of, "--")
+	if err != nil {
+		return nil, err
+	}
+	var all []attach.Commit
+	for line := range strings.SplitSeq(string(out), "\x00") {
+		if hash, title, found := strings.Cut(line, " "); found {
+			all = append(all, attach.Commit{Hash: hash, Title: title})
+		}
+	}
+	return all, nil
+}
+
+// OwnHooks says whether the person's own settings of Claude Code in the folder call Jig's scripts,
+// which no commit takes out.
+func OwnHooks(root string) bool {
+	text, err := os.ReadFile(filepath.Join(root, OwnSettings))
+	return err == nil && strings.Contains(string(text), ".ai/scripts/jig")
+}
+
+// OwnSettings is where those stand.
+const OwnSettings = ".claude/settings.local.json"

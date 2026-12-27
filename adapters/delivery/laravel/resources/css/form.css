@@ -61,5 +61,5 @@ textarea.field { height: auto; min-height: var(--control-height); padding: 8px; 
 .stale .new-bar { opacity: .5; }
 
 /* The folder of a project is of this type only to keep password managers away. */
-.add-project .field { appearance: none; }
-.add-project .field::-webkit-search-cancel-button { display: none; }
+.cn-form .field { appearance: none; }
+.cn-form .field::-webkit-search-cancel-button { display: none; }

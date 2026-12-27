@@ -24,6 +24,11 @@ func (e *Engine) Drivable(ctx context.Context, path string) error {
 	return notTaken(ctx, e.MayDrive, path)
 }
 
+// Addable says why this Reel may not take the folder up as a project, nil when it may.
+func (e *Engine) Addable(ctx context.Context, path string) error {
+	return notTaken(ctx, e.MayAdd, path)
+}
+
 func notTaken(ctx context.Context, may func(context.Context, string) error, path string) error {
 	if may == nil {
 		return nil

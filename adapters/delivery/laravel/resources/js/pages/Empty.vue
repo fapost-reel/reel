@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { Link } from '@inertiajs/vue3'
 import { onBeforeUnmount, onMounted } from 'vue'
-import AddProject from '../components/AddProject.vue'
+import BeingConnected from '../components/BeingConnected.vue'
 import LineMark from '../components/LineMark.vue'
 import Rail from '../components/Rail.vue'
 import { reload } from '../socket'
@@ -31,9 +32,10 @@ onBeforeUnmount(() => {
             <div class="empty">
                 <LineMark />
                 <h1>No projects yet</h1>
-                <p>Reel works on the git repositories you add. Choose the folder of one.</p>
-                <AddProject />
+                <p>Reel works on git repositories. Connect the folder of one.</p>
+                <Link href="/connect" class="btn primary">Connect project</Link>
             </div>
+            <BeingConnected />
         </main>
     </div>
 </template>
