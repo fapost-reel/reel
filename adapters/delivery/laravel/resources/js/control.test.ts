@@ -5,7 +5,7 @@ import { router } from '@inertiajs/vue3'
 import JournalRaw from './components/JournalRaw.vue'
 import Project from './pages/Project.vue'
 import { runExecution } from './status'
-import type { JournalEvent, Run, Stage, Waiting } from './types'
+import type { JournalEvent, Proposal, Run, Stage, Waiting } from './types'
 
 vi.mock('./socket', () => ({ frameProps: [], choose: vi.fn(), useLive: () => ref('live') }))
 vi.mock('@inertiajs/vue3', () => ({
@@ -57,6 +57,19 @@ describe('a pause', () => {
         expect(page.find('.run-status').text()).toContain('Running')
         expect(page.text()).not.toContain('Paused')
         await button(page, 'Take it back')!.trigger('click')
+        expect(sent()).toEqual([['/projects/p/runs/r1/resume', {}]])
+    })
+
+    it('is resumed beside what the run is, at the stop that was shown', async () => {
+        const page = show({ status: 'waiting', need: 'paused', pause: { by: 'you', at, why: '', honoured: true } }, { need: 'paused' })
+        await page.findAll('.run-status button').find((b) => b.text() === 'Resume')!.trigger('click')
+        expect(sent()).toEqual([['/projects/p/runs/r1/resume', { node: 'n1', stop: 3 }]])
+    })
+
+    it('asked for behind a question is taken back there', async () => {
+        const page = show({ status: 'waiting', need: 'answer', pause: { by: 'you', at, why: '', honoured: false } }, { need: 'answer' })
+        expect(page.find('.run-status').text()).toContain('Pauses after your answer.')
+        await button(page, 'Take the pause back')!.trigger('click')
         expect(sent()).toEqual([['/projects/p/runs/r1/resume', {}]])
     })
 
@@ -154,5 +167,73 @@ describe('the journal', () => {
     it('says a pause without the colour of waiting', () => {
         expect(tone('paused')).not.toContain('tone-wait')
         expect(tone('stopped')).toContain('tone-wait')
+    })
+})
+
+describe('a task whose run ended without its work', () => {
+    it.each(['cancelled', 'failed'])('is run again from the page of its %s run', async (status) => {
+        const page = show({ status, mode: 'stops' })
+        await button(page, 'Run again')!.trigger('click')
+        expect(sent()).toEqual([['/projects/p/runs', { task: 'add-csv-export' }]])
+        expect(page.text()).toContain('Starting.')
+        const options = vi.mocked(router.post).mock.lastCall![2]!
+        options.onError!({ start: 'The run of b works in the checkout.' })
+        options.onFinish!({} as never)
+        await page.vm.$nextTick()
+        expect(page.find('.run-status [role="alert"]').text()).toBe('The run of b works in the checkout.')
+    })
+
+    it('is not run again from a run that worked, goes on, or has one after it', () => {
+        for (const status of ['completed', 'running', 'superseded', 'waiting']) expect(button(show({ status }), 'Run again')).toBeUndefined()
+        const later = { id: 'r2', status: 'running', need: '', reason: '', createdAt: '2026-01-02T12:00:00Z', asksMerge: false }
+        expect(button(show({ status: 'cancelled', runs: [later] }), 'Run again')).toBeUndefined()
+        // A small fix ran in a tree of its own.
+        expect(button(show({ status: 'cancelled', fix: true }), 'Run again')).toBeUndefined()
+    })
+})
+
+describe('what an agent proposes about a run', () => {
+    const made = (kind: Proposal['kind'], more: Partial<Proposal> = {}): Proposal => ({ id: 7, kind, run: 'r1', task: 'add-csv-export', reason: 'it is moot', client: 'Claude Code', madeAt: at, answers: [], position: '', ...more })
+    const asks = { status: 'waiting', need: 'question' }
+    const questions = [{ id: 'q1', text: 'Which way?', options: ['short', 'long'], recommended: 'short', reason: '' }]
+    const over = () => { vi.mocked(router.post).mock.lastCall![2]!.onFinish!({} as never) }
+
+    it('stands on its own page with a button of its own, also while the run works', async () => {
+        const page = show()
+        expect(button(page, 'Your decision')).toBeUndefined()
+        await page.setProps({ proposals: [made('cancel_run')] })
+        expect(page.find('.run-tab.asks').text()).toBe('Your decision')
+        expect(page.find('#proposal-7').text()).toContain('it is moot')
+        await page.find('#proposal-7').findAll('button').find((b) => b.text() === 'Cancel the run of add-csv-export')!.trigger('click')
+        await page.find('#proposal-7').findAll('button').find((b) => b.text() === 'Cancel the run')!.trigger('click')
+        expect(sent()).toEqual([['/projects/p/proposals/7/take', {}]])
+    })
+
+    it('fills the question with its draft, and sends what the person made of it', async () => {
+        const page = show(asks, { need: 'question', questions })
+        await page.setProps({ proposals: [made('answer', { answers: [{ id: 'q1', choice: 'long' }] })] })
+        expect(page.findAll('.option').map((o) => o.attributes('aria-pressed'))).toEqual(['false', 'true'])
+        expect(page.find('#proposal-7').text()).toContain('An agent drafted the answer (Claude Code)')
+        await page.find('input.own').setValue('short, but tested')
+        await button(page, 'Answer')!.trigger('click')
+        expect(sent()).toEqual([['/projects/p/proposals/7/take', { answers: [{ id: 'q1', choice: 'short, but tested' }] }]])
+        over()
+        await page.vm.$nextTick()
+        await button(page, 'Dismiss the draft')!.trigger('click')
+        expect(sent()[1]).toEqual(['/projects/p/proposals/7/decline', {}])
+    })
+
+    it('does not take the place of what the person typed', async () => {
+        const page = show(asks, { need: 'question', questions })
+        await page.find('input.own').setValue('my own way')
+        await page.setProps({ proposals: [made('answer', { answers: [{ id: 'q1', choice: 'long' }] })] })
+        expect((page.find('input.own').element as HTMLInputElement).value).toBe('my own way')
+    })
+
+    it('about something else leaves the question the person’s own', async () => {
+        const page = show(asks, { need: 'question', questions })
+        await page.setProps({ proposals: [made('cancel_run')] })
+        await button(page, 'Answer')!.trigger('click')
+        expect(sent()[0][0]).toBe('/projects/p/runs/r1/answer')
     })
 })

@@ -139,3 +139,30 @@ func TestTheAccountsAreThoseOfTheProjectsForge(t *testing.T) {
 		t.Errorf("asked about %q, not the project's checkout %q", m.asked, e.Project.Path)
 	}
 }
+
+// A start from the board of the queue leaves the person there; any other leads to the run.
+func TestAStartLeadsToTheRunOrStays(t *testing.T) {
+	t.Parallel()
+	e := reeltest.New(t)
+	d := e.Deps()
+	d.Machine = &machine{e: e}
+	url := e.Serve(d)
+	at := "/projects/" + e.Project.ID
+	for body, want := range map[string]string{`{"task":"a","stay":true}`: `"component":"Queue"`, `{"task":"b"}`: `"component":"Project"`} {
+		id := body[9:10]
+		task(e, id, process.T1)
+		status, text, err := press(e, url, at+"/queue", at+"/runs", body)()
+		e.Must(err)
+		if status != 200 || !strings.Contains(strings.ReplaceAll(text, "&#34;", `"`), want) {
+			t.Errorf("%s: %d, no %s", body, status, want)
+		}
+		for _, r := range allRuns(e) {
+			if !r.Status.Finished() {
+				e.Must(e.Engine.Cancel(e.Ctx, r.ID, ""))
+			}
+		}
+	}
+	if got := len(allRuns(e)); got != 2 {
+		t.Errorf("%d runs", got)
+	}
+}

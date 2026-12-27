@@ -5,10 +5,12 @@ import { ask, useAction } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
 import CopyId from '../components/CopyId.vue'
 import Icon from '../components/Icon.vue'
+import ReleaseSteps from '../components/ReleaseSteps.vue'
+import ReleaseWay from '../components/ReleaseWay.vue'
 import Status from '../components/Status.vue'
 import { forgeWords } from '../forge'
 import { day } from '../format'
-import { detail, merged, notes, numberQuestion, standing, movedOn, stateOf, type Found, type Read, type Task } from '../release'
+import { detail, merged, notes, numberQuestion, standing, steps, movedOn, stateOf, wayOut, type Found, type Read, type Task } from '../release'
 import { frameProps, useLive } from '../socket'
 import type { Frame } from '../types'
 import '../../css/detail.css'
@@ -121,7 +123,6 @@ const waitsSaid = computed(() => {
     if (!plan.value.chosen) return 'nothing chosen'
     return plan.value.waits.length === plan.value.chosen ? plan.value.chosen + ' chosen' : plan.value.waits.length + ' of ' + plan.value.chosen
 })
-const named = (ids: string[]) => (ids.length > 1 ? ids.slice(0, -1).join(', ') + ' and ' + ids.at(-1) : ids[0])
 
 const { busy, refusal, post } = useAction()
 /** What was pressed last: a task's row, or "" for the foot of the page; why it failed is said there. */
@@ -133,6 +134,16 @@ function write(at: string, what: 'plan' | 'wait' | 'drop', data: Record<string, 
     post('/projects/' + props.project.id + '/release/' + what, data, { onFinish: () => void load(true) })
 }
 const planned = () => write('', 'plan', { tasks: picked.value.map((t) => t.id) })
+/** With nothing to wait for the plan is only the release's name in the queue: it is filed and prepared by one press. */
+const straight = computed(() => !plan.value && !picked.value.length && !cannot.value && !!read.value?.changes.length)
+function planAndPrepare() {
+    pressed.value = ''
+    let filed = false
+    post('/projects/' + props.project.id + '/release/plan', { tasks: [] }, {
+        onSuccess: () => (filed = true),
+        onFinish: () => void load(true).then(() => filed && prepare()),
+    })
+}
 function add(id: string) {
     if (plan.value) write(id, 'wait', { task: id, wait: true, revision: read.value!.revision })
     else chosen.value = [...chosen.value, id]
@@ -314,27 +325,118 @@ const heldSaid = computed(() => {
                         <p>Which tags are this project’s releases?</p>
                         <button v-for="p in read.prefixes" :key="p" type="button" class="btn small" :aria-pressed="p === prefix" @click="choose(p)">{{ p || 'No prefix' }}</button>
                     </div>
-                    <p v-if="!undecided" class="c2">
-                        <template v-if="first">The project has no release yet: no tag names a number. The notes of a first release tell what the project does, not every pull request.</template>
-                        <template v-else>
-                            <template v-if="tag">The last release is <b>{{ tag.number }}</b>, tagged <code>{{ tag.name }}</code> on {{ day(tag.at) }}.</template>
-                            <template v-else-if="read.untagged">The last release is merged<template v-if="read.released">, as commit <code>{{ read.released.slice(0, 7) }}</code>,</template> and not tagged yet<template v-if="read.tag">; the last tag is <code>{{ read.tag.name }}</code></template>.</template>
-                            <template v-else-if="read.released">No tag names the number of the last release, which came with commit <code>{{ read.released.slice(0, 7) }}</code>.</template>
-                            <template v-else>No tag names the number of the last release.</template>
-                            <template v-if="!read.released">{{ ' ' }}Which commit brought it cannot be told, so all since its notes is listed.</template>
-                            <template v-if="!run">{{ ' ' }}What is merged goes in by itself.</template>
-                            <template v-else-if="state === 'number'">{{ ' ' }}Everything you chose is in. An agent has read {{ run.told.length === 1 ? 'the one change' : 'all ' + run.told.length + ' changes' }}.</template
-                            ><template v-if="!read.described"> What was merged between its notes and the release is not known.</template>
+                </div>
+                <ReleaseSteps v-if="read.commit || read.plan || run" :steps="steps(read)" />
+                <div v-if="run || !read.queueError" class="rel-now">
+                    <div v-if="state === 'writing' || state === 'sent'" class="rel-bar">
+                        <p v-if="state === 'writing'"><b>{{ run!.number ? 'Agents are writing the notes.' : run!.lines.length ? 'Agents are checking the notes.' : 'An agent reads the changes.' }}</b> Nothing to press.</p>
+                        <p v-else-if="run!.request"><b>Nothing to press.</b> Sent: <a :href="run!.request">{{ run!.request }}</a>. It is merged once its checks pass.</p>
+                        <p v-else><b>The release is being sent.</b></p>
+                        <ReleaseWay v-if="state === 'sent'" :way="wayOut(read)" />
+                        <span v-if="state === 'writing' && cancelling" class="rel-ask">
+                            <button type="button" class="btn danger" :disabled="busy" @click="cancel">Cancel the run</button>
+                            <button type="button" class="btn ghost" @click="cancelling = false">Keep it</button>
+                        </span>
+                        <button v-else-if="state === 'writing'" type="button" class="btn" :disabled="busy" @click="cancelling = true">Cancel the run</button>
+                        <p v-if="refusal" class="rel-refused" role="alert">{{ refusal }}</p>
+                    </div>
+                    <div v-else-if="state === 'untagged'" class="rel-bar rel-dock">
+                        <ReleaseWay :way="wayOut(read)" />
+                        <p><b>{{ run!.number }} is merged. It is out once it is tagged.</b></p>
+                        <p v-if="run!.tag">Tag <template v-if="read!.released">commit <code>{{ short(read!.released) }}</code></template><template v-else>the commit that merged it</template> as <code>{{ run!.tag }}</code>. The project’s rule: <code>{{ run!.tagRule }}</code>.</p>
+                        <p v-else>The project’s rules name no tag.</p>
+                        <label class="rel-text">The text for the tag <textarea class="field" rows="4" readonly aria-label="The text for the tag" :value="run!.section"></textarea></label>
+                    </div>
+                    <div v-else-if="state === 'ended'" class="rel-bar">
+                        <p v-if="dropping">Drop <code>{{ plan!.task }}</code>? <template v-if="run!.unknown">Reel does not know whether it was merged. </template>It is given up in Jig and leaves the queue.</p>
+                        <p v-else-if="run!.unknown">Reel does not know whether it was merged: <a :href="run!.request">{{ run!.request }}</a></p>
+                        <p v-else-if="run!.left">The pull request was not merged: {{ run!.left }}. <a :href="run!.request">{{ run!.request }}</a></p>
+                        <p v-else-if="run!.request">The request <a :href="run!.request">{{ run!.request }}</a> is open, and its merge is yours.</p>
+                        <p v-else>The notes were sent as the branch <code>{{ run!.branch }}</code>; no request was opened.</p>
+                        <p v-if="!dropping && !run!.unknown && cannot" class="c2">{{ cannot }}</p>
+                        <span v-if="dropping" class="rel-ask" @keydown.escape="dropping = false">
+                            <button type="button" class="btn danger" :disabled="busy" @click="drop">Drop the plan</button>
+                            <button type="button" class="btn ghost" @click="dropping = false">Keep it</button>
+                        </span>
+                        <span v-else-if="plan" class="rel-ask">
+                            <button v-if="moved" type="button" class="btn primary" :disabled="busy" @click="addToNotes">Add them to the notes</button>
+                            <button v-if="!plan.left && !run!.unknown" type="button" class="btn" :class="{ primary: !moved }" :disabled="busy || !!cannot" @click="prepare">Prepare it anew</button>
+                            <button type="button" class="btn" :disabled="busy" @click="dropping = true">Drop the plan</button>
+                        </span>
+                        <p v-if="footRefusal" class="rel-refused" role="alert">{{ footRefusal }}</p>
+                    </div>
+                    <div v-else-if="run" class="rel-dock">
+                        <template v-if="state === 'number' && number">
+                            <p><b>Which number does this release get?</b></p>
+                            <ol class="options">
+                                <li v-for="(option, i) in number.options" :key="option">
+                                    <button type="button" class="option" :aria-pressed="!own.trim() && picked_ === option" :disabled="busy" @click="(picked_ = option), (own = '')">
+                                        <span><b>{{ option }}</b>{{ number.steps[i] ? ', ' + number.steps[i] : '' }}</span>
+                                    </button>
+                                </li>
+                            </ol>
+                            <p v-if="number.recommended" class="c2">Recommended: {{ number.recommended }}. {{ number.reason }}</p>
+                            <input v-model="own" type="text" class="field own" aria-label="Your own number" placeholder="Or your own number" :disabled="busy" />
                         </template>
-                        <template v-if="read.plan">{{ ' ' }}Planned as <code>{{ read.plan.task }}</code>.</template>
-                    </p>
-                    <p v-if="run && (state === 'ready' || moved)" class="c2">
-                        The notes tell everything merged up to <code>{{ short(run.base) }}</code
-                        ><template v-if="state === 'ready' && !unread && read.commit === run.base">, the newest commit of the main branch</template
-                        >.<template v-if="state === 'ready'"> A second agent held each line against the changes.</template
-                        ><template v-if="moved"> The main branch is at <code>{{ short(read.commit) }}</code> now.</template>
-                    </p>
-                    <p v-if="heldSaid" class="c2">{{ heldSaid }}</p>
+                        <template v-else-if="state === 'ready'">
+                            <p><b>Release {{ run.number }} with these notes?</b></p>
+                            <p v-if="preview?.merges">Reel opens the pull request and merges it once its checks pass. If anything else is merged before that, you are asked again.</p>
+                            <p v-else-if="preview && !preview.error">Reel sends the work; the merge stays yours.</p>
+                            <p v-if="run.tagRule">The tag stays as the rules say: <code>{{ run.tagRule }}</code>.</p>
+                            <p v-if="preview?.error" class="rel-refused" role="alert">{{ preview.error }}</p>
+                            <p v-if="unread" class="rel-refused">The main branch was not read, so nothing is sent.</p>
+                        </template>
+                        <template v-else-if="state === 'moved'">
+                            <p><b v-if="after.length">{{ after.length === 1 ? '1 pull request was' : after.length + ' pull requests were' }} merged after these notes. Add {{ after.length === 1 ? 'it' : 'them' }}?</b><b v-else>More was merged after these notes. Add it?</b></p>
+                            <p>It goes out with this release, so it is not sent until the notes tell it. If the number should change, you are asked.</p>
+                            <p v-if="run.request">The request <a :href="run.request">{{ run.request }}</a> is not merged.</p>
+                        </template>
+                        <template v-else>
+                            <p><b>The run waits for you.</b></p>
+                            <p><Link :href="runAddress">Its page</Link> says what for.</p>
+                        </template>
+                        <div class="actions">
+                            <template v-if="cancelling">
+                                <button type="button" class="btn danger" :disabled="busy" @click="cancel">Cancel the run</button>
+                                <button type="button" class="btn ghost" @click="cancelling = false">Keep it</button>
+                            </template>
+                            <template v-else>
+                                <button v-if="state === 'number'" type="button" class="btn primary" :disabled="busy || !choice" @click="answerNumber">Write the notes for {{ choice }}</button>
+                                <button v-if="state === 'ready'" type="button" class="btn primary" :disabled="busy || unread || !preview?.digest" @click="send">Release {{ run.number }}</button>
+                                <button v-if="state === 'moved'" type="button" class="btn primary" :disabled="busy || !run.again" @click="addToNotes">Add them to the notes</button>
+                                <Link v-if="state === 'ready'" class="btn" :href="runAddress">Discuss the notes</Link>
+                                <button v-if="unfinished" type="button" class="btn" :disabled="busy" @click="cancelling = true">Cancel the run</button>
+                            </template>
+                        </div>
+                        <p v-if="refusal" class="rel-refused" role="alert">{{ refusal }}</p>
+                    </div>
+                    <div v-else class="rel-bar">
+                        <template v-if="!plan">
+                            <p v-if="picked.length"><b>{{ picked.length === 1 ? '1 task' : picked.length + ' tasks' }} chosen.</b> The release waits in the queue until {{ picked.length === 1 ? 'it is' : 'they are' }} merged, as <code>{{ read.next }}</code>.</p>
+                            <p v-else-if="straight"><b>{{ read.changes.length === 1 ? '1 change is' : read.changes.length + ' changes are' }} ready to go out.</b> An agent reads {{ read.changes.length === 1 ? 'it' : 'them' }} and proposes a number. To wait for more, add a task from the queue.</p>
+                            <p v-else><b>{{ cannot || 'Nothing is merged yet.' }}</b> A plan can be filed now, as <code>{{ read.next }}</code>.</p>
+                            <button v-if="straight" type="button" class="btn primary" :disabled="busy" @click="planAndPrepare">Go to the number</button>
+                            <button v-else type="button" class="btn primary" :disabled="busy" @click="planned">Plan the release</button>
+                        </template>
+                        <p v-else-if="plan.started"><code>{{ plan.task }}</code> was started in Jig: finish it there.</p>
+                        <template v-else>
+                            <p v-if="dropping">Drop <code>{{ plan.task }}</code>? It is given up in Jig and leaves the queue.</p>
+                            <p v-else-if="plan.left"><code>{{ plan.task }}</code> is out of the queue and not given up in Jig. Drop the plan to finish.</p>
+                            <p v-else-if="plan.waits.length"><b>{{ plan.waits.length === 1 ? 'One task is' : plan.waits.length + ' tasks are' }} not merged yet.</b> Wait for {{ plan.waits.length === 1 ? 'it' : 'them' }}, or take {{ plan.waits.length === 1 ? 'it' : 'them' }} out and go on.</p>
+                            <p v-else><b>Everything is in.</b> An agent reads the changes and proposes a number.</p>
+                            <p v-if="!dropping && !plan.left && !plan.waits.length && cannot" class="c2">{{ cannot }}</p>
+                            <span v-if="dropping" class="rel-ask" @keydown.escape="dropping = false">
+                                <button type="button" class="btn danger" :disabled="busy" @click="drop">Drop the plan</button>
+                                <button type="button" class="btn ghost" @click="dropping = false">Keep it</button>
+                            </span>
+                            <span v-else class="rel-ask">
+                                <button v-if="!plan.left" type="button" class="btn primary" :disabled="busy || !!plan.waits.length || !!cannot" @click="prepare">Go to the number</button>
+                                <button type="button" class="btn" :disabled="busy" @click="dropping = true">Drop the plan</button>
+                            </span>
+                        </template>
+                        <p v-if="footRefusal" class="rel-refused" role="alert">{{ footRefusal }}</p>
+                    </div>
+                    <p v-if="heldSaid" class="c2 rel-held">{{ heldSaid }}</p>
                 </div>
                 <p v-if="read.plan?.others.length" class="banner quiet">
                     <Icon name="pause" /><span class="banner-text">More than one release task is queued: also {{ read.plan.others.join(', ') }}.</span>
@@ -379,33 +481,20 @@ const heldSaid = computed(() => {
                         </ul>
                         <p v-if="inShown.length < inIt.length" class="rel-line"><button type="button" class="btn small ghost" @click="all.inIt = true">Show {{ inIt.length - inShown.length }} more</button></p>
                     </section>
-                    <section v-if="leftOut.length" aria-labelledby="rel-out">
-                        <h2 id="rel-out" class="queue-head">Left out of the notes <span class="c3">{{ leftOut.length }}</span></h2>
+                    <section v-if="run.document" aria-labelledby="rel-document">
+                        <h2 id="rel-document" class="queue-head">How this project releases</h2>
+                        <p class="rel-line c2">The branch has no document of these rules yet: this release adds it, with this text.</p>
+                        <pre class="rel-document">{{ run.document }}</pre>
+                    </section>
+                    <details v-if="leftOut.length" class="rel-fold">
+                        <summary>Left out of the notes <span class="c3">{{ leftOut.length }}</span></summary>
                         <ul>
                             <li v-for="l in leftOut" :key="l.commit" class="rel-row">
                                 <div class="what"><b>{{ l.change?.title ?? short(l.commit) }}</b><code v-if="l.change?.task">{{ l.change.task }}</code><span v-if="l.change?.request" class="c3">{{ ' ' + request(l.change.request) }}</span></div>
                                 <span class="why wide c2">{{ l.leftOut }}</span>
                             </li>
                         </ul>
-                    </section>
-                    <section aria-labelledby="rel-rules">
-                        <h2 id="rel-rules" class="queue-head">How this project releases</h2>
-                        <dl class="rel-rules">
-                            <dt>Number</dt><dd><code>{{ run.numberFile || 'in the tag only' }}</code></dd>
-                            <dt>Notes</dt><dd><code>{{ run.notesFile || 'none' }}</code></dd>
-                            <dt>Tag</dt><dd><code>{{ run.tagRule || 'none' }}</code></dd>
-                        </dl>
-                        <template v-if="run.document">
-                            <p class="rel-line c2">The branch has no document of these rules yet: this release adds it, with this text.</p>
-                            <pre class="rel-document">{{ run.document }}</pre>
-                        </template>
-                    </section>
-                    <section v-if="preview?.files.length" aria-labelledby="rel-files">
-                        <h2 id="rel-files" class="queue-head">What the pull request changes <span class="c3">{{ preview.files.length }} files</span></h2>
-                        <ul>
-                            <li v-for="file in preview.files" :key="file" class="rel-line"><code>{{ file }}</code></li>
-                        </ul>
-                    </section>
+                    </details>
                 </template>
                 <section v-if="rulesAsked && (!run || state === 'ended')" class="rel-form" aria-labelledby="rel-ask-rules">
                     <h2 id="rel-ask-rules" class="queue-head">How does this project release?</h2>
@@ -424,9 +513,9 @@ const heldSaid = computed(() => {
                     </template>
                     <p v-if="found" class="c3">{{ found.looked.length ? 'Looked at: ' + found.looked.join(', ') + '.' : 'No file was looked at for the number.' }}</p>
                 </section>
-                <section v-if="!run && ((plan && !plan.left) || (!plan && open))" aria-labelledby="rel-waits">
+                <section v-if="!run && (plan ? !plan.left && plan.chosen : waits.length)" aria-labelledby="rel-waits">
                     <h2 id="rel-waits" class="queue-head">Waits for <span class="c3">{{ waitsSaid }}</span></h2>
-                    <p v-if="!waits.length" class="rel-line c2">{{ !plan ? 'Add tasks from the queue below, or plan the release with what is merged.' : plan.chosen ? 'Everything chosen is merged.' : 'The release waits for nothing.' }}</p>
+                    <p v-if="!waits.length" class="rel-line c2">Everything chosen is merged.</p>
                     <ul v-else>
                         <li v-for="t in waits" :key="t.id" class="rel-row">
                             <div class="what"><b>{{ t.title || t.id }}</b><code>{{ t.id }}</code><CopyId :id="t.id" /></div>
@@ -450,14 +539,11 @@ const heldSaid = computed(() => {
                     </ul>
                     <p v-if="changes.length < read.changes.length" class="rel-line"><button type="button" class="btn small ghost" @click="all.changes = true">Show {{ read.changes.length - changes.length }} more</button></p>
                 </section>
-                <p v-if="!run && first && plan && !plan.left" class="rel-line">
-                    <input v-model="from" class="field" aria-label="Count the first release from a commit" placeholder="Count from a commit (full hash), or leave empty for the whole branch" />
-                </p>
                 <p v-if="read.queueError" class="banner fails" role="alert">
                     <Icon name="failed" class="tone-fail" /><span class="banner-text">{{ read.queueError }}</span>
                 </p>
-                <section v-else-if="!run" aria-labelledby="rel-queue">
-                    <h2 id="rel-queue" class="queue-head">In the queue <span class="c3">{{ rest.length }}</span> <span class="c2 queue-note">The order is set on the page Queue.</span></h2>
+                <details v-else-if="!run" class="rel-fold">
+                    <summary>{{ open ? 'Add a task from the queue' : 'In the queue' }} <span class="c3">{{ rest.length }}</span></summary>
                     <p v-if="!rest.length" class="rel-line c2">The queue holds nothing else.</p>
                     <ul v-else>
                         <li v-for="t in queue" :key="t.id" class="rel-row">
@@ -469,114 +555,49 @@ const heldSaid = computed(() => {
                         </li>
                     </ul>
                     <p v-if="queue.length < rest.length" class="rel-line"><button type="button" class="btn small ghost" @click="all.queue = true">Show {{ rest.length - queue.length }} more</button></p>
-                </section>
+                </details>
+                <details v-if="read.commit && !undecided" class="rel-fold">
+                    <summary>Details <span class="c3">{{ run ? 'last release, commits, files and rules' : 'last release and commits' }}</span></summary>
+                    <div class="rel-details">
+                        <p v-if="!undecided" class="c2">
+                            <template v-if="first">The project has no release yet: no tag names a number. The notes of a first release tell what the project does, not every pull request.</template>
+                            <template v-else>
+                                <template v-if="tag">The last release is <b>{{ tag.number }}</b>, tagged <code>{{ tag.name }}</code> on {{ day(tag.at) }}.</template>
+                                <template v-else-if="read.untagged">The last release is merged<template v-if="read.released">, as commit <code>{{ read.released.slice(0, 7) }}</code>,</template> and not tagged yet<template v-if="read.tag">; the last tag is <code>{{ read.tag.name }}</code></template>.</template>
+                                <template v-else-if="read.released">No tag names the number of the last release, which came with commit <code>{{ read.released.slice(0, 7) }}</code>.</template>
+                                <template v-else>No tag names the number of the last release.</template>
+                                <template v-if="!read.released">{{ ' ' }}Which commit brought it cannot be told, so all since its notes is listed.</template>
+                                <template v-if="!run">{{ ' ' }}What is merged goes in by itself.</template>
+                                <template v-else-if="state === 'number'">{{ ' ' }}Everything you chose is in. An agent has read {{ run.told.length === 1 ? 'the one change' : 'all ' + run.told.length + ' changes' }}.</template
+                                ><template v-if="!read.described"> What was merged between its notes and the release is not known.</template>
+                            </template>
+                            <template v-if="read.plan">{{ ' ' }}Planned as <code>{{ read.plan.task }}</code>.</template>
+                        </p>
+                        <p v-if="run && (state === 'ready' || moved)" class="c2">
+                            The notes tell everything merged up to <code>{{ short(run.base) }}</code
+                            ><template v-if="state === 'ready' && !unread && read.commit === run.base">, the newest commit of the main branch</template
+                            >.<template v-if="state === 'ready'"> A second agent held each line against the changes.</template
+                            ><template v-if="moved"> The main branch is at <code>{{ short(read.commit) }}</code> now.</template>
+                        </p>
+                    </div>
+                    <p v-if="!run && first && !plan?.left" class="rel-line">
+                        <input v-model="from" class="field" aria-label="Count the first release from a commit" placeholder="Count from a commit (full hash), or leave empty for the whole branch" />
+                    </p>
+                    <template v-if="run">
+                        <dl class="rel-rules">
+                            <dt>Number</dt><dd><code>{{ run.numberFile || 'in the tag only' }}</code></dd>
+                            <dt>Notes</dt><dd><code>{{ run.notesFile || 'none' }}</code></dd>
+                            <dt>Tag</dt><dd><code>{{ run.tagRule || 'none' }}</code></dd>
+                        </dl>
+                        <template v-if="preview?.files.length">
+                            <h2 class="queue-head">What the pull request changes <span class="c3">{{ preview.files.length }} files</span></h2>
+                            <ul>
+                                <li v-for="file in preview.files" :key="file" class="rel-line"><code>{{ file }}</code></li>
+                            </ul>
+                        </template>
+                    </template>
+                </details>
             </template>
         </div>
-        <template v-if="read && (run || !read.queueError)" #dock>
-            <div v-if="state === 'writing' || state === 'sent'" class="rel-bar">
-                <p v-if="state === 'writing'">{{ run!.number ? 'Agents are writing the notes.' : run!.lines.length ? 'Agents are checking the notes.' : 'Agents are writing the notes.' }}</p>
-                <p v-else-if="run!.request">Sent: <a :href="run!.request">{{ run!.request }}</a>. It is merged once its checks pass.</p>
-                <p v-else>The release is being sent.</p>
-                <span v-if="state === 'writing' && cancelling" class="rel-ask">
-                    <button type="button" class="btn danger" :disabled="busy" @click="cancel">Cancel the run</button>
-                    <button type="button" class="btn ghost" @click="cancelling = false">Keep it</button>
-                </span>
-                <button v-else-if="state === 'writing'" type="button" class="btn" :disabled="busy" @click="cancelling = true">Cancel the run</button>
-                <p v-if="refusal" class="rel-refused" role="alert">{{ refusal }}</p>
-            </div>
-            <div v-else-if="state === 'untagged'" class="rel-bar rel-dock">
-                <p><b>{{ run!.number }} is merged. It is out once it is tagged.</b></p>
-                <p v-if="run!.tag">Tag <template v-if="read!.released">commit <code>{{ short(read!.released) }}</code></template><template v-else>the commit that merged it</template> as <code>{{ run!.tag }}</code>. The project’s rule: <code>{{ run!.tagRule }}</code>.</p>
-                <p v-else>The project’s rules name no tag.</p>
-                <label class="rel-text">The text for the tag <textarea class="field" rows="4" readonly aria-label="The text for the tag" :value="run!.section"></textarea></label>
-            </div>
-            <div v-else-if="state === 'ended'" class="rel-bar">
-                <p v-if="dropping">Drop <code>{{ plan!.task }}</code>? <template v-if="run!.unknown">Reel does not know whether it was merged. </template>It is given up in Jig and leaves the queue.</p>
-                <p v-else-if="run!.unknown">Reel does not know whether it was merged: <a :href="run!.request">{{ run!.request }}</a></p>
-                <p v-else-if="run!.left">The pull request was not merged: {{ run!.left }}. <a :href="run!.request">{{ run!.request }}</a></p>
-                <p v-else-if="run!.request">The request <a :href="run!.request">{{ run!.request }}</a> is open, and its merge is yours.</p>
-                <p v-else>The notes were sent as the branch <code>{{ run!.branch }}</code>; no request was opened.</p>
-                <p v-if="!dropping && !run!.unknown && cannot" class="c2">{{ cannot }}</p>
-                <span v-if="dropping" class="rel-ask" @keydown.escape="dropping = false">
-                    <button type="button" class="btn danger" :disabled="busy" @click="drop">Drop the plan</button>
-                    <button type="button" class="btn ghost" @click="dropping = false">Keep it</button>
-                </span>
-                <span v-else-if="plan" class="rel-ask">
-                    <button v-if="moved" type="button" class="btn primary" :disabled="busy" @click="addToNotes">Add them to the notes</button>
-                    <button v-if="!plan.left && !run!.unknown" type="button" class="btn" :class="{ primary: !moved }" :disabled="busy || !!cannot" @click="prepare">Prepare it anew</button>
-                    <button type="button" class="btn" :disabled="busy" @click="dropping = true">Drop the plan</button>
-                </span>
-                <p v-if="footRefusal" class="rel-refused" role="alert">{{ footRefusal }}</p>
-            </div>
-            <div v-else-if="run" class="dock rel-dock">
-                <p class="dock-kicker tone-wait"><Icon name="waiting" />Waiting for you</p>
-                <template v-if="state === 'number' && number">
-                    <p><b>Which number does this release get?</b></p>
-                    <ol class="options">
-                        <li v-for="(option, i) in number.options" :key="option">
-                            <button type="button" class="option" :aria-pressed="!own.trim() && picked_ === option" :disabled="busy" @click="(picked_ = option), (own = '')">
-                                <span><b>{{ option }}</b>{{ number.steps[i] ? ', ' + number.steps[i] : '' }}</span>
-                            </button>
-                        </li>
-                    </ol>
-                    <p v-if="number.recommended" class="c2">Recommended: {{ number.recommended }}. {{ number.reason }}</p>
-                    <input v-model="own" type="text" class="field own" aria-label="Your own number" placeholder="Or your own number" :disabled="busy" />
-                </template>
-                <template v-else-if="state === 'ready'">
-                    <p><b>Release {{ run.number }} with these notes?</b></p>
-                    <p v-if="preview?.merges">Reel opens the pull request and merges it once its checks pass. If anything else is merged before that, you are asked again.</p>
-                    <p v-else-if="preview && !preview.error">Reel sends the work; the merge stays yours.</p>
-                    <p v-if="run.tagRule">The tag stays as the rules say: <code>{{ run.tagRule }}</code>.</p>
-                    <p v-if="preview?.error" class="rel-refused" role="alert">{{ preview.error }}</p>
-                    <p v-if="unread" class="rel-refused">The main branch was not read, so nothing is sent.</p>
-                </template>
-                <template v-else-if="state === 'moved'">
-                    <p><b v-if="after.length">{{ after.length === 1 ? '1 pull request was' : after.length + ' pull requests were' }} merged after these notes. Add {{ after.length === 1 ? 'it' : 'them' }}?</b><b v-else>More was merged after these notes. Add it?</b></p>
-                    <p>It goes out with this release, so it is not sent until the notes tell it. If the number should change, you are asked.</p>
-                    <p v-if="run.request">The request <a :href="run.request">{{ run.request }}</a> is not merged.</p>
-                </template>
-                <template v-else>
-                    <p><b>The run waits for you.</b></p>
-                    <p><Link :href="runAddress">Its page</Link> says what for.</p>
-                </template>
-                <div class="actions">
-                    <template v-if="cancelling">
-                        <button type="button" class="btn danger" :disabled="busy" @click="cancel">Cancel the run</button>
-                        <button type="button" class="btn ghost" @click="cancelling = false">Keep it</button>
-                    </template>
-                    <template v-else>
-                        <button v-if="state === 'number'" type="button" class="btn primary" :disabled="busy || !choice" @click="answerNumber">Write the notes for {{ choice }}</button>
-                        <button v-if="state === 'ready'" type="button" class="btn primary" :disabled="busy || unread || !preview?.digest" @click="send">Release {{ run.number }}</button>
-                        <button v-if="state === 'moved'" type="button" class="btn primary" :disabled="busy || !run.again" @click="addToNotes">Add them to the notes</button>
-                        <Link v-if="state === 'ready'" class="btn" :href="runAddress">Discuss the notes</Link>
-                        <button v-if="unfinished" type="button" class="btn" :disabled="busy" @click="cancelling = true">Cancel the run</button>
-                    </template>
-                </div>
-                <p v-if="refusal" class="rel-refused" role="alert">{{ refusal }}</p>
-            </div>
-            <div v-else class="rel-bar">
-                <template v-if="!plan">
-                    <p><template v-if="picked.length">{{ picked.length === 1 ? '1 task' : picked.length + ' tasks' }} chosen. </template>Planning files one task, <code>{{ read.next }}</code><template v-if="picked.length">, that waits for {{ picked.length === 1 ? 'it' : 'them' }} in the queue.</template><template v-else>. The autopilot never takes it.</template></p>
-                    <button type="button" class="btn primary" :disabled="busy" @click="planned">Plan the release</button>
-                </template>
-                <p v-else-if="plan.started"><code>{{ plan.task }}</code> was started in Jig: finish it there.</p>
-                <template v-else>
-                    <p v-if="dropping">Drop <code>{{ plan.task }}</code>? It is given up in Jig and leaves the queue.</p>
-                    <p v-else-if="plan.left"><code>{{ plan.task }}</code> is out of the queue and not given up in Jig. Drop the plan to finish.</p>
-                    <p v-else-if="plan.waits.length"><b>The release waits for {{ named(plan.waits.map((t) => t.id)) }}.</b> Take {{ plan.waits.length === 1 ? 'it' : 'them' }} out to release without {{ plan.waits.length === 1 ? 'it' : 'them' }}.</p>
-                    <p v-else><b>Everything is in.</b></p>
-                    <p v-if="!dropping && !plan.left && !plan.waits.length && cannot" class="c2">{{ cannot }}</p>
-                    <span v-if="dropping" class="rel-ask" @keydown.escape="dropping = false">
-                        <button type="button" class="btn danger" :disabled="busy" @click="drop">Drop the plan</button>
-                        <button type="button" class="btn ghost" @click="dropping = false">Keep it</button>
-                    </span>
-                    <span v-else class="rel-ask">
-                        <button v-if="!plan.left" type="button" class="btn primary" :disabled="busy || !!plan.waits.length || !!cannot" @click="prepare">Prepare the release</button>
-                        <button type="button" class="btn" :disabled="busy" @click="dropping = true">Drop the plan</button>
-                    </span>
-                </template>
-                <p v-if="footRefusal" class="rel-refused" role="alert">{{ footRefusal }}</p>
-            </div>
-        </template>
     </AppLayout>
 </template>

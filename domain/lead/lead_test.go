@@ -40,7 +40,7 @@ func TestARunIsLedOnce(t *testing.T) {
 			reel := req.Executor.Runtime == executors.Reel
 			if reel != (len(req.Instruction) == 0 && req.InstructionVersion == "" && len(req.Knowledge) == 0) ||
 				req.Run.ID != r.ID || req.Run.Task != "a" || req.Run.Repository != root || req.Run.Account != "octocat" ||
-				!req.Run.StartedAt.Equal(r.CreatedAt) || req.Tree != r.Tree || req.BaseCommit != head || len(req.Inputs) == 0 {
+				!req.Run.StartedAt.Equal(r.CreatedAt) || req.Tree != r.Tree || req.BaseCommit != head || len(req.Inputs) == 0 || req.Language != nil {
 				t.Errorf("%s: %+v", req.Stage, req)
 			}
 		}

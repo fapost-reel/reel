@@ -185,6 +185,8 @@ contract only grows and each side ignores what it does not know.
 - MAY not know the cost, and not be able to go on with a session: it then starts anew and says so.
 - MUST, in `Conversation.Spent`, give what the conversation has cost so far as the runtime estimates it without waiting for
   its end, and `known` false where it cannot say: never a zero for a missing figure.
+- MUST, in `Conversation.Waits`, say that the agent waits only on the runtime's own word, and false where it cannot tell; and in `Conversation.Topic` give the beginning
+  of what the person first said without known keys, from memory alone, "" before that: neither goes to a file or the journal.
 - MUST lay a patch on its tree before the agent starts, or start nothing; take the snapshot of `Unfinished` without writing to the tree it reads;
   and give what `Memory` and `Remember` return only after every process has stopped, never with a known secret.
 - MUST NOT leave what was said in a file after the end unless it was asked to keep it (`Keep`), and never the token.
@@ -409,6 +411,8 @@ attempt alone.
 
 - MAY create a task folder, change the fields it knows, and give an empty queue where there is no file.
 - MUST list a damaged folder without failing the others.
+- MUST say in `Queue` whether the project is on Jig's staging flow (`Staging`) by the default branch, and where a task whose work was sent there waits (`Parked`) by
+  Jig's own files. A git that cannot be asked means neither, and never fails the reading.
 - MUST have `Standing` say of each task what `jig spec list` judges by: merged when it is closed, when the last housekeeping run
   saw its work merged, or when a purge line says so and no folder has its id again; there, with the reason, when its state cannot be read. It writes nothing.
 - MUST take a new task without a class and write no class for it, and refuse a class Jig does not have.

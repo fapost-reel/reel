@@ -10,8 +10,11 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/reeltest"
+	"github.com/fapost-reel/reel/domain/external"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 )
@@ -20,9 +23,13 @@ type shown struct {
 	Error    string
 	Revision int64
 	Items    []struct {
-		ID, Title, Goal, Class, Level, Priority, Hold, Why, Run, Mode string
-		Started, Finished, PauseAsked                                 bool
-		Waits                                                         []struct{ Ref, On, State, Stop, Reason string }
+		ID, Title, Goal, Class, Level, Priority, Hold, Why, Run, Last, Mode string
+		Started, Finished, PauseAsked, Asks, Card                           bool
+		Waits                                                               []struct{ Ref, On, State, Stop, Reason string }
+	}
+	Beside []struct {
+		ID, Title, Hold, Run, Last string
+		Outside, Started, Card     bool
 	}
 	Next, Reason string
 	Blocked      []struct{ ID, Kind string }
@@ -100,6 +107,108 @@ func TestTheQueuePage(t *testing.T) {
 	}
 	if page := e.PostWithoutToken(at+"/change", `{"op":"move","task":"b","place":"top","revision":1}`); page.Status != 403 {
 		t.Errorf("without the token: %d", page.Status)
+	}
+}
+
+// A run a person started of a task that is not in the queue is seen here as in the list of runs.
+func TestATaskUnderWayBesideTheQueue(t *testing.T) {
+	e, at := project(t, "a")
+	e.Serve(e.Deps())
+	run := e.Start("lone")
+	got, _ := read(e, e.Get(at))
+	if len(got.Items) != 1 || len(got.Beside) != 1 {
+		t.Fatalf("%+v", got)
+	}
+	if b := got.Beside[0]; b.ID != "lone" || b.Run != run.ID || b.Hold != "in_progress" || !b.Outside || !b.Started || b.Title == "" {
+		t.Errorf("%+v", b)
+	}
+	e.Must(e.Engine.Cancel(e.Ctx, run.ID, ""))
+	if got, _ = read(e, e.Get(at)); len(got.Beside) != 0 {
+		t.Errorf("a cancelled one: %+v", got.Beside)
+	}
+}
+
+// A task of the queue whose run asks whether to merge is under way, not in the backlog again. One that
+// runs again stands where the new run does.
+func TestATaskOfTheQueueThatAsksToMerge(t *testing.T) {
+	e, at := project(t, "a")
+	e.Serve(e.Deps())
+	over := func() nodes.Run {
+		t.Helper()
+		r, err := e.Engine.StartManual(e.Ctx, e.Project.ID, "a", "abc")
+		e.Must(err)
+		e.Must(e.Store.Write(e.Ctx, func(tx nodes.Tx) error {
+			r.Status = nodes.RunCompleted
+			if err := tx.UpdateRun(r); err != nil {
+				return err
+			}
+			now := time.Now()
+			return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: e.Project.ID, Task: r.Task, Run: r.ID},
+				Type: nodes.PullOpened, Actor: journal.Reel, Version: "t", OccurredAt: now, RecordedAt: now})
+		}))
+		e.Must(e.Engine.AskMerge(e.Ctx, r.ID, strings.Repeat("0", 40)))
+		return r
+	}
+	first := over()
+	got, _ := read(e, e.Get(at))
+	if i := got.Items[0]; !i.Started || !i.Asks || i.Last != first.ID || i.Hold != "in_progress" || i.Run != "" || len(got.Beside) != 0 {
+		t.Fatalf("%+v", got)
+	}
+	second := over()
+	if got, _ = read(e, e.Get(at)); got.Items[0].Last != second.ID {
+		t.Errorf("the older of two speaks: %+v", got.Items[0])
+	}
+	again, err := e.Engine.StartManual(e.Ctx, e.Project.ID, "a", "abc")
+	e.Must(err)
+	if got, _ = read(e, e.Get(at)); got.Items[0].Run != again.ID || got.Items[0].Asks || got.Items[0].Last != "" {
+		t.Errorf("a task that runs again: %+v", got.Items[0])
+	}
+}
+
+// A question about the card of an issue is seen on the task's card, whatever its run does.
+func TestATaskWhoseCardAsks(t *testing.T) {
+	e, at := project(t, "a")
+	e.Serve(e.Deps())
+	e.Must(e.Engine.AllowBoard(e.Ctx, e.Project.ID, external.Setup{Digest: "d1"}))
+	r, err := e.Engine.StartManual(e.Ctx, e.Project.ID, "a", "abc")
+	e.Must(err)
+	e.Must(e.Engine.CreateTask(e.Ctx, e.Project.ID, nodes.NewTask{ID: "lone", Title: "Lone", Goal: "It is.", Class: process.T1}))
+	ask := func(id, task string, status nodes.RunStatus) {
+		t.Helper()
+		e.Must(e.Store.Write(e.Ctx, func(tx nodes.Tx) error {
+			one := r
+			one.ID, one.Task, one.Status, one.Issue, one.Tree = id, task, status, "FP-"+task, "/work/trees/"+id
+			if err := tx.InsertRun(one); err != nil {
+				return err
+			}
+			now := time.Now()
+			if status == nodes.RunCompleted {
+				if err := tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: e.Project.ID, Task: task, Run: id}, Type: nodes.PullOpened,
+					Actor: journal.Reel, Version: "t", OccurredAt: now, RecordedAt: now}); err != nil {
+					return err
+				}
+			}
+			return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: e.Project.ID, Task: task, Run: id}, Type: external.CardAsks, Actor: journal.Reel,
+				Reason: `{"schema":1,"issue":"FP-` + task + `","column":"Open","to":"Done","for":1,"why":"back"}`, Version: "t", OccurredAt: now, RecordedAt: now})
+		}))
+	}
+	e.Must(e.Engine.Cancel(e.Ctx, r.ID, ""))
+	ask("r-cancelled", "a", nodes.RunCancelled)
+	ask("r-lone", "lone", nodes.RunCompleted)
+	ask("r-lone-again", "lone", nodes.RunCancelled)
+	got, _ := read(e, e.Get(at))
+	if i := got.Items[0]; !i.Card || i.Started || i.Last != "r-cancelled" {
+		t.Errorf("in the queue: %+v", i)
+	}
+	if len(got.Beside) != 1 || got.Beside[0].ID != "lone" || !got.Beside[0].Card || got.Beside[0].Last != "r-lone" {
+		t.Errorf("beside it: %+v", got.Beside)
+	}
+	// The run that is over speaks for the task before one that was called off after it.
+	ask("r-over", "a", nodes.RunCompleted)
+	ask("r-later", "a", nodes.RunCancelled)
+	got, _ = read(e, e.Get(at))
+	if i := got.Items[0]; !i.Card || !i.Started || i.Last != "r-over" {
+		t.Errorf("with a run that is over: %+v", i)
 	}
 }
 

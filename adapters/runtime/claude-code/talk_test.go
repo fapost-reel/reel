@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
@@ -325,10 +326,10 @@ func TestATalkIsBoundAsAStage(t *testing.T) {
 			t.Errorf("%s is %q, want %q", flag, got, want)
 		}
 	}
-	// The settings are Reel's two and no more: the greeting of the mode, and where the CLI notes
-	// what the conversation cost.
+	// The settings are Reel's three and no more: the greeting of the mode, and where the CLI notes
+	// what the conversation cost and whose turn it is.
 	var settings map[string]any
-	if err := json.Unmarshal([]byte(value("--settings")), &settings); err != nil || len(settings) != 2 ||
+	if err := json.Unmarshal([]byte(value("--settings")), &settings); err != nil || len(settings) != 3 || settings["hooks"] == nil ||
 		settings["skipDangerousModePermissionPrompt"] != true || !strings.Contains(fmt.Sprint(settings["statusLine"]), filepath.Join(k.state, "status.json")) {
 		t.Errorf("the settings are %s", value("--settings"))
 	}
@@ -1079,6 +1080,83 @@ func TestAConversationWithoutReelsTools(t *testing.T) {
 	command := k.box.starts()[0]
 	if got := valueOf(command, "--tools"); got != tools || slices.Contains(command.Args, "--mcp-config") || len(k.box.limits[0].Sockets) != 0 {
 		t.Errorf("tools %q, args %v", got, command.Args)
+	}
+}
+
+// The commands the CLI is given for its hooks say whose turn it is, and nothing else does.
+func TestTheHooksSayWhoseTurnItIs(t *testing.T) {
+	k := newTalking(t)
+	c := k.start()
+	var settings struct {
+		Hooks map[string][]struct {
+			Matcher string
+			Hooks   []struct{ Type, Command string }
+		}
+	}
+	if err := json.Unmarshal([]byte(valueOf(k.box.starts()[0], "--settings")), &settings); err != nil || len(settings.Hooks) != 3 {
+		t.Fatalf("%v %+v", err, settings)
+	}
+	fire := func(event string) {
+		t.Helper()
+		hook := settings.Hooks[event][0].Hooks[0]
+		if out, err := exec.Command("/bin/sh", "-c", hook.Command).CombinedOutput(); hook.Type != "command" || err != nil || len(out) != 0 {
+			t.Fatalf("%s: %v %s", event, err, out)
+		}
+	}
+	if c.Waits() {
+		t.Error("it waits before it said anything")
+	}
+	for _, step := range []struct {
+		event string
+		waits bool
+	}{{"Stop", true}, {"UserPromptSubmit", false}, {"Notification", true}} {
+		if fire(step.event); c.Waits() != step.waits {
+			t.Errorf("after %s it waits: %v", step.event, c.Waits())
+		}
+	}
+	if settings.Hooks["Notification"][0].Matcher != "idle_prompt" {
+		t.Errorf("any notification says that it waits: %+v", settings.Hooks["Notification"])
+	}
+	if err := c.Close(context.Background()); err != nil || c.Waits() {
+		t.Errorf("an ended one waits: %v", err)
+	}
+}
+
+// A conversation is known by what the person first said: not by the line Reel starts the CLI with, nor
+// by what they said later, and with no key in it.
+func TestTheTopicIsWhatThePersonFirstSaid(t *testing.T) {
+	k := newTalking(t)
+	c := k.start()
+	var settings struct {
+		Hooks map[string][]struct{ Hooks []struct{ Command string } }
+	}
+	if err := json.Unmarshal([]byte(valueOf(k.box.starts()[0], "--settings")), &settings); err != nil {
+		t.Fatal(err)
+	}
+	fire := func(event, prompt string) {
+		t.Helper()
+		said, _ := json.Marshal(map[string]string{"prompt": prompt})
+		hook := exec.Command("/bin/sh", "-c", settings.Hooks[event][0].Hooks[0].Command)
+		hook.Stdin = bytes.NewReader(said)
+		if out, err := hook.CombinedOutput(); err != nil || len(out) != 0 {
+			t.Fatalf("%s: %v %s", event, err, out)
+		}
+	}
+	key := "ghp_" + strings.Repeat("a1B2", 9)
+	fire("UserPromptSubmit", "Reel started this conversation.")
+	if c.Topic() != "" {
+		t.Errorf("Reel's own line: %q", c.Topic())
+	}
+	fire("Stop", "")
+	fire("UserPromptSubmit", "Поиск  медленный,\nключ "+key+" "+strings.Repeat("очень ", 3000))
+	fire("Stop", "")
+	fire("UserPromptSubmit", "Later words")
+	got := c.Topic()
+	if !strings.HasPrefix(got, "Поиск медленный, ключ [redacted] очень") || !strings.HasSuffix(got, "…") || utf8.RuneCountInString(got) > 80 {
+		t.Errorf("%q", got)
+	}
+	if err := c.Close(context.Background()); err != nil || c.Topic() != "" {
+		t.Errorf("after the end: %q, %v", c.Topic(), err)
 	}
 }
 

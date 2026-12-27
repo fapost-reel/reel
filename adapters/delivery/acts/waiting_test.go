@@ -53,7 +53,7 @@ func TestAQuestionAboutACardStandsBesideTheRun(t *testing.T) {
 		return out
 	}
 	l := list()
-	if !slices.Equal(kinds(l), []string{"card", "merge"}) || l.Stops() != 2 {
+	if !slices.Equal(kinds(l), []string{"card", "merge"}) || l.At(acts.OnRun) != 2 {
 		t.Fatalf("%+v", l)
 	}
 	card := l.Rest[slices.IndexFunc(l.Rest, func(i acts.Item) bool { return i.Kind == acts.ItemCard })]

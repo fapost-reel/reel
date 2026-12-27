@@ -117,6 +117,18 @@ func TestTheDraftHoldsTheClosedFieldsAndSendsNothing(t *testing.T) {
 	}
 }
 
+// The button stands on the pages of no project too; a node is one of a project's.
+func TestAReportNeedsNoProject(t *testing.T) {
+	w := serve(t)
+	if got := w.e.Get("/report", "X-Requested-With: XMLHttpRequest"); got.Status != 200 || !strings.Contains(got.HTML, "macOS 15") {
+		t.Errorf("%d %s", got.Status, got.HTML)
+	}
+	node := w.failed(executors.Network)
+	if got := w.e.Get("/report?node="+node, "X-Requested-With: XMLHttpRequest"); got.Status != 404 {
+		t.Errorf("a node without its project: %d", got.Status)
+	}
+}
+
 func TestNoRouteSendsAReport(t *testing.T) {
 	w := serve(t)
 	for _, p := range []string{"/report/send", "/report/submit", "/report/issue", "/report"} {

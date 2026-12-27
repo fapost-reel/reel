@@ -11,6 +11,8 @@ paths:
   - domain/lead/release.go
   - domain/lead/plan.go
   - domain/lead/release_run.go
+  - adapters/delivery/laravel/resources/js/components/ReleaseSteps.vue
+  - adapters/delivery/laravel/resources/js/components/ReleaseWay.vue
 summary: "What the release page shows and promises: what is merged since the last release as the forge has it now, the plan in the queue, the number, the notes and the one yes, with every press asking anew."
 reviewed_at: 2026-12-27
 ---
@@ -26,6 +28,9 @@ adr-20261226-a-release-is-a-queued-task-whose-notes-reach-the-tip-of-main.
 
 A person asks "what goes out, and may it go now?" in one place. The answer changes with every merge, so the page reads it from
 git and the queue and keeps nothing of its own.
+
+The page is four steps, one after another: what goes in, the number, the notes, the merge. The step that is on stands open with its one button, those behind say what
+they came to and those ahead what they wait for. As one long page of lists it told the owner nothing (2026-12-27).
 
 ## Constraints
 

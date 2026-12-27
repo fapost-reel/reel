@@ -42,6 +42,9 @@ export interface Doc {
     held: Held | null
 }
 
+/** A document in force, to be read. */
+export interface Kept extends Pick<Doc, 'path' | 'id' | 'type' | 'title' | 'domains' | 'text' | 'source' | 'state' | 'linked' | 'binds' | 'total'> {}
+
 export interface Read {
     error: string
     stale: boolean
@@ -50,6 +53,8 @@ export interface Read {
     level: Level
     holding: string[]
     docs: Doc[]
+    /** The documents in force. */
+    kept: Kept[]
 }
 
 /** The last set of decisions, as the page's own props have it. */
@@ -84,6 +89,22 @@ export function groups(docs: Doc[]) {
         { name: 'Whole project', docs: proposed.filter((d) => !d.domain) },
         { name: 'Linked files that changed', docs: docs.filter((d) => d.link) },
     ].filter((g) => g.docs.length)
+}
+
+const root = '.ai/knowledge/'
+const folders: Record<string, string> = { adr: 'Decisions', conventions: 'Conventions', features: 'Features', domains: 'Domains' }
+
+/** The documents in force as a tree: those of the whole project, then a shelf for each folder. The newest decision comes first. */
+export function shelves(docs: Kept[]) {
+    const folder = (d: Kept) => d.path.replace(root, '').split('/').slice(0, -1)[0] ?? ''
+    const names = [...new Set(docs.map(folder))].filter(Boolean).sort()
+    return {
+        top: docs.filter((d) => !folder(d)),
+        shelves: names.map((name) => {
+            const of = docs.filter((d) => folder(d) === name)
+            return { name: folders[name] ?? name, docs: name === 'adr' ? of.reverse() : of.sort((a, b) => a.title.localeCompare(b.title)) }
+        }),
+    }
 }
 
 // A domain has one place for each of these, so a rejected one is not proposed again.

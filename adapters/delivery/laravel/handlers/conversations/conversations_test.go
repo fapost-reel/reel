@@ -19,6 +19,7 @@ import (
 	"github.com/fapost-reel/reel/adapters/delivery/tools"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
+	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
@@ -32,11 +33,13 @@ type session struct {
 	Name, Previous, ContinuedIn, End, Why string
 	Live, Continue                        bool
 	Cost                                  *float64
-	Links                                 []struct{ Kind, Task, Run string }
+	Links                                 []struct{ Kind, Task, Run, Place string }
 	Alive                                 *struct {
 		Attached            bool
 		AloneEndsAt, EndsAt *time.Time
 		Spent               *float64
+		Waits               bool
+		Topic               string
 	}
 }
 
@@ -92,6 +95,12 @@ func TestTheListOfConversations(t *testing.T) {
 	start("dialog-old", "")
 	end("dialog-old", "closed", 0.25, true)
 	start("dialog-secret", "")
+	// The agent of this one proposes a specification's edits, which stand on the page of the specifications.
+	e.Must(e.Store.Write(e.Ctx, func(tx nodes.Tx) error {
+		now := time.Now()
+		return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: e.Project.ID}, Type: "proposal.made", Actor: journal.Agent,
+			Client: lead.ConversationClient, Conversation: "dialog-secret", Reason: string(nodes.ProposeSpec) + ": clearer", Version: "t", OccurredAt: now, RecordedAt: now})
+	}))
 	end("dialog-secret", "closed; not kept: secret", 0, false)
 	start("dialog-first", "")
 	end("dialog-first", "closed", 0.5, true)
@@ -156,6 +165,9 @@ func TestTheListOfConversations(t *testing.T) {
 	if len(links) != 1 || links[0].Task != "filed" {
 		t.Errorf("links %+v", links)
 	}
+	if links := byName(t, got, "dialog-secret").Links; len(links) != 1 || links[0].Kind != "proposal" || links[0].Place != "specs" {
+		t.Errorf("a proposed edit: %+v", links)
+	}
 	if raw, _ := json.Marshal(byName(t, got, "dialog-old").Links); string(raw) != "[]" {
 		t.Errorf("links of none: %s", raw)
 	}
@@ -184,6 +196,8 @@ type agent struct {
 
 func (a agent) Read([]byte) (int, error) { <-a.closed; return 0, io.EOF }
 func (a agent) Spent() (float64, bool)   { return 0.07, true }
+func (a agent) Waits() bool              { return true }
+func (a agent) Topic() string            { return "Search is slow" }
 func (a agent) Done() <-chan struct{}    { return nil }
 func (a agent) Notices() <-chan string   { return nil }
 func (a agent) Close(context.Context) error {
@@ -230,7 +244,7 @@ func TestLiveConversationsShowTheirEndAndSpend(t *testing.T) {
 
 	got := byName(t, shown(t, e), ticket.Talk)
 	if got.Alive == nil || !got.Alive.Attached || got.Alive.AloneEndsAt != nil || got.Alive.EndsAt == nil ||
-		got.Alive.Spent == nil || *got.Alive.Spent != 0.07 {
+		got.Alive.Spent == nil || *got.Alive.Spent != 0.07 || !got.Alive.Waits || got.Alive.Topic != "Search is slow" {
 		t.Fatalf("with a page: %+v", got.Alive)
 	}
 	if left := time.Until(*got.Alive.EndsAt); left < 3*time.Hour || left > executors.ConversationLimit {

@@ -110,8 +110,8 @@ chose light or dark, which the browser keeps (`theme.ts`).
 | radius of an answer option, `--radius-option` | 6 |
 | radius of a menu and a window, `--radius-overlay` | 8 |
 
-- Areas of the screen are divided by lines and planes, not cards: no radius, no shadow. The page of all projects is the one with cards. A shadow belongs to menus,
-  windows and notifications only.
+- Areas of the screen are divided by lines and planes, not cards: no radius, no shadow. Cards are the projects on their page, the tasks on the queue's board and the open
+  step of a release. A shadow belongs to menus, windows, notifications and a name of the rail that lies over the page.
 - The page never scrolls as a whole: each window in it does, and what says where the person is stays in sight.
 - Below 1100 the list hides behind a button. Opened, it lies over the page and covers that button, so it has a Close
   button of its own; Escape and a press beside it close it too. Below 720 there is one column, the rail moves to the
@@ -122,6 +122,10 @@ chose light or dark, which the browser keeps (`theme.ts`).
 
 - A screen has one main button, the blue one.
 - A choice from a list is `Dropdown.vue`, never the system's `<select>`; it has a search where the list may be long.
+- Two views or two tabs of a page are `.seg` beside its title. What is typed on one stays while the other is open.
+- An icon of the rail has no tip: under the pointer or the focus it grows into a button with the whole name, over what stands beside it.
+- What a row can do beyond its one press is behind three dots, `Menu.vue`.
+- What a run and a conversation say alike, that it goes on, waits or is over, has one icon.
 - A question before an action that cannot be missed stands in `Window.vue` with `shade`. A press on what can be read opens a `wide` one.
 - A decision looks the same everywhere: the question, numbered options, the recommended one already chosen, a line for
   an answer of one's own. Digits choose, Enter answers. At a gate Enter does

@@ -77,6 +77,71 @@ export function dropInto(item: QueueItem, to: Section): Move | undefined {
     return { place: 'top', priority: number(to.priority) }
 }
 
+export type ColumnKey = 'needs' | 'progress' | 'review' | 'staging' | 'backlog' | 'paused'
+export interface Column {
+    key: ColumnKey
+    title: string
+    /** Said where it holds nothing. */
+    none: string
+    items: QueueItem[]
+}
+
+/** The page paused it, or asked for that, so the page takes it back; a task paused in Jig is brought back there. */
+export const resumable = (item: QueueItem) => item.pauseAsked || !!item.runPaused
+const isPaused = (item: QueueItem) => item.hold === 'paused' || resumable(item)
+/** Whether a pause can be asked or taken back here. Where only a merge or a script is ahead, no pause of the queue would hold it. */
+export const pausable = (item: QueueItem) => resumable(item) || (item.hold !== 'paused' && !(item.started && item.last && !item.run))
+
+/** The column a task stands in, told by its state alone; the first that fits, in Jig UI's order. */
+export function columnOf(item: QueueItem): ColumnKey {
+    if (isPaused(item)) return 'paused'
+    if (item.card) return 'needs'
+    if (!item.started) return 'backlog'
+    if (item.asks || item.hold in stops) return 'needs'
+    if (item.parked === 'review') return 'review'
+    return item.parked === 'staging' ? 'staging' : 'progress'
+}
+
+/** Every unfinished task of the board: those of the queue in its own order, then those under way beside it. */
+export const onBoard = (queue: Queue) => [...queue.items.filter((i) => !i.finished), ...(queue.beside ?? [])]
+
+/** The board: each of its tasks in one column. Review and staging are of Jig's staging flow. */
+export function columns(queue: Queue): Column[] {
+    const live = onBoard(queue)
+    const all: Omit<Column, 'items'>[] = [
+        { key: 'needs', title: 'Waiting for you', none: 'Nothing needs you.' },
+        { key: 'progress', title: 'In progress', none: 'Nothing is in progress.' },
+        { key: 'review', title: 'Review', none: 'Nothing waits for a review.' },
+        { key: 'staging', title: 'On staging', none: 'Nothing is on staging.' },
+        { key: 'backlog', title: 'Backlog', none: 'No task waits for its turn.' },
+        { key: 'paused', title: 'Paused', none: 'Drop a task here to pause it.' },
+    ]
+    return all.filter((c) => queue.staging || (c.key !== 'review' && c.key !== 'staging'))
+        .map((c) => ({ ...c, items: live.filter((i) => columnOf(i) === c.key) }))
+}
+
+/** The next task of a column a press takes this one past; one of another epic, or one started, is no neighbour. */
+export function stepIn(column: Column, item: QueueItem, by: -1 | 1): Move | undefined {
+    if (item.started) return
+    const own = column.items.filter((i) => !i.started && i.level === item.level)
+    const other = own[own.findIndex((i) => i.id === item.id) + by]
+    return other && beside(item, other, by > 0)
+}
+
+/** Whether a drop on a column pauses the task, from any other, or takes its pause back, out of Paused. */
+export const turnsPause = (item: QueueItem, to: ColumnKey) => pausable(item) && (columnOf(item) === 'paused') !== (to === 'paused')
+
+/** Whether a drop on a column starts a run of the task: one that nobody has begun, brought to what is in progress. */
+export const startsRun = (item: QueueItem, to: ColumnKey) => to === 'progress' && !item.started
+
+/** What a start by hand would pass over, "" for nothing: the queue's order binds the autopilot, not the person. */
+export function passes(item: QueueItem, queue: Queue): string {
+    const waits = unmet(item).map((w) => `${target(w.on)}, which ${how(w)}`)
+    if (waits.length) return `${item.id} waits for ${waits.join(', and for ')}.`
+    if (item.hold === 'stub') return `${item.id} has no goal yet, so its agent has little to go by. Write one in its task.md.`
+    return queue.alone.length ? `${queue.alone.join(', ')} is a hotfix and runs alone.` : ''
+}
+
 /** The new place of a task, as it is said after a move; was is the priority it had. */
 export function placed(items: QueueItem[], id: string, was: string): string {
     const all = sections(items)
@@ -123,8 +188,9 @@ const said = (icon: Said['icon'], label: string, tone: Said['tone']): Said => ({
 
 /** How a task of the queue stands, in one shape and word. */
 export function standing(item: QueueItem, queue: Queue): Said {
+    if (item.card && !isPaused(item)) return said('waiting', 'Waiting for you', 'wait')
     if (item.started) {
-        if (item.hold === 'stopped') return said('waiting', 'Waiting for you', 'wait')
+        if (item.asks || item.hold === 'stopped') return said('waiting', 'Waiting for you', 'wait')
         if (item.hold === 'paused') return said('pause', 'Paused', 'quiet')
         return item.hold === 'in_progress' || item.hold === 'taken' ? said('running', 'Running', 'run') : said('pause', 'Held', 'quiet')
     }
@@ -145,9 +211,15 @@ const sentence = (text: string) => (text ? text[0].toUpperCase() + text.slice(1)
 
 /** Why a task stands where it does, beside its waits; "" when they or its status say all. */
 export function words(item: QueueItem, queue: Queue, autopilot: Autopilot): string {
+    if (item.card && !isPaused(item)) return 'The card of its issue asks for your word.'
     if (item.started) {
-        if (item.hold === 'stopped' && item.run) return 'Its run has a question.'
-        return item.hold === 'in_progress' ? '' : sentence(item.why)
+        if (item.pauseAsked) return 'A pause is asked for. Its session in Jig pauses it.'
+        if (item.runPaused && item.hold !== 'paused') return item.hold === 'stopped' ? 'Its run waits for you. After your answer it pauses.' : 'It pauses once its stage has ended.'
+        if (item.asks) return 'It asks whether to merge.'
+        if (item.hold === 'stopped' && item.run) return 'Its run waits for you.'
+        if (item.parked === 'review') return 'Its pull request into staging waits for a review.'
+        if (item.parked === 'staging') return 'It is tried on staging before it goes further.'
+        return item.hold === 'in_progress' && !item.last ? '' : sentence(item.why)
     }
     switch (item.hold) {
         case '':

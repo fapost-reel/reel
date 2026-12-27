@@ -141,8 +141,12 @@ func (l *Leader) ReadFolder(ctx context.Context, path, name string) (executors.C
 		}
 	}()
 	want := slices.Clone(plan.Blank)
+	instruction, err := l.inLanguage(ctx, process.Reading())
+	if err != nil {
+		return nil, err
+	}
 	talk := executors.Talk{
-		Attempt: name, Executor: executor, Instruction: process.Reading(), Files: files, ReadOnly: true, Result: resultFile,
+		Attempt: name, Executor: executor, Instruction: instruction, Files: files, ReadOnly: true, Result: resultFile,
 		Check: func(_ context.Context, content []byte) error {
 			_, err := attach.ParseReading(content, want)
 			return err

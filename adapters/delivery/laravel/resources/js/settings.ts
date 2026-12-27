@@ -113,6 +113,10 @@ export interface Token {
 
 export interface Machine {
     parallel: number
+    /** Codes of `languages`, "" where none is chosen. */
+    spoken: string
+    documents: string
+    languages: { code: string; name: string; own: string }[]
     token: Token
     address: string
     data: string

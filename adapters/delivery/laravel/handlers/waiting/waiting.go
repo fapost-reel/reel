@@ -1,60 +1,24 @@
-// Package waiting shows everything that waits for the person in a project, with the proposals of
-// agents, and takes the person's press on a proposal. The list and what a press does are acts'.
+// Package waiting takes the person's press on what an agent proposed. What a press does is acts'.
 package waiting
 
 import (
-	"context"
 	"errors"
 	"log/slog"
 	"net/url"
 	"path"
 	"strconv"
-	"time"
 
 	"go.laravel.com/web"
 
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
-	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/runs"
 	"github.com/fapost-reel/reel/domain/artifacts"
-	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 )
 
 type Handler struct {
-	Store   nodes.Store
-	Content nodes.Content
-	Acts    *acts.Acts
-	Now     func() time.Time
-	Log     *slog.Logger
-}
-
-// Proposal is an agent's proposal as the page shows it.
-type Proposal struct {
-	ID       int64              `json:"id"`
-	Kind     string             `json:"kind"`
-	Run      string             `json:"run"`
-	Task     string             `json:"task"`
-	Reason   string             `json:"reason"`
-	Client   string             `json:"client"`
-	MadeAt   time.Time          `json:"madeAt"`
-	Answers  []artifacts.Answer `json:"answers"`
-	Position string             `json:"position"`
-	// Spec is the draft of an edit of a specification; only an open one carries the texts.
-	Spec  *specDraft `json:"spec"`
-	State string     `json:"state"`
-	// Why says why an open one no longer stands.
-	Why string `json:"why"`
-	// Outcome and By say how a settled one ended: By is "you", "reel" or "agent".
-	Outcome   string     `json:"outcome"`
-	By        string     `json:"by"`
-	SettledAt *time.Time `json:"settledAt"`
-}
-
-type specDraft struct {
-	ID     string            `json:"id"`
-	Commit string            `json:"commit"`
-	Files  []nodes.DraftFile `json:"files"`
+	Acts *acts.Acts
+	Log  *slog.Logger
 }
 
 // standing is how a draft of a specification compares with the default branch. Error says why that
@@ -67,153 +31,10 @@ type standing struct {
 	Error   string   `json:"error"`
 }
 
-type question struct {
-	ID          string   `json:"id"`
-	Text        string   `json:"text"`
-	Options     []string `json:"options"`
-	Recommended string   `json:"recommended"`
-	Reason      string   `json:"reason"`
-}
-
-// Item is one thing that waits for the person.
-type Item struct {
-	Kind   string    `json:"kind"`
-	Run    string    `json:"run"`
-	Task   string    `json:"task"`
-	Class  string    `json:"class"`
-	Need   string    `json:"need"`
-	Reason string    `json:"reason"`
-	Stage  string    `json:"stage"`
-	Node   string    `json:"node"`
-	Stop   int64     `json:"stop"`
-	At     time.Time `json:"at"`
-	// Questions are those of a run that waits for an answer, Unreadable why they cannot be shown.
-	Questions  []question  `json:"questions"`
-	Unreadable string      `json:"unreadable"`
-	Asked      *runs.Asked `json:"asked"`
-	Proposals  []Proposal  `json:"proposals"`
-	// asked and sent are the digests of what is read after the transaction.
-	asked, sent string
-}
-
-// List is what the page shows.
-type List struct {
-	Important []*Item    `json:"important"`
-	Rest      []*Item    `json:"rest"`
-	Outdated  []Proposal `json:"outdated"`
-	Decided   []Proposal `json:"decided"`
-}
-
-// Moved leads to what agents proposed: an address of the page this list once had is still in the
-// person's messages and in what an agent said. The browser keeps the "#proposal-7" of it.
+// Moved leads to the runs, where most of what waits is decided: an address of the page this list once
+// had is still in the person's messages and in what an agent said.
 func (h *Handler) Moved(r *web.Request) *web.Response {
-	return web.Redirect("/projects/" + url.PathEscape(r.PathValue("project")) + "/conversations")
-}
-
-// Read is what waits for the person in a project, as every page that shows it has it, inside the
-// transaction of that page. Fill completes it.
-func Read(tx nodes.Tx, project string, now time.Time) (List, error) {
-	list := List{Important: []*Item{}, Rest: []*Item{}, Outdated: []Proposal{}, Decided: []Proposal{}}
-	waits, err := acts.ForPerson(tx, project)
-	if err != nil {
-		return list, err
-	}
-	if list.Important, err = items(tx, waits.Important, now); err != nil {
-		return list, err
-	}
-	if list.Rest, err = items(tx, waits.Rest, now); err != nil {
-		return list, err
-	}
-	for _, o := range waits.Outdated {
-		p := shown(o.Proposal)
-		p.Why = o.Why
-		list.Outdated = append(list.Outdated, p)
-	}
-	settled, err := tx.Proposals(nodes.ProposalFilter{Project: project, Settled: true, Limit: acts.SettledShown})
-	for _, p := range settled {
-		list.Decided = append(list.Decided, shown(p))
-	}
-	return list, err
-}
-
-// Fill reads what the items' questions are about: files, which are read after the snapshot, like
-// every file.
-func (h *Handler) Fill(ctx context.Context, list List) {
-	for _, item := range append(append([]*Item{}, list.Important...), list.Rest...) {
-		h.fill(ctx, item)
-	}
-}
-
-func items(tx nodes.Tx, list []acts.Item, now time.Time) ([]*Item, error) {
-	out := []*Item{}
-	for _, i := range list {
-		item := &Item{Kind: string(i.Kind), Run: i.Run, Task: i.Task, Class: i.Class, Need: i.Need, Reason: i.Reason,
-			Stage: i.Stage, Node: i.Node, Stop: i.Stop, At: i.At, Questions: []question{}, Proposals: []Proposal{}}
-		for _, p := range i.Proposals {
-			item.Proposals = append(item.Proposals, shown(p))
-		}
-		out = append(out, item)
-		if i.Kind != acts.ItemQuestion && i.Kind != acts.ItemMerge {
-			continue
-		}
-		run, err := tx.Run(i.Run)
-		if err != nil {
-			return nil, err
-		}
-		if i.Kind == acts.ItemMerge {
-			if item.Asked, item.sent, err = runs.ReadAsked(tx, run, now); err != nil {
-				return nil, err
-			}
-			continue
-		}
-		made, err := tx.Nodes(run.ID)
-		if err != nil {
-			return nil, err
-		}
-		if item.asked, err = acts.Asked(tx, run, made); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
-}
-
-// fill reads what an item's question is about.
-func (h *Handler) fill(ctx context.Context, item *Item) {
-	if item.Asked != nil {
-		runs.FillAsked(ctx, h.Content, h.Log, item.Run, item.Asked, item.sent)
-	}
-	asked, err := acts.ReadQuestions(ctx, h.Content, item.asked)
-	if err != nil {
-		h.Log.Warn("the questions of a run cannot be read", "run", item.Run, "error", err)
-		item.Unreadable = "The questions cannot be read. Open the run."
-		return
-	}
-	for _, q := range asked {
-		item.Questions = append(item.Questions, question{ID: q.ID, Text: q.Text, Options: append([]string{}, q.Options...),
-			Recommended: q.Recommended, Reason: q.Reason})
-	}
-}
-
-func shown(p nodes.Proposal) Proposal {
-	out := Proposal{ID: p.ID, Kind: string(p.Kind), Run: p.Run, Task: p.Task, Reason: p.Reason, Client: acts.ClientName(p.Client),
-		MadeAt: p.MadeAt, Answers: append([]artifacts.Answer{}, p.Body.Answers...), Position: string(p.Body.Position),
-		State: string(p.State), Outcome: p.Outcome, By: string(p.SettledBy)}
-	if d := p.Body.Spec; d != nil {
-		out.Spec = &specDraft{ID: d.ID, Commit: d.Commit, Files: []nodes.DraftFile{}}
-		for _, f := range d.Files {
-			if p.State != nodes.ProposalOpen {
-				f.Before, f.After = "", ""
-			}
-			out.Spec.Files = append(out.Spec.Files, f)
-		}
-	}
-	if p.SettledBy == journal.Person {
-		out.By = "you"
-	}
-	if !p.SettledAt.IsZero() {
-		out.SettledAt = &p.SettledAt
-	}
-	return out
+	return web.Redirect("/projects/" + url.PathEscape(r.PathValue("project")))
 }
 
 type takeForm struct {

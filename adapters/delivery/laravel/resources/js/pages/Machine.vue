@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppLayout from '../components/AppLayout.vue'
-import FaultReport from '../components/FaultReport.vue'
+import Dropdown from '../components/Dropdown.vue'
 import Command from '../components/Command.vue'
 import Messages from '../components/Messages.vue'
 import ReelItself from '../components/ReelItself.vue'
@@ -30,6 +30,12 @@ onBeforeUnmount(() => clearInterval(asking))
 const parallel = useSetting({ path: () => '/machine/parallel', body: (value) => ({ value }), error: 'machine_parallel', stored: () => String(props.machine.parallel) })
 const field = parallel.value
 
+const spoken = useSetting({ path: () => '/machine/spoken-language', body: (value) => ({ value }), error: 'spoken_language', stored: () => props.machine.spoken })
+const documents = useSetting({ path: () => '/machine/documents-language', body: (value) => ({ value }), error: 'documents_language', stored: () => props.machine.documents })
+const { value: speaks } = spoken
+const { value: writes } = documents
+const languages = (none: string) => [{ value: '', name: none }, ...props.machine.languages.map((l) => ({ value: l.code, name: l.own, title: l.name }))]
+
 // A token lasts a year, so a day alone would not say which.
 const date = (at: string) => day(at) + ' ' + new Date(at).getFullYear()
 </script>
@@ -46,6 +52,14 @@ const date = (at: string) => day(at) + ' ' + new Date(at).getFullYear()
                         <SettingRow name="Runs at a time" field="set-machine" :refusal="parallel.refusal()">
                             <input id="set-machine" v-model="field" type="text" inputmode="numeric" class="field set-number" autocomplete="off" :disabled="parallel.busy.value" @change="parallel.save()" />
                             <template #means>Runs of the autopilot at once over all projects, 1 to 64. A run you start is not counted.</template>
+                        </SettingRow>
+                        <SettingRow name="Agents speak" field="set-spoken" :refusal="spoken.refusal()">
+                            <Dropdown id="set-spoken" v-model="speaks" :options="languages('As you write')" search="Find a language" :disabled="spoken.busy.value" @change="spoken.save()" />
+                            <template #means>The language of conversations from the first message, of questions, and of the specifications, designs and plans you read. If you write in another language, the agent goes over to it.</template>
+                        </SettingRow>
+                        <SettingRow name="Documents" field="set-documents" :refusal="documents.refusal()">
+                            <Dropdown id="set-documents" v-model="writes" :options="languages('Not chosen')" search="Find a language" :disabled="documents.busy.value" @change="documents.save()" />
+                            <template #means>The language of knowledge, code comments, reports and pull requests. A project whose own rules name a language keeps that one, so that everybody in it writes alike.</template>
                         </SettingRow>
                         <SettingRow name="Node token">
                             <NoData v-if="machine.token.state === 'unknown'" :why="machine.token.reason" />
@@ -71,10 +85,6 @@ const date = (at: string) => day(at) + ' ' + new Date(at).getFullYear()
                 </table>
             </section>
             <Programs v-if="programs" :programs="programs" :answers="answers" :mine="login?.mine" />
-            <section aria-labelledby="fault-report">
-                <h2 id="fault-report">A fault in Reel</h2>
-                <FaultReport :project="project.id" />
-            </section>
             <Messages v-if="notices && bot" :notices="notices" :bot="bot" />
         </div>
     </AppLayout>

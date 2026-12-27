@@ -13,8 +13,8 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
-	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/waiting"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/terminal"
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/journal"
@@ -42,8 +42,6 @@ type Lives interface {
 
 type Handler struct {
 	Store nodes.Store
-	// Waiting reads the list beside the terminal.
-	Waiting *waiting.Handler
 	// Talks is nil where no conversation is held, and No says why.
 	Talks Talks
 	// Lives is nil where no conversation is held.
@@ -59,6 +57,8 @@ type Link struct {
 	Kind string `json:"kind"`
 	Task string `json:"task"`
 	Run  string `json:"run"`
+	// Place is the page a proposal stands on, "" for the other kinds.
+	Place acts.Place `json:"place"`
 }
 
 // Session is one conversation.
@@ -93,6 +93,11 @@ type Alive struct {
 	EndsAt      time.Time  `json:"endsAt"`
 	// Spent is what it cost so far, as the runtime estimates it, null where it said none.
 	Spent *float64 `json:"spent"`
+	// Waits says that the agent waits for the person's word.
+	Waits bool `json:"waits"`
+	// Topic is the beginning of what the person first said. It is told while the conversation is
+	// open and written nowhere.
+	Topic string `json:"topic"`
 }
 
 // alive is how the live conversation of the name stands, nil when there is none.
@@ -104,7 +109,7 @@ func (h *Handler) alive(name string) *Alive {
 	if !ok {
 		return nil
 	}
-	out := &Alive{Attached: live.Attached, EndsAt: live.Ends}
+	out := &Alive{Attached: live.Attached, EndsAt: live.Ends, Waits: live.Waits, Topic: live.Topic}
 	if !live.AloneEnds.IsZero() {
 		out.AloneEndsAt = &live.AloneEnds
 	}
@@ -128,7 +133,6 @@ const cutOff = "cut off"
 func (h *Handler) Show(r *web.Request) *web.Response {
 	var (
 		f        frame.Frame
-		list     waiting.List
 		sessions []*Session
 		spent    Spent
 		keeps    bool
@@ -143,9 +147,6 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 			return err
 		}
 		keeps = p.Conversations != nodes.NewConversation
-		if list, err = waiting.Read(tx, p.ID, now); err != nil {
-			return err
-		}
 		events, err := tx.ProjectEvents(p.ID, []string{nodes.ConversationStartedEvent, nodes.ConversationEndedEvent})
 		if err != nil {
 			return err
@@ -164,7 +165,6 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 	if err != nil {
 		return frame.Fail(err)
 	}
-	h.Waiting.Fill(r, list)
 	out := make([]Session, 0, len(sessions))
 	// The newest first, an open one before all.
 	for _, s := range slices.Backward(sessions) {
@@ -181,7 +181,7 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		return 1
 	})
 	props := f.Props()
-	props["list"], props["sessions"], props["spent"], props["unavailable"] = list, out, spent, h.No
+	props["sessions"], props["spent"], props["unavailable"] = out, spent, h.No
 	return inertia.Render("Conversations", props)
 }
 
@@ -230,8 +230,12 @@ func read(events []journal.Event, observed []journal.Observation, acted []journa
 		}
 		link := Link{Kind: "task", Task: e.Task, Run: e.Run}
 		switch {
+		case e.Type == "proposal.made":
+			// The record begins with the kind of the step.
+			kind, _, _ := strings.Cut(e.Reason, ":")
+			link.Kind, link.Place = "proposal", acts.PlaceOf(nodes.ProposalKind(kind))
 		case strings.HasPrefix(e.Type, "proposal."):
-			link.Kind = "proposal"
+			continue
 		case e.Run != "":
 			link.Kind = "run"
 		case e.Task == "":

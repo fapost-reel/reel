@@ -59,6 +59,8 @@ type Run struct {
 	CardAsks bool `json:"cardAsks"`
 	// Finished is the server's word that nothing of the run goes on or waits for anybody.
 	Finished bool `json:"finished"`
+	// Proposed says that an agent proposes something about it that waits for a press.
+	Proposed bool `json:"proposed"`
 }
 
 // Notice is the newest Telegram message when it did not certainly go out.
@@ -111,10 +113,8 @@ type Frame struct {
 	// first. Newest is the id of the newest run of all, or "".
 	Runs   []Run
 	Newest string
-	// Waiting is how many runs of the project wait for the person.
-	Waiting int
-	// Proposed is how many proposals of agents are open, those about something that waits too.
-	Proposed int
+	// Waiting is how many things wait for the person's press on each page of the project.
+	Waiting map[acts.Place]int
 	// Notice is nil when there is nothing to warn of.
 	Notice *Notice
 	// Now is when this was read, by the server's clock.
@@ -125,7 +125,7 @@ type Frame struct {
 func (f Frame) Props() inertia.Props {
 	return inertia.Props{
 		"projects": f.Projects, "project": f.Project, "autopilot": f.Autopilot, "runs": f.Runs,
-		"waitingCount": f.Waiting, "proposedCount": f.Proposed, "notice": f.Notice, "now": f.Now,
+		"waitingCount": f.Waiting, "notice": f.Notice, "now": f.Now,
 	}
 }
 
@@ -174,7 +174,13 @@ func Load(tx nodes.Tx, project string, now time.Time) (Frame, error) {
 	if err != nil {
 		return f, err
 	}
-	f.Waiting, f.Proposed = waits.Stops(), waits.Proposed()
+	f.Waiting = map[acts.Place]int{}
+	for _, place := range []acts.Place{acts.OnRun, acts.OnQueue, acts.OnSpecs} {
+		f.Waiting[place] = waits.At(place)
+	}
+	for i := range f.Runs {
+		f.Runs[i].Proposed = waits.Asks(f.Runs[i].ID)
+	}
 	return f, nil
 }
 

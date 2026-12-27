@@ -45,14 +45,14 @@ A decision is one of:
 |---|---|---|---|
 | `git.branch_template` | Changes | `branch_template` | The name of a run's branch, `task/{id}` unless set; a taken name gets the run's number |
 | `worktree.carry` | Changes | `carry` | Copies the paths into a run's tree, before those the profiles name in `carry`; a path git does not ignore stops the start |
-| `git.base_branch` | Reads | `base_branch` | Written when Reel creates the file. Not the default branch on GitHub: no pull request is opened. Says where the epic of a removed specification must be merged; read from the commit of the forge's default branch |
-| `git.flow` | Reads | `flow` | `staging`: no run starts, by hand or by the autopilot, until Reel can work through that flow |
+| `git.base_branch` | Reads | `base_branch` | Written when Reel creates the file. Not the default branch on GitHub: no pull request is opened. Says where the epic of a removed specification must be merged; read from the commit of the forge's default branch, and for the board which pull request leads past staging |
+| `git.flow` | Reads | `flow` | `staging`: no run starts, by hand or by the autopilot, until Reel can work through that flow. The queue's board shows its two places |
 | `forge` | Reads | `forge` | `none`: no pull request is opened. `github` and `gitlab` choose nothing: the address of `origin` does (adr-20261224-reel-asks-a-gitlab-itself-with-the-token-glab-holds) |
 | `hooks.ready` | Reads | `hooks_ready` | The project's scripts Reel runs in the verification, after its checks and before the agent, in the sandbox. Read at the run's base commit. A refusal is repaired or waits for a person |
 | `hooks.consolidate` | Reads | `hooks_consolidate` | As `hooks.ready`, after the consolidation and before its report is published |
 | `hooks.ship` | Reads | `hooks_ship` | As `hooks.ready`, at ship before anything is committed or sent; a refusal waits for a person. A change of the team's file, a set of decisions on knowledge, the branch that connects a project, and a run begun before Reel ran the scripts, open no pull request where any of the three is set |
 | `checkout.busy_ttl` | Reads | `busy_ttl` | So as not to take the task of a live Jig session, or start by hand in a checkout one works in. Read from the checkout, as Jig does, not from a commit |
-| `git.staging_branch` | Later | — | With the staging flow |
+| `git.staging_branch` | Later | — | With the staging flow. Until then only the queue's board reads it, from the commit of the forge's default branch, to say which of the flow's places a task stands in |
 | `git.staging_land` | Later | — | With the staging flow |
 | `git.staging_review` | Later | — | With the staging flow |
 | `git.promote_merge` | Later | — | With the staging flow |
@@ -108,6 +108,8 @@ A decision is one of:
 | Setting | Owner | What it is |
 |---|---|---|
 | `machine_parallel` | machine | Autopilot runs at a time on the whole machine, 1 to 64, 16 unless set. A manual run is not counted |
+| `spoken_language` | machine | The language agents speak to the person in: conversations from their first message, questions, and what leads to a change. Nothing by default: the language the person writes in. Chosen on "This Mac", by a person alone |
+| `documents_language` | machine | The language of knowledge, code comments and what is sent out, in a project whose knowledge names none. Nothing by default: the brief's. The project's own word stands over it, for it is the team's |
 | `node_token` | machine | The token of the nodes, in the Keychain. The page shows whether and when it was saved, never its value |
 | `notify_mac` | machine | macOS notifications when a run waits for a person, on unless turned off |
 | `address` | machine | Where the page is served: port 4747, and 4749 for next (`reel serve --next`). Shown only; `reel serve --port` changes the port, and `reel login on --port` the one a start at login uses |
@@ -247,6 +249,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/desktop/macos/notice.go`, `program/main.swift` | The notification program is waited for 30 s; it ends by itself after 25 s, 10 s when started by a press, and 10 min while macOS asks the person for permission |
 | `adapters/desktop/macos/folder.go` | The window that chooses a folder is closed after 4 min; `waitDelay` 1 s; `quoted` 300 |
 | `adapters/tasks/jig/standing.go` | 10 s for git to say whether the branch of an epic is merged |
+| `adapters/tasks/jig/parked.go` | 2 s for git to say the team's flow; past it the board is shown without the places of the staging flow |
 | `adapters/tasks/jig/gate.go` | 10 s for git to say which hash the repository uses |
 | `adapters/tasks/jig/queue.go` | `writeTries` 5; Jig's `revisionsKept` 16 and `bumpTries` 64 |
 | `adapters/delivery/daemon` | `codeLife` 30 s of a one-time code; `grace` 5 s, `readHeader` 10 s; `attempts` 10 for a port free on both loopbacks; `maxAnswer` 4 MiB of what a tool answers |
@@ -272,7 +275,10 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/delivery/acts/connect.go` | `readWithin` 3 s for one folder in the list of those being connected, `connectWithin` 5 min for a commit whose page is gone |
 | `handlers/projects/overview.go` | `answerWithin` 3 s for the folder of one project on the page of all of them |
 | `resources/js/pages/Projects.vue` | `pause` 1 s between two refreshes of the page of all projects |
-| `adapters/delivery/acts` | `SettledShown` 20 proposals decided lately, on the page of conversations and in the tool `waiting` |
+| `adapters/delivery/acts` | `SettledShown` 20 proposals decided lately, in the tool `waiting` |
+| `adapters/runtime/claude-code/firstwords.go` | `askedLimit` 4096 bytes of the person's first message are told, less than a pipe takes at once; `topicRunes` 80 of them name the conversation |
+| `resources/js/pages/Conversations.vue` | Whose turn it is is asked every 5 s while a conversation is open |
+| `resources/js/components/KnowledgeInForce.vue` | `shelf` 15 documents, above which a folder begins folded; `few` 4 files of a glob |
 | `resources/js/components/Dropdown.vue` | Letters typed on a list are taken together until a pause of 600 ms |
 | `resources/js/components/CopyId.vue` | "Copied" stands for 2 s after a task's id was copied |
 | `resources/js/components/FileNames.vue` | `few` 5 names of a list are shown, the rest counted |

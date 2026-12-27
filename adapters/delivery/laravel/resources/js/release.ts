@@ -214,3 +214,38 @@ export function detail(t: Task): string {
     const place = !by && t.state && t.place ? (ordinals[t.place - 1] ?? 'Number ' + t.place) + ' in the queue' : ''
     return [by || place, priority].filter(Boolean).join(', ')
 }
+
+export interface Step {
+    name: string
+    /** Who does it, or what came of it once it is done. */
+    said: string
+    at: 'done' | 'now' | 'ahead'
+}
+
+/** The four steps of a release: what is behind, which one it is at and who does the next. */
+export function steps(read: Read): Step[] {
+    const state = stateOf(read)
+    const run = state === 'plan' ? null : read.run
+    const early = run?.number ? 2 : 1
+    const now = { plan: 0, number: 1, writing: early, ready: 2, moved: 2, sent: 3, ended: 3, untagged: 3, stopped: run?.stage === 'ship' ? 3 : early }[state]
+    const told = run?.told.length ?? 0
+    const list = [
+        { name: 'What goes in', said: 'you choose', done: told === 1 ? '1 change' : told + ' changes' },
+        { name: 'Number', said: state === 'writing' && now === 1 ? 'an agent proposes' : 'you choose', done: run?.number ?? '' },
+        { name: 'Notes', said: state === 'ready' ? 'you read them' : 'an agent writes', done: 'written' },
+        { name: 'Release', said: run?.merged ? 'merged' : 'after your yes', done: '' },
+    ]
+    return list.map((s, i) => ({ name: s.name, said: i < now ? s.done : s.said, at: i < now ? 'done' : i === now ? 'now' : 'ahead' }))
+}
+
+/** What is done and what is left once a release was sent. */
+export function wayOut(read: Read): { name: string; icon: Said['icon'] }[] {
+    const run = read.run!
+    const sent = !!run.request
+    return [
+        { name: sent ? 'Sent' : 'Being sent', icon: sent ? 'completed' : 'running' },
+        { name: run.merged ? 'Checks passed' : 'Checks run', icon: run.merged ? 'completed' : sent ? 'running' : 'pending' },
+        { name: 'Merged', icon: run.merged ? 'completed' : 'pending' },
+        ...(run.tagRule ? [{ name: 'Tagged', icon: 'pending' as const }] : []),
+    ]
+}

@@ -8,6 +8,8 @@ interface Then {
     refused?: () => void
     /** The account was chosen with no start waiting for it. */
     chosen?: () => void
+    /** The person stays on this page rather than being led to the run. */
+    stay?: boolean
 }
 
 export function useStart(address: (path: string) => string, then: Then = {}) {
@@ -21,7 +23,7 @@ export function useStart(address: (path: string) => string, then: Then = {}) {
     function start(task: string) {
         starting.value = task
         logins.value = []
-        post(address('/runs'), { task }, {
+        post(address('/runs'), then.stay ? { task, stay: true } : { task }, {
             onSuccess: then.started,
             onError: (errors) => {
                 if (!errors.accounts) return void then.refused?.()

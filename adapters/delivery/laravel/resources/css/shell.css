@@ -1,10 +1,20 @@
 /* The rail, the list beside the page and the header. */
 /* Holds what is placed absolutely, the words for a screen reader too: else a long list makes the page itself scroll. */
 .shell { position: relative; display: flex; height: 100vh; height: 100dvh; overflow: hidden; overflow: clip; }
-.rail { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; width: 48px; padding: 12px 0; }
-.rail-item { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; color: var(--ink2); }
+.rail { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; flex: none; width: 48px; padding: 12px 8px; }
+.rail-item { text-decoration: none; position: relative; display: flex; align-items: center; min-width: 32px; height: 32px; padding: 0 9px; border-radius: 6px; color: var(--ink2); }
+button.rail-item { border: 0; font: inherit; background: none; cursor: pointer; }
 .rail-item:hover, .rail-item.on { background: var(--sel); color: var(--ink); }
-.rail-theme { margin-top: auto; }
+.rail-item .icon-logo { margin: 0 -3px; }
+/* Under the pointer an icon grows into a button with the whole name, over what stands beside the rail. It goes back at once, so that two never stand open. */
+.rail-name { max-width: 0; overflow: hidden; opacity: 0; font-weight: 600; white-space: nowrap; }
+@media (hover: hover) and (min-width: 720px) {
+    .rail-item:is(:hover, :focus-visible), .rail .dropdown:not(.open) .dropdown-button:is(:hover, :focus-visible) { z-index: 4; background: var(--raise); box-shadow: 0 0 0 1px var(--line2), 0 4px 12px var(--line); }
+    .rail-item:is(:hover, :focus-visible) .rail-name, .rail .dropdown:not(.open) .dropdown-button:is(:hover, :focus-visible) .rail-name { max-width: 160px; padding-left: 9px; opacity: 1; transition: max-width 140ms ease-out, opacity 100ms; }
+    .rail-item:is(:hover, :focus-visible) .rail-count { position: static; margin-left: 8px; }
+}
+.rail .dropdown-button { position: relative; }
+.rail-last { margin-top: auto; }
 .rail-count { position: absolute; top: -2px; right: -4px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--wait); color: var(--onacc); font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; }
 
 .side { display: flex; flex-direction: column; flex: none; width: 256px; padding: 0 8px 8px 0; background: var(--bg); }
@@ -66,8 +76,8 @@
     :root { --control-height: 36px; }
     .shell { flex-direction: column; }
     .main { order: 1; min-height: 0; border-left: 0; }
-    .rail { order: 2; flex-direction: row; justify-content: space-between; gap: 0; width: auto; padding: 4px 12px; border-top: 1px solid var(--line); }
-    .rail-theme { margin-top: 0; }
+    .rail { order: 2; flex-direction: row; align-items: center; justify-content: space-between; gap: 0; width: auto; padding: 4px 12px; border-top: 1px solid var(--line); }
+    .rail-last { margin-top: 0; }
     .side.open { left: 0; }
     .autopilot { flex-wrap: wrap; }
 }

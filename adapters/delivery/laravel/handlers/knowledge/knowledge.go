@@ -92,6 +92,23 @@ type document struct {
 	Held *held  `json:"held"`
 }
 
+// kept is a document in force, to be read.
+type kept struct {
+	Path    string   `json:"path"`
+	ID      string   `json:"id"`
+	Type    string   `json:"type"`
+	Title   string   `json:"title"`
+	Domains []string `json:"domains"`
+	Text    string   `json:"text"`
+	// Source is the file it links, whose text stands in Linked, and State how that one stands: "ok", or
+	// what waits for a decision.
+	Source string `json:"source"`
+	State  string `json:"state"`
+	Linked string `json:"linked"`
+	Binds  []bind `json:"binds"`
+	Total  int    `json:"total"`
+}
+
 type answer struct {
 	// Error says why nothing could be read.
 	Error string `json:"error"`
@@ -103,6 +120,8 @@ type answer struct {
 	// Holding are the earlier sets that are under way or still hold a document.
 	Holding []string   `json:"holding"`
 	Docs    []document `json:"docs"`
+	// Kept are the documents in force.
+	Kept []kept `json:"kept"`
 }
 
 // set is the last set of decisions, as the page shows it.
@@ -178,13 +197,13 @@ func (h *Handler) noDecisions() string {
 	return cmp.Or(h.NoDecisions, "This Reel sends no decisions on knowledge.")
 }
 
-// Documents reads the main branch and answers with what waits for a decision.
+// Documents reads the main branch and answers with what waits for a decision and what is in force.
 func (h *Handler) Documents(r *web.Request) *web.Response {
 	project := r.PathValue("project")
 	if err := h.known(r, project); err != nil {
 		return frame.Fail(err)
 	}
-	out := answer{Holding: []string{}, Docs: []document{}}
+	out := answer{Holding: []string{}, Docs: []document{}, Kept: []kept{}}
 	if h.Decisions == nil {
 		out.Error = h.noDecisions()
 		return web.JSON(out)
@@ -212,7 +231,9 @@ func (h *Handler) Documents(r *web.Request) *web.Response {
 		}
 		out.Docs = append(out.Docs, d)
 	}
+	states := map[string]string{}
 	for _, s := range knowledge.SourceStates(read.Base) {
+		states[s.Doc] = s.State
 		if s.State != "changed" && s.State != "unrecorded" && s.State != "missing" {
 			continue
 		}
@@ -230,17 +251,52 @@ func (h *Handler) Documents(r *web.Request) *web.Response {
 		}
 		out.Docs = append(out.Docs, d)
 	}
+	for _, p := range knowledge.InForce(read.Base) {
+		out.Kept = append(out.Kept, keeps(read.Base, p, states[p]))
+	}
 	return web.JSON(out)
 }
 
 func text(s string) string { return strings.ToValidUTF8(s, "\uFFFD") }
+
+// binds are the globs of a document with their files, and how many files they match in all.
+func binds(b knowledge.Base, p string) (out []bind, total int) {
+	out = []bind{}
+	all := map[string]bool{}
+	for _, g := range knowledge.Binds(b, p) {
+		shown := []string{}
+		for i, f := range g.Files {
+			all[f] = true
+			if i < filesShown {
+				shown = append(shown, text(f))
+			}
+		}
+		out = append(out, bind{Glob: text(g.Pattern), Count: len(g.Files), Files: shown})
+	}
+	return out, len(all)
+}
+
+// keeps is a document in force as the page shows it.
+func keeps(b knowledge.Base, p, state string) kept {
+	card := knowledge.About(b, p)
+	out := kept{Path: text(p), ID: text(card.ID), Type: text(card.Type), Title: text(card.Title), Domains: []string{},
+		Text: text(string(b.Docs[p])), State: state}
+	for _, d := range card.Domains {
+		out.Domains = append(out.Domains, text(d))
+	}
+	if source := knowledge.Source(b, p); source != "" {
+		out.Source, out.Linked = text(source), text(string(b.Sources[path.Clean(source)]))
+	}
+	out.Binds, out.Total = binds(b, p)
+	return out
+}
 
 // document is a document of the reading as the page shows it.
 func (h *Handler) document(read lead.Knowledge, p, source string, link bool) document {
 	b := read.Base
 	card := knowledge.About(b, p)
 	out := document{Path: p, ID: card.ID, Type: card.Type, Title: card.Title, Domains: append([]string{}, card.Domains...),
-		Link: link, Source: source, Text: string(b.Docs[p]), Binds: []bind{}, Replaces: card.Replaces,
+		Link: link, Source: source, Text: string(b.Docs[p]), Replaces: card.Replaces,
 		Shown: knowledge.Shown(b, p), Verdicts: []knowledge.Verdict{}}
 	if len(out.Domains) > 0 {
 		out.Domain = out.Domains[0]
@@ -248,14 +304,7 @@ func (h *Handler) document(read lead.Knowledge, p, source string, link bool) doc
 	if source != "" {
 		out.Linked = string(b.Sources[path.Clean(source)])
 	}
-	files := map[string]bool{}
-	for _, g := range knowledge.Binds(b, p) {
-		for _, f := range g.Files {
-			files[f] = true
-		}
-		out.Binds = append(out.Binds, bind{Glob: g.Pattern, Count: len(g.Files), Files: append([]string{}, g.Files[:min(len(g.Files), filesShown)]...)})
-	}
-	out.Total = len(files)
+	out.Binds, out.Total = binds(b, p)
 	out.Verdicts, out.Why = h.verdicts(b, card, out, link)
 	// The newest of the sets that hold it: they do not come in the order they were made in.
 	var by nodes.FileChange
@@ -278,14 +327,6 @@ func readable(d document) document {
 	d.Replaces, d.Why = text(d.Replaces), text(d.Why)
 	for i := range d.Domains {
 		d.Domains[i] = text(d.Domains[i])
-	}
-	for _, b := range d.Binds {
-		for i := range b.Files {
-			b.Files[i] = text(b.Files[i])
-		}
-	}
-	for i := range d.Binds {
-		d.Binds[i].Glob = text(d.Binds[i].Glob)
 	}
 	return d
 }

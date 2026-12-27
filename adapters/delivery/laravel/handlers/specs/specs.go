@@ -16,7 +16,9 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/proposals"
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/lead"
 	"github.com/fapost-reel/reel/domain/nodes"
@@ -190,8 +192,12 @@ func last(all []nodes.FileChange) *set {
 func (h *Handler) Show(r *web.Request) *web.Response {
 	var f frame.Frame
 	var sets, specSets []nodes.FileChange
+	var asked []proposals.Proposal
 	if err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
 		if f, err = frame.Load(tx, r.PathValue("project"), h.Now()); err != nil {
+			return err
+		}
+		if asked, err = proposals.Of(tx, f.Project.ID, acts.OnSpecs); err != nil {
 			return err
 		}
 		if sets, err = tx.FileChanges(f.Project.ID, nodes.RoadmapEdits); err != nil {
@@ -203,7 +209,7 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		return frame.Fail(err)
 	}
 	props := f.Props()
-	props["set"] = last(sets)
+	props["set"], props["proposals"] = last(sets), asked
 	// Where the last edit of each specification's text went: they come oldest first.
 	texts := map[string]*set{}
 	for _, c := range specSets {

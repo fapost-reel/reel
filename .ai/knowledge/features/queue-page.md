@@ -12,15 +12,21 @@ paths:
   - adapters/delivery/laravel/resources/css/queue.css
   - domain/nodes/queue.go
   - adapters/delivery/laravel/resources/js/components/FirstRun.vue
-summary: What the queue page lets a person arrange, why a move over a group's edge changes the priority, and what it leaves to Jig.
+  - adapters/delivery/laravel/resources/js/components/QueueBoard.vue
+  - adapters/delivery/laravel/resources/js/components/QueueCard.vue
+  - adapters/tasks/jig/parked.go
+summary: "What the queue page lets a person arrange, as a board or a list: what each column and a drop on it mean, why a move over a group's edge changes the priority, and what it leaves to Jig."
 reviewed_at: 2026-12-26
 ---
 # The queue page
 
 ## What
 
-`/projects/{project}/queue` shows a project's queue as the autopilot sees it, and lets a person arrange it: move a task, pause it, say
-what it waits for, clear what is finished. Jig has no such page, only `jig queue`.
+`/projects/{project}/queue` shows a project's queue as the autopilot sees it, as a board or as a list, and lets a person arrange it: move a task, pause it, start it, say
+what it waits for, clear what is finished. The board opens first and the browser remembers the choice. Jig's own page has such a board; its command is `jig queue`.
+
+The board has a column for where a task stands: "Waiting for you", "In progress", "Backlog" and "Paused", and between them "Review" and "On staging" in a project on
+Jig's staging flow. Each folds, and scrolls by itself.
 
 ## Why
 
@@ -33,11 +39,20 @@ the commands or the numbers behind the order.
   same write as its place. A second write could be refused and leave half of the move.
 - P0 to P5 are always there, also empty: each is a place to put a task.
 - A task of an epic stands with its epic and moves among its own, since its place is counted there.
-- "Under way" is what has started, in Jig or as an unfinished run, whatever holds it now. It is past being arranged: no pause, no move.
+- "Under way" is what has started, in Jig or as an unfinished run, whatever holds it now. It is past being arranged: it does not move. A run
+  under way is paused and resumed here too, by the run's own request.
 - A pause asks through Jig's `request` and is taken back by `cancel`. A task whose `state` says `paused: true` was paused in Jig; `cancel`
   does not bring it back, so the page names `jig task resume` and has no button.
 - A wait needs a reason. The page leaves out of the choice what would close a circle; the queue's own rules refuse it all the same.
 - Every change carries the revision the page read. A refused one changes nothing, and the page shows the queue as it stands.
+- **The board holds every task that is not over**, also one with an unfinished run that no item of the queue names (`Queue.Beside`), marked "Not in the queue":
+  else it and the list of runs beside it would tell two stories. The advice does not speak of those.
+- A task whose stages are over while its merge or a script is ahead is under way too, and takes no pause here: one of the queue would hold neither. Of a task
+  that runs again the new run speaks; the earlier one keeps its row in the list of runs.
+- A question about the card of the task's issue puts it in "Waiting for you" whatever its run does. After a cancelled run it keeps the buttons of the backlog.
+- One rule, `columnOf` in `queue.ts`, says the column. A pause stands before all else, then what asks the person.
+- A drop means what the column says: onto "Paused" pauses, out of it resumes, onto "In progress" starts a run by hand, and within the backlog it orders. It asks
+  first where the start would pass over a wait or a hotfix, or the task has no goal. A column that nothing can be dropped on takes nothing.
 - The buttons do all that dragging does, and keep the focus on the task they moved: over the edge of a group its row is drawn anew.
 - A task is known by its title and goal as well as by its id: an id alone does not say what it is about.
 - A project without runs says on its runs page how many tasks wait and how many are under way, and offers the queue's next one. It takes
@@ -46,16 +61,20 @@ the commands or the numbers behind the order.
 - The queue's next is advice for the autopilot. A start by hand may still be refused, so that page asks what the list "Run a task" asks,
   and beside a hotfix it offers no start.
 - A folder that is gone, or is none, is said with the reason: it is no empty queue. The page of all projects takes the same reading.
+- The flow is read from the default branch, as every setting of the team; where a task stands on it, from Jig's own files and what Jig last heard of the pull requests.
 
 ## Known limits
 
 - The page may call a task next whose class has no route in the project; the autopilot passes it over.
-- A task cannot be taken out of the queue here, or a run under way be paused; both a pause and a cancel of a run are on its page.
+- A task cannot be taken out of the queue here, nor a run be cancelled; that is on its page.
 - Reel takes no tasks of an epic yet, and the group says so.
 - With an unreadable `state` anywhere in the project nothing can be cleared.
 
 ## Decisions and rejected alternatives
 
+- The board beside the list, not in its place — the owner, 2026-12-27.
+- **A person's pause is taken by a run that waits for them**, and holds once they have answered: a task is set aside at its question too. Why not an agent's:
+  adr-20261225-a-person-pauses-a-run-and-stops-a-stage.
 - A list of priorities in each row — rejected by the owner, 2026-12-24: the agent sets the priority, and the person moves the task.
 - Dragging within one priority only — rejected by the owner, the same day.
 - Showing empty groups only while something is dragged — rejected: the page would jump under the hand, and the buttons need them too.

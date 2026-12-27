@@ -115,6 +115,13 @@ type doc struct {
 	Held                             *held
 }
 
+type kept struct {
+	Path, ID, Type, Title, Source, State, Text, Linked string
+	Domains                                            []string
+	Binds                                              []bind
+	Total                                              int
+}
+
 type answer struct {
 	Error    string
 	Stale    bool
@@ -123,6 +130,7 @@ type answer struct {
 	Level    string
 	Holding  []string
 	Docs     []doc
+	Kept     []kept
 	raw      string
 }
 
@@ -445,6 +453,35 @@ func TestBytesThatAreNoTextAnywhere(t *testing.T) {
 	}
 	if d := got.doc(t, "b"); len(d.Verdicts) != 0 || d.Why != "Its id or path is not UTF-8 text, so it cannot be decided here." {
 		t.Errorf("%q %q", d.Verdicts, d.Why)
+	}
+}
+
+// What is in force is read whole: the global documents first, and neither what waits nor what was
+// taken out of force.
+func TestWhatIsInForce(t *testing.T) {
+	b := base(map[string]string{
+		docs + "GLOSSARY.md": "# Words\n", docs + "ARCHITECTURE.md": "# Parts\n", docs + "RULES.md": "# Rules\n\n- One.\n",
+		docs + "adr/old.md":         document("adr-old", "adr", "superseded", "# Old\n"),
+		docs + "adr/new.md":         document("adr-new", "adr", "accepted", "# New\n\nBecause.\n", "domains: [pay]", "paths: [pay/**]"),
+		docs + "features/draft.md":  document("feature-draft", "feature", "proposed", "# Draft\n"),
+		docs + "conventions/api.md": document("convention-api", "convention", "active", "# API\n", "source: docs/api.md", "source_hash: "+approved),
+		"docs/api.md":               "pages\xff of 50\n", "pay/a.go": "a", "pay/b.go": "b",
+	})
+	e, at := served(t, &leader{read: lead.Knowledge{Base: b, Commit: commit}})
+	got := read(e, at)
+	var titles []string
+	for _, k := range got.Kept {
+		titles = append(titles, k.Title)
+	}
+	if !slices.Equal(titles, []string{"Words", "Parts", "Rules", "New", "API"}) {
+		t.Fatalf("%q", titles)
+	}
+	if k := got.Kept[3]; k.Text != string(b.Docs[docs+"adr/new.md"]) || k.Type != "adr" || k.Total != 2 || len(k.Binds) != 1 || k.Binds[0].Glob != "pay/**" ||
+		!slices.Equal(k.Domains, []string{"pay"}) || k.Source != "" || k.State != "" {
+		t.Errorf("%+v", k)
+	}
+	if k := got.Kept[4]; k.Source != "docs/api.md" || k.State != "changed" || k.Linked != "pages\uFFFD of 50\n" {
+		t.Errorf("%+v", k)
 	}
 }
 

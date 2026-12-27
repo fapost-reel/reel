@@ -86,8 +86,9 @@ Use in: source code, schema, documentation.
 ## Waiting for you
 
 Everything that waits for the person's press in a project: gates, runs' questions, sends, merge questions, questions about a board card, other stops and the proposals
-that stand alone. The one list and count of it is `acts.ForPerson`, which the rail, the page "All projects", the page of conversations and the tools
-`projects` and `waiting` read. A stop is decided on its run's page; what an agent proposed, on the page of conversations. It has no page of its own.
+that stand alone. The one list and count of it is `acts.ForPerson`, which the rail, the page "All projects" and the tools
+`projects` and `waiting` read. A stop is decided on its run's page; what an agent proposed, on the page of what it is about: the run, the queue or
+the specifications. It has no page of its own.
 
 Informal synonyms: inbox (avoid).
 Use in: source code, documentation.
@@ -250,7 +251,7 @@ Use in: API, documentation.
 
 Everything the agent of a stage is given: its instruction, the project's knowledge, what reviews of other tasks found in
 its files, the input artifacts, for a verification the output of the project's checks and scripts and, when the last answer
-of the stage was refused, why. A consolidation is also told how the documents' paths describe the change.
+of the stage was refused, why, and the languages the person chose for this Mac. A consolidation is also told how the documents' paths describe the change.
 
 Informal synonyms: stage brief (avoid: a brief is the task's `task.md`), prompt.
 Use in: source code, documentation.

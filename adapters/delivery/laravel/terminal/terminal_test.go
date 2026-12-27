@@ -102,6 +102,8 @@ func (c *conversation) writing() bool {
 
 func (c *conversation) Cost() (float64, bool)   { return 0, false }
 func (c *conversation) Spent() (float64, bool)  { return c.spent, c.spent > 0 }
+func (c *conversation) Waits() bool             { return false }
+func (c *conversation) Topic() string           { return "" }
 func (c *conversation) Memory() ([]byte, error) { return nil, nil }
 
 func (c *conversation) Resize(cols, rows int) error {

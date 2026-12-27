@@ -11,14 +11,18 @@ paths:
   - adapters/delivery/laravel/resources/js/knowledge.ts
   - adapters/delivery/laravel/resources/css/knowledge.css
   - domain/knowledge/about.go
-summary: "What the knowledge page promises: a verdict goes out for the text that was read, how marks are kept and fall, and what the page does when GitHub is silent."
+  - adapters/delivery/laravel/resources/js/components/KnowledgeInForce.vue
+  - adapters/delivery/laravel/resources/js/prose.ts
+  - "adapters/delivery/laravel/resources/js/components/Prose*.vue"
+summary: "What the knowledge page promises: the documents in force are read there, a verdict goes out for the text that was read, how marks are kept and fall, and what the page does when GitHub is silent."
 reviewed_at: 2026-12-27
 ---
 # The knowledge page
 
 ## What
 
-`/projects/{project}/knowledge` shows what waits for a person's decision on the default branch: proposed documents by domain, and linked
+`/projects/{project}/knowledge` has two tabs. "In force" is what the stages are given: a tree of the global documents and a shelf for each folder, the document
+chosen drawn to be read, and a search over all their words. "To approve", with its count, is what waits for a person's decision on the default branch: proposed documents by domain, and linked
 files that changed after they were approved. The person reads each whole, sees which files it binds, marks a verdict on each and
 sends all marks with one press. Jig has no such page: its skill `jig-accept` shows the documents in a conversation. How a set is judged,
 sent and merged is in feature-knowledge and adr-20261224-decisions-on-knowledge-travel-as-the-teams-file-does.
@@ -30,6 +34,9 @@ the page follows from that.
 
 ## Constraints
 
+- Both tabs come from one reading of one commit, whole: about 100 documents are 1.5 MB and 0.2 s on the person's own Mac.
+- "In force" is drawn by `prose.ts`, which knows what these documents use and leaves all else the text it is; nothing becomes markup. A link leads to another document in
+  force or to the web, else it is words. The front matter is not shown, what it binds is.
 - A mark carries `shown`, the fingerprint of the text that stood on the page. The page sends it back untouched, and nothing works it out anew.
 - One rule, `settle`, judges the marks after each reading: one falls when its document is gone, is another text, is held by an earlier set
   or no longer takes that verdict, and the page says which fell and why. A refused sending, a live message and a reload have no rule of their own.
@@ -56,6 +63,7 @@ the page follows from that.
   the autopilot makes it.
 - Marks are one tab's: another tab does not see them.
 - A refusal of the whole set, such as knowledge that would break, comes only when it is sent.
+- A document in force cannot be edited here yet (task `edit-knowledge`).
 - A proposal cannot be edited here, and the decision it names in `supersedes` is not retired; the page says that both stay in force.
 - The page of a demo reads nothing, since a demo has no leader.
 
@@ -65,4 +73,5 @@ the page follows from that.
   the document, the others draw all the attention.
 - Sending each verdict at once — rejected by the owner, 2026-12-24: one press, one pull request.
 - A question before the page is left with marks — rejected: they are kept, and a reload Reel makes itself could not ask.
-- The text drawn as Markdown — rejected: what is approved is the source, and a drawn text hides parts of it.
+- The text of a proposal drawn as Markdown — rejected: what is approved is the source, and a drawn text hides parts of it. What is in force is read, not approved, and is drawn.
+- A third tab for the pull requests of knowledge — put off with the owner, 2026-12-27: one set is under way at a time, and a line above both tabs names it.

@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
+import { ref } from 'vue'
+import FaultReport from './FaultReport.vue'
 import Icon from './Icon.vue'
 import ThemeSwitch from './ThemeSwitch.vue'
+import Window from './Window.vue'
 
 // counts is what waits for the person in a section, by its name.
-withDefaults(defineProps<{ href?: string; counts?: { runs: number; conversations: number }; section?: 'runs' | 'conversations' | 'queue' | 'release' | 'specs' | 'knowledge' | 'settings' | 'machine' }>(), { section: 'runs' })
+withDefaults(defineProps<{ href?: string; counts?: Partial<Record<string, number>>; section?: 'runs' | 'conversations' | 'queue' | 'release' | 'specs' | 'knowledge' | 'settings' | 'machine' }>(), { section: 'runs' })
 
 const entries = [
     { section: 'runs', path: '', name: 'Runs' },
@@ -16,15 +19,15 @@ const entries = [
     { section: 'settings', path: '/settings', name: 'Settings' },
     { section: 'machine', path: '/machine', name: 'This Mac' },
 ] as const
+/** A fault in Reel itself can be told from every page. */
+const reporting = ref(false)
 /** The words beside a count, for those who do not see its colour. */
 const say = (name: string, count?: number) => (count ? `${name}: ${count} ${count === 1 ? 'waits' : 'wait'} for you` : name)
-const countOf = (counts: { runs: number; conversations: number } | undefined, section: string) =>
-    section === 'runs' || section === 'conversations' ? counts?.[section] : undefined
 </script>
 
 <template>
     <nav class="rail" aria-label="Sections">
-        <Link class="rail-item" :class="{ on: !href }" href="/" aria-label="All projects" title="All projects" :aria-current="href ? undefined : 'page'"><Icon name="logo" /></Link>
+        <Link class="rail-item" :class="{ on: !href }" href="/" aria-label="All projects" :aria-current="href ? undefined : 'page'"><Icon name="logo" /><span class="rail-name" aria-hidden="true">All projects</span></Link>
         <template v-if="href">
             <Link
                 v-for="e in entries"
@@ -32,14 +35,18 @@ const countOf = (counts: { runs: number; conversations: number } | undefined, se
                 class="rail-item"
                 :class="{ on: e.section === section }"
                 :href="href + e.path"
-                :aria-label="say(e.name, countOf(counts, e.section))"
+                :aria-label="say(e.name, counts?.[e.section])"
                 :aria-current="e.section === section ? 'page' : undefined"
-                :title="say(e.name, countOf(counts, e.section))"
             >
                 <Icon :name="e.section === 'conversations' ? 'talk' : e.section" />
-                <span v-if="countOf(counts, e.section)" class="rail-count" aria-hidden="true">{{ countOf(counts, e.section) }}</span>
+                <span class="rail-name" aria-hidden="true">{{ e.name }}</span>
+                <span v-if="counts?.[e.section]" class="rail-count" aria-hidden="true">{{ counts?.[e.section] }}</span>
             </Link>
         </template>
-        <ThemeSwitch class="rail-theme" />
+        <button type="button" class="rail-item rail-last" aria-label="Report a fault" @click="reporting = true"><Icon name="fault" /><span class="rail-name" aria-hidden="true">Report a fault</span></button>
+        <ThemeSwitch />
+        <Window v-if="reporting" title="Report a fault in Reel" @close="reporting = false">
+            <FaultReport alone />
+        </Window>
     </nav>
 </template>

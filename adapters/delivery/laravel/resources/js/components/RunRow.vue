@@ -25,6 +25,7 @@ const strip = () => props.run.strip.map((s, i) => 'stage ' + (i + 1) + ' ' + (s 
                     <i v-for="(state, i) in run.strip" :key="i" :class="state" />
                 </span>
             </span>
+            <Status v-if="run.proposed" class="run-script" :said="{ icon: 'waiting', label: 'An agent asks for your yes', tone: 'wait' }" />
             <Status v-if="mark(run.script)" class="run-script" :said="mark(run.script)!" />
             <Status v-if="run.cardAsks" class="run-script" :said="cardAsks" />
         </Link>

@@ -58,9 +58,13 @@ func (l *Leader) Talk(ctx context.Context, project, name, previous, opening stri
 			leave()
 		}
 	}()
+	instruction, err := l.inLanguage(ctx, process.Dialog())
+	if err != nil {
+		return nil, err
+	}
 	talk := executors.Talk{
 		Attempt: name, Executor: executor,
-		Instruction: process.Dialog(), Files: []executors.File{{Name: "1-opening.md", Content: []byte(opening)}},
+		Instruction: instruction, Files: []executors.File{{Name: "1-opening.md", Content: []byte(opening)}},
 		Result: "brief.json", Check: l.checkDraft(project), Keep: l.keeps(p), Tools: tools,
 	}
 	before := memoryOfDialog(project, previous)

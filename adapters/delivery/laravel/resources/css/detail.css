@@ -168,3 +168,5 @@ details[open] > .told-head .told-folded .icon { transform: none; }
 .review thead th { color: var(--ink3); font-weight: 400; }
 .review tbody { border-top: 1px solid var(--line); }
 .review tbody th { max-width: 240px; font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
+.proposals { display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.proposals > h2 { display: flex; align-items: center; gap: 8px; font-size: 14px; }

@@ -139,15 +139,13 @@ func TestTheNumbersAreThoseOfTheProject(t *testing.T) {
 	}
 	one := list[0]
 
-	own := e.Get("/projects/" + e.Project.ID + "/conversations")
-	var stops int
+	own := e.Get("/projects/" + e.Project.ID + "/queue")
+	var waits struct{ Runs, Queue, Specs int }
 	var rows []row
-	var waiting struct{ Important, Rest []struct{ Kind string } }
-	own.Prop(t, "waitingCount", &stops)
+	own.Prop(t, "waitingCount", &waits)
 	own.Prop(t, "runs", &rows)
-	own.Prop(t, "list", &waiting)
-	if shown := len(waiting.Important) + len(waiting.Rest); shown != 5 || one.Waiting != shown || stops != 3 {
-		t.Errorf("%d wait on its page, %d of them in runs, %d here", shown, stops, one.Waiting)
+	if waits.Runs != 4 || waits.Queue != 1 || waits.Specs != 0 || one.Waiting != 5 {
+		t.Errorf("%+v wait on its pages, %d here", waits, one.Waiting)
 	}
 	// What goes on is the top of the list of runs, less the runs that ask above.
 	rows = slices.DeleteFunc(rows, func(r row) bool { return r.Finished || r.ID == asks.ID || r.ID == merge.ID })

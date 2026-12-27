@@ -11,7 +11,7 @@ import LineMark from './LineMark.vue'
 import NoticeBar from './NoticeBar.vue'
 
 /** The header with the autopilot's switch and the project's level, and under it what a person has to know first. */
-const props = defineProps<{ frame: Frame; connection: State; list: boolean; machine?: boolean }>()
+const props = defineProps<{ frame: Frame; connection: State; list: boolean; bare?: boolean; machine?: boolean }>()
 defineEmits<{ list: [] }>()
 
 const positions = [
@@ -55,7 +55,7 @@ function post(path: string, data: Record<string, string> = {}) {
 
 <template>
     <header class="top">
-        <button type="button" class="btn list-button" aria-controls="side-list" :aria-expanded="list" @click="$emit('list')">
+        <button v-if="!bare" type="button" class="btn list-button" aria-controls="side-list" :aria-expanded="list" @click="$emit('list')">
             <Icon name="chevron" />Runs
         </button>
         <div class="title"><slot /><LineMark /></div>

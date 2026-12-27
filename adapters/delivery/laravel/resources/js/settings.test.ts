@@ -167,12 +167,22 @@ describe('the team settings', () => {
 
 const token = (more: Partial<Token>): Token => ({ state: 'saved', saved: '2026-12-01T10:00:00Z', until: '2027-11-26T10:00:00Z', reason: '', commands: ['claude setup-token', 'security add'], ...more })
 const machine = (more: Partial<Token> = {}) => {
-    const props: MachineProps = { parallel: 16, token: token(more), address: 'http://reel.localhost:4747', data: '/data' }
+    const props: MachineProps = { parallel: 16, spoken: '', documents: 'de', languages: [{ code: 'de', name: 'German', own: 'Deutsch' }, { code: 'ru', name: 'Russian', own: 'Русский' }], token: token(more), address: 'http://reel.localhost:4747', data: '/data' }
     const reel = { build: { commit: 'abc1234', at: '2026-12-22T10:00:00Z', changed: false }, inTheWay: [], copy: null, unread: '', backups: '/data/backups' }
     return mount(Machine, { props: { ...frame, machine: props, reel } })
 }
 
 describe('this Mac', () => {
+    it('chooses the language agents speak and that of documents, found by its English name too', async () => {
+        const page = machine()
+        expect(page.find('#set-spoken').text()).toContain('As you write')
+        expect(page.find('#set-documents').text()).toContain('Deutsch')
+        await page.find('#set-spoken').trigger('click')
+        await page.find('.dropdown input').setValue('russ')
+        await page.find('.dropdown-row').trigger('click')
+        expect(sent()).toEqual([['/machine/spoken-language', { value: 'ru' }]])
+    })
+
     it('saves the limit and shows the address and the data folder', async () => {
         const page = machine()
         await page.find('#set-machine').setValue('8')
@@ -219,16 +229,19 @@ describe('the rail', () => {
         ])
     })
 
-    it('says in words what waits for the person in the runs and the conversations', () => {
-        const rail = mount(Rail, { props: { href: '/projects/p', counts: { runs: 1, conversations: 2 } } })
+    it('says in words what waits for the person in a section, and names each beside its icon', () => {
+        const rail = mount(Rail, { props: { href: '/projects/p', counts: { runs: 1, queue: 2 } } })
         const item = (path: string) => rail.find('a[href="/projects/p' + path + '"]')
-        for (const [path, words, count] of [['', 'Runs: 1 waits for you', '1'], ['/conversations', 'Conversations: 2 wait for you', '2']]) {
-            expect([item(path).attributes('aria-label'), item(path).attributes('title')]).toEqual([words, words])
+        for (const [path, words, count] of [['', 'Runs: 1 waits for you', '1'], ['/queue', 'Queue: 2 wait for you', '2']]) {
+            expect(item(path).attributes('aria-label')).toBe(words)
+            // The name grows out of the icon under the pointer, in place of the browser's own tip.
+            expect(item(path).attributes('title')).toBeUndefined()
+            expect(item(path).find('.rail-name').text()).toBe(words!.split(':')[0])
             // The number is for the eye: the words above say it already.
             expect(item(path).find('.rail-count').text()).toBe(count)
             expect(item(path).find('.rail-count').attributes('aria-hidden')).toBe('true')
         }
-        expect(item('/queue').attributes('aria-label')).toBe('Queue')
+        expect(item('/specs').attributes('aria-label')).toBe('Specs')
         expect(rail.findAll('.rail-count')).toHaveLength(2)
     })
 
@@ -239,6 +252,42 @@ describe('the rail', () => {
     })
 })
 
+
+describe('the two tabs of the settings', () => {
+    const own = { parallel: 1, checksWait: 30, account: '' }
+    const panels = (page: ReturnType<typeof mount>) => page.findAll('.settings').map((s) => (s.element as HTMLElement).style.display !== 'none')
+    afterEach(() => void (location.hash = ''))
+
+    it('open at the person’s own, and keep what was typed for the team', async () => {
+        const page = mount(Settings, { props: { ...frame, own, team: team({ editable: true }) } })
+        await flushPromises()
+        expect(panels(page)).toEqual([true, false])
+        const [yours, teams] = page.findAll('[aria-label="Whose settings"] button')
+        await teams.trigger('click')
+        expect(panels(page)).toEqual([false, true])
+        await page.find('#team-path').setValue('vendor')
+        await yours.trigger('click')
+        await teams.trigger('click')
+        expect(page.find<HTMLInputElement>('#team-path').element.value).toBe('vendor')
+    })
+
+    it('open at the team’s by an address that says so', async () => {
+        location.hash = '#team'
+        const page = mount(Settings, { props: { ...frame, own, team: team() } })
+        await flushPromises()
+        expect(panels(page)).toEqual([false, true])
+    })
+
+    it('say on the team’s that something there holds the work back', async () => {
+        const mark = async (more: Partial<Team>) => {
+            const page = mount(Settings, { props: { ...frame, own, team: { ...team(), ...more } } })
+            await flushPromises()
+            return page.findAll('[aria-label="Whose settings"] button')[1].text()
+        }
+        expect(await mark({})).toBe('Team')
+        expect(await mark({ holds: 'The flow is staging.' })).toContain('holds the work back')
+    })
+})
 
 describe('the depth of the route', () => {
     it('is chosen as Full or Lean, saved at once, and says why it was refused', async () => {

@@ -30,6 +30,9 @@ func About(b Base, p string) Card {
 	return out
 }
 
+// Source is the file the document at p links, "" for none.
+func Source(b Base, p string) string { return load(b, p).get("source") }
+
 // heading is the first "# " line outside the front matter and code fences.
 func heading(text []byte) string {
 	lines := strings.Split(string(text), "\n")

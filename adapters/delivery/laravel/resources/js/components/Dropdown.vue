@@ -5,7 +5,7 @@ import Icon from './Icon.vue'
 
 /**
  * One of several, in place of the browser's own list, which has a look of its own on every machine.
- * `compact` is a button of the chosen icon alone. With `search`, the words of the field, it is found by a part of its name or of its title.
+ * `compact` is a button of the chosen icon alone, with the label beside it as in the rail. With `search`, the words of the field, it is found by a part of its name or of its title.
  */
 const props = defineProps<{ options: Choice<T>[]; id?: string; label?: string; title?: string; placeholder?: string; search?: string; compact?: boolean; disabled?: boolean }>()
 const model = defineModel<T>({ required: true })
@@ -16,6 +16,8 @@ const own = useId()
 const open = ref(false)
 /** Over the button, where there is no room under it. */
 const up = ref(false)
+/** How high its rows may be without leaving the window, in pixels. */
+const room = ref(360)
 const sought = ref('')
 /** The row the arrows stand on, which Enter chooses. */
 const at = ref(0)
@@ -45,6 +47,8 @@ async function show() {
     const place = opener.value!.getBoundingClientRect()
     const needs = Math.min(props.options.length * 36 + (props.search ? 60 : 24), 420)
     up.value = window.innerHeight - place.bottom < needs && place.top > window.innerHeight - place.bottom
+    // The header stands over the page; around the rows are the paddings and the field.
+    room.value = Math.max(120, (up.value ? place.top - 56 : window.innerHeight - place.bottom - 12) - (props.search ? 60 : 24))
     open.value = true
     await nextTick()
     // In sight without scrolling to it, for the page would move under the pointer.
@@ -111,13 +115,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="box" class="dropdown" :class="{ compact }" @keydown="key">
+    <div ref="box" class="dropdown" :class="{ compact, open }" @keydown="key">
         <button
             :id="id"
             ref="opener"
             type="button"
             class="dropdown-button"
-            :class="{ empty: !chosen }"
+            :class="{ unset: !chosen }"
             role="combobox"
             aria-haspopup="listbox"
             :aria-expanded="open"
@@ -128,10 +132,10 @@ onBeforeUnmount(() => {
             :disabled="disabled"
             @click="open ? hide() : show()"
         >
-            <template v-if="compact"><Icon v-if="chosen?.icon" :name="chosen.icon" /><span class="sr">{{ chosen?.name }}</span></template>
+            <template v-if="compact"><Icon v-if="chosen?.icon" :name="chosen.icon" /><span class="sr">{{ chosen?.name }}</span><span class="rail-name" aria-hidden="true">{{ label }}</span></template>
             <template v-else><span>{{ chosen?.name ?? placeholder ?? model }}</span><Icon name="chevron" /></template>
         </button>
-        <div v-if="open" class="dropdown-list" :class="{ up }">
+        <div v-if="open" class="dropdown-list" :class="{ up }" :style="{ '--room': room + 'px' }">
             <!-- Of this type, for a password manager offers itself to a field of text. -->
             <input
                 v-if="search"

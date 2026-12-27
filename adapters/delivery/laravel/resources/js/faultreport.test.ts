@@ -1,6 +1,7 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import FaultReport from './components/FaultReport.vue'
+import Rail from './components/Rail.vue'
 
 const server = vi.hoisted(() => ({ ask: vi.fn(), tell: vi.fn() }))
 vi.mock('./actions', async (original) => ({ ...(await original<typeof import('./actions')>()), ask: server.ask, tell: server.tell }))
@@ -35,6 +36,20 @@ const settle = async () => {
     await vi.advanceTimersByTimeAsync(300)
     await flushPromises()
 }
+
+describe('the button in the rail', () => {
+    it('is on every page, in a project or not, and opens the report in a window', async () => {
+        const rail = mount(Rail, { attachTo: document.body, global: { stubs: { Link: true, teleport: true } } })
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+        await rail.find('button[aria-label="Report a fault"]').trigger('click')
+        await flushPromises()
+        expect(server.ask).toHaveBeenCalledWith('/report')
+        expect(document.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea')!.value).toBe(draft.text)
+        ;[...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent === 'Close')!.click()
+        await flushPromises()
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+    })
+})
 
 describe('FaultReport', () => {
     it('sends nothing out by itself, opening, editing or checking', async () => {

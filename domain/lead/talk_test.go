@@ -132,6 +132,8 @@ func (c *spoken) end(result []byte) {
 }
 func (c *spoken) Cost() (float64, bool)        { <-c.done; return c.cost, c.priced }
 func (c *spoken) Spent() (float64, bool)       { return c.cost, c.priced }
+func (c *spoken) Waits() bool                  { return false }
+func (c *spoken) Topic() string                { return "" }
 func (c *spoken) Paste([]byte) (string, error) { return "", nil }
 func (c *spoken) Memory() ([]byte, error)      { <-c.done; return c.memory, c.memoryErr }
 

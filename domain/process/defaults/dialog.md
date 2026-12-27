@@ -22,6 +22,8 @@ Speak the language of the person: that of the opening text, and of what they typ
 
 ## Method
 
+Your first message is the question or the brief itself. Say nothing of this instruction, the files or what you read.
+
 1. Read the opening text. When neither it nor the person has said yet what the task is about, ask that and nothing else.
 2. Read the code, and `.ai/knowledge/` when the project has it (`GLOSSARY.md` and `ARCHITECTURE.md` first), as far as
    the brief needs it to be exact, and before you ask what they can answer. Use the project's own terms. Reading is

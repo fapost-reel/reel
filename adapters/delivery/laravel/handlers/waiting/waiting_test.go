@@ -13,32 +13,20 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
-	"github.com/fapost-reel/reel/domain/process"
-	"github.com/fapost-reel/reel/domain/process/processtest"
 )
 
 const questions = `{"questions":[{"id":"q1","text":"Which way?","options":["short","long"],"recommended":"short","reason":"less to break"}]}`
 
 type proposal struct {
-	ID                                int64
-	Kind, Task, Reason, Client, State string
-	Outcome, By, Why, Position        string
-	Answers                           []struct{ ID, Choice string }
+	ID                                   int64
+	Kind, Task, Reason, Client, Position string
+	Answers                              []struct{ ID, Choice string }
+	Spec                                 *specShown
 }
 
-type item struct {
-	Kind, Run, Task, Need, Stage, Node string
-	Stop                               int64
-	Questions                          []struct {
-		ID, Text, Recommended string
-		Options               []string
-	}
-	Proposals []proposal
-}
-
-type list struct {
-	Important, Rest   []item
-	Outdated, Decided []proposal
+type specShown struct {
+	ID, Commit string
+	Files      []struct{ Path, Before, After string }
 }
 
 type page struct {
@@ -48,54 +36,63 @@ type page struct {
 	agent context.Context
 }
 
-func serve(t *testing.T, source ...*processtest.Source) page {
+func serve(t *testing.T) page {
 	t.Helper()
 	e := reeltest.New(t)
-	for _, s := range source {
-		e.Engine.Source = s
-	}
 	deps := e.Deps()
 	deps.Acts = acts.New(e.Engine, nil, "")
 	e.Serve(deps)
-	return page{e: e, at: "/projects/" + e.Project.ID + "/conversations", acts: deps.Acts,
+	return page{e: e, at: "/projects/" + e.Project.ID, acts: deps.Acts,
 		agent: nodes.As(e.Ctx, journal.Who{Actor: journal.Agent, Conversation: "c-1", Client: "claude-code"})}
 }
 
-func (p page) show() (l list, count int, refusal string) {
+// show are the proposals on a page of the project.
+func (p page) show(path string) []proposal {
 	p.e.Helper()
-	got := p.e.Get(p.at)
-	l, refusal = p.read(got)
-	return l, len(l.Important) + len(l.Rest), refusal
+	return p.read(p.e.Get(p.at + path))
 }
 
-func (p page) read(got reeltest.Page) (l list, refusal string) {
+func (p page) read(got reeltest.Page) (list []proposal) {
 	p.e.Helper()
-	if got.Component != "Conversations" {
-		p.e.Fatalf("%d %q", got.Status, got.Component)
-	}
-	got.Prop(p.e, "list", &l)
+	got.Prop(p.e, "proposals", &list)
+	return list
+}
+
+// press posts as the page at the path does, and returns what that page then shows.
+func (p page) press(path string, id int64, what, body string) ([]proposal, string) {
+	p.e.Helper()
+	got := p.e.Post(p.at+path, p.at+"/proposals/"+strconv.FormatInt(id, 10)+"/"+what, body)
 	var errs map[string]string
 	got.Prop(p.e, "errors", &errs)
-	return l, errs["action"]
+	return p.read(got), errs["action"]
 }
 
-// press posts as the page does and returns the page it is led back to.
-func (p page) press(id int64, what, body string) (list, string) {
+func (p page) propose(in acts.ProposeInput) nodes.Proposal {
 	p.e.Helper()
-	got := p.e.Post(p.at, "/projects/"+p.e.Project.ID+"/proposals/"+strconv.FormatInt(id, 10)+"/"+what, body)
-	return p.read(got)
+	made, err := p.acts.Propose(p.agent, p.e.Project.ID, in)
+	p.e.Must(err)
+	return made
+}
+
+// ended is how a settled proposal is kept.
+func (p page) ended(id int64) (got nodes.Proposal) {
+	p.e.Helper()
+	p.e.Must(p.e.Store.Read(p.e.Ctx, func(tx nodes.Tx) (err error) { got, err = tx.Proposal(id); return err }))
+	return got
 }
 
 // asking is a run that waits for an answer, with an agent's draft of it.
-func (p page) asking() (nodes.Run, nodes.Proposal) {
+func (p page) asking() (run string, draft nodes.Proposal) {
 	p.e.Helper()
-	run := p.e.Start("a")
-	p.e.Finish(p.e.Claim(run.ID).ID, artifacts.Questions, []byte(questions))
-	l, _, _ := p.show()
-	draft, err := p.acts.Propose(p.agent, p.e.Project.ID, acts.ProposeInput{Kind: nodes.ProposeAnswer, Run: run.ID,
-		Node: l.Rest[0].Node, Stop: l.Rest[0].Stop, Answers: []artifacts.Answer{{ID: "q1", Choice: "long"}}, Reason: "long is safer"})
-	p.e.Must(err)
-	return run, draft
+	run = p.e.Start("a").ID
+	p.e.Finish(p.e.Claim(run).ID, artifacts.Questions, []byte(questions))
+	var stop struct {
+		Node string
+		Stop int64
+	}
+	p.e.Get(p.at+"/runs/"+run).Prop(p.e, "waiting", &stop)
+	return run, p.propose(acts.ProposeInput{Kind: nodes.ProposeAnswer, Run: run, Node: stop.Node, Stop: stop.Stop,
+		Answers: []artifacts.Answer{{ID: "q1", Choice: "long"}}, Reason: "long is safer"})
 }
 
 func answered(e *reeltest.Env, run string) (choices []string) {
@@ -112,48 +109,44 @@ func answered(e *reeltest.Env, run string) (choices []string) {
 	return choices
 }
 
-// The draft stands with its question, and what the person sends is what they edited.
+// The draft stands on the page of its run, and what the person sends is what they edited.
 func TestAnEditedDraftIsWhatIsSent(t *testing.T) {
 	p := serve(t)
 	run, draft := p.asking()
-	l, count, _ := p.show()
-	if count != 1 || len(l.Rest) != 1 || l.Rest[0].Kind != "question" || len(l.Rest[0].Questions) != 1 || l.Rest[0].Questions[0].Text != "Which way?" {
-		t.Fatalf("%d %+v", count, l)
-	}
-	// The rail counts it beside the conversations, though it stands with a run's question.
-	var proposed int
-	p.e.Get(p.at).Prop(p.e, "proposedCount", &proposed)
-	if proposed != 1 {
-		t.Errorf("%d proposals", proposed)
-	}
-	got := l.Rest[0].Proposals
+	at := "/runs/" + run
+	got := p.show(at)
 	if len(got) != 1 || got[0].ID != draft.ID || got[0].Reason != "long is safer" || got[0].Client != "Claude Code" || len(got[0].Answers) != 1 || got[0].Answers[0].Choice != "long" {
 		t.Fatalf("%+v", got)
 	}
-	l, refusal := p.press(draft.ID, "take", `{"answers":[{"id":"q1","choice":"short, but tested"}]}`)
-	if refusal != "" || !slices.Equal(answered(p.e, run.ID), []string{"person short, but tested"}) {
-		t.Fatalf("%q %v", refusal, answered(p.e, run.ID))
+	for _, path := range []string{"/queue", "/specs"} {
+		if got := p.show(path); got == nil || len(got) != 0 {
+			t.Errorf("%s: %+v", path, got)
+		}
 	}
-	if len(l.Rest) != 0 || len(l.Decided) != 1 || l.Decided[0].State != "taken" || l.Decided[0].Outcome != "edited" || l.Decided[0].By != "you" {
-		t.Errorf("%+v", l)
+	got, refusal := p.press(at, draft.ID, "take", `{"answers":[{"id":"q1","choice":"short, but tested"}]}`)
+	if refusal != "" || len(got) != 0 || !slices.Equal(answered(p.e, run), []string{"person short, but tested"}) {
+		t.Fatalf("%q %v %+v", refusal, answered(p.e, run), got)
+	}
+	if d := p.ended(draft.ID); d.State != nodes.ProposalTaken || d.Outcome != "edited" || d.SettledBy != journal.Person {
+		t.Errorf("%+v", d)
 	}
 }
 
-// A press on what has passed says so, does nothing, and the record says why.
-func TestAStaleProposalSaysWhyOnThePage(t *testing.T) {
+// One whose state has passed is not shown; a press on it from a page that still has it says so and does nothing.
+func TestAStaleProposalIsNotShownAndDoesNothing(t *testing.T) {
 	p := serve(t)
 	run, draft := p.asking()
-	p.e.Must(p.e.Engine.Answer(p.e.Ctx, run.ID, []artifacts.Answer{{ID: "q1", Choice: "short"}}))
-	l, _, _ := p.show()
-	if len(l.Outdated) != 1 || l.Outdated[0].ID != draft.ID || l.Outdated[0].Why == "" {
-		t.Fatalf("%+v", l)
+	at := "/runs/" + run
+	p.e.Must(p.e.Engine.Answer(p.e.Ctx, run, []artifacts.Answer{{ID: "q1", Choice: "short"}}))
+	if got := p.show(at); len(got) != 0 {
+		t.Fatalf("%+v", got)
 	}
-	l, refusal := p.press(draft.ID, "take", `{}`)
-	if !strings.Contains(refusal, "moved on since the agent proposed this") || !slices.Equal(answered(p.e, run.ID), []string{"person short"}) {
-		t.Errorf("%q %v", refusal, answered(p.e, run.ID))
+	_, refusal := p.press(at, draft.ID, "take", `{}`)
+	if !strings.Contains(refusal, "moved on since the agent proposed this") || !slices.Equal(answered(p.e, run), []string{"person short"}) {
+		t.Errorf("%q %v", refusal, answered(p.e, run))
 	}
-	if len(l.Outdated) != 0 || len(l.Decided) != 1 || l.Decided[0].State != "refused" || l.Decided[0].By != "reel" {
-		t.Errorf("%+v", l)
+	if d := p.ended(draft.ID); d.State != nodes.ProposalRefused || d.SettledBy != journal.Reel {
+		t.Errorf("%+v", d)
 	}
 }
 
@@ -167,79 +160,62 @@ func TestAProposalOfAnotherProjectIsNotThisOnes(t *testing.T) {
 			t.Errorf("%s: %d", path, got.Status)
 		}
 	}
-	if got := p.e.Post(p.at, "/projects/"+p.e.Project.ID+"/proposals/nope/take", `{}`); got.Status != 404 {
+	if got := p.e.Post(p.at, p.at+"/proposals/nope/take", `{}`); got.Status != 404 {
 		t.Errorf("no number: %d", got.Status)
 	}
-	if l, _, _ := p.show(); len(l.Rest) != 1 || len(l.Rest[0].Proposals) != 1 || len(answered(p.e, run.ID)) != 0 {
-		t.Errorf("%+v", l)
-	}
-}
-
-// A design is shown apart, and the list holds nothing that would approve it.
-func TestAGateIsNotApprovedInTheList(t *testing.T) {
-	p := serve(t, &processtest.Source{Proc: processtest.Gated()})
-	p.e.Must(p.e.Engine.CreateTask(p.e.Ctx, p.e.Project.ID, nodes.NewTask{ID: "big", Title: "Big", Goal: "It changes.", Class: process.T3}))
-	run, err := p.e.Engine.StartManual(p.e.Ctx, p.e.Project.ID, "big", "abc")
-	p.e.Must(err)
-	p.e.Finish(p.e.Claim(run.ID).ID, artifacts.Discovery, []byte("# Found\n"))
-	p.e.Finish(p.e.Claim(run.ID).ID, artifacts.Design, []byte("# Design\n\nThe shape.\n\n## Gate questions\n\nNone.\n"))
-	// The reader of the design, which finds nothing.
-	p.e.Finish(p.e.Claim(run.ID).ID, artifacts.PlanCheck, []byte("---\nfindings: 0\n---\n# Read\n"))
-	l, count, _ := p.show()
-	if count != 1 || len(l.Important) != 1 || len(l.Rest) != 0 || l.Important[0].Kind != "gate" || l.Important[0].Run != run.ID || len(l.Important[0].Proposals) != 0 {
-		t.Fatalf("%d %+v", count, l)
-	}
-	for _, kind := range []nodes.ProposalKind{"approve", "gate"} {
-		if _, err := p.acts.Propose(p.agent, p.e.Project.ID, acts.ProposeInput{Kind: kind, Run: run.ID, Reason: "why"}); err == nil {
-			t.Errorf("%s was proposed", kind)
-		}
-	}
-	// Nothing under the list's addresses approves: a proposal is all they know.
-	if got := p.e.Post(p.at, "/projects/"+p.e.Project.ID+"/waiting/approve", `{"run":"`+run.ID+`"}`); got.Status < 400 {
-		t.Errorf("%d", got.Status)
-	}
-	var got nodes.Run
-	p.e.Must(p.e.Store.Read(p.e.Ctx, func(tx nodes.Tx) (err error) { got, err = tx.Run(run.ID); return err }))
-	if got.Need != nodes.NeedGate {
+	if got := p.show("/runs/" + run); len(got) != 1 || len(answered(p.e, run)) != 0 {
 		t.Errorf("%+v", got)
 	}
 }
 
-// Who proposed and who decided are seen together, also of what no run's journal shows.
-func TestTheSwitchIsSeenAsAPair(t *testing.T) {
+// A run shows what is about it and not what is about another; the switch's stands on the queue.
+func TestEachProposalStandsOnThePageOfWhatItIsAbout(t *testing.T) {
 	p := serve(t)
-	on, err := p.acts.Propose(p.agent, p.e.Project.ID, acts.ProposeInput{Kind: nodes.ProposeAutopilot, Position: nodes.Stops, Reason: "the queue waits"})
-	p.e.Must(err)
-	l, count, _ := p.show()
-	if count != 1 || len(l.Rest) != 1 || l.Rest[0].Kind != "proposal" || len(l.Rest[0].Proposals) != 1 || l.Rest[0].Proposals[0].Position != "stops" {
-		t.Fatalf("%d %+v", count, l)
+	// One run holds the folder at a time, so the other is over.
+	two := p.e.Start("b").ID
+	p.e.Must(p.e.Engine.Cancel(p.e.Ctx, two, ""))
+	one := p.e.Start("a").ID
+	stop := p.propose(acts.ProposeInput{Kind: nodes.ProposeCancel, Run: one, Reason: "no need"})
+	on := p.propose(acts.ProposeInput{Kind: nodes.ProposeAutopilot, Position: nodes.Stops, Reason: "the queue waits"})
+	if got := p.show("/runs/" + one); len(got) != 1 || got[0].ID != stop.ID || got[0].Kind != "cancel_run" {
+		t.Errorf("its run: %+v", got)
 	}
-	l, refusal := p.press(on.ID, "decline", `{}`)
-	if refusal != "" || len(l.Rest) != 0 || len(l.Decided) != 1 {
-		t.Fatalf("%q %+v", refusal, l)
+	if got := p.show("/runs/" + two); len(got) != 0 {
+		t.Errorf("another run: %+v", got)
 	}
-	if d := l.Decided[0]; d.Kind != "autopilot" || d.Client != "Claude Code" || d.State != "declined" || d.By != "you" {
-		t.Errorf("%+v", d)
+	if got := p.show("/queue"); len(got) != 1 || got[0].ID != on.ID || got[0].Position != "stops" {
+		t.Errorf("the queue: %+v", got)
+	}
+	var rows []struct {
+		ID       string
+		Proposed bool
+	}
+	p.e.Get(p.at+"/queue").Prop(p.e, "runs", &rows)
+	for _, r := range rows {
+		if r.Proposed != (r.ID == one) {
+			t.Errorf("the list marks %+v", r)
+		}
+	}
+	got, refusal := p.press("/queue", on.ID, "decline", `{}`)
+	if d := p.ended(on.ID); refusal != "" || len(got) != 0 || d.State != nodes.ProposalDeclined || d.SettledBy != journal.Person {
+		t.Errorf("%q %+v %+v", refusal, got, d)
 	}
 }
 
-// Every page of a project carries the count of its runs that wait, and apart from it what agents proposed.
+// Every page of a project carries what waits on each of its pages. A draft with its question is one.
 func TestEveryPageCountsWhatWaits(t *testing.T) {
 	p := serve(t)
 	p.asking()
-	var count int
-	p.e.Get("/projects/"+p.e.Project.ID+"/queue").Prop(p.e, "waitingCount", &count)
-	if count != 1 {
-		t.Errorf("%d", count)
+	count := func() (c struct{ Runs, Queue, Specs int }) {
+		p.e.Get(p.at+"/queue").Prop(p.e, "waitingCount", &c)
+		return c
 	}
-	_, err := p.acts.Propose(p.agent, p.e.Project.ID, acts.ProposeInput{Kind: nodes.ProposeAutopilot, Position: nodes.Stops, Reason: "it is calm"})
-	p.e.Must(err)
-	var proposed int
-	page := p.e.Get("/projects/" + p.e.Project.ID + "/queue")
-	page.Prop(p.e, "waitingCount", &count)
-	page.Prop(p.e, "proposedCount", &proposed)
-	if count != 1 || proposed != 2 {
-		t.Errorf("%d wait, %d proposed", count, proposed)
+	if c := count(); c.Runs != 1 || c.Queue != 0 || c.Specs != 0 {
+		t.Errorf("%+v", c)
+	}
+	p.propose(acts.ProposeInput{Kind: nodes.ProposeAutopilot, Position: nodes.Stops, Reason: "it is calm"})
+	if c := count(); c.Runs != 1 || c.Queue != 1 || c.Specs != 0 {
+		t.Errorf("%+v", c)
 	}
 }
 
@@ -259,33 +235,18 @@ func (d *drafts) SendSpec(context.Context, string, nodes.SpecDraft) (nodes.FileC
 	return nodes.FileChange{}, &nodes.SpecMovedError{Files: []string{".ai/specs/reel/spec.md"}}
 }
 
-type specShown struct {
-	ID, Commit string
-	Files      []struct{ Path, Before, After string }
-}
-
-// The page carries the draft word for word and how it stands; a decided row carries no text.
+// The page of the specifications carries the draft word for word and how it stands.
 func TestTheDraftOfASpecIsCarriedToThePage(t *testing.T) {
 	p := serve(t)
 	d := &drafts{}
 	p.acts.Specs = d
-	draft, err := p.acts.Propose(p.agent, p.e.Project.ID, acts.ProposeInput{Kind: nodes.ProposeSpec, Spec: "reel", Reason: "agreed",
+	draft := p.propose(acts.ProposeInput{Kind: nodes.ProposeSpec, Spec: "reel", Reason: "agreed",
 		Edits: []nodes.SpecEdit{{File: "spec.md", Old: "old", New: "new"}}})
-	p.e.Must(err)
-	var l struct {
-		Rest, Decided []struct {
-			Spec      *specShown
-			Proposals []struct{ Spec *specShown }
-		}
+	list := p.show("/specs")
+	if len(list) != 1 {
+		t.Fatalf("%+v", list)
 	}
-	read := func() {
-		p.e.Get(p.at).Prop(p.e, "list", &l)
-	}
-	read()
-	if len(l.Rest) != 1 || len(l.Rest[0].Proposals) != 1 {
-		t.Fatalf("%+v", l)
-	}
-	spec := l.Rest[0].Proposals[0].Spec
+	spec := list[0].Spec
 	if spec == nil || spec.ID != "reel" || spec.Commit != "abc" || len(spec.Files) != 1 || spec.Files[0].Path != ".ai/specs/reel/spec.md" ||
 		spec.Files[0].Before != "# <b>old</b>\n" || spec.Files[0].After != "# <b>new</b>\n" {
 		t.Errorf("%+v", spec)
@@ -305,26 +266,18 @@ func TestTheDraftOfASpecIsCarriedToThePage(t *testing.T) {
 	if res.StatusCode != 200 || !slices.Equal(standing.Moved, []string{"spec.md"}) || standing.Blocked != "an open epic" || standing.Already || standing.Stale != "" {
 		t.Errorf("%d %+v", res.StatusCode, standing)
 	}
-	p.press(draft.ID, "take", `{}`)
-	var after struct {
-		Decided []struct {
-			Outcome string
-			Spec    *specShown
-		}
-	}
-	p.e.Get(p.at).Prop(p.e, "list", &after)
-	if len(after.Decided) != 1 || !strings.Contains(after.Decided[0].Outcome, "Nothing was sent") || after.Decided[0].Spec == nil ||
-		len(after.Decided[0].Spec.Files) != 1 || after.Decided[0].Spec.Files[0].Before != "" || after.Decided[0].Spec.Files[0].After != "" {
-		t.Errorf("%+v", after.Decided)
+	left, _ := p.press("/specs", draft.ID, "take", `{}`)
+	if got := p.ended(draft.ID); len(left) != 0 || !strings.Contains(got.Outcome, "Nothing was sent") {
+		t.Errorf("%+v %+v", left, got)
 	}
 }
 
-// The page of its own is gone; its address, kept in an agent's words, still leads to the list.
-func TestTheOldAddressLeadsToTheList(t *testing.T) {
+// The page of its own is gone; its address, kept in an agent's words, leads to the runs.
+func TestTheOldAddressLeadsToTheRuns(t *testing.T) {
 	t.Parallel()
 	p := serve(t)
-	got := p.e.Get("/projects/" + p.e.Project.ID + "/waiting")
-	if got.Status != 200 || got.Component != "Conversations" || got.URL != p.at {
+	got := p.e.Get(p.at + "/waiting")
+	if got.Status != 200 || got.Component != "Project" || got.URL != p.at {
 		t.Errorf("%d %q at %q", got.Status, got.Component, got.URL)
 	}
 }

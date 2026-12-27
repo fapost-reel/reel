@@ -21,23 +21,35 @@
 .discuss-gate { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
 /* The conversations of a project: the past ones, the terminal, what waits. */
-.talks { display: grid; grid-template-columns: minmax(200px, 256px) minmax(0, 1fr) minmax(240px, 340px); height: 100%; min-height: 0; overflow-wrap: anywhere; }
-.talks.two { grid-template-columns: minmax(200px, 256px) minmax(0, 1fr); }
+.talks { display: grid; grid-template-columns: minmax(200px, 256px) minmax(0, 1fr); height: 100%; min-height: 0; overflow-wrap: anywhere; }
 .talks > section { min-width: 0; min-height: 0; overflow: auto; }
 .talks-past { border-right: 1px solid var(--line); }
-.talks-spent { padding: 8px 12px; border-bottom: 1px solid var(--line); }
-.talk-row { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
-.talk-head, .talk-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.talks-spent { padding: 8px 12px; }
+.talks-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); }
+.talks-new .btn.primary { flex: 1; justify-content: center; }
+.talks-new p { flex-basis: 100%; }
+.talk-row { display: flex; align-items: center; padding-right: 6px; border-bottom: 1px solid var(--line); }
+.talk-row:hover, .talk-row.chosen { background: var(--sel); }
+.talk-pick { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.talk-told { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.talk-told h2 { font-size: 14px; }
+.talk-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.talk-head { position: relative; display: flex; align-items: center; gap: 8px; }
+.talk-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .talks-main { display: flex; flex-direction: column; gap: 8px; padding: 18px; }
 .talks-main .terminal-frame { flex: 1; height: auto; min-height: 320px; }
 .talks-main .empty { padding: 0; }
-.talks-waiting { border-left: 1px solid var(--line); }
+.talks-main .actions:empty { display: none; }
 .terminal-refused { overflow-wrap: anywhere; }
 .stale .talks { opacity: .5; }
 @media (max-width: 1099px) {
-    .talks, .talks.two { grid-template-columns: minmax(0, 1fr); height: auto; }
+    .talks { grid-template-columns: minmax(0, 1fr); height: auto; }
     .talks > section { overflow: visible; }
     .talks-main { order: -1; }
-    .talks-past, .talks-waiting { border: 0; border-top: 1px solid var(--line); }
+    .talks-past { border: 0; border-top: 1px solid var(--line); }
     .talks-main .terminal-frame { flex: none; height: clamp(320px, 60vh, 720px); }
 }
+/* The ring goes round the whole row, not across it before the dots. */
+.talk-pick:focus-visible { outline: none; }
+.talk-row:has(.talk-pick:focus-visible) { outline: 2px solid var(--acc); outline-offset: -2px; }
+.talks-past .queue-head { padding-inline: 12px; }

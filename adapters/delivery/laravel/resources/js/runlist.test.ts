@@ -124,7 +124,7 @@ describe('the list of runs', () => {
     it('has beside it, in the rail, the numbers the server counted', () => {
         const frame: Frame = {
             projects: [], project: project(), autopilot: { position: 'off', suspended: '', reach: 'merge' },
-            runs, now, waitingCount: 4, proposedCount: 2,
+            runs, now, waitingCount: { runs: 4, queue: 2, specs: 0 },
         }
         const rail = mount(AppLayout, { props: { frame, connection: 'live' } }).find('.rail').text()
         expect(rail).toContain('4')

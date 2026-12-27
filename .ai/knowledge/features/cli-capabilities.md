@@ -86,6 +86,8 @@ every CLI starts from: `env -i` with only `PATH` (the CLIs' directories, Homebre
   Without that variable and with `--session-id` the session is one file, `projects/<tree path, each other character as ->/<id>.jsonl` in the configuration directory. It
   survives a SIGKILL and goes on with `--resume` under another configuration directory, tree and model, once it is copied there; its first system prompt
   stands whatever a later start passes (`TestATalkGoesOn`).
+- Whose turn it is in a terminal is told by hooks in `--settings` (2.1.345, `TestTheCLITalks`): `UserPromptSubmit`, with the message on its standard input, when the person
+  sent one, `Stop` when the agent has answered, and `Notification` with `idle_prompt` after a minute of quiet. A turn broken off with Escape has no `Stop`.
 - A conversation about a project (2.1.345, inside the sandbox, `mock`, 2026-12-26; held by `TestTheCLIUsesReelsTools` and
   `TestTheCLIAttachesAPastedImage` in `adapters/runtime/claude-code/`): with `--strict-mcp-config --mcp-config <state>/mcp.json`
   and `--tools Bash,Read,Glob,Grep` in a terminal, the CLI starts `reel mcp --socket <path>` without a question and calls its tools;

@@ -127,6 +127,43 @@ func TestAConversationAboutTheProject(t *testing.T) {
 	})
 }
 
+// An agent is told the languages the person chose, after its instruction, and nothing where none is.
+func TestTheChosenLanguagesReachTheAgents(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d, l, _ := newConversations(t)
+		defer run(d.world, l)()
+		settle()
+		e := d.engine(d.store)
+		d.must(e.SetSpokenLanguage(d.ctx, "ru"))
+		d.must(e.SetDocumentsLanguage(d.ctx, "de"))
+		if err := e.SetSpokenLanguage(d.ctx, "xx"); !errors.Is(err, nodes.ErrRefused) {
+			t.Errorf("an unknown one: %v", err)
+		}
+		c, _ := d.converse(l, "")
+		told, isAfter := strings.CutPrefix(string(d.talker.talks[0].Instruction), string(process.Conversation()))
+		if !isAfter || !strings.Contains(told, "Speak Russian from your first message on.") || !strings.Contains(told, "Documents of the project you write in German, unless") {
+			t.Errorf("a conversation is told %q", told)
+		}
+		d.must(c.Close(d.ctx))
+
+		d.manual("a")
+		settle()
+		stages := 0
+		for _, req := range d.agent.requests() {
+			if req.Executor.Runtime == executors.Reel {
+				continue
+			}
+			stages++
+			if told := string(req.Language); !strings.Contains(told, "the questions, you write in Russian") || !strings.Contains(told, "in German when the project's knowledge names no language") {
+				t.Errorf("%s is told %q", req.Stage, told)
+			}
+		}
+		if stages == 0 {
+			t.Error("no stage was started")
+		}
+	})
+}
+
 // A past conversation is gone on with from what was said, which moves to the new one; where the
 // project keeps none nothing is on the disk and the end says so.
 func TestAPastConversationIsGoneOnWith(t *testing.T) {

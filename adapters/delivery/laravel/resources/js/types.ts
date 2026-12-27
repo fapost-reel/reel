@@ -46,6 +46,8 @@ export interface RunEntry {
     cardAsks?: boolean
     /** The server's word that nothing of the run goes on or waits for anybody. */
     finished?: boolean
+    /** An agent proposes something about it that waits for a press. */
+    proposed?: boolean
 }
 
 /** One of the runs of a task, as the page of any of them lists them. */
@@ -505,9 +507,7 @@ export interface Frame {
     autopilot: Autopilot
     runs: RunEntry[]
     /** How many runs of the project wait for the person. */
-    waitingCount?: number
-    /** The open proposals of agents, those about something that waits too. */
-    proposedCount?: number
+    waitingCount?: { runs: number; queue: number; specs: number }
     /** Stands over every page while the newest Telegram message did not certainly go out. */
     notice?: Notice | null
     /** When the server read this, by its clock. */
@@ -521,6 +521,8 @@ export interface ConversationLink {
     kind: 'task' | 'run' | 'proposal'
     task: string
     run: string
+    /** The page a proposal stands on, "" for the other kinds. */
+    place?: '' | 'runs' | 'queue' | 'specs'
 }
 
 /** One conversation about a project. */
@@ -551,6 +553,10 @@ export interface Alive {
     endsAt: string
     /** The CLI's estimate of what it cost so far, null where it said none. */
     spent: number | null
+    /** The agent waits for the person's word. */
+    waits?: boolean
+    /** The beginning of what the person first said, "" while they said nothing. */
+    topic?: string
 }
 
 /** What the conversations of the last 30 days cost, apart from the runs. */
@@ -756,10 +762,24 @@ export interface QueueItem {
     finished: boolean
     /** A pause was asked for, which a cancel takes back. */
     pauseAsked: boolean
+    /** A pause stands for its run, honoured or not yet. */
+    runPaused?: boolean
+    /** The pause its run waits at, which a resume names. */
+    paused?: { node: string; stop: number } | null
+    /** Where it waits on Jig's staging flow: "review", "staging" or "". */
+    parked?: string
     /** The unfinished run of Reel, "" for none, and its mode. */
     run: string
     mode: string
     waits: QueueWait[]
+    /** Its run whose stages are over while something of it goes on, "" for none. */
+    last?: string
+    /** That run asks whether to merge. */
+    asks?: boolean
+    /** The card of its issue on the team's board asks for the person's word. */
+    card?: boolean
+    /** It is under way and not in the queue. */
+    outside?: boolean
 }
 
 export interface Queue {
@@ -767,6 +787,8 @@ export interface Queue {
     error: string
     revision: number
     items: QueueItem[]
+    /** The tasks that are under way and not in the queue. */
+    beside?: QueueItem[]
     /** The task the advice names, "" with a reason. */
     next: string
     reason: string
@@ -774,6 +796,8 @@ export interface Queue {
     /** The tasks that run alone. */
     alone: string[]
     notQueued: number
+    /** The project is on Jig's staging flow. */
+    staging?: boolean
 }
 
 /** What a project without runs says of its queue. */
@@ -783,11 +807,11 @@ export interface FirstRun {
     why: string
 }
 
-/** An agent's proposal: what it lays ready for the person's press, and how that ended. */
+/** An agent's proposal: what it lays ready for the person's press. */
 export interface Proposal {
     id: number
     kind: 'answer' | 'cancel_run' | 'send' | 'merge' | 'close_task' | 'autopilot' | 'spec_edit'
-    /** The draft of an edit of a specification, only the paths once it is settled. */
+    /** The draft of an edit of a specification. */
     spec?: { id: string; commit: string; files: { path: string; before: string; after: string }[] } | null
     run: string
     task: string
@@ -796,44 +820,4 @@ export interface Proposal {
     madeAt: string
     answers: { id: string; choice: string }[]
     position: '' | 'stops' | 'free'
-    state: 'open' | 'taken' | 'declined' | 'refused' | 'replaced'
-    /** Why an open one no longer stands, "" while it does. */
-    why: string
-    /** How a settled one ended, and who by: "you", "reel" or "agent". */
-    outcome: string
-    by: string
-    settledAt: string | null
-}
-
-export interface WaitingQuestion {
-    id: string
-    text: string
-    options: string[]
-    recommended: string
-    reason: string
-}
-
-/** One thing that waits for the person, with the open proposals about it. */
-export interface WaitingItem {
-    kind: 'gate' | 'question' | 'send' | 'merge' | 'stop' | 'card' | 'proposal'
-    run: string
-    task: string
-    class: string
-    need: string
-    reason: string
-    stage: string
-    node: string
-    stop: number
-    at: string
-    questions: WaitingQuestion[]
-    unreadable: string
-    asked: Run['asked']
-    proposals: Proposal[]
-}
-
-export interface WaitingList {
-    important: WaitingItem[]
-    rest: WaitingItem[]
-    outdated: Proposal[]
-    decided: Proposal[]
 }

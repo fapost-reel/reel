@@ -107,6 +107,12 @@ type Conversation interface {
 	// Spent gives what the conversation has cost so far, as the runtime estimates it, without waiting
 	// for its end; known is false where it cannot say.
 	Spent() (usd float64, known bool)
+	// Waits reports whether the agent has ended its turn and waits for the person, false where the
+	// runtime cannot say.
+	Waits() bool
+	// Topic is the beginning of what the person first said, with no known secret in it: "" before they
+	// said anything, after the end, and where the runtime cannot say.
+	Topic() string
 	// Memory waits for the end of the conversation and gives its session for a later one, nil when
 	// Keep was false or nothing was said. Its bytes mean something to the runtime alone. A session that
 	// holds a known secret is not given: the error says so.

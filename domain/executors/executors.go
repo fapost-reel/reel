@@ -60,6 +60,9 @@ type Request struct {
 	// Instruction is the text the agent is told, InstructionVersion its digest.
 	InstructionVersion string
 	Instruction        []byte
+	// Language is what the agent is told after the instruction of the languages the person chose, nil
+	// for nothing. It is of the moment, so it is no part of the pinned instruction.
+	Language []byte
 	// Knowledge is what the stage is told about the project.
 	Knowledge []byte
 	Inputs    []Input

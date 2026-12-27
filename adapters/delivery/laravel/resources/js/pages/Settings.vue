@@ -9,6 +9,7 @@ import CheckPlace from '../components/CheckPlace.vue'
 import Command from '../components/Command.vue'
 import Dropdown from '../components/Dropdown.vue'
 import HomeTools from '../components/HomeTools.vue'
+import Icon from '../components/Icon.vue'
 import ProjectScripts from '../components/ProjectScripts.vue'
 import SettingRow from '../components/SettingRow.vue'
 import TeamSettings from '../components/TeamSettings.vue'
@@ -63,6 +64,12 @@ onMounted(async () => {
     }
 })
 
+/**
+ * The tab: the team's settings, or the person's own for this project. It opens at the person's own, where
+ * most links to this page lead; the address ends in #team for the other.
+ */
+const ofTeam = ref(location.hash === '#team')
+
 const base = ref('')
 async function askBase() {
     base.value = ''
@@ -73,6 +80,8 @@ async function askBase() {
         base.value = `git.base_branch could not be compared with the default branch on ${said.value.service}. Reload the page to try again.`
     }
 }
+/** Something among the team's settings holds runs back, which has to be seen from the other tab too. */
+const holds = computed(() => !!props.team.holds || !!base.value || props.team.state === 'unreadable')
 watch(() => [props.team.askBase, props.team.commit, props.autopilot.reach], askBase, { immediate: true })
 // What holds runs back depends on the level, which may be moved elsewhere.
 watch(
@@ -83,8 +92,15 @@ watch(
 
 <template>
     <AppLayout :frame="$props" :connection="connection" section="settings">
-        <template #title><h1>Settings</h1></template>
-        <div class="settings">
+        <template #title>
+            <h1>Settings</h1>
+            <div class="seg" role="group" aria-label="Whose settings">
+                <button type="button" :aria-pressed="!ofTeam" @click="ofTeam = false">Yours</button>
+                <button type="button" :aria-pressed="ofTeam" @click="ofTeam = true">Team<template v-if="holds"> <Icon name="failed" class="tone-fail" /><span class="sr">, something there holds the work back</span></template></button>
+            </div>
+        </template>
+        <!-- Hidden and not taken away: what was typed and not sent yet stays. -->
+        <div v-show="!ofTeam" class="settings">
             <section aria-labelledby="own-settings">
                 <h2 id="own-settings">Your settings for {{ project.name }}</h2>
                 <p class="set-note c3">On this Mac only. Each one is saved as soon as you change it.</p>
@@ -149,9 +165,11 @@ watch(
             </section>
             <CheckPlace :key="project.id" :address="address('')" />
             <HomeTools :key="project.id" :address="address('')" />
+        </div>
+        <div v-show="ofTeam" class="settings">
+            <TeamSettings :key="project.id" :team="team" :base="base" :change="teamChange ?? null" :address="address('')" :level="autopilot.reach" />
             <ProjectScripts :key="project.id" :address="address('')" />
             <BoardSettings :key="project.id" :address="address('')" />
-            <TeamSettings :key="project.id" :team="team" :base="base" :change="teamChange ?? null" :address="address('')" :level="autopilot.reach" />
         </div>
     </AppLayout>
 </template>

@@ -244,6 +244,8 @@ func (h *Handler) SetAccount(r *web.Request) *web.Response {
 
 type startForm struct {
 	Task string `json:"task"`
+	// Stay leaves the person on the page they started it from, as the board of the queue.
+	Stay bool `json:"stay"`
 }
 
 // Start starts a manual run of a task and leads to it.
@@ -264,6 +266,9 @@ func (h *Handler) Start(r *web.Request) *web.Response {
 	case err != nil:
 		h.Log.Info("a run was not started", "project", id, "task", form.Task, "error", err)
 		return web.Invalid("start", said(err))
+	}
+	if form.Stay {
+		return web.Back()
 	}
 	return web.Redirect("/projects/" + id + "/runs/" + run.ID)
 }

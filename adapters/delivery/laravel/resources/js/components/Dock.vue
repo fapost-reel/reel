@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { minutes } from '../format'
+import { minutes, moment } from '../format'
 import { asked, saidBy } from '../status'
-import type { DocumentKind, Finding, Question, Said, Talk, Waiting } from '../types'
+import type { DocumentKind, Finding, Proposal, Question, Said, Talk, Waiting } from '../types'
 import CancelAsk from './CancelAsk.vue'
 import GateAsk from './GateAsk.vue'
 import Icon from './Icon.vue'
@@ -12,10 +12,11 @@ import SendPreview from './SendPreview.vue'
 
 /** What the run waits for the person to decide, and the ways to decide it. */
 // address is the run's, where what it would send is asked for.
+// draft: an agent's draft of the answers, or its proposal to send.
 // away: its tab is not the one that is shown, so no key may answer here.
 // pause: a pause that was asked for and is honoured after the answer. stopped: who stopped the stage.
-const props = defineProps<{ waiting: Waiting; runClass: string; busy: boolean; address?: string; findings?: Finding[]; away?: boolean; pause?: boolean; stopped?: Said | null; talk?: Talk | null; talking?: boolean; unread?: DocumentKind[] }>()
-const emit = defineEmits<{ act: [path: string, data: Record<string, unknown>]; discuss: [node: string, stage: string]; read: [document: DocumentKind] }>()
+const props = defineProps<{ waiting: Waiting; runClass: string; busy: boolean; address?: string; findings?: Finding[]; away?: boolean; pause?: boolean; stopped?: Said | null; talk?: Talk | null; talking?: boolean; unread?: DocumentKind[]; draft?: Proposal | null }>()
+const emit = defineEmits<{ act: [path: string, data: Record<string, unknown>]; discuss: [node: string, stage: string]; read: [document: DocumentKind]; dismiss: [proposal: Proposal] }>()
 
 /** The run waits for the word on the class the agent judged; it has none of its own yet. */
 const unjudged = computed(() => props.waiting.need === 'class' && !props.runClass)
@@ -73,17 +74,35 @@ const chosen = ref<Record<string, number | 'own'>>({})
 const own = ref<Record<string, string>>({})
 /** The question the digits choose in. */
 const active = ref(0)
+let touched = false
+function fill() {
+    chosen.value = {}
+    own.value = {}
+    for (const q of props.waiting.questions) {
+        const drafted = props.draft?.answers.find((a) => a.id === q.id)?.choice
+        const option = q.options.indexOf(drafted ?? q.recommended)
+        chosen.value[q.id] = drafted !== undefined && option < 0 ? 'own' : option
+        if (chosen.value[q.id] === 'own') own.value[q.id] = drafted!
+    }
+}
 
 // Another stop asks anew; the same stop, read again, keeps what the person chose.
 watch(
     () => [props.waiting.node, props.waiting.stop, props.waiting.questions.map((q) => q.id).join()].join(),
     () => {
-        chosen.value = Object.fromEntries(props.waiting.questions.map((q) => [q.id, q.options.indexOf(q.recommended)]))
-        own.value = {}
+        touched = false
+        fill()
         reasons.value = {}
         active.value = 0
     },
     { immediate: true },
+)
+// A draft that arrives under what the person chose or typed does not take its place.
+watch(
+    () => JSON.stringify(props.draft?.answers),
+    () => {
+        if (!touched) fill()
+    },
 )
 
 const answerTo = (q: Question) => {
@@ -113,11 +132,13 @@ function answer() {
 }
 
 function choose(question: number, option: number) {
+    touched = true
     chosen.value[props.waiting.questions[question].id] = option
     active.value = question
 }
 
 function write(question: number) {
+    touched = true
     const q = props.waiting.questions[question]
     chosen.value[q.id] = own.value[q.id]?.trim() ? 'own' : q.options.indexOf(q.recommended)
     active.value = question
@@ -171,6 +192,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
             There is no route for {{ waiting.raised }} in this project yet, so nothing was started. Choose another class or cancel the run.
         </p>
 
+        <div v-if="draft" :id="'proposal-' + draft.id" class="proposal">
+            <p class="c2">{{ draft.kind === 'answer' ? 'An agent drafted the answer' : 'An agent proposes to send it' }} ({{ draft.client }}), {{ moment(draft.madeAt) }}.<template v-if="draft.kind === 'answer'"> Edit it before you answer.</template></p>
+            <p>{{ draft.reason }}</p>
+            <button type="button" class="btn small" :disabled="busy" @click="emit('dismiss', draft)">Dismiss {{ draft.kind === 'answer' ? 'the draft' : 'the proposal' }}</button>
+        </div>
         <template v-if="waiting.questions.length">
             <div v-for="(q, n) in waiting.questions" :key="waiting.stop + q.id" class="question" :class="{ active: waiting.questions.length > 1 && n === active }">
                 <h2>{{ q.text }}</h2>

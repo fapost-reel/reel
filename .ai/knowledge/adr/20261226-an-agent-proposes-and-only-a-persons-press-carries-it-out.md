@@ -13,8 +13,7 @@ paths:
   - adapters/delivery/laravel/resources/js/components/ProposalRow.vue
   - adapters/delivery/laravel/resources/js/proposal.ts
   - adapters/store/sqlite/proposals.go
-  - adapters/delivery/laravel/resources/js/components/WaitingList.vue
-summary: An agent lays a step only the person presses ready with propose, as a record that changes nothing; the person takes, edits or declines it beside the conversations; one list and count of what waits.
+summary: "An agent lays a step only the person presses ready with propose, as a record that changes nothing; the person takes, edits or declines it; one list and count of what waits. Where it stands: adr-20261227-what-waits-stands-where-it-is-about."
 reviewed_at: 2026-12-26
 ---
 # An agent proposes and only a person's press carries it out
