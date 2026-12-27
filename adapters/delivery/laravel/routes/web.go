@@ -74,6 +74,8 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/release/add", h.Release.Add).Timeout(0)
 	r.Get("/projects/{project}/release/found", h.Release.Found).Timeout(0)
 	// The draft of a fault report and the check of the person's edit: nothing is sent, kept or logged.
+	r.Get("/report", h.Report.Show)
+	r.Post("/report/check", h.Report.Check)
 	r.Get("/projects/{project}/report", h.Report.Show)
 	r.Post("/projects/{project}/report/check", h.Report.Check)
 	r.Get("/projects/{project}/specs", h.Specs.Show)
@@ -171,6 +173,8 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/reel/dismiss", h.Settings.DismissFailed)
 	r.Post("/reel/login", h.Settings.SetLogin)
 	r.Post("/machine/parallel", h.Settings.MachineParallel)
+	r.Post("/machine/spoken-language", h.Settings.SpokenLanguage)
+	r.Post("/machine/documents-language", h.Settings.DocumentsLanguage)
 	r.Post("/machine/notices", h.Settings.Notify)
 	r.Post("/machine/telegram/token", h.Settings.SaveToken)
 	r.Post("/machine/telegram/remove", h.Settings.RemoveToken)

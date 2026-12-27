@@ -78,6 +78,35 @@ func (e *Engine) SetMachineParallel(ctx context.Context, n int) error {
 	})
 }
 
+// SetSpokenLanguage chooses the language agents speak to the person in, "" for the one they write in.
+// Only a person does.
+func (e *Engine) SetSpokenLanguage(ctx context.Context, code string) error {
+	return e.setLanguage(ctx, code, "machine.spoken_language", func(m *Machine) *string { return &m.Spoken })
+}
+
+// SetDocumentsLanguage chooses the language of documents in projects that name none, "" for the
+// brief's. Only a person does.
+func (e *Engine) SetDocumentsLanguage(ctx context.Context, code string) error {
+	return e.setLanguage(ctx, code, "machine.documents_language", func(m *Machine) *string { return &m.Documents })
+}
+
+func (e *Engine) setLanguage(ctx context.Context, code, kind string, of func(*Machine) *string) error {
+	if code != "" && settings.LanguageName(code) == "" {
+		return fmt.Errorf("%w: Reel knows no language %q", ErrRefused, code)
+	}
+	return e.write(ctx, journal.Person, func(c *change) error {
+		m, err := c.Machine()
+		if err != nil || *of(&m) == code {
+			return err
+		}
+		*of(&m) = code
+		if err := c.UpdateMachine(m); err != nil {
+			return err
+		}
+		return c.event(journal.Scope{}, kind, code)
+	})
+}
+
 // SetDepth moves how much of its routes a person's tasks of the project take unless one says so
 // itself. A hotfix is one task's and no setting. A run that has started keeps its route.
 func (e *Engine) SetDepth(ctx context.Context, project string, depth process.Depth) error {

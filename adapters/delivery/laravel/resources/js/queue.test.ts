@@ -17,6 +17,8 @@ vi.mock('@inertiajs/vue3', () => ({
 }))
 enableAutoUnmount(afterEach)
 beforeEach(() => {
+    // These are about the list; the board, which stands first, has tests of its own.
+    localStorage.setItem('reel.queue.board', 'no')
     vi.mocked(router.post).mockReset()
     reload.mockClear()
     document.body.innerHTML = ''

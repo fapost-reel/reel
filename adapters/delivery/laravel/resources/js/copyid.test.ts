@@ -23,6 +23,7 @@ enableAutoUnmount(afterEach)
 const writeText = vi.fn()
 const clipboard = (value: unknown) => Object.defineProperty(navigator, 'clipboard', { value, configurable: true })
 beforeEach(() => {
+    localStorage.setItem('reel.queue.board', 'no')
     writeText.mockReset().mockResolvedValue(undefined)
     clipboard({ writeText })
     server.ask.mockReset().mockImplementation(async () => JSON.parse(answered))

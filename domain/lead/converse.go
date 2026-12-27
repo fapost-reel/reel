@@ -140,8 +140,12 @@ func (l *Leader) Converse(ctx context.Context, project, name, previous string) (
 			shutOnce()
 		}
 	}()
+	instruction, err := l.inLanguage(ctx, process.Conversation())
+	if err != nil {
+		return nil, err
+	}
 	talk := executors.Talk{
-		Attempt: name, Executor: executor, Instruction: process.Conversation(), Keep: l.keeps(p), Tools: tools,
+		Attempt: name, Executor: executor, Instruction: instruction, Keep: l.keeps(p), Tools: tools,
 		ReadOnly: true, Reel: &executors.ReelTools{Socket: socket, Program: l.Program},
 	}
 	var says []string

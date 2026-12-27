@@ -49,6 +49,23 @@ func Proposed(b Base) []Proposal {
 	return out
 }
 
+// InForce lists what the stages are given or offered: the global documents that are there, in Jig's
+// order, then the others by their paths.
+func InForce(b Base) []string {
+	var out []string
+	for _, p := range globals {
+		if _, there := b.Docs[p]; there {
+			out = append(out, p)
+		}
+	}
+	for _, d := range closed(b) {
+		if inForce(d.get("status")) {
+			out = append(out, d.path)
+		}
+	}
+	return out
+}
+
 func (b Base) sourceState(d document) string {
 	source := d.get("source")
 	switch {

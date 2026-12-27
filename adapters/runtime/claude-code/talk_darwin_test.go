@@ -140,6 +140,9 @@ func TestTheCLITalks(t *testing.T) {
 	if body := talk.next("after the typing"); !strings.Contains(body.messages, typed) {
 		t.Error("what was typed is not in the request")
 	}
+	if got := talk.Topic(); got != typed {
+		t.Errorf("the topic is %q", got)
+	}
 	// The agent writes its brief where it was told, with no question of the CLI's in the way.
 	select {
 	case <-talk.Done():

@@ -113,6 +113,16 @@ type machine struct {
 	Token    token  `json:"token"`
 	Address  string `json:"address"`
 	Data     string `json:"data"`
+	// Spoken and Documents are codes of Languages, "" for none chosen.
+	Spoken    string     `json:"spoken"`
+	Documents string     `json:"documents"`
+	Languages []language `json:"languages"`
+}
+
+type language struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+	Own  string `json:"own"`
 }
 
 // Machine is the page "This Mac", inside a project's frame.
@@ -141,7 +151,11 @@ func (h *Handler) Machine(r *web.Request) *web.Response {
 	props["reel"] = h.reel(r, f.Projects, running)
 	// Lazy, so that a live refresh of the frame asks the Keychain nothing.
 	props["machine"] = inertia.Lazy(func(ctx context.Context) (machine, error) {
-		return machine{Parallel: set.Parallel, Token: h.token(ctx), Address: h.Address, Data: h.Data}, nil
+		out := machine{Parallel: set.Parallel, Token: h.token(ctx), Address: h.Address, Data: h.Data, Spoken: set.Spoken, Documents: set.Documents}
+		for _, l := range rules.Languages() {
+			out.Languages = append(out.Languages, language(l))
+		}
+		return out, nil
 	})
 	props["bot"] = inertia.Lazy(h.bot)
 	if h.Programs != nil && h.Missing != nil {

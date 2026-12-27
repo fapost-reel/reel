@@ -86,6 +86,23 @@ func TestEachSettingIsSavedAndRefused(t *testing.T) {
 		}
 	}
 
+	for _, c := range []struct {
+		to, field string
+		stored    func() string
+	}{
+		{"/machine/spoken-language", "spoken_language", func() string { _, m := kept(e); return m.Spoken }},
+		{"/machine/documents-language", "documents_language", func() string { _, m := kept(e); return m.Documents }},
+	} {
+		for _, code := range []string{"ru", "", "de"} {
+			if page := post(c.to, "value", code); refusal(e, page, c.field) != "" || c.stored() != code {
+				t.Errorf("%s to %q: %q, kept %q", c.field, code, refusal(e, page, c.field), c.stored())
+			}
+		}
+		if page := post(c.to, "value", "Klingon"); refusal(e, page, c.field) == "" || c.stored() != "de" {
+			t.Errorf("%s of an unknown one: %q, kept %q", c.field, refusal(e, page, c.field), c.stored())
+		}
+	}
+
 	var shown own
 	e.Get(at).Prop(t, "own", &shown)
 	if shown.Parallel != 64 || shown.ChecksWait != 1440 {

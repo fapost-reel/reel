@@ -1030,6 +1030,9 @@ func (l *Leader) request(ctx context.Context, run nodes.Run, node nodes.Node, st
 	if req.Instruction, err = l.Engine.Instruction(ctx, node.ID); err != nil {
 		return req, told, err
 	}
+	if req.Language, err = l.stageLanguage(ctx); err != nil {
+		return req, told, err
+	}
 	if told, err = l.Engine.Knowledge(ctx, run.ID, node.Stage, req.Inputs); err != nil {
 		return req, told, err
 	}

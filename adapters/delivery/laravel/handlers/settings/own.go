@@ -149,6 +149,31 @@ func (h *Handler) Conversations(r *web.Request) *web.Response {
 	return web.Back()
 }
 
+// SpokenLanguage and DocumentsLanguage choose the languages of the agents on this machine.
+func (h *Handler) SpokenLanguage(r *web.Request) *web.Response {
+	return h.language(r, "spoken_language", h.Engine.SetSpokenLanguage)
+}
+
+func (h *Handler) DocumentsLanguage(r *web.Request) *web.Response {
+	return h.language(r, "documents_language", h.Engine.SetDocumentsLanguage)
+}
+
+func (h *Handler) language(r *web.Request, field string, to func(context.Context, string) error) *web.Response {
+	form, err := r.Bind[struct {
+		Value string `json:"value"`
+	}]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	switch err := to(r, form.Value); {
+	case errors.Is(err, nodes.ErrRefused):
+		return web.Invalid(field, sentence(err))
+	case err != nil:
+		return frame.Fail(err)
+	}
+	return web.Back()
+}
+
 // MachineParallel moves how many autopilot runs run at a time on this machine.
 func (h *Handler) MachineParallel(r *web.Request) *web.Response {
 	return set(r, "machine_parallel", rules.MaxMachineParallel, func(n int) error { return h.Engine.SetMachineParallel(r, n) })

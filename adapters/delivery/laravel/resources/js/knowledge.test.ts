@@ -3,7 +3,7 @@ import { router } from '@inertiajs/vue3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref, type Ref } from 'vue'
 import answered from './knowledge.fixture.json?raw'
-import type { Doc, Read, SentSet } from './knowledge'
+import type { Doc, Kept, Read, SentSet } from './knowledge'
 import Knowledge from './pages/Knowledge.vue'
 
 const server = vi.hoisted(() => ({ ask: vi.fn(), connection: undefined as unknown as Ref<string>, request: undefined as undefined | (() => { only: string[] }) }))
@@ -31,6 +31,8 @@ const API = 'convention-api'
 let answer: Read
 beforeEach(() => {
     sessionStorage.clear()
+    // The tab of the decisions, which these tests are about.
+    localStorage.setItem('reel.knowledge.deciding', 'yes')
     document.body.innerHTML = ''
     answer = fixture().documents
     server.connection = ref('live')
@@ -134,6 +136,84 @@ describe('a document on the knowledge page', () => {
         const page = await show()
         await open(page, RULES)
         expect(page.findAll('.nod').map((n) => n.attributes('title'))).toEqual(Array(2).fill('The document names no type'))
+    })
+})
+
+describe('the knowledge in force', () => {
+    const kept = (path: string, title: string, more: Partial<Kept> = {}): Kept => ({
+        path: '.ai/knowledge/' + path, id: path, type: '', title, domains: [], text: '---\nid: ' + path + '\n---\n# ' + title + '\n', source: '', state: '', linked: '', binds: [], total: 0, ...more,
+    })
+    const names = (page: Page) => page.findAll('.know-tree .arts-item').map((i) => i.text())
+    const inForce = async () => {
+        localStorage.setItem('reel.knowledge.deciding', 'no')
+        return show()
+    }
+    beforeEach(() => {
+        answer = { ...answer, kept: [
+            kept('GLOSSARY.md', 'Glossary'), kept('adr/1-old.md', 'First'), kept('adr/2-new.md', 'Second', { text: '# Second\n\nSee [the first](1-old.md#why), [a page](https://x.test) and [the code](../../main.go).\n' }),
+            kept('features/pay.md', 'Payments', { type: 'feature', text: '---\nid: x\n---\n# Payments\n\nThree tries.\n' }), kept('features/find.md', 'Finding'),
+        ] }
+    })
+
+    it('stands first, as a tree, with the newest decision above', async () => {
+        localStorage.clear()
+        const page = await show()
+        expect(names(page)).toEqual(['Glossary', 'Second', 'First', 'Finding', 'Payments'])
+        expect(page.findAll('.know-tree summary').map((s) => s.text())).toEqual(['Decisions 2', 'Features 2'])
+        expect(page.find('.know-send').exists()).toBe(false)
+        expect(page.find('.seg .know-count').text()).toBe(String(answer.docs.length))
+        await page.findAll('.seg button')[1].trigger('click')
+        expect(page.find('.know-tree').exists()).toBe(false)
+        expect(page.find('.know-send').exists()).toBe(true)
+    })
+
+    it('is read without its front matter and with its title once', async () => {
+        const page = await inForce()
+        await page.findAll('.know-tree .arts-item')[4].trigger('click')
+        expect(page.find('.know-doc h2').text()).toBe('Payments')
+        expect(page.find('.prose').text()).toBe('Three tries.')
+        expect(document.activeElement).toBe(page.find('.know-doc h2').element)
+    })
+
+    it('leads to another document in force and to the web, and to nothing else', async () => {
+        const page = await inForce()
+        await page.findAll('.know-tree .arts-item')[1].trigger('click')
+        expect(page.findAll('.prose a').map((a) => a.attributes('href'))).toEqual(['https://x.test'])
+        const [first, ...more] = page.findAll('.prose .prose-link')
+        expect(more).toHaveLength(0)
+        await first.trigger('click')
+        await flushPromises()
+        expect(page.find('.know-doc h2').text()).toBe('First')
+    })
+
+    it('is found by any of its words', async () => {
+        const page = await inForce()
+        await page.find('.know-tree input').setValue('TRIES three')
+        expect(names(page)).toEqual(['Payments'])
+        await page.find('.know-tree input').setValue('nowhere')
+        expect(page.find('.know-tree').text()).toContain('Nothing holds these words.')
+    })
+
+    it('begins with a long shelf folded, and a search opens it', async () => {
+        answer.kept = [...Array.from({ length: 16 }, (_, i) => kept('adr/' + i + '.md', 'Choice ' + i)), kept('features/pay.md', 'Payments')]
+        const page = await inForce()
+        const open = () => page.findAll('.know-tree details').map((d) => (d.element as HTMLDetailsElement).open)
+        expect(open()).toEqual([false, true])
+        await page.find('.know-tree input').setValue('choice 1')
+        expect(open()).toEqual([true])
+    })
+
+    it('shows the linked file and leads to its decision', async () => {
+        answer.kept = [kept('conventions/api.md', 'API', { source: 'docs/api.md', state: 'changed', linked: '# API\n\n- pages of 50\n' })]
+        const page = await inForce()
+        expect(page.find('.know-text li').text()).toBe('pages of 50')
+        await page.find('.know-text .know-note button').trigger('click')
+        expect(page.find('.know-list').exists()).toBe(true)
+    })
+
+    it('says that there is none', async () => {
+        answer.kept = []
+        expect((await inForce()).text()).toContain('No knowledge in force')
     })
 })
 

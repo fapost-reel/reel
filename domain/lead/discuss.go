@@ -367,8 +367,12 @@ func (l *Leader) openStep(ctx context.Context, s subject, name string) (*stepTal
 	if err != nil {
 		return nil, err
 	}
+	instruction, err := l.inLanguage(ctx, process.Discuss())
+	if err != nil {
+		return nil, err
+	}
 	talk := executors.Talk{
-		Attempt: name, Executor: s.executor, Instruction: process.Discuss(), Files: given.files, Patch: given.patch,
+		Attempt: name, Executor: s.executor, Instruction: instruction, Files: given.files, Patch: given.patch,
 		Keep: l.keeps(s.project), Tools: tools,
 	}
 	if redo.Why == "" {

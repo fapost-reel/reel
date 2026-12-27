@@ -36,6 +36,7 @@ const sum = (metric: string) => props.run.sums.find((s) => s.metric === metric)
             <Status :said="runExecution(run.status, run.need)" /><b>{{ step.stage }}</b><span class="c2">{{ step.at }} of {{ run.stages.length }}</span>
         </button>
         <Status v-else :said="runExecution(run.status, run.need)" />
+        <slot />
         <Status :said="evaluation(run.evaluation)" />
         <Status :said="acceptance(run.acceptance)" />
         <dl class="metrics">

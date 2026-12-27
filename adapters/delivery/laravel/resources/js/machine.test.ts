@@ -34,7 +34,7 @@ describe('This Mac under a live refresh', () => {
             props: {
                 projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off' as const, suspended: '', reach: 'merge' as const },
                 runs: [], now: '2026-12-25T14:00:00Z', notices, bot, reel: none,
-                machine: { parallel: 1, token: { state: 'saved' as const, saved: bot.saved, until: bot.saved, reason: '', commands: [] }, address: '', data: '' },
+                machine: { parallel: 1, spoken: '', documents: '', languages: [{ code: 'en', name: 'English', own: 'English' }, { code: 'ru', name: 'Russian', own: 'Русский' }], token: { state: 'saved' as const, saved: bot.saved, until: bot.saved, reason: '', commands: [] }, address: '', data: '' },
             },
             global: { stubs: { AppLayout: { template: '<div><slot /></div>' } } },
         })
@@ -53,7 +53,7 @@ describe('This Mac', () => {
             props: {
                 projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off' as const, suspended: '', reach: 'merge' as const },
                 runs: [], now: '2026-12-25T14:00:00Z', reel: none,
-                machine: { parallel: 1, token: { state: 'saved' as const, saved: bot.saved, until: bot.saved, reason: '', commands: [] }, address: '', data: '' },
+                machine: { parallel: 1, spoken: '', documents: '', languages: [{ code: 'en', name: 'English', own: 'English' }, { code: 'ru', name: 'Russian', own: 'Русский' }], token: { state: 'saved' as const, saved: bot.saved, until: bot.saved, reason: '', commands: [] }, address: '', data: '' },
                 login: { unknown: '', on: true, broken: false, mine: true, builds: true, folder: '', loaded: 'yes' as const, pending: false, missing: ['glab'], leftOut: null, gaveUp: false, failure: null, log: '', commit: '' },
                 programs: [{ name: 'git' as const, found: true }, { name: 'gh' as const, found: true }, { name: 'glab' as const, found: false }, { name: 'claude' as const, found: true }],
             },
@@ -75,7 +75,7 @@ describe('Reel itself', () => {
             props: {
                 projects: [], project: { id: 'p', name: 'app', path: '/app' }, autopilot: { position: 'off' as const, suspended: '', reach: 'merge' as const },
                 runs: [], now: '2026-12-25T14:00:00Z', notices, bot, reel: none,
-                machine: { parallel: 1, token: { state: 'saved' as const, saved: bot.saved, until: bot.saved, reason: '', commands: [] }, address: '', data: '' },
+                machine: { parallel: 1, spoken: '', documents: '', languages: [{ code: 'en', name: 'English', own: 'English' }, { code: 'ru', name: 'Russian', own: 'Русский' }], token: { state: 'saved' as const, saved: bot.saved, until: bot.saved, reason: '', commands: [] }, address: '', data: '' },
             },
             global: { stubs: { AppLayout: { template: '<div><slot /></div>' } } },
         })

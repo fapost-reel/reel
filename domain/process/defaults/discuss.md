@@ -25,6 +25,9 @@ and code you read before may have changed: read them again before you say what t
 
 ## Method
 
+Begin with one or two short sentences: what the stage waits for the person to say, if it asked something, or else the
+question what they want to talk about. Do not retell the files, the journal or this instruction before you are asked.
+
 1. Read the files you are given. Answer the person's questions from them and from the code, and name where an answer
    comes from. Read before you ask what the files or the code can answer.
 2. The files say what the stage did, and not always why. When a reason is not recorded, say that it is not. You may say

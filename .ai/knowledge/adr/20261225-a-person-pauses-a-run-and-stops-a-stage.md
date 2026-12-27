@@ -40,7 +40,8 @@ Approved by the owner at the gate, 2026-12-24.
 
 It extends adr-20261222-a-project-autopilot-has-two-modes: an attempt a person asked to stop is outside its one repeat of an unknown outcome.
 
-Differences from Jig: a run that waits for a person takes no new pause; nothing is stashed; a pause in Jig's files or queue does not reach a run of
+Differences from Jig: a run that waits for a person takes that person's pause, which holds once they have answered, but no agent's, which would stand in
+the way of the answer (the owner, 2026-12-27; before that it took none); nothing is stashed; a pause in Jig's files or queue does not reach a run of
 Reel; a pause holds the merge; a second pause does nothing instead of being refused.
 
 A conversation holds a run by a second kind of pause, whose end lifts it (adr-20261225-a-person-talks-about-a-step-and-the-stage-runs-again).

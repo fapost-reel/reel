@@ -105,6 +105,9 @@ type Machine struct {
 	NoticesAfter int64
 	// SharedFolder is the folder of this Mac that Devilbox was last seen to share, "" when none was.
 	SharedFolder string
+	// Spoken is the code of the language agents speak to the person in, Documents of the one they write
+	// documents in where the project names none; "" for neither chosen (settings.Languages).
+	Spoken, Documents string
 }
 
 // Task is a task folder of Jig and Reel's record of it. Its text and class are the file's.

@@ -163,6 +163,7 @@ func migrations() []db.Migration {
 			"alter table projects add column board_since integer not null default 0",
 			"alter table projects add column board_leads text not null default ''",
 			"create table silences (what text primary key, since text not null, looks integer not null) strict"),
+		statements("0028_languages", languageRecords...),
 	}
 }
 
@@ -346,6 +347,12 @@ var placeRecords = []string{
 	"alter table projects add column place_consent text not null default ''",
 	"alter table projects add column tampered text not null default ''",
 	"alter table machine add column shared_folder text not null default ''",
+}
+
+// languageRecords are the languages a person chose for what agents say and for documents, "" for none.
+var languageRecords = []string{
+	"alter table machine add column spoken_language text not null default ''",
+	"alter table machine add column documents_language text not null default ''",
 }
 
 func statements(name string, all ...string) db.Migration {

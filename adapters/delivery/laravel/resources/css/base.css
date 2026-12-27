@@ -62,7 +62,7 @@ button, input { font: inherit; color: inherit; }
 }
 .dropdown-button:hover { background: var(--sel); }
 .dropdown-button:disabled { opacity: .45; cursor: default; }
-.dropdown-button.empty { color: var(--ink3); }
+.dropdown-button.unset { color: var(--ink3); }
 .dropdown-button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dropdown-button > .icon { flex: none; color: var(--ink2); transition: transform 160ms; }
 .dropdown-button[aria-expanded='true'] > .icon { transform: rotate(180deg); }
@@ -74,7 +74,7 @@ button, input { font: inherit; color: inherit; }
 .dropdown-list.up { top: auto; bottom: calc(100% + 4px); }
 .dropdown-list .field { appearance: none; margin-bottom: 8px; background: var(--pane); }
 .dropdown-list .field::-webkit-search-cancel-button { display: none; }
-.dropdown-list ul { max-height: min(360px, 60vh); padding: 0; overflow: auto; list-style: none; }
+.dropdown-list ul { max-height: min(360px, 60vh, var(--room)); padding: 0; overflow: auto; list-style: none; }
 .dropdown-row { display: flex; align-items: center; gap: 8px; min-height: var(--control-height); padding: 4px 8px; border-radius: 6px; overflow-wrap: anywhere; cursor: pointer; }
 .dropdown-row > span { min-width: 0; }
 .dropdown-row small { display: block; font-size: 12.5px; font-weight: 400; }
@@ -82,13 +82,19 @@ button, input { font: inherit; color: inherit; }
 .dropdown-row.at { background: var(--sel); }
 .dropdown-row.chosen { font-weight: 600; }
 .dropdown.compact { width: 32px; }
-.dropdown.compact .dropdown-button { justify-content: center; height: 32px; padding: 0; border-color: transparent; border-radius: 6px; background: none; color: var(--ink2); }
+.dropdown.compact .dropdown-button { gap: 0; width: auto; min-width: 32px; height: 32px; padding: 0 8px; border-color: transparent; border-radius: 6px; background: none; color: var(--ink2); }
 .dropdown.compact .dropdown-button:is(:hover, [aria-expanded='true']) { background: var(--sel); color: var(--ink); }
 .dropdown.compact .dropdown-button > .icon { color: inherit; transform: none; }
 .dropdown.compact .dropdown-list { z-index: 4; right: auto; width: max-content; min-width: 160px; }
 @media (max-width: 719px) {
     .dropdown.compact .dropdown-list { left: auto; right: 0; }
 }
+.menu { display: inline-flex; flex: none; }
+.menu-list { position: fixed; z-index: 20; display: flex; flex-direction: column; min-width: 180px; max-width: min(360px, 90vw); max-height: 60vh; padding: 4px; overflow: auto; border: 1px solid var(--line2); border-radius: var(--radius-control); background: var(--raise); box-shadow: 0 8px 24px var(--line); }
+.menu-row { display: block; padding: 7px 10px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; text-align: left; text-decoration: none; overflow-wrap: anywhere; cursor: pointer; }
+.menu-row:is(:hover, :focus-visible) { background: var(--sel); }
+.menu-row.danger { color: var(--fail); }
+.menu-row:disabled { opacity: .45; cursor: default; }
 .dropdown-none { padding: 4px 8px; }
 /* The button beside a task's id. Its words lie over the page, above the rows below, so that nothing moves. */
 .copy-id { display: inline-block; position: relative; vertical-align: middle; }
@@ -148,3 +154,4 @@ button, input { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+.fault-report section { display: flex; flex-direction: column; gap: 8px; }

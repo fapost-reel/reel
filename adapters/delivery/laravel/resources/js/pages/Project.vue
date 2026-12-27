@@ -21,21 +21,24 @@ import OutsidePanel from '../components/OutsidePanel.vue'
 import Paused from '../components/Paused.vue'
 import ReviewRounds from '../components/ReviewRounds.vue'
 import RouteTable from '../components/RouteTable.vue'
+import Proposals from '../components/Proposals.vue'
 import RunArtifacts from '../components/RunArtifacts.vue'
 import RunControl from '../components/RunControl.vue'
+import RunOn from '../components/RunOn.vue'
 import RunStatus from '../components/RunStatus.vue'
 import SidePanel from '../components/SidePanel.vue'
 import TalkWaits from '../components/TalkWaits.vue'
 import TaskRuns from '../components/TaskRuns.vue'
 import { useClock } from '../clock'
+import { moment } from '../format'
 import { holdsThree } from '../gate'
 import { stepOf } from '../route'
 import { merge } from '../live'
 import { mark } from '../scripts'
 import { choose, frameProps, reload, useLive } from '../socket'
-import type { DocumentKind, FirstRun, Frame, IssueSeen, JournalPart, Node, Run, Talk, Tracker, Waiting } from '../types'
+import type { DocumentKind, FirstRun, Frame, IssueSeen, JournalPart, Node, Proposal, Run, Talk, Tracker, Waiting } from '../types'
 
-const props = defineProps<Frame & { run: Run | null; node: Node | null; journal: JournalPart; waiting: Waiting | null; issue?: IssueSeen | null; tracker?: Tracker; talk?: Talk | null; first?: FirstRun }>()
+const props = defineProps<Frame & { run: Run | null; node: Node | null; journal: JournalPart; waiting: Waiting | null; proposals?: Proposal[]; issue?: IssueSeen | null; tracker?: Tracker; talk?: Talk | null; first?: FirstRun }>()
 
 const held = shallowRef(merge(null, props.journal))
 watch(
@@ -48,7 +51,19 @@ watch(
     () => props.run?.id,
     () => (refusal.value = ''),
 )
+/** The proposal that the decision itself answers, so that the person's press takes it; any other has a button of its own. */
+const own = computed(() => {
+    const need = props.waiting?.need ?? ''
+    const kind = ({ question: 'answer', circling: 'answer', send: 'send' } as Record<string, string>)[need] ?? (props.run?.asked ? 'merge' : '')
+    return props.proposals?.find((p) => p.kind === kind) ?? null
+})
+const loose = computed(() => (props.proposals ?? []).filter((p) => p !== own.value))
+const settle = (p: Proposal, what: 'take' | 'decline', data: Record<string, unknown> = {}) => post('/projects/' + props.project.id + '/proposals/' + p.id + '/' + what, data)
+
 function act(path: string, data: Record<string, unknown> = {}) {
+    const p = own.value
+    // To leave a pull request open is the person's own word, and no yes to the proposal.
+    if (p?.kind === path && (path !== 'merge' || data.merge)) return settle(p, 'take', path === 'answer' ? { answers: data.answers } : path === 'send' ? { digest: data.digest, merge: data.merge } : {})
     post('/projects/' + props.project.id + '/runs/' + props.run!.id + '/' + path, data)
 }
 /** What the yes of this run was to, in words. */
@@ -75,10 +90,11 @@ const views = computed(() => {
     ]
     if (talking.value) list.push({ view: 'talk', name: 'Conversation', asks: talking.value === 'agreement' || (talking.value === 'broken' && props.run?.status === 'waiting') })
     // A pause asks for nothing, so it is not in the colour of waiting.
-    if (decides.value) list.push(props.waiting?.need === 'paused' ? { view: 'decision', name: 'Paused' } : { view: 'decision', name: 'Your decision', asks: true })
+    if (decides.value) list.push(props.waiting?.need === 'paused' && !loose.value.length ? { view: 'decision', name: 'Paused' } : { view: 'decision', name: 'Your decision', asks: true })
     return list
 })
-const picked = ref<View>('work')
+// An agent's words lead to its proposal.
+const picked = ref<View>(location.hash.startsWith('#proposal') ? 'decision' : 'work')
 const view = computed<View>(() => (views.value.some((v) => v.view === picked.value) ? picked.value : 'work'))
 /** What is chosen in the list of artifacts, "" until the person chooses. */
 const chosenItem = ref('')
@@ -103,10 +119,11 @@ watch(
         seen.value.clear()
     },
 )
-/** A cancelled manual run whose task has not been run again since. */
+/** A run that ended without its work and has none after it: its task is in the backlog again. A small fix had a tree of its own, which this start would not give. */
 const startsAgain = computed(() => {
     const run = props.run
-    return run?.status === 'cancelled' && run.mode === 'manual' && !props.runs.some((r) => r.task === run.task && r.createdAt > run.createdAt)
+    if (!run || run.fix || !['cancelled', 'failed'].includes(run.status)) return false
+    return ![...props.runs.filter((r) => r.task === run.task), ...(run.runs ?? [])].some((r) => r.createdAt > run.createdAt)
 })
 
 /** A pause that was asked for and waits behind the question the run stops at. */
@@ -134,7 +151,7 @@ const outside = computed(() => props.run?.outside?.find((s) => s.name === chosen
 
 /** What brings the run of the page up to date, or the queue while there is none. */
 const runRequest = () => ({
-    only: [...frameProps, 'run', 'node', 'journal', 'waiting', 'issue', 'talk', ...(props.run ? [] : ['first'])],
+    only: [...frameProps, 'run', 'node', 'journal', 'waiting', 'proposals', 'issue', 'talk', ...(props.run ? [] : ['first'])],
     headers: { 'X-Reel-After': String(held.value.cursor) },
 })
 
@@ -225,7 +242,8 @@ const talking = computed<'' | 'chat' | 'agreement' | 'ending' | 'elsewhere' | 'b
 })
 
 /** Whether something waits for the person's word. A conversation holds the run and stands before any stop but a gate. */
-const decides = computed(() => !!props.run && (!!gate.value || (!talking.value && (!!props.waiting || !!props.run.asked))))
+const stops = computed(() => !!props.run && (!!gate.value || (!talking.value && (!!props.waiting || !!props.run.asked))))
+const decides = computed(() => stops.value || loose.value.length > 0)
 
 // Watched here, for the tabs ask what is above.
 watch([view, item, gate], () => {
@@ -277,7 +295,9 @@ function loadOlder() {
 
         <FirstRunBlock v-if="!run" :key="project.id" :project="project.id" :autopilot="autopilot" :first="first" />
         <div v-else class="run-view">
-            <RunStatus :run="run" :clock="clock" :step="step" @step="showStep" />
+            <RunStatus :run="run" :clock="clock" :step="step" @step="showStep">
+                <RunOn :project="project.id" :run="run" :waiting="waiting" :again="startsAgain" :busy="busy" @act="act" />
+            </RunStatus>
             <p v-if="run.status === 'superseded' && run.next" class="banner quiet superseded">
                 <Icon name="pending" />
                 <span class="banner-text">
@@ -288,10 +308,10 @@ function loadOlder() {
             <p v-if="unshipped" class="banner quiet"><Icon name="pending" /><span class="banner-text">This route has no ship stage; nothing was sent.</span></p>
             <p v-if="run.left" class="banner quiet"><Icon name="pending" /><span class="banner-text">In the checkout: {{ run.left }}</span></p>
             <!-- Without a word of what was left the folder may be clean, or not looked at yet. -->
-            <p v-if="startsAgain" class="banner quiet">
+            <p v-if="startsAgain && run.mode === 'manual'" class="banner quiet">
                 <Icon name="pending" />
-                <span v-if="run.left" class="banner-text">To start {{ run.task }} again, first commit, stash or undo these changes. Then choose it under "Run a task".</span>
-                <span v-else class="banner-text">To start {{ run.task }} again, choose it under "Run a task". The project folder must have no uncommitted changes.</span>
+                <span v-if="run.left" class="banner-text">To run {{ run.task }} again, first commit, stash or undo these changes.</span>
+                <span v-else class="banner-text">To run {{ run.task }} again, the project folder must have no uncommitted changes.</span>
             </p>
             <p v-if="run.approved" class="banner quiet">
                 <Icon name="pending" /><span class="banner-text">{{ run.approved.by === 'reel' ? 'Reel approved ' + texts + ' itself: this run goes without stops.' : 'You approved ' + texts + '.' }}</span>
@@ -327,7 +347,7 @@ function loadOlder() {
                         :key="run.id"
                         :scripts="run.scripts"
                         :address="'/projects/' + project.id + '/runs/' + run.id"
-                        :settings="'/projects/' + project.id + '/settings'"
+                        :settings="'/projects/' + project.id + '/settings#team'"
                         :clock="clock"
                     />
                 </RunArtifacts>
@@ -372,9 +392,19 @@ function loadOlder() {
                 />
             </div>
             <div v-if="decides" v-show="view === 'decision'" class="run-window">
+                <Proposals :project="project.id" :proposals="loose" />
+                <template v-if="stops">
                 <Paused v-if="waiting?.need === 'paused'" :run="run" :waiting="waiting" :busy="busy" :clock="clock" :address="address" @act="act" />
-                <Dock v-else-if="waiting" :away="view !== 'decision'" :waiting="waiting" :run-class="run.class" :busy="busy" :pause="pauseAsked" :stopped="run.stopped" :findings="run.findings" :address="address" :talk="talk" :talking="!!chat || !!talk?.live" :unread="unread" @read="read" @act="act" @discuss="discuss" />
-                <MergeAsk v-else-if="run.asked" :asked="run.asked" :own="run.own" :busy="busy" @answer="act('merge', $event)" />
+                <Dock v-else-if="waiting" :away="view !== 'decision'" :waiting="waiting" :run-class="run.class" :busy="busy" :pause="pauseAsked" :stopped="run.stopped" :findings="run.findings" :address="address" :talk="talk" :talking="!!chat || !!talk?.live" :unread="unread" :draft="own" @dismiss="settle($event, 'decline')" @read="read" @act="act" @discuss="discuss" />
+                <template v-else-if="run.asked">
+                    <div v-if="own" :id="'proposal-' + own.id" class="proposal proposals">
+                        <p class="c2">An agent proposes to merge it ({{ own.client }}), {{ moment(own.madeAt) }}.</p>
+                        <p>{{ own.reason }}</p>
+                        <button type="button" class="btn small" :disabled="busy" @click="settle(own, 'decline')">Dismiss the proposal</button>
+                    </div>
+                    <MergeAsk :asked="run.asked" :own="run.own" :busy="busy" @answer="act('merge', $event)" />
+                </template>
+                </template>
             </div>
         </div>
     </AppLayout>

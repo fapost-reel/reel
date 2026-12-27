@@ -51,6 +51,10 @@ type Live struct {
 	// Spent is what it has cost so far, as the runtime estimates it, Known false where it cannot say.
 	Spent float64
 	Known bool
+	// Waits says that the agent waits for the person's word.
+	Waits bool
+	// Topic is the beginning of what the person first said, "" while they said nothing.
+	Topic string
 }
 
 // ender is a conversation that can be told why it ends.
@@ -573,6 +577,7 @@ func (t *Terminals) Live(name string) (Live, bool) {
 	}
 	if c != nil {
 		out.Spent, out.Known = c.Spent()
+		out.Waits, out.Topic = c.Waits(), c.Topic()
 	}
 	return out, true
 }

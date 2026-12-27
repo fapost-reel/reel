@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ask, useAction } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
 import Icon from '../components/Icon.vue'
+import Proposals from '../components/Proposals.vue'
 import RoadmapItem from '../components/RoadmapItem.vue'
 import SentRoadmap from '../components/SentRoadmap.vue'
 import SentSpec from '../components/SentSpec.vue'
@@ -13,16 +14,16 @@ import {
     after, changes, counts, fell, markOf, nextUp, offered, opens, phaseName, settle, summary, useMarks, waits,
     type Fell, type Item, type Mark, type Marks, type Phase, type Read, type SentSet, type Spec,
 } from '../specs'
-import type { Frame } from '../types'
+import type { Frame, Proposal } from '../types'
 import '../../css/knowledge.css'
 import '../../css/settings.css'
 import '../../css/specs.css'
 
-const props = defineProps<Frame & { set?: SentSet | null; specSets?: Record<string, SentSet> }>()
+const props = defineProps<Frame & { set?: SentSet | null; specSets?: Record<string, SentSet>; proposals?: Proposal[] }>()
 
 const forge = computed(() => forgeWords(props.forge))
 const address = computed(() => '/projects/' + props.project.id + '/specs')
-const connection = useLive({ project: props.project.id, run: () => '', request: () => ({ only: [...frameProps, 'set', 'specSets'] }) })
+const connection = useLive({ project: props.project.id, run: () => '', request: () => ({ only: [...frameProps, 'set', 'specSets', 'proposals'] }) })
 const { marks, set: keep } = useMarks(props.project.id)
 const { busy, refusal, post } = useAction()
 
@@ -274,6 +275,7 @@ const unreadable = (label: string) => ({ icon: 'failed', label, tone: 'fail' }) 
                     <span v-else class="banner-text"><b>{{ forge.Service }} did not answer.</b> This is the main branch as it was last seen. {{ read!.why }}</span>
                     <button type="button" class="btn small" @click="load()">Try again</button>
                 </div>
+                <Proposals :project="project.id" :proposals="proposals ?? []" />
                 <SentRoadmap v-if="shownSet" :set="shownSet" :now="now" />
             </div>
             <p v-if="!read" class="empty" role="status"><template v-if="!failed">Reading the main branch</template></p>

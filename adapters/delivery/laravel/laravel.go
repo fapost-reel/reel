@@ -228,7 +228,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 	if d.Acts == nil {
 		d.Acts = acts.New(d.Engine, d.Machine, d.NoRuns)
 	}
-	waits := &waiting.Handler{Store: d.Store, Content: d.Content, Acts: d.Acts, Now: time.Now, Log: d.Log}
+	waits := &waiting.Handler{Acts: d.Acts, Log: d.Log}
 	noTalks := ""
 	if d.Talk == nil {
 		noTalks = d.NoRuns
@@ -248,7 +248,7 @@ func build(ctx context.Context, d Deps, origin string) (*application, error) {
 		Knowledge:     &knowledge.Handler{Store: d.Store, Decisions: d.Decisions, NoDecisions: d.NoDecisions, Now: time.Now, Log: d.Log},
 		Specs:         &specs.Handler{Store: d.Store, Engine: d.Engine, Reader: d.Specs, NoReader: d.NoSpecs, Now: time.Now, Log: d.Log},
 		Waiting:       waits,
-		Conversations: &conversations.Handler{Store: d.Store, Waiting: waits, Talks: d.Conversations, Lives: terminals, No: noTalks, Now: time.Now, Log: d.Log},
+		Conversations: &conversations.Handler{Store: d.Store, Talks: d.Conversations, Lives: terminals, No: noTalks, Now: time.Now, Log: d.Log},
 		Release:       &release.Handler{Store: d.Store, Leader: d.Releases, NoLeader: d.NoReleases, Acts: d.Acts, Now: time.Now, Log: d.Log},
 		Queue:         &queue.Handler{Store: d.Store, Engine: d.Engine, Now: time.Now, Log: d.Log},
 		Report:        &report.Handler{Store: d.Store, Reel: reelVersion(d), OS: d.OS, Home: d.Home, User: d.User},

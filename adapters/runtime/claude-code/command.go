@@ -146,7 +146,7 @@ func (r *Runtime) limits(attempt, program, home, tree, state string) workspace.L
 	}
 }
 
-// prompt is the stage's instruction, then what only this request knows, then the project's
+// prompt is the stage's instruction, the languages the person chose, then what only this request knows, then the project's
 // knowledge. The instruction and the knowledge go in as they are. checks is the file with the output
 // of the checks Reel ran, "" when it ran none.
 func prompt(req executors.Request, state string, inputs []string, checks string) []byte {
@@ -158,6 +158,7 @@ func prompt(req executors.Request, state string, inputs []string, checks string)
 	}
 	p.Write(req.Instruction)
 	endLine()
+	p.Write(req.Language)
 	fmt.Fprintf(&p, "\n## This request\n\nStage: %s\n", req.Stage)
 	if len(inputs) > 0 {
 		p.WriteString("\nInput artifacts:\n")

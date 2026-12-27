@@ -36,7 +36,11 @@ vi.mock('./actions', async (original) => ({
 }))
 vi.mock('@inertiajs/vue3', () => ({ Link: { props: ['href'], template: '<a :href="href"><slot /></a>' }, router: { post: vi.fn(), visit: vi.fn() }, usePage: () => ({ url: '/' }) }))
 enableAutoUnmount(afterEach)
-beforeEach(() => sessionStorage.clear())
+beforeEach(() => {
+    sessionStorage.clear()
+    // The knowledge page opens at the decisions, which these words are about.
+    localStorage.setItem('reel.knowledge.deciding', 'yes')
+})
 
 const gitlab: Forge = { service: 'GitLab', request: 'merge request', tool: 'glab' }
 const url = 'https://gitlab.example/g/p/-/merge_requests/7'

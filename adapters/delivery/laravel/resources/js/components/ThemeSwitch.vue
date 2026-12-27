@@ -11,5 +11,5 @@ const options: Choice<Theme>[] = [
 </script>
 
 <template>
-    <Dropdown compact :model-value="theme" :options="options" label="Theme" title="Theme" @change="setTheme($event)" />
+    <Dropdown compact :model-value="theme" :options="options" label="Theme" @change="setTheme($event)" />
 </template>

@@ -143,8 +143,15 @@ func TestPrompt(t *testing.T) {
 			t.Errorf("%s: the prompt is\n%q\nwant\n%q", name, got, want)
 		}
 	}
-	// With nothing known there is no empty block.
+	// The languages the person chose stand after the instruction, whose digest they do not change.
 	f := newRun(t, recording(t, "success"), artifacts.Specification)
+	f.request.Language = []byte("\n## Languages\n\nSpeak Russian.\n")
+	result(t, f.start(t))
+	if !strings.HasPrefix(string(f.sandbox.prompt), string(instruction)+"\n## Languages\n\nSpeak Russian.\n\n## This request\n") {
+		t.Errorf("the prompt is %q", f.sandbox.prompt)
+	}
+	// With nothing known there is no empty block.
+	f = newRun(t, recording(t, "success"), artifacts.Specification)
 	result(t, f.start(t))
 	if strings.Contains(string(f.sandbox.prompt), "project-knowledge") {
 		t.Errorf("an empty block:\n%s", f.sandbox.prompt)

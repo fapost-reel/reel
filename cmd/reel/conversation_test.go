@@ -51,6 +51,8 @@ func (q *quiet) Done() <-chan struct{}        { return q.done }
 func (q *quiet) Result() ([]byte, error)      { return nil, nil }
 func (q *quiet) Cost() (float64, bool)        { return 0, false }
 func (q *quiet) Spent() (float64, bool)       { return 0, false }
+func (q *quiet) Waits() bool                  { return false }
+func (q *quiet) Topic() string                { return "" }
 func (q *quiet) Memory() ([]byte, error)      { return nil, nil }
 func (q *quiet) Paste([]byte) (string, error) { return "", nil }
 func (q *quiet) Close(context.Context) error  { return q.agent.Close() }

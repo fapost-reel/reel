@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useForge } from '../forge'
+import { remember } from '../remember'
 import { rows, rowsOutside, type Row, type Step } from '../route'
 import { tickLabels } from '../timeline'
 import type { Outside, Stage } from '../types'
@@ -8,23 +9,9 @@ import Icon from './Icon.vue'
 import RouteFlow from './RouteFlow.vue'
 import RouteRow from './RouteRow.vue'
 
-/** What the browser remembers of the route, for every run. One that keeps nothing starts anew each time. */
-function kept(key: string) {
-    const name = 'reel.route.' + key
-    const on = ref(false)
-    try {
-        on.value = localStorage.getItem(name) === 'yes'
-    } catch { /* Nothing is kept. */ }
-    watch(on, (now) => {
-        try {
-            localStorage.setItem(name, now ? 'yes' : 'no')
-        } catch { /* Nothing is kept. */ }
-    })
-    return on
-}
-const folded = kept('folded')
+const folded = remember('reel.route.folded')
 /** Bars on a scale of time, rather than blocks with arrows. */
-const timed = kept('timed')
+const timed = remember('reel.route.timed')
 
 const props = defineProps<{ stages: Stage[]; outside?: Outside[]; completed?: boolean; clock: number; node?: string; stage?: string; step?: Step | null }>()
 const emit = defineEmits<{ node: [id: string]; stage: [name: string] }>()

@@ -84,6 +84,9 @@ func All() []Setting {
 		// Jig has none: whoever talks with a person there is the one session that does everything.
 		{Name: "conversations", Owner: OfProject, Default: "one"},
 		number("machine_parallel", OfMachine, DefaultMachineParallel, MaxMachineParallel),
+		// Not Jig's keys: an agent of Jig follows its runtime's own file, and a project names the language of its documents.
+		{Name: "spoken_language", Owner: OfMachine},
+		{Name: "documents_language", Owner: OfMachine},
 		{Name: "node_token", Owner: OfMachine},
 		{Name: "telegram_token", Owner: OfMachine, Keys: []string{"notify.telegram.token"}},
 		{Name: "telegram_chat", Owner: OfMachine, Keys: []string{"notify.telegram.chat_id"}},

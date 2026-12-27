@@ -43,7 +43,7 @@ const said = computed(() => words(props.item, props.queue, props.autopilot))
 const paused = computed(() => !props.under && (props.item.hold === 'paused' || props.item.pauseAsked))
 // A task paused in Jig is brought back there, and one already held by that gets no second pause.
 const pausable = computed(() => props.item.pauseAsked || props.item.hold !== 'paused')
-const tag = computed(() => (!props.item.run ? 'Jig' : props.item.mode === 'manual' ? 'Manual' : 'Autopilot'))
+const tag = computed(() => (!props.item.run && !props.item.last ? 'Jig' : props.item.mode === 'manual' ? 'Manual' : 'Autopilot'))
 
 function grab(event: DragEvent) {
     // Firefox starts no drag without data.
@@ -60,7 +60,7 @@ function grab(event: DragEvent) {
         <span v-if="!under" class="grip" draggable="true" title="Drag to move" aria-hidden="true" @dragstart="grab" @dragend="emit('release')"><Icon name="grip" /></span>
         <div class="queue-task" :title="open ? undefined : item.goal || undefined">
             <template v-if="under">
-                <Link v-if="item.run" :href="at + '/runs/' + item.run"><b>{{ item.id }}</b></Link>
+                <Link v-if="item.run || item.last" :href="at + '/runs/' + (item.run || item.last)"><b>{{ item.id }}</b></Link>
                 <b v-else>{{ item.id }}</b>
             </template>
             <button v-else type="button" class="queue-id" :aria-expanded="open" @click="emit('toggle')"><b>{{ item.id }}</b></button>
@@ -80,7 +80,7 @@ function grab(event: DragEvent) {
             </ul>
             <p v-if="waiters.length" class="c3">Needed by {{ waiters.join(', ') }}.</p>
         </div>
-        <span v-if="under" class="c3 queue-was">{{ name(item.priority) }}</span>
+        <span v-if="under" class="c3 queue-was">{{ item.outside ? 'Not in the queue' : name(item.priority) }}</span>
         <template v-else>
             <span v-if="turn" class="queue-turn">{{ turn }}</span>
             <div class="queue-moves" role="group" :aria-label="'Move ' + item.id">

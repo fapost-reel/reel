@@ -274,34 +274,42 @@ func (f *facts) epic(spec string) string {
 	return nodes.DepBroken
 }
 
-// baseBranch is the team's git.base_branch as the default branch of origin has it, as last fetched,
-// and "main" where there is no such branch or it says none. The working folder is not asked
-// (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel).
+// baseBranch is the team's git.base_branch, and "main" where it says none.
 func baseBranch(ctx context.Context, root string) (string, error) {
+	c, err := teamConfig(ctx, root)
+	if err != nil {
+		return "", err
+	}
+	return cmp.Or(c.Value("git.base_branch"), "main"), nil
+}
+
+// teamConfig is the team's file as the default branch of origin has it, as last fetched, and an empty one
+// where there is no such branch or no file. The working folder is not asked
+// (adr-20261223-the-teams-settings-stand-in-jigs-file-and-a-persons-own-in-reel).
+func teamConfig(ctx context.Context, root string) (*jigformat.Config, error) {
 	for _, ref := range []string{"refs/remotes/origin/HEAD", "refs/remotes/origin/main"} {
 		out, err := git(ctx, root, "rev-parse", "--verify", "--quiet", "--end-of-options", ref+"^{commit}").Output()
 		if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 1 {
 			continue
 		}
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		commit := strings.TrimSpace(string(out))
 		there, err := git(ctx, root, "ls-tree", commit, "--", ".ai/config.yaml").Output()
-		if err != nil || len(there) == 0 {
-			return "main", err
+		if err != nil {
+			return nil, err
+		}
+		if len(there) == 0 {
+			break
 		}
 		b, err := git(ctx, root, "cat-file", "blob", commit+":./.ai/config.yaml").Output()
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		c, err := jigformat.ParseConfig(b)
-		if err != nil {
-			return "", err
-		}
-		return cmp.Or(c.Value("git.base_branch"), "main"), nil
+		return jigformat.ParseConfig(b)
 	}
-	return "main", nil
+	return jigformat.ParseConfig(nil)
 }
 
 func roadmapPath(root, spec string) string {
@@ -327,7 +335,11 @@ func (a Tasks) Queue(root string) (nodes.Queue, error) {
 	if err != nil {
 		return out, err
 	}
-	out.Revision = revision
+	flow, err := stagingOf(root)
+	if err != nil {
+		return out, err
+	}
+	out.Revision, out.Staging = revision, flow != nil
 
 	items := q.Items()
 	queued := map[string]bool{}
@@ -414,6 +426,7 @@ func (a Tasks) Queue(root string) (nodes.Queue, error) {
 		// A cancel takes back a request, not what Jig's state says.
 		entry.PauseAsked = asked[item.Ref] && f.of(id, "paused") != "true"
 		entry.Hold, entry.Why = f.hold(entry, asked[item.Ref])
+		entry.Parked = flow.parked(f, id)
 		out.Items = append(out.Items, entry)
 	}
 	for _, id := range f.ids {

@@ -4,6 +4,7 @@ import { ask, useAction } from '../actions'
 import AppLayout from '../components/AppLayout.vue'
 import Icon from '../components/Icon.vue'
 import KnowledgeDocument from '../components/KnowledgeDocument.vue'
+import KnowledgeInForce from '../components/KnowledgeInForce.vue'
 import NoData from '../components/NoData.vue'
 import SentDecisions from '../components/SentDecisions.vue'
 import Status from '../components/Status.vue'
@@ -12,6 +13,7 @@ import {
     choices, decisions as counted, fell, files, groups, kind, link, means, meansInShort, sends, settle, standing, useMarks,
     type Doc, type Fallen, type Held, type Read, type SentSet, type Verdict,
 } from '../knowledge'
+import { remember } from '../remember'
 import { frameProps, useLive } from '../socket'
 import type { Frame } from '../types'
 import '../../css/knowledge.css'
@@ -30,6 +32,9 @@ const connection = useLive({
 
 const { marks, set: keep } = useMarks(props.project.id)
 const { busy, refusal, post } = useAction()
+
+/** The tab: what waits for a decision, or what is in force. */
+const deciding = remember('reel.knowledge.deciding')
 
 /** The reading on the page; null before the first. */
 const read = ref<Read | null>(null)
@@ -267,7 +272,13 @@ const shownSet = computed(() => {
 
 <template>
     <AppLayout :frame="$props" :connection="connection" section="knowledge">
-        <template #title><h1>Knowledge</h1></template>
+        <template #title>
+            <h1>Knowledge</h1>
+            <div class="seg" role="group" aria-label="Show the knowledge">
+                <button type="button" :aria-pressed="!deciding" @click="deciding = false">In force</button>
+                <button type="button" :aria-pressed="deciding" @click="deciding = true">To approve <span v-if="docs.length" class="know-count">{{ docs.length }}</span></button>
+            </div>
+        </template>
         <div class="know" :class="{ reading }">
             <div class="know-top">
                 <div v-if="failed" class="banner fails" role="alert">
@@ -292,6 +303,11 @@ const shownSet = computed(() => {
                 <SentDecisions v-if="shownSet" :set="shownSet" :now="now" />
             </div>
             <p v-if="!read" class="empty" role="status"><template v-if="!failed">Reading the main branch</template></p>
+            <KnowledgeInForce v-else-if="!deciding && read.kept.length" :docs="read.kept" @decide="deciding = true" />
+            <div v-else-if="!deciding" class="empty">
+                <h2>No knowledge in force</h2>
+                <p>Reel looked at the main branch. A document stands here once you approve it and that is merged.</p>
+            </div>
             <div v-else-if="!docs.length" class="empty">
                 <h2>Nothing waits for your decision</h2>
                 <p>Reel looked at the main branch. A document proposed on a branch shows up here once that branch is merged, and so does a linked file that changed after it was approved.</p>
@@ -321,7 +337,7 @@ const shownSet = computed(() => {
                 <KnowledgeDocument v-if="doc" :key="doc.path" :doc="doc" :decided="decided" :means="meant" :chosen="!!mark" :renewed="changed.has(doc.path) && refused?.path !== doc.path" @back="back" />
             </template>
         </div>
-        <template v-if="docs.length && doc" #dock>
+        <template v-if="deciding && docs.length && doc" #dock>
             <div class="know-bar" :class="{ list: !reading }">
                 <div v-if="unmet && !read!.stale" class="know-choose">
                     <p class="c2">{{ met?.path === doc.path ? 'The text was changed while it stood open.' : 'What you had open waits for no decision any more. This is another document.' }}</p>

@@ -89,12 +89,21 @@ func (c call) waiting() (any, error) {
 		return err
 	})
 	c.own = p
-	return map[string]any{"project": p.ID, "count": count, "waits": waits, "outdated": outdated, "decided": decided, "page": c.waitingPage()}, err
+	return map[string]any{"project": p.ID, "count": count, "waits": waits, "outdated": outdated, "decided": decided, "page": c.pageOf("", "")}, err
 }
 
-// waitingPage is where the project shows what agents proposed.
-func (c call) waitingPage() string {
-	return c.h.Origin + "/projects/" + url.PathEscape(c.own.ID) + "/conversations"
+// pageOf is where the person presses what was proposed: the page of what it is about, the project's
+// own without a kind.
+func (c call) pageOf(kind nodes.ProposalKind, run string) string {
+	at := c.h.Origin + "/projects/" + url.PathEscape(c.own.ID)
+	switch place := acts.PlaceOf(kind); {
+	case kind == "":
+		return at
+	case place == acts.OnRun:
+		return at + "/runs/" + url.PathEscape(run)
+	default:
+		return at + "/" + string(place)
+	}
 }
 
 // propose lays a proposal ready for the person's press.
@@ -120,7 +129,7 @@ func (c call) propose() (any, error) {
 		return nil, err
 	}
 	return map[string]any{
-		"proposal": p.ID, "page": fmt.Sprintf("%s#proposal-%d", c.waitingPage(), p.ID),
+		"proposal": p.ID, "page": fmt.Sprintf("%s#proposal-%d", c.pageOf(p.Kind, p.Run), p.ID),
 		"said": "Nothing changes until the person presses on Reel's page.",
 	}, nil
 }

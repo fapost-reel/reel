@@ -15,6 +15,7 @@ import (
 
 	"github.com/fapost-reel/reel/adapters/delivery/acts"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/frame"
+	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/proposals"
 	"github.com/fapost-reel/reel/adapters/delivery/laravel/handlers/queue"
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/forge"
@@ -87,8 +88,12 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 	// One read, so that the data of the page and its cursor are of one moment: an event is either
 	// in the data or after the cursor.
 	var s snapshot
+	asked := []proposals.Proposal{}
 	if err := h.Store.Read(r, func(tx nodes.Tx) (err error) {
-		s, err = h.load(tx, ask)
+		if s, err = h.load(tx, ask); err != nil || s.run == nil {
+			return err
+		}
+		asked, err = proposals.OfRun(tx, ask.project, s.run.ID)
 		return err
 	}); err != nil {
 		return frame.Fail(err)
@@ -118,6 +123,7 @@ func (h *Handler) Show(r *web.Request) *web.Response {
 		FillAsked(r, h.Content, h.Log, s.run.ID, s.run.Asked, s.sent)
 	}
 	props := s.frame.Props()
+	props["proposals"] = asked
 	props["journal"] = inertia.Lazy(func(ctx context.Context) (Journal, error) { return h.withFailed(ctx, s.journal), nil })
 	if s.run == nil {
 		// Jig's files, so read after the snapshot like every file.

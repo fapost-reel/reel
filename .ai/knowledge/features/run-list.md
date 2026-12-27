@@ -29,6 +29,8 @@ is often what explains the next one.
   beside the last one: the only cases of two rows for a task.
 - Every task is in the list, with no limit: the count would be wrong without the old ones, and they could not be reached. The list is read
   again at every live message, so what is read for a finished run is paid each time.
+- A run about which an agent proposes a step says "An agent asks for your yes" in its row. The rail counts apart what waits on the runs, the queue and the
+  specifications (`Frame.Waiting`).
 - The open run is seen though its group is folded. An earlier run has no row: that of its task is marked for it.
 - A run that only judged the class has no row, and is one of the runs on the page.
 

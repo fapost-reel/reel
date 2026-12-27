@@ -8,6 +8,7 @@ import (
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/domain/nodes/nodestest"
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/process/processtest"
 	"github.com/fapost-reel/reel/domain/reach"
@@ -187,12 +188,43 @@ func TestAnAnswerDoesNotStartAPausedRun(t *testing.T) {
 	h.auto("b")
 }
 
+// A run that waits for the person is set aside at its question: that stays theirs to answer, and what
+// comes after the answer does not begin.
+func TestAPauseAtAQuestionHoldsWhatComesAfterTheAnswer(t *testing.T) {
+	for _, back := range []bool{false, true} {
+		h := newHarness(t, nodes.Off)
+		files := &nodestest.Tasks{}
+		h.engine.Tasks = files
+		filedAll(h, files, "a")
+		r, err := h.engine.StartManual(h.ctx, h.project, "a", "abc")
+		h.must(err)
+		h.end(r.ID, ask)
+		h.must(h.engine.Pause(h.ctx, r.ID, ""))
+		if got := h.run(r.ID); got.Need != nodes.NeedAnswer {
+			t.Fatalf("the question is gone: %s", got.Need)
+		}
+		queue, err := h.engine.Queue(h.ctx, h.project)
+		h.must(err)
+		if len(queue.Items) != 1 || !queue.Items[0].RunPaused || queue.Items[0].Hold != nodes.HoldStopped {
+			t.Errorf("%+v", queue.Items)
+		}
+		if back {
+			h.must(h.engine.TakeBack(h.ctx, r.ID, ""))
+		}
+		h.must(h.engine.Answer(h.ctx, r.ID, []artifacts.Answer{{ID: "q1", Choice: "x"}}))
+		_, err = h.engine.Claim(h.ctx, h.node(r.ID).ID)
+		if got := h.run(r.ID); (got.Need == nodes.NeedPaused) == back {
+			t.Errorf("taken back %v: %s %s %v", back, got.Status, got.Need, err)
+		}
+	}
+}
+
 func TestWhatAPauseRefuses(t *testing.T) {
 	h := newHarness(t, nodes.Off)
 	r := h.manual("a")
 	h.end(r.ID, ask)
-	if err := h.engine.Pause(h.ctx, r.ID, ""); !refused(err) {
-		t.Errorf("a run that waits for the person: %v", err)
+	if err := h.engine.Pause(nodes.As(h.ctx, journal.Who{Actor: journal.Agent}), r.ID, ""); !refused(err) {
+		t.Errorf("an agent's pause of a run that waits for the person: %v", err)
 	}
 	h.must(h.engine.Cancel(h.ctx, r.ID, "no"))
 	if err := h.engine.Pause(h.ctx, r.ID, ""); !refused(err) {

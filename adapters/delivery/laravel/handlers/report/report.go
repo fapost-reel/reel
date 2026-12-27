@@ -38,13 +38,15 @@ type Checked struct {
 	Link string `json:"link"`
 }
 
-// input reads what a report is made of: the project must exist, and a node must be one of its runs.
+// input reads what a report is made of: a project that is named must exist, and a node must be one of its runs.
 // The message of a failure is never read.
 func (h *Handler) input(r *web.Request, project, node string) (domain.Input, error) {
 	in := domain.Input{Reel: h.Reel, OS: h.OS}
 	err := h.Store.Read(r, func(tx nodes.Tx) error {
-		if _, err := tx.Project(project); err != nil {
-			return err
+		if project != "" {
+			if _, err := tx.Project(project); err != nil {
+				return err
+			}
 		}
 		if node == "" {
 			return nil

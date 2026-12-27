@@ -118,6 +118,68 @@
                 "why": "",
                 "held": null
             }
+        ],
+        "kept": [
+            {
+                "path": ".ai/knowledge/GLOSSARY.md",
+                "id": "",
+                "type": "",
+                "title": "G",
+                "domains": [],
+                "text": "# G\n",
+                "source": "",
+                "state": "",
+                "linked": "",
+                "binds": [],
+                "total": 0
+            },
+            {
+                "path": ".ai/knowledge/ARCHITECTURE.md",
+                "id": "",
+                "type": "",
+                "title": "A",
+                "domains": [],
+                "text": "# A\n",
+                "source": "",
+                "state": "",
+                "linked": "",
+                "binds": [],
+                "total": 0
+            },
+            {
+                "path": ".ai/knowledge/RULES.md",
+                "id": "",
+                "type": "",
+                "title": "R",
+                "domains": [],
+                "text": "# R\n",
+                "source": "",
+                "state": "",
+                "linked": "",
+                "binds": [],
+                "total": 0
+            },
+            {
+                "path": ".ai/knowledge/conventions/api.md",
+                "id": "convention-api",
+                "type": "convention",
+                "title": "API style",
+                "domains": [],
+                "text": "---\nid: convention-api\ntype: convention\nstatus: active\nsummary: S.\npaths: [api/**]\nsource: docs/api.md\nsource_hash: 1111111111111111111111111111111111111111\n---\n# API style\n",
+                "source": "docs/api.md",
+                "state": "changed",
+                "linked": "# API\n\n- pages of 50\n",
+                "binds": [
+                    {
+                        "glob": "api/**",
+                        "count": 1,
+                        "files": [
+                            "api/orders.go"
+                        ]
+                    }
+                ],
+                "total": 1
+            }
         ]
     },
     "set": {

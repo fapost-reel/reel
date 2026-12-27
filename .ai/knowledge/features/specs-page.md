@@ -63,7 +63,7 @@ A roadmap is where a person sees how far an idea is built and what may go next, 
   that the queue cannot hold the task back for it.
 - Tasks of the specification that no item names — left by a press whose set was not recorded or not merged — are offered first under
   "One that is there", and the form for a new task names them.
-- The text of a specification changes only by an agent's draft that the person sends from the page of conversations
+- The text of a specification changes only by an agent's draft that the person sends from the page of the specifications
   (adr-20261226-a-specification-is-edited-by-an-agents-draft-and-a-persons-press). The page shows, under each specification, the newest
   such set with its state and its pull request, so the person sees where their press went.
 

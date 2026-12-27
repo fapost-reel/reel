@@ -52,22 +52,44 @@ type List struct {
 // Count is how many things wait; what is outdated is none of them.
 func (l List) Count() int { return len(l.Important) + len(l.Rest) }
 
-// Stops is how many of them stand under a run, so all but the proposals that stand alone.
-func (l List) Stops() (n int) {
+// Place is the page of a project where a thing is decided.
+type Place string
+
+const (
+	OnRun   Place = "runs"
+	OnQueue Place = "queue"
+	OnSpecs Place = "specs"
+)
+
+// PlaceOf is the page a proposal stands on: that of what it is about.
+func PlaceOf(kind nodes.ProposalKind) Place {
+	switch {
+	case kind.OfRun():
+		return OnRun
+	case kind == nodes.ProposeSpec:
+		return OnSpecs
+	}
+	return OnQueue
+}
+
+// At is how many of them are decided at the place. What an agent proposes about a stop stands with it,
+// so both are one.
+func (l List) At(place Place) (n int) {
 	for _, item := range slices.Concat(l.Important, l.Rest) {
-		if item.Kind != ItemProposal {
+		of := OnRun
+		if item.Kind == ItemProposal {
+			of = PlaceOf(item.Proposals[0].Kind)
+		}
+		if of == place {
 			n++
 		}
 	}
 	return n
 }
 
-// Proposed is how many open proposals the list holds, those that stand with something else too.
-func (l List) Proposed() (n int) {
-	for _, item := range slices.Concat(l.Important, l.Rest) {
-		n += len(item.Proposals)
-	}
-	return n
+// Asks reports whether an agent proposes something about the run.
+func (l List) Asks(run string) bool {
+	return slices.ContainsFunc(slices.Concat(l.Important, l.Rest), func(i Item) bool { return i.Run == run && len(i.Proposals) > 0 })
 }
 
 // ForPerson is the one list and count of what waits for the person in a project: every run that

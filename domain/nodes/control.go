@@ -83,7 +83,7 @@ func (e *Engine) holdIfAsked(c *change, r *Run, n *Node) (bool, error) {
 }
 
 // Pause asks for a run to begin nothing more. With no attempt active it waits at once, otherwise when
-// the next one would be taken. Asked again it does nothing. Over the pause of a conversation it is
+// the next one would be taken; where the run waits for the person, after their answer. Asked again it does nothing. Over the pause of a conversation it is
 // written all the same: the run is then the person's to resume, and no end of a talk lifts it.
 func (e *Engine) Pause(ctx context.Context, run, why string) error {
 	return e.write(ctx, journal.Person, func(c *change) error {
@@ -108,8 +108,10 @@ func (e *Engine) Pause(ctx context.Context, run, why string) error {
 		if err := c.notCancelled(run); err != nil {
 			return err
 		}
-		if r.Status == RunWaiting && !talk && !over {
-			return fmt.Errorf("%w: the run waits for you, so nothing of it runs that could be paused", ErrRefused)
+		// A person sets a run aside at its question too: it pauses once that is answered. An agent has nothing
+		// of it to pause, and its pause would stand in the way of the person's answer.
+		if r.Status == RunWaiting && !talk && !over && c.by == journal.Agent {
+			return fmt.Errorf("%w: the run waits for the person, so nothing of it runs that could be paused", ErrRefused)
 		}
 		n, err := c.lastNode(run)
 		if err != nil {

@@ -5,8 +5,8 @@
 .know > .empty { grid-column: 1 / -1; }
 .know-list { border-right: 1px solid var(--line); min-width: 0; }
 .know-list > section > h2 { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 18px; background: var(--sunk); border-bottom: 1px solid var(--line); }
-/* The whole row opens the document; the buttons of the open one lie above that. */
-.know-row { position: relative; display: flex; align-items: center; gap: 12px; padding: 8px 18px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+/* Under its section. The whole row opens the document; the buttons of the open one lie above that. */
+.know-row { position: relative; display: flex; align-items: center; gap: 12px; padding: 8px 18px 8px 32px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .know-row:hover, .know-row.current { background: var(--sel); }
 .know-row.current { box-shadow: inset 3px 0 var(--acc); }
 .know-item { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; padding: 0; text-align: left; cursor: pointer; background: none; border: 0; }
@@ -42,13 +42,44 @@
 .know-send { justify-content: flex-end; margin-left: auto; }
 .know-send p { max-width: none; text-align: right; }
 .know-note { max-width: 68ch; }
-@media (max-width: 1099px) { .know { grid-template-columns: 300px minmax(0, 1fr); } }
+.know-count { margin-left: 4px; padding: 0 5px; border-radius: 8px; background: var(--wait); color: var(--onacc); font-size: 11px; font-weight: 600; }
+/* What is in force: the tree on the left, the document to read on the right. */
+.know-kept { grid-column: 1 / -1; display: grid; grid-template-columns: 340px minmax(0, 1fr); min-height: 0; }
+.know-tree { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 8px; border-right: 1px solid var(--line); }
+.know-tree .field { flex: none; appearance: none; }
+.know-tree > ul { display: flex; flex-direction: column; gap: 1px; padding: 0; list-style: none; }
+.know-tree .arts-item { width: 100%; }
+.know-tree > .arts-branch > summary { background: var(--sunk); font-weight: 600; }
+.know-tree .know-none { padding: 6px 8px; }
+.know-kept details.know-binds { gap: 0; }
+.know-kept .know-binds[open] > summary { margin-bottom: 8px; }
+.prose { display: flex; flex-direction: column; gap: 12px; max-width: 76ch; line-height: 1.6; }
+.prose :is(h3, h4, h5, h6) { margin-top: 8px; font-size: 14px; }
+.prose .prose-1, .prose .prose-2 { font-size: 16px; }
+.prose p { max-width: none; }
+.prose :is(ul, ol) { display: flex; flex-direction: column; gap: 6px; padding-left: 22px; }
+.prose ul { list-style: disc; }
+.prose ol { list-style: decimal; }
+.prose li > :is(ul, ol, p, pre) { margin-top: 6px; }
+.prose li::marker { color: var(--ink3); }
+.prose code { padding: 1px 4px; border-radius: 4px; background: var(--sunk); font-size: .9em; }
+.prose pre { padding: 8px 12px; overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--sunk); font: 400 12.5px/1.6 var(--font-mono); white-space: pre; }
+.prose blockquote { margin: 0; padding-left: 12px; border-left: 2px solid var(--line2); color: var(--ink2); }
+.prose hr { width: 100%; border: 0; border-top: 1px solid var(--line); }
+.prose-table { overflow-x: auto; }
+.prose-table table { border-collapse: collapse; }
+.prose-table :is(th, td) { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.prose-link { padding: 0; border: 0; background: none; color: var(--acc); font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
+@media (max-width: 1099px) { .know, .know-kept { grid-template-columns: 300px minmax(0, 1fr); } }
 @media (max-width: 719px) {
     .know { grid-template-columns: minmax(0, 1fr); align-content: start; }
     .know-list { border-right: 0; }
     /* The text does not stand beside the list here, so the decision is made in the document. */
     .know-acts { display: none; }
-    .know.reading .know-list, .know:not(.reading) .know-doc { display: none; }
+    .know.reading .know-list, .know:not(.reading) > .know-doc { display: none; }
+    .know-kept { grid-template-columns: minmax(0, 1fr); }
+    .know-tree { border-right: 0; }
+    .know-kept.reading .know-tree, .know-kept:not(.reading) .know-doc { display: none; }
     .know .know-back { display: inline-flex; align-self: flex-start; }
     .know-binds dl { grid-template-columns: minmax(0, 1fr); gap: 4px; }
     .know-binds dd { margin-bottom: 8px; }
@@ -62,7 +93,7 @@
 @media (min-width: 720px) {
     /* The list and the document scroll each by itself. */
     .know { height: 100%; grid-template-rows: auto minmax(0, 1fr); }
-    .know-list, .know-doc { overflow-y: auto; }
+    .know-list, .know-tree, .know-doc { overflow-y: auto; }
     .know-bar .know-means { flex: 0 1 auto; }
     .know-doc > .know-means, .know-bar .know-offer, .know-row .unsaid { display: none; }
 }

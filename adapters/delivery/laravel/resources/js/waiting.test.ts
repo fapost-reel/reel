@@ -3,8 +3,8 @@ import { router } from '@inertiajs/vue3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Rail from './components/Rail.vue'
 import { what, why } from './history'
-import WaitingList from './components/WaitingList.vue'
-import type { Intervention, Proposal, WaitingItem, WaitingList as List } from './types'
+import Proposals from './components/Proposals.vue'
+import type { Intervention, Proposal } from './types'
 
 vi.mock('@inertiajs/vue3', () => ({
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
@@ -18,109 +18,50 @@ beforeEach(() => {
 })
 
 const proposal = (id: number, kind: Proposal['kind'], more: Partial<Proposal> = {}): Proposal => ({
-    id, kind, run: 'r1', task: 'a', reason: 'it is safer', client: 'Claude Code', madeAt: '2026-01-01T11:00:00Z', answers: [],
-    position: '', state: 'open', why: '', outcome: '', by: '', settledAt: null, ...more,
+    id, kind, run: 'r1', task: 'a', reason: 'it is safer', client: 'Claude Code', madeAt: '2026-01-01T11:00:00Z', answers: [], position: '', ...more,
 })
-const item = (kind: WaitingItem['kind'], more: Partial<WaitingItem> = {}): WaitingItem => ({
-    kind, run: 'r1', task: 'a', class: 'T1', need: '', reason: '', stage: 'implement', node: 'n1', stop: 7, at: '2026-01-01T11:00:00Z',
-    questions: [], unreadable: '', asked: null, proposals: [], ...more,
-})
-const question = { id: 'q1', text: 'Which way?', options: ['short', 'long'], recommended: 'short', reason: 'less to break' }
-const list = (more: Partial<List>): List => ({ important: [], rest: [], outdated: [], decided: [], ...more })
-const show = (read: List) => mount(WaitingList, { props: { project: 'p', list: read }, attachTo: document.body })
+const show = (proposals: Proposal[]) => mount(Proposals, { props: { project: 'p', proposals }, attachTo: document.body })
 type Page = ReturnType<typeof show>
 const button = (page: Page, name: string) => page.findAll('button').find((b) => b.text() === name)!
 const posted = () => vi.mocked(router.post).mock.calls.map(([path, data]) => [path, data])
 
-describe('the list of what waits for the person', () => {
-    it('says so when nothing does', () => {
-        expect(show(list({})).text()).toContain('Nothing waits for you.')
+describe('what agents ask a yes for', () => {
+    it('is nothing where nothing is asked', () => {
+        expect(show([]).find('section').exists()).toBe(false)
     })
 
-    it('fills a draft in, and sends what the person made of it', async () => {
-        const draft = proposal(3, 'answer', { answers: [{ id: 'q1', choice: 'long' }] })
-        const page = show(list({ rest: [item('question', { questions: [question], proposals: [draft] })] }))
-        expect(page.text()).toContain('Draft by an agent (Claude Code)')
-        const pressed = page.findAll('.option').map((o) => o.attributes('aria-pressed'))
-        expect(pressed).toEqual(['false', 'true'])
-        await page.find('input.own').setValue('short, but tested')
-        await button(page, 'Send answer').trigger('click')
-        expect(posted()).toEqual([['/projects/p/proposals/3/take', { answers: [{ id: 'q1', choice: 'short, but tested' }] }]])
-    })
-
-    it('answers without a draft on the run’s own address', async () => {
-        const page = show(list({ rest: [item('question', { questions: [question] })] }))
-        expect(page.text()).not.toContain('Draft by an agent')
-        await button(page, 'Send answer').trigger('click')
-        expect(posted()).toEqual([['/projects/p/runs/r1/answer', { node: 'n1', stop: 7, answers: [{ id: 'q1', choice: 'short' }] }]])
-    })
-
-    it('dismisses a draft', async () => {
-        const page = show(list({ rest: [item('question', { questions: [question], proposals: [proposal(3, 'answer', { answers: [{ id: 'q1', choice: 'long' }] })] })] }))
-        await button(page, 'Dismiss draft').trigger('click')
-        expect(posted()).toEqual([['/projects/p/proposals/3/decline', {}]])
-    })
-
-    it('only leads to a design', () => {
-        const page = show(list({ important: [item('gate', { run: 'r2', task: 'big' })] }))
-        expect(page.find('a[href="/projects/p/runs/r2"]').text()).toBe('Read the design')
-        expect(page.findAll('button').map((b) => b.attributes('aria-label'))).toEqual(['Copy the id big'])
-    })
-
-    it('names what a proposal on its own does', async () => {
-        const page = show(list({
-            rest: [
-                item('proposal', { run: '', task: '', proposals: [proposal(4, 'autopilot', { run: '', task: '', position: 'free' })] }),
-                item('proposal', { run: '', proposals: [proposal(5, 'close_task', { run: '' })] }),
-                item('proposal', { proposals: [proposal(6, 'cancel_run')] }),
-            ],
-        }))
+    it('names what each does, takes one by its button and dismisses it by the other', async () => {
+        const page = show([
+            proposal(4, 'autopilot', { run: '', task: '', position: 'free' }),
+            proposal(5, 'close_task', { run: '' }),
+            proposal(6, 'cancel_run'),
+        ])
+        expect(page.find('h2').text()).toBe('Agents ask for your yes')
         await button(page, 'Turn the autopilot on — without stops').trigger('click')
+        vi.mocked(router.post).mock.lastCall![2]!.onFinish!({} as never)
+        await page.vm.$nextTick()
         expect(button(page, 'Take a out of the queue')).toBeTruthy()
-        expect(button(page, 'Cancel run r1 of a').classes()).toContain('danger')
-        expect(posted()).toEqual([['/projects/p/proposals/4/take', {}]])
-        expect(page.find('#proposal-4').exists()).toBe(true)
-    })
-
-    it('lets an outdated proposal only be dismissed', () => {
-        const page = show(list({ outdated: [proposal(8, 'cancel_run', { why: 'The run has finished.' })] }))
-        expect(page.text()).toContain('The run has finished.')
-        expect(page.findAll('button:not([aria-label])').map((b) => b.text())).toEqual(['Dismiss'])
-    })
-
-    it('shows who proposed and who decided', () => {
-        const page = show(list({ decided: [
-            proposal(9, 'autopilot', { state: 'taken', outcome: 'as proposed', by: 'you', position: 'stops' }),
-            proposal(10, 'answer', { state: 'taken', outcome: 'edited', by: 'you' }),
-            proposal(11, 'merge', { state: 'refused', outcome: 'The run has moved on.', by: 'reel' }),
-        ] }))
-        const text = page.text()
-        expect(text).toContain('proposed by an agent (Claude Code)')
-        expect(text).toContain('taken by you')
-        expect(text).toContain('taken by you, edited')
-        expect(text).toContain('refused by Reel: The run has moved on.')
+        expect(button(page, 'Cancel the run of a').classes()).toContain('danger')
+        await page.find('#proposal-5').findAll('button').find((b) => b.text() === 'Dismiss')!.trigger('click')
+        expect(posted()).toEqual([['/projects/p/proposals/4/take', {}], ['/projects/p/proposals/5/decline', {}]])
     })
 
     it('never renders an agent’s words as markup', () => {
         const words = '<img src=x onerror=alert(1)>'
-        const page = show(list({
-            rest: [item('question', { questions: [question], proposals: [proposal(3, 'answer', { reason: words, client: words, answers: [{ id: 'q1', choice: words }] })] })],
-            outdated: [proposal(8, 'cancel_run', { reason: words, why: 'gone' })],
-        }))
+        const page = show([proposal(3, 'cancel_run', { reason: words, client: words })])
         expect(page.find('img').exists()).toBe(false)
         expect(page.text()).toContain(words)
-        expect((page.find('input.own').element as HTMLInputElement).value).toBe(words)
     })
 })
 
 describe('the rail', () => {
     it('counts what waits in a section, and shows nothing for none', () => {
-        const rail = (conversations: number) => mount(Rail, { props: { href: '/projects/p', counts: { runs: 0, conversations } } })
-        const entry = rail(3).find('a[aria-label="Conversations: 3 wait for you"]')
-        expect(entry.attributes('href')).toBe('/projects/p/conversations')
+        const rail = (queue: number) => mount(Rail, { props: { href: '/projects/p', counts: { runs: 0, queue, specs: 0 } } })
+        const entry = rail(3).find('a[aria-label="Queue: 3 wait for you"]')
+        expect(entry.attributes('href')).toBe('/projects/p/queue')
         expect(entry.find('.rail-count').text()).toBe('3')
         expect(rail(0).find('.rail-count').exists()).toBe(false)
-        expect(rail(0).find('a[aria-label="Conversations"]').exists()).toBe(true)
+        expect(rail(0).find('a[aria-label="Queue"]').exists()).toBe(true)
     })
 })
 
