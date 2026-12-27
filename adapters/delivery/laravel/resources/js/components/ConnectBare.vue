@@ -63,7 +63,7 @@ const changes: Record<string, string> = {
                             <pre v-else tabindex="0">{{ f.content }}</pre>
                         </details>
                     </div>
-                    <p v-if="g.about === '.ai/knowledge/'" class="c2">What every agent is told about the project. {{ toRead ? 'An agent reads the code and proposes the texts, you accept them in the next step.' : 'Each is added as Jig’s empty form.' }}</p>
+                    <p v-if="g.about === '.ai/knowledge/'" class="c2">What every agent is told about the project. {{ toRead ? 'An agent reads the code and proposes the texts, you accept them in the next step. What you leave out stays the empty form shown here.' : 'Each is added as Jig’s empty form.' }}</p>
                     <p v-else-if="g.about !== '.ai/config.yaml'" class="c2">{{ g.says }}</p>
                     <p v-else class="c2">
                         <template v-if="keptConfig">The project’s own <code>.ai/config.yaml</code> stays.</template>
@@ -106,11 +106,11 @@ const changes: Record<string, string> = {
     <div class="cn-bar">
         <div>
             <p v-if="refusal" class="tone-fail" role="alert">{{ refusal }}</p>
-            <p class="c2" role="status">{{ busy ? 'Making the commit' : toRead && !proposed ? 'An agent reads the code in a copy, with your Claude subscription. How many tokens it takes is not known beforehand.' : 'Your folder stays as it is: the commit goes to the new branch.' }}</p>
+            <p class="c2" role="status">{{ busy ? 'Making the commit' : proposed ? 'The documents an agent proposed wait in the next step.' : toRead ? 'An agent reads the code in a copy, with your Claude subscription. How many tokens it takes is not known beforehand.' : 'Your folder stays as it is: the commit goes to the new branch.' }}</p>
             <p v-if="toRead && !proposed && unavailable" class="c3">{{ unavailable }}</p>
         </div>
         <div class="actions">
-            <button v-if="proposed" type="button" class="btn primary" @click="emit('documents')">Back to the documents</button>
+            <button v-if="proposed" type="button" class="btn primary" @click="emit('documents')">To the documents</button>
             <button v-else-if="!toRead" type="button" class="btn primary" :disabled="busy || adding" @click="emit('connect', [])">{{ busy ? 'Connecting' : 'Connect' }}</button>
             <template v-else>
                 <button type="button" class="btn" :disabled="busy || adding" @click="emit('connect', [])">{{ busy ? 'Connecting' : 'Connect without it' }}</button>

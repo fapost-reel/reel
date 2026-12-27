@@ -47,7 +47,7 @@ function connect() {
     <div class="content">
         <div class="know" :class="{ reading: opened }">
             <div class="know-top cn-lead">
-                <p v-if="moved" class="banner unsure" role="alert">The plan changed since you saw it. Nothing was changed. This is the new one: decide anew.</p>
+                <p v-if="moved" class="banner unsure" role="alert">The plan changed since you saw it. Nothing was changed. Decide anew.</p>
                 <h2>What the agent proposes</h2>
                 <p>It says it read {{ reading.read }} of {{ reading.files }} files at <code>{{ short(reading.commit) }}</code>. Only what you accept goes into the commit; an empty form takes the place of the rest.</p>
                 <p v-if="reading.commit !== plan.base"><code>{{ plan.on }}</code> moved on since: the commit is made from <code>{{ short(plan.base) }}</code>.</p>
@@ -76,7 +76,7 @@ function connect() {
                 </header>
                 <p class="know-note c2">Every stage of every task is given this document whole.</p>
                 <section class="know-text">
-                    <h3>The document, word for word</h3>
+                    <h3>The document, word for word <span class="c3">{{ open.text.split('\n').length - 1 }} lines</span></h3>
                     <pre :key="open.path" class="cn-text" tabindex="0">{{ open.text }}</pre>
                 </section>
             </article>

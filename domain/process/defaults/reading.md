@@ -36,7 +36,8 @@ the code or the team's documents show to be so.
    - **Architecture**: begins with `# Architecture`. The domains with their folders, the boundaries and which way
      dependencies go, the two or three flows a newcomer must know, what holds everywhere.
    - **Rules**: begins with `# Rules and Invariants`, with the sections `## Invariants` and `## Rules`. Each rule is one
-     item of a list (`- `) and ends in `Source:` with the file that shows it. What merely happens to be so is no
+     item of a list (`- `) and ends in `Source:` with the file that shows it; beside headings and these items the document
+     holds nothing. What merely happens to be so is no
      rule: name it under `unsure`.
 4. Show in the terminal what you did not read and what you are not sure of, in a few lines. Do not ask whether you may
    write: the person decides on each document on the page. Then write the result.
@@ -53,7 +54,7 @@ Reel gives you its path below. It is one JSON object and nothing else, without a
 - `notRead`, `unsure`: lists of short lines, perhaps empty. The person sees them first; they go into no document.
 - `glossary`, `architecture`, `rules`: the documents, whole, in Markdown. The overview says which are asked for: give
   exactly those. At most 64 KiB each, and far less is better. No frontmatter, no key, token, password or personal data,
-  and no character that is not seen, such as a zero-width space.
+  no character that is not seen, such as a zero-width space, and never more than two empty lines in a row.
 
 You have no tool that writes files: write it with a program that makes valid JSON, such as `python3` or `jq`, under a temporary
 name beside the result file, and rename it into place. Writing it ends the conversation. Then wait two seconds. If the

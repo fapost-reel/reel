@@ -40,8 +40,9 @@ onBeforeUnmount(() => {
 
 /** A folder without Jig has a step more: what an agent says about it. */
 const bare = ref(false)
-/** Of its two views with no agent, the plan was asked for; and the agent is at work. */
-const changes = ref(false)
+/** The plan the person went on from. The documents stand behind it: a yes to them is a yes to it too, so
+ *  another plan is shown first. */
+const met = ref('')
 const agent = ref(false)
 /** The answers on the documents of the look that is shown. */
 const decided = ref(new Map<string, boolean>())
@@ -58,13 +59,16 @@ const view = computed(() => {
     if (look.value?.state !== 'plan' || !look.value.plan) return ''
     if (!look.value.plan.bare) return 'jig'
     if (agent.value) return 'read'
-    return proposed.value && !changes.value ? 'knowledge' : 'bare'
+    return proposed.value && met.value === look.value.plan.digest ? 'knowledge' : 'bare'
 })
 
 async function read(path: string) {
     if (!path.trim()) return
     const mine = ++asked
-    if (path !== look.value?.path) bare.value = changes.value = false
+    if (path !== look.value?.path) {
+        bare.value = false
+        met.value = ''
+    }
     agent.value = false
     reading.value = true
     failed.value = ''
@@ -162,16 +166,16 @@ const steps = computed(() => (bare.value ? ['Folder', 'What changes', 'Knowledge
             />
             <ConnectRead
                 v-else-if="view === 'read'" :path="look!.path" :proposed="!!proposed" :busy="connecting" :refusal="refusal"
-                @ready="changes = false; read(look!.path)" @stopped="read(look!.path)" @without="connect([])"
+                @ready="read(look!.path)" @stopped="read(look!.path)" @without="connect([])"
             />
             <ConnectKnowledge
                 v-else-if="view === 'knowledge'" :key="'k' + shown" :plan="look!.plan!" :reading="proposed!" :moved="look!.moved" :refusal="refusal" :busy="connecting"
-                :unavailable="startable ?? ''" :decided="decided" @connect="connect([], $event)" @discuss="agent = true" @changes="changes = true"
+                :unavailable="startable ?? ''" :decided="decided" @connect="connect([], $event)" @discuss="agent = true" @changes="met = ''"
             />
             <ConnectBare
                 v-else-if="view === 'bare'" :key="'b' + shown" :name="look!.name" :plan="look!.plan!" :moved="look!.moved" :request="forgeWords(look!.forge ?? undefined).request"
                 :refusal="refusal || add.refusal.value" :busy="connecting" :add="look!.add" :adding="add.busy.value" :unavailable="startable ?? ''" :proposed="!!proposed"
-                @connect="connect" @add="addIt" @read="agent = true" @documents="changes = false"
+                @connect="connect" @add="addIt" @read="met = look!.plan!.digest; agent = true" @documents="met = look!.plan!.digest"
             />
             <ConnectMerge v-else-if="look" :key="'m' + shown" :look="look" :adding="add.busy.value" :refusal="add.refusal.value" @again="read(look.path)" @add="addIt" />
         </main>

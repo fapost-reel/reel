@@ -190,6 +190,13 @@ const reading: Reading = {
 const proposedLook = (more: Partial<Reading> = {}, rest: Partial<Look> = {}) => look('plan', { plan: bare, reading: { ...reading, ...more }, ...rest })
 const steps = (page: Page) => page.findAll('.cn-steps span').map((s) => s.text() + (s.attributes('aria-current') ? ' *' : ''))
 
+/** The documents, which stand behind the plan they go into. */
+async function documents(first: Look) {
+    const page = await show(first)
+    await button(page, 'To the documents').trigger('click')
+    return page
+}
+
 async function readCode(page: Page) {
     answers['/connect/read'] = [{ id: 't1', error: '' }]
     await button(page, 'Read the code').trigger('click')
@@ -263,15 +270,31 @@ describe('an agent that reads the code', () => {
 })
 
 describe('what an agent proposed', () => {
-    it('says what was read, what was not, and what is not known', async () => {
+    it('stands behind the plan, and a plan that moved is shown before a decision on it', async () => {
         const page = await show(proposedLook())
+        expect(page.text()).toContain('Is added')
+        expect(page.text()).not.toContain('What the agent proposes')
+        await button(page, 'To the documents').trigger('click')
+        await button(page, 'Accept').trigger('click')
+        await page.findAll('.know-item')[1]!.trigger('click')
+        await button(page, 'Accept').trigger('click')
+        answers['/connect'] = [proposedLook({}, { moved: true, plan: { ...bare, digest: 'b2' } })]
+        await button(page, 'Connect').trigger('click')
+        await flushPromises()
+        expect(page.text()).toContain('The plan changed')
+        expect(page.text()).toContain('Is added')
+        expect(page.findAll('button').map((b) => b.text())).not.toContain('Connect')
+    })
+
+    it('says what was read, what was not, and what is not known', async () => {
+        const page = await documents(proposedLook())
         for (const said of ['It says it read 58 of 214 files at b07f3aa', 'src/legacy', 'whether it is meant', '14 min', 'What it cost is not known']) expect(page.text()).toContain(said)
         expect(page.text()).not.toContain('moved on')
-        expect((await show(proposedLook({ commit: '1111111222', priced: true, usd: 1.5 }))).text()).toContain('main moved on since')
+        expect((await documents(proposedLook({ commit: '1111111222', priced: true, usd: 1.5 }))).text()).toContain('main moved on since')
     })
 
     it('connects only when each document open was decided, with the digests shown', async () => {
-        const page = await show(proposedLook())
+        const page = await documents(proposedLook())
         expect(page.find('img').exists()).toBe(false)
         expect(page.find('.know-doc pre').element.textContent).toBe(reading.documents[0]!.text)
         expect(page.findAll('.know-list .status').map((s) => s.text())).toEqual(['Not decided', 'Not decided'])
@@ -294,13 +317,13 @@ describe('what an agent proposed', () => {
     })
 
     it('keeps the plan within reach, with the answers given, and starts the agent anew to discuss', async () => {
-        const page = await show(proposedLook())
+        const page = await documents(proposedLook())
         await button(page, 'Accept').trigger('click')
         await button(page, 'What changes').trigger('click')
         expect(page.text()).toContain('Is added')
         expect(steps(page)).toContain('2 What changes *')
         expect(page.findAll('button').map((b) => b.text())).not.toContain('Connect without it')
-        await button(page, 'Back to the documents').trigger('click')
+        await button(page, 'To the documents').trigger('click')
         expect(page.findAll('.know-list .status')[0]!.text()).toBe('Accept')
         answers['/connect/read'] = [{ id: 't1', error: '' }]
         await button(page, 'Discuss').trigger('click')

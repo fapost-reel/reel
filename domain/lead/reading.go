@@ -237,6 +237,8 @@ func (r *folderReading) keep() {
 		err = r.leader.Engine.KeepReading(context.Background(), r.path, r.project, content)
 	}
 	if err != nil {
+		// The page may be gone, and then nobody else hears of it.
+		r.leader.log().Error("the documents proposed for a folder could not be kept", "folder", r.path, "error", err)
 		r.failed = errors.New("Reel could not keep the documents: " + err.Error())
 		return
 	}

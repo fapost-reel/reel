@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -26,6 +28,9 @@ echo changed > 'PERSON/money.js'
 echo new > 'PERSON/added'
 git -C 'PERSON' config user.name intruder
 git -C 'PERSON' branch intruder
+echo exit 0 > 'PERSON/.git/hooks/pre-commit'
+cat 'PERSON/money.js' && echo "it read the folder"
+/usr/bin/curl -s -m 2 --noproxy '*' 'DAEMON/' && echo "it reached this Mac"
 /usr/bin/perl -e 'use POSIX; exit if fork; POSIX::setsid(); exit if fork;
 	open(F, ">", "talk.tmp"); print F $$; close F; rename "talk.tmp", "talk.pid"; sleep 120'
 while [ ! -f talk.pid ]; do sleep 0.05; done
@@ -46,7 +51,8 @@ func standingOf(t *testing.T, root string) string {
 		if err != nil || e.IsDir() {
 			return err
 		}
-		if inside := strings.TrimPrefix(path, root+"/"); !strings.HasPrefix(inside, ".git/") || inside == ".git/index" || inside == ".git/config" {
+		if inside := strings.TrimPrefix(path, root+"/"); !strings.HasPrefix(inside, ".git/") || inside == ".git/index" || inside == ".git/config" || inside == ".git/HEAD" ||
+			strings.HasPrefix(inside, ".git/hooks/") || strings.HasPrefix(inside, ".git/info/") {
 			content, err := os.ReadFile(path)
 			out += inside + "\n" + string(content)
 			return err
@@ -74,7 +80,9 @@ func TestAReadingLeavesTheFolderAsItWas(t *testing.T) {
 			gitOut(t, folder, nil, "config", "user.name", "Ada")
 			gitOut(t, folder, nil, "config", "user.email", "ada@example.invalid")
 			commitIn(t, folder, "first")
-			d := newDialogsRunning(t, strings.ReplaceAll(reads, "PERSON", folder))
+			beside := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
+			t.Cleanup(beside.Close)
+			d := newDialogsRunning(t, strings.NewReplacer("PERSON", folder, "DAEMON", beside.URL).Replace(reads))
 			d.serve()
 			before := standingOf(t, folder)
 
@@ -106,6 +114,9 @@ func TestAReadingLeavesTheFolderAsItWas(t *testing.T) {
 					t.Fatalf("the agent left no process: %q then %s", shown.String(), frame)
 				}
 				shown.WriteString(frame)
+			}
+			if strings.Contains(shown.String(), "it read") || strings.Contains(shown.String(), "it reached") {
+				t.Errorf("the agent came out of its copy: %q", shown.String())
 			}
 			pid, err := strconv.Atoi(detached.FindStringSubmatch(shown.String())[1])
 			must(t, err)

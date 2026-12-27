@@ -151,7 +151,7 @@ func shown(text string) bool {
 
 var (
 	// ruleItem is the start of an item of a list at the top level.
-	ruleItem = regexp.MustCompile(`^([-*+]|[0-9]+[.)])[ \t]`)
+	ruleItem = regexp.MustCompile(`^ {0,3}([-*+]|[0-9]+[.)])[ \t]`)
 	heading  = regexp.MustCompile(`^#`)
 )
 
@@ -173,24 +173,40 @@ func Sound(path, text string) error {
 	case artifacts.FindSecrets([]byte(text)) != nil:
 		return refused("it holds what looks like a key")
 	}
+	// What stands below would look like the end of the document.
+	if strings.Contains(text, "\n\n\n\n") {
+		return refused("it has more than two empty lines in a row")
+	}
 	if path == Rules && !sourced(text) {
-		return refused(`each rule names where it was seen, in a part "Source:" of its item`)
+		return refused(`it holds headings and lists alone, and each rule names where it was seen, in a part "Source:" of its item`)
 	}
 	return nil
 }
 
-// sourced says that each item of the top level has a source before the next item or heading.
+// sourced says that a text holds headings and lists alone, and that each item of the top level has a
+// source. A paragraph beside the list would be a rule that says none.
 func sourced(text string) bool {
-	item, has := false, true
+	item, has, gap := false, true, false
 	for line := range strings.Lines(text) {
-		next := ruleItem.MatchString(line)
-		if next || heading.MatchString(line) {
+		line = strings.TrimRight(line, " \t\n")
+		inside := item && (strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "\t"))
+		switch {
+		case line == "":
+			gap = true
+			continue
+		case inside:
+		case heading.MatchString(line), ruleItem.MatchString(line):
 			if !has {
 				return false
 			}
-			item, has = next, !next
+			item = ruleItem.MatchString(line)
+			has = !item
+		// What follows an item with no gap belongs to it.
+		case !item || gap:
+			return false
 		}
-		has = has || item && strings.Contains(line, "Source:")
+		gap = false
+		has = has || strings.Contains(line, "Source:")
 	}
 	return has
 }
