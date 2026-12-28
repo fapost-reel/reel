@@ -523,8 +523,6 @@ Borrowed from others (details in `research.md`)
   depend on it.
 - Whether the process file's mapping (columns, events, policy) is enough for boards that differ from the
   first profile, or the board adapter needs scripting — settled by the second team's board.
-- How incoming requests are found when a team has no channel: only through the forge's requested
-  reviewers — decided when the first such project attaches.
 - Whether the conversations need a share of the subscription's limit of their own, so that talking never stalls the
   runs — decided once their use is measured.
 

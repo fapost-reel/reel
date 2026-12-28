@@ -733,12 +733,15 @@ func TestEveryKindOfMessageHasItsMarkAndBody(t *testing.T) {
 	b.begin("FP-1-a")
 	b.read("FP-1", "Another")
 	card := b.harness.said(external.CardAsks)[0]
+	h.keep(toReview(7, external.New, h.engine.Now()))
 	for _, kind := range kinds(t) {
 		e, engine := decided, h.engine
 		if strings.HasPrefix(kind, "script_") {
 			e = script
 		} else if strings.HasPrefix(kind, "card_") {
 			e, engine = card, b.engine
+		} else if kind == "incoming" {
+			e = of(external.IncomingRequest)
 		}
 		m, err := engine.NoticeMessage(h.ctx, nodes.Notice{Event: e.Seq, Kind: kind, Project: e.Project, Task: e.Task, Run: e.Run})
 		h.must(err)

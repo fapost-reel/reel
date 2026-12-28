@@ -89,11 +89,7 @@ func (l *Leader) carry(ctx context.Context, n nodes.Notice, m nodes.Machine) not
 		return failedNotice("the message could not be put together")
 	}
 	if n.Channel == nodes.ChannelMac {
-		url := l.Page + "/projects/" + n.Project
-		if n.Run != "" {
-			url += "/runs/" + n.Run
-		}
-		return l.Desktop.Show(ctx, notices.Alert{Title: message.Head(), Body: message.Line(), URL: url})
+		return l.Desktop.Show(ctx, notices.Alert{Title: message.Head(), Body: message.Line(), URL: l.Page + n.Page()})
 	}
 	return l.telegram(ctx, m.Chat, message.Text())
 }

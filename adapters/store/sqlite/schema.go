@@ -167,6 +167,9 @@ func migrations() []db.Migration {
 		// What is said to a team in its channel is in the journal. An older build would take it for the last move of
 		// its run, so it refuses the records.
 		statements("0029_channel"),
+		// Who asks for the person's review is in the journal, and a message may tell of it. An older build could not put
+		// that message together, so it refuses the records.
+		statements("0030_incoming"),
 	}
 }
 

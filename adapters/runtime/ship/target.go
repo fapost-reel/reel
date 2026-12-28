@@ -2,6 +2,7 @@ package ship
 
 import (
 	"context"
+	"slices"
 
 	"github.com/fapost-reel/reel/domain/executors"
 	"github.com/fapost-reel/reel/domain/forge"
@@ -30,6 +31,29 @@ func (r *Runtime) CheckNames(ctx context.Context, root, account string) ([]strin
 		return nil, err
 	}
 	return r.Forge.CheckNames(ctx, repository, account, base)
+}
+
+// Asked are the pull requests of that repository that the account may have to review, and those that the addresses lead
+// to. An address of anything else is left out.
+func (r *Runtime) Asked(ctx context.Context, root, account string, addresses []string) (found forge.Found, err error) {
+	found.Repository, found.Account, _, err = r.reached(ctx, root, account)
+	if err != nil {
+		return forge.Found{}, err
+	}
+	found.Numbers = map[string]int{}
+	var numbers []int
+	for _, address := range addresses {
+		n, ok := r.Forge.Number(found.Repository, address)
+		if !ok {
+			continue
+		}
+		found.Numbers[address] = n
+		if !slices.Contains(numbers, n) {
+			numbers = append(numbers, n)
+		}
+	}
+	found.Pulls, err = r.Forge.Asked(ctx, found.Repository, found.Account, numbers)
+	return found, err
 }
 
 // reached is target for a checkout nobody has looked at yet.

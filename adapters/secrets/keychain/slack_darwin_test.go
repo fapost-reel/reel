@@ -45,7 +45,7 @@ func TestTheKeptTokenWritesToSlack(t *testing.T) {
 	request := send("", text)
 	send(request.ID, "Reel tries itself: an answer in the thread")
 	for _, thread := range []string{"", request.ID} {
-		read, err := c.Read(ctx, token, to, thread, at.Add(-time.Minute), time.Time{})
+		read, _, err := c.Read(ctx, token, to, thread, at.Add(-time.Minute), time.Time{})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -229,7 +229,7 @@ func TestReadingAChannel(t *testing.T) {
 	}
 	c := server(t, map[string]http.HandlerFunc{"conversations.history": record, "conversations.replies": record})
 	from := time.Unix(1355517500, 7000)
-	got, err := c.Read(ctx, []byte(token), place, "", from, from.Add(time.Minute))
+	got, _, err := c.Read(ctx, []byte(token), place, "", from, from.Add(time.Minute))
 	if err != nil || len(got) != 3 || got[0].Text != "a <b> & https://x.example/1 go.dev :pray:" || got[0].Link != place.Link+"/p1355517523000005" ||
 		!got[0].At.Equal(time.Unix(1355517523, 5000)) || !reflect.DeepEqual(got[0].Reactions, []external.Reaction{{Name: "eyes", Count: 2}}) {
 		t.Fatalf("%+v, %v", got, err)
@@ -237,7 +237,7 @@ func TestReadingAChannel(t *testing.T) {
 	if said := fmt.Sprintf("%+v", got); strings.Contains(said, "a word") {
 		t.Errorf("a text of somebody else: %s", said)
 	}
-	if _, err := c.Read(ctx, []byte(token), place, "1355517000.000001", time.Time{}, time.Time{}); err != nil {
+	if _, _, err := c.Read(ctx, []byte(token), place, "1355517000.000001", time.Time{}, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
@@ -248,10 +248,44 @@ func TestReadingAChannel(t *testing.T) {
 		t.Errorf("asked %q", asked)
 	}
 	for body, lasts := range map[string]bool{refusal("thread_not_found"): true, refusal("missing_scope"): true, refusal("fatal_error"): false, "{}": false} {
-		_, err := server(t, map[string]http.HandlerFunc{"conversations.replies": answer(200, body)}).Read(ctx, []byte(token), place, "1.1", time.Time{}, time.Time{})
+		_, _, err := server(t, map[string]http.HandlerFunc{"conversations.replies": answer(200, body)}).Read(ctx, []byte(token), place, "1.1", time.Time{}, time.Time{})
 		var fault external.ChannelFault
 		if !errors.As(err, &fault) || fault.Lasts != lasts || fault.Why == "" {
 			t.Errorf("%s: %+v", body, err)
 		}
+	}
+}
+
+// Of somebody else's message only the addresses leave the adapter, and only where it names the owner of the token.
+func TestAMessageThatNamesThePerson(t *testing.T) {
+	list := `{"ok":true,"has_more":true,"messages":[
+		{"ts":"1355517530.000000","user":"U2","text":"<@U1> a word: <https://github.com/o/r/pull/7?a=1&amp;b=2|the parser> and <https://github.com/o/r/pull/8>, <mailto:a@b.c|a@b.c>"},
+		{"ts":"1355517529.000000","user":"U2","text":"<@U1|olena> a word <https://github.com/o/r/pull/9>"},
+		{"ts":"1355517528.000000","user":"U2","text":"<@U11> a word <https://github.com/o/r/pull/10>"},
+		{"ts":"1355517527.000000","user":"U2","text":"<!here> <!channel> <!subteam^S1|@team> a word <https://github.com/o/r/pull/11>"},
+		{"ts":"1355517526.000000","user":"U2","text":"&lt;@U1&gt; a word <https://github.com/o/r/pull/12>"},
+		{"ts":"1355517525.000000","user":"U2","text":"<@U1> a word"},
+		{"ts":"1355517524.000000","bot_id":"B1","text":"<@U1> a word <https://github.com/o/r/pull/13>"},
+		{"ts":"1355517523.000000","user":"U1","text":"<@U1> mine <https://github.com/o/r/pull/14>"}]}`
+	c := server(t, map[string]http.HandlerFunc{"conversations.history": answer(200, list), "conversations.replies": answer(200, list)})
+	got, more, err := c.Read(ctx, []byte(token), place, "", time.Time{}, time.Time{})
+	if err != nil || !more || len(got) != 8 {
+		t.Fatalf("%+v, %v %v", got, more, err)
+	}
+	asks := map[int][]string{0: {"https://github.com/o/r/pull/7?a=1&b=2", "https://github.com/o/r/pull/8"}, 1: {"https://github.com/o/r/pull/9"}, 6: {"https://github.com/o/r/pull/13"}}
+	for i, m := range got {
+		if !reflect.DeepEqual(m.Asks, asks[i]) {
+			t.Errorf("message %d asks %q", i, m.Asks)
+		}
+		if (m.Link != "") != (asks[i] != nil || m.Person == "U1") {
+			t.Errorf("message %d has the address %q", i, m.Link)
+		}
+	}
+	if said := fmt.Sprintf("%+v", got); strings.Contains(said, "a word") || strings.Contains(said, "parser") {
+		t.Errorf("a text of somebody else: %s", said)
+	}
+	// The thread of a request is read for its answers alone.
+	if got, _, err := c.Read(ctx, []byte(token), place, "1355517000.000001", time.Time{}, time.Time{}); err != nil || got[0].Asks != nil || got[0].Link != "" {
+		t.Errorf("%+v %v", got, err)
 	}
 }

@@ -275,6 +275,16 @@ func (f *fakeForge) Reviews(ctx context.Context, r forge.Repository, account str
 	return out, nil
 }
 
+// Asked is nobody.
+func (f *fakeForge) Asked(context.Context, forge.Repository, string, []int) ([]forge.Asked, error) {
+	f.called()
+	return nil, nil
+}
+
+func (f *fakeForge) Number(r forge.Repository, address string) (int, bool) {
+	return (&github.Forge{}).Number(r, address)
+}
+
 // Ending is merged once the head of the branch was, and holds what that head has in it.
 func (f *fakeForge) Ending(ctx context.Context, _ forge.Repository, _ string, number int, commit string) (forge.Ending, error) {
 	f.mu.Lock()

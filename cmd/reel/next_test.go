@@ -432,9 +432,9 @@ func (r recordedTeam) Send(context.Context, []byte, external.ChannelPlace, strin
 	return external.MessageEnd{State: external.MessageSent}
 }
 
-func (r recordedTeam) Read(context.Context, []byte, external.ChannelPlace, string, time.Time, time.Time) ([]external.ChannelMessage, error) {
+func (r recordedTeam) Read(context.Context, []byte, external.ChannelPlace, string, time.Time, time.Time) ([]external.ChannelMessage, bool, error) {
 	r.note("Slack read")
-	return nil, nil
+	return nil, false, nil
 }
 
 func TestNextSendsNoMessageAndLeavesTheBotsToken(t *testing.T) {

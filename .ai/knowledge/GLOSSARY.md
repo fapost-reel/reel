@@ -520,6 +520,14 @@ thread that something was fixed, and the word of the merge. The pages call the p
 Informal synonyms: review request, announcement.
 Use in: source code, schema, documentation.
 
+## Incoming review request
+
+A pull request of somebody else that the person was asked by name to review, on the forge or in the team's channel. It is new, a follow-up, waiting for the author or done,
+by the same rounds as those of the person's own pull requests. In code `external.Incoming`. Not the request of a message to the team, which the person puts.
+
+Informal synonyms: review request.
+Use in: source code, schema, documentation.
+
 ## Attach
 
 Moving a project to Reel: Jig's machinery removed and its data kept, or, where there never was Jig, an empty `.ai/` begun. Its reverse is detach. The page calls it

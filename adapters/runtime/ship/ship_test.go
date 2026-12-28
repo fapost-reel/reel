@@ -158,6 +158,21 @@ func (f *fakeForge) Reviews(_ context.Context, r forge.Repository, account strin
 	return forge.Reviews{Author: "author"}, nil
 }
 
+// Asked shows the numbers it was asked for.
+func (f *fakeForge) Asked(_ context.Context, r forge.Repository, account string, numbers []int) (out []forge.Asked, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.outbox = append(f.outbox, fmt.Sprintf("asked %s/%s %s %v", r.Owner, r.Name, account, numbers))
+	for _, n := range numbers {
+		out = append(out, forge.Asked{PullRequest: forge.PullRequest{URL: "https://github.com/owner/name/pull/" + strconv.Itoa(n), Number: n}})
+	}
+	return out, nil
+}
+
+func (f *fakeForge) Number(r forge.Repository, address string) (int, bool) {
+	return (&github.Forge{}).Number(r, address)
+}
+
 func (f *fakeForge) ChecksRun(_ context.Context, r forge.Repository, account, base string) (forge.ChecksRun, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

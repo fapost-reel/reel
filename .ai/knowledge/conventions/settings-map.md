@@ -113,8 +113,8 @@ A decision is one of:
 | `spoken_language` | machine | The language agents speak to the person in: conversations from their first message, questions, and what leads to a change. Nothing by default: the language the person writes in. Chosen on "This Mac", by a person alone |
 | `documents_language` | machine | The language of knowledge, code comments and what is sent out, in a project whose knowledge names none. Nothing by default: the brief's. The project's own word stands over it, for it is the team's |
 | `node_token` | machine | The token of the nodes, in the Keychain. The page shows whether and when it was saved, never its value |
-| `slack_token` | machine | The person's own token of Slack for the messages to the team, pasted on "This Mac" and kept in the Keychain. The page shows whether and when it was saved, never its value |
-| `notify_mac` | machine | macOS notifications when a run waits for a person, on unless turned off |
+| `slack_token` | machine | The person's own token of Slack for the messages to the team and the look for messages that name them, pasted on "This Mac" and kept in the Keychain. The page shows whether and when it was saved, never its value |
+| `notify_mac` | machine | macOS notifications when a run or a request for a review waits for the person, on unless turned off |
 | `address` | machine | Where the page is served: port 4747, and 4749 for next (`reel serve --next`). Shown only; `reel serve --port` changes the port, and `reel login on --port` the one a start at login uses |
 | `data_dir` | machine | Reel's data directory, `~/Library/Application Support/Reel`, and `Reel Next` for next. Shown only; `reel serve --data` changes it, and `reel login on --data` the one a start at login uses |
 | `start_at_login` | machine | Whether launchd starts stable's Reel when the person logs in and after a crash, off unless turned on. It is the file `~/Library/LaunchAgents/com.fapost.reel.plist`, no record of the database; turned on and off on "This Mac" and by `reel login`, by a person alone |
@@ -190,6 +190,8 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/lead/watch.go` | A pull request Reel does not merge: one look every 30 s at the most, at the same one again after a 50th of its age, no sooner than 5 min and no later than 24 h; a look ends after 2 min. The reviews are read by the same times |
 | `domain/lead/reviews.go` | `readPatience` 24 h that a failure which may pass is waited out before the page says that the reviews are not read; since when is kept over a restart, and it takes 3 failed looks (`silentLooks` in `domain/nodes/silence.go`) |
 | `domain/lead/board.go` | Boards looked at every 30 s, a card at once after an event or an answer, else by the times of `watch.go`; `boardTime` 3 min for one run of a project's server; `boardMoves` 3 moves after one reading; a board not read for 24 h (`readPatience`, counted as for the reviews) is said on the page |
+| `domain/lead/incoming.go` | Review requests to the person: each project looked at every 5 min (`requestsEvery`); a pull request without a change is read again after 1 h (`requestAgain`); the channel is read 7 days back at first (`channelBack`), at most 5 pages of 200 messages a look (`channelPages`); a silent source is said after 24 h (`readPatience`) |
+| `domain/nodes/incoming.go` | `incomingOld` 24 h: a request older than that at the first look at its source is kept and not told |
 | `domain/external/board.go` | `maxColumn` 100 characters of a column's name |
 | `domain/lead/channel.go` | The channel looked at every 30 s, each thing by the times of `watch.go`; a lost message is looked for from 1 min before to 5 min after its time; what is not read or not asked about for 24 h is said on the page, each message by its own count, sooner where nobody could be asked any more after that |
 | `domain/nodes/channel.go` | An opened or merged pull request is asked about within 24 h of its record (`messageFresh`); a sending is given up after 1 min (`MessageLost`); a task's title in a draft is cut at 300; that a channel is not read is told to the person once in 24 h for a project |
@@ -244,6 +246,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/runtime/ship/body.go` | `bodyLimit` 60,000, `titleLimit` 200 |
 | `adapters/forge/github/github.go` | `ghLimit` and `httpLimit` 30 s; `replyLimit` 4 MiB; `quoted` 300; `sshLimit` 5 s to ask ssh about an alias of a host |
 | `adapters/forge/github/merge.go` | `pageSize` 100, `maxPages` 10; `shownCommits` 250, all that GitHub lists of a pull request |
+| `adapters/forge/github/asked.go` | `searchLimit` 1000 results that GitHub gives of one search: more pull requests that wait for the person is a failure |
 | `adapters/forge/github/reviews.go` | One page of 100 of each list of the reviews: more of a list is a failure, more pushes are "not read" |
 | `adapters/forge/gitlab/merge.go` | `lookLimit` 2 min for one look at a merge request, and for the reading before one merge |
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `outputLimit` 64 MiB, `tailLimit` 2 KiB, `bound` 5 s that a stop is given |

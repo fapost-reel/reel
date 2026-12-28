@@ -113,6 +113,12 @@ describe('the token of Slack', () => {
         }
     })
 
+    it('says that the channel is looked through, before a token is given and after', () => {
+        for (const view of [section(), section({ state: 'saved', saved: '2026-12-27T10:00:00' })]) {
+            expect(view.text()).toContain('looks through that channel for messages that name you, and keeps their links to pull requests, never their text')
+        }
+    })
+
     it('says that Remove leaves the token good in Slack, and why there is none in next', async () => {
         const view = section({ state: 'saved', saved: '2026-12-27T10:00:00' })
         expect(view.text()).toContain('takes it off this Mac only')

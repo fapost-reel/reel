@@ -57,6 +57,9 @@ type Outbox interface {
 	// Reviews is what the forge holds of the review of that pull request. It fails as State does, and with
 	// forge.ErrNoReviews where Reel does not read reviews.
 	Reviews(ctx context.Context, root, account string, pull artifacts.PullRequestContent) (forge.Reviews, error)
+	// Asked are the pull requests that the account may have to review in the repository of the checkout's origin, or the
+	// only account known when it is "", and those that the addresses lead to. It fails as Reviews does.
+	Asked(ctx context.Context, root, account string, addresses []string) (forge.Found, error)
 	// Update brings the branch of a pull request, which holds pull.Commit, up to date with into, the
 	// branch it goes into, and pushes without force. base is "" for a new update; with the recorded base
 	// of one that was cut short it makes the same commit. record is asked right before the push with
@@ -282,6 +285,7 @@ func (l *Leader) Run(ctx context.Context) error {
 	l.wg.Go(func() { l.merging(ctx) })
 	l.wg.Go(func() { l.watching(ctx) })
 	l.wg.Go(func() { l.readingReviews(ctx) })
+	l.wg.Go(func() { l.lookingForRequests(ctx) })
 	l.wg.Go(func() { l.taking(ctx) })
 	if l.Publisher != nil {
 		l.wg.Go(func() { l.publishing(ctx) })
