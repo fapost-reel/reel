@@ -294,7 +294,9 @@ func join(lines []textLine) string {
 // The sections a change report is asked for, by whether a reader of the change is given them.
 var reportSections = map[string]bool{
 	"evidence": true, "repairs": true, "found and fixed outside the scope": true, "differences from the specification": true,
-	skipSection:    true,
+	skipSection: true,
+	// The report of a release is what its readers hold against the diffs.
+	"release":      true,
 	"what changed": false, "assumptions": false, "unfinished": false, "noticed": false,
 	nothingSection: false,
 }

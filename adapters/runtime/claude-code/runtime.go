@@ -136,8 +136,7 @@ var (
 	plainModel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._\[\]-]*$`)
 	commitHash = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
-	// An input's kind becomes part of a file name, and the output's the name of the result.
-	inputKinds  = []artifacts.Kind{artifacts.Brief, artifacts.Specification, artifacts.Change, artifacts.Verification, artifacts.Knowledge, artifacts.Plan, artifacts.PlanCheck, artifacts.Review, artifacts.Questions, artifacts.Answers, artifacts.Findings, artifacts.Classification, artifacts.Discovery, artifacts.Design, artifacts.Refusal, artifacts.Alternatives}
+	// The output's kind is the name of the result.
 	outputKinds = []artifacts.Kind{artifacts.Specification, artifacts.Change, artifacts.Verification, artifacts.Knowledge, artifacts.Plan, artifacts.PlanCheck, artifacts.Review, artifacts.Classification, artifacts.Discovery, artifacts.Design, artifacts.Alternatives}
 )
 
@@ -152,7 +151,9 @@ func (r *Runtime) check(ctx context.Context, req executors.Request) (program, ho
 	switch {
 	case !slices.Contains(outputKinds, req.Output):
 		return "", "", misconfigured("no stage writes a %q", req.Output)
-	case slices.ContainsFunc(req.Inputs, func(in executors.Input) bool { return !slices.Contains(inputKinds, in.Kind) }):
+	// An input's kind becomes part of a file name. What a stage may be given is not for the runtime to say, so
+	// no list of its own could miss a kind.
+	case slices.ContainsFunc(req.Inputs, func(in executors.Input) bool { return !in.Kind.Known() }):
 		return "", "", misconfigured("an input is of no known kind")
 	case len(req.Instruction) == 0 || artifacts.Digest(req.Instruction) != req.InstructionVersion:
 		return "", "", misconfigured("the instruction is not the text of the request's instruction version")

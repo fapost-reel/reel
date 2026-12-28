@@ -307,6 +307,23 @@ func TestTheGateOfASending(t *testing.T) {
 	res, _ = gated(t, context.Background(), f)
 	holds(t, res.Artifact, "tree: files differ from the change: blocked (.ai/knowledge/note.md)")
 
+	// Notes of a release written again come with no knowledge: what is sent is the change alone.
+	again := func(release bool) executors.Result {
+		f := sending(t, map[string]string{"ok.sh": "true"}, "ok.sh")
+		if err := os.RemoveAll(filepath.Join(f.request.Tree, ".ai/knowledge")); err != nil {
+			t.Fatal(err)
+		}
+		f.request.Inputs, f.request.Run.Release = f.request.Inputs[:1], release
+		res, _ := gated(t, context.Background(), f)
+		return res
+	}
+	if res := again(true); res.Status != executors.Completed || res.Kind != "" {
+		t.Errorf("a release written again: %+v %s", res, res.Artifact)
+	}
+	if res := again(false); res.Status != executors.Failed {
+		t.Errorf("another run without knowledge: %+v", res)
+	}
+
 	// A cancel stops the script and what it started.
 	f = sending(t, map[string]string{"hang.sh": hangs}, "hang.sh")
 	ctx, cancel := context.WithCancel(context.Background())

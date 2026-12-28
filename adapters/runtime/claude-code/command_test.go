@@ -11,8 +11,10 @@ import (
 	"strings"
 	"testing"
 
+	projectgit "github.com/fapost-reel/reel/adapters/project/git"
 	"github.com/fapost-reel/reel/domain/artifacts"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/workspace"
 )
 
@@ -238,6 +240,43 @@ func TestThePlanAndTheReviewAreKindsOfTheRuntime(t *testing.T) {
 		if err := f.runtime.Validate(context.Background(), f.request); err != nil {
 			t.Errorf("%s: %v", kind, err)
 		}
+	}
+}
+
+// Every stage of a release is taken as the engine asks for it: with what the route names and with what
+// the engine adds, the release itself first of all.
+func TestTheStagesOfAReleaseAreTaken(t *testing.T) {
+	t.Parallel()
+	f := newRun(t, recording(t, "success"), artifacts.Specification)
+	p, err := projectgit.Source{}.Process(t.Context(), f.request.Tree, f.request.BaseCommit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []process.Route{p.Release, p.ReleaseAgain} {
+		if len(route.Stages) == 0 || route.ReReview.Name == "" {
+			t.Fatalf("no route: %s", p.ReleaseWhy)
+		}
+		for _, s := range append(slices.Clone(route.Stages), route.ReReview) {
+			// Reel's own stage asks no agent.
+			if s.Executor.Runtime == executors.Reel {
+				continue
+			}
+			req := f.request
+			req.Stage, req.Executor, req.Output, req.Inputs = s.Name, s.Executor, s.Output, nil
+			req.Instruction, req.InstructionVersion = p.Instructions[s.InstructionVersion], s.InstructionVersion
+			for _, kind := range append(slices.Clone(s.Inputs), artifacts.Release, artifacts.Questions, artifacts.Answers, artifacts.Findings, artifacts.Review, artifacts.Refusal) {
+				req.Inputs = append(req.Inputs, executors.Input{Kind: kind, Content: []byte("x\n")})
+			}
+			if err := f.runtime.Validate(t.Context(), req); err != nil {
+				t.Errorf("%s: %v", s.Name, err)
+			}
+		}
+	}
+	// The instruction speaks of the input of the kind `release`.
+	f.request.Inputs = append(f.request.Inputs, executors.Input{Kind: artifacts.Release, Content: []byte("{}")})
+	result(t, f.start(t))
+	if want := "- release: " + filepath.Join(f.runtime.Data, "state", "attempt-1", "in", "2-release.md") + "\n"; !strings.Contains(string(f.sandbox.prompt), want) {
+		t.Errorf("no %q in %q", want, f.sandbox.prompt)
 	}
 }
 
