@@ -7,7 +7,7 @@
 .step-now.running { border-color: var(--clipr); background: var(--runbg); }
 .step-now.waiting { border-color: var(--clipw); background: var(--waitbg); }
 .step-now.failed { border-color: var(--clipf); background: var(--failbg); }
-.run-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.run-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px var(--card-pad); }
 .metrics { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .metrics div { display: flex; gap: 8px; }
 /* The columns of .pairs, so that every number of a step stands in one. */
@@ -19,7 +19,7 @@
 .sums .sum { padding: 5px 0; border-top: 1px solid var(--line); }
 
 /* The class with its reason, and the criteria, between the run's line and its route. */
-.judged { display: flex; flex-direction: column; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.judged { display: flex; flex-direction: column; gap: 8px; padding: var(--card-pad); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .judged > * { max-width: 100ch; }
 .judged h2, .judged summary { font-size: 14px; font-weight: 600; }
 .judged ul { display: flex; flex-direction: column; gap: 4px; padding-left: 18px; list-style: disc; }
@@ -27,13 +27,13 @@
 .judged p > a { margin-left: 8px; }
 
 /* The runs of the task, folded under the run's line. */
-.task-runs { padding: 8px 18px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.task-runs { padding: 12px var(--card-pad); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .task-runs summary { font-weight: 600; }
 .task-runs ul { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .task-runs li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 
 /* Whether the issue of the task has changed. Its texts are long and other people's. */
-.issue-change { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.issue-change { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: var(--card-pad); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .issue-change > * { max-width: 100ch; }
 .issue-change .issue-row { align-items: center; }
 .issue-change h3 { font-size: 14px; font-weight: 600; }
@@ -41,13 +41,8 @@
 .issue-one { display: flex; flex-direction: column; gap: 4px; align-self: stretch; }
 .issue-text { max-height: 12rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px; background: var(--sunk); }
 
-.detail { container-type: inline-size; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); }
-.node, .journal { display: flex; flex-direction: column; align-items: stretch; gap: 12px; min-width: 0; padding: 12px 18px; }
-.node { border-right: 1px solid var(--line); }
-/* In one column the line divides what is above from what is below. */
-@container (max-width: 759px) {
-    .node { border-right: 0; border-bottom: 1px solid var(--line); }
-}
+.detail { container-type: inline-size; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: var(--card-gap); }
+.node, .journal { display: flex; flex-direction: column; align-items: stretch; gap: 12px; min-width: 0; padding: var(--card-pad); }
 .node h2 { display: flex; align-items: center; gap: 8px; }
 .node-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .node-head .seg { margin-left: auto; }
@@ -140,8 +135,9 @@ details[open] > .told-head .told-folded .icon { transform: none; }
 /* The answer stays in sight under a long text. */
 .dock .actions.stay { position: sticky; bottom: -12px; margin-bottom: -12px; padding: 12px 0; background: inherit; }
 /* On the run's page it has a tab of its own, as tall as it needs. */
-.run-window > .dock { max-height: none; overflow: visible; animation: none; border-top: 0; border-bottom: 1px solid var(--clipw); }
-.run-window > .dock.quiet { border-bottom-color: var(--line2); }
+.run-window > .dock { max-height: none; padding: var(--card-pad); overflow: visible; animation: none; border: 1px solid var(--clipw); border-radius: var(--radius-overlay); }
+.run-window > .dock.quiet { border-color: var(--line); }
+.run-window > .dock .actions.stay { bottom: calc(-1 * var(--card-gap)); margin-bottom: calc(-1 * var(--card-pad)); border-radius: 0 0 7px 7px; }
 .remark-on, .gate-unread { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .send-preview { display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }
 .send-title { font-weight: 600; }
@@ -159,7 +155,7 @@ details[open] > .told-head .told-folded .icon { transform: none; }
 .proposal { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 
 /* The rounds of the review on the forge. A narrow window scrolls the table, not the page. */
-.review { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.review { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: var(--card-pad); }
 .review .banner { padding: 8px; border: 0; overflow-wrap: anywhere; }
 .review-scroll { overflow-x: auto; }
 .review table { min-width: 640px; border-collapse: collapse; }
@@ -168,5 +164,5 @@ details[open] > .told-head .told-folded .icon { transform: none; }
 .review thead th { color: var(--ink3); font-weight: 400; }
 .review tbody { border-top: 1px solid var(--line); }
 .review tbody th { max-width: 240px; font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
-.proposals { display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.proposals { display: flex; flex-direction: column; gap: 12px; padding: var(--card-pad); }
 .proposals > h2 { display: flex; align-items: center; gap: 8px; font-size: 14px; }

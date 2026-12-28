@@ -145,9 +145,13 @@ const dragged = ref('')
 const over = ref({ id: '', below: false })
 const into = ref('')
 const held = computed(() => find(dragged.value))
-function release() {
-    dragged.value = into.value = ''
+function nowhere() {
+    into.value = ''
     over.value = { id: '', below: false }
+}
+function release() {
+    dragged.value = ''
+    nowhere()
 }
 const priorityOf = (move: Move | undefined) => (move?.priority === undefined ? '' : move.priority < 0 ? '-' : String(move.priority))
 const turned = (move: Move | undefined) => (held.value && priorityOf(move) ? name(held.value.priority) + ' → ' + name(priorityOf(move)) : '')
@@ -188,7 +192,8 @@ const turn = (item: QueueItem) => (over.value.id === item.id && held.value ? tur
                 <button type="button" :aria-pressed="!board" @click="board = false">List</button>
             </div>
         </template>
-        <div class="queue" :class="{ 'as-board': board && any }">
+        <!-- The room between two groups is no place to drop on, so no row beside it says that it is. -->
+        <div class="queue" :class="{ 'as-board': board && any }" @dragover.self="nowhere">
             <Proposals :project="project.id" :proposals="proposals ?? []" />
             <p v-if="queue.error" class="banner fails" role="alert">
                 <Icon name="failed" class="tone-fail" /><span class="banner-text">{{ queue.error }}</span>

@@ -1,7 +1,6 @@
 /* The project's scripts: a section of the settings and a block of a run. Rows are divided by lines. */
 .run-script { grid-column: 2 / -1; font-size: 12.5px; }
 
-.scripts h2 { margin-bottom: 4px; }
 .scripts > p { margin-bottom: 8px; }
 .script-list, .after-merge ul { border-top: 1px solid var(--line); }
 .script-list > li, .after-merge li { border-bottom: 1px solid var(--line); }
