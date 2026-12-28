@@ -85,6 +85,13 @@ type Forge interface {
 	// reads every list to its end or fails; only the pushes may be missing, and then it says so. It fails
 	// with ErrNoReviews where Reel does not read reviews. It changes nothing.
 	Reviews(ctx context.Context, r Repository, account string, number int) (Reviews, error)
+	// Asked are the pull requests that a person may have to review: the open ones that ask the account by name, never only a
+	// team it is in, those it reviewed that are still open, and those of the numbers, open or not. A number that is no
+	// pull request is left out. It reads every list to its end or fails, with ErrNoReviews as Reviews does. It changes
+	// nothing.
+	Asked(ctx context.Context, r Repository, account string, numbers []int) ([]Asked, error)
+	// Number is the number of the pull request that an address of the repository leads to, false for any other.
+	Number(r Repository, address string) (int, bool)
 	// ChecksRun looks whether checks run on the pull requests of the repository's own branches into base,
 	// open or not: at the newest ones, NewestPulls at the most, until one is found on whose last commit
 	// a check ran or runs. A skipped check is none, and so is a run of base itself. It changes nothing.
@@ -180,6 +187,23 @@ type Reviews struct {
 	// read; there are none then.
 	Pushes       []Push `json:"pushes,omitempty"`
 	PushesUnread bool   `json:"pushes_unread,omitempty"`
+}
+
+// Asked is a pull request that may wait for a person's review. Whether it does, its Reviews say.
+type Asked struct {
+	PullRequest
+	Title string
+	// Mark is another one whenever the pull request changed. Nothing is read out of it.
+	Mark string
+}
+
+// Found is what a look for the pull requests of a person found: in which repository, as whom, and the number of each
+// address that leads to a pull request there.
+type Found struct {
+	Repository Repository
+	Account    string
+	Pulls      []Asked
+	Numbers    map[string]int
 }
 
 // ReviewerKind tells a person from a bot and from a team.

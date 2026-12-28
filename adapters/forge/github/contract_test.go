@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -59,12 +60,27 @@ func (s *standing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case path == "/graphql":
 		var asked struct {
+			Query     string
 			Variables struct {
 				Owner, Name string
 				Number      int
 			}
 		}
 		json.NewDecoder(r.Body).Decode(&asked)
+		if strings.Contains(asked.Query, "search(") {
+			// Nobody is asked here; the numbers are shown.
+			numbers := object{"nameWithOwner": "owner/name"}
+			var absent []object
+			for _, at := range regexp.MustCompile(`(p\d+):pullRequest\(number:(\d+)\)`).FindAllStringSubmatch(asked.Query, -1) {
+				if n, _ := strconv.Atoi(at[2]); n <= len(s.pulls) {
+					numbers[at[1]] = node(n)
+				} else {
+					numbers[at[1]], absent = nil, append(absent, object{"type": "NOT_FOUND", "path": []string{"repository", at[1]}})
+				}
+			}
+			reply(200, object{"data": object{"repository": numbers, "s0": found(0, nil), "s1": found(0, nil)}, "errors": absent})
+			return
+		}
 		if v := asked.Variables; v.Owner != "owner" || v.Name != "name" || v.Number < 1 || v.Number > len(s.pulls) {
 			reply(200, object{"data": object{"repository": object{"pullRequest": nil}}, "errors": []object{{"type": "NOT_FOUND"}}})
 			return

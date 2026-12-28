@@ -32,6 +32,7 @@ paths:
   - "adapters/board/**"
   - domain/lead/board.go
   - domain/lead/channel.go
+  - domain/lead/incoming.go
 summary: What implementations of Store, Content, Source, Bases, Releases, Files, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram, Desktop, Board and Channel, and whoever signals the end of an external stage, may, must and must not do.
 reviewed_at: 2026-12-28
 ---
@@ -98,8 +99,8 @@ contract only grows and each side ignores what it does not know.
   itself. It alone, holding `parent.lock`, writes `builds.json`, returns a copy, and reads `trying` as a switch that failed. A
   `builds.json` that cannot be read, or a current program that is missing, starts nothing and is named.
 - The parent MUST compare the journal's last event again once the build is gone, before it puts a copy back: a build takes answers
-  until it ends. With a newer one the newer build starts again, on its own records. Readings of reviews, of cards and of the team's channel are no such event, nor is
-  the question about a message to the team, which Reel puts again: for the parent and for the page alike (`sqlite.LastWork`).
+  until it ends. With a newer one the newer build starts again, on its own records. Readings of reviews, of cards, of the team's channel and of who asks for the person's review are no such event, nor is
+  the question about a message to the team, which Reel puts again, or that the person was told of a request for their review (`incoming.told`): for the parent and for the page alike (`sqlite.LastWork`).
 - After the confirmation there is no automatic way back.
 
 **The other line** (`MayAdd`, `MayDrive` of `nodes.Engine`)
@@ -333,6 +334,9 @@ attempt alone.
 - MUST, in `Reviews`, read each list to its end or fail, since a part is never given for the whole; give only times and commits the forge named, and a
   verdict it has no word for as none; tell a bot from a person and a team from both; and keep in the list, without a name, whom the forge does not
   name (adr-20261227-review-rounds-are-counted-from-readings-of-the-forge).
+- MUST, in `Asked`, find who is asked by name and never only through a team, read each search to its end or fail, leave out a number that is no pull request, and give only
+  addresses of the repository; MAY answer `ErrNoReviews` as `Reviews` does. `Number` MUST know an address of another repository from its own
+  (adr-20261228-review-requests-are-looked-for-by-name-and-the-forge-goes-first).
 - MUST NOT, in `Reviews`, change anything on the forge, give the text of a review, or take the time of a push from the date of a commit.
 - MUST read in `ChecksRun` the last commits of merged and closed pull requests too, only those of the repository's own branches, and count no
   skipped check, nor a run of the base branch itself, whose commit a fast-forwarded pull request shares; fail for what it could not read, never say that none ran; and name how many it looked at, since none seen on none says nothing.
@@ -514,6 +518,8 @@ It is somebody else's system. Whether a card went is said by the next reading al
 - MUST send a message by one request, letter for letter, with no markup, no preview and nobody told by name; answer `MessageSent` only with the number the
   service gave, `MessageFailed` only when the request did not leave the Mac or the service named an error it gives before it posts, and `MessageUnknown` for all
   else; and tell the time by the clock of the service.
+- MUST give of a message by somebody else no text, and its link and the addresses in it only where it stands in the channel and names the owner of the token as a person; and say
+  when a channel holds older messages than those it gave.
 - MUST NOT send again, follow a redirect, read another channel than the named one, change or delete a message, or put the token or a colleague's text into an
   error or a log.
 

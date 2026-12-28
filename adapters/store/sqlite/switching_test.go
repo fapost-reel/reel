@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"go.laravel.com/db"
 
@@ -149,5 +150,54 @@ func TestOnlyWhatWentToTheTeamIsWorkToLose(t *testing.T) {
 			t.Errorf("%s: the last work is %d, it was %d", kind, got, before)
 		}
 		before = last()
+	}
+}
+
+// A build that knows no requests for a review would show a message it cannot say.
+func TestABuildFromBeforeTheRequestsRefusesTheRecords(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	known := slices.DeleteFunc(migrations(), func(m db.Migration) bool { return m.Name == "0030_incoming" })
+	if _, err := open(context.Background(), f.dir, known, hooks{}); !errors.Is(err, ErrNewer) {
+		t.Error("an older build opened the records", err)
+	}
+}
+
+// A request for a review is read again, and that it was told is no work: with it counted, the way back would close
+// with the first message.
+func TestARequestForAReviewIsNoWorkToLose(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.manual("a")
+	last := func() int64 {
+		n, err := LastWork(f.ctx, f.dir)
+		f.must(err)
+		return n
+	}
+	before := last()
+	f.must(f.engine.SetNotify(f.ctx, nodes.NotifyMac, true))
+	before = max(before, last())
+	source := external.IncomingSource{Kind: external.SourceForge, Name: "github.com/o/r olena"}
+	f.must(f.engine.IncomingRead(f.ctx, f.project.ID, source))
+	source.Why = "no answer"
+	f.must(f.engine.IncomingUnread(f.ctx, f.project.ID, source))
+	f.must(f.engine.RecordIncoming(f.ctx, f.project.ID, external.Incoming{Pull: "https://github.com/o/r/pull/7", Number: 7, As: "olena", State: external.New, Since: time.Now()}))
+	for more := true; more; {
+		var err error
+		more, _, err = f.engine.SelectNotices(f.ctx)
+		f.must(err)
+	}
+	told := 0
+	for {
+		n, _, ok, err := f.engine.ClaimNotice(f.ctx, nodes.ChannelMac)
+		f.must(err)
+		if !ok {
+			break
+		}
+		told++
+		f.must(f.engine.EndNotice(f.ctx, n, nodes.NoticeSent, ""))
+	}
+	if got := last(); before == 0 || got != before || told != 1 {
+		t.Errorf("after a request the last is %d, it was %d; %d told", got, before, told)
 	}
 }

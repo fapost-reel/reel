@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -72,6 +73,18 @@ type Notice struct {
 	At, Updated time.Time
 }
 
+// Page is where on Reel's own page a message leads.
+func (n Notice) Page() string {
+	at := "/projects/" + n.Project
+	switch {
+	case n.Run != "":
+		at += "/runs/" + n.Run
+	case n.Kind == noticeIncoming:
+		at += "/requests/" + strconv.FormatInt(n.Event, 10)
+	}
+	return at
+}
+
 // NoticeFilter selects messages; an empty field selects all.
 type NoticeFilter struct {
 	Channel Channel
@@ -101,12 +114,13 @@ const (
 	noticeCardUnread    = "card_unread"
 	noticeMessageAsks   = "message_asks"
 	noticeChannelUnread = "channel_unread"
+	noticeIncoming      = "incoming"
 )
 
 // onMac are the kinds a person is waited for in: macOS tells of these alone.
 var onMac = []string{noticeStop, noticeMergeAsk, noticeLeft, noticeMaybeMerged, noticeSuspended,
 	noticeScriptWaits, noticeScriptFailed, noticeScriptUnknown, noticeOutside, noticeCardAsks, noticeCardUnread,
-	noticeMessageAsks, noticeChannelUnread}
+	noticeMessageAsks, noticeChannelUnread, noticeIncoming}
 
 const suspendedEvent = "autopilot.suspended"
 
@@ -120,9 +134,10 @@ type telling struct {
 	since int64
 }
 
-// channels are those a message goes to, by the settings of the machine as they are now.
+// channels are those a message goes to, by the settings of the machine as they are now. Who else asks for a review, and
+// of what, does not leave the Mac.
 func (s telling) channels(m Machine) (out []Channel) {
-	if m.Chat != "" && (s.manual && m.NotifyManual || !s.manual && m.NotifyAutopilot) {
+	if m.Chat != "" && s.kind != noticeIncoming && (s.manual && m.NotifyManual || !s.manual && m.NotifyAutopilot) {
 		out = append(out, ChannelTelegram)
 	}
 	if m.NotifyMac && slices.Contains(onMac, s.kind) {
@@ -151,6 +166,9 @@ func noticeOf(tx Tx, e journal.Event) (out telling, ok bool, err error) {
 			return out, false, err
 		}
 		return telling{kind: noticeSuspended}, true, nil
+	case e.Type == external.IncomingRequest:
+		kind, err := incomingKind(tx, e)
+		return telling{kind: kind}, kind != "", err
 	case e.Run == "":
 		return out, false, nil
 	}
@@ -631,7 +649,11 @@ func (c *change) endNotice(n Notice, state NoticeState, note string) error {
 	if err := c.UpdateNotice(n); err != nil {
 		return err
 	}
-	return c.event(journal.Scope{Project: n.Project, Task: n.Task, Run: n.Run}, NoticeEnded, string(n.Channel)+" "+string(state))
+	kind := NoticeEnded
+	if n.Kind == noticeIncoming {
+		kind = external.IncomingTold
+	}
+	return c.event(journal.Scope{Project: n.Project, Task: n.Task, Run: n.Run}, kind, string(n.Channel)+" "+string(state))
 }
 
 // SweepNotices ends what an earlier daemon was sending: whether it went out cannot be told, and it is
@@ -821,7 +843,7 @@ const askedUnread = "A stage asks you a question"
 var marks = map[string]string{
 	noticeStop: "⏸", noticeMergeAsk: "⏸", noticeLeft: "⏸", noticeMaybeMerged: "⏸", noticeSuspended: "⏸",
 	noticeScriptWaits: "⏸", noticeScriptFailed: "⏸", noticeScriptUnknown: "⏸", noticeOutside: "⏸",
-	noticeCardAsks: "⏸", noticeCardUnread: "⏸", noticeMessageAsks: "⏸", noticeChannelUnread: "⏸",
+	noticeCardAsks: "⏸", noticeCardUnread: "⏸", noticeMessageAsks: "⏸", noticeChannelUnread: "⏸", noticeIncoming: "⏸",
 	noticeFailed: "⛔", noticeClosed: "⛔", noticeEndedRun: "✅", noticeMerged: "✅", noticeDecided: "🤖",
 }
 
@@ -840,6 +862,11 @@ func (e *Engine) NoticeMessage(ctx context.Context, n Notice) (notices.Message, 
 		if n.Kind == noticeSuspended {
 			m.Body = "The autopilot is suspended and takes no task"
 			return nil
+		}
+		if n.Kind == noticeIncoming {
+			in, err := IncomingAt(tx, n.Project, n.Event)
+			m.Body = in.Said()
+			return err
 		}
 		r, err := tx.Run(n.Run)
 		if err != nil {

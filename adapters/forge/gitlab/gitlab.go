@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -333,6 +334,18 @@ func (*Forge) Owns(r forge.Repository, address string) bool {
 	u, err := url.Parse(address)
 	prefix := "/" + r.Owner + "/" + r.Name + "/-/merge_requests/"
 	return err == nil && strings.EqualFold(u.Host, r.Host) && len(u.Path) > len(prefix) && strings.EqualFold(u.Path[:len(prefix)], prefix)
+}
+
+// Number takes an address of a merge request or of a part of it.
+func (f *Forge) Number(r forge.Repository, address string) (int, bool) {
+	u, err := url.Parse(address)
+	if err != nil || !f.Owns(r, address) {
+		return 0, false
+	}
+	_, rest, _ := strings.Cut(u.Path, "/-/merge_requests/")
+	digits, _, _ := strings.Cut(rest, "/")
+	n, err := strconv.ParseUint(digits, 10, 31)
+	return int(n), err == nil && n > 0
 }
 
 // Remote is the https address, and settings by which git asks glab for the token. The helpers git

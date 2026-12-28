@@ -325,7 +325,8 @@ func identity(ctx context.Context, root string) (name, email string, err error) 
 		to  *string
 	}{{"user.name", &name}, {"user.email", &email}} {
 		cmd := exec.CommandContext(ctx, "git", "-C", root, "config", "--get", one.key)
-		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "XDG_CONFIG_HOME=" + os.Getenv("XDG_CONFIG_HOME")}
+		// In English whatever this Mac speaks: what git says stands in a sentence of Reel's.
+		cmd.Env = []string{"LC_ALL=C", "PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "XDG_CONFIG_HOME=" + os.Getenv("XDG_CONFIG_HOME")}
 		// Whoever starts Reel may name other settings than those of the home folder, as a sandbox that closes it does.
 		for _, name := range []string{"GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"} {
 			if value, set := os.LookupEnv(name); set {

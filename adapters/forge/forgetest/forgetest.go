@@ -225,6 +225,33 @@ func Run(t *testing.T, stand func(*testing.T) Stand) {
 			t.Errorf("%v", err)
 		}
 	})
+	with("the pull requests of a list of numbers, without those that are none", func(t *testing.T, s Stand) {
+		s.Put("asked", false, true)
+		pull, found, err := s.Forge.Find(ctx, s.Repository, s.Account, "asked")
+		if err != nil || !found {
+			t.Fatal(found, err)
+		}
+		if n, ok := s.Forge.Number(s.Repository, pull.URL); !ok || n != pull.Number {
+			t.Errorf("%s: %d %v", pull.URL, n, ok)
+		}
+		if n, ok := s.Forge.Number(forge.Repository{Host: s.Repository.Host, Owner: "somebody", Name: "else", Kind: s.Repository.Kind}, pull.URL); ok {
+			t.Errorf("of another repository: %d", n)
+		}
+		got, err := s.Forge.Asked(ctx, s.Repository, s.Account, []int{pull.Number, 99})
+		if errors.Is(err, forge.ErrNoReviews) {
+			if got != nil || executors.FailureOf(err).Kind == executors.Network {
+				t.Errorf("%+v %v", got, err)
+			}
+			return
+		}
+		if err != nil || len(got) != 1 || got[0].PullRequest != pull || got[0].Title == "" || got[0].Mark == "" {
+			t.Errorf("%+v %v", got, err)
+		}
+		s.Lose()
+		if got, err := s.Forge.Asked(ctx, s.Repository, s.Account, nil); err == nil || got != nil || errors.Is(err, forge.ErrUnknown) {
+			t.Errorf("%+v %v", got, err)
+		}
+	})
 	with("no pull request says nothing of the checks, a fork's neither", func(t *testing.T, s Stand) {
 		s.Put("work", true, true)
 		if got, err := s.Forge.ChecksRun(ctx, s.Repository, s.Account, "main"); err != nil || got != (forge.ChecksRun{}) {

@@ -664,6 +664,11 @@ func (o *outbox) Reviews(ctx context.Context, _, _ string, pull artifacts.PullRe
 	return out, nil
 }
 
+// Asked is nobody.
+func (o *outbox) Asked(_ context.Context, _, account string, _ []string) (forge.Found, error) {
+	return forge.Found{Repository: forge.Repository{Host: "example.invalid", Owner: "owner", Name: "name"}, Account: account}, nil
+}
+
 func (o *outbox) Merge(_ context.Context, _, _ string, pull artifacts.PullRequestContent, required []string) error {
 	o.mu.Lock()
 	missing := o.state.Missing

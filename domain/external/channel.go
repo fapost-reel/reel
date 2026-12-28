@@ -349,6 +349,8 @@ type ChannelMessage struct {
 	ID, Person, Text, Link string
 	At                     time.Time
 	Reactions              []Reaction
+	// Asks are the addresses in a message by somebody else that names the owner of the token, nil in any other.
+	Asks []string
 }
 
 // Find is the message among those read, nil when it is not there or cannot be told from others. known are the
@@ -484,6 +486,6 @@ type Channel interface {
 	// Send sends a message, into a thread where that is not "".
 	Send(ctx context.Context, token []byte, to ChannelPlace, thread, text string) MessageEnd
 	// Read reads the messages between two times, each zero for none: those of the thread, its first message
-	// before all, or those of the channel for "".
-	Read(ctx context.Context, token []byte, from ChannelPlace, thread string, after, before time.Time) ([]ChannelMessage, error)
+	// before all, or those of the channel for "". more says that there are others, older than those it gives of a channel.
+	Read(ctx context.Context, token []byte, from ChannelPlace, thread string, after, before time.Time) (read []ChannelMessage, more bool, err error)
 }

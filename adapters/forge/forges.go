@@ -72,6 +72,12 @@ func (f Forges) Ending(ctx context.Context, r forge.Repository, a string, n int,
 func (f Forges) Reviews(ctx context.Context, r forge.Repository, a string, n int) (forge.Reviews, error) {
 	return f.of(r).Reviews(ctx, r, a, n)
 }
+func (f Forges) Asked(ctx context.Context, r forge.Repository, a string, numbers []int) ([]forge.Asked, error) {
+	return f.of(r).Asked(ctx, r, a, numbers)
+}
+func (f Forges) Number(r forge.Repository, address string) (int, bool) {
+	return f.of(r).Number(r, address)
+}
 func (f Forges) ChecksRun(ctx context.Context, r forge.Repository, a, b string) (forge.ChecksRun, error) {
 	return f.of(r).ChecksRun(ctx, r, a, b)
 }

@@ -259,8 +259,10 @@ func stamp(at time.Time) string {
 	return fmt.Sprintf("%d.%06d", at.Unix(), at.Nanosecond()/int(time.Microsecond))
 }
 
-// Read reads the first messages between the two times.
-func (c Client) Read(ctx context.Context, token []byte, from external.ChannelPlace, thread string, after, before time.Time) (out []external.ChannelMessage, err error) {
+// Read reads the last messages between the two times, one page of them. Of a message by somebody else it gives no
+// word: of one in the channel that names the owner of the token as a person, where it stands and the addresses in it.
+// shortcut: a name in a thread or one written in later is not seen, until people miss requests by it.
+func (c Client) Read(ctx context.Context, token []byte, from external.ChannelPlace, thread string, after, before time.Time) (out []external.ChannelMessage, more bool, err error) {
 	method, query := "conversations.history", url.Values{"channel": {from.Channel}, "limit": {strconv.Itoa(page)}}
 	if thread != "" {
 		method = "conversations.replies"
@@ -272,6 +274,7 @@ func (c Client) Read(ctx context.Context, token []byte, from external.ChannelPla
 		}
 	}
 	var said struct {
+		More     bool `json:"has_more"`
 		Messages []struct {
 			TS        string              `json:"ts"`
 			User      string              `json:"user"`
@@ -280,12 +283,12 @@ func (c Client) Read(ctx context.Context, token []byte, from external.ChannelPla
 		} `json:"messages"`
 	}
 	if _, _, failed := c.call(ctx, token, method, query, nil, &said); failed != nil {
-		return nil, failed.fault()
+		return nil, false, failed.fault()
 	}
 	for _, m := range said.Messages {
 		at := number.FindStringSubmatch(m.TS)
 		if at == nil {
-			return nil, fault(unread)
+			return nil, false, fault(unread)
 		}
 		seconds, _ := strconv.ParseInt(at[1], 10, 64)
 		micros, _ := strconv.ParseInt(at[2], 10, 64)
@@ -295,8 +298,14 @@ func (c Client) Read(ctx context.Context, token []byte, from external.ChannelPla
 				part := link.FindStringSubmatch(s)
 				return cmp.Or(part[2], part[1])
 			}))
+		} else if thread == "" && (strings.Contains(m.Text, "<@"+from.Person+">") || strings.Contains(m.Text, "<@"+from.Person+"|")) {
+			for _, part := range link.FindAllStringSubmatch(m.Text, -1) {
+				if at := unmark.Replace(part[1]); strings.HasPrefix(at, "https://") {
+					one.Asks, one.Link = append(one.Asks, at), linkOf(from, "", m.TS)
+				}
+			}
 		}
 		out = append(out, one)
 	}
-	return out, nil
+	return out, said.More, nil
 }

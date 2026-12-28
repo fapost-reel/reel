@@ -14,6 +14,7 @@ paths:
   - domain/nodes/reviews.go
   - domain/nodes/board.go
   - domain/nodes/channel.go
+  - domain/nodes/incoming.go
 summary: How the leader carries a run in the daemon, what a stop, a crash and a database error do to it, and what is known not to work.
 reviewed_at: 2026-12-28
 ---
@@ -249,6 +250,19 @@ tree or an answer of GitHub takes seconds that no run should wait for.
 - The press takes no lock of the page's actions: Slack may take half a minute, and the records let one press through.
 - The page of the journal says what happened in a sentence: a draft stays in the record. No message to the person names the channel or holds the text.
 - `asks`, `heard` and `unread` are no work that going back to the previous build would lose; whatever was sent, skipped or answered is.
+
+## Review requests to the person
+
+- A loop of its own (`domain/lead/incoming.go`) looks at each project, the channel first and then the forge, since the forge is asked about the addresses the channel named. A
+  failure of one does not stop the other, and one pull request that cannot be read stops none of the rest.
+- A mention waits in memory until its pull request was read, however long the forge is silent. Then it stands in the record: the channel is read seven days back only, and a
+  restart would else forget why there is a request.
+- What is new is counted against the last record, not against a list of what was seen: another state, or a later review of the person. So a second round between two looks is
+  told, and pushes that cannot be read for a moment tell nothing twice.
+- "The first look at a source" is since the project was connected last, by the source's name: the repository and the account, or the workspace, the channel and the person. Another
+  account, another channel or the token of another person begins anew.
+- A pull request that could not be read when it was found is kept with the reason. When it turns out to ask nothing it is done, or "no data" would stay for good.
+- A project with git held is passed over.
 
 ## Scripts after a merge
 

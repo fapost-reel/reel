@@ -50,7 +50,9 @@ The plan that builds Reel is the spec `reel` (`.ai/specs/reel/`).
     `Board`, the state of a card out of its events and the decision what to do with it. `nodes` says where a card belongs and writes, `lead` reads and moves
     on a loop of its own (adr-20261227-a-program-moves-the-card-and-never-twice). And the team's channel: its description, the port `Channel` and what became of
     each message out of its events; `nodes` says what is due and writes, `lead` asks, sends on a press and looks for what was lost
-    (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes);
+    (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes). And the requests for the person's own review: what a pull request asks of an account. `nodes`
+    keeps them as events of the project, `lead` looks for them on the forge and in the channel on a loop of its own
+    (adr-20261228-review-requests-are-looked-for-by-name-and-the-forge-goes-first);
   - **builds** (`domain/builds`) — what `builds.json` holds, which build may take over the records (a release alone), which builds are kept and when
     going back is allowed (convention-core-ports);
   - **release** (`domain/release`) — whether a change raises the version the project declares, what a release tag and the change log say, and what a
@@ -174,7 +176,7 @@ Plain Go packages under `domain/<module>/`; none imports the framework
 - **workspace** — still to come: one shared reading tree per commit, port offsets and the fork limit
   (adr-20261221-macos-only-with-a-launchd-daemon).
 - **evaluation** — checkers, evaluators, verdicts, evidence, reference tasks and experiments.
-- **external** — still to come: stages that end by the board or the channel, incoming review requests by state and their macOS notification
+- **external** — still to come: stages that end by the board or the channel
   (adr-20261221-the-external-contour-is-ports-for-board-channel-and-forge).
 
 ### Ports and adapters

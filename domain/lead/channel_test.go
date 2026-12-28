@@ -42,6 +42,8 @@ type room struct {
 	// sent is what was sent, by whom, and calls counts what was asked beside.
 	sent  []string
 	calls int
+	// reads are the channels and threads that were read.
+	reads []string
 	err   error
 	// answer is what Send says once the text has arrived, or has not; nil when Slack confirms it.
 	answer func() (arrives bool, end external.MessageEnd)
@@ -52,6 +54,8 @@ type room struct {
 type said struct {
 	external.ChannelMessage
 	thread string
+	// names is whom a message names, whose addresses its Asks are.
+	names string
 }
 
 func (c *room) set(change func(*room)) {
@@ -65,7 +69,7 @@ func (c *room) land(who, thread, text string) string {
 	c.number++
 	at := time.Now().Add(c.skew).UTC()
 	id := fmt.Sprintf("%d.%06d", at.Unix(), c.number)
-	c.said = append(c.said, said{external.ChannelMessage{ID: id, Person: who, Text: strings.ReplaceAll(text, "🙏", ":pray:"), Link: "https://acme.slack.com/" + id, At: at}, thread})
+	c.said = append(c.said, said{ChannelMessage: external.ChannelMessage{ID: id, Person: who, Text: strings.ReplaceAll(text, "🙏", ":pray:"), Link: "https://acme.slack.com/" + id, At: at}, thread: thread})
 	return id
 }
 
@@ -118,10 +122,11 @@ func (c *room) Send(_ context.Context, token []byte, to external.ChannelPlace, t
 	return external.MessageEnd{State: external.MessageSent, ID: id, Link: "https://acme.slack.com/" + id}
 }
 
-func (c *room) Read(_ context.Context, token []byte, from external.ChannelPlace, thread string, after, before time.Time) (out []external.ChannelMessage, err error) {
+func (c *room) Read(_ context.Context, token []byte, from external.ChannelPlace, thread string, after, before time.Time) (out []external.ChannelMessage, more bool, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.calls++
+	c.reads = append(c.reads, from.Channel+thread)
 	for _, m := range c.said {
 		first := thread != "" && m.ID == thread
 		if !first && (m.thread != thread || !after.IsZero() && m.At.Before(after) || !before.IsZero() && m.At.After(before)) {
@@ -129,11 +134,18 @@ func (c *room) Read(_ context.Context, token []byte, from external.ChannelPlace,
 		}
 		one := m.ChannelMessage
 		if one.Person != tokens[string(token)].Person {
-			one.Text, one.Link = "", ""
+			one.Text = ""
+			if thread != "" || m.names != tokens[string(token)].Person {
+				one.Link, one.Asks = "", nil
+			}
 		}
 		out = append(out, one)
 	}
-	return out, c.err
+	// Of a channel it gives the newest that fit a page.
+	if more = thread == "" && len(out) > 200; more {
+		out = out[len(out)-200:]
+	}
+	return out, more, c.err
 }
 
 // chain is a Keychain with the token of Slack or none.
@@ -188,7 +200,7 @@ func (d told) Channel(_ context.Context, _, commit string) (external.DeclaredCha
 	if commit != base {
 		return external.DeclaredChannel{}, false, nil
 	}
-	return *d.section, true, nil
+	return *d.section, d.section.ID != "", nil
 }
 
 func newTold(t *testing.T) told {
@@ -579,10 +591,11 @@ func TestTheTeamsAnswerOnlyHasTheReviewsRead(t *testing.T) {
 		d.outbox.set(byHand)
 		time.Sleep(time.Hour)
 		synctest.Wait()
-		calls := d.room.calls
+		// The channel itself is looked through for requests all the same.
+		d.room.set(func(c *room) { c.reads = nil })
 		time.Sleep(24 * time.Hour)
 		synctest.Wait()
-		if d.room.calls != calls {
+		if slices.ContainsFunc(d.room.reads, func(read string) bool { return strings.HasSuffix(read, id) }) {
 			t.Error("the thread of an ended pull request is still read")
 		}
 	})
@@ -632,7 +645,12 @@ func TestWhyNobodyIsAskedIsSaid(t *testing.T) {
 				if n := len(d.events(r.ID, external.ChannelUnread)); c.says != "" && n != 1 {
 					t.Errorf("said %d times", n)
 				}
-				if c.says == "" && c.after == "30h" && d.room.calls != 0 {
+				// The channel is looked through for requests whatever is said there: it is placed and read each time.
+				looks := 0
+				if d.section.Opened == "" {
+					looks = 2 * len(d.room.reads)
+				}
+				if c.says == "" && c.after == "30h" && d.room.calls != looks {
 					t.Error("Slack was asked")
 				}
 				d.sentIs()

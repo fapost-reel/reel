@@ -2,6 +2,7 @@ package ship
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -56,5 +57,25 @@ func TestReviewsAreReadWhereThePullRequestIs(t *testing.T) {
 		if len(w.forge.outbox) != c.asked || c.asked == 1 && !strings.HasPrefix(w.forge.outbox[0], "reviews owner/name ") {
 			t.Errorf("%s: asked %q", name, w.forge.outbox)
 		}
+	}
+}
+
+// Who is asked is looked for as the one account known where the project names none, and an address of another
+// repository is not asked about in this one.
+func TestWhoIsAskedIsLookedForWhereTheCheckoutPoints(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	w := newWorld(t)
+	git(t, w.person, "remote", "set-url", "origin", "https://github.com/owner/name.git")
+	seven, other := "https://github.com/owner/name/pull/7", "https://github.com/other/name/pull/9"
+	got, err := w.ship.Asked(ctx, w.person, "", []string{seven, other, seven + "/files"})
+	if err != nil || got.Account != w.forge.accounts[0] || got.Repository.Owner != "owner" || len(got.Pulls) != 1 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if len(got.Numbers) != 2 || got.Numbers[seven] != 7 || got.Numbers[seven+"/files"] != 7 {
+		t.Errorf("%+v", got.Numbers)
+	}
+	if want := "asked owner/name " + got.Account + " [7]"; !slices.Equal(w.forge.outbox, []string{want}) {
+		t.Errorf("asked %q", w.forge.outbox)
 	}
 }

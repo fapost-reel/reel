@@ -212,7 +212,7 @@ func (l *Leader) readAs(ctx context.Context, m external.Message, thread string, 
 		if !who.Same(m.Place.ChannelPerson) {
 			return external.ChannelFault{Why: "the saved token of Slack is not of " + m.Place.As + " in " + m.Place.Team + ", who the message goes out as", Lasts: true}
 		}
-		read, err = l.Channel.Read(ctx, token, m.Place, thread, after, before)
+		read, _, err = l.Channel.Read(ctx, token, m.Place, thread, after, before)
 		return err
 	})
 	return read, err

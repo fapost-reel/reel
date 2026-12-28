@@ -125,45 +125,63 @@ func (f *Forge) Reviews(ctx context.Context, r forge.Repository, account string,
 	return out, nil
 }
 
-// question asks GraphQL about a pull request. An answer with an error in it is none, whatever it holds.
+// question asks GraphQL about a pull request.
 func (f *Forge) question(ctx context.Context, r forge.Repository, account string, number int) (answered, error) {
-	var none answered
-	res, err := f.send(ctx, r, account, http.MethodPost, "/graphql", true, map[string]any{"query": reviewsQuery,
-		"variables": map[string]any{"owner": r.Owner, "name": r.Name, "number": number}})
+	var got struct {
+		Repository struct {
+			PullRequest *answered `json:"pullRequest"`
+		} `json:"repository"`
+	}
+	err := f.graph(ctx, r, account, reviewsQuery, map[string]any{"owner": r.Owner, "name": r.Name, "number": number}, nil, &got)
+	switch {
+	case err != nil:
+		return answered{}, err
+	case got.Repository.PullRequest == nil:
+		return answered{}, unseen(r, account)
+	}
+	return *got.Repository.PullRequest, nil
+}
+
+func unseen(r forge.Repository, account string) error {
+	return noAccount(account + " may not read the reviews of " + r.Owner + "/" + r.Name)
+}
+
+// graph asks GraphQL and reads the answer into out. One with an error in it is none, whatever it holds, but for the
+// error that there is no such thing at a path which absent takes.
+func (f *Forge) graph(ctx context.Context, r forge.Repository, account, query string, variables map[string]any, absent func(path []any) bool, out any) error {
+	res, err := f.send(ctx, r, account, http.MethodPost, "/graphql", true, map[string]any{"query": query, "variables": variables})
 	if err != nil {
-		return none, err
+		return err
 	}
 	if res.status != http.StatusOK {
 		// To refused it is what it is, a read.
-		return none, refused(r, account, http.MethodGet, res)
+		return refused(r, account, http.MethodGet, res)
 	}
-	var got struct {
-		Data struct {
-			Repository struct {
-				PullRequest *answered `json:"pullRequest"`
-			} `json:"repository"`
-		} `json:"data"`
+	got := struct {
+		Data   any `json:"data"`
 		Errors []struct {
 			Type string `json:"type"`
+			Path []any  `json:"path"`
 		} `json:"errors"`
-	}
+	}{Data: out}
 	if err := json.Unmarshal(res.content, &got); err != nil {
-		return none, failed(executors.Network, "GitHub's answer about the reviews cannot be read")
+		return failed(executors.Network, "GitHub's answer about the reviews cannot be read")
 	}
-	unseen := noAccount(account + " may not read the reviews of " + r.Owner + "/" + r.Name)
 	for _, e := range got.Errors {
 		switch e.Type {
-		case "FORBIDDEN", "NOT_FOUND", "INSUFFICIENT_SCOPES":
-			return none, unseen
+		case "NOT_FOUND":
+			if absent != nil && absent(e.Path) {
+				continue
+			}
+			return unseen(r, account)
+		case "FORBIDDEN", "INSUFFICIENT_SCOPES":
+			return unseen(r, account)
 		case "RATE_LIMITED":
-			return none, failed(executors.Network, "GitHub asks to wait before the next request")
+			return failed(executors.Network, "GitHub asks to wait before the next request")
 		}
-		return none, failed(executors.Network, "GitHub could not answer about the reviews")
+		return failed(executors.Network, "GitHub could not answer about the reviews")
 	}
-	if got.Data.Repository.PullRequest == nil {
-		return none, unseen
-	}
-	return *got.Data.Repository.PullRequest, nil
+	return nil
 }
 
 // reviews are the answer in the words of the port. It fails for an answer that is cut short or that
