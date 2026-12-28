@@ -12,8 +12,9 @@ leads it, and a page in your browser shows what happens as it happens.
   agent for each one. No agent can skip a step.
 - **Checks are run, not believed.** Reel runs the project's own checks itself. What fails goes back for repair, then to you.
 - **You decide how far it goes**: a change shown to you, a commit, a branch, a pull request, or a merge.
-- **Agents are held.** They work in a macOS sandbox, write only in the working copy of their run and a temporary folder, and
-  reach only Anthropic's API. Your home folder is closed to them, but for that copy, some tools and Go's downloaded modules.
+- **Agents are held.** They work in a macOS sandbox and write only in the working copy of their run and a temporary folder. Of the
+  network the agent itself reaches only Anthropic's API, and the commands it starts not even that. Your home folder is closed
+  to them, but for that copy, some tools and Go's downloaded modules.
 
 Reel grew out of [Jig](https://github.com/fapost-jig/jig) and reads the same tasks, queue and knowledge.
 
@@ -37,7 +38,7 @@ What it can and cannot do yet is in [CHANGELOG.md](CHANGELOG.md).
 | Node with npm | 24.15 or newer; the project's own checks use 24 |
 | git | 2.38 or newer |
 | [gh](https://cli.github.com) | signed in: `gh auth login`; for a project on GitLab, `glab` instead |
-| [Claude Code](https://claude.com/claude-code) | with a Claude subscription of your own; an API key is not taken yet |
+| [Claude Code](https://claude.com/claude-code) | the official build, with a Claude subscription of your own; an API key is not taken yet |
 
 ## First run
 
@@ -72,12 +73,15 @@ It opens the page, usually at `http://reel.localhost:4747`. **This Mac** on that
 If you closed the page, run `bin/reel serve` again: the bare address does not let you in. If the port is busy, add
 `--port 4748`. Ctrl+C stops Reel. Its records are in `~/Library/Application Support/Reel`.
 
-**4. Add a project and a task.** Add the main folder of a repository, not a worktree, press **New task** and describe the
-work. The code an agent reads goes to Anthropic, as with Claude Code itself. A new project is set to go all the way to a
-merge, though a task you start yourself still asks before it pushes anything. How far Reel goes is changed in the project's
-settings: without the right to push to the repository, choose a commit.
+**4. Connect a project and add a task.** Give Reel only projects you trust: its agents follow a project's own instructions.
+Press **Connect project** and choose the main folder of a repository, not a worktree. A project with Jig or without it is
+connected in one commit that you merge; then add it to your projects, press **New task** and describe the work. The code an
+agent reads goes to Anthropic, as with Claude Code itself. A new project is set to go all the way to a merge, though a task
+you start yourself still asks before it pushes anything. How far Reel goes is changed in the project's settings: without the
+right to push to the repository, choose a commit.
 
-The repository does not have to use Jig. Without it, add `.ai/workspace` and `.ai/runtime` to its `.gitignore` first.
+You may also add a folder without changing it. Only then, if the repository does not use Jig, add `.ai/workspace` and
+`.ai/runtime` to its `.gitignore` yourself.
 
 To look around without a token or a project, run `make demo`: a page of its own with invented runs.
 
@@ -91,7 +95,8 @@ The order may change, and there are no dates.
 - **Reel leads its own development.** Today its own repository is still led by Jig.
 - **Your choice of access to Claude**: a subscription or an API key, asked when you connect Claude and changed at any time.
 - **A program to download**, signed, updated by a button, with a guide through the first run.
-- **The team around a task**: its card on the board, reviews by colleagues, review requests to you.
+- **The team around a task**: its card on the board and the reviews of colleagues are there; review requests to you are
+  still ahead.
 - **Other agents and models**: Codex CLI and OpenCode, OpenRouter, local models through Ollama.
 - **Comparing**: one task done in several ways side by side, and measurements of which way works better.
 
@@ -99,10 +104,11 @@ The whole plan is in the [roadmap](.ai/specs/reel/roadmap.md).
 
 ## Report a fault
 
-Press "Report a fault" on "This Mac", or at a stage that failed. Reel lays out a report of its version, your macOS and, for a
-stage, its name, its runtime and the kind of its error; you read it, change it and open the issue on GitHub yourself. Or open an
-[issue](https://github.com/fapost-reel/reel/issues) by hand: what you did, what you expected, what happened, and the output
-of `bin/reel version`. Read it once more before you send it: no keys, no code of a project that is not yours to show.
+Press "Report a fault", which is on every page, or the one at a stage that failed. Reel lays out a report of its version,
+your macOS and, for a stage, its name, its runtime and the kind of its error; you read it, change it and open the issue on
+GitHub yourself. Or open an [issue](https://github.com/fapost-reel/reel/issues) by hand: what you did, what you expected,
+what happened, and the output of `bin/reel version`. Read it once more before you send it: no keys, no code of a project
+that is not yours to show.
 
 Reel itself sends nothing about its use to anybody.
 
