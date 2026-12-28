@@ -143,7 +143,7 @@ func (a Tasks) checkoutFree(root, id string, ttl time.Duration) error {
 	if err != nil {
 		return nil
 	}
-	now := a.Now().Unix()
+	now := a.now().Unix()
 	for _, e := range entries {
 		name := e.Name()
 		if name == id || !taskID.MatchString(name) {

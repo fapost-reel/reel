@@ -24,13 +24,21 @@ const (
 	stateFile = "state"
 )
 
-// Tasks implements nodes.Tasks. Now dates what it writes.
+// Tasks implements nodes.Tasks. Now is the clock that dates what it writes and ages the records of sessions; without
+// one it is time.Now.
 type Tasks struct {
 	Now func() time.Time
 	// written lets a test fail after a file of the gate.
 	written func(file string) error
 	// beforeClaim lets a test write between the reading of the queue and the claim of its revision.
 	beforeClaim func()
+}
+
+func (a Tasks) now() time.Time {
+	if a.Now == nil {
+		return time.Now()
+	}
+	return a.Now()
 }
 
 func tasksDir(root string) string { return filepath.Join(root, ".ai", "workspace", "tasks") }
@@ -158,7 +166,7 @@ func (a Tasks) Create(root string, t nodes.NewTask) error {
 	if err != nil {
 		return err
 	}
-	day := a.Now().Format(time.DateOnly)
+	day := a.now().Format(time.DateOnly)
 	state := jigformat.ParseFlat([]byte("created_at: " + day + "\nupdated_at: " + day + "\n"))
 	// Jig's own, in its order: the last three have its checks ask for their records of the task.
 	// Without a class Jig writes no line of it.
@@ -296,7 +304,7 @@ func (a Tasks) SetClass(root, id string, class process.Class, reason, expected s
 	if (class == process.T3 || class == process.T4) && value(state, "route_depth") == string(process.Hotfix) {
 		set = append(set, [2]string{"route_depth", string(process.Full)})
 	}
-	set = append(set, [2]string{"class", string(class)}, [2]string{"updated_at", a.Now().Format(time.DateOnly)})
+	set = append(set, [2]string{"class", string(class)}, [2]string{"updated_at", a.now().Format(time.DateOnly)})
 	for _, f := range set {
 		if err := state.Set(f[0], f[1]); err != nil {
 			return err

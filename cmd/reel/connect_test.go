@@ -80,6 +80,16 @@ func TestAProposalNamesTheOpenTasks(t *testing.T) {
 	}
 }
 
+// The page's look at a project Jig was at work in names its open tasks.
+func TestAProposalReadsAProjectInUse(t *testing.T) {
+	t.Parallel()
+	f := connectFolder{records: []string{t.TempDir()}}
+	p, err := f.Propose(t.Context(), projectInUse(t))
+	if err != nil || !slices.Equal(p.OpenTasks, openInUse) {
+		t.Errorf("%v %v", p.OpenTasks, err)
+	}
+}
+
 // bareProject is a repository Jig was never in.
 func bareProject(t *testing.T) string {
 	t.Helper()

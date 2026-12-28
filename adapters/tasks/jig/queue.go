@@ -310,7 +310,7 @@ func (a Tasks) claim(root string, read int64) (bool, error) {
 	}
 	next := read + 1
 	if read == 0 {
-		next = a.Now().Unix()
+		next = a.now().Unix()
 	}
 	if made, err := create(root, next); err != nil || !made {
 		return false, err
@@ -341,7 +341,7 @@ func (a Tasks) bump(root string) {
 		}
 		next := highest + 1
 		if highest == 0 {
-			next = a.Now().Unix()
+			next = a.now().Unix()
 		} else {
 			others = append(others, highest)
 		}

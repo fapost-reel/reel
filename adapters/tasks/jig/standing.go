@@ -496,7 +496,7 @@ func (a Tasks) holder(root, id string, ttl time.Duration) *nodes.Holder {
 	if err != nil {
 		return nil
 	}
-	now := a.Now().Unix()
+	now := a.now().Unix()
 	var holder *nodes.Holder
 	var last int64
 	// ReadDir gives them sorted by name: of two as new, the first one holds.

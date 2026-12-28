@@ -61,7 +61,7 @@ func (a Tasks) rewrite(root, id, key, to string, refuse func(dir string, state *
 		if a.holder(root, id, ttl) != nil {
 			return fmt.Errorf("a session of Jig works on %s", id)
 		}
-		for _, f := range append(beside, [2]string{key, to}, [2]string{"updated_at", a.Now().Format(time.DateOnly)}) {
+		for _, f := range append(beside, [2]string{key, to}, [2]string{"updated_at", a.now().Format(time.DateOnly)}) {
 			if err := state.Set(f[0], f[1]); err != nil {
 				return err
 			}
