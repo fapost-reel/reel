@@ -158,8 +158,9 @@ func TestWhatAReadingGets(t *testing.T) {
 	if limits.Tree != filepath.Join(dir, "tree") || limits.State != filepath.Join(dir, "state") || len(inTree) != 0 {
 		t.Errorf("tree %s with %v, state %s", limits.Tree, inTree, limits.State)
 	}
-	if want := []string{"api.anthropic.com", "tracker.example.com"}; !slices.Equal(limits.Hosts, want) {
-		t.Errorf("hosts %v", limits.Hosts)
+	// The provider's host is the CLI's alone, and the tracker's server has what the settings name.
+	if want := []string{"api.anthropic.com", "tracker.example.com"}; !slices.Equal(limits.Own, want[:1]) || !slices.Equal(limits.Hosts, want) {
+		t.Errorf("hosts %v, the CLI's own %v", limits.Hosts, limits.Own)
 	}
 	if want := []string{filepath.Dir(f.runtime.Program), f.server, filepath.Join(home, ".config", "tracker")}; !slices.Equal(limits.Read, want) {
 		t.Errorf("readable %v, want %v", limits.Read, want)

@@ -261,6 +261,7 @@ const kinds: Record<string, Row> = {
     'executor.limit': line('A limit of the provider'),
     'executor.text': line('The agent said'),
     'executor.left_out': line('Left out of what was sent'),
+    'executor.network': line('Kept from the network'),
     'executor.branched': branched('Made the branch'),
     'executor.pushed': branched('Pushed the branch'),
     'executor.titled': line('The title of what is sent'),

@@ -47,6 +47,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   `adapters/secrets/keychain`, for known kinds of keys, and by `TestTheCLITakesTheToken`.
   (adr-20261221-macos-only-with-a-launchd-daemon, adr-20261222-a-node-runs-on-a-token-of-its-own,
   adr-20261225-reel-tells-the-person-once-through-their-own-bot-and-a-program-of-its-own)
+- Through the proxy of an agent's sandbox only the agent's own process, which Reel started, reaches its provider; no command or code of the project in that sandbox does.
+  Checked by `adapters/sandbox/seatbelt/own_darwin_test.go` and, with the real CLI, `adapters/runtime/claude-code/goesout_darwin_test.go`.
+  (adr-20261228-only-the-agent-itself-reaches-claude)
 - One event of the journal is at most one message to the person on a channel, also after a crash, and no message holds a run, a merge or the
   daemon's stop. Checked by `domain/lead/notices_test.go`, `domain/nodes/notices_test.go` and `adapters/store/sqlite/notices_test.go`.
   (adr-20261225-reel-tells-the-person-once-through-their-own-bot-and-a-program-of-its-own)

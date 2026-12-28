@@ -32,7 +32,7 @@ paths:
   - "adapters/board/**"
   - domain/lead/board.go
 summary: What implementations of Store, Content, Source, Bases, Releases, Files, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram, Desktop and Board, and whoever signals the end of an external stage, may, must and must not do.
-reviewed_at: 2026-12-27
+reviewed_at: 2026-12-28
 ---
 # What the core's ports promise
 
@@ -204,6 +204,8 @@ contract only grows and each side ignores what it does not know.
 - MUST let a node write only in its tree and state directory and never in the tree's `.git`, reach only the named
   hosts, find every process of an attempt by its id, after a restart of Reel too, and report a stop only when none is
   left.
+- MUST open a host of `Own` for the started command alone, not for a process it starts, a later process with its pid or one that shares its
+  socket, and refuse when it cannot tell; say each refusal through `Refused`, in words that name no process or path.
 - MUST, with `Loopback`, let a command listen, and connect to this machine alone, close to it every port of `Closed` and of
   its own proxies, those that start later included, and refuse it when `Closed` is empty.
 - MUST NOT, as the runtime, ask for `Loopback` for anything but a project's check and a risk test: never for the agent, git or a script.

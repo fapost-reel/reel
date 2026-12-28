@@ -935,6 +935,48 @@ func TestASessionTheCLICannotGoOnWith(t *testing.T) {
 	}
 }
 
+// The CLI started anew finds in its state directory what Reel lays out, and nothing else.
+func TestACLIStartedAnewReadsNothingACommandLeft(t *testing.T) {
+	k := newTalking(t)
+	k.talk.Keep, k.talk.Memory = true, []byte("reel-session 0b6f7f3e-1111-4222-8333-444455556666\nold\n")
+	k.talk.Reel = &executors.ReelTools{Socket: filepath.Join(realDir(t), "socket"), Program: k.runtime.Program}
+	c := k.start()
+	// laid are the files of the state directory but for the session.
+	laid := func() map[string]string {
+		all := map[string]string{}
+		err := filepath.WalkDir(k.state, func(path string, d fs.DirEntry, err error) error {
+			name := strings.TrimPrefix(path, k.state+"/")
+			if err != nil || !d.Type().IsRegular() || name == sessionFile || strings.HasPrefix(name, sessionsDir+"/") {
+				return err
+			}
+			content, err := os.ReadFile(path)
+			all[name] = string(content)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return all
+	}
+	want := laid()
+	for name := range want {
+		write(t, filepath.Join(k.state, name), "planted")
+	}
+	for _, name := range []string{"claude/settings.json", "claude/.credentials.json", "claude/.env", "config/git/config", "tmp/planted"} {
+		write(t, filepath.Join(k.state, name), "planted")
+	}
+	k.box.mu.Lock()
+	k.box.code = 1
+	k.box.end()
+	k.box.mu.Unlock()
+	if n := k.notice(c); n != startsAnew {
+		t.Fatalf("the notice is %q", n)
+	}
+	if got := laid(); !reflect.DeepEqual(got, want) {
+		t.Errorf("the second start finds %q, want %q", got, want)
+	}
+}
+
 func TestTheCostOfATalk(t *testing.T) {
 	outside := filepath.Join(realDir(t), "outside")
 	write(t, outside, `{"cost":{"total_cost_usd":9}}`)

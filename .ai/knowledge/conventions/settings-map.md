@@ -241,6 +241,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/forge/github/reviews.go` | One page of 100 of each list of the reviews: more of a list is a failure, more pushes are "not read" |
 | `adapters/forge/gitlab/merge.go` | `lookLimit` 2 min for one look at a merge request, and for the reading before one merge |
 | `adapters/sandbox/seatbelt/sandbox_darwin.go` | `outputLimit` 64 MiB, `tailLimit` 2 KiB, `bound` 5 s that a stop is given |
+| `adapters/sandbox/seatbelt/owner_darwin.go` | `sharedWait` 500 ms another holder of the agent's socket is given to let go, `sharedLook` 10 ms between two looks |
 | `adapters/sandbox/seatbelt/proxy.go` | `headerLimit` 16 KiB, `headerWait` 30 s, `dialWait` 20 s |
 | `adapters/secrets/keychain/keychain_darwin.go` | An answer within 10 s, `answerLimit` 4 KiB |
 | `domain/notices/text.go` | A message: a title of 80 characters, a line of 300, a reason of 200; the first 2000 of a text are searched for paths |

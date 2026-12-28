@@ -58,9 +58,9 @@ func (s *proxied) Start(_ context.Context, l workspace.Limits, c workspace.Comma
 	allow := func(port string) { text += `(allow network-outbound (remote ip "localhost:` + port + `"))` + "\n" }
 	allow(port)
 	env := append(append([]string{}, c.Env...), "ANTHROPIC_BASE_URL="+s.url, "CLAUDE_CODE_MAX_RETRIES=0", "NO_PROXY=127.0.0.1,localhost")
-	if len(l.Hosts) > 0 {
+	if hosts := slices.Concat(l.Own, l.Hosts); len(hosts) > 0 {
 		// No name is dialled: an answer of 502 is one the list let through.
-		way, err := startSeatbeltProxy(l.Hosts, func(string, string) (net.Conn, error) { return nil, errors.New("no network in a test") })
+		way, err := startSeatbeltProxy(hosts, func(string, string) (net.Conn, error) { return nil, errors.New("no network in a test") })
 		if err != nil {
 			return nil, err
 		}

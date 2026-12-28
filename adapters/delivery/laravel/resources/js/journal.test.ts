@@ -41,6 +41,11 @@ describe('a line under a stage', () => {
         expect(text(one.parts)).toBe('Ran head 1-brief.md')
         expect(text(one.whole!)).toContain('/state/01a2-b/in')
     })
+
+    it('says what was kept from the network', () => {
+        const [one] = lines([event('executor.network', { node: 'l', reason: 'a command asked for api.anthropic.com, and only the agent itself reaches it' })], 'completed')
+        expect(text(one.parts)).toBe('Kept from the network: a command asked for api.anthropic.com, and only the agent itself reaches it')
+    })
 })
 
 describe('the headline of a stage', () => {

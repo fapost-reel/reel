@@ -668,8 +668,7 @@ func (r *checkRunner) sandboxed(ctx context.Context, c verify.Command) (ready sa
 	if err := a.afresh("gocache"); err != nil {
 		return ready, nil, err
 	}
-	limits := a.limits
-	limits.Hosts = nil
+	limits := a.limits.Offline()
 	// A script of the project is no check: it reaches what it did.
 	if len(r.ports) > 0 && !c.Own {
 		limits.Loopback, limits.Closed = true, r.ports

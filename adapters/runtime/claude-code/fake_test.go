@@ -183,6 +183,9 @@ func (s *fakeSandbox) Start(_ context.Context, limits workspace.Limits, command 
 
 // startCheck stands for a command of a check: "-lc", the script, "zsh" and the command itself.
 func (s *fakeSandbox) startCheck(limits workspace.Limits, command workspace.Command) (workspace.Process, error) {
+	if len(limits.Hosts)+len(limits.Own) > 0 {
+		return nil, errors.New("a command of a check with a network")
+	}
 	line := strings.Join(command.Args[3:], " ")
 	fd, err := syscall.Dup(int(command.Stdout.Fd()))
 	if err != nil {
@@ -213,6 +216,9 @@ func (s *fakeSandbox) startCheck(limits workspace.Limits, command workspace.Comm
 }
 
 func (s *fakeSandbox) Run(ctx context.Context, limits workspace.Limits, command workspace.Command) ([]byte, error) {
+	if len(limits.Hosts)+len(limits.Own) > 0 {
+		return nil, errors.New("a short command with a network")
+	}
 	if limits.Loopback {
 		return nil, errors.New("a short command gets no loopback")
 	}

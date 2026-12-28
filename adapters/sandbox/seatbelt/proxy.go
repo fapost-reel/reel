@@ -21,10 +21,19 @@ const (
 
 type dialer func(network, address string) (net.Conn, error)
 
+// gate guards the names that only one process reaches. ask says why the other end of a connection
+// is not it, "" when it is, and nobody is it without ask.
+type gate struct {
+	own     []string
+	ask     func(client net.Conn, host string) (why string)
+	refused func(host, why string) // may be nil
+}
+
 // proxy answers CONNECT for port 443 of exactly the listed hosts and 403 for everything else.
 type proxy struct {
 	listener net.Listener
 	hosts    []string
+	gate     gate
 	dial     dialer
 
 	mu     sync.Mutex
@@ -37,15 +46,16 @@ func startProxy(hosts []string, dial dialer) (*proxy, error) {
 	if err != nil {
 		return nil, err
 	}
-	return serveProxy(listener, hosts, dial), nil
+	return serveProxy(listener, hosts, gate{}, dial), nil
 }
 
 // serveProxy is a proxy on a listener that is there.
-func serveProxy(listener net.Listener, hosts []string, dial dialer) *proxy {
+func serveProxy(listener net.Listener, hosts []string, own gate, dial dialer) *proxy {
 	if dial == nil {
 		dial = (&net.Dialer{Timeout: dialWait}).Dial
 	}
-	p := &proxy{listener: listener, hosts: slices.Clone(hosts), dial: dial, open: map[net.Conn]bool{}}
+	own.own = slices.Clone(own.own)
+	p := &proxy{listener: listener, hosts: slices.Clone(hosts), gate: own, dial: dial, open: map[net.Conn]bool{}}
 	go p.serve()
 	return p
 }
@@ -121,7 +131,7 @@ func (p *proxy) handle(client net.Conn) {
 	target, _, _ := strings.Cut(rest, " ")
 	// Exact names only: a suffix match would let a lookalike domain through.
 	host, port, err := net.SplitHostPort(target)
-	if method != "CONNECT" || err != nil || port != "443" || !slices.Contains(p.hosts, host) {
+	if method != "CONNECT" || err != nil || port != "443" || !p.opens(client, host) {
 		io.WriteString(client, "HTTP/1.1 403 Forbidden\r\n\r\n")
 		return
 	}
@@ -143,6 +153,23 @@ func (p *proxy) handle(client net.Conn) {
 	go func() { io.Copy(upstream, request); done <- struct{}{} }()
 	go func() { io.Copy(client, upstream); done <- struct{}{} }()
 	<-done
+}
+
+// opens says whether the host is reached by whoever is at the other end of client. A name that is
+// both is guarded.
+func (p *proxy) opens(client net.Conn, host string) bool {
+	if !slices.Contains(p.gate.own, host) {
+		return slices.Contains(p.hosts, host)
+	}
+	if p.gate.ask == nil {
+		return false
+	}
+	why := p.gate.ask(client, host)
+	// Told before the answer, so that it is there when the program learns of the refusal.
+	if why != "" && p.gate.refused != nil {
+		p.gate.refused(host, why)
+	}
+	return why == ""
 }
 
 // readHeader returns the request line of a header that ends within the limit.

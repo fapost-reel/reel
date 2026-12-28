@@ -97,9 +97,13 @@ type conversation struct {
 	priced                 bool
 	memory                 []byte
 	memoryErr              error
-	// readOnly leaves the agent no tool that writes, mcp says that it has Reel's tools.
-	readOnly, mcp bool
-	asked         firstWords
+	// readOnly leaves the agent no tool that writes.
+	readOnly bool
+	// lay writes what the CLI is given to read in its state directory; servers is its file of Reel's
+	// tools, nil where it has none.
+	lay     func() error
+	servers []byte
+	asked   firstWords
 	// pasting keeps a pasted image and the end of the conversation apart; over says that the end has
 	// begun, pastes counts what was laid.
 	pasting sync.Mutex
@@ -188,16 +192,22 @@ func (c *conversation) launch(ctx context.Context, state string, t executors.Tal
 	if err != nil {
 		return nil, err
 	}
-	err = errors.Join(
-		a.root.Mkdir(configDir, 0o700),
-		a.root.WriteFile(configDir+"/.claude.json", config, 0o600),
-		a.root.WriteFile(instructionFile, instructionText(t, state), 0o600),
-		a.root.WriteFile(systemFile, []byte(system), 0o600),
-	)
-	for _, f := range t.Files {
-		err = errors.Join(err, a.root.WriteFile(path.Join(inDir, f.Name), f.Content, 0o600))
+	c.lay = func() error {
+		err := errors.Join(
+			a.root.Mkdir(configDir, 0o700),
+			a.root.WriteFile(configDir+"/.claude.json", config, 0o600),
+			a.root.WriteFile(instructionFile, instructionText(t, state), 0o600),
+			a.root.WriteFile(systemFile, []byte(system), 0o600),
+		)
+		for _, f := range t.Files {
+			err = errors.Join(err, a.root.WriteFile(path.Join(inDir, f.Name), f.Content, 0o600))
+		}
+		if c.servers != nil {
+			err = errors.Join(err, a.root.WriteFile(mcpFile, c.servers, 0o600))
+		}
+		return err
 	}
-	if err != nil {
+	if err = c.lay(); err != nil {
 		return nil, err
 	}
 	if len(t.Patch) > 0 {
@@ -250,7 +260,7 @@ func (c *conversation) tools(reel executors.ReelTools) error {
 	}
 	a.limits.Sockets = []string{reel.Socket}
 	a.limits.Read = append(a.limits.Read, program)
-	c.mcp = true
+	c.servers = config
 	return a.root.WriteFile(mcpFile, config, 0o600)
 }
 
@@ -315,6 +325,7 @@ func (c *conversation) start(ctx context.Context) (workspace.Process, error) {
 	return a.runtime.Sandbox.Start(ctx, a.limits, workspace.Command{
 		Path: a.program, Args: c.arguments(session), Env: talkEnv(a.env(), a.limits.State, c.keep),
 		Extra: []*os.File{token}, Stdin: slave, Stdout: slave, Stderr: slave, Terminal: true,
+		Refused: a.refusals(func(why string) { c.tell("Kept from the network: " + why) }),
 	})
 }
 
@@ -327,7 +338,7 @@ func (c *conversation) arguments(session []string) []string {
 	}
 	// --mcp-config takes several values, so it stands before another flag.
 	var servers []string
-	if c.mcp {
+	if c.servers != nil {
 		servers = []string{"--mcp-config", filepath.Join(state, mcpFile)}
 	}
 	return talkArguments(c.model, state, offered, append(servers, session...))
@@ -519,7 +530,19 @@ func (c *conversation) anew(ended workspace.Process) workspace.Process {
 	_ = c.attempt.root.Remove(turnFile)
 	ctx, done := context.WithTimeout(context.Background(), againWithin)
 	defer done()
-	process, err := c.start(ctx)
+	// The CLI started anew finds in its state directory only what Reel lays there, its own settings
+	// included; the pipe stays, which Reel holds open.
+	// No image is pasted into a folder that is being removed.
+	c.pasting.Lock()
+	err := c.attempt.afresh(askedPipe)
+	if err == nil {
+		err = c.lay()
+	}
+	c.pasting.Unlock()
+	var process workspace.Process
+	if err == nil {
+		process, err = c.start(ctx)
+	}
 	if err != nil {
 		c.tell("The conversation could not be started anew: " + short(err.Error()))
 		return nil

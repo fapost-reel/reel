@@ -103,7 +103,7 @@ func TestTheChosenToolReachesTheAgentAndTheChecks(t *testing.T) {
 	if len(f.sandbox.checkLimits) == 0 {
 		t.Fatal("no check ran")
 	}
-	agents := slices.DeleteFunc(slices.Clone(f.sandbox.limits), func(l workspace.Limits) bool { return l.Hosts == nil })
+	agents := slices.DeleteFunc(slices.Clone(f.sandbox.limits), func(l workspace.Limits) bool { return l.Own == nil })
 	if len(agents) == 0 {
 		t.Fatal("no agent ran")
 	}
@@ -128,7 +128,7 @@ func TestGitOfAnAttemptGetsNoTool(t *testing.T) {
 	result(t, f.start(t))
 	agents, gits := 0, 0
 	for _, l := range f.sandbox.limits {
-		if l.Hosts != nil {
+		if l.Own != nil {
 			agents++
 			continue
 		}

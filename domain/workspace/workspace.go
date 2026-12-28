@@ -32,8 +32,12 @@ type Limits struct {
 	// Hidden are paths in Tree, relative to it, that are neither read nor written; Frozen are only
 	// not written.
 	Hidden, Frozen []string
-	// Hosts are the names reached on port 443, through the sandbox's own proxy. None means no network.
+	// Hosts are the names reached on port 443, through the sandbox's own proxy, by every process of
+	// the attempt. With none here and none in Own there is no network.
 	Hosts []string
+	// Own are names on port 443 that only the command itself reaches, not a process it starts; a
+	// name in both lists is Own's.
+	Own []string
 	// Loopback lets a command listen on this machine's ports and reach whatever listens there, but for
 	// Closed, which are Reel's own and are never empty then, and the sandbox's proxies. It gives no way
 	// off the machine by itself. A server that listens on every address answers at this Mac's address
@@ -42,6 +46,12 @@ type Limits struct {
 	Closed   []int
 	// Sockets are the unix sockets the command may connect to, and no other: absolute real paths.
 	Sockets []string
+}
+
+// Offline is the limits without a network, for whoever runs anything that is not the agent.
+func (l Limits) Offline() Limits {
+	l.Hosts, l.Own = nil, nil
+	return l
 }
 
 // Command is what to run. Its files are handed to the process as they are, so waiting for it never
@@ -58,6 +68,10 @@ type Command struct {
 	// Extra are further files the command gets, as descriptors from 3 on. No other command gets
 	// them.
 	Extra []*os.File
+	// Refused is told when a name of Own was not opened, with a sentence for a person that names no
+	// process or path. It may be nil. It is called from other goroutines, has to return at once, and
+	// may still be called after Stop.
+	Refused func(host, why string)
 }
 
 // Process is a started command.
@@ -74,7 +88,8 @@ type Process interface {
 // Sandbox runs the processes of nodes.
 //
 // It may refuse more than it was asked to. It lets a process write only in the tree and the state
-// directory and never in the tree's .git, reach only the named hosts, and finds every process of an
+// directory and never in the tree's .git, reach only the named hosts, a host of Own only for the command
+// it started and not for a process of that command, and finds every process of an
 // attempt by its id, one that left its session or outlived Reel included. It hands a command only the
 // files the command names. It never runs a command without the limits in force, never gives a process
 // the keychain, the task port of a process of anybody else (no debugger) or a file it was not given,

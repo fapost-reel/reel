@@ -46,6 +46,11 @@ const head = `(version 1)
 (deny file-write* (subpath (param "GIT")))
 (deny file-read-data (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp")
   (subpath "/private/var/tmp") (subpath "/private/var/folders"))
+; The databases, dumps and logs of what Homebrew runs, but for brew's own records and the cache of
+; fonts. Before the allowances below: a tree may lie in it.
+(deny file-read-data (subpath "/opt/homebrew/var") (subpath "/usr/local/var"))
+(allow file-read-data (subpath "/opt/homebrew/var/homebrew") (subpath "/opt/homebrew/var/cache/fontconfig")
+  (subpath "/usr/local/var/homebrew") (subpath "/usr/local/var/cache/fontconfig"))
 (allow file-read-data (literal "/Users") (subpath (param "TREE")) (subpath (param "STATE")))
 ; Services work outside the sandbox for whoever asks, so each way to them is closed.
 (deny user-preference-write)
