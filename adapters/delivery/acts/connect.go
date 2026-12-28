@@ -28,6 +28,7 @@ type Sender interface {
 	ConnectionBarred(ctx context.Context, path string) error
 	SendConnection(ctx context.Context, path, account, commit string) (lead.ConnectionSent, error)
 	ConnectionRequest(ctx context.Context, path, account string) (forge.Sent, error)
+	TakeBackConnection(ctx context.Context, path, account string, taken forge.Taken) error
 }
 
 // Places is the leader's one place of a folder.
@@ -103,8 +104,8 @@ type Connecting struct {
 // readWithin bounds the reading of one folder for the list of those being connected.
 const readWithin = 3 * time.Second
 
-// connectWithin bounds a commit that a gone page no longer ends: what hangs would hold every adding
-// of a folder and every switch of builds.
+// connectWithin bounds a commit and a taking back, which a gone page no longer ends: what hangs would
+// hold every adding of a folder and every switch of builds.
 const connectWithin = 5 * time.Minute
 
 // repositoryAt is the folder a person typed, once it is the main folder of a repository.
@@ -191,6 +192,13 @@ func (a *Acts) AddProject(ctx context.Context, home, path string) (nodes.Project
 	case known.ID != "":
 		return none, refusef("%s is already a project. Choose it in the list of projects.", path)
 	}
+	// A repository with no commit would be a project nothing can be done with. Git is not asked of a
+	// folder that is held off it, and one it cannot read is added as before.
+	if a.Folder != nil && a.Folder.Free(ctx, path) == nil {
+		if empty, err := a.Folder.Empty(ctx, path); err == nil && empty {
+			return none, Refusal(attach.NoCommit(path).Error())
+		}
+	}
 	p, err := a.Engine.AddProject(ctx, path)
 	if errors.Is(err, nodes.ErrRefused) && !errors.Is(err, nodes.ErrElsewhere) {
 		return none, refusef("%s cannot be added.", path)
@@ -241,6 +249,14 @@ func (a *Acts) Look(ctx context.Context, home, path string) (Looked, error) {
 	}
 	out := Looked{Path: path, Project: known.ID, Account: kept.Account, Noted: kept.Path != ""}
 	if out.Why = a.Folder.Free(ctx, path); out.Why != nil {
+		return out, nil
+	}
+	switch empty, err := a.Folder.Empty(ctx, path); {
+	case err != nil:
+		out.Why = err
+		return out, nil
+	case empty:
+		out.Why = attach.NoCommit(path)
 		return out, nil
 	}
 	if out.Branch, err = a.Folder.Branch(ctx, path); err != nil {
@@ -454,6 +470,87 @@ func (a *Acts) ConnectionRequest(ctx context.Context, home, path, account string
 		return forge.Sent{}, err
 	}
 	return a.Sender.ConnectionRequest(ctx, path, account)
+}
+
+// TakeBack gives up the connection of the folder, whose branch was shown to hold taken.Commit: the
+// pull request is closed and the branch deleted on the forge as far as they were shown, then the branch
+// here and the folder's place on the list. The branch here goes last: it alone says which commit Reel
+// made, so a press that stopped half way is finished by the next. With the branch gone nothing is
+// removed anywhere, and only the note goes, where the forge holds no branch.
+func (a *Acts) TakeBack(ctx context.Context, home, path, account string, taken forge.Taken) error {
+	// No sending of the branch, and no other press on the folder, runs beside it.
+	a.sending.Lock()
+	defer a.sending.Unlock()
+	path, err := a.sendable(ctx, home, path)
+	if err != nil {
+		return err
+	}
+	release, err := a.hold(path)
+	if err != nil {
+		return err
+	}
+	defer release()
+	known, err := a.projectIn(ctx, path)
+	if err != nil {
+		return err
+	}
+	leave, err := a.Engine.Enter(nodes.Work{Kind: nodes.WorkConnect, Project: known.ID, What: path})
+	if err != nil {
+		return err
+	}
+	defer leave()
+	// A page that goes away must not leave it half done.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), connectWithin)
+	defer cancel()
+	branch, err := a.Folder.Branch(ctx, path)
+	if err != nil {
+		return err
+	}
+	// No branch is left of a press that could not drop the note.
+	gone := branch.State == attach.BranchNone
+	switch {
+	case gone:
+	case branch.State != attach.BranchWaits && branch.State != attach.BranchBehind:
+		return refusef("No branch %s of this folder waits to be merged, so nothing was removed. Look at the folder again.", attach.AttachBranch)
+	case branch.Commit != taken.Commit:
+		return refusef("The branch %s holds another commit than the one that was shown, so nothing was removed. Look at the folder again.", attach.AttachBranch)
+	}
+	if gone {
+		// Nothing says any more which commit was Reel's, so what the forge holds is nobody's to delete.
+		sent, err := a.Sender.ConnectionRequest(ctx, path, account)
+		switch {
+		case err != nil:
+			return err
+		case sent.Remote == forge.HeldUnknown:
+			return refusef("The branch %s is not in this folder any more, and the server did not say whether it is there. Try again in a moment.", attach.AttachBranch)
+		case sent.Remote != forge.HeldNone:
+			return refusef("The branch %s is not in this folder any more, so the one on the server is left. Remove it there if nothing on it is wanted.", attach.AttachBranch)
+		}
+	} else {
+		// What cannot be removed here is left on the forge too.
+		if err := a.Folder.Removable(ctx, path, taken.Commit); err != nil {
+			return err
+		}
+		if err := a.Sender.TakeBackConnection(ctx, path, account, taken); err != nil {
+			return err
+		}
+	}
+	a.adding.Lock()
+	defer a.adding.Unlock()
+	if !gone {
+		if err := a.Folder.Remove(ctx, path, taken.Commit); err != nil {
+			return fmt.Errorf("the branch %s stays in this folder: %w", attach.AttachBranch, err)
+		}
+	} else {
+		// Documents kept for a folder with no branch are a newer attempt's, and so is its note.
+		if _, err := a.Engine.ReadingOf(ctx, path); !errors.Is(err, nodes.ErrNotFound) {
+			return err
+		}
+	}
+	if err := a.Engine.ForgetConnection(ctx, path); err != nil {
+		return fmt.Errorf("the branch %s is removed, but the folder could not be taken off “Being connected”: %w. Press “Take it back” again", attach.AttachBranch, err)
+	}
+	return nil
 }
 
 // ForgetConnection takes the folder off the list of those being connected. Its branch stays.

@@ -30,6 +30,8 @@ const refusal = ref('')
 const field = useId()
 const { choosing, failed: windowFailed, choose } = useFolderWindow((chosen) => void (typed.value = chosen))
 const add = useAction()
+/** Said above the folder as it is shown after its connection was taken back. */
+const took = ref(false)
 
 let asked = 0
 const gone = new AbortController()
@@ -71,6 +73,7 @@ async function read(path: string) {
     }
     agent.value = false
     reading.value = true
+    took.value = false
     failed.value = ''
     refusal.value = ''
     add.refusal.value = ''
@@ -110,6 +113,11 @@ async function connect(yes: string[], decisions: { path: string; digest: string;
     }
 }
 
+async function taken() {
+    await read(look.value!.path)
+    took.value = !!look.value
+}
+
 const addIt = () => add.post('/projects', { path: look.value!.path })
 
 const form = computed(() => !reading.value && (!look.value || look.value.state === 'refused'))
@@ -130,6 +138,7 @@ const steps = computed(() => (bare.value ? ['Folder', 'What changes', 'Knowledge
             <nav class="cn-steps" aria-label="Steps">
                 <span v-for="(name, at) in steps" :key="name" :aria-current="at === step ? 'step' : undefined">{{ at + 1 }} {{ name }}</span>
             </nav>
+            <p v-if="took && !reading" class="cn-lead" role="status">The connection was taken back. {{ look?.add ? 'You can connect the folder again, or add it without changing it.' : 'You can connect the folder again.' }}</p>
             <p v-if="reading" class="cn-lead c2" role="status">Reading the folder</p>
             <div v-else-if="form" class="content">
                 <p v-if="look" class="banner fails" role="alert">
@@ -177,7 +186,7 @@ const steps = computed(() => (bare.value ? ['Folder', 'What changes', 'Knowledge
                 :refusal="refusal || add.refusal.value" :busy="connecting" :add="look!.add" :adding="add.busy.value" :unavailable="startable ?? ''" :proposed="!!proposed"
                 @connect="connect" @add="addIt" @read="met = look!.plan!.digest; agent = true" @documents="met = look!.plan!.digest"
             />
-            <ConnectMerge v-else-if="look" :key="'m' + shown" :look="look" :adding="add.busy.value" :refusal="add.refusal.value" @again="read(look.path)" @add="addIt" />
+            <ConnectMerge v-else-if="look" :key="'m' + shown" :look="look" :adding="add.busy.value" :refusal="add.refusal.value" @again="read(look.path)" @add="addIt" @taken="taken" />
         </main>
     </div>
 </template>

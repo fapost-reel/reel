@@ -45,8 +45,21 @@ func (f *folder) Commit(ctx context.Context, root string, a attach.Answer) (stri
 	return git.CommitShown(ctx, root, a)
 }
 
+func (f *folder) Empty(ctx context.Context, root string) (bool, error) { return git.Empty(ctx, root) }
+
+func (f *folder) Removable(ctx context.Context, root, commit string) error {
+	return git.Removable(ctx, root, commit)
+}
+
+func (f *folder) Remove(ctx context.Context, root, commit string) error {
+	return git.Remove(ctx, root, commit)
+}
+
 // sender stands for the leader and the forge: it asks for an account until one is given.
-type sender struct{ sentAs []string }
+type sender struct {
+	sentAs []string
+	taken  []forge.Taken
+}
 
 func (s *sender) ConnectionBarred(context.Context, string) error { return nil }
 
@@ -58,8 +71,23 @@ func (s *sender) SendConnection(_ context.Context, _, account, _ string) (lead.C
 	return lead.ConnectionSent{URL: "https://github.example/pr/1", Number: 1}, nil
 }
 
-func (s *sender) ConnectionRequest(context.Context, string, string) (forge.Sent, error) {
-	return forge.Sent{}, errors.New("fetch https://ada:hunter2@github.example/a.git failed")
+func (s *sender) TakeBackConnection(_ context.Context, _, account string, taken forge.Taken) error {
+	if account == "" {
+		return &runs.ChooseAccount{Logins: []string{"ada", "bob"}, Service: "GitHub", Err: errors.New("choose")}
+	}
+	s.taken = append(s.taken, taken)
+	return nil
+}
+
+func (s *sender) ConnectionRequest(_ context.Context, _, account string) (forge.Sent, error) {
+	switch account {
+	case "nobody":
+		return forge.Sent{Remote: forge.HeldUnasked, Pull: forge.PullUnasked},
+			&runs.ChooseAccount{Logins: []string{"ada", "bob"}, Service: "GitHub", Err: errors.New("choose")}
+	case "none":
+		return forge.Sent{Remote: forge.HeldNone, Pull: forge.PullNone, NoOrigin: true}, nil
+	}
+	return forge.Sent{Remote: forge.HeldOurs, Pull: forge.PullUnknown}, errors.New("fetch https://ada:hunter2@github.example/a.git failed")
 }
 
 type env struct {
@@ -82,6 +110,8 @@ func serve(t *testing.T, without bool) env {
 }
 
 type answer struct {
+	Remote, Pull                              string
+	NoOrigin                                  bool
 	State, Error, Path, Project, Service, URL string
 	Moved, Add, Noted, NoRepository           bool
 	Accounts                                  []string
@@ -403,5 +433,53 @@ func TestThePageIsToldWhatAnAgentCanDo(t *testing.T) {
 	e.Must(e.Engine.KeepReading(t.Context(), root, "", []byte(`{}`)))
 	if rows := e.read(e.Get("/connect/rows")).Rows; len(rows) != 1 || !rows[0].Reading {
 		t.Errorf("%+v", rows)
+	}
+}
+
+func TestAConnectionIsTakenBackFromThePage(t *testing.T) {
+	e := serve(t, false)
+	root := jigs(t, "#!/bin/sh\n")
+	waits := e.connect(root, e.look(root))
+	if waits.State != "waits" {
+		t.Fatalf("%+v", waits)
+	}
+	at := func(account string) answer {
+		t.Helper()
+		return e.read(e.Get("/connect/request?account=" + account + "&path=" + url.QueryEscape(root)))
+	}
+	if got := at("nobody"); got.Service != "GitHub" || len(got.Accounts) != 2 || got.Remote != "unasked" || got.Error != "" {
+		t.Errorf("accounts to choose from: %+v", got)
+	}
+	if got := at("none"); !got.NoOrigin || got.Remote != "none" {
+		t.Errorf("no origin: %+v", got)
+	}
+	if got := at("ada"); got.Remote != "ours" || got.Pull != "unknown" || got.Error == "" || strings.Contains(got.Error, "hunter2") {
+		t.Errorf("what is known and why not all: %+v", got)
+	}
+	commit := gitIn(t, root, "rev-parse", "reel/attach")
+	body := map[string]any{"path": root, "commit": commit, "sent": true, "pull": "https://github.example/pr/1"}
+	if got := e.post("/connect/take-back", body); len(got.Accounts) != 2 || got.Error != "" || branches(t, root) == "" {
+		t.Errorf("an account first: %+v", got)
+	}
+	body["account"] = "bob"
+	if got := e.post("/connect/take-back", body); got.Error != "" || len(got.Accounts) != 0 || branches(t, root) != "" {
+		t.Errorf("taken back: %+v %q", got, branches(t, root))
+	}
+	want := forge.Taken{Commit: commit, Sent: true, Pull: "https://github.example/pr/1"}
+	if len(e.sender.taken) != 1 || e.sender.taken[0] != want {
+		t.Errorf("%+v", e.sender.taken)
+	}
+	if got := e.post("/connect/take-back", map[string]any{"path": root, "commit": "abc"}); got.Error == "" {
+		t.Errorf("a refusal is said: %+v", got)
+	}
+}
+
+func TestAFolderWithNoCommitIsNotOffered(t *testing.T) {
+	e := serve(t, false)
+	root := t.TempDir()
+	gitIn(t, root, "init", "-q", "-b", "main")
+	got := e.look(root)
+	if got.State != "refused" || got.Add || !strings.Contains(got.Error, "has no commit yet. Make the first one with `git commit`") {
+		t.Errorf("%+v", got)
 	}
 }

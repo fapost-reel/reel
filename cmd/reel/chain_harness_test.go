@@ -312,6 +312,14 @@ func (f *fakeForge) Merge(ctx context.Context, r forge.Repository, account strin
 	return f.MergeUnchecked(ctx, r, account, number, commit)
 }
 
+func (f *fakeForge) Touching(context.Context, forge.Repository, string, string) ([]forge.PullRequest, error) {
+	return nil, errors.New("no connection is taken back in this test")
+}
+
+func (f *fakeForge) Close(context.Context, forge.Repository, string, int, string) error {
+	return errors.New("no connection is taken back in this test")
+}
+
 func (f *fakeForge) MergeUnchecked(_ context.Context, _ forge.Repository, _ string, _ int, commit string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

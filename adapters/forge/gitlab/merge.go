@@ -693,3 +693,75 @@ func (s *session) mergeOf(ctx context.Context, commit, ours string) (is, known b
 	}
 	return len(found.Parents) == 2 && found.Parents[1] == ours, true, nil
 }
+
+// Close closes an open merge request whose last commit is commit, without a merge. It reads the
+// request itself and not its State, which refuses one that Reel can never merge.
+func (f *Forge) Close(ctx context.Context, r forge.Repository, account string, number int, commit string) error {
+	if number < 1 || !fullHash.MatchString(commit) {
+		return failed(executors.Configuration, "there is no merge request with this number, or the commit is not a full hash")
+	}
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(f.looking, lookLimit))
+	defer cancel()
+	s, err := f.as(ctx, r, account)
+	if err != nil {
+		return err
+	}
+	defer s.done()
+	m, err := s.request(ctx, number)
+	switch {
+	case err != nil:
+		return err
+	case m.State == "merged":
+		return notMerged("the merge request is merged already")
+	case m.State == "closed":
+		return nil
+	case m.State != "opened":
+		return s.unfinished(m.State)
+	case m.SHA != commit:
+		return notMerged("the branch holds another commit than " + commit)
+	}
+	res, err := s.ask(ctx, http.MethodPut, s.project()+mergeRequest(number), map[string]string{"state_event": "close"})
+	if err != nil {
+		return err
+	}
+	if res.status >= 300 {
+		return s.refused(http.MethodPut, res)
+	}
+	var now request
+	if res.status != http.StatusOK || json.Unmarshal(res.content, &now) != nil || now.State != "closed" {
+		return failed(executors.Unknown, "GitLab did not say that the merge request is closed", forge.ErrUnknown)
+	}
+	return nil
+}
+
+// Touching returns the open merge requests from the branch of this repository and into it, from
+// whatever repository.
+func (f *Forge) Touching(ctx context.Context, r forge.Repository, account, branch string) ([]forge.PullRequest, error) {
+	s, err := f.as(ctx, r, account)
+	if err != nil {
+		return nil, err
+	}
+	defer s.done()
+	var all []forge.PullRequest
+	seen := map[int]bool{}
+	for _, side := range []string{"source_branch", "target_branch"} {
+		found, err := pages[request](ctx, s, s.project()+"/merge_requests",
+			url.Values{"state": {"opened"}, side: {branch}}, "merge requests of the branch")
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range found {
+			// A fork's branch of the same name is listed too.
+			from := m.Source == branch && m.From == m.Project
+			if !from && m.Target != branch || seen[m.IID] {
+				continue
+			}
+			pr, err := m.checked(r.Host)
+			if err != nil {
+				return nil, failed(executors.Validation, "GitLab named a merge request: "+err.Error())
+			}
+			seen[m.IID], all = true, append(all, pr)
+		}
+	}
+	return all, nil
+}

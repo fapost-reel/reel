@@ -43,9 +43,9 @@ type NewPullRequest struct{ Title, Body, Head, Base string }
 // Forge acts on a repository as the named account.
 //
 // It may refuse (ErrAccount) an account that cannot write there. It tells a request that failed
-// from one whose outcome is unknown (ErrUnknown). It merges only as Merge says, never closes or
-// approves, never changes which account is active on this machine, and puts no token into an error, an argument,
-// an environment or a file.
+// from one whose outcome is unknown (ErrUnknown). It merges only as Merge says, closes only as Close
+// says, never approves, never changes which account is active on this machine, and puts no token into
+// an error, an argument, an environment or a file.
 type Forge interface {
 	// Parse reads a remote's address and drops any name and password in it. It reports false for an
 	// address that is not this forge's, and an error, which may pass by itself, where that could not be
@@ -108,6 +108,13 @@ type Forge interface {
 	// ran at all is merged too. A check that failed or has not ended holds it as in Merge, and so does
 	// everything else.
 	MergeUnchecked(ctx context.Context, r Repository, account string, number int, commit string) error
+	// Touching returns every open pull request whose head is the branch of this repository, or whose
+	// base is it, one from a fork too. It reads the list to its end or fails.
+	Touching(ctx context.Context, r Repository, account, branch string) ([]PullRequest, error)
+	// Close closes an open pull request whose last commit is commit, without a merge. A closed one is
+	// done. A merged one, or one with another commit, is ErrRefused. It returns nil only when the forge
+	// says that it is closed; an answer that is lost, or says otherwise, is ErrUnknown.
+	Close(ctx context.Context, r Repository, account string, number int, commit string) error
 }
 
 // NewestPulls is how many pull requests at the most are looked at to tell whether checks run on them.
@@ -294,6 +301,15 @@ const (
 	PullUnasked      PullState = "unasked"
 )
 
+// Taken is what a person was shown of a connection that they take back.
+type Taken struct {
+	// Commit is the one Reel made on the branch, Sent says that the branch was shown on the forge, and
+	// Pull is the address of the open pull request that was shown, "" for none.
+	Commit string
+	Sent   bool
+	Pull   string
+}
+
 // Sent is what is out there of a run whose sending has no known outcome.
 type Sent struct {
 	// Branch is the name the run sends under, "" when it could not be worked out.
@@ -304,4 +320,6 @@ type Sent struct {
 	// closed.
 	Pull        PullState
 	PullRequest PullRequest
+	// NoOrigin says that the checkout has no remote named origin, so there is no forge to hold anything.
+	NoOrigin bool
 }

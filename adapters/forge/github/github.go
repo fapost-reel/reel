@@ -543,6 +543,9 @@ type pull struct {
 			FullName string `json:"full_name"`
 		} `json:"repo"`
 	} `json:"head"`
+	Base struct {
+		Ref string `json:"ref"`
+	} `json:"base"`
 }
 
 // checked takes a pull request only with an address of this host.

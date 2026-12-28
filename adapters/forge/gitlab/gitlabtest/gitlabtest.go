@@ -77,6 +77,8 @@ type Server struct {
 	Away string
 	// Answer, when set, takes a request first and says whether it did.
 	Answer func(http.ResponseWriter, *http.Request) bool
+	// Unheeded has a closing of a merge request answered as done and not made.
+	Unheeded bool
 }
 
 // ProjectID is the number of the server's project.
@@ -205,13 +207,26 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(path, "/merge_requests/"):
 		rest, sub, _ := strings.Cut(strings.TrimPrefix(path, "/merge_requests/"), "/")
 		iid, _ := strconv.Atoi(rest)
-		if iid < 1 || iid > len(s.Merges) || (r.Method == http.MethodGet) == (sub == "merge") {
+		if iid < 1 || iid > len(s.Merges) || r.Method == http.MethodGet && sub == "merge" ||
+			r.Method != http.MethodGet && sub != "merge" && !(r.Method == http.MethodPut && sub == "") {
 			no(404, "404 Not found")
 			return
 		}
 		m := &s.Merges[iid-1]
 		switch sub {
 		case "":
+			if r.Method == http.MethodPut {
+				var body struct {
+					Event string `json:"state_event"`
+				}
+				if json.NewDecoder(r.Body).Decode(&body) != nil || body.Event != "close" {
+					no(400, "400 Bad request")
+					return
+				}
+				if !s.Unheeded {
+					m.State = "closed"
+				}
+			}
 			reply(200, s.one(*m))
 		case "pipelines":
 			if s.Info["builds_access_level"] == "disabled" {

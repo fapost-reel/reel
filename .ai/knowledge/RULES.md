@@ -21,6 +21,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   `adapters/project/git/attach_test.go`, `cmd/reel/attach_test.go` and `adapters/delivery/acts/connect_test.go`. (adr-20261221-reel-is-a-separate-successor-of-jig)
 - Reel sends the branch that connects a project only by a person's press, as the commit they said yes to, and never merges it, at any level.
   Checked by `domain/lead/connect_test.go` and `adapters/runtime/ship/connect_test.go`. (adr-20261227-connecting-a-folder-is-a-press-and-the-team-merges)
+- Reel closes a pull request and deletes a branch of a person's repository or of a forge in one case alone: a person takes a connection back. Only what they were shown goes, nothing where another pull request of that repository hangs on the branch, only the commit
+  Reel made, each branch in one step on the condition that it still holds that commit, the one in the folder last. Checked by `adapters/project/git/takeback_test.go`,
+  `adapters/runtime/ship/takeback_test.go`, `adapters/delivery/acts/takeback_test.go` and `adapters/forge/forgetest`. (adr-20261228-a-connection-is-taken-back-by-one-press)
 - Nothing an agent proposes for a folder being connected reaches its commit without a person's yes to that document, given to exactly the text that was shown; Reel takes the text
   from its own record. Checked by `adapters/delivery/acts/connect_knowledge_test.go` and `domain/attach/reading_test.go`. (adr-20261227-a-project-without-jig-is-connected-with-documents-a-person-accepted)
 - A node's and an attempt's identity, inputs and parameters are never modified, their status only moves forward,

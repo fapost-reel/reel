@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -92,6 +93,19 @@ type Answer struct {
 	Knowledge map[string]string
 }
 
+// NoCommit is the folder, by its path, of a repository with no commit: nothing to add or to connect.
+type NoCommit string
+
+func (f NoCommit) Error() string {
+	return string(f) + " has no commit yet. Make the first one with `git commit`, then look again."
+}
+
+// Is makes it an ErrNoCommit, and an ErrRefused: nothing was done.
+func (NoCommit) Is(target error) bool { return target == ErrNoCommit || target == ErrRefused }
+
+// ErrNoCommit is what a NoCommit is, of whatever folder.
+var ErrNoCommit = errors.New("the repository has no commit yet")
+
 // Folder is what connecting asks of a project's folder. cmd/reel gives one to the command and to the page.
 type Folder interface {
 	// Free refuses a project whose git is held off, by the records of both lines, and starts no git.
@@ -102,4 +116,11 @@ type Folder interface {
 	Unpushed(ctx context.Context, root, on, of string) ([]Commit, error)
 	// Commit plans again and commits only the plan of that base and digest; else ErrMoved, nothing done.
 	Commit(ctx context.Context, root string, a Answer) (string, error)
+	// Empty reports whether the repository holds no commit.
+	Empty(ctx context.Context, root string) (bool, error)
+	// Removable refuses, an ErrRefused, unless AttachBranch holds commit, a full hash of a commit Reel
+	// made, nothing has moved the branch since, and no checkout stands on it.
+	Removable(ctx context.Context, root, commit string) error
+	// Remove removes the branch once Removable, while it holds the commit; one that is gone is done.
+	Remove(ctx context.Context, root, commit string) error
 }
