@@ -2,7 +2,7 @@
 import { Link } from '@inertiajs/vue3'
 import { age } from '../format'
 import { mark } from '../scripts'
-import { cardAsks, runExecution } from '../status'
+import { cardAsks, messageAsks, runExecution } from '../status'
 import type { RunEntry } from '../types'
 import Status from './Status.vue'
 
@@ -28,6 +28,7 @@ const strip = () => props.run.strip.map((s, i) => 'stage ' + (i + 1) + ' ' + (s 
             <Status v-if="run.proposed" class="run-script" :said="{ icon: 'waiting', label: 'An agent asks for your yes', tone: 'wait' }" />
             <Status v-if="mark(run.script)" class="run-script" :said="mark(run.script)!" />
             <Status v-if="run.cardAsks" class="run-script" :said="cardAsks" />
+            <Status v-if="run.messageAsks" class="run-script" :said="messageAsks" />
         </Link>
     </li>
 </template>

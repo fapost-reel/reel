@@ -1,6 +1,7 @@
 // The props the handlers send, by the same names.
 
 import type { Card } from './board'
+import type { Channel } from './channel'
 import type { MergeScripts } from './scripts'
 
 /** The accounts known here for the forge of a project, with its name and its command to sign in. */
@@ -44,6 +45,8 @@ export interface RunEntry {
     script?: '' | 'failed' | 'unknown' | 'waits'
     /** A question about the card of its issue waits for the person. */
     cardAsks?: boolean
+    /** A message to the team about its pull request waits for the person. */
+    messageAsks?: boolean
     /** The server's word that nothing of the run goes on or waits for anybody. */
     finished?: boolean
     /** An agent proposes something about it that waits for a press. */
@@ -252,6 +255,8 @@ export interface Run extends RunEntry {
     review?: Review | null
     /** That of its issue on the team's board; null when there is none to follow. */
     card?: Card | null
+    /** What was said to the team in its channel about its pull request; null while nothing was asked. */
+    channel?: Channel | null
     /** Every run of the task, this one among them, the newest first. */
     runs?: TaskRun[]
     /** Every decision about the run and those it replaced, the oldest first. */
@@ -778,6 +783,8 @@ export interface QueueItem {
     asks?: boolean
     /** The card of its issue on the team's board asks for the person's word. */
     card?: boolean
+    /** A message to the team about its pull request does. */
+    message?: boolean
     /** It is under way and not in the queue. */
     outside?: boolean
 }

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/fapost-reel/reel/adapters/board/mcp"
+	"github.com/fapost-reel/reel/adapters/channel/slack"
 	"github.com/fapost-reel/reel/adapters/channel/telegram"
 	"github.com/fapost-reel/reel/adapters/desktop/macos"
 	forges "github.com/fapost-reel/reel/adapters/forge"
@@ -58,6 +59,7 @@ var newMachine = func(data string) (*machine, string) {
 		forge:      forges.Forges{GitHub: &github.Forge{}, GitLab: &gitlab.Forge{}},
 		secrets:    keychain.Store{},
 		telegram:   telegram.Bot{},
+		channel:    slack.Client{},
 		desktop:    &macos.Notices{Dir: filepath.Join(data, "notices")},
 		keeper:     keychain.Keeper{},
 		issues:     claude,

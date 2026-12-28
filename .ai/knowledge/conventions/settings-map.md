@@ -8,7 +8,7 @@ paths:
   - "adapters/**"
   - "cmd/**"
 summary: "Look up a new setting or changeable number here first and write its row: every Jig key, Reel's own settings and the numbers kept in code."
-reviewed_at: 2026-12-27
+reviewed_at: 2026-12-28
 ---
 # Settings map: every setting has a row
 
@@ -24,6 +24,8 @@ same change.
 - The project's scripts after a pull request is opened or merged are listed in `.reel/hooks.yaml`, and a person's yes to their text is in the database.
 - The team's board, the policy of its cards and where each event leads them are the section `board` of `.reel/process.yaml`, read from the default branch; a
   person's yes to it is in the database, with the number of the event it counts from (adr-20261227-a-program-moves-the-card-and-never-twice).
+- The team's channel and the texts of its messages are the section `channel` of the same file, read from the default branch; the token of Slack is the person's,
+  typed on "This Mac" and kept in the Keychain (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes).
 - How a project releases, the file of the number, the file of the notes and the form of the tag, stands in its knowledge document
   `convention-releases`, which Reel asks for once and reads from the default branch.
 - The stages of a route that happen outside Reel are in `.reel/process.yaml`, each with its `signal`: `person` or `approved`.
@@ -111,6 +113,7 @@ A decision is one of:
 | `spoken_language` | machine | The language agents speak to the person in: conversations from their first message, questions, and what leads to a change. Nothing by default: the language the person writes in. Chosen on "This Mac", by a person alone |
 | `documents_language` | machine | The language of knowledge, code comments and what is sent out, in a project whose knowledge names none. Nothing by default: the brief's. The project's own word stands over it, for it is the team's |
 | `node_token` | machine | The token of the nodes, in the Keychain. The page shows whether and when it was saved, never its value |
+| `slack_token` | machine | The person's own token of Slack for the messages to the team, pasted on "This Mac" and kept in the Keychain. The page shows whether and when it was saved, never its value |
 | `notify_mac` | machine | macOS notifications when a run waits for a person, on unless turned off |
 | `address` | machine | Where the page is served: port 4747, and 4749 for next (`reel serve --next`). Shown only; `reel serve --port` changes the port, and `reel login on --port` the one a start at login uses |
 | `data_dir` | machine | Reel's data directory, `~/Library/Application Support/Reel`, and `Reel Next` for next. Shown only; `reel serve --data` changes it, and `reel login on --data` the one a start at login uses |
@@ -188,6 +191,9 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `domain/lead/reviews.go` | `readPatience` 24 h that a failure which may pass is waited out before the page says that the reviews are not read; since when is kept over a restart, and it takes 3 failed looks (`silentLooks` in `domain/nodes/silence.go`) |
 | `domain/lead/board.go` | Boards looked at every 30 s, a card at once after an event or an answer, else by the times of `watch.go`; `boardTime` 3 min for one run of a project's server; `boardMoves` 3 moves after one reading; a board not read for 24 h (`readPatience`, counted as for the reviews) is said on the page |
 | `domain/external/board.go` | `maxColumn` 100 characters of a column's name |
+| `domain/lead/channel.go` | The channel looked at every 30 s, each thing by the times of `watch.go`; a lost message is looked for from 1 min before to 5 min after its time; what is not read or not asked about for 24 h is said on the page, each message by its own count, sooner where nobody could be asked any more after that |
+| `domain/nodes/channel.go` | An opened or merged pull request is asked about within 24 h of its record (`messageFresh`); a sending is given up after 1 min (`MessageLost`); a task's title in a draft is cut at 300; that a channel is not read is told to the person once in 24 h for a project |
+| `domain/external/channel.go` | A text of the section is at most 1000 characters, a message 3000 |
 | `adapters/board/mcp/mcp.go` | `longest` 4 MiB of an answer; `answerTime` 60 s for one, `writeTime` 10 s to send a request, `stopTime` 30 s to stop the server |
 | `domain/lead/merge.go` | A pull request looked at every 30 s; no check at all after 2 min means none runs; `mergesFor` 10 min past the limit for a forge that is still merging |
 | `domain/executors/talk.go` | `ConversationLimit` 4 hours, the longest a conversation in a terminal lasts |
@@ -246,6 +252,7 @@ None of these is a setting. One that a person needs to change becomes one, with 
 | `adapters/secrets/keychain/keychain_darwin.go` | An answer within 10 s, `answerLimit` 4 KiB |
 | `domain/notices/text.go` | A message: a title of 80 characters, a line of 300, a reason of 200; the first 2000 of a text are searched for paths |
 | `domain/nodes/notices.go` | A message is sent within a day of its event (`noticeAge` 24 h) or dropped; `noticeRead` 1000 events read at once; a question or a decision is cut at 260, so that the count of the others stands; that a board is not read is said once in 24 h for a whole project |
+| `adapters/channel/slack/slack.go` | One request within 10 s; 256 KiB of an answer, 8 MiB of a page of messages; one page of 200 messages is read, so more replies are not counted; a name is cut at 80 |
 | `adapters/channel/telegram/telegram.go` | One request within 10 s; 64 KiB of an answer to a message, 1 MiB of the updates a chat is found in |
 | `adapters/desktop/macos/notice.go`, `program/main.swift` | The notification program is waited for 30 s; it ends by itself after 25 s, 10 s when started by a press, and 10 min while macOS asks the person for permission |
 | `adapters/desktop/macos/folder.go` | The window that chooses a folder is closed after 4 min; `waitDelay` 1 s; `quoted` 300 |

@@ -83,6 +83,9 @@ func loadJournal(tx nodes.Tx, a ask) (j Journal, err error) {
 		if strings.HasPrefix(e.Type, external.CardEvents) {
 			why = external.CardSaid(e)
 		}
+		if strings.HasPrefix(e.Type, external.ChannelEvents) {
+			why = external.MessageSaid(e)
+		}
 		// A record of up to two thousand files, for Reel to read.
 		if e.Type == nodes.RunFiles {
 			why = ""

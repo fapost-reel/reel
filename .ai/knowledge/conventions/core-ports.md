@@ -31,7 +31,8 @@ paths:
   - domain/nodes/files.go
   - "adapters/board/**"
   - domain/lead/board.go
-summary: What implementations of Store, Content, Source, Bases, Releases, Files, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram, Desktop and Board, and whoever signals the end of an external stage, may, must and must not do.
+  - domain/lead/channel.go
+summary: What implementations of Store, Content, Source, Bases, Releases, Files, Publisher, Runtime, Reader, Tasks, ChangeReader, KnowledgeKeeper, Sandbox, Programs, Trees, Forge, Secrets, Keeper, Telegram, Desktop, Board and Channel, and whoever signals the end of an external stage, may, must and must not do.
 reviewed_at: 2026-12-28
 ---
 # What the core's ports promise
@@ -97,8 +98,8 @@ contract only grows and each side ignores what it does not know.
   itself. It alone, holding `parent.lock`, writes `builds.json`, returns a copy, and reads `trying` as a switch that failed. A
   `builds.json` that cannot be read, or a current program that is missing, starts nothing and is named.
 - The parent MUST compare the journal's last event again once the build is gone, before it puts a copy back: a build takes answers
-  until it ends. With a newer one the newer build starts again, on its own records. Readings of reviews and of cards are no such event, for the parent and
-  for the page alike (`sqlite.LastWork`).
+  until it ends. With a newer one the newer build starts again, on its own records. Readings of reviews, of cards and of the team's channel are no such event, nor is
+  the question about a message to the team, which Reel puts again: for the parent and for the page alike (`sqlite.LastWork`).
 - After the confirmation there is no automatic way back.
 
 **The other line** (`MayAdd`, `MayDrive` of `nodes.Engine`)
@@ -251,7 +252,7 @@ contract only grows and each side ignores what it does not know.
 
 **Keeper** (`domain/secrets`)
 
-- MUST write and remove the token of the Telegram bot alone, check its form before anything else, and answer nil from `Save` only when what can be read
+- MUST write and remove the tokens of the Telegram bot and of Slack alone, check the form of each before anything else, and answer nil from `Save` only when what can be read
   afterwards is what it was given.
 - MUST NOT put the value into an argument, an environment, a file, a log or an error, or pass on what the tool printed.
 
@@ -506,6 +507,17 @@ the loop that reads the reviews
 - MUST NOT call another tool, repeat a move, take one for done, or put a word of the server or of its login into an error.
 
 It is somebody else's system. Whether a card went is said by the next reading alone.
+
+**Channel** (`domain/external`), the channel of the team
+
+- MAY make several requests to read, each in at most 10 seconds.
+- MUST send a message by one request, letter for letter, with no markup, no preview and nobody told by name; answer `MessageSent` only with the number the
+  service gave, `MessageFailed` only when the request did not leave the Mac or the service named an error it gives before it posts, and `MessageUnknown` for all
+  else; and tell the time by the clock of the service.
+- MUST NOT send again, follow a redirect, read another channel than the named one, change or delete a message, or put the token or a colleague's text into an
+  error or a log.
+
+A message in a person's name cannot be called back, and the token may do more than Reel needs.
 
 **KnowledgeKeeper** (`domain/nodes`)
 

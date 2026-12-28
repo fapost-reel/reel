@@ -209,6 +209,14 @@ describe('the queue as a board', () => {
         expect(button(page, 'Run a').exists()).toBe(true)
     })
 
+    it('has a task with a message to the team there too, unless it is paused', () => {
+        const read = queue([item('a', '1', { message: true, started: true, hold: 'in_progress', last: 'r1' }), item('b', '2', { message: true, hold: 'paused', last: 'r2' })])
+        const page = mount(QueueBoard, { props: { at: '/projects/p', autopilot: frame.autopilot, queue: read } })
+        expect(column(page, 'needs').findAll('[data-task]').map((t) => t.attributes('data-task'))).toEqual(['a'])
+        expect(column(page, 'needs').text()).toContain('A message to the team asks for your word.')
+        expect(column(page, 'paused').find('[data-task]').attributes('data-task')).toBe('b')
+    })
+
     it('asks before a start of a task without a goal', async () => {
         const page = await show()
         await button(page, 'Run stub').trigger('click')

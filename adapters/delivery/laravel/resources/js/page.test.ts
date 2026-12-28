@@ -2,6 +2,7 @@ import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 import { router } from '@inertiajs/vue3'
+import type { ChannelMessage } from './channel'
 import type { State } from './live'
 import Artifact from './components/Artifact.vue'
 import NodeInputs from './components/NodeInputs.vue'
@@ -191,6 +192,17 @@ describe('answering', () => {
     it('marks the tab that asks by a sign and in words, not by colour alone', () => {
         const tabs = show().findAll('.run-tab').map((b) => [b.text(), b.attributes('aria-label'), b.find('.icon').exists()])
         expect(tabs).toEqual([['Stages and journal', undefined, false], ['Artifacts', undefined, false], ['Your decision', 'Your decision, waits for you', true]])
+    })
+
+    it('marks the first tab while a message to the team waits for a word', () => {
+        const marks = (state?: ChannelMessage['state']) => {
+            const ask: ChannelMessage | null = state
+                ? { seq: 41, moment: 'opened', state, text: '', channel: 'backend', team: 'Acme', as: 'Olena', place: '', private: false, shared: false, at: at(20), link: '', why: '', looked: false }
+                : null
+            const channel = { ask, sent: [], replies: 0, lastReply: null, reactions: [], unread: '', unreadAt: null }
+            return !!show({ run: { ...run, channel } }).find('.run-tab').attributes('aria-label')
+        }
+        expect([marks('asks'), marks('failed'), marks('unknown'), marks('sending'), marks()]).toEqual([true, true, true, false, false])
     })
 
     it('names the stop with each action', async () => {

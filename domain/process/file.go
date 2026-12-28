@@ -31,6 +31,8 @@ type File struct {
 	// Board is the team's board. It is no part of the process and is read apart, so that a fault in it
 	// stops no run.
 	Board any `yaml:"board"`
+	// Channel is the channel of the team, read apart as the board is.
+	Channel any `yaml:"channel"`
 }
 
 // StageFile is what a file says about one stage.

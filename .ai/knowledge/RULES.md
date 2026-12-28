@@ -44,12 +44,13 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
   (adr-20261222-a-project-autopilot-has-two-modes)
 - No secret appears in a file, an argument, a log, an artifact or a configuration snapshot; provider keys and the
   token of the nodes live in the Keychain, and the nodes' token reaches the CLI only on a descriptor, never in its
-  environment. Reel writes one secret, the token of the person's Telegram bot, which they type on the page: to the Keychain alone, and it is never
-  shown, sent back or told in an error.
-  Checked by the secret tests of `domain/artifacts`, `domain/nodes`, the runtime adapters, `adapters/channel/telegram` and
-  `adapters/secrets/keychain`, for known kinds of keys, and by `TestTheCLITakesTheToken`.
+  environment. Reel writes two secrets, the token of the person's Telegram bot and their own of Slack, which they type on the page: to the Keychain alone, and
+  neither is ever shown, sent back or told in an error.
+  Checked by the secret tests of `domain/artifacts`, `domain/nodes`, the runtime adapters, `adapters/channel/telegram`, `adapters/channel/slack`,
+  `adapters/delivery/laravel/handlers/settings` and `adapters/secrets/keychain`, for known kinds of keys, and by `TestTheCLITakesTheToken`.
   (adr-20261221-macos-only-with-a-launchd-daemon, adr-20261222-a-node-runs-on-a-token-of-its-own,
-  adr-20261225-reel-tells-the-person-once-through-their-own-bot-and-a-program-of-its-own)
+  adr-20261225-reel-tells-the-person-once-through-their-own-bot-and-a-program-of-its-own,
+  adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes)
 - Through the proxy of an agent's sandbox only the agent's own process, which Reel started, reaches its provider; no command or code of the project in that sandbox does.
   Checked by `adapters/sandbox/seatbelt/own_darwin_test.go` and, with the real CLI, `adapters/runtime/claude-code/goesout_darwin_test.go`.
   (adr-20261228-only-the-agent-itself-reaches-claude)
@@ -115,6 +116,9 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - Reel moves a card on the team's board only as the text of the default branch says that a person allowed, never the same move twice without a person's word
   unless Reel itself took the card back in between, and never takes the server's answer to a move for proof of where the card is. Checked by
   `domain/external/board_test.go`, `domain/lead/board_test.go` and `adapters/board/mcp/mcp_test.go`. (adr-20261227-a-program-moves-the-card-and-never-twice)
+- A message to the team goes out only on a person's press, to the channel and with the text they saw, once: Reel sends none again by itself, and calls one failed
+  only when it certainly did not go. Checked by `domain/nodes/channel_test.go`, `domain/lead/channel_test.go` and `adapters/channel/slack/slack_test.go`.
+  (adr-20261228-the-team-is-told-in-the-persons-name-after-each-yes)
 - Reel commits and pushes at ship, outside the sandbox: only what was verified and the knowledge, built from artifacts.
   The project's scripts of `hooks.ship` run in the sandbox before anything is written or sent, and nothing else of the tree is run
   (adr-20261224-the-projects-scripts-guard-three-gates, checked by `adapters/runtime/ship/hooks_test.go`). It never forces a push and never goes further than the project's level.

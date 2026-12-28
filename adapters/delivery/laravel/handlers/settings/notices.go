@@ -21,6 +21,8 @@ type Messages interface {
 	FindChats(ctx context.Context) ([]notices.Chat, error)
 	TestTelegram(ctx context.Context) error
 	TestDesktop(ctx context.Context) error
+	SaveSlack(ctx context.Context, value []byte) error
+	RemoveSlack(ctx context.Context) error
 }
 
 type notifications struct {
@@ -73,16 +75,20 @@ func (h *Handler) noMessages() string {
 	return "This Reel sends no messages."
 }
 
-// bot says whether the token of the bot is saved. The Keychain is asked when the page is loaded, never
+func (h *Handler) bot(ctx context.Context) (bot, error) { return h.kept(ctx, secrets.TelegramBot) }
+
+func (h *Handler) slack(ctx context.Context) (bot, error) { return h.kept(ctx, secrets.Slack) }
+
+// kept says whether a token a person pastes is saved. The Keychain is asked when the page is loaded, never
 // on a live refresh and never for the value.
-func (h *Handler) bot(ctx context.Context) (bot, error) {
+func (h *Handler) kept(ctx context.Context, name secrets.Name) (bot, error) {
 	switch {
 	case h.Messages == nil:
 		return bot{State: "unknown", Reason: h.noMessages()}, nil
 	case h.Tokens == nil:
 		return bot{State: "unknown"}, nil
 	}
-	switch saved, err := h.Tokens.SavedAt(ctx, secrets.TelegramBot); {
+	switch saved, err := h.Tokens.SavedAt(ctx, name); {
 	case errors.Is(err, secrets.ErrMissing):
 		return bot{State: "missing"}, nil
 	case err != nil:

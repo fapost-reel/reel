@@ -260,6 +260,11 @@ func (t countedTx) RunEvents(f nodes.EventFilter) ([]journal.Event, error) {
 	return t.Tx.RunEvents(f)
 }
 
+func (t countedTx) Run(id string) (nodes.Run, error) {
+	t.asked.Add(1)
+	return t.Tx.Run(id)
+}
+
 // A project keeps every run it had, so none that has ended may cost a query at each refresh.
 func TestFinishedRunsCostNoQuery(t *testing.T) {
 	t.Parallel()
@@ -274,9 +279,14 @@ func TestFinishedRunsCostNoQuery(t *testing.T) {
 		show(e)
 		return store.asked.Load()
 	}
+	// Once the team was written to, every pull request is looked at for what waits to be said of it.
+	const pull = "https://example.invalid/told"
+	asks, err := external.MessageRecord{Pull: pull, Moment: external.MomentOpened, Name: "backend", Text: "Look", Place: &external.ChannelPlace{Channel: "C1"}}.Reason()
+	e.Must(err)
+	stands(e, like, "told", nodes.RunCompleted, nodes.NeedNothing, "pull.opened "+pull, external.MessageAsks+" "+asks)
 	before := ask()
 	for i := range 20 {
-		stands(e, like, fmt.Sprintf("done-%d", i), nodes.RunCompleted, nodes.NeedNothing, "pull.opened https://example.invalid/1", "pull.merged c")
+		stands(e, like, fmt.Sprintf("done-%d", i), nodes.RunCompleted, nodes.NeedNothing, fmt.Sprintf("pull.opened https://example.invalid/%d", i), "pull.merged c")
 	}
 	if after := ask(); after != before {
 		t.Errorf("%d queries, with 20 more finished runs %d", before, after)

@@ -1,6 +1,6 @@
 // Package secrets says which secrets Reel has and how it gets them. A person saves a secret: the
-// token of the nodes by a command of their own, which Reel only reads, and the token of the Telegram
-// bot on the page, which Reel writes through Keeper.
+// token of the nodes by a command of their own, which Reel only reads, and the tokens of the Telegram
+// bot and of Slack on the page, which Reel writes through Keeper.
 package secrets
 
 import (
@@ -18,6 +18,9 @@ const ClaudeCode Name = "claude-code"
 // TelegramBot is the token of the person's Telegram bot, which they type on the page.
 const TelegramBot Name = "telegram-bot"
 
+// Slack is the token by which Slack takes Reel for the person, which they paste on the page.
+const Slack Name = "slack"
+
 // ErrMissing reports a secret that was never saved.
 var ErrMissing = errors.New("the secret is not saved")
 
@@ -34,9 +37,9 @@ type Store interface {
 	Read(context.Context, Name) ([]byte, error)
 }
 
-// Keeper writes the one secret a person types into Reel: TelegramBot.
+// Keeper writes the two secrets a person types into Reel: TelegramBot and Slack.
 //
-// Save checks the form of the value before anything, and answers nil only when the value that can be
+// Save checks the form of the value for that name before anything, and answers nil only when the value that can be
 // read afterwards is the one it was given. Remove of what is not there is nil. Both refuse every other
 // name, put no value into an argument, an environment or an error, and take at most 10 seconds for each
 // thing they ask of what holds the secrets.

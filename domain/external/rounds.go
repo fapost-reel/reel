@@ -89,6 +89,20 @@ func RoundsOf(r forge.Reviews, updates []string) Rounds {
 	return out
 }
 
+// Fixed is when the newest review was given that a push has answered since, by the last round of each reviewer who
+// is no bot; zero for none. A reviewer who was only asked again got no fixes.
+func (r Rounds) Fixed() (at time.Time) {
+	for _, one := range r.Reviewers {
+		if one.Count == 0 || one.Who.Kind == forge.ReviewerBot {
+			continue
+		}
+		if last := one.Rounds[one.Count-1]; !last.Fixes.To.IsZero() && last.Last.After(at) {
+			at = last.Last
+		}
+	}
+	return at
+}
+
 func rank(w forge.Reviewer) int {
 	if w.Kind == forge.ReviewerBot {
 		return 1

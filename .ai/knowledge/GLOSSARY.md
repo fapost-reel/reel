@@ -85,7 +85,7 @@ Use in: source code, schema, documentation.
 
 ## Waiting for you
 
-Everything that waits for the person's press in a project: gates, runs' questions, sends, merge questions, questions about a board card, other stops and the proposals
+Everything that waits for the person's press in a project: gates, runs' questions, sends, merge questions, questions about a board card, messages to the team, other stops and the proposals
 that stand alone. The one list and count of it is `acts.ForPerson`, which the rail, the page "All projects" and the tools
 `projects` and `waiting` read. A stop is decided on its run's page; what an agent proposed, on the page of what it is about: the run, the queue or
 the specifications. It has no page of its own.
@@ -510,6 +510,14 @@ them messages and notifications.
 In code `notices.Message` is its text and `notices.Alert` the form macOS is given.
 
 Informal synonyms: push.
+Use in: source code, schema, documentation.
+
+## Message to the team
+
+What Reel writes, after a person's yes and in their name, to the channel of a project's team about a pull request: the **request** for a review, the answer in its
+thread that something was fixed, and the word of the merge. The pages call the panel "Team channel". Not a notice, which goes to the person themself.
+
+Informal synonyms: review request, announcement.
 Use in: source code, schema, documentation.
 
 ## Attach

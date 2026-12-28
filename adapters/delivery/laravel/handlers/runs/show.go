@@ -41,7 +41,9 @@ type Handler struct {
 	Issues tracker.Reader
 	// Scripts runs a script of a merge when a person presses for it; nil where Reel runs none.
 	Scripts Scripts
-	Stop    context.Context
+	// Team sends what a person wants said to the team; nil where Reel sends nothing.
+	Team Team
+	Stop context.Context
 	// Talks are the conversations about steps; nil where this Reel holds none, and NoRuns says why.
 	// Full says why no further terminal can be opened, "" when one can.
 	Talks Talks

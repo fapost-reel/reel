@@ -37,11 +37,20 @@ func (s Source) Board(ctx context.Context, root, commit string) (external.Setup,
 	return setup, err == nil, err
 }
 
-// decodeBoard reads the section strictly, as decode reads the rest of the file.
-func decodeBoard(content []byte) (declared external.DeclaredBoard, found bool, err error) {
-	invalid := func(why any) error {
-		return fmt.Errorf("%w: %s: %v", external.ErrBoard, external.BoardSection, why)
+func decodeBoard(content []byte) (external.DeclaredBoard, bool, error) {
+	var file struct {
+		Board external.DeclaredBoard `yaml:"board"`
+		Rest  map[string]any         `yaml:",inline"`
 	}
+	found, err := decodeSection(content, "board", &file, func(why any) error {
+		return fmt.Errorf("%w: %s: %v", external.ErrBoard, external.BoardSection, why)
+	})
+	return file.Board, found, err
+}
+
+// decodeSection reads one section strictly, as decode reads the rest of the file. file has a field for the section
+// and takes the rest.
+func decodeSection(content []byte, name string, file any, invalid func(why any) error) (found bool, err error) {
 	// The file is a repository's: a fault of the library on it must not end the daemon.
 	defer func() {
 		if fault := recover(); fault != nil {
@@ -50,22 +59,18 @@ func decodeBoard(content []byte) (declared external.DeclaredBoard, found bool, e
 	}()
 	var tree map[string]any
 	if err := yaml.Load(content, &tree); err != nil {
-		return declared, false, invalid(err)
+		return false, invalid(err)
 	}
-	section, found := tree["board"]
+	section, found := tree[name]
 	if !found {
-		return declared, false, nil
+		return false, nil
 	}
 	// One among the arguments is a mark that lost its quotes, which BuildBoard says better.
-	if at, null := null(section, "board"); null && !strings.Contains(at, ".arguments.") {
-		return declared, false, invalid(at + " is null; leave the field out instead")
+	if at, null := null(section, name); null && !strings.Contains(at, ".arguments.") {
+		return false, invalid(at + " is null; leave the field out instead")
 	}
-	var file struct {
-		Board external.DeclaredBoard `yaml:"board"`
-		Rest  map[string]any         `yaml:",inline"`
+	if err := yaml.Load(content, file, yaml.WithKnownFields()); err != nil {
+		return false, invalid(err)
 	}
-	if err := yaml.Load(content, &file, yaml.WithKnownFields()); err != nil {
-		return declared, false, invalid(err)
-	}
-	return file.Board, true, nil
+	return true, nil
 }

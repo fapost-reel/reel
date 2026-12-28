@@ -157,7 +157,7 @@ func (h *Handler) Machine(r *web.Request) *web.Response {
 		}
 		return out, nil
 	})
-	props["bot"] = inertia.Lazy(h.bot)
+	props["bot"], props["slack"] = inertia.Lazy(h.bot), inertia.Lazy(h.slack)
 	if h.Programs != nil && h.Missing != nil {
 		// Which programs are there is told at once. Their versions and accounts take a sandbox and may
 		// take the network, so they are asked after the page is shown, and kept for a minute, so that a

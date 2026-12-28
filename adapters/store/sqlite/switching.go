@@ -108,15 +108,16 @@ func Keep(ctx context.Context, dir string) (name string, err error) {
 }
 
 // LastWork is the number of the last event of the journal that going back would lose. A reading of the
-// reviews or of a card is none: it is read again. The records may be open meanwhile.
+// reviews, of a card or of the team's channel is none: it is read again, and so is the person asked about a message. The records may be open meanwhile.
 func LastWork(ctx context.Context, dir string) (last int64, err error) {
 	d, err := readOnly(filepath.Join(dir, File))
 	if err != nil {
 		return 0, err
 	}
 	defer func() { err = errors.Join(err, d.Close()) }()
-	err = d.QueryRowContext(ctx, "select coalesce(max(seq), 0) from events where type not in (?, ?, ?, ?)",
-		nodes.PullReviews, nodes.PullReviewsUnread, external.CardFound, external.CardUnread).Scan(&last)
+	err = d.QueryRowContext(ctx, "select coalesce(max(seq), 0) from events where type not in (?, ?, ?, ?, ?, ?, ?)",
+		nodes.PullReviews, nodes.PullReviewsUnread, external.CardFound, external.CardUnread,
+		external.MessageAsks, external.ChannelHeard, external.ChannelUnread).Scan(&last)
 	return last, err
 }
 

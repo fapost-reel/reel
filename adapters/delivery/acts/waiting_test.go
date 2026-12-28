@@ -65,3 +65,57 @@ func TestAQuestionAboutACardStandsBesideTheRun(t *testing.T) {
 		t.Errorf("turned off: %+v", l)
 	}
 }
+
+// A message to the team stands beside what the run itself asks, takes no proposal about the run, and is over once
+// the pull request is merged.
+func TestAMessageToTheTeamStandsBesideTheRun(t *testing.T) {
+	f := newFixture(t)
+	f.file(f.ctx, "a")
+	_, err := f.acts.Start(f.ctx, f.project, "a")
+	f.must(err)
+	run := f.runs("a")[0]
+	record := func(kind, reason string) {
+		f.Helper()
+		f.must(f.store.Write(f.ctx, func(tx nodes.Tx) error {
+			at := time.Now()
+			return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: run.Project, Task: run.Task, Run: run.ID}, Type: kind,
+				Actor: journal.Reel, Reason: reason, Version: "reel-test", OccurredAt: at, RecordedAt: at})
+		}))
+	}
+	const pull = "https://example.invalid/pull/1"
+	record(nodes.PullOpened, pull)
+	reason, err := external.MessageRecord{Pull: pull, Moment: external.MomentOpened, Name: "backend", Text: "the draft",
+		Place: &external.ChannelPlace{Channel: "C1", Name: "backend"}}.Reason()
+	f.must(err)
+	record(external.MessageAsks, reason)
+	var seen string
+	f.must(f.store.Read(f.ctx, func(tx nodes.Tx) error {
+		node, stop, err := nodes.StoppedAt(tx, run)
+		seen = nodes.StopMark(node, stop)
+		return err
+	}))
+	_, err = f.engine.Propose(f.agent, nodes.Proposal{Seen: seen, Project: f.project, Task: "a", Run: run.ID, Kind: nodes.ProposeCancel, Reason: "not needed"})
+	f.must(err)
+	list := func() (l acts.List) {
+		f.Helper()
+		f.must(f.store.Read(f.ctx, func(tx nodes.Tx) (err error) { l, err = acts.ForPerson(tx, f.project); return err }))
+		return l
+	}
+	at := func(l acts.List) int {
+		return slices.IndexFunc(l.Rest, func(i acts.Item) bool { return i.Kind == acts.ItemMessage })
+	}
+	l := list()
+	if at(l) < 0 {
+		t.Fatalf("%+v", l)
+	}
+	if m := l.Rest[at(l)]; m.Run != run.ID || m.Task != "a" || m.At.IsZero() || m.Reason != "A review request to #backend waits for your yes" || len(m.Proposals) != 0 {
+		t.Errorf("%+v", m)
+	}
+	if !l.Asks(run.ID) {
+		t.Errorf("the proposal to cancel is lost: %+v", l)
+	}
+	record(nodes.PullMerged, "")
+	if l = list(); at(l) >= 0 {
+		t.Errorf("still asked after the merge: %+v", l)
+	}
+}

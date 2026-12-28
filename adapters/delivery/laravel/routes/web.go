@@ -141,6 +141,8 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/projects/{project}/runs/{run}/hold-merge", h.Runs.HoldMerge)
 	r.Post("/projects/{project}/runs/{run}/end-external", h.Runs.EndExternal)
 	r.Post("/projects/{project}/runs/{run}/card", h.Runs.AnswerCard)
+	// Slack is asked up to three times, each within a limit of its own.
+	r.Post("/projects/{project}/runs/{run}/message", h.Runs.Message).Timeout(0)
 	r.Get("/projects/{project}/machine", h.Settings.Machine)
 	r.Get("/projects/{project}/settings", h.Settings.Show)
 	r.Get("/projects/{project}/settings/base", h.Settings.Base)
@@ -182,6 +184,8 @@ func (h Handlers) Web(r *routing.Router, _ *config.Config) {
 	r.Post("/machine/telegram/chats", h.Settings.Chats)
 	r.Post("/machine/telegram/chat", h.Settings.Chat)
 	r.Post("/machine/telegram/test", h.Settings.TestTelegram)
+	r.Post("/machine/slack/token", h.Settings.SaveSlack)
+	r.Post("/machine/slack/remove", h.Settings.RemoveSlack)
 	// The program that shows the notification has a limit of its own, at the framework's 30 s.
 	r.Post("/machine/mac/test", h.Settings.TestDesktop).Timeout(0)
 }

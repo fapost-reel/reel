@@ -32,6 +32,7 @@ import (
 	jig "github.com/fapost-reel/reel/adapters/tasks/jig"
 	"github.com/fapost-reel/reel/domain/builds"
 	"github.com/fapost-reel/reel/domain/executors"
+	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/notices"
 	"github.com/fapost-reel/reel/domain/process"
@@ -400,17 +401,40 @@ func (r *recorded) Remove(context.Context, secrets.Name) error {
 }
 
 func (r *recorded) SavedAt(_ context.Context, name secrets.Name) (time.Time, error) {
-	if name == secrets.TelegramBot {
+	if name != secrets.ClaudeCode {
 		r.note("token asked for")
 	}
 	return time.Time{}, secrets.ErrMissing
 }
 
 func (r *recorded) Read(_ context.Context, name secrets.Name) ([]byte, error) {
-	if name == secrets.TelegramBot {
+	if name != secrets.ClaudeCode {
 		r.note("token read")
 	}
 	return []byte("1:x"), nil
+}
+
+// recordedTeam is Slack as recorded sees it.
+type recordedTeam struct{ *recorded }
+
+func (r recordedTeam) Who(context.Context, []byte) (external.ChannelPerson, error) {
+	r.note("Slack asked who")
+	return external.ChannelPerson{}, nil
+}
+
+func (r recordedTeam) Place(context.Context, []byte, string) (external.ChannelPlace, time.Time, error) {
+	r.note("Slack asked for a channel")
+	return external.ChannelPlace{}, time.Time{}, nil
+}
+
+func (r recordedTeam) Send(context.Context, []byte, external.ChannelPlace, string, string) external.MessageEnd {
+	r.note("message to a team")
+	return external.MessageEnd{State: external.MessageSent}
+}
+
+func (r recordedTeam) Read(context.Context, []byte, external.ChannelPlace, string, time.Time, time.Time) ([]external.ChannelMessage, error) {
+	r.note("Slack read")
+	return nil, nil
 }
 
 func TestNextSendsNoMessageAndLeavesTheBotsToken(t *testing.T) {
@@ -421,7 +445,7 @@ func TestNextSendsNoMessageAndLeavesTheBotsToken(t *testing.T) {
 	var carried *machine
 	machines(t, p.next, func(string) *machine {
 		carried = &machine{sandbox: openSandbox{}, trees: plainTrees{t}, runtimes: map[string]executors.Runtime{},
-			desktop: seen, telegram: seen, keeper: seen, secrets: seen, poll: 20 * time.Millisecond}
+			desktop: seen, telegram: seen, channel: recordedTeam{seen}, keeper: seen, secrets: seen, poll: 20 * time.Millisecond}
 		return carried
 	})
 	stable := p.startStable()
@@ -432,8 +456,10 @@ func TestNextSendsNoMessageAndLeavesTheBotsToken(t *testing.T) {
 	for path, body := range map[string]map[string]string{
 		"/machine/telegram/token":  {"password": "123456:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
 		"/machine/telegram/remove": {},
+		"/machine/slack/token":     {"password": "xoxp-0000000000"},
+		"/machine/slack/remove":    {},
 	} {
-		if _, refused := n.submit(at+"/machine", path, body); !strings.Contains(refused["telegram_token"], "sends no messages") {
+		if _, refused := n.submit(at+"/machine", path, body); !strings.Contains(refused["telegram_token"]+refused["slack_token"], "sends no messages") {
 			t.Errorf("%s: %v", path, refused)
 		}
 	}
@@ -449,11 +475,13 @@ func TestNextSendsNoMessageAndLeavesTheBotsToken(t *testing.T) {
 		t.Errorf("why messages are off: %q", notes.Reason)
 	}
 	// What the leader and whoever else sends was given.
-	if carried.desktop != nil || carried.telegram != nil || carried.keeper != nil {
+	if carried.desktop != nil || carried.telegram != nil || carried.keeper != nil || carried.channel != nil {
 		t.Error("next keeps a way to send or to write the token")
 	}
-	if _, err := carried.secrets.Read(context.Background(), secrets.TelegramBot); err == nil {
-		t.Error("next can read the bot's token")
+	for _, name := range []secrets.Name{secrets.TelegramBot, secrets.Slack} {
+		if _, err := carried.secrets.Read(context.Background(), name); err == nil {
+			t.Errorf("next can read the token of %s", name)
+		}
 	}
 	if got := seen.all(); len(got) != 0 {
 		t.Errorf("next asked for %q", got)

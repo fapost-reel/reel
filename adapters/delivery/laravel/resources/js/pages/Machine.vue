@@ -3,6 +3,7 @@ import AppLayout from '../components/AppLayout.vue'
 import Dropdown from '../components/Dropdown.vue'
 import Command from '../components/Command.vue'
 import Messages from '../components/Messages.vue'
+import SlackToken from '../components/SlackToken.vue'
 import ReelItself from '../components/ReelItself.vue'
 import NoData from '../components/NoData.vue'
 import Programs from '../components/Programs.vue'
@@ -14,7 +15,7 @@ import { frameProps, reload, useLive } from '../socket'
 import type { Frame } from '../types'
 import '../../css/settings.css'
 
-const props = defineProps<Frame & { reel: Reel; machine: Machine; notices?: Notices; bot?: Bot; login?: Login; programs?: Program[]; answers?: Record<Program['name'], ProgramAnswer> }>()
+const props = defineProps<Frame & { reel: Reel; machine: Machine; notices?: Notices; bot?: Bot; slack?: Bot; login?: Login; programs?: Program[]; answers?: Record<Program['name'], ProgramAnswer> }>()
 
 // The Keychain is asked about its tokens when the page is loaded, not on every live refresh, which
 // brings the messages: a new one gets through or does not while the page is open.
@@ -86,6 +87,7 @@ const date = (at: string) => day(at) + ' ' + new Date(at).getFullYear()
             </section>
             <Programs v-if="programs" :programs="programs" :answers="answers" :mine="login?.mine" />
             <Messages v-if="notices && bot" :notices="notices" :bot="bot" />
+            <SlackToken v-if="slack" :slack="slack" />
         </div>
     </AppLayout>
 </template>

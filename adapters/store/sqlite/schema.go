@@ -164,6 +164,9 @@ func migrations() []db.Migration {
 			"alter table projects add column board_leads text not null default ''",
 			"create table silences (what text primary key, since text not null, looks integer not null) strict"),
 		statements("0028_languages", languageRecords...),
+		// What is said to a team in its channel is in the journal. An older build would take it for the last move of
+		// its run, so it refuses the records.
+		statements("0029_channel"),
 	}
 }
 

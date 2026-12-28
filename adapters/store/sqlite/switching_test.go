@@ -11,6 +11,7 @@ import (
 
 	"github.com/fapost-reel/reel/domain/external"
 	"github.com/fapost-reel/reel/domain/forge"
+	"github.com/fapost-reel/reel/domain/journal"
 	"github.com/fapost-reel/reel/domain/nodes"
 	"github.com/fapost-reel/reel/domain/process"
 )
@@ -111,5 +112,42 @@ func TestAReadingOfACardIsNoWorkToLose(t *testing.T) {
 	}
 	if got := last(); got <= before {
 		t.Errorf("a question about the card is not counted: %d, it was %d", got, before)
+	}
+}
+
+// A build that knows no messages to the team would take one for the last move of a run.
+func TestABuildFromBeforeTheTeamsChannelRefusesTheRecords(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	known := slices.DeleteFunc(migrations(), func(m db.Migration) bool { return m.Name == "0029_channel" })
+	if _, err := open(context.Background(), f.dir, known, hooks{}); !errors.Is(err, ErrNewer) {
+		t.Error("an older build opened the records", err)
+	}
+}
+
+// A question to the person and what is read of the channel are made again. Going back past a message that was sent
+// would have it go out twice.
+func TestOnlyWhatWentToTheTeamIsWorkToLose(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	run := f.manual("a")
+	last := func() int64 {
+		n, err := LastWork(f.ctx, f.dir)
+		f.must(err)
+		return n
+	}
+	record := func(kind string) {
+		f.must(f.store.Write(f.ctx, func(tx nodes.Tx) error {
+			return tx.AppendEvent(journal.Event{Scope: journal.Scope{Project: f.project.ID, Task: "a", Run: run.ID}, Type: kind, Actor: journal.Reel, Version: "test", OccurredAt: run.CreatedAt, RecordedAt: run.CreatedAt})
+		}))
+	}
+	before := last()
+	for kind, work := range map[string]bool{external.MessageAsks: false, external.ChannelHeard: false, external.ChannelUnread: false,
+		external.MessageSending: true, external.MessageSent: true, external.MessageFailed: true, external.MessageUnknown: true, external.MessageSkipped: true} {
+		record(kind)
+		if got := last(); (got != before) != work {
+			t.Errorf("%s: the last work is %d, it was %d", kind, got, before)
+		}
+		before = last()
 	}
 }

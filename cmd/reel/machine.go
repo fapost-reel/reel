@@ -54,6 +54,8 @@ type machine struct {
 	telegram notices.Telegram
 	desktop  notices.Desktop
 	keeper   secrets.Keeper
+	// channel speaks to the channels of the teams with a token keeper keeps; nil sends nothing there.
+	channel external.Channel
 	// issues reads an issue of a project's tracker; nil leaves that out.
 	issues issueReader
 	// poll, grace and outsideGrace are the leader's; zero takes its own.
@@ -123,6 +125,7 @@ func newStarter(engine *nodes.Engine, data string, m *machine, log *slog.Logger)
 		Releases:  shipping,
 		Scripts:   m.scripts, HookFiles: git.Source{Copies: copies(data)},
 		Board: m.board, BoardSource: git.Source{Copies: copies(data)},
+		Channel: m.channel, ChannelSource: git.Source{Copies: copies(data)},
 		Engine: engine, Runtimes: runtimes, Sandbox: m.sandbox, Trees: m.trees, Containers: m.containers, Programs: programs, HomeTools: m.homeTools, Outbox: shipping,
 		Head: git.Head, Base: git.Base, Bases: shipping, Log: log,
 		Telegram: m.telegram, Desktop: m.desktop, Keys: m.secrets, Keeper: m.keeper,

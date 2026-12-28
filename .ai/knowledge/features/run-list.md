@@ -9,7 +9,7 @@ paths:
   - adapters/delivery/laravel/resources/js/components/RunRow.vue
   - adapters/delivery/laravel/resources/js/components/TaskRuns.vue
 summary: "What the list of runs shows: one row per task, when a run counts as finished, and which runs are never hidden."
-reviewed_at: 2026-12-27
+reviewed_at: 2026-12-28
 ---
 # The list of runs
 
@@ -23,9 +23,9 @@ is often what explains the next one.
 
 - The server says whether a run is finished (`finished`, `standingOf` in `handlers/frame/frame.go`); its status does not. A completed run
   is still going while its pull request is neither merged nor closed as far as Reel knows, also when a person left it open; while a
-  stage outside Reel is open; while a script of the project is due, runs, failed, is unknown or waits; and while the card of its issue is asked about, also when
-  the run was cancelled.
-- A run that is not finished is never hidden. So an earlier run of a task that still asks about its merge, or about the card of its issue, has a row of its own
+  stage outside Reel is open; while a script of the project is due, runs, failed, is unknown or waits; and while the card of its issue or a message to the team is asked
+  about, also when the run was cancelled.
+- A run that is not finished is never hidden. So an earlier run of a task that still asks about its merge, about the card of its issue or about a message to the team, has a row of its own
   beside the last one: the only cases of two rows for a task.
 - Every task is in the list, with no limit: the count would be wrong without the old ones, and they could not be reached. The list is read
   again at every live message, so what is read for a finished run is paid each time.
