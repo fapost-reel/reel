@@ -63,7 +63,7 @@ func (r *Runtime) SinceRelease(ctx context.Context, root, account string, prefix
 		return none, err
 	}
 	defer held()
-	mine := source(git, dir)
+	mine := ofReel(git, dir)
 	line, err := firstParents(ctx, mine, tip)
 	if err != nil {
 		return none, err
@@ -245,7 +245,7 @@ func tagsThere(ctx context.Context, there remote) ([]release.Tag, error) {
 // fetchTag takes one tag of the forge's into the copy at dir, under releaseRef. The name is the
 // forge's word, so git is asked whether it is one before it goes into a refspec.
 func fetchTag(ctx context.Context, there remote, dir, name string) error {
-	mine := source(there.program, dir)
+	mine := ofReel(there.program, dir)
 	if _, err := mine.run(ctx, nil, "check-ref-format", "refs/tags/"+name); err != nil {
 		return refuse(executors.Validation, "the forge names a tag that is no tag name: %w", err)
 	}
@@ -617,7 +617,7 @@ func (r *Runtime) Brought(ctx context.Context, root, account, tip string, sent r
 		return release.NoEvidence, err
 	}
 	defer held()
-	mine := source(git, dir)
+	mine := ofReel(git, dir)
 	line, err := firstParents(ctx, mine, tip)
 	if err != nil {
 		return release.NoEvidence, err

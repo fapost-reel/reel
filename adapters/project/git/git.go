@@ -5,14 +5,11 @@ package git
 import (
 	"bufio"
 	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -24,6 +21,7 @@ import (
 	"github.com/fapost-reel/reel/domain/process"
 	"github.com/fapost-reel/reel/domain/tracker"
 	"github.com/fapost-reel/reel/domain/workspace"
+	"github.com/fapost-reel/reel/internal/foldergit"
 )
 
 // Source implements nodes.Source with the git of this machine. A commit the project's repository
@@ -184,14 +182,14 @@ func git(ctx context.Context, root string, stdin io.Reader, args ...string) ([]b
 
 // gitWith is git with more of an environment. What it printed is given beside an error too.
 func gitWith(ctx context.Context, root string, env []string, stdin io.Reader, args ...string) ([]byte, error) {
-	// No program the repository names is run: no hook, and none that watches its files.
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-C", root}, args...)...)
-	cmd.Env = append([]string{
-		"PATH=" + os.Getenv("PATH"),
-		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_NO_LAZY_FETCH=1",
-		"GIT_NO_REPLACE_OBJECTS=1", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0",
-	}, env...)
-	cmd.Err = cmp.Or(workspace.GitHeld(root), cmd.Err)
+	// The folder is a person's as often as Reel's: git reads none of its settings.
+	folder, err := foldergit.Open(ctx, "git", root)
+	if err != nil {
+		return nil, fmt.Errorf("git %s in %s: %w", args[0], root, err)
+	}
+	defer folder.Close()
+	cmd := folder.Command(ctx, args...)
+	cmd.Env = append(cmd.Env, env...)
 	var stderr bytes.Buffer
 	cmd.Stdin, cmd.Stderr = stdin, &stderr
 	out, err := cmd.Output()
@@ -307,10 +305,11 @@ func Base(ctx context.Context, root string) (string, error) {
 
 // CommonDir is the git folder that every working copy of the repository of dir shares, as a real
 // path: two folders are of one project when theirs is the same.
-func CommonDir(ctx context.Context, dir string) (string, error) {
-	out, err := git(ctx, dir, nil, "rev-parse", "--path-format=absolute", "--git-common-dir")
-	if err != nil {
+func CommonDir(_ context.Context, dir string) (string, error) {
+	// git itself would answer with the stand-in it is given.
+	if err := workspace.GitHeld(dir); err != nil {
 		return "", err
 	}
-	return filepath.EvalSymlinks(strings.TrimRight(string(out), "\n"))
+	at, err := foldergit.Find(dir)
+	return at.Common, err
 }

@@ -95,6 +95,11 @@ store tests (`adapters/store/sqlite`), the journal tests (`domain/journal`) and 
 - After a check in a container changed what git runs or Reel reads, nothing of Reel's starts git in that project outside a sandbox
   until a person has looked. Whoever adds a way to start git asks `workspace.GitHeld` first. Checked by
   `domain/nodes/checkplace_test.go` and `domain/lead/checkplace_test.go`. (adr-20261225-checks-run-in-the-container-a-person-allowed)
+- Outside the sandbox git starts no program that the settings or attributes of a person's folder name. It is run there through
+  `internal/foldergit`, which gives git none of the folder's settings but a short list of data; the ship, which keeps the settings,
+  runs only named commands that read objects and refs. A new place that starts a program fails a test until it is accounted for. Checked by
+  `internal/foldergit/foldergit_test.go`, `internal/verifymap/programs_test.go`, `adapters/project/git/connect_test.go` and
+  `adapters/runtime/ship/quiet_test.go`.
 - A script of the project runs outside the sandbox in one case alone: one of `.reel/hooks.yaml`, after a run's pull request was opened or merged, whose
   exact text the person allowed, with their rights and the mark of its start. No agent, check or script of a gate is started that
   way, and Reel gives it none of its own secrets. Checked by `domain/lead/after_test.go` and

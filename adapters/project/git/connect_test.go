@@ -4,10 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fapost-reel/reel/domain/attach"
 	"github.com/fapost-reel/reel/domain/settings"
@@ -446,4 +448,114 @@ func TestARunReadsAProjectConnectedWithoutJig(t *testing.T) {
 	if err != nil {
 		t.Errorf("%+v %v", team, err)
 	}
+}
+
+// planted is a program that only leaves a mark that it ran, and whether the mark is there, which it
+// takes away again.
+func planted(t *testing.T) (program string, ran func() bool) {
+	t.Helper()
+	dir := t.TempDir()
+	program, mark := filepath.Join(dir, "program"), filepath.Join(dir, "ran")
+	if err := os.WriteFile(program, []byte("#!/bin/sh\necho ran >> '"+mark+"'\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return program, func() bool { return os.Remove(mark) == nil }
+}
+
+// readingTheFolder is git as anyone runs it, settings of the folder and all: the control of a test of
+// what must not run. What it says does not matter.
+func readingTheFolder(root string, args ...string) {
+	cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_OPTIONAL_LOCKS=0"}
+	_ = cmd.Run()
+}
+
+// signedOnTop puts a commit with a signature on main.
+func signedOnTop(t *testing.T, root string) {
+	t.Helper()
+	at := "a <a@example.invalid> 1700000000 +0000\n"
+	commit := "tree " + runGit(t, root, "rev-parse", "HEAD^{tree}") + "\nparent " + runGit(t, root, "rev-parse", "HEAD") +
+		"\nauthor " + at + "committer " + at + "gpgsig -----BEGIN PGP SIGNATURE-----\n \n aGVsbG8=\n -----END PGP SIGNATURE-----\n\nsigned\n"
+	file := filepath.Join(t.TempDir(), "commit")
+	if err := os.WriteFile(file, []byte(commit), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, root, "update-ref", "refs/heads/main", runGit(t, root, "hash-object", "-t", "commit", "-w", file))
+}
+
+func TestAProposalStartsNoProgramOfTheFolder(t *testing.T) {
+	root := ownedByJig(t)
+	withOrigin(t, root, runGit(t, root, "rev-parse", "HEAD"))
+	signedOnTop(t, root)
+	lay(t, root, map[string]string{".git/info/attributes": "Makefile filter=x\n", "new.txt": "new\n"})
+	program, ran := planted(t)
+	runGit(t, root, "config", "filter.x.clean", program)
+	runGit(t, root, "config", "log.showSignature", "true")
+	runGit(t, root, "config", "gpg.program", program)
+	// Touched, so that git reads it again.
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(filepath.Join(root, "Makefile"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	for _, control := range [][]string{{"status", "--porcelain"}, {"log", "-1", "--format=%s"}} {
+		if readingTheFolder(root, control...); !ran() {
+			t.Fatalf("the control of git %v starts nothing", control)
+		}
+	}
+	p, err := Propose(t.Context(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ran() {
+		t.Error("the folder's program ran")
+	}
+	if p.Uncommitted != 1 || len(p.Unpushed) != 1 || p.Unpushed[0].Title != "signed" {
+		t.Errorf("uncommitted %d, unpushed %+v", p.Uncommitted, p.Unpushed)
+	}
+}
+
+// git 2.54 and later run a hook the settings name when a ref is written.
+func TestAConnectionIsCommittedWithoutTheFoldersHook(t *testing.T) {
+	if found, err := exec.Command("/usr/bin/xcrun", "--find", "git").Output(); err == nil {
+		t.Setenv("PATH", filepath.Dir(strings.TrimSpace(string(found)))+string(os.PathListSeparator)+os.Getenv("PATH"))
+	}
+	root := ownedByJig(t)
+	program, ran := planted(t)
+	runGit(t, root, "config", "hook.x.command", program)
+	runGit(t, root, "config", "hook.x.event", "reference-transaction")
+	if readingTheFolder(root, "update-ref", "refs/heads/control", "HEAD"); !ran() {
+		t.Skip("no git here runs a hook of the settings: it takes 2.54 or later")
+	}
+	p, err := Propose(t.Context(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit, err := CommitShown(t.Context(), root, attach.Answer{Base: p.Base, Digest: p.Digest()})
+	if err != nil || ran() {
+		t.Fatalf("%q: %v", commit, err)
+	}
+	// Asked with the hook off, or the question itself would start it.
+	if got := runGit(t, root, "-c", "hook.x.enabled=false", "rev-parse", "reel/attach"); got != commit {
+		t.Errorf("the branch holds %s, not %s", got, commit)
+	}
+}
+
+func TestWhatIsNotCommittedIsCountedAsGitCountsIt(t *testing.T) {
+	root := ownedByJig(t)
+	agree := func(want int) {
+		t.Helper()
+		got, err := Uncommitted(t.Context(), root)
+		plain := runGit(t, root, "--no-optional-locks", "status", "--porcelain", "--untracked-files=all")
+		if lines := len(strings.FieldsFunc(plain, func(r rune) bool { return r == '\n' })); err != nil || got != want || got != lines {
+			t.Errorf("%d, %v; git itself lists %q", got, err, plain)
+		}
+	}
+	agree(0)
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(filepath.Join(root, "Makefile"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	agree(0)
+	lay(t, root, map[string]string{"Makefile": "edited\n", "new.txt": "new\n"})
+	agree(2)
 }

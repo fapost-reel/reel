@@ -178,7 +178,7 @@ func blobHash(format string, content []byte) string {
 func objectFormat(root string) string {
 	ctx, done := context.WithTimeout(context.Background(), 10*time.Second)
 	defer done()
-	out, err := git(ctx, root, "rev-parse", "--show-object-format").Output()
+	out, err := git(ctx, root, "rev-parse", "--show-object-format")
 	if err != nil {
 		return "sha1"
 	}

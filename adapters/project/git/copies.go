@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/fapost-reel/reel/domain/nodes"
+	"github.com/fapost-reel/reel/internal/foldergit"
 )
 
 // Copies are the copies Reel keeps of the default branches of projects, each a repository of its own
@@ -63,7 +64,15 @@ func (c Copies) holding(ctx context.Context, root, commit string) (dir, sha stri
 	case err != nil:
 		return "", "", err
 	case info.IsDir():
-		_, err := git(ctx, dir, nil, "--git-dir=.git", "cat-file", "-e", commit+"^{commit}")
+		// A .git that is no repository would be passed over for one above, which says nothing of the
+		// copy.
+		if !own(dir) {
+			if err := (Copies{}).Readable(dir, commit); err != nil {
+				return "", "", fmt.Errorf("%s cannot be read: %w", dir, err)
+			}
+			break
+		}
+		_, err := git(ctx, dir, nil, "cat-file", "-e", commit+"^{commit}")
 		var exit *exec.ExitError
 		if err == nil {
 			sha, err = resolve(ctx, dir, commit)
@@ -84,6 +93,13 @@ func (c Copies) holding(ctx context.Context, root, commit string) (dir, sha stri
 		return "", "", mine
 	}
 	return "", "", fmt.Errorf("%w: there is no commit %s in %s or in Reel's copy of its default branch", nodes.ErrNotFound, commit, root)
+}
+
+// own reports that dir is the top of a repository of its own.
+func own(dir string) bool {
+	at, err := foldergit.Find(dir)
+	real, evaluated := filepath.EvalSymlinks(dir)
+	return err == nil && evaluated == nil && at.Top == real
 }
 
 // Readable fails when what the repository at dir stores cannot be read: its packs, and the loose

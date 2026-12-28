@@ -644,3 +644,43 @@ func TestChangesNamesEveryPath(t *testing.T) {
 		t.Errorf("%q %v, want %q", got, err, want)
 	}
 }
+
+// A repository may name where a missing object is to be had, and a program that fetches it. Making
+// a tree from it does not start it.
+func TestCreateStartsNoProgramOfTheRepository(t *testing.T) {
+	trees, dir := newTrees(t)
+	repo, commit := repository(t)
+	program, mark := filepath.Join(dir, "program"), filepath.Join(dir, "ran")
+	write(t, program, "#!/bin/sh\necho ran >> '"+mark+"'\nexit 1\n")
+	if err := os.Chmod(program, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var blob string
+	for line := range strings.SplitSeq(git(t, repo, "ls-tree", "-r", commit), "\n") {
+		if fields := strings.Fields(line); len(fields) == 4 && fields[1] == "blob" {
+			blob = fields[2]
+		}
+	}
+	if err := os.Remove(filepath.Join(repo, ".git/objects", blob[:2], blob[2:])); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "config", "core.repositoryformatversion", "1")
+	git(t, repo, "config", "extensions.partialClone", "o")
+	git(t, repo, "config", "remote.o.url", dir)
+	git(t, repo, "config", "remote.o.promisor", "true")
+	git(t, repo, "config", "remote.o.uploadpack", program)
+
+	control := exec.Command("git", "-C", repo, "pack-objects", "--revs", "--stdout", "-q")
+	control.Env = []string{"PATH=" + os.Getenv("PATH"), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}
+	control.Stdin = strings.NewReader(commit + "\n")
+	_ = control.Run()
+	if err := os.Remove(mark); err != nil {
+		t.Fatalf("the control starts nothing: %v", err)
+	}
+	if _, err := trees.Create(t.Context(), "run-1", repo, repo, commit, nil); err == nil {
+		t.Error("a tree was made without one of its files")
+	}
+	if _, err := os.Stat(mark); err == nil {
+		t.Error("the repository's program ran")
+	}
+}

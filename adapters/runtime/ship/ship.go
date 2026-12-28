@@ -947,8 +947,14 @@ func (r *Runtime) Ready(ctx context.Context, root, account, commit string, to re
 			copy = dir
 		}
 	}
+	asked := func(dir string) repo {
+		if dir == copy {
+			return ofReel(git, dir)
+		}
+		return source(git, dir)
+	}
 	within := func(dir, ref string) bool {
-		_, err := source(git, dir).run(ctx, nil, "merge-base", "--is-ancestor", commit, ref)
+		_, err := asked(dir).run(ctx, nil, "merge-base", "--is-ancestor", commit, ref)
 		return err == nil
 	}
 	// A repository that has the forge's tip can tell, and its no stands.
@@ -957,7 +963,7 @@ func (r *Runtime) Ready(ctx context.Context, root, account, commit string, to re
 		if dir == "" {
 			continue
 		}
-		if _, err := source(git, dir).run(ctx, nil, "cat-file", "-e", tip+"^{commit}"); err != nil {
+		if _, err := asked(dir).run(ctx, nil, "cat-file", "-e", tip+"^{commit}"); err != nil {
 			continue
 		}
 		if within(dir, tip) {
@@ -976,7 +982,7 @@ func (r *Runtime) Ready(ctx context.Context, root, account, commit string, to re
 			return nil
 		}
 		if copy != "" {
-			from, err := source(git, copy).text(ctx, "config", "--get", fromKey)
+			from, err := ofReel(git, copy).text(ctx, "config", "--get", fromKey)
 			if err == nil && from == fetchedFrom(repository, base) && within(copy, copyRef) {
 				return nil
 			}
@@ -1372,6 +1378,8 @@ func commitOn(ctx context.Context, program string, bare repo, root, tree, messag
 type repo struct {
 	program, dir string
 	env, args    []string
+	// only are the subcommands run in a person's folder, nil in a repository of Reel's.
+	only []string
 }
 
 // Nothing of a repository or of the person's settings makes git run a program.
@@ -1383,11 +1391,31 @@ var quiet = []string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=fal
 func (g repo) command(ctx context.Context, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, g.program, slices.Concat(quiet, g.args, args)...)
 	cmd.Dir, cmd.Env = g.dir, g.env
-	cmd.Err = cmp.Or(g.gitHeld(), cmd.Err)
+	cmd.Err = cmp.Or(g.gitHeld(), g.foreign(args), cmd.Err)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 5 * time.Second
 	return cmd
+}
+
+// foreign refuses a subcommand that is not one of those run in a person's folder: one that reads its
+// files, or shows a commit, would have to do without the folder's settings, and these calls do not.
+func (g repo) foreign(args []string) error {
+	if g.only == nil {
+		return nil
+	}
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "-c":
+			i++
+		case args[i] == "--literal-pathspecs":
+		case slices.Contains(g.only, args[i]):
+			return nil
+		default:
+			return fmt.Errorf("git %s is not run in a person's folder", args[i])
+		}
+	}
+	return errors.New("a git command without a subcommand is not run in a person's folder")
 }
 
 // gitHeld fails where one of the folders the command reads is of a project git is held off.
@@ -1439,20 +1467,29 @@ func inherited(names []string, more ...string) []string {
 
 var unconfigured = []string{"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1", "GIT_NO_REPLACE_OBJECTS=1"}
 
-// isolated is for work in Reel's own repository: no setting of the person's reaches it.
+// isolated is for work on this machine: no setting of the person's reaches it, and nothing is
+// fetched or sent.
 func isolated(home string) []string {
-	return inherited(nil, append([]string{"HOME=" + home}, unconfigured...)...)
+	return inherited(nil, append([]string{"HOME=" + home, "GIT_ALLOW_PROTOCOL=none"}, unconfigured...)...)
 }
 
-// source reads the main checkout's .git and nothing of its files.
+// source reads the .git of a repository that may be the person's, and nothing of its files.
 func source(program, root string) repo {
-	return repo{program: program, dir: "/", env: isolated(os.DevNull), args: []string{"--git-dir=" + filepath.Join(root, ".git")}}
+	r := ofReel(program, root)
+	r.only = []string{"cat-file", "config", "for-each-ref", "index-pack", "ls-tree", "merge-base",
+		"pack-objects", "rev-list", "rev-parse", "symbolic-ref", "update-ref", "worktree"}
+	return r
+}
+
+// ofReel is a copy Reel keeps, or makes: its settings are Reel's own.
+func ofReel(program, dir string) repo {
+	return repo{program: program, dir: "/", env: isolated(os.DevNull), args: []string{"--git-dir=" + filepath.Join(dir, ".git")}}
 }
 
 // person reads the checkout's settings as the person has them.
 func person(program, root string) repo {
 	return repo{program: program, dir: "/", env: inherited([]string{"HOME", "XDG_CONFIG_HOME"}),
-		args: []string{"--git-dir=" + filepath.Join(root, ".git")}}
+		args: []string{"--git-dir=" + filepath.Join(root, ".git")}, only: []string{"config", "remote"}}
 }
 
 // transfer packs the commit and its history in one repository straight into the other, but for
